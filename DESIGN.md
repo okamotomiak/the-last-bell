@@ -112,3 +112,22 @@ Adding or removing a body during contact handling, `shots.step` or `fire.step` m
 The view reads only a `Recording` (`game/recording.ts`) built from `BodyMeta`, quantised `Frame`s, `SimEvent`, `AgentNote`, `AimNote`, `Shot`. Body shapes by `kind`:
 - `log` dims = [radius, length, radius], long axis local y. `board`, `stone`, `gate`, `bridge`, `engine`, `trap`, `ladder` dims = full box size. `wedge` = trapezoid from `ARCH`, wide side up. `boulder` dims[0] = radius. `bolt` = [radius, length]. `unit` = capsule [radius, half height].
 - `type` tells which piece, engine, raider, defender or trap it is. `side` is raid or home. Engine boxes and facing: `ENGINE` in tune.ts. Siege tower `aux` = how far its ramp is down. `rocks` `aux` = share used up.
+
+## The twelve challenges
+Each one hides a single idea the player has to find. The starter shows the obvious answer failing. The brief hints, it never tells. Every challenge needs: a starter that loses for the reason the lesson is about, a tested three star answer within `thrift`, a second and different winning answer, and no win from an empty yard. Keep the pieces on offer short: a puzzle with everything unlocked is not a puzzle.
+
+| # | id | Name | The idea | Setup |
+|---|---|---|---|---|
+| 1 | timber | Timber Yard | Joints fail before wood. Depth beats a single line | Posts and beams. 8 footmen, one catapult with two scripted stones |
+| 2 | steps | The Stone Steps | Stone holds by weight and friction. Turn it end on | Stones on a stair. 10 footmen, catapult |
+| 3 | lean | The Long Push | A wall that cannot lean cannot fall. Braces | Wood with braces. A ram and its crew, 6 footmen behind it |
+| 4 | high | High Ground | Height is worth more than thickness | Posts, decks, archers. Shield bearers in front, bowmen behind: shots from the ground hit shields, shots from above do not |
+| 5 | ladders | Ladder Night | A wall is only as good as the people on it | A ready rock wall gap, guards, rock piles, decks. 4 ladder pairs, night |
+| 6 | arch | The Hollow Wall | An arch carries what a beam cannot | Arch stones, stone, mortar. Wide mouth, tight stone supply: spanning it is the only way to top the wall. Trebuchet |
+| 7 | traps | No Walls | Shape the crowd, not the ground | Traps and two archers only, almost no wood. 14 footmen with a captain |
+| 8 | sally | Open the Door | The best defence leaves the castle | A gate, guards. A trebuchet that will break any wall you can afford, lightly guarded |
+| 9 | moat | The Dry Bridge | Make them come where you want | Moat, drawbridge, archers. Ladder bearers will bridge the narrow end |
+| 10 | fire | Burning Wind | Fire goes where the wind goes | Oil, archers with fire arrows, masons. Siege tower of dry wood. Wind blows back at a wooden castle |
+| 11 | duel | Counter Battery | Engines kick. Build for the recoil | Ballista, mangonel, decks, stone. Two catapults and a trebuchet, seeded aim |
+| 12 | last | The Last Bell | Everything | All pieces. Storm at dusk. Ram, siege tower, trebuchet, 24 raiders in three waves with a captain |
+Old ids `timber`, `steps` keep working for saved blueprints. The old `bell` challenge folds into `last`; its saves load as drafts in the sandbox.
