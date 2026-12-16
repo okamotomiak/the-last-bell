@@ -219,7 +219,7 @@ export class War {
   crew(u: Person): boolean {
     const S = this.sim, e = S.engines.find(u.engine); if (!e || !e.alive || e.b.fire > 0.3 || S.engines.throwing.spent(e)) return false; // nobody works in the flames, or without a stone left to throw
     const push = e.type === 'ram' || e.type === 'tower', p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]);
-    if (u.seat) { u.face = push ? [u.x + f[0] * 3, 0, u.z + f[2] * 3] : p; u.pose = push ? ANIM.push : ANIM.crank; u.poseT = (S.tick % 80) / 80; this.job(u, 'crew', push ? 'push' : 'crew', push ? `Pushing ${label(e.id)}` : `Working ${label(e.id)}`); } else { u.face = null; this.job(u, 'crew', 'crew', `Heading for ${label(e.id)}`); }
+    if (u.seat) { u.face = push ? [u.x + f[0] * 3, 0, u.z + f[2] * 3] : p; u.pose = push ? ANIM.push : ANIM.crank; u.poseT = (S.tick % 80) / 80; if (!e.rate && e.idle > 60) this.job(u, 'crew', 'wait', `Too few hands for ${label(e.id)}`); else this.job(u, 'crew', push ? 'push' : 'crew', push ? `Pushing ${label(e.id)}` : `Working ${label(e.id)}`); } else { u.face = null; this.job(u, 'crew', 'crew', `Heading for ${label(e.id)}`); }
     return true;
   }
   join(u: Person, e: Engine) { e.crew.push(u.id); u.engine = e.id; u.mem.job = 'crew'; this.us.note(u, 'crew', `Taking a free place at ${label(e.id)}`); if (u.side === 'raid') this.sim.emit('manned', e.id, `${label(u.id)} took a place at ${label(e.id)}`, [u.x, 0, u.z], { other: u.id }); }

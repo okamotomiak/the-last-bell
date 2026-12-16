@@ -3,17 +3,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newRecording, isFailure } from '../src/game/recording.ts';
 import { LIMIT, SIEGE0, headcount, readDesign, readSiege, siegeScenario } from '../src/game/siege.ts';
-import { about, coming, ordersFor, raidersLeft, starsOf, threatAt, whyFell } from '../src/game/story.ts';
-import { KINDS, UNIT_KINDS, type Blueprint } from '../src/sim/model.ts';
+import { about, coming, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
+import { KINDS, UNIT_KINDS, type Blueprint, type Scenario } from '../src/sim/model.ts';
+import { plan, row } from '../src/sim/layout.ts';
+import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { CHALLENGES, SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
 
-const s = SCENARIOS.timber, rec = (() => {
-  const bp = s.starter!, sim = new Simulation(RAPIER, bp, s, {}), r = newRecording(1, bp, s);
-  while (!sim.ended) { sim.step(); const d = sim.drain(); for (const b of d.bodies) r.bodies[b.slot] = b; r.frames.push(...d.frames); r.events.push(...d.events); r.notes.push(...d.notes); r.aims.push(...d.aims); r.shots.push(...d.shots); }
+function record(bp: Blueprint, s: Scenario, until = Infinity) {
+  const sim = new Simulation(RAPIER, bp, s, {}), r = newRecording(1, bp, s);
+  while (!sim.ended && sim.tick < until) { sim.step(); const d = sim.drain(); for (const b of d.bodies) r.bodies[b.slot] = b; r.frames.push(...d.frames); r.events.push(...d.events); r.notes.push(...d.notes); r.aims.push(...d.aims); r.shots.push(...d.shots); }
   r.result = sim.result; r.ended = true; return r;
-})();
+}
+const s = SCENARIOS.timber, rec = record(s.starter!, s);
 test('the starter wall falls and the reason runs from the first break to the bell', () => {
   assert.equal(rec.result!.won, false); const why = whyFell(rec); assert(why.length >= 2 && why.length <= 6, `${why.length} steps`);
   for (let i = 1; i < why.length; i++) assert(why[i].tick >= why[i - 1].tick, 'in order'); assert(isFailure({ type: why[0].icon } as never), 'starts with a failure'); assert(why.at(-1)!.tick <= rec.result!.tick + 1);
@@ -30,4 +33,9 @@ test('a first version castle loads, a removed yard opens in the sandbox, nonsens
 test('a siege is always one the physics can handle', () => {
   for (const raw of [null, 'x', { people: { footman: 1e9, captain: NaN }, engines: Array(40).fill({ type: 'tower', at: 9 }), duration: -4, shape: 'moon' }, { engines: [null, { type: 'dragon' }] }]) { const x = readSiege(raw); assert(headcount(x) <= LIMIT.people && x.engines.length <= LIMIT.engines && x.duration >= 10); siegeScenario(x); }
   const old = readSiege({ raiders: 10, wave2: 5, boulders: 3, mass: 200, duration: 40 }); assert.equal(old.people.footman, 15); assert.equal(old.waves, 2); assert.equal(old.stones!.count, 3); assert.equal(old.engines.length, 0);
+});
+test('a siege nobody can get into is skipped once the arrows stop', () => {
+  const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, bp = plan(sc, row('post', 48, -10.75, 0.457, 4.5), 'iron', [['archer', 7.9, 1]]);
+  const r = record(bp, sc), end = r.result!.tick, last = Math.max(...r.shots.filter(x => x.end !== Infinity).map(x => x.end)); let on = 0, late = 0; for (let t = 0; t < end; t += 10) if (stalemate(r, t)) { on += 10; if (t < last) late++; }
+  assert(r.result!.won && r.shots.length > 4); assert.equal(late, 0, 'never while arrows fly'); assert(on > end - last - 5 * 60 && on > 120, `${on} of ${end - last} ticks skipped`);
 });

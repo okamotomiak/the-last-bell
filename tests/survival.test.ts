@@ -265,3 +265,10 @@ test('the yard has room for so many defenders, and bowmen shoot back when the ro
   assert.equal(survivalScenario({ ...s, blueprint: { ...s.blueprint, units: [...units, ...units, ...units].map((u, i) => ({ ...u, id: `archer-${i + 1}` })) } }).crew, most * 3, 'an old save keeps its people');
   let shots = 0; run({ ...s.blueprint, units }, sc, {}, S => { shots += S.units.list.filter(u => u.type === 'bowman' && u.mem.job === 'shoot' && u.state !== 'down').length; }); assert.ok(shots > 100, 'bowmen stop and shoot');
 });
+test('a save with every place filled loads again, and so does one from before the limit', () => {
+  for (const [wave, n] of [[3, survivalScenario({ ...newSurvival('normal', 1), wave: 3 }).crew!], [3, 24]]) {
+    const s = { ...newSurvival('normal', 1), wave }, won = (w: number) => ({ wave: w, won: true, reason: 'The bell still stands', t: 30, earned: 58 + 5 * w, lost: 0, down: 0, wrecked: 0 });
+    const units = Array.from({ length: n }, (_, i) => ({ id: `guard-${i + 1}`, kind: 'guard' as const, x: -5 + (i % 12) * 0.9, y: 0, z: i < 12 ? -0.5 : 0.5, yaw: 0 }));
+    assert.equal(parseSurvival(JSON.stringify({ ...s, history: [won(1), won(2)], blueprint: { ...s.blueprint, units } })).blueprint.units.length, n);
+  }
+});

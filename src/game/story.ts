@@ -87,12 +87,12 @@ export function threatAt(r: Recording, tick: number): Threat {
   return raid.length ? { text: 'Raiders are on their way', level: 0 } : { text: raidersLeft(r, tick) ? 'Quiet, but more are coming' : 'Quiet for now', level: 0 };
 }
 
-const DULL = new Set<SimEvent['type']>(['muster', 'reroute', 'blocked', 'shift', 'dodge', 'spawn', 'recover', 'fall']), STUCK = new Set(['muster', 'wait', 'down']);
+const DULL = new Set<SimEvent['type']>(['muster', 'reroute', 'blocked', 'shift', 'dodge', 'spawn', 'recover', 'fall']), STUCK = new Set(['muster', 'wait', 'down', 'fallen']);
 /** True when nobody can get in and nobody is doing anything about it: no shots, no blows, no orders for a while, nor in what is already worked out ahead. */
 export function stalemate(r: Recording, tick: number, still = 4 * HZ): boolean {
   const from = tick - still; if (from < SETTLE || (r.result && tick >= r.result.tick) || capLeader(r, tick)) return false; const raid = raidersAt(r, tick); if (!raid.length || !raid.every(b => b.born < from && STUCK.has(noteAt(r, b.id, tick)?.state ?? 'seek') && STUCK.has(noteAt(r, b.id, from)?.state ?? 'seek'))) return false;
   for (let i = since(r.events, from); i < r.events.length; i++) if (!DULL.has(r.events[i].type)) return r.events[i].type === 'win' && r.events[i].tick > tick;
-  for (let i = r.shots.length - 1; i >= 0 && i > r.shots.length - 200; i--) if (r.shots[i].end > from) return false;
+  for (let i = r.shots.length - 1; i >= 0 && i > r.shots.length - 200; i--) if ((r.shots[i].end === Infinity ? r.shots[i].born + 4 * HZ : r.shots[i].end) > from) return false; // each arrow is written down twice, the first time without an end
   for (let i = r.aims.length - 1; i >= 0 && i > r.aims.length - 40; i--) if (r.aims[i].fireAt + r.aims[i].flight * HZ > from) return false;
   return !r.scenario.impacts.some(i => i.t * HZ > from) ;
 }

@@ -109,7 +109,7 @@ const terrain = (): Box[] => [
 ];
 const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
 /** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
-const CREW = { easy: 12, normal: 9, hard: 8 };
+const CREW = { easy: 12, normal: 8, hard: 8 };
 export function survivalScenario(s: SurvivalState): Scenario {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
   // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
@@ -117,7 +117,7 @@ export function survivalScenario(s: SurvivalState): Scenario {
   const groups = groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
   return { id: 'survival', version: 1, name: 'The Long Siege', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
     crew: Math.max(CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
-    duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, terrain: terrain(),
+    duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },
     entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
@@ -284,7 +284,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!bp || bp.version !== 2 || bp.seed !== s.seed || bp.scenario !== 'survival' || bp.scenarioVersion !== 1 ||
       !Array.isArray(bp.units) || !Array.isArray(bp.fastenings) || !Array.isArray(loose) || bp.fastenings.length + loose.length > 5000)
     throw new Error('Invalid survival blueprint.');
-  const scenario = survivalScenario(newSurvival(s.difficulty, s.seed));
+  const scenario = { ...survivalScenario(newSurvival(s.difficulty, s.seed)), crew: undefined }; // the limit grows, and older saves had none
   const blueprint = parseBlueprint({ ...bp, fastenings: [...bp.fastenings, ...loose] }, { survival: scenario });
   const ids = new Set<string>();
   for (const f of blueprint.fastenings) {

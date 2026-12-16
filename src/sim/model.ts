@@ -42,6 +42,8 @@ export interface Scenario {
   crew?: number;
   /** How steeply the camera looks down at first. For yards whose roads hide behind rock. */
   steep?: number;
+  /** Raiders run for an open bell when this many archers can see them. */
+  rush?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;

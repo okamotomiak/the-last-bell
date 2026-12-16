@@ -30,7 +30,7 @@ const gauge = (s: string) => s === 'down' || s === 'retreat';
 export class Throw {
   E: Engines; private air: Flying[] = []; private coming: Lane[] = []; private bolts = 0;
   /** Pieces shot at to no effect, and how often. All crews of raiders share it, so one learns from the other. */
-  private duds = new Map<string, number>();
+  private duds = new Map<string, number>(); private beaten = new Set<string>();
   constructor(E: Engines) { this.E = E; }
   private get S() { return this.E.sim; }
   kit(e: Engine) { return e.side === 'home' && e.type === 'ballista' ? HOME_BALLISTA : KIT[e.type]!; }
@@ -113,7 +113,9 @@ export class Throw {
     const m = e.mark!, p = this.S.pos(b); if (e.shots === m.shots) return;
     if (dist(p, m.p) > 0.12 || b.wear > m.wear + 0.04) { this.duds.delete(b.id); return; }
     const was = this.duds.get(b.id) ?? 0, n = was + (e.type === 'trebuchet' ? 1.5 : 1); this.duds.set(b.id, n); if (was >= FUTILE || n < FUTILE) return; // a trebuchet is slow, so it learns faster
-    for (const o of this.standing()) if (o !== b && o.type === b.type && o.kind === b.kind && dist(this.S.pos(o), p) < 2.2) this.duds.set(o.id, Math.max(this.duds.get(o.id) ?? 0, FUTILE - 1));
+    // its neighbours get one more try, and a second failure settles it for every stone like it
+    const kind = b.type ?? b.kind, all = !isWooden(b) && this.beaten.has(kind); this.beaten.add(kind);
+    for (const o of this.standing()) if (o !== b && o.type === b.type && o.kind === b.kind && (all || dist(this.S.pos(o), p) < 2.2)) this.duds.set(o.id, Math.max(this.duds.get(o.id) ?? 0, all ? FUTILE : FUTILE - 1));
     this.S.emit('reroute', e.id, `${label(e.id)} gives up on ${label(b.id)}`, this.S.pos(e.b), { other: b.id, inferred: 'Shot after shot and it has not moved. The crew looks for something weaker' });
   }
   /** Flight time of the first arc that gets there, or 0. Raiders shoot at walls anyway, so only rock and their own engines stop them. */
@@ -159,7 +161,9 @@ export class Throw {
       bell: () => S.bodies.filter(b => b.frame && !b.gone && (b.kind === 'log')).map(b => ({ b, p: S.pos(b) })).sort((a, b) => b.p[1] - a.p[1]),
       high: () => [...this.knots(home().filter(u => u.type === 'archer' && S.units.feet(u) > 1.2)).map(k => ({ b: null, p: [k.p[0], k.p[1] - 0.7, k.p[2]] as V3 })), ...this.standing().map(b => ({ b, p: S.pos(b) })).filter(x => x.p[1] > 1.5).sort((a, b) => b.p[1] - a.p[1])],
     };
-    for (const a of new Set([want, 'wall', 'unit', 'bell'])) { const L = by[a]().slice(0, 5); out.push(...L); if (out.length >= 5) break; }
+    // a wall that held them off still shields the bell: with nobody in sight they start on it again
+    if (this.duds.size && this.standing().length && !walls().length && !home().length) { this.duds.clear(); this.beaten.clear(); }
+    for (const a of new Set([want, 'wall', 'unit', ...(this.standing().length ? [] : ['bell'])])) { const L = by[a]().slice(0, 5); out.push(...L); if (out.length >= 5) break; }
     return out;
   }
   private homeTargets(e: Engine, K: Kit): { b: Body; p: V3 }[] {
