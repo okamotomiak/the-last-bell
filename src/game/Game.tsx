@@ -17,14 +17,14 @@ import type { Tool } from './editing.ts';
 import { nudgeKey } from './view/editor.tsx';
 
 function Top() {
-  const { phase, sid, past, future, undo, redo, leave, runs, watch, side, overlay, set, pref, home, storageOk, sound, sv } = usePick('phase', 'sid', 'past', 'future', 'undo', 'redo', 'leave', 'runs', 'watch', 'side', 'overlay', 'set', 'pref', 'home', 'storageOk', 'sound', 'sv'), file = useRef<HTMLInputElement>(null), m = modeOf(sid), name = m === 'challenge' ? SCENARIOS[sid].name : m === 'survival' && sv ? `Survival, wave ${phase === 'build' ? sv.wave : (sv.history.at(-1)?.wave ?? sv.wave)}` : MODE[m], last = runs.at(-1);
+  const { phase, sid, past, future, undo, redo, leave, runs, watch, side, overlay, set, pref, home, storageOk, sound, sv, snap } = usePick('phase', 'sid', 'past', 'future', 'undo', 'redo', 'leave', 'runs', 'watch', 'side', 'overlay', 'set', 'pref', 'home', 'storageOk', 'sound', 'sv', 'snap'), file = useRef<HTMLInputElement>(null), m = modeOf(sid), name = m === 'challenge' ? SCENARIOS[sid].name : m === 'survival' && sv ? `Survival, wave ${phase === 'build' ? sv.wave : (sv.history.at(-1)?.wave ?? sv.wave)}` : MODE[m], last = runs.at(-1);
   return (
     <header className="top">
       {phase === 'build' ? <B n="home" label="Back to the menu" go={() => toMenu(m === 'challenge' ? 'challenges' : 'title')} /> : <B n="back" label="Back to building" text="Build" k="B" go={() => leave('build')} />}
       {phase !== 'run' && <h1>{name}</h1>}{phase === 'build' ? <Purse /> : phase === 'run' ? <Status /> : null}
       <div className="right">
         {phase === 'build' && <><B n="undo" label="Undo" k="Ctrl Z" disabled={!past.length} go={undo} /><B n="redo" label="Redo" k="Ctrl Shift Z" disabled={!future.length} go={redo} /></>}
-        <Menu n="eye" label="View"><Item n="home" k="H" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Check on={side} go={v => set({ side: v })}>Side view</Check>{phase !== 'build' && <Check on={overlay} go={v => pref({ overlay: v })}>Show the load on each piece</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check></Menu>
+        <Menu n="eye" label="View"><Item n="home" k="H" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Check on={side} go={v => set({ side: v })}>Side view</Check>{phase !== 'build' && <Check on={overlay} go={v => pref({ overlay: v })}>Show the load on each piece</Check>}{phase === 'build' && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check></Menu>
         <Menu n="menu" label="More">
           {phase === 'build' && <>{m !== 'survival' && <><Item n="scroll" go={() => set({ dialog: 'drafts' })}>Drafts</Item><Item n="undo" go={reset}>Back to the starter</Item></>}<Item n="erase" go={clearYard}>{m === 'survival' ? 'Sell everything' : 'Clear the yard'}</Item><Item n="lower" go={exportJson}>Export</Item><Item n="raise" go={() => file.current?.click()}>Import</Item>{last && <Item n="play" go={() => watch(last)}>Watch the last run</Item>}<hr /></>}
           <Item n="gear" go={() => set({ dialog: 'settings' })}>Settings</Item><Item n="people" go={() => set({ dialog: 'help' })}>How to play</Item>{phase !== 'build' && <Item n="home" go={() => leave('title')}>Leave to the title</Item>}{!storageOk && <p className="warn">This browser is not saving your castles. Export to keep one.</p>}
@@ -41,7 +41,7 @@ function keys(e: KeyboardEvent) {
   if (g.phase === 'build') {
     if (nudgeKey(e)) return;
     const t = (Object.keys(KEYED) as Tool[]).find(x => KEYED[x] === e.key); if (t) { if (allowed(t, g.scenario())) pickTool(t); return; }
-    if (k === 'r') turn(); else if (k === 'e') raise(0.25); else if (k === 'q') raise(-0.25); else if (k === 't') tilt(e.shiftKey ? -15 : 15); else if (k === 'c') duplicate(); else if (k === 'delete' || k === 'backspace') remove(); else if (k === 'escape') g.set({ tool: 'select', sel: null }); return;
+    if (k === 'r') turn(); else if (k === 'e') raise(0.25); else if (k === 'q') raise(-0.25); else if (k === 't') tilt(e.shiftKey ? -15 : 15); else if (k === 'c') duplicate(); else if (k === 'g') g.pref({ snap: !g.snap }); else if (k === 'delete' || k === 'backspace') remove(); else if (k === 'escape') g.set({ tool: 'select', sel: null }); return;
   }
   if (g.phase === 'run' && k >= '1' && k <= '5') return command(+k); if (k === 'escape' && g.aiming) return g.set({ aiming: false }); if (k === 'escape' && g.leaving) return g.set({ leaving: null, playing: true }); if (k === 'escape' && g.phase === 'run') return g.set({ playing: false }); if (k === 'b' || k === 'escape') g.leave('build'); else if (k === ',' || (e.key === 'ArrowLeft' && g.phase === 'review')) step(-1); else if (k === '.' || (e.key === 'ArrowRight' && g.phase === 'review')) step(1);
 }

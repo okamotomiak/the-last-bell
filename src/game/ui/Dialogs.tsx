@@ -29,14 +29,14 @@ function Drafts({ close }: { close: () => void }) {
     </Dialog>
   );
 }
-const KEYS: [string, string][] = [['Space', 'Start, play and pause'], ['B', 'Back to building'], ['Esc', 'Put the tool away, or pause a siege'], ['Arrows and Enter', 'Move the next piece and put it down, Shift for small steps'], ['1 2 3 4 5 6', 'Select, post, beam, stone, fasten, remove'], ['R', 'Turn'], ['E and Q', 'Raise and lower'], ['T', 'Tilt, with Shift the other way'], ['C and Del', 'Duplicate and remove'], ['Ctrl or Cmd Z', 'Undo, with Shift redo'], [', and .', 'One frame back and forward'], ['W A S D', 'Move the camera'], ['F and H', 'Look at the selection, look at the whole yard'], ['1 to 5 in a siege', 'Give the orders shown on the buttons']];
+const KEYS: [string, string][] = [['Space', 'Start, play and pause'], ['B', 'Back to building'], ['Esc', 'Put the tool away, or pause a siege'], ['Arrows and Enter', 'Move the next piece and put it down, Shift for small steps'], ['Arrows', 'Move the selected piece 5 cm, with Shift 25 cm'], ['G', 'Snapping on and off'], ['1 2 3 4 5 6', 'Select, post, beam, stone, fasten, remove'], ['R', 'Turn'], ['E and Q', 'Raise and lower'], ['T', 'Tilt, with Shift the other way'], ['C and Del', 'Duplicate and remove'], ['Ctrl or Cmd Z', 'Undo, with Shift redo'], [', and .', 'One frame back and forward'], ['W A S D', 'Move the camera'], ['F and H', 'Look at the selection, look at the whole yard'], ['1 to 5 in a siege', 'Give the orders shown on the buttons']];
 function Help({ close }: { close: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches;
   return (
     <Dialog title="How to play" close={close}>
       <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
       <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
-      {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Tap something to select it. Drag it to move it.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
+      {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it a little.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
       <details open={!touch}><summary>Keyboard</summary><dl className="keys">{KEYS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl></details>
     </Dialog>
   );

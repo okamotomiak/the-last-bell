@@ -1,7 +1,7 @@
 // The choices a player makes with the build tools, without a browser. Run: npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ghosts, place, spotFor, type Brush, type Tool } from '../src/game/editing.ts';
+import { ghosts, nudged, place, spotFor, type Brush, type Tool } from '../src/game/editing.ts';
 import { LIMIT, SIEGE0, readDesign, siegeScenario } from '../src/game/siege.ts';
 import { KINDS, UNIT_KINDS, UNIT_SPEC, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -26,4 +26,12 @@ test('selling a hurt defender is no cure, and mending never costs more than repl
 test('a file with too many pieces is refused', () => { const pieces = Array.from({ length: LIMIT.pieces + 1 }, (_, i) => ({ id: `post-${i + 1}`, kind: 'post', x: 0, y: 1.2, z: 0, yaw: 0 })); assert.throws(() => readDesign({ ...empty, pieces }, SIEGE0), /holds/); });
 test('a beam aimed at an end post slides in until it fits', () => {
   const s = SCENARIOS.timber, bp = s.starter!, posts = bp.pieces.filter(p => p.kind === 'post'), b = brush('beam'); for (const p of posts) { const at = spotFor(b, aim(p.x, p.z, p.id, 2.4), bp, s), g = ghosts(b, at, at, bp, s); assert.equal(g[0].error, null, p.id); }
+});
+const drop = (bp: Blueprint, tool: Tool, x: number, z: number, free = false) => { const b = { ...brush(tool), free }, at = spotFor(b, aim(x, z), bp, yard), g = ghosts(b, at, at, bp, yard); assert.equal(g[0].error, null); return place(g, yard)(bp); };
+test('pieces aimed roughly line up, and not when snapping is off', () => {
+  let bp = drop(empty, 'post', 0.06, 1.1); assert.deepEqual([bp.pieces[0].x, bp.pieces[0].z], [0, 1]); bp = drop(bp, 'post', 0.9, 1.2); assert.deepEqual([bp.pieces[1].x, bp.pieces[1].z], [0.775, 1], 'same row, same spacing');
+  let st = drop(empty, 'stone', 0, 1); st = drop(st, 'stone', 0.75, 1.2); assert.deepEqual([st.pieces[1].x, st.pieces[1].z], [0.91, 1], 'pushed out flush'); const f = drop(bp, 'post', 1.63, 1.17, true); assert.deepEqual([f.pieces[2].x, f.pieces[2].z], [1.63, 1.17]);
+});
+test('a nudge moves a piece a little, stops at its neighbour and never climbs it', () => {
+  const bp = drop(drop(empty, 'stone', 0, 1), 'stone', 1.5, 1), id = bp.pieces[1].id, a = nudged(id, -0.05, 0, bp, yard)!; assert.equal(a.error, null); assert(Math.abs(a.piece!.x - bp.pieces[1].x + 0.05) < 1e-6); const b = nudged(id, 0.3 - bp.pieces[1].x, 0, bp, yard)!; assert.match(b.error!, /Overlaps/); assert.equal(b.piece!.y, bp.pieces[1].y);
 });

@@ -14,7 +14,7 @@ const WALL_GAP = 3.3, TILE = 1, RANGE = 25, KEEP = 2.5, SHY = 3.5;
 export type PlanKind = 'open' | 'chop' | 'ladder' | 'engine' | 'none';
 /** The breach everyone works towards. x, z is the raiders' side of it. */
 export interface Plan { kind: PlanKind; x: number; z: number; id: string | null; eta: number; why: string }
-interface Stone { id: string; /** where it lands, and where it first comes down to head height */ x: number; z: number; x0: number; z0: number; eta: number; dx: number; dz: number }
+interface Stone { id: string; /** where it lands, and where it first comes down to head height */ x: number; z: number; x0: number; z0: number; eta: number; dx: number; dz: number; /** rolling, or thrown by the raiders themselves, whose crew calls out */ roll: boolean; own: boolean }
 interface Place { c: number; x: number; z: number; s: number; seen: number }
 type Seen = { l: Lane; at: number };
 
@@ -77,8 +77,8 @@ export class War {
   private watchStones() {
     const S = this.sim, n = S.nav, g = S.T.gravity; this.stones.length = 0;
     for (const b of S.bodies) {
-      if (b.gone || b.kind !== 'boulder') continue; const p = b.rb.translation(), q = b.rb.linvel(), sp = Math.hypot(q.x, q.y, q.z); if (p.y < 0.9 && Math.abs(q.y) < 1 && sp > 2 && sp < 8) { this.stones.push({ id: b.id, x: p.x + q.x * 0.7, z: p.z + q.z * 0.7, x0: p.x, z0: p.z, eta: S.tick + 42, dx: q.x / sp, dz: q.z / sp }); continue; } /* rolling on */ if (sp < 4) continue; this.us.whizz([p.x, p.y, p.z], 2.2, 0.2, b.id);
-      let x0 = NaN, z0 = 0; for (let t = 0.1; t < 3; t += 0.1) { const x = p.x + q.x * t, z = p.z + q.z * t, y = p.y + q.y * t - (g * t * t) / 2, c = n.cell(x, z); if (y < 2.3 && x0 !== x0) { x0 = x; z0 = z; } if (y < 0.3 || (c >= 0 && y < n.height[c] + 0.2)) { const h = Math.hypot(q.x, q.z) || 1; this.hits.set(b.id, { x, z, at: S.tick }); this.stones.push({ id: b.id, x, z, x0: x0 === x0 ? x0 : x, z0: x0 === x0 ? z0 : z, eta: S.tick + t * HZ, dx: q.x / h, dz: q.z / h }); break; } }
+      if (b.gone || b.kind !== 'boulder') continue; const p = b.rb.translation(), q = b.rb.linvel(), sp = Math.hypot(q.x, q.y, q.z); if (p.y < 0.9 && Math.abs(q.y) < 1 && sp > 2 && sp < 8) { this.stones.push({ id: b.id, x: p.x + q.x * 0.7, z: p.z + q.z * 0.7, x0: p.x, z0: p.z, eta: S.tick + 42, dx: q.x / sp, dz: q.z / sp, roll: true, own: b.side === 'raid' }); continue; } /* rolling on */ if (sp < 4) continue; this.us.whizz([p.x, p.y, p.z], 2.2, 0.2, b.id);
+      let x0 = NaN, z0 = 0; for (let t = 0.1; t < 3; t += 0.1) { const x = p.x + q.x * t, z = p.z + q.z * t, y = p.y + q.y * t - (g * t * t) / 2, c = n.cell(x, z); if (y < 2.3 && x0 !== x0) { x0 = x; z0 = z; } if (y < 0.3 || (c >= 0 && y < n.height[c] + 0.2)) { const h = Math.hypot(q.x, q.z) || 1; this.hits.set(b.id, { x, z, at: S.tick }); this.stones.push({ id: b.id, x, z, x0: x0 === x0 ? x0 : x, z0: x0 === x0 ? z0 : z, eta: S.tick + t * HZ, dx: q.x / h, dz: q.z / h, roll: false, own: b.side === 'raid' }); break; } }
     }
   }
   /** Rebuilds the danger maps. `hot` keeps everything except archers, for choosing where to stand. */
@@ -188,11 +188,11 @@ export class War {
   /** A stone is coming down here, or a friendly engine is about to let go at this spot. Moves them out of the way. Both sides use it. */
   dodge(u: Person): boolean {
     const S = this.sim, t = S.tick, n = S.nav; if (u.state === 'dodge' && t < (u.mem.until as number)) return true; if (u.hold > 8) return false; // caught fast
-    let x = 0, z = 0, r = 0, until = 0, what = '', dx = 0, dz = 0;
+    let x = 0, z = 0, r = 0, until = 0, what = '', dx = 0, dz = 0, roll = false;
     for (const s of this.stones) { // they need to notice, and some are slow about it
-      const left = s.eta - t, q = hash(u.seed, s.id.length * 31 + (+s.id.split('-')[1] || 0)); if (left > 72 || left < 8 || q > 0.88 || left > 70 - q * 40) continue;
+      const left = s.eta - t, q = hash(u.seed, s.id.length * 31 + (+s.id.split('-')[1] || 0)); if (left > 72 || left < 8 || (!s.roll && !(s.own && u.side === 'raid') && (q > 0.88 || left > 70 - q * 40))) continue;
       const k = Math.max(0, (u.x - s.x) * -s.dx + (u.z - s.z) * -s.dz), m = Math.min(k, Math.hypot(s.x0 - s.x, s.z0 - s.z)), px = s.x - s.dx * m, pz = s.z - s.dz * m; if (Math.hypot(u.x - px, u.z - pz) > (m > 1 ? 1.1 : 1.7)) continue; // it skims in at head height first
-      x = px; z = pz; r = 2.3; until = s.eta + 25; what = s.id; dx = s.dx; dz = s.dz; break;
+      x = px; z = pz; r = 2.3; until = s.eta + 25; what = s.id; dx = s.dx; dz = s.dz; roll = s.roll; break;
     }
     if (!what && u.side === 'raid') for (const m of this.lanes.values()) {
       const l = m.l, left = l.eta - t; if (l.side !== 'raid' || left > 135 || left < -15) continue; const R = Math.max(KEEP, l.r); let px = l.to[0], pz = l.to[2];
@@ -201,8 +201,8 @@ export class War {
     }
     if (!what && !(u.mem.job === 'go' && Math.hypot(u.vx, u.vz) > 0.8)) { const f = this.burning(u.x, u.z, u.y - 0.9); if (f) { x = f.p[0]; z = f.p[2]; r = f.r + 0.3; until = t + 45; what = 'fire'; } }
     if (!what) return false;
-    let best = -1, bd = 1e9; const s = n.cell(u.x, u.z), k = Math.ceil((r + 1) / CELL); if (s < 0) return false;
-    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const c = s + dj * n.w + di; if (c < 0 || c >= n.n || Math.abs((c % n.w) - (s % n.w)) > k || n.blocked[u.size][c]) continue; const cx = n.x(c) - x, cz = n.z(c) - z; if (Math.hypot(cx, cz) < r) continue; const d = Math.hypot(di, dj) + Math.abs(cx * dx + cz * dz) * 1.5 + (u.side === 'raid' && this.wall[c] < 1.6 ? 4 : 0) + (this.flames.length && this.burning(n.x(c), n.z(c), n.height[c]) ? 12 : 0); if (d < bd && n.clear(s, c, u.size)) { bd = d; best = c; } }
+    let best = -1, bd = 1e9; const s = n.cell(u.x, u.z), k = Math.ceil((r + 1) / CELL), mine = (u.x - x) * dz - (u.z - z) * dx; if (s < 0) return false; // which side of its path they are on
+    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const c = s + dj * n.w + di; if (c < 0 || c >= n.n || Math.abs((c % n.w) - (s % n.w)) > k || n.blocked[u.size][c]) continue; const cx = n.x(c) - x, cz = n.z(c) - z; const off = cx * dz - cz * dx; if (roll ? Math.abs(off) < 1.3 || (Math.abs(mine) > 0.3 && off * mine < 0) : Math.hypot(cx, cz) < r) continue; const d = Math.hypot(di, dj) + (off * mine < 0 ? 3 : 0) + Math.abs(cx * dx + cz * dz) * 1.5 + (u.side === 'raid' && this.wall[c] < 1.6 ? 4 : 0) + (this.flames.length && this.burning(n.x(c), n.z(c), n.height[c]) ? 12 : 0); if (d < bd && n.clear(s, c, u.size)) { bd = d; best = c; } }
     if (best < 0) return false;
     u.mem.back = u.state === 'dodge' ? u.mem.back : u.state; u.mem.until = until; u.mem.job = 'dodge'; u.hold = 0; if (what === 'fire') u.face = null; this.us.go(u, { x: n.x(best), z: n.z(best), r: 0.2, why: 'Stepping clear' }, { fear: 0 }); this.us.note(u, 'dodge', what === 'fire' ? 'Getting away from the flames' : what.startsWith('boulder') ? 'Stone coming, stepping aside' : `Stepping clear of ${label(what)}'s shot`);
     if (what.startsWith('boulder') && u.mem.dodged !== what && !this.us.list.some(o => o !== u && o.mem.dodged === what)) S.emit('dodge', u.id, `${label(u.id)} jumped clear of ${label(what)}`, [u.x, u.y, u.z], { other: what }); u.mem.dodged = what; return true;

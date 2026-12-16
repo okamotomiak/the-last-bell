@@ -18,6 +18,8 @@ const KIT: Partial<Record<EngineType, Kit>> = {
   mangonel: { cad: 9, mass: 60, lead: 45, pitch: [50, 60, 42, 68], speed: 0, min: 9, max: 24, arc: 45, wide: 0.55, up: 1, r: 1.3 },
 };
 const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.15 };
+/** Shots without effect before a crew tries something else. */
+const FUTILE = 3;
 /** Wind pushes stones far less than arrows. Crews learn to allow for it. */
 const WIND = 0.03;
 /** How wide a shot may go, in metres at 15 m, for the first, second, third and later shots at one spot. */
@@ -27,6 +29,8 @@ const gauge = (s: string) => s === 'down' || s === 'retreat';
 
 export class Throw {
   E: Engines; private air: Flying[] = []; private coming: Lane[] = []; private bolts = 0;
+  /** Pieces shot at to no effect, and how often. All crews of raiders share it, so one learns from the other. */
+  private duds = new Map<string, number>();
   constructor(E: Engines) { this.E = E; }
   private get S() { return this.E.sim; }
   kit(e: Engine) { return e.side === 'home' && e.type === 'ballista' ? HOME_BALLISTA : KIT[e.type]!; }
@@ -91,17 +95,26 @@ export class Throw {
 
   // ---- choosing ----
   private choose(e: Engine, K: Kit): Pick | null {
-    const last = e.last ? this.S.body(e.last) : undefined; if (last && !isWooden(last) && isPiece(last) && dist(this.S.pos(last), last.home) < 0.3) e.baffled = Math.min(5, e.baffled + 1); e.last = null;
+    const last = e.last ? this.S.body(e.last) : undefined; if (last && !isWooden(last) && isPiece(last) && dist(this.S.pos(last), last.home) < 0.3) e.baffled = Math.min(5, e.baffled + 1);
+    if (e.side === 'raid' && last && isPiece(last) && e.mark) this.learn(e, last); e.last = null;
     const list = e.side === 'home' ? this.homeTargets(e, K) : this.raidTargets(e), from0 = this.S.pos(e.b); let blocked = false;
     for (const t of list.slice(0, 8)) {
       if (e.avoid && dist(e.avoid, t.p) < 2.5) continue; const D = Math.hypot(t.p[0] - from0[0], t.p[2] - from0[2]); if (D < K.min || D > K.max) continue;
       const T = this.arc(e, K, t.p, t.b); if (!T) { blocked = true; continue; }
-      const d = e.near ? dist(e.near, t.p) : 99; e.ranged = d < 1.6 ? Math.min(3, e.ranged + 1) : d < 4 ? Math.max(0, e.ranged - 1) : 0; e.near = t.p; e.last = t.b?.id ?? null;
+      const d = e.near ? dist(e.near, t.p) : 99; e.ranged = d < 1.6 ? Math.min(3, e.ranged + 1) : d < 4 ? Math.max(0, e.ranged - 1) : 0; e.near = t.p; e.last = t.b?.id ?? null; e.mark = t.b ? { p: this.S.pos(t.b), wear: t.b.wear, shots: e.shots } : null;
       const w = WIDE[e.ranged] * K.wide * Math.max(0.5, D / 15), r = (k: number) => this.S.rand(e.i * 101 + 7, e.shots * 8 + k), side = (a: number) => r(a) + r(a + 1) - 1;
       return { who: t.b?.id ?? null, to: t.p, off: [side(0) * w, side(2) * w * 0.35, side(4) * w], T, noted: t.p };
     }
     if (blocked && e.side === 'home' && this.S.tick - e.told > 1200) { e.told = this.S.tick; this.S.emit('blocked', e.id, `${label(e.id)} has no clear shot`, from0, { inferred: 'Something stands in the way of every target in reach' }); }
     return null;
+  }
+  /** Did the last shot do anything to what it was meant for? After a few that did not, leave it and whatever is like it alone. */
+  private learn(e: Engine, b: Body) {
+    const m = e.mark!, p = this.S.pos(b); if (e.shots === m.shots) return;
+    if (dist(p, m.p) > 0.12 || b.wear > m.wear + 0.04) { this.duds.delete(b.id); return; }
+    const was = this.duds.get(b.id) ?? 0, n = was + (e.type === 'trebuchet' ? 1.5 : 1); this.duds.set(b.id, n); if (was >= FUTILE || n < FUTILE) return; // a trebuchet is slow, so it learns faster
+    for (const o of this.standing()) if (o !== b && o.type === b.type && o.kind === b.kind && dist(this.S.pos(o), p) < 2.2) this.duds.set(o.id, Math.max(this.duds.get(o.id) ?? 0, FUTILE - 1));
+    this.S.emit('reroute', e.id, `${label(e.id)} gives up on ${label(b.id)}`, this.S.pos(e.b), { other: b.id, inferred: 'Shot after shot and it has not moved. The crew looks for something weaker' });
   }
   /** Flight time of the first arc that gets there, or 0. Raiders shoot at walls anyway, so only rock and their own engines stop them. */
   private arc(e: Engine, K: Kit, to: V3, aim: Body | null): number {
@@ -130,7 +143,7 @@ export class Throw {
   private raidTargets(e: Engine): { b: Body | null; p: V3 }[] {
     const S = this.S, at = S.pos(e.b), want = e.spec?.aim ?? 'wall', out: { b: Body | null; p: V3 }[] = [], home = () => this.people('home');
     const walls = () => {
-      const all = this.standing().map(b => ({ b, p: S.pos(b) })); if (!all.length) return []; const B = S.s.bell, L = Math.hypot(B[0] - at[0], B[2] - at[2]) || 1, f: V3 = [(B[0] - at[0]) / L, 0, (B[2] - at[2]) / L], deep = (p: V3) => (p[0] - at[0]) * f[0] + (p[2] - at[2]) * f[2], front = Math.min(...all.map(a => deep(a.p))) + 1.3;
+      const all = this.standing().map(b => ({ b, p: S.pos(b) })).filter(a => (this.duds.get(a.b.id) ?? 0) < FUTILE); if (!all.length) return []; const B = S.s.bell, L = Math.hypot(B[0] - at[0], B[2] - at[2]) || 1, f: V3 = [(B[0] - at[0]) / L, 0, (B[2] - at[2]) / L], deep = (p: V3) => (p[0] - at[0]) * f[0] + (p[2] - at[2]) * f[2], front = Math.min(...all.map(a => deep(a.p))) + 1.3;
       return all.filter(a => deep(a.p) < front).map(a => {
         const over = all.filter(o => o.p[1] > a.p[1] + 0.2 && Math.hypot(o.p[0] - a.p[0], o.p[2] - a.p[2]) < 0.9).length, worked = e.near && Math.hypot(e.near[0] - a.p[0], e.near[2] - a.p[2]) < 1.3 ? 2.5 : 0;
         // low stones are pinned by what rests on them: after a few shots that moved nothing, work down from the top instead

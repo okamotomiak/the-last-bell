@@ -7,7 +7,7 @@ import { isPieceTool, isPlacing, isUnitTool, movePiece, type Tool } from '../edi
 import { GROUPS } from '../siege.ts';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
 import { about, coming, weatherWords } from '../story.ts';
-import { cancelPending, placePending, turnPending } from '../view/editor.tsx';
+import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
 import { B, Meter, Seg, usePick, useScenario } from './bits.tsx';
@@ -51,13 +51,13 @@ function Tip() {
 }
 /** Beside the thumb: what can be done with the piece in hand. */
 function Adjust() {
-  const { tool, pending, fastenWith, set, lift } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, wood = isWood(k ?? undefined), stone = isStone(k ?? undefined) && k !== 'wedge';
+  const { tool, pending, fastenWith, set, lift, snap, pref } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, wood = isWood(k ?? undefined), stone = isStone(k ?? undefined) && k !== 'wedge';
   return (
     <div className="adjust">
       {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
       {stone && <Seg label="Set new stone" value={fastenWith === 'mortar' ? 'mortar' : 'rope'} of={[['rope', 'Dry'], ['mortar', 'Mortar']]} go={v => set({ fastenWith: v })} />}
       <div className="cluster">
-        {!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower" k="Q" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
+        {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} k="G" on={snap} go={() => pref({ snap: !snap })} />}{!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower" k="Q" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
         {pending ? <><B n="close" label="Cancel" text="Cancel" go={cancelPending} /><B n="turn" label="Turn" text="Turn" go={() => turnPending()} /><button type="button" className="go place" onClick={placePending}>Place</button></> : <B n="turn" label="Turn" text="Turn" k="R" go={() => turn()} />}
       </div>
     </div>
@@ -78,6 +78,7 @@ function Inspector() {
       {touches > 0 && p && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
+      <div className="pad" role="group" aria-label="Move a little"><span>Move</span>{([['back', 'left', -1, 0], ['raise', 'away', 0, 1], ['lower', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Arrow key, Shift for more" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>
       <div className="tools">
         <B n="turn" label="Turn" k="R" go={() => turn(90)} />{p && !isTrap(p.kind) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} /><B n="lower" label="Lower" k="Q" go={() => raise(-0.25)} /></>}{(kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
         <B n="copy" label="Duplicate" k="C" go={duplicate} /><B n="eye" label="Look closer" k="F" go={focusSelected} /><B n="erase" label="Remove" k="Del" go={remove} />

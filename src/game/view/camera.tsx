@@ -29,7 +29,7 @@ export function CameraRig({ s }: { s: Scenario }) {
   useEffect(() => {
     const typing = (e: KeyboardEvent) => (e.target as HTMLElement).matches?.('input:not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey;
     const down = (e: KeyboardEvent) => {
-      if (typing(e)) return; const g = useGame.getState(); if (g.cinema && e.code !== 'Space') g.set({ cinema: false }); if (KEYS[e.code] && !(e.code.startsWith('Arrow') && (g.phase === 'review' || (g.phase === 'build' && isPlacing(g.tool)) || (e.target as HTMLElement).matches?.('input,[role=slider]')))) { live.keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
+      if (typing(e)) return; const g = useGame.getState(); if (g.cinema && e.code !== 'Space') g.set({ cinema: false }); if (KEYS[e.code] && !(e.code.startsWith('Arrow') && (g.phase === 'review' || (g.phase === 'build' && (isPlacing(g.tool) || g.sel)) || (e.target as HTMLElement).matches?.('input,[role=slider]')))) { live.keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
       if (e.code === 'KeyF') focusSelected(); if (e.code === 'Home' || e.code === 'KeyH') { const f = frame(s, aspect, g.side); camera.position.set(...f.eye); ctl.current?.target.set(...f.look); player.focus = null; }
     }, up = (e: KeyboardEvent) => live.keys.delete(e.code), blur = () => live.keys.clear();
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur); return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); live.keys.clear(); };

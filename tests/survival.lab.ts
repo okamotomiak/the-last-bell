@@ -8,6 +8,7 @@ import { applyResult, buy, newSurvival, repairAll, salvageAll, survivalScenario,
 
 type Item = { put?: Put; unit?: PutUnit; tie?: FastenKind };
 const P = (puts: Put[], tie: FastenKind = 'rope'): Item[] => puts.map(put => ({ put, tie })), U = (...u: PutUnit[]): Item[] => u.map(unit => ({ unit }));
+const each = <T,>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
 const sides = (z: number, kind: 'post' | 'stone' = 'post'): Put[] => [-1, 1].flatMap(s => kind === 'post' ? range(3, i => ['post', s * (9.15 + i * 0.64), z]) : range(2, i => ['stone', s * (9.3 + i * 0.95), z]));
 const decks = (xs: number[], z: number): Put[] => xs.flatMap((x): Put[] => [['post', x - 1.05, z - 0.3], ['post', x + 1.05, z - 0.3], ['post', x - 1.05, z + 0.3], ['post', x + 1.05, z + 0.3], ['plank', x, z]]);
 /** What a player with money left over adds: more people near the bell. */
@@ -25,6 +26,10 @@ export const PLANS: Record<string, Item[]> = {
     ...P([['mangonel', 0, -2.4]]), ...U(['mason', 1.2, -2]), ...P(range(13, i => ['stone', -6.02 + i * 0.96, 2]), 'mortar'), ...P([['ballista', -5.5, -1], ['ballista', 5.5, -1]]), ...U(['guard', -5.5, -2.2], ['guard', 5.5, -2.2]),
     ...P([['caltrops', 0, 5.5], ['pit', -4, 5.5], ['pit', 4, 5.5], ['oil', -2, 5.5], ['oil', 2, 5.5]]), ...MORE,
   ],
+  // the cheap ways a reviewer found or might find: people only, on the crags, in the open or on decks
+  crag: [...U(...each(6, (i): PutUnit => ['archer', (i % 2 ? 1 : -1) * 7.9, 1 + (i >> 1) * 1.1])), ...U(['guard', -1.2, -4.5], ['guard', 1.2, -4.5], ['guard', 0, -4]), ...U(...each(12, (i): PutUnit => ['archer', (i % 2 ? 1 : -1) * (i < 6 ? 7.5 : 8.3), 0.5 + ((i % 6) >> 1) * 1.1])), ...MORE, ...MORE],
+  field: [...U(...each(6, (i): PutUnit => ['archer', -2.5 + i, -2])), ...U(['guard', -1.2, 0], ['guard', 1.2, 0], ['guard', 0, 0.5]), ...U(...each(18, (i): PutUnit => ['archer', -6 + (i % 9) * 1.4, i < 9 ? -3 : -1])), ...MORE],
+  decks: [...P(decks([-1.3], 0)), ...U(...each(4, (i): PutUnit => ['archer', -2.2 + i * 0.62, 0]), ['guard', 0, -4.5]), ...P(decks([1.5], 0)), ...U(...each(4, (i): PutUnit => ['archer', 0.6 + i * 0.62, 0]), ['guard', 1, -5], ['guard', -1, -5]), ...P(decks([-4.2, 4.3], 0)), ...U(...each(8, (i): PutUnit => ['archer', (i % 2 ? 1 : -1) * (3.3 + (i >> 1) * 0.62), 0])), ...MORE],
 };
 const near = (a: Piece | Unit, x: number, z: number, y: number) => Math.hypot(a.x - x, a.z - z) < 0.35 && Math.abs(a.y - y) < 0.45;
 /** Goes down the list and buys whatever is missing until something is too dear. */

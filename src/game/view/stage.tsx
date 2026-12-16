@@ -3,12 +3,13 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { ballistic } from '../../sim/math.ts';
 import { ghostCost, rectOf } from '../editing.ts';
 import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf } from '../sound.ts';
 import { advance, player, small, useGame } from '../store.ts';
+import { stalemate } from '../story.ts';
 import { calm, live } from './live.ts';
 import { Marks, TONE } from './marks.ts';
 import { uniforms } from './material.ts';
@@ -17,6 +18,8 @@ import { Particles } from './particles.ts';
 import { HZ, tickOf } from './types.ts';
 import { World } from './world.ts';
 
+/** how fast a siege with nothing going on runs */
+const SKIP = 14;
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), buf = new Float32Array(POSE), AX: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /** Reused text tags placed over the canvas. */
 class Labels {
@@ -52,7 +55,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     const g = useGame.getState(), r = building ? null : rec, dt = Math.min(raw, 0.1), p = prev.current; let rate = 1; // a hidden tab stops this loop, so time never jumps
     if (r) {
-      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } if (g.phase === 'run') advance(player.cursor + 18); rate = g.playing ? (live.film ?? g.speed) : 0;
+      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const skip = g.phase === 'run' && g.playing && g.speed >= 1 && !g.patient && !g.aiming && stalemate(r, player.cursor); if (skip !== g.skipping) g.set({ skipping: skip }); if (g.phase === 'run') advance(player.cursor + (skip ? 90 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0;
       if (g.playing) { const head = headTick(r); player.cursor = Math.min(player.cursor + dt * HZ * rate, head); if (r.ended && player.cursor >= head) { if (g.phase === 'run') g.review(); else g.set({ playing: false }); } }
       if (player.cursor > p.cursor && player.cursor - p.cursor < 30) hear(r, p.cursor, player.cursor, camera); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
@@ -84,10 +87,15 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   for (const x of s.engines ?? []) { if (x.shots?.length) continue; const dx = b[0] - x.x, dz = b[2] - x.z, L = Math.hypot(dx, dz) || 1; if (x.type === 'ram' || x.type === 'tower') for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, x.z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } tag(x.x, x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, x.z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p && !live.hide) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + SPEC[p.kind].size[1] / 2 + 0.5, p.z, label(p.id)); if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
   if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
-  const gh = live.ghosts; if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!, ok = gh.filter(x => !x.error).length; tag(o.x, o.y + 1.5, o.z, bad ? `✕ ${bad.error}` : `${ok > 1 ? `${ok} for ` : ''}${ghostCost(gh)} credits`, bad ? 'danger' : 'good'); if (a.unit?.kind === 'archer' && !bad) reach(m, tag, o.x, o.y, o.z, 0, (24 + Math.min(4, Math.max(0, o.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); if (a.piece && (a.piece.kind === 'ballista' || a.piece.kind === 'mangonel')) reach(m, tag, o.x, o.y, o.z, a.piece.kind === 'ballista' ? 2 : 9, a.piece.kind === 'ballista' ? 26 : 24, a.piece.yaw, a.piece.kind === 'ballista' ? 50 : 45); }
+  const gh = live.ghosts; if (gh.length) guides(m, gh.length === 1 ? gh[0].piece : undefined, g.bp.pieces, s, g.snap); if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!, ok = gh.filter(x => !x.error).length; tag(o.x, o.y + 1.5, o.z, bad ? `✕ ${bad.error}` : `${ok > 1 ? `${ok} for ` : ''}${ghostCost(gh)} credits`, bad ? 'danger' : 'good'); if (a.unit?.kind === 'archer' && !bad) reach(m, tag, o.x, o.y, o.z, 0, (24 + Math.min(4, Math.max(0, o.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); if (a.piece && (a.piece.kind === 'ballista' || a.piece.kind === 'mangonel')) reach(m, tag, o.x, o.y, o.z, a.piece.kind === 'ballista' ? 2 : 9, a.piece.kind === 'ballista' ? 26 : 24, a.piece.yaw, a.piece.kind === 'ballista' ? 50 : 45); }
   const tool = g.tool === 'fasten'; if (!tool && !g.sel) return; const fast = new Map(g.bp.fastenings.map(f => [pairKey(f.a, f.b), f.kind])), kinds = new Map(g.bp.pieces.map(x => [x.id, x.kind])), kindOf = (id: string) => kinds.get(id);
   // shape tells the kind: square rope, cross iron, bar mortar, hollow ring nothing yet
   for (const c of q.spots) { const mine = c.a === g.sel || c.b === g.sel; if (!tool && !mine) continue; const k = pairKey(c.a, c.b), f = fast.get(k), can = canFasten(c, kindOf), hot = live.joint === k, [x, y0, z] = c.p, y = y0 + (c.b === 'ground' ? 0.12 : 0), w = hot ? 1.5 : 1; if (!can) { if (tool) m.bar(x - 0.04, y, z, x + 0.04, y, z, 0.05, TONE.dim); continue; } if (!f) m.ring(x, y, z, 0.13 * w, 0.03, TONE.chalk, 0, 8); else if (f === 'iron') m.cross(x, y, z, 0.12 * w, 0.055, TONE.ochre); else if (f === 'mortar') m.bar(x - 0.16 * w, y, z, x + 0.16 * w, y, z, 0.09, TONE.chalk); else m.bar(x - 0.08 * w, y, z, x + 0.08 * w, y, z, 0.16 * w, TONE.ochre); if (hot) tag(x, y + 0.5, z, f ? { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' }[f] : 'Not fastened'); }
+}
+/** The grid around a piece in hand, and a line to each nearby piece it is in line with. */
+function guides(m: Marks, p: Piece | undefined, all: Piece[], s: Scenario, snap: boolean) {
+  if (!p || !snap) return; const R = 1.75, b = s.build, x0 = Math.round(p.x / 0.5) * 0.5, z0 = Math.round(p.z / 0.5) * 0.5; for (let x = x0 - R; x <= x0 + R; x += 0.5) for (let z = z0 - R; z <= z0 + R; z += 0.5) { const gx = Math.round(x / 0.5) * 0.5, gz = Math.round(z / 0.5) * 0.5; if (gx > b.x0 && gx < b.x1 && gz > b.z0 && gz < b.z1) m.bar(gx - 0.035, 0.03, gz, gx + 0.035, 0.03, gz, 0.07, TONE.chalk, 0.8); }
+  for (const i of [0, 2] as const) { let best: Piece | null = null, d = 6; for (const q of all) { if (q.id === live.hide) continue; const a = [p.x, 0, p.z], c = [q.x, 0, q.z], n = Math.abs(a[2 - i] - c[2 - i]); if (Math.abs(a[i] - c[i]) < 0.006 && n > 0.3 && n < d) { d = n; best = q; } } if (best) { const y = Math.max(0.08, Math.min(p.y, best.y)); m.dashes([[p.x, y, p.z], [best.x, y, best.z]], 0.045, TONE.verd, 0.2, 0.1); } }
 }
 /** Ground fan an archer or engine can cover. */
 function reach(m: Marks, tag: Tag, x: number, y: number, z: number, lo: number, hi: number, yaw: number, half: number) {
