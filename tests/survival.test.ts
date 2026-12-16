@@ -1,0 +1,253 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { run } from './lab.ts';
+import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
+import { Nav } from '../src/sim/nav.ts';
+import { ENGINE, TUNE, tickOf, timeOf, type SimEvent } from '../src/sim/tune.ts';
+import { applyResult, buy, canAfford, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
+  spend, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
+import { DIALS, PRESETS, compareRuns, dialsToOptions, summarizeEvents } from '../src/sim/simulator.ts';
+
+const start = newSurvival('normal', 823);
+const count = (s: Scenario) => s.groups.reduce((n, g) => n + g.count, 0);
+function checkWave(s: Scenario) {
+  assert.equal(runError(s.starter, s), null);
+  assert.deepEqual(parseBlueprint(s.starter, { survival: s }), s.starter);
+  assert.ok(s.objective && s.repel && s.budget === null && s.duration >= 75 && s.duration <= 150);
+  assert.ok(s.groups.length && s.groups.every(g => g.type && g.count > 0 && Number.isInteger(g.count) && g.t >= 0 && g.t < s.duration));
+  const engines = s.engines!;
+  assert.ok(engines.length <= 5 && new Set(engines.map(e => e.id)).size === engines.length);
+  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= 45);
+  for (const [i, e] of engines.entries()) {
+    assert.ok(Math.abs(e.x) <= 9 && e.hp! > 0 && e.crew! > 0);
+    if (e.type === 'catapult') assert.ok(e.z >= 13 && e.z <= 17);
+    if (e.type === 'trebuchet') assert.ok(e.z >= 22 && e.z <= 26);
+    for (const other of engines.slice(0, i)) {
+      const a = ENGINE[e.type].dims, b = ENGINE[other.type].dims;
+      assert.ok(2 * Math.abs(other.x - e.x) >= a[0] + b[0] || 2 * Math.abs(other.z - e.z) >= a[2] + b[2]);
+    }
+  }
+}
+
+test('both sizes of raider can reach the bell by the front and either flank', () => {
+  const s = survivalScenario(start), nav = new Nav(s.yard);
+  assert.deepEqual(s.allowed, KINDS);
+  assert.deepEqual(s.units, UNIT_KINDS);
+  nav.setFixed(s.terrain.map(t => ({ ...boxObb(t), id: 'rock', fixed: true, moving: false })));
+  nav.rebuild([], 0);
+  for (const size of [0, 1]) {
+    const queue = [nav.cell(0, 16)], seen = new Set(queue);
+    for (const c of queue) for (const d of [c - 1, c + 1, c - nav.w, c + nav.w]) {
+      if (d < 0 || d >= nav.n || Math.abs(nav.x(d) - nav.x(c)) > 0.3 || seen.has(d) || !nav.passable(c, d, size)) continue;
+      seen.add(d); queue.push(d);
+    }
+    for (const x of [-9.8, 0, 9.8]) assert.ok(seen.has(nav.cell(x, 2)));
+    assert.ok(seen.has(nav.cell(s.bell[0], s.bell[2])));
+  }
+});
+
+for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+  test(difficulty + ' waves 1 to 14 are repeatable and run for five seconds', () => {
+    const base = newSurvival(difficulty, 823);
+    assert.equal(base.credits, { easy: 260, normal: 200, hard: 150 }[difficulty]);
+    assert.equal(base.stones, 60);
+    for (let wave = 1; wave <= 14; wave++) {
+      const state = { ...base, wave }, s = survivalScenario(state);
+      assert.deepEqual(s, survivalScenario(state));
+      checkWave(s);
+      assert.ok(preview(state).list.length && preview(state).warning);
+      if (wave >= 11) assert.ok(s.engines!.length);
+      const r = run(s.starter, s, {}, undefined, 5);
+      try {
+        assert.equal(timeOf(r.sim.tick), 5);
+        assert.ok(r.events.some(e => e.type === 'spawn'));
+        assert.ok(r.sim.units.raiders.some(u => !u.b.gone && r.sim.pos(u.b)[2] < s.entry.z0));
+      } finally { r.sim.free(); }
+    }
+  });
+}
+
+test('the first ten waves introduce the promised threats and the endless mix depends on the seed', () => {
+  const wave = (wave: number) => survivalScenario({ ...start, wave });
+  const types = (n: number) => wave(n).engines!.map(e => e.type).sort();
+  assert.deepEqual(wave(1).groups.map(g => g.type), ['footman']);
+  assert.deepEqual(types(1), []);
+  assert.deepEqual(types(2), ['catapult']);
+  for (const [i, type] of ['axeman', 'ladder', 'shield', 'bowman'].entries()) assert.ok(wave(i + 3).groups.some(g => g.type === type));
+  assert.ok(types(5).includes('ram') && wave(5).groups.some(g => g.type === 'captain'));
+  assert.ok(types(6).includes('ballista'));
+  assert.ok(wave(7).weather!.rain && wave(7).weather!.sky === 'night' && types(7).length === 2);
+  assert.ok(types(8).includes('tower'));
+  assert.deepEqual(types(9), ['catapult', 'catapult', 'trebuchet']);
+  assert.ok(!wave(9).weather!.rain && Math.hypot(...wave(9).weather!.wind) > 4);
+  assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
+  assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'shield']);
+  const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
+  assert.equal(hard.engines![0].hp, wave(2).engines![0].hp! * 1.25);
+  assert.equal(count(hard), Math.round(count(wave(2)) * 1.3));
+  assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), Math.round(count(wave(1)) * 0.7));
+  assert.notDeepEqual(wave(11).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 11 }).groups);
+  for (let n = 11; n < 200; n++) checkWave(wave(n));
+});
+
+function purchased(s: SurvivalState, bp: Blueprint) {
+  const next = buy(s, bp);
+  if (typeof next === 'string') assert.fail(next);
+  return next;
+}
+const post = (n: number, x: number): Piece => ({ id: 'post-' + n, kind: 'post', x, y: 1.2, z: 0, yaw: 0 });
+const empty = { pieces: [], fastenings: [], units: [], rubble: [] };
+const clear = (s: SurvivalState, events: SimEvent[] = []) => applyResult(s, { won: true, reason: 'The bell still stands',
+  tick: tickOf(75), events, survey: s.blueprint });
+
+test('the first wave gets around a front wall until the player closes the side passages', () => {
+  const front = Array.from({ length: 18 }, (_, i) => (i - 8.5) * 0.775);
+  for (const closed of [false, true]) {
+    const xs = closed ? [-10.2, -9.4, ...front, 9.4, 10.2] : front;
+    const pieces = xs.map((x, i) => ({ ...post(i + 1, x), z: 2 }));
+    const fastenings = pieces.map((p, i) => ({ id: 'f-' + (i + 1), a: p.id, b: 'ground', kind: 'rope' as const }));
+    const s = parseSurvival(purchased(start, { ...start.blueprint, pieces, fastenings }));
+    const r = run(s.blueprint, survivalScenario(s));
+    const next = applyResult(s, { ...r.result!, events: r.events, survey: r.sim.survey() });
+    r.sim.free();
+    assert.equal(next.over, !closed);
+    assert.equal(next.wave, closed ? 2 : 1);
+    assert.equal(next.credits, closed ? 192 : 110);
+    assert.equal(next.history[0].won, closed);
+  }
+});
+
+test('building, undo, stone supply and resale across a save', () => {
+  const bp: Blueprint = { ...start.blueprint, pieces: [post(1, 0), { ...post(2, 2), kind: 'stone', id: 'stone-1', y: 0.25 }] };
+  assert.equal(spend(start, bp), 190);
+  assert.equal(canAfford({ ...start, credits: 9 }, bp), false);
+  assert.match(String(spend({ ...start, stones: 0 }, bp)), /stone/);
+  const built = purchased(start, bp);
+  assert.equal(built.stones, 59);
+  assert.deepEqual(purchased(built, start.blueprint), start);
+  const old = parseSurvival(JSON.stringify(clear(built)));
+  assert.equal(old.stones, 73);
+  assert.equal(spend(old, start.blueprint), old.credits + 5);
+  const removed = purchased(old, start.blueprint), again = purchased(removed, bp);
+  assert.equal(spend(again, start.blueprint), removed.credits);
+  assert.equal(start.credits, 200);
+  const ballista: Piece = { ...post(1, 0), id: 'ballista-1', kind: 'ballista', y: 0.45 };
+  const shared = survivalScenario({ ...start, wave: 6, blueprint: { ...start.blueprint, pieces: [ballista] } });
+  assert.ok(shared.engines!.every(e => e.id !== ballista.id));
+});
+
+test('a real survey carries wounds, wear and broken ties through saving, repairs and salvage', () => {
+  const s = purchased(start, { ...start.blueprint, pieces: [post(1, 0), post(2, 0.4), post(3, 4)],
+    fastenings: [{ id: 'f-1', kind: 'iron', a: 'post-1', b: 'post-2' }, { id: 'f-2', kind: 'rope', a: 'post-2', b: 'ground' }],
+    units: [{ id: 'guard-1', kind: 'guard', x: 3, z: -2, y: 0, yaw: 0 }] });
+  const r = run(s.blueprint, { ...survivalScenario(s), duration: 2 }, {}, sim => {
+    if (sim.tick !== tickOf(0.4)) return;
+    sim.release(sim.links.find(l => l.id === 'f-1')!, null, 1000);
+    sim.damage(sim.body('post-1')!, 0.45, 'footman-1', 'Chopped');
+    sim.damage(sim.body('post-3')!, 1, 'footman-1', 'Chopped');
+    sim.units.hurt(sim.units.home[0], 1, 'footman-1', 'Hit');
+  });
+  const next = applyResult(s, { ...r.result!, events: r.events, survey: r.sim.survey() });
+  r.sim.free();
+  const state = parseSurvival(JSON.stringify(next)), bp = state.blueprint;
+  assert.equal(state.history[0].lost, 1);
+  assert.equal(bp.units[0].hp, 4);
+  assert.equal(bp.pieces[0].wear, 0.45);
+  assert.equal(bp.rubble.length, 2);
+  assert.equal(repairCost(state, 'post-1'), 4);
+  const repaired = repair(state, 'post-1');
+  assert.equal(repaired.credits, state.credits - 4);
+  assert.equal(repaired.blueprint.pieces[0].wear, 0);
+  assert.equal(repaired.blueprint.fastenings.length, 2);
+  assert.equal(repairCost(repaired), 0);
+  assert.equal(repairAll({ ...state, credits: 2 }).credits, 0);
+  assert.equal(repairAll({ ...state, credits: 1 }).credits, 1);
+  const moved = { ...bp, pieces: [bp.pieces[0], post(2, 2)] };
+  assert.equal(repairAll(purchased(state, moved)).blueprint.fastenings.length, 1);
+  const part = salvage(state, bp.rubble[0].id);
+  assert.equal(part.blueprint.rubble.length, 1);
+  assert.ok(Math.abs(part.credits - state.credits - 2 * bp.rubble[0].dims[1] / 2.4) < 1e-8);
+  assert.equal(salvageAll(part).credits, state.credits + 2);
+  assert.equal(salvageAll(salvageAll(state)).credits, state.credits + 2);
+  assert.equal(bp.fastenings.length, 1);
+  assert.equal(bp.rubble.length, 2);
+  const rerun = run(bp, survivalScenario(state), {}, undefined, 1);
+  assert.equal(rerun.sim.body('post-1')!.wear, 0.45);
+  rerun.sim.free();
+});
+
+const event = (type: SimEvent['type'], id: string, t = 1): SimEvent => ({ type, id, tick: tickOf(t), observed: '', pos: [0, 0, 0], contacts: [] });
+
+test('earnings count raiders and enemy engines once, the finale allows endless play, and a loss ends it', () => {
+  let s = clear(start);
+  assert.equal(s.credits, 200 + 70 + 12 + 20);
+  const built = purchased(s, { ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] });
+  s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
+    event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
+    event('release', 'frame-beam-1')]);
+  assert.equal(s.history[1].earned, 70 + 24 + 6 + 15);
+  assert.equal(s.score, 200 + 10 + 40 + s.credits);
+  for (let n = 3; n <= 10; n++) {
+    assert.equal(s.won, false);
+    s = clear(s);
+  }
+  assert.ok(s.won && !s.over && s.wave === 11);
+  s = clear(s);
+  assert.ok(s.won && !s.over && s.wave === 12);
+  const lost = applyResult({ ...s, best: s.score + 100 }, { won: false, reason: 'The bell fell', tick: tickOf(13), events: [], survey: empty });
+  assert.ok(lost.over && lost.won);
+  assert.equal(lost.best, s.score + 100);
+  assert.equal(lost.credits, s.credits);
+  assert.deepEqual(parseSurvival(JSON.stringify(lost)), lost);
+  assert.equal(clear(lost), lost);
+});
+
+test('rejects malformed saves before they reach the simulation', () => {
+  const bp = start.blueprint;
+  const rubble = { id: 'rubble-1', kind: 'log', from: 'post', dims: [0.2, 1.2, 0.2], p: [0, 1, 1], q: [0, 0, 0, 1], cut: [true, false], wear: 0.4 };
+  const save = (data: object) => ({ ...start, blueprint: { ...bp, ...data } });
+  for (const bad of [null, 'bad json', {}, { ...start, wave: -1 }, { ...start, over: 'no' }, { ...start, version: 2 },
+    { ...start, credits: Infinity }, { ...start, seed: 1.1 }, { ...start, difficulty: '__proto__' }, { ...start, stones: -1 },
+    { ...start, history: [null], wave: 2 }, { ...start, carried: ['post-1'] }, { ...start, loose: [null] },
+    save({ scenario: 'constructor' }), save({ pieces: [post(1, 0), post(1, 3)] }), save({ pieces: [post(1, 80)] }),
+    save({ pieces: [{ ...post(1, 0), wear: 1.1 }] }), save({ pieces: [{ ...post(1, 0), kind: '__proto__' }] }),
+    save({ units: [{ id: 'guard-1', kind: 'guard', x: 1, y: 0, z: 1, yaw: 0, hp: 100 }] }),
+    save({ rubble: [null] }), save({ rubble: [rubble, rubble] }), save({ rubble: [{ ...rubble, from: 'constructor' }] }),
+    save({ rubble: [{ ...rubble, p: [NaN, 0, 0] }] }), save({ rubble: [{ ...rubble, q: [0, 0, 0, 0] }] }),
+    save({ rubble: [{ ...rubble, dims: [-1, 0, 1] }] }), save({ rubble: Array(5001).fill(rubble) })]) {
+    assert.throws(() => parseSurvival(bad), e => e instanceof Error && !(e instanceof TypeError) && e.message.length > 4);
+  }
+});
+
+test('simulator dials map to real settings and changing the hold time delays an undefended loss', () => {
+  assert.equal(new Set(DIALS.map(d => d.key)).size, 16);
+  assert.deepEqual(PRESETS.map(p => p.name), ['Real yard', 'Low gravity', 'Ice storm', 'Wooden world burns', 'Glass stone', 'Iron nerves']);
+  const defaults = dialsToOptions({});
+  for (const [key, value] of Object.entries(defaults.tune)) assert.equal(value, TUNE[key as keyof typeof TUNE]);
+  const storm = dialsToOptions(PRESETS[2].values);
+  assert.equal(storm.weather.sky, 'storm');
+  assert.deepEqual(storm.weather.wind, [10, -6]);
+  assert.equal(dialsToOptions({ gravity: NaN, rain: 20 }).weather.rain, 1);
+  assert.equal(dialsToOptions({ gravity: NaN }).tune.gravity, TUNE.gravity);
+  const fight = (capture: number) => {
+    const { weather, tune } = dialsToOptions({ capture });
+    const r = run(start.blueprint, { ...survivalScenario(start), weather }, { tune });
+    const end = applyResult(start, { ...r.result!, events: r.events, survey: r.sim.survey() });
+    r.sim.free();
+    assert.ok(end.over && !end.won);
+    assert.ok(r.events.some(e => e.type === 'captured'));
+    return { ...r.result!, label: capture + ' seconds', seconds: end.history[0].t, maxDrift: 0, ...summarizeEvents(r.events) };
+  };
+  const a = fight(1), b = fight(4);
+  assert.ok(Math.abs(b.seconds - a.seconds - 3) < 0.02);
+  const diff = compareRuns(a, b);
+  assert.equal(diff.rows.find(r => r.label === 'Run time')!.better, 'b');
+  assert.match(diff.sentence, /Run time/);
+  assert.ok(compareRuns(a, a).rows.every(r => !r.better));
+  const counts = summarizeEvents([event('shift', 'post-1', 0), event('release', 'post-1'), event('split', 'post-1', 2),
+    event('fracture', 'block-1', 3), event('burnt', 'plank-1'), event('hurt', 'guard-1'), event('down', 'guard-1'), event('wrecked', 'ram-1')]);
+  assert.deepEqual(counts, { firstFail: 1, split: 2, released: 1, burnt: 1, down: 1, hurt: 1, wrecked: 1 });
+  const other = compareRuns(a, { ...a, ...counts });
+  assert.equal(other.rows.find(r => r.label === 'Time to first break')!.better, 'a');
+  assert.ok(other.sentence.includes('first break'));
+});

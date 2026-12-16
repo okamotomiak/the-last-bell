@@ -1,0 +1,302 @@
+import { hash } from './math.ts';
+import { FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, pruneFastenings,
+  type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Weather } from './model.ts';
+import type { Survey } from './sim.ts';
+import { timeOf, type SimEvent } from './tune.ts';
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export interface SurvivalState {
+  version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; stones: number; blueprint: Blueprint;
+  score: number; best: number; over: boolean; won: boolean;
+  history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; wrecked: number }[];
+  // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
+  carried?: string[];
+  loose?: Fastening[];
+}
+
+const purse = { easy: 260, normal: 200, hard: 150 };
+export function newSurvival(difficulty: Difficulty, seed: number): SurvivalState {
+  const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
+  return { version: 1, seed, difficulty, blueprint, wave: 1, credits: purse[difficulty], stones: 60, score: purse[difficulty], best: 0,
+    over: false, won: false, history: [], carried: [], loose: [] };
+}
+
+type Engine = EngineSpec['type'];
+type Troop = Exclude<RaiderType, 'crew'>;
+interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
+const waves: Wave[] = [
+  { people: { footman: 6 }, engines: [], warning: 'Footmen can slip through either side passage.' },
+  { people: { footman: 8 }, engines: ['catapult'], warning: 'A catapult can throw stones over your front wall.' },
+  { people: { footman: 7, axeman: 4 }, engines: ['catapult'], warning: 'Axemen will cut through exposed timber.' },
+  { people: { footman: 8, ladder: 4, axeman: 3 }, engines: ['catapult'], warning: 'Ladder carriers can get over low walls.' },
+  { people: { shield: 5, captain: 1, footman: 8, axeman: 3 }, engines: ['ram'], warning: 'Shields cover the ram and a captain keeps the raiders steady.' },
+  { people: { shield: 4, bowman: 5, ladder: 4, footman: 7 }, engines: ['ballista', 'ram'], warning: 'Bowmen and a ballista can reach defenders in the open.' },
+  { people: { footman: 9, axeman: 5, shield: 5, captain: 1, ladder: 4 }, engines: ['catapult', 'catapult'],
+    weather: { sky: 'night', rain: 0.9, wind: [-3, 2] }, warning: 'Night rain makes stone slippery and cuts bow range.' },
+  { people: { shield: 6, bowman: 5, footman: 9, axeman: 4, captain: 1 }, engines: ['tower', 'ballista'],
+    warning: 'A siege tower can drop a ramp onto your wall.' },
+  { people: { footman: 9, axeman: 6, ladder: 4, bowman: 4, shield: 4, captain: 1 }, engines: ['catapult', 'trebuchet', 'catapult'],
+    weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'A trebuchet joins the siege, and dry winds carry fire across timber.' },
+  { people: { shield: 4, captain: 2, axeman: 4, ladder: 4, bowman: 3, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
+    warning: 'Two towers and a ram advance together under heavy fire.' },
+];
+const equipment: Record<Engine, { crew: number; hp: number; points: number }> = {
+  ram: { crew: 4, hp: 12, points: 14 }, tower: { crew: 4, hp: 16, points: 20 }, trebuchet: { crew: 3, hp: 12, points: 22 },
+  ballista: { crew: 2, hp: 6, points: 10 }, catapult: { crew: 2, hp: 8, points: 14 },
+};
+const troopPoints: Record<Troop, number> = { footman: 2, shield: 4, bowman: 3, axeman: 3, captain: 6, ladder: 3 };
+
+function endless(seed: number, wave: number): Wave {
+  let i = 0, points = Math.round(140 * 1.12 ** Math.min(10, wave - 11));
+  const rand = () => hash(seed ^ Math.imul(wave, 7919), ++i);
+  const pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
+  const engines: Engine[] = [], people: Wave['people'] = {};
+  const target = Math.min(5, Math.floor(points / 45 + rand() * 2));
+  let slots = 45;
+  for (let j = 0; j < target; j++) {
+    const type = pick(Object.keys(equipment) as Engine[]);
+    points -= equipment[type].points; slots -= equipment[type].crew; engines.push(type);
+  }
+  for (let j = 0; j < slots && points >= 2; j++) {
+    const type = pick((Object.keys(troopPoints) as Troop[]).filter(k => troopPoints[k] <= points && (k !== 'captain' || (people[k] ?? 0) < 2)));
+    people[type] = (people[type] ?? 0) + 1; points -= troopPoints[type];
+  }
+  const rain = pick([0, 0, 0.4, 0.9]), sky = rain > 0.5 ? 'storm' : pick<Weather['sky']>(['day', 'night', 'dawn', 'dusk']);
+  const wind: Weather['wind'] = [Math.round(rand() * 14 - 7), Math.round(rand() * 10 - 5)];
+  const warning = rain ? 'Rain weakens bowstrings and loosens the footing under stone.' :
+    Math.hypot(...wind) > 4 ? 'Strong winds will carry arrows and flames off course.' : 'Watch both flanks as fresh crews enter the yard.';
+  return { people, engines, weather: { sky, wind, rain }, warning };
+}
+
+function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
+  const back = types.filter(k => k === 'trebuchet').length, front = types.length - back;
+  const ids = new Set(s.blueprint.pieces.map(p => p.id));
+  let a = 0, b = 0;
+  return types.map((type, i) => {
+    const far = type === 'trebuchet', rolling = type === 'tower' || type === 'ram';
+    const x = 3.7 * (far ? b++ - (back - 1) / 2 : a++ - (front - 1) / 2);
+    let n = 1;
+    while (ids.has(type + '-' + n)) n++;
+    const id = type + '-' + n; ids.add(id);
+    return { type, id, x, z: far ? 24 : rolling ? 12 : 13.2, t: i * 1.5,
+      crew: equipment[type].crew, hp: equipment[type].hp * (s.difficulty === 'hard' ? 1.25 : 1),
+      aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : far ? 'high' : 'wall' };
+  });
+}
+
+function groupsFor(people: Wave['people'], difficulty: Difficulty, crew: number): Group[] {
+  const entries = Object.entries(people) as [Troop, number][], total = entries.reduce((sum, [, n]) => sum + n, 0);
+  const target = Math.min(45 - crew, Math.round(total * { easy: 0.7, normal: 1, hard: 1.3 }[difficulty]));
+  // Give every specialty a place, then distribute the remaining slots proportionally.
+  const groups = entries.map(([type], i) => ({ type, t: i * 4, count: 1 }));
+  for (let i = groups.length; i < target; i++) {
+    const weight = (j: number) => entries[j][1] * target / total - groups[j].count;
+    const next = groups.reduce((best, _, j) => weight(j) > weight(best) ? j : best, 0);
+    groups[next].count++;
+  }
+  return groups;
+}
+
+const terrain = (): Box[] => [
+  ...[-1, 1].flatMap((s): Box[] => [
+    { c: [s * 7.9, 1.9, 2], h: [0.9, 1.9, 2.5] },
+    { c: [s * 12.4, 2.1, 1], h: [1.6, 2.1, 5] },
+  ]),
+  { c: [-4.7, 0.6, -3.5], h: [2.1, 0.6, 1.1] },
+];
+const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
+export function survivalScenario(s: SurvivalState): Scenario {
+  const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), engines = deployment(w.engines, s);
+  const groups = groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
+  return { id: 'survival', version: 1, name: 'The Long Siege', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
+    budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
+    duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, terrain: terrain(),
+    yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },
+    entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
+    groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
+}
+
+export function preview(s: SurvivalState) {
+  const { groups, engines, brief } = survivalScenario(s), counts = new Map<string, number>();
+  for (const g of groups) counts.set(g.type!, g.count);
+  for (const e of engines!) {
+    counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
+    counts.set('crew member', (counts.get('crew member') ?? 0) + e.crew!);
+  }
+  const names: Record<string, string> = { ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer' };
+  const list = Array.from(counts, ([type, n]) => {
+    const name = names[type] ?? type;
+    return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');
+  });
+  return { list, warning: brief };
+}
+
+function balance(s: SurvivalState, credits: number): SurvivalState {
+  credits = +credits.toFixed(8);
+  const score = s.history.reduce((sum, h) => sum + (h.won ? 100 : 0) + h.down * 5 + h.wrecked * 40, credits);
+  return { ...s, credits, score };
+}
+
+function missingTies(bp: Blueprint, original: Fastening[]) {
+  const tied = new Set(bp.fastenings.map(f => pairKey(f.a, f.b)));
+  const missing = original.filter(f => !tied.has(pairKey(f.a, f.b)));
+  return missing.length ? pruneFastenings(bp.pieces, missing, terrain()) : [];
+}
+
+interface WaveResult { won: boolean; reason: string; tick: number; events: SimEvent[]; survey: Survey; frameIntact?: boolean }
+export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState {
+  if (s.over) return s;
+  const { won, reason, tick, events, survey } = result, bp = s.blueprint;
+  const down = new Set<string>(), wrecked = new Set<string>(), home = new Set(bp.pieces.map(p => p.id));
+  let intact = result.frameIntact ?? true;
+  for (const e of events) {
+    if (e.tick > tick) continue;
+    if (e.type === 'down' && /^(footman|axeman|shield|ladder|bowman|captain|crew)-/.test(e.id)) down.add(e.id);
+    if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
+    if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
+  }
+  const earned = won ? 70 + 12 * s.wave + down.size * 3 + wrecked.size * 15 + (intact ? 20 : 0) : 0;
+  const blueprint = { ...bp, ...survey }, lost = bp.pieces.length - survey.pieces.length;
+  const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size };
+  const next = balance({ ...s, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
+    over: !won, won: s.won || (won && s.wave === 10), stones: s.stones + (won ? 14 : 0),
+    carried: survey.pieces.map(p => p.id), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, s.credits + earned);
+  return { ...next, best: Math.max(s.best, next.score) };
+}
+
+function quote(s: SurvivalState, after: Blueprint) {
+  if (s.over) return 'The siege is over.';
+  const old = new Set(s.carried), keep = new Set(after.pieces.map(p => p.id));
+  let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
+  for (const p of s.blueprint.pieces) {
+    if (keep.has(p.id) || (!old.has(p.id) && !p.wear)) continue;
+    credits -= SPEC[p.kind].cost / 2;
+    if (isStone(p.kind)) stones--;
+  }
+  if (stones < 0) return 'There is not enough stone in supply.';
+  if (credits < 0) return 'You need ' + Math.ceil(-credits) + ' more credits.';
+  return { credits, stones };
+}
+export function spend(s: SurvivalState, after: Blueprint): number | string {
+  const q = quote(s, after);
+  return typeof q === 'string' ? q : q.credits;
+}
+export const canAfford = (s: SurvivalState, after: Blueprint) => typeof spend(s, after) === 'number';
+export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string {
+  const q = quote(s, after);
+  if (typeof q === 'string') return q;
+  const ids = new Set(after.pieces.map(p => p.id));
+  return balance({ ...s, stones: q.stones, blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
+    loose: missingTies(after, s.loose ?? []) }, q.credits);
+}
+
+const mend = (p: Piece) => Math.ceil((p.wear ?? 0) * SPEC[p.kind].cost);
+function repairs(s: SurvivalState, id?: string | null) {
+  const pieces = s.blueprint.pieces.filter(p => (!id || p.id === id) && p.wear);
+  const ties = missingTies(s.blueprint, s.loose ?? []).filter(f => !id || f.a === id || f.b === id || f.id === id);
+  return { pieces, ties };
+}
+function price({ pieces, ties }: ReturnType<typeof repairs>) {
+  return pieces.reduce((sum, p) => sum + mend(p), 0) + ties.reduce((sum, f) => sum + FASTEN_COST[f.kind], 0);
+}
+export const repairCost = (s: SurvivalState, id?: string | null) => price(repairs(s, id));
+export function repair(s: SurvivalState, id?: string | null): SurvivalState {
+  if (s.over) return s;
+  const { pieces, ties } = repairs(s, id), fixed = new Set<string>(), added: Fastening[] = [];
+  if (id && price({ pieces, ties }) > s.credits) return s;
+  let credits = s.credits;
+  for (const p of pieces) if (mend(p) <= credits) { fixed.add(p.id); credits -= mend(p); }
+  for (const f of ties) if (FASTEN_COST[f.kind] <= credits) { added.push(f); credits -= FASTEN_COST[f.kind]; }
+  if (credits === s.credits) return s;
+  const bp = s.blueprint, blueprint = { ...bp, pieces: bp.pieces.map(p => fixed.has(p.id) ? { ...p, wear: 0 } : p),
+    fastenings: [...bp.fastenings, ...added] };
+  return balance({ ...s, blueprint, loose: s.loose?.filter(f => !added.includes(f)) }, credits);
+}
+export const repairAll = (s: SurvivalState) => repair(s);
+
+export function salvageValue(r: Rubble) {
+  const spec = SPEC[r.from], length = spec.size[r.from === 'post' ? 1 : 0];
+  const left = r.dims[r.kind === 'log' ? 1 : 0];
+  return spec.cost * 0.5 * Math.min(1, left / length);
+}
+export function salvage(s: SurvivalState, id?: string | null): SurvivalState {
+  if (s.over) return s;
+  let refund = 0;
+  const rubble = s.blueprint.rubble.filter(r => {
+    if (id && r.id !== id) return true;
+    refund += salvageValue(r); return false;
+  });
+  return balance({ ...s, blueprint: { ...s.blueprint, rubble } }, s.credits + refund);
+}
+export const salvageAll = (s: SurvivalState) => salvage(s);
+
+const finite = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isFinite(n) && n >= 0 && n <= max;
+const whole = (n: number, max?: number) => Number.isInteger(n) && finite(n, max);
+function readRubble(list: Rubble[]): Rubble[] {
+  if (!Array.isArray(list) || list.length > 5000) throw new Error('Invalid rubble list.');
+  const ids = new Set<string>();
+  return Array.from(list, r => {
+    if (!r || typeof r.id !== 'string' || !/^rubble-\d{1,6}$/.test(r.id) || ids.has(r.id) ||
+        !KINDS.includes(r.from) || !['log', 'stone', 'board', 'wedge'].includes(r.kind) || SPEC[r.from].shape !== r.kind)
+      throw new Error('Invalid rubble piece.');
+    ids.add(r.id);
+    if (!Array.isArray(r.dims) || r.dims.length !== 3 || !r.dims.every(d => finite(d, 4) && d >= 0.01) ||
+        !Array.isArray(r.p) || r.p.length !== 3 || !r.p.every(x => Number.isFinite(x) && Math.abs(x) <= 1000) ||
+        !Array.isArray(r.q) || r.q.length !== 4 || !r.q.every(Number.isFinite) || Math.abs(Math.hypot(...r.q) - 1) > 0.001 ||
+        !Array.isArray(r.cut) || r.cut.length !== 2 || !r.cut.every(x => typeof x === 'boolean') || !finite(r.wear, 1))
+      throw new Error('Invalid rubble shape or position.');
+    return { id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
+  });
+}
+
+export function parseSurvival(raw: unknown): SurvivalState {
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw); } catch { throw new Error('The siege save is not valid JSON.'); }
+  }
+  const s = raw as SurvivalState;
+  if (!s || s.version !== 1) throw new Error('Unknown siege save version.');
+  if (!['easy', 'normal', 'hard'].includes(s.difficulty) || !Number.isSafeInteger(s.seed)) throw new Error('Invalid difficulty or seed.');
+  if (!whole(s.wave, 100001) || !s.wave || typeof s.over !== 'boolean' || typeof s.won !== 'boolean' || s.won !== (s.wave > 10))
+    throw new Error('Invalid wave or siege outcome.');
+  if (!finite(s.credits) || !whole(s.stones, 60 + 14 * (s.wave - 1)) || !finite(s.score) || !finite(s.best))
+    throw new Error('Invalid credits, stone supply or score.');
+  if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
+  const history = Array.from(s.history, (h, i) => {
+    if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
+        !finite(h.t, 150) || !whole(h.earned, 300 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, 45) || !whole(h.wrecked, 5))
+      throw new Error('Invalid result for wave ' + (i + 1) + '.');
+    const base = 70 + 12 * h.wave + h.down * 3 + h.wrecked * 15;
+    if (h.won ? h.earned !== base && h.earned !== base + 20 : h.earned !== 0) throw new Error('Invalid wave earnings.');
+    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, wrecked: h.wrecked };
+  });
+  const bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;
+  if (!bp || bp.version !== 2 || bp.seed !== s.seed || bp.scenario !== 'survival' || bp.scenarioVersion !== 1 ||
+      !Array.isArray(bp.units) || !Array.isArray(bp.fastenings) || !Array.isArray(loose) || bp.fastenings.length + loose.length > 5000)
+    throw new Error('Invalid survival blueprint.');
+  const scenario = survivalScenario(newSurvival(s.difficulty, s.seed));
+  const blueprint = parseBlueprint({ ...bp, fastenings: [...bp.fastenings, ...loose] }, { survival: scenario });
+  const ids = new Set<string>();
+  for (const f of blueprint.fastenings) {
+    if (f.a === 'ground' || !f.id.length || f.id.length > 100 || ids.has(f.id)) throw new Error('Invalid fastening id or anchor.');
+    ids.add(f.id);
+  }
+  const missing = blueprint.fastenings.splice(bp.fastenings.length);
+  blueprint.pieces.forEach((p, i) => {
+    const { wear } = bp.pieces[i];
+    if (Math.abs(p.yaw) > 1e6 || Math.abs(p.roll ?? 0) > 1e6) throw new Error('Invalid rotation on ' + p.id + '.');
+    if (wear !== undefined && !finite(wear, 1)) throw new Error('Invalid wear on ' + p.id + '.');
+    if (wear !== undefined) p.wear = wear;
+  });
+  blueprint.units.forEach((u, i) => {
+    const { hp } = bp.units[i];
+    if (!finite(u.y, 8.01) || Math.abs(u.yaw) > 1e6 || (hp !== undefined && (!finite(hp, UNIT_SPEC[u.kind].hp) || !hp)))
+      throw new Error('Invalid defender position or health.');
+    if (hp !== undefined) u.hp = hp;
+  });
+  blueprint.rubble = readRubble(bp.rubble);
+  const carried = s.carried === undefined ? [] : s.carried, pieces = new Set(blueprint.pieces.map(p => p.id));
+  if (!Array.isArray(carried) || carried.length > pieces.size || new Set(carried).size !== carried.length || carried.some(id => !pieces.has(id)))
+    throw new Error('Invalid list of surviving pieces.');
+  return { version: 1, difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
+    best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing };
+}
