@@ -14,6 +14,8 @@ export interface SurvivalState {
   loose?: Fastening[];
 }
 
+/** Pay for holding a wave. Parsing a save checks against the same sum. */
+const pay = (d: Difficulty, wave: number, down: number, wrecked: number) => Math.round((58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
 const purse = { easy: 260, normal: 200, hard: 150 };
 export function newSurvival(difficulty: Difficulty, seed: number): SurvivalState {
   const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
@@ -25,19 +27,19 @@ type Engine = EngineSpec['type'];
 type Troop = Exclude<RaiderType, 'crew'>;
 interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
 const waves: Wave[] = [
-  { people: { footman: 6 }, engines: [], warning: 'Footmen can slip through either side passage.' },
-  { people: { footman: 8 }, engines: ['catapult'], warning: 'A catapult can throw stones over your front wall.' },
-  { people: { footman: 7, axeman: 4 }, engines: ['catapult'], warning: 'Axemen will cut through exposed timber.' },
-  { people: { footman: 8, ladder: 4, axeman: 3 }, engines: ['catapult'], warning: 'Ladder carriers can get over low walls.' },
-  { people: { shield: 5, captain: 1, footman: 8, axeman: 3 }, engines: ['ram'], warning: 'Shields cover the ram and a captain keeps the raiders steady.' },
-  { people: { shield: 4, bowman: 5, ladder: 4, footman: 7 }, engines: ['ballista', 'ram'], warning: 'Bowmen and a ballista can reach defenders in the open.' },
-  { people: { footman: 9, axeman: 5, shield: 5, captain: 1, ladder: 4 }, engines: ['catapult', 'catapult'],
-    weather: { sky: 'night', rain: 0.9, wind: [-3, 2] }, warning: 'Night rain makes stone slippery and cuts bow range.' },
-  { people: { shield: 6, bowman: 5, footman: 9, axeman: 4, captain: 1 }, engines: ['tower', 'ballista'],
+  { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },
+  { people: { footman: 8, shield: 3 }, engines: ['catapult'], warning: 'A catapult can throw stones over your front wall.' },
+  { people: { footman: 9, axeman: 3, shield: 2 }, engines: ['catapult'], warning: 'Axemen will cut through exposed timber.' },
+  { people: { footman: 5, ladder: 6, bowman: 4, shield: 4, axeman: 3 }, engines: ['catapult', 'ballista'], warning: 'Ladder carriers can get over low walls.' },
+  { people: { shield: 8, captain: 1, footman: 8, axeman: 5, bowman: 3 }, engines: ['ram', 'catapult'], warning: 'Shields cover the ram and a captain keeps the raiders steady.' },
+  { people: { shield: 7, bowman: 6, ladder: 4, footman: 8, captain: 1 }, engines: ['ballista', 'ram', 'ballista'], warning: 'Bowmen and two ballistas can reach defenders in the open.' },
+  { people: { footman: 8, axeman: 9, shield: 10, captain: 2, ladder: 6 }, engines: ['catapult', 'trebuchet', 'catapult'],
+    weather: { sky: 'night', rain: 0.9, wind: [-3, 2] }, warning: 'The first trebuchet arrives. Night rain makes stone slippery and cuts bow range.' },
+  { people: { shield: 10, bowman: 8, footman: 5, axeman: 8, captain: 2 }, engines: ['tower', 'ballista', 'catapult'],
     warning: 'A siege tower can drop a ramp onto your wall.' },
-  { people: { footman: 9, axeman: 6, ladder: 4, bowman: 4, shield: 4, captain: 1 }, engines: ['catapult', 'trebuchet', 'catapult'],
-    weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'A trebuchet joins the siege, and dry winds carry fire across timber.' },
-  { people: { shield: 4, captain: 2, axeman: 4, ladder: 4, bowman: 3, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
+  { people: { footman: 8, axeman: 7, ladder: 5, bowman: 5, shield: 8, captain: 2 }, engines: ['catapult', 'trebuchet', 'catapult', 'trebuchet'],
+    weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'Two trebuchets open fire, and dry winds carry fire across timber.' },
+  { people: { shield: 8, captain: 2, axeman: 5, ladder: 4, bowman: 4, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
     warning: 'Two towers and a ram advance together under heavy fire.' },
 ];
 const equipment: Record<Engine, { crew: number; hp: number; points: number }> = {
@@ -155,7 +157,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }
-  const earned = won ? 70 + 12 * s.wave + down.size * 3 + wrecked.size * 15 + (intact ? 20 : 0) : 0;
+  const earned = won ? pay(s.difficulty, s.wave, down.size, wrecked.size) + (intact ? 20 : 0) : 0;
   const blueprint = { ...bp, ...survey }, lost = bp.pieces.length - survey.pieces.length;
   const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size };
   const next = balance({ ...s, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
@@ -265,7 +267,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
         !finite(h.t, 150) || !whole(h.earned, 300 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, 45) || !whole(h.wrecked, 5))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
-    const base = 70 + 12 * h.wave + h.down * 3 + h.wrecked * 15;
+    const base = pay(s.difficulty, h.wave, h.down, h.wrecked);
     if (h.won ? h.earned !== base && h.earned !== base + 20 : h.earned !== 0) throw new Error('Invalid wave earnings.');
     return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, wrecked: h.wrecked };
   });

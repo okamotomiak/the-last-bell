@@ -76,9 +76,9 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   for (const [i, type] of ['axeman', 'ladder', 'shield', 'bowman'].entries()) assert.ok(wave(i + 3).groups.some(g => g.type === type));
   assert.ok(types(5).includes('ram') && wave(5).groups.some(g => g.type === 'captain'));
   assert.ok(types(6).includes('ballista'));
-  assert.ok(wave(7).weather!.rain && wave(7).weather!.sky === 'night' && types(7).length === 2);
+  assert.ok(wave(7).weather!.rain && wave(7).weather!.sky === 'night' && types(7).includes('trebuchet'));
   assert.ok(types(8).includes('tower'));
-  assert.deepEqual(types(9), ['catapult', 'catapult', 'trebuchet']);
+  assert.deepEqual(types(9), ['catapult', 'catapult', 'trebuchet', 'trebuchet']);
   assert.ok(!wave(9).weather!.rain && Math.hypot(...wave(9).weather!.wind) > 4);
   assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
   assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'shield']);
@@ -112,7 +112,7 @@ test('the first wave gets around a front wall until the player closes the side p
     r.sim.free();
     assert.equal(next.over, !closed);
     assert.equal(next.wave, closed ? 2 : 1);
-    assert.equal(next.credits, closed ? 192 : 110);
+    assert.equal(next.credits, closed ? 110 + 58 + 5 + next.history[0].down * 2 : 110);
     assert.equal(next.history[0].won, closed);
   }
 });
@@ -180,12 +180,12 @@ const event = (type: SimEvent['type'], id: string, t = 1): SimEvent => ({ type, 
 
 test('earnings count raiders and enemy engines once, the finale allows endless play, and a loss ends it', () => {
   let s = clear(start);
-  assert.equal(s.credits, 200 + 70 + 12 + 20);
+  assert.equal(s.credits, 200 + 58 + 5 + 20);
   const built = purchased(s, { ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] });
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
-  assert.equal(s.history[1].earned, 70 + 24 + 6 + 15);
+  assert.equal(s.history[1].earned, 58 + 10 + 4 + 10);
   assert.equal(s.score, 200 + 10 + 40 + s.credits);
   for (let n = 3; n <= 10; n++) {
     assert.equal(s.won, false);
