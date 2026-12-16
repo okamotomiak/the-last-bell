@@ -61,6 +61,10 @@ const LOOK: Record<RaiderType | UnitKind, Look> = {
   archer: { tunic: '#e0d8c2', sleeve: '#3d8570', leg: '#5b5a4c', head: 'hood', headC: '#3d8570', extra: [['quiver']], bow: true },
   guard: { tunic: '#4f9c82', sleeve: '#7b858b', leg: '#4a5154', head: 'kettle', extra: [['tabard'], ['pauldron']], right: 'spear', shield: 'heater', shieldC: '#3d8570', k: 1.04 },
   mason: { tunic: '#e0d8c2', sleeve: '#e0d8c2', leg: '#54665f', head: 'cap', headC: '#3d8570', extra: [['apron', '#c78b3e']], right: 'hammer' },
+  crossbow: { tunic: '#2f6f5e', sleeve: '#e0d8c2', leg: '#4a5154', head: 'kettle', extra: [['quiver']], bow: true },
+  knight: { tunic: '#e9e2cf', sleeve: '#7b858b', leg: '#59605f', head: 'helm', extra: [['tabard'], ['pauldron']], right: 'sword', shield: 'heater', shieldC: '#e0a04a', k: 1.08 },
+  villager: { tunic: '#c9b184', sleeve: '#e0d8c2', leg: '#6b5a45', head: 'cap', headC: '#a9803f', extra: [], right: 'axe' },
+  torch: { tunic: '#2e2523', sleeve: '#b5452f', leg: '#2b2727', head: 'hood', headC: '#6d2219', extra: [], right: 'hammer' },
 };
 const look = Object.fromEntries(Object.entries(LOOK).map(([k, l]) => [k, { ...l, T: new THREE.Color(l.tunic), S: new THREE.Color(l.sleeve), L: new THREE.Color(l.leg), H: new THREE.Color(l.headC ?? '#fff'), D: new THREE.Color(l.shieldC ?? '#fff'), C: new THREE.Color(l.cape ?? '#fff'), X: l.extra.map(([s, c]) => ({ s, c: new THREE.Color(c ?? '#fff') })) }])) as unknown as Record<string, Look & Record<'T' | 'S' | 'L' | 'H' | 'D' | 'C', THREE.Color> & { X: { s: Shape; c: THREE.Color }[] }>;
 const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember);

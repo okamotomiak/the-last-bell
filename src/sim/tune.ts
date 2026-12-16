@@ -22,7 +22,7 @@ export const TUNE = {
 export type Tune = typeof TUNE;
 
 /** Unit poses, sent as `aux = code + progress`. Unit aux is stored at half scale so codes up to 20 fit. */
-export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12 } as const;
+export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12, /** inside a house, not drawn */ hide: 13, /** swinging an axe at a log, cutting stone, hoeing: work that is not a fight */ work: 14 } as const;
 
 /** Collision box per engine, base on the ground. Local +z is the way it faces. Arms and ramps reach outside the box. */
 export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }> = {
@@ -32,7 +32,7 @@ export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }
 /** Ladder: local y runs up the ladder. */
 export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 
-export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge';
+export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge' | 'building';
 export type Side = 'raid' | 'home';
 export interface BodyMeta {
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;

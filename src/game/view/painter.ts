@@ -135,6 +135,7 @@ export class Painter {
       case 'gate': this.gate(b, a, lit); break;
       case 'bridge': this.bridge(b, lit); break;
       case 'trap': this.trap(b, aux, lit, seed); break;
+      case 'building': pen.tint(C.sawn, j); B.deck.put(M.compose(P, Q, S.set(d[0], d[1], d[2]))); break;
       case 'engine': {
         V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); if (b.side === 'raid') pen.sel = Math.max(pen.sel, s.target === b.id ? 0.4 : 0);
         V.set(0, 0, 1).applyQuaternion(Q); const turn = this.idx && Math.abs(V.y) < 0.5 ? this.idx.turn(b.id, s.tick, P.x, P.z, Math.atan2(V.x, V.z)) : 0;

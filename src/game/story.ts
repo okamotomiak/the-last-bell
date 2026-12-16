@@ -13,6 +13,7 @@ export const RAIDERS: Record<RaiderType, Who> = {
   bowman: { name: 'Bowman', many: 'bowmen', line: 'Shoots your people from behind cover.' },
   captain: { name: 'Captain', many: 'captains', line: 'Keeps the others brave and picks where to break in.' },
   crew: { name: 'Crew', many: 'crew', line: 'Works the engines, and joins the fight if their engine is lost.' },
+  torch: { name: 'Torchbearer', many: 'torchbearers', line: 'Ignores the bell. Runs for farms, houses and wooden walls and sets them alight.' },
 };
 export const ENEMIES: Record<string, Who> = {
   catapult: { name: 'Catapult', many: 'catapults', line: 'Lobs a heavy stone every eight seconds. Its crew has no cover.' },

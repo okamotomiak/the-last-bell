@@ -25,7 +25,7 @@ export function newSurvival(difficulty: Difficulty, seed: number): SurvivalState
 }
 
 type Engine = EngineSpec['type'];
-type Troop = Exclude<RaiderType, 'crew'>;
+type Troop = Exclude<RaiderType, 'crew' | 'torch'>;
 interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
 const waves: Wave[] = [
   { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },

@@ -4,10 +4,13 @@ import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
 
 export type Kind =
   | 'post' | 'beam' | 'brace' | 'plank' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge'
-  | 'ballista' | 'mangonel' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll';
+  | 'ballista' | 'mangonel' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll'
+  | BuildingKind;
+/** Buildings of the Long Siege. Villagers work in them. */
+export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
-export type UnitKind = 'archer' | 'guard' | 'mason';
-export type RaiderType = 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew';
+export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'villager';
+export type RaiderType = 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch';
 export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'ram' | 'tower' | 'rocks';
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
@@ -53,8 +56,8 @@ export interface Scenario {
   starter: Blueprint;
 }
 
-export type Mat = 'wood' | 'stone' | 'engine' | 'trap';
-interface Spec { size: V3; cost: number; name: string; pitch: number; mat: Mat; shape: 'log' | 'board' | 'stone' | 'wedge' | 'gate' | 'bridge' | 'engine' | 'trap'; blurb: string }
+export type Mat = 'wood' | 'stone' | 'engine' | 'trap' | 'house';
+interface Spec { size: V3; cost: number; name: string; pitch: number; mat: Mat; shape: 'log' | 'board' | 'stone' | 'wedge' | 'gate' | 'bridge' | 'engine' | 'trap' | 'building'; blurb: string }
 /** Seven arch stones make a half circle: 1.25 m inside radius, 0.5 m thick. */
 export const ARCH = { n: 7, inner: 1.25, thick: 0.5, outerChord: 0.799, taper: 0.714 };
 export const SPEC: Record<Kind, Spec> = {
@@ -75,15 +78,33 @@ export const SPEC: Record<Kind, Spec> = {
   snare: { size: [0.6, 0.06, 0.6], cost: 3, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
   oil: { size: [1.8, 0.06, 1.8], cost: 7, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
   logroll: { size: [2.4, 1.1, 1], cost: 12, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Three logs roll downrange when someone trips the line in front.' },
+  house: { size: [2.4, 2.4, 2.2], cost: 24, name: 'House', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Room for three more people. Villagers hide inside when raiders get in.' },
+  lumber: { size: [2.4, 1.9, 2.2], cost: 20, name: 'Woodcutters', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers saw logs here. Brings in wood.' },
+  quarry: { size: [2.4, 1.6, 2.4], cost: 26, name: 'Stone yard', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers cut blocks here. Brings in stone.' },
+  farm: { size: [3.2, 0.5, 2.8], cost: 18, name: 'Farm', pitch: 3.22, mat: 'house', shape: 'building', blurb: 'Two villagers work the beds. Brings in food for new people and soldiers.' },
+  store: { size: [2.6, 2.2, 2.2], cost: 30, name: 'Storehouse', pitch: 2.62, mat: 'house', shape: 'building', blurb: 'Holds 150 more of everything. What it holds burns with it.' },
+  study: { size: [2.4, 2.6, 2.2], cost: 30, name: 'Workshop', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Villagers here work out new pieces, traps and soldiers.' },
+  healer: { size: [2.4, 2.2, 2.2], cost: 30, name: 'Healer', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'One villager tends the wounded nearby between fights.' },
 };
 export const FASTEN_COST: Record<FastenKind, number> = { rope: 1, iron: 2, mortar: 1 };
 export const UNIT_SPEC: Record<UnitKind, { cost: number; name: string; hp: number; blurb: string }> = {
   archer: { cost: 7, name: 'Archer', hp: 2, blurb: 'Shoots from a distance. Best on high ground.' },
   guard: { cost: 9, name: 'Guard', hp: 5, blurb: 'Holds a gap, pushes ladders away and tips rocks.' },
   mason: { cost: 8, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
+  crossbow: { cost: 12, name: 'Crossbow', hp: 3, blurb: 'Slow to load. The bolt goes through shields and hits twice as hard.' },
+  knight: { cost: 20, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
+  villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Works in the nearest building with a free place, and hides when raiders get in.' },
 };
-export const KINDS = Object.keys(SPEC) as Kind[];
-export const UNIT_KINDS = Object.keys(UNIT_SPEC) as UnitKind[];
+/** Pieces for every mode. Buildings belong to the Long Siege alone. */
+export const KINDS = (Object.keys(SPEC) as Kind[]).filter(k => SPEC[k].mat !== 'house');
+export const BUILDINGS = (Object.keys(SPEC) as Kind[]).filter((k): k is BuildingKind => SPEC[k].mat === 'house');
+export const isBuilding = (k: string | undefined): k is BuildingKind => !!k && SPEC[k as Kind]?.mat === 'house';
+/** People any yard can have. The rest come with the Long Siege. */
+export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
+/** Shoots from a distance. */
+export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman';
+/** Holds a gap and fights hand to hand. */
+export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
 /** People and whole arches are tools too, so these take any name. */
 export const isStone = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'stone';
@@ -96,7 +117,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0) +
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer' };
+const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (id === 'bell') return 'Bell';
