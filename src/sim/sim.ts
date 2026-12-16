@@ -236,7 +236,8 @@ export class Simulation {
     for (const b of this.bodies) {
       if (b.gone) continue; const f = b.fresh;
       if (b.kind === 'unit') { if (f && f.by !== 'ground') this.units.struck(b, f); continue; }
-      if (b.kind === 'engine' || b.kind === 'ladder') { if (f) this.engines.struck(b, f); continue; }
+      if (b.kind === 'engine') { if (f) this.engines.struck(b, f); continue; }
+      if (b.kind === 'ladder') { if (f) this.units.ladders.struck(b, f); continue; }
       if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
       if (b.kind === 'gate' || b.kind === 'bridge') { if (f && f.J > 350 && this.tick > 20) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
       if (!isPiece(b)) continue;

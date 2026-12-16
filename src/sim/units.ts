@@ -8,6 +8,7 @@ import type { Blow, Body, Simulation } from './sim.ts';
 import type { Q4 } from './model.ts';
 import { raiderBrain, raiderInit, raidersBefore } from './raiders.ts';
 import { defenderBrain, defenderInit } from './defenders.ts';
+import { Ladders } from './ladders.ts';
 
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
@@ -22,6 +23,12 @@ export interface Person {
   goal: Goal | null; path: number[]; pi: number; ok: boolean; pathCost: number; pathOpt: PathOptions; plannedAt: number;
   next: number; decide: number; pace: number; face: V3 | null; yaw: number; pose: number; poseT: number;
   cap: number; stress: number; nerve: number; stamina: number; stuck: number; px: number; pz: number; lean: number; air: number; told: number; lost: number;
+  /** A fixed standing place that may move, such as a spot behind a ram. While set and near, they walk straight to it. */
+  seat: V3 | null;
+  /** Engine they work, if any. */
+  engine: string | null;
+  /** Speed multiplier for this tick, set by traps and mud. Returns to 1 by itself. */
+  slow: number;
   from: { p: V3; q: Q4 } | null; climb: { link: NavLink; d: number } | null; home: V3; hold: number;
   /** Scratch space for the brains. */
   mem: Record<string, number | string | null | undefined>;
@@ -30,9 +37,9 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
-  list: Person[] = []; sim: Simulation; private byBody = new Map<Body, Person>(); private spawned = 0; private lastWave: number;
+  list: Person[] = []; sim: Simulation; ladders: Ladders; private byBody = new Map<Body, Person>(); private spawned = 0; private lastWave: number;
   constructor(sim: Simulation) {
-    this.sim = sim; this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
+    this.sim = sim; this.ladders = new Ladders(sim); this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
     for (const u of sim.bp.units ?? []) this.enlist(u);
   }
   get raiders() { return this.list.filter(u => u.side === 'raid'); }
@@ -50,7 +57,7 @@ export class Units {
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size, type, side });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(0x0001ffff);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
-      cap: 0, stress: 0, nerve: (2.6 + h(4) * 2.4) * S.T.nerve, stamina: 1, stuck: 0, px: x, pz: z, lean: i % 2 ? 1 : -1, air: 0, told: -999, lost: -999, from: null, climb: null, home: [x, y, z], hold: 0, mem: {} };
+      cap: 0, stress: 0, nerve: (2.6 + h(4) * 2.4) * S.T.nerve, stamina: 1, stuck: 0, px: x, pz: z, lean: i % 2 ? 1 : -1, air: 0, told: -999, lost: -999, seat: null, engine: null, slow: 1, from: null, climb: null, home: [x, y, z], hold: 0, mem: {} };
     this.list.push(u); this.byBody.set(b, u); return u;
   }
   private enlist(d: Unit) { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, d.kind === 'guard', (d.yaw * Math.PI) / 180); u.nerve = 9; defenderInit(this, u); }
@@ -67,7 +74,7 @@ export class Units {
   }
 
   // ---- the two halves of a tick ----
-  before() { this.arrive(); raidersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
+  before() { this.arrive(); this.ladders.before(); raidersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
   after() {
     const S = this.sim;
     for (const u of this.list) {
@@ -134,7 +141,9 @@ export class Units {
     }
     if (u.climb) return this.ascend(u);
     const n = S.nav, here = n.cell(p.x, p.z), feet = p.y - u.hh - u.r; let wx = 0, wz = 0, hop = false; const B = S.s.bell, db = Math.hypot(p.x - B[0], p.z - B[2]);
+    const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
     if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
+    else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); } }
     else if (u.path.length && here >= 0) {
       // rejoin the route at the closest point ahead, so cutting a corner or being shoved never sends anyone back
       let near = 1e9, stopAt = u.path.length - 1; for (let k = u.pi; k < Math.min(u.path.length - 1, u.pi + 24); k++) if (this.linkStep(u, k)) { stopAt = k; break; }
@@ -148,8 +157,9 @@ export class Units {
       const nc = u.path[Math.min(u.pi + 1, stopAt)]; hop = Math.max(n.height[u.path[u.pi]], n.height[nc]) > feet + 0.06 && !!(wx || wz);
     }
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired, ax = 0, az = 0;
-    for (const o of this.list) {
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * u.slow * gain, ax = 0, az = 0;
+    u.slow = 1;
+    if (!u.seat) for (const o of this.list) {
       if (o === u || o.b.gone || o.state === 'down') continue; const q = o.b.rb.translation(), dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz), min = u.r + o.r + 0.22; if (d > 1.5 || d < 1e-3 || Math.abs(p.y - q.y) > 1.2) continue;
       if (d < min) { const f = (min - d) / min; ax += (dx / d) * f * 2.2; az += (dz / d) * f * 2.2; }
       const ahead = -(dx * wx + dz * wz) / d; if (ahead > 0.75 && d < 1) { const ov = o.b.rb.linvel(), lead = ov.x * wx + ov.z * wz; sp = Math.min(sp, Math.max(0.5, lead + (d - min) * 2)); }

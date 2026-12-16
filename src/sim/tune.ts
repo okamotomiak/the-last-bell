@@ -1,5 +1,5 @@
 // Constants and the shapes of everything a run records. No logic.
-import type { EngineType, Kind, RaiderType, UnitKind, V3 } from './model.ts';
+import { SPEC, type EngineType, type Kind, type RaiderType, type UnitKind, type V3 } from './model.ts';
 
 export const HZ = 60, SETTLE = 90, SAMPLE = 3, AFTERMATH = 240;
 export const timeOf = (tick: number) => (tick - SETTLE) / HZ;
@@ -23,6 +23,14 @@ export type Tune = typeof TUNE;
 
 /** Unit poses, sent as `aux = code + progress`. Unit aux is stored at half scale so codes up to 20 fit. */
 export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12 } as const;
+
+/** Collision box per engine, base on the ground. Local +z is the way it faces. Arms and ramps reach outside the box. */
+export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }> = {
+  catapult: { dims: [1.6, 1.3, 2.4], mass: 700, name: 'Catapult' }, trebuchet: { dims: [2.4, 3.2, 3.6], mass: 2200, name: 'Trebuchet' }, ballista: { dims: [1.1, 1.2, 1.7], mass: 320, name: 'Ballista' },
+  mangonel: { dims: SPEC.mangonel.size, mass: 380, name: 'Mangonel' }, rocks: { dims: SPEC.rocks.size, mass: 240, name: 'Rock pile' }, ram: { dims: [1.4, 1.9, 3.4], mass: 900, name: 'Ram' }, tower: { dims: [2.2, 5.2, 2.4], mass: 2400, name: 'Siege tower' },
+};
+/** Ladder: local y runs up the ladder. */
+export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 
 export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge';
 export type Side = 'raid' | 'home';

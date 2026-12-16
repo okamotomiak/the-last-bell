@@ -95,3 +95,20 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 | `sim/survival.ts` | Waves, carry over, repair and salvage (pure) |
 | `sim/scenarios.ts` | Challenges |
 | `game/` | React, three.js, storage, sound |
+
+## Contract between simulation modules
+Everything goes through the `Simulation` instance. The stub classes in each file are the contract: **keep those names and signatures**, add what you like.
+Order in a tick: `units.before` (walk) → `engines.before` → `traps.before` → gates, water → Rapier step → contacts and joints → `shots.step` → `fire.step` → deferred breaks → `traps.after` → `engines.after` → `units.after` (think).
+Adding or removing a body during contact handling, `shots.step` or `fire.step` must go through `sim.later(fn)`.
+
+**People ↔ engines.** An enemy engine recruits its crew with `units.recruit('crew', x, z)` at its time `t` and sets `person.engine = id` and `engine.crew`. The brain walks them to `engines.seat(e, i)`, sets `person.seat` once close and the pose (`crank`, `push`). The engine works only while enough hands stand within 0.7 m of a seat. When an engine is wrecked or given up, engines.ts clears `engine` and `seat`. Any spare raider may join through `engines.vacancy`. Home engines use the same seats with guards and masons. `rocks` piles: guards call `engines.tip`.
+**People ↔ traps and fire.** Traps act on people with `hurt`, `topple`, `hold`, `slow`. People read `traps.known()`, `fire.spots()` and `engines.lanes()` and turn them into `nav.danger`.
+**Fire ↔ everything.** Fire owns `body.fire`. It wears pieces with `sim.damage(b, amount, 'fire', 'Burnt')` and engines with `engines.damage(e, amount, 'fire', 'Burnt')`. Ladders burn too: call `units.ladders.struck` is not enough, use `sim.later(() => units.ladders.burn?.(b))` when present.
+**Ladders and towers** publish `nav.links` entries. `units.ts` does the climbing. Remove the link when the ladder or tower goes: climbers fall by themselves.
+**Labels.** Ids look like `catapult-1`, `axeman-3`. `label(id)` makes them readable. Event text is plain English a player can follow, no jargon.
+**Tests** run with `npm test` (node, no browser). `tests/lab.ts` has `run(bp, scenario, options, eachTick)`. Judge behaviour by numbers: positions, events, times.
+
+## Contract for the view
+The view reads only a `Recording` (`game/recording.ts`) built from `BodyMeta`, quantised `Frame`s, `SimEvent`, `AgentNote`, `AimNote`, `Shot`. Body shapes by `kind`:
+- `log` dims = [radius, length, radius], long axis local y. `board`, `stone`, `gate`, `bridge`, `engine`, `trap`, `ladder` dims = full box size. `wedge` = trapezoid from `ARCH`, wide side up. `boulder` dims[0] = radius. `bolt` = [radius, length]. `unit` = capsule [radius, half height].
+- `type` tells which piece, engine, raider, defender or trap it is. `side` is raid or home. Engine boxes and facing: `ENGINE` in tune.ts. Siege tower `aux` = how far its ramp is down. `rocks` `aux` = share used up.
