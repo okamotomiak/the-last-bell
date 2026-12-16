@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Simulation } from '../src/sim/sim.ts';
+import { SPEC, type Kind, type Piece, type Unit, type UnitKind } from '../src/sim/model.ts';
+import { HZ } from '../src/sim/tune.ts';
+import { BASE, GOODS, IDEAS, LONG, PRICE, SITE, longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
+
+await RAPIER.init();
+const fresh = (level: 'easy' | 'normal' | 'hard' = 'normal', seed = 5) => { const n = newVillage(level, seed); return new Simulation(RAPIER, n.blueprint, longScenario(n.village)); };
+const run = (s: Simulation, secs: number) => { for (let i = 0; i < secs * HZ; i++) s.step(); };
+const piece = (id: string, x: number, z: number): Piece => { const kind = id.split('-')[0] as Kind; return { id, kind, x, y: SPEC[kind].size[1] / 2, z, yaw: 0 }; };
+const unit = (id: string, x: number, z: number): Unit => ({ id, kind: id.split('-')[0] as UnitKind, x, y: 0, z, yaw: 0 });
+const put = (s: Simulation, pieces: Piece[], units: Unit[] = []) => s.command({ type: 'build', pieces, units, fastenings: [] });
+const said = (s: Simulation) => s.drains().flatMap(o => o.events).filter(e => e.type === 'refused').map(e => e.observed);
+
+test('income needs people at work', () => {
+  const s = fresh(), a = s.realm!.s.stock.wood; run(s, 20); const b = s.realm!.s.stock.wood; assert.ok(b > a + 8, `${a} to ${b}`);
+  s.command({ type: 'hands', id: 'lumber-1', want: 0 }); run(s, 2); const c = s.realm!.s.stock.wood; run(s, 10); assert.ok(Math.abs(s.realm!.s.stock.wood - c) < 0.5); s.free();
+});
+test('what cannot be paid or is not worked out is refused and costs nothing', () => {
+  const s = fresh(); run(s, 1); s.drains(); const had = { ...s.realm!.s.stock };
+  put(s, [piece('stone-1', 0, 3)]); assert.match(said(s)[0], /Stonecutting/); s.realm!.s.stock.wood = 3; put(s, [piece('post-1', 0, 3)]); assert.match(said(s)[0], /Not enough wood/);
+  assert.equal(s.realm!.s.stock.stone, had.stone); assert.ok(!s.body('stone-1') && !s.body('post-1')); s.free();
+});
+test('a building goes up, gets people and pays in', () => {
+  const s = fresh(); run(s, 1); const w = s.realm!.s.stock.wood; put(s, [piece('farm-1', -8, -3)]); assert.ok(Math.abs(w - PRICE.farm.wood! - s.realm!.s.stock.wood) < 0.01); assert.equal(s.realm!.s.sites['farm-1'].done, 0);
+  run(s, SITE.farm.build + 14); assert.equal(s.realm!.s.sites['farm-1'].done, 1); assert.ok(s.realm!.report(true)!.ledger.income.food > 0.3); s.free();
+});
+test('a soldier is a villager who took up arms, and can go back', () => {
+  const s = fresh(); run(s, 1); const n = s.realm!.people, v = s.realm!.villagers.length; put(s, [], [unit('archer-1', 0, 0)]); assert.equal(s.realm!.people, n); assert.equal(s.realm!.villagers.length, v - 1);
+  s.command({ type: 'sell', id: 'archer-1' }); s.step(); assert.equal(s.realm!.villagers.length, v); assert.equal(s.realm!.people, n); s.free();
+});
+test('new people come while there is room and food, and no further', () => { const s = fresh(); s.realm!.s.stock.food = 200; run(s, 60); assert.equal(s.realm!.people, BASE.room + BASE.house); s.free(); });
+test('taking something down pays all of it at first and half of it later', () => {
+  const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; run(s, 2); const w = s.realm!.s.stock.wood; put(s, [piece('post-1', 0, 3)]); s.command({ type: 'sell', id: 'post-1' }); assert.ok(Math.abs(s.realm!.s.stock.wood - w) < 0.01); put(s, [piece('post-2', 0, 3)]); run(s, 11); s.command({ type: 'sell', id: 'post-2' }); assert.ok(Math.abs(s.realm!.s.stock.wood - (w - PRICE.post.wood! / 2)) < 0.2, `${w} ${s.realm!.s.stock.wood}`); s.free();
+});
+test('an idea needs a workshop and people, then opens what it promises', () => {
+  const s = fresh(); run(s, 1); s.drains(); s.realm!.s.stock = { wood: 240, stone: 200, food: 100 }; s.command({ type: 'study', id: 'masonry' }); assert.match(said(s)[0], /workshop/); put(s, [piece('study-1', -8, -3)]); run(s, 26); s.command({ type: 'study', id: 'mortar' }); assert.match(said(s)[0], /first/); s.command({ type: 'study', id: 'masonry' }); run(s, 60);
+  assert.deepEqual(s.realm!.s.known, ['masonry']); put(s, [piece('stone-1', 0, 3)]); assert.ok(s.body('stone-1')); s.free();
+});
+test('a burning building stops paying and is gone in the end', () => {
+  const s = fresh(); run(s, 1); for (const u of s.units.home) if (u.type === 'villager') s.realm!.s.sites['lumber-1'].want = 0; const b = s.body('lumber-1')!; b.fire = 1; s.later(() => s.realm!.fall(b, 'Burnt', 'fire')); run(s, 2); assert.ok(!s.realm!.s.sites['lumber-1']); assert.ok(s.realm!.report(true)!.ledger.income.wood === 0); s.free();
+});
+test('villagers hide while raiders are in and come out after', () => {
+  const s = fresh(); run(s, 3); const u = s.units.recruit('footman', 4, -3); run(s, 6); assert.ok(s.realm!.hiding); assert.ok(s.realm!.villagers.some(v => v.mem.hidden || v.state === 'hide')); s.units.hurt(u, 99, 'guard-1', 'Struck', 'blow'); run(s, 9); assert.ok(!s.realm!.hiding); assert.ok(s.realm!.villagers.every(v => !v.mem.hidden)); s.free();
+});
+test('saving and carrying on keeps the village, and names are never used twice', () => {
+  const s = fresh(); run(s, 2); put(s, [piece('farm-1', -8, -3), piece('post-1', 0, 3)]); run(s, 20); const r = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } }))), t = new Simulation(RAPIER, r.blueprint, longScenario(r.village)); run(t, 1);
+  assert.ok(t.body('farm-1') && t.body('post-1') && t.units.find('guard-1')); for (const g of GOODS) assert.ok(Math.abs(t.realm!.s.stock[g] - s.realm!.s.stock[g]) < 3, g); assert.equal(t.realm!.people, s.realm!.people); assert.ok(Math.abs(t.realm!.s.next - s.realm!.s.next) < 1.5);
+  const names = [...t.units.list].map(u => u.id); t.realm!.s.stock.food = 200; run(t, 30); const all = t.units.list.map(u => u.id); assert.equal(new Set(all).size, all.length); assert.ok(all.length >= names.length); s.free(); t.free();
+});
+test('a save that is not one is refused, and a broken piece only costs itself', () => {
+  assert.throws(() => readLong(null)); assert.throws(() => readLong({ village: {}, blueprint: {} })); const n = newVillage('easy', 3), bad = { ...n, blueprint: { ...n.blueprint, pieces: [...n.blueprint.pieces, { id: 'x-1', kind: 'nothing', x: 0, y: 0, z: 0, yaw: 0 }, piece('post-9', 400, 0)] } }; assert.equal(readLong(bad).blueprint.pieces.length, n.blueprint.pieces.length);
+});
+test('a fresh recording starts whole in the middle of a siege', () => {
+  const s = fresh(); run(s, 2); put(s, [piece('post-1', 0, 3)]); run(s, 1); s.drains(); s.restart(); const outs = s.drains(), o = outs.at(-1)!; assert.equal(outs.length, 2); assert.ok(o.fresh!.pieces.some(p => p.id === 'post-1')); assert.deepEqual(o.bodies.map(b => b.slot), o.bodies.map((_, i) => i)); assert.equal(o.frames[0].n, o.bodies.length); assert.equal(o.frames[0].tick, s.tick); run(s, 5); assert.ok(s.body('post-1')); s.free();
+});
+test('the same seed and orders give the same siege', () => {
+  const go = () => { const s = fresh('normal', 9); run(s, 1); put(s, [piece('farm-1', -8, -3)], [unit('archer-1', 0, 0)]); run(s, 115); const x = JSON.stringify([s.realm!.save(), s.survey().units]); s.free(); return x; }; assert.equal(go(), go());
+});
+test('waves grow, and every idea can be reached and opens something real', () => {
+  const size = (n: number) => { const w = waveOf(4, n, 'normal'); return Object.values(w.people).reduce((a, b) => a + b!, 0) + w.engines.length * 4; }; assert.ok(size(1) <= 3 && size(6) > size(1) && size(16) > size(6));
+  const known = new Set<string>(); for (let i = 0; i < IDEAS.length; i++) for (const x of IDEAS) if (x.needs.every(n => known.has(n))) known.add(x.id); assert.equal(known.size, IDEAS.length); for (const x of IDEAS) for (const g of x.gives ?? []) assert.ok(LONG.allowed.includes(g as Kind) || LONG.units!.includes(g as UnitKind), g);
+});

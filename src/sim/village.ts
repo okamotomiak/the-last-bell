@@ -78,7 +78,7 @@ const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + 
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level): Wave {
   let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
-  let pts = (4.5 + 2.1 * n + 0.2 * n * n) * k * (big ? 1.45 : 1) * (n > 20 ? 1.06 ** (n - 20) : 1); const people: Wave['people'] = {}, engines: Wave['engines'] = [];
+  let pts = (2.2 + 2 * n + 0.22 * n * n) * k * (big ? 1.45 : 1) * (n > 20 ? 1.06 ** (n - 20) : 1); const people: Wave['people'] = {}, engines: Wave['engines'] = [];
   const draw = (pool: Pick[], left: number, have: (k: string) => number) => { const can = pool.filter(p => p.from <= n && p.pts <= left && have(p.k) + 1 <= Math.max(1, p.max(n))), sum = can.reduce((s, p) => s + p.w, 0); let x = rand() * sum; return can.find(p => (x -= p.w) <= 0) ?? can.at(-1); };
   for (let budget = pts * 0.4; engines.length < 3; ) { const p = n >= 7 && (big || rand() < 0.65) ? draw(ENGINES, budget, k => engines.filter(e => e === k).length) : undefined; if (!p) break; engines.push(p.k as EngineSpec['type']); budget -= p.pts; pts -= p.pts; }
   let heads = 0; while (heads < 30) { const p = draw(POOL, pts, k => people[k as RaiderType] ?? 0); if (!p) break; people[p.k as RaiderType] = (people[p.k as RaiderType] ?? 0) + 1; pts -= p.pts; heads++; }
@@ -116,8 +116,8 @@ export const FIRST = 95;
 export function newVillage(level: Level, seed: number): { village: Village; blueprint: Blueprint } {
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
   return {
-    village: { v: 1, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 4, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, sites: { 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, house: 1, lumber: 1 } },
-    blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0)], fastenings: [], units: [man(1, -2.5, -4.6), man(2, 2.4, -4.4), man(3, -3.4, -5.6), man(4, 3.2, -5.4)], rubble: [] },
+    village: { v: 1, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, sites: { 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1 } },
+    blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0)], fastenings: [], units: [man(1, -2.5, -4.6), man(2, 2.4, -4.4), man(3, -3.4, -5.6), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
   };
 }
 const terrain = (): Box[] => [-1, 1].flatMap((s): Box[] => [{ c: [s * 15.2, 2, 6], h: [2.8, 2, 1.7] }, { c: [s * 16.6, 1.4, 9.4], h: [1.4, 1.4, 1.7] }, { c: [s * 6.2, 1.5, 6], h: [1.5, 1.5, 1.3] }]);

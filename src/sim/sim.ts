@@ -58,7 +58,7 @@ export class Simulation {
   navChangedAt = 0;
 
   constructor(R: typeof RAPIER, bp: Blueprint, s: Scenario, opt: SimOptions = {}) {
-    this.R = R; this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...opt.tune }; this.weather = s.weather ?? CALM; this.script = opt.script ?? [];
+    this.R = R; this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...(s.village ? { capture: 8 } : {}), ...opt.tune }; this.weather = s.weather ?? CALM; this.script = opt.script ?? [];
     this.w = new R.World({ x: 0, y: -this.T.gravity, z: 0 }); this.w.timestep = 1 / HZ; this.eq = new R.EventQueue(true);
     this.ground = this.w.createRigidBody(R.RigidBodyDesc.fixed());
     const rock = this.w.createRigidBody(R.RigidBodyDesc.fixed()), fr = this.grip(0.8);
