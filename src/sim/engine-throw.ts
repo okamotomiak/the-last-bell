@@ -1,5 +1,5 @@
 // Engines that throw: choosing a target, ranging in, loosing, and what stones and bolts do on arrival.
-import { inRect, label, type EngineType, type Q4, type V3 } from './model.ts';
+import { inRect, isBow, label, type EngineType, type Q4, type V3 } from './model.ts';
 import { add, arr, clamp, dist, len, mul, qo, rot, sub, v, wrap } from './math.ts';
 import { HZ, SETTLE, tickOf } from './tune.ts';
 import { isPiece, isWooden, type Body } from './sim.ts';
@@ -159,7 +159,7 @@ export class Throw {
       engine: () => this.E.list.filter(o => o.side === 'home' && o.alive).sort((a, b) => Number(a.type === 'rocks') - Number(b.type === 'rocks')).map(o => ({ b: o.b, p: S.pos(o.b) })),
       unit: () => this.knots(home()),
       bell: () => S.bodies.filter(b => b.frame && !b.gone && (b.kind === 'log')).map(b => ({ b, p: S.pos(b) })).sort((a, b) => b.p[1] - a.p[1]),
-      high: () => [...this.knots(home().filter(u => u.type === 'archer' && S.units.feet(u) > 1.2)).map(k => ({ b: null, p: [k.p[0], k.p[1] - 0.7, k.p[2]] as V3 })), ...this.standing().map(b => ({ b, p: S.pos(b) })).filter(x => x.p[1] > 1.5).sort((a, b) => b.p[1] - a.p[1])],
+      high: () => [...this.knots(home().filter(u => isBow(u.type) && S.units.feet(u) > 1.2)).map(k => ({ b: null, p: [k.p[0], k.p[1] - 0.7, k.p[2]] as V3 })), ...this.standing().map(b => ({ b, p: S.pos(b) })).filter(x => x.p[1] > 1.5).sort((a, b) => b.p[1] - a.p[1])],
     };
     // a wall that held them off still shields the bell: with nobody in sight they start on it again
     if (this.duds.size && this.standing().length && !walls().length && !home().length) { this.duds.clear(); this.beaten.clear(); }

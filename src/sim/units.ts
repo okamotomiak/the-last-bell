@@ -1,6 +1,6 @@
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
-import { UNIT_SPEC, label, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { UNIT_SPEC, isBlade, isBow, label, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
 import { CELL, RADII, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -47,10 +47,10 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
-  list: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private lastWave: number;
+  list: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   constructor(sim: Simulation) {
     this.sim = sim; this.ladders = new Ladders(sim, this); this.war = new War(sim, this); this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
-    for (const u of sim.bp.units ?? []) this.enlist(u);
+    for (const u of sim.bp.units ?? []) this.join(u);
   }
   get raiders() { return this.list.filter(u => u.side === 'raid'); }
   get home() { return this.list.filter(u => u.side === 'home'); }
@@ -63,18 +63,22 @@ export class Units {
 
   // ---- arriving ----
   private person(id: string, side: 'raid' | 'home', type: Person['type'], x: number, y: number, z: number, hp: number, maxHp: number, big: boolean, yaw: number): Person {
-    const S = this.sim, i = this.list.length, h = (n: number) => hash(S.bp.seed + i * 17, n), size = big ? 1 : 0, r = RADII[size], hh = big ? 0.62 : 0.6, mass = big ? 112 : 78;
+    const S = this.sim, i = this.born++, h = (n: number) => hash(S.bp.seed + i * 17, n), size = big ? 1 : 0, r = RADII[size], hh = big ? 0.62 : 0.6, mass = big ? 112 : 78;
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size, type, side });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
       cap: 0, stress: 0, nerve: (2.6 + h(4) * 2.4) * S.T.nerve, stamina: 1, stuck: 0, px: x, pz: z, lean: i % 2 ? 1 : -1, air: 0, told: -999, lost: -999, seat: null, engine: null, slow: 1, wounds: [], limp: 1, grip: 1, mood: 1, from: null, climb: null, home: [x, y, z], hold: 0, x, y: y + hh + r, z, vx: 0, vz: 0, via: null, mem: {} };
     this.list.push(u); this.byBody.set(b, u); return u;
   }
-  private enlist(d: Unit) { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, d.kind === 'guard', (d.yaw * Math.PI) / 180); u.nerve = 9; for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); }
-  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how }); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, u.type === 'archer' || u.type === 'bowman'); }
+  /** A new recording needs to know how everyone is and what they are doing. */
+  again() { const S = this.sim, tick = S.tick; this.list = this.list.filter(u => !u.b.gone); for (const u of this.list) { S.note({ tick, id: u.id, state: u.state, reason: u.reason, route: null }); for (const w of u.wounds) S.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); if (u.mood < 1) S.mood({ tick, id: u.id, v: u.mood }); } }
+  /** Takes someone on while the siege runs. */
+  enlist(d: Unit): Person { this.sim.bp.units.push(d); return this.join(d); }
+  private join(d: Unit): Person { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, isBlade(d.kind), (d.yaw * Math.PI) / 180); u.nerve = 9; for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); return u; }
+  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how }); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); }
   /** Brings a raider in. Used by waves, siege engines and their crews. */
   recruit(type: RaiderType, x: number, z: number): Person {
-    const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${this.list.filter(p => p.type === type).length + 1}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI);
+    const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${(this.named[type] = (this.named[type] ?? 0) + 1)}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI);
     u.pace = F.pace; this.sim.emit('spawn', u.id, `${label(u.id)} entered the yard`, [x, 0, z]); raiderInit(this, u); return u;
   }
   private arrive() {
@@ -86,7 +90,7 @@ export class Units {
   }
 
   /** Somewhere to come in: not on or against an engine, nor in front of one that is about to shoot. */
-  private roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
+  roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
 
   // ---- the two halves of a tick ----
   before() { this.arrive(); this.feel(); this.ladders.before(); this.war.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
@@ -150,7 +154,7 @@ export class Units {
 
   // ---- moving ----
   private drive(u: Person) {
-    const S = this.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(); if (u.state === 'fallen' || u.state === 'down') return;
+    if (u.mem.hidden) return; const S = this.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(); if (u.state === 'fallen' || u.state === 'down') return;
     if (u.state === 'recovering') {
       const k = Math.min(1, (S.tick - u.since) / 42), f = u.from!, s = k * k * (3 - 2 * k), q1 = yawQ(u.yaw); let d = 0; for (let i = 0; i < 4; i++) d += f.q[i] * q1[i];
       const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = S.floor(p.x, p.z);
@@ -222,8 +226,9 @@ export class Units {
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; const f: V3 = [Math.sin(u.yaw), 0, Math.cos(u.yaw)], front = -(dir[0] * f[0] + dir[2] * f[2]) / Math.max(0.01, len(dir));
+    const bolt = this.find(by)?.type === 'crossbow'; if (bolt) return this.hurt(u, 2, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
     if (dir[1] < -0.25 * len(dir)) return this.hurt(u, 1, by, how, 'arrow', undefined, dir); // falling steeply, from a deck or a wall top: over any shield
-    if ((u.type === 'shield' || u.type === 'guard') && front > 0.35 && able(u)) { u.stress += 0.05; this.caught(u, by, dir); return; } // caught on the shield
+    if ((u.type === 'shield' || isBlade(u.type)) && front > 0.35 && able(u)) { u.stress += 0.05; this.caught(u, by, dir); return; } // caught on the shield
     // a shield bearer close in front of them catches most of what was meant for them
     const L = Math.hypot(dir[0], dir[2]) || 1, s = u.side === 'raid' && this.list.find(o => { const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); return o.type === 'shield' && o !== u && able(o) && d < 1.5 && -(dx * dir[0] + dz * dir[2]) / L > 0.7 * d && -(Math.sin(o.yaw) * dir[0] + Math.cos(o.yaw) * dir[2]) / L > 0.35; });
     if (s && this.sim.rand(this.sim.tick * 13 + u.i, 71) < 0.8) { s.stress += 0.03; this.caught(s, by, dir); return; }
@@ -236,7 +241,7 @@ export class Units {
   }
   /** The nearest standing enemy within range, on about the same level. */
   foe(u: Person, range: number, pick?: (o: Person) => boolean): Person | null {
-    let best: Person | null = null, bd = range; for (const o of this.list) { if (o.side === u.side || o.b.gone || o.state === 'down' || Math.abs(o.y - u.y) > 1.1) continue; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d < bd && (!pick || pick(o))) { bd = d; best = o; } } return best;
+    let best: Person | null = null, bd = range; for (const o of this.list) { if (o.side === u.side || o.b.gone || o.state === 'down' || o.mem.hidden || Math.abs(o.y - u.y) > 1.1) continue; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d < bd && (!pick || pick(o))) { bd = d; best = o; } } return best;
   }
   /** Draws a bow on a moving point and lets go. spread is the aiming error in radians. Returns false when out of range. */
   loose(u: Person, to: V3, vel: V3, spread: number, fire = false): boolean {
@@ -262,7 +267,7 @@ export class Units {
     }
     u.stress += 0.5 * this.calm(u); this.scare(p, 2.5, 0.15, u);
     if (u.hp > 0) { S.emit('hurt', u.id, `${label(u.id)} was hurt${says ? `, ${says}` : ''}`, p, { other: by, inferred: how }); this.waver(u); return; }
-    if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
+    if (S.realm && u.side === 'raid') S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
     S.emit('down', u.id, `${label(u.id)} is out of the fight`, p, { other: by, inferred: how }); this.scare(p, 4, 0.5, u); if (u.type === 'captain') this.scare(p, 7, 0.8, u);
   }
   /** How hard a fright hits. A captain close by halves it. */
@@ -301,7 +306,7 @@ export class Units {
       const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(S.bell), o), L = len(d);
       if (S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'trap' || t.frame)); })) reach = false;
       // a guard in the ring contests it: nobody can hold the bell within arm's reach of one
-      if (reach && this.list.some(g => g.side === 'home' && g.type === 'guard' && able(g) && dist(this.at(g), p) < 1.5)) reach = false;
+      if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) reach = false;
     }
     if (reach && !S.result) {
       if (u.cap === 0) { S.emit('capture-start', u.id, `${label(u.id)} reached the bell`, p); this.note(u, 'capture', 'Holding the bell'); u.pose = ANIM.capture; }
@@ -313,5 +318,5 @@ export class Units {
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
-  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined })); }
+  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined })); }
 }

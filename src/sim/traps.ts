@@ -1,5 +1,5 @@
 // Traps the defender lays before a siege.
-import { SPEC, isTrap, label, pieceQ, type Q4, type V3 } from './model.ts';
+import { SPEC, isTrap, label, pieceQ, type Piece, type Q4, type V3 } from './model.ts';
 import { ZUP, add, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { HZ } from './tune.ts';
@@ -21,14 +21,15 @@ export class Traps {
 
   constructor(sim: Simulation) {
     this.sim = sim;
-    for (const p of sim.bp.pieces) {
-      if (!isTrap(p.kind)) continue;
-      const d = SPEC[p.kind].size, q = pieceQ(p), shape = sim.R.ColliderDesc.cuboid(d[0] / 2, d[1] / 2, d[2] / 2).setSensor(true);
+    for (const p of sim.bp.pieces) if (isTrap(p.kind)) this.lay(p);
+  }
+  lay(p: Piece) {
+      const sim = this.sim, d = SPEC[p.kind].size, q = pieceQ(p), shape = sim.R.ColliderDesc.cuboid(d[0] / 2, d[1] / 2, d[2] / 2).setSensor(true);
       const b = sim.make(p.id, null, 'trap', d, [p.x, p.y, p.z], q, false, { type: p.kind, side: 'home', mode: 'kinematic', shape });
       if (p.kind === 'logroll') this.lines++;
       this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: false, until: 0, crossed: new Set() });
-    }
   }
+  lift(id: string) { const t = this.traps.get(id); if (t?.b.type === 'logroll') this.lines--; this.traps.delete(id); }
 
   before() {
     if (!this.lines) return;

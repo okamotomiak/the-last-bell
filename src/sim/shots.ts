@@ -24,6 +24,8 @@ export class Shots {
     const d = sub(b, a), L = len(d); if (L < 0.05) return true; const S = this.sim;
     return !S.w.castRay(new S.R.Ray(v(a), v(mul(d, 1 / L))), L - 0.05, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'ladder' || t.kind === 'trap' || t.kind === 'bolt' || ignore.includes(t.id))); });
   }
+  /** A new recording needs the arrows that are still in the air. */
+  again() { for (const s of this.live) this.sim.shot({ ...s }); }
   step() {
     const S = this.sim;
     for (const s of this.live) {

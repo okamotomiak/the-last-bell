@@ -1,0 +1,142 @@
+// The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
+import { hash } from './math.ts';
+import {
+  BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
+  type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind,
+} from './model.ts';
+import { readScars } from './wounds.ts';
+
+export type Good = 'wood' | 'stone' | 'food';
+export const GOODS: Good[] = ['wood', 'stone', 'food'];
+export type Price = Partial<Record<Good, number>>;
+export type Stock = Record<Good, number>;
+export type Level = 'easy' | 'normal' | 'hard';
+
+/** People per building, what they bring in each second when all of it runs, and how long it takes to put up. */
+export const SITE: Record<BuildingKind, { hands: number; makes?: Good; rate: number; build: number }> = {
+  house: { hands: 0, rate: 0, build: 8 }, lumber: { hands: 2, makes: 'wood', rate: 0.85, build: 8 }, quarry: { hands: 2, makes: 'stone', rate: 0.8, build: 10 }, farm: { hands: 2, makes: 'food', rate: 0.85, build: 8 },
+  store: { hands: 0, rate: 0, build: 12 }, study: { hands: 2, rate: 0.5, build: 12 }, healer: { hands: 1, rate: 0, build: 12 },
+};
+export const BASE = { room: 4, house: 3, cap: 250, store: 150, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
+const wood = (n: number): Price => ({ wood: n });
+export const PRICE: Record<Kind | UnitKind, Price> = {
+  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18),
+  ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 8 }, caltrops: { stone: 5 }, pit: wood(6), snare: wood(3), oil: { wood: 3, food: 8 }, logroll: wood(14),
+  house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, study: wood(26), healer: { wood: 24, stone: 14 },
+  archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, villager: {},
+};
+export const TIE: Record<FastenKind, Price> = { rope: {}, iron: { stone: 1 }, mortar: { stone: 1 } };
+
+export interface Idea { id: string; name: string; branch: 'Walls' | 'Traps' | 'Engines' | 'Soldiers' | 'Village'; needs: string[]; price: Price; /** seconds with a full workshop */ secs: number; gives?: (Kind | UnitKind)[]; line: string }
+export const IDEAS: Idea[] = [
+  { id: 'gates', name: 'Gates', branch: 'Walls', needs: [], price: wood(25), secs: 20, gives: ['gate'], line: 'A way out for your people that you can shut.' },
+  { id: 'masonry', name: 'Stonecutting', branch: 'Walls', needs: [], price: { wood: 20, stone: 25 }, secs: 30, gives: ['stone'], line: 'Squared stone for walls that axes and fire cannot touch.' },
+  { id: 'iron', name: 'Iron bands', branch: 'Walls', needs: ['gates'], price: { stone: 40 }, secs: 35, line: 'Ties wood with iron. It takes more than twice the load of rope.' },
+  { id: 'mortar', name: 'Mortar', branch: 'Walls', needs: ['masonry'], price: { stone: 45 }, secs: 35, line: 'Beds stones onto each other so a knock does not shift them.' },
+  { id: 'arches', name: 'Arches', branch: 'Walls', needs: ['mortar'], price: { stone: 50 }, secs: 35, gives: ['wedge'], line: 'Openings in stone that hold up what is above them.' },
+  { id: 'great', name: 'Great stones', branch: 'Walls', needs: ['mortar'], price: { stone: 90, food: 30 }, secs: 50, gives: ['block'], line: 'Blocks of more than a tonne, for walls that meet trebuchets.' },
+  { id: 'spikes', name: 'Spikes and snares', branch: 'Traps', needs: [], price: { wood: 15, stone: 15 }, secs: 20, gives: ['caltrops', 'snare'], line: 'Cheap ways to slow a rush or hold one raider fast.' },
+  { id: 'pits', name: 'Covered pits', branch: 'Traps', needs: ['spikes'], price: wood(45), secs: 30, gives: ['pit'], line: 'Swallow whoever steps on them.' },
+  { id: 'oil', name: 'Oil and fire', branch: 'Traps', needs: ['pits'], price: { wood: 30, food: 50 }, secs: 40, gives: ['oil'], line: 'Oil for the ground, and fire arrows to light it.' },
+  { id: 'logs', name: 'Log rolls', branch: 'Traps', needs: ['pits'], price: wood(90), secs: 45, gives: ['logroll'], line: 'Three logs behind a trip line.' },
+  { id: 'rocks', name: 'Rock piles', branch: 'Engines', needs: [], price: { stone: 30 }, secs: 20, gives: ['rocks'], line: 'Guards tip rocks on whoever stands below.' },
+  { id: 'ballista', name: 'Ballista', branch: 'Engines', needs: ['rocks'], price: { wood: 80, stone: 40 }, secs: 50, gives: ['ballista'], line: 'Flat bolts for engines and crowds.' },
+  { id: 'mangonel', name: 'Mangonel', branch: 'Engines', needs: ['ballista'], price: { wood: 120, stone: 90 }, secs: 60, gives: ['mangonel'], line: 'Throws stones back at their engines.' },
+  { id: 'masons', name: 'Masons', branch: 'Soldiers', needs: [], price: { food: 35 }, secs: 25, gives: ['mason'], line: 'They retie joints, shore up walls and put out fires by themselves.' },
+  { id: 'fletching', name: 'Better arrows', branch: 'Soldiers', needs: [], price: { wood: 50, food: 25 }, secs: 35, line: 'Archers shoot a quarter faster.' },
+  { id: 'crossbows', name: 'Crossbows', branch: 'Soldiers', needs: ['fletching'], price: { wood: 80, stone: 40, food: 40 }, secs: 50, gives: ['crossbow'], line: 'Bolts that go through shields.' },
+  { id: 'armour', name: 'Padded coats', branch: 'Soldiers', needs: [], price: { wood: 30, food: 60 }, secs: 45, line: 'Everyone who fights for you takes one more wound.' },
+  { id: 'knights', name: 'Knights', branch: 'Soldiers', needs: ['armour'], price: { stone: 90, food: 140 }, secs: 70, gives: ['knight'], line: 'One knight holds a gap that needs three guards.' },
+  { id: 'saws', name: 'Frame saws', branch: 'Village', needs: [], price: wood(50), secs: 30, line: 'Woodcutters bring in a third more wood.' },
+  { id: 'picks', name: 'Steel picks', branch: 'Village', needs: ['saws'], price: { wood: 30, stone: 40 }, secs: 35, line: 'Stone yards bring in a third more stone.' },
+  { id: 'crops', name: 'Crop rotation', branch: 'Village', needs: [], price: { wood: 20, food: 40 }, secs: 30, line: 'Farms bring in a third more food.' },
+  { id: 'healing', name: 'Healer', branch: 'Village', needs: ['crops'], price: { wood: 40, food: 50 }, secs: 35, gives: ['healer'], line: 'A healer who gets the wounded back on their feet.' },
+  { id: 'lofts', name: 'Lofts', branch: 'Village', needs: ['crops'], price: { wood: 100, food: 40 }, secs: 50, line: 'Every house has room for one more.' },
+];
+export const BRANCHES = ['Walls', 'Traps', 'Engines', 'Soldiers', 'Village'] as const;
+const LOCKED = new Map<string, string>(IDEAS.flatMap(i => (i.gives ?? []).map(k => [k, i.id] as const)));
+/** What has to be worked out first, or null when anyone can build it. */
+export const lockOf = (k: string, known: readonly string[]): Idea | null => { const id = LOCKED.get(k); return id && !known.includes(id) ? IDEAS.find(i => i.id === id)! : null; };
+export const tieLock = (k: FastenKind, known: readonly string[]): Idea | null => (k === 'iron' && !known.includes('iron') ? IDEAS.find(i => i.id === 'iron')! : k === 'mortar' && !known.includes('mortar') && !known.includes('arches') ? IDEAS.find(i => i.id === 'mortar')! : null);
+export const open = (i: Idea, known: readonly string[]) => !known.includes(i.id) && i.needs.every(n => known.includes(n));
+
+// ---- sums ----
+export const add = (a: Price, b: Price, k = 1): Price => { const o: Price = { ...a }; for (const g of GOODS) if (b[g]) o[g] = (o[g] ?? 0) + b[g]! * k; return o; };
+export const times = (a: Price, k: number): Price => add({}, a, k);
+export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
+export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(p => PRICE[p.kind]), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => TIE[f.kind])].reduce<Price>((s, p) => add(s, p), {});
+export const priceText = (p: Price) => GOODS.filter(g => Math.ceil(p[g] ?? 0)).map(g => `${Math.ceil(p[g]!)} ${g}`).join(', ') || 'Free';
+
+// ---- who comes ----
+export interface Wave { n: number; people: Partial<Record<RaiderType, number>>; engines: EngineSpec['type'][]; big: boolean; /** hits more than usual each of them takes, as a share */ tough: number }
+type Pick = { k: RaiderType | EngineSpec['type']; from: number; pts: number; w: number; max: (n: number) => number };
+const POOL: Pick[] = [
+  { k: 'footman', from: 1, pts: 2, w: 5, max: () => 99 }, { k: 'axeman', from: 2, pts: 3, w: 2.5, max: n => 1 + n / 3 }, { k: 'shield', from: 4, pts: 4, w: 2, max: n => n / 2.5 }, { k: 'torch', from: 3, pts: 3, w: 1.6, max: n => 1 + n / 5 },
+  { k: 'bowman', from: 5, pts: 3, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, pts: 3, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, pts: 6, w: 1, max: n => 1 + n / 14 },
+];
+const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, pts: 14, w: 2, max: () => 1 }, { k: 'ballista', from: 11, pts: 10, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, pts: 22, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, pts: 20, w: 2, max: n => n / 12 }];
+/** Every fifth wave is a large one. */
+export function waveOf(seed: number, n: number, level: Level): Wave {
+  let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
+  let pts = (4.5 + 2.1 * n + 0.2 * n * n) * k * (big ? 1.45 : 1) * (n > 20 ? 1.06 ** (n - 20) : 1); const people: Wave['people'] = {}, engines: Wave['engines'] = [];
+  const draw = (pool: Pick[], left: number, have: (k: string) => number) => { const can = pool.filter(p => p.from <= n && p.pts <= left && have(p.k) + 1 <= Math.max(1, p.max(n))), sum = can.reduce((s, p) => s + p.w, 0); let x = rand() * sum; return can.find(p => (x -= p.w) <= 0) ?? can.at(-1); };
+  for (let budget = pts * 0.4; engines.length < 3; ) { const p = n >= 7 && (big || rand() < 0.65) ? draw(ENGINES, budget, k => engines.filter(e => e === k).length) : undefined; if (!p) break; engines.push(p.k as EngineSpec['type']); budget -= p.pts; pts -= p.pts; }
+  let heads = 0; while (heads < 30) { const p = draw(POOL, pts, k => people[k as RaiderType] ?? 0); if (!p) break; people[p.k as RaiderType] = (people[p.k as RaiderType] ?? 0) + 1; pts -= p.pts; heads++; }
+  // thirty at a time is what the yard can hold. What is left over makes them harder to bring down
+  return { n, people, engines, big, tough: Math.min(2, Math.max(0, pts - 2) / 90) };
+}
+/** Seconds from one wave to the next. A large one is followed by a longer rest. */
+export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) * (n % 5 === 0 ? 1.45 : 1) * { easy: 1.15, normal: 1, hard: 0.92 }[level];
+
+// ---- the saved state ----
+export interface Site { done: number; want: number }
+export interface Raider { type: RaiderType; x: number; z: number; hp: number }
+export interface Village {
+  v: 1; level: Level; seed: number;
+  /** the last wave that came, and seconds until the next one */
+  wave: number; next: number;
+  /** seconds held, raiders brought down, most people at once */
+  time: number; downed: number; peak: number;
+  stock: Stock; known: string[]; study: { id: string; left: number } | null; grow: number;
+  sites: Record<string, Site>;
+  /** who was in the yard when it was saved */
+  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number }[];
+  /** highest number used so far for each kind, so names never repeat */
+  used: Record<string, number>;
+}
+/** What the screen shows, sent twice a second. */
+export interface Ledger extends Village {
+  cap: number; room: number; people: number; villagers: number; idle: number; hiding: boolean;
+  /** per second, with everyone at work who is at work now */
+  income: Stock;
+  hands: Record<string, number>; coming: Wave; left: number;
+}
+export const START: Record<Level, Stock> = { easy: { wood: 190, stone: 50, food: 80 }, normal: { wood: 150, stone: 35, food: 60 }, hard: { wood: 120, stone: 25, food: 45 } };
+export const FIRST = 95;
+export function newVillage(level: Level, seed: number): { village: Village; blueprint: Blueprint } {
+  const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
+  return {
+    village: { v: 1, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 4, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, sites: { 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, house: 1, lumber: 1 } },
+    blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0)], fastenings: [], units: [man(1, -2.5, -4.6), man(2, 2.4, -4.4), man(3, -3.4, -5.6), man(4, 3.2, -5.4)], rubble: [] },
+  };
+}
+const terrain = (): Box[] => [-1, 1].flatMap((s): Box[] => [{ c: [s * 15.2, 2, 6], h: [2.8, 2, 1.7] }, { c: [s * 16.6, 1.4, 9.4], h: [1.4, 1.4, 1.7] }, { c: [s * 6.2, 1.5, 6], h: [1.5, 1.5, 1.3] }]);
+export const LONG: Scenario = {
+  id: 'long', version: 1, name: 'The Long Siege', lesson: 'Build while they come', brief: 'Raiders keep coming and never stop. Your village feeds the fight, so build it, guard it and hold the bell.', seed: 1,
+  budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'villager'],
+  duration: Infinity, objective: true, repel: false, rush: 5, terrain: terrain(),
+  yard: { x0: -18, x1: 18, z0: -15, z1: 23 }, build: { x0: -15, x1: 15, z0: -13.5, z1: 9 }, entry: { x0: -12, x1: 12, z0: 19.5, z1: 23 },
+  bell: [0, 0, -7], ring: 1.7, markY: 1.1, groups: [], impacts: [], engines: [], weather: { sky: 'day', rain: 0, wind: [1.5, -1] }, starter: null!,
+};
+LONG.starter = newVillage('normal', 1).blueprint;
+export const longScenario = (v: Village): Scenario => ({ ...LONG, seed: v.seed, village: v });
+
+/** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
+export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
+  const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
+  if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');
+  const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, LONG)) continue; seen.add(p.id); pieces.push(p); }
+  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 60).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } return { ...u, wounds }; });
+  const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
+  return { village: { ...v, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: (Array.isArray(v.raid) ? v.raid : []).slice(0, 60), machines: (Array.isArray(v.machines) ? v.machines : []).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+}

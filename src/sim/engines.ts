@@ -1,8 +1,8 @@
 // Siege engines on both sides: their bodies, hands, harm and wreckage.
 // Aiming and throwing live in engine-throw.ts, rams and towers in engine-roll.ts.
-import { boxObb, groundUnder, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
+import { boxObb, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
 import { ZUP, add, axisQ, dist, qmul, rot, v, yawQ } from './math.ts';
-import { ENGINE, SETTLE, tickOf } from './tune.ts';
+import { ENGINE, HZ, SETTLE, tickOf, timeOf } from './tune.ts';
 import { able, type Person } from './units.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
 import { Throw, type Pick } from './engine-throw.ts';
@@ -31,6 +31,8 @@ export interface Engine {
   /** Recoil still to be passed on, spread over a few ticks. */
   kick: { n: number; j: V3 } | null;
   course: Course | null;
+  /** still on the road, until it reaches this z */
+  haul?: number;
   /** Rock pile: rocks tipped, and when last. */
   used: number; tipped: number; tilt: number;
   /** Falling speed before the physics step. */
@@ -49,7 +51,16 @@ export class Engines {
     for (const b of sim.bodies) if (b.kind === 'engine') this.enlist(b, b.type as EngineType, 'home', null);
     for (const s of sim.s.engines ?? []) this.raise(s);
   }
-  private raise(s: EngineSpec) {
+  /** A home engine put up while the siege runs. */
+  mount(b: Body) { this.enlist(b, b.type as EngineType, 'home', null); }
+  private brought = 0;
+  /** Another one for the raiders. They haul it in from the road, or it stands there already. */
+  bring(type: EngineSpec['type'], x: number, z: number, haul: boolean): Engine {
+    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? z + 15 : z, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew: HANDS[type] });
+    if (haul) e.haul = z; return e;
+  }
+  private roll(e: Engine) { const S = this.sim, rb = e.b.rb, p = rb.translation(), q = rb.linvel(), z = p.z - 1.5 / HZ; if (z <= e.haul!) { e.haul = undefined; return; } rb.setTranslation({ x: p.x, y: p.y, z }, true); rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); e.work = Math.min(e.work, 0.3); e.b.home = S.pos(e.b); }
+  private raise(s: EngineSpec): Engine {
     const S = this.sim, E = ENGINE[s.type], d = E.dims, B = S.s.bell, yaw = s.yaw === undefined ? Math.atan2(B[0] - s.x, B[2] - s.z) : (s.yaw * Math.PI) / 180;
     // a home ballista may already carry the same name
     let id = s.id, n = +(s.id.split('-')[1] ?? 1); while (S.body(id)) id = `${s.type}-${++n}`;
@@ -60,6 +71,7 @@ export class Engines {
       const R = S.R, c = S.w.createCollider(R.ColliderDesc.cuboid(1.45, 0.05, d[2] / 2).setTranslation(0, d[1] / 2 + 0.17, 0).setDensity(0).setFriction(0.5).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250), b.rb);
       S['byCol'].set(c.handle, b); this.roofs.set(e, c.handle);
     }
+    return e;
   }
   private enlist(b: Body, type: EngineType, side: 'raid' | 'home', spec: EngineSpec | null): Engine {
     const [w, h, d] = ENGINE[type].dims, y = -h / 2, x = w / 2 + 0.42, z = -d / 2 - 0.45, maxHp = TOUGH[type] * (spec?.hp ?? 1), i = this.list.length;
@@ -74,6 +86,7 @@ export class Engines {
     const S = this.sim;
     for (const e of this.list) {
       if (!e.alive) continue; e.drop = e.b.rb.linvel().y; this.hands(e);
+      if (e.haul !== undefined) { this.roll(e); continue; }
       if (e.kick) { e.b.rb.applyImpulse(v(e.kick.j), true); if (--e.kick.n <= 0) e.kick = null; }
       if (e.type === 'ram' || e.type === 'tower') this.rolling.drive(e); else if (e.type !== 'rocks') this.throwing.work(e);
     }
@@ -105,7 +118,7 @@ export class Engines {
     e.crew.forEach((id, k) => { const u = U.find(id)!; if (u.seat) u.seat = this.seat(e, k); if (k < e.need && able(u) && this.near(e, k, U.at(u), U.feet(u))) n++; });
     if (e.side === 'home') {
       if (S.tick % 60 === 1) this.homeSpot(e);
-      if (!n && U.list.some(u => u.side === 'home' && u.type !== 'archer' && able(u) && this.near(e, 0, U.at(u), U.feet(u)))) n = 1;
+      if (!n && U.list.some(u => u.side === 'home' && !isBow(u.type) && u.type !== 'villager' && able(u) && this.near(e, 0, U.at(u), U.feet(u)))) n = 1;
     }
     e.rate = n * 2 >= e.need ? Math.min(1, n / e.need) : 0;
     if (e.rate) { if (e.idle >= 60 && e.came && S.tick > SETTLE + 60) S.emit('manned', e.id, `${label(e.id)} is manned again`, S.pos(e.b)); e.idle = 0; }

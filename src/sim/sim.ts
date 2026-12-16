@@ -1,7 +1,7 @@
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, cost, inRect, label, pieceQ, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, label, pieceQ, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Nav, type Solid } from './nav.ts';
 import { AFTERMATH, ENGINE, HZ, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
@@ -11,6 +11,9 @@ import { Traps } from './traps.ts';
 import { Fire } from './fire.ts';
 import { Shots } from './shots.ts';
 import type { Mood, Wound } from './wounds.ts';
+import { Realm } from './realm.ts';
+import { forget, remember } from './defenders.ts';
+import type { Ledger } from './village.ts';
 
 export * from './tune.ts';
 export type RB = RAPIER.RigidBody;
@@ -26,6 +29,8 @@ export interface Body extends BodyMeta {
   fire: number;
   /** Frame channels `aux` and `hp`. Pieces fill these in automatically, modules set them for their own bodies. */
   aux: number; hp: number;
+  /** buildings: 0 nobody at work, 1 everyone */
+  busy?: number;
 }
 export interface Link { id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
@@ -37,14 +42,14 @@ export interface MakeOptions {
 /** What is left standing when a run ends, ready for the next survival wave. */
 export interface Survey { pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[] }
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
-export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'ladder' || (b.kind === 'engine' && b.type !== 'rocks');
+export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'ladder' || b.kind === 'building' || (b.kind === 'engine' && b.type !== 'rocks');
 /** The local axis a body breaks across. */
 const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
 export class Simulation {
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; bellLost: string | null = null;
-  units: Units; engines: Engines; traps: Traps; fire: Fire; shots: Shots;
+  units: Units; engines: Engines; traps: Traps; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
@@ -53,7 +58,7 @@ export class Simulation {
   navChangedAt = 0;
 
   constructor(R: typeof RAPIER, bp: Blueprint, s: Scenario, opt: SimOptions = {}) {
-    this.R = R; this.s = s; this.bp = bp; this.T = { ...TUNE, ...opt.tune }; this.weather = s.weather ?? CALM; this.script = opt.script ?? [];
+    this.R = R; this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...opt.tune }; this.weather = s.weather ?? CALM; this.script = opt.script ?? [];
     this.w = new R.World({ x: 0, y: -this.T.gravity, z: 0 }); this.w.timestep = 1 / HZ; this.eq = new R.EventQueue(true);
     this.ground = this.w.createRigidBody(R.RigidBodyDesc.fixed());
     const rock = this.w.createRigidBody(R.RigidBodyDesc.fixed()), fr = this.grip(0.8);
@@ -73,7 +78,7 @@ export class Simulation {
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     this.nav.setFixed(s.terrain.map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
 
-    for (const p of bp.pieces) if (['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'engine'].includes(SPEC[p.kind].shape)) this.place(p);
+    for (const p of bp.pieces) if (['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from }).shifted = true;
     for (const f of bp.fastenings) {
       const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b); if (!a || b === undefined) continue;
@@ -86,9 +91,9 @@ export class Simulation {
     this.bell = this.make('bell', null, 'bell', [0.36, 0.7, 0.36], [B[0], B[1] + 1.85, B[2]], [0, 0, 0, 1], true);
     this.hook = this.link('hook', fb, this.bell, [B[0], B[1] + 2.4, B[2]], 'hook');
     this.shots = new Shots(this); this.fire = new Fire(this); this.traps = new Traps(this); this.engines = new Engines(this); this.units = new Units(this);
-    this.rebuildNav(); this.frame();
+    this.rebuildNav(); if (s.village) { this.realm = new Realm(this, s.village); this.realm.wake(); } this.frame();
   }
-  private blank() { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], wounds: [] as Wound[], moods: [] as Mood[], commands: [] as { tick: number; cmd: Command }[] }; }
+  private blank(): Out { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], wounds: [] as Wound[], moods: [] as Mood[], commands: [] as { tick: number; cmd: Command }[], built: [] }; }
 
   // ---- shared services for the other modules ----
   /** Seeded, order independent noise in 0..1. */
@@ -115,10 +120,12 @@ export class Simulation {
   floor(x: number, z: number) { const c = this.nav.cell(x, z); return c < 0 ? 0 : Math.max(this.nav.height[c], this.nav.base[c]); }
   command(cmd: Command) {
     this.out.commands.push({ tick: this.tick, cmd }); const o = this.orders, at = this.pos(this.bell), say = (m: string) => this.emit('order', 'bell', m, at);
+    if (cmd.type === 'fire' && cmd.on && this.realm && !this.realm.knows('oil')) return;
     if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
     else if (cmd.type === 'stance') { o.stance = cmd.stance; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
+    else if (cmd.type !== 'gate') { this.realm?.command(cmd); this.forceFrame = true; }
     else for (const m of this.movers) if (!m.b.gone && (cmd.id === null || m.b.id === cmd.id)) { m.want = cmd.open ? 1 : 0; this.emit('gate', m.b.id, `${label(m.b.id)} ${m.kind === 'gate' ? (cmd.open ? 'opening' : 'closing') : cmd.open ? 'lowering' : 'rising'}`, this.pos(m.b)); }
   }
   gateOpen(id: string) { return this.movers.find(m => m.b.id === id)?.open ?? 1; }
@@ -132,6 +139,7 @@ export class Simulation {
       this.movers.push({ b, kind: S.shape, open: 0, want: 0, p: at, q, hinge: add(at, rot(q, [0, 0, -S.size[2] / 2])) }); this.poseMover(this.movers[this.movers.length - 1], true); return b;
     }
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
+    if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
     return this.make(p.id, null, S.shape as BodyKind, S.size, at, q, false, o);
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
@@ -164,6 +172,23 @@ export class Simulation {
     for (const l of this.links.filter(l => l.a === b || l.b === b)) { this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); }
     b.gone = true; b.died = this.tick; this.byCol.delete(b.col.handle); if (this.byId.get(b.id) === b) this.byId.delete(b.id);
     this.w.removeRigidBody(b.rb); this.out.bodies.push(this.meta(b)); this.forceFrame = true;
+  }
+
+  // ---- building while it runs ----
+  /** Puts a piece up in the middle of everything. Only call between physics steps. */
+  raise(p: Piece) { this.bp.pieces.push(p); if (isTrap(p.kind)) this.traps.lay(p); else { const b = this.place(p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
+  tie(f: Fastening) { const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b); if (!a || b === undefined) return; this.bp.fastenings.push(f); remember(this, this.link(f.id, b, a, this.meet(b, a), f.kind)); this.out.built.push({ pieces: [], fastenings: [f], untied: [] }); }
+  untie(a: string, z: string) { const l = this.links.find(l => (l.b.id === a && (l.a?.id ?? 'ground') === z) || (l.b.id === z && l.a?.id === a)); if (!l) return; this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); forget(this, l.id); this.bp.fastenings = this.bp.fastenings.filter(f => f.id !== l.id); this.out.built.push({ pieces: [], fastenings: [], untied: [l.id] }); }
+  /** Tells the recording what went up, so its ropes and frames are drawn. */
+  built(pieces: Piece[], fastenings: Fastening[]) { this.out.built.push({ pieces, fastenings, untied: [] }); }
+  /** Takes something down for good, whatever kind it is. */
+  discard(b: Body) { if (b.gone) return; const e = this.engines.find(b.id); if (e) { this.engines.dismiss(e); e.alive = false; } if (b.kind === 'trap') this.traps.lift(b.id); this.movers = this.movers.filter(m => m.b !== b); for (const l of this.links) if (l.a === b || l.b === b) forget(this, l.id); this.remove(b); }
+  refresh() { this.rebuildNav(); this.units.war.before(); this.forceFrame = true; }
+  /** Closes the recording so far and opens a new one that starts with what is here now. Keeps hours of siege from filling the memory. */
+  restart() {
+    Object.assign(this.bp, this.survey()); this.frame(); this.past.push(this.out); this.out = this.blank(); this.out.fresh = structuredClone(this.bp);
+    this.bodies = this.bodies.filter(b => !b.gone); this.bodies.forEach((b, i) => { b.slot = i; b.rest.clear(); this.out.bodies.push(this.meta(b)); }); this.last = null;
+    this.units.again(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
   }
 
   // ---- fastenings ----
@@ -211,12 +236,12 @@ export class Simulation {
     const s = this.s;
     for (const c of this.script) if (c.tick === this.tick) this.command(c.cmd);
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
-    this.units.before(); this.engines.before(); this.traps.before(); this.moveGates(); this.float();
+    this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moveGates(); this.float();
     this.w.step(this.eq); this.tick++;
     this.readContacts(); this.readLinks(); this.shots.step(); this.fire.step();
     const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0;
     if (this.tick % 12 === 0 || broke) this.rebuildNav();
-    this.traps.after(); this.engines.after(); this.units.after();
+    this.traps.after(); this.engines.after(); this.units.after(); this.realm?.after();
     if (this.tick % SAMPLE === 0) this.watchShifts();
     this.judge();
     if (this.tick % SAMPLE === 0 || this.forceFrame) { this.frame(); this.forceFrame = false; }
@@ -244,6 +269,7 @@ export class Simulation {
       if (b.kind === 'ladder') { if (f) this.units.ladders.struck(b, f); continue; }
       if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
       if (b.kind === 'gate' || b.kind === 'bridge') { if (f && f.J > 350 && this.tick > 20) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
+      if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
       if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const lim = (wood ? T.splitLog * T.woodStrength * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength : T.crushStone * T.stoneStrength) * weak;
@@ -276,7 +302,7 @@ export class Simulation {
   damage(b: Body, amount: number, by: string, how: string, at?: V3): boolean {
     if (b.gone) return false; b.wear = Math.min(1, b.wear + amount); if (b.wear < 1) return false;
     const why = `${how} by ${label(by)}`.replace('Burnt by Fire', 'Burnt through');
-    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why)) this.crumble(b, why, by); } else if (b.kind === 'gate' || b.kind === 'bridge') this.shatter(b, why, by);
+    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why)) this.crumble(b, why, by); } else if (b.kind === 'gate' || b.kind === 'bridge') this.shatter(b, why, by); else if (b.kind === 'building') this.realm?.fall(b, why, by);
     return true;
   }
   /** Too small to split any further: it falls to pieces. */
@@ -402,14 +428,25 @@ export class Simulation {
       const b = this.bodies[i], o = i * STRIDE; if (b.gone) { if (prev && i < prev.n) xf.set(prev.xf.subarray(o, o + STRIDE), o); continue; }
       const p = b.rb.translation(), q = b.rb.rotation(), own = isPiece(b);
       xf[o] = c(p.x * QP); xf[o + 1] = c(p.y * QP); xf[o + 2] = c(p.z * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
-      xf[o + 7] = c(Math.min(1, b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + 2 : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || b.kind === 'gate' || b.kind === 'bridge' ? 1 - b.wear : b.hp) * QS);
+      xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + 2 : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'building' ? 1 - b.wear : b.hp) * QS);
     }
     this.last = { tick: this.tick, n, xf }; this.out.frames.push({ ...this.last });
   }
   private last: Frame | null = null;
+  private past: Out[] = [];
   drain() { const o = this.out; this.out = this.blank(); return o; }
+  /** Like drain, one entry for each recording that was open since the last call. */
+  drains(): Out[] { const o = [...this.past, this.drain()]; this.past = []; return o; }
   stats() { let awake = 0, bodies = 0; for (const b of this.bodies) if (!b.gone) { bodies++; if (!b.rb.isSleeping()) awake++; } return { bodies, awake, joints: this.links.length }; }
   free() { this.eq.free(); this.w.free(); }
+}
+/** Everything recorded since the last drain. */
+export interface Out {
+  bodies: BodyMeta[]; frames: Frame[]; events: SimEvent[]; notes: AgentNote[]; aims: AimNote[]; shots: Shot[]; wounds: Wound[]; moods: Mood[]; commands: { tick: number; cmd: Command }[];
+  /** the Long Siege: what was put up or untied by the player */
+  built: { pieces: Piece[]; fastenings: Fastening[]; untied: string[] }[];
+  /** set when a new recording starts here */
+  fresh?: Blueprint; ledger?: Ledger; live?: Survey;
 }
 interface RawJoints {
   jointConfigureMotorModel(h: number, axis: number, model: number): void;

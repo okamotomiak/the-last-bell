@@ -144,7 +144,7 @@ export function order(cmd: Command) {
   const s = useGame.getState(), o = { ...s.orders }; if (s.phase !== 'run' || s.rec?.result) return;
   send({ t: 'command', run: runId, cmd });
   if (cmd.type === 'target') o.target = cmd.id; else if (cmd.type === 'stance') o.stance = cmd.stance; else if (cmd.type === 'sally') o.sally = cmd.on; else if (cmd.type === 'fire') o.fire = cmd.on;
-  else { const all = cmd.id ? [cmd.id] : s.bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id); o.open = cmd.open ? [...new Set([...o.open, ...all])] : o.open.filter(i => !all.includes(i)); }
+  else if (cmd.type === 'gate') { const all = cmd.id ? [cmd.id] : s.bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id); o.open = cmd.open ? [...new Set([...o.open, ...all])] : o.open.filter(i => !all.includes(i)); }
   s.set({ orders: o, ...(cmd.type === 'target' ? { aiming: false } : {}) });
 }
 const LOCKED = 'The raiders are already on the road. Fight this wave first.';

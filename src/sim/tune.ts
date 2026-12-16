@@ -1,5 +1,5 @@
 // Constants and the shapes of everything a run records. No logic.
-import { SPEC, type EngineType, type Kind, type RaiderType, type UnitKind, type V3 } from './model.ts';
+import { SPEC, type EngineType, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 
 export const HZ = 60, SETTLE = 90, SAMPLE = 3, AFTERMATH = 240;
 export const timeOf = (tick: number) => (tick - SETTLE) / HZ;
@@ -45,11 +45,11 @@ export type EvType =
   | 'impact' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | 'manned' | 'ignite' | 'burnt' | 'doused'
-  | 'trap' | 'hurt' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'order' | 'dodge';
+  | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'order' | 'dodge';
 export interface SimEvent { tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
-  | 'guard' | 'sally' | 'repair' | 'return' | 'dodge';
+  | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
 /** What one person is doing and why. route is flat x,y,z. */
 export interface AgentNote { tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
 /** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
@@ -61,4 +61,7 @@ export interface Result { won: boolean; reason: string; tick: number; frameIntac
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
 export type Command =
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
-  | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean };
+  | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
+  // the Long Siege
+  | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'mend'; id: string | null }
+  | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'hands'; id: string; want: number } | { type: 'call' };

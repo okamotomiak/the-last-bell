@@ -6,6 +6,8 @@ import { HZ } from './tune.ts';
 
 const reach = (b: Body) => Math.hypot(...b.dims) / 2 + (b.kind === 'log' ? b.dims[0] : 0);
 
+/** Seconds of full flame something stands. */
+const span = (b: Body) => (b.kind === 'building' ? 62 : 26);
 export class Fire {
   sim: Simulation;
   private hurtAt = new Map<Body, number>();
@@ -45,12 +47,12 @@ export class Fire {
           const ladders = S.units.ladders;
           if ('burn' in ladders && typeof ladders.burn === 'function') ladders.burn(b);
         });
-      } else if (b.wear + heat / 26 < 1) S.damage(b, heat / 26, 'fire', 'Burnt');
+      } else if (b.wear + heat / span(b) < 1) S.damage(b, heat / span(b), 'fire', 'Burnt');
       else S.later(() => {
         if (b.gone) return;
         const p = S.pos(b);
         b.fire = 0; // A split normally passes the parent's fire to both halves.
-        if (S.damage(b, heat / 26, 'fire', 'Burnt', this.foot(b))) { this.burnt(b, p); this.topple(b); }
+        if (S.damage(b, heat / span(b), 'fire', 'Burnt', this.foot(b))) { this.burnt(b, p); this.topple(b); }
       });
     }
   }

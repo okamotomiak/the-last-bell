@@ -1,5 +1,5 @@
 // Ladders: carried, raised, climbed, pushed away. They never collide with people, and while held or standing they touch nothing at all.
-import { label, type Q4, type V3 } from './model.ts';
+import { isBlade, label, type Q4, type V3 } from './model.ts';
 import { add, axisQ, dist, mul, qmul, rot, v, yawQ } from './math.ts';
 import { CELL, STEP, type NavLink } from './nav.ts';
 import { ANIM, HZ, LADDER } from './tune.ts';
@@ -64,6 +64,9 @@ export class Ladders {
     if (!s.flat) { const hx = s.foot[0] + s.dx * (s.D + 0.12), hz = s.foot[2] + s.dz * (s.D + 0.12); let h = -9; for (let i = -1; i <= 1; i++) for (let k = 0; k < 2; k++) { const c = n.cell(hx + s.dz * i * CELL + s.dx * k * 0.2, hz - s.dx * i * CELL + s.dz * k * 0.2); if (c >= 0) h = Math.max(h, n.height[c]); } if (h < top[1] - 0.4) return this.fall(l, 'The wall under it went', null, 1); }
     const ok = !n.blocked[1][s.b] && Math.abs(n.height[s.b] - s.via[s.via.length - 1][1]) < STEP && !n.blocked[1][s.a]; if (!ok) this.unlink(l); else if (!l.link) { l.link = { id: l.id, a: s.a, b: s.b, cost: 20, via: s.via, rate: RATE }; n.links.push(l.link); }
   }
+  /** Dropped or thrown down a while ago, and nobody has it. */
+  loose(b: Body, ticks: number) { const l = this.list.find(l => l.b === b); return !l || (l.state === 'loose' && this.sim.tick - l.since > ticks) || (l.state === 'up' && this.sim.tick - l.since > ticks * 3 && !this.us.list.some(u => u.side === 'raid' && able(u) && u.state !== 'retreat')); }
+  scrap(b: Body) { const l = this.list.find(l => l.b === b); if (l) { this.unlink(l); this.list = this.list.filter(x => x !== l); } if (!b.gone) this.sim.discard(b); }
   /** Lets go. It falls as a loose thing that still passes through people. */
   private free(l: Ladder) { this.unlink(l); for (const i of l.men) { const u = this.us.find(i); if (u) { u.pace = 0.95; u.seat = null; } } l.state = 'loose'; l.since = this.sim.tick; l.spot = null; l.men = []; l.b.rb.setBodyType(this.sim.R.RigidBodyType.Dynamic, true); l.b.col.setCollisionGroups(WORLD); }
   drop(l: Ladder) { const u = l.men.map(i => this.us.find(i)).find(u => u); this.free(l); if (u) this.sim.emit('ladder-down', l.id, `${label(l.id)} was dropped`, this.sim.pos(l.b), { other: u.id }); }
@@ -131,7 +134,7 @@ export class Ladders {
         }
         if (land < 0) continue; const flat = water >= 0, through = !!W.open[1][land], lx = n.x(land), lz = n.z(land); if (!through && Math.hypot(lx - B[0], lz - B[2]) > bl - 1) continue; // gets them no closer
         const span = Math.hypot(lx - x, lz - z); if (flat ? span > me.b.dims[1] - 0.5 : D < Math.max(0.4, h * 0.26) || D > h * 0.75 + 0.25 || Math.hypot(D, h) + 0.15 > me.b.dims[1]) continue;
-        const guards = this.us.list.filter(g => g.side === 'home' && g.type === 'guard' && able(g) && Math.hypot(g.x - lx, g.z - lz) < 3.5).length;
+        const guards = this.us.list.filter(g => g.side === 'home' && isBlade(g.type) && able(g) && Math.hypot(g.x - lx, g.z - lz) < 3.5).length;
         const cost = Math.hypot(x - u.x, z - u.z) / CELL + h * 3 + W.risk(x, z) * 3 + W.seen(c) * 4 + guards * 14 + (through ? 0 : 40) + (e > 3 ? 4 : 0), y = h0 + h + 0.05, f: V3 = [x, h0, z], g: V3 = [lx, n.height[land], lz];
         out.push({ foot: f, dx, dz, h, D, th: flat ? 0.02 : Math.atan2(h, D), a: c, b: land, cost, flat, via: flat ? [f, [x + dx * 0.2, h0 + 0.12, z + dz * 0.2], [lx - dx * 0.2, g[1] + 0.12, lz - dz * 0.2], g] : [f, [x + dx * (D - 0.08), y, z + dz * (D - 0.08)], [x + dx * (far + 0.3), y, z + dz * (far + 0.3)], g] });
       }
