@@ -124,7 +124,7 @@ Each one hides a single idea the player has to find. The starter shows the obvio
 | 4 | high | High Ground | Height is worth more than thickness | Posts, decks, archers. Shield bearers in front, bowmen behind: shots from the ground hit shields, shots from above do not. Five archers at most (`crew: 5` on the scenario), so numbers cannot replace height |
 | 5 | ladders | Ladder Night | A wall is only as good as the people on it | A ready rock wall gap, guards, rock piles, decks. 4 ladder pairs, night |
 | 6 | arch | The Stone Roof | An arch carries what a beam cannot | A roof over a narrow cleft. Stones drop steeply from a trebuchet: one layer of logs splits, two arches pass the weight into the rock |
-| 7 | traps | No Walls | Shape the crowd, not the ground | Traps and two archers only, almost no wood. 14 footmen with a captain |
+| 7 | traps | No Walls | Shape the crowd, not the ground (shown as a hint: "Two roads and no walls") | Traps and two archers only, almost no wood. 14 footmen with a captain |
 | 8 | sally | Open the Door | The best defence leaves the castle | A gate, guards. A trebuchet that will break any wall you can afford, lightly guarded |
 | 9 | moat | The Dry Bridge | Make them come where you want | Moat, drawbridge, archers. Ladder bearers will bridge the narrow end |
 | 10 | fire | Burning Wind | Fire goes where the wind goes | Oil, archers with fire arrows, masons. Siege tower of dry wood. Wind blows back at a wooden castle |

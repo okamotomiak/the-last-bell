@@ -38,7 +38,7 @@ const waves: Wave[] = [
   { people: { shield: 10, bowman: 8, footman: 5, axeman: 8, captain: 2 }, engines: ['tower', 'ballista', 'catapult'],
     warning: 'A siege tower can drop a ramp onto your wall.' },
   { people: { footman: 8, axeman: 7, ladder: 5, bowman: 5, shield: 8, captain: 2 }, engines: ['catapult', 'trebuchet', 'catapult', 'trebuchet'],
-    weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'Two trebuchets open fire, and dry winds carry fire across timber.' },
+    weather: { sky: 'dusk', rain: 0, wind: [7, -4] }, warning: 'Heavy stones will fly all evening, and dry winds carry fire across timber.' },
   { people: { shield: 8, captain: 2, axeman: 5, ladder: 4, bowman: 4, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
     warning: 'Two towers and a ram advance together under heavy fire.' },
 ];
@@ -108,7 +108,9 @@ const terrain = (): Box[] => [
 ];
 const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
 export function survivalScenario(s: SurvivalState): Scenario {
-  const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), engines = deployment(w.engines, s);
+  const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
+  // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
+  const engines = deployment(s.difficulty === 'easy' && w.engines.length > 2 ? w.engines.filter((_, i) => i !== last) : w.engines, s);
   const groups = groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
   return { id: 'survival', version: 1, name: 'The Long Siege', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
     budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
