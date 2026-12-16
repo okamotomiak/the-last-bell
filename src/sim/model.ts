@@ -40,6 +40,8 @@ export interface Scenario {
   budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: UnitKind[];
   /** most defenders who can be placed, when fewer than the usual 40 */
   crew?: number;
+  /** How steeply the camera looks down at first. For yards whose roads hide behind rock. */
+  steep?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
@@ -55,7 +57,7 @@ export const ARCH = { n: 7, inner: 1.25, thick: 0.5, outerChord: 0.799, taper: 0
 export const SPEC: Record<Kind, Spec> = {
   post: { size: [0.4, 2.4, 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
   beam: { size: [2.5, 0.3, 0.3], cost: 3, name: 'Beam', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Lies across posts and ties them together.' },
-  brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log. Stops a wall from leaning.' },
+  brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log that stops a wall from leaning. It leans on the side you click, so look from behind too.' },
   plank: { size: [2.5, 0.14, 0.9], cost: 4, name: 'Deck', pitch: 2.52, mat: 'wood', shape: 'board', blurb: 'Flat boards for people and engines to stand on.' },
   stone: { size: [0.9, 0.5, 0.5], cost: 6, name: 'Stone', pitch: 0.92, mat: 'stone', shape: 'stone', blurb: 'Cut block. Holds by weight, or with mortar.' },
   block: { size: [1.4, 0.7, 0.7], cost: 14, name: 'Great stone', pitch: 1.42, mat: 'stone', shape: 'stone', blurb: 'Over a tonne. Hard to move and hard to crack.' },
@@ -65,7 +67,7 @@ export const SPEC: Record<Kind, Spec> = {
   ballista: { size: [0.9, 0.9, 1.3], cost: 20, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 26, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 7, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
-  caltrops: { size: [1.6, 0.06, 1.2], cost: 4, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes that slow and hurt anyone crossing.' },
+  caltrops: { size: [1.6, 0.06, 1.2], cost: 4, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
   pit: { size: [1.2, 0.06, 1.2], cost: 8, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
   snare: { size: [0.6, 0.06, 0.6], cost: 3, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
   oil: { size: [1.8, 0.06, 1.8], cost: 7, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
@@ -222,7 +224,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
   if (base < -0.02) return 'Below the ground';
-  if (trap && base > groundUnder(o, s.terrain) + 0.03) return 'Traps go on open ground';
+  if (trap && (base > groundUnder(o, s.terrain) + 0.03 || base > 0.5)) return 'Traps go on open ground';
   for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
   for (const t of s.terrain) if (overlaps(o, boxObb(t))) return 'Embedded in rock';
   for (const q of pieces) {
@@ -247,6 +249,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
   const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
   for (const t of s.terrain) if (overlaps(body, boxObb(t))) return 'Embedded in rock';
   for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
+  if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
   if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < 0.6)) return 'Someone already stands there';
   return null;
 }

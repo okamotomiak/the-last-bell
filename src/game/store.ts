@@ -257,7 +257,7 @@ export const useGame = create<State>((set, get) => {
       const no = (why: string) => get().say(`Could not load that file. ${why}. Your castle is unchanged.`);
       try {
         const raw = JSON.parse(text) as { difficulty?: string; scenario?: string };
-        if (raw?.difficulty) { const sv = parseSurvival(raw); await save('survival', sv); await forget('survival:run'); await get().open('survival'); if (get().sv?.seed !== sv.seed) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); return get().say(`Siege loaded at wave ${sv.wave}`); }
+        if (raw?.difficulty) { const sv = parseSurvival(raw), on = await load<SurvivalState>('survival'), at = await load<number>('survival:run'); if (on && !on.over && at === on.wave && sv.seed === on.seed && sv.wave === at) return get().say(LOCKED); await save('survival', sv); await forget('survival:run'); await get().open('survival'); if (get().sv?.seed !== sv.seed) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); return get().say(`Siege loaded at wave ${sv.wave}`); }
         const d = readDesign(raw, get().siege); if (d.sid !== get().sid) await get().open(d.sid); remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? 'Castle loaded');
       } catch (e) { no(e instanceof SyntaxError ? 'It is not a design file' : (e as Error).message.replace(/\.$/, '')); }
     },

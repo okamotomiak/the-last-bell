@@ -12,6 +12,7 @@ export const LATE: Record<string, Scenario> = {
     version: 1,
     name: 'No Walls',
     lesson: 'Two roads and no walls',
+    steep: 1.7,
     seed: 71,
     brief: 'Two ways lead through the rocks, and there is nothing here to build a wall with. A crowd that has seen a trap walks round it, if there is a way round.',
     budget: 64,

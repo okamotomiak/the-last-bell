@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from './lab.ts';
-import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
+import { plan, row } from '../src/sim/layout.ts';
+import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { ENGINE, TUNE, tickOf, timeOf, type SimEvent } from '../src/sim/tune.ts';
 import { applyResult, buy, canAfford, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
@@ -250,4 +251,17 @@ test('simulator dials map to real settings and changing the hold time delays an 
   const other = compareRuns(a, { ...a, ...counts });
   assert.equal(other.rows.find(r => r.label === 'Time to first break')!.better, 'a');
   assert.ok(other.sentence.includes('first break'));
+});
+
+test('a crew gives up on a stone that will not move and goes for the timber', () => {
+  const sc: Scenario = { ...survivalScenario({ ...newSurvival('normal', 1), wave: 3 }), groups: [], duration: 80, engines: [{ id: 'catapult-1', type: 'catapult', x: 1, z: 15.5, crew: 2, aim: 'wall' }] };
+  const r = run(plan(sc, [['block', 9.9, 5], ...row('post', 17, -6.2, 0.775, 0)]), sc), up = r.events.find(e => /gives up on Great stone/.test(e.observed));
+  assert.ok(up && timeOf(up.tick) < 35, 'gives up after three shots'); assert.ok(r.events.some(e => e.tick > up.tick && e.type === 'release' && /Post/.test(e.observed)), 'and breaks something weaker');
+});
+test('the yard has room for so many defenders, and bowmen shoot back when the road is open', () => {
+  const s = { ...newSurvival('normal', 1), wave: 6 }, sc = survivalScenario(s), most = sc.crew!; assert.ok(most >= 10 && most <= 14);
+  const units = Array.from({ length: most }, (_, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: -5 + i * 0.8, y: 0, z: -1, yaw: 0 }));
+  assert.equal(unitError({ id: 'archer-99', kind: 'archer', x: 0, y: 0, z: 2, yaw: 0 }, [], units, sc), `Only ${most} defenders here`);
+  assert.equal(survivalScenario({ ...s, blueprint: { ...s.blueprint, units: [...units, ...units, ...units].map((u, i) => ({ ...u, id: `archer-${i + 1}` })) } }).crew, most * 3, 'an old save keeps its people');
+  let shots = 0; run({ ...s.blueprint, units }, sc, {}, S => { shots += S.units.list.filter(u => u.type === 'bowman' && u.mem.job === 'shoot' && u.state !== 'down').length; }); assert.ok(shots > 100, 'bowmen stop and shoot');
 });
