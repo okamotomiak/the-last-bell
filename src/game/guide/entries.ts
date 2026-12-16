@@ -12,7 +12,7 @@ import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { FOLK } from '../../sim/units.ts';
-import { BASE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
+import { BASE, HOLD, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
 import { ENEMIES, RAIDERS } from '../story.ts';
 
@@ -111,7 +111,7 @@ piece('build', 'stone', [strong(TUNE.splitStone)], {
   steps: ['Pick Stone. [Click for one, or drag a rectangle for a whole course.|Drag to aim, then press Place.]', 'Set each course half a stone over from the one below, like bricks.', 'Choose Dry or Mortar before you place them, or select a stone later and change it.'],
   good: ['Walls where axemen are coming', 'A fire break. A gap of one metre stops flames', 'Height, once it is wide enough'],
   bad: ['Trebuchets', 'Boulders at the top course', 'Rain, which makes stone slippery'], also: ['mortar', 'block', 'trebuchet'],
-  know: { text: 'The broch of Mousa in Shetland is a round tower of stones laid without any mortar. It was built around 300 BC and still stands about 13 metres high.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/mousa-broch/' },
+  know: { text: 'The broch of Mousa in Shetland is a round tower of stones laid without any mortar. It is thought to have been built around 300 BC and still stands about 13 metres high.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/mousa-broch/' },
 });
 piece('build', 'block', [strong(TUNE.splitBlock)], {
   what: 'The heaviest piece you can buy. One great stone weighs as much as three ordinary ones.',
@@ -127,7 +127,7 @@ piece('build', 'wedge', [strong(TUNE.splitBlock)], {
   steps: ['Use the Arch tool first. It places all seven at the right slant and adds the mortar.', 'Pick a single Arch stone to mend an arch or to build your own curve.', 'Turn and tilt it until its sides lie flat against the next stone.'],
   good: ['Mending a broken arch for less', 'Building a curve of your own'],
   bad: ['A heavy blow from the side', 'A foot that slides outward'], also: ['arch', 'mortar'],
-  know: { text: 'The Roman builders of the Pont du Gard in France cut marks into the arch stones for their level and position, so that each one went back in the right place. The arches have no mortar.', source: 'Electrum Magazine', url: 'https://www.electrummagazine.com/2018/12/pont-du-gard-why-did-roman-engineers-number-the-stones/' },
+  know: { text: 'The Roman builders of the Pont du Gard in France cut marks into the arch stones for their level and position. The blocks are not interchangeable, which may be why. The arches have no mortar.', source: 'Electrum Magazine', url: 'https://www.electrummagazine.com/2018/12/pont-du-gard-why-did-roman-engineers-number-the-stones/' },
 });
 add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
   what: 'Seven arch stones in a half circle. It makes an opening in a stone wall and carries what is built on top.',
@@ -222,7 +222,7 @@ house('store', [['Adds room for', `${BASE.store} of each`]], {
   steps: ['Build it when a count at the top says it is full.', 'Nobody has to work here. It helps as soon as it stands.'],
   good: ['Saving for knights, mangonels and great stones', 'A cushion for repairs after a large wave'],
   bad: ['Burning down. Whatever no longer fits is gone', 'Building it too early, when a farm would do more'], also: ['lumber', 'quarry', 'farm'],
-  know: { text: 'The Great Barn at Harmondsworth near London was built in 1426 from oaks felled that spring. It is nearly 60 metres long, and the poet John Betjeman called it the Cathedral of Middlesex.', source: 'English Heritage, Harmondsworth Barn', url: 'https://www.english-heritage.org.uk/visit/places/harmondsworth-barn/history/' },
+  know: { text: 'The Great Barn at Harmondsworth near London was built in 1425 to 1427. Tree rings show that its timbers were felled in the spring of 1426. It is nearly 60 metres long, and the poet John Betjeman called it the Cathedral of Middlesex.', source: 'English Heritage, Harmondsworth Barn', url: 'https://www.english-heritage.org.uk/visit/places/harmondsworth-barn/history/' },
 });
 house('study', [], {
   what: 'A workshop with a round roof where two villagers work out new ideas.',
@@ -349,7 +349,7 @@ unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', '4.2 s
   how: ['The bolt goes straight through a shield and hits twice as hard as an arrow.', 'Then it has to be spanned and loaded again, which takes nearly twice as long as an archer needs. In that time somebody else must hold the line.'],
   steps: ['Work out Better arrows and then Crossbows in a workshop.', 'Set them high on a deck or behind a wall, with a clear view of the road.', 'Use Focus on a shield bearer or a captain.'],
   good: ['Shield bearers and captains', 'Crews hiding behind a ram'], bad: ['A fast rush of many footmen', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
-  know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Wikipedia, Second Council of the Lateran', url: 'https://en.wikipedia.org/wiki/Second_Council_of_the_Lateran' },
+  know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Papal Encyclicals Online, Second Lateran Council, canon 29', url: 'https://www.papalencyclicals.net/councils/ecum10.htm' },
 });
 unit('knight', [], {
   what: 'Plate armour, a long sword and years of practice.',
@@ -369,7 +369,7 @@ unit('villager', [], {
 // ---- raiders ----
 raider('footman', [], {
   what: 'The ordinary raider. He is quick, he has no special tool, and he wants the bell.',
-  how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
+  how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege. In the Long Siege it takes ${HOLD}.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
   steps: ['They run for the bell by the safest short way.', 'They push through gaps and shove your people aside.', 'They pick up work that is free, such as a ladder or an empty place at an engine.'],
   good: ['Any gap as wide as a person', 'A gate you left open', 'The moment a wall comes down'],
   bad: ['A closed wall and a guard at the bell', 'Caltrops, pits and log rolls', 'Archers, when the way is long'], also: ['guard', 'caltrops', 'captain'],
@@ -489,7 +489,7 @@ add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad
   how: ['A leg wound makes someone limp. An arm wound makes blows slower, and a bow harder to draw. Enough hits and they are out of the fight.', 'It works the same way for both sides.'],
   steps: ['[Click|Tap] anyone during a siege to see their wounds and how brave they feel.', 'An arrow caught on a shield is counted there, and costs nothing.', 'Caltrops always hit a leg.'],
   good: ['Slow them with caltrops, then shoot', 'A limping axeman takes longer to reach your wall', 'Rest your own wounded behind the line'],
-  bad: ['In Survival your people keep their wounds until you pay to heal them', 'In all other yards everyone starts fresh'], also: ['caltrops', 'archer', 'morale'],
+  bad: ['In Survival your people keep their wounds until you pay to heal them', 'In the Long Siege wounds heal slowly, and faster near a healer. In all other yards everyone starts fresh'], also: ['caltrops', 'archer', 'morale'],
   know: { text: 'In 1403 the future Henry V, aged sixteen, was hit in the face by an arrow that went in about 15 centimetres. The surgeon John Bradmore designed a special tool to draw out the head, and the prince lived.', source: 'Folger Shakespeare Library', url: 'https://www.folger.edu/blogs/shakespeare-and-beyond/saving-prince-henry/' },
 });
 add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within 6 m'], ['Your people', 'never run']], {

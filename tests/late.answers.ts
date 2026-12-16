@@ -67,8 +67,8 @@ export const LATE_ANSWERS: Record<string, Answer> = {
     ],
   },
   moat: {
-    best: plan(moat, [...bridge, ...deck], 'rope', [['archer', 2.5, -2.7], ['archer', 3.2, -2.7], ['archer', 3.9, -2.7], ['archer', 2.4, -4.6], ['archer', 4.4, -1.6], ['guard', -0.8, -5], ['guard', 0, -2.2]]),
-    script: at(3, gate(true)),
+    best: plan(moat, [...bridge, ...deck], 'rope', [['archer', 2.5, -2.7], ['archer', 3.2, -2.7], ['archer', 3.9, -2.7], ['archer', 2.4, -4.6], ['guard', -1.6, -4.4], ['guard', 0, -2.2], ['guard', 0, -3.4]]),
+    script: [...at(3, gate(true)), ...at(16, gate(false)), ...at(34, gate(true))], // holds whether the orders come early or late
     other: plan(moat, bridge, 'rope', [['archer', 2.4, -3], ['archer', 2.4, -4.6], ['archer', 3.4, -3], ['archer', 4.4, -1.6], ['guard', -0.6, -1.3], ['guard', -1.6, -4.4], ['guard', 0, -2.2], ['guard', 0, -3.4]]),
     otherScript: [...at(3, gate(true)), ...at(16, gate(false)), ...at(34, gate(true))],
     wrong: [

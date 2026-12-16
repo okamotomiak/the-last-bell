@@ -122,6 +122,8 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
 const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+/** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
+export const isWreck = (id: string) => id.startsWith('wreck-');
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (id === 'bell') return 'Bell';

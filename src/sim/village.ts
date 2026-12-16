@@ -1,5 +1,6 @@
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
+import { ENGINE } from './tune.ts';
 import {
   BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind,
@@ -90,7 +91,9 @@ export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) 
 
 // ---- the saved state ----
 export interface Site { done: number; want: number }
-export interface Raider { type: RaiderType; x: number; z: number; hp: number }
+export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** seconds at the bell so far */ cap?: number }
+/** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
+export const HOLD = 8;
 export interface Village {
   v: 1; level: Level; seed: number;
   /** the last wave that came, and seconds until the next one */
@@ -100,7 +103,7 @@ export interface Village {
   stock: Stock; known: string[]; study: { id: string; left: number } | null; grow: number;
   sites: Record<string, Site>;
   /** who was in the yard when it was saved */
-  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number }[];
+  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number }[];
   /** highest number used so far for each kind, so names never repeat */
   used: Record<string, number>;
 }
@@ -132,11 +135,13 @@ LONG.starter = newVillage('normal', 1).blueprint;
 export const longScenario = (v: Village): Scenario => ({ ...LONG, seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
+const RAID: Record<RaiderType, 1> = { footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');
+  const here = <T extends { type: string; x: number; z: number; hp: number }>(l: T[], kinds: object): T[] => (Array.isArray(l) ? l : []).filter(r => r && Object.hasOwn(kinds, r.type) && num(r.x, -40, 40) && num(r.z, -40, 60) && num(r.hp, 0, 1e4));
   const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, LONG)) continue; seen.add(p.id); pieces.push(p); }
-  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 60).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } return { ...u, wounds }; });
+  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } return { ...u, wounds }; });
   const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
-  return { village: { ...v, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: (Array.isArray(v.raid) ? v.raid : []).slice(0, 60), machines: (Array.isArray(v.machines) ? v.machines : []).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }

@@ -55,8 +55,8 @@ export class Engines {
   mount(b: Body) { this.enlist(b, b.type as EngineType, 'home', null); }
   private brought = 0;
   /** Another one for the raiders. They haul it in from the road, or it stands there already. */
-  bring(type: EngineSpec['type'], x: number, z: number, haul: boolean): Engine {
-    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? z + 15 : z, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew: HANDS[type] });
+  bring(type: EngineSpec['type'], x: number, z: number, haul: boolean, crew = HANDS[type]): Engine {
+    const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? z + 15 : z, yaw: 180, t: timeOf(S.tick), aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : type === 'trebuchet' ? 'high' : 'wall', crew });
     if (haul) e.haul = z; return e;
   }
   private roll(e: Engine) { const S = this.sim, rb = e.b.rb, p = rb.translation(), q = rb.linvel(), z = p.z - 1.5 / HZ; if (z <= e.haul!) { e.haul = undefined; return; } rb.setTranslation({ x: p.x, y: p.y, z }, true); rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); e.work = Math.min(e.work, 0.3); e.b.home = S.pos(e.b); }
@@ -180,7 +180,7 @@ export class Engines {
   private scatter(e: Engine) {
     const S = this.sim, b = e.b; if (b.gone) return; const p = S.pos(b), q = S.rotation(b), lv = b.rb.linvel(), [w, h, d] = b.dims, roof = this.roofs.get(e); if (roof !== undefined) S['byCol'].delete(roof); S.remove(b);
     const put = (n: number, kind: 'log' | 'board', dims: V3, at: V3, turn: Q4) => {
-      const k = S.make(e.id + 'abcdefg'[n], e.id, kind, dims, add(p, rot(q, at)), qmul(q, turn), false, { cut: [true, true], type: kind === 'log' ? 'post' : 'plank', wear: 0.35 }); k.shifted = true; k.fire = b.fire;
+      const k = S.make((S.realm && e.side === 'raid' ? e.id.replace(/^[a-z]+/, 'wreck') : e.id) + 'abcdefg'[n], e.id, kind, dims, add(p, rot(q, at)), qmul(q, turn), false, { cut: [true, true], type: kind === 'log' ? 'post' : 'plank', wear: 0.35 }); k.shifted = true; k.fire = b.fire;
       const r = (m: number) => S.rand(e.i * 97 + n, m) - 0.5; k.rb.setLinvel({ x: lv.x + at[0] * 0.5 + r(1), y: lv.y + 0.4, z: lv.z + at[2] * 0.5 + r(2) }, true); k.rb.setAngvel({ x: r(3) * 2, y: r(4) * 2, z: r(5) }, true); k.rb.setAngularDamping(2.5); // so round logs do not roll off across the yard
     };
     if (e.type === 'rocks') { for (let n = 0; n < Math.min(4, ROCKS.n - e.used); n++) S.boulder(add(p, [((n % 2) - 0.5) * 0.45, 0.05, (Math.floor(n / 2) - 0.5) * 0.45]), [0, 0, 0], ROCKS.mass, 'home', e.id); return; }

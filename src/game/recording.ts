@@ -1,6 +1,6 @@
 import { HZ, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
-import { cost, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { cost, isWreck, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -237,7 +237,7 @@ export const noteAt = (r: Recording, id: string, tick: number, withRoute = false
 const FAIL: EvType[] = ['split', 'fracture', 'release', 'bell-detached', 'shift'];
 export const isFailure = (e: SimEvent) => FAIL.includes(e.type);
 /** Breaks in the castle. An enemy engine falling apart is good news, not a failure. */
-const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
+const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !isWreck(e.id) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
 export const firstFailure = (r: Recording) => { const f = r.events.filter(ours(r)); return f.find((e) => e.type !== 'shift') ?? f[0] ?? null; };
 export const firstMove = (r: Recording) => { const mine = ours(r); return r.events.find((e) => e.type === 'shift' && mine(e)) ?? null; };
 export function capLeader(r: Recording, tick: number): { id: string; p: number } | null {

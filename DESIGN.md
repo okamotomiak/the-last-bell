@@ -78,6 +78,7 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 ## Modes
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.
 - **Survival**: 10 waves with a trebuchet and tower finale, then endless. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
+- **The Long Siege**: one village, time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Houses make room for people, food brings them, soldiers are taken from the villagers. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood.
 - **Sandbox**: everything unlocked, siege set by the player.
 - **Simulator**: sliders for gravity, material strength, friction, crowd traits, wind, rain, fire, with A/B run comparison.
 
@@ -92,6 +93,7 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 | `sim/units.ts`, `sim/raiders.ts`, `sim/defenders.ts` | People: movement, thinking, combat |
 | `sim/engines.ts` | Siege engines both sides, rams, towers |
 | `sim/traps.ts`, `sim/fire.ts` | Traps; fire, rain, wind |
+| `sim/village.ts`, `sim/realm.ts` | The Long Siege: prices, ideas, waves and saves (pure); the village while it runs |
 | `sim/survival.ts` | Waves, carry over, repair and salvage (pure) |
 | `sim/scenarios.ts` | Challenges |
 | `game/` | React, three.js, storage, sound |

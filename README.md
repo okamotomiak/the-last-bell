@@ -18,8 +18,11 @@ It plays with a mouse and keyboard, or by touch on tablets and phones held sidew
 |---|---|
 | Challenges | Twelve yards, each with one new idea |
 | Survival | One castle, ten waves, then endless. Easy, Normal and Hard |
+| The Long Siege | Run a village while waves never stop. Villagers make the wood, stone and food, a workshop unlocks ideas, and it saves itself |
 | Sandbox | Everything unlocked, and you set the siege |
 | Simulator | Change gravity, materials and the crowd, then compare two runs |
+
+The Field guide, on the title screen and in the menu, has a page with a moving scene for every piece, trap, person and engine.
 
 Every keyboard shortcut is listed in the game under How to play.
 

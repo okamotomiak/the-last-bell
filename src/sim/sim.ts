@@ -1,7 +1,7 @@
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, label, pieceQ, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, isWreck, label, pieceQ, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Nav, type Solid } from './nav.ts';
 import { AFTERMATH, ENGINE, HZ, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
@@ -13,7 +13,7 @@ import { Shots } from './shots.ts';
 import type { Mood, Wound } from './wounds.ts';
 import { Realm } from './realm.ts';
 import { forget, remember } from './defenders.ts';
-import type { Ledger } from './village.ts';
+import { HOLD, type Ledger } from './village.ts';
 
 export * from './tune.ts';
 export type RB = RAPIER.RigidBody;
@@ -58,7 +58,7 @@ export class Simulation {
   navChangedAt = 0;
 
   constructor(R: typeof RAPIER, bp: Blueprint, s: Scenario, opt: SimOptions = {}) {
-    this.R = R; this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...(s.village ? { capture: 8 } : {}), ...opt.tune }; this.weather = s.weather ?? CALM; this.script = opt.script ?? [];
+    this.R = R; this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...(s.village ? { capture: HOLD } : {}), ...opt.tune }; this.weather = s.weather ?? CALM; this.script = opt.script ?? [];
     this.w = new R.World({ x: 0, y: -this.T.gravity, z: 0 }); this.w.timestep = 1 / HZ; this.eq = new R.EventQueue(true);
     this.ground = this.w.createRigidBody(R.RigidBodyDesc.fixed());
     const rock = this.w.createRigidBody(R.RigidBodyDesc.fixed()), fr = this.grip(0.8);
@@ -262,14 +262,15 @@ export class Simulation {
       };
       hit(a, b, e.collider2()); hit(b, a, e.collider1());
     });
+    const own = (id: string) => this.units.find(id)?.side === 'home'; // people do no harm to their own gates and houses by brushing past
     for (const b of this.bodies) {
       if (b.gone) continue; const f = b.fresh;
       if (b.kind === 'unit') { if (f && f.by !== 'ground') this.units.struck(b, f); continue; }
       if (b.kind === 'engine') { if (f) this.engines.struck(b, f); continue; }
       if (b.kind === 'ladder') { if (f) this.units.ladders.struck(b, f); continue; }
       if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
-      if (b.kind === 'gate' || b.kind === 'bridge') { if (f && f.J > 350 && this.tick > 20) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
-      if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
+      if (b.kind === 'gate' || b.kind === 'bridge') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
+      if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
       if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const lim = (wood ? T.splitLog * T.woodStrength * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength : T.crushStone * T.stoneStrength) * weak;
@@ -414,8 +415,8 @@ export class Simulation {
     const pieces: Piece[] = [], rubble: Rubble[] = [], ok = new Set<string>(), orig = new Map(this.bp.pieces.map(p => [p.id, p])); let n = 0;
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
-      if (o && (b.kind === 'gate' || b.kind === 'bridge' || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < 0.12 && tilt > 0.9985))) { pieces.push({ ...o, wear: b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
-      else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `rubble-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
+      if (o && (b.kind === 'gate' || b.kind === 'bridge' || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
+      else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
     }
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);
     const alive = new Set(this.links.map(l => l.id));

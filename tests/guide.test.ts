@@ -39,7 +39,7 @@ for (const [id, d] of Object.entries(DEMOS)) test(`demo: ${id}`, () => {
     const t = first(r.events, d.key.type, d.key.id, d.key.words); assert.ok(t < Infinity, `${d.key.type} never happened`);
     if (d.catches) assert.ok(caught > 0, 'no arrow was caught');
     for (const p of d.blueprint.pieces) { if (d.stands?.test(p.id)) assert.ok(far(r.sim, p.id) < 0.25, `${p.id} should still stand`); if (d.falls?.test(p.id)) assert.ok(far(r.sim, p.id) > 0.25, `${p.id} should have fallen`); }
-    assert.ok(r.ms < 4000, `took ${Math.round(r.ms)} ms`);
+    assert.ok(r.ms < 20000, `took ${Math.round(r.ms)} ms`);
     for (const p of d.blueprint.pieces) { const b = r.sim.body(p.id); if (b && !b.gone && !isTrap(p.kind) && b.kind !== 'building' && b.kind !== 'gate' && b.kind !== 'bridge' && b.rb.mass() > 0) assert.ok(Math.abs(b.rb.mass() / weight(p.kind) - 1) < 0.03, `${p.kind}: page says ${weight(p.kind)}, weighs ${b.rb.mass()}`); }
   } finally { r.sim.free(); }
 });

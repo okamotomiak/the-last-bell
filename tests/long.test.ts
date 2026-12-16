@@ -50,6 +50,21 @@ test('saving and carrying on keeps the village, and names are never used twice',
   assert.ok(t.body('farm-1') && t.body('post-1') && t.units.find('guard-1')); for (const g of GOODS) assert.ok(Math.abs(t.realm!.s.stock[g] - s.realm!.s.stock[g]) < 3, g); assert.equal(t.realm!.people, s.realm!.people); assert.ok(Math.abs(t.realm!.s.next - s.realm!.s.next) < 1.5);
   const names = [...t.units.list].map(u => u.id); t.realm!.s.stock.food = 200; run(t, 30); const all = t.units.list.map(u => u.id); assert.equal(new Set(all).size, all.length); assert.ok(all.length >= names.length); s.free(); t.free();
 });
+const again = (s: Simulation) => { const r = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } }))); return new Simulation(RAPIER, r.blueprint, longScenario(r.village)); };
+test('carrying on changes nothing: coats, the bell, engine crews', () => {
+  let s = fresh(); s.realm!.s.known.push('armour'); run(s, 1); s.units.find('guard-1')!.hp = 4; const full = s.units.find('guard-1')!.maxHp + 1;
+  for (let i = 0; i < 3; i++) { const t = again(s); s.free(); s = t; run(s, 1); const g = s.units.find('guard-1')!; assert.equal(g.maxHp, full); assert.ok(g.hp < 4.3, `${g.hp}`); }
+  const u = s.units.recruit('footman', 4, 6); u.cap = 6; const cat = s.engines.bring('catapult', 8, 14, false, 0); run(s, 0.02); u.cap = 6; assert.equal(cat.crew.length, 0);
+  const n = s.units.raiders.length, t = again(s); s.free(); assert.ok(t.units.raiders.some(x => x.cap === 6)); run(t, 1); assert.equal(t.units.raiders.length, n); t.free();
+});
+test('a wrecked enemy engine pays nothing, also after carrying on', () => {
+  let s = fresh(); run(s, 1); s.command({ type: 'hands', id: 'lumber-1', want: 0 }); const e = s.engines.bring('catapult', 8, 14, false, 0); run(s, 1); s.engines.wreck(e, null, 'Test'); run(s, 3);
+  for (const _ of [0, 1]) { const log = s.bodies.find(b => !b.gone && b.id.startsWith('wreck-') && b.type === 'post')!, was = s.realm!.s.stock.wood; assert.ok(log); s.command({ type: 'sell', id: log.id }); assert.ok(log.gone); assert.equal(s.realm!.s.stock.wood, was); const t = again(s); s.free(); s = t; run(s, 1); s.command({ type: 'hands', id: 'lumber-1', want: 0 }); }
+  s.free();
+});
+test('dropping an idea gives back the rest even when the stores are full', () => {
+  const s = fresh(); run(s, 1); const R = s.realm!, i = IDEAS.find(x => x.price.wood)!; R.s.study = { id: i.id, left: i.secs }; R.s.stock.wood = R.cap; s.command({ type: 'study', id: null }); assert.equal(R.s.stock.wood, R.cap + i.price.wood!); run(s, 2); assert.ok(R.s.stock.wood >= R.cap + i.price.wood! - 0.01); s.free();
+});
 test('a save that is not one is refused, and a broken piece only costs itself', () => {
   assert.throws(() => readLong(null)); assert.throws(() => readLong({ village: {}, blueprint: {} })); const n = newVillage('easy', 3), bad = { ...n, blueprint: { ...n.blueprint, pieces: [...n.blueprint.pieces, { id: 'x-1', kind: 'nothing', x: 0, y: 0, z: 0, yaw: 0 }, piece('post-9', 400, 0)] } }; assert.equal(readLong(bad).blueprint.pieces.length, n.blueprint.pieces.length);
 });
