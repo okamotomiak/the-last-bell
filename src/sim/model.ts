@@ -91,12 +91,13 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0) +
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
+const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer' };
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (id === 'bell') return 'Bell';
   const m = /^(frame-)?([a-z]+)-(\d+)([a-z]*)$/.exec(id);
   if (!m) return id;
-  return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : m[2][0].toUpperCase() + m[2].slice(1)} ${m[3].padStart(2, '0')}${m[4]}`;
+  return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : SPOKEN[m[2]] ?? m[2][0].toUpperCase() + m[2].slice(1)} ${m[3].padStart(2, '0')}${m[4]}`;
 }
 
 // ---- oriented boxes ----

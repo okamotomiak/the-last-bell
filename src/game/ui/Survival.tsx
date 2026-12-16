@@ -16,7 +16,7 @@ export function Between() {
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready.</p>}
       {(fix > 0 || rubble.length > 0) && <div className="chores">
         {fix > 0 && <button type="button" className="btn" disabled={sv.credits < 1} onClick={() => mend()}><Icon n="repair" size={18} /><span>Repair {worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">{fix > sv.credits ? `${Math.floor(sv.credits)} of ${fix}` : `−${fix}`}</b></button>}
-        {rubble.length > 0 && <button type="button" className="btn" onClick={() => clear()}><Icon n="erase" size={18} /><span>Clear {s1(rubble.length, 'broken part')}</span><b className="num">+{+back.toFixed(1)}</b></button>}
+        {rubble.length > 0 && <button type="button" className="btn" onClick={() => clear()}><Icon n="erase" size={18} /><span>Clear {s1(rubble.length, 'broken part')}</span><b className="num">+{Math.round(back)}</b></button>}
         <small className="dim">Select one thing in the yard to mend or clear it alone.</small>
       </div>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>

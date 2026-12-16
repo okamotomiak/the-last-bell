@@ -13,7 +13,7 @@ import { Icon, Star } from './icons.tsx';
 import { Versus } from './Lab.tsx';
 import { EV, toneOf } from './Run.tsx';
 
-const when = (tick: number) => timeOf(tick).toFixed(1).replace('-', '−');
+const when = (tick: number) => timeOf(tick) < 0 ? 'start' : timeOf(tick).toFixed(1);
 const StepRow = ({ s, lead }: { s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{s.text}{s.why && <small>Likely cause: {s.why}</small>}</span><i className="num">{when(s.tick)}</i></button>;
 const nextOf = (sid: string) => (modeOf(sid) === 'challenge' ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
 function Why({ r }: { r: Recording }) {

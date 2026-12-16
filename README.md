@@ -10,17 +10,18 @@ npm run build
 npx serve out
 ```
 
-`npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. It needs a desktop browser with a mouse and keyboard.
+`npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. There is no server, no account and no tracking: castles and scores are kept in the browser.
 
-| Key | Does |
+It plays with a mouse and keyboard, or by touch on tablets and phones held sideways. The waves, the physics and the scores are the same everywhere. Only the drawing gets simpler on a slow device.
+
+| Mode | What it is |
 |---|---|
-| Space | Start, pause, play |
-| B | Back to Build |
-| 1 to 6 | Select, Post, Beam, Stone, Fastenings, Remove |
-| R, Q, E | Rotate, lower, raise |
-| D, Del | Duplicate, remove |
-| , and . | Step one frame |
-| Cmd or Ctrl + Z | Undo (add Shift to redo) |
+| Challenges | Twelve yards, each with one new idea |
+| Survival | One castle, ten waves, then endless. Easy, Normal and Hard |
+| Sandbox | Everything unlocked, and you set the siege |
+| Simulator | Change gravity, materials and the crowd, then compare two runs |
+
+Every keyboard shortcut is listed in the game under How to play.
 
 ## Check
 
@@ -28,18 +29,22 @@ npx serve out
 npm test
 ```
 
-Open the built page with `?bench` for the load test: 200 pieces, 20 raiders, 50 boulders, 45 seconds, three reported runs after a warm-up.
+- `tests/early.test.ts` and `tests/late.test.ts` play every challenge: the starter must lose, the best answer must earn three stars, a second answer must also win, and the tempting wrong ones must fail.
+- `?bench` on the page runs the load test: 200 pieces, 20 raiders, 50 boulders.
+- `?gallery` shows every piece, person and engine. `?debug` puts the game's state on `window.lb`.
 
-`tests/search.ts` tries hundreds of designs against one challenge and lists the winners. Run it after changing strengths, prices or boulders:
+After changing strengths, prices or waves, see what a plain player makes of survival. It builds, repairs and never gives an order:
 
 ```bash
-node --experimental-strip-types tests/search.ts timber
+node --experimental-strip-types tests/survival.lab.ts normal 1 4
 ```
 
 ## Where things are
 
-- `src/sim/` is the game's rules and physics, with no drawing. `sim.ts` has `TUNE`, every strength and limit in one place. `scenarios.ts` has the challenges.
-- `src/game/` is the 3D view, panels, saving and replay.
-- The physics runs in a worker and only as far ahead as the page has watched, so the live view and the replay are the same recording.
+- `DESIGN.md` is the full set of rules: pieces, people, engines, commands, modes and the twelve challenges.
+- `src/sim/` is the game's rules and physics, with no drawing. `tune.ts` has the strengths and limits, `survival.ts` the waves and pay, `challenges/` the twelve yards.
+- `src/game/` is everything you see: `view/` draws the world, `ui/` has one file per screen, `store.ts` holds the state, `recording.ts` the replay.
+- `public/sfx/` has the sounds, with a list of how each was made.
+- The physics runs in a worker and only as far ahead as the page has watched, so the live view and the replay are the same recording. Orders are part of that recording.
 
-Rapier does not report the load on a joint. Fastenings are ball joints with springs, and the load is read from how far each spring bends (about 8% accurate in the calibration check). The load overlay is for comparing pieces, not for real engineering.
+Rapier does not report the load on a joint. Fastenings are ball joints with springs, and the load is read from how far each spring bends (about 8% accurate in the calibration check). The load view is for comparing pieces, not for real engineering.
