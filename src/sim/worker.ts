@@ -1,13 +1,15 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Simulation, type Command, type SimOptions, type Survey } from './sim.ts';
+import { Simulation, type Command, type Out, type SimOptions, type Survey } from './sim.ts';
 import type { Blueprint, Scenario } from './model.ts';
+import type { Ledger, Village } from './village.ts';
 
 export type ToWorker =
   | { t: 'start'; run: number; blueprint: Blueprint; scenario: Scenario; options?: SimOptions }
   | { t: 'command'; run: number; cmd: Command }
   | { t: 'advance'; run: number; to: number }
+  | { t: 'save' }
   | { t: 'stop' };
-export type Batch = ReturnType<Simulation['drain']> & {
+export type Batch = Out & {
   t: 'batch';
   run: number;
   tick: number;
@@ -18,14 +20,20 @@ export type Batch = ReturnType<Simulation['drain']> & {
   stats: ReturnType<Simulation['stats']>;
   /** sent once, with the last batch */
   survey?: Survey;
+  /** the Long Siege: how the village is doing, the yard as it stands, and how many orders that already includes */
+  ledger?: Ledger;
+  live?: Survey;
+  heard?: number;
 };
-export type FromWorker = Batch | { t: 'error'; run: number; message: string };
+export type FromWorker = Batch | { t: 'saved'; village: Village; blueprint: Blueprint } | { t: 'error'; run: number; message: string };
 
 const ready = RAPIER.init();
 let sim: Simulation | null = null,
   run = -1,
   target = 0,
-  busy = false;
+  busy = false,
+  heard = 0,
+  told = false;
 const post = (m: FromWorker, tr: Transferable[] = []) => (self as unknown as Worker).postMessage(m, tr);
 
 // The page asks for ticks as its playback cursor moves, so pausing or hiding the tab simply stops asking.
@@ -36,25 +44,32 @@ function pump() {
     const t0 = performance.now(),
       from = sim.tick;
     while (!sim.ended && sim.tick < target && performance.now() - t0 < 12) sim.step();
-    const d = sim.drain(),
+    const all = sim.drains(),
+      news = sim.realm?.report(told || !!sim.result),
       ticks = sim.tick - from;
-    for (const f of d.frames) f.xf = f.xf.slice();
-    if (ticks || d.frames.length)
+    told = false;
+    for (const [i, d] of all.entries()) {
+      for (const f of d.frames) f.xf = f.xf.slice();
+      if (i === all.length - 1 && !ticks && !d.frames.length && !news) continue;
+      const last = i === all.length - 1;
       post(
         {
           t: 'batch',
           run,
           tick: sim.tick,
-          result: sim.result,
-          ended: sim.ended,
+          result: last ? sim.result : null,
+          ended: last && sim.ended,
           ms: performance.now() - t0,
-          ticks,
+          ticks: last ? ticks : 0,
           stats: sim.stats(),
-          survey: sim.ended ? sim.survey() : undefined,
+          survey: last && sim.ended ? sim.survey() : undefined,
+          ...(last && news ? { ledger: news.ledger, live: news.survey ? sim.survey() : undefined, heard } : {}),
           ...d,
         },
         d.frames.map((f) => f.xf.buffer as ArrayBuffer),
       );
+    }
+    if (sim.realm && !sim.result && sim.tick - kept > 600) keep();
     if (!sim.ended && sim.tick < target) {
       busy = true;
       setTimeout(pump, 0);
@@ -64,6 +79,12 @@ function pump() {
     post({ t: 'error', run, message: e instanceof Error ? e.message : String(e) });
   }
 }
+let kept = 0;
+function keep() {
+  if (!sim?.realm || sim.result) return;
+  kept = sim.tick;
+  post({ t: 'saved', village: sim.realm.save(), blueprint: { ...sim.bp, ...sim.survey() } });
+}
 self.onmessage = async (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   await ready;
@@ -72,13 +93,22 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     sim = null;
     run = m.run;
     target = 1;
+    heard = kept = 0;
     try {
       sim = new Simulation(RAPIER, m.blueprint, m.scenario, m.options);
     } catch (err) {
       post({ t: 'error', run, message: String(err) });
     }
   } else if (m.t === 'command') {
-    if (m.run === run && sim && !sim.ended) sim.command(m.cmd);
+    if (m.run !== run || !sim || sim.ended) return;
+    sim.command(m.cmd);
+    if (!sim.realm) return;
+    // building goes on while the siege is paused, so it has to show without a step
+    heard++;
+    told = true;
+    sim.flush();
+  } else if (m.t === 'save') {
+    keep();
     return;
   } else if (m.t === 'advance') {
     if (m.run !== run) return;

@@ -4,16 +4,17 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { label } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType, type SimEvent } from '../../sim/tune.ts';
-import { command, jump, seek, step, toggle } from '../actions.ts';
+import { canOrder, command, jump, seek, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { order, player, small, useGame } from '../store.ts';
-import { clock, coming, isDown, isFoe, ordersFor, raidersLeft, threatAt } from '../story.ts';
+import { clock, coming, isDown, isFoe, raidersLeft, threatAt } from '../story.ts';
 import { B, Meter, usePick, useTick } from './bits.tsx';
+import { Adjust, Tip } from './Build.tsx';
 import { Icon } from './icons.tsx';
 
 export const EV: Partial<Record<EvType, string>> = {
   split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', chop: 'axeman', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
-  'capture-start': 'bell', 'capture-lost': 'hold', captured: 'bell', retreat: 'fall', win: 'check', lose: 'close', down: 'people', hurt: 'people', repair: 'repair', trap: 'caltrops', order: 'captain', sally: 'sally', gate: 'gate', fired: 'catapult', wrecked: 'broken', muster: 'people', manned: 'crew', drop: 'rocks', splash: 'oil', dodge: 'turn',
+  'capture-start': 'bell', 'capture-lost': 'hold', captured: 'bell', retreat: 'fall', win: 'check', lose: 'close', down: 'people', hurt: 'people', repair: 'repair', trap: 'caltrops', order: 'captain', wave: 'captain', built: 'hammer', raised: 'hammer', learnt: 'research', born: 'villager', refused: 'close', salvage: 'erase', hide: 'house', sally: 'sally', gate: 'gate', fired: 'catapult', wrecked: 'broken', muster: 'people', manned: 'crew', drop: 'rocks', splash: 'oil', dodge: 'turn',
 };
 export const toneOf = (e: { type: EvType }) => (['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'lose', 'captured', 'breach'].includes(e.type) ? 'bad' : ['win', 'capture-lost', 'repair', 'down', 'retreat'].includes(e.type) ? 'good' : ['impact', 'ignite', 'chop', 'capture-start', 'climb', 'docked', 'ladder-up'].includes(e.type) ? 'warm' : 'dim');
 
@@ -33,7 +34,8 @@ export function Status() {
 const Cmd = ({ i, n, text, on, title }: { i: number; n: string; text: string; on?: boolean; title: string }) => <button type="button" className="cmd" aria-pressed={on} title={`${title} (${i})`} onClick={() => command(i)}><Icon n={n} size={24} /><span>{text}</span></button>;
 /** Orders under the right thumb. Only the ones that can do something. */
 export function Orders() {
-  useTick(); const { rec: r, orders: o, aiming, sel } = usePick('rec', 'orders', 'aiming', 'sel'), can = useMemo(() => (r ? ordersFor(r.blueprint) : null), [r]); if (!r || !can || r.result) return null; const c = player.cursor;
+  useTick(); const { rec: r, orders: o, aiming, sel } = usePick('rec', 'orders', 'aiming', 'sel'), bp = useGame(g => g.bp), known = useGame(g => g.ledger?.known), can = useMemo(() => (r ? canOrder() : null), [r, bp, known]); // eslint-disable-line
+  if (!r || !can || r.result) return null; const c = player.cursor;
   const marks = aiming ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.type === 'captain') && !isDown(r, b.id, c)).slice(0, 5) : [], gone = o.target && (isDown(r, o.target, c) || !r.bodies.some(b => b?.id === o.target && alive(b, c))), mine = sel && isFoe(r, sel) && sel !== o.target ? sel : null, all = o.open.length >= can.gates.length;
   return (
     <div className="orders" role="toolbar" aria-label="Orders">
@@ -57,7 +59,7 @@ const MARKED: EvType[] = ['split', 'fracture', 'release', 'burnt', 'bell-detache
 /** Marks closer than a finger share one place, and the weightiest shows. */
 function thin(list: SimEvent[], span: number) { const out: SimEvent[] = []; for (const e of list) { const p = out.at(-1); if (p && e.tick - p.tick < span) { if ((WEIGHT[e.type] ?? 0) > (WEIGHT[p.type] ?? 0)) out[out.length - 1] = e; } else out.push(e); } return out; }
 export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
-  useTick(); const bar = useRef<HTMLDivElement>(null), drag = useRef(false), set = useGame(g => g.set), s = r.scenario, start = -SETTLE / HZ, end = r.ended ? timeOf(headTick(r)) : s.duration, at = (t: number) => `${Math.max(0, Math.min(1, (t - start) / (end - start))) * 100}%`, n = r.events.length;
+  useTick(); const bar = useRef<HTMLDivElement>(null), drag = useRef(false), set = useGame(g => g.set), s = r.scenario, start = timeOf(r.frames[0]?.tick ?? 0), end = r.ended ? timeOf(headTick(r)) : s.duration, at = (t: number) => `${Math.max(0, Math.min(1, (t - start) / (end - start))) * 100}%`, n = r.events.length;
   const marks = useMemo(() => thin(r.events.filter(e => MARKED.includes(e.type)), ((end - start) * HZ) / 45), [r, n, end, start]), waves = useMemo(() => { const m = new Map<number, string[]>(); for (const c of coming(s)) if (c.t <= end) m.set(c.t, [...(m.get(c.t) ?? []), c.text]); return [...m]; }, [s, end]);
   const go = (x: number) => { const b = bar.current!.getBoundingClientRect(); seek(tickOf(start + Math.max(0, Math.min(1, (x - b.left) / b.width)) * (end - start))); }, now = timeOf(player.cursor);
   return (
@@ -80,12 +82,12 @@ export function Lookout() {
 }
 export function Hint() { const { hint, phase } = usePick('hint', 'phase'); return hint && phase === 'run' ? <button type="button" className="panel hint" data-right={hint.right} onClick={() => { player.focus = hint.pos; useGame.setState({ hint: null }); }}><Icon n={hint.right ? 'next' : 'back'} size={20} /><span>{hint.text}<small>Tap to look</small></span></button> : null; }
 /** The simulation is slower than the clock on weak devices. Say so instead of seeming stuck. */
-function Catching() { useTick(); const n = useRef(0), g = useGame.getState(), r = g.rec; n.current = r && g.playing && !r.ended && player.cursor >= headTick(r) - 0.5 ? n.current + 1 : 0; return n.current > 5 ? <p className="panel catching" role="status">{r!.frames.length ? 'Catching up' : 'Getting the yard ready'}</p> : null; }
+export function Catching() { useTick(); const n = useRef(0), g = useGame.getState(), r = g.rec; n.current = r && g.playing && !r.ended && player.cursor >= headTick(r) - 0.5 ? n.current + 1 : 0; return n.current > 5 ? <p className="panel catching" role="status">{r!.frames.length ? 'Catching up' : 'Getting the yard ready'}</p> : null; }
 export function Run() {
-  useTick(); const { rec: r, review, meet, coach, news, skipping, patient, set } = usePick('rec', 'review', 'meet', 'coach', 'news', 'skipping', 'patient', 'set'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
+  useTick(); const { rec: r, review, meet, coach, news, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'coach', 'news', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
   useEffect(() => { let lock: { release(): Promise<void> } | undefined, off = false; void (navigator as { wakeLock?: { request(t: 'screen'): Promise<typeof lock & object> } }).wakeLock?.request('screen').then(l => { if (off) void l.release(); else lock = l; }).catch(() => {}); return () => { off = true; void lock?.release().catch(() => {}); }; }, []);
   // each new kind of raider or engine is introduced once, after the tutorial
   const fresh = r && coach < 0 && !news && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
-  return <><Hint />{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status"><p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.objective ? 'The bell still stands' : 'Run complete') : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button></div> : <Orders />}</div></>;
+  return <><Hint />{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status"><p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.objective ? 'The bell still stands' : 'Run complete') : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
 }
 export const breaks = (r: Recording, tick: number) => r.events.filter(e => e.tick <= tick && isFailure(e) && e.type !== 'shift').length;

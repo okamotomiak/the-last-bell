@@ -17,13 +17,13 @@ export function B({ n, label, text, on, k, go, className = '', disabled }: { n: 
   return <button type="button" className={`btn ico ${className}`} aria-label={label} title={k ? `${label} (${k})` : label} aria-pressed={on} disabled={disabled} onClick={go}><Icon n={n} size={20} />{text !== undefined && <span>{text}</span>}</button>;
 }
 /** A small menu that closes on a press outside, on Escape and after a choice. */
-export function Menu({ n, label, children, className = '' }: { n: string; label: string; children: ReactNode; className?: string }) {
+export function Menu({ n, label, children, face, className = '' }: { n: string; label: string; children: ReactNode; /** shown beside the icon */ face?: ReactNode; className?: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const shut = (e: Event) => { const d = ref.current; if (!d?.open) return; if (e instanceof KeyboardEvent) { if (e.key !== 'Escape') return; e.stopPropagation(); d.open = false; d.querySelector('summary')?.focus(); } else if (!d.contains(e.target as Node)) d.open = false; };
     window.addEventListener('pointerdown', shut, true); window.addEventListener('keydown', shut, true); return () => { window.removeEventListener('pointerdown', shut, true); window.removeEventListener('keydown', shut, true); };
   }, []);
-  return <details ref={ref} className={`menu ${className}`}><summary className="btn ico" aria-label={label} title={label}><Icon n={n} size={20} /></summary><div className="panel drop scroll" onClick={e => { if ((e.target as HTMLElement).closest('[data-shut]')) ref.current!.open = false; }}>{children}</div></details>;
+  return <details ref={ref} className={`menu ${className}`}><summary className="btn ico" aria-label={label} title={label}><Icon n={n} size={20} />{face}</summary><div className="panel drop scroll" onClick={e => { if ((e.target as HTMLElement).closest('[data-shut]')) ref.current!.open = false; }}>{children}</div></details>;
 }
 export const Item = ({ n, children, go, k, disabled }: { n: string; children: ReactNode; go: () => void; k?: string; disabled?: boolean }) => <button type="button" className="item" data-shut onClick={go} disabled={disabled}><Icon n={n} size={18} /><span>{children}</span>{k && <kbd>{k}</kbd>}</button>;
 export const Check = ({ on, children, go }: { on: boolean; children: ReactNode; go: (v: boolean) => void }) => <label className="item"><input type="checkbox" checked={on} onChange={e => go(e.target.checked)} /><span>{children}</span></label>;

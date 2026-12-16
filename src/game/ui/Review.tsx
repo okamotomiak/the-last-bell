@@ -7,14 +7,14 @@ import { again, jump } from '../actions.ts';
 import { alive, diff, noteAt, rootId, isFailure, hpAt, moodAt, summarize, woundsAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
 import { keep, modeOf, player, useGame } from '../store.ts';
-import { clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
+import { about, clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
 import { focusSelected } from '../view/camera.tsx';
 import { B, Meter, Seg, Wounds, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { Versus } from './Lab.tsx';
 import { EV, toneOf } from './Run.tsx';
 
-const when = (tick: number) => timeOf(tick) < 0 ? 'start' : timeOf(tick).toFixed(1);
+const when = (tick: number) => timeOf(tick) < 0 ? 'start' : timeOf(tick) >= 180 ? clock(timeOf(tick)) : timeOf(tick).toFixed(1);
 const StepRow = ({ s, lead }: { s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{s.text}{s.why && <small>Likely cause: {s.why}</small>}</span><i className="num">{when(s.tick)}</i></button>;
 const nextOf = (sid: string) => (modeOf(sid) === 'challenge' ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
 function Why({ r }: { r: Recording }) {
@@ -45,7 +45,7 @@ function Events({ r }: { r: Recording }) {
     </>
   );
 }
-const DOING: Partial<Record<AgentState, string>> = { seek: 'Heading for the bell', wait: 'Waiting for a way in', capture: 'Holding the bell', fallen: 'Knocked over', recovering: 'Getting up', retreat: 'Running away', breach: 'Breaking in', muster: 'Gathering', ladder: 'Carrying a ladder', climb: 'Climbing', push: 'Pushing an engine', crew: 'Working an engine', fight: 'Fighting', shoot: 'Shooting', down: 'Out of the fight', guard: 'On guard', sally: 'Out in the yard', repair: 'Repairing', return: 'Going back', dodge: 'Getting out of the way' };
+const DOING: Partial<Record<AgentState, string>> = { seek: 'Heading for the bell', wait: 'Waiting for a way in', capture: 'Holding the bell', fallen: 'Knocked over', recovering: 'Getting up', retreat: 'Running away', breach: 'Breaking in', muster: 'Gathering', ladder: 'Carrying a ladder', climb: 'Climbing', push: 'Pushing an engine', crew: 'Working an engine', fight: 'Fighting', shoot: 'Shooting', down: 'Out of the fight', guard: 'On guard', sally: 'Out in the yard', repair: 'Repairing', return: 'Going back', dodge: 'Getting out of the way', work: 'At work', hide: 'Hiding' };
 /** What the raiders are thinking at this moment, grouped by reason. */
 function Minds({ r }: { r: Recording }) {
   useTick(); const { sel, set } = usePick('sel', 'set'), c = player.cursor, groups = new Map<string, string[]>(); for (const b of raidersAt(r, c)) { const n = noteAt(r, b.id, c); if (!n) continue; const k = `${DOING[n.state] ?? 'Waiting'}|${n.reason.replace(/,.*$| \d+[a-z]*\b/g, '')}`; groups.set(k, [...(groups.get(k) ?? []), b.id]); }
@@ -53,25 +53,25 @@ function Minds({ r }: { r: Recording }) {
 }
 function Runs({ r }: { r: Recording }) {
   const { runs, best, log, watch, note, sid, set } = usePick('runs', 'best', 'log', 'watch', 'note', 'sid', 'set'), others = runs.filter(x => x !== r && x.scenario.id === r.scenario.id), [pick, setPick] = useState(0), other = others[others.length - 1 - pick] ?? others.at(-1), say = (x: Recording) => `${x.n ? `Run ${x.n}` : 'Earlier run'}${x === best ? ', best' : ''}`;
-  const a = other && summarize(other), b = summarize(r), d = other ? diff(other.blueprint, r.blueprint) : [], ea = other && summarizeEvents(other.events), eb = summarizeEvents(r.events), rows: [string, string, string][] = a && ea ? [...(other.rules || r.rules ? [['Rules', other.rules ?? 'Usual rules', r.rules ?? 'Usual rules'] as [string, string, string]] : []), ...(!r.scenario.objective && !other.scenario.objective ? [] : [['Bell held', a.won ? 'Yes' : 'No', b.won ? 'Yes' : 'No'] as [string, string, string]]), ['People down', `${ea.down}`, `${eb.down}`], ['Pieces broken', `${ea.split + ea.burnt}`, `${eb.split + eb.burnt}`], ['Cost', `${a.cost}`, `${b.cost}`], ['First break', a.firstFail === null ? 'None' : clock(a.firstFail), b.firstFail === null ? 'None' : clock(b.firstFail)], ['Lasted', clock(a.survived), clock(b.survived)]] : [];
+  const m = modeOf(sid), a = other && summarize(other), b = summarize(r), d = other ? diff(other.blueprint, r.blueprint) : [], ea = other && summarizeEvents(other.events), eb = summarizeEvents(r.events), rows: [string, string, string][] = a && ea ? [...(other.rules || r.rules ? [['Rules', other.rules ?? 'Usual rules', r.rules ?? 'Usual rules'] as [string, string, string]] : []), ...(!r.scenario.objective && !other.scenario.objective ? [] : [['Bell held', a.won ? 'Yes' : 'No', b.won ? 'Yes' : 'No'] as [string, string, string]]), ['People down', `${ea.down}`, `${eb.down}`], ['Pieces broken', `${ea.split + ea.burnt}`, `${eb.split + eb.burnt}`], ['Cost', `${a.cost}`, `${b.cost}`], ['First break', a.firstFail === null ? 'None' : clock(a.firstFail), b.firstFail === null ? 'None' : clock(b.firstFail)], ['Lasted', clock(a.survived), clock(b.survived)]] : [];
   return (
     <>
       {other ? <section><h3>Compare with</h3><div className="chips">{others.slice().reverse().map((x, i) => <button type="button" key={x.id + i} className="btn" aria-pressed={x === other} onClick={() => setPick(i)}>{say(x)}</button>)}</div>
         <table className="versus"><thead><tr><th /><th>{say(other)}</th><th>This run</th></tr></thead><tbody>{rows.map(x => <tr key={x[0]}><th>{x[0]}</th><td>{x[1]}</td><td>{x[2]}</td></tr>)}</tbody></table>
         <p className="dim">{d.length ? `Changed: ${d.slice(0, 6).join(', ')}${d.length > 6 ? ` and ${d.length - 6} more` : ''}.` : 'The same castle.'}</p><button type="button" className="btn" onClick={() => watch(other)}><Icon n="play" size={18} /> Watch {say(other).toLowerCase()}</button></section> : <p className="dim">Run this yard again to compare two attempts.</p>}
       <h3>Your notes</h3><textarea key={sid} defaultValue={note} maxLength={2000} rows={3} placeholder="What to try next" aria-label="Notes for this yard" onBlur={e => { set({ note: e.target.value }); keep(`note:${sid}`, e.target.value); }} />
-      {log.length > 0 && <><h3>History</h3><ol className="log">{log.slice().reverse().map(x => { const rec = runs.find(y => y.n === x.n); return <li key={x.n}><b className="num">{x.n}</b><span>{x.wave ? `Wave ${x.wave}. ` : ''}{x.won ? 'Held' : x.reason}<small>{x.cost} credits, {x.seconds} s{x.stars ? `, ${x.stars} ${x.stars === 1 ? 'star' : 'stars'}` : ''}</small></span>{rec && rec !== r && <B n="play" label={`Watch run ${x.n}`} go={() => watch(rec)} />}</li>; })}</ol></>}
+      {log.length > 0 && <><h3>History</h3><ol className="log">{log.slice().reverse().map(x => { const rec = runs.find(y => y.n === x.n); return <li key={x.n}><b className="num">{x.n}</b><span>{x.wave ? `Wave ${x.wave}. ` : ''}{x.won ? 'Held' : x.reason}<small>{m === 'long' ? `Held for ${clock(x.seconds)}` : `${x.cost} credits, ${x.seconds} s`}{x.stars ? `, ${x.stars} ${x.stars === 1 ? 'star' : 'stars'}` : ''}</small></span>{rec && rec !== r && <B n="play" label={`Watch run ${x.n}`} go={() => watch(rec)} />}</li>; })}</ol></>}
     </>
   );
 }
 /** The story of one piece or person, up to where the replay stands. */
-export function Picked() {
+export function Picked({ children }: { children?: ReactNode }) {
   useTick(); const { sel, rec: r, set, phase, isolate } = usePick('sel', 'rec', 'set', 'phase', 'isolate'); if (!sel || !r) return null; const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
   if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
-  else { const broke = past.find(e => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked'), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `Likely cause: ${e.inferred}`; }
+  else { const broke = past.find(e => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked'), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `Likely cause: ${e.inferred}`; }
   return (
     <aside className="panel inspect picked" aria-label="Selected">
-      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="F" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header><p>{line}</p>{why && <p className="dim">{why}</p>}{person && alive(b!, c) && <Shape r={r} b={b!} />}
+      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="F" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header><p>{line}</p>{why && <p className="dim">{why}</p>}{person && alive(b!, c) && <Shape r={r} b={b!} />}{children}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{e.observed}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="F" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );
@@ -80,7 +80,7 @@ const MOOD = (v: number): [string, string] => (v > 0.75 ? ['In good heart', 'goo
 /** Health, morale and wounds of one person, at the moment shown. */
 function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
   const c = player.cursor, out = isDown(r, b.id, c), hp = out ? 0 : hpAt(r, b.slot, c), mood = moodAt(r, b.id, c), raid = b.side === 'raid', ran = raid && noteAt(r, b.id, c)?.state === 'retreat', [word, tone] = ran ? ['Lost their nerve', 'bad'] : MOOD(mood), list = woundsAt(r, b.id, c);
-  return <>{!out && <><div className="gauge"><span>Health</span><Meter v={hp} tone={hp > 0.67 ? 'good' : hp > 0.34 ? 'warm' : 'bad'} label="Health" /></div>{r.moods && <><div className="gauge"><span>Morale</span><Meter v={ran ? 0 : mood} tone={tone} label="Morale" /></div><p className="dim">{word}{raid ? '' : mood <= 0.5 ? ', but will not leave' : ''}</p></>}</>}<Wounds list={list} bow={b.type === 'archer' || b.type === 'bowman'} /></>;
+  return <>{!out && <><div className="gauge"><span>Health</span><Meter v={hp} tone={hp > 0.67 ? 'good' : hp > 0.34 ? 'warm' : 'bad'} label="Health" /></div>{r.moods && <><div className="gauge"><span>Morale</span><Meter v={ran ? 0 : mood} tone={tone} label="Morale" /></div><p className="dim">{word}{raid ? '' : mood <= 0.5 ? ', but will not leave' : ''}</p></>}</>}<Wounds list={list} bow={b.type === 'archer' || b.type === 'bowman' || b.type === 'crossbow'} /></>;
 }
 type Tab = 'why' | 'events' | 'minds' | 'runs';
 export function Review() {
@@ -92,7 +92,7 @@ export function Review() {
       <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(timeOf(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(timeOf(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
       <Seg<Tab> label="Review" value={tab} of={[['why', 'Why'], ['events', 'Events'], ['minds', 'Raiders'], ['runs', 'Runs']]} go={setTab} />
       <div ref={body} className="scroll body">{tab === 'why' ? <Why r={r} /> : tab === 'events' ? <Events r={r} /> : tab === 'minds' ? <Minds r={r} /> : <Runs r={r} />}</div>
-      <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" title="B" onClick={build}>Rebuild</button></> : <><button type="button" className="go" title="B" onClick={build}>{m === 'survival' ? (sv?.over ? 'New siege' : 'To the yard') : 'Rebuild'}</button>{m !== 'survival' && <button type="button" className="btn" onClick={again}>Try again</button>}</>}</footer>
+      <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" title="B" onClick={build}>Rebuild</button></> : <><button type="button" className="go" title="B" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'}</button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" onClick={again}>Try again</button>}</>}</footer>
     </aside>
   );
 }

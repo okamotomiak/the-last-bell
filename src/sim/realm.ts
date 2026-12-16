@@ -62,7 +62,7 @@ export class Realm {
     const folk = now.units.filter(u => u.kind !== 'villager'); for (const u of units) { const e = unitError(u, all, folk, S.s); if (e) return this.no(e, [u.x, u.y, u.z]); folk.push(u); }
     const ready = this.villagers.filter(u => able(u)); if (units.length > ready.length) return this.no(ready.length ? `Only ${ready.length} villagers to choose from` : 'No villager is free to take up arms'); if (!this.pay(priceOf({ pieces, fastenings: ties, units }))) return;
     for (const p of pieces) { S.raise(p); this.bought.set(p.id, S.tick); s.used[p.kind] = Math.max(s.used[p.kind] ?? 0, +p.id.split('-')[1]); if (isBuilding(p.kind)) { this.s.sites[p.id] = { done: 0, want: SITE[p.kind].hands }; this.found(p, 0); } }
-    for (const f of ties) if (f.b !== 'ground' ? S.body(f.a) && S.body(f.b) : S.body(f.a)) S.tie(f); S.built(pieces, ties);
+    for (const f of ties) if (f.b !== 'ground' ? S.body(f.a) && S.body(f.b) : S.body(f.a)) S.tie(f); S.built(pieces, []);
     for (const u of units) { // whoever has the least to do takes up arms
       const w = ready.sort((a, b) => Number(!!a.mem.site) - Number(!!b.mem.site) || Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z)).shift()!; this.leave(w); const p = S.units.enlist(u); if (this.knows('armour')) this.pad(p); s.used[u.kind] = Math.max(s.used[u.kind] ?? 0, +u.id.split('-')[1]); this.bought.set(u.id, S.tick); S.emit('built', u.id, `${label(u.id)} joined you`, [u.x, u.y, u.z]);
     }
@@ -115,7 +115,7 @@ export class Realm {
   after() {
     const S = this.sim, t = S.tick, s = this.s; if (S.result) return;
     if (t % 15 === 3) this.watch(); if (t % 30 === 9) this.earn(0.5); if (t % 60 === 21) { this.assign(); this.tidy(); this.tend(); } if (t % 60 === 41) s.peak = Math.max(s.peak, this.people);
-    if (this.since && t - this.since > 45 * HZ && s.next > 25 && !this.hiding && !S.units.list.some(u => u.cap > 0)) { this.since = t; S.restart(); }
+    if (this.since && t - this.since > 45 * HZ && (s.next > 25 || t - this.since > 240 * HZ) && (!this.hiding || t - this.since > 240 * HZ) && !S.units.list.some(u => u.cap > 0)) { this.since = t; S.restart(); }
   }
   /** Is anyone in who could hurt the villagers? */
   private watch() {

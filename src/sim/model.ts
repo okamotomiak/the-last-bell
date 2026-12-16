@@ -108,6 +108,7 @@ export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman';
 /** Holds a gap and fights hand to hand. */
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
+export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
 /** People and whole arches are tools too, so these take any name. */
 export const isStone = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'stone';
@@ -352,8 +353,10 @@ export function autoFasten(added: string[], pieces: Piece[], existing: Fastening
     })
     .map(c => ({ id: `f-${Date.now().toString(36)}-${uid++}`, a: c.a, b: c.b, kind: isStone(kindOf(c.a)) ? 'mortar' : kind }));
 }
+/** Highest numbers already used up. The Long Siege never gives a name twice, since the recording still shows whoever had it. */
+export const used: Record<string, number> = {};
 export function nextId(kind: Kind | UnitKind, pieces: { id: string; kind: string }[]): string {
-  let n = 0;
+  let n = used[kind] ?? 0;
   for (const p of pieces) if (p.kind === kind) n = Math.max(n, +p.id.split('-')[1]);
   return `${kind}-${n + 1}`;
 }

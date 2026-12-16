@@ -8,9 +8,10 @@ import { modeOf, useGame } from '../store.ts';
 import { calm } from '../view/live.ts';
 import { B, usePick } from './bits.tsx';
 import { Icon, Stars } from './icons.tsx';
+import { LongMenu } from './Long.tsx';
 
 const MARK: Record<string, string> = { timber: 'post', steps: 'stone', lean: 'brace', high: 'archer', ladders: 'ladder', arch: 'arch', traps: 'caltrops', sally: 'gate', moat: 'bridge', fire: 'fire', duel: 'mangonel', last: 'bell' };
-export const MODE = { challenge: 'Challenge', survival: 'Survival', sandbox: 'Sandbox', simulator: 'Simulator' };
+export const MODE = { challenge: 'Challenge', survival: 'Survival', long: 'The Long Siege', sandbox: 'Sandbox', simulator: 'Simulator' };
 /** Leaves the yard. Everything is already saved. */
 export const toMenu = (screen: 'title' | 'challenges' | 'survival' = 'title') => { const g = useGame.getState(); if (g.phase !== 'build') g.build(); g.set({ screen, sel: null, tool: 'select', toast: null }); };
 /** The yard sways slowly behind the menus. */
@@ -30,6 +31,7 @@ function TitleMenu() {
       <div className="modes">
         <Mode n="bell" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
         <Mode n="hold" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
+        <Mode n="house" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
         <Mode n="stone" name="Sandbox" text="Every piece, any siege you like" go={() => void open('sandbox')} />
         <Mode n="dial" name="Simulator" text="Change the rules and compare" go={() => void open('simulator')} />
       </div>
@@ -37,7 +39,7 @@ function TitleMenu() {
     </div>
   );
 }
-const Page = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => <div className="page scroll rise"><header><B n="back" label="Back to the title" go={() => useGame.getState().set({ screen: 'title' })} /><div><h2>{title}</h2><p>{note}</p></div></header>{children}</div>;
+export const Page = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => <div className="page scroll rise"><header><B n="back" label="Back to the title" go={() => useGame.getState().set({ screen: 'title' })} /><div><h2>{title}</h2><p>{note}</p></div></header>{children}</div>;
 function Challenges() {
   const { progress, open, sid } = usePick('progress', 'open', 'sid'), got = CHALLENGES.reduce((n, id) => n + (progress[id]?.stars ?? 0), 0);
   return (
@@ -62,4 +64,4 @@ function SurvivalMenu() {
     </Page>
   );
 }
-export function Menus() { const screen = useGame(s => s.screen); return <div className="menus">{screen === 'title' ? <TitleMenu /> : screen === 'challenges' ? <Challenges /> : <SurvivalMenu />}</div>; }
+export function Menus() { const screen = useGame(s => s.screen); return <div className="menus">{screen === 'title' ? <TitleMenu /> : screen === 'challenges' ? <Challenges /> : screen === 'long' ? <LongMenu /> : <SurvivalMenu />}</div>; }

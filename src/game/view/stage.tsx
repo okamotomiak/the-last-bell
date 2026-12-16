@@ -5,10 +5,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SPEC, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { ballistic } from '../../sim/math.ts';
-import { ghostCost, rectOf } from '../editing.ts';
+import { ghostCost, isPlacing, rectOf } from '../editing.ts';
+import { priceOf, priceText } from '../../sim/village.ts';
 import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf } from '../sound.ts';
-import { advance, player, small, useGame } from '../store.ts';
+import { advance, open4work, player, small, turnOver, useGame } from '../store.ts';
 import { stalemate } from '../story.ts';
 import { calm, live } from './live.ts';
 import { Marks, TONE } from './marks.ts';
@@ -39,15 +40,15 @@ function lanes(s: Scenario): Lane[] {
 }
 export interface Still { bp: Blueprint; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
-  const { gl, scene, camera, size } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec;
+  const { gl, scene, camera, size } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), world = useMemo(() => new World(s, high), [s, high]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
-  const still = useMemo<Still>(() => ({ bp, things: stillThings(bp, s), spots: contacts(bp.pieces, s.terrain), ties: makeTies(bp, s.terrain) }), [bp, s]), runTies = useMemo(() => (rec ? makeTies(rec.blueprint, rec.scenario.terrain) : []), [rec]), threat = useMemo(() => lanes(s), [s]);
+  const still = useMemo<Still>(() => ({ bp, things: building ? stillThings(bp, s) : [], spots: look ? contacts(bp.pieces, s.terrain) : [], ties: building ? makeTies(bp, s.terrain) : [] }), [bp, s, building, look]), runTies = useMemo(() => (rec ? makeTies(rec.blueprint, rec.scenario.terrain) : []), [rec, rev]), threat = useMemo(() => lanes(s), [s]);
   const only = useMemo(() => (isolate && sel && rec && phase === 'review' ? touched(rec, sel) : null), [isolate, sel, rec, phase]);
   useEffect(() => painter.setStill(still.things), [painter, still]);
-  useEffect(() => world.groom((rec ? rec.blueprint : bp).pieces), [world, rec, bp]);
+  useEffect(() => world.groom((rec ? rec.blueprint : bp).pieces), [world, rec, bp, rev]);
   const st = useMemo<PaintState>(() => ({ time: 0, dt: 0, tick: 0, rec: null, still: [], ghosts: [], blueprint: bp, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }), []); // eslint-disable-line
   useEffect(() => { addEventListener('pointerdown', preload, { once: true }); addEventListener('keydown', preload, { once: true }); return () => { removeEventListener('pointerdown', preload); removeEventListener('keydown', preload); }; }, []);
   const slow = useRef({ t: 0, n: 0, bad: 0, done: 0 }), setDpr = useThree(q => q.setDpr);
@@ -55,18 +56,20 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     const g = useGame.getState(), r = building ? null : rec, dt = Math.min(raw, 0.1), p = prev.current; let rate = 1; // a hidden tab stops this loop, so time never jumps
     if (r) {
-      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const still = g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), skip = still && !g.patient; if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run') advance(player.cursor + (skip ? 90 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0;
+      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const endless = !!r.scenario.village, still = !endless && g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), skip = still && !g.patient; if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run') advance(player.cursor + (skip ? 90 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0;
       if (g.playing) { const head = headTick(r); player.cursor = Math.min(player.cursor + dt * HZ * rate, head); if (r.ended && player.cursor >= head) { if (g.phase === 'run') g.review(); else g.set({ playing: false }); } }
+      else if (endless && g.phase === 'run') player.cursor = Math.min(player.cursor + dt * HZ, headTick(r)); // paused: catch up with what was just built
+      if (endless && g.phase === 'run') turnOver(player.cursor);
       if (player.cursor > p.cursor && player.cursor - p.cursor < 30) hear(r, p.cursor, player.cursor, camera); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
     // slow for six seconds running: drop a level once, then the pixel ratio
     const f = slow.current; if (raw < 0.5 && f.done < 2) { f.t += raw; if (++f.n && f.t > 2) { f.bad = f.t / f.n > 1 / 38 ? f.bad + 1 : 0; f.t = f.n = 0; if (f.bad > 2) { f.bad = 0; f.done++; if (g.quality === 'high') { g.set({ quality: 'low' }); g.say('Detail lowered to keep the yard moving smoothly.'); } else { f.done = 2; setDpr(1); } } } }
     live.t += dt * rate; const t = live.t, w = uniforms.uWind.value; uniforms.uTime.value = t % 1000;
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
-    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building ? ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = g.sel; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null ? null : camera.position; st.hide = live.hide; painter.paint(st);
+    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = g.sel; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null ? null : camera.position; st.hide = live.hide; painter.paint(st);
     const ft = r ? player.cursor / HZ : t; fx.begin(); if (r) fx.play(r, player.cursor, only ? 0.84 : 0); if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm()); ambience({ fire: Math.min(1, painter.nFlames / 24), rain: s.weather?.rain ?? 0, wind: Math.min(1, w.length() * 0.8) });
-    const L = tags.current; marks.begin(); L?.begin(); if (!live.film && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: '' | 'danger' | 'good' = '') => L?.put(x, y, z, text, tone, camera, size.width, size.height); if (r) runMarks(marks, tag, r, player.cursor, g.sel); else buildMarks(marks, tag, s, still, threat, t); } marks.end(); L?.end();
+    const L = tags.current; marks.begin(); L?.begin(); if (!live.film && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: '' | 'danger' | 'good' = '') => L?.put(x, y, z, text, tone, camera, size.width, size.height); if (r) { runMarks(marks, tag, r, player.cursor, g.sel); if (g.tool !== 'select' && open4work(g)) { marks.dashes(rectOf(s.build), 0.035, TONE.chalk); handMarks(marks, tag, s, still); } } else buildMarks(marks, tag, s, still, threat, t); } marks.end(); L?.end();
   }, -1);
   return (<><primitive object={world.group} /><primitive object={painter.group} /><primitive object={fx.mesh} /><primitive object={fx.arrows.mesh} /><primitive object={marks.group} /></>);
 }
@@ -87,7 +90,12 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   for (const x of s.engines ?? []) { if (x.shots?.length) continue; const dx = b[0] - x.x, dz = b[2] - x.z, L = Math.hypot(dx, dz) || 1; if (x.type === 'ram' || x.type === 'tower') for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, x.z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } tag(x.x, x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, x.z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p && !live.hide) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + SPEC[p.kind].size[1] / 2 + 0.5, p.z, label(p.id)); if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
   if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
-  const gh = live.ghosts; if (gh.length) guides(m, gh.length === 1 ? gh[0].piece : undefined, g.bp.pieces, s, g.snap); if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!, ok = gh.filter(x => !x.error).length; tag(o.x, o.y + 1.5, o.z, bad ? `✕ ${bad.error}` : `${ok > 1 ? `${ok} for ` : ''}${ghostCost(gh)} credits`, bad ? 'danger' : 'good'); if (a.unit?.kind === 'archer' && !bad) reach(m, tag, o.x, o.y, o.z, 0, (24 + Math.min(4, Math.max(0, o.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); if (a.piece && (a.piece.kind === 'ballista' || a.piece.kind === 'mangonel')) reach(m, tag, o.x, o.y, o.z, a.piece.kind === 'ballista' ? 2 : 9, a.piece.kind === 'ballista' ? 26 : 24, a.piece.yaw, a.piece.kind === 'ballista' ? 50 : 45); }
+  handMarks(m, tag, s, q);
+}
+const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista: [2, 26, 50], mangonel: [9, 24, 45] };
+/** What goes with the thing in hand: its price, how far it reaches, and the joints. */
+function handMarks(m: Marks, tag: Tag, s: Scenario, q: Still) {
+  const g = useGame.getState(), gh = live.ghosts; if (gh.length) guides(m, gh.length === 1 ? gh[0].piece : undefined, g.bp.pieces, s, g.snap); if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!, ok = gh.filter(x => !x.error).length; tag(o.x, o.y + 1.5, o.z, bad ? `✕ ${bad.error}` : `${ok > 1 ? `${ok} for ` : ''}${s.village ? priceText(priceOf({ pieces: gh.flatMap(x => (x.piece && !x.error ? [x.piece] : [])), units: gh.flatMap(x => (x.unit && !x.error ? [x.unit] : [])) })) : `${ghostCost(gh)} credits`}`, bad ? 'danger' : 'good'); if ((a.unit?.kind === 'archer' || a.unit?.kind === 'crossbow') && !bad) reach(m, tag, o.x, o.y, o.z, 0, (24 + Math.min(4, Math.max(0, o.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); const R = RANGE[o.kind]; if (R && !bad) reach(m, tag, o.x, o.y, o.z, R[0], R[1], o.yaw, R[2]); }
   const tool = g.tool === 'fasten'; if (!tool && !g.sel) return; const fast = new Map(g.bp.fastenings.map(f => [pairKey(f.a, f.b), f.kind])), kinds = new Map(g.bp.pieces.map(x => [x.id, x.kind])), kindOf = (id: string) => kinds.get(id);
   // shape tells the kind: square rope, cross iron, bar mortar, hollow ring nothing yet
   for (const c of q.spots) { const mine = c.a === g.sel || c.b === g.sel; if (!tool && !mine) continue; const k = pairKey(c.a, c.b), f = fast.get(k), can = canFasten(c, kindOf), hot = live.joint === k, [x, y0, z] = c.p, y = y0 + (c.b === 'ground' ? 0.12 : 0), w = hot ? 1.5 : 1; if (!can) { if (tool) m.bar(x - 0.04, y, z, x + 0.04, y, z, 0.05, TONE.dim); continue; } if (!f) m.ring(x, y, z, 0.13 * w, 0.03, TONE.chalk, 0, 8); else if (f === 'iron') m.cross(x, y, z, 0.12 * w, 0.055, TONE.ochre); else if (f === 'mortar') m.bar(x - 0.16 * w, y, z, x + 0.16 * w, y, z, 0.09, TONE.chalk); else m.bar(x - 0.08 * w, y, z, x + 0.08 * w, y, z, 0.16 * w, TONE.ochre); if (hot) tag(x, y + 0.5, z, f ? { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' }[f] : 'Not fastened'); }

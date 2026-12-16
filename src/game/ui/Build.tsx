@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isStone, isTrap, isWood, label, runError, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
+import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
 import { isPieceTool, isPlacing, isUnitTool, movePiece, type Tool } from '../editing.ts';
 import { GROUPS } from '../siege.ts';
@@ -45,13 +46,13 @@ export function Dock() {
   );
 }
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
-function Tip() {
-  const { tool, tag, seen } = usePick('tool', 'tag', 'seen'); void seen; if (tool === 'select') return null; const a = about(tool), how = HOW[tool]?.[coarse() ? 1 : 0];
-  return <p className="tip panel" role="status">{tag?.error && !tag.n ? <span className="bad"><Icon n="warn" size={16} /> {tag.error}</span> : tag?.n ? <b>{tag.n > 1 ? `${tag.n} for ` : ''}{tag.cost} credits{isWood(tool as Kind) ? ', plus joints' : ''}</b> : <>{a && <b>{a.name}. </b>}{how ?? a?.line}</>}</p>;
+export function Tip() {
+  const { tool, tag, seen, ledger } = usePick('tool', 'tag', 'seen', 'ledger'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : HOW[tool]?.[coarse() ? 1 : 0];
+  return <p className="tip panel" role="status">{tag?.error && !tag.n ? <span className="bad"><Icon n="warn" size={16} /> {tag.error}</span> : tag?.n ? <b>{tag.n > 1 ? `${tag.n} for ` : ''}{tag.price ?? `${tag.cost} credits`}{tag.price === undefined && isWood(tool as Kind) ? ', plus joints' : ''}</b> : <>{a && <b>{a.name}. </b>}{how ?? a?.line}</>}</p>;
 }
 /** Beside the thumb: what can be done with the piece in hand. */
-function Adjust() {
-  const { tool, pending, fastenWith, set, lift, snap, pref } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, wood = isWood(k ?? undefined), stone = isStone(k ?? undefined) && k !== 'wedge';
+export function Adjust() {
+  const { tool, pending, fastenWith, set, lift, snap, pref, ledger } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
       {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
@@ -98,7 +99,7 @@ function Brief({ s }: { s: Scenario }) {
 /** The panel on the left while building. It slides away. */
 function Yard() {
   const { panel, sid, set } = usePick('panel', 'sid', 'set'), s = useScenario(), m = modeOf(sid), [tab, setTab] = useState<'dials' | 'siege'>('dials'), sv = useGame(g => g.sv?.wave); useEffect(() => setTab('dials'), [sid]);
-  const name = { challenge: 'This yard', survival: `Wave ${sv ?? 1}`, sandbox: 'Siege', simulator: 'Rules' }[m];
+  const name = { challenge: 'This yard', survival: `Wave ${sv ?? 1}`, long: 'Siege', sandbox: 'Siege', simulator: 'Rules' }[m];
   if (!panel) return <B n={m === 'challenge' ? 'scroll' : m === 'survival' ? 'bell' : 'dial'} label={`Open: ${name}`} text={name} className="panel tab" go={() => set({ panel: true })} />;
   return <aside className="panel yard scroll" aria-label={name}><B n="close" label="Close this panel" className="x" go={() => set({ panel: false })} />{m === 'challenge' ? <Brief s={s} /> : m === 'survival' ? <Between /> : m === 'sandbox' ? <><h2>Your siege</h2><SiegeEditor /></> : <><h2>Simulator</h2><Seg label="Show" value={tab} of={[['dials', 'Rules'], ['siege', 'Siege']]} go={setTab} />{tab === 'dials' ? <Dials /> : <SiegeEditor sky={false} />}</>}</aside>;
 }

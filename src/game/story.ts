@@ -29,7 +29,8 @@ export function about(id: string): { name: string; line: string } | null {
   const s = Object.hasOwn(SPEC, id) ? SPEC[id as Kind] : Object.hasOwn(UNIT_SPEC, id) ? UNIT_SPEC[id as UnitKind] : null; return s && { name: s.name, line: s.blurb };
 }
 export const countOf = (n: number, who: Who) => `${n} ${n === 1 ? who.name.toLowerCase() : who.many}`;
-export const clock = (s: number) => `${s < 0 ? '−' : ''}${Math.abs(s).toFixed(1)} s`;
+/** Seconds, or minutes and seconds once that reads better. */
+export const clock = (s: number) => s >= 180 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `${s < 0 ? '−' : ''}${Math.abs(s).toFixed(1)} s`;
 
 // ---- before ----
 export interface Coming { t: number; icon: string; text: string; many?: number }
@@ -51,7 +52,7 @@ export function weatherWords(s: Scenario): string | null {
 /** Which orders make sense for what the player has. */
 export function ordersFor(bp: Pick<Blueprint, 'pieces' | 'units'>) {
   const has = (k: string) => bp.pieces.some(p => p.kind === k) || (bp.units ?? []).some(u => u.kind === k);
-  return { target: has('archer') || has('guard') || has('ballista') || has('mangonel'), stance: (bp.units ?? []).length > 0, sally: has('guard'), fire: has('archer'), gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id) };
+  return { target: has('archer') || has('crossbow') || has('guard') || has('knight') || has('ballista') || has('mangonel'), stance: (bp.units ?? []).length > 0, sally: has('guard') || has('knight'), fire: has('archer') || has('crossbow'), gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id) };
 }
 
 // ---- during ----

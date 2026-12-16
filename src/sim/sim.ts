@@ -433,6 +433,8 @@ export class Simulation {
     this.last = { tick: this.tick, n, xf }; this.out.frames.push({ ...this.last });
   }
   private last: Frame | null = null;
+  /** Shows the yard as it is now, without a step. */
+  flush() { this.forceFrame = false; this.frame(); }
   private past: Out[] = [];
   drain() { const o = this.out; this.out = this.blank(); return o; }
   /** Like drain, one entry for each recording that was open since the last call. */

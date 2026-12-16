@@ -1,6 +1,6 @@
 import { HZ, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
-import { cost, label, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
+import { cost, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -24,6 +24,12 @@ export interface Recording {
   commands: { tick: number; cmd: Command }[];
   result: Result | null;
   ended: boolean;
+}
+/** The Long Siege: something went up or was untied while it ran. */
+export function addBuilt(r: Recording, list: { pieces: Piece[]; fastenings: Fastening[]; untied: string[] }[]) {
+  if (!list.length) return;
+  const b = r.blueprint, gone = new Set(list.flatMap((x) => x.untied)), ids = new Set(b.pieces.map((p) => p.id));
+  r.blueprint = { ...b, pieces: [...b.pieces, ...list.flatMap((x) => x.pieces).filter((p) => !ids.has(p.id))], fastenings: [...new Map([...b.fastenings, ...list.flatMap((x) => x.fastenings)].map((f) => [f.id, f])).values()].filter((f) => !gone.has(f.id)) };
 }
 export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenario): Recording => ({
   id,
