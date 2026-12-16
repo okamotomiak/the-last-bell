@@ -159,3 +159,5 @@
   html:not([data-calm='true']) .rise { animation: rise 0.18s ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 }
+/* notes over the yard never swallow a press meant for it */
+.news, .tip, .coach { pointer-events: none; } .news button, .coach button { pointer-events: auto; }
