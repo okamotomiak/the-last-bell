@@ -1,74 +1,100 @@
+import type { SimEvent } from '../sim/tune.ts';
 import { useGame } from './store.ts';
-// Every sound is synthesised. The bell tone is reserved for a win.
-type Name = 'snap' | 'crack' | 'creak' | 'scrape' | 'thud' | 'knock' | 'whoosh' | 'bell' | 'horn';
-let ctx: AudioContext | null = null,
-  noise: AudioBuffer | null = null;
-const lastAt: Record<string, number> = {};
-export function play(n: Name, vol: number) {
-  if (!useGame.getState().sound) return;
+
+/** name: number of takes in public/sfx. Repeats pick a different take and a slightly different pitch. The clean bell is reserved for a win. */
+const TAKES = {
+  snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
+  fall: 2, charge: 2, horn: 2, bell: 2, toll: 2, splash: 2, gate: 2, hammer: 2, place: 3, trap: 2, ignite: 2,
+} as const;
+export type SoundName = keyof typeof TAKES;
+export type LoopName = 'fire' | 'rain' | 'wind';
+/** Takes thrown out for noise leave gaps in the numbering. */
+const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] };
+/** Shortest gap between two plays of the same sound, seconds. */
+const GAP: Partial<Record<SoundName, number>> = { creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, arrow: 0.07, gate: 1, whoosh: 0.25 };
+
+let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
+const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
+const loops = new Map<LoopName, { gain: GainNode; level: number }>();
+
+const audio = () => {
+  if (!ctx) {
+    ctx = new AudioContext(); const c = ctx.createDynamicsCompressor(), g = ctx.createGain(); // a whole wall falling at once must not clip
+    g.gain.value = 0.8; c.threshold.value = -16; c.ratio.value = 6; g.connect(c).connect(ctx.destination); out = g;
+  }
+  if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+  return ctx;
+};
+const load = (file: string) => {
+  let p = files.get(file);
+  if (!p) { p = fetch(new URL(`sfx/${file}.mp3`, document.baseURI)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(b => audio().decodeAudioData(b)).catch(() => null); files.set(file, p); }
+  return p;
+};
+const takes = (n: SoundName) => FILES[n] ?? Array.from({ length: TAKES[n] }, (_, i) => i + 1);
+
+/** Call from a click: browsers only allow sound after one. */
+export function preload() { try { audio(); for (const n of Object.keys(TAKES) as SoundName[]) for (const i of takes(n)) void load(`${n}-${i}`); } catch { /* sound is optional */ } }
+
+/** vol 0..1, pan -1..1, rate below 1 is deeper and slower. */
+export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
+  if (!useGame.getState().sound || vol < 0.02) return;
   try {
-    ctx ??= new AudioContext();
-    if (ctx.state === 'suspended') void ctx.resume();
-    const c = ctx,
-      t = c.currentTime;
-    if (t - (lastAt[n] ?? -1) < 0.05) return;
-    lastAt[n] = t;
-    if (!noise) {
-      noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
-      const d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const c = audio(), t = c.currentTime; if (voices > 28 || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05)) return; lastAt[n] = t;
+    const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all, pick = rest[(Math.random() * rest.length) | 0]; lastTake[n] = pick;
+    void load(`${n}-${pick}`).then(b => {
+      if (!b || c.currentTime - t > 0.25) return; // still loading: a late bang is worse than none
+      const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate * (n === 'bell' ? 1 : 0.93 + Math.random() * 0.14);
+      g.gain.value = Math.min(1, vol); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); s.connect(g).connect(p).connect(out!); voices++; s.onended = () => { voices--; }; s.start();
+    });
+  } catch { /* sound is optional */ }
+}
+
+/** Background level 0..1 per loop. Call as often as you like; it only acts on a change. */
+export function ambience(levels: Partial<Record<LoopName, number>>) {
+  const on = useGame.getState().sound; if (!ctx && !on) return;
+  try {
+    for (const n of ['fire', 'rain', 'wind'] as const) {
+      const want = on ? Math.min(1, levels[n] ?? 0) : 0; let l = loops.get(n); if (!l && want < 0.01) continue;
+      if (!l) {
+        const c = audio(), gain = c.createGain(); gain.gain.value = 0; gain.connect(out!); l = { gain, level: 0 }; loops.set(n, l);
+        void load(`${n}-loop`).then(b => { if (!b) return; const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(gain); s.start(); });
+      }
+      if (Math.abs(want - l.level) < 0.01 && (want > 0 || l.level === 0)) continue;
+      l.level = want; l.gain.gain.setTargetAtTime(want * 0.5, audio().currentTime, 0.4);
     }
-    const hiss = (f: number, q: number, len: number, g: number, at = 0, type: BiquadFilterType = 'bandpass', to = f) => {
-      const s = c.createBufferSource(),
-        b = c.createBiquadFilter(),
-        a = c.createGain();
-      s.buffer = noise;
-      b.type = type;
-      b.Q.value = q;
-      b.frequency.setValueAtTime(f, t + at);
-      b.frequency.exponentialRampToValueAtTime(to, t + at + len);
-      a.gain.setValueAtTime(g * vol, t + at);
-      a.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
-      s.connect(b).connect(a).connect(c.destination);
-      s.start(t + at, Math.random() * 0.5, len + 0.05);
-    };
-    const tone = (f: number, len: number, g: number, type: OscillatorType = 'sine', to = f, at = 0) => {
-      const o = c.createOscillator(),
-        a = c.createGain();
-      o.type = type;
-      o.frequency.setValueAtTime(f, t + at);
-      o.frequency.exponentialRampToValueAtTime(to, t + at + len);
-      a.gain.setValueAtTime(0.0001, t + at);
-      a.gain.exponentialRampToValueAtTime(g * vol, t + at + 0.008);
-      a.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
-      o.connect(a).connect(c.destination);
-      o.start(t + at);
-      o.stop(t + at + len + 0.02);
-    };
-    if (n === 'snap') {
-      hiss(2400, 0.8, 0.07, 0.9);
-      hiss(900, 1.2, 0.16, 0.6, 0.02);
-      hiss(1700, 2, 0.05, 0.5, 0.07);
-      tone(150, 0.14, 0.4, 'triangle', 70);
-    } else if (n === 'crack') {
-      hiss(3600, 0.7, 0.05, 0.7);
-      hiss(500, 0.8, 0.3, 0.6, 0.01, 'lowpass');
-      tone(90, 0.22, 0.5, 'sine', 45);
-    } else if (n === 'creak') {
-      for (let i = 0; i < 6; i++) hiss(620 - i * 40, 14, 0.06, 0.9, i * 0.045);
-    } else if (n === 'scrape') hiss(700, 1.5, 0.28, 0.35, 0, 'bandpass', 350);
-    else if (n === 'thud') {
-      tone(110, 0.16, 0.5, 'sine', 50);
-      hiss(300, 0.7, 0.1, 0.3, 0, 'lowpass');
-    } else if (n === 'knock') {
-      tone(230, 0.07, 0.35, 'triangle', 150);
-      hiss(900, 2, 0.04, 0.25);
-    } else if (n === 'whoosh') hiss(300, 1, 0.7, 0.25, 0, 'bandpass', 1300);
-    else if (n === 'horn') {
-      tone(146, 0.9, 0.16, 'sawtooth', 130);
-      tone(98, 1.1, 0.16, 'sawtooth', 87, 0.05);
-    } else [1, 2, 2.4, 3, 4.5, 5.33].forEach((m, i) => tone(233 * m, 4.2 / (1 + i * 0.5), 0.26 / (1 + i * 0.7)));
-  } catch {
-    /* sound is optional */
+  } catch { /* sound is optional */ }
+}
+
+/** What one recorded event sounds like. type is the recorded type of e.id (engine, piece or person). */
+export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?] | null {
+  switch (e.type) {
+    case 'split': return ['snap', 0.8];
+    case 'fracture': return ['crack', 0.8];
+    case 'release': return type === 'stone' || type === 'block' ? ['crack', 0.4, 0.8] : ['snap', 0.45, 1.25];
+    case 'shift': return ['creak', 0.4];
+    case 'bell-detached': return ['snap', 0.9];
+    case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];
+    case 'win': return ['bell', 0.9];
+    case 'fall': case 'down': return ['fall', e.type === 'down' ? 0.6 : 0.35];
+    case 'hurt': return ['clash', 0.4];
+    case 'retreat': return null;
+    case 'muster': case 'sally': return ['charge', 0.6];
+    case 'order': return ['horn', 0.4, 1.3];
+    case 'chop': return ['chop', 0.5];
+    case 'breach': return ['collapse', 0.5];
+    case 'ladder-up': case 'ladder-down': return ['knock', 0.7];
+    case 'docked': return ['ram', 0.7];
+    case 'fired': return type === 'trebuchet' ? ['trebuchet', 0.9] : type === 'ballista' ? ['ballista', 0.7] : type === 'ram' ? ['ram', 0.8] : type === 'rocks' ? ['place', 0.5] : ['catapult', 0.8];
+    case 'impact': return ['whoosh', 0.5];
+    case 'wrecked': return ['collapse', 0.8, 1.15];
+    case 'ignite': return ['ignite', 0.7];
+    case 'burnt': return ['snap', 0.5, 0.8];
+    case 'doused': return ['splash', 0.3, 1.4];
+    case 'splash': return ['splash', 0.7];
+    case 'trap': return ['trap', 0.8];
+    case 'repair': return ['hammer', 0.5];
+    case 'drop': return ['thud', 0.6];
+    case 'gate': return ['gate', 0.6];
+    default: return null;
   }
 }
