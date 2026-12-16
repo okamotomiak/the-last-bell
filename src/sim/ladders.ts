@@ -13,7 +13,7 @@ export interface Ladder {
   b: Body; id: string; state: 'held' | 'raising' | 'up' | 'tipping' | 'loose'; men: string[]; spot: Spot | null; /** 0..1 while going up, then the angle while being tipped over */ k: number; /** 0..1 while being pushed off */ shoved: number; pushedAt: number;
   link: NavLink | null; looked: number; since: number; trail: V3[];
 }
-const TOP = 4.2, MOAT_MAX = 3.2, NOTHING = 0x00040000, WORLD = 0x0004fffe, RATE = 1.1;
+export const TOP = 4.2, MOAT_MAX = 3.2, NOTHING = 0x00040000, WORLD = 0x0004fffe, RATE = 1.1;
 
 export class Ladders {
   sim: Simulation; us: Units; list: Ladder[] = []; private n = 0;

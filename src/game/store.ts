@@ -13,7 +13,7 @@ import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { dialWords, isFoe, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
-export type Screen = 'title' | 'challenges' | 'survival' | 'long' | 'play';
+export type Screen = 'title' | 'challenges' | 'survival' | 'long' | 'guide' | 'play';
 export type Mode = 'challenge' | 'survival' | 'long' | 'sandbox' | 'simulator';
 export type Slot = 'a' | 'b';
 export type { Tool };
@@ -36,6 +36,8 @@ const PREFS = ['sound', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'g
 
 interface State {
   screen: Screen;
+  /** page the field guide is open at */
+  guide: string;
   phase: Phase;
   sid: string;
   bp: Blueprint;
@@ -215,7 +217,7 @@ export const useGame = create<State>((set, get) => {
   return {
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', sel: null,
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, shake: true, sound: true, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, isolate: false, cinema: false,
+    orders: ORDERS0, aiming: false, shake: true, sound: true, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },

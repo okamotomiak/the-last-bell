@@ -6,6 +6,7 @@ import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
 import { isPieceTool, isPlacing, isUnitTool, movePiece, type Tool } from '../editing.ts';
 import { GROUPS } from '../siege.ts';
+import { openGuide } from '../guide/open.tsx';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
 import { about, coming, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
@@ -45,10 +46,12 @@ export function Dock() {
     </section>
   );
 }
+/** Opens this object's page in the field guide. */
+const About = ({ id }: { id: string }) => (id === 'erase' ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 export function Tip() {
   const { tool, tag, seen, ledger } = usePick('tool', 'tag', 'seen', 'ledger'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : HOW[tool]?.[coarse() ? 1 : 0];
-  return <p className="tip panel" role="status">{tag?.error && !tag.n ? <span className="bad"><Icon n="warn" size={16} /> {tag.error}</span> : tag?.n ? <b>{tag.n > 1 ? `${tag.n} for ` : ''}{tag.price ?? `${tag.cost} credits`}{tag.price === undefined && isWood(tool as Kind) ? ', plus joints' : ''}</b> : <>{a && <b>{a.name}. </b>}{how ?? a?.line}</>}</p>;
+  return <p className="tip panel" role="status">{tag?.error && !tag.n ? <span className="bad"><Icon n="warn" size={16} /> {tag.error}</span> : tag?.n ? <b>{tag.n > 1 ? `${tag.n} for ` : ''}{tag.price ?? `${tag.cost} credits`}{tag.price === undefined && isWood(tool as Kind) ? ', plus joints' : ''}</b> : <>{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></>}</p>;
 }
 /** Beside the thumb: what can be done with the piece in hand. */
 export function Adjust() {
@@ -74,6 +77,7 @@ function Inspector() {
     <aside className="panel inspect" aria-label="Selected">
       <header><Icon n={kind} /><b>{label(sel)}</b><span className="num">{toolCost(kind)}</span><B n="close" label="Close" go={() => set({ sel: null })} /></header>
       <p className="dim">{a.line}</p>
+      <About id={kind} />
       {p && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {ties.length > 0 && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
       {touches > 0 && p && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}

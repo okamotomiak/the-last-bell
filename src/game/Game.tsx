@@ -8,6 +8,7 @@ import { modeOf, open4work, saveNow, useGame } from './store.ts';
 import { B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
 import { Build, Dock, KEYED, Purse, allowed } from './ui/Build.tsx';
 import { Dialogs } from './ui/Dialogs.tsx';
+import { Guide, GuideRig, openGuide } from './guide/open.tsx';
 import { Coach, News, Toast, Turned } from './ui/Guide.tsx';
 import { Picked, Review } from './ui/Review.tsx';
 import { Lookout, Run, Status, Timeline, Transport } from './ui/Run.tsx';
@@ -30,7 +31,7 @@ function Top() {
         <Menu n="eye" label="View"><Item n="home" k="H" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Check on={side} go={v => set({ side: v })}>Side view</Check>{phase !== 'build' && <Check on={overlay} go={v => pref({ overlay: v })}>Show the load on each piece</Check>}{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check></Menu>
         <Menu n="menu" label="More">
           {phase === 'build' && <>{m !== 'survival' && <><Item n="scroll" go={() => set({ dialog: 'drafts' })}>Drafts</Item><Item n="undo" go={reset}>Back to the starter</Item></>}<Item n="erase" go={clearYard}>{m === 'survival' ? 'Sell everything' : 'Clear the yard'}</Item><Item n="lower" go={exportJson}>Export</Item><Item n="raise" go={() => file.current?.click()}>Import</Item>{last && <Item n="play" go={() => watch(last)}>Watch the last run</Item>}<hr /></>}
-          <Item n="gear" go={() => set({ dialog: 'settings' })}>Settings</Item><Item n="people" go={() => set({ dialog: 'help' })}>How to play</Item>{phase !== 'build' && <Item n="home" go={() => leave('title')}>Leave to the title</Item>}{!storageOk && <p className="warn">This browser is not saving your castles. Export to keep one.</p>}
+          {phase === 'build' && <Item n="eye" go={() => openGuide()}>Field guide</Item>}<Item n="gear" go={() => set({ dialog: 'settings' })}>Settings</Item><Item n="people" go={() => set({ dialog: 'help' })}>How to play</Item>{phase !== 'build' && <Item n="home" go={() => leave('title')}>Leave to the title</Item>}{!storageOk && <p className="warn">This browser is not saving your castles. Export to keep one.</p>}
         </Menu>
         <input ref={file} type="file" accept="application/json,.json" hidden aria-label="Import design file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void importFile(f); }} />
       </div>
@@ -61,12 +62,12 @@ export default function Game() {
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   if (!loaded) return <div className="loading">Opening the yard</div>;
   return (
-    <main className="shell" data-screen={screen} data-phase={phase} data-panel={panel} data-mode={modeOf(sid)}>
+    <main className="shell" data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-mode={modeOf(sid)}>
       {play && <Top />}
-      <div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway /><Lookout /></Scene>{play && <><Coach /><News />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>
+      <div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway /><Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && <Dock /> : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
-      {play && <Turned />}{!play && <Menus />}<Dialogs /><Toast /><Bench />
+      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && <Menus />}<Dialogs /><Toast /><Bench />
     </main>
   );
 }

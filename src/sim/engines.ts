@@ -39,8 +39,8 @@ export interface Engine {
   drop: number;
 }
 /** Hits from a 60 kg stone it stands, roughly. Also how many posts' worth of chopping it takes. */
-const TOUGH: Record<EngineType, number> = { catapult: 2.6, trebuchet: 4.5, ballista: 1.6, mangonel: 2.2, rocks: 1.5, ram: 3.5, tower: 5.5 };
-const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
+export const TOUGH: Record<EngineType, number> = { catapult: 2.6, trebuchet: 4.5, ballista: 1.6, mangonel: 2.2, rocks: 1.5, ram: 3.5, tower: 5.5 };
+export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
 const HIT = 470; // N s that count as one hit
 export const ROCKS = { n: 8, mass: 28, reach: 2.2, drop: 1.2, gap: 72 };
 

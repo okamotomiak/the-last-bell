@@ -10,8 +10,8 @@ import type { Engine, Engines, Lane } from './engines.ts';
 export interface Course { phase: 'idle' | 'turn' | 'go' | 'stuck' | 'work' | 'back' | 'done'; who: string; to: V3; yaw: number; top: number; land: V3 | null; since: number; told: string; left: number; lost: number }
 interface Hit { d: number; b: Body | null; name: string }
 /** half widths and heights checked ahead, stopping gap, metres a second */
-const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 } };
-const TURN = 0.35, SWING = 2, RAMP = 2.5, REACH = 1.1;
+export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 } };
+export const TURN = 0.35, SWING = 2, RAMP = 2.5, REACH = 1.1;
 const still = (): Course => ({ phase: 'idle', who: '', to: [0, 0, 0], yaw: 0, top: 0, land: null, since: 0, told: '', left: 0, lost: 0 });
 
 export class Roll {
