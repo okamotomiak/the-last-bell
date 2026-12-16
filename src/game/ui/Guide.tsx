@@ -8,11 +8,11 @@ import { Icon } from './icons.tsx';
 /** Six steps, learned by doing them. [phase, title, with a mouse, with a finger] */
 const STEPS: ['build' | 'run' | 'review', string, string, string][] = [
   ['build', 'Place a post', 'Pick Post below, then click beside the wall. It ties itself to the ground.', 'Tap Post below, then drag on the yard. Lift your finger and press Place.'],
-  ['build', 'Turn it', 'Press R, or the Turn button, to change the way the next piece faces.', 'Press Turn to change the way the next piece faces.'],
+  ['build', 'Make a row', 'Drag sideways to set several posts at once. Raiders walk through any gap they fit.', 'Set one more beside it. Raiders walk through any gap they fit.'],
   ['build', 'Start the siege', 'Press Space or Start siege. This wall may well fail, and that is how you learn.', 'Press Start siege. This wall may well fail, and that is how you learn.'],
   ['run', 'Watch it happen', 'See where the raiders go and what gives way. Drag the yard to look around.', 'See where the raiders go and what gives way. Drag the yard to look around, pinch to zoom.'],
   ['review', 'See why', 'Every line on the right is a moment. Click one to go there.', 'Every line on the right is a moment. Tap one to go there.'],
-  ['review', 'Change one thing', 'Press Rebuild. Tie the posts together with a beam, then try the same siege again.', 'Press Rebuild. Tie the posts together with a beam, then try the same siege again.'],
+  ['review', 'Change one thing', 'Press Rebuild. Tie the posts together with beams along their tops, then try the same siege again. R turns a piece.', 'Press Rebuild. Tie the posts together with beams along their tops, then try the same siege again.'],
 ];
 const over = () => { const r = useGame.getState().rec?.result; return !!r && player.cursor >= r.tick; };
 export function Coach() {

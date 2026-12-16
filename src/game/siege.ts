@@ -50,7 +50,7 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
     ...base, yard, build, entry: big ? { x0: -11, x1: 11, z0: 14.5, z1: 18 } : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather,
     lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
     terrain: x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, yard.z0, 2.4, yard.x1), ...(x.shape === 'stair' ? stair : [])],
-    moats: x.moat ? [{ x0: yard.x0, x1: yard.x1, z0: build.z1 - 2.6, z1: build.z1 - 0.2 }] : [],
+    moats: x.moat ? [{ x0: yard.x0, x1: yard.x1, z0: build.z1 - 2.9, z1: build.z1 - 0.5 }] : [],
   };
 }
 
@@ -96,6 +96,7 @@ export function readDesign(raw: unknown, siege: Siege): Design {
   if (!b || typeof b !== 'object' || !Array.isArray(b.pieces) || typeof b.scenario !== 'string' || ![1, 2].includes(b.version as number)) throw new Error('That is not a Last Bell design');
   const own = b.siege ? readSiege(b.siege) : undefined, yard = siegeScenario(own ?? siege), map: Record<string, Scenario> = { ...SCENARIOS, sandbox: yard }, gone = Object.hasOwn(RETIRED, b.scenario);
   if (!gone && !Object.hasOwn(map, b.scenario)) throw new Error('It is for a challenge this game does not have');
+  if (b.pieces.length > LIMIT.pieces) throw new Error(`It has ${b.pieces.length} pieces and a yard holds ${LIMIT.pieces}`);
   const sid = gone ? 'sandbox' : b.scenario, s = map[sid], all = b.pieces.length + (b.units?.length ?? 0), home = sid === 'sandbox' && b.mode === 'simulator' ? 'simulator' : sid;
   if (!gone && b.scenarioVersion === s.version) return { sid: home, bp: parseBlueprint(b, map), siege: own };
   const bp = fit(b, s), lost = all - bp.pieces.length - bp.units.length;

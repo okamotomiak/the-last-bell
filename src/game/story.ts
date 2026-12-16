@@ -1,6 +1,6 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
-import { summarizeEvents, type RunSummary } from '../sim/simulator.ts';
+import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, timeOf, type SimEvent } from '../sim/tune.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
 
@@ -35,7 +35,7 @@ export interface Coming { t: number; icon: string; text: string; many?: number }
 export function coming(s: Scenario): Coming[] {
   const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) }));
   for (const e of s.engines ?? []) {
-    const w = ENEMIES[e.type]; if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll` : `${w.name} is crewed` }); continue; }
+    const w = ENEMIES[e.type], crew = e.crew ? `, crew of ${e.crew}` : ''; if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
     for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${w.name} stone, ${k.mass} kg` });
   }
   for (const m of s.impacts) out.push({ t: m.t, icon: 'stone', text: `Boulder lands, ${m.mass} kg` });
@@ -128,3 +128,7 @@ export function maxDrift(r: Recording): number {
 export const runSummary = (r: Recording, name: string): RunSummary => ({ label: name, won: !!r.result?.won, reason: r.result?.reason ?? 'Stopped early', seconds: timeOf(r.result?.tick ?? headTick(r)), maxDrift: maxDrift(r), ...summarizeEvents(r.events) });
 /** Enemy engine or raider, the things an order can point at. */
 export const isFoe = (r: Recording, id: string | null) => !!id && r.bodies.some(b => b?.id === id && b.side === 'raid' && (b.kind === 'unit' || b.kind === 'engine'));
+
+/** The simulator's rules in words, and whether two sets are the same. */
+export const sameDials = (a: Record<string, number>, b: Record<string, number>) => DIALS.every(d => (a[d.key] ?? d.def) === (b[d.key] ?? d.def));
+export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');

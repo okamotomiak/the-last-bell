@@ -6,6 +6,8 @@ export interface Recording {
   id: number;
   /** attempt number in this yard */
   n?: number;
+  /** simulator: the rules of this run, in words */
+  rules?: string;
   blueprint: Blueprint;
   scenario: Scenario;
   bodies: BodyMeta[];

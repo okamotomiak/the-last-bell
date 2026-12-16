@@ -1,15 +1,12 @@
 'use client';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
 import { CREW, ENEMY, LIMIT, SIEGE0, TROOPS, headcount, type Siege } from '../siege.ts';
-import { useGame, type Slot } from '../store.ts';
-import { ENEMIES, RAIDERS, runSummary } from '../story.ts';
+import { keep, useGame, type Slot } from '../store.ts';
+import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
-import { keep } from '../store.ts';
 
 const setDials = (dials: Record<string, number>) => { useGame.setState({ dials }); keep('dials', dials); };
-const sameDials = (a: Record<string, number>, b: Record<string, number>) => DIALS.every(d => (a[d.key] ?? d.def) === (b[d.key] ?? d.def));
-export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');
 const Slots = () => { const { slot, lab, set } = usePick('slot', 'lab', 'set'); return <Seg<Slot> label="Next run is kept as" value={slot} of={(['a', 'b'] as const).map(k => [k, `Run ${k.toUpperCase()}${lab[k] ? ' ✓' : ''}`] as const)} go={k => set({ slot: k })} />; };
 export function Dials() {
   const dials = useGame(g => g.dials);
@@ -30,7 +27,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
       <details className="fold" open><summary>Raiders</summary>{TROOPS.map(t => <Count key={t} icon={t} label={`${RAIDERS[t].many[0].toUpperCase()}${RAIDERS[t].many.slice(1)}`} value={x.people[t]} max={x.people[t] + Math.max(0, room)} go={v => put({ people: { ...x.people, [t]: v } })} />)}
         <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put({ waves })} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={30} step={1} unit="s" go={gap => put({ gap })} />}</details>
       <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
-        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.type === t && e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
+        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
       <details className="fold"><summary>Ground{sky ? ' and weather' : ''}</summary>
         <div className="row"><span>Rock</span><Seg label="Rock" value={x.shape} of={[['open', 'None'], ['mouth', 'A gap'], ['stair', 'A stair']]} go={shape => put({ shape })} /></div><Check on={x.moat} go={moat => put({ moat })}>A moat in front</Check><Check on={x.large} go={large => put({ large })}>Larger courtyard</Check>
         {sky && <><Slide label="Rain" value={w.rain} min={0} max={1} step={0.1} go={rain => put({ weather: { ...w, rain } })} /><Slide label="Wind to the right" value={w.wind[0]} min={-15} max={15} step={1} unit="m/s" go={v => put({ weather: { ...w, wind: [v, w.wind[1]] } })} /><Slide label="Wind from the bell" value={w.wind[1]} min={-15} max={15} step={1} unit="m/s" go={v => put({ weather: { ...w, wind: [w.wind[0], v] } })} /></>}
@@ -47,7 +44,7 @@ export function Versus() {
   return (
     <section>
       <div className="two">{(['a', 'b'] as const).map(k => { const x = lab[k]; return <button type="button" key={k} className="btn" disabled={!x} aria-pressed={!!x && x.rec === rec} onClick={() => x && watch(x.rec)}><b>Run {k.toUpperCase()}</b><small>{x ? dialWords(x.dials) : 'Not run yet'}</small></button>; })}</div>
-      {c && <><p className="sentence">{c.sentence}</p><table className="versus"><thead><tr><th /><th>A</th><th>B</th></tr></thead><tbody>{c.rows.map(r => <tr key={r.label}><th>{r.label}</th><td data-better={r.better === 'a'}>{r.a}</td><td data-better={r.better === 'b'}>{r.b}</td></tr>)}</tbody></table></>}
+      {c && <><p className="sentence">{c.sentence}</p><table className="versus"><thead><tr><th /><th>A</th><th>B</th></tr></thead><tbody>{c.rows.filter(r => r.label !== 'Outcome' || a?.rec.scenario.objective || b?.rec.scenario.objective).map(r => <tr key={r.label}><th>{r.label}</th><td data-better={r.better === 'a'}>{r.a}</td><td data-better={r.better === 'b'}>{r.b}</td></tr>)}</tbody></table></>}
       <h3>Same castle, as Run {other.toUpperCase()}</h3><div className="chips">{PRESETS.filter(p => !lab[slot] || !sameDials(p.values, lab[slot]!.dials)).map(p => <button type="button" key={p.name} className="btn" title={p.description} onClick={() => rerun(p.values)}>{p.name}</button>)}</div>
     </section>
   );

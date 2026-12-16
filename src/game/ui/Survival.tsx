@@ -8,12 +8,13 @@ import { Coming } from './Build.tsx';
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Between two waves: what happened, what it paid, what is broken, what comes next. */
 export function Between() {
-  const { sv, mend, clear } = usePick('sv', 'mend', 'clear'), s = useScenario(); if (!sv) return null;
+  const { sv, mend, clear, locked } = usePick('sv', 'mend', 'clear', 'locked'), s = useScenario(); if (!sv) return null;
   const h = sv.history.at(-1), next = preview(sv), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length;
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
-      {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready.</p>}
+      {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
+      {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}
       {(fix > 0 || rubble.length > 0) && <div className="chores">
         {fix > 0 && <button type="button" className="btn" disabled={sv.credits < 1} onClick={() => mend()}><Icon n="repair" size={18} /><span>Repair {worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">{fix > sv.credits ? `${Math.floor(sv.credits)} of ${fix}` : `−${fix}`}</b></button>}
         {rubble.length > 0 && <button type="button" className="btn" onClick={() => clear()}><Icon n="erase" size={18} /><span>Clear {s1(rubble.length, 'broken part')}</span><b className="num">+{Math.round(back)}</b></button>}
@@ -34,6 +35,16 @@ export function Ending() {
       <p>{ending === 'won' ? 'Ten waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
       <dl><div><dt>Score</dt><dd className="num">{Math.round(sv.score)}</dd></div><div><dt>Raiders down</dt><dd className="num">{down}</dd></div><div><dt>Engines wrecked</dt><dd className="num">{wrecked}</dd></div><div><dt>Best</dt><dd className="num">{best?.score ?? 0}</dd></div></dl>
       <div className="row2">{ending === 'won' ? <><button type="button" className="go" autoFocus onClick={build}>Keep going</button><button type="button" className="btn" onClick={() => set({ ending: null })}>Watch the last wave</button></> : <><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={() => { build(); useGame.setState({ screen: 'survival' }); }}>New siege</button></>}</div>
+    </div></div>
+  );
+}
+/** Asked before a running wave is left. */
+export function Leaving() {
+  const { leaving, set, leave } = usePick('leaving', 'set', 'leave'); if (!leaving) return null;
+  return (
+    <div className="ending"><div className="panel rise" role="dialog" aria-label="Leave this wave?">
+      <h2>Leave this wave?</h2><p>It starts over when you come back, with the castle you sent into it. You can build again once it is fought.</p>
+      <div className="row2"><button type="button" className="go" autoFocus onClick={() => set({ leaving: null, playing: true })}>Keep fighting</button><button type="button" className="btn" onClick={() => leave(leaving)}>Leave</button></div>
     </div></div>
   );
 }

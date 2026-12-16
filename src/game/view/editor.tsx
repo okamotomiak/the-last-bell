@@ -12,7 +12,13 @@ import { live } from './live.ts';
 import { pickBody, pickBuild, rayFrom } from './pick.ts';
 
 const P = new THREE.Vector3(), F = new THREE.Plane(), LIFT = 70;
-let act: { place(): void; turn(by: number): void; cancel(): void } | null = null;
+let act: { place(): void; turn(by: number): void; cancel(): void; nudge(dx: number, dz: number): void } | null = null;
+const STEP: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+/** Building without a pointer: arrows move the next piece, Shift for small steps, Enter puts it down. */
+export function nudgeKey(e: KeyboardEvent) {
+  if (!act || !isPlacing(useGame.getState().tool) || (e.target as HTMLElement).closest('input, summary, .menu')) return false; const s = STEP[e.key], k = e.shiftKey ? 0.25 : 0.5;
+  if (s) act.nudge(s[0] * k, s[1] * k); else if (e.key === 'Enter' && live.pending) act.place(); else return false; e.preventDefault(); return true;
+}
 /** Touch: puts the waiting ghost down. The tool stays chosen. */
 export const placePending = () => act?.place();
 /** Touch: turns the waiting ghost. */
@@ -58,7 +64,8 @@ export function Pointer({ s }: { s: Scenario }) {
       if (isPlacing(g.tool)) { wait(live.ghosts.length > 0); return; } if (live.hide) { drop(); return; } if (d.moved) return;
       if (g.tool === 'fasten') { tie(e); return; } const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (g.tool === 'select') g.set({ sel: h?.id ?? null }); else if (g.tool === 'erase' && h?.id) erase(h.id);
     };
-    act = { place: () => { if (live.pending && !fingers.size && build()) { aim.current = null; wait(false); show([]); } }, turn: by => { const g = G(); if (live.pending) { g.set({ yaw: (g.yaw + by + 360) % 360 }); refresh(); } }, cancel: () => { if (live.pending) { aim.current = null; wait(false); show([]); } } };
+    let last: { x: number; z: number } | null = null; const top = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+    act = { nudge: (dx, dz) => { const b = s.build, now = live.pending ? aim.current : null, was = now ?? last ?? { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }, first = !now && !last, x = Math.min(b.x1, Math.max(b.x0, was.x + (first ? 0 : dx))), z = Math.min(b.z1, Math.max(b.z0, was.z + (first ? 0 : dz))); top.ray.origin.set(x, 30, z); top.ray.direction.copy(DOWN); const h = pickBuild(top.ray, G().bp, s); if (h) { aim.current = { ...h, x, z }; over.current = false; live.pending = true; refresh(); wait(true); } }, place: () => { if (live.pending && !fingers.size && build()) { last = aim.current; aim.current = null; wait(false); show([]); } }, turn: by => { const g = G(); if (live.pending) { g.set({ yaw: (g.yaw + by + 360) % 360 }); refresh(); } }, cancel: () => { if (live.pending) { aim.current = null; wait(false); show([]); } } };
 
     const project = (x: number, y: number, z: number) => { const r = el.getBoundingClientRect(); P.set(x, y, z).project(camera); return [((P.x + 1) / 2) * r.width + r.left, ((1 - P.y) / 2) * r.height + r.top]; }, dbg = (window as { lb?: object }).lb; if (dbg) Object.assign(dbg, { placePending, turnPending, cancelPending, project, screenOf: (id: string) => { const p = G().bp.pieces.find(x => x.id === id)!; return project(p.x, p.y, p.z); } });
 
@@ -84,7 +91,7 @@ export function Pointer({ s }: { s: Scenario }) {
     const stop = (e: PointerEvent) => { if (e.pointerType === 'touch') { fingers.delete(e.pointerId); if (!many) undo(); if (!fingers.size) many = live.busy = false; return; } down.current = null; from.current = null; live.busy = false; live.hide = null; show([]); }, leave = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.current = false; live.joint = null; if (!from.current && !live.hide) show([]); };
     const first = (e: PointerEvent) => { onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null; }; // runs before the controls see the press
     el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave);
-    return () => { el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); act = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
+    return () => { el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
   }, [camera, gl, s]);
   useEffect(() => { gl.domElement.style.cursor = phase === 'build' && tool !== 'select' && tool !== 'fasten' ? 'crosshair' : ''; live.joint = null; again.current(); }, [tool, yaw, roll, lift, bp, phase, gl]);
   return null;

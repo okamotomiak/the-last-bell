@@ -19,7 +19,7 @@ const pay = (d: Difficulty, wave: number, down: number, wrecked: number) => Math
 const purse = { easy: 260, normal: 200, hard: 150 };
 export function newSurvival(difficulty: Difficulty, seed: number): SurvivalState {
   const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
-  return { version: 1, seed, difficulty, blueprint, wave: 1, credits: purse[difficulty], stones: 60, score: purse[difficulty], best: 0,
+  return { version: 1, seed, difficulty, blueprint, wave: 1, credits: purse[difficulty], stones: 60, score: 0, best: 0,
     over: false, won: false, history: [], carried: [], loose: [] };
 }
 
@@ -135,7 +135,7 @@ export function preview(s: SurvivalState) {
 
 function balance(s: SurvivalState, credits: number): SurvivalState {
   credits = +credits.toFixed(8);
-  const score = s.history.reduce((sum, h) => sum + (h.won ? 100 : 0) + h.down * 5 + h.wrecked * 40, credits);
+  const score = s.history.reduce((sum, h) => sum + (h.won ? 100 : 0) + h.down * 5 + h.wrecked * 40, 0);
   return { ...s, credits, score };
 }
 
@@ -175,6 +175,9 @@ function quote(s: SurvivalState, after: Blueprint) {
     credits -= SPEC[p.kind].cost / 2;
     if (isStone(p.kind)) stones--;
   }
+  // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure
+  const here = new Set(after.units.map(u => u.id));
+  for (const u of s.blueprint.units) if (u.hp !== undefined && !here.has(u.id)) credits -= UNIT_SPEC[u.kind].cost * (1 - u.hp / UNIT_SPEC[u.kind].hp);
   if (stones < 0) return 'There is not enough stone in supply.';
   if (credits < 0) return 'You need ' + Math.ceil(-credits) + ' more credits.';
   return { credits, stones };
@@ -192,7 +195,8 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
     loose: missingTies(after, s.loose ?? []) }, q.credits);
 }
 
-const mend = (p: Piece) => Math.ceil((p.wear ?? 0) * SPEC[p.kind].cost);
+/** Never dearer than selling the worn piece and buying a new one. */
+const mend = (p: Piece) => Math.ceil(Math.min(p.wear ?? 0, 0.5) * SPEC[p.kind].cost);
 function repairs(s: SurvivalState, id?: string | null) {
   const pieces = s.blueprint.pieces.filter(p => (!id || p.id === id) && p.wear);
   const ties = missingTies(s.blueprint, s.loose ?? []).filter(f => !id || f.a === id || f.b === id || f.id === id);

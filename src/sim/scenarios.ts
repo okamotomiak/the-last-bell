@@ -40,4 +40,3 @@ SCENARIOS.sandbox.starter = plan(SCENARIOS.sandbox, [
   ...row('stone', 4, 1.5, 0.95, 0),
   ...row('stone', 3, 2, 0.95, 0),
 ]);
-export const ORDER = [...CHALLENGES, 'sandbox'];

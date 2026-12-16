@@ -80,9 +80,9 @@ export const UNIT_SPEC: Record<UnitKind, { cost: number; name: string; hp: numbe
 export const KINDS = Object.keys(SPEC) as Kind[];
 export const UNIT_KINDS = Object.keys(UNIT_SPEC) as UnitKind[];
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
-export const isStone = (k: Kind | undefined) => !!k && SPEC[k].mat === 'stone';
-export const isWood = (k: Kind | undefined) => !!k && SPEC[k].mat === 'wood';
-export const isEngine = (k: Kind | undefined) => !!k && SPEC[k].mat === 'engine';
+/** People and whole arches are tools too, so these take any name. */
+export const isStone = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'stone';
+export const isWood = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'wood';
 export const MOAT = { depth: 1.5, water: -0.35 };
 export const CALM: Weather = { rain: 0, wind: [0, 0], sky: 'day' };
 
@@ -259,7 +259,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
   if (typeof b.scenario !== 'string' || !Object.hasOwn(scenarios, b.scenario)) fail('Unknown challenge');
   const s = scenarios[b.scenario];
   if (b.scenarioVersion !== s.version) fail(`Made for version ${String(b.scenarioVersion)} of this challenge, this is version ${s.version}`);
-  if (!Number.isInteger(b.seed)) fail('Bad seed');
+  if (!Number.isSafeInteger(b.seed)) fail('Bad seed');
   if (!Array.isArray(b.pieces) || !Array.isArray(b.fastenings) || b.pieces.length > 1200 || b.fastenings.length > 5000) fail('Bad piece list');
   const ids = new Map<string, Kind>(), pieces: Piece[] = [];
   for (const p of b.pieces) {

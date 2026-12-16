@@ -186,7 +186,7 @@ test('earnings count raiders and enemy engines once, the finale allows endless p
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
   assert.equal(s.history[1].earned, 58 + 10 + 4 + 10);
-  assert.equal(s.score, 200 + 10 + 40 + s.credits);
+  assert.equal(s.score, 200 + 10 + 40);
   for (let n = 3; n <= 10; n++) {
     assert.equal(s.won, false);
     s = clear(s);

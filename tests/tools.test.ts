@@ -1,0 +1,25 @@
+// The choices a player makes with the build tools, without a browser. Run: npm test
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ghosts, place, spotFor, type Brush, type Tool } from '../src/game/editing.ts';
+import { LIMIT, SIEGE0, readDesign, siegeScenario } from '../src/game/siege.ts';
+import { KINDS, UNIT_KINDS, UNIT_SPEC, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
+import { buy, newSurvival, repair, repairCost } from '../src/sim/survival.ts';
+
+const yard = siegeScenario(SIEGE0), empty: Blueprint = { version: 2, scenario: 'sandbox', scenarioVersion: yard.version, seed: 1, pieces: [], fastenings: [], units: [], rubble: [] };
+const brush = (tool: Tool, yaw = 0): Brush => ({ tool, yaw, roll: null, lift: 0, fastenWith: 'rope' }), aim = (x: number, z: number, id: string | null = null, y = 0) => ({ x, y, z, n: [0, 1, 0] as [number, number, number], id });
+test('every tool can be asked what it is made of, people and arches too', () => { for (const t of [...KINDS, ...UNIT_KINDS, 'arch', 'select']) { assert.equal(typeof isWood(t), 'boolean'); assert.equal(typeof isStone(t), 'boolean'); } assert(!isWood('archer') && !isStone('arch')); });
+test('a moat takes a drawbridge', () => {
+  const s = siegeScenario({ ...SIEGE0, moat: true }), m = s.moats![0]; for (const x of [-4, 0, 4]) { const b = brush('bridge'), at = spotFor(b, aim(x, (m.z0 + m.z1) / 2), empty, s), g = ghosts(b, at, at, empty, s); assert.equal(g[0].error, null); }
+});
+test('a second beam aimed at the next post carries on from the first', () => {
+  let bp = empty; for (const x of [-3, -1.5, 0, 1.5, 3]) { const b = brush('post'), at = spotFor(b, aim(x, 0), bp, yard); bp = place(ghosts(b, at, at, bp, yard), yard)(bp); }
+  const b = brush('beam'); for (const i of [1, 3]) { const p = bp.pieces[i], at = spotFor(b, aim(p.x, p.z, p.id, 2.4), bp, yard), g = ghosts(b, at, at, bp, yard); assert.equal(g[0].error, null); bp = place(g, yard)(bp); }
+  const beams = bp.pieces.filter(p => p.kind === 'beam'); assert.equal(beams.length, 2); assert(Math.abs(beams[0].y - beams[1].y) < 0.05, 'side by side, not stacked'); for (const q of beams) assert.equal(placementError(q, bp.pieces.filter(p => p !== q), yard), null);
+});
+test('selling a hurt defender is no cure, and mending never costs more than replacing', () => {
+  const u = { id: 'guard-1', kind: 'guard' as const, x: 0, y: 0, z: 0, yaw: 0 }; let s = newSurvival('normal', 7); const full = s.credits; s = buy(s, { ...s.blueprint, units: [u] }) as typeof s;
+  const hurt = { ...s, blueprint: { ...s.blueprint, units: [{ ...u, hp: 1 }] } }, sold = buy(hurt, { ...hurt.blueprint, units: [] }) as typeof s; assert(Math.abs(sold.credits - (full - UNIT_SPEC.guard.cost * 0.8)) < 0.01);
+  const gate = { id: 'gate-1', kind: 'gate' as const, x: 0, y: 1.1, z: 2, yaw: 0, wear: 0.9 }, w = { ...newSurvival('normal', 7), carried: ['gate-1'] }; w.blueprint = { ...w.blueprint, pieces: [gate] }; assert.equal(repairCost(w), 8); assert.equal(repair(w).credits, w.credits - 8);
+});
+test('a file with too many pieces is refused', () => { const pieces = Array.from({ length: LIMIT.pieces + 1 }, (_, i) => ({ id: `post-${i + 1}`, kind: 'post', x: 0, y: 1.2, z: 0, yaw: 0 })); assert.throws(() => readDesign({ ...empty, pieces }, SIEGE0), /holds/); });

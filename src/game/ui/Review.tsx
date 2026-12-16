@@ -5,6 +5,7 @@ import { CHALLENGES } from '../../sim/scenarios.ts';
 import { timeOf, type AgentState, type SimEvent } from '../../sim/tune.ts';
 import { again, jump } from '../actions.ts';
 import { alive, diff, noteAt, rootId, isFailure, summarize, type Recording } from '../recording.ts';
+import { summarizeEvents } from '../../sim/simulator.ts';
 import { keep, modeOf, player, useGame } from '../store.ts';
 import { clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
 import { focusSelected } from '../view/camera.tsx';
@@ -35,7 +36,7 @@ const CASTLE = (e: SimEvent) => isFailure(e) || ['impact', 'bell-fell', 'burnt',
 type Filter = 'castle' | 'raiders' | 'all' | 'picked';
 function Events({ r }: { r: Recording }) {
   useTick(); const sel = useGame(g => g.sel), [f, setF] = useState<Filter>('castle'), [more, setMore] = useState(1), c = player.cursor, root = sel && rootId(sel), kind = f === 'picked' && !sel ? 'castle' : f;
-  const list = useMemo(() => { const test = kind === 'castle' ? CASTLE : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true : (e: SimEvent) => e.id === sel || rootId(e.id) === root || e.other === sel; return r.events.filter(e => e.type !== 'spawn' && test(e)); }, [r, kind, sel, root]); useEffect(() => setMore(1), [list]);
+  const list = useMemo(() => { const test = kind === 'castle' ? CASTLE : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true : (e: SimEvent) => e.id === sel || rootId(e.id) === root || e.other === sel; const end = r.result?.tick ?? Infinity; return r.events.filter(e => e.type !== 'spawn' && e.tick <= end + 2 && test(e)); }, [r, kind, sel, root]); useEffect(() => setMore(1), [list]);
   return (
     <>
       <Seg<Filter> label="Show events" value={kind} of={[['castle', 'Castle'], ['raiders', 'Raiders'], ['all', 'All'], ...(sel ? [['picked', 'Selected'] as const] : [])]} go={setF} />
@@ -52,7 +53,7 @@ function Minds({ r }: { r: Recording }) {
 }
 function Runs({ r }: { r: Recording }) {
   const { runs, best, log, watch, note, sid, set } = usePick('runs', 'best', 'log', 'watch', 'note', 'sid', 'set'), others = runs.filter(x => x !== r && x.scenario.id === r.scenario.id), [pick, setPick] = useState(0), other = others[others.length - 1 - pick] ?? others.at(-1), say = (x: Recording) => `${x.n ? `Run ${x.n}` : 'Earlier run'}${x === best ? ', best' : ''}`;
-  const a = other && summarize(other), b = summarize(r), d = other ? diff(other.blueprint, r.blueprint) : [], rows: [string, string, string][] = a ? [['Bell held', a.won ? 'Yes' : 'No', b.won ? 'Yes' : 'No'], ['Cost', `${a.cost}`, `${b.cost}`], ['First break', a.firstFail === null ? 'None' : clock(a.firstFail), b.firstFail === null ? 'None' : clock(b.firstFail)], ['Lasted', clock(a.survived), clock(b.survived)]] : [];
+  const a = other && summarize(other), b = summarize(r), d = other ? diff(other.blueprint, r.blueprint) : [], ea = other && summarizeEvents(other.events), eb = summarizeEvents(r.events), rows: [string, string, string][] = a && ea ? [...(other.rules || r.rules ? [['Rules', other.rules ?? 'Usual rules', r.rules ?? 'Usual rules'] as [string, string, string]] : []), ...(!r.scenario.objective && !other.scenario.objective ? [] : [['Bell held', a.won ? 'Yes' : 'No', b.won ? 'Yes' : 'No'] as [string, string, string]]), ['People down', `${ea.down}`, `${eb.down}`], ['Pieces broken', `${ea.split + ea.burnt}`, `${eb.split + eb.burnt}`], ['Cost', `${a.cost}`, `${b.cost}`], ['First break', a.firstFail === null ? 'None' : clock(a.firstFail), b.firstFail === null ? 'None' : clock(b.firstFail)], ['Lasted', clock(a.survived), clock(b.survived)]] : [];
   return (
     <>
       {other ? <section><h3>Compare with</h3><div className="chips">{others.slice().reverse().map((x, i) => <button type="button" key={x.id + i} className="btn" aria-pressed={x === other} onClick={() => setPick(i)}>{say(x)}</button>)}</div>

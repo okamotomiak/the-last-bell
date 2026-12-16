@@ -50,7 +50,11 @@ export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: st
     return { x: r3(over ? grid(a.x) : cx), z: r3(over ? cz : grid(a.z)), yaw: (deg(Math.atan2(-dx, -dz)) + b.yaw) % 360, roll: 0 };
   }
   // a beam or deck aimed anywhere on a post goes on its top
-  if (hit && wood && hit.kind === 'post') return { x: hit.x, z: hit.z, yaw: b.yaw, roll: 0 };
+  if (hit && wood && hit.kind === 'post') {
+    // the post already carries the end of one: carry on from there instead of stacking a second on top
+    const e = ext(kind, b.yaw), i = e[0] > e[1] ? 0 : 1, at = [hit.x, hit.z], q = e[0] === e[1] ? undefined : bp.pieces.find(p => p.kind === kind && (p.yaw - b.yaw) % 180 === 0 && Math.abs([p.x, p.z][1 - i] - at[1 - i]) < 0.3 && Math.abs([p.x, p.z][i] - at[i]) < e[i] + 0.2), d = q ? at[i] - [q.x, q.z][i] : 0;
+    if (q && Math.abs(d) > e[i] - 0.6) at[i] = [q.x, q.z][i] + Math.sign(d) * 2 * e[i]; return { x: r3(at[0]), z: r3(at[1]), yaw: b.yaw, roll: 0 };
+  }
   let { x, z } = a; if (side && !(wood && hit && hit.kind === 'beam')) { const e = ext(kind, b.yaw, roll); x += a.n[0] * e[0]; z += a.n[2] * e[1]; }
   const [sx, sz] = snapped(kind, b.yaw, x, z, bp.pieces, skip, roll); return { x: sx, z: sz, yaw: b.yaw, roll: kind === 'wedge' ? roll : 0 };
 }
@@ -101,7 +105,6 @@ export const place = (g: Ghost[], sc: Scenario, kind: FastenKind = 'rope'): Edit
   const add = g.filter(x => !x.error), ps = add.flatMap(x => (x.piece ? [x.piece] : [])), us = add.flatMap(x => (x.unit ? [x.unit] : [])); if (!add.length) return b;
   const pieces = [...b.pieces, ...ps]; return seat({ ...b, pieces, units: [...(b.units ?? []), ...us], fastenings: ps.length ? [...b.fastenings, ...tie(ps.map(p => p.id), pieces, b.fastenings, sc, kind)] : b.fastenings }, sc);
 };
-export const addPieces = (add: Piece[], sc: Scenario, kind: FastenKind = 'rope') => place(add.map(piece => ({ piece, error: null })), sc, kind);
 export const removePiece = (id: string, sc?: Scenario): Edit => b => { const n = { ...b, pieces: b.pieces.filter(p => p.id !== id), units: (b.units ?? []).filter(u => u.id !== id), fastenings: b.fastenings.filter(f => f.a !== id && f.b !== id) }; return sc ? seat(n, sc) : n; };
 /** Swaps in a changed piece, keeps joints that still touch, with the kind they had, and ties new contacts. */
 export const movePiece = (p: Piece, sc: Scenario, kind: FastenKind = 'rope'): Edit => b => { const pieces = b.pieces.map(q => (q.id === p.id ? p : q)), kept = pruneFastenings(pieces, b.fastenings, sc.terrain); return seat({ ...b, pieces, fastenings: [...kept, ...tie([p.id], pieces, kept, sc, kind)] }, sc); };
