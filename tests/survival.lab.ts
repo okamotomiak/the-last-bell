@@ -26,6 +26,12 @@ export const PLANS: Record<string, Item[]> = {
     ...P([['mangonel', 0, -2.4]]), ...U(['mason', 1.2, -2]), ...P(range(13, i => ['stone', -6.02 + i * 0.96, 2]), 'mortar'), ...P([['ballista', -5.5, -1], ['ballista', 5.5, -1]]), ...U(['guard', -5.5, -2.2], ['guard', 5.5, -2.2]),
     ...P([['caltrops', 0, 5.5], ['pit', -4, 5.5], ['pit', 4, 5.5], ['oil', -2, 5.5], ['oil', 2, 5.5]]), ...MORE,
   ],
+  // what the game is asking for: a wall across the middle, archers up high behind it, guards at the bell, then engines, iron and a second wall
+  mixed: [
+    ...P(row('post', 18, -6.59, 0.775, 2)), ...U(['archer', -7.9, 1], ['archer', 7.9, 1], ['archer', -7.9, 2.1], ['archer', 7.9, 2.1]), ...P(sides(2)), ...U(['guard', 0, -4.5], ['archer', -7.9, 3.2], ['archer', 7.9, 3.2]), ...P(row('beam', 5, -5.2, 2.6, 2)),
+    ...U(['guard', -1.2, -4.5], ['mason', 1.5, -3.5]), ...P([['ballista', 0, -2]]), ...P(row('post', 18, -6.59, 0.775, 3.2), 'iron'), ...U(['guard', 1.2, -4.5]), ...P([['oil', -2, 5.5], ['oil', 2, 5.5], ['caltrops', 0, 5.5]]), ...P(row('post', 18, -6.59, 0.775, -1), 'iron'), ...P([['mangonel', 3, -2.5]]), ...U(['mason', -1.5, -3.5], ['guard', 0, -5.2], ['guard', 2, -5.5]),
+    ...P(row('beam', 5, -5.2, 2.6, 3.2)), ...P(row('beam', 5, -5.2, 2.6, -1)), ...P([['pit', -4, 5.5], ['pit', 4, 5.5]]), ...MORE,
+  ],
   // the cheap ways a reviewer found or might find: people only, on the crags, in the open or on decks
   crag: [...U(...each(6, (i): PutUnit => ['archer', (i % 2 ? 1 : -1) * 7.9, 1 + (i >> 1) * 1.1])), ...U(['guard', -1.2, -4.5], ['guard', 1.2, -4.5], ['guard', 0, -4]), ...U(...each(12, (i): PutUnit => ['archer', (i % 2 ? 1 : -1) * (i < 6 ? 7.5 : 8.3), 0.5 + ((i % 6) >> 1) * 1.1])), ...MORE, ...MORE],
   field: [...U(...each(6, (i): PutUnit => ['archer', -2.5 + i, -2])), ...U(['guard', -1.2, 0], ['guard', 1.2, 0], ['guard', 0, 0.5]), ...U(...each(18, (i): PutUnit => ['archer', -6 + (i % 9) * 1.4, i < 9 ? -3 : -1])), ...MORE],
@@ -62,6 +68,6 @@ export function play(d: Difficulty, seed: number, list: Item[], stop = 11, scrip
   return { s, log };
 }
 if (process.argv[1]?.endsWith('survival.lab.ts')) {
-  const [, , d = 'normal', from = '1', n = '2', which = 'timber,stone'] = process.argv;
-  for (const w of which.split(',')) for (let i = 0; i < +n; i++) { const { s, log } = play(d as Difficulty, +from + i, PLANS[w]); console.log(`${w} ${d} seed ${+from + i}: ${s.over ? `fell at wave ${s.wave}` : 'WON'} score ${s.score.toFixed(0)}`); console.log(log.join('\n')); }
+  const [, , d = 'normal', from = '1', n = '2', which = 'timber,stone', stop = '11'] = process.argv;
+  for (const w of which.split(',')) for (let i = 0; i < +n; i++) { const { s, log } = play(d as Difficulty, +from + i, PLANS[w], +stop); console.log(`${w} ${d} seed ${+from + i}: ${s.over ? `fell at wave ${s.wave}` : 'WON'} score ${s.score.toFixed(0)}`); console.log(log.join('\n')); }
 }

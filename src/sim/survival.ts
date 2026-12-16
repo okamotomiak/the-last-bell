@@ -87,10 +87,11 @@ function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
 }
 
 function groupsFor(people: Wave['people'], difficulty: Difficulty, crew: number): Group[] {
-  const entries = Object.entries(people) as [Troop, number][], total = entries.reduce((sum, [, n]) => sum + n, 0);
+  const entries = (Object.entries(people) as [Troop, number][]).sort(([a], [b]) => Number(b === 'shield') - Number(a === 'shield')), total = entries.reduce((sum, [, n]) => sum + n, 0);
   const target = Math.min(45 - crew, Math.round(total * { easy: 0.7, normal: 1, hard: 1.3 }[difficulty]));
   // Give every specialty a place, then distribute the remaining slots proportionally.
-  const groups = entries.map(([type], i) => ({ type, t: i * 4, count: 1 }));
+  // they come on together, shields first: in ones and twos they are only targets
+  const groups = entries.map(([type], i) => ({ type, t: i, count: 1 }));
   for (let i = groups.length; i < target; i++) {
     const weight = (j: number) => entries[j][1] * target / total - groups[j].count;
     const next = groups.reduce((best, _, j) => weight(j) > weight(best) ? j : best, 0);
@@ -107,13 +108,15 @@ const terrain = (): Box[] => [
   { c: [-4.7, 0.6, -3.5], h: [2.1, 0.6, 1.1] },
 ];
 const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
+/** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
+const CREW = { easy: 12, normal: 9, hard: 8 };
 export function survivalScenario(s: SurvivalState): Scenario {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
   // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
   const engines = deployment(s.difficulty === 'easy' && w.engines.length > 2 ? w.engines.filter((_, i) => i !== last) : w.engines, s);
   const groups = groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
   return { id: 'survival', version: 1, name: 'The Long Siege', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
-    budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
+    crew: Math.max(CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },
     entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
