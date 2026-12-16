@@ -67,7 +67,10 @@ function Challenges() {
           const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version;
           return <li key={id}>
             <button type="button" data-current={id === preview} data-here={id === sid}
-              onMouseEnter={() => show(id)} onFocus={() => show(id)} onClick={() => void open(id)}>
+              onFocus={() => show(id)}
+              // Scrolling to a focused row can move another row under a stationary mouse.
+              onPointerMove={e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) show(id); }}
+              onClick={() => void open(id)}>
               <span className="num">{i + 1}</span><Icon n={MARK[id]} size={26} />
               <picture>
                 <source media="(max-width: 900px), (max-height: 545px)" srcSet={`/yards/${id}.jpg`} />
