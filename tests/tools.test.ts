@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ghosts, nudged, place, spotFor, type Brush, type Tool } from '../src/game/editing.ts';
 import { LIMIT, SIEGE0, readDesign, siegeScenario } from '../src/game/siege.ts';
-import { KINDS, UNIT_KINDS, UNIT_SPEC, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
+import { KINDS, UNIT_KINDS, UNIT_SPEC, aabbHalf, obb, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { buy, newSurvival, repair, repairCost } from '../src/sim/survival.ts';
 
@@ -34,4 +34,9 @@ test('pieces aimed roughly line up, and not when snapping is off', () => {
 });
 test('a nudge moves a piece a little, stops at its neighbour and never climbs it', () => {
   const bp = drop(drop(empty, 'stone', 0, 1), 'stone', 1.5, 1), id = bp.pieces[1].id, a = nudged(id, -0.05, 0, bp, yard)!; assert.equal(a.error, null); assert(Math.abs(a.piece!.x - bp.pieces[1].x + 0.05) < 1e-6); const b = nudged(id, 0.3 - bp.pieces[1].x, 0, bp, yard)!; assert.match(b.error!, /Overlaps/); assert.equal(b.piece!.y, bp.pieces[1].y);
+});
+test('snapping never pulls a piece onto a trap the pointer was clear of', () => {
+  const trap = drop(empty, 'pit' as Tool, 0, 0), p = trap.pieces[0]; let clear = 0;
+  for (let x = -3; x <= 3; x += 0.07) for (let z = -2; z <= 2; z += 0.11) { const at = spotFor(brush('stone'), aim(x, z), trap, yard), w = [aabbHalf(obb(p)), aabbHalf(obb({ ...p, kind: 'stone', ...at }))], over = (a: number, b: number) => Math.abs(a - p.x) < w[0][0] + w[1][0] - 0.01 && Math.abs(b - p.z) < w[0][2] + w[1][2] - 0.01; if (!over(x, z) && Math.hypot(x - at.x, z - at.z) > 0.02) clear++; assert(over(x, z) || !over(at.x, at.z), `${x} ${z}`); }
+  assert(clear > 50, 'still snaps elsewhere');
 });

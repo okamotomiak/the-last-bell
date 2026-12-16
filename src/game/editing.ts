@@ -36,6 +36,9 @@ export function snapped(kind: Kind, yaw: number, x: number, z: number, pieces: P
   }
   if (!trap) for (const t of sc.terrain) for (const i of [0, 1]) { const k = i * 2, m = (1 - i) * 2; if (Math.abs(t.c[m] - at[1 - i]) < t.h[m] + h[1 - i] - 0.05) for (const s of [-1, 1]) pull(i, t.c[k] + s * (t.h[k] + h[i] + 0.01)); }
   const B = trap ? null : sc.build; if (B) for (const [i, lo, hi] of [[0, B.x0, B.x1], [1, B.z0, B.z1]] as const) if (hi - lo > 2 * h[i] && at[i] > lo - 0.6 && at[i] < hi + 0.6) out[i] = Math.min(hi - h[i], Math.max(lo + h[i], out[i]));
+  // never pulled onto a trap the pointer was clear of
+  const onto = (c: number[]) => !trap && pieces.some(p => { if (p.id === skip || !isTrap(p.kind)) return false; const q = ext(p.kind, p.yaw); return Math.abs(p.x - c[0]) < q[0] + h[0] - 0.01 && Math.abs(p.z - c[1]) < q[1] + h[1] - 0.01; });
+  if (onto(out) && !onto(at)) return [r3(x), r3(z)];
   return [r3(out[0]), r3(out[1])];
 }
 /** A brace slides in from the side you point at until its high end rests on the wall. */

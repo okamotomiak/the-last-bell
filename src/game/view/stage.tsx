@@ -55,7 +55,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     const g = useGame.getState(), r = building ? null : rec, dt = Math.min(raw, 0.1), p = prev.current; let rate = 1; // a hidden tab stops this loop, so time never jumps
     if (r) {
-      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const skip = g.phase === 'run' && g.playing && g.speed >= 1 && !g.patient && !g.aiming && stalemate(r, player.cursor); if (skip !== g.skipping) g.set({ skipping: skip }); if (g.phase === 'run') advance(player.cursor + (skip ? 90 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0;
+      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const still = g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), skip = still && !g.patient; if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run') advance(player.cursor + (skip ? 90 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0;
       if (g.playing) { const head = headTick(r); player.cursor = Math.min(player.cursor + dt * HZ * rate, head); if (r.ended && player.cursor >= head) { if (g.phase === 'run') g.review(); else g.set({ playing: false }); } }
       if (player.cursor > p.cursor && player.cursor - p.cursor < 30) hear(r, p.cursor, player.cursor, camera); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
