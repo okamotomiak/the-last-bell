@@ -72,7 +72,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
   });
 }
 
-const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#14110c');
+const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#2b2116'), BURNT = new THREE.Color('#463a2c');
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 export class Painter {
@@ -159,7 +159,7 @@ export class Painter {
     if (b.type === 'caltrops') { if (up) pen.tint(C.hide); B.caltrops.put(M); }
     else if (b.type === 'pit') (up ? B.pitHole : B.pitLid).put(M);
     else if (b.type === 'snare') (up ? B.snareUp : B.snare).put(M);
-    else if (b.type === 'oil') { pen.tint(OIL); if (up && !lit) pen.scorch = 1; B.oil.put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
+    else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); B.oil.put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
     else {
       B.rack.put(M); if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, [0.24, 0.24, 0.62][i], [-0.26, 0.2, -0.05][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); B.log.put(M2.compose(V, Q, S.set(0.19, 2.2, 0.19))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; B.trip.put(joint(M2, M, 0, 0, 1.6)); }
     }
