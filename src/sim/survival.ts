@@ -113,7 +113,7 @@ const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).len
 const CREW = { easy: 12, normal: 8, hard: 8 };
 /** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
 export function lodging(s: SurvivalState): { room: number; more: number | null } {
-  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : SPEC[p.kind].cost), 0), room = { easy: 8, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
+  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : SPEC[p.kind].cost), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
   return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
