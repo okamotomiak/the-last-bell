@@ -1,11 +1,11 @@
 'use client';
 // ?gallery shows every body and state from a made-up recording, without the simulator.
-// Options: scene=pieces|engines|people|traps|castle|load, sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
+// Options: row=0..4 (folk: one kind through one swing), scene=pieces|engines|people|folk|village|traps|castle|load, state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { ENGINE, HZ, QP, QQ, QS, SAMPLE, STRIDE, tickOf, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
-import { SPEC, UNIT_KINDS, archPieces, autoFasten, restY, surfaceAt, type Blueprint, type Kind, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
+import { SPEC, UNIT_KINDS, archPieces, autoFasten, restY, surfaceAt, BUILDINGS, type Blueprint, type Kind, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { ballistic, hash } from '../../sim/math.ts';
 import { SCENARIOS } from '../../sim/scenarios.ts';
 import type { Shot } from '../../sim/tune.ts';
@@ -69,6 +69,20 @@ function wounds(o: Partial<Scenario>) {
 function traps(o: Partial<Scenario>) {
   const g = new Show(o); (['caltrops', 'pit', 'snare', 'oil', 'logroll'] as Kind[]).filter(k => k in SPEC).forEach((k, i) => { g.put(k, -7 + i * 3.4, 3); g.put(k, -7 + i * 3.4, 7, 0, {}, (t, a) => { a[8] = k === 'oil' ? (t < 6 ? 2.95 : 1) : 1; }); }); return g;
 }
+/** The seven buildings: finished with people at work, half built, worn and burning, or 25 of them for the frame rate test. */
+function village(o: Partial<Scenario>, state: string | null) {
+  const g = new Show(o), up = (p: number, busy = 0.8, hp = 1): Anim => (_, a) => { a[7] = busy; a[8] = p; a[9] = hp; };
+  if (state === 'many') { for (let i = 0; i < +(new URLSearchParams(location.search).get('n') ?? 25); i++) g.put(BUILDINGS[i % 7], -8 + (i % 5) * 4, -5 + Math.floor(i / 5) * 3.6, 0, {}, up(1)); return g; }
+  if (state) { BUILDINGS.forEach((k, i) => [0, 1].forEach(j => g.put(k, -11.4 + i * 3.8, 1 + j * 4.4, 0, {}, state === 'build' ? up(j ? 0.75 : 0.35, 0) : j ? up(2.999, 0.4, 0.45) : up(1, 0.4, 0.3)))); return g; }
+  const spots: [number, number, number][] = [[-5.2, 0.4, 20], [-1.6, -0.6, 0], [2.2, -0.4, 0], [6.4, 0.2, -15], [-4.4, 4.8, 15], [0, 4.6, 0], [4.2, 4.8, -15]]; (['house', 'study', 'store', 'healer', 'lumber', 'farm', 'quarry'] as Kind[]).forEach((k, i) => g.put(k, spots[i][0], spots[i][1], spots[i][2], {}, up(1)));
+  const v = (x: number, z: number, yaw: number, f?: Anim) => g.man('villager', 'home', x, z, yaw, f); v(-5.4, 6.5, 170, act(14, 1)); v(-3.1, 6.2, -150, act(14, 1.1, 0.4)); v(-0.5, 4.2, 160, act(14, 1.2, 0.2)); v(0.9, 5.4, -20, act(7, 1)); v(3.1, 6.6, 150, act(14, 1, 0.6)); v(5.5, 6.4, -130, act(7, 0.9, 0.3)); v(-3.4, 2.4, 80, walk(1, 0.1, 6, 0.1, 6)); v(2.2, 2.4, -90, walk(-1, 0, 4, 0.5)); v(6.6, 2.2, 10); return g;
+}
+/** The four people of the Long Siege beside a guard and a footman. Rows are people, columns are poses. */
+function folk(o: Partial<Scenario>) {
+  const g = new Show(o), rows = [['villager', 'home'], ['villager', 'home'], ['crossbow', 'home'], ['knight', 'home'], ['torch', 'raid'], ['guard', 'home'], ['footman', 'raid']] as const, row = new URLSearchParams(location.search).get('row');
+  if (row) { const [t, s] = rows[+row], n = 8; for (let j = 0; j < n; j++) g.man(t, s, -5.6 + j * 1.6, 3, 0, undefined); for (let j = 0; j < n; j++) g.man(t, s, -5.6 + j * 1.6, 0.6, 0, (_, a) => { a[8] = (t === 'crossbow' ? 2 : t === 'villager' ? 14 : 1) + j / n; }); return g; }
+  rows.forEach(([t, s], i) => ['stand', 'walk', 1, 2, 14, 7, 6, 12, 4, 'hurt', 'down', 13].forEach((c, j) => { const id = g.man(t, s, -7.7 + j * 1.4, -0.4 + i * 1.5, 0, c === 'walk' ? walk(0, 1, 0.9, i * 0.1) : c === 'down' ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : typeof c === 'number' ? act(c, c === 2 ? 3.2 : 1.1, i * 0.13) : undefined); if (c === 'hurt') { g.wound(-1, id, 'armL', 'arrow'); g.wound(-1, id, 'body', 'arrow'); g.wound(-1, id, 'legR', 'cut'); g.wound(-1, id, 'head', 'cut'); } })); return g;
+}
 /** A finished castle under attack from everything at once. n grows it for the frame rate test. */
 function castle(o: Partial<Scenario>, load = false) {
   const moat: Rect = { x0: -7.5, x1: 7.5, z0: 4.1, z1: 6.1 }, side: Scenario['terrain'] = [{ c: [-6.7, 2.2, -6], h: [3.3, 2.2, 4] }, { c: [6.7, 2.2, -6], h: [3.3, 2.2, 4] }], g = new Show({ ...o, terrain: side, moats: [moat], duration: 12 }), W = (kind: Kind, x: number, z: number, yaw = 0) => g.put(kind, x, z, yaw), s0 = g.pieces.length;
@@ -84,9 +98,9 @@ function castle(o: Partial<Scenario>, load = false) {
 function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); return <OrbitControls makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
 /** Frame times over the last 240 frames, on window.lbFps. */
 function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
-const VIEWS: Record<string, number[]> = { pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5] };
+const VIEWS: Record<string, number[]> = { pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
 export default function Gallery() {
-  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'traps' ? traps(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
+  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
   useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load'), gore: q.has('gore') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
   const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
 }

@@ -1,12 +1,14 @@
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
-import { SPEC, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
+import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { EngineArt, joint } from './engines.ts';
+import { BuildingArt } from './buildings.ts';
 import { PeopleArt, newWalk, type Walk } from './people.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
@@ -24,10 +26,10 @@ export interface PaintState {
 const idHash = new Map<string, number>();
 export const seedOf = (id: string) => { let h = idHash.get(id); if (h === undefined) { let n = 7; for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) | 0; idHash.set(id, (h = hash(n, 11))); } return h; };
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
-const at = (p: V3, q: readonly number[]) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[9] = 1; return a; };
+const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
   const s = SPEC[p.kind], q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
-  return { meta: meta(p.id, s.shape, log ? (post ? [0.2, s.size[1], 0.2] : [s.size[1] / 2, s.size[0], s.size[1] / 2]) : s.size, p.kind), pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q), wear: p.wear, tone };
+  return { meta: meta(p.id, s.shape, log ? (post ? [0.2, s.size[1], 0.2] : [s.size[1] / 2, s.size[0], s.size[1] / 2]) : s.size, p.kind), pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
 const HALF = 0.87;
 export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -77,7 +79,7 @@ const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 export class Painter {
-  group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); flames: Flame[] = []; nFlames = 0;
+  group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private b = {
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
@@ -87,12 +89,12 @@ export class Painter {
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
-  constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group); this.group.matrixAutoUpdate = false; }
-  get batches(): Batch[] { return [...Object.values(this.b), ...this.engines.all, ...this.people.all]; }
+  constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  get batches(): Batch[] { return [...Object.values(this.b), ...this.engines.all, ...this.people.all, ...this.buildings.all]; }
   private list = this.batches;
 
   paint(s: PaintState) {
-    this.s = s; this.nFlames = 0; for (const b of this.list) b.begin();
+    this.s = s; this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) { this.recId = s.rec; this.walks.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
@@ -107,11 +109,13 @@ export class Painter {
     for (const b of this.list) b.end();
   }
   private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
-  private flame(x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (this.flames[this.nFlames] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; this.nFlames++; }
+  private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; }
+  private flame = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.flames, this.nFlames++, x, y, z, k, r, seed);
+  private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
   private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), burn = b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge', aux = a[8], lit = burn ? aux : b.kind !== 'unit' && aux >= 2 ? 0.9 : 0;
-    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' ? a[7] : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     if (lit > 0 || this.idx?.fires.size) pen.scorch = Math.max(lit * 0.5, this.idx?.scorch(b.id, s.tick) ?? 0);
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
     switch (b.kind) {
@@ -135,7 +139,7 @@ export class Painter {
       case 'gate': this.gate(b, a, lit); break;
       case 'bridge': this.bridge(b, lit); break;
       case 'trap': this.trap(b, aux, lit, seed); break;
-      case 'building': pen.tint(C.sawn, j); B.deck.put(M.compose(P, Q, S.set(d[0], d[1], d[2]))); break;
+      case 'building': pen.fire *= 0.35; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); this.buildings.draw(b.type as BuildingKind, M.compose(V, Q, S.set(1, 1, 1)), aux >= 2 ? aux - 2 : aux, a[7], s.rec ? s.tick / 60 : s.time, seed, lit, pen.ghost > 0, this.flame, this.puff); break;
       case 'engine': {
         V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); if (b.side === 'raid') pen.sel = Math.max(pen.sel, s.target === b.id ? 0.4 : 0);
         V.set(0, 0, 1).applyQuaternion(Q); const turn = this.idx && Math.abs(V.y) < 0.5 ? this.idx.turn(b.id, s.tick, P.x, P.z, Math.atan2(V.x, V.z)) : 0;
@@ -167,12 +171,14 @@ export class Painter {
     }
   }
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
+    if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const step = Math.hypot(a[0] - w.x, a[2] - w.z), dtick = s.tick - w.tick; if (w.tick >= 0 && step < 0.6) w.d += dtick < 0 ? -step : step; if (Math.abs(dtick) > 30) w.fresh = true; w.x = a[0]; w.z = a[2]; w.tick = s.tick;
     const code = Math.floor(a[8] + 1e-3), tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
     if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1; const flinch = this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? this.idx.wounds.get(b.id) : this.scars.get(b.id), s.tick);
+    const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
   }
   /** Follows a fastening down to whichever part of a broken piece still carries it. */
   private tie(t: TiePart, r: Recording | null, fi: number) {

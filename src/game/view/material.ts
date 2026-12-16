@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11 } as const;
 export type Surf = keyof typeof S;
 
 function noiseTexture() {
@@ -17,6 +17,14 @@ function noiseTexture() {
 export const uniforms = {
   uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, uLamp: { value: 1 },
 };
+/** Parts of a building carry -(stage + 2 * loss) in aS.w, and the building says how far along it is as bite = progress - 200.
+ * A part drops into place at its stage. Loss 1 to 9 means it falls off past that many tenths of wear, 10 means it only stands while work goes on. */
+const RISE = /* glsl */ `
+if (aS.w < 0.0) {
+  float q = -aS.w, loss = floor(q * 0.5), from = q - loss * 2.0, p = iB.z < -100.0 ? iB.z + 200.0 : 1.0;
+  transformed.y += 0.3 * (1.0 - smoothstep(0.0, 0.02, p - from));
+  if (p < from || (loss > 0.5 && loss < 9.5 && iA.x > loss * 0.1) || (loss > 9.5 && p > 0.995)) transformed = vec3(0.0);
+}`;
 const VERT_HEAD = /* glsl */ `
 attribute vec3 aCol; attribute vec4 aS; attribute vec3 aOff; attribute vec3 iCol; attribute vec4 iA; attribute vec4 iB;
 uniform float uTime; uniform vec3 uWind;
@@ -27,7 +35,7 @@ const VERT = /* glsl */ `
 #include <begin_vertex>
 vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
 transformed += aOff / iSc;
-vLocal = position * iSc + aOff;
+vLocal = position * iSc + aOff;${RISE}
 if (aS.w > 0.0) {
   float w = aS.w, gust = length(uWind), ph = iA.z * 40.0 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5;
   if (aS.x > 8.5) {
@@ -81,6 +89,10 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     c *= 0.6 + 0.45 * st + 0.2 * b + 0.25 * big;
     float top = smoothstep(0.62, 0.86, vWN.y + (n - 0.5) * 0.35); c = mix(c, vec3(0.16, 0.175, 0.075) * (0.75 + 0.6 * b), top * 0.85);
   } else if (s > 7.5 && s < 8.5) fGlow = c * uLamp;
+  else if (s > 10.5) { // straw laid down the slope: vS.y says which way the ridge runs
+    float a = vS.y < 0.5 ? P.x : P.z, g = texture(uN, vec3(a * 1.5, P.y * 0.07, seed)).r, h = texture(uN, vec3(a * 0.42, P.y * 0.05, seed + 0.4)).r, b = texture(uN, P * 0.09 + seed).r;
+    c *= 0.5 + 0.6 * g + 0.34 * h; c = mix(c, c * vec3(0.78, 0.92, 0.6), 0.75 * smoothstep(0.52, 0.72, b)); c *= 1.0 - 0.75 * smoothstep(0.1, 0.8, wear) * smoothstep(0.5, 0.36, n); fRough = 1.0;
+  }
   else if (s > 9.5) {
     float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r, d = texture(uN, vec3(P.xz * 0.6, 0.7)).r, e = texture(uN, vec3(P.xz * 0.28, 0.23)).r;
     c *= 0.66 + 0.28 * a + 0.26 * b + 0.18 * d; c = mix(c, c * 1.55 + 0.02, smoothstep(0.8, 0.86, e) * 0.5);
@@ -119,6 +131,6 @@ for (const [i, m] of [fx, fxSmooth, fxCloth].entries()) m.customProgramCacheKey 
 /** Shadows skip anything faded out, so a ghost casts nothing. */
 export const depth = new THREE.MeshDepthMaterial();
 depth.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 iB; varying float vG;\n#include <common>').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = iB.x;');
+  s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 aS; attribute vec4 iA; attribute vec4 iB; varying float vG;\n#include <common>').replace('#include <begin_vertex>', `#include <begin_vertex>\nvG = iB.x;${RISE}`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying float vG;\n#include <common>').replace('#include <clipping_planes_fragment>', 'if (vG > 0.3) discard;\n#include <clipping_planes_fragment>');
 };

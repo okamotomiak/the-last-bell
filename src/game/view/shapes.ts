@@ -14,17 +14,23 @@ type P3 = [number, number, number];
 export interface Put { c?: string; s?: Surf; /** grain runs along x, y or z */ ax?: 0 | 1 | 2; /** takes the instance colour */ tint?: boolean; at?: P3; r?: P3; k?: number | P3 }
 const v = new THREE.Vector3(), o3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), col = new THREE.Color();
 export class Kit {
+  /** Put on every corner that brings no sway of its own. Buildings use it for their stages, see RISE in material.ts. */
+  w = 0; private g: THREE.Matrix4 | null = null; private gq = new THREE.Quaternion(); private flip = false;
   private pos: number[] = []; private col: number[] = []; private s: number[] = []; private off: number[] = [];
   /** Corners as [x, y, z, offX, offY, offZ, sway] in triples. */
   raw(pts: number[][], p: Put = {}) {
-    const k = p.k ?? 1, sc: P3 = typeof k === 'number' ? [k, k, k] : k; qt.setFromEuler(eu.set(...(p.r ?? [0, 0, 0]))); m4.compose(v.set(...(p.at ?? [0, 0, 0])), qt, o3.set(...sc));
-    col.set(p.c ?? '#ffffff'); const surf = S[p.s ?? 'plain'];
+    const k = p.k ?? 1, sc: P3 = typeof k === 'number' ? [k, k, k] : k; qt.setFromEuler(eu.set(...(p.r ?? [0, 0, 0]))); m4.compose(v.set(...(p.at ?? [0, 0, 0])), qt, o3.set(...sc)); if (this.g) { m4.premultiply(this.g); qt.premultiply(this.gq); }
+    col.set(p.c ?? '#ffffff'); const surf = S[p.s ?? 'plain'], ax = p.ax ?? 1;
     for (const a of pts) {
       v.set(a[0], a[1], a[2]).applyMatrix4(m4); this.pos.push(v.x, v.y, v.z); v.set(a[3] ?? 0, a[4] ?? 0, a[5] ?? 0).applyQuaternion(qt); this.off.push(v.x, v.y, v.z);
-      this.col.push(col.r, col.g, col.b); this.s.push(surf, p.ax ?? 1, p.tint ? 1 : 0, a[6] ?? 0);
+      this.col.push(col.r, col.g, col.b); this.s.push(surf, this.flip && ax !== 1 ? 2 - ax : ax, p.tint ? 1 : 0, a[6] ?? this.w);
     }
     return this;
   }
+  /** Models f in a frame of its own, turned by ry quarter turns and then moved. */
+  group(x: number, y: number, z: number, turns: number, f: () => void) { this.gq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (turns * Math.PI) / 2); this.g = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), this.gq, new THREE.Vector3(1, 1, 1)); this.flip = Math.abs(turns % 2) === 1; f(); this.g = null; this.flip = false; return this; }
+  /** Parts added from here on appear when the work has come this far, see RISE. */
+  on(stage: number, loss = 0) { this.w = -(stage + 2 * loss); return this; }
   geo(g: THREE.BufferGeometry, p: Put = {}) { const n = g.index ? g.toNonIndexed() : g, a = n.getAttribute('position'), pts: number[][] = []; for (let i = 0; i < a.count; i++) pts.push([a.getX(i), a.getY(i), a.getZ(i)]); return this.raw(pts, p); }
   /** Bevelled box in metres. With unit set, the box is 1 m a side and the bevel keeps its size when stretched. */
   box(w: number, h: number, d: number, p: Put = {}, bevel = 0.02, unit = false) {
