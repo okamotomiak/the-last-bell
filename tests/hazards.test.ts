@@ -2,7 +2,7 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
 import { D, row } from './designs.ts';
-import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { SCENARIOS } from './yards.ts';
 import { CALM, SPEC, type Unit, type Weather } from '../src/sim/model.ts';
 import { HZ, QS, STRIDE, Simulation } from '../src/sim/sim.ts';
 
@@ -118,9 +118,10 @@ test('unlit oil becomes known only after a slip, and a fire arrow lights it', t 
 });
 
 test('oil burns for fourteen seconds, scares raiders, lights overlapping wood and hurts both sides every 1.2 seconds', t => {
-  const s = yard(t, [['oil', 0, 0]], CALM, [{ ...guard, x: -0.55 }]);
-  const u = s.units.recruit('shield', 0.55, 0), oil = s.body('oil-1')!;
-  u.hold = 5 * HZ;
+  // both held fast, or they would walk out of the flames, and out of each other's reach, or their blows would end it first
+  const s = yard(t, [['oil', 0, 0]], CALM, [{ ...guard, x: -0.8, z: -0.6 }]);
+  const u = s.units.recruit('shield', 0.8, -0.6), oil = s.body('oil-1')!;
+  u.hold = s.units.find(guard.id)!.hold = 5 * HZ;
   const wood = s.make('beam-1', null, 'log', [0.15, 2.5, 0.15], [0, 0.4, 0.8], [0, 0, Math.SQRT1_2, Math.SQRT1_2], false);
   assert.ok(s.traps.torch([0, 0, 0], 'archer-1'));
   assert.ok(u.stress > 0);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER, run } from './lab.ts';
 import { D, row } from './designs.ts';
-import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { SCENARIOS } from './yards.ts';
 import { KINDS, archPieces, autoFasten, parseBlueprint, placementError, restY, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
 import { Simulation, isPiece } from '../src/sim/sim.ts';
 

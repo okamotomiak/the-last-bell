@@ -151,7 +151,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   let intact = result.frameIntact ?? true;
   for (const e of events) {
     if (e.tick > tick) continue;
-    if (e.type === 'down' && /^(footman|axeman|shield|ladder|bowman|captain|crew)-/.test(e.id)) down.add(e.id);
+    if (e.type === 'down' && /^(footman|axeman|shield|ladder|ladderman|bowman|captain|crew)-/.test(e.id)) down.add(e.id);
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }

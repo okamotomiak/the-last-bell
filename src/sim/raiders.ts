@@ -1,5 +1,356 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
-import type { Person, Units } from './units.ts';
-export function raidersBefore(_us: Units) {}
-export function raiderInit(_us: Units, _u: Person) {}
-export function raiderBrain(_us: Units, _u: Person) {}
+// War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
+import { label, type V3 } from './model.ts';
+import { hash, rot, v } from './math.ts';
+import { CELL } from './nav.ts';
+import { ANIM, ENGINE, HZ, SETTLE, type AgentState } from './tune.ts';
+import { isPiece, type Body, type Simulation } from './sim.ts';
+import { able, type Person, type Units } from './units.ts';
+import type { Engine, Lane } from './engines.ts';
+
+/** A walking cell is worth about this many seconds. Turns times into path costs and back. */
+export const PACE = CELL / 2.2;
+const WALL_GAP = 2.2, TILE = 1, RANGE = 25, KEEP = 2.5;
+export type PlanKind = 'open' | 'chop' | 'ladder' | 'engine' | 'none';
+/** The breach everyone works towards. x, z is the raiders' side of it. */
+export interface Plan { kind: PlanKind; x: number; z: number; id: string | null; eta: number; why: string }
+interface Stone { id: string; /** where it lands, and where it first comes down to head height */ x: number; z: number; x0: number; z0: number; eta: number; dx: number; dz: number }
+interface Place { c: number; x: number; z: number; s: number; seen: number }
+type Seen = { l: Lane; at: number };
+
+/** Seconds of axe work left in a piece. */
+export const chopTime = (b: Body, wear = b.wear) => (b.kind === 'gate' || b.kind === 'bridge' ? 10 : b.kind === 'board' ? 4 : b.dims[0] < 0.18 ? 5 : 6) * (1 - wear);
+
+export class War {
+  sim: Simulation; us: Units; plan: Plan = { kind: 'open', x: 0, z: 0, id: null, eta: 0, why: '' };
+  /** Cells the bell can be reached from, per body size. */
+  open: [Uint8Array, Uint8Array];
+  /** Connected ground, numbered. 0 is blocked. */
+  comp: Int32Array; wall: Float32Array;
+  /** One bit per home archer for every tile of the yard. */
+  sight: Uint32Array; eyes: Person[] = []; stones: Stone[] = []; /** Flames, looked up a few times a second. */ private flames: { p: V3; r: number; heat: number }[] = []; /** Where stones came down lately. More may follow. */ private hits = new Map<string, { x: number; z: number; at: number }>();
+  private tile: Int32Array; private tw: number; private td: number; private cursor = 0; private lanes = new Map<string, Seen>(); private seenNav = -1; private seenLinks = ''; private planAt = -999; private places = new Map<number, { at: number; list: Place[] }>();
+  private home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array;
+  constructor(sim: Simulation, us: Units) {
+    const n = sim.nav; this.sim = sim; this.us = us; this.open = [new Uint8Array(n.n), new Uint8Array(n.n)]; this.comp = new Int32Array(n.n); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
+    this.tw = Math.ceil((n.w * CELL) / TILE); this.td = Math.ceil((n.d * CELL) / TILE); this.sight = new Uint32Array(this.tw * this.td); this.tile = new Int32Array(n.n);
+    for (let c = 0; c < n.n; c++) this.tile[c] = Math.floor((((c / n.w) | 0) * CELL) / TILE) * this.tw + Math.floor(((c % n.w) * CELL) / TILE);
+  }
+  before() {
+    const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join();
+    if (S.navChangedAt !== this.seenNav || links !== this.seenLinks) { const fresh = this.seenNav < 0; this.seenNav = S.navChangedAt; this.seenLinks = links; this.survey(); if (!fresh) this.planAt = Math.min(this.planAt, t - (this.captain() ? 160 : 130)); }
+    if (t % 4 === 0) this.watchStones(); this.look(40); if (t % 15 === 1) this.fear(); if (t % 20 === 7) this.steady();
+    const crowd = this.us.list.length; if (crowd !== this.crowd) { this.crowd = crowd; this.planAt = Math.min(this.planAt, t - 170); }
+    if (t - this.planAt > 180) { this.planAt = t; this.replan(); }
+    for (const u of this.us.list) if (u.engine && able(u)) this.man(u);
+  }
+  captain() { return this.us.list.find(u => u.type === 'captain' && able(u) && u.state !== 'retreat'); }
+
+  // ---- what they know ----
+  /** After the world changed: who can reach what. */
+  private survey() {
+    const n = this.sim.nav, B = this.sim.s.bell; n.flood(this.open[0], B[0], B[2], 1.05, 0); n.flood(this.open[1], B[0], B[2], 1.05, 1); n.wallDistance(this.wall);
+    // connected ground for the larger body size
+    const C = this.comp, q = this.stack, bl = n.blocked[1], H = n.height, w = n.w; C.fill(0); let k = 0;
+    for (let s = 0; s < n.n; s++) {
+      if (C[s] || bl[s]) continue; C[s] = ++k; let top = 0; q[top++] = s;
+      while (top) { const c = q[--top], i = c % w, h = H[c]; for (let e = 0; e < 4; e++) { const m = e === 0 ? c - 1 : e === 1 ? c + 1 : e === 2 ? c - w : c + w; if ((e === 0 && !i) || (e === 1 && i === w - 1) || m < 0 || m >= n.n || C[m] || bl[m] || Math.abs(H[m] - h) > 0.45) continue; C[m] = k; q[top++] = m; } }
+    }
+    this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();
+  }
+  private stackBuf: Int32Array | null = null;
+  private get stack() { return (this.stackBuf ??= new Int32Array(this.sim.nav.n)); }
+  /** The number of the connected ground at a point. */
+  ground(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); if (c < 0) return 0; return this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
+  reach(u: Person) { const n = this.sim.nav, c = n.cell(u.x, u.z), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }
+  /** How many archers can see this cell. */
+  seen(c: number) { let b = this.sight[this.tile[c]], k = 0; while (b) { b &= b - 1; k++; } return k; }
+  private look(rays: number) {
+    const S = this.sim, n = S.nav; if (S.tick % 30 === 0) { const e = this.us.list.filter(u => u.type === 'archer' && able(u)).slice(0, 31); if (e.length !== this.eyes.length || e.some((u, i) => u !== this.eyes[i])) { this.eyes = e; this.sight.fill(0); this.cursor = 0; rays = 400; } }
+    const N = this.eyes.length, T = this.tw * this.td; if (!N) return;
+    for (let k = 0; k < rays; k++) {
+      const at = this.cursor++ % (N * T), e = at % N, i = (at / N) | 0, x = n.yard.x0 + ((i % this.tw) + 0.5) * TILE, z = n.yard.z0 + (Math.floor(i / this.tw) + 0.5) * TILE, from = this.us.eye(this.eyes[e]), bit = 1 << e;
+      if (Math.hypot(x - from[0], z - from[2]) < RANGE && S.shots.sees(from, [x, Math.max(0, S.floor(x, z)) + 1.2, z])) this.sight[i] |= bit; else this.sight[i] &= ~bit;
+    }
+  }
+  /** Where stones in the air will come down. */
+  private watchStones() {
+    const S = this.sim, n = S.nav, g = S.T.gravity; this.stones.length = 0;
+    for (const b of S.bodies) {
+      if (b.gone || b.kind !== 'boulder') continue; const p = b.rb.translation(), q = b.rb.linvel(); if (Math.hypot(q.x, q.y, q.z) < 4) continue;
+      let x0 = NaN, z0 = 0; for (let t = 0.1; t < 3; t += 0.1) { const x = p.x + q.x * t, z = p.z + q.z * t, y = p.y + q.y * t - (g * t * t) / 2, c = n.cell(x, z); if (y < 2.3 && x0 !== x0) { x0 = x; z0 = z; } if (y < 0.3 || (c >= 0 && y < n.height[c] + 0.2)) { const h = Math.hypot(q.x, q.z) || 1; this.hits.set(b.id, { x, z, at: S.tick }); this.stones.push({ id: b.id, x, z, x0: x0 === x0 ? x0 : x, z0: x0 === x0 ? z0 : z, eta: S.tick + t * HZ, dx: q.x / h, dz: q.z / h }); break; } }
+    }
+  }
+  /** Rebuilds the danger maps. `hot` keeps everything except archers, for choosing where to stand. */
+  private fear() {
+    const S = this.sim, n = S.nav, D = n.danger, H = n.homeDanger, hot = this.hot, t = S.tick; hot.fill(0); H.fill(0);
+    for (const l of S.engines.lanes()) this.lanes.set(l.id, { l, at: t });
+    for (const [id, m] of this.lanes) {
+      const l = m.l, e = S.engines.find(id); if (t - m.at > 900 || (e && !e.alive)) { this.lanes.delete(id); continue; }
+      const soon = l.eta - t < 240 && l.eta > t - 30, cost = soon ? 9 : 5;
+      if (l.side === 'raid') { n.splash(hot, l.to[0], l.to[2], Math.max(KEEP, l.r + 0.4), cost); if (l.flat) n.streak(hot, l.from[0], l.from[2], l.to[0], l.to[2], 1.1, soon ? 4 : 2); n.splash(H, l.to[0], l.to[2], Math.max(1.8, l.r), soon ? 8 : 3); }
+      else if (soon) n.splash(hot, l.to[0], l.to[2], l.r, 2);
+    }
+    for (const [id, h] of this.hits) if (t - h.at > 600) this.hits.delete(id); else n.splash(hot, h.x, h.z, 2, t - h.at < 60 ? 5 : 1.5);
+    for (const f of (this.flames = S.fire.spots())) { n.splash(hot, f.p[0], f.p[2], f.r + 0.4, 3 + 9 * f.heat); n.splash(H, f.p[0], f.p[2], f.r + 0.4, 3 + 9 * f.heat); }
+    for (const k of S.traps.known()) n.splash(hot, k.x, k.z, k.r, k.cost);
+    for (const b of S.bodies) {
+      if (b.gone || b.frame) continue;
+      if (b.kind === 'trap') { const p = b.rb.translation(); n.splash(H, p.x, p.z, Math.max(b.dims[0], b.dims[2]) / 2 + 0.3, 12); continue; }
+      if (!b.shifted || !isPiece(b) || b.rb.isSleeping()) continue; const p = b.rb.translation(); if (p.y < 0.7) continue;
+      const up = rot(S.rotation(b), [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2], q = b.rb.linvel(); if (tilt > 0.985 && Math.hypot(q.x, q.y, q.z) < 0.5) continue;
+      for (const m of [hot, H]) n.splash(m, p.x + up[0] * 0.6, p.z + up[2] * 0.6, p.y + 0.9, 6); // it may come down this way
+    }
+    for (const u of this.us.list) if (u.seat && u.side === 'raid') n.splash(hot, u.x, u.z, 0.45, 3); // walk round people at work
+    // nobody lingers in front of their own rolling engines
+    for (const e of S.engines.list) if (e.alive && e.side === 'raid' && (e.type === 'ram' || e.type === 'tower')) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
+    const lut = [0, 0.25, 0.45, 0.6, 0.7]; for (let c = 0; c < n.n; c++) D[c] = hot[c] + (this.eyes.length ? lut[Math.min(4, this.seen(c))] : 0);
+  }
+  /** Captains settle nerves around them. Everyone calms down slowly by themselves. */
+  private steady() {
+    const caps = this.us.list.filter(u => u.type === 'captain' && able(u) && u.state !== 'retreat');
+    for (const u of this.us.list) { if (u.side !== 'raid' || u.b.gone) continue; const led = caps.some(k => k !== u && Math.hypot(k.x - u.x, k.z - u.z) < 6); if (led) u.mem.led = this.sim.tick; u.stress = Math.max(0, u.stress - (led ? 0.12 : 0.007)); }
+  }
+
+  // ---- the breach ----
+  /** What an axeman pays, in path cost, to go through a piece. Two on one post is good, more get in each other's way. */
+  toll(u: Person | null) {
+    const S = this.sim, n = new Map<string, number>(), memo = new Map<string, number>(); for (const o of this.us.list) if (o !== u && o.mem.job === 'chop' && able(o)) n.set(o.mem.piece as string, (n.get(o.mem.piece as string) ?? 0) + 1);
+    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|gate|bridge)/.test(id) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
+  }
+  private replan() {
+    const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !this.reach(u)), was = this.plan;
+    if (!out.length) { this.plan = { kind: 'open', x: B[0], z: B[2], id: null, eta: 0, why: '' }; return; }
+    // the captain decides. Without one it is whoever stands in the thick of the crowd.
+    let who = this.captain(); if (!who || !out.includes(who)) { const mx = out.reduce((s, u) => s + u.x, 0) / out.length, mz = out.reduce((s, u) => s + u.z, 0) / out.length; who = out.reduce((a, b) => (Math.hypot(a.x - mx, a.z - mz) <= Math.hypot(b.x - mx, b.z - mz) ? a : b)); }
+    const ways: Plan[] = [];
+    if (out.some(u => u.type === 'axeman')) {
+      const r = n.path(who.x, who.z, B[0], B[2], 1.05, 1, 7, { through: this.toll(null) }); if (r.ok && r.breach.length) { const i = r.cells.findIndex(c => n.blocked[1][c]), c = r.cells[Math.max(0, i - 1)]; ways.push({ kind: 'chop', x: n.x(c), z: n.z(c), id: r.breach[0], eta: r.cost * PACE, why: label(r.breach[0]) }); }
+    }
+    const l = this.us.ladders.outlook(); if (l) ways.push(l);
+    for (const e of S.engines.list) { if (!e.alive || e.side !== 'raid') continue; const p = this.front(e); if (p) ways.push({ kind: 'engine', x: p[0], z: p[2], id: e.id, eta: (e.type === 'ram' ? 18 : 28) + (e.crew.length ? 0 : 20), why: label(e.id) }); }
+    if (ways.length) { const same = ways.find(w => w.kind === was.kind && w.id === was.id); if (same) same.eta *= 0.75; this.plan = ways.reduce((a, b) => (b.eta < a.eta ? b : a)); }
+    else { const r = n.path(who.x, who.z, B[0], B[2], 1.05, 1, 7, { fear: 0 }), c = r.cells[r.cells.length - 1] ?? n.cell(who.x, who.z); this.plan = { kind: 'none', x: n.x(c), z: n.z(c), id: null, eta: 99, why: '' }; }
+    if (this.plan.kind !== was.kind || Math.hypot(this.plan.x - was.x, this.plan.z - was.z) > 1) this.places.clear();
+  }
+  /** Where an engine will open the wall: the ground its stones fall on, or the wall a ram or tower rolls towards. */
+  private front(e: Engine): V3 | null {
+    const S = this.sim, n = S.nav; const to = e.type === 'ram' || e.type === 'tower' ? null : this.lanes.get(e.id)?.l.to; if (to) return to; if (!e.crew.length && !this.us.list.some(u => able(u) && (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') && u.state !== 'retreat')) return null;
+    const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]); for (let d = ENGINE[e.type].dims[2] / 2; d < 22; d += 0.25) { const c = n.cell(p[0] + f[0] * d, p[2] + f[2] * d); if (c < 0) break; if (this.wall[c] < 0.5) return [p[0] + f[0] * (d - 0.6), 0, p[2] + f[2] * (d - 0.6)]; } return p;
+  }
+
+  // ---- waiting well ----
+  /** Good ground near the breach: out of lanes, off the wall foot, out of sight if possible. Rebuilt about once a second. */
+  private spots(comp: number, p: Plan): Place[] {
+    const S = this.sim, had = this.places.get(comp); if (had && S.tick - had.at < 60) return had.list;
+    const n = S.nav, none = p.kind === 'none', want = none && this.eyes.length ? 13 : 5.2, R = none ? 18 : 13, list: Place[] = [], k = Math.ceil(R / CELL), s = n.cell(p.x, p.z), w = n.w;
+    if (s >= 0) for (let j = Math.max(0, ((s / w) | 0) - k); j < Math.min(n.d, ((s / w) | 0) + k); j += 2) for (let i = Math.max(1, (s % w) - k); i < Math.min(w - 1, (s % w) + k); i += 2) {
+      const c = j * w + i; if (this.comp[c] !== comp || n.blocked[1][c] || this.wall[c] < WALL_GAP || this.hot[c] > 1) continue; const x = n.x(c), z = n.z(c), d = Math.hypot(x - p.x, z - p.z); if (d < 3 || d > R) continue;
+      const seen = this.eyes.length ? this.seen(c) : 0; list.push({ c, x, z, s: Math.abs(d - want) * 0.35 + seen * 2.2 + (d > 8 && !none ? 1.5 : 0), seen });
+    }
+    this.places.set(comp, { at: S.tick, list }); return list;
+  }
+  /** Sends someone to wait for the breach. */
+  muster(u: Person, why = '') {
+    const S = this.sim, t = S.tick, comp = this.ground(u.x, u.z), c0 = u.goal ? S.nav.cell(u.goal.x, u.goal.z) : -1;
+    const bad = u.mem.job !== 'muster' || c0 < 0 || this.hot[c0] > 1 || this.wall[c0] < WALL_GAP - 0.3; if (!bad && t < (u.mem.settle as number)) return;
+    let p = this.plan; if (p.kind === 'open' || comp !== this.ground(p.x, p.z)) { const r = S.nav.path(u.x, u.z, S.s.bell[0], S.s.bell[2], 1.05, u.size, u.seed, { fear: 0 }), c = r.cells[r.cells.length - 1]; p = c === undefined ? p : { ...this.plan, kind: p.kind === 'open' ? 'none' : p.kind, x: S.nav.x(c), z: S.nav.z(c) }; }
+    const key = p.kind + p.id; if (!bad && !why && u.mem.plan !== key && c0 >= 0) { u.mem.plan = key; const g = S.nav; this.us.note(u, 'muster', (u.goal!.why = this.because({ c: c0, x: g.x(c0), z: g.z(c0), s: 0, seen: this.eyes.length ? this.seen(c0) : 0 }, p))); }
+    const list = this.spots(comp, p), back = u.type === 'captain' || u.type === 'bowman' ? 1 : 0, others: number[] = []; for (const o of this.us.list) if (o !== u && o.side === 'raid' && !o.b.gone && o.state !== 'down') others.push(o.mem.job === 'muster' && o.goal ? o.goal.x : o.x, o.mem.job === 'muster' && o.goal ? o.goal.z : o.z);
+    const score = (q: Place) => { let s = q.s + 0.12 * Math.hypot(q.x - u.x, q.z - u.z) + back * Math.max(0, 6.5 - Math.hypot(q.x - p.x, q.z - p.z)) * 0.5; for (let i = 0; i < others.length; i += 2) { const d = Math.hypot(others[i] - q.x, others[i + 1] - q.z); if (d < 1.15) return 99; if (d < 2.2) s += 0.5; } return s; };
+    let best: Place | null = null, bs = 98;
+    for (let k = 0; k < 3; k++) {
+      best = null; bs = 98; for (const q of list) if (q.s < bs) { const s = score(q); if (s < bs) { bs = s; best = q; } }
+      if (!best || best.seen || !this.eyes.length) break; const q = best, hit = this.eyes.filter(e => S.shots.sees(this.us.eye(e), [q.x, S.floor(q.x, q.z) + 1.2, q.z])).length; if (!hit) break; q.seen = hit; q.s += hit * 2.2; // the tile lied, look again
+    }
+    u.mem.settle = t + 80 + (u.seed % 50);
+    if (!best) { if (bad) { const c = this.refuge(u); if (c >= 0) this.us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.3, why: 'Keeping clear' }, { fear: 1 }); this.job(u, 'muster', 'muster', why || 'Keeping clear of danger'); } return; }
+    if (!bad) { const here = list.find(q => q.c === c0) ?? null; if (here && score(here) < bs + 1.6) return; }
+    const reason = why || this.because(best, p); u.mem.plan = why ? '' : key; this.us.go(u, { x: best.x, z: best.z, r: 0.25, why: reason }, {}); this.job(u, 'muster', 'muster', reason);
+    if (t - this.said > 600 && this.plan.kind === p.kind && this.saidKind !== p.kind && t > SETTLE) { this.said = t; this.saidKind = p.kind; S.emit('muster', u.id, p.kind === 'none' ? 'Raiders find no way in and keep their distance' : `Raiders gather near ${p.why || 'the wall'}`, [best.x, 0, best.z], { other: p.id ?? undefined, inferred: p.kind === 'chop' ? 'Axes are opening a way' : p.kind === 'ladder' ? 'A ladder is on its way' : p.kind === 'engine' ? 'Their engines are opening a way' : 'Nothing they have can open this wall' }); }
+  }
+  private because(q: Place, p: Plan) {
+    const S = this.sim, head = p.kind === 'chop' ? `Waiting for the axes to open ${p.why}` : p.kind === 'ladder' ? `Waiting for ${p.why} to go up` : p.kind === 'engine' ? `Waiting for ${p.why} to open the wall` : 'No way in yet, keeping back';
+    const lane = [...this.lanes.values()].find(m => m.l.side === 'raid' && Math.hypot(m.l.to[0] - q.x, m.l.to[2] - q.z) < 8); let cover = '';
+    if (this.eyes.length && !q.seen) { const e = this.eyes.reduce((a, b) => (Math.hypot(a.x - q.x, a.z - q.z) < Math.hypot(b.x - q.x, b.z - q.z) ? a : b)), o: V3 = [q.x, 1.2, q.z], f = this.us.eye(e), d: V3 = [f[0] - o[0], f[1] - o[1], f[2] - o[2]], L = Math.hypot(...d), h = S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !b || (b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'trap'); }); if (h) { const b = S.bodyOf(h.collider); cover = `, behind ${b ? label(b.id) : 'the rocks'}`; } }
+    return head + (cover || (lane ? `, out of ${label(lane.l.id)}'s line` : ''));
+  }
+  /** The nearest walkable cell with no danger on it. */
+  private refuge(u: Person, r = 6): number {
+    const n = this.sim.nav, s = n.cell(u.x, u.z), comp = this.ground(u.x, u.z), k = Math.ceil(r / CELL); let best = -1, bd = 1e9; if (s < 0) return -1;
+    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj, c = j * n.w + i; if (i < 0 || j < 0 || i >= n.w || j >= n.d || this.comp[c] !== comp || this.hot[c] > 1) continue; const d = Math.hypot(di, dj) + Math.max(0, WALL_GAP - this.wall[c]) * 6; if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+
+  // ---- stepping aside ----
+  /** A stone is coming down here, or a friendly engine is about to let go at this spot. Moves them out of the way. Both sides use it. */
+  dodge(u: Person): boolean {
+    const S = this.sim, t = S.tick, n = S.nav; if (u.state === 'dodge' && t < (u.mem.until as number)) return true; if (u.hold > 8) return false; // caught fast
+    let x = 0, z = 0, r = 0, until = 0, what = '', dx = 0, dz = 0;
+    for (const s of this.stones) { // they need to notice, and some are slow about it
+      const left = s.eta - t, q = hash(u.seed, s.id.length * 31 + (+s.id.split('-')[1] || 0)); if (left > 72 || left < 8 || q > 0.88 || left > 70 - q * 40) continue;
+      const k = Math.max(0, (u.x - s.x) * -s.dx + (u.z - s.z) * -s.dz), m = Math.min(k, Math.hypot(s.x0 - s.x, s.z0 - s.z)), px = s.x - s.dx * m, pz = s.z - s.dz * m; if (Math.hypot(u.x - px, u.z - pz) > (m > 1 ? 1.1 : 1.7)) continue; // it skims in at head height first
+      x = px; z = pz; r = 2.3; until = s.eta + 25; what = s.id; dx = s.dx; dz = s.dz; break;
+    }
+    if (!what && u.side === 'raid') for (const m of this.lanes.values()) {
+      const l = m.l, left = l.eta - t; if (l.side !== 'raid' || left > 135 || left < -15) continue; const R = Math.max(KEEP, l.r); let px = l.to[0], pz = l.to[2];
+      if (l.flat) { const ax = px - l.from[0], az = pz - l.from[2], k = Math.max(0, Math.min(1, ((u.x - l.from[0]) * ax + (u.z - l.from[2]) * az) / (ax * ax + az * az || 1))); if (Math.hypot(u.x - l.to[0], u.z - l.to[2]) > R) { px = l.from[0] + ax * k; pz = l.from[2] + az * k; if (Math.hypot(u.x - px, u.z - pz) > 1) continue; r = 1.5; } }
+      if (Math.hypot(u.x - px, u.z - pz) > (r || R)) { r = 0; continue; } x = px; z = pz; r = (r || R) + 0.3; until = l.eta + 25; what = l.id; break;
+    }
+    if (!what && !(u.mem.job === 'go' && Math.hypot(u.vx, u.vz) > 0.8)) { const f = this.burning(u.x, u.z, u.y - 0.9); if (f) { x = f.p[0]; z = f.p[2]; r = f.r + 0.3; until = t + 45; what = 'fire'; } }
+    if (!what) return false;
+    let best = -1, bd = 1e9; const s = n.cell(u.x, u.z), k = Math.ceil((r + 1) / CELL); if (s < 0) return false;
+    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const c = s + dj * n.w + di; if (c < 0 || c >= n.n || Math.abs((c % n.w) - (s % n.w)) > k || n.blocked[u.size][c]) continue; const cx = n.x(c) - x, cz = n.z(c) - z; if (Math.hypot(cx, cz) < r) continue; const d = Math.hypot(di, dj) + Math.abs(cx * dx + cz * dz) * 1.5 + (u.side === 'raid' && this.wall[c] < 1.6 ? 4 : 0) + (this.flames.length && this.burning(n.x(c), n.z(c), n.height[c]) ? 12 : 0); if (d < bd && n.clear(s, c, u.size)) { bd = d; best = c; } }
+    if (best < 0) return false;
+    u.mem.back = u.state === 'dodge' ? u.mem.back : u.state; u.mem.until = until; u.mem.job = 'dodge'; u.hold = 0; if (what === 'fire') u.face = null; this.us.go(u, { x: n.x(best), z: n.z(best), r: 0.2, why: 'Stepping clear' }, { fear: 0 }); this.us.note(u, 'dodge', what === 'fire' ? 'Getting away from the flames' : what.startsWith('boulder') ? 'Stone coming, stepping aside' : `Stepping clear of ${label(what)}'s shot`);
+    if (what.startsWith('boulder') && u.mem.dodged !== what && !this.us.list.some(o => o !== u && o.mem.dodged === what)) S.emit('dodge', u.id, `${label(u.id)} jumped clear of ${label(what)}`, [u.x, u.y, u.z], { other: what }); u.mem.dodged = what; return true;
+  }
+
+  // ---- shared jobs ----
+  job(u: Person, name: string, state: AgentState, why: string) { u.mem.job = name; this.us.note(u, state, why); }
+  /** Keeps crew walking to their seat and working once there. */
+  private man(u: Person) {
+    const S = this.sim, e = S.engines.find(u.engine), i = e ? e.crew.indexOf(u.id) : -1; if (!e || !e.alive || i < 0) { u.engine = null; u.seat = null; return; } if (u.state === 'climb' || u.state === 'dodge' || u.mem.job === 'fight' || u.state === 'sally') { u.seat = null; return; }
+    const s = S.engines.seat(e, i), d = Math.hypot(s[0] - u.x, s[2] - u.z); u.seat = d < 1.1 ? s : null; if (!u.seat) this.us.go(u, { x: s[0], z: s[2], r: 0.4, why: 'Going to their engine' }, u.side === 'home' ? { map: S.nav.homeDanger } : {});
+  }
+  /** Runs while someone belongs to an engine. */
+  crew(u: Person): boolean {
+    const S = this.sim, e = S.engines.find(u.engine); if (!e || !e.alive || e.b.fire > 0.3) return false; // nobody works in the flames
+    const push = e.type === 'ram' || e.type === 'tower', p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]);
+    if (u.seat) { u.face = push ? [u.x + f[0] * 3, 0, u.z + f[2] * 3] : p; u.pose = push ? ANIM.push : ANIM.crank; u.poseT = (S.tick % 80) / 80; this.job(u, 'crew', push ? 'push' : 'crew', push ? `Pushing ${label(e.id)}` : `Working ${label(e.id)}`); } else { u.face = null; this.job(u, 'crew', 'crew', `Heading for ${label(e.id)}`); }
+    return true;
+  }
+  join(u: Person, e: Engine) { e.crew.push(u.id); u.engine = e.id; u.mem.job = 'crew'; this.us.note(u, 'crew', `Taking a free place at ${label(e.id)}`); if (u.side === 'raid') this.sim.emit('manned', e.id, `${label(u.id)} took a place at ${label(e.id)}`, [u.x, 0, u.z], { other: u.id }); }
+
+  /** A free cell beside a piece, within reach of it, not taken by anyone else. `near` is where the route meets it. */
+  beside(u: Person, b: Body, near: V3, side: (c: number) => boolean): number {
+    const S = this.sim, n = S.nav, s = n.cell(near[0], near[2]); let best = -1, bd = 1e9; if (s < 0) return -1;
+    for (let dj = -7; dj <= 7; dj++) for (let di = -7; di <= 7; di++) {
+      const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj, c = j * n.w + i; if (i < 0 || j < 0 || i >= n.w || j >= n.d || n.blocked[u.size][c] || !side(c)) continue; const x = n.x(c), z = n.z(c), q = nearest(S, b, [x, n.height[c] + 0.8, z]), d = Math.hypot(q[0] - x, q[2] - z); if (d > 1.15 || q[1] - n.height[c] > 2.3) continue;
+      if (this.us.list.some(o => o !== u && o.side === u.side && !o.b.gone && o.state !== 'down' && Math.hypot((o.mem.job === u.mem.job && o.goal ? o.goal.x : o.x) - x, (o.mem.job === u.mem.job && o.goal ? o.goal.z : o.z) - z) < 0.75)) continue;
+      const k = Math.hypot(di, dj) * 0.25 + d * 0.5 + this.hot[c] * 0.05; if (k < bd) { bd = k; best = c; }
+    }
+    return best;
+  }
+  /** Someone goes close to look the wall over while the rest keep back. */
+  probe(u: Person): boolean {
+    const S = this.sim, t = S.tick, p = this.plan; if (u.mem.job === 'probe') { if (t < (u.mem.until as number)) return true; u.mem.job = ''; return false; }
+    if (p.kind !== 'none' || t < this.probed || u.mem.job !== 'muster' || !this.us.arrived(u)) return false; this.probed = t + 200; if (S.rand(t, u.i) < 0.5) return false;
+    const n = S.nav, comp = this.ground(u.x, u.z); let best = -1, bs = 1e9; for (let k = 0; k < 60; k++) { const a = S.rand(t + k, 3) * 6.283, d = S.rand(t + k, 4) * 6, c = n.cell(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); if (c < 0 || this.comp[c] !== comp || this.hot[c] > 1 || this.wall[c] < WALL_GAP || this.wall[c] > 3.6) continue; const s = this.seen(c) * 3 + Math.hypot(n.x(c) - u.x, n.z(c) - u.z) * 0.1; if (s < bs) { bs = s; best = c; } }
+    if (best < 0) return false; u.mem.until = t + 420; this.us.go(u, { x: n.x(best), z: n.z(best), r: 0.3, why: 'Looking for a weak spot' }, {}); this.job(u, 'probe', 'muster', 'Looking the wall over for a weak spot'); return true;
+  }
+  /** True while a friendly shot is about to land on the next few steps of their route. */
+  laneAhead(u: Person): string | null {
+    const t = this.sim.tick, n = this.sim.nav; for (const m of this.lanes.values()) { const l = m.l, left = l.eta - t; if (l.side !== 'raid' || left > 130 || left < -15) continue; const R = Math.max(KEEP, l.r); if (Math.hypot(u.x - l.to[0], u.z - l.to[2]) < R) continue; for (let k = u.pi, e = Math.min(u.path.length, u.pi + 10); k < e; k++) if (Math.hypot(n.x(u.path[k]) - l.to[0], n.z(u.path[k]) - l.to[2]) < R) return l.id; } return null;
+  }
+  /** The fire someone standing here would burn in. */
+  burning(x: number, z: number, y: number) { return this.flames.find(f => f.heat > 0.3 && Math.abs(f.p[1] - y) < 2.2 && Math.hypot(x - f.p[0], z - f.p[2]) < f.r); }
+  laneAt(x: number, z: number) { for (const m of this.lanes.values()) if (m.l.side === 'raid' && m.l.eta - this.sim.tick < 170 && m.l.eta > this.sim.tick - 15 && Math.hypot(x - m.l.to[0], z - m.l.to[2]) < Math.max(KEEP, m.l.r)) return m.l; return null; }
+  /** Danger other than archers. */
+  risk(x: number, z: number) { const c = this.sim.nav.cell(x, z); return c < 0 ? 0 : this.hot[c]; }
+  tileSeenBy(c: number, k: number) { return (this.sight[this.tile[c]] >> k) & 1; }
+}
+/** The point of a body closest to p, treating logs as lines and everything else as its box. */
+export function nearest(S: Simulation, b: Body, p: V3): V3 {
+  const c = S.pos(b), q = S.rotation(b), log = b.kind === 'log', h = log ? [0, b.dims[1] / 2, 0] : b.dims.map(x => x / 2), out: V3 = [...c]; for (let k = 0; k < 3; k++) { const a = rot(q, k === 0 ? [1, 0, 0] : k === 1 ? [0, 1, 0] : [0, 0, 1]), t = Math.max(-h[k], Math.min(h[k], (p[0] - c[0]) * a[0] + (p[1] - c[1]) * a[1] + (p[2] - c[2]) * a[2])); out[0] += a[0] * t; out[1] += a[1] * t; out[2] += a[2] * t; } return out;
+}
+
+export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.ladders.issue(u); }
+
+export function raiderBrain(us: Units, u: Person) {
+  const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
+  if (u.state === 'retreat') { if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
+  if ((S.tick + u.i) % 6 === 0 || u.mem.job === undefined) think(us, W, u); act(us, W, u);
+}
+
+function think(us: Units, W: War, u: Person) {
+  const S = us.sim; if (W.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'wait'; u.reason = ''; }
+  if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
+  if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
+  const open = W.reach(u); if (us.ladders.think(u, open)) return;
+  if (u.type === 'bowman' && shootFrom(us, W, u, open)) return;
+  if (open) return advance(us, W, u);
+  if (u.type === 'axeman' && chop(us, W, u)) return;
+  if (u.type === 'shield' && screen(us, W, u)) return;
+  if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.05) return W.join(u, e); } if (us.ladders.claim(u) || W.probe(u)) return; }
+  u.face = S.tick % 120 < 60 || !W.eyes.length ? [W.plan.x, 0, W.plan.z] : us.eye(W.eyes[u.i % W.eyes.length]); W.muster(u);
+}
+
+/** The way is open: go, but not under a friendly stone and not ten to a ladder. */
+function advance(us: Units, W: War, u: Person) {
+  const S = us.sim, t = S.tick; u.face = null; if (sack(us, W, u)) return;
+  if (u.via && u.mem.job === 'go') { // one after another
+    const l = S.nav.links.find(k => k.id === u.via); if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z), ahead = us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length; if (ahead > 3 && d < 7) { u.mem.turn = l.id; return W.muster(u, `Waiting for a turn on ${label(l.id)}`); } }
+  }
+  if (u.mem.turn) { const l = S.nav.links.find(k => k.id === u.mem.turn); if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z); if (us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length > 2) return W.muster(u, `Waiting for a turn on ${label(l.id)}`); } u.mem.turn = null; }
+  if (u.mem.job !== 'go') { const fresh = u.mem.job === undefined; u.mem.job = 'go'; us.go(u, null, {}); if (!fresh) { u.path = []; u.ok = false; u.plannedAt = Math.max(0, t - 60); u.next = t; u.state = 'wait'; u.reason = ''; } return; }
+  const lane = W.laneAhead(u); if (lane) { us.root(u, 7); u.mem.paused = 1; return us.note(u, 'wait', `Waiting for ${label(lane)}'s shot to land`); } if (u.mem.paused) { u.mem.paused = 0; us.note(u, 'seek', 'The line is clear, going on'); }
+}
+
+/** Hits whoever is in the way. The rest of the crowd keeps moving. */
+function melee(us: Units, W: War, u: Person): boolean {
+  const S = us.sim, B = S.s.bell, n = S.nav, here = n.cell(u.x, u.z); if (here < 0 || us.perched(u)) return false; const ring = Math.hypot(u.x - B[0], u.z - B[2]) < 3.2, shy = u.type === 'bowman' || u.type === 'captain';
+  const f = us.foe(u, shy ? 1.5 : ring ? 3.4 : 3, o => { const d = Math.hypot(o.x - u.x, o.z - u.z), mine = u.mem.foe === o.id && u.mem.job === 'fight', on = us.list.filter(k => k !== u && k.mem.job === 'fight' && k.mem.foe === o.id && able(k)).length; return !us.perched(o) && on < (d < 1.4 ? 4 : 3) && (d < 1.5 || mine || (o.type === 'guard' ? ring || on < 2 : true)) && n.clear(here, n.cell(o.x, o.z), u.size); });
+  if (!f) return false; u.mem.foe = f.id; u.face = [f.x, f.y, f.z]; W.job(u, 'fight', 'fight', `Fighting ${label(f.id)}`); if (Math.hypot(f.x - u.x, f.z - u.z) > 1.15) us.go(u, { x: f.x, z: f.z, r: 0.9, why: 'Closing in' }, { fear: 0 }); else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }, {}); return true;
+}
+/** Wrecks home engines they can walk up to. */
+function sack(us: Units, W: War, u: Person): boolean {
+  const S = us.sim, shy = u.type === 'bowman' || u.type === 'captain' || u.type === 'shield'; if (shy) return false; const here = S.nav.cell(u.x, u.z);
+  const e = S.engines.list.find(e => e.side === 'home' && e.alive && e.type !== 'rocks' && (() => { const p = S.pos(e.b); return p[1] < u.y + 1 && Math.hypot(p[0] - u.x, p[2] - u.z) < 4 && us.list.filter(o => o !== u && o.mem.job === 'sack' && o.mem.piece === e.id && able(o)).length < 2; })()); if (!e || here < 0) { if (u.mem.job === 'sack') u.mem.job = ''; return false; }
+  if (u.mem.job !== 'sack' || u.mem.piece !== e.id) { u.mem.piece = e.id; const c = W.beside(u, e.b, S.pos(e.b), c => !!W.open[u.size][c]); if (c < 0) return false; us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: 'Going for their engine' }, {}); } W.job(u, 'sack', 'breach', `Wrecking ${label(e.id)}`); u.face = S.pos(e.b); return true;
+}
+
+/** Finds the piece that opens the cheapest way and walks up beside it. */
+function chop(us: Units, W: War, u: Person): boolean {
+  const S = us.sim, t = S.tick, n = S.nav, B = S.s.bell; let b = u.mem.job === 'chop' || u.mem.job === 'standoff' ? S.body(u.mem.piece as string) : undefined;
+  if (b && b.fire > 0.3) { W.muster(u, `Letting ${label(b.id)} burn first`); u.mem.job = 'muster'; u.mem.retry = t + 120; return true; }
+  if (b) { // keep at it, unless a friendly stone is about to land there
+    const g = u.goal, l = g && W.laneAt(g.x, g.z); if (l) { W.muster(u, `Standing off ${label(b.id)} until ${label(l.id)} has shot`); u.mem.job = 'muster'; return true; }
+    if (u.mem.job === 'chop' && (t - (u.mem.chose as number) < 600 || b.wear > 0.3)) return true;
+  }
+  if (u.mem.job === 'stand' && t < (u.mem.retry as number)) { us.note(u, 'breach', 'Watching what falls'); return true; }
+  if (t < ((u.mem.retry as number) ?? 0)) return u.mem.job === 'chop' && !!b; u.mem.retry = t + 45 + (u.seed % 20);
+  const r = n.path(u.x, u.z, B[0], B[2], 1.05, u.size, u.seed, { through: W.toll(u) }); if (!r.ok || !r.breach.length) { u.mem.retry = t + 120; if (u.mem.job === 'chop' || u.mem.job === 'stand') u.mem.job = ''; return false; }
+  b = S.body(r.breach[0]); if (!b) return false; const i = r.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > u.y), c = r.cells[Math.max(0, i - 1)], comp = W.ground(u.x, u.z); if (W.laneAt(n.x(c), n.z(c))) return false;
+  const was = u.mem.job; u.mem.job = 'chop'; u.mem.piece = b.id; const s = W.beside(u, b, [n.x(c), 0, n.z(c)], k => W.comp[k] === comp || (u.size === 0 && !W.comp[k])); if (s < 0) { u.mem.job = was; return false; }
+  u.mem.chose = t; us.go(u, { x: n.x(s), z: n.z(s), r: 0.15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, the quickest way in`); return true;
+}
+
+/** Shield bearers put themselves between the archers and whoever needs it most. */
+function screen(us: Units, W: War, u: Person): boolean {
+  const S = us.sim, n = S.nav; if (!W.eyes.length) return false; const comp = W.ground(u.x, u.z); let best: Person | null = null, bs = 1e9;
+  for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' ? 6 : o.mem.job === 'ladder' ? 5 : o.type === 'bowman' || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
+  if (!best || bs > 12) return false; const o = best, c = n.cell(o.x, o.z), k = W.eyes.findIndex((_, i) => W.tileSeenBy(c, i)), e = W.eyes[Math.max(0, k)], d = Math.hypot(e.x - o.x, e.z - o.z) || 1, x = o.x + ((e.x - o.x) / d) * 0.95, z = o.z + ((e.z - o.z) / d) * 0.95, q = n.cell(x, z); if (q < 0 || n.blocked[u.size][q] || W.risk(x, z) > 1) return false;
+  u.mem.ward = o.id; u.face = us.eye(e); us.go(u, { x, z, r: 0.25, why: 'Covering a friend' }, {}); W.job(u, 'screen', 'muster', `Holding a shield in front of ${label(o.id)}`); return true;
+}
+
+/** Bowmen find a place that sees an archer but few archers see, then shoot. */
+function shootFrom(us: Units, W: War, u: Person, open: boolean): boolean {
+  const S = us.sim, t = S.tick, n = S.nav; if (open && W.wall[n.cell(u.x, u.z)] < 1.3) { if (u.mem.job === 'shoot') u.mem.job = ''; return false; } // never stop in a doorway
+  let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const eye = us.eye(u), can = (o: Person) => o.side === 'home' && !o.b.gone && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < 20 && S.shots.sees(eye, [o.x, o.y + 0.25, o.z]);
+  if ((t + u.i) % 30 < 6 || !f) { f = us.list.filter(o => o.side === 'home' && !o.b.gone && o.state !== 'down').sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - (a.type === 'archer' ? 6 : 0) - Math.hypot(b.x - u.x, b.z - u.z) + (b.type === 'archer' ? 6 : 0)).slice(0, 4).find(can); u.mem.mark = f?.id ?? null; }
+  if (f && u.mem.job === 'shoot') { u.mem.calm = t; return true; }
+  if (f && (us.arrived(u, 0.6) || !u.goal) && (u.mem.chose !== undefined || !W.eyes.length)) { u.mem.calm = t; us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Shooting' }, {}); W.job(u, 'shoot', 'shoot', `Shooting at ${label(f.id)}`); return true; }
+  if (u.mem.job === 'shoot') u.mem.job = ''; if (open && t - ((u.mem.calm as number) ?? t - 400) > 240) return false; // nobody left to shoot at
+  if (!W.eyes.length) return false; if (u.mem.job === 'stalk' && t - (u.mem.chose as number) < 300) return true; const comp = W.ground(u.x, u.z); let best = -1, bs = 1e9;
+  for (let j = 2; j < n.d; j += 4) for (let i = 2; i < n.w; i += 4) { const c = j * n.w + i, k = W.seen(c); if (!k || W.comp[c] !== comp || W.risk(n.x(c), n.z(c)) > 1 || W.wall[c] < WALL_GAP) continue; const x = n.x(c), z = n.z(c); let d = 99; W.eyes.forEach((e, q) => { if (W.tileSeenBy(c, q)) d = Math.min(d, Math.hypot(e.x - x, e.z - z)); }); if (d < 7 || d > 17) continue; const hide = [c - 4, c + 4, c - 4 * n.w, c + 4 * n.w].some(m => m >= 0 && m < n.n && !W.seen(m)); const s = k * 1.2 + Math.abs(d - 12) * 0.25 + Math.hypot(x - u.x, z - u.z) * 0.12 - (hide ? 1.5 : 0) + (us.list.some(o => o !== u && o.type === 'bowman' && o.goal && Math.hypot(o.goal.x - x, o.goal.z - z) < 1.2) ? 9 : 0); if (s < bs) { bs = s; best = c; } }
+  u.mem.chose = t; if (best < 0) return false; us.go(u, { x: n.x(best), z: n.z(best), r: 0.3, why: 'Looking for a shot' }, {}); W.job(u, 'stalk', 'shoot', 'Moving to where the archers can be hit'); return true;
+}
+
+/** Puts a shoulder to a log so that it falls away from them. */
+function heave(b: Body, u: Person, speed: number) { const p = b.rb.translation(), d = Math.hypot(p.x - u.x, p.z - u.z) || 1, m = b.rb.mass() * speed; b.rb.applyImpulseAtPoint({ x: ((p.x - u.x) / d) * m, y: 0, z: ((p.z - u.z) / d) * m }, { x: p.x, y: p.y + b.dims[1] * 0.3, z: p.z }, true); }
+/** After a cut, the longer half is the one in the way. */
+function topple(S: Simulation, b: Body, u: Person) { const a = S.body(b.id + 'a'), c = S.body(b.id + 'b'); if (a && c && b.kind === 'log') heave(a.dims[1] > c.dims[1] ? a : c, u, 2.2); }
+
+function act(us: Units, W: War, u: Person) {
+  const S = us.sim, t = S.tick, j = u.mem.job;
+  if (j === 'fight') { const f = us.find(u.mem.foe as string); if (f && !f.b.gone && f.state !== 'down' && Math.hypot(f.x - u.x, f.z - u.z) < 1.35) { u.face = [f.x, f.y, f.z]; us.swing(u, 72, ANIM.strike, () => { if (S.rand(t, u.i) < (f.type === 'guard' && able(f) ? (u.type === 'axeman' ? 0.42 : 0.34) : 0.6)) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`); us.push(f, [f.x - u.x, 0, f.z - u.z], 0.7, u.id); }); } }
+  else if (j === 'chop') {
+    const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > 1.2 || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
+    us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is chopping ${label(b.id)}`, q, { other: b.id }); } us.note(u, 'breach', `Chopping ${label(b.id)}`);
+    us.swing(u, 54, ANIM.strike, () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0, y = base > 0.2 ? 2.1 : 0.3; if (S.damage(b, (0.9 / chopTime(b, 0)) * S.T.chopRate, u.id, 'Chopped', nearest(S, b, [u.x, y, u.z]))) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8); }); // low on a standing post, high on a hanging one
+  } else if (j === 'sack') { const e = S.engines.find(u.mem.piece as string); if (e && e.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.2) { us.root(u); us.swing(u, 60, ANIM.strike, () => S.engines.damage(e, e.maxHp / 12, u.id, 'Wrecked')); } } }
+  else if (j === 'shoot') { const f = us.find(u.mem.mark as string); if (f && !f.b.gone && f.state !== 'down') { us.root(u); u.face = [f.x, f.y, f.z]; const d = Math.hypot(f.x - u.x, f.z - u.z), up = Math.max(0, f.y - u.y); us.swing(u, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + 0.15, f.z], [f.vx, 0, f.vz], (0.021 + d * 0.001) * (1 + up * 0.15))); } }
+  else if (j === 'screen') { if (Math.hypot(u.vx, u.vz) < 0.6) { u.pose = ANIM.shield; u.poseT = 0.5; } }
+  else if (j === 'muster' && u.type === 'shield' && W.eyes.length) { u.pose = ANIM.shield; u.poseT = 0.5; u.face = us.eye(W.eyes[0]); }
+}

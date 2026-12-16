@@ -1,5 +1,5 @@
 import type { Kind, Blueprint, FastenKind } from '../src/sim/model.ts';
-import { SCENARIOS, layout } from '../src/sim/scenarios.ts';
+import { SCENARIOS, layout } from './yards.ts';
 type Put = [Kind, number, number, number?];
 export const row = (k: Kind, n: number, x0: number, dx: number, z: number, yaw = 0): Put[] =>
   Array.from({ length: n }, (_, i) => [k, x0 + dx * i, z, yaw]);

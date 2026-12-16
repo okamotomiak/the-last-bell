@@ -23,7 +23,12 @@ export interface PathOptions {
   /** How much danger matters. 1 is normal, 0 ignores it. */
   fear?: number;
   links?: boolean;
+  /** Danger map to weigh instead of the raiders' one. */
+  map?: Float32Array;
 }
+/** What a blocker is made of, read from its id. */
+export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4;
+const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {
@@ -34,15 +39,19 @@ export class Nav {
   crowd: Float32Array;
   /** Added walking cost per cell. Rebuilt by units.ts from fire lanes, archers, fire and known traps. */
   danger: Float32Array;
+  /** The same for defenders: they fear other things. */
+  homeDanger: Float32Array;
+  /** Index into names of whatever gives a cell its height, -1 for bare ground. And what each name is made of. */
+  top: Int32Array; stuff: number[] = [];
   links: NavLink[] = [];
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
-  private run = 0; private spans: { lo: number; hi: number; id: number; mv: boolean }[][]; private fixedSolids: Solid[] = [];
+  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean }[][]; private fixedSolids: Solid[] = [];
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
     const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v);
-    this.height = f(); this.base = f(); this.crowd = f(); this.danger = f(); this.g = f();
+    this.height = f(); this.base = f(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f(); this.top = i(-1); this.queue = i();
     this.blocked = [new Uint8Array(n), new Uint8Array(n)];
     this.owner = i(-1); this.lastBlockTick = i(-1); this.lastBlocker = i(-1); this.from = i(); this.stamp = i(); this.closed = i();
     this.spans = Array.from({ length: n }, () => []);
@@ -103,7 +112,7 @@ export class Nav {
       let i = this.index.get(s.id);
       if (i === undefined) {
         i = this.names.length;
-        this.names.push(s.id);
+        this.names.push(s.id); this.stuff.push(matter(s.id));
         this.index.set(s.id, i);
       }
       return i;
@@ -114,14 +123,14 @@ export class Nav {
     };
     fill(0);
     for (let c = 0; c < this.n; c++) {
-      let h = this.base[c];
+      let h = this.base[c], who = -1;
       const sp = this.spans[c];
       if (sp.length > 1) sp.sort((a, b) => a.lo - b.lo);
       for (const s of sp) {
         if (s.lo > h + HEADROOM) break;
-        if (s.hi > h) h = s.hi;
+        if (s.hi > h) { h = s.hi; who = s.id; }
       }
-      this.height[c] = h;
+      this.height[c] = h; this.top[c] = who;
     }
     let changed = false;
     for (let k = 0; k < 2; k++) {
@@ -137,7 +146,7 @@ export class Nav {
           if (s.hi > h + STEP || s.mv) {
             b = 1;
             who = s.id;
-            break;
+            if (this.stuff[who] !== SOFT) break; // where wood and stone overlap, the stone is what matters
           }
         }
         if (b !== bl[c]) {
@@ -159,11 +168,13 @@ export class Nav {
 
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
-    const { through, fear = 1, links = true } = opt;
+    const { through, fear = 1, links = true, map = this.danger } = opt;
     let s = this.cell(sx, sz);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
     const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || this.lastBlocker[c] < 0 ? Infinity : through(this.names[this.lastBlocker[c]])) : 0);
+    // the top of a wall counts as the wall: going "through" it costs what its own piece costs
+    const rise = (a: number, m: number) => (this.height[m] > this.height[a] + STEP && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
     const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;
     if (hop) for (const l of this.links) hop.set(l.a, [...(hop.get(l.a) ?? []), l]);
     const run = ++this.run,
@@ -242,20 +253,50 @@ export class Nav {
           let t = 0;
           if (!this.passable(c, m, size) || tc) {
             if (!through || (di && dj)) continue;
-            t = toll(m);
-            if (t === Infinity || (!t && !tc)) continue;
+            t = toll(m) || rise(c, m);
+            if (t === Infinity || (!t && !tc && this.height[c] <= this.height[m] + STEP)) continue;
           } else if (di && dj && (!this.passable(c, c + di, size) || !this.passable(c, c + dj * this.w, size))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
-          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[m] * 0.5 + this.danger[m] * fear + (this.height[m] !== this.height[c] && !t ? 0.6 : 0)) + t);
+          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[m] * 0.5 + map[m] * fear + (this.height[m] !== this.height[c] && !t ? 0.6 : 0)) + t);
         }
       if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost);
     }
     const end = goal < 0 ? best : goal, cells: number[] = [], breach: string[] = [];
     for (let c = end; c >= 0; c = this.from[c]) cells.push(c);
     cells.reverse();
-    if (through) for (const c of cells) if (this.blocked[size][c]) { const w = this.names[this.lastBlocker[c]]; if (w && !breach.includes(w)) breach.push(w); }
+    if (through) for (const c of cells) if (this.blocked[size][c] || (this.top[c] >= 0 && this.height[c] > this.base[c] + 1)) { const w = this.names[this.blocked[size][c] ? this.lastBlocker[c] : this.top[c]]; if (w && !breach.includes(w)) breach.push(w); }
     return { cells, ok: goal >= 0, cost: this.g[end], breach };
+  }
+  /** Marks every cell someone of this size can walk or climb from to get within r of (x, z). With `from` it marks the cells they can get to from there. */
+  flood(out: Uint8Array, x: number, z: number, r: number, size: number, from = false) {
+    out.fill(0); const q = this.queue, b = this.blocked[size], w = this.w, H = this.height, k = Math.ceil(r / CELL) + 1, s = this.cell(x, z); let head = 0, tail = 0; if (s < 0) return;
+    const put = (c: number) => { if (!out[c]) { out[c] = 1; q[tail++] = c; } };
+    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % w) + di, j = ((s / w) | 0) + dj, c = j * w + i; if (i >= 0 && j >= 0 && i < w && j < this.d && !b[c] && Math.hypot(this.x(c) - x, this.z(c) - z) <= r) put(c); }
+    const ok = (a: number, m: number) => !b[m] && Math.abs(H[a] - H[m]) <= STEP;
+    while (head < tail) {
+      const c = q[head++], i = c % w, j = (c / w) | 0, l = i > 0 && ok(c, c - 1), e = i < w - 1 && ok(c, c + 1), u = j > 0 && ok(c, c - w), d = j < this.d - 1 && ok(c, c + w);
+      if (l) put(c - 1); if (e) put(c + 1); if (u) put(c - w); if (d) put(c + w);
+      if (l && u && ok(c, c - w - 1)) put(c - w - 1); if (e && u && ok(c, c - w + 1)) put(c - w + 1); if (l && d && ok(c, c + w - 1)) put(c + w - 1); if (e && d && ok(c, c + w + 1)) put(c + w + 1);
+      for (const n of this.links) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
+    }
+  }
+  /** Distance in metres from every cell to the nearest standing wall the defender built. */
+  wallDistance(out: Float32Array) {
+    const w = this.w, n = this.n; for (let c = 0; c < n; c++) { const t = this.top[c]; out[c] = t >= 0 && this.stuff[t] <= HARD && this.height[c] > 1 ? 0 : 99; }
+    const D = CELL, E = CELL * 1.4142;
+    for (let c = 0; c < n; c++) { const i = c % w; let v = out[c]; if (i) v = Math.min(v, out[c - 1] + D); if (c >= w) { v = Math.min(v, out[c - w] + D); if (i) v = Math.min(v, out[c - w - 1] + E); if (i < w - 1) v = Math.min(v, out[c - w + 1] + E); } out[c] = v; }
+    for (let c = n - 1; c >= 0; c--) { const i = c % w; let v = out[c]; if (i < w - 1) v = Math.min(v, out[c + 1] + D); if (c < n - w) { v = Math.min(v, out[c + w] + D); if (i) v = Math.min(v, out[c + w - 1] + E); if (i < w - 1) v = Math.min(v, out[c + w + 1] + E); } out[c] = v; }
+  }
+  /** Adds cost to a map around a point, fading towards the edge. */
+  splash(map: Float32Array, x: number, z: number, r: number, cost: number) {
+    const i0 = Math.max(0, Math.floor((x - r - this.yard.x0) / CELL)), i1 = Math.min(this.w - 1, Math.floor((x + r - this.yard.x0) / CELL)), j0 = Math.max(0, Math.floor((z - r - this.yard.z0) / CELL)), j1 = Math.min(this.d - 1, Math.floor((z + r - this.yard.z0) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * this.w + i, d = Math.hypot(this.x(c) - x, this.z(c) - z); if (d < r) map[c] += cost * (d < r * 0.7 ? 1 : 0.5); }
+  }
+  /** The same along a line. */
+  streak(map: Float32Array, x0: number, z0: number, x1: number, z1: number, r: number, cost: number) {
+    const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1; const i0 = Math.max(0, Math.floor((Math.min(x0, x1) - r - this.yard.x0) / CELL)), i1 = Math.min(this.w - 1, Math.floor((Math.max(x0, x1) + r - this.yard.x0) / CELL)), j0 = Math.max(0, Math.floor((Math.min(z0, z1) - r - this.yard.z0) / CELL)), j1 = Math.min(this.d - 1, Math.floor((Math.max(z0, z1) + r - this.yard.z0) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * this.w + i, px = this.x(c) - x0, pz = this.z(c) - z0, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)); if (Math.hypot(px - dx * t, pz - dz * t) < r) map[c] += cost; }
   }
   nearestFree(c: number, size: number) {
     const i = c % this.w,

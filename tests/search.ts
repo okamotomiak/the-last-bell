@@ -1,6 +1,6 @@
 import { run } from './lab.ts';
 import { D, row } from './designs.ts';
-import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { SCENARIOS } from './yards.ts';
 import { cost, placementError, runError } from '../src/sim/model.ts';
 const [, , id, mass] = process.argv,
   s = structuredClone(SCENARIOS[id]);

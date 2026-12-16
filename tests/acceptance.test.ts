@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER, run } from './lab.ts';
 import { D, row } from './designs.ts';
-import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { SCENARIOS } from './yards.ts';
 import {
   cost,
   parseBlueprint,
