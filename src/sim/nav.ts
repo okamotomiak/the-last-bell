@@ -1,0 +1,299 @@
+// Walkability grid rebuilt from live collision shapes, plus A* for one raider at a time.
+import type { Rect, V3 } from './model.ts';
+
+export const CELL = 0.25,
+  STEP = 0.45,
+  HEADROOM = 1.95;
+export const RADII = [0.25, 0.34]; // two body sizes
+/** c centre, ax three unit axes, h half extents */
+export interface Solid {
+  c: V3;
+  ax: [V3, V3, V3];
+  h: V3;
+  id: string;
+  moving: boolean;
+  fixed: boolean;
+}
+
+export class Nav {
+  w: number;
+  d: number;
+  n: number;
+  height: Float32Array;
+  blocked: [Uint8Array, Uint8Array];
+  owner: Int32Array;
+  lastBlockTick: Int32Array;
+  lastBlocker: Int32Array;
+  names: string[] = [];
+  private index = new Map<string, number>();
+  crowd: Float32Array;
+  private g: Float32Array;
+  private from: Int32Array;
+  private stamp: Int32Array;
+  private closed: Int32Array;
+  private run = 0;
+  private spans: { lo: number; hi: number; id: number; mv: boolean }[][];
+  private fixedSolids: Solid[] = [];
+  yard: Rect;
+  constructor(yard: Rect) {
+    this.yard = yard;
+    this.w = Math.round((yard.x1 - yard.x0) / CELL);
+    this.d = Math.round((yard.z1 - yard.z0) / CELL);
+    this.n = this.w * this.d;
+    this.height = new Float32Array(this.n);
+    this.blocked = [new Uint8Array(this.n), new Uint8Array(this.n)];
+    this.owner = new Int32Array(this.n).fill(-1);
+    this.lastBlockTick = new Int32Array(this.n).fill(-1);
+    this.lastBlocker = new Int32Array(this.n).fill(-1);
+    this.g = new Float32Array(this.n);
+    this.from = new Int32Array(this.n);
+    this.stamp = new Int32Array(this.n);
+    this.closed = new Int32Array(this.n);
+    this.crowd = new Float32Array(this.n);
+    this.spans = Array.from({ length: this.n }, () => []);
+  }
+  cell(x: number, z: number) {
+    const i = Math.floor((x - this.yard.x0) / CELL),
+      j = Math.floor((z - this.yard.z0) / CELL);
+    return i < 0 || j < 0 || i >= this.w || j >= this.d ? -1 : j * this.w + i;
+  }
+  x(c: number) {
+    return this.yard.x0 + ((c % this.w) + 0.5) * CELL;
+  }
+  z(c: number) {
+    return this.yard.z0 + (Math.floor(c / this.w) + 0.5) * CELL;
+  }
+
+  /** Vertical line through each covered cell, clipped against the box grown sideways by r. */
+  private raster(s: Solid, r: number, put: (c: number, lo: number, hi: number) => void) {
+    const h = s.h.map((v, k) => v + r * (1 - Math.abs(s.ax[k][1]))) as V3;
+    const ex = h[0] * Math.abs(s.ax[0][0]) + h[1] * Math.abs(s.ax[1][0]) + h[2] * Math.abs(s.ax[2][0]);
+    const ez = h[0] * Math.abs(s.ax[0][2]) + h[1] * Math.abs(s.ax[1][2]) + h[2] * Math.abs(s.ax[2][2]);
+    const i0 = Math.max(0, Math.floor((s.c[0] - ex - this.yard.x0) / CELL)),
+      i1 = Math.min(this.w - 1, Math.floor((s.c[0] + ex - this.yard.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((s.c[2] - ez - this.yard.z0) / CELL)),
+      j1 = Math.min(this.d - 1, Math.floor((s.c[2] + ez - this.yard.z0) / CELL));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const c = j * this.w + i,
+          dx = this.x(c) - s.c[0],
+          dz = this.z(c) - s.c[2];
+        let lo = -1e9,
+          hi = 1e9;
+        for (let k = 0; k < 3 && lo <= hi; k++) {
+          const a = s.ax[k],
+            o = dx * a[0] + dz * a[2],
+            dy = a[1];
+          if (Math.abs(dy) < 1e-5) {
+            if (Math.abs(o) > h[k]) hi = -1e10;
+            continue;
+          }
+          const t1 = (-h[k] - o) / dy,
+            t2 = (h[k] - o) / dy;
+          lo = Math.max(lo, Math.min(t1, t2));
+          hi = Math.min(hi, Math.max(t1, t2));
+        }
+        if (lo <= hi) put(c, s.c[1] + lo, s.c[1] + hi);
+      }
+  }
+  setFixed(s: Solid[]) {
+    this.fixedSolids = s;
+  }
+
+  /** Returns true when any cell changed between walkable and blocked. */
+  rebuild(solids: Solid[], tick: number): boolean {
+    const all = this.fixedSolids.concat(solids);
+    const ids = all.map((s) => {
+      let i = this.index.get(s.id);
+      if (i === undefined) {
+        i = this.names.length;
+        this.names.push(s.id);
+        this.index.set(s.id, i);
+      }
+      return i;
+    });
+    const fill = (r: number) => {
+      for (let c = 0; c < this.n; c++) this.spans[c].length = 0;
+      all.forEach((s, i) => this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving })));
+    };
+    fill(0);
+    for (let c = 0; c < this.n; c++) {
+      let h = 0;
+      const sp = this.spans[c];
+      if (sp.length > 1) sp.sort((a, b) => a.lo - b.lo);
+      for (const s of sp) {
+        if (s.lo > h + HEADROOM) break;
+        if (s.hi > h) h = s.hi;
+      }
+      this.height[c] = h;
+    }
+    let changed = false;
+    for (let k = 0; k < 2; k++) {
+      fill(RADII[k]);
+      const bl = this.blocked[k];
+      for (let c = 0; c < this.n; c++) {
+        const h = this.height[c];
+        let b = 0,
+          who = -1;
+        for (const s of this.spans[c]) {
+          if (s.lo > h + HEADROOM || s.hi < h + 0.05) continue;
+          if (s.hi > h + STEP || s.mv) {
+            b = 1;
+            who = s.id;
+            break;
+          }
+        }
+        if (b !== bl[c]) {
+          changed = true;
+          bl[c] = b;
+        }
+        if (b) {
+          this.lastBlockTick[c] = tick;
+          this.lastBlocker[c] = who;
+        }
+        if (k === 1) this.owner[c] = b ? who : -1;
+      }
+    }
+    return changed;
+  }
+  passable(a: number, b: number, k: number) {
+    return !this.blocked[k][b] && Math.abs(this.height[a] - this.height[b]) <= STEP;
+  }
+
+  /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
+  path(
+    sx: number,
+    sz: number,
+    gx: number,
+    gz: number,
+    gr: number,
+    size: number,
+    seed: number,
+  ): { cells: number[]; ok: boolean; cost: number } {
+    let s = this.cell(sx, sz);
+    if (s < 0) return { cells: [], ok: false, cost: Infinity };
+    if (this.blocked[size][s]) s = this.nearestFree(s, size);
+    const run = ++this.run,
+      heap: number[] = [],
+      key: number[] = [];
+    const push = (c: number, f: number) => {
+      let i = heap.length;
+      heap.push(c);
+      key.push(f);
+      while (i) {
+        const p = (i - 1) >> 1;
+        if (key[p] <= f) break;
+        heap[i] = heap[p];
+        key[i] = key[p];
+        i = p;
+      }
+      heap[i] = c;
+      key[i] = f;
+    };
+    const pop = () => {
+      const top = heap[0],
+        c = heap.pop()!,
+        f = key.pop()!;
+      const n = heap.length;
+      if (n) {
+        let i = 0;
+        for (;;) {
+          let l = 2 * i + 1;
+          if (l >= n) break;
+          if (l + 1 < n && key[l + 1] < key[l]) l++;
+          if (key[l] >= f) break;
+          heap[i] = heap[l];
+          key[i] = key[l];
+          i = l;
+        }
+        heap[i] = c;
+        key[i] = f;
+      }
+      return top;
+    };
+    const H = (c: number) => Math.max(0, Math.hypot(this.x(c) - gx, this.z(c) - gz) - gr) / CELL;
+    this.g[s] = 0;
+    this.from[s] = -1;
+    this.stamp[s] = run;
+    push(s, H(s));
+    let best = s,
+      bestH = H(s),
+      goal = -1;
+    while (heap.length) {
+      const c = pop();
+      if (this.closed[c] === run) continue;
+      this.closed[c] = run;
+      const h = H(c);
+      if (h < bestH) {
+        bestH = h;
+        best = c;
+      }
+      if (h === 0) {
+        goal = c;
+        break;
+      }
+      const i = c % this.w,
+        j = (c / this.w) | 0;
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const ni = i + di,
+            nj = j + dj;
+          if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
+          const m = nj * this.w + ni;
+          if (this.closed[m] === run || !this.passable(c, m, size)) continue;
+          if (di && dj && (!this.passable(c, c + di, size) || !this.passable(c, c + dj * this.w, size))) continue;
+          // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
+          const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791),
+            noise = ((tile >>> 0) % 997) / 997;
+          const w =
+            (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[m] * 0.5 + (this.height[m] !== this.height[c] ? 0.6 : 0));
+          const g = this.g[c] + w;
+          if (this.stamp[m] !== run || g < this.g[m]) {
+            this.stamp[m] = run;
+            this.g[m] = g;
+            this.from[m] = c;
+            push(m, g + H(m));
+          }
+        }
+    }
+    const end = goal < 0 ? best : goal,
+      cells: number[] = [];
+    for (let c = end; c >= 0; c = this.from[c]) cells.push(c);
+    return { cells: cells.reverse(), ok: goal >= 0, cost: this.g[end] };
+  }
+  nearestFree(c: number, size: number) {
+    const i = c % this.w,
+      j = (c / this.w) | 0;
+    let best = c,
+      bd = 1e9;
+    for (let dj = -4; dj <= 4; dj++)
+      for (let di = -4; di <= 4; di++) {
+        const a = i + di,
+          b = j + dj;
+        if (a < 0 || b < 0 || a >= this.w || b >= this.d) continue;
+        const m = b * this.w + a,
+          dd = di * di + dj * dj;
+        if (!this.blocked[size][m] && dd < bd && Math.abs(this.height[m] - this.height[c]) < 1) {
+          bd = dd;
+          best = m;
+        }
+      }
+    return best;
+  }
+  /** Straight walk between cells with no blocked cell on the way. */
+  clear(a: number, b: number, size: number) {
+    const x0 = this.x(a),
+      z0 = this.z(a),
+      dx = this.x(b) - x0,
+      dz = this.z(b) - z0,
+      n = Math.ceil(Math.hypot(dx, dz) / (CELL * 0.5));
+    let p = a;
+    for (let i = 1; i <= n; i++) {
+      const c = this.cell(x0 + (dx * i) / n, z0 + (dz * i) / n);
+      if (c < 0 || (c !== p && (!this.passable(p, c, size) || Math.abs(this.height[c] - this.height[p]) > 0.1))) return false;
+      p = c;
+    }
+    return true;
+  }
+}
