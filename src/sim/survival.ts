@@ -111,13 +111,15 @@ const terrain = (): Box[] => [
 const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
 /** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
 const CREW = { easy: 12, normal: 8, hard: 8 };
+/** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. */
+export const shelter = (s: SurvivalState) => Math.min(CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), { easy: 8, normal: 5, hard: 5 }[s.difficulty] + Math.floor(s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : SPEC[p.kind].cost), 0) / 24));
 export function survivalScenario(s: SurvivalState): Scenario {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
   // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
   const engines = deployment(s.difficulty === 'easy' && w.engines.length > 2 ? w.engines.filter((_, i) => i !== last) : w.engines, s);
   const groups = groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
   return { id: 'survival', version: 1, name: 'The Long Siege', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
-    crew: Math.max(CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
+    crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },
     entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,

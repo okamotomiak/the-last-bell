@@ -27,7 +27,7 @@ function TitleMenu() {
   return (
     <div className="title rise">
       <h1>The Last Bell</h1><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
-      {coach >= 0 ? <button type="button" className="go" autoFocus onClick={() => void open('timber')}>Start building</button> : <button type="button" className="go" autoFocus onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
+      {coach >= 0 && sid !== 'long' ? <button type="button" className="go" autoFocus onClick={() => void open('timber')}>Start building</button> : <button type="button" className="go" autoFocus onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
       <div className="modes">
         <Mode n="bell" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
         <Mode n="hold" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />

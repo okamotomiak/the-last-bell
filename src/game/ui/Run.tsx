@@ -6,7 +6,7 @@ import { label } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType, type SimEvent } from '../../sim/tune.ts';
 import { canOrder, command, jump, seek, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
-import { order, player, small, useGame } from '../store.ts';
+import { clockAt, order, player, small, useGame } from '../store.ts';
 import { clock, coming, isDown, isFoe, raidersLeft, threatAt } from '../story.ts';
 import { B, Meter, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
@@ -63,11 +63,11 @@ export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
   const marks = useMemo(() => thin(r.events.filter(e => MARKED.includes(e.type)), ((end - start) * HZ) / 45), [r, n, end, start]), waves = useMemo(() => { const m = new Map<number, string[]>(); for (const c of coming(s)) if (c.t <= end) m.set(c.t, [...(m.get(c.t) ?? []), c.text]); return [...m]; }, [s, end]);
   const go = (x: number) => { const b = bar.current!.getBoundingClientRect(); seek(tickOf(start + Math.max(0, Math.min(1, (x - b.left) / b.width)) * (end - start))); }, now = timeOf(player.cursor);
   return (
-    <div ref={bar} className="line" data-scrub={scrub} {...(scrub ? { role: 'slider', tabIndex: 0, 'aria-label': 'Replay position', 'aria-valuemin': Math.round(start), 'aria-valuemax': Math.round(end), 'aria-valuenow': Math.round(now), 'aria-valuetext': clock(now) } : { 'aria-hidden': true })}
+    <div ref={bar} className="line" data-scrub={scrub} {...(scrub ? { role: 'slider', tabIndex: 0, 'aria-label': 'Replay position', 'aria-valuemin': Math.round(start), 'aria-valuemax': Math.round(end), 'aria-valuenow': Math.round(now), 'aria-valuetext': clock(clockAt(player.cursor)) } : { 'aria-hidden': true })}
       onPointerDown={e => { if (!scrub || (e.target as HTMLElement).closest('button')) return; drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); set({ playing: false, cinema: false }); go(e.clientX); }} onPointerMove={e => { if (drag.current) go(e.clientX); }} onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}>
       <div className="track"><i style={{ width: at(now) }} /></div>{waves.map(([t, text]) => <u key={t} style={{ left: at(t) }} title={`${Math.round(t)} s: ${text.join(', ')}`} />)}
-      {marks.filter(e => scrub || e.tick <= player.cursor).map((e, i) => <button type="button" key={i} tabIndex={-1} className={`mark ${toneOf(e)}`} style={{ left: at(timeOf(e.tick)) }} title={`${e.observed}, ${clock(timeOf(e.tick))}`} aria-label={`${e.observed} at ${clock(timeOf(e.tick))}`} disabled={!scrub} onClick={() => jump(e)}><Icon n={EV[e.type] ?? 'dot'} size={18} /></button>)}
-      <b className="head" style={{ left: at(now) }} />{scrub && <output className="num now" style={{ left: at(now) }}>{clock(now)}</output>}
+      {marks.filter(e => scrub || e.tick <= player.cursor).map((e, i) => <button type="button" key={i} tabIndex={-1} className={`mark ${toneOf(e)}`} style={{ left: at(timeOf(e.tick)) }} title={`${e.observed}, ${clock(clockAt(e.tick))}`} aria-label={`${e.observed} at ${clock(clockAt(e.tick))}`} disabled={!scrub} onClick={() => jump(e)}><Icon n={EV[e.type] ?? 'dot'} size={18} /></button>)}
+      <b className="head" style={{ left: at(now) }} />{scrub && <output className="num now" style={{ left: at(now) }}>{clock(clockAt(player.cursor))}</output>}
     </div>
   );
 }

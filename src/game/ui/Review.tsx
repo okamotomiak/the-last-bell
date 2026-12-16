@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cost, label } from '../../sim/model.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
-import { timeOf, type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
+import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump } from '../actions.ts';
 import { alive, diff, noteAt, rootId, isFailure, hpAt, moodAt, summarize, woundsAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
-import { keep, modeOf, player, useGame } from '../store.ts';
+import { clockAt, keep, modeOf, player, useGame } from '../store.ts';
 import { about, clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
 import { focusSelected } from '../view/camera.tsx';
 import { B, Meter, Seg, Wounds, usePick, useTick } from './bits.tsx';
@@ -14,7 +14,7 @@ import { Icon, Star } from './icons.tsx';
 import { Versus } from './Lab.tsx';
 import { EV, toneOf } from './Run.tsx';
 
-const when = (tick: number) => timeOf(tick) < 0 ? 'start' : timeOf(tick) >= 180 ? clock(timeOf(tick)) : timeOf(tick).toFixed(1);
+const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start' : t >= 180 ? clock(t) : t.toFixed(1); };
 const StepRow = ({ s, lead }: { s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{s.text}{s.why && <small>Likely cause: {s.why}</small>}</span><i className="num">{when(s.tick)}</i></button>;
 const nextOf = (sid: string) => (modeOf(sid) === 'challenge' ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
 function Why({ r }: { r: Recording }) {
@@ -49,7 +49,7 @@ const DOING: Partial<Record<AgentState, string>> = { seek: 'Heading for the bell
 /** What the raiders are thinking at this moment, grouped by reason. */
 function Minds({ r }: { r: Recording }) {
   useTick(); const { sel, set } = usePick('sel', 'set'), c = player.cursor, groups = new Map<string, string[]>(); for (const b of raidersAt(r, c)) { const n = noteAt(r, b.id, c); if (!n) continue; const k = `${DOING[n.state] ?? 'Waiting'}|${n.reason.replace(/,.*$| \d+[a-z]*\b/g, '')}`; groups.set(k, [...(groups.get(k) ?? []), b.id]); }
-  return <><p className="dim">At {clock(timeOf(c))}. Pick a group to see one raider and the way they mean to go. Press again for the next.</p>{groups.size ? <ol className="events">{[...groups].sort((a, b) => b[1].length - a[1].length).map(([k, ids]) => { const [state, why] = k.split('|'), i = ids.indexOf(sel ?? ''); return <li key={k}><button type="button" className="step" aria-pressed={i >= 0} onClick={() => { set({ sel: ids[(i + 1) % ids.length] }); focusSelected(); }}><b className="num many">{ids.length}</b><span>{state}{why.toLowerCase() !== state.toLowerCase() && <small>{why}</small>}</span></button></li>; })}</ol> : <p className="dim">No raiders in the yard at this moment.</p>}</>;
+  return <><p className="dim">At {clock(clockAt(c))}. Pick a group to see one raider and the way they mean to go. Press again for the next.</p>{groups.size ? <ol className="events">{[...groups].sort((a, b) => b[1].length - a[1].length).map(([k, ids]) => { const [state, why] = k.split('|'), i = ids.indexOf(sel ?? ''); return <li key={k}><button type="button" className="step" aria-pressed={i >= 0} onClick={() => { set({ sel: ids[(i + 1) % ids.length] }); focusSelected(); }}><b className="num many">{ids.length}</b><span>{state}{why.toLowerCase() !== state.toLowerCase() && <small>{why}</small>}</span></button></li>; })}</ol> : <p className="dim">No raiders in the yard at this moment.</p>}</>;
 }
 function Runs({ r }: { r: Recording }) {
   const { runs, best, log, watch, note, sid, set } = usePick('runs', 'best', 'log', 'watch', 'note', 'sid', 'set'), others = runs.filter(x => x !== r && x.scenario.id === r.scenario.id), [pick, setPick] = useState(0), other = others[others.length - 1 - pick] ?? others.at(-1), say = (x: Recording) => `${x.n ? `Run ${x.n}` : 'Earlier run'}${x === best ? ', best' : ''}`;
@@ -89,7 +89,7 @@ export function Review() {
   if (!panel) return <B n="scroll" label="Open the review" text="Why" className="panel tab right" go={() => set({ panel: true })} />;
   return (
     <aside className="panel review" aria-label="Review">
-      <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(timeOf(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(timeOf(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
+      <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(clockAt(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(clockAt(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
       <Seg<Tab> label="Review" value={tab} of={[['why', 'Why'], ['events', 'Events'], ['minds', 'Raiders'], ['runs', 'Runs']]} go={setTab} />
       <div ref={body} className="scroll body">{tab === 'why' ? <Why r={r} /> : tab === 'events' ? <Events r={r} /> : tab === 'minds' ? <Minds r={r} /> : <Runs r={r} />}</div>
       <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" title="B" onClick={build}>Rebuild</button></> : <><button type="button" className="go" title="B" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'}</button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" onClick={again}>Try again</button>}</>}</footer>

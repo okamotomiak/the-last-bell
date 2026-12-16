@@ -160,6 +160,8 @@ export function order(cmd: Command) {
   s.set({ orders: o, ...(cmd.type === 'target' ? { aiming: false } : {}) }); return true;
 }
 /** True while the yard can be built in: before a siege, and all the way through a long one. */
+/** Seconds on the clock people see. A siege carried on from a save starts counting where it stopped. */
+export const clockAt = (tick: number) => timeOf(tick) + (useGame.getState().rec?.scenario.village?.time ?? 0);
 export const open4work = (s: Pick<State, 'phase' | 'sid' | 'rec'>) => s.phase === 'build' || (s.phase === 'run' && modeOf(s.sid) === 'long' && !s.rec?.result);
 /** Writes a running long siege down now instead of at the next ten seconds. */
 export const saveNow = () => { const s = useGame.getState(); if (modeOf(s.sid) === 'long' && s.phase === 'run' && !s.rec?.result) send({ t: 'save' }); };
@@ -334,7 +336,7 @@ function receive(m: FromWorker) {
   for (const x of m.moods) r.moods!.push(x);
   for (const c of m.commands) r.commands.push(c);
   if (m.built.length) { addBuilt(r, m.built); s.set({ rev: s.rev + 1 }); }
-  if (m.ledger) { const late = (m.heard ?? 0) < told; if (!late) { for (const [k, n] of Object.entries(m.ledger.used)) used[k] = Math.max(used[k] ?? 0, n); s.set({ ledger: m.ledger, ...(m.live ? { bp: wholeYard({ ...s.bp, ...m.live }) } : {}) }); } else if (m.live) unseen = true; }
+  if (m.ledger) { const late = (m.heard ?? 0) < told; if (!late) { for (const [k, n] of Object.entries(m.ledger.used)) used[k] = Math.max(used[k] ?? 0, n); s.set({ ledger: m.ledger, ...(m.live ? { bp: wholeYard({ ...s.bp, ...m.live }) } : {}) }); } }
   for (const e of m.events) if (e.type === 'refused') s.say(e.observed);
   perf.simMs += m.ms;
   perf.simTicks += m.ticks;
@@ -346,7 +348,6 @@ function receive(m: FromWorker) {
   }
 }
 /** A picture of the yard was skipped because orders were still on their way. */
-let unseen = false;
 /** Moves on to the next recording of a long siege once playback reaches it. */
 export function turnOver(tick: number) { const n = incoming, first = n?.frames[0]?.tick; if (!n || first === undefined || tick < first) return; incoming = null; useGame.setState({ rec: n }); }
 /** Books a finished run: history, progress, survival wages, simulator slot. Everything is saved here, before the player sees the end. */

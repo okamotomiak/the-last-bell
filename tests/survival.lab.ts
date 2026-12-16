@@ -40,9 +40,9 @@ export const PLANS: Record<string, Item[]> = {
 const near = (a: Piece | Unit, x: number, z: number, y: number) => Math.hypot(a.x - x, a.z - z) < 0.35 && Math.abs(a.y - y) < 0.45;
 /** Goes down the list and buys whatever is missing until something is too dear. */
 export function shop(s: SurvivalState, list: Item[]): SurvivalState {
-  const sc = survivalScenario(s); let planned: Piece[] = [];
+  let planned: Piece[] = [];
   for (const it of list) {
-    const bp = s.blueprint; let after: Blueprint;
+    const bp = s.blueprint, sc = survivalScenario(s); let after: Blueprint;
     if (it.put) {
       const [kind, x, z, yaw = 0] = it.put, k = kind as Piece['kind'], ghost: Piece = { id: 'plan', kind: k, x, y: 0, z, yaw }; ghost.y = restY(ghost, planned, sc.terrain); planned = [...planned, { ...ghost, id: `plan-${planned.length}` }];
       if (bp.pieces.some(p => p.kind === k && near(p, x, z, ghost.y))) continue;

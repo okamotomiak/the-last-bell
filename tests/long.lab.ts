@@ -47,7 +47,7 @@ export function play(level: Level, seed: number, plan: string, minutes = 60, say
     for (const d of s.drains()) for (const e of d.events) { if (e.type === 'refused') why[e.observed] = (why[e.observed] ?? 0) + 1; if (e.type === 'wrecked') lost++; if (e.type === 'raised') raised++; if (say && ['wave', 'wrecked', 'learnt', 'raised', 'hide', 'capture-start', 'down', 'refused'].includes(e.type)) log.push(`    ${(e.tick / 60).toFixed(0)} ${e.observed}`); }
     if (L.wave !== told && s.tick > 60) { told = L.wave; const u = s.units.home.filter(u => able(u) && u.type !== 'villager'); log.push(`  ${(s.tick / 3600).toFixed(1).padStart(4)}m wave ${String(L.wave).padStart(2)} people ${L.people}/${L.room} (${L.villagers} v) ${Object.entries(u.reduce<Record<string, number>>((m, x) => ({ ...m, [x.type]: (m[x.type] ?? 0) + 1 }), {})).map(x => x.join(' ')).join(', ')} | ${Object.values(L.stock).map(Math.round)} +${Object.values(L.income).map(n => n.toFixed(1))} ideas ${L.known.length} lost ${lost}/${raised} bodies ${s.bodies.length} left ${L.left} wants ${waits} next ${Object.entries(L.coming.people).map(x => x.join(' '))} ${L.coming.engines}`); }
   }
-  return { t: s.tick / 3600, wave: L.wave, ideas: L.known.length, downed: L.downed, log, why, ms: (performance.now() - t0) / s.tick, worst, peakB, reason: s.result?.reason ?? 'still standing' };
+  return { t: s.tick / 3600, wave: L.wave, ideas: L.known.length, downed: L.downed, log, why, ms: (performance.now() - t0) / s.tick, worst, peakB, reason: s.result?.reason ?? 'still standing', save: { village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } } };
 }
 const able = (u: { b: { gone: boolean }; state: string }) => !u.b.gone && u.state !== 'down';
 if (process.argv[1]?.endsWith('long.lab.ts')) {
