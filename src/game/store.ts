@@ -166,7 +166,7 @@ export function order(cmd: Command) {
 export const clockAt = (tick: number) => timeOf(tick) + (useGame.getState().rec?.scenario.village?.time ?? 0);
 export const open4work = (s: Pick<State, 'phase' | 'sid' | 'rec'>) => s.phase === 'build' || (s.phase === 'run' && modeOf(s.sid) === 'long' && !s.rec?.result);
 /** Writes a running long siege down now instead of at the next ten seconds. */
-export const saveNow = () => { const s = useGame.getState(); if (modeOf(s.sid) === 'long' && s.phase === 'run' && !s.rec?.result) send({ t: 'save' }); };
+export const saveNow = () => { const s = useGame.getState(); if (modeOf(s.sid) === 'long' && (aside.rec ? !aside.rec.result : s.phase === 'run' && !s.rec?.result)) send({ t: 'save' }); };
 /** Orders sent in the Long Siege, so an older picture of the yard never undoes what was just built. */
 let told = 0, incoming: Recording | null = null, built: { ids: string[]; at: number }[] = [];
 const wholeYard = (b: Blueprint): Blueprint => ({ ...b, units: b.units.filter(u => u.kind !== 'villager') });
@@ -317,13 +317,15 @@ function labWeather(dials: Record<string, number>, siege: Siege) { const w = dia
 
 /** A siege that could not run must not lock the yard behind it. */
 function broken() { const g = useGame.getState(); g.build(); g.set({ locked: false }); keep('survival:run', null); }
+/** The siege that is running while the field guide shows something else. */
+export const aside: { rec: Recording | null } = { rec: null };
 function receive(m: FromWorker) {
-  const s = useGame.getState();
+  const s = useGame.getState(), rec = s.rec?.id === runId ? s.rec : aside.rec;
   if (m.t === 'saved') { if (s.long?.village.seed !== m.village.seed) return; const long = { village: m.village, blueprint: m.blueprint }; s.set({ long }); return keep('long', long); }
-  if (m.run !== runId || !s.rec || s.rec.id !== m.run) return; // late frames from an old run
+  if (m.run !== runId || rec?.id !== m.run) return; // late frames from an old run
   // a long siege starts a fresh recording now and then. It takes over when playback gets there, see turnOver.
-  if (m.t === 'batch' && m.fresh) incoming = newRecording(m.run, m.fresh, s.rec.scenario);
-  const r = incoming ?? s.rec;
+  if (m.t === 'batch' && m.fresh) incoming = newRecording(m.run, m.fresh, rec.scenario);
+  const r = incoming ?? rec;
   if (m.t === 'error') {
     s.say(`The siege could not run: ${m.message}`);
     return broken();

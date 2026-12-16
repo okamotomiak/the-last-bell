@@ -22,6 +22,8 @@ export function frame(s: Scenario, aspect: number, side: boolean, cam = new THRE
   for (; d < 70; d += 0.5) { cam.position.copy(look).addScaledVector(dir, d); cam.lookAt(look); cam.updateMatrixWorld(); if (want.every((w, i) => { P.set(...w).project(cam); return Math.abs(P.x) < 0.9 && P.y < 0.86 && P.y > (i < own ? -0.9 : -0.68) && P.z < 1; })) break; }
   return { look: look.toArray() as V3, eye: cam.position.toArray() as V3, d };
 }
+/** Where a spot in the yard is in the picture: 0, 0 is the top left corner and 1, 1 the bottom right. */
+export const onScreen = (p: V3): [number, number] | null => { const cam = (live.orbit as Orbit | null)?.object; if (!cam) return null; P.set(...p).project(cam); return [(P.x + 1) / 2, (1 - P.y) / 2]; };
 const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 export function CameraRig({ s }: { s: Scenario }) {
   const side = useGame(q => q.side), cinema = useGame(q => q.cinema), home0 = useGame(q => q.home), playing = useGame(q => q.screen === 'play'), ctl = useRef<Orbit>(null), { camera, size } = useThree(), aspect = size.width / Math.max(1, size.height), home = useRef(30), off = useRef(new THREE.Vector3()), film = useRef<{ c: Cinema; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null), out = useMemo(() => ({ eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: FOV }), []), shape = aspect < 0.9 ? 0 : aspect < 1.35 ? 1 : 2;

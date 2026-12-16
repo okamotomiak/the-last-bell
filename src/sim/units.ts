@@ -237,7 +237,10 @@ export class Units {
   // ---- fighting ----
   /** One swing after another. `hit` runs once per swing, at the moment it lands. */
   swing(u: Person, every: number, pose: number, hit: () => void) {
-    every = Math.round(every * u.grip); const t = this.sim.tick; if (u.mem.swung !== t - 1) u.mem.swing = t; u.mem.swung = t; const k = (t - (u.mem.swing as number)) % every; u.pose = pose; u.poseT = k / every; if (k === Math.round(every * 0.55)) hit();
+    every = Math.round(every * u.grip); const t = this.sim.tick; if (u.mem.swung !== t - 1) u.mem.swing = t; u.mem.swung = t; 
+    // a wound taken in mid swing stretches what is left of it, so it never lands twice and never gets lost
+    const was = u.mem.every as number; if (u.mem.swing !== t && was !== every) { const k = (t - (u.mem.swing as number)) % was, hit = (n: number) => Math.round(n * 0.55); u.mem.swing = t - (k > hit(was) ? Math.max(hit(every) + 1, Math.round(k / was * every)) : Math.min(hit(every), Math.round(k / was * every))); } u.mem.every = every;
+    const k = (t - (u.mem.swing as number)) % every; u.pose = pose; u.poseT = k / every; if (k === Math.round(every * 0.55)) hit();
   }
   /** The nearest standing enemy within range, on about the same level. */
   foe(u: Person, range: number, pick?: (o: Person) => boolean): Person | null {
@@ -266,7 +269,7 @@ export class Units {
       S.wound({ tick: S.tick, id: u.id, ...w, by, ...this.way(u, dir ?? (from ? [p[0] - from[0], 0, p[2] - from[2]] : [0, 0, -1])), ...(u.hp > 0 ? null : { last: true as const }) });
     }
     u.stress += 0.5 * this.calm(u); this.scare(p, 2.5, 0.15, u);
-    if (u.hp > 0) { S.emit('hurt', u.id, `${label(u.id)} was hurt${says ? `, ${says}` : ''}`, p, { other: by, inferred: how }); this.waver(u); return; }
+    if (u.hp > 0) { S.emit('hurt', u.id, `${label(u.id)} was hurt${says ? `: ${says}` : ''}`, p, { other: by, inferred: how }); this.waver(u); return; }
     if (S.realm && u.side === 'raid') S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
     S.emit('down', u.id, `${label(u.id)} is out of the fight`, p, { other: by, inferred: how }); this.scare(p, 4, 0.5, u); if (u.type === 'captain') this.scare(p, 7, 0.8, u);
   }

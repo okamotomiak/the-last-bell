@@ -9,7 +9,7 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface SurvivalState {
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; stones: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
-  history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; wrecked: number }[];
+  history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
   loose?: Fastening[];
@@ -111,14 +111,18 @@ const terrain = (): Box[] => [
 const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
 /** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
 const CREW = { easy: 12, normal: 8, hard: 8 };
-/** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. */
-export const shelter = (s: SurvivalState) => Math.min(CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), { easy: 8, normal: 5, hard: 5 }[s.difficulty] + Math.floor(s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : SPEC[p.kind].cost), 0) / 24));
+/** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
+export function lodging(s: SurvivalState): { room: number; more: number | null } {
+  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : SPEC[p.kind].cost), 0), room = { easy: 8, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
+  return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
+}
+export const shelter = (s: SurvivalState) => lodging(s).room;
 export function survivalScenario(s: SurvivalState): Scenario {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
   // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
   const engines = deployment(s.difficulty === 'easy' && w.engines.length > 2 ? w.engines.filter((_, i) => i !== last) : w.engines, s);
   const groups = groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
-  return { id: 'survival', version: 1, name: 'The Long Siege', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
+  return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },
@@ -167,7 +171,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   }
   const earned = won ? pay(s.difficulty, s.wave, down.size, wrecked.size) + (intact ? 20 : 0) : 0;
   const blueprint = { ...bp, ...survey }, lost = bp.pieces.length - survey.pieces.length;
-  const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size };
+  const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length };
   const next = balance({ ...s, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
     over: !won, won: s.won || (won && s.wave === 10), stones: s.stones + (won ? 14 : 0),
     carried: survey.pieces.map(p => p.id), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, s.credits + earned);
@@ -228,8 +232,8 @@ export function repair(s: SurvivalState, id?: string | null): SurvivalState {
 }
 export const repairAll = (s: SurvivalState) => repair(s);
 
-/** Half of what is missing of someone, so healing is never dearer than a fresh recruit. */
-const care = (u: Unit) => Math.ceil((UNIT_SPEC[u.kind].cost * (1 - (u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp)) / 2);
+/** What is missing of someone. Healing costs the same as sending them home and hiring a fresh one. */
+const care = (u: Unit) => Math.ceil(UNIT_SPEC[u.kind].cost * (1 - (u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp));
 const wounded = (s: SurvivalState, id?: string | null) => s.blueprint.units.filter(u => (!id || u.id === id) && care(u) > 0);
 export const healCost = (s: SurvivalState, id?: string | null) => wounded(s, id).reduce((n, u) => n + care(u), 0);
 /** Heals one defender, or as many as the purse allows, the cheapest first. */
@@ -289,11 +293,11 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
   const history = Array.from(s.history, (h, i) => {
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, 150) || !whole(h.earned, 300 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, 45) || !whole(h.wrecked, 5))
+        !finite(h.t, 150) || !whole(h.earned, 300 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, 45) || !whole(h.wrecked, 5) || (h.fell !== undefined && !whole(h.fell, 1200)))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
     const base = pay(s.difficulty, h.wave, h.down, h.wrecked);
     if (h.won ? h.earned !== base && h.earned !== base + 20 : h.earned !== 0) throw new Error('Invalid wave earnings.');
-    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, wrecked: h.wrecked };
+    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }) };
   });
   const bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;
   if (!bp || bp.version !== 2 || bp.seed !== s.seed || bp.scenario !== 'survival' || bp.scenarioVersion !== 1 ||
@@ -317,7 +321,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
     const { hp, wounds } = bp.units[i];
     if (!finite(u.y, 8.01) || Math.abs(u.yaw) > 1e6 || (hp !== undefined && (!finite(hp, UNIT_SPEC[u.kind].hp) || !hp)))
       throw new Error('Invalid defender position or health.');
-    if (hp !== undefined) u.hp = hp; const w = readScars(wounds); if (w?.length) u.wounds = w;
+    const w = readScars(wounds); if (hp !== undefined && Math.ceil(hp) < UNIT_SPEC[u.kind].hp) { u.hp = Math.ceil(hp); if (w?.length) u.wounds = w; } // whole hits only, and nobody in full health is wounded
   });
   blueprint.rubble = readRubble(bp.rubble);
   const carried = s.carried === undefined ? [] : s.carried, pieces = new Set(blueprint.pieces.map(p => p.id));

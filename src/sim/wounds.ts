@@ -23,6 +23,7 @@ export const gripOf = (w: readonly Scar[], bow: boolean) => { const l = has(w, '
 const PLACE: Record<Part, string> = { head: 'head', body: 'chest', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' };
 export function woundText(w: { part: Part | 'shield'; how: Harm; old?: boolean }): string {
   if (w.part === 'shield') return 'Arrow in the shield'; const at = PLACE[w.part], foot = w.how === 'spike' ? at.replace('leg', 'foot') : at;
+  if (w.part === 'head' && !w.old && (w.how === 'arrow' || w.how === 'bolt')) return w.how === 'arrow' ? 'Arrow stuck in the helmet' : 'Bolt glanced off the helmet';
   return w.old ? `${{ arrow: 'Arrow wound in the', bolt: 'Bolt wound in the', cut: 'Cut on the', blow: 'Bruised', burn: 'Burnt', spike: 'Spike wound in the' }[w.how]} ${foot}, bandaged` : w.how === 'blow' ? `Heavy blow to the ${at}` : w.how === 'burn' ? `Burnt ${at}` : `${{ arrow: 'Arrow in', bolt: 'Bolt through', cut: 'Deep cut on', spike: 'Iron spike in' }[w.how]} the ${foot}`;
 }
 /** What the wounds do to someone, in words. */

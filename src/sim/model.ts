@@ -271,7 +271,7 @@ export const rubbleObb = (r: Rubble): OBB => ({
 });
 /** Why a defender cannot stand here, or null. */
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
-  if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return `Only ${s.crew} defenders here`;
+  if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5) return 'Outside the build area';
   if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
   const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
@@ -326,7 +326,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (err) fail(`${label(u.id)}: ${err}`);
     units.push(v);
   }
-  return { version: 2, scenario: b.scenario, scenarioVersion: b.scenarioVersion, seed: b.seed, pieces, fastenings, units, rubble: [] };
+  return { version: 2, scenario: b.scenario, scenarioVersion: b.scenarioVersion, seed: s.seed, pieces, fastenings, units, rubble: [] }; // the yard decides its luck, not the file
 }
 /** Reasons a blueprint may be saved but not run. */
 export function runError(b: Blueprint, s: Scenario): string | null {

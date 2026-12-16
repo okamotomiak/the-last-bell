@@ -6,7 +6,7 @@ import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Bl
 import { Nav } from '../src/sim/nav.ts';
 import { ENGINE, TUNE, tickOf, timeOf, type SimEvent } from '../src/sim/tune.ts';
 import { applyResult, buy, canAfford, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
-  spend, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
+  lodging, spend, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
 import { DIALS, PRESETS, compareRuns, dialsToOptions, summarizeEvents } from '../src/sim/simulator.ts';
 
 const start = newSurvival('normal', 823);
@@ -258,10 +258,17 @@ test('a crew gives up on a stone that will not move and goes for the timber', ()
   const r = run(plan(sc, [['block', 9.9, 5], ...row('post', 17, -6.2, 0.775, 0)]), sc), up = r.events.find(e => /gives up on Great stone/.test(e.observed));
   assert.ok(up && timeOf(up.tick) < 35, 'gives up after three shots'); assert.ok(r.events.some(e => e.tick > up.tick && e.type === 'release' && /Post/.test(e.observed)), 'and breaks something weaker');
 });
+test('walls decide how many defenders there is room for, so people alone cannot hold', () => {
+  const s = { ...newSurvival('normal', 1), wave: 6 }, post = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `post-${i + 1}`, kind: 'post' as const, x: -5 + i * 0.5, y: 1.5, z: 3, yaw: 0 })), of = (pieces: ReturnType<typeof post>) => lodging({ ...s, blueprint: { ...s.blueprint, pieces } });
+  const bare = of([]); assert.equal(bare.room, 5); assert.equal(bare.more, 24); let was = 5; for (let n = 1; n < 80; n++) { const { room, more } = of(post(n)); assert.ok(room >= was && (more === null || more > 0)); was = room; } assert.ok(was >= 10 && was <= 14); assert.equal(of(post(80)).more, null);
+  assert.match(unitError({ id: 'archer-9', kind: 'archer', x: 0, y: 0, z: 2, yaw: 0 }, [], Array.from({ length: 5 }, (_, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: i, y: 0, z: -1, yaw: 0 })), survivalScenario(s))!, /walls shelter 5/);
+  // five archers on the crag, the best place there is, do not get through the first engines
+  let lost = 0; for (const wave of [4, 5, 6]) { const sc = survivalScenario({ ...s, wave }), units = Array.from({ length: 5 }, (_, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: -6.2 + i * 0.75, y: 1.2, z: -3.2, yaw: 0 })); const r = run({ ...s.blueprint, units }, sc); lost += Number(!r.result!.won); r.sim.free(); } assert.equal(lost, 3);
+});
 test('the yard has room for so many defenders, and bowmen shoot back when the road is open', () => {
-  const s = { ...newSurvival('normal', 1), wave: 6 }, sc = survivalScenario(s), most = sc.crew!; assert.ok(most >= 10 && most <= 14);
+  const s = { ...newSurvival('normal', 1), wave: 6 }, sc = { ...survivalScenario(s), crew: 11 }, most = sc.crew; assert.ok(most >= 10 && most <= 14);
   const units = Array.from({ length: most }, (_, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: -5 + i * 0.8, y: 0, z: -1, yaw: 0 }));
-  assert.equal(unitError({ id: 'archer-99', kind: 'archer', x: 0, y: 0, z: 2, yaw: 0 }, [], units, sc), `Only ${most} defenders here`);
+  assert.equal(unitError({ id: 'archer-99', kind: 'archer', x: 0, y: 0, z: 2, yaw: 0 }, [], units, sc), `Your walls shelter ${most}. Build more castle to make room`);
   assert.equal(survivalScenario({ ...s, blueprint: { ...s.blueprint, units: [...units, ...units, ...units].map((u, i) => ({ ...u, id: `archer-${i + 1}` })) } }).crew, most * 3, 'an old save keeps its people');
   let shots = 0; run({ ...s.blueprint, units }, sc, {}, S => { shots += S.units.list.filter(u => u.type === 'bowman' && u.mem.job === 'shoot' && u.state !== 'down').length; }); assert.ok(shots > 100, 'bowmen stop and shoot');
 });

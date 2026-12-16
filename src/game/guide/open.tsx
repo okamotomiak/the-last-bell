@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import type { OrbitControls } from 'three-stdlib';
 import type { Scenario, V3 } from '../../sim/model.ts';
-import { player, useGame } from '../store.ts';
+import { aside, modeOf, player, useGame } from '../store.ts';
 import { calm, live } from '../view/live.ts';
 import './guide.css';
 
@@ -17,14 +17,17 @@ let was: Pick<All, (typeof KEEP)[number]> | null = null, home: { sid: string; ey
 /** Where the picture looks from. The page sets it before it shows a new recording. */
 export const view = { eye: [4, 3, 7] as V3, at: [0, 1, 0] as V3 };
 
-/** Opens a page. Only while building: a siege needs both eyes. */
+/** A siege needs both eyes, so only while building. The Long Siege has no other time, so it waits. */
+export const canRead = () => { const g = useGame.getState(); return g.phase === 'build' || (g.phase === 'run' && modeOf(g.sid) === 'long'); };
+let cursor = 0;
+/** Opens a page. */
 export function openGuide(page?: string) {
-  const g = useGame.getState(); if (g.screen === 'guide') return g.set({ guide: page ?? g.guide }); if (g.phase !== 'build') return;
+  const g = useGame.getState(); if (g.screen === 'guide') return g.set({ guide: page ?? g.guide }); if (!canRead()) return;
   const o = live.orbit as OrbitControls | null; was = Object.fromEntries(KEEP.map(k => [k, g[k]])) as typeof was; was!.dialog = null; home = o && { sid: g.scenario().id, eye: o.object.position.toArray() as V3, at: o.target.toArray() as V3 };
-  player.focus = null; g.set({ screen: 'guide', guide: page ?? g.guide, dialog: null, sel: null, playing: false, speed: 1, overlay: false, isolate: false, side: false, toast: null });
+  aside.rec = g.phase === 'run' ? g.rec : null; cursor = player.cursor; player.focus = null; g.set({ screen: 'guide', guide: page ?? g.guide, dialog: null, sel: null, playing: false, speed: 1, overlay: false, isolate: false, side: false, toast: null });
 }
 /** Puts everything back as it was: the yard first, then the screen, so nothing reacts to the demo. */
-export function closeGuide() { const g = useGame.getState(); if (!was || g.screen !== 'guide') return; const { screen, ...rest } = was; was = null; player.cursor = 0; player.jumped++; player.focus = null; g.set(rest); g.set({ screen }); }
+export function closeGuide() { const g = useGame.getState(); if (!was || g.screen !== 'guide') return; const { screen, ...rest } = was; was = null; player.cursor = aside.rec ? cursor : 0; aside.rec = null; player.jumped++; player.focus = null; g.set(rest); g.set({ screen }); }
 
 /** Aims the camera at the demo, and hands it back when the guide closes. Sits after the yard's own camera, so its word is last. */
 export function GuideRig({ s }: { s: Scenario }) {

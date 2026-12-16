@@ -34,10 +34,11 @@ test('a siege is always one the physics can handle', () => {
   for (const raw of [null, 'x', { people: { footman: 1e9, captain: NaN }, engines: Array(40).fill({ type: 'tower', at: 9 }), duration: -4, shape: 'moon' }, { engines: [null, { type: 'dragon' }] }]) { const x = readSiege(raw); assert(headcount(x) <= LIMIT.people && x.engines.length <= LIMIT.engines && x.duration >= 10); siegeScenario(x); }
   const old = readSiege({ raiders: 10, wave2: 5, boulders: 3, mass: 200, duration: 40 }); assert.equal(old.people.footman, 15); assert.equal(old.waves, 2); assert.equal(old.stones!.count, 3); assert.equal(old.engines.length, 0);
 });
-test('a siege nobody can get into is skipped once the arrows stop', () => {
+test('a siege nobody can get into is skipped, and one that is being fought is not', () => {
   const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, bp = plan(sc, row('post', 48, -10.75, 0.457, 4.5), 'iron', [['archer', 7.9, 1]]);
-  const r = record(bp, sc), end = r.result!.tick, last = Math.max(...r.shots.filter(x => x.end !== Infinity).map(x => x.end)); let on = 0, late = 0; for (let t = 0; t < end; t += 10) if (stalemate(r, t)) { on += 10; if (t < last) late++; }
-  assert(r.result!.won && r.shots.length > 4); assert.equal(late, 0, 'never while arrows fly'); assert(on > end - last - 5 * 60 && on > 120, `${on} of ${end - last} ticks skipped`);
+  const r = record(bp, sc), end = r.result!.tick, from = r.events.find(e => e.type === 'muster')!.tick; let on = 0, soon = 0; for (let t = 0; t < end; t += 10) if (stalemate(r, t)) { on += 10; if (t < from + 4 * 60) soon++; }
+  assert(r.result!.won && r.shots.length > 4); assert.equal(soon, 0, 'not before they have waited a while'); assert(on > (end - from) * 0.6, `${on} of ${end - from} ticks skipped`);
+  for (let t = 0; t < rec.result!.tick; t += 10) assert(!stalemate(rec, t), `a lost fight is never skipped, at ${t}`);
 });
 test('the card reads wounds and morale at any moment, and old recordings still open', () => {
   const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, r = record(plan(sc, [], 'rope', [['archer', -1, -2], ['archer', 0, -2], ['archer', 1, -2], ['guard', 0, 1]]), sc), w = r.wounds!.find(x => x.part !== 'shield' && !x.last)!;

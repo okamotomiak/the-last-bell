@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isStone, isTrap, isWood, label, runError, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
 import { isPieceTool, isPlacing, isUnitTool, movePiece, type Tool } from '../editing.ts';
 import { GROUPS } from '../siege.ts';
-import { openGuide } from '../guide/open.tsx';
+import { canRead, openGuide } from '../guide/open.tsx';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
 import { about, coming, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
@@ -47,7 +47,7 @@ export function Dock() {
   );
 }
 /** Opens this object's page in the field guide. */
-const About = ({ id }: { id: string }) => (id === 'erase' ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
+export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 export function Tip() {
   const { tool, tag, seen, ledger } = usePick('tool', 'tag', 'seen', 'ledger'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : HOW[tool]?.[coarse() ? 1 : 0];
@@ -82,7 +82,8 @@ function Inspector() {
       {ties.length > 0 && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
       {touches > 0 && p && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
-      {u && <Wounds list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={u.kind === 'archer'} />}
+      {u?.hp !== undefined && <div className="gauge"><span>Health</span><Meter v={u.hp / UNIT_SPEC[u.kind].hp} tone={u.hp / UNIT_SPEC[u.kind].hp > 0.34 ? 'warm' : 'bad'} label="Health" /></div>}
+      {u && <Wounds list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
       <div className="pad" role="group" aria-label="Move a little"><span>Move</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Arrow key, Shift for more" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>

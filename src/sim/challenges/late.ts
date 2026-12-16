@@ -81,7 +81,7 @@ export const LATE: Record<string, Scenario> = {
   },
   moat: {
     id: 'moat',
-    version: 1,
+    version: 2,
     name: 'The Dry Bridge',
     lesson: 'Deep water, two crossings',
     seed: 101,
@@ -194,7 +194,7 @@ export const LATE: Record<string, Scenario> = {
   },
   last: {
     id: 'last',
-    version: 2,
+    version: 3,
     name: 'The Last Bell',
     lesson: 'Everything they have',
     seed: 140,
