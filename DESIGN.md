@@ -95,6 +95,7 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 | `sim/survival.ts` | Waves, carry over, repair and salvage (pure) |
 | `sim/scenarios.ts` | Challenges |
 | `game/` | React, three.js, storage, sound |
+| `game/guide/` | The field guide. **To add an object:** one entry in `entries.ts` (text, facts read from the code, one sourced fact) and one demo with the same id in `demos.ts`. Nothing else. `tests/guide.test.ts` fails until a new piece, person, engine or joint has both, and runs every demo |
 
 ## Contract between simulation modules
 Everything goes through the `Simulation` instance. The stub classes in each file are the contract: **keep those names and signatures**, add what you like.

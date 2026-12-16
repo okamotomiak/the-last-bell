@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
 import { B, Check, Dialog, Seg, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
@@ -39,6 +40,7 @@ function Help({ close }: { close: () => void }) {
       <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
       {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it a little.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
       <p>{touch ? 'Tap' : 'Click'} anyone during a siege to see their wounds and morale. A bad leg slows them down, and a bad arm slows their blows. In Survival your people keep their wounds until you pay to heal them.</p>
+      {useGame.getState().phase === 'build' && <button type="button" className="btn" onClick={() => openGuide()}><Icon n="eye" size={18} /> Field guide: every piece, trap and raider</button>}
       <details open={!touch}><summary>Keyboard</summary><dl className="keys">{KEYS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl></details>
     </Dialog>
   );

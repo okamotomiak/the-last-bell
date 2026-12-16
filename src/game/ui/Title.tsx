@@ -5,6 +5,7 @@ import { CHALLENGES, SCENARIOS } from '../../sim/scenarios.ts';
 import type { Difficulty, SurvivalState } from '../../sim/survival.ts';
 import { load } from '../storage.ts';
 import { modeOf, useGame } from '../store.ts';
+import { openGuide } from '../guide/open.tsx';
 import { calm } from '../view/live.ts';
 import { B, usePick } from './bits.tsx';
 import { Icon, Stars } from './icons.tsx';
@@ -16,8 +17,8 @@ export const toMenu = (screen: 'title' | 'challenges' | 'survival' = 'title') =>
 /** The yard sways slowly behind the menus. */
 export function Sway() {
   const controls = useThree(s => s.controls) as { autoRotate: boolean; autoRotateSpeed: number } | null, screen = useGame(s => s.screen);
-  useEffect(() => { if (controls && screen !== 'play') return () => { controls.autoRotate = false; }; }, [controls, screen]);
-  useFrame(({ clock }) => { if (controls && screen !== 'play') { controls.autoRotate = !calm(); controls.autoRotateSpeed = 0.35 * Math.cos(clock.elapsedTime * 0.08); } }, -3);
+  useEffect(() => { if (controls && screen !== 'play' && screen !== 'guide') return () => { controls.autoRotate = false; }; }, [controls, screen]);
+  useFrame(({ clock }) => { if (controls && screen !== 'play' && screen !== 'guide') { controls.autoRotate = !calm(); controls.autoRotateSpeed = 0.35 * Math.cos(clock.elapsedTime * 0.08); } }, -3);
   return null;
 }
 const Mode = ({ n, name, text, go }: { n: string; name: string; text: string; go: () => void }) => <button type="button" className="mode" onClick={go}><Icon n={n} size={30} /><span><b>{name}</b><small>{text}</small></span></button>;
@@ -33,7 +34,7 @@ function TitleMenu() {
         <Mode n="stone" name="Sandbox" text="Every piece, any siege you like" go={() => void open('sandbox')} />
         <Mode n="dial" name="Simulator" text="Change the rules and compare" go={() => void open('simulator')} />
       </div>
-      <div className="flex gap-2"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /></div>
+      <div className="flex flex-wrap gap-2"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
     </div>
   );
 }

@@ -11,13 +11,13 @@ export interface Pick { who: string | null; to: V3; off: V3; T: number; noted: V
 interface Flying { b: Body; by: string; acc: V3; vel: V3; people: number; hit: number }
 interface Kit { cad: number; mass: number; /** ticks between choosing and loosing */ lead: number; /** steepness of the throw, best first, or a flat speed */ pitch: number[]; speed: number; min: number; max: number; arc: number; wide: number; up: number; r: number }
 const rad = Math.PI / 180;
-const KIT: Partial<Record<EngineType, Kit>> = {
+export const KIT: Partial<Record<EngineType, Kit>> = {
   catapult: { cad: 8, mass: 140, lead: 60, pitch: [46, 56, 38, 64], speed: 0, min: 4, max: 34, arc: 180, wide: 1, up: 1.3, r: 1.6 },
   trebuchet: { cad: 16, mass: 340, lead: 24, pitch: [60, 68, 52], speed: 0, min: 8, max: 60, arc: 180, wide: 1.4, up: 2.3, r: 2.2 },
   ballista: { cad: 6, mass: 18, lead: 100, pitch: [], speed: 38, min: 2, max: 40, arc: 180, wide: 0.4, up: 0.15, r: 0.7 },
   mangonel: { cad: 9, mass: 60, lead: 45, pitch: [50, 60, 42, 68], speed: 0, min: 9, max: 24, arc: 45, wide: 0.55, up: 1, r: 1.3 },
 };
-const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.15 };
+export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.15 };
 /** Shots without effect before a crew tries something else. */
 const FUTILE = 3;
 /** Wind pushes stones far less than arrows. Crews learn to allow for it. */

@@ -1,0 +1,415 @@
+// The pages of the field guide. To add an object: write its entry here and a demo with the same id in demos.ts.
+// tests/guide.test.ts fails when an object in the game has no page, or a page has no working demo.
+// [click|tap] in the text shows the first word with a mouse and the second on a touch screen.
+// Numbers that could change belong in `facts`, where they are read from the game's own tables.
+import { REACH, REPAIR } from '../../sim/defenders.ts';
+import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
+import { MOVE, SWING } from '../../sim/engine-roll.ts';
+import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
+import { ARCH, FASTEN_COST, SPEC, UNIT_SPEC, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
+import { MOAT_MAX, TOP } from '../../sim/ladders.ts';
+import { chopTime } from '../../sim/raiders.ts';
+import type { Body } from '../../sim/sim.ts';
+import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
+import { FOLK } from '../../sim/units.ts';
+import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
+import { ENEMIES, RAIDERS } from '../story.ts';
+
+export type Fact = [label: string, value: string];
+export interface Uses { label: string; /** what wears it out */ note: string; /** does it hurt your own side */ own: string; safe: boolean }
+interface Text {
+  /** what it is, in a sentence or two */
+  what: string;
+  how: string[]; steps: string[]; good: string[]; bad: string[];
+  know: { text: string; source: string; url: string };
+  uses?: Uses; also?: string[];
+}
+export interface Entry extends Text { id: string; name: string; icon: string; group: string; facts: Fact[] }
+
+/** Groups in reading order, with the headings their pages use for steps, good and bad. */
+export const GROUPS = {
+  build: { name: 'Building pieces', heads: ['Set it up', 'Good for', 'What beats it'] },
+  fasten: { name: 'Fastenings', heads: ['Set it up', 'Good for', 'What beats it'] },
+  gates: { name: 'Gates and bridges', heads: ['Set it up', 'Good for', 'What beats it'] },
+  engines: { name: 'Your engines', heads: ['Set it up', 'Good for', 'What beats it'] },
+  traps: { name: 'Traps', heads: ['Set it up', 'Good for', 'What beats it'] },
+  people: { name: 'Your people', heads: ['Put them to work', 'Good for', 'What beats them'] },
+  raiders: { name: 'Raiders', heads: ['What they do', 'Watch out for', 'How to stop them'] },
+  siege: { name: 'Raider engines', heads: ['What it does', 'Watch out for', 'How to stop it'] },
+  nerve: { name: 'Wounds and morale', heads: ['What you will see', 'Make it work for you', 'Good to know'] },
+} as const;
+export type Group = keyof typeof GROUPS;
+
+// ---- numbers, straight from the game ----
+const PI = Math.PI, WOOD = 600, STONE = 2100; // kg in a cubic metre, checked against the simulation by the test
+/** kg */
+export function weight(k: Kind): number {
+  const s = SPEC[k], [x, y, z] = s.size; if (s.mat === 'engine') return ENGINE[k as EngineType].mass;
+  if (s.shape === 'log') return PI * (y > x ? x / 2 : y / 2) ** 2 * Math.max(x, y) * WOOD;
+  if (s.shape === 'wedge') return (ARCH.outerChord * (1 + ARCH.taper)) / 2 * y * z * STONE;
+  return x * y * z * (s.mat === 'stone' ? STONE : WOOD);
+}
+const n = (v: number) => String(+v.toFixed(1)), kg = (v: number) => (v >= 1000 ? `${n(v / 1000)} tonnes` : `${v >= 100 ? Math.round(v / 10) * 10 : Math.round(v)} kg`), m = (v: number) => `${n(v)} m`, sec = (v: number) => `${n(v)} s`, price = (v: number) => `${v} ${v === 1 ? 'credit' : 'credits'}`;
+const pull = (k: FastenKind) => `${n((TUNE[k].limit) / TUNE.gravity / 1000)} tonnes`;
+const size = (k: Kind) => { const [x, y, z] = SPEC[k].size; return isFlat(k) ? `${n(x)} by ${m(z)}` : SPEC[k].shape === 'log' ? m(Math.max(x, y)) + ' long' : `${n(x)} by ${n(y)} by ${m(z)}`; };
+/** How long one axeman needs for a fresh piece. */
+const chop = (kind: 'log' | 'gate') => `about ${Math.round(chopTime({ kind, dims: SPEC.post.size, wear: 0 } as unknown as Body) / TUNE.chopRate)} s`;
+const bad = (part: Scar['part']): Scar => ({ part, how: 'cut' });
+const isFlat = (k: Kind) => SPEC[k].mat === 'trap' && k !== 'logroll' || k === 'plank' || k === 'bridge';
+
+// ---- one helper for each sort of object ----
+const all: Entry[] = [];
+const add = (group: Group, id: string, name: string, icon: string, facts: Fact[], t: Text) => { all.push({ id, name, icon, group, facts, ...t }); };
+const piece = (group: Group, k: Kind, more: Fact[], t: Text) => add(group, k, SPEC[k].name, k, [['Cost', price(SPEC[k].cost)], ...(SPEC[k].mat === 'trap' ? [] : [['Weight', kg(weight(k))] as Fact]), ['Size', size(k)], ...more], t);
+const unit = (k: UnitKind, more: Fact[], t: Text) => add('people', k, UNIT_SPEC[k].name, k, [['Cost', price(UNIT_SPEC[k].cost)], ['Health', `${UNIT_SPEC[k].hp} hits`], ...more], t);
+const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'ladder' ? 'ladderman' : k, RAIDERS[k].name, k === 'crew' ? 'people' : k, [['Health', `${FOLK[k].hp} hits`], ['Speed', FOLK[k].pace === 1 ? `${m(TUNE.raiderSpeed)} a second` : `${Math.round(FOLK[k].pace * 100)}% of a footman`], ...more], t);
+const siege = (k: EngineType, id: string, more: Fact[], t: Text) => add('siege', id, ENEMIES[k].name, k, [['Weight', kg(ENGINE[k].mass)], ['Crew', String(HANDS[k])], ['Breaks after', `${Math.ceil(TOUGH[k])} hits of a 60 kg stone`], ...more], t);
+const reach = (k: { min: number; max: number }) => `${k.min} to ${m(k.max)}`;
+
+// ---- building pieces ----
+const strong = (limit: number): Fact => ['Hard to break', limit === TUNE.splitLog ? 'Same as a log' : `${n(limit / TUNE.splitLog)} times a log`];
+piece('build', 'post', [], {
+  what: 'An upright log, tied to the ground. A row of them is the quickest wall you can build.',
+  how: ['A post is held by the rope at its foot and by whatever it is tied to. A hard hit near the top pulls on that rope like a lever, and when the rope goes the post falls.', 'Posts standing in a row do not help each other much. In the demo one post takes the whole blow and the six beside it never move.'],
+  steps: ['Pick Post. [Click the ground to set one, or drag to set a row.|Drag on the ground to aim, lift your finger, then press Place.]', 'Keep the gaps small. Posts in a dragged row stand close enough that nobody fits through.', 'Lay a beam across the tops, or lean a brace against the back.'],
+  good: ['A first wall when credits are short', 'Legs for a deck, so archers stand high', 'A frame on both sides of a gate'],
+  bad: ['Axemen. They chop through a fresh post in seconds', 'Fire, which climbs from post to post', 'Heavy stones, when nothing holds the top'], also: ['beam', 'brace', 'axeman'],
+  know: { text: 'At Holme beach in Norfolk, 55 oak posts were set in a ring from trees felled in the spring of 2049 BC. Wet peat kept them until the sea uncovered them about 4,000 years later.', source: 'Lynn Museum, Seahenge', url: 'https://artsandculture.google.com/story/seahenge-lynn-museum/pwVhBxecshzaMQ?hl=en' },
+});
+piece('build', 'beam', [], {
+  what: 'A log that lies across the tops of posts and ties them into one frame.',
+  how: ['When one post is hit, the beam hands part of the blow to its neighbours. The load is shared by every foot instead of one.', 'In the demo the same stone hits both sides. The pair joined by a beam stands. The post on its own goes over.'],
+  steps: ['Set two or more posts first.', 'Pick Beam and point at the top of a post. The beam settles across it. [Drag across the posts to lay a whole row.|Press Place when it looks right.]', 'Wood ties itself with rope where it touches. Pick Fasten to change a joint to iron.'],
+  good: ['Making a row of posts act as one wall', 'Carrying a deck', 'Crossing a narrow moat'],
+  bad: ['Axes and fire, like all wood', 'A weak joint. The beam can only share what its ropes can hold'], also: ['post', 'plank', 'rope'],
+  know: { text: 'Westminster Hall in London still stands under the hammer-beam roof that Richard II ordered in 1393. It covers a hall 20 metres wide without a single pillar in the way.', source: 'UK Parliament', url: 'https://www.parliament.uk/about/living-heritage/building/palace/westminsterhall/architecture/the-hammer-beam-roof-/' },
+});
+piece('build', 'brace', [], {
+  what: 'A slanted log that leans against a post or a wall and stops it from tipping.',
+  how: ['A wall falls by leaning. A brace turns that lean into a push along the log and down into the ground, where there is plenty of strength.', 'In our tests a braced post stood up to a stone about three times heavier than the one that felled a lone post.'],
+  steps: ['Pick Brace and point at the side of the post or wall you want to hold up.', 'Put it on the inside, the side the wall would fall toward. Turn the view to get behind the wall.', 'Use Tilt [(T)|] for a steeper or flatter slant, and Turn [(R)|] to face it the other way.'],
+  good: ['Tall posts and thin walls', 'The frame of a gate that a ram will visit', 'The cheapest strength in the yard'],
+  bad: ['Axemen on the inside of the wall', 'Blows from the side it does not face'], also: ['post', 'ram', 'stone'],
+  know: { text: 'Props could also bring a castle down. At Rochester in 1215, King John’s miners held up the undermined keep with timber, then burned the props with the fat of forty pigs. A whole corner fell.', source: 'English Heritage, Rochester Castle', url: 'https://www.english-heritage.org.uk/visit/places/rochester-castle/history/' },
+});
+piece('build', 'plank', [], {
+  what: 'Flat boards that make a floor. People and engines can stand on them.',
+  how: ['A deck lies on beams and is tied to them. From up there archers see over the wall and their arrows reach a little farther.', 'Everything on a deck rests on the posts below. If those go, the floor and the people on it come down together.'],
+  steps: ['Build four posts with two beams across them.', 'Pick Deck and point at the beams. [Drag to fill the platform.|Press Place, then add the next board beside it.]', 'Pick a person or an engine and point at the deck to put them on top.'],
+  good: ['Archers, who shoot farther and over shields from above', 'Rock piles at the front edge', 'A walkway behind a stone wall'],
+  bad: ['Axemen at the legs', 'Fire underneath', 'The kick of a mangonel on a light frame'], also: ['archer', 'rocks', 'beam'],
+  know: { text: 'Castles had wooden fighting decks too. When an attack was expected, carpenters hung galleries called hourds from the tops of the walls. You can see rebuilt ones at Carcassonne in France.', source: 'Smithsonian Magazine', url: 'https://www.smithsonianmag.com/history/the-origin-story-balcony-180951755/' },
+});
+piece('build', 'stone', [strong(TUNE.splitStone)], {
+  what: 'A cut block. Stones stay put because they are heavy and because they grip each other.',
+  how: ['Axes do nothing to stone and fire does not spread through it. A wall one stone thick shrugs off blows that would fell a post.', 'Set dry, the stones can shift. The bottom courses are held down by the weight above, so the top course is always the weakest.'],
+  steps: ['Pick Stone. [Click for one, or drag a rectangle for a whole course.|Drag to aim, then press Place.]', 'Set each course half a stone over from the one below, like bricks.', 'Choose Dry or Mortar before you place them, or select a stone later and change it.'],
+  good: ['Walls where axemen are coming', 'A fire break. A gap of one metre stops flames', 'Height, once it is wide enough'],
+  bad: ['Trebuchets', 'Boulders at the top course', 'Rain, which makes stone slippery'], also: ['mortar', 'block', 'trebuchet'],
+  know: { text: 'The broch of Mousa in Shetland is a round tower of stones laid without any mortar. It was built around 300 BC and still stands about 13 metres high.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/mousa-broch/' },
+});
+piece('build', 'block', [strong(TUNE.splitBlock)], {
+  what: 'The heaviest piece you can buy. One great stone weighs as much as three ordinary ones.',
+  how: ['Weight is grip. A stone that knocks small blocks flying only nudges a great stone, and it takes a much harder blow to crack one.', 'In the demo both stacks are hit by the same boulder. The small stones break and scatter. The great stones stay.'],
+  steps: ['Pick Great stone and set it where the worst blows will land.', 'Use great stones for the bottom course, or for the corners, and fill in with ordinary stone.', 'Add mortar if the wall will be more than two high.'],
+  good: ['The spot an enemy engine keeps hitting', 'The foot of an arch', 'A weight on top of something that must not lift'],
+  bad: ['Trebuchets, in the end', 'Your purse'], also: ['stone', 'trebuchet', 'mortar'],
+  know: { text: 'The walls of Mycenae in Greece are made of boulders so large that later Greeks decided people could not have moved them. They said one-eyed giants, the Cyclopes, had done it.', source: 'Livius, Cyclopean walls', url: 'https://www.livius.org/articles/objects/cyclopean-walls/' },
+});
+piece('build', 'wedge', [strong(TUNE.splitBlock)], {
+  what: 'A stone cut wider at the top than at the bottom. Seven of them make an arch.',
+  how: ['Because each one is a wedge, it cannot drop out of the ring. The stones on both sides pinch it tighter the harder it is pushed down.', 'The weakness is a missing neighbour. In the demo one stone is knocked out of line and the whole arch follows.'],
+  steps: ['Use the Arch tool first. It places all seven at the right slant and adds the mortar.', 'Pick a single Arch stone to mend an arch or to build your own curve.', 'Turn and tilt it until its sides lie flat against the next stone.'],
+  good: ['Mending a broken arch for less', 'Building a curve of your own'],
+  bad: ['A heavy blow from the side', 'A foot that slides outward'], also: ['arch', 'mortar'],
+  know: { text: 'The Roman builders of the Pont du Gard in France cut marks into the arch stones for their level and position, so that each one went back in the right place. The arches have no mortar.', source: 'Electrum Magazine', url: 'https://www.electrummagazine.com/2018/12/pont-du-gard-why-did-roman-engineers-number-the-stones/' },
+});
+add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
+  what: 'Seven arch stones in a half circle. It makes an opening in a stone wall and carries what is built on top.',
+  how: ['Weight on an arch does not bend it. Each stone passes the push to the next, round the curve and down into the two feet.', 'In the demo the arch carries a great stone, then a 120 kg boulder lands on that. Nothing moves. A hard hit from the side is another matter.'],
+  steps: ['Find level ground, or two piers of the same height.', 'Pick Arch and point at the middle of the opening. All seven stones go in at once, with mortar.', 'Put stone against the feet so they cannot slide apart, then build on top.'],
+  good: ['A doorway in a stone wall', 'Holding up a high stone walk', 'A gap your guard can fill alone'],
+  bad: ['Boulders that strike it side on', 'Feet with nothing beside them', 'It is an open door. Somebody has to hold it'], also: ['wedge', 'block', 'guard'],
+  know: { text: 'The Zhaozhou Bridge in China crosses its river in a single 37 metre stone arch. Li Chun finished it in the year 605, and it is still there.', source: 'American Society of Civil Engineers', url: 'https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/zhaozhou-bridge' },
+});
+
+// ---- fastenings ----
+const knot = (k: FastenKind, name: string, more: Fact[], t: Text) => add('fasten', k, name, 'fasten', [['Cost', `${price(FASTEN_COST[k])} a joint`], ['Lets go at', pull(k)], ...more], t);
+knot('rope', 'Rope', [['Joins', 'Wood to wood or ground']], {
+  what: 'The tie every log starts with. Cheap, and it gives a little before it breaks.',
+  how: ['A rope joint holds two pieces at the spot where they touch. Pull hard enough and it lets go, and the log is loose.', 'In the demo two posts take the same light hit. One is tied at the foot and stays. The other was never tied.'],
+  steps: ['Just build. New wood ties itself with rope where it touches wood or the ground.', 'To tie or untie by hand, pick Fasten [(5)|] and [click|tap] a joint. Each [click|tap] steps through rope, iron and none.', 'Square marks on a joint mean rope. A hollow ring means nothing holds it.'],
+  good: ['Light walls and decks', 'Spreading your credits over more joints'],
+  bad: ['Heavy blows near the top of a tall post', 'Axes and fire, which take the log itself'], also: ['iron', 'mason', 'post'],
+  know: { text: 'The oldest piece of string we know of is a scrap of twisted bark fibre from a cave in France. It is more than 41,000 years old and was probably made by Neanderthals.', source: 'Scientific Reports', url: 'https://www.nature.com/articles/s41598-020-61839-w' },
+});
+knot('iron', 'Iron', [['Joins', 'Wood to wood or ground']], {
+  what: 'An iron strap in place of a rope. It holds more than twice as much.',
+  how: ['With iron at its foot a post stands up to a blow that would tear a rope apart.', 'Iron is stronger than the wood it holds. Hit it harder still and the strap stays where it is while the log splits.'],
+  steps: ['Choose Iron before you place new wood, next to the Turn button.', 'Or select a log and switch “Tied with” to Iron. The button shows the extra cost.', 'Or pick Fasten [(5)|] and [click|tap] a joint until you see a cross.'],
+  good: ['The foot of each post in the front wall', 'The frame beside a gate', 'A deck that carries an engine'],
+  bad: ['Axes and fire. Iron does not protect the wood', 'Very heavy stones, which split the log'], also: ['rope', 'brace', 'mangonel'],
+  know: { text: 'When the Roman army left its fort at Inchtuthil in Scotland, it buried about 875,000 iron nails in a pit, seven tonnes of them, rather than carry them home.', source: 'Australian National University Classics Museum', url: 'https://slll.cass.anu.edu.au/classics-museum/catalogue/objects/five-roman-nails-201214' },
+});
+knot('mortar', 'Mortar', [['Joins', 'Stone to stone or ground']], {
+  what: 'Glue for stone. It makes many small blocks behave like one big one.',
+  how: ['A dry wall loses its top stones first, because nothing holds them down. Mortar lets those stones hang on to the ones below.', 'It is stiff and it does not stretch. A sharp, heavy blow cracks the joint at once, and a wall that is all one lump can tip as one lump.'],
+  steps: ['Choose Mortar before you place new stone, next to the Turn button. The Arch tool always uses it.', 'Or select a stone and switch “Set” to Mortar. The button shows the cost.', 'Or pick Fasten [(5)|] and [click|tap] a joint between two stones.'],
+  good: ['The top course of any wall', 'Tall, thin walls', 'Rainy yards, where dry stone slips'],
+  bad: ['Trebuchet stones, which crack it', 'It cannot join stone to wood'], also: ['stone', 'arch', 'trebuchet'],
+  know: { text: 'About 1,500 years ago builders in China began to stir sticky rice soup into their lime mortar. The starch made it denser and stronger, and some of their tombs and walls have survived earthquakes.', source: 'American Chemical Society, EurekAlert', url: 'https://www.eurekalert.org/news-releases/581654' },
+});
+
+// ---- gates and bridges ----
+piece('gates', 'gate', [['Opens in', '2.2 s']], {
+  what: 'A wooden door that slides straight up when you say so, and down again.',
+  how: ['It has its own frame and needs no rope. While it is shut it is a wall. While it is up, anybody can walk through, friend or raider.', 'A stone or log lying in the doorway stops it from closing. People do not.'],
+  steps: ['Leave a gap in your wall one gate wide, with a strong post on each side.', 'Pick Gate and point at the gap. Turn it [with R|] so it lines up with the wall.', 'During the siege use the order Open gates [(5)|]. The same button shuts them.'],
+  good: ['Letting guards out to wreck an engine', 'Choosing where the raiders gather', 'Shutting the door behind the first few'],
+  bad: ['Rams. A gate lasts about seven swings', 'Axemen', 'Fire', 'Forgetting to close it'], also: ['ram', 'guard', 'bridge'],
+  know: { text: 'Chepstow Castle in Wales keeps the oldest castle doors in Europe. Tree rings show the wood was cut no later than the 1190s. The outside was covered in iron plates against fire and rams.', source: 'Cadw, Chepstow Castle', url: 'https://cadw.gov.wales/more-about-chepstow-castle' },
+});
+piece('gates', 'bridge', [['Moves in', '2.8 s']], {
+  what: 'A deck across a moat that you can lift. It starts raised.',
+  how: ['Lowered, it is the easy way over, and raiders will take it. Raised, it leaves them at the water’s edge.', 'Lift it while they are on it and they go in. Nobody in this yard can swim in armour. In the demo a footman finds that out.'],
+  steps: ['You need a yard with a moat.', 'Pick Drawbridge and point at your own bank. The hinge goes on your side, the free end over the water. Turn it [with R|] if it faces the wrong way.', 'During the siege use Open gates [(5)|] to lower it, and again to raise it.'],
+  good: ['Sallies across the moat', 'Luring raiders to one spot, then lifting it', 'Keeping rams and towers away from the wall'],
+  bad: ['Ladder carriers, who lay a ladder over a narrow moat', 'Axemen and fire, once they reach it'], also: ['gate', 'ladder', 'guard'],
+  know: { text: 'At Caerlaverock Castle in Scotland the oak from the moat bridges survived because it stayed wet. Its tree rings told historians when the castle was built, around 1270, and dated an older castle nearby.', source: 'Dendrochronicle', url: 'https://dendrochronicle.co.uk/castle-wood-at-caerlaverock/' },
+});
+
+// ---- your engines ----
+const worked = 'Put a guard or a mason close beside it, within 2.5 metres. Archers will not work it.';
+piece('engines', 'ballista', [['Range', reach(HOME_BALLISTA)], ['Shoots every', sec(HOME_BALLISTA.cad)], ['Turns', `${HOME_BALLISTA.arc}° each way`], ['Bolt', kg(HOME_BALLISTA.mass)]], {
+  what: 'A giant crossbow on a stand. It sends a heavy bolt in a flat, fast line.',
+  how: ['The bolt flies almost straight, so it hits what it can see and nothing behind a wall. It punches into engines and goes hard on anyone in the way.', 'It needs a person at the winch. If that person is hurt or called away, it stops.'],
+  steps: ['Pick Ballista and set it on the ground, on stone or on a deck with a clear view. Select it to see its reach drawn on the ground.', 'Turn it [with R|] to face the raiders’ engines.', worked, 'In the siege, use Focus [(1)|] and [click|tap] the engine you want gone.'],
+  good: ['Catapults and their crews', 'A ram or tower on its way in'],
+  bad: ['A wall in front of it', 'Anything outside its fan', 'An archer’s arrow at its crew'], also: ['mangonel', 'catapult', 'guard'],
+  know: { text: 'An inventory of Windsor Castle from 1330 lists a great ballista called Lady Gunilda. Her name is the best guess for where the English word gun comes from.', source: 'Online Etymology Dictionary', url: 'https://www.etymonline.com/word/gun' },
+});
+piece('engines', 'mangonel', [['Range', reach(KIT.mangonel!)], ['Throws every', sec(KIT.mangonel!.cad)], ['Turns', `${KIT.mangonel!.arc}° each way`], ['Stone', kg(KIT.mangonel!.mass)]], {
+  what: 'A throwing arm that lobs a stone high over your own wall.',
+  how: ['The stone goes up and over, so the mangonel can work from safety behind a wall. The first shots land wide, then it finds the range.', 'Each throw kicks backward. On the ground that is harmless. On a light deck it shakes the joints loose.'],
+  steps: ['Pick Mangonel and set it behind your wall. Select it to see the fan it can reach, and the ring close by that it cannot.', 'Turn it [with R|] toward the engines.', worked, 'Use Focus [(1)|] to choose its target.'],
+  good: ['Engines that stand still', 'Groups waiting outside the wall'],
+  bad: ['Anyone who gets close. It cannot shoot near its own feet', 'A weak deck under it', 'Raiders see a stone coming and step aside'], also: ['ballista', 'catapult', 'iron'],
+  know: { text: 'A song from the siege of Toulouse in 1218 says the stone thrower that killed the crusade leader Simon de Montfort was worked by noblewomen, girls and wives of the town.', source: 'Medievalists.net', url: 'https://www.medievalists.net/2015/06/hero-or-villain-two-views-on-simon-de-montfort-crusade-leader/' },
+});
+piece('engines', 'rocks', [['Rocks', String(ROCKS.n)], ['Each', kg(ROCKS.mass)], ['Between rocks', sec(ROCKS.gap / HZ)]], {
+  what: 'A heap of rocks on the edge of a wall, waiting for someone to push them over.',
+  how: [`A guard who stands beside it tips one rock at a time onto raiders at the foot of the wall. The fall does the work, so the pile must be at least ${m(ROCKS.drop)} above them.`, 'Raiders look up. Some will jump aside, and even a miss stops an axeman in the middle of his work.'],
+  steps: ['Build a deck or a stone wall with standing room behind the edge.', 'Pick Rock pile and set it right at the front edge.', 'Put a guard close behind it. He does the rest by himself.'],
+  good: ['Axemen at your posts', 'Whoever gathers at a gate', 'The foot of a ladder'],
+  bad: ['Arrows at the guard', 'Running out. The pile is not refilled during a siege'],
+  uses: { label: `Holds ${ROCKS.n}`, note: 'One rock for each push, then the pile is empty.', own: 'A rolling rock can knock down your own people too.', safe: false }, also: ['guard', 'plank', 'axeman'],
+  know: { text: 'King Pyrrhus of Epirus, whose costly wins gave us the phrase Pyrrhic victory, died in a street fight at Argos in 272 BC after a woman threw a roof tile at him from above.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/pyrrhus/' },
+});
+
+// ---- traps ----
+const lay = (name: string) => `Pick ${name} and point at open ground. Traps can go outside the build area, anywhere up to where the raiders come in.`;
+const unlit = 'Only raiders set it off. Your own people can cross it.';
+piece('traps', 'caltrops', [['Wound', '1 hit each'], ['Slows to', '40% speed'], ['Wears out after', '10 raiders']], {
+  what: 'A scatter of iron spikes. However one falls, a point sticks up.',
+  how: ['Each raider who walks in is pricked once and slows to less than half speed for as long as he is on the spikes. A wounded foot then leaves him limping.', 'They seldom kill. They hold people still in front of your archers.'],
+  steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.'],
+  good: ['Slowing a rush', 'The ground in front of a gate', 'Making archers count twice'],
+  bad: ['Room to walk round, once they have seen it', 'Rams and towers roll straight over'],
+  uses: { label: 'Holds 10', note: 'The spikes are used up after ten raiders. In Survival they stay for the next wave if fewer than five have crossed.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
+  know: { text: 'Archaeologists at Jamestown in Virginia have dug up seven iron caltrops from the early 1600s. Settlers had carried the old trap across the Atlantic.', source: 'Historic Jamestowne', url: 'https://historicjamestowne.org/collections/artifacts/caltrops/' },
+});
+piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
+  what: 'A deep hole under a lid of sticks. It looks like ground until somebody steps on it.',
+  how: ['The first raider drops in and is gone for good. So is the second. After that the hole is full and the rest walk across.', 'Once it has caught somebody the others know where it is. If there is another way, they take it.'],
+  steps: [lay('Covered pit'), 'Use it where the way is narrow, between rocks or in front of a gap.', 'Set two in a row, one behind the other, to catch the ones who feel safe.'],
+  good: ['The strongest raiders. Health does not matter', 'A narrow path', 'The first two through a broken gate'],
+  bad: ['Open ground, where they walk round it', 'A crowd. Only two fit'],
+  uses: { label: 'Holds 2', note: 'It swallows two raiders, then it is full.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
+  know: { text: 'Beside the Roman fort at Rough Castle in Scotland you can still see rows of pits dug as traps. Each hid a sharpened stake under brushwood. Soldiers called them lilies, for their shape.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/antonine-wall-rough-castle/history-and-stories/' },
+});
+piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
+  what: 'A loop of rope on the ground that closes round one ankle.',
+  how: ['The raider is stuck to the spot for eight seconds. The snare does not hurt him at all. What you do with those seconds is up to you.', 'In the demo one archer has time to finish a footman who could not get away.'],
+  steps: [lay('Snare'), 'It is small, so put it in a gap or right in front of something they want.', 'Make sure an archer or a guard can reach that spot.'],
+  good: ['A single dangerous raider, such as a captain', 'The cheapest trap there is', 'Gaps one person wide'],
+  bad: ['Nobody nearby to use the time', 'Groups. The rest keep walking'],
+  uses: { label: 'Used once', note: 'One raider, then the loop is spent.', own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
+  know: { text: 'In the 1380s the French count Gaston Phébus wrote a famous hunting book with a section on snares and traps. He did not like them much, and thought them less noble than the chase.', source: 'The Morgan Library & Museum', url: 'https://www.themorgan.org/exhibitions/illuminating-the-medieval-hunt' },
+});
+piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
+  what: 'A slick of oil. People slip on it, and a fire arrow turns it into a wall of flame.',
+  how: ['Unlit, it makes running raiders lose their feet, as often as they cross it. Lit, it burns everyone who stands in it and frightens those nearby.', 'Archers light it themselves when the order Fire arrows is on and a raider is in the oil or beside it.'],
+  steps: [lay('Oil'), 'Keep it well away from your own posts. It sets wood alight too.', 'Place an archer who can see it.', 'In the siege, give the order Fire arrows [(4)|] when they come close.'],
+  good: ['A crowd in one place', 'Breaking their nerve', 'Slowing a rush even without fire'],
+  bad: ['Rain, which puts the flames out early', 'Wood of your own beside it', 'No archer in sight'],
+  uses: { label: 'Works again and again, until lit', note: 'Slipping never uses it up. Once it burns out, it is gone.', own: 'Burning oil hurts anyone in it, your own people as well.', safe: false }, also: ['archer', 'morale', 'post'],
+  know: { text: 'Hot sand was a weapon too. When Alexander the Great attacked Tyre in 332 BC, the defenders heated sand in bronze and iron shields until it glowed and tipped it on his men. It slid under their armour.', source: 'Diodorus Siculus, book 17, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/17C*.html' },
+});
+piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
+  what: 'Three logs on a rack, held back by a trip line. One foot on the line and they all come.',
+  how: ['The logs roll straight ahead at running speed and sweep legs from under everyone in the lane. Knocked down, people are helpless for a moment, and frightened.', 'They keep rolling until something stops them. That can be a raider, a wall or one of your own guards.'],
+  steps: [lay('Log roll'), 'Turn it [with R|] so the trip line faces the raiders.', 'Leave the lane in front of it empty, and keep your own people out of it.'],
+  good: ['A tight group in a narrow way', 'A first shock, with archers ready behind it', 'Breaking their nerve early'],
+  bad: ['Anyone who comes from the side', 'Your own wall in front of it'],
+  uses: { label: 'Used once', note: 'All three logs go together.', own: 'The logs knock down anyone in the way, your own people as well.', safe: false }, also: ['morale', 'archer', 'oil'],
+  know: { text: 'Rolling things downhill is very old. In 401 BC, Xenophon’s Greek army was held up on a mountain road by tribesmen who rolled boulders down on it all night, some as big as a cartload.', source: 'Xenophon, Anabasis, Perseus Digital Library', url: 'https://cts.perseids.org/read/greekLit/tlg0032/tlg006/perseus-eng2/4.2.1-4.2.8' },
+});
+
+// ---- your people ----
+unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
+  what: 'Your long arm. Archers pick their own targets and lead the ones that move.',
+  how: ['They need to see what they shoot at. They go for the biggest danger first: climbers, axemen at your wood, ladder carriers, engine crews and captains.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.'],
+  steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front. They have little health.', 'In the siege, use Focus [(1)|] to choose a target and Fire arrows [(4)|] against oil and wooden engines.'],
+  good: ['Anyone slowed down by a trap', 'Engine crews, who have no cover', 'Climbers on a ladder'],
+  bad: ['Shield bearers coming straight at them', 'Bowmen', 'Anyone who reaches them'], also: ['plank', 'caltrops', 'shield'],
+  know: { text: 'On Henry VIII’s ship the Mary Rose, divers found an archer with a twisted spine and worn finger bones. Boys began to train with the longbow at about seven, and it shaped their bodies.', source: 'Mary Rose Museum', url: 'https://maryrose.org/meet-the-crew/the-archer-royal' },
+});
+unit('guard', [], {
+  what: 'Your strong arm. A guard holds one spot and fights whoever comes to it.',
+  how: ['Guards carry a shield that stops arrows from the front. They push ladders off the wall, tip rock piles and work your engines without being told.', 'A guard standing in the ring at the bell stops raiders from taking it, for as long as he stands.'],
+  steps: ['Pick Guard and place him where somebody has to hold: a gate, a gap, the top of a wall.', 'Keep one near the bell.', 'In the siege, Sally out [(3)|] sends guards to wreck an engine. Fall back [(2)|] brings everyone to the bell.'],
+  good: ['Gaps one or two people wide', 'Walls where ladders will come', 'Working a ballista or mangonel'],
+  bad: ['Being outnumbered in the open', 'Axemen, whose blows are heavy', 'Falling stones'], also: ['ladder', 'rocks', 'gate'],
+  know: { text: 'Real garrisons were small. Harlech Castle in Wales began with 36 people, ten of them crossbowmen. In 1294 and 1295 it still held out through a long siege.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Harlech_Castle/' },
+});
+unit('mason', [['Ties a joint in', sec(REPAIR / HZ)]], {
+  what: 'The one who mends. A mason ties broken joints, props up damaged wood and puts out fires.',
+  how: ['Masons look for work by themselves. They can only mend a piece that still stands where you built it. Once it has fallen, it is gone.', 'They are careful people. They leave when a raider comes near and return when it is quiet.'],
+  steps: ['Pick Mason and place him behind the wall, near the part that will be hit.', 'Leave him a clear path along the back.', 'One mason can also work a ballista or a mangonel if no guard is free.'],
+  good: ['Long sieges', 'Wooden castles, where fire is coming', 'Walls that an engine keeps shaking loose'],
+  bad: ['Raiders inside the wall', 'Damage that comes all at once'], also: ['rope', 'post', 'catapult'],
+  know: { text: 'Building a castle took an army. In 1296 the men in charge of Beaumaris in Wales wrote that they needed 400 masons, 200 quarrymen and 2,000 labourers to go on.', source: 'Castles of Wales, the letter of 1296', url: 'https://castlewales.com/beau3.html' },
+});
+
+// ---- raiders ----
+raider('footman', [], {
+  what: 'The ordinary raider. He is quick, he has no special tool, and he wants the bell.',
+  how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
+  steps: ['They run for the bell by the safest short way.', 'They push through gaps and shove your people aside.', 'They pick up work that is free, such as a ladder or an empty place at an engine.'],
+  good: ['Any gap as wide as a person', 'A gate you left open', 'The moment a wall comes down'],
+  bad: ['A closed wall and a guard at the bell', 'Caltrops, pits and log rolls', 'Archers, when the way is long'], also: ['guard', 'caltrops', 'captain'],
+  know: { text: 'Near Courtrai in 1302, Flemish townsmen on foot beat an army of French knights. They took hundreds of golden spurs from the fallen and hung them in a church.', source: 'EBSCO Research Starters', url: 'https://www.ebsco.com/research-starters/military-history-and-science/battle-courtrai' },
+});
+raider('axeman', [['Fresh post', chop('log')], ['Gate', chop('gate')]], {
+  what: 'A raider with an axe for your wood. Posts, beams, braces, decks and gates are all firewood to him.',
+  how: ['He picks the one piece that opens the best way in and stands there until it falls. Several axemen work faster on the same piece.', 'A near miss from a rock or an arrow in the arm makes him lose time. Stone he leaves alone.'],
+  steps: ['He walks to the wooden piece he has chosen.', 'He chops until it gives way. Damaged wood goes sooner.', 'The others come through the hole.'],
+  good: ['A wooden wall without archers in sight', 'One post that holds up a whole deck', 'The moment he stops walking. That is your chance'],
+  bad: ['Stone where the path is shortest', 'Rocks from above', 'Archers. They shoot axemen at the wood first'], also: ['stone', 'rocks', 'post'],
+  know: { text: 'The emperors in Constantinople kept a guard of northerners known for their axes. One of them seems to have scratched his name, Halfdan, in runes on a parapet inside Hagia Sophia.', source: 'University of Notre Dame, Medieval Studies', url: 'https://sites.nd.edu/manuscript-studies/2020/06/05/varangian-guards-and-their-traces-in-istanbul-runic-inscriptions-in-hagia-sophia/' },
+});
+raider('shield', [], {
+  what: 'A slow, sturdy raider behind a big shield. Arrows from the front stick in the wood.',
+  how: ['He walks ahead of somebody who needs cover and takes the arrows for both of them. Every arrow he catches stays in his shield.', 'The shield guards his front. Arrows from the side, from behind or falling steeply get past it.'],
+  steps: ['He picks a friend to cover. Axemen at work come first, then ladder carriers.', 'He walks in front of him toward your wall.', 'He fights like the rest when he gets there.'],
+  good: ['Archers wasting arrows on him', 'An axeman working safely behind him'],
+  bad: ['Archers high up, or off to one side', 'A pit. His shield does not help', 'Stones and bolts', 'A guard in a narrow gap'], also: ['archer', 'plank', 'pit'],
+  know: { text: 'Medieval crossbowmen used a shield as tall as a person, called a pavise. It had a prop at the back, so it stood by itself while they reloaded behind it.', source: 'The Metropolitan Museum of Art', url: 'https://www.metmuseum.org/art/collection/search/23333' },
+});
+raider('ladder', [['Wall height', `up to ${m(TOP)}`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
+  what: 'A raider who carries a ladder. Two together carry it faster.',
+  how: ['He looks for a wall that the ladder can top, with somewhere to climb down behind. Once it is up, everyone uses it.', 'A ladder can also lie flat across a narrow moat as a bridge.'],
+  steps: ['He carries the ladder to the wall he has chosen.', 'He raises it against the top. This takes a few seconds.', 'He climbs, and the others follow.'],
+  good: ['Stone walls with nobody on top', 'Low decks', 'A narrow moat'],
+  bad: ['A guard on the wall, who pushes the ladder off', 'Archers while he is carrying or climbing', 'A wall too high for the ladder'], also: ['ladder', 'guard', 'stone'],
+  know: { text: 'One night in March 1314, about thirty men climbed the north face of Edinburgh’s castle rock and went over the wall on rope ladders. Their guide knew the way because he used to slip out to meet his sweetheart.', source: 'Edinburgh Castle', url: 'https://blog.edinburghcastle.scot/750-years-of-robert-the-bruce/' },
+});
+raider('bowman', [], {
+  what: 'A raider who stays back and shoots at your people.',
+  how: ['He stops well back, at a spot from which he can see one of your people. If he can, he picks one where few of your archers see him.', 'He has little health and does not like a close fight. Left alone, he slowly empties your walls.'],
+  steps: ['He finds a spot 7 to 17 metres away.', 'He shoots again and again, at your archers first.', 'When the way to the bell is open he comes too.'],
+  good: ['Archers who stand in the open', 'The person who works your engine'],
+  bad: ['Your own archers, from higher up', 'Posts or stone in front of your people', 'Guards, whose shields stop his arrows'], also: ['archer', 'guard', 'shield'],
+  know: { text: 'Richard the Lionheart was killed by one shot. In 1199 he was walking outside the small castle of Châlus without his mail when a crossbow bolt hit his shoulder. The wound went bad and he died days later.', source: 'History Hit', url: 'https://www.historyhit.com/how-did-richard-the-lionheart-die/' },
+});
+raider('captain', [['Steadies', 'everyone within 6 m']], {
+  what: 'The leader. He keeps the others brave and decides where they break in.',
+  how: ['Raiders close to him are only half as easily frightened, and they calm down faster. While he lives, the attack holds together.', 'When he falls, everyone around him takes a fright at once. That is often enough to send them running.'],
+  steps: ['He stays behind the front line.', 'He picks the spot where the wall should be opened.', 'The others gather there and go in as soon as it opens.'],
+  good: ['A raid that does not run when it should', 'Many raiders who all go to one place'],
+  bad: ['Focus on him with every archer', 'A ballista bolt', 'A pit or a snare on his way'], also: ['morale', 'archer', 'snare'],
+  know: { text: 'At Orléans in 1429, Joan of Arc was hit by an arrow in the fighting. She had the wound dressed and went back to her soldiers. The siege was over within days.', source: 'History.com', url: 'https://www.history.com/this-day-in-history/joan-of-arc-relieves-orleans' },
+});
+raider('crew', [], {
+  what: 'The people who wind, load and push the engines.',
+  how: ['An engine is only as good as its crew. With half of them gone it works at half speed, and with nobody it stands still.', 'They are lightly armed and have no cover while they work. If their engine is lost they pick up the fight like footmen.'],
+  steps: ['They walk to their places at the engine.', 'They wind and load, or push.', 'Spare raiders may take an empty place.'],
+  good: ['An engine that starts again. Somebody has taken over'],
+  bad: ['Archers in range. This is the cheapest way to stop a catapult', 'Guards on a sally', 'Fire arrows, which also burn the engine'], also: ['catapult', 'archer', 'guard'],
+  know: { text: 'Engineer is a war word. In the Middle Ages an engineer was the person who built or worked the siege engines.', source: 'Middle English Dictionary, University of Michigan', url: 'https://quod.lib.umich.edu/m/middle-english-dictionary/dictionary/MED13814' },
+});
+
+// ---- raider engines ----
+const thrown = (k: 'catapult' | 'trebuchet' | 'ballista'): Fact[] => [['Range', reach(KIT[k]!)], ['Shoots every', sec(KIT[k]!.cad)], [k === 'ballista' ? 'Bolt' : 'Stone', kg(KIT[k]!.mass)]];
+siege('catapult', 'catapult', thrown('catapult'), {
+  what: 'The common stone thrower. It stands back and wears your wall down, one stone after another.',
+  how: ['The first stone lands wide. The crew corrects, and from the fourth on they land close together. If nothing gives way after a few good hits, it looks for something weaker.', 'A ring on the ground shows where the next stone will land, and how soon.'],
+  steps: ['The crew walks up and starts to wind.', 'It aims at what stands between the raiders and the bell.', 'It throws, corrects, and throws again.'],
+  good: ['Tall posts with nothing behind them', 'The same spot being hit twice'],
+  bad: ['Archers at the crew', 'Your ballista or mangonel', 'A sally by two guards', 'Braces and great stones where it aims'], also: ['crew', 'ballista', 'brace'],
+  know: { text: 'The Greek writer Diodorus says the catapult was invented in Syracuse around 399 BC. The ruler Dionysius had gathered the best craftsmen he could find, with high pay, prizes and dinners at his own table.', source: 'Diodorus Siculus, book 14, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/14D*.html' },
+});
+siege('trebuchet', 'trebuchet', thrown('trebuchet'), {
+  what: 'The biggest thrower of all. A falling weight swings a long arm and a stone heavier than four men.',
+  how: ['It is slow, and it does not have to be fast. One stone cracks mortar and breaks blocks that a catapult only scratches.', 'It can reach the whole yard from the far edge, so hiding does not help. Stopping it does.'],
+  steps: ['It stands far away from your archers.', 'The crew hauls the weight up. This takes a while.', 'The stone comes in from high up, and everyone near it feels it land.'],
+  good: ['People standing near the place it aims at', 'Tall mortared walls that tip as one'],
+  bad: ['Guards on a sally while it reloads', 'Fire arrows', 'A second wall behind the first', 'Archers on the highest deck you can build'], also: ['block', 'guard', 'mortar'],
+  know: { text: 'At Stirling in 1304, Edward I had a giant trebuchet built and named it the War Wolf. The castle wanted to surrender, and he made them wait until he had tried it out.', source: 'Historic Environment Scotland', url: 'https://blog.historicenvironment.scot/2024/04/the-war-wolf-at-stirling-castle/' },
+});
+siege('ballista', 'bolt', thrown('ballista'), {
+  what: 'The raiders’ own giant crossbow. Flat, quick and very accurate.',
+  how: ['A bolt weighs little next to a stone, but it is so fast that it splits a log or knocks one block out of a wall.', 'It needs a clear line. What it cannot see, it cannot hit.'],
+  steps: ['One person works it.', 'It picks a piece in plain view.', 'It shoots every few seconds, always flat.'],
+  good: ['Single posts that carry a lot', 'Your people on an open deck'],
+  bad: ['One arrow at the one who works it', 'Great stones in the line of fire', 'Your own ballista, which can shoot back'], also: ['ballista', 'block', 'archer'],
+  know: { text: 'The Roman engineer Vitruvius wrote that the two rope springs of a ballista had to be tuned by ear. If both gave the same note when struck, it would shoot straight.', source: 'Vitruvius, On Architecture, book 10', url: 'https://lexundria.com/vitr/10.12/mg' },
+});
+siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every', sec(SWING)]], {
+  what: 'A tree trunk with an iron head, slung under a roof on wheels.',
+  how: ['It rolls up to a gate if you have one, or else to a wooden wall, and beats on it. The roof keeps arrows off the people who push.', 'A gate breaks after about seven swings, a post after about three.'],
+  steps: ['Four people push it toward your gate.', 'It stops against the wood and starts to swing.', 'Everyone else waits close by for the door to break.'],
+  good: ['A gate with a clear road in front', 'A wooden wall without braces'],
+  bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat'], also: ['gate', 'brace', 'ballista'],
+  know: { text: 'On an Assyrian carving of the siege of Lachish in 701 BC, defenders throw torches at a battering ram. One of the crew leans out with a long ladle and pours water on it to keep it from burning.', source: 'British Museum, the Lachish reliefs', url: 'https://www.britishmuseum.org/collection/object/W_1856-0909-14_1' },
+});
+siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Wall height', '2 to 4.6 m']], {
+  what: 'A wooden tower on wheels, taller than your wall, with a ramp at the top.',
+  how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'It is slow and heavy, and it is all wood.'],
+  steps: ['Four people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.'],
+  good: ['A long stone wall with nobody on it', 'A flat road right up to the wall'],
+  bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push', 'Fire arrows', 'Guards at the place where the ramp lands', 'A wall higher than it can reach'], also: ['ladder', 'guard', 'archer'],
+  know: { text: 'Demetrius brought a siege tower more than 30 metres high against Rhodes in 305 BC, and failed. The people of Rhodes sold what he left behind and used the money for a giant statue, the Colossus.', source: 'National Geographic', url: 'https://www.nationalgeographic.com/history/history-magazine/article/colossus-of-rhodes-ancient-greece-statue' },
+});
+add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall height', `up to ${m(TOP)}`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
+  what: 'The simplest siege engine. It turns any low wall into a staircase.',
+  how: ['Once it leans on the wall, anyone can climb it, one behind the other. It stays until somebody pushes it away or it burns.', 'Pushing works even when it is full. In the demo two raiders are on it when the guard gives it a shove.'],
+  steps: ['Ladder carriers bring it and set it up.', 'Raiders climb while others wait at the foot.', 'Laid flat, it makes a footbridge over a narrow moat.'],
+  good: ['The part of the wall where nobody stands', 'A second ladder while you deal with the first'],
+  bad: ['One guard on top, close to where it lands', 'Archers along the wall', 'Rocks for the people at the foot', 'One more course of stone'], also: ['ladderman', 'guard', 'rocks'],
+  know: { text: 'When the Plataeans planned to break out through the enemy’s siege wall in 428 BC, they counted its layers of bricks to work out how long their ladders had to be. Many people counted, in case some got it wrong.', source: 'Thucydides, book 3, Perseus Digital Library', url: 'https://cts.perseids.org/read/greekLit/tlg0003/tlg001/1st1K-eng1/3.20.1-3.20.4' },
+});
+
+// ---- wounds and morale ----
+add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad('legL')])}% speed`], ['Two bad legs', `${100 * limpOf([bad('legL'), bad('legR')])}% speed`], ['Bad sword arm', `${gripOf([bad('armR')], false)} times slower`]], {
+  what: 'Every hit lands somewhere. Where it lands changes what that person can still do.',
+  how: ['A leg wound makes someone limp. An arm wound makes blows slower, and a bow harder to draw. Enough hits and they are out of the fight.', 'It works the same way for both sides.'],
+  steps: ['[Click|Tap] anyone during a siege to see their wounds and how brave they feel.', 'An arrow caught on a shield is counted there, and costs nothing.', 'Caltrops always hit a leg.'],
+  good: ['Slow them with caltrops, then shoot', 'A limping axeman takes longer to reach your wall', 'Rest your own wounded behind the line'],
+  bad: ['In Survival your people keep their wounds until you pay to heal them', 'In all other yards everyone starts fresh'], also: ['caltrops', 'archer', 'morale'],
+  know: { text: 'In 1403 the future Henry V, aged sixteen, was hit in the face by an arrow that went in about 15 centimetres. The surgeon John Bradmore designed a special tool to draw out the head, and the prince lived.', source: 'Folger Shakespeare Library', url: 'https://www.folger.edu/blogs/shakespeare-and-beyond/saving-prince-henry/' },
+});
+add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within 6 m'], ['Your people', 'never run']], {
+  what: 'Raiders are people too. Frighten them enough and they turn and run.',
+  how: ['Being hurt, being knocked over, fire close by and seeing a friend fall all add to the fear. It fades when things are quiet.', 'Each raider has a limit of his own. Past it he runs for the way out, and he does not come back.'],
+  steps: ['The first raiders turn round while others still come on.', 'Fear spreads. A group that loses several at once can break all together.', 'A captain nearby keeps them in the fight.'],
+  good: ['Let many things happen at once: a log roll, then arrows', 'Take out the captain first', 'Light the oil when they are close together'],
+  bad: ['You do not have to kill everyone. In most yards driving them off wins as well', 'One frightening moment does more than a slow trickle'], also: ['captain', 'logroll', 'oil'],
+  know: { text: 'At Hastings in 1066 a rumour went round that Duke William was dead, and his men began to run. He pushed back his helmet to show his face, and they turned and fought on.', source: 'English Heritage', url: 'https://www.english-heritage.org.uk/learn/1066-and-the-norman-conquest/what-happened-battle-hastings/' },
+});
+
+export const ENTRIES: readonly Entry[] = all;
+/** The fasten tool opens the first kind of joint. */
+export const entryOf = (id: string) => all.find(e => e.id === (id === 'fasten' ? 'rope' : id)) ?? all[0];
+/** Picks the words for a mouse or for a finger. */
+export const words = (t: string, touch: boolean) => t.replace(/\[([^\]|]*)\|([^\]]*)\]/g, (_, a: string, b: string) => (touch ? b : a)).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1');

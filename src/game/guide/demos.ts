@@ -1,0 +1,105 @@
+// The little sieges behind the field guide. Each is a real blueprint and yard, run by the real simulation.
+// The page shows one held at its first moment, then plays it. tests/guide.test.ts runs them all.
+import { plan, range, row, shoulders, type Put, type PutUnit } from '../../sim/layout.ts';
+import { CALM, type Blueprint, type EngineSpec, type FastenKind, type Group, type Impact, type RaiderType, type Scenario, type V3 } from '../../sim/model.ts';
+import { SCENARIOS } from '../../sim/scenarios.ts';
+import { tickOf, type Command, type EvType, type SimOptions } from '../../sim/tune.ts';
+
+export interface Demo {
+  scenario: Scenario; blueprint: Blueprint; options: SimOptions;
+  /** second the replay stops and starts over */
+  end: number;
+  /** where the camera starts, and what it looks at */
+  eye: V3; at: V3;
+  /** a closer look for the still picture, and the second it is held at (0 when left out) */
+  near?: [eye: V3, at: V3, pose?: number];
+  /** the event that must happen, or the demo shows nothing. The test looks for it. */
+  key: { type: EvType; id?: RegExp; words?: RegExp };
+  /** arrows this one must catch unhurt before it is first wounded */
+  catches?: RegExp;
+  /** pieces that must still stand where they were built at the end, and ones that must not */
+  stands?: RegExp; falls?: RegExp;
+}
+interface Make extends Pick<Demo, 'end' | 'eye' | 'at' | 'key' | 'stands' | 'falls' | 'catches' | 'near'> {
+  puts?: Put[]; fasten?: 'rope' | 'iron' | null; mortar?: boolean; units?: PutUnit[];
+  /** side by side tests: fastenings on these pieces change to another kind, or go */
+  retie?: [RegExp, FastenKind | null];
+  /** pieces already damaged when it starts */
+  worn?: Record<string, number>;
+  raid?: [RaiderType, number, number?][]; hits?: Impact[]; engines?: EngineSpec[]; orders?: [number, Command][];
+  /** z of the line raiders start from, half its width, and its middle */
+  from?: number; wide?: number; mid?: number; yard?: Partial<Scenario>;
+}
+
+const BASE = SCENARIOS.sandbox;
+function demo(id: string, { puts = [], fasten = 'rope', mortar, units = [], raid = [], hits = [], engines, orders = [], retie, worn, from = 5, wide = 1, mid = 0, yard, ...show }: Make): Demo {
+  const groups: Group[] = raid.map(([type, count, t = 0]) => ({ type, count, t }));
+  const scenario: Scenario = {
+    ...BASE, id: `guide-${id}`, name: 'Field guide', weather: CALM, duration: show.end, repel: false, groups, impacts: hits, ...(engines ? { engines } : {}),
+    entry: { x0: mid - wide, x1: mid + wide, z0: from, z1: from + 1.5 }, ...yard,
+  };
+  const blueprint = plan(scenario, puts, fasten, units, mortar);
+  if (retie) { const [who, kind] = retie; blueprint.fastenings = blueprint.fastenings.flatMap(f => (!who.test(f.a) && !who.test(f.b) ? [f] : kind ? [{ ...f, kind }] : [])); }
+  if (worn) blueprint.pieces = blueprint.pieces.map(p => (worn[p.id] ? { ...p, wear: worn[p.id] } : p));
+  return { scenario, blueprint, options: { script: orders.map(([t, cmd]) => ({ tick: tickOf(t), cmd })) }, ...show };
+}
+const hit = (t: number, x: number, y: number, mass: number, z = 0, flight = 0.9): Impact => ({ t, from: [x, 2.5, 12], target: [x, y, z], mass, flight });
+const engine = (type: EngineSpec['type'], x: number, z: number, o: Partial<EngineSpec> = {}): EngineSpec => ({ id: `${type}-1`, type, x, z, ...o });
+/** A wall of stones n courses high, every second course shifted half a stone. */
+const courses = (n: number, z: number, long = 7): Put[] => range(n, i => i as never).flatMap((_, j) => row('stone', j % 2 ? long - 1 : long, -0.46 * (long - 1) + (j % 2 ? 0.46 : 0), 0.92, z));
+/** A platform 2.8 m up on four posts. */
+const deck = (z = 0): Put[] => [['post', -1.05, z + 0.8], ['post', 1.05, z + 0.8], ['post', -1.05, z - 0.8], ['post', 1.05, z - 0.8], ['beam', 0, z + 0.8], ['beam', 0, z - 0.8], ...row('plank', 3, -0.92, 0.92, z, 90)];
+/** Rock on both sides, so the only way on is through the middle. */
+const pass = (half: number, front = 1.5, back = -3) => ({ terrain: shoulders(half, front, back, 1.5) });
+
+const make: Record<string, Make> = {
+  // ---- wood and stone ----
+  post: { puts: row('post', 7, -2.325, 0.775, 0), hits: [hit(1.5, 0, 1.4, 160)], end: 6, eye: [4.5, 2.8, 6.5], at: [0, 1.1, 0], key: { type: 'release', id: /^post-4/ }, stands: /^post-[^4]$/, falls: /^post-4$/ },
+  beam: { puts: [...row('post', 2, -3.2, 2.1, 0), ['beam', -2.15, 0], ['post', 2, 0]], hits: [hit(1.5, -3.2, 1.4, 70), hit(1.5, 2, 1.4, 70)], end: 5, eye: [3.5, 3, 7.5], at: [-0.4, 1.2, 0], key: { type: 'release', id: /^post-3/ }, stands: /^(post-[12]|beam)/, falls: /^post-3/ },
+  brace: { puts: [['post', -1.6, 0], ['brace', -1.6, -1.1, -90, 45], ['post', 1.6, 0]], hits: [hit(1.5, -1.6, 2, 110), hit(1.5, 1.6, 2, 110)], end: 5, eye: [-5, 2.8, 4.6], at: [0, 1, -0.4], key: { type: 'release', id: /^post-2/ }, stands: /^(post-1|brace)/, falls: /^post-2/ },
+  plank: { puts: deck(), units: [['archer', -0.6, 0.2], ['archer', 0.6, 0.2]], raid: [['footman', 3]], from: 7, end: 9, eye: [6, 3.6, 6], at: [0, 1.8, 1], key: { type: 'hurt', id: /^footman/ }, stands: /^(post|beam|plank)/ },
+  stone: { puts: [...row('post', 3, -3, 0.775, 0), ...[0, 1, 2, 3].flatMap(j => row('stone', j % 2 ? 2 : 3, j % 2 ? 1.54 : 1.08, 0.92, 0))], hits: [hit(1.5, -2.225, 1.2, 130), hit(1.5, 2, 1.2, 130)], end: 5, eye: [3.2, 2.8, 7], at: [0.5, 0.9, 0], key: { type: 'release', id: /^post-2/ }, stands: /^stone/, falls: /^post-2/ },
+  block: { puts: [['block', -1.5, 0], ['block', -1.5, 0], ...row('stone', 2, 1.04, 0.92, 0), ['stone', 1.5, 0], ['stone', 1.5, 0]], hits: [hit(1.5, -1.5, 1, 160), hit(1.5, 1.5, 1, 160)], end: 5, eye: [2.2, 2.6, 5.6], at: [0, 0.7, 0], key: { type: 'fracture', id: /^stone/ }, stands: /^block/, falls: /^stone-4/ },
+  wedge: { puts: [['arch', 0, 0]], mortar: true, hits: [hit(1.5, -0.6, 1.5, 240)], end: 6, eye: [2.8, 2.4, 5], at: [0, 0.9, 0], key: { type: 'shift', id: /^wedge/ }, falls: /^wedge-4/ },
+  arch: { puts: [['arch', 0, 0], ['block', 0, 0]], hits: [{ t: 2, from: [0, 8, 0.01], target: [0, 2.6, 0], mass: 120, flight: 0.9 }], mortar: true, end: 6, eye: [3.5, 2.6, 5.5], at: [0, 1.2, 0], key: { type: 'impact' }, stands: /^wedge/ },
+  // ---- fastenings ----
+  rope: { puts: [['post', -1.4, 0], ['post', 1.4, 0]], retie: [/^post-2/, null], hits: [hit(1.5, -1.4, 1.6, 40), hit(1.5, 1.4, 1.6, 40)], end: 5, eye: [2.6, 2.4, 5.6], at: [0, 1, 0], key: { type: 'shift', id: /^post-2/ }, stands: /^post-1/, falls: /^post-2/ },
+  iron: { puts: [['post', -1.4, 0], ['post', 1.4, 0]], fasten: 'iron', retie: [/^post-2/, 'rope'], hits: [hit(1.5, -1.4, 1.6, 70), hit(1.5, 1.4, 1.6, 70)], end: 5, eye: [2.6, 2.4, 5.6], at: [0, 1, 0], key: { type: 'release', id: /^post-2/ }, stands: /^post-1/, falls: /^post-2/ },
+  mortar: { puts: [-2, 2].flatMap(x => [0, 1, 2, 3].flatMap(j => row('stone', j % 2 ? 2 : 3, x - (j % 2 ? 0.46 : 0.92), 0.92, 0))), mortar: true, retie: [/^stone-1[1-9]|stone-20/, null], hits: [hit(1.5, -2, 1.2, 240), hit(1.5, 2, 1.2, 240)], end: 5, eye: [2.8, 2.9, 7.6], at: [0.3, 0.8, 0], key: { type: 'shift', id: /^stone-(1[1-9]|20)/ }, stands: /^stone-([1-6]|8|9|10)$/, falls: /^stone-19/ },
+  // ---- gates ----
+  gate: { puts: [...row('post', 2, -2.325, 0.775, 0), ...row('post', 2, 1.55, 0.775, 0), ['gate', 0, 0]], raid: [['footman', 3]], from: 6, yard: pass(2.7), orders: [[0.5, { type: 'gate', id: null, open: true }], [2, { type: 'gate', id: null, open: false }]], end: 9, eye: [5, 3.4, 7], at: [0, 1.2, 0], key: { type: 'gate', words: /closing/ } },
+  bridge: { puts: [['bridge', 0, 1.4]], raid: [['footman', 5]], from: 6.5, yard: { moats: [{ x0: -10, x1: 10, z0: 0, z1: 2.6 }] }, orders: [[0.2, { type: 'gate', id: null, open: true }], [5.2, { type: 'gate', id: null, open: false }]], end: 11, eye: [6, 4, 6.5], at: [0, 0.6, 1.3], key: { type: 'splash' } },
+  // ---- your engines ----
+  ballista: { puts: [['ballista', 0, -2]], units: [['guard', 0, -3.2]], engines: [engine('catapult', 1, 12, { aim: 'bell' })], end: 16, eye: [3.2, 3.2, -7.5], at: [0.4, 1, 1.5], near: [[3, 1.8, 0.4], [0, 0.7, -2.4]], key: { type: 'hurt', id: /^catapult/ } },
+  mangonel: { puts: [['mangonel', 0, -2]], units: [['guard', 0, -3.2]], engines: [engine('catapult', 1, 12, { aim: 'bell' })], end: 20, eye: [3.2, 3.6, -7.5], at: [0.4, 1.2, 1.5], near: [[3, 2, 0.6], [0, 0.7, -2.3]], key: { type: 'hurt', id: /^catapult/ } },
+  rocks: { puts: [...row('post', 4, -1.1625, 0.775, 0.7), ...row('post', 2, -1.1, 2.2, -0.7), ['beam', 0, 0.7], ['beam', 0, -0.7], ...row('plank', 3, -0.92, 0.92, 0, 90), ['rocks', 0, 1]], units: [['guard', 0, -0.1]], raid: [['axeman', 3]], from: 5, yard: pass(1.4, 0.7), end: 10, eye: [4, 3.6, 6], at: [0, 1.6, 0.6], near: [[2.6, 3.8, 3.8], [0, 2.9, 0.5]], key: { type: 'hurt', id: /^axeman/, words: /rock/i } },
+  // ---- traps ----
+  caltrops: { puts: [['caltrops', -0.8, 0.5], ['caltrops', 0.8, 0.5]], raid: [['footman', 3]], from: 5, end: 7, eye: [3.4, 2.4, 4.6], at: [0, 0.6, 0.6], near: [[1.6, 1.7, 3.2], [0, 0, 0.5]], key: { type: 'trap', words: /pricked/ } },
+  pit: { puts: [['pit', 0, 0.5]], raid: [['footman', 3]], from: 5, wide: 0.4, yard: pass(0.75), end: 7, eye: [0.9, 4.6, 5.2], at: [0, 0.3, 0.9], near: [[0.6, 3.4, 3.4], [0, 0, 0.5]], key: { type: 'trap', words: /swallowed/ } },
+  snare: { puts: [['snare', 0, 1]], units: [['archer', 0, -4]], raid: [['footman', 1]], from: 5, wide: 0.1, end: 9, eye: [3, 2.2, 4.6], at: [0, 0.8, 0.6], near: [[1.3, 1.3, 3.1], [0, 0.35, 1]], key: { type: 'trap', words: /caught/ } },
+  oil: { puts: [['oil', 0, 1]], units: [['archer', 0, -4.5]], raid: [['footman', 4], ['footman', 2, 2]], from: 5, orders: [[0.1, { type: 'fire', on: true }]], end: 10, eye: [4.2, 3, 5], at: [0, 0.6, 0.6], near: [[1.8, 2, 3.8], [0, 0, 1]], key: { type: 'trap', words: /alight/ } },
+  logroll: { puts: [['logroll', 0, -1.5]], raid: [['footman', 4]], from: 5, end: 6, eye: [5.4, 3.2, 3.2], at: [0, 0.6, 0.6], near: [[3.8, 2.2, 1.8], [0, 0.4, -0.8]], key: { type: 'fall', id: /^footman/ } },
+  // ---- your people ----
+  archer: { puts: deck(), units: [['archer', 0, 0.3]], raid: [['footman', 2]], from: 8, end: 9, eye: [4.5, 4.2, -5.5], at: [0, 2, 2], near: [[2.2, 4.2, 3], [0, 3.4, 0.3]], key: { type: 'hurt', id: /^footman/ } },
+  guard: { puts: [...row('post', 2, -1.9, 0.775, 0), ...row('post', 2, 1.125, 0.775, 0)], units: [['guard', 0, -0.6]], raid: [['footman', 2]], from: 5, yard: pass(2.3), end: 11, eye: [3.4, 2.8, 4.6], at: [0, 0.9, 0], near: [[1.7, 1.6, 2.4], [0, 0.95, -0.6]], key: { type: 'down', id: /^footman/ } },
+  mason: { puts: row('post', 5, -1.55, 0.775, 0), worn: { 'post-3': 0.6 }, units: [['mason', 0.8, -2.4]], end: 12, eye: [3.4, 2.6, -4.4], at: [0, 1, 0], near: [[1.9, 1.6, -3.6], [0.2, 0.9, -0.6], 1.5], key: { type: 'repair' } },
+  // ---- raiders ----
+  footman: { puts: [...row('post', 3, -3.1, 0.775, 0), ...row('post', 3, 1.55, 0.775, 0)], raid: [['footman', 4]], from: 5, yard: { ...pass(3.5), bell: [0, 0, -5], objective: true }, end: 12, eye: [4.6, 4, 7], at: [0, 0.9, -1], near: [[0.6, 1.5, 0.2], [-0.2, 0.9, 3.9], 1], key: { type: 'captured' } },
+  axeman: { puts: row('post', 5, -1.55, 0.775, 0), raid: [['axeman', 2]], from: 4, yard: pass(2), end: 13, eye: [3.8, 2.8, 5], at: [0, 1, 0.4], near: [[1.6, 2, 3.6], [0.1, 1, 0.7], 4], key: { type: 'split', id: /^post/ } },
+  shield: { units: [['archer', -0.7, -4.5], ['archer', 0.7, -4.5]], raid: [['shield', 2]], from: 8, wide: 0.8, end: 8, eye: [3, 2.2, -5.2], at: [-0.2, 0.9, 1.8], near: [[1, 1.4, -0.9], [-0.2, 0.95, 2.6], 3.5], key: { type: 'spawn', id: /^shield/ }, catches: /^shield-/ },
+  ladderman: { puts: courses(4, 0), raid: [['ladder', 2], ['footman', 2]], from: 5, yard: pass(3.3), end: 12, eye: [5, 3.6, 6], at: [0, 1.4, 0.4], near: [[3.8, 2, 3.4], [-0.9, 1, 4.4], 1.2], key: { type: 'climb' } },
+  bowman: { puts: deck(), units: [['archer', 0, 0]], raid: [['bowman', 2]], from: 8, end: 12, eye: [-2.4, 3, 14], at: [-0.2, 1.7, 3], near: [[-2, 1.5, 5.6], [-0.65, 0.95, 8.5], 2], key: { type: 'hurt', id: /^archer/ } },
+  captain: { units: [['archer', -2, -4.4], ['archer', -0.7, -4.8], ['archer', 0.7, -4.8], ['archer', 2, -4.4]], raid: [['captain', 1], ['footman', 4]], from: 8, orders: [[0.1, { type: 'target', id: 'captain-1' }]], end: 10, eye: [3.6, 3.4, -6.6], at: [-0.1, 0.8, 1.2], near: [[-3.6, 1.6, 3.2], [-1.1, 1, 5.4], 2], key: { type: 'down', id: /^captain/ } },
+  crew: { units: [['archer', -1, -4], ['archer', 1, -4]], engines: [engine('catapult', 0, 8, { aim: 'bell' })], end: 14, eye: [4.6, 2.8, 11.5], at: [0, 1, 7], key: { type: 'manned', words: /idle/ } },
+  // ---- raider engines ----
+  catapult: { puts: row('post', 7, -2.325, 0.775, -3), engines: [engine('catapult', 0, 8, { shots: [{ t: 4, target: [0, 1.2, -3], mass: 140, flight: 1.7 }, { t: 12, target: [-1.5, 1.2, -3], mass: 140, flight: 1.7 }] })], end: 15, eye: [2.8, 4.4, 14.5], at: [0, 0.8, 2], near: [[3.2, 2.2, 5], [0, 0.8, 8]], key: { type: 'release', id: /^post/ } },
+  trebuchet: { puts: courses(4, -3), engines: [engine('trebuchet', 0, 9, { shots: [{ t: 5, target: [0, 1.2, -3], mass: 340, flight: 2.4 }] })], end: 10, eye: [3.6, 5.4, 17], at: [0, 1.4, 3], near: [[4.6, 3, 4.6], [0, 1.8, 9]], key: { type: 'fracture' } },
+  bolt: { puts: row('post', 7, -2.325, 0.775, -3), engines: [engine('ballista', 0, 8)], end: 14, eye: [2.6, 3, 12.5], at: [0, 0.9, 2], near: [[2.4, 1.7, 5.4], [0, 0.7, 8], 0.5], key: { type: 'split' } },
+  ram: { puts: [...row('post', 2, -2.325, 0.775, 0), ...row('post', 2, 1.55, 0.775, 0), ['gate', 0, 0]], engines: [engine('ram', 0, 3.6)], yard: pass(2.7), end: 20, eye: [5.5, 3.4, 6], at: [0, 1, 1.4], key: { type: 'split', id: /^gate/ } },
+  tower: { puts: courses(5, 0), engines: [engine('tower', 0, 5.5)], yard: pass(3.3), end: 16, eye: [9, 4.6, 6.5], at: [0, 2.2, 2.6], near: [[6, 3, 8.5], [0, 2.4, 5.5], 1], key: { type: 'docked' } },
+  ladder: { puts: courses(4, 0), units: [['guard', 0, -0.8]], raid: [['ladder', 2], ['footman', 2]], from: 5, yard: pass(3.3), end: 12, eye: [4.6, 5.6, 5], at: [0, 1.2, 0], near: [[3, 3, 4.2], [-0.6, 1.2, 1], 4.6], key: { type: 'ladder-down', words: /Pushed/ } },
+  // ---- wounds and nerve ----
+  wounds: { units: [['archer', -0.8, -4.5], ['archer', 0.8, -4.5]], raid: [['axeman', 2]], from: 8, end: 9, eye: [2.8, 2.4, -5.4], at: [-0.2, 0.9, 1.4], near: [[1.8, 1.5, -0.4], [-0.1, 0.95, 2.6], 3.2], key: { type: 'hurt', id: /^axeman/ } },
+  morale: { puts: [['logroll', 0, 0]], units: [['archer', -2.4, -4], ['archer', -0.8, -4.6], ['archer', 0.8, -4.6], ['archer', 2.4, -4]], raid: [['footman', 6]], from: 6, end: 12, eye: [6, 3.6, -0.5], at: [0, 0.8, 1.8], near: [[6, 3.6, -0.5], [0, 0.8, 1.8], 4.6], key: { type: 'retreat' } },
+};
+export const DEMOS = Object.fromEntries(Object.entries(make).map(([id, m]) => [id, demo(id, m)])) as Record<string, Demo>;

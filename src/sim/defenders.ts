@@ -11,7 +11,7 @@ import { nearest } from './raiders.ts';
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
 /** Every fastening as it was tied, so a mason can tie it again. */
 const ties = new WeakMap<Simulation, Tie[]>();
-const REPAIR = 5 * HZ, REACH = 24;
+export const REPAIR = 5 * HZ, REACH = 24;
 
 export function defenderInit(us: Units, u: Person) { void us; u.mem.job = ''; u.reason = 'On watch'; }
 export function defendersBefore(us: Units) {
