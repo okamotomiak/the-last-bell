@@ -131,3 +131,14 @@ Each one hides a single idea the player has to find. The starter shows the obvio
 | 11 | duel | Counter Battery | Engines kick. Build for the recoil | Ballista, mangonel, decks, stone. Two catapults and a trebuchet, seeded aim |
 | 12 | last | The Last Bell | Everything | All pieces. Storm at dusk. Ram, siege tower, trebuchet, 24 raiders in three waves with a captain |
 Old ids `timber`, `steps` keep working for saved blueprints. The old `bell` challenge folds into `last`; its saves load as drafts in the sandbox.
+
+## Phones and tablets (the owner asked for this from the start)
+Desktop stays the main version. Everything must also be playable by touch, with no hover-only or keyboard-only action.
+- **Detect by capability**, not by device name: `(pointer: coarse)` turns on touch controls, width and height pick the layout. A laptop with a touch screen gets both.
+- **Building by touch.** With a piece chosen, one finger drags the ghost, drawn about 70 px above the finger so it stays visible. Lifting leaves the ghost where it is: **Place**, **Turn** and **Cancel** buttons sit by the thumb. Place keeps the tool active for the next piece. With no piece chosen: tap selects, dragging a selected piece moves it, dragging empty ground orbits.
+- **Camera.** Two fingers pan and pinch to zoom at any time, also while a piece is chosen. A second finger landing never places or moves a piece. `touch-action: none` on the canvas, no page zoom or pull to refresh.
+- **Layout.** Phones play in landscape (from 640 x 340 css px): slim top bar, piece drawer along the bottom, inspector as a sheet, live commands under the right thumb. Portrait works for menus and reading, and asks to turn the phone before building. Tablets get the desktop layout with bigger targets. Targets are at least 44 px. Respect `env(safe-area-inset-*)` and use `dvh`.
+- **Speed.** Quality `low` is the default for coarse pointers on small screens: pixel ratio capped at 1.5, smaller shadow map, fewer particles and people details. The quality setting can be changed. If frames stay slow, drop a level by itself and say so once.
+- **Same rules everywhere.** The simulation, waves and scores are never changed by device, so saves and replays match. If the worker falls behind, playback waits with a short "catching up" note.
+- **Browser limits.** Sound starts on the first tap. Screen stays awake during a siege when the browser allows it (`navigator.wakeLock`, optional). Pause when the tab is hidden.
+- **Check** at 844 x 390, 667 x 375 and 1024 x 768 with touch emulation, then on a real phone by the owner.
