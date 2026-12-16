@@ -100,6 +100,7 @@ export const LATE_ANSWERS: Record<string, Answer> = {
     other: plan(last, [...logs(left), ...gatehouse, ...gallery(left), ...gallery(right)], 'rope', [...garrison, ...stand(4)]),
     otherScript: [...at(10, gate(true), { type: 'target', id: 'trebuchet-1' }, { type: 'sally', on: true }), ...at(44, { type: 'sally', on: false }), ...at(52, gate(false))],
     wrong: [
+      { why: 'no castle at all: the guards go out and the shields walk in', bp: plan(last, [], 'rope', [...[-3, -1.8, -0.6, 0.6, 1.8, 3].map((x): PutUnit => ['archer', x, -3.9]), ...[-2.4, -0.8, 0.8, 2.4].map((x): PutUnit => ['guard', x, 0.9])]), script: [...at(10, { type: 'target', id: 'trebuchet-1' }, { type: 'sally', on: true }), ...at(44, { type: 'sally', on: false })] },
       { why: 'a fine castle with no answer to the trebuchet', bp: plan(last, [...low(left), ...low(right), ...gallery(left), ...gallery(right)], 'rope', [...garrison, ...stand(2)]) },
       { why: 'a mangonel and nobody to cover it', bp: plan(last, [thrower], 'rope', [...rockTop, ...stand(4), loader]) },
       { why: 'log walls and a mangonel, with the archers left on the ground', bp: plan(last, [...logs(left), ...logs(right), thrower], 'rope', [...rockTop, ['archer', -2, -3.3], ['archer', 2, -3.3], ...stand(2), loader]) },
