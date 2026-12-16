@@ -30,7 +30,19 @@ export function LongStatus() {
   useTick(); const { ledger: L, rec: r } = usePick('ledger', 'rec'); if (!L || !r) return <div className="status" />; const c = capLeader(r, player.cursor), full = L.people >= L.room, cap = (g: Good) => L.stock[g] >= L.cap - 1;
   return (
     <div className="status long">
-      {GOODS.map(g => <p key={g} className="good-of" title={`${GOOD[g][1]}: ${Math.floor(L.stock[g])} of ${L.cap}. A storehouse makes room for more.`}><Icon n={GOOD[g][0]} size={18} /><b className={`num ${cap(g) ? 'warm' : ''}`}>{Math.floor(L.stock[g])}</b><small className={L.income[g] > 0.004 ? 'good' : 'dim'}>{cap(g) ? 'full' : `+${L.income[g].toFixed(1)}/s`}</small></p>)}
+      <Menu n="store" className="stores" label="Stores and production" face={<>
+        {GOODS.map(g => <span key={g} className="good-of" title={GOOD[g][1]}>
+          <Icon n={GOOD[g][0]} size={18} /><b className={`num ${cap(g) ? 'warm' : ''}`}>{Math.floor(L.stock[g])}</b>
+        </span>)}
+        <Icon n="lower" size={16} />
+      </>}>
+        <h3>Stores and production</h3>
+        {GOODS.map(g => <p key={g}><Icon n={GOOD[g][0]} size={20} />{GOOD[g][1]}
+          <b>{Math.floor(L.stock[g])}/{L.cap}</b>
+          <span className={cap(g) ? 'warm' : 'good'}>{cap(g) ? 'Full' : `+${L.income[g].toFixed(1)}/s`}</span>
+        </p>)}
+        <small>A storehouse makes room for more.</small>
+      </Menu>
       <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Houses make room for more.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
       <Menu n="timer" label={`Wave ${L.coming.n} in ${span(L.next)}`} className="next" face={<><span className="dim">Wave {L.coming.n}</span><b className={`num ${L.next < 10 ? 'bad' : ''}`}>{span(L.next)}</b></>}>
         <h3>Wave {L.coming.n}{L.coming.big ? ', a large one' : ''}</h3><ul className="coming two-col">{comers(L.coming).map(x => <li key={x.k}><Icon n={x.k} size={20} /><span>{x.text}</span></li>)}</ul>
@@ -113,7 +125,7 @@ const TOLD: Partial<Record<EvType, number>> = { wave: 5, learnt: 6, wrecked: 4, 
 function Crier({ r }: { r: Recording }) {
   useTick(); const c = player.cursor, th = threatAt(r, c); let said: ReactNode = null, tone = 'l0';
   for (let i = since(r.events, c - 6 * HZ); i < r.events.length && r.events[i].tick <= c; i++) { const e = r.events[i], s = TOLD[e.type]; if (!s || c - e.tick > s * HZ || (e.type === 'wrecked' && !isBuilding(e.id.split('-')[0]))) continue; said = e.type === 'learnt' ? <><b>{e.observed}. </b>{e.inferred}</> : e.observed; tone = ['wave', 'wrecked', 'hide'].includes(e.type) ? 'l1' : 'l0'; }
-  if (th.level === 2 || (!said && th.level)) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{said}</p> : null;
+  if (!th.spatial && (th.level === 2 || (!said && th.level))) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{said}</p> : null;
 }
 const STEPS: [text: string, done: (L: Ledger, has: (k: string) => number) => boolean][] = [
   ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0], ['Build a stone yard', (_, has) => has('quarry') > 0], ['Hire an archer under Soldiers', (_, has) => has('archer') > 0],
@@ -123,7 +135,12 @@ const STEPS: [text: string, done: (L: Ledger, has: (k: string) => number) => boo
 function FirstSteps({ L }: { L: Ledger }) {
   const { bp, seen, sel, tool } = usePick('bp', 'seen', 'sel', 'tool'), has = (k: string) => bp.pieces.filter(p => p.kind === k).length + bp.units.filter(u => u.kind === k).length, left = STEPS.filter(s => !s[1](L, has)).length, over = seen.includes('long-steps'), stop = () => { if (!useGame.getState().seen.includes('long-steps')) { useGame.getState().meet('long-steps'); useGame.setState({ news: null }); } };
   useEffect(() => { if (!left && !over) stop(); }, [left, over]); if (over || !left || sel || (small() && tool !== 'select')) return null;
-  return <aside className="panel steps" aria-label="First steps"><header><b>First steps</b><B n="close" label="Hide" go={stop} /></header><ol>{STEPS.map(([text, done]) => <li key={text} data-done={done(L, has)}><Icon n={done(L, has) ? 'check' : 'dot'} size={16} />{text}</li>)}</ol></aside>;
+  const next = STEPS.find(([, done]) => !done(L, has))!;
+  return <aside className="panel steps" aria-label="First steps">
+    <B n="close" label="Hide" go={stop} />
+    <details><summary>First steps · {STEPS.length - left} of {STEPS.length}</summary><ol>{STEPS.map(([text, done]) => <li key={text} data-done={done(L, has)}><Icon n={done(L, has) ? 'check' : 'dot'} size={16} />{text}</li>)}</ol></details>
+    <p>{next[0]}</p>
+  </aside>;
 }
 export function LongRun() {
   const { rec: r, ledger: L, playing, ideas } = usePick('rec', 'ledger', 'playing', 'ideas'); if (!r || !L || r.result) return null;

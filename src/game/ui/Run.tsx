@@ -21,13 +21,14 @@ export const toneOf = (e: { type: EvType }) => (['split', 'fracture', 'release',
 /** Top bar during a siege: time, raiders, bell, and the one thing to watch. */
 export function Status() {
   useTick(); const r = useGame(g => g.rec), last = useRef({ text: '', at: 0 }); if (!r) return null; const c = player.cursor, t = timeOf(c), L = capLeader(r, c), over = r.result && c >= r.result.tick ? r.result : null, th = threatAt(r, c), now = performance.now();
-  if (th.text !== last.current.text && (now - last.current.at > 700 || th.level === 2)) last.current = { text: th.text, at: now };
+  if (th.spatial) last.current = { text: '', at: 0 };
+  else if (th.text !== last.current.text && (now - last.current.at > 700 || th.level === 2)) last.current = { text: th.text, at: now };
   return (
     <div className="status">
       <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
       <p><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
       {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
-      <p className={`threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : last.current.text}</p>
+      <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : th.spatial ? th.text : last.current.text}</p>
     </div>
   );
 }

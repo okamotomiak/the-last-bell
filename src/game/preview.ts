@@ -1,0 +1,32 @@
+// Use the editor's exact placement, including automatically created joints.
+// Do this on pointer changes only, never in the frame loop.
+import { cost, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
+import { spend, type SurvivalState } from '../sim/survival.ts';
+import { priceOf, priceText } from '../sim/village.ts';
+import { applyGhost, ghostCost, place, type Ghost } from './editing.ts';
+
+export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenKind, moving: boolean, sv?: SurvivalState | null) {
+  if (!list.length) return null;
+  const valid = list.filter(x => !x.error), n = valid.length, error = list.find(x => x.error)?.error ?? null;
+  if (!n) return { n, error, price: '', detail: '' };
+  const after = (moving ? applyGhost(valid[0], s) : place(valid, s, kind))(bp);
+  const prefix = n > 1 ? `${n} for ` : '';
+  if (s.village) {
+    const oldUnits = new Set(bp.units.map(u => u.id));
+    const added = {
+      pieces: after.pieces.slice(bp.pieces.length),
+      units: after.units.filter(u => !oldUnits.has(u.id)),
+      fastenings: after.fastenings.slice(bp.fastenings.length),
+    };
+    return { n, error, price: prefix + priceText(priceOf(added)), detail: '' };
+  }
+
+  const spent = cost(after), delta = spent - cost(bp), base = ghostCost(valid);
+  const left = sv ? spend(sv, after) : s.budget === null ? null : s.budget - spent;
+  const change = delta < 0 ? `Refund ${-delta}` : delta === 0 && moving ? 'No charge' : `${delta} credits`;
+  const balance = typeof left !== 'number' ? '' : left < 0 ? ` · ${-left} over` : ` · ${Math.floor(left)} left`;
+  const joints = !moving && delta > base ? `${base} + ${delta - base} for joints` : '';
+  const star = !sv && s.budget !== null && spent > s.thrift ? `★ ${spent - s.thrift} over target` : '';
+  const detail = [joints, star].filter(Boolean).join(' · ');
+  return { n, error: typeof left === 'string' ? left : error, price: prefix + change + balance, detail };
+}

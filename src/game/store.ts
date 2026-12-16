@@ -118,7 +118,7 @@ interface State {
   toast: string | null;
   storageOk: boolean;
   loaded: boolean;
-  tag: { n: number; cost: number; /** in goods, for the Long Siege */ price?: string; error: string | null } | null;
+  tag: ReturnType<typeof import('./preview.ts').preview>;
   set: (p: Partial<State>) => void;
   pref: (p: Partial<Pick<State, (typeof PREFS)[number]>>) => void;
   scenario: () => Scenario;

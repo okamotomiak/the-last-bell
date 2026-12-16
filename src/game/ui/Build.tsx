@@ -51,7 +51,12 @@ export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ?
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 export function Tip() {
   const { tool, tag, seen, ledger } = usePick('tool', 'tag', 'seen', 'ledger'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : HOW[tool]?.[coarse() ? 1 : 0];
-  return <p className="tip panel" role="status">{tag?.error && !tag.n ? <span className="bad"><Icon n="warn" size={16} /> {tag.error}</span> : tag?.n ? <b>{tag.n > 1 ? `${tag.n} for ` : ''}{tag.price ?? `${tag.cost} credits`}{tag.price === undefined && isWood(tool as Kind) ? ', plus joints' : ''}</b> : <>{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></>}</p>;
+  if (tag) return <p className="tip panel" role="status">
+    <span className="sr-only">{tag.error || tag.price}</span>
+    {tag.detail && <b>{tag.detail}</b>}
+    {tag.error && tag.n > 0 ? <span className="bad"> {tag.price}</span> : null}
+  </p>;
+  return <p className="tip panel" role="status">{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></p>;
 }
 /** Beside the thumb: what can be done with the piece in hand. */
 export function Adjust() {

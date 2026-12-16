@@ -17,7 +17,9 @@ const STEPS: ['build' | 'run' | 'review', string, string, string][] = [
 const over = () => { const r = useGame.getState().rec?.result; return !!r && player.cursor >= r.tick; };
 export function Coach() {
   useTick();   const { coach, sid, phase, set } = usePick('coach', 'sid', 'phase', 'set'), s = STEPS[coach]; if (!s || sid !== 'timber' || s[0] !== phase || (phase === 'run' && over())) return null;
-  return <div key={coach} className="panel coach rise" role="status"><b className="num">{coach + 1}<small>of 6</small></b><div><h3>{s[1]}</h3><p>{s[coarse() ? 3 : 2]}</p></div><div className="acts"><button type="button" className="btn" onClick={() => (coach === 5 ? endCoach() : set({ coach: coach + 1 }))}>{coach === 5 ? 'Got it' : 'Skip'}</button>{coach < 5 && <button type="button" className="btn quiet" onClick={endCoach}>Skip all</button>}</div></div>;
+  const rec = useGame.getState().rec;
+  const watched = phase === 'run' && rec?.events.some(e => e.tick <= player.cursor && e.type === 'impact');
+  return <div key={coach} data-watched={watched} className="panel coach rise" role="status"><b className="num">{coach + 1}<small>of 6</small></b><div><h3>{s[1]}</h3><p>{s[coarse() ? 3 : 2]}</p></div><div className="acts"><button type="button" className="btn" onClick={() => (coach === 5 ? endCoach() : set({ coach: coach + 1 }))}>{coach === 5 ? 'Got it' : 'Skip'}</button>{coach < 5 && <button type="button" className="btn quiet" onClick={endCoach}>Skip all</button>}</div></div>;
 }
 /** One line about something new, once. */
 export function News() {

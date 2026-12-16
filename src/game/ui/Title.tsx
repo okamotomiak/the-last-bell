@@ -27,29 +27,74 @@ function TitleMenu() {
   const { sid, coach, open, set } = usePick('sid', 'coach', 'open', 'set'), name = modeOf(sid) === 'challenge' ? SCENARIOS[sid].name : MODE[modeOf(sid)];
   return (
     <div className="title rise">
-      <h1>The Last Bell</h1><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
+      <div className="masthead">
+        <svg className="standard" aria-hidden="true" width="76" height="98" viewBox="0 0 76 98">
+          <path fill="#551d16" d="M3 5h70v67L38 96 3 72z"/>
+          <path fill="#983c24" d="M7 6h62v63L38 91 7 69z"/>
+          <path fill="#732716" d="M38 6h31v63L38 91z"/>
+          <g fill="none" stroke="#efbd6d" strokeWidth="2">
+            <path d="M11 8v59l27 19 27-19V8M1 5h74M22 65l16 11 16-11"/>
+            <circle cx="38" cy="23" r="4"/>
+          </g>
+          <path fill="#edb559" d="M19 59v-4c11-4 0-28 19-28s8 24 19 28v4zM33 61h10a5 5 0 0 1-10 0"/>
+          <path fill="#ffdf96" d="M25 52c5-6 1-20 13-23-6 3-3 16-6 23z"/>
+          <path fill="#9b5622" d="M44 34q5 3 5 14l2 4h-7zM20 55h36v1H20z"/>
+          <path fill="#ebc078" d="M0 1h76v6H0zM35 14l3-4 3 4-3 4z"/>
+        </svg>
+        <h1>The Last Bell</h1>
+      </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
       {coach >= 0 && sid !== 'long' ? <button type="button" className="go" autoFocus onClick={() => void open('timber')}>Start building</button> : <button type="button" className="go" autoFocus onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
       <div className="modes">
         <Mode n="bell" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
         <Mode n="hold" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
         <Mode n="house" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
-        <Mode n="stone" name="Sandbox" text="Every piece, any siege you like" go={() => void open('sandbox')} />
-        <Mode n="dial" name="Simulator" text="Change the rules and compare" go={() => void open('simulator')} />
+        <Mode n="stone" name="Sandbox" text="Every piece, any siege" go={() => void open('sandbox')} />
+        <Mode n="dial" name="Simulator" text="Compare rule changes" go={() => void open('simulator')} />
       </div>
-      <div className="flex flex-wrap gap-2"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
+      <div className="title-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
     </div>
   );
 }
 export const Page = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => <div className="page scroll rise"><header><B n="back" label="Back to the title" go={() => useGame.getState().set({ screen: 'title' })} /><div><h2>{title}</h2><p>{note}</p></div></header>{children}</div>;
 function Challenges() {
   const { progress, open, sid } = usePick('progress', 'open', 'sid'), got = CHALLENGES.reduce((n, id) => n + (progress[id]?.stars ?? 0), 0);
+  const [preview, show] = useState(CHALLENGES.includes(sid) ? sid : CHALLENGES[0]);
+  const yard = SCENARIOS[preview], best = progress[preview];
   return (
     <Page title="Challenges" note={`${got} of ${CHALLENGES.length * 3} stars. Open them in any order.`}>
-      <ol className="cards">{CHALLENGES.map((id, i) => { const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version; return (
-        <li key={id}><button type="button" className="card" data-here={id === sid} onClick={() => void open(id)}>
-          <Icon n={MARK[id]} size={34} /><span className="num">{i + 1}</span><b>{s.name}</b><small>{s.lesson}</small>
-          <span className="foot"><Stars n={p?.stars ?? 0} size={17} /><span>{p?.cost ? `Best ${p.cost} credits` : 'Not held yet'}</span></span>{old && <small>The yard has changed since</small>}
-        </button></li>); })}</ol>
+      <div className="atlas">
+        <ol className="yards">{CHALLENGES.map((id, i) => {
+          const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version;
+          return <li key={id}>
+            <button type="button" data-current={id === preview} data-here={id === sid}
+              onMouseEnter={() => show(id)} onFocus={() => show(id)} onClick={() => void open(id)}>
+              <span className="num">{i + 1}</span><Icon n={MARK[id]} size={26} />
+              <picture>
+                <source media="(max-width: 900px), (max-height: 545px)" srcSet={`/yards/${id}.jpg`} />
+                <img loading="lazy" alt="" width="78" height="48" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" />
+              </picture>
+              <span><b>{s.name}</b><small>{s.lesson}</small>
+                {old && <small>The yard has changed since</small>}
+                {p && <small className="best">Best {p.cost} credits</small>}
+              </span>
+              <Stars n={p?.stars ?? 0} size={19} />
+            </button>
+          </li>;
+        })}</ol>
+        <article className="prospect">
+          <figure><img src={`/yards/${preview}.jpg`} width="960" height="570" alt={`${yard.name} before building`} /></figure>
+          <div className="folio">
+            <h3>{yard.name}</h3>
+            <p>{yard.brief}</p>
+            <div className="terms">
+              <span><Icon n="clock" />Hold for {yard.duration} s</span>
+              <span><Icon n="coin" />{yard.budget} credits</span>
+              <span><Icon n="bell" />{best ? `Best ${best.cost} credits` : 'Not held yet'}</span>
+            </div>
+            <button type="button" className="go" onClick={() => void open(preview)}>Enter yard <Icon n="next" /></button>
+          </div>
+        </article>
+      </div>
     </Page>
   );
 }
