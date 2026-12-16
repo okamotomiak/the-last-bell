@@ -48,7 +48,7 @@ function blob() {
 }
 const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
-const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b');
+const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b');
 type Cols = THREE.Color[];
 
 export class Particles {
@@ -107,6 +107,10 @@ export class Particles {
     const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p; this.dust(p, s, k, 5 + t.power * 6, t.stone ? cSTONE : cDUST, 0.5 + t.power * 0.8, 0.4 + t.power * 0.35, 0.2 + t.power * 0.16, 0.4 + t.power * 0.3, 1.1 + t.power * 0.5);
     if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 7, t.p[1] < 0.8 ? cDUST : cSTONE, 2.4 + t.power, 0.055); this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); }
   }
+  /** Thin pale smoke from chimneys. k is how busy the hearth is. */
+  hearths(list: Flame[], n: number, time: number, wx: number, wz: number) {
+    for (let i = 0; i < n; i++) { const f = list[i], N = Math.ceil(5 * Math.max(0.6, this.density)); for (let j = 0; j < N; j++) { const L = 3.4, c = time / L + j / N + f.seed, id = Math.floor(c), u = c - id, h = hash(id * 13 + j, Math.floor(f.seed * 9973)), y = u * (1 + 0.5 * f.k); this.put(PUFF, f.x + wx * u * u * 2.6 + Math.sin(u * 5 + h * 6) * 0.05 * (1 + u), f.y + y, f.z + wz * u * u * 2.6 + (h - 0.5) * 0.12 * u, f.r * (0.8 + u * 3.4), cHEARTH[j % 2], (0.2 + 0.3 * f.k) * Math.min(1, u * 8) * (1 - u) ** 1.4, 0, h * 6 + u, h); } }
+  }
   /** time in seconds, the same clock the fires were painted with. Smoke first so flames sit on top. */
   fires(list: Flame[], n: number, time: number, wx: number, wz: number) {
     const few = n > 40 ? 0.6 : 1;
@@ -116,6 +120,10 @@ export class Particles {
     }
     for (let i = 0; i < n; i++) {
       const f = list[i], k = Math.sqrt(f.k), N = Math.max(3, Math.ceil(7 * this.density * few)), sc = Math.max(0.16, f.r) * 0.8 + 0.1;
+      if (!f.r) { // a torch in someone's hand
+        for (let j = 0; j < 5; j++) { const L = 0.36 + 0.08 * (j % 3), c = time / L + j * 0.618 + f.seed * 7, id = Math.floor(c), u = c - id, h = hash(id * 17 + j, Math.floor(f.seed * 9973)), g = hash(id + 3, j * 5), s = 0.125 * (1 - u * 0.6); this.put(FLAME, f.x + (h - 0.5) * 0.06 + wx * u * 0.1, f.y + 0.05 + u * 0.24, f.z + (g - 0.5) * 0.06 + wz * u * 0.1, s, cFIRE[j % 2], 0.85 * (1 - u) ** 0.7 * Math.min(1, u * 8), 0.9, 0, h, wx * 0.3, 1, wz * 0.3, s * 0.5); }
+        const c = time / 0.9 + f.seed * 5, id = Math.floor(c), u = c - id; if (hash(id, 9) < 0.6) this.put(SPARK, f.x + Math.sin(u * 8 + id) * 0.05 + wx * u * 0.4, f.y + 0.1 + u * 0.8, f.z + wz * u * 0.4, 0.016, cGLOW[id & 1], 1 - u, 1, 0, 0, wx, 2, wz, 0.02); continue;
+      }
       for (let j = 0; j < N; j++) {
         const L = 0.62 + 0.2 * (j % 3), c = time / L + j * 0.618 + f.seed * 7, id = Math.floor(c), u = c - id, h = hash(id * 17 + j, Math.floor(f.seed * 9973)), g = hash(id + 3, j * 5), s = (0.3 + sc * 0.55) * (0.45 + 0.6 * k) * Math.sin(Math.min(1, u * 1.5 + 0.22) * 1.9);
         this.put(FLAME, f.x + (h - 0.5) * sc * 1.5 + wx * u * 0.9, Math.max(f.y, s * (1 - u * 0.55) + s * 0.4) + u * (0.55 + 0.5 * k) * (0.7 + sc), f.z + (g - 0.5) * sc * 1.5 + wz * u * 0.9, s * (1 - u * 0.55), cFIRE[j % 2], 0.78 * (1 - u) ** 0.8 * Math.min(1, u * 8), 0.9, 0, h, wx * 0.9, 1, wz * 0.9, s * 0.5);
