@@ -39,7 +39,7 @@ uniform float uTime, uWet; uniform vec3 deep, sky, sunC, sunD, fogColor; uniform
 float w(vec2 p) { float t = uTime; return sin(p.x * 2.1 + t * 0.9) * 0.4 + sin(p.y * 2.7 - t * 1.1 + p.x) * 0.35 + sin((p.x + p.y) * 5.3 + t * 1.7) * 0.18 + sin((p.x - p.y * 1.4) * 9.0 - t * 2.3) * 0.1; }
 void main() {
   vec2 p = vW.xz; float e = 0.06; vec3 n = normalize(vec3(-(w(p + vec2(e, 0)) - w(p - vec2(e, 0))) * 0.5, 1.0, -(w(p + vec2(0, e)) - w(p - vec2(0, e))) * 0.5) * vec3(0.5, 1.0, 0.5));
-  vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 c = mix(deep, sky, 0.12 + 0.75 * f);
+  vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 c = mix(deep * (1.0 + 0.3 * w(p)), sky, 0.03 + 0.7 * f);
   c += sunC * pow(max(dot(reflect(-normalize(sunD), n), v), 0.0), 90.0) * 1.4; float d = min(vE.x, vE.y) + w(p * 1.6) * 0.035; c = mix(c, sky * 0.9 + 0.12, smoothstep(0.17, 0.1, d) * 0.55);
   vec2 q = p * 2.2, i = floor(q); float h = fract(sin(dot(i, vec2(12.9, 78.2))) * 43758.5), r = fract(uTime * 1.4 + h); c += uWet * 0.22 * smoothstep(0.05, 0.0, abs(length(fract(q) - 0.5) - r * 0.45)) * (1.0 - r);
   c = mix(c, fogColor, smoothstep(fogNear, fogFar, vFogDepth)); gl_FragColor = vec4(c, 1.0);
@@ -131,7 +131,7 @@ export class World {
   }
   private water(m: { x0: number; x1: number; z0: number; z1: number }) {
     const w = m.x1 - m.x0, d = m.z1 - m.z0, g = new THREE.PlaneGeometry(w, d, 2, 2).rotateX(-Math.PI / 2).translate((m.x0 + m.x1) / 2, MOAT.water, (m.z0 + m.z1) / 2), p = g.getAttribute('position'), e = new Float32Array(p.count * 2), K = this.sky; for (let i = 0; i < p.count; i++) { e[i * 2] = Math.min(p.getX(i) - m.x0, m.x1 - p.getX(i)); e[i * 2 + 1] = Math.min(p.getZ(i) - m.z0, m.z1 - p.getZ(i)); } g.setAttribute('edge', new THREE.BufferAttribute(e, 2));
-    const mat = new THREE.ShaderMaterial({ vertexShader: WATER_V, fragmentShader: WATER_F, fog: true, uniforms: { uTime: uniforms.uTime, uWet: uniforms.uWet, deep: { value: C('#1d4a4c').multiplyScalar(this.w.sky === 'night' ? 0.35 : 0.9) }, sky: { value: C(K.mid).lerp(C(K.low), 0.4) }, sunC: { value: C(K.light) }, sunD: { value: new THREE.Vector3(...K.sun) }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 1 } } }), o = new THREE.Mesh(g, mat); o.raycast = () => {}; this.group.add(o); this.junk.push(g, mat);
+    const mat = new THREE.ShaderMaterial({ vertexShader: WATER_V, fragmentShader: WATER_F, fog: true, uniforms: { uTime: uniforms.uTime, uWet: uniforms.uWet, deep: { value: C('#0e404a').multiplyScalar(this.w.sky === 'night' ? 0.35 : 0.9) }, sky: { value: C(K.mid).lerp(C(K.low), 0.4) }, sunC: { value: C(K.light) }, sunD: { value: new THREE.Vector3(...K.sun) }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 1 } } }), o = new THREE.Mesh(g, mat); o.raycast = () => {}; this.group.add(o); this.junk.push(g, mat);
   }
   private scene(add: (b: Batch) => Batch) {
     const s = this.s, y = s.yard, b = s.bell, k = new Kit(), W = (y.x1 - y.x0) / 2, cx = (y.x0 + y.x1) / 2, home = C(COL.verd), raid = C(COL.ember), chalk = C(COL.chalk);

@@ -129,7 +129,7 @@ Each one hides a single idea the player has to find. The starter shows the obvio
 | 9 | moat | The Dry Bridge | Make them come where you want | Moat, drawbridge, archers. Ladder bearers will bridge the narrow end |
 | 10 | fire | Burning Wind | Fire goes where the wind goes | Oil, archers with fire arrows, masons. Siege tower of dry wood. Wind blows back at a wooden castle |
 | 11 | duel | Counter Battery | Engines kick. Build for the recoil | Ballista, mangonel, decks, stone. Two catapults and a trebuchet, seeded aim |
-| 12 | last | The Last Bell | Everything | All pieces. Storm at dusk. Ram, siege tower, trebuchet, 24 raiders in three waves with a captain |
+| 12 | last | The Last Bell | Everything | All pieces. Storm at dusk. Ram, siege tower, trebuchet, 35 raiders, mostly behind shields, in three waves with a captain |
 Old ids `timber`, `steps` keep working for saved blueprints. The old `bell` challenge folds into `last`; its saves load as drafts in the sandbox.
 
 ## Phones and tablets (the owner asked for this from the start)
