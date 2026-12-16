@@ -23,8 +23,8 @@ export function frame(s: Scenario, aspect: number, side: boolean, cam = new THRE
 }
 const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 export function CameraRig({ s }: { s: Scenario }) {
-  const side = useGame(q => q.side), cinema = useGame(q => q.cinema), ctl = useRef<Orbit>(null), { camera, size } = useThree(), aspect = size.width / Math.max(1, size.height), home = useRef(30), off = useRef(new THREE.Vector3()), film = useRef<{ c: Cinema; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null), out = useMemo(() => ({ eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: FOV }), []), shape = aspect < 0.9 ? 0 : aspect < 1.35 ? 1 : 2;
-  useEffect(() => { const f = frame(s, aspect, side), o = ctl.current; home.current = f.d; camera.position.set(...f.eye); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o?.target.set(...f.look); o?.update(); }, [side, s.id, shape]); // eslint-disable-line
+  const side = useGame(q => q.side), cinema = useGame(q => q.cinema), home0 = useGame(q => q.home), playing = useGame(q => q.screen === 'play'), ctl = useRef<Orbit>(null), { camera, size } = useThree(), aspect = size.width / Math.max(1, size.height), home = useRef(30), off = useRef(new THREE.Vector3()), film = useRef<{ c: Cinema; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null), out = useMemo(() => ({ eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: FOV }), []), shape = aspect < 0.9 ? 0 : aspect < 1.35 ? 1 : 2;
+  useEffect(() => { const f = frame(s, aspect, side), o = ctl.current; home.current = f.d; camera.position.set(...f.eye); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o?.target.set(...f.look); o?.update(); }, [side, s.id, shape, home0, playing]); // eslint-disable-line
   useEffect(() => {
     const typing = (e: KeyboardEvent) => (e.target as HTMLElement).matches?.('input:not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey;
     const down = (e: KeyboardEvent) => {

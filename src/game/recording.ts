@@ -4,6 +4,8 @@ import { cost, label, type Blueprint, type Scenario, type V3 } from '../sim/mode
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
   id: number;
+  /** attempt number in this yard */
+  n?: number;
   blueprint: Blueprint;
   scenario: Scenario;
   bodies: BodyMeta[];
@@ -214,9 +216,10 @@ export function since(list: { tick: number }[], tick: number) {
 export const noteAt = (r: Recording, id: string, tick: number, withRoute = false) => indexOf(r).note(id, tick, withRoute);
 const FAIL: EvType[] = ['split', 'fracture', 'release', 'bell-detached', 'shift'];
 export const isFailure = (e: SimEvent) => FAIL.includes(e.type);
-export const firstFailure = (r: Recording) =>
-  r.events.find((e) => isFailure(e) && e.type !== 'shift') ?? r.events.find(isFailure) ?? null;
-export const firstMove = (r: Recording) => r.events.find((e) => e.type === 'shift') ?? null;
+/** Breaks in the castle. An enemy engine falling apart is good news, not a failure. */
+const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
+export const firstFailure = (r: Recording) => { const f = r.events.filter(ours(r)); return f.find((e) => e.type !== 'shift') ?? f[0] ?? null; };
+export const firstMove = (r: Recording) => { const mine = ours(r); return r.events.find((e) => e.type === 'shift' && mine(e)) ?? null; };
 export function capLeader(r: Recording, tick: number): { id: string; p: number } | null {
   const f = r.frames[frameAt(r, tick)];
   if (!f) return null;

@@ -1,0 +1,109 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isStone, isTrap, isWood, label, runError, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { repairCost, salvageValue } from '../../sim/survival.ts';
+import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
+import { isPieceTool, isPlacing, isUnitTool, movePiece, type Tool } from '../editing.ts';
+import { GROUPS } from '../siege.ts';
+import { coarse, modeOf, stones, useGame } from '../store.ts';
+import { about, coming, weatherWords } from '../story.ts';
+import { cancelPending, placePending, turnPending } from '../view/editor.tsx';
+import { focusSelected } from '../view/camera.tsx';
+import { calm } from '../view/live.ts';
+import { B, Meter, Seg, usePick, useScenario } from './bits.tsx';
+import { Icon, Star } from './icons.tsx';
+import { Dials, SiegeEditor } from './Lab.tsx';
+import { Between } from './Survival.tsx';
+
+export const toolCost = (t: Tool) => (isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
+export const allowed = (t: Tool, s: Scenario) => (isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : true);
+export const KEYED: Partial<Record<Tool, string>> = { select: '1', post: '2', beam: '3', stone: '4', fasten: '5', erase: '6' };
+const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'People', kinds: UNIT_KINDS }];
+const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
+  post: ['Click to set one post. Drag to set a row.', 'Drag to aim, then press Place.'], beam: ['Point at a post to set a beam on top. Drag across posts for a row.', 'Aim at a post to set a beam on top.'], stone: ['Click for one block. Drag a rectangle for a course.', 'Drag to aim, then press Place.'],
+  brace: ['Point at the side of a wall or post. The brace leans in from there.', 'Aim at the side of a wall. The brace leans in from there.'], arch: ['Point at the middle of the opening. Both feet need the same height.', 'Aim at the middle of the opening. Both feet need the same height.'],
+  fasten: ['Click a joint. Each click steps through rope, iron or mortar, and none.', 'Tap a joint. Each tap steps through rope, iron or mortar, and none.'], erase: ['Click anything to take it away for a full refund.', 'Tap anything to take it away for a full refund.'],
+};
+const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
+
+function Tile({ t, over }: { t: Tool; over: boolean }) {
+  const on = useGame(g => g.tool === t), a = about(t)!; return <button type="button" className="tile" aria-pressed={on} title={`${a.name}. ${a.line}`} aria-label={`${a.name}, ${toolCost(t)} credits. ${a.line}`} data-dear={over} onClick={() => pickTool(on ? 'select' : t)}><Icon n={t} size={26} /><span>{a.name}</span><i className="num">{toolCost(t)}</i></button>;
+}
+export function Dock() {
+  const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), [far, setFar] = useState<'next' | 'back' | null>(null);
+  useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [s]);
+  const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
+  return (
+    <section className="dock" aria-label="Pieces">
+      <div className="fixed-tools" role="toolbar" aria-label="Tools">{([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={`${name} (${KEYED[t]})`} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span></button>)}</div>
+      <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
+        {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} over={toolCost(t) > left} />)}</div></div>)}
+      </div>
+      {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
+      <button type="button" className="go start" disabled={!!err} title="Space" onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
+    </section>
+  );
+}
+/** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
+function Tip() {
+  const { tool, tag, seen } = usePick('tool', 'tag', 'seen'); void seen; if (tool === 'select') return null; const a = about(tool), how = HOW[tool]?.[coarse() ? 1 : 0];
+  return <p className="tip panel" role="status">{tag?.error && !tag.n ? <span className="bad"><Icon n="warn" size={16} /> {tag.error}</span> : tag?.n ? <b>{tag.n > 1 ? `${tag.n} for ` : ''}{tag.cost} credits{isWood(tool as Kind) ? ', plus joints' : ''}</b> : <>{a && <b>{a.name}. </b>}{how ?? a?.line}</>}</p>;
+}
+/** Beside the thumb: what can be done with the piece in hand. */
+function Adjust() {
+  const { tool, pending, fastenWith, set, lift } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, wood = isWood(k ?? undefined), stone = isStone(k ?? undefined) && k !== 'wedge';
+  return (
+    <div className="adjust">
+      {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
+      {stone && <Seg label="Set new stone" value={fastenWith === 'mortar' ? 'mortar' : 'rope'} of={[['rope', 'Dry'], ['mortar', 'Mortar']]} go={v => set({ fastenWith: v })} />}
+      <div className="cluster">
+        {!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower" k="Q" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
+        {pending ? <><B n="close" label="Cancel" text="Cancel" go={cancelPending} /><B n="turn" label="Turn" text="Turn" go={() => turnPending()} /><button type="button" className="go place" onClick={placePending}>Place</button></> : <B n="turn" label="Turn" text="Turn" k="R" go={() => turn()} />}
+      </div>
+    </div>
+  );
+}
+function Inspector() {
+  const { sel, bp, sv, sid, edit, mend, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
+  const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for +{+salvageValue(r).toFixed(1)} credits</button>}</aside>;
+  if (!kind) return null; const a = about(kind)!, joints = p ? bp.fastenings.filter(f => f.a === sel || f.b === sel) : [], wood = p && isWood(p.kind), fix = live && sv && p ? repairCost(sv, p.id) : 0;
+  const ties = wood ? joints.filter(f => f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.length : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
+  const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k } : f)) })); };
+  return (
+    <aside className="panel inspect" aria-label="Selected">
+      <header><Icon n={kind} /><b>{label(sel)}</b><span className="num">{toolCost(kind)}</span><B n="close" label="Close" go={() => set({ sel: null })} /></header>
+      <p className="dim">{a.line}</p>
+      {p && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
+      {ties.length > 0 && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
+      {touches > 0 && p && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
+      {p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
+      {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
+      <div className="tools">
+        <B n="turn" label="Turn" k="R" go={() => turn(90)} />{p && !isTrap(p.kind) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} /><B n="lower" label="Lower" k="Q" go={() => raise(-0.25)} /></>}{(kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
+        <B n="copy" label="Duplicate" k="C" go={duplicate} /><B n="eye" label="Look closer" k="F" go={focusSelected} /><B n="erase" label="Remove" k="Del" go={remove} />
+      </div>
+    </aside>
+  );
+}
+export function Coming({ s }: { s: Scenario }) {
+  const list = coming(s), sky = weatherWords(s); return <><h3>What is coming</h3>{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Math.round(c.t)} s</span><Icon n={c.icon} size={20} /><span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
+}
+function Brief({ s }: { s: Scenario }) {
+  const bp = useGame(g => g.bp), not = PALETTE.filter(g => !g.kinds.some(k => allowed(k, s))).map(g => g.name.toLowerCase());
+  return <><h2>{s.lesson}</h2><p>{s.brief}</p><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> Keep the bell frame whole</li></ul>{not.length > 0 && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
+}
+/** The panel on the left while building. It slides away. */
+function Yard() {
+  const { panel, sid, set } = usePick('panel', 'sid', 'set'), s = useScenario(), m = modeOf(sid), [tab, setTab] = useState<'dials' | 'siege'>('dials'), sv = useGame(g => g.sv?.wave); useEffect(() => setTab('dials'), [sid]);
+  const name = { challenge: 'This yard', survival: `Wave ${sv ?? 1}`, sandbox: 'Siege', simulator: 'Rules' }[m];
+  if (!panel) return <B n={m === 'challenge' ? 'scroll' : m === 'survival' ? 'bell' : 'dial'} label={`Open: ${name}`} text={name} className="panel tab" go={() => set({ panel: true })} />;
+  return <aside className="panel yard scroll" aria-label={name}><B n="close" label="Close this panel" className="x" go={() => set({ panel: false })} />{m === 'challenge' ? <Brief s={s} /> : m === 'survival' ? <Between /> : m === 'sandbox' ? <><h2>Your siege</h2><SiegeEditor /></> : <><h2>Simulator</h2><Seg label="Show" value={tab} of={[['dials', 'Rules'], ['siege', 'Siege']]} go={setTab} />{tab === 'dials' ? <Dials /> : <SiegeEditor sky={false} />}</>}</aside>;
+}
+/** Credits and stones in the top bar. */
+export function Purse() {
+  const { bp, sv, sid } = usePick('bp', 'sv', 'sid'), s = useScenario(), spent = cost(bp), n = stones(bp); if (modeOf(sid) === 'survival') return <p className="purse"><Icon n="coin" size={18} /><b className="num">{Math.floor(sv?.credits ?? 0)}</b> credits<span className="dim"> {sv?.stones ?? 0} stones left</span></p>;
+  if (s.budget === null) return <p className="purse"><b className="num">{bp.pieces.length}</b> pieces<span className="dim"> worth {spent} credits</span></p>;
+  const left = s.budget - spent, over = left < 0, rock = Number.isFinite(s.stoneSupply) && s.allowed.some(isStone);
+  return <div className="purse" title={`Spent ${spent} of ${s.budget}. The second star needs ${s.thrift} or less.`}><p className={over ? 'bad' : ''}><b className="num">{Math.abs(left)}</b> {over ? 'credits over' : 'credits left'}{rock && <span className={n > s.stoneSupply ? 'bad' : 'dim'}> {Math.max(0, s.stoneSupply - n)} stones</span>}{s.crew !== undefined && <span className={bp.units.length > s.crew ? 'bad' : 'dim'}> {bp.units.length} of {s.crew} defenders</span>}</p><div className="bar"><i className={over ? 'bad' : spent <= s.thrift ? 'good' : 'warm'} style={{ width: `${Math.min(100, (spent / s.budget) * 100)}%` }} /><u style={{ left: `${(s.thrift / s.budget) * 100}%` }} /></div></div>;
+}
+export function Build() { return <><Yard /><Inspector /><div className="above"><Tip /><Adjust /></div></>; }

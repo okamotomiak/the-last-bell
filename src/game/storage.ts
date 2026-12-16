@@ -11,14 +11,17 @@ const open = () =>
   }));
 async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
   try {
-    const d = await open();
-    return await new Promise<T>((ok, no) => {
+    // some browsers never answer when storage is switched off, and the game must still start
+    const d = await Promise.race([open(), new Promise<never>((_, no) => setTimeout(() => no(new Error('storage is silent')), 3000))]);
+    const got = await new Promise<T>((ok, no) => {
       const t = d.transaction('kv', mode),
         r = f(t.objectStore('kv'));
       t.oncomplete = () => ok(r.result);
       t.onerror = () => no(t.error);
       t.onabort = () => no(t.error);
     });
+    storage.usable = true;
+    return got;
   } catch {
     storage.usable = false;
     return undefined;
@@ -26,3 +29,5 @@ async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequ
 }
 export const load = <T>(k: string) => tx<T>('readonly', (s) => s.get(k) as IDBRequest<T>);
 export const save = (k: string, v: unknown) => tx('readwrite', (s) => s.put(v, k));
+export const forget = (k: string) => tx('readwrite', (s) => s.delete(k));
+export const forgetAll = () => tx('readwrite', (s) => s.clear());

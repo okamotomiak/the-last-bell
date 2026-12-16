@@ -1,0 +1,44 @@
+'use client';
+import { useState } from 'react';
+import { useGame } from '../store.ts';
+import { B, Check, Dialog, Seg, usePick } from './bits.tsx';
+import { Icon } from './icons.tsx';
+
+function Settings({ close }: { close: () => void }) {
+  const { sound, shake, quality, calm, big, pref, wipe, storageOk, set } = usePick('sound', 'shake', 'quality', 'calm', 'big', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  return (
+    <Dialog title="Settings" close={close}>
+      <Check on={sound} go={v => pref({ sound: v })}>Sound</Check><Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
+      <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
+      <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
+      <button type="button" className="item" onClick={() => { set({ coach: 0, dialog: null }); void useGame.getState().open('timber'); }}><Icon n="scroll" size={18} /><span>Show the tutorial again</span></button>
+      {!storageOk && <p className="warn">This browser is not saving your castles. Use Export to keep one.</p>}
+      <hr />
+      {sure ? <div role="alert"><p>This removes every castle, draft, star and score on this device. It cannot be undone.</p><div className="flex gap-2 mt-2"><button type="button" className="btn danger" onClick={() => void wipe()}>Clear everything</button><button type="button" className="btn" autoFocus onClick={() => setSure(false)}>Keep it</button></div></div> : <button type="button" className="item" onClick={() => setSure(true)}><Icon n="erase" size={18} /><span>Clear saved data</span></button>}
+    </Dialog>
+  );
+}
+function Drafts({ close }: { close: () => void }) {
+  const { drafts, keepDraft, openDraft, setDrafts, bp } = usePick('drafts', 'keepDraft', 'openDraft', 'setDrafts', 'bp'), slots = [...drafts, ...Array(Math.max(1, 3 - drafts.length)).fill(null)].slice(0, 12) as (typeof drafts[number] | null)[];
+  return (
+    <Dialog title="Drafts" close={close}><p className="dim">Keep a few versions of this yard and switch between them.</p>
+      <ol className="slots">{slots.map((d, i) => <li key={i}>
+        <form onSubmit={e => { e.preventDefault(); keepDraft(i, String(new FormData(e.currentTarget).get('name'))); }}><input name="name" key={d?.name} defaultValue={d?.name ?? ''} placeholder={`Draft ${i + 1}`} maxLength={40} aria-label={`Name of draft ${i + 1}`} /><button className="btn" disabled={!bp.pieces.length && !bp.units.length}>{d ? 'Save over' : 'Save here'}</button></form>
+        {d && <div><small>{d.bp.pieces.length} pieces, {new Date(d.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small><button type="button" className="btn" onClick={() => { openDraft(i); close(); }}>Open</button><B n="erase" label={`Delete ${d.name}`} go={() => setDrafts(drafts.filter((_, j) => j !== i))} /></div>}
+      </li>)}</ol>
+    </Dialog>
+  );
+}
+const KEYS: [string, string][] = [['Space', 'Start, play and pause'], ['B or Esc', 'Back to building'], ['1 2 3 4 5 6', 'Select, post, beam, stone, fasten, remove'], ['R', 'Turn'], ['E and Q', 'Raise and lower'], ['T', 'Tilt, with Shift the other way'], ['C and Del', 'Duplicate and remove'], ['Ctrl or Cmd Z', 'Undo, with Shift redo'], [', and .', 'One frame back and forward'], ['W A S D', 'Move the camera'], ['F and H', 'Look at the selection, look at the whole yard'], ['1 to 5 in a siege', 'Give the orders shown on the buttons']];
+function Help({ close }: { close: () => void }) {
+  const touch = matchMedia('(pointer: coarse)').matches;
+  return (
+    <Dialog title="How to play" close={close}>
+      <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
+      <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
+      {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Tap something to select it. Drag it to move it.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
+      <details open={!touch}><summary>Keyboard</summary><dl className="keys">{KEYS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl></details>
+    </Dialog>
+  );
+}
+export function Dialogs() { const { dialog, set } = usePick('dialog', 'set'), close = () => set({ dialog: null }); return dialog === 'settings' ? <Settings close={close} /> : dialog === 'drafts' ? <Drafts close={close} /> : dialog === 'help' ? <Help close={close} /> : null; }

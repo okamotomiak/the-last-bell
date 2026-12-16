@@ -1,6 +1,6 @@
 // What is under the cursor, worked out from boxes instead of meshes so instancing costs nothing.
 import * as THREE from 'three';
-import { inRect, obb, type OBB, type Scenario, type V3 } from '../../sim/model.ts';
+import { inRect, obb, rubbleObb, type OBB, type Scenario, type V3 } from '../../sim/model.ts';
 import type { Blueprint } from '../../sim/model.ts';
 import type { Aim } from '../editing.ts';
 import { POSE, alive, frameAt, pose, type Recording } from '../recording.ts';
@@ -19,7 +19,7 @@ const upright = (x: number, y: number, z: number, r: number, h: number): OBB => 
 /** Build mode: pieces, defenders, rock and ground. */
 export function pickBuild(r: THREE.Ray, bp: Blueprint, s: Scenario, skip?: string): Aim | null {
   let t = 1e9, n: V3 = [0, 1, 0], id: string | null = null; const see = (b: OBB, i: string | null, pad = 0) => { const h = rayBox(r, b, pad); if (h && h.t < t) { t = h.t; n = h.n; id = i; } };
-  for (const p of bp.pieces) if (p.id !== skip) see(obb(p), p.id); for (const u of bp.units ?? []) if (u.id !== skip) see(upright(u.x, u.y + 0.9, u.z, 0.3, 0.9), u.id); for (const b of s.terrain) see({ c: b.c, h: b.h, ax: AX }, null);
+  for (const p of bp.pieces) if (p.id !== skip) see(obb(p), p.id); for (const u of bp.units ?? []) if (u.id !== skip) see(upright(u.x, u.y + 0.9, u.z, 0.3, 0.9), u.id); for (const q of bp.rubble) see(rubbleObb(q), q.id); for (const b of s.terrain) see({ c: b.c, h: b.h, ax: AX }, null);
   if (r.direction.y < -1e-4) { const g = -r.origin.y / r.direction.y; if (g < t) { t = g; n = [0, 1, 0]; id = null; } } if (t > 400) return null;
   const a = { x: r.origin.x + r.direction.x * t, y: r.origin.y + r.direction.y * t, z: r.origin.z + r.direction.z * t, n, id }; return inRect(s.yard, a.x, a.z, 4) ? a : null;
 }

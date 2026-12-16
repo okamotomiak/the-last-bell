@@ -85,7 +85,7 @@ export const ghostCost = (g: Ghost[]) => g.reduce((n, x) => n + (x.error ? 0 : x
 // ---- edits: each takes what changes and gives back a function for store.edit ----
 type Edit = (b: Blueprint) => Blueprint;
 /** Puts defenders back on their feet after the ground under them changed. Anyone with nowhere to stand leaves. */
-function seat(b: Blueprint, sc: Scenario): Blueprint {
+export function seat(b: Blueprint, sc: Scenario): Blueprint {
   const units: Unit[] = []; let same = true;
   for (const u of b.units ?? []) {
     const ok = (v: Unit) => !unitError(v, b.pieces, units, sc), held = Math.abs(surfaceAt(u.x, u.z, b.pieces, sc.terrain) - u.y) < 0.05 || (u.y < 0.02 && !sc.terrain.length);

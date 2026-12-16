@@ -1,0 +1,130 @@
+// Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
+import { SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { summarizeEvents, type RunSummary } from '../sim/simulator.ts';
+import { HZ, QP, SETTLE, STRIDE, timeOf, type SimEvent } from '../sim/tune.ts';
+import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
+
+export interface Who { name: string; many: string; line: string }
+export const RAIDERS: Record<RaiderType, Who> = {
+  footman: { name: 'Footman', many: 'footmen', line: 'Quick on their feet. They look for any gap and run for the bell.' },
+  axeman: { name: 'Axeman', many: 'axemen', line: 'Cuts through posts, beams and gates. Stone stops them.' },
+  shield: { name: 'Shield bearer', many: 'shield bearers', line: 'Stops arrows from the front. Shoot down on them from above.' },
+  ladder: { name: 'Ladder carrier', many: 'ladder carriers', line: 'Climbs walls up to four metres. A guard can shove the ladder off.' },
+  bowman: { name: 'Bowman', many: 'bowmen', line: 'Shoots your people from behind cover.' },
+  captain: { name: 'Captain', many: 'captains', line: 'Keeps the others brave and picks where to break in.' },
+  crew: { name: 'Crew', many: 'crew', line: 'Works the engines, and joins the fight if their engine is lost.' },
+};
+export const ENEMIES: Record<string, Who> = {
+  catapult: { name: 'Catapult', many: 'catapults', line: 'Lobs a heavy stone every eight seconds. Its crew has no cover.' },
+  trebuchet: { name: 'Trebuchet', many: 'trebuchets', line: 'Slow, and strong enough to break any wall.' },
+  ballista: { name: 'Ballista', many: 'ballistas', line: 'Flat, fast bolts that split a log or knock out a stone.' },
+  ram: { name: 'Ram', many: 'rams', line: 'Rolls up to a gate or a wooden wall and beats on it.' },
+  tower: { name: 'Siege tower', many: 'siege towers', line: 'Rolls to your wall and drops a ramp on top.' },
+};
+/** One line about any piece, person or engine. */
+export function about(id: string): { name: string; line: string } | null {
+  if (id === 'arch') return { name: 'Arch', line: SPEC.wedge.blurb };
+  if (id.startsWith('raid:')) return ENEMIES[id.slice(5)] ?? RAIDERS[id.slice(5) as RaiderType] ?? null;
+  const s = Object.hasOwn(SPEC, id) ? SPEC[id as Kind] : Object.hasOwn(UNIT_SPEC, id) ? UNIT_SPEC[id as UnitKind] : null; return s && { name: s.name, line: s.blurb };
+}
+export const countOf = (n: number, who: Who) => `${n} ${n === 1 ? who.name.toLowerCase() : who.many}`;
+export const clock = (s: number) => `${s < 0 ? '−' : ''}${Math.abs(s).toFixed(1)} s`;
+
+// ---- before ----
+export interface Coming { t: number; icon: string; text: string; many?: number }
+export function coming(s: Scenario): Coming[] {
+  const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) }));
+  for (const e of s.engines ?? []) {
+    const w = ENEMIES[e.type]; if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll` : `${w.name} is crewed` }); continue; }
+    for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${w.name} stone, ${k.mass} kg` });
+  }
+  for (const m of s.impacts) out.push({ t: m.t, icon: 'stone', text: `Boulder lands, ${m.mass} kg` });
+  return out.sort((a, b) => a.t - b.t);
+}
+export function weatherWords(s: Scenario): string | null {
+  const w = s.weather; if (!w) return null; const v = Math.hypot(...w.wind), out: string[] = [];
+  if (w.rain > 0.6) out.push('Heavy rain'); else if (w.rain > 0.05) out.push('Light rain');
+  if (v > 1.5) out.push(`${v > 6 ? 'Strong wind' : 'Wind'} ${Math.abs(w.wind[1]) > Math.abs(w.wind[0]) ? (w.wind[1] < 0 ? 'toward the bell' : 'toward the raiders') : w.wind[0] > 0 ? 'to the right' : 'to the left'}`);
+  if (w.sky === 'night') out.push('Night'); else if (w.sky === 'dusk') out.push('Dusk'); return out.length ? out.join(', ') : null;
+}
+/** Which orders make sense for what the player has. */
+export function ordersFor(bp: Pick<Blueprint, 'pieces' | 'units'>) {
+  const has = (k: string) => bp.pieces.some(p => p.kind === k) || (bp.units ?? []).some(u => u.kind === k);
+  return { target: has('archer') || has('guard') || has('ballista') || has('mangonel'), stance: (bp.units ?? []).length > 0, sally: has('guard'), fire: has('archer'), gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id) };
+}
+
+// ---- during ----
+const outOf = new WeakMap<Recording, { n: number; ids: Map<string, number> }>();
+/** Tick each person went out of the fight. Reads each event once. */
+function downs(r: Recording) { let o = outOf.get(r); if (!o) outOf.set(r, (o = { n: 0, ids: new Map() })); for (; o.n < r.events.length; o.n++) { const e = r.events[o.n]; if (e.type === 'down') o.ids.set(e.id, e.tick); } return o.ids; }
+export const isDown = (r: Recording, id: string, tick: number) => (downs(r).get(id) ?? Infinity) <= tick;
+export const raidersAt = (r: Recording, tick: number) => r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && alive(b, tick) && !isDown(r, b.id, tick));
+/** Raiders in the yard plus those still to come. */
+export function raidersLeft(r: Recording, tick: number) {
+  const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.type !== 'crew' && b.born <= tick).length;
+  return raidersAt(r, tick).length + Math.max(0, r.scenario.groups.reduce((n, g) => n + g.count, 0) - came);
+}
+export interface Threat { text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
+const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {
+  breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`], 'ladder-up': [6, 2, () => 'A ladder is up against your wall'], climb: [3, 2, e => `${label(e.id)} is climbing in`],
+  'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|gate|bridge)-/.test(e.id) ? `${label(e.id)} is on fire` : null)],
+  chop: [4, 1, e => (e.id.startsWith('ram') ? `${label(e.id)} is striking ${label(e.other ?? 'your wall')}` : e.observed)],
+};
+/** The one thing to watch right now. */
+export function threatAt(r: Recording, tick: number): Threat {
+  const cap = capLeader(r, tick); if (cap) return { text: `${label(cap.id)} is taking the bell`, level: 2, id: cap.id, pos: r.scenario.bell };
+  const raid = raidersAt(r, tick), fi = frameAt(r, tick), [bx, , bz] = r.scenario.bell; let best: Threat | null = null;
+  for (let i = since(r.events, tick - 10 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) { const e = r.events[i], k = RECENT[e.type]; if (!k || tick - e.tick > k[0] * HZ) continue; const text = k[2](e, r); if (text && (!best || k[1] >= best.level)) best = { text, level: k[1], pos: e.pos, id: e.id }; }
+  if (best?.level === 2) return best;
+  for (const b of raid) { const p = placeAt(r, b.slot, fi); if (p && Math.hypot(p[0] - bx, p[2] - bz) < r.scenario.ring + 1.2) return { text: `${label(b.id)} is close to the bell`, level: 2, id: b.id, pos: p }; }
+  if (best) return best;
+  for (const b of r.bodies) if (b?.kind === 'engine' && b.type === 'ram' && alive(b, tick)) { const p = placeAt(r, b.slot, fi), g = p && r.blueprint.pieces.find(q => q.kind === 'gate' && Math.hypot(q.x - p[0], q.z - p[2]) < 3.6); if (g) return { text: 'Ram is at the gate', level: 1, id: b.id, pos: p! }; }
+  for (let i = r.aims.length - 1; i >= 0 && tick - r.aims[i].tick < 1200; i--) { const a = r.aims[i], at = a.fireAt + a.flight * HZ; if (a.tick <= tick && a.side === 'raid' && at > tick && at - tick < 3 * HZ) return { text: `A stone lands in ${Math.ceil((at - tick) / HZ)} s`, level: 1, id: a.id, pos: a.target }; }
+  const how: Record<string, number> = {}; for (const b of raid) { const s = noteAt(r, b.id, tick)?.state ?? 'seek'; how[s] = (how[s] ?? 0) + 1; }
+  if (tick < SETTLE) return { text: 'Everything is settling', level: 0 };
+  if (raid.length && (how.retreat ?? 0) === raid.length) return { text: 'The raiders are running', level: 0 };
+  if ((how.muster ?? 0) + (how.wait ?? 0) >= Math.max(2, raid.length * 0.4)) return { text: 'Raiders are waiting for a way in', level: 1 };
+  return raid.length ? { text: 'Raiders are on their way', level: 0 } : { text: raidersLeft(r, tick) ? 'Quiet, but more are coming' : 'Quiet for now', level: 0 };
+}
+
+// ---- after ----
+export interface Step { tick: number; id: string; pos: V3; /** seen in the recording */ text: string; /** worked out from what touched what */ why?: string; icon: SimEvent['type'] }
+const step = (e: SimEvent, text = e.observed, why = e.inferred): Step => ({ tick: e.tick, id: e.id, pos: e.pos, text, why, icon: e.type });
+const broke = (e: SimEvent) => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt';
+/** Walks back from one break through what it touched to where the trouble began. */
+function rootOf(list: SimEvent[], e: SimEvent): SimEvent {
+  let at = e; for (let i = list.indexOf(e) - 1; i >= 0; i--) { const p = list[i]; if (at.tick - p.tick > 8 * HZ) break; const ids = [at.id, at.other, ...at.contacts].filter(x => x && x !== 'ground').map(x => rootId(x!)), mine = [p.id, p.other, ...p.contacts].filter(x => x && x !== 'ground').map(x => rootId(x!)); if (ids.some(x => mine.includes(x)) || Math.hypot(p.pos[0] - at.pos[0], p.pos[1] - at.pos[1], p.pos[2] - at.pos[2]) < 1.3) at = p; }
+  return at;
+}
+/** First failure that led to the loss, then each thing it opened the way for, ending with the bell. */
+export function whyFell(r: Recording): Step[] {
+  const res = r.result; if (!res || res.won) return []; const ev = r.events.filter(e => e.tick <= res.tick), bad = ev.filter(broke), end = ev.findLast(e => e.type === 'lose'), cap = ev.findLast(e => e.type === 'captured'), out: Step[] = [];
+  if (cap) {
+    const who = label(cap.id), start = ev.findLast(e => e.type === 'capture-start' && e.id === cap.id), until = start?.tick ?? cap.tick, b = r.bodies.find(x => x?.id === cap.id), home = new Map(r.blueprint.pieces.map(p => [p.id, p]));
+    const climb = ev.findLast(e => e.type === 'climb' && e.id === cap.id && e.tick <= until); let hole: SimEvent | null = null, near = 1.5, crossed = 0;
+    if (b && !climb) for (const f of r.frames) { if (f.tick < b.born || f.tick > until || f.tick % 9 || b.slot >= f.n) continue; const o = b.slot * STRIDE, x = f.xf[o] / QP, z = f.xf[o + 2] / QP; for (const e of bad) { if (e.tick > f.tick) break; const p = home.get(rootId(e.id)); if (!p) continue; const d = Math.hypot(p.x - x, p.z - z); if (d < near - 0.01) { near = d; hole = e; crossed = f.tick; } } }
+    if (hole) { const root = rootOf(bad, hole); out.push(step(root)); if (root !== hole) out.push(step(hole)); out.push({ tick: crossed, id: cap.id, pos: hole.pos, text: `${who} came through where ${label(rootId(hole.id))} stood`, icon: 'breach' }); }
+    else if (climb) { const up = ev.findLast(e => (e.type === 'ladder-up' || e.type === 'docked') && e.tick <= climb.tick); if (up) out.push(step(up)); out.push(step(climb)); }
+    else { const t = Math.max(b?.born ?? 0, until - 3 * HZ), p = b && placeAt(r, b.slot, frameAt(r, t)); out.push({ tick: t, id: cap.id, pos: p ?? cap.pos, text: `${who} walked in, nothing stood in the way`, icon: 'reroute' }); }
+    if (start) out.push(step(start, `${who} reached the bell and nobody stopped them`)); out.push(step(cap));
+  } else if (end) {
+    const bell = ev.findLast(e => e.type === 'bell-fell' || e.type === 'bell-detached') ?? end, last = bad.findLast(e => e.tick <= bell.tick && e.type !== 'bell-detached' && (e.id.startsWith('frame-') || Math.hypot(e.pos[0] - bell.pos[0], e.pos[2] - bell.pos[2]) < 2.5));
+    if (last) { const root = rootOf(bad.filter(e => e.type !== 'bell-detached'), last); out.push(step(root)); if (root !== last) out.push(step(last)); } out.push(step(bell));
+  }
+  return out.sort((a, b) => a.tick - b.tick);
+}
+export const firsts = (r: Recording) => { const f = firstFailure(r), m = firstMove(r); return { broke: f && step(f), moved: m && m !== f ? step(m) : null }; };
+/** What each star asked for and whether this run gave it. */
+export function starsOf(r: Recording): { got: boolean; text: string }[] {
+  const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint);
+  return [{ got: won, text: 'Hold the bell' }, { got: won && paid <= s.thrift, text: `Spend ${s.thrift} credits or less, you spent ${paid}` }, { got: won && !!r.result?.frameIntact, text: 'Keep the bell frame whole' }];
+}
+/** How far the piece that moved most ended up from where it was built. */
+export function maxDrift(r: Recording): number {
+  const a = r.frames[frameAt(r, SETTLE)], b = r.frames[r.frames.length - 1]; let d = 0; if (!a || !b) return 0;
+  for (const m of r.bodies) if (m && m.parent === null && !m.frame && ['log', 'board', 'stone', 'wedge'].includes(m.kind) && m.slot < a.n && m.slot < b.n) { const o = m.slot * STRIDE; d = Math.max(d, Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 1] - a.xf[o + 1], b.xf[o + 2] - a.xf[o + 2]) / QP); }
+  return d;
+}
+export const runSummary = (r: Recording, name: string): RunSummary => ({ label: name, won: !!r.result?.won, reason: r.result?.reason ?? 'Stopped early', seconds: timeOf(r.result?.tick ?? headTick(r)), maxDrift: maxDrift(r), ...summarizeEvents(r.events) });
+/** Enemy engine or raider, the things an order can point at. */
+export const isFoe = (r: Recording, id: string | null) => !!id && r.bodies.some(b => b?.id === id && b.side === 'raid' && (b.kind === 'unit' || b.kind === 'engine'));

@@ -1,0 +1,108 @@
+// The siege a player sets up in Sandbox and Simulator, and reading saved or shared designs of any age. Pure, no store.
+import {
+  fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
+  type Blueprint, type Box, type EngineSpec, type Kind, type Piece, type Scenario, type Unit, type Weather,
+} from '../sim/model.ts';
+import { clamp } from '../sim/math.ts';
+import { shoulders } from '../sim/layout.ts';
+import { SCENARIOS } from '../sim/scenarios.ts';
+
+export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain'] as const;
+export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
+export const SHAPES = ['open', 'mouth', 'stair'] as const;
+export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
+export type Troop = (typeof TROOPS)[number];
+export type Enemy = (typeof ENEMY)[number];
+/** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
+export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
+export interface Siege {
+  people: Record<Troop, number>; waves: number; gap: number;
+  engines: { type: Enemy; at: -1 | 0 | 1 }[];
+  shape: (typeof SHAPES)[number]; moat: boolean; large: boolean;
+  /** true when the run ends once the bell is taken */
+  bell: boolean; duration: number; weather: Weather; stones: Stones | null;
+}
+export const LIMIT = { people: 45, engines: 5, pieces: 400 };
+export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
+export const SIEGE0: Siege = {
+  people: { footman: 8, axeman: 0, shield: 0, ladder: 0, bowman: 0, captain: 0 }, waves: 1, gap: 12,
+  engines: [{ type: 'catapult', at: 0 }], shape: 'open', moat: false, large: false, bell: false, duration: 60,
+  weather: { rain: 0, wind: [0, 0], sky: 'day' }, stones: null,
+};
+export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + x.people[t], 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
+
+const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
+/** Rams and towers, throwers beside them, trebuchets behind. */
+const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, trebuchet: 2 };
+/** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
+export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
+  const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
+  const yard = big ? { x0: -14, x1: 14, z0: -11, z1: 18 } : base.yard, build = big ? { x0: -11, x1: 11, z0: -6, z1: 7 } : base.build;
+  const rows = big ? [12, 13.4, 23] : [8.8, 9.6, 14.5], step = big ? 5.5 : 4.6;
+  const engines = x.engines.map((e, i): EngineSpec => {
+    const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
+    let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
+    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
+  });
+  const groups = Array.from({ length: x.waves }, (_, w) => TROOPS.map((type, i) => ({ type, t: w * x.gap + (w || i ? i * 0.6 : 0), count: Math.floor(x.people[type] / x.waves) + (w < x.people[type] % x.waves ? 1 : 0) }))).flat().filter(g => g.count).sort((a, b) => a.t - b.t);
+  const s = x.stones, impacts = s ? Array.from({ length: s.count }, (_, i) => ({ t: s.first + i * s.gap, from: [s.aim * 0.5, 3.5, 17] as [number, number, number], target: [s.aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5, s.height, 0] as [number, number, number], mass: s.mass, flight: Math.max(0.4, 17 / s.speed) })) : [];
+  return {
+    ...base, yard, build, entry: big ? { x0: -11, x1: 11, z0: 14.5, z1: 18 } : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather,
+    lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
+    terrain: x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, yard.z0, 2.4, yard.x1), ...(x.shape === 'stair' ? stair : [])],
+    moats: x.moat ? [{ x0: yard.x0, x1: yard.x1, z0: build.z1 - 2.6, z1: build.z1 - 0.2 }] : [],
+  };
+}
+
+const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def);
+const one = <T>(v: unknown, of: readonly T[], def: T) => (of.includes(v as T) ? (v as T) : def);
+const readStones = (v: unknown): Stones | null => { const s = v as Stones; return s && typeof s === 'object' && num(s.count, 0, 8, 0) >= 1 ? { count: Math.round(num(s.count, 0, 8, 2)), mass: num(s.mass, 20, 600, 180), first: num(s.first, 3, 30, 4), gap: num(s.gap, 1, 12, 5), aim: num(s.aim, -7, 7, 0), height: num(s.height, 0.2, 3, 0.8), speed: num(s.speed, 8, 30, 15) } : null; };
+/** Reads a saved siege. Anything missing or out of range falls back to a safe value. Understands the first sandbox settings too. */
+export function readSiege(raw: unknown): Siege {
+  const x = (raw && typeof raw === 'object' ? raw : {}) as Partial<Siege> & { raiders?: number; wave2?: number; boulders?: number };
+  if (x.raiders !== undefined && !x.people) {
+    const a = num(x.raiders, 0, 60, 8), b = num(x.wave2, 0, 60, 0);
+    return { ...SIEGE0, people: { ...SIEGE0.people, footman: Math.min(LIMIT.people, Math.round(a + b)) }, waves: b ? 2 : 1, engines: [], duration: num(x.duration, 10, 120, 45), stones: readStones({ ...x, count: x.boulders }) };
+  }
+  let room = LIMIT.people; const people = { ...SIEGE0.people }, w = x.weather;
+  const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
+  for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, room, x.people ? 0 : SIEGE0.people[t])); room -= people[t]; }
+  return {
+    people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, 120, 60),
+    weather: { rain: num(w?.rain, 0, 1, 0), wind: [num(w?.wind?.[0], -15, 15, 0), num(w?.wind?.[1], -15, 15, 0)], sky: one(w?.sky, SKIES, 'day') }, stones: readStones(x.stones),
+  };
+}
+
+/** Keeps whatever still fits a yard and drops the rest. */
+export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
+  const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: Number.isInteger(raw.seed) ? raw.seed! : s.seed }, pieces: Piece[] = [], units: Unit[] = [], map = { [s.id]: s };
+  const alone = (p: unknown, u?: unknown) => { try { return parseBlueprint({ ...head, pieces: p ? [p] : [], fastenings: [], units: u ? [{ ...(u as Unit) }] : [] }, map); } catch { return null; } };
+  for (const p of (Array.isArray(raw.pieces) ? raw.pieces : []).slice(0, 1200)) { const q = alone(p)?.pieces[0]; if (q && !pieces.some(o => o.id === q.id) && !placementError(q, pieces, s)) pieces.push(q); }
+  for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, 40)) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
+  const kind = new Map(pieces.map(p => [p.id, p.kind])), seen = new Set<string>();
+  const ties = (Array.isArray(raw.fastenings) ? raw.fastenings : []).filter(f => {
+    if (!f || typeof f.id !== 'string' || !kind.has(f.a) || (f.b !== 'ground' && !kind.has(f.b))) return false;
+    const a = kind.get(f.a), b = f.b === 'ground' ? undefined : kind.get(f.b), k = pairKey(f.a, f.b); if (seen.has(k) || (b && isWood(a) !== isWood(b)) || !fastenKinds(a, b).includes(f.kind)) return false; seen.add(k); return true;
+  }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind }));
+  const bp = { ...head, pieces, units, rubble: [], fastenings: pruneFastenings(pieces, ties, s.terrain) };
+  try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: [] }; }
+}
+/** Challenges that are gone. Their castles open in the sandbox. */
+export const RETIRED: Record<string, string> = { bell: 'The Bell Yard' };
+export interface Design { sid: string; bp: Blueprint; siege?: Siege; note?: string }
+/** Reads a design from a save or a file, whatever version made it. Throws with a reason a player can read. */
+export function readDesign(raw: unknown, siege: Siege): Design {
+  const b = raw as Blueprint & { siege?: unknown; mode?: string };
+  if (!b || typeof b !== 'object' || !Array.isArray(b.pieces) || typeof b.scenario !== 'string' || ![1, 2].includes(b.version as number)) throw new Error('That is not a Last Bell design');
+  const own = b.siege ? readSiege(b.siege) : undefined, yard = siegeScenario(own ?? siege), map: Record<string, Scenario> = { ...SCENARIOS, sandbox: yard }, gone = Object.hasOwn(RETIRED, b.scenario);
+  if (!gone && !Object.hasOwn(map, b.scenario)) throw new Error('It is for a challenge this game does not have');
+  const sid = gone ? 'sandbox' : b.scenario, s = map[sid], all = b.pieces.length + (b.units?.length ?? 0), home = sid === 'sandbox' && b.mode === 'simulator' ? 'simulator' : sid;
+  if (!gone && b.scenarioVersion === s.version) return { sid: home, bp: parseBlueprint(b, map), siege: own };
+  const bp = fit(b, s), lost = all - bp.pieces.length - bp.units.length;
+  if (all && lost === all) throw new Error('Nothing in it fits this yard any more');
+  return { sid: home, bp, siege: own, note: `${gone ? `${RETIRED[b.scenario]} is now part of The Last Bell, so this castle opened in the sandbox.` : 'This castle was made for an earlier version of the yard.'}${lost ? ` ${lost} ${lost === 1 ? 'piece' : 'pieces'} no longer fit and stayed behind.` : ''}` };
+}
+export const GROUPS: { name: string; kinds: (Kind | 'arch')[] }[] = [
+  { name: 'Wood', kinds: ['post', 'beam', 'brace', 'plank'] }, { name: 'Stone', kinds: ['stone', 'block', 'arch', 'wedge'] }, { name: 'Gates', kinds: ['gate', 'bridge'] },
+  { name: 'Engines', kinds: ['ballista', 'mangonel', 'rocks'] }, { name: 'Traps', kinds: ['caltrops', 'pit', 'snare', 'oil', 'logroll'] },
+];

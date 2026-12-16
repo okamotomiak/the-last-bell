@@ -1,0 +1,33 @@
+// What the screens are told: the reason a castle fell, old saves, the player's own siege. Run: npm test
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { newRecording, isFailure } from '../src/game/recording.ts';
+import { LIMIT, SIEGE0, headcount, readDesign, readSiege, siegeScenario } from '../src/game/siege.ts';
+import { about, coming, ordersFor, raidersLeft, starsOf, threatAt, whyFell } from '../src/game/story.ts';
+import { KINDS, UNIT_KINDS, type Blueprint } from '../src/sim/model.ts';
+import { CHALLENGES, SCENARIOS } from '../src/sim/scenarios.ts';
+import { Simulation } from '../src/sim/sim.ts';
+import { RAPIER } from './lab.ts';
+
+const s = SCENARIOS.timber, rec = (() => {
+  const bp = s.starter!, sim = new Simulation(RAPIER, bp, s, {}), r = newRecording(1, bp, s);
+  while (!sim.ended) { sim.step(); const d = sim.drain(); for (const b of d.bodies) r.bodies[b.slot] = b; r.frames.push(...d.frames); r.events.push(...d.events); r.notes.push(...d.notes); r.aims.push(...d.aims); r.shots.push(...d.shots); }
+  r.result = sim.result; r.ended = true; return r;
+})();
+test('the starter wall falls and the reason runs from the first break to the bell', () => {
+  assert.equal(rec.result!.won, false); const why = whyFell(rec); assert(why.length >= 2 && why.length <= 6, `${why.length} steps`);
+  for (let i = 1; i < why.length; i++) assert(why[i].tick >= why[i - 1].tick, 'in order'); assert(isFailure({ type: why[0].icon } as never), 'starts with a failure'); assert(why.at(-1)!.tick <= rec.result!.tick + 1);
+  for (const w of why) { assert(w.text && !/undefined|NaN|[—!]/.test(w.text), w.text); assert(w.pos.every(Number.isFinite)); }
+  assert.deepEqual(starsOf(rec).map(x => x.got), [false, false, false]); assert.equal(threatAt(rec, rec.result!.tick).level, 2); assert(raidersLeft(rec, 90) > 0);
+});
+test('every piece, person and yard can be explained', () => { for (const k of [...KINDS, ...UNIT_KINDS, 'arch']) assert(about(k)?.line, k); for (const id of CHALLENGES) for (const c of coming(SCENARIOS[id])) assert(c.text && Number.isFinite(c.t), `${id} ${c.text}`); });
+test('only orders that make sense are offered', () => { const none = ordersFor({ pieces: [], units: [] }); assert(!none.target && !none.stance && !none.sally && !none.fire && !none.gates.length); const some = ordersFor({ pieces: [{ id: 'gate-1', kind: 'gate', x: 0, y: 1, z: 0, yaw: 0 }], units: [{ id: 'archer-1', kind: 'archer', x: 0, y: 0, z: 0, yaw: 0 }] }); assert(some.target && some.fire && some.gates.length === 1); });
+test('a first version castle loads, a removed yard opens in the sandbox, nonsense is refused', () => {
+  const post = (x: number) => ({ id: `post-${x + 9}`, kind: 'post', x, y: 1.2, z: 0, yaw: 0 }), old = (scenario: string) => ({ version: 1, scenario, scenarioVersion: 1, seed: 1, pieces: [post(-1), post(1)], fastenings: [{ id: 'f1', a: 'post-8', b: 'ground', kind: 'rope' }] }) as unknown as Blueprint;
+  const bell = readDesign(old('bell'), SIEGE0); assert.equal(bell.sid, 'sandbox'); assert.equal(bell.bp.pieces.length, 2); assert.equal(bell.bp.fastenings.length, 1); assert.match(bell.note!, /sandbox/);
+  assert.equal(readDesign(old('timber'), SIEGE0).sid, 'timber'); for (const bad of [null, 4, {}, { version: 1, pieces: 'nope' }, { ...old('nowhere') }, { ...old('toString') }]) assert.throws(() => readDesign(bad, SIEGE0));
+});
+test('a siege is always one the physics can handle', () => {
+  for (const raw of [null, 'x', { people: { footman: 1e9, captain: NaN }, engines: Array(40).fill({ type: 'tower', at: 9 }), duration: -4, shape: 'moon' }, { engines: [null, { type: 'dragon' }] }]) { const x = readSiege(raw); assert(headcount(x) <= LIMIT.people && x.engines.length <= LIMIT.engines && x.duration >= 10); siegeScenario(x); }
+  const old = readSiege({ raiders: 10, wave2: 5, boulders: 3, mass: 200, duration: 40 }); assert.equal(old.people.footman, 15); assert.equal(old.waves, 2); assert.equal(old.stones!.count, 3); assert.equal(old.engines.length, 0);
+});

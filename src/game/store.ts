@@ -1,66 +1,44 @@
 import { create } from 'zustand';
-import { SCENARIOS } from '../sim/scenarios.ts';
-import { parseBlueprint, runError, type Blueprint, type FastenKind, type Impact, type Scenario } from '../sim/model.ts';
-import { SETTLE, HZ, type Command } from '../sim/tune.ts';
+import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
+import { cost, isStone, runError, type Blueprint, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
+import { SETTLE, HZ, timeOf, type Command } from '../sim/tune.ts';
+import { dialsToOptions } from '../sim/simulator.ts';
+import { applyResult, buy, newSurvival, parseSurvival, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
-import type { Tool } from './editing.ts';
-import { better, firstFailure, newRecording, readable, rootId, type Recording } from './recording.ts';
-import { load, save } from './storage.ts';
+import { seat, type Tool } from './editing.ts';
+import { better, firstFailure, headTick, newRecording, readable, rootId, type Recording } from './recording.ts';
+import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, siegeScenario, type Siege } from './siege.ts';
+import { forget, forgetAll, load, save, storage } from './storage.ts';
+import { isFoe } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
+export type Screen = 'title' | 'challenges' | 'survival' | 'play';
+export type Mode = 'challenge' | 'survival' | 'sandbox' | 'simulator';
+export type Slot = 'a' | 'b';
 export type { Tool };
-export interface SandboxSettings {
-  raiders: number;
-  wave2: number;
-  boulders: number;
-  mass: number;
-  first: number;
-  gap: number;
-  aim: number;
-  height: number;
-  speed: number;
-  duration: number;
-}
-export const SANDBOX0: SandboxSettings = {
-  raiders: 8,
-  wave2: 0,
-  boulders: 2,
-  mass: 180,
-  first: 4,
-  gap: 5,
-  aim: 0,
-  height: 0.8,
-  speed: 15,
-  duration: 45,
-};
-export function sandboxScenario(x: SandboxSettings): Scenario {
-  const impacts: Impact[] = Array.from({ length: x.boulders }, (_, i) => ({
-    t: x.first + i * x.gap,
-    from: [x.aim * 0.5, 3.5, 17],
-    target: [x.aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5, x.height, 0],
-    mass: x.mass,
-    flight: Math.max(0.4, 17 / x.speed),
-  }));
-  return {
-    ...SCENARIOS.sandbox,
-    duration: x.duration,
-    groups: [
-      { t: 0, count: x.raiders },
-      { t: 12, count: x.wave2 },
-    ].filter((g) => g.count),
-    impacts,
-  };
-}
+export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'sandbox' || sid === 'simulator' ? sid : 'challenge');
+const SILENT = -1;
 /** Playback position. Mutated every frame, so it lives outside React state. */
 export const player = { cursor: 0, focus: null as [number, number, number] | null, jumped: 0 };
 export const perf = { simMs: 0, simTicks: 0, worst: 0 };
 
+/** What undo brings back. */
+interface Snap { bp: Blueprint; sv: SurvivalState | null; siege: Siege }
+export interface Draft { name: string; at: number; bp: Blueprint; siege?: Siege }
+/** One finished run in the history, kept after the recording itself is gone. */
+export interface Line { n: number; won: boolean; reason: string; stars: number; cost: number; seconds: number; wave?: number }
+export interface Done { stars: number; cost: number; v: number }
+export interface Lab { rec: Recording; dials: Record<string, number> }
+const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
+const PREFS = ['sound', 'shake', 'overlay', 'quality', 'calm', 'big'] as const;
+
 interface State {
+  screen: Screen;
   phase: Phase;
   sid: string;
   bp: Blueprint;
-  past: Blueprint[];
-  future: Blueprint[];
+  past: Snap[];
+  future: Snap[];
   tool: Tool;
   yaw: number;
   /** slant of the next brace or arch stone in degrees, null for the usual one */
@@ -69,16 +47,34 @@ interface State {
   fastenWith: FastenKind;
   sel: string | null;
   rec: Recording | null;
-  last: Recording | null;
-  before: Recording | null;
   best: Recording | null;
+  /** recordings that can be watched again, oldest first */
+  runs: Recording[];
+  log: Line[];
   playing: boolean;
   speed: number;
-  sandbox: SandboxSettings;
+  siege: Siege;
+  dials: Record<string, number>;
+  slot: Slot;
+  lab: Record<Slot, Lab | null>;
+  sv: SurvivalState | null;
+  /** survival: an ending to show once the wave has been watched */
+  ending: 'won' | 'lost' | null;
+  bests: Partial<Record<Difficulty, { score: number; wave: number }>>;
+  progress: Record<string, Done>;
+  drafts: Draft[];
+  note: string;
+  orders: typeof ORDERS0;
+  /** the next tap on a raider or an engine becomes the focus target */
+  aiming: boolean;
   shake: boolean;
   sound: boolean;
   overlay: boolean;
   side: boolean;
+  /** counts up to bring the camera back to the whole yard */
+  home: number;
+  calm: boolean;
+  big: boolean;
   /** replay: fade everything the selection never touched */
   isolate: boolean;
   /** replay: the camera flies around the biggest collapse */
@@ -86,31 +82,56 @@ interface State {
   quality: 'low' | 'high';
   /** touch: a ghost is waiting for Place, Turn or Cancel. See view/editor.tsx */
   pending: boolean;
+  /** the side panel is open */
+  panel: boolean;
+  dialog: 'settings' | 'drafts' | 'help' | null;
+  /** tutorial step, -1 when it is over */
   coach: number;
+  seen: string[];
+  news: string | null;
+  hint: { text: string; pos: V3; right: boolean } | null;
   toast: string | null;
   storageOk: boolean;
   loaded: boolean;
-  stamp: number;
   tag: { n: number; cost: number; error: string | null } | null;
   set: (p: Partial<State>) => void;
+  pref: (p: Partial<Pick<State, (typeof PREFS)[number]>>) => void;
   scenario: () => Scenario;
+  boot: () => Promise<void>;
   edit: (f: (b: Blueprint) => Blueprint) => void;
   undo: () => void;
   redo: () => void;
-  open: (id: string) => Promise<void>;
+  open: (id: string, show?: boolean) => Promise<void>;
   start: () => void;
   build: () => void;
   review: () => void;
   watch: (r: Recording) => void;
   say: (m: string) => void;
+  /** says what something is, the first time only */
+  meet: (id: string) => void;
+  setSiege: (p: Partial<Siege>) => void;
+  begin: (d: Difficulty) => void;
+  mend: (id?: string) => void;
+  clear: (id?: string) => void;
+  keepDraft: (i: number, name: string) => void;
+  openDraft: (i: number) => void;
+  setDrafts: (d: Draft[]) => void;
   importJson: (text: string) => Promise<void>;
+  wipe: () => Promise<void>;
 }
 let worker: Worker | null = null,
   runId = 0,
+  opening = 0,
   toastT: ReturnType<typeof setTimeout>;
 const send = (m: ToWorker) => worker?.postMessage(m);
 /** Gives an order to the running siege. */
-export const order = (cmd: Command) => send({ t: 'command', run: runId, cmd });
+export function order(cmd: Command) {
+  const s = useGame.getState(), o = { ...s.orders }; if (s.phase !== 'run' || s.rec?.result) return;
+  send({ t: 'command', run: runId, cmd });
+  if (cmd.type === 'target') o.target = cmd.id; else if (cmd.type === 'stance') o.stance = cmd.stance; else if (cmd.type === 'sally') o.sally = cmd.on; else if (cmd.type === 'fire') o.fire = cmd.on;
+  else { const all = cmd.id ? [cmd.id] : s.bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id); o.open = cmd.open ? [...new Set([...o.open, ...all])] : o.open.filter(i => !all.includes(i)); }
+  s.set({ orders: o, ...(cmd.type === 'target' ? { aiming: false } : {}) });
+}
 let asked = 0;
 export const advance = (to: number) => {
   const t = Math.ceil(to);
@@ -119,187 +140,123 @@ export const advance = (to: number) => {
     send({ t: 'advance', run: runId, to: t });
   }
 };
+const keep = (k: string, v: unknown) => void save(k, v).then(() => { if (storage.usable !== useGame.getState().storageOk) useGame.setState({ storageOk: storage.usable }); });
+/** The same scenario object as last time unless something in it changed, so the yard is not rebuilt for nothing. */
+let memo: { key: string; sc: Scenario } | null = null;
+const steady = (sc: Scenario) => { const key = JSON.stringify({ ...sc, starter: 0 }); if (memo?.key === key) return memo.sc; memo = { key, sc }; return sc; };
+/** Rubble, wear and lost decks can leave people standing on air after a wave. */
+const settle = (sv: SurvivalState): SurvivalState => ({ ...sv, blueprint: seat(sv.blueprint, survivalScenario(sv)) });
+/** Reads a saved siege. One damaged piece must not cost the whole siege. */
+function readSurvival(raw: unknown): SurvivalState | null {
+  try { return parseSurvival(raw); } catch { /* try again with whatever still fits */ }
+  try { const s = raw as SurvivalState, sc = survivalScenario(s), { rubble } = s.blueprint; return parseSurvival({ ...s, carried: [], loose: [], blueprint: { ...fit(s.blueprint, sc), rubble } }); } catch { return null; }
+}
 
 /** Finger first device. */
 export const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-export const useGame = create<State>((set, get) => ({
-  phase: 'build',
-  sid: 'timber',
-  bp: SCENARIOS.timber.starter,
-  past: [],
-  future: [],
-  tool: 'select',
-  yaw: 0,
-  roll: null,
-  lift: 0,
-  fastenWith: 'rope',
-  sel: null,
-  rec: null,
-  last: null,
-  before: null,
-  best: null,
-  playing: true,
-  speed: 1,
-  sandbox: SANDBOX0,
-  shake: true,
-  sound: true,
-  overlay: false,
-  side: false,
-  isolate: false,
-  cinema: false,
-  quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high',
-  pending: false,
-  coach: 0,
-  toast: null,
-  storageOk: true,
-  loaded: false,
-  stamp: 0,
-  tag: null,
-  set: (p) => set(p),
-  scenario: () => (get().sid === 'sandbox' ? sandboxScenario(get().sandbox) : SCENARIOS[get().sid]),
-  edit: (f) => {
-    const s = get(),
-      bp = f(s.bp);
-    if (bp === s.bp) return;
-    set({ bp, past: [...s.past.slice(-99), s.bp], future: [] });
-    void save(`bp:${s.sid}`, bp);
-  },
-  undo: () => {
-    const s = get(),
-      b = s.past.at(-1);
-    if (b) {
-      set({ bp: b, past: s.past.slice(0, -1), future: [s.bp, ...s.future] });
-      void save(`bp:${s.sid}`, b);
-    }
-  },
-  redo: () => {
-    const s = get(),
-      b = s.future[0];
-    if (b) {
-      set({ bp: b, future: s.future.slice(1), past: [...s.past, s.bp] });
-      void save(`bp:${s.sid}`, b);
-    }
-  },
-  open: async (id) => {
-    send({ t: 'stop' });
-    runId++;
-    let bp = SCENARIOS[id].starter;
-    const [raw, last, best] = await Promise.all([
-      load<unknown>(`bp:${id}`),
-      load<Recording>(`last:${id}`),
-      load<Recording>(`best:${id}`),
-    ]);
-    if (raw)
-      try {
-        bp = parseBlueprint(raw, SCENARIOS);
-      } catch {
-        /* an old or damaged save falls back to the starter */
+/** Too short or too narrow for panels that stay open. */
+export const small = () => typeof innerWidth !== 'undefined' && (innerHeight < 560 || innerWidth < 700);
+const has = (flag: string) => typeof location !== 'undefined' && new URLSearchParams(location.search).has(flag);
+export const useGame = create<State>((set, get) => {
+  const snap = (): Snap => ({ bp: get().bp, sv: get().sv, siege: get().siege });
+  const store = () => { const s = get(); if (modeOf(s.sid) === 'survival') keep('survival', s.sv); else keep(`bp:${s.sid}`, s.bp); };
+  const remember = (p: Partial<State>) => { set({ ...p, past: [...get().past.slice(-99), snap()], future: [] }); store(); };
+  const restore = (to: Snap, p: Partial<State>) => { const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
+  return {
+    screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', sel: null,
+    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, ending: null, bests: {}, progress: {}, drafts: [], note: '',
+    orders: ORDERS0, aiming: false, shake: true, sound: true, overlay: false, side: false, home: 0, calm: false, big: false, isolate: false, cinema: false,
+    quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
+    set: p => set(p),
+    pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
+    scenario: () => {
+      const s = get(), m = modeOf(s.sid); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber;
+      const x = m === 'simulator' ? { ...s.siege, weather: labWeather(s.dials, s.siege) } : s.siege; return steady(siegeScenario(x, s.bp.pieces.filter(p => p.kind === 'ballista').map(p => p.id)));
+    },
+    boot: async () => {
+      const [sid, prefs, coached, seen, bests, done, bell] = await Promise.all([load<string>('sid'), load<object>('prefs'), load<boolean>('coached'), load<string[]>('seen'), load<State['bests']>('bests'), load<State['progress']>('progress'), load<Blueprint>('bp:bell')]);
+      const progress: State['progress'] = done && typeof done === 'object' ? done : {};
+      if (!done) { for (const id of CHALLENGES) { const r = await load<Recording>(`best:${id}`); if (r?.result?.won) progress[id] = { stars: r.result.stars, cost: cost(r.blueprint), v: r.scenario?.version ?? 1 }; } if (Object.keys(progress).length) keep('progress', progress); }
+      if (bell) try { // the old sixth yard is gone, its castle waits in the sandbox
+        const d = readDesign(bell, SIEGE0), old = (await load<Draft[]>('drafts:sandbox')) ?? []; await save('drafts:sandbox', [...old, { name: RETIRED.bell, at: Date.now(), bp: d.bp }]); await forget('bp:bell');
+      } catch { /* not readable, leave it alone */ }
+      set({ ...pick(prefs), seen: Array.isArray(seen) ? seen : [], bests: bests ?? {}, progress, coach: coached ? SILENT : 0 });
+      const sure = sid && (modeOf(sid) !== 'challenge' || Object.hasOwn(SCENARIOS, sid)) ? sid : 'timber'; await get().open(sure, has('bench')); set({ storageOk: storage.usable, loaded: true });
+    },
+    edit: f => {
+      const s = get(), bp = f(s.bp); if (bp === s.bp) return; const m = modeOf(s.sid);
+      if (m === 'survival') { if (!s.sv) return; const r = buy(s.sv, bp); if (typeof r === 'string') return s.say(r); return remember({ sv: r, bp: r.blueprint }); }
+      if (m !== 'challenge' && bp.pieces.length > LIMIT.pieces && bp.pieces.length > s.bp.pieces.length) return s.say(`The yard holds ${LIMIT.pieces} pieces at most`);
+      remember({ bp });
+    },
+    undo: () => { const s = get(), b = s.past.at(-1); if (b) restore(b, { past: s.past.slice(0, -1), future: [snap(), ...s.future] }); },
+    redo: () => { const s = get(), b = s.future[0]; if (b) restore(b, { future: s.future.slice(1), past: [...s.past, snap()] }); },
+    open: async (id, show = true) => {
+      const mine = ++opening, m = modeOf(id), home = m === 'simulator' ? 'sandbox' : id; send({ t: 'stop' }); runId++;
+      const [raw, last, best, log, drafts, note, siege, box, dials] = await Promise.all([load<unknown>(m === 'survival' ? 'survival' : `bp:${id}`), load<Recording>(`last:${id}`), load<Recording>(`best:${id}`), load<Line[]>(`log:${id}`), load<Draft[]>(`drafts:${id}`), load<string>(`note:${id}`), load<unknown>(`siege:${id}`), id === 'sandbox' ? load<unknown>('sandbox') : undefined, load<Record<string, number>>('dials')]);
+      if (mine !== opening) return; const own = readSiege(siege ?? box); let bp = SCENARIOS[home]?.starter, sv: SurvivalState | null = null, said: string | undefined;
+      if (m === 'survival') { sv = raw ? readSurvival(raw) : null; if (!sv || sv.over) { set({ screen: show ? 'survival' : 'title', ...(show ? {} : { sid: 'timber', bp: SCENARIOS.timber.starter }) }); if (show) return; if (!sv) return; } bp = sv.blueprint; const at = await load<number>('survival:run'); if (at === sv.wave && !sv.over) said = `Wave ${sv.wave} starts over. Your castle is as you left it.`; keep('survival:run', null); }
+      else if (raw) try { const d = readDesign(raw, own); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
+      const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
+      set({ sid: id, bp, sv, siege: own, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
+      if (show) { keep('sid', id); if (said) get().say(said); }
+    },
+    start: () => {
+      const s = get(), sc = s.scenario(), err = runError(s.bp, sc); if (s.phase !== 'build' || s.screen !== 'play') return; if (err) return s.say(err); if (s.sv?.over && modeOf(s.sid) === 'survival') return s.set({ screen: 'survival' });
+      if (!worker) {
+        worker = new Worker(new URL('../sim/worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = (e: MessageEvent<FromWorker>) => receive(e.data);
+        worker.onerror = () => { get().say('The siege stopped unexpectedly. Your castle is safe.'); get().build(); worker?.terminate(); worker = null; };
       }
-    const ok = (r?: Recording) => (r && r.scenario?.version === SCENARIOS[id].version && readable(r) ? r : null);
-    set({
-      sid: id,
-      bp,
-      past: [],
-      future: [],
-      phase: 'build',
-      sel: null,
-      tool: 'select',
-      rec: null,
-      last: ok(last),
-      before: null,
-      best: ok(best),
-      loaded: true,
-      side: false,
-      cinema: false,
-      isolate: false,
-    });
-    void save('sid', id);
-  },
-  start: () => {
-    const s = get(),
-      sc = s.scenario(),
-      err = runError(s.bp, sc);
-    if (err) return s.say(err);
-    if (!worker) {
-      worker = new Worker(new URL('../sim/worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e: MessageEvent<FromWorker>) => receive(e.data);
-      worker.onerror = () => {
-        get().say('The simulation stopped unexpectedly. Back to building.');
-        get().build();
-        worker?.terminate();
-        worker = null;
-      };
-    }
-    const rec = newRecording(++runId, structuredClone(s.bp), sc);
-    asked = 0;
-    player.cursor = 0;
-    player.jumped++;
-    perf.simMs = perf.simTicks = perf.worst = 0;
-    send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc });
-    set({
-      phase: 'run',
-      rec,
-      playing: true,
-      speed: 1,
-      tool: 'select',
-      tag: null,
-      coach: s.coach === 0 ? 1 : s.coach === 3 ? 4 : s.coach,
-    });
-  },
-  build: () => {
-    runId++;
-    send({ t: 'stop' });
-    const s = get(),
-      id = s.sel ? rootId(s.sel) : null;
-    set({
-      phase: 'build',
-      rec: null,
-      cinema: false,
-      isolate: false,
-      sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some((p) => p.id === id) ? id : null,
-      playing: true,
-      coach: s.coach === 2 ? 3 : s.coach,
-    });
-  },
-  review: () => {
-    const s = get(),
-      r = s.rec;
-    if (!r) return;
-    const f = firstFailure(r);
-    player.cursor = f ? Math.max(0, f.tick - HZ / 2) : SETTLE;
-    player.jumped++;
-    if (f) player.focus = f.pos;
-    set({ phase: 'review', playing: false, speed: 1, sel: f?.id ?? null, coach: s.coach === 1 ? 2 : s.coach });
-  },
-  watch: (r) => {
-    set({ rec: r });
-    get().review();
-  },
-  say: (m) => {
-    clearTimeout(toastT);
-    set({ toast: m });
-    toastT = setTimeout(() => set({ toast: null }), 4200);
-  },
-  importJson: async (text) => {
-    try {
-      const b = parseBlueprint(JSON.parse(text), SCENARIOS);
-      if (b.scenario !== get().sid) await get().open(b.scenario);
-      get().edit(() => b);
-      get().say('Design loaded');
-    } catch (e) {
-      get().say(
-        `Could not load that file. ${e instanceof SyntaxError ? 'It is not valid JSON' : (e as Error).message}. Your design is unchanged.`,
-      );
-    }
-  },
-}));
+      const rec = newRecording(++runId, structuredClone(s.bp), sc), sim = modeOf(s.sid) === 'simulator', other = s.lab[s.slot === 'a' ? 'b' : 'a'];
+      asked = 0; player.cursor = 0; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
+      // the second run gets the orders of the first, so only the dials differ
+      const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
+      send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
+      set({ phase: 'run', rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, hint: null, news: null });
+    },
+    build: () => {
+      runId++; send({ t: 'stop' }); const s = get(), id = s.sel ? rootId(s.sel) : null, live = modeOf(s.sid) === 'survival'; if (live && !s.ending) keep('survival:run', null);
+      if (live && s.sv?.over) return set({ screen: 'survival', phase: 'build', rec: null, cinema: false, isolate: false, sel: null, ending: null });
+      set({ phase: 'build', rec: null, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
+    },
+    review: () => {
+      const s = get(), r = s.rec; if (!r) return; const f = firstFailure(r); player.cursor = f ? Math.max(0, f.tick - HZ / 2) : SETTLE; player.jumped++; if (f) player.focus = f.pos;
+      set({ phase: 'review', playing: false, speed: 1, sel: f?.id ?? null, aiming: false, hint: null, news: null, panel: true });
+    },
+    watch: r => { set({ rec: r }); get().review(); },
+    say: m => { clearTimeout(toastT); set({ toast: m }); toastT = setTimeout(() => set({ toast: null }), 4200); },
+    meet: id => { const s = get(); if (s.seen.includes(id) || has('bench')) return; const seen = [...s.seen, id]; set({ seen, news: id }); keep('seen', seen); },
+    setSiege: p => {
+      const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = p.shape !== undefined || p.moat !== undefined || p.large !== undefined ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
+      remember({ siege, bp: lost || bp.units.length < s.bp.units.length ? bp : s.bp }); keep(`siege:${s.sid}`, siege); if (lost) s.say(`${lost} ${lost === 1 ? 'piece does' : 'pieces do'} not fit the new yard. Undo brings them back.`);
+    },
+    begin: d => { const sv = newSurvival(d, (Date.now() % 1e6) + 1); void (async () => { await save('survival', sv); await forget('survival:run'); await forget('log:survival'); await forget('last:survival'); await get().open('survival'); if (!storage.usable) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); })(); },
+    mend: id => { const s = get(); if (!s.sv) return; const sv = repair(s.sv, id); if (sv === s.sv) return s.say('Not enough credits for that repair'); remember({ sv, bp: sv.blueprint }); },
+    clear: id => { const s = get(); if (!s.sv) return; const sv = settle(salvage(s.sv, id)); remember({ sv, bp: sv.blueprint }); if (id) set({ sel: null }); },
+    setDrafts: drafts => { set({ drafts }); keep(`drafts:${get().sid}`, drafts); },
+    keepDraft: (i, name) => { const s = get(), d = [...s.drafts]; d[i] = { name: name.trim().slice(0, 40) || `Draft ${i + 1}`, at: Date.now(), bp: s.bp, ...(modeOf(s.sid) === 'challenge' ? {} : { siege: s.siege }) }; s.setDrafts(d); s.say('Draft saved'); },
+    openDraft: i => { const s = get(), d = s.drafts[i]; if (!d) return; try { const r = readDesign(d.siege ? { ...d.bp, siege: d.siege } : d.bp, s.siege); remember({ bp: r.bp, siege: r.siege ?? s.siege, sel: null }); if (r.siege) keep(`siege:${s.sid}`, r.siege); s.say(r.note ?? `${d.name} is open. Undo brings the other one back.`); } catch (e) { s.say(`${d.name} could not be opened. ${(e as Error).message}.`); } },
+    importJson: async text => {
+      const no = (why: string) => get().say(`Could not load that file. ${why}. Your castle is unchanged.`);
+      try {
+        const raw = JSON.parse(text) as { difficulty?: string; scenario?: string };
+        if (raw?.difficulty) { const sv = parseSurvival(raw); await save('survival', sv); await get().open('survival'); if (get().sv?.seed !== sv.seed) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); return get().say(`Siege loaded at wave ${sv.wave}`); }
+        const d = readDesign(raw, get().siege); if (d.sid !== get().sid) await get().open(d.sid); remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? 'Castle loaded');
+      } catch (e) { no(e instanceof SyntaxError ? 'It is not a design file' : (e as Error).message.replace(/\.$/, '')); }
+    },
+    wipe: async () => { await forgetAll(); location.reload(); },
+  };
+});
+const pick = (p: unknown) => { const x = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>, out: Partial<State> = {}; for (const k of PREFS) if (k === 'quality' ? x[k] === 'low' || x[k] === 'high' : typeof x[k] === 'boolean') Object.assign(out, { [k]: x[k] }); return out; };
+/** The dials set rain and wind. The sky stays as chosen unless the rain turns it into a storm. */
+function labWeather(dials: Record<string, number>, siege: Siege) { const w = dialsToOptions(dials).weather; return w.sky === 'storm' ? w : { ...w, sky: siege.weather.sky }; }
 
 function receive(m: FromWorker) {
-  const s = useGame.getState(),
-    r = s.rec;
+  const s = useGame.getState(), r = s.rec;
   if (m.run !== runId || !r || r.id !== m.run) return; // late frames from an old run
   if (m.t === 'error') {
-    s.say(`The simulation failed: ${m.message}`);
+    s.say(`The siege could not run: ${m.message}`);
     return s.build();
   }
   for (const b of m.bodies) r.bodies[b.slot] = b;
@@ -315,13 +272,39 @@ function receive(m: FromWorker) {
   r.result = m.result;
   if (m.ended && !r.ended) {
     r.ended = true;
-    const best = better(r, s.best) ? r : s.best;
-    useGame.setState({ last: r, before: s.last, best, stamp: s.stamp + 1 });
-    if (r.scenario.id === s.sid && !new URLSearchParams(location.search).has('bench')) {
-      void save(`last:${s.sid}`, r);
-      if (best === r) void save(`best:${s.sid}`, r);
-    }
+    if (!has('bench')) finish(r, m.survey);
   }
 }
+/** Books a finished run: history, progress, survival wages, simulator slot. Everything is saved here, before the player sees the end. */
+function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey']) {
+  const s = useGame.getState(), m = modeOf(s.sid), res = r.result, best = m === 'challenge' && better(r, s.best) ? r : s.best, p: Partial<State> = { best }, wave = m === 'survival' ? s.sv?.wave : undefined;
+  const line: Line = { n: (s.log.at(-1)?.n ?? 0) + 1, won: !!res?.won, reason: res?.reason ?? 'Stopped early', stars: res?.stars ?? 0, cost: cost(r.blueprint), seconds: +timeOf(res?.tick ?? headTick(r)).toFixed(1), wave };
+  r.n = line.n; p.log = [...s.log, line].slice(-30); keep(`log:${s.sid}`, p.log); keep(`last:${s.sid}`, r);
+  // ponytail: six recordings in memory, the summary lines go back further
+  p.runs = [...s.runs, r].filter((x, i, a) => x === best || i >= a.length - (small() ? 3 : 6));
+  if (m === 'challenge' && res?.won) {
+    if (best === r) keep(`best:${s.sid}`, r); const was = s.progress[s.sid], v = r.scenario.version, fresh = !was || was.v !== v;
+    if (fresh || res.stars > was.stars || (res.stars === was.stars && line.cost < was.cost)) { p.progress = { ...s.progress, [s.sid]: { stars: Math.max(res.stars, was?.stars ?? 0), cost: line.cost, v } }; keep('progress', p.progress); }
+  }
+  if (m === 'simulator') p.lab = { ...s.lab, [s.slot]: { rec: r, dials: s.dials } };
+  if (m === 'survival' && s.sv && res && survey) {
+    const first = !s.sv.won, sv = settle(applyResult(s.sv, { ...res, events: r.events, survey })), old = s.bests[sv.difficulty], done = sv.history.filter(h => h.won).length; Object.assign(p, { sv, bp: sv.blueprint, past: [], future: [], ending: sv.over ? 'lost' : sv.won && first ? 'won' : null });
+    if (!old || sv.best > old.score || done > old.wave) { p.bests = { ...s.bests, [sv.difficulty]: { score: Math.round(Math.max(sv.best, old?.score ?? 0)), wave: Math.max(done, old?.wave ?? 0) } }; keep('bests', p.bests); } keep('survival', sv); keep('survival:run', null);
+  }
+  useGame.setState(p);
+}
+// taps on a raider while an order is waiting for its target, and the tutorial, both follow what the player does
+let pace = 1;
+useGame.subscribe((s, p) => {
+  if (s.aiming !== p.aiming) { if (s.aiming) { pace = s.speed; s.set({ speed: Math.min(0.25, pace) }); } else if (s.phase === 'run' && s.speed === 0.25) s.set({ speed: pace }); return; }
+  if (s.aiming && s.sel !== p.sel && s.sel && s.rec) { if (isFoe(s.rec, s.sel)) order({ type: 'target', id: s.sel }); else s.say('Pick a raider or one of their engines'); }
+  if (s.coach < 0 || s.sid !== 'timber' || s.screen !== 'play') return; let c = s.coach;
+  if (s.phase === 'build') { if (p.phase === 'review' && c >= 4) { s.set({ coach: SILENT }); keep('coached', true); return; } if (c === 0 && s.bp.pieces.length > p.bp.pieces.length) c = 1; else if (c === 1 && (s.yaw !== p.yaw || (s.bp !== p.bp && s.bp.pieces.some((q, i) => q.id === p.bp.pieces[i]?.id && q.yaw !== p.bp.pieces[i].yaw)))) c = 2; }
+  else if (s.phase === 'run') c = Math.max(c, 3); else c = Math.max(c, 4); if (c !== s.coach) s.set({ coach: c });
+});
+/** Stones used so far. */
+export const stones = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
+export const endCoach = () => { useGame.setState({ coach: SILENT }); keep('coached', true); };
+export { keep };
 // ?debug puts the store on the window for browser checks
-if (typeof location !== 'undefined' && location.search.includes('debug')) Object.assign(window, { lb: { useGame, player } });
+if (typeof location !== 'undefined' && location.search.includes('debug')) Object.assign(window, { lb: { useGame, player, order } });

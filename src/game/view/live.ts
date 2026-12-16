@@ -1,5 +1,6 @@
 // Small shared scratch state between the pointer, the camera and the frame loop. Changed in place, never through React.
 import type { Ghost } from '../editing.ts';
+import { useGame } from '../store.ts';
 import type { V3 } from '../../sim/model.ts';
 
 export const live = {
@@ -25,4 +26,5 @@ export const live = {
   t: 0,
   eye: [0, 0, 0] as V3,
 };
-export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Asked for by the player in Settings or by the system. */
+export const calm = () => useGame.getState().calm || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
