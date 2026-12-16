@@ -12,7 +12,7 @@ const STEPS: ['build' | 'run' | 'review', string, string, string][] = [
   ['build', 'Start the siege', 'Press Space or Start siege. This wall may well fail, and that is how you learn.', 'Press Start siege. This wall may well fail, and that is how you learn.'],
   ['run', 'Watch it happen', 'See where the raiders go and what gives way. Drag the yard to look around.', 'See where the raiders go and what gives way. Drag the yard to look around, pinch to zoom.'],
   ['review', 'See why', 'Every line on the right is a moment. Click one to go there.', 'Every line on the right is a moment. Tap one to go there.'],
-  ['review', 'Change one thing', 'Press Rebuild. Tie the posts together with beams along their tops, then try the same siege again. R turns a piece.', 'Press Rebuild. Tie the posts together with beams along their tops, then try the same siege again.'],
+  ['build', 'Change one thing', 'Pick Beam and click the top of a post. It ties the posts together, so they hold each other up. Then try the same siege again.', 'Pick Beam, aim at the top of a post and press Place. It ties the posts together, so they hold each other up. Then try again.'],
 ];
 const over = () => { const r = useGame.getState().rec?.result; return !!r && player.cursor >= r.tick; };
 export function Coach() {

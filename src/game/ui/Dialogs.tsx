@@ -29,7 +29,7 @@ function Drafts({ close }: { close: () => void }) {
     </Dialog>
   );
 }
-const KEYS: [string, string][] = [['Space', 'Start, play and pause'], ['B or Esc', 'Back to building'], ['1 2 3 4 5 6', 'Select, post, beam, stone, fasten, remove'], ['R', 'Turn'], ['E and Q', 'Raise and lower'], ['T', 'Tilt, with Shift the other way'], ['C and Del', 'Duplicate and remove'], ['Ctrl or Cmd Z', 'Undo, with Shift redo'], [', and .', 'One frame back and forward'], ['W A S D', 'Move the camera'], ['F and H', 'Look at the selection, look at the whole yard'], ['1 to 5 in a siege', 'Give the orders shown on the buttons']];
+const KEYS: [string, string][] = [['Space', 'Start, play and pause'], ['B', 'Back to building'], ['Esc', 'Put the tool away, or pause a siege'], ['Arrows and Enter', 'Move the next piece and put it down, Shift for small steps'], ['1 2 3 4 5 6', 'Select, post, beam, stone, fasten, remove'], ['R', 'Turn'], ['E and Q', 'Raise and lower'], ['T', 'Tilt, with Shift the other way'], ['C and Del', 'Duplicate and remove'], ['Ctrl or Cmd Z', 'Undo, with Shift redo'], [', and .', 'One frame back and forward'], ['W A S D', 'Move the camera'], ['F and H', 'Look at the selection, look at the whole yard'], ['1 to 5 in a siege', 'Give the orders shown on the buttons']];
 function Help({ close }: { close: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches;
   return (

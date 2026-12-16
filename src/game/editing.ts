@@ -53,7 +53,9 @@ export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: st
   if (hit && wood && hit.kind === 'post') {
     // the post already carries the end of one: carry on from there instead of stacking a second on top
     const e = ext(kind, b.yaw), i = e[0] > e[1] ? 0 : 1, at = [hit.x, hit.z], q = e[0] === e[1] ? undefined : bp.pieces.find(p => p.kind === kind && (p.yaw - b.yaw) % 180 === 0 && Math.abs([p.x, p.z][1 - i] - at[1 - i]) < 0.3 && Math.abs([p.x, p.z][i] - at[i]) < e[i] + 0.2), d = q ? at[i] - [q.x, q.z][i] : 0;
-    if (q && Math.abs(d) > e[i] - 0.6) at[i] = [q.x, q.z][i] + Math.sign(d) * 2 * e[i]; return { x: r3(at[0]), z: r3(at[1]), yaw: b.yaw, roll: 0 };
+    if (q && Math.abs(d) > e[i] - 0.6) at[i] = [q.x, q.z][i] + Math.sign(d) * 2 * e[i];
+    // near the edge it slides in until it fits, still resting on the post
+    const B = sc.build, lo = [B.x0, B.z0][i] + e[i], hi = [B.x1, B.z1][i] - e[i]; if (lo < hi && e[0] !== e[1]) at[i] = Math.min(hi, Math.max(lo, at[i])); return { x: r3(at[0]), z: r3(at[1]), yaw: b.yaw, roll: 0 };
   }
   let { x, z } = a; if (side && !(wood && hit && hit.kind === 'beam')) { const e = ext(kind, b.yaw, roll); x += a.n[0] * e[0]; z += a.n[2] * e[1]; }
   const [sx, sz] = snapped(kind, b.yaw, x, z, bp.pieces, skip, roll); return { x: sx, z: sz, yaw: b.yaw, roll: kind === 'wedge' ? roll : 0 };

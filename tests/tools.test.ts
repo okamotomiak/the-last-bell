@@ -4,6 +4,7 @@ import test from 'node:test';
 import { ghosts, place, spotFor, type Brush, type Tool } from '../src/game/editing.ts';
 import { LIMIT, SIEGE0, readDesign, siegeScenario } from '../src/game/siege.ts';
 import { KINDS, UNIT_KINDS, UNIT_SPEC, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { buy, newSurvival, repair, repairCost } from '../src/sim/survival.ts';
 
 const yard = siegeScenario(SIEGE0), empty: Blueprint = { version: 2, scenario: 'sandbox', scenarioVersion: yard.version, seed: 1, pieces: [], fastenings: [], units: [], rubble: [] };
@@ -23,3 +24,6 @@ test('selling a hurt defender is no cure, and mending never costs more than repl
   const gate = { id: 'gate-1', kind: 'gate' as const, x: 0, y: 1.1, z: 2, yaw: 0, wear: 0.9 }, w = { ...newSurvival('normal', 7), carried: ['gate-1'] }; w.blueprint = { ...w.blueprint, pieces: [gate] }; assert.equal(repairCost(w), 8); assert.equal(repair(w).credits, w.credits - 8);
 });
 test('a file with too many pieces is refused', () => { const pieces = Array.from({ length: LIMIT.pieces + 1 }, (_, i) => ({ id: `post-${i + 1}`, kind: 'post', x: 0, y: 1.2, z: 0, yaw: 0 })); assert.throws(() => readDesign({ ...empty, pieces }, SIEGE0), /holds/); });
+test('a beam aimed at an end post slides in until it fits', () => {
+  const s = SCENARIOS.timber, bp = s.starter!, posts = bp.pieces.filter(p => p.kind === 'post'), b = brush('beam'); for (const p of posts) { const at = spotFor(b, aim(p.x, p.z, p.id, 2.4), bp, s), g = ghosts(b, at, at, bp, s); assert.equal(g[0].error, null, p.id); }
+});

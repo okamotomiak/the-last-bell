@@ -309,8 +309,8 @@ useGame.subscribe((s, p) => {
   if (s.aiming !== p.aiming) { if (s.aiming) { pace = s.speed; s.set({ speed: Math.min(0.25, pace) }); } else if (s.phase === 'run' && s.speed === 0.25) s.set({ speed: pace }); return; }
   if (s.aiming && s.sel !== p.sel && s.sel && s.rec) { if (isFoe(s.rec, s.sel)) order({ type: 'target', id: s.sel }); else s.say('Pick a raider or one of their engines'); }
   if (s.coach < 0 || s.sid !== 'timber' || s.screen !== 'play') return; let c = s.coach;
-  if (s.phase === 'build') { if (p.phase === 'review' && c >= 4) { s.set({ coach: SILENT }); keep('coached', true); return; } if (c === 0 && s.bp.pieces.length > p.bp.pieces.length) c = 1; else if (c === 1 && s.bp.pieces.length > p.bp.pieces.length) c = 2; }
-  else if (s.phase === 'run') c = Math.max(c, 3); else c = Math.max(c, 4); if (c !== s.coach) s.set({ coach: c });
+  if (s.phase === 'build') { if (p.phase === 'review' && c >= 4) c = 5; else if (c === 5 && s.bp.pieces.length > p.bp.pieces.length) return endCoach(); if (c === 0 && s.bp.pieces.length > p.bp.pieces.length) c = 1; else if (c === 1 && s.bp.pieces.length > p.bp.pieces.length) c = 2; }
+  else if (c === 5) return; else if (s.phase === 'run') c = Math.max(c, 3); else c = Math.max(c, 4); if (c !== s.coach) s.set({ coach: c });
 });
 /** Stones used so far. */
 export const stones = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
