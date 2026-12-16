@@ -197,7 +197,7 @@ export class Simulation {
     const i = this.links.indexOf(l); if (i < 0) return; this.links.splice(i, 1);
     this.w.removeImpulseJoint(l.joint, true); this.forceFrame = true;
     const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)); if (l.b.frame) this.damaged = true;
-    if (l.kind === 'hook') { this.hook = null; this.bellLost = 'The bell broke loose'; this.emit('bell-detached', 'bell', 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
+    if (l.kind === 'hook') { this.hook = null; this.bellLost = 'The bell broke loose'; this.emit('bell-detached', 'bell', 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
     const A = l.a ? label(l.a.id) : 'the ground', noun = l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
     this.emit('release', l.b.id, `${noun}: ${label(l.b.id)} from ${A}`, pos, { other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
       inferred: why ?? (l.over > this.T.sustainedTicks ? 'Held too much bending load for too long' : by && by !== 'ground' ? `Bending load after ${label(by)} made contact` : 'Bending load passed along the structure') });
@@ -246,8 +246,8 @@ export class Simulation {
       const lim = (wood ? T.splitLog * T.woodStrength * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength : T.crushStone * T.stoneStrength) * weak;
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
-      if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, `Jolted loose when ${label(by)} struck`)); }
-      if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, `Struck by ${label(f.by)}`));
+      if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
+      if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? 'Fell and broke on the ground' : `Struck by ${label(f.by)}`));
       else if (f && J > lim * 0.45 && f.by !== 'ground') b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); // a hard knock that holds still leaves a mark
       else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; this.split(b, at, by, F, `Crushed under sustained load (${label(by)} in contact)`); }); }
     }

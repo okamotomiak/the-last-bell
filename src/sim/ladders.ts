@@ -34,7 +34,7 @@ export class Ladders {
   before() {
     const S = this.sim;
     for (const l of [...this.list]) {
-      const men = l.men.map(i => this.us.find(i)!).filter(u => u && able(u) && u.state !== 'retreat'); if (l.state === 'held' || l.state === 'raising') { if (!men.length) { this.drop(l); continue; } if (men.length < l.men.length) l.men = men.map(u => u.id); }
+      const men = l.men.map(i => this.us.find(i)!).filter(u => u && able(u) && u.state !== 'retreat'); if (l.state === 'held' || l.state === 'raising') { if (!men.length) { this.drop(l); continue; } if (men.length < l.men.length) { for (const i of l.men) { const o = this.us.find(i); if (o) { o.seat = null; o.pace = 0.95; } } l.men = men.map(u => u.id); } } // whoever is left leads now, and walks his own way
       const [u, w] = men;
       if (l.state === 'held') {
         if (!l.trail.length || Math.hypot(l.trail[0][0] - u.x, l.trail[0][2] - u.z) > 0.2) { l.trail.unshift([u.x, 0, u.z]); if (l.trail.length > 20) l.trail.pop(); }
@@ -91,6 +91,7 @@ export class Ladders {
   // ---- the people carrying it ----
   /** A spare raider picks up a ladder that lies about. */
   claim(u: Person): boolean {
+    const half = u.type === 'ladder' && this.list.find(l => l.state === 'held' && l.men.length === 1 && dist(this.sim.pos(l.b), [u.x, u.y, u.z]) < 12 && this.us.war.ground(u.x, u.z) === this.us.war.ground(this.us.find(l.men[0])!.x, this.us.find(l.men[0])!.z)); if (half) { half.men.push(u.id); u.mem.fetch = null; return this.think(u, false); } // two carry better than one
     const S = this.sim, mine = this.list.find(l => l.state === 'loose' && u.mem.fetch === l.id); if (u.mem.fetch && !mine) { u.mem.fetch = null; u.mem.job = ''; return false; }
     const l = mine ?? this.list.find(l => l.state === 'loose' && S.tick - l.since > 100 && l.looked < S.tick && dist(S.pos(l.b), [u.x, u.y, u.z]) < 10 && !this.us.list.some(o => o !== u && o.mem.fetch === l.id && able(o))); if (!l) return false;
     const p = S.pos(l.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (!mine) { const c = S.nav.cell(p[0], p[2]); if (c < 0 || this.us.war.ground(p[0], p[2]) !== this.us.war.ground(u.x, u.z) || this.us.war.risk(p[0], p[2]) > 1) { l.looked = S.tick + 120; return false; } u.mem.fetch = l.id; }

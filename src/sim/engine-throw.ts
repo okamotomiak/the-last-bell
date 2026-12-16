@@ -58,6 +58,8 @@ export class Throw {
     if (e.rate && next < Infinity) { const span = Math.min(K.cad * HZ, next - prev) * 0.85; e.b.aux = clamp(1 - (next - S.tick - 4) / span, 0, 1); }
   }
   private tell(e: Engine, k: Pick, fireAt: number) { k.noted = k.to; this.S.aim({ tick: this.S.tick, id: e.id, fireAt, from: this.muzzle(e, k.to), target: k.to, flight: k.T, side: e.side }); }
+  /** Every stone it was given has been thrown. */
+  spent(e: Engine) { const L = e.spec?.shots; return !!L?.length && L.every(s => tickOf(s.t) - Math.round(s.flight * HZ) < this.S.tick); }
   lanes(): Lane[] {
     const S = this.S, out = this.coming.filter(l => l.eta >= S.tick && this.E.find(l.id)); this.coming = out; const more: Lane[] = [];
     for (const e of this.E.list) if (e.alive && e.pick && e.rate) { const K = this.kit(e); more.push({ id: e.id, side: e.side, from: this.muzzle(e, e.pick.to), to: e.pick.to, r: K.r, flat: !!K.speed, eta: Math.round(Math.max(S.tick + ((1 - e.work) * K.cad * HZ) / e.rate, e.next) + e.pick.T * HZ) }); }
@@ -115,10 +117,10 @@ export class Throw {
   private crowded(e: Engine, K: Kit, to: V3) {
     const S = this.S, from = this.muzzle(e, to), d = sub(to, from), L2 = d[0] * d[0] + d[2] * d[2]; let n = 0;
     for (const u of S.units.list) {
-      if (u.side !== 'raid' || u.b.gone || gauge(u.state) || u.engine === e.id) continue; const p = S.units.at(u); if (Math.hypot(p[0] - to[0], p[2] - to[2]) < K.r + 0.4) { n++; continue; }
+      if (u.side !== 'raid' || u.b.gone || gauge(u.state) || u.engine === e.id) continue; const p = S.units.at(u); if (Math.hypot(p[0] - from[0], p[2] - from[2]) < 1.5 && p[1] > from[1] - 0.6) return true; if (Math.hypot(p[0] - to[0], p[2] - to[2]) < K.r + 0.4) { n++; continue; }
       if (K.speed) { const k = clamp(((p[0] - from[0]) * d[0] + (p[2] - from[2]) * d[2]) / L2, 0, 1); if (Math.hypot(from[0] + d[0] * k - p[0], from[2] + d[2] * k - p[2]) < 0.5 && Math.abs(from[1] + d[1] * k - p[1]) < 1.1) n++; }
     }
-    return n >= (K.speed ? 2 : 3);
+    return n >= (K.speed ? 1 : 3);
   }
   private people(side: 'raid' | 'home') { return this.S.units.list.filter(u => u.side === side && !u.b.gone && !gauge(u.state)); }
   /** Thickest knots of people first. */

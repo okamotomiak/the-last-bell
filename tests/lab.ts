@@ -20,6 +20,8 @@ export function run(bp: Blueprint, s: Scenario, opt: SimOptions = {}, each?: (si
   const r = { result: sim.result, events, frames, notes, ms: performance.now() - t0, stats: sim.stats(), sim };
   return r;
 }
+/** Ticks of the first event of a type whose id and words match, or Infinity. */
+export const first = (ev: SimEvent[], type: string, id = /./, words = /./) => ev.find(e => e.type === type && id.test(e.id) && words.test(`${e.observed} ${e.inferred ?? ''}`))?.tick ?? Infinity;
 export const show = (e: SimEvent[]) =>
   e
     .map(

@@ -21,8 +21,23 @@ export function defendersBefore(us: Units) {
 
 export function defenderBrain(us: Units, u: Person) {
   const S = us.sim; u.pose = 0; u.poseT = 0; const due = (S.tick + u.i) % 6 === 0;
+  if (ledge(us, u, due)) return;
   if (due) { if (!us.perched(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
   if (u.type === 'archer') archer(us, u, due); else if (u.type === 'guard') guard(us, u, due); else mason(us, u, due);
+}
+/** Up on a deck there are no routes. When it burns they feel their way along it to boards that do not, or else jump down on the bell's side. */
+function ledge(us: Units, u: Person, due: boolean): boolean {
+  const S = us.sim, t = S.tick, W = us.war; if (u.mem.lx == null) {
+    if (!due || t < ((u.mem.ledge as number) ?? 0) || us.feet(u) < 1.2 || !W.burning(u.x, u.z, u.y - 0.9, 0, 0.1)) return false; u.mem.ledge = t + 30; const y = us.feet(u); let best = 9, b: [number, number] | null = null;
+    for (let k = 0; k < 16; k++) for (let d = 0.25, dx = Math.sin((k * Math.PI) / 8), dz = Math.cos((k * Math.PI) / 8); d < Math.min(best, 3.6); d += 0.25) {
+      const x = u.x + dx * d, z = u.z + dz * d, h = S.w.castRay(new S.R.Ray({ x, y: y + 0.5, z }, { x: 0, y: -1, z: 0 }), 0.8, true, undefined, undefined, undefined, undefined, c => { const o = S.bodyOf(c); return !o || (o.kind !== 'unit' && o.kind !== 'ladder' && o.kind !== 'trap' && o.kind !== 'bolt'); });
+      if (!h) { const c = S.nav.cell(x + dx * 0.8, z + dz * 0.8), g = c < 0 ? -9 : S.nav.height[c]; const far = d + 4 + (Math.hypot(x - S.s.bell[0], z - S.s.bell[2]) > Math.hypot(u.x - S.s.bell[0], u.z - S.s.bell[2]) ? 2 : 0); if (g > -0.2 && y - g < 3.2 && !S.nav.blocked[u.size][c] && far < best && W.ground(x + dx * 0.8, z + dz * 0.8) === W.ground(S.s.bell[0], S.s.bell[2] + 0.9)) { best = far; b = [x + dx * 0.8, z + dz * 0.8]; } break; }
+      if (h.timeOfImpact < 0.2 || us.list.some(o => o !== u && !o.b.gone && o.state !== 'down' && Math.abs(o.y - u.y) < 1 && Math.hypot(o.x - x, o.z - z) < 0.6)) break; if (!W.burning(x, z, y, 0.5, 0.1)) { best = d; b = [x, z]; }
+    }
+    if (!b) return false; us.quit(u); [u.mem.lx, u.mem.lz] = b; u.mem.until = t + 180; u.mem.mark = null; u.mem.job = 'dodge'; u.face = null; u.hold = 0; us.go(u, null); us.note(u, 'dodge', 'Getting away from the flames');
+  }
+  const dx = (u.mem.lx as number) - u.x, dz = (u.mem.lz as number) - u.z, d = Math.hypot(dx, dz); if (d > 0.12 && t < (u.mem.until as number) && able(u)) { const k = Math.min(1, 1 / d); u.seat = [u.x + dx * k, 0, u.z + dz * k]; return true; }
+  u.seat = null; u.mem.lx = null; u.mem.job = ''; u.state = 'guard'; u.reason = ''; return false;
 }
 const job = (us: Units, u: Person, j: string, state: AgentState, why: string) => { u.mem.job = j; us.note(u, state, why); };
 const walk = (us: Units, u: Person, x: number, z: number, r: number, why: string, fear = 1) => us.go(u, { x, z, r, why }, { map: us.sim.nav.homeDanger, fear });
@@ -90,7 +105,8 @@ function guard(us: Units, u: Person, due: boolean) {
       const h = us.ladders.head(l), up = h ?? (l.state === 'raising' && !l.spot!.flat ? l.spot!.via[1] : null); if (!up || (f && !reach(up))) continue; if (h && reach(h)) { job(us, u, 'shove', 'fight', `Pushing ${label(l.id)} off the wall`); u.mem.piece = l.id; return; }
       const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && d < 5.5 && up[1] < 2.4 && us.war.ground(u.x, u.z) === us.war.ground(g[0], g[2])) { job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
     }
-    if (!f && !perched) { const p = back ? { x: S.s.bell[0], z: S.s.bell[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, sally ? 2.5 : 5); if (o && (sally || gap(o, p as Person) < (back ? 3.2 : 5.5))) f = o; }
+    if (!f && !perched) { const p = back ? { x: S.s.bell[0], z: S.s.bell[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
+    const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.ground(mark.x, mark.z) === us.war.ground(u.x, u.z)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${label(f.id)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
     if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${label(f.id)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (gap(f, u) > 1.1) walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;
     const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
@@ -98,7 +114,7 @@ function guard(us: Units, u: Person, due: boolean) {
     if (sally) {
       const want = S.engines.find(S.orders.target), e = want?.alive && want.side === 'raid' ? want : S.engines.list.filter(e => e.alive && e.side === 'raid').sort((a, b) => gap({ x: S.pos(a.b)[0], z: S.pos(a.b)[2] }, u) - gap({ x: S.pos(b.b)[0], z: S.pos(b.b)[2] }, u))[0];
       if (e) {
-        const p = S.pos(e.b), same = us.war.ground(p[0], p[2] + e.b.dims[2] / 2 + 0.8) === us.war.ground(u.x, u.z); if (!same) { if (!post(us, u, `No way out to ${label(e.id)}`)) us.note(u, 'guard', `No way out to ${label(e.id)}`); return; }
+        const p = S.pos(e.b), g = side(us, u, e.b), same = us.war.ground(g[0], g[2]) === us.war.ground(u.x, u.z); if (!same) { if (!post(us, u, `No way out to ${label(e.id)}`)) us.note(u, 'guard', `No way out to ${label(e.id)}`); return; }
         us.quit(u); const fresh = u.mem.job !== 'raid' || u.mem.piece !== e.id; u.mem.piece = e.id; if (fresh) { u.mem.job = 'raid'; S.emit('sally', u.id, `${label(u.id)} ran out to wreck ${label(e.id)}`, [u.x, 0, u.z], { other: e.id }); us.note(u, 'sally', `Running out to wreck ${label(e.id)}`); }
         const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.1 && (fresh || !u.goal || gap(u.goal, { x: p[0], z: p[2] }) > 3.5)) { const c = us.war.beside(u, e.b, side(us, u, e.b), c => us.war.comp[c] === us.war.ground(u.x, u.z)); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Sallying out', 0.5); else walk(us, u, q[0], q[2], 0.8, 'Sallying out', 0.5); } return;
       }

@@ -4,18 +4,26 @@ import assert from 'node:assert/strict';
 import { LATE } from '../src/sim/challenges/late.ts';
 import { cost, placementError, runError, unitError, type Blueprint } from '../src/sim/model.ts';
 import { LATE_ANSWERS } from './late.answers.ts';
-import { run } from './lab.ts';
+import { first, run, show } from './lab.ts';
+import type { SimEvent } from '../src/sim/tune.ts';
 
-/** What the log of the failed starter has to say. Fire teaches its lesson once the order is given, below. */
-const TELLS: Record<string, RegExp> = { traps: /captured|held the bell/, sally: /Trebuchet 01 loosed/, moat: /captured|held the bell/, duel: /Mangonel 01 was wrecked/, last: /Trebuchet 01 loosed/ };
+/** Why each starter falls, read from its events: the thing the lesson is about comes first, and then the loss. */
+const LESSON: Record<string, (ev: SimEvent[]) => boolean> = {
+  traps: ev => first(ev, 'trap', /^pit/) < first(ev, 'capture-start') && first(ev, 'captured') < Infinity && first(ev, 'impact') === Infinity, // some fall in, the rest walk round
+  sally: ev => first(ev, 'impact', /^trebuchet/) < first(ev, 'bell-detached') && first(ev, 'bell-detached', /./, /Boulder/) < Infinity && first(ev, 'wrecked') === Infinity && first(ev, 'capture-start') === Infinity, // nobody stopped the trebuchet
+  moat: ev => first(ev, 'ladder-up', /./, /across the water/) < first(ev, 'capture-start') && first(ev, 'captured') < Infinity, // they made their own road
+  fire: ev => first(ev, 'trap', /^oil/) < first(ev, 'captured') && first(ev, 'ignite', /^oil/) === Infinity && first(ev, 'captured') < Infinity, // the oil only ever tripped them
+  duel: ev => { const shot = first(ev, 'fired', /^mangonel/), tip = first(ev, 'wrecked', /^mangonel/, /footing/); return shot < tip && tip - shot < 120 && tip < first(ev, 'impact') && first(ev, 'wrecked', /^(trebuchet|catapult)/) === Infinity && first(ev, 'bell-fell') < Infinity; }, // its own kick threw it down
+  last: ev => first(ev, 'impact', /^trebuchet/) < first(ev, 'bell-fell') && first(ev, 'bell-fell') < Infinity && first(ev, 'captured') === Infinity && first(ev, 'wrecked', /^trebuchet/) === Infinity, // the road held, the stones came anyway
+};
 
 for (const [id, s] of Object.entries(LATE)) test(`${id}: one good answer, a second one, and the tempting ones fail`, () => {
   const a = LATE_ANSWERS[id], end = (bp: Blueprint, script?: typeof a.script) => {
     for (const p of bp.pieces) assert.equal(placementError(p, bp.pieces, s), null, p.id);
     for (const u of bp.units) assert.equal(unitError(u, bp.pieces, bp.units, s), null, u.id);
-    assert.equal(runError(bp, s), null); const r = run(bp, s, { script }); r.sim.free(); assert.ok(r.result); return { ...r.result, log: r.events.map(e => `${e.observed} ${e.inferred ?? ''}`).join('\n') };
+    assert.equal(runError(bp, s), null); const r = run(bp, s, { script }); r.sim.free(); assert.ok(r.result); return { ...r.result, events: r.events };
   };
-  const starter = end(s.starter); assert.ok(!starter.won, 'the starter should lose'); if (TELLS[id]) assert.match(starter.log, TELLS[id]);
+  const starter = end(s.starter); assert.ok(!starter.won, 'the starter should lose'); assert.ok(LESSON[id](starter.events), `the starter lost for another reason\n${show(starter.events)}`);
   assert.ok(!end({ ...s.starter, pieces: [], fastenings: [], units: [] }).won, 'an empty yard should lose');
   const best = end(a.best, a.script); assert.ok(best.won && best.stars === 3, `best: ${best.reason}, ${best.stars} stars`); assert.ok(cost(a.best) <= s.thrift); assert.ok(a.best.pieces.length <= (id === 'last' ? 60 : 45));
   assert.ok(end({ ...a.best, seed: a.best.seed + 1 }, a.script).won, 'best, another seed'); const other = end(a.other, a.otherScript); assert.ok(other.won, `other: ${other.reason}`);

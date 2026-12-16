@@ -5,7 +5,7 @@ import { show } from './lab.ts';
 import { D, man, posts, RAPIER, row, run, Simulation, stones, timeOf, yard } from './people.lab.ts';
 import type { Blueprint, Group, RaiderType } from '../src/sim/model.ts';
 import { able, type Person } from '../src/sim/units.ts';
-import { ANIM, HZ, SETTLE, type SimEvent } from '../src/sim/tune.ts';
+import { ANIM, HZ, SETTLE, type Command, type SimEvent } from '../src/sim/tune.ts';
 import type { Engine, Lane } from '../src/sim/engines.ts';
 
 const G = (type: RaiderType, count = 1, t = 0): Group => ({ t, count, type }), of = (e: SimEvent[], type: string, id = '') => e.filter(x => x.type === type && x.id.startsWith(id));
@@ -66,7 +66,9 @@ test('archers hit about as often as they should', () => {
 test('a raised shield stops arrows from the front, not from behind, and covers a friend', () => {
   const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('shield', 0, 4), f = s.units.recruit('footman', 0, 5); for (let i = 0; i < 3; i++) s.step(); u.yaw = Math.PI;
   for (let i = 0; i < 10; i++) s.units.arrow(u.b, [0, 0, 1], 'archer-1', 'Arrow'); assert.equal(u.hp, u.maxHp); for (let i = 0; i < 2; i++) s.units.arrow(f.b, [0, 0, 1], 'archer-1', 'Arrow'); s.units.arrow(u.b, [0, 0, -1], 'archer-1', 'Arrow'); assert.equal(u.hp, u.maxHp - 1); assert.ok(f.hp > 0); s.free();
-  const held = (shield: number) => { const b = bp(posts()); for (const x of [-2, 0, 2]) man(b, 'archer', x, -5, 0); const r = run(b, yard([G('axeman', 2), ...(shield ? [G('shield', shield)] : [])], { duration: 20 })); return of(r.events, 'hurt', 'axeman').length + of(r.events, 'down', 'axeman').length; }; assert.ok(held(3) <= held(0));
+  // a friend behind a raised shield is spared most arrows, and none once the shield is turned away
+  const behind = (yaw: number) => { const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('shield', 0, 4), f = s.units.recruit('footman', 0, 5); let hits = 0; s.step(); for (let i = 0; i < 60; i++) { s.step(); for (const o of [u, f]) { o.b.rb.setTranslation({ x: 0, y: o.y, z: o === u ? 4 : 5 }, true); o.x = 0; o.z = o === u ? 4 : 5; o.stress = 0; } u.yaw = yaw; s.units.arrow(f.b, [0, 0, 1], 'archer-1', 'Arrow'); hits += f.maxHp - f.hp; f.hp = f.maxHp; } s.free(); return hits; }, up = behind(Math.PI), away = behind(0);
+  said.push(`60 arrows at a man behind a shield: ${up} hit, ${away} with the shield turned away`); assert.ok(up >= 3 && up <= 24, `${up}`); assert.equal(away, 60);
 });
 test('a guard beats one footman and struggles with three', () => {
   const wins = (n: number) => [1, 2, 3, 4, 5, 6].filter(k => run(man(bp([], k * 101), 'guard', 0, -4), yard([{ t: 0, count: n }]), {}, undefined, 50).sim.units.home[0].hp > 0).length, one = wins(1), three = wins(3); said.push(`guard survives one footman ${one}/6, three ${three}/6`); assert.ok(one >= 5 && three <= 4, `${one} ${three}`);
@@ -116,6 +118,49 @@ test('real sieges: nobody idles where their own engines shoot or roll', () => {
 });
 test('spare raiders take over an engine that lost its crew', () => {
   const r = run(bp(stones(4)), yard([{ t: 0, count: 5 }], { duration: 30, engines: [{ id: 'catapult-1', type: 'catapult', x: 1, z: 9, crew: 0, t: 0 }] as never })); assert.ok(of(r.events, 'manned').some(e => e.other?.startsWith('footman')), show(r.events)); assert.ok(of(r.events, 'impact').length, 'and it shoots');
+});
+test('a ladder carrier whose partner falls carries on: the ladder still goes up', () => {
+  for (const kill of [false, true]) {
+    let who = '', from: number[] = [], far = 0; const r = run(D('timber', stones(3)), yard([G('ladder', 2)], { duration: 40 }), {}, s => {
+      const l = s.units.ladders.list[0]; if (who) { const f = s.units.find(who)!; far = Math.max(far, Math.hypot(f.x - from[0], f.z - from[1])); return; } if (timeOf(s.tick) < 2 || l?.state !== 'held' || l.men.length < 2) return;
+      const [a, f] = l.men.map(id => s.units.find(id)!); if (!f.seat) return; who = f.id; from = [f.x, f.z]; if (kill) s.units.hurt(a, 99, 'test', 'Test'); else s.units.topple(a, 'Test', null);
+    }); assert.ok(who, 'two men had the ladder'); assert.ok(far > 4, `${who} went ${far.toFixed(1)} m`); assert.ok(of(r.events, 'ladder-up').length, show(r.events));
+  }
+});
+test('raiders wait 3 to 8 m from the planned breach, off the wall foot, off their engines, out of the line of fire', () => {
+  const crowd = [G('footman', 7), G('axeman', 2), G('shield', 2), G('captain'), G('bowman', 2)]; for (const [type, x, z] of [['catapult', 1, 10], ['catapult', -6, 9], ['ballista', 0, 10]] as const) {
+    const b = bp(stones(4), 13); for (const x of [-1.5, 1.5]) man(b, 'archer', x, -5); let wait = 0, band = 0, foot = 0, on = 0, lane = 0, n = 0; run(b, yard(crowd, { duration: 40, engines: [{ id: `${type}-1`, type, x, z, t: 0 }] as never }), {}, s => {
+      if (timeOf(s.tick) < 2 || s.tick % 6) return; const W = s.units.war, e = s.pos(s.engines.list[0].b), L = s.engines.lanes().filter(l => l.side === 'raid'); for (const u of s.units.raiders) {
+        if (!able(u) || u.engine) continue; n++; if (u.y > 1.6 && Math.hypot(u.x - e[0], u.z - e[2]) < 1.6) on++; if (L.some(l => Math.hypot(u.x - l.to[0], u.z - l.to[2]) < 2.5)) lane++; if (u.mem.job !== 'muster' || !still(u)) continue;
+        wait++; const d = Math.hypot(u.x - W.plan.x, u.z - W.plan.z), c = s.nav.cell(u.x, u.z); if (d >= 3 && d <= 8) band++; if (c >= 0 && W.wall[c] < 3) foot++;
+      }
+    }); said.push(`${type} at ${x}: ${((100 * band) / wait).toFixed(0)}% of waiting in the band, wall foot ${((100 * foot) / n).toFixed(2)}%`); assert.ok(wait > 500 && band / wait > 0.8, `${type} ${x}: ${band} of ${wait}`); assert.ok(foot / n < 0.01, `foot ${foot} of ${n}`); assert.equal(on, 0, 'on the engine'); assert.equal(lane, 0, 'in the line of fire');
+  }
+});
+test('nobody comes in on top of a loaded engine, so its first stone hits none of its own', () => {
+  const crowd = [G('footman', 7), G('axeman', 2), G('shield', 2), G('captain'), G('bowman', 2)]; for (const k of [0, 13, 26, 52]) { const r = run(bp(stones(4), k), yard(crowd, { duration: 12, engines: [{ id: 'catapult-1', type: 'catapult', x: 1, z: 10, t: 0 }] as never })); assert.ok(of(r.events, 'impact').length, 'it shot'); assert.deepEqual(r.events.filter(e => ['fall', 'hurt', 'down'].includes(e.type) && /^boulder/.test(e.other ?? '') && !/^(stone|bell|frame)/.test(e.id)).map(e => `${e.id} ${e.inferred}`), [], `seed +${k}`); }
+});
+test('a stone or an arrow that only just misses costs nerve, once each, and a far one costs none', () => {
+  const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('footman', 0, 4), go = (n: number) => { const b = u.stress; for (let i = 0; i < n; i++) s.step(); return u.stress - b; }; go(120); u.hold = 9999; u.stress = 0;
+  s.boulder([u.x + 4, 6, u.z], [0, -6, 0], 150, 'home'); assert.ok(go(60) <= 0, 'too far off'); s.boulder([u.x + 1.5, 6, u.z], [0, -6, 0], 150, 'home'); const stone = go(60); s.shots.loose('archer-1', 'home', [u.x + 0.6, 3, u.z - 8], [0, -2, 30]); const arrow = go(40);
+  assert.ok(stone > 0.1 && stone < 0.3, `stone ${stone}`); assert.ok(arrow > 0.01 && arrow < 0.06, `arrow ${arrow}`); assert.equal(u.hp, u.maxHp); s.free();
+});
+test('a sally goes for the raider or the engine it was sent after', () => {
+  for (const target of ['footman-2', 'catapult-1']) {
+    const b = man(bp(posts().filter((_, i) => i > 1)), 'guard', -1, -4), r = run(b, yard([{ t: 0, count: 3 }], { duration: 16, engines: [{ id: 'catapult-1', type: 'catapult', x: 3, z: 10, t: 0, crew: 0 }] as never }), {}, s => {
+      for (const u of s.units.raiders) { u.hp = u.maxHp; u.stress = 0; if (/^footman/.test(u.id) && able(u)) { u.hold = 5; const i = +u.id.slice(-1) - 1; u.b.rb.setTranslation({ x: [-4, 4, 0][i], y: u.y, z: [8, 6, 12][i] }, true); } } for (const u of s.units.home) u.hp = u.maxHp; if (s.tick === 200) { s.command({ type: 'target', id: target }); s.command({ type: 'sally', on: true }); }
+    }), out = of(r.events, 'sally', 'guard'); assert.equal(out[0]?.other, target, show(r.events)); const g = r.sim.units.home[0], hit = target === 'footman-2' ? of(r.events, 'hurt', target).some(e => e.other === g.id) : of(r.events, 'hurt', target).length > 0 || g.state === 'sally'; assert.ok(hit, `${g.state} ${g.reason}`);
+  }
+});
+test('an archer walks off a burning deck board while the next one is whole', () => {
+  const b = D('timber', [...row('post', 7, -2.325, 0.775, -1), ...row('plank', 2, -1.26, 2.52, -1)]); man(b, 'archer', -1.2, -1, 2.7); const s = new Simulation(RAPIER, b, yard([])); for (let i = 0; i < 150; i++) s.step(); const u = s.units.home[0], x = u.x; assert.ok(s.units.feet(u) > 2); s.body('plank-1')!.fire = 0.4; for (let i = 0; i < 120; i++) s.step(); assert.ok(u.x > x + 1.5 && s.units.feet(u) > 2 && u.hp > 0, `${u.x} ${u.y} hp ${u.hp} ${u.reason}`); s.free();
+});
+test('a replay with the recorded orders ends the same way, with everybody in the same place', () => {
+  const go = (script?: { tick: number; cmd: Command }[]) => {
+    const b = bp(posts()); for (const x of [-1.5, 1.5]) man(b, 'archer', x, -5); man(b, 'guard', 0, -4); const s = new Simulation(RAPIER, b, yard([G('axeman', 3), G('shield', 2), { t: 0, count: 4 }, G('ladder', 2)], { duration: 35, engines: [{ id: 'catapult-1', type: 'catapult', x: 1, z: 10, t: 0 }] as never }), { script }), orders: { tick: number; cmd: Command }[] = [], ev: SimEvent[] = [];
+    while (!s.ended) { if (!script) { if (s.tick === 200) s.command({ type: 'target', id: 'axeman-2' }); if (s.tick === 333) s.command({ type: 'fire', on: true }); if (s.tick === 700) s.command({ type: 'stance', stance: 'back' }); if (s.tick === 1100) { s.command({ type: 'stance', stance: 'hold' }); s.command({ type: 'sally', on: true }); } } s.step(); const d = s.drain(); orders.push(...d.commands); ev.push(...d.events); }
+    const end = { result: s.result, ev: show(ev), at: s.bodies.map(b => [b.id, b.gone, ...(b.gone ? [] : s.pos(b))].join()) }; s.free(); return { orders, end };
+  }, live = go(), again = go(live.orders), idle = go([]); assert.equal(live.orders.length, 5); assert.deepEqual(again.orders, live.orders); assert.deepEqual(again.end, live.end); assert.notDeepEqual(idle.end.at, live.end.at, 'the orders made a difference');
 });
 test('same siege, same story, with a reason and a pose for everything', () => {
   const go = () => { const b = bp(posts()); man(b, 'archer', 0, -5); man(b, 'guard', 1, -4); man(b, 'mason', -1, -4.5); const trace: string[] = []; let jump = 0; const last = new Map<string, number[]>(), r = run(b, yard([G('axeman', 3), G('ladder', 2), G('bowman', 2), G('captain'), G('shield', 2), { t: 0, count: 5 }], { duration: 40 }), {}, s => { for (const u of s.units.list) { if (u.b.gone) continue; assert.ok(u.poseT >= 0 && u.poseT <= 1 && u.pose <= Math.max(...Object.values(ANIM))); if (able(u) && s.tick > SETTLE + 2 && u.state !== 'climb') { const p = last.get(u.id); if (p) jump = Math.max(jump, Math.hypot(u.x - p[0], u.z - p[1])); assert.ok(u.reason, `${u.id} ${u.state}`); } last.set(u.id, [u.x, u.z]); } if (s.tick % 60 === 0) trace.push(s.units.list.map(u => `${u.id} ${u.state} ${u.x} ${u.z} ${u.reason}`).join()); }); return { trace: trace.join('\n') + show(r.events), jump }; }, a = go(), b = go(); assert.equal(a.trace, b.trace); assert.ok(a.jump < 0.2, `${a.jump}`);

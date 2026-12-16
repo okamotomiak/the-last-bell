@@ -76,9 +76,13 @@ export class Units {
   private arrive() {
     const S = this.sim, e = S.s.entry;
     for (const g of S.s.groups) for (let k = 0; k < g.count; k++) if (tickOf(g.t) + Math.floor(k / 3) * 24 === S.tick) {
-      const cols = 6, w = (e.x1 - e.x0) / cols, n = this.spawned; this.recruit(g.type ?? 'footman', e.x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % Math.max(1, Math.floor((e.z1 - e.z0) / 0.9))) * 0.9);
+      const cols = 6, w = (e.x1 - e.x0) / cols, rows = Math.max(1, Math.floor((e.z1 - e.z0) / 0.9)), at = (n: number): [number, number] => [e.x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % rows) * 0.9];
+      let n = this.spawned, p = at(n); for (let i = 1; i < cols * rows && !this.roomy(...p); i++) p = at(n + i); this.recruit(g.type ?? 'footman', ...p);
     }
   }
+
+  /** Somewhere to come in: not on or against an engine, nor in front of one that is about to shoot. */
+  private roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
 
   // ---- the two halves of a tick ----
   before() { this.arrive(); this.feel(); this.ladders.before(); this.war.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
@@ -155,6 +159,7 @@ export class Units {
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
     if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
     else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); } }
+    else if (n.onEngine(here) && feet > n.height[here] - 0.3) { const e = S.body(n.names[n.top[here]]), c = e ? S.pos(e) : B, d = Math.hypot(p.x - c[0], p.z - c[2]) || 1; wx = (p.x - c[0]) / d; wz = (p.z - c[2]) / d || 1; } // thrown up there: straight off again
     else if (u.path.length && here >= 0) {
       // rejoin the route at the closest point ahead, so cutting a corner or being shoved never sends anyone back
       let near = 1e9, stopAt = u.path.length - 1; for (let k = u.pi; k < Math.min(u.path.length - 1, u.pi + 24); k++) if (this.linkStep(u, k)) { stopAt = k; break; }
@@ -250,6 +255,8 @@ export class Units {
   drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); this.hurt(u, 99, 'water', 'Fell into the moat'); }
   /** Frightens raiders near p. */
   scare(p: V3, radius: number, amount: number, except?: Person) { for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1); this.waver(o); } }
+  /** Something flew past close enough to feel. Counts once per stone or arrow. */
+  whizz(p: V3, radius: number, amount: number, id: string, hit?: string) { for (const o of this.list) if (o.side === 'raid' && o.id !== hit && !o.engine && o.mem.whizz !== id && able(o) && Math.abs(o.y - p[1]) < radius + 0.6 && Math.hypot(o.x - p[0], o.z - p[2]) < radius) { o.mem.whizz = id; o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1); this.waver(o); } }
   private waver(u: Person) {
     if (u.side !== 'raid' || u.stress <= u.nerve || u.state === 'retreat' || !able(u)) return; this.quit(u); u.goal = null; u.pathOpt = {}; u.plannedAt = -1; u.pose = 0; u.cap = 0; u.mem.job = '';
     u.b.col.setCollisionGroups(THIN); // squeezes past the others, or two streams lock up in a narrow gap
@@ -266,7 +273,7 @@ export class Units {
   push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return; const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
-    const c = S.nav.cell(p[0], p[2]), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c]) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
+    const c = S.nav.cell(p[0], p[2]), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c] && !S.nav.onEngine(c)) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
     if (S.w.intersectionWithShape({ x: p[0], y, z: p[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(u.hh, u.r * 0.9), undefined, undefined, u.b.col)) return;
     u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Clear ground, standing up');
   }

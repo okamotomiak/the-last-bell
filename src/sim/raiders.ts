@@ -10,7 +10,7 @@ import type { Engine, Lane } from './engines.ts';
 
 /** A walking cell is worth about this many seconds. Turns times into path costs and back. */
 export const PACE = CELL / 2.2;
-const WALL_GAP = 2.2, TILE = 1, RANGE = 25, KEEP = 2.5;
+const WALL_GAP = 3.3, TILE = 1, RANGE = 25, KEEP = 2.5, SHY = 3.5;
 export type PlanKind = 'open' | 'chop' | 'ladder' | 'engine' | 'none';
 /** The breach everyone works towards. x, z is the raiders' side of it. */
 export interface Plan { kind: PlanKind; x: number; z: number; id: string | null; eta: number; why: string }
@@ -77,7 +77,7 @@ export class War {
   private watchStones() {
     const S = this.sim, n = S.nav, g = S.T.gravity; this.stones.length = 0;
     for (const b of S.bodies) {
-      if (b.gone || b.kind !== 'boulder') continue; const p = b.rb.translation(), q = b.rb.linvel(); if (Math.hypot(q.x, q.y, q.z) < 4) continue;
+      if (b.gone || b.kind !== 'boulder') continue; const p = b.rb.translation(), q = b.rb.linvel(), sp = Math.hypot(q.x, q.y, q.z); if (p.y < 0.9 && Math.abs(q.y) < 1 && sp > 2 && sp < 8) { this.stones.push({ id: b.id, x: p.x + q.x * 0.7, z: p.z + q.z * 0.7, x0: p.x, z0: p.z, eta: S.tick + 42, dx: q.x / sp, dz: q.z / sp }); continue; } /* rolling on */ if (sp < 4) continue; this.us.whizz([p.x, p.y, p.z], 2.2, 0.2, b.id);
       let x0 = NaN, z0 = 0; for (let t = 0.1; t < 3; t += 0.1) { const x = p.x + q.x * t, z = p.z + q.z * t, y = p.y + q.y * t - (g * t * t) / 2, c = n.cell(x, z); if (y < 2.3 && x0 !== x0) { x0 = x; z0 = z; } if (y < 0.3 || (c >= 0 && y < n.height[c] + 0.2)) { const h = Math.hypot(q.x, q.z) || 1; this.hits.set(b.id, { x, z, at: S.tick }); this.stones.push({ id: b.id, x, z, x0: x0 === x0 ? x0 : x, z0: x0 === x0 ? z0 : z, eta: S.tick + t * HZ, dx: q.x / h, dz: q.z / h }); break; } }
     }
   }
@@ -88,7 +88,7 @@ export class War {
     for (const [id, m] of this.lanes) {
       const l = m.l, e = S.engines.find(id); if (t - m.at > 900 || (e && !e.alive)) { this.lanes.delete(id); continue; }
       const soon = l.eta - t < 240 && l.eta > t - 30, cost = soon ? 9 : 5;
-      if (l.side === 'raid') { n.splash(hot, l.to[0], l.to[2], Math.max(KEEP, l.r + 0.4), cost); if (l.flat) n.streak(hot, l.from[0], l.from[2], l.to[0], l.to[2], 1.1, soon ? 4 : 2); n.splash(H, l.to[0], l.to[2], Math.max(1.8, l.r), soon ? 8 : 3); }
+      if (l.side === 'raid') { n.splash(hot, l.to[0], l.to[2], Math.max(KEEP, l.r + 0.4), cost); n.streak(hot, l.from[0], l.from[2], l.to[0], l.to[2], l.flat ? 1.1 : 1.3, soon && l.flat ? 4 : 2); /* stones come rolling back along their line */ n.splash(H, l.to[0], l.to[2], Math.max(1.8, l.r), soon ? 8 : 3); }
       else if (soon) n.splash(hot, l.to[0], l.to[2], l.r, 2);
     }
     for (const [id, h] of this.hits) if (t - h.at > 600) this.hits.delete(id); else n.splash(hot, h.x, h.z, 2, t - h.at < 60 ? 5 : 1.5);
@@ -128,7 +128,7 @@ export class War {
       const r = n.path(who.x, who.z, B[0], B[2], 1.05, 1, 7, { through: this.toll(null) }); if (r.ok && r.breach.length) { const i = r.cells.findIndex(c => n.blocked[1][c]), c = r.cells[Math.max(0, i - 1)]; ways.push({ kind: 'chop', x: n.x(c), z: n.z(c), id: r.breach[0], eta: r.cost * PACE, why: label(r.breach[0]) }); }
     }
     const l = this.us.ladders.outlook(); if (l) ways.push(l);
-    for (const e of S.engines.list) { if (!e.alive || e.side !== 'raid') continue; const p = this.front(e); if (p) ways.push({ kind: 'engine', x: p[0], z: p[2], id: e.id, eta: (e.type === 'ram' ? 18 : 28) + (e.crew.length ? 0 : 20), why: label(e.id) }); }
+    for (const e of S.engines.list) { if (!e.alive || e.side !== 'raid' || S.engines.throwing.spent(e)) continue; const p = this.front(e); if (p) ways.push({ kind: 'engine', x: p[0], z: p[2], id: e.id, eta: (e.type === 'ram' ? 18 : 28) + (e.crew.length ? 0 : 20), why: label(e.id) }); }
     if (ways.length) { const same = ways.find(w => w.kind === was.kind && w.id === was.id); if (same) same.eta *= 0.75; this.plan = ways.reduce((a, b) => (b.eta < a.eta ? b : a)); }
     else { const r = n.path(who.x, who.z, B[0], B[2], 1.05, 1, 7, { fear: 0 }), c = r.cells[r.cells.length - 1] ?? n.cell(who.x, who.z); this.plan = { kind: 'none', x: n.x(c), z: n.z(c), id: null, eta: 99, why: '' }; }
     if (this.plan.kind !== was.kind || Math.hypot(this.plan.x - was.x, this.plan.z - was.z) > 1) this.places.clear();
@@ -143,25 +143,27 @@ export class War {
   /** Good ground near the breach: out of lanes, off the wall foot, out of sight if possible. Rebuilt about once a second. */
   private spots(comp: number, p: Plan): Place[] {
     const S = this.sim, had = this.places.get(comp); if (had && S.tick - had.at < 60) return had.list;
-    const n = S.nav, none = p.kind === 'none', want = none && this.eyes.length ? 13 : 5.2, R = none ? 18 : 13, list: Place[] = [], k = Math.ceil(R / CELL), s = n.cell(p.x, p.z), w = n.w;
+    const n = S.nav, none = p.kind === 'none', want = none && this.eyes.length ? 13 : 5.5, R = none ? 18 : 13, list: Place[] = [], k = Math.ceil(R / CELL), s = n.cell(p.x, p.z), w = n.w;
     if (s >= 0) for (let j = Math.max(0, ((s / w) | 0) - k); j < Math.min(n.d, ((s / w) | 0) + k); j += 2) for (let i = Math.max(1, (s % w) - k); i < Math.min(w - 1, (s % w) + k); i += 2) {
-      const c = j * w + i; if (this.comp[c] !== comp || n.blocked[1][c] || this.wall[c] < WALL_GAP || this.hot[c] > 1) continue; const x = n.x(c), z = n.z(c), d = Math.hypot(x - p.x, z - p.z); if (d < 3 || d > R) continue;
-      const seen = this.eyes.length ? this.seen(c) : 0; list.push({ c, x, z, s: Math.abs(d - want) * 0.35 + seen * 2.2 + (d > 8 && !none ? 1.5 : 0), seen });
+      const c = j * w + i; if (this.comp[c] !== comp || n.blocked[1][c] || this.wall[c] < WALL_GAP || this.hot[c] > 1) continue; const x = n.x(c), z = n.z(c), d = Math.hypot(x - p.x, z - p.z); if (d < 3.2 || d > R) continue;
+      const seen = this.eyes.length ? this.seen(c) : 0; list.push({ c, x, z, s: Math.abs(d - want) * 0.35 + seen * SHY + (d > 7.6 && !none ? 3.3 : 0), seen });
     }
     this.places.set(comp, { at: S.tick, list }); return list;
   }
+  /** The plan may lie on the wall itself. It still counts as theirs when their own ground comes close to it. */
+  private beyond(comp: number, p: Plan) { const n = this.sim.nav, s = n.cell(p.x, p.z), k = 12; if (s < 0 || p.kind === 'none') return false; for (let dj = -k; dj <= k; dj += 2) for (let di = -k; di <= k; di += 2) { const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj; if (i >= 0 && j >= 0 && i < n.w && j < n.d && this.comp[j * n.w + i] === comp) return true; } return false; }
   /** Sends someone to wait for the breach. */
   muster(u: Person, why = '') {
     const S = this.sim, t = S.tick, comp = this.ground(u.x, u.z), c0 = u.goal ? S.nav.cell(u.goal.x, u.goal.z) : -1;
     const bad = u.mem.job !== 'muster' || c0 < 0 || this.hot[c0] > 1 || this.wall[c0] < WALL_GAP - 0.3; if (!bad && t < (u.mem.settle as number)) return;
-    let p = this.plan; if (p.kind === 'open' || comp !== this.ground(p.x, p.z)) { const r = S.nav.path(u.x, u.z, S.s.bell[0], S.s.bell[2], 1.05, u.size, u.seed, { fear: 0 }), c = r.cells[r.cells.length - 1]; p = c === undefined ? p : { ...this.plan, kind: p.kind === 'open' ? 'none' : p.kind, x: S.nav.x(c), z: S.nav.z(c) }; }
+    let p = this.plan; if (p.kind === 'open' || (comp !== this.ground(p.x, p.z) && !this.beyond(comp, p))) { const r = S.nav.path(u.x, u.z, S.s.bell[0], S.s.bell[2], 1.05, u.size, u.seed, { fear: 0 }), c = r.cells[r.cells.length - 1]; p = c === undefined ? p : { ...this.plan, kind: p.kind === 'open' ? 'none' : p.kind, x: S.nav.x(c), z: S.nav.z(c) }; }
     const key = p.kind + p.id; if (!bad && !why && u.mem.plan !== key && c0 >= 0) { u.mem.plan = key; const g = S.nav; this.us.note(u, 'muster', (u.goal!.why = this.because({ c: c0, x: g.x(c0), z: g.z(c0), s: 0, seen: this.eyes.length ? this.seen(c0) : 0 }, p))); }
     const list = this.spots(comp, p), back = u.type === 'captain' || u.type === 'bowman' ? 1 : 0, others: number[] = []; for (const o of this.us.list) if (o !== u && o.side === 'raid' && !o.b.gone && o.state !== 'down') others.push(o.mem.job === 'muster' && o.goal ? o.goal.x : o.x, o.mem.job === 'muster' && o.goal ? o.goal.z : o.z);
     const score = (q: Place) => { let s = q.s + 0.12 * Math.hypot(q.x - u.x, q.z - u.z) + back * Math.max(0, 6.5 - Math.hypot(q.x - p.x, q.z - p.z)) * 0.5; for (let i = 0; i < others.length; i += 2) { const d = Math.hypot(others[i] - q.x, others[i + 1] - q.z); if (d < 1.15) return 99; if (d < 2.2) s += 0.5; } return s; };
     let best: Place | null = null, bs = 98;
     for (let k = 0; k < 3; k++) {
       best = null; bs = 98; for (const q of list) if (q.s < bs) { const s = score(q); if (s < bs) { bs = s; best = q; } }
-      if (!best || best.seen || !this.eyes.length) break; const q = best, hit = this.eyes.filter(e => S.shots.sees(this.us.eye(e), [q.x, S.floor(q.x, q.z) + 1.2, q.z])).length; if (!hit) break; q.seen = hit; q.s += hit * 2.2; // the tile lied, look again
+      if (!best || best.seen || !this.eyes.length) break; const q = best, hit = this.eyes.filter(e => S.shots.sees(this.us.eye(e), [q.x, S.floor(q.x, q.z) + 1.2, q.z])).length; if (!hit) break; q.seen = hit; q.s += hit * SHY; // the tile lied, look again
     }
     u.mem.settle = t + 80 + (u.seed % 50);
     if (!best) { if (bad) { const c = this.refuge(u); if (c >= 0) this.us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.3, why: 'Keeping clear' }, { fear: 1 }); this.job(u, 'muster', 'muster', why || 'Keeping clear of danger'); } return; }
@@ -215,7 +217,7 @@ export class War {
   }
   /** Runs while someone belongs to an engine. */
   crew(u: Person): boolean {
-    const S = this.sim, e = S.engines.find(u.engine); if (!e || !e.alive || e.b.fire > 0.3) return false; // nobody works in the flames
+    const S = this.sim, e = S.engines.find(u.engine); if (!e || !e.alive || e.b.fire > 0.3 || S.engines.throwing.spent(e)) return false; // nobody works in the flames, or without a stone left to throw
     const push = e.type === 'ram' || e.type === 'tower', p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]);
     if (u.seat) { u.face = push ? [u.x + f[0] * 3, 0, u.z + f[2] * 3] : p; u.pose = push ? ANIM.push : ANIM.crank; u.poseT = (S.tick % 80) / 80; this.job(u, 'crew', push ? 'push' : 'crew', push ? `Pushing ${label(e.id)}` : `Working ${label(e.id)}`); } else { u.face = null; this.job(u, 'crew', 'crew', `Heading for ${label(e.id)}`); }
     return true;
@@ -236,7 +238,7 @@ export class War {
   probe(u: Person): boolean {
     const S = this.sim, t = S.tick, p = this.plan; if (u.mem.job === 'probe') { if (t < (u.mem.until as number)) return true; u.mem.job = ''; return false; }
     if (p.kind !== 'none' || t < this.probed || u.mem.job !== 'muster' || !this.us.arrived(u)) return false; this.probed = t + 200; if (S.rand(t, u.i) < 0.5) return false;
-    const n = S.nav, comp = this.ground(u.x, u.z); let best = -1, bs = 1e9; for (let k = 0; k < 60; k++) { const a = S.rand(t + k, 3) * 6.283, d = S.rand(t + k, 4) * 6, c = n.cell(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); if (c < 0 || this.comp[c] !== comp || this.hot[c] > 1 || this.wall[c] < WALL_GAP || this.wall[c] > 3.6) continue; const s = this.seen(c) * 3 + Math.hypot(n.x(c) - u.x, n.z(c) - u.z) * 0.1; if (s < bs) { bs = s; best = c; } }
+    const n = S.nav, comp = this.ground(u.x, u.z); let best = -1, bs = 1e9; for (let k = 0; k < 60; k++) { const a = S.rand(t + k, 3) * 6.283, d = S.rand(t + k, 4) * 6, c = n.cell(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); if (c < 0 || this.comp[c] !== comp || this.hot[c] > 1 || this.wall[c] < 2.2 || this.wall[c] > 3.6) continue; const s = this.seen(c) * 3 + Math.hypot(n.x(c) - u.x, n.z(c) - u.z) * 0.1; if (s < bs) { bs = s; best = c; } }
     if (best < 0) return false; u.mem.until = t + 420; this.us.go(u, { x: n.x(best), z: n.z(best), r: 0.3, why: 'Looking for a weak spot' }, {}); this.job(u, 'probe', 'muster', 'Looking the wall over for a weak spot'); return true;
   }
   /** True while a friendly shot is about to land on the next few steps of their route. */
@@ -244,7 +246,7 @@ export class War {
     const t = this.sim.tick, n = this.sim.nav; for (const m of this.lanes.values()) { const l = m.l, left = l.eta - t; if (l.side !== 'raid' || left > 130 || left < -15) continue; const R = Math.max(KEEP, l.r); if (Math.hypot(u.x - l.to[0], u.z - l.to[2]) < R) continue; for (let k = u.pi, e = Math.min(u.path.length, u.pi + 10); k < e; k++) if (Math.hypot(n.x(u.path[k]) - l.to[0], n.z(u.path[k]) - l.to[2]) < R) return l.id; } return null;
   }
   /** The fire someone standing here would burn in. */
-  burning(x: number, z: number, y: number) { return this.flames.find(f => f.heat > 0.3 && Math.abs(f.p[1] - y) < 2.2 && Math.hypot(x - f.p[0], z - f.p[2]) < f.r); }
+  burning(x: number, z: number, y: number, pad = 0, heat = 0.3) { return this.flames.find(f => f.heat > heat && Math.abs(f.p[1] - y) < 2.2 && Math.hypot(x - f.p[0], z - f.p[2]) < f.r + pad); }
   laneAt(x: number, z: number) { for (const m of this.lanes.values()) if (m.l.side === 'raid' && m.l.eta - this.sim.tick < 170 && m.l.eta > this.sim.tick - 15 && Math.hypot(x - m.l.to[0], z - m.l.to[2]) < Math.max(KEEP, m.l.r)) return m.l; return null; }
   /** Danger other than archers. */
   risk(x: number, z: number) { const c = this.sim.nav.cell(x, z); return c < 0 ? 0 : this.hot[c]; }
@@ -272,7 +274,8 @@ function think(us: Units, W: War, u: Person) {
   if (open) return advance(us, W, u);
   if (u.type === 'axeman' && chop(us, W, u)) return;
   if (u.type === 'shield' && screen(us, W, u)) return;
-  if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.05) return W.join(u, e); } if (us.ladders.claim(u) || W.probe(u)) return; }
+  if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.05) return W.join(u, e); } }
+  if (u.type !== 'shield' && u.type !== 'bowman' && u.type !== 'captain' && (us.ladders.claim(u) || (u.type !== 'ladder' && W.probe(u)))) return;
   u.face = S.tick % 120 < 60 || !W.eyes.length ? [W.plan.x, 0, W.plan.z] : us.eye(W.eyes[u.i % W.eyes.length]); W.muster(u);
 }
 

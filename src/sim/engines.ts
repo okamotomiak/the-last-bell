@@ -107,7 +107,7 @@ export class Engines {
     }
     e.rate = n * 2 >= e.need ? Math.min(1, n / e.need) : 0;
     if (e.rate) { if (e.idle >= 60 && e.came && S.tick > SETTLE + 60) S.emit('manned', e.id, `${label(e.id)} is manned again`, S.pos(e.b)); e.idle = 0; }
-    else if (e.came && e.idle >= 0 && ++e.idle === 60 && e.side === 'raid') S.emit('manned', e.id, `${label(e.id)} stands idle, too few hands`, S.pos(e.b));
+    else if (e.came && e.idle >= 0 && ++e.idle === 60 && e.side === 'raid' && !this.throwing.spent(e)) S.emit('manned', e.id, `${label(e.id)} stands idle, too few hands`, S.pos(e.b));
   }
   /** Decks are narrow: the gunner stands behind, or on whichever side has floor and room. */
   private homeSpot(e: Engine) {
@@ -131,7 +131,7 @@ export class Engines {
   dismiss(e: Engine) { for (const id of e.crew) { const u = this.sim.units.find(id); if (u && u.engine === e.id) { u.engine = null; u.seat = null; u.pose = 0; u.plannedAt = -1; u.next = this.sim.tick + 1; if (u.b.gone || u.side !== 'raid') continue; const p = this.sim.units.at(u); if (this.sim.nav.cell(p[0], p[2]) < 0) this.strays.push({ u, at: [p[0], p[2]], side: 0 }); } } e.crew = []; e.rate = 0; }
   /** Nearest live engine of that side short of hands within `range` of p. */
   vacancy(side: 'raid' | 'home', p: V3, range: number): Engine | null {
-    let best: Engine | null = null, bd = range; for (const e of this.list) { if (!e.alive || e.side !== side || !e.came || e.crew.length >= e.need) continue; const d = dist(this.sim.pos(e.b), p); if (d <= bd) { bd = d; best = e; } } return best;
+    let best: Engine | null = null, bd = range; for (const e of this.list) { if (!e.alive || e.side !== side || !e.came || e.crew.length >= e.need || this.throwing.spent(e)) continue; const d = dist(this.sim.pos(e.b), p); if (d <= bd) { bd = d; best = e; } } return best;
   }
   lanes(): Lane[] { return [...this.throwing.lanes(), ...this.rolling.lanes()]; }
   /** Whether an enemy engine could still do harm. */

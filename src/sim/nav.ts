@@ -27,8 +27,8 @@ export interface PathOptions {
   map?: Float32Array;
 }
 /** What a blocker is made of, read from its id. */
-export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4;
-const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : OTHER);
+export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5;
+const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {
@@ -141,6 +141,7 @@ export class Nav {
         // deep water stops everyone until something fills it or spans it
         let b = h < -0.3 ? 1 : 0,
           who = -1;
+        if (this.top[c] >= 0 && this.stuff[this.top[c]] === ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine
         for (const s of this.spans[c]) {
           if (s.lo > h + HEADROOM || s.hi < h + 0.05) continue;
           if (s.hi > h + STEP || s.mv) {
@@ -298,6 +299,8 @@ export class Nav {
     const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1; const i0 = Math.max(0, Math.floor((Math.min(x0, x1) - r - this.yard.x0) / CELL)), i1 = Math.min(this.w - 1, Math.floor((Math.max(x0, x1) + r - this.yard.x0) / CELL)), j0 = Math.max(0, Math.floor((Math.min(z0, z1) - r - this.yard.z0) / CELL)), j1 = Math.min(this.d - 1, Math.floor((Math.max(z0, z1) + r - this.yard.z0) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * this.w + i, px = this.x(c) - x0, pz = this.z(c) - z0, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)); if (Math.hypot(px - dx * t, pz - dz * t) < r) map[c] += cost; }
   }
+  /** On top of an engine, where no route starts. */
+  onEngine(c: number) { return c >= 0 && this.top[c] >= 0 && this.stuff[this.top[c]] === ENGINE; }
   nearestFree(c: number, size: number) {
     const i = c % this.w,
       j = (c / this.w) | 0;
