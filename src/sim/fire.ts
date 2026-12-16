@@ -50,9 +50,23 @@ export class Fire {
         if (b.gone) return;
         const p = S.pos(b);
         b.fire = 0; // A split normally passes the parent's fire to both halves.
-        if (S.damage(b, heat / 26, 'fire', 'Burnt')) this.burnt(b, p);
+        if (S.damage(b, heat / 26, 'fire', 'Burnt', this.foot(b))) { this.burnt(b, p); this.topple(b); }
       });
     }
+  }
+
+  /** Standing timber burns through at the bottom, so all of it comes down. */
+  private foot(b: Body): V3 | undefined {
+    const end = rot(this.sim.rotation(b), [0, b.dims[1] / 2, 0]);
+    return b.kind === 'log' && Math.abs(end[1]) > b.dims[1] * 0.4 ? sub(this.sim.pos(b), end[1] > 0 ? end : [-end[0], -end[1], -end[2]]) : undefined;
+  }
+
+  /** The part above the burn goes over downwind instead of balancing on its stump. */
+  private topple(b: Body) {
+    const S = this.sim, top = S.bodies.filter(k => k.parent === b.id && !k.gone && k.kind === 'log' && k.dims[1] > b.dims[1] / 2)[0];
+    if (!top || !this.foot(top)) return;
+    const [wx, wz] = S.weather.wind, x = wx * 0.1 + S.rand(S.tick, b.slot) - 0.5, z = wz * 0.1 + S.rand(S.tick, b.slot + 1) - 0.5, k = 1.8 / (Math.hypot(x, z) || 1);
+    top.rb.setAngvel({ x: z * k, y: 0, z: -x * k }, true);
   }
 
   private burnt(b: Body, p: V3) {
