@@ -1,0 +1,131 @@
+// Siege engines, measured in real runs. Run: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RAPIER, run, show } from './lab.ts';
+import { D, row } from './designs.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { KINDS, autoFasten, restY, type Blueprint, type EngineSpec, type Kind, type Piece, type Scenario, type V3 } from '../src/sim/model.ts';
+import { Simulation, isPiece, tickOf, timeOf, type SimEvent } from '../src/sim/sim.ts';
+import type { Person } from '../src/sim/units.ts';
+
+const box: Scenario = { ...SCENARIOS.sandbox, impacts: [], groups: [], duration: 60, allowed: KINDS }, alcove: Scenario = { ...SCENARIOS.timber, impacts: [], groups: [], duration: 60, allowed: KINDS };
+const spec = (type: EngineSpec['type'], x: number, z: number, o: Partial<EngineSpec> = {}): EngineSpec => ({ id: `${type}-1`, type, x, z, ...o });
+const P = (id: string, x: number, y: number, z: number, yaw = 0, roll?: number): Piece => ({ id, kind: id.split('-')[0] as Kind, x, y, z, yaw, ...(roll ? { roll } : {}) });
+const empty = D('sandbox', []), of = (ev: SimEvent[], type: string, id?: string) => ev.filter(e => e.type === type && (!id || e.id === id));
+const armed = (type: 'mangonel' | 'ballista', z = -2): Blueprint => ({ ...empty, pieces: [P(`${type}-1`, 0, 0.45, z)], units: [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: z - 1.2, yaw: 0 }] });
+const stones = (n: number, z = -2.4) => Array.from({ length: n }, (_, j) => row('stone', j % 2 ? 6 : 7, j % 2 ? -2.3 : -2.76, 0.92, z)).flat();
+/** Narrower every course, so no end stone hangs over. */
+const heap = (n: number, z = 0) => Array.from({ length: n }, (_, j) => row('stone', 7 - j, -2.76 + j * 0.46, 0.92, z)).flat();
+const engine = (sim: Simulation, id: string) => sim.engines.find(id)!;
+
+test('scripted shots arrive on the tick, on the spot, in any wind', () => {
+  for (const [type, z, flight] of [['catapult', 14, 1.8], ['trebuchet', 26, 3.2], ['ballista', 14, 0.5]] as const) for (const wind of [0, 12]) {
+    const shots = [{ t: 4, target: [0, 1.5, 0] as V3, mass: 150, flight }, { t: 11, target: [-3, 2, -1] as V3, mass: 150, flight }], s: Scenario = { ...box, duration: 13, weather: { rain: 0, wind: [wind, wind / 2], sky: 'day' }, engines: [spec(type, 2, z, { shots })] }, err: number[] = []; let aims = 0;
+    const sim = new Simulation(RAPIER, empty, s); while (!sim.ended) {
+      sim.step(); const o = sim.drain(); for (const a of o.aims) { aims++; const k = shots.find(x => x.target === a.target)!; assert.ok(a.tick <= tickOf(k.t) - 150 && a.fireAt === tickOf(k.t) - Math.round(flight * 60), 'told in good time'); }
+      for (const k of shots) if (sim.tick === tickOf(k.t)) { const b = sim.bodies.filter(x => x.parent === `${type}-1`).at(-1)!; err.push(Math.hypot(...sim.pos(b).map((x, i) => x - k.target[i]))); }
+    }
+    assert.equal(aims, 2); assert.equal(err.length, 2); assert.ok(Math.max(...err) < 0.15, `${type} missed by ${err}`);
+  }
+});
+test('no crew, no shots: killing them stops a scripted and a free engine', () => {
+  for (const o of [{ shots: [3, 11, 19].map(t => ({ t, target: [0, 1, 0] as V3, mass: 150, flight: 1.8 })) }, {}]) {
+    const full = run(D('sandbox', row('post', 5, -1.5, 0.775, 0)), { ...box, duration: 25, engines: [spec('catapult', 0, 14, o)] }); assert.equal(of(full.events, 'impact').filter(e => timeOf(e.tick) < 22).length, 3);
+    const one = run(D('sandbox', row('post', 5, -1.5, 0.775, 0)), { ...box, duration: 25, engines: [spec('catapult', 0, 14, o)] }, {}, s => { if (s.tick === tickOf(5)) for (const u of s.units.raiders) s.units.hurt(u, 9, 'test', 'Test'); });
+    assert.equal(of(one.events, 'impact').length, 1, show(one.events)); assert.equal(one.sim.engines.vacancy('raid', [0, 0, 14], 5)?.id, 'catapult-1'); assert.equal(one.sim.engines.threat(), false);
+  }
+});
+test('half a crew works at half speed', () => {
+  const shots = (n: number) => of(run(empty, { ...box, duration: 60, engines: [spec('catapult', 0, 14, { crew: n, aim: 'bell' })] }).events, 'impact').length; const two = shots(2), one = shots(1); assert.ok(two >= 7 && two <= 8, `${two}`); assert.ok(one >= 3 && one <= 4, `${one}`);
+});
+test('free aim opens a log wall in a few shots and a stone wall in more', () => {
+  const first = (type: EngineSpec['type'], bp: Blueprint, z: number) => {
+    let at = 0, n = 0; const r = run(bp, { ...box, duration: 120, engines: [spec(type, 1, z)] }, {}, s => { n = s.bodies.filter(b => b.parent === `${type}-1`).length; if (!at && bp.pieces.filter(p => { const b = s.body(p.id); return !b || Math.hypot(...s.pos(b).map((x, i) => x - b.home[i])) > 0.6; }).length >= 2) at = n; }); return { at, ms: r.ms / r.sim.tick };
+  };
+  const logs = D('sandbox', row('post', 9, -3.1, 0.775, 0)), wall = D('sandbox', heap(3));
+  for (const [t, z] of [['catapult', 13], ['trebuchet', 24], ['ballista', 13]] as const) { const a = first(t, logs, z), b = first(t, wall, z); console.log(`# ${t}: logs ${a.at} shots, stone ${b.at} shots, ${a.ms.toFixed(3)} ms a tick`); assert.ok(a.at >= 1 && a.at <= 5, `${t} logs ${a.at}`); assert.ok(b.at >= 1 && b.at <= 14, `${t} stone ${b.at}`); }
+});
+test('a home mangonel wrecks engines in about 3, 5 and 2 hits, and leaves burnable rubble', () => {
+  for (const [type, lo, hi] of [['catapult', 3, 4], ['trebuchet', 4, 6], ['ballista', 2, 3]] as const) {
+    let wreckedAt = 0, bits: [string, V3][] = []; const r = run(armed('mangonel'), { ...box, duration: 70, engines: [spec(type, 1, 14, { aim: 'bell' })] }, {}, s => { if (!wreckedAt && !engine(s, `${type}-1`).alive) wreckedAt = s.tick; if (wreckedAt && s.tick === wreckedAt + 180) bits = s.bodies.filter(b => b.parent === `${type}-1` && isPiece(b) && !b.gone).map(b => [b.id, s.pos(b)]); }), hits = of(r.events, 'hurt', `${type}-1`).length + 1, w = of(r.events, 'wrecked')[0]; assert.ok(w, `${type} still stands`); assert.ok(hits >= lo && hits <= hi, `${type} took ${hits}`); assert.match(w.inferred!, /Mangonel 01/);
+    assert.ok(bits.length >= 4 && bits.length <= 7, `${bits.length}`); for (const [id, p] of bits) { assert.ok(Math.hypot(p[0] - 1, p[2] - 14) < 5 && p[1] < 1.2, `${id} at ${p}`); }
+    assert.ok(r.sim.units.raiders.every(u => u.engine === null && u.seat === null), 'crew let go'); assert.ok(of(r.events, 'fired').length >= hits);
+  }
+});
+test('rams stand about 4 stones and towers 6, and a tower struck hard enough goes over', () => {
+  for (const [type, lo, hi] of [['ram', 3, 5], ['tower', 5, 7]] as const) { const r = run(armed('mangonel'), { ...box, duration: 90, engines: [spec(type, 1, 14, { crew: 0 })] }), n = of(r.events, 'hurt', `${type}-1`).length + 1; assert.ok(of(r.events, 'wrecked').length, show(r.events)); assert.ok(n >= lo && n <= hi, `${type} took ${n}`); }
+  const sim = new Simulation(RAPIER, empty, { ...box, engines: [spec('tower', 0, 5, { crew: 0, hp: 50 })] }); for (let i = 0; i < 300; i++) { if (i === 100) engine(sim, 'tower-1').b.rb.applyImpulseAtPoint({ x: 0, y: 0, z: 12000 }, { x: 0, y: 4.5, z: 5 }, true); sim.step(); } assert.match(of(sim.drain().events, 'wrecked')[0]?.inferred ?? '', /tipped over/);
+});
+test('engines trade blows: catapult and mangonel can each wreck the other', () => {
+  const r = run(armed('mangonel'), { ...box, duration: 60, engines: [spec('catapult', 1, 14, { aim: 'engine', hp: 9 })] }); assert.match(of(r.events, 'wrecked', 'mangonel-1')[0]?.inferred ?? '', /Catapult 01/);
+});
+test('home ballista: flat, on time, in its arc, and never through its own wall', () => {
+  const s: Scenario = { ...box, duration: 24, engines: [spec('catapult', 2, 14, { aim: 'bell' })] }, open = run(armed('ballista'), s); assert.ok(of(open.events, 'fired').length >= 3); assert.ok(of(open.events, 'wrecked', 'catapult-1').length, 'three bolts are enough');
+  const wall = armed('ballista'), shut = run({ ...wall, pieces: [...wall.pieces, ...D('sandbox', heap(5)).pieces] }, s); assert.equal(of(shut.events, 'fired').length, 0); const said = of(shut.events, 'blocked', 'ballista-1'); assert.ok(said.length >= 1 && said.every((e, i) => !i || e.tick - said[i - 1].tick >= 1200), 'says so, at most every 20 s');
+  const turned = armed('ballista'); turned.pieces[0].yaw = 90; turned.units[0] = { ...turned.units[0], x: -1.2, z: -2 }; assert.equal(of(run(turned, s).events, 'fired').length, 0, 'out of its arc');
+});
+test('orders: home engines switch to the marked target', () => {
+  const r = run(armed('ballista'), { ...box, duration: 10, engines: [spec('catapult', -3, 14, { aim: 'bell' }), spec('trebuchet', 4, 16, { aim: 'bell' })] }, { script: [{ tick: 100, cmd: { type: 'target', id: 'catapult-1' } }] }); assert.match(of(r.events, 'fired')[0].observed, /Catapult 01/);
+});
+
+/** A mangonel on a deck: one row of posts, four posts, or four posts propped fore and aft. */
+function deck(kind: 'weak' | 'four' | 'propped', tied = true): Blueprint {
+  const p: Piece[] = [], zs = kind === 'weak' ? [-2] : [-3, -1]; zs.forEach((z, i) => p.push(P(`post-${i * 2 + 1}`, -1.05, 1.2, z), P(`post-${i * 2 + 2}`, 1.05, 1.2, z))); zs.forEach((z, i) => p.push(P(`beam-${i + 1}`, 0, 2.55, z)));
+  if (kind !== 'weak') for (let i = 0; i < 3; i++) p.push(P(`plank-${i + 1}`, -0.92 + i * 0.92, 2.77, -2, 90)); else p.push(P('plank-1', 0, 2.77, -2));
+  if (kind === 'propped') [[-1.05, -1], [1.05, -1], [-1.05, 1], [1.05, 1]].forEach(([x, s], i) => { const b = P(`brace-${i + 1}`, x, 0, -2 + s * 2.19, s < 0 ? -90 : 90, 45); b.y = restY(b, p, []); p.push(b); });
+  p.push(P('mangonel-1', 0, 3.29, -2)); return { ...empty, pieces: p, fastenings: autoFasten(p.map(x => x.id), p, [], []).filter(f => tied || !/mangonel/.test(f.a + f.b)), units: [] };
+}
+test('recoil: brings down a weak deck, a braced one holds through ten shots', () => {
+  const shoot = (bp: Blueprint, fire = true) => {
+    let far = 0; const r = run(bp, { ...box, duration: 95, engines: fire ? [spec('trebuchet', 0, 16, { hp: 99, crew: 0 })] : [] }, {}, s => { const e = engine(s, 'mangonel-1'); e.need = 0; if (e.alive) { e.rate = 1; s.engines.throwing.work(e); const p = s.pos(e.b); if (s.tick > 90) far = Math.max(far, Math.hypot(...p.map((x, i) => x - e.b.home[i]))); } }); return { far, n: of(r.events, 'fired').length, alive: engine(r.sim, 'mangonel-1').alive };
+  };
+  const idle = shoot(deck('weak'), false), weak = shoot(deck('weak')), propped = shoot(deck('propped')), four = shoot(deck('four')), loose = shoot(deck('four', false)); console.log('# recoil', JSON.stringify({ idle, weak, propped, four, loose }));
+  assert.ok(idle.alive && idle.far < 0.1, 'the weak deck carries the weight'); assert.ok(!weak.alive || weak.far > 0.5, 'and fails under fire'); for (const d of [propped, four]) assert.ok(d.alive && d.n >= 10 && d.far < 0.1, JSON.stringify(d)); assert.ok(propped.far < four.far, 'props take up the shaking'); assert.ok(loose.alive && loose.far < 0.3, `untied it crept ${loose.far}`);
+});
+test('rocks: a guard tips eight, one at a time, onto whoever is below', () => {
+  const posts = row('post', 4, -1.2, 0.8, -2).map(([, x], i) => P(`post-${i + 1}`, x, 1.2, -2)), p = [...posts, P('beam-1', 0, 2.55, -2), P('plank-1', 0, 2.77, -2), P('rocks-1', 0, 3.065, -2)], bp = { ...empty, pieces: p, fastenings: autoFasten(p.map(x => x.id), p, [], []) };
+  const sim = new Simulation(RAPIER, bp, box); for (let i = 0; i < 100; i++) sim.step(); const e = engine(sim, 'rocks-1'), u = sim.units.recruit('footman', 0, -0.5); for (let i = 0; i < 5; i++) sim.step(); u.hold = 999;
+  const at = sim.units.at(u); assert.equal(sim.engines.tip(e, [0, 0, 3], 'guard-1'), false, 'too far'); assert.equal(sim.engines.tip(e, [0, 2.5, -1], 'guard-1'), false, 'not low enough'); assert.equal(sim.engines.tip(e, [at[0], 0.5, at[2]], 'guard-1'), true); assert.equal(sim.engines.tip(e, at, 'guard-1'), false, 'one at a time');
+  for (let i = 0; i < 80; i++) sim.step(); assert.ok(u.hp < u.maxHp, 'it hurt'); let n = 1; for (let i = 0; i < 1200; i++) { if (sim.engines.tip(e, [0.5, 0, -0.4], 'guard-1')) n++; sim.step(); } assert.equal(n, 8); assert.equal(e.b.aux, 1); assert.ok(posts.every(q => sim.body(q.id)), 'own wall unharmed');
+});
+
+const gated = (): Blueprint => ({ ...D('timber', row('post', 9, -3.1, 0.775, -2.4).filter((_, i) => i < 3 || i > 5)) }); const withGate = () => { const b = gated(); b.pieces.push(P('gate-1', 0, 1.1, -2.4)); return b; };
+test('ram: rolls up, breaks a gate in 7 swings or a post in 3, then lets people through', () => {
+  const r = run(withGate(), { ...alcove, engines: [spec('ram', 1, 9)] }), hits = of(r.events, 'chop', 'ram-1').filter(e => e.other === 'gate-1'); assert.equal(hits.length, 7); assert.ok(of(r.events, 'breach').length, show(r.events)); assert.ok(timeOf(hits[0].tick) > 8 && timeOf(hits[0].tick) < 20); assert.equal(r.result!.won, false, 'its crew took the bell');
+  const w = run(D('timber', row('post', 9, -3.1, 0.775, -2.4)), { ...alcove, duration: 30, engines: [spec('ram', 0, 8)] }); assert.equal(of(w.events, 'chop').filter(e => e.other === 'post-5').length, 3);
+});
+test('ram: never goes through a wall, and stone holds it up far longer', () => {
+  let deep = 9; const r = run(D('timber', stones(4)), { ...alcove, duration: 60, engines: [spec('ram', 0, 8)] }, {}, s => { const b = engine(s, 'ram-1').b; if (!b.gone) deep = Math.min(deep, s.pos(b)[2] - 1.7); }); const t = of(r.events, 'breach')[0]?.tick ?? Infinity, n = of(r.events, 'chop').length; console.log(`# ram on stone: breach at ${t === Infinity ? 'never' : timeOf(t).toFixed(0)} s, ${n} swings`); assert.ok(n > 8); assert.ok(deep > -2.15, `nose at ${deep}`);
+});
+test('tower: docks on a stone wall and people use it to get in', () => {
+  const r = run(D('timber', stones(5)), { ...alcove, engines: [spec('tower', 0.5, 8)] }), dock = of(r.events, 'docked')[0]; assert.ok(dock, show(r.events)); assert.ok(timeOf(dock.tick) < 25); assert.equal(of(r.events, 'climb').length, 4); assert.equal(of(r.events, 'fall').length, 0, 'nobody fell'); assert.equal(r.result!.won, false); assert.ok(r.sim.pos(engine(r.sim, 'tower-1').b)[1] > 2.5, 'still upright');
+  const gone = new Simulation(RAPIER, D('timber', stones(5)), { ...alcove, engines: [spec('tower', 0.5, 8)] }); while (!gone.nav.links.length && gone.tick < 3000) gone.step(); assert.equal(gone.nav.links.length, 1); gone.engines.damage(engine(gone, 'tower-1'), 99, 'test-1', 'Wrecked'); for (let i = 0; i < 5; i++) gone.step(); assert.equal(gone.nav.links.length, 0);
+});
+test('tower: nobody crosses one that gave up or was shoved away from the wall', () => {
+  const beams = D('timber', [...stones(5), ['beam', -1.3, 1.5], ['beam', 1.3, 1.5]]); const r = run(beams, { ...alcove, duration: 60, engines: [spec('tower', 0.5, 8)] }, {}, s => assert.equal(s.nav.links.filter(l => l.id === 'tower-1').length, 0, `a way up at ${timeOf(s.tick)}`)); assert.ok(of(r.events, 'blocked').some(e => /left standing/.test(e.observed)), show(r.events)); assert.ok(!of(r.events, 'climb').some(e => e.other === 'tower-1'));
+  const sim = new Simulation(RAPIER, D('timber', stones(5)), { ...alcove, engines: [spec('tower', 0.5, 8)] }), b = engine(sim, 'tower-1').b; while (!sim.nav.links.length && sim.tick < 3000) sim.step(); assert.equal(sim.nav.links.length, 1); const p = b.rb.translation(); b.rb.setTranslation({ x: p.x, y: p.y, z: p.z + 2 }, true); for (let i = 0; i < 40; i++) sim.step(); assert.equal(sim.nav.links.length, 0);
+});
+test('crews whose engine is wrecked outside the yard come in and attack', () => {
+  for (const [type, z] of [['trebuchet', 26], ['catapult', 14], ['tower', 13]] as const) { const r = run(D('timber', []), { ...alcove, duration: 60, engines: [spec(type, 1, z, { aim: 'bell' })] }, {}, s => { if (s.tick === 300) s.engines.damage(engine(s, `${type}-1`), 99, 'test-1', 'Wrecked'); }); assert.equal(r.result!.won, false, `${type}: ${r.sim.units.raiders.map(u => `${u.state} ${r.sim.units.at(u).map(x => x.toFixed(1))}`)}`); assert.ok(of(r.events, 'captured').length, type); }
+});
+test('tower: a beam, a moat and a trap each stop it, and say so', () => {
+  const tries: [string, RegExp, Blueprint, Partial<Scenario>, ((s: Simulation) => void)?][] = [
+    ['beam', /Beam 0\d/, D('timber', [...stones(5), ['beam', -1.3, 1.5], ['beam', 1.3, 1.5]]), {}],
+    ['moat', /the moat/, D('timber', stones(5)), { moats: [{ x0: -10, x1: 10, z0: 1, z1: 3 }] }],
+    ['pit', /Pit 0\d/, D('timber', stones(5)), {}, s => { if (s.tick === 1) for (const i of [0, 1, 2, 3, 4]) { const b = s.make(`pit-${i + 1}`, null, 'trap', [1.2, 0.06, 1.2], [-2.5 + i * 1.25, 0.03, 1.5], [0, 0, 0, 1], false, { type: 'pit' }); b.rb.setBodyType(s.R.RigidBodyType.Fixed, true); } }],
+  ];
+  for (const [name, why, bp, o, each] of tries) { const r = run(bp, { ...alcove, ...o, duration: 40, engines: [spec('tower', 0.5, 8)] }, {}, each), b = of(r.events, 'blocked', 'tower-1')[0]; assert.ok(b && why.test(b.observed), `${name}: ${show(r.events)}`); assert.equal(of(r.events, 'docked').length, 0, name); assert.ok(r.sim.pos(engine(r.sim, 'tower-1').b)[2] > 2, name); }
+});
+test('fire burns any engine down in the same time, big or small', () => {
+  const burn = (type: EngineSpec['type']) => { const sim = new Simulation(RAPIER, empty, { ...box, duration: 90, engines: [spec(type, 0, 14, { crew: 0 })] }), e = engine(sim, `${type}-1`); let lit = 0; while (e.alive && sim.tick < tickOf(80)) { if (sim.tick === 100) { lit = sim.tick; e.b.fire = 1; } sim.step(); } return (sim.tick - lit) / 60; };
+  const t = (['catapult', 'trebuchet', 'ballista', 'ram', 'tower'] as const).map(burn); console.log(`# burns down in ${t.map(x => x.toFixed(1)).join(', ')} s`); assert.ok(Math.min(...t) > 18 && Math.max(...t) < 32 && Math.max(...t) - Math.min(...t) < 2, `${t}`);
+});
+test('they hold fire while their own people stand under the shot, then look elsewhere', () => {
+  const bp = D('sandbox', row('post', 5, -1.5, 0.775, 0)), s: Scenario = { ...box, duration: 18, engines: [spec('catapult', 0, 14)] }, go = (crowd: boolean) => { const pinned: Person[] = [], r = run(bp, s, {}, sim => { if (!crowd || sim.tick < 100) return; for (let i = 0; i < 18; i++) { const x = -2.5 + (i % 6), z = 0.6 + Math.floor(i / 6) * 0.6; if (sim.tick === 100) pinned.push(sim.units.recruit('footman', x, z)); const b = pinned[i].b; if (!b.gone) b.rb.setTranslation({ x, y: b.rb.translation().y, z }, true); } }); return timeOf(of(r.events, 'impact')[0].tick); };
+  const free = go(false), held = go(true); assert.ok(held - free > 3 && held - free < 6, `${free} then ${held}`);
+});
+test('same inputs, same siege', () => {
+  const s: Scenario = { ...alcove, duration: 30, weather: { rain: 0.3, wind: [4, 2], sky: 'day' }, engines: [spec('catapult', -3, 14), spec('ram', 1, 9), spec('trebuchet', 3, 24), { ...spec('ballista', 5, 12), aim: 'high' }] }, bp = withGate(); bp.pieces.push(P('mangonel-1', 0, 0.45, -3.6)); bp.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.8, yaw: 0 }];
+  const a = run(bp, s), b = run(bp, s), sum = (r: typeof a) => show(r.events) + r.sim.bodies.filter(x => !x.gone).map(x => r.sim.pos(x).join()).join('|'); assert.equal(sum(a), sum(b)); console.log(`# four engines and a mangonel: ${(a.ms / a.sim.tick).toFixed(2)} ms a tick in all`);
+});
+test('ids stay unique when both sides bring a ballista', () => { const sim = new Simulation(RAPIER, armed('ballista'), { ...box, engines: [spec('ballista', 0, 12)] }); assert.deepEqual(sim.engines.list.map(e => [e.id, e.side]), [['ballista-1', 'home'], ['ballista-2', 'raid']]); });
