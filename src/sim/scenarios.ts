@@ -10,9 +10,9 @@ export function layout(
   fasten: FastenKind | null = 'rope',
 ): Blueprint {
   const pieces: Piece[] = [],
-    n: Record<Kind, number> = { post: 0, beam: 0, stone: 0 };
+    n: Partial<Record<Kind, number>> = {};
   for (const [kind, x, z, yaw = 0] of puts) {
-    const p: Piece = { id: `${kind}-${++n[kind]}`, kind, x, y: 0, z, yaw };
+    const p: Piece = { id: `${kind}-${(n[kind] = (n[kind] ?? 0) + 1)}`, kind, x, y: 0, z, yaw };
     p.y = restY(p, pieces, terrain);
     pieces.push(p);
   }
@@ -25,7 +25,7 @@ export function layout(
         fasten,
       ).map((f, i) => ({ ...f, id: `f-${i + 1}` }))
     : [];
-  return { version: 1, scenario: id, scenarioVersion: version, seed, pieces, fastenings };
+  return { version: 2, scenario: id, scenarioVersion: version, seed, pieces, fastenings, units: [], rubble: [] };
 }
 const range = (n: number, f: (i: number) => Put) => Array.from({ length: n }, (_, i) => f(i));
 /** Rock shoulders leave one mouth of the given half width in front of the bell. */

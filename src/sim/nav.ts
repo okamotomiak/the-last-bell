@@ -15,42 +15,38 @@ export interface Solid {
   fixed: boolean;
 }
 
+/** A way across that is not walking: a ladder, a siege tower ramp. From cell a to cell b, one way. */
+export interface NavLink { id: string; a: number; b: number; cost: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
+export interface PathOptions {
+  /** Extra seconds-like cost to go through a blocker by name, or Infinity. Lets axemen plan a breach. */
+  through?: (blocker: string) => number;
+  /** How much danger matters. 1 is normal, 0 ignores it. */
+  fear?: number;
+  links?: boolean;
+}
+export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
+
 export class Nav {
-  w: number;
-  d: number;
-  n: number;
-  height: Float32Array;
-  blocked: [Uint8Array, Uint8Array];
-  owner: Int32Array;
-  lastBlockTick: Int32Array;
-  lastBlocker: Int32Array;
-  names: string[] = [];
-  private index = new Map<string, number>();
+  w: number; d: number; n: number; yard: Rect;
+  /** Walking height per cell, and the ground height under it (negative in a moat). */
+  height: Float32Array; base: Float32Array;
+  blocked: [Uint8Array, Uint8Array]; owner: Int32Array; lastBlockTick: Int32Array; lastBlocker: Int32Array; names: string[] = [];
   crowd: Float32Array;
-  private g: Float32Array;
-  private from: Int32Array;
-  private stamp: Int32Array;
-  private closed: Int32Array;
-  private run = 0;
-  private spans: { lo: number; hi: number; id: number; mv: boolean }[][];
-  private fixedSolids: Solid[] = [];
-  yard: Rect;
-  constructor(yard: Rect) {
+  /** Added walking cost per cell. Rebuilt by units.ts from fire lanes, archers, fire and known traps. */
+  danger: Float32Array;
+  links: NavLink[] = [];
+  private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
+  private run = 0; private spans: { lo: number; hi: number; id: number; mv: boolean }[][]; private fixedSolids: Solid[] = [];
+  constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
-    this.n = this.w * this.d;
-    this.height = new Float32Array(this.n);
-    this.blocked = [new Uint8Array(this.n), new Uint8Array(this.n)];
-    this.owner = new Int32Array(this.n).fill(-1);
-    this.lastBlockTick = new Int32Array(this.n).fill(-1);
-    this.lastBlocker = new Int32Array(this.n).fill(-1);
-    this.g = new Float32Array(this.n);
-    this.from = new Int32Array(this.n);
-    this.stamp = new Int32Array(this.n);
-    this.closed = new Int32Array(this.n);
-    this.crowd = new Float32Array(this.n);
-    this.spans = Array.from({ length: this.n }, () => []);
+    const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v);
+    this.height = f(); this.base = f(); this.crowd = f(); this.danger = f(); this.g = f();
+    this.blocked = [new Uint8Array(n), new Uint8Array(n)];
+    this.owner = i(-1); this.lastBlockTick = i(-1); this.lastBlocker = i(-1); this.from = i(); this.stamp = i(); this.closed = i();
+    this.spans = Array.from({ length: n }, () => []);
+    for (let c = 0; c < n; c++) if (moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1)) this.base[c] = -depth;
   }
   cell(x: number, z: number) {
     const i = Math.floor((x - this.yard.x0) / CELL),
@@ -118,7 +114,7 @@ export class Nav {
     };
     fill(0);
     for (let c = 0; c < this.n; c++) {
-      let h = 0;
+      let h = this.base[c];
       const sp = this.spans[c];
       if (sp.length > 1) sp.sort((a, b) => a.lo - b.lo);
       for (const s of sp) {
@@ -133,7 +129,8 @@ export class Nav {
       const bl = this.blocked[k];
       for (let c = 0; c < this.n; c++) {
         const h = this.height[c];
-        let b = 0,
+        // deep water stops everyone until something fills it or spans it
+        let b = h < -0.3 ? 1 : 0,
           who = -1;
         for (const s of this.spans[c]) {
           if (s.lo > h + HEADROOM || s.hi < h + 0.05) continue;
@@ -161,18 +158,14 @@ export class Nav {
   }
 
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
-  path(
-    sx: number,
-    sz: number,
-    gx: number,
-    gz: number,
-    gr: number,
-    size: number,
-    seed: number,
-  ): { cells: number[]; ok: boolean; cost: number } {
+  path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
+    const { through, fear = 1, links = true } = opt;
     let s = this.cell(sx, sz);
-    if (s < 0) return { cells: [], ok: false, cost: Infinity };
-    if (this.blocked[size][s]) s = this.nearestFree(s, size);
+    if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
+    if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
+    const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || this.lastBlocker[c] < 0 ? Infinity : through(this.names[this.lastBlocker[c]])) : 0);
+    const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;
+    if (hop) for (const l of this.links) hop.set(l.a, [...(hop.get(l.a) ?? []), l]);
     const run = ++this.run,
       heap: number[] = [],
       key: number[] = [];
@@ -232,35 +225,37 @@ export class Nav {
         goal = c;
         break;
       }
-      const i = c % this.w,
-        j = (c / this.w) | 0;
+      const i = c % this.w, j = (c / this.w) | 0, tc = toll(c);
+      const relax = (m: number, w: number) => {
+        const g = this.g[c] + w;
+        if (this.closed[m] !== run && (this.stamp[m] !== run || g < this.g[m])) {
+          this.stamp[m] = run; this.g[m] = g; this.from[m] = c; push(m, g + H(m));
+        }
+      };
       for (let dj = -1; dj <= 1; dj++)
         for (let di = -1; di <= 1; di++) {
           if (!di && !dj) continue;
-          const ni = i + di,
-            nj = j + dj;
+          const ni = i + di, nj = j + dj;
           if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
           const m = nj * this.w + ni;
-          if (this.closed[m] === run || !this.passable(c, m, size)) continue;
-          if (di && dj && (!this.passable(c, c + di, size) || !this.passable(c, c + dj * this.w, size))) continue;
+          if (this.closed[m] === run) continue;
+          let t = 0;
+          if (!this.passable(c, m, size) || tc) {
+            if (!through || (di && dj)) continue;
+            t = toll(m);
+            if (t === Infinity || (!t && !tc)) continue;
+          } else if (di && dj && (!this.passable(c, c + di, size) || !this.passable(c, c + dj * this.w, size))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
-          const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791),
-            noise = ((tile >>> 0) % 997) / 997;
-          const w =
-            (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[m] * 0.5 + (this.height[m] !== this.height[c] ? 0.6 : 0));
-          const g = this.g[c] + w;
-          if (this.stamp[m] !== run || g < this.g[m]) {
-            this.stamp[m] = run;
-            this.g[m] = g;
-            this.from[m] = c;
-            push(m, g + H(m));
-          }
+          const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
+          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[m] * 0.5 + this.danger[m] * fear + (this.height[m] !== this.height[c] && !t ? 0.6 : 0)) + t);
         }
+      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost);
     }
-    const end = goal < 0 ? best : goal,
-      cells: number[] = [];
+    const end = goal < 0 ? best : goal, cells: number[] = [], breach: string[] = [];
     for (let c = end; c >= 0; c = this.from[c]) cells.push(c);
-    return { cells: cells.reverse(), ok: goal >= 0, cost: this.g[end] };
+    cells.reverse();
+    if (through) for (const c of cells) if (this.blocked[size][c]) { const w = this.names[this.lastBlocker[c]]; if (w && !breach.includes(w)) breach.push(w); }
+    return { cells, ok: goal >= 0, cost: this.g[end], breach };
   }
   nearestFree(c: number, size: number) {
     const i = c % this.w,

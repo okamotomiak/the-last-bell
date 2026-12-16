@@ -1,0 +1,56 @@
+// Constants and the shapes of everything a run records. No logic.
+import type { EngineType, Kind, RaiderType, UnitKind, V3 } from './model.ts';
+
+export const HZ = 60, SETTLE = 90, SAMPLE = 3, AFTERMATH = 240;
+export const timeOf = (tick: number) => (tick - SETTLE) / HZ;
+export const tickOf = (t: number) => Math.round(t * HZ) + SETTLE;
+
+// Frame encoding: Int16 per channel. px py pz | qx qy qz qw | load aux hp
+export const STRIDE = 10, QP = 500, QQ = 32000, QS = 3000;
+
+// Tuned game units. They rank outcomes; they do not predict real timber or masonry.
+export const TUNE = {
+  gravity: 9.81,
+  splitLog: 1500, splitStone: 1500, splitBlock: 3200, crushLog: 9000, crushStone: 60000, overloadTicks: 40, bendLog: 25000,
+  woodStrength: 1, stoneStrength: 1, // simulator multipliers on the limits above
+  rope: { k: 1.6e5, limit: 13000 }, iron: { k: 2.6e5, limit: 30000 }, mortar: { k: 9e5, limit: 16000 }, frame: { k: 3.2e5, limit: 42000 },
+  fastenStrength: 1,
+  sustained: 0.6, sustainedTicks: 45, mortarShock: 1100, bellHook: 900, balance: 2.4, capture: 3,
+  stoneFriction: 0.8, woodFriction: 0.75,
+  raiderSpeed: 2.3, nerve: 1, fireRate: 1, arrowPower: 1, chopRate: 1,
+};
+export type Tune = typeof TUNE;
+
+/** Unit poses, sent as `aux = code + progress`. Unit aux is stored at half scale so codes up to 20 fit. */
+export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12 } as const;
+
+export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge';
+export type Side = 'raid' | 'home';
+export interface BodyMeta {
+  slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;
+  frame: boolean; cut: [boolean, boolean];
+  /** raider or defender type, engine type, trap kind, or the piece kind for pieces */
+  type?: RaiderType | UnitKind | EngineType | Kind | 'ladder';
+  side?: Side; size?: number; mass?: number;
+}
+export type EvType =
+  | 'impact' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
+  | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
+  | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | 'manned' | 'ignite' | 'burnt' | 'doused'
+  | 'trap' | 'hurt' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'order' | 'dodge';
+export interface SimEvent { tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
+export type AgentState =
+  | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
+  | 'guard' | 'sally' | 'repair' | 'return' | 'dodge';
+/** What one person is doing and why. route is flat x,y,z. */
+export interface AgentNote { tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
+/** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
+export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side }
+export interface Shot { id: number; by: string; side: Side; born: number; end: number; from: V3; vel: V3; acc: V3; fire: boolean; hit: string | null }
+export interface Frame { tick: number; n: number; xf: Int16Array }
+export interface Result { won: boolean; reason: string; tick: number; frameIntact: boolean; stars: number }
+/** script replays recorded orders at their exact ticks. */
+export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
+export type Command =
+  | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
+  | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean };

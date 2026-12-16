@@ -127,11 +127,11 @@ test('capture: 2.9 s then a fall resets, overlapping holds never combine, 3 s en
   let cut = false,
     best = 0;
   const r = run(empty, s, {}, (sim) => {
-    for (const a of sim.raiders) {
+    for (const a of sim.units.raiders) {
       best = Math.max(best, a.cap);
       if (!cut && a.cap >= 2.88) {
         cut = true;
-        sim.knock(a.i);
+        sim.units.knock(a.i);
         assert.equal(a.cap, 0);
       }
     }
@@ -149,13 +149,13 @@ test('capture: 2.9 s then a fall resets, overlapping holds never combine, 3 s en
     {},
     (sim) => {
       if (!sim.result) {
-        const c = sim.raiders.map((a) => a.cap);
+        const c = sim.units.raiders.map((a) => a.cap);
         total = Math.max(
           total,
           c.reduce((x, y) => x + y, 0),
         );
-        sim.raiders.forEach((a) => {
-          if (a.cap > 2.9) sim.knock(a.i);
+        sim.units.raiders.forEach((a) => {
+          if (a.cap > 2.9) sim.units.knock(a.i);
         });
       }
     },
@@ -170,7 +170,7 @@ test('routes: sealed yard lets the timer expire; open gap is used; nobody walks 
   const sealed = run(D('timber', wall), s);
   assert.equal(sealed.result!.won, true);
   assert.equal(count(sealed, 'capture-start'), 0);
-  for (const a of sealed.sim.raiders) assert.ok(a.b.rb.translation().z > -2.4);
+  for (const a of sealed.sim.units.raiders) assert.ok(a.b.rb.translation().z > -2.4);
   const open = run(
     D(
       'timber',
@@ -198,13 +198,13 @@ test('crowding: 10, 12 and 20 raiders get through one gap without teleporting or
       s,
       {},
       (sim) => {
-        for (const a of sim.raiders) {
+        for (const a of sim.units.raiders) {
           const p = a.b.rb.translation(),
             q = last.get(a.i);
           if (q) assert.ok(Math.hypot(p.x - q[0], p.z - q[1]) < 0.2, 'jump');
           last.set(a.i, [p.x, p.z]);
         }
-        inside = sim.raiders.filter((a) => a.b.rb.translation().z < -2.8).length;
+        inside = sim.units.raiders.filter((a) => a.b.rb.translation().z < -2.8).length;
       },
     );
     assert.ok(inside >= n * 0.7, `${inside} of ${n} got through`);
@@ -218,8 +218,8 @@ test('recovery: a fallen raider only stands on clear ground', () => {
     s,
     {},
     (sim) => {
-      if (Math.abs(timeOf(sim.tick) - 1) < 0.001) sim.knock(0);
-      if (sim.raiders[0]?.state === 'recovering') ok = true;
+      if (Math.abs(timeOf(sim.tick) - 1) < 0.001) sim.units.knock(0);
+      if (sim.units.raiders[0]?.state === 'recovering') ok = true;
     },
     8,
   );
@@ -302,7 +302,7 @@ test('portability: export round-trips, malformed files are refused', () => {
     assert.throws(() => parseBlueprint(x, SCENARIOS));
   };
   bad((x) => {
-    x.version = 2;
+    x.version = 7;
   });
   bad((x) => {
     x.scenario = '__proto__';

@@ -1,9 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Simulation } from './sim.ts';
+import { Simulation, type Command, type SimOptions, type Survey } from './sim.ts';
 import type { Blueprint, Scenario } from './model.ts';
 
 export type ToWorker =
-  | { t: 'start'; run: number; blueprint: Blueprint; scenario: Scenario }
+  | { t: 'start'; run: number; blueprint: Blueprint; scenario: Scenario; options?: SimOptions }
+  | { t: 'command'; run: number; cmd: Command }
   | { t: 'advance'; run: number; to: number }
   | { t: 'stop' };
 export type Batch = ReturnType<Simulation['drain']> & {
@@ -15,6 +16,8 @@ export type Batch = ReturnType<Simulation['drain']> & {
   ms: number;
   ticks: number;
   stats: ReturnType<Simulation['stats']>;
+  /** sent once, with the last batch */
+  survey?: Survey;
 };
 export type FromWorker = Batch | { t: 'error'; run: number; message: string };
 
@@ -47,6 +50,7 @@ function pump() {
           ms: performance.now() - t0,
           ticks,
           stats: sim.stats(),
+          survey: sim.ended ? sim.survey() : undefined,
           ...d,
         },
         d.frames.map((f) => f.xf.buffer as ArrayBuffer),
@@ -69,10 +73,13 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     run = m.run;
     target = 1;
     try {
-      sim = new Simulation(RAPIER, m.blueprint, m.scenario);
+      sim = new Simulation(RAPIER, m.blueprint, m.scenario, m.options);
     } catch (err) {
       post({ t: 'error', run, message: String(err) });
     }
+  } else if (m.t === 'command') {
+    if (m.run === run && sim && !sim.ended) sim.command(m.cmd);
+    return;
   } else if (m.t === 'advance') {
     if (m.run !== run) return;
     target = Math.max(target, m.to);

@@ -1,83 +1,93 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
-export type Kind = 'post' | 'beam' | 'stone';
-export type FastenKind = 'rope' | 'iron';
+import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
+
+export type Kind =
+  | 'post' | 'beam' | 'brace' | 'plank' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge'
+  | 'ballista' | 'mangonel' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll';
+export type FastenKind = 'rope' | 'iron' | 'mortar';
+export type UnitKind = 'archer' | 'guard' | 'mason';
+export type RaiderType = 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew';
+export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'ram' | 'tower' | 'rocks';
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
-export interface Piece {
-  id: string;
-  kind: Kind;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-}
-export interface Fastening {
-  id: string;
-  a: string;
-  b: string;
-  kind: FastenKind;
-} // b may be 'ground'
+/** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
+export interface Piece { id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number }
+export interface Fastening { id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
+/** A defender. y is the height of the surface they stand on. */
+export interface Unit { id: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number }
+/** Something left lying or leaning after a survival wave, at any angle. */
+export interface Rubble { id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 export interface Blueprint {
-  version: 1;
-  scenario: string;
-  scenarioVersion: number;
-  seed: number;
-  pieces: Piece[];
-  fastenings: Fastening[];
+  version: 2; scenario: string; scenarioVersion: number; seed: number;
+  pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[];
 }
-export interface Impact {
-  t: number;
-  from: V3;
-  target: V3;
-  mass: number;
-  flight: number;
+export interface Impact { t: number; from: V3; target: V3; mass: number; flight: number }
+export interface Box { c: V3; h: V3 }
+export interface Rect { x0: number; x1: number; z0: number; z1: number }
+export interface Group { t: number; count: number; type?: RaiderType }
+export interface EngineSpec {
+  id: string; type: Exclude<EngineType, 'rocks' | 'mangonel'>; x: number; z: number; yaw?: number;
+  /** second at which crew arrive or a ram or tower starts to roll */
+  t?: number; crew?: number;
+  /** scripted shots for repeatable puzzles. t is the landing time */
+  shots?: { t: number; target: V3; mass: number; flight: number }[];
+  aim?: 'wall' | 'high' | 'engine' | 'gate' | 'bell' | 'unit'; mass?: number; hp?: number;
 }
-export interface Box {
-  c: V3;
-  h: V3;
-}
-export interface Rect {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-}
+export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | 'day' | 'dusk' | 'night' | 'storm' }
 export interface Scenario {
-  id: string;
-  version: number;
-  name: string;
-  lesson: string;
-  brief: string;
-  seed: number;
-  budget: number | null;
-  thrift: number;
-  stoneSupply: number;
-  allowed: Kind[];
-  duration: number;
-  objective: boolean;
-  terrain: Box[];
-  build: Rect;
-  entry: Rect;
-  yard: Rect;
-  bell: V3;
-  ring: number;
-  markY: number; // bell = ground point under the bell
-  groups: { t: number; count: number }[];
-  impacts: Impact[];
+  id: string; version: number; name: string; lesson: string; brief: string; seed: number;
+  budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: UnitKind[];
+  duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
+  bell: V3; ring: number; markY: number; // bell = ground point under the bell
+  groups: Group[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
+  /** set to false when driving every raider off should not end the run early */
+  repel?: boolean;
   starter: Blueprint;
 }
 
-export const SPEC = {
-  post: { size: [0.4, 2.4, 0.4] as V3, cost: 4, name: 'Post', pitch: 0.75 },
-  beam: { size: [2.5, 0.3, 0.3] as V3, cost: 3, name: 'Beam', pitch: 2.5 },
-  stone: { size: [0.9, 0.5, 0.5] as V3, cost: 6, name: 'Stone', pitch: 1 },
-} as const;
-export const FASTEN_COST: Record<FastenKind, number> = { rope: 1, iron: 2 };
+export type Mat = 'wood' | 'stone' | 'engine' | 'trap';
+interface Spec { size: V3; cost: number; name: string; pitch: number; mat: Mat; shape: 'log' | 'board' | 'stone' | 'wedge' | 'gate' | 'bridge' | 'engine' | 'trap'; blurb: string }
+/** Seven arch stones make a half circle: 1.25 m inside radius, 0.5 m thick. */
+export const ARCH = { n: 7, inner: 1.25, thick: 0.5, outerChord: 0.799, taper: 0.714 };
+export const SPEC: Record<Kind, Spec> = {
+  post: { size: [0.4, 2.4, 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
+  beam: { size: [2.5, 0.3, 0.3], cost: 3, name: 'Beam', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Lies across posts and ties them together.' },
+  brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log. Stops a wall from leaning.' },
+  plank: { size: [2.5, 0.14, 0.9], cost: 4, name: 'Deck', pitch: 2.52, mat: 'wood', shape: 'board', blurb: 'Flat boards for people and engines to stand on.' },
+  stone: { size: [0.9, 0.5, 0.5], cost: 6, name: 'Stone', pitch: 0.92, mat: 'stone', shape: 'stone', blurb: 'Cut block. Holds by weight, or with mortar.' },
+  block: { size: [1.4, 0.7, 0.7], cost: 14, name: 'Great stone', pitch: 1.42, mat: 'stone', shape: 'stone', blurb: 'Over a tonne. Hard to move and hard to crack.' },
+  wedge: { size: [0.57, 0.5, 0.5], cost: 5, name: 'Arch stone', pitch: 1, mat: 'stone', shape: 'wedge', blurb: 'Seven of these make an arch that holds itself up.' },
+  gate: { size: [2.4, 2.2, 0.24], cost: 16, name: 'Gate', pitch: 2.42, mat: 'wood', shape: 'gate', blurb: 'Slides up and down on your order.' },
+  bridge: { size: [2.4, 0.2, 3], cost: 18, name: 'Drawbridge', pitch: 2.42, mat: 'wood', shape: 'bridge', blurb: 'Crosses a moat. Raise it on your order.' },
+  ballista: { size: [0.9, 0.9, 1.3], cost: 20, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
+  mangonel: { size: [1.1, 0.9, 1.6], cost: 26, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
+  rocks: { size: [0.8, 0.45, 0.8], cost: 7, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
+  caltrops: { size: [1.6, 0.06, 1.2], cost: 4, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes that slow and hurt anyone crossing.' },
+  pit: { size: [1.2, 0.06, 1.2], cost: 8, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
+  snare: { size: [0.6, 0.06, 0.6], cost: 3, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
+  oil: { size: [1.8, 0.06, 1.8], cost: 7, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
+  logroll: { size: [2.4, 1.1, 1], cost: 12, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Three logs roll downrange when someone trips the line in front.' },
+};
+export const FASTEN_COST: Record<FastenKind, number> = { rope: 1, iron: 2, mortar: 1 };
+export const UNIT_SPEC: Record<UnitKind, { cost: number; name: string; hp: number; blurb: string }> = {
+  archer: { cost: 7, name: 'Archer', hp: 2, blurb: 'Shoots from a distance. Best on high ground.' },
+  guard: { cost: 9, name: 'Guard', hp: 5, blurb: 'Holds a gap, pushes ladders away and tips rocks.' },
+  mason: { cost: 8, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
+};
 export const KINDS = Object.keys(SPEC) as Kind[];
+export const UNIT_KINDS = Object.keys(UNIT_SPEC) as UnitKind[];
+export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
+export const isStone = (k: Kind | undefined) => !!k && SPEC[k].mat === 'stone';
+export const isWood = (k: Kind | undefined) => !!k && SPEC[k].mat === 'wood';
+export const isEngine = (k: Kind | undefined) => !!k && SPEC[k].mat === 'engine';
+export const MOAT = { depth: 1.5, water: -0.35 };
+export const CALM: Weather = { rain: 0, wind: [0, 0], sky: 'day' };
 
-export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'>) =>
-  b.pieces.reduce((s, p) => s + SPEC[p.kind].cost, 0) + b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0);
+export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Unit[] }) =>
+  b.pieces.reduce((s, p) => s + SPEC[p.kind].cost, 0) +
+  b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0) +
+  (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
@@ -87,39 +97,35 @@ export function label(id: string) {
   return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : m[2][0].toUpperCase() + m[2].slice(1)} ${m[3].padStart(2, '0')}${m[4]}`;
 }
 
-// ---- oriented boxes (yaw only) ----
-export interface OBB {
-  c: V3;
-  h: V3;
-  cos: number;
-  sin: number;
+// ---- oriented boxes ----
+/** c centre, h half extents, ax unit axes in world space */
+export interface OBB { c: V3; h: V3; ax: [V3, V3, V3] }
+const WORLD: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+export const pieceQ = (p: Pick<Piece, 'yaw' | 'roll'>): Q4 => {
+  const q = yawQ((p.yaw * Math.PI) / 180);
+  return p.roll ? qmul(q, axisQ([0, 0, 1], (p.roll * Math.PI) / 180)) : q;
+};
+export function obb(p: Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'yaw' | 'roll'>): OBB {
+  const s = SPEC[p.kind].size, q = pieceQ(p);
+  return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
 }
-export function obb(p: Piece): OBB {
-  const s = SPEC[p.kind].size,
-    a = (p.yaw * Math.PI) / 180;
-  return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], cos: Math.cos(a), sin: Math.sin(a) };
-}
-export const boxObb = (b: Box): OBB => ({ c: b.c, h: b.h, cos: 1, sin: 0 });
-export const aabbHalf = (o: OBB): V3 => [
-  Math.abs(o.cos) * o.h[0] + Math.abs(o.sin) * o.h[2],
-  o.h[1],
-  Math.abs(o.sin) * o.h[0] + Math.abs(o.cos) * o.h[2],
-];
-const clamp = (v: number, h: number) => Math.max(-h, Math.min(h, v));
+export const boxObb = (b: Box): OBB => ({ c: b.c, h: b.h, ax: WORLD });
+export const aabbHalf = (o: OBB): V3 =>
+  [0, 1, 2].map(i => Math.abs(o.ax[0][i]) * o.h[0] + Math.abs(o.ax[1][i]) * o.h[1] + Math.abs(o.ax[2][i]) * o.h[2]) as V3;
 function project(o: OBB, p: V3, shrink: number): V3 {
-  const dx = p[0] - o.c[0],
-    dz = p[2] - o.c[2];
-  const lx = clamp(dx * o.cos - dz * o.sin, o.h[0] - shrink),
-    lz = clamp(dx * o.sin + dz * o.cos, o.h[2] - shrink);
-  return [o.c[0] + lx * o.cos + lz * o.sin, o.c[1] + clamp(p[1] - o.c[1], o.h[1] - shrink), o.c[2] - lx * o.sin + lz * o.cos];
+  const d = sub(p, o.c);
+  let out = o.c;
+  for (let k = 0; k < 3; k++) {
+    const h = Math.max(0, o.h[k] - shrink), t = Math.max(-h, Math.min(h, dot(d, o.ax[k])));
+    out = add(out, [o.ax[k][0] * t, o.ax[k][1] * t, o.ax[k][2] * t]);
+  }
+  return out;
 }
 /** Closest points by alternating projection (converges for convex sets). */
 function closest(a: OBB, b: OBB, shrink: number): { d: number; p: V3 } {
-  const ha = aabbHalf(a),
-    hb = aabbHalf(b);
-  let p = [0, 1, 2].map((i) => (Math.max(a.c[i] - ha[i], b.c[i] - hb[i]) + Math.min(a.c[i] + ha[i], b.c[i] + hb[i])) / 2) as V3;
-  let q = p,
-    d = 0;
+  const ha = aabbHalf(a), hb = aabbHalf(b);
+  let p = [0, 1, 2].map(i => (Math.max(a.c[i] - ha[i], b.c[i] - hb[i]) + Math.min(a.c[i] + ha[i], b.c[i] + hb[i])) / 2) as V3;
+  let q = p, d = 0;
   for (let i = 0; i < 30; i++) {
     p = project(a, q, shrink);
     q = project(b, p, shrink);
@@ -135,6 +141,9 @@ export function touch(a: OBB, b: OBB): V3 | null {
   return r.d <= TOUCH ? r.p : null;
 }
 
+export const inRect = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
+const overRect = (r: Rect, c: V3, h: V3, pad = 0) =>
+  c[0] + h[0] > r.x0 + pad && c[0] - h[0] < r.x1 - pad && c[2] + h[2] > r.z0 + pad && c[2] - h[2] < r.z1 - pad;
 /** Highest terrain top under a footprint. */
 export function groundUnder(o: OBB, terrain: Box[]): number {
   const h = aabbHalf(o);
@@ -144,149 +153,181 @@ export function groundUnder(o: OBB, terrain: Box[]): number {
       y = Math.max(y, t.c[1] + t.h[1]);
   return y;
 }
-/** Resting height (centre y) for a piece dropped at x,z: on the ground or on whatever lies beneath. */
+const flat = (o: OBB): OBB => {
+  if (Math.abs(o.ax[1][1]) > 0.999) return { c: [o.c[0], 0, o.c[2]], h: [o.h[0], 1, o.h[2]], ax: o.ax };
+  const h = aabbHalf(o);
+  return { c: [o.c[0], 0, o.c[2]], h: [h[0], 1, h[2]], ax: WORLD };
+};
+/** Resting height (centre y) for a piece dropped at x,z: on the ground or on whatever lies beneath. Braces lean from the ground. */
 export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
-  const s = SPEC[p.kind].size,
-    o = obb(p);
+  const o = obb(p), half = aabbHalf(o)[1];
+  let y = groundUnder(o, terrain);
+  if (p.kind !== 'brace' && p.kind !== 'wedge' && !isTrap(p.kind))
+    for (const q of pieces) {
+      if (q.id === p.id || isTrap(q.kind)) continue;
+      const b = obb(q);
+      if (Math.abs(b.c[0] - o.c[0]) < 4 && Math.abs(b.c[2] - o.c[2]) < 4 && overlaps(flat(o), flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
+    }
+  return y + half;
+}
+/** Height of the top surface at a point, for placing people. */
+export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[]): number {
+  const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    if (q.id === p.id) continue;
-    const b = obb(q),
-      flat = (v: OBB): OBB => ({ ...v, c: [v.c[0], 0, v.c[2]], h: [v.h[0], 1, v.h[2]] });
-    if (overlaps(flat(o), flat(b))) y = Math.max(y, q.y + SPEC[q.kind].size[1] / 2);
+    const b = obb(q);
+    if (!isTrap(q.kind) && Math.abs(b.c[0] - x) < 2 && Math.abs(b.c[2] - z) < 2 && overlaps(o, flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
   }
-  return y + s[1] / 2;
+  return y;
 }
 
-export interface ContactSpot {
-  a: string;
-  b: string;
-  p: V3;
-}
+export interface ContactSpot { a: string; b: string; p: V3 }
 export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
-  const out: ContactSpot[] = [],
-    bs = pieces.map(obb);
+  const out: ContactSpot[] = [], bs = pieces.map(obb), hs = bs.map(aabbHalf);
   for (let i = 0; i < pieces.length; i++) {
-    const g = groundUnder(bs[i], terrain),
-      base = bs[i].c[1] - bs[i].h[1];
-    if (Math.abs(base - g) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: [bs[i].c[0], base, bs[i].c[2]] });
+    if (isTrap(pieces[i].kind)) continue;
+    const base = bs[i].c[1] - hs[i][1];
+    if (Math.abs(base - groundUnder(bs[i], terrain)) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: [bs[i].c[0], base, bs[i].c[2]] });
     for (let j = i + 1; j < pieces.length; j++) {
-      const dx = bs[i].c[0] - bs[j].c[0],
-        dz = bs[i].c[2] - bs[j].c[2];
-      if (dx * dx + dz * dz > 7) continue;
+      if (isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
       const p = touch(bs[i], bs[j]);
       if (p) out.push({ a: pieces[i].id, b: pieces[j].id, p });
     }
   }
   return out;
 }
-export const canFasten = (s: ContactSpot, kindOf: (id: string) => Kind | undefined) =>
-  kindOf(s.a) !== 'stone' && kindOf(s.b) !== 'stone';
+const LOOSE: Kind[] = ['rocks', 'gate', 'bridge'];
+/** Wood ties to wood with rope or iron. Stone beds onto stone with mortar. Gates and drawbridges carry their own frames. */
+export function canFasten(s: ContactSpot, kindOf: (id: string) => Kind | undefined): boolean {
+  const a = kindOf(s.a), b = s.b === 'ground' ? undefined : kindOf(s.b);
+  if (!a || (s.b !== 'ground' && !b) || [a, b].some(k => k && (LOOSE.includes(k) || isTrap(k)))) return false;
+  return !b || isStone(a) === isStone(b);
+}
+/** The kinds of fastening that suit a pair: first is the default. */
+export const fastenKinds = (a: Kind | undefined, b: Kind | undefined): FastenKind[] => (isStone(a) || isStone(b) ? ['mortar'] : ['rope', 'iron']);
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-/** Why a piece cannot go here, or null. */
-export function placementError(p: Piece, pieces: Piece[], s: Scenario): string | null {
-  const o = obb(p),
-    h = aabbHalf(o),
-    r = s.build;
-  if (p.x - h[0] < r.x0 - 0.01 || p.x + h[0] > r.x1 + 0.01 || p.z - h[2] < r.z0 - 0.01 || p.z + h[2] > r.z1 + 0.01)
-    return 'Outside the build area';
-  if (p.y + o.h[1] > 7) return 'Too high';
-  const ring: OBB = { c: [s.bell[0], p.y, s.bell[2]], h: [0, 0, 0], cos: 1, sin: 0 };
-  if (closest(o, ring, 0).d < s.ring && p.y - o.h[1] < s.bell[1] + 2.4) return 'Keep the capture ring clear';
-  const e = s.entry;
-  if (p.x + h[0] > e.x0 && p.x - h[0] < e.x1 && p.z + h[2] > e.z0 && p.z - h[2] < e.z1) return 'Keep the raider entry clear';
-  if (p.y - o.h[1] < -0.02) return 'Below the ground';
+const ringClear = (s: Scenario, o: OBB) => closest(o, { c: [s.bell[0], o.c[1], s.bell[2]], h: [0, 0, 0], ax: WORLD }, 0).d < s.ring;
+/** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
+export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = []): string | null {
+  const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
+  const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
+  if (p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01)
+    return trap ? 'Outside the yard' : 'Outside the build area';
+  if (p.y + h[1] > 8) return 'Too high';
+  const base = p.y - h[1];
+  if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
+  if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
+  if (base < -0.02) return 'Below the ground';
+  if (trap && base > groundUnder(o, s.terrain) + 0.03) return 'Traps go on open ground';
+  for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
   for (const t of s.terrain) if (overlaps(o, boxObb(t))) return 'Embedded in rock';
-  for (const q of pieces) if (q.id !== p.id && overlaps(o, obb(q))) return `Overlaps ${label(q.id)}`;
+  for (const q of pieces) {
+    if (q.id === p.id) continue;
+    const b = obb(q), t = trap ? p : isTrap(q.kind) ? q : null;
+    if (Math.abs(b.c[0] - o.c[0]) > 4 || Math.abs(b.c[2] - o.c[2]) > 4) continue;
+    if (t ? (t === p ? q.y - aabbHalf(b)[1] : base) < t.y + 1.8 && overlaps(flat(o), flat(b)) : overlaps(o, b)) return `Overlaps ${label(q.id)}`;
+  }
+  for (const r of rubble) if (overlaps(o, rubbleObb(r))) return 'Rubble is in the way';
+  return null;
+}
+export const rubbleObb = (r: Rubble): OBB => ({
+  c: r.p,
+  h: r.kind === 'log' ? [r.dims[0], r.dims[1] / 2, r.dims[0]] : [r.dims[0] / 2, r.dims[1] / 2, r.dims[2] / 2],
+  ax: [rot(r.q, WORLD[0]), rot(r.q, WORLD[1]), rot(r.q, WORLD[2])],
+});
+/** Why a defender cannot stand here, or null. */
+export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
+  if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5) return 'Outside the build area';
+  if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
+  const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
+  for (const t of s.terrain) if (overlaps(body, boxObb(t))) return 'Embedded in rock';
+  for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
+  if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < 0.6)) return 'Someone already stands there';
   return null;
 }
 
-/** Validates untrusted JSON. Throws with a readable reason. */
+/** Validates untrusted JSON. Throws with a readable reason. Version 1 designs load with no defenders. */
 export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>): Blueprint {
-  const fail = (m: string): never => {
-    throw new Error(m);
-  };
-  const b = raw as Blueprint;
-  if (!b || typeof b !== 'object' || b.version !== 1) fail('Not a version 1 blueprint');
+  const fail = (m: string): never => { throw new Error(m); };
+  const b = raw as Blueprint, num = (...n: unknown[]) => n.every(Number.isFinite);
+  if (!b || typeof b !== 'object' || ![1, 2].includes(b.version as number)) fail('Not a Last Bell blueprint');
   if (typeof b.scenario !== 'string' || !Object.hasOwn(scenarios, b.scenario)) fail('Unknown challenge');
   const s = scenarios[b.scenario];
-  if (b.scenarioVersion !== s.version)
-    fail(`Made for version ${String(b.scenarioVersion)} of this challenge, this is version ${s.version}`);
+  if (b.scenarioVersion !== s.version) fail(`Made for version ${String(b.scenarioVersion)} of this challenge, this is version ${s.version}`);
   if (!Number.isInteger(b.seed)) fail('Bad seed');
-  if (!Array.isArray(b.pieces) || !Array.isArray(b.fastenings) || b.pieces.length > 1200 || b.fastenings.length > 5000)
-    fail('Bad piece list');
-  const ids = new Map<string, Kind>(),
-    pieces: Piece[] = [];
+  if (!Array.isArray(b.pieces) || !Array.isArray(b.fastenings) || b.pieces.length > 1200 || b.fastenings.length > 5000) fail('Bad piece list');
+  const ids = new Map<string, Kind>(), pieces: Piece[] = [];
   for (const p of b.pieces) {
     if (!p || typeof p.id !== 'string' || typeof p.kind !== 'string' || !Object.hasOwn(SPEC, p.kind)) fail('Bad piece');
-    if (!new RegExp(`^${p.kind}-\\d{1,5}$`).test(p.id) || ids.has(p.id)) fail(`Bad or repeated piece id`);
+    if (!new RegExp(`^${p.kind}-\\d{1,5}$`).test(p.id) || ids.has(p.id)) fail('Bad or repeated piece id');
     if (!s.allowed.includes(p.kind)) fail(`${SPEC[p.kind].name}s are not available in this challenge`);
-    if (![p.x, p.y, p.z, p.yaw].every(Number.isFinite)) fail(`Bad position for ${p.id}`);
-    const q = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+    if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
+    const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+    if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge') fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
+    if (p.wear) q.wear = Math.min(0.95, Math.max(0, p.wear));
     const err = placementError(q, pieces, s);
     if (err) fail(`${label(p.id)}: ${err}`);
     ids.set(p.id, p.kind);
     pieces.push(q);
   }
-  const touching = new Set(
-    contacts(pieces, s.terrain)
-      .filter((c) => canFasten(c, (i) => ids.get(i)))
-      .map((c) => pairKey(c.a, c.b)),
-  );
-  const seen = new Set<string>(),
-    fastenings: Fastening[] = [];
+  const touching = new Set(contacts(pieces, s.terrain).filter(c => canFasten(c, i => ids.get(i))).map(c => pairKey(c.a, c.b)));
+  const seen = new Set<string>(), fastenings: Fastening[] = [];
   for (const f of b.fastenings) {
-    if (
-      !f ||
-      typeof f.id !== 'string' ||
-      typeof f.a !== 'string' ||
-      typeof f.b !== 'string' ||
-      !Object.hasOwn(FASTEN_COST, f.kind)
-    )
-      fail('Bad fastening');
+    if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const k = pairKey(f.a, f.b);
     if (!touching.has(k) || seen.has(k)) fail('A fastening joins pieces that do not touch');
+    if (!fastenKinds(ids.get(f.a), ids.get(f.b)).includes(f.kind)) fail('That fastening does not suit those pieces');
     seen.add(k);
     fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind });
   }
-  return { version: 1, scenario: b.scenario, scenarioVersion: b.scenarioVersion, seed: b.seed, pieces, fastenings };
+  const units: Unit[] = [];
+  if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 40)) fail('Bad defender list');
+  for (const u of b.units ?? []) {
+    if (!u || typeof u.id !== 'string' || typeof u.kind !== 'string' || !Object.hasOwn(UNIT_SPEC, u.kind) || !new RegExp(`^${u.kind}-\\d{1,3}$`).test(u.id) || units.some(v => v.id === u.id)) fail('Bad defender');
+    if (!(s.units ?? []).includes(u.kind)) fail(`${UNIT_SPEC[u.kind].name}s are not available in this challenge`);
+    if (!num(u.x, u.y, u.z, u.yaw)) fail(`Bad position for ${u.id}`);
+    const v: Unit = { id: u.id, kind: u.kind, x: u.x, y: u.y, z: u.z, yaw: u.yaw }, err = unitError(v, pieces, units, s);
+    if (err) fail(`${label(u.id)}: ${err}`);
+    units.push(v);
+  }
+  return { version: 2, scenario: b.scenario, scenarioVersion: b.scenarioVersion, seed: b.seed, pieces, fastenings, units, rubble: [] };
 }
 /** Reasons a blueprint may be saved but not run. */
 export function runError(b: Blueprint, s: Scenario): string | null {
   if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
-  const stones = b.pieces.filter((p) => p.kind === 'stone').length;
-  if (stones > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
+  if (b.pieces.filter(p => isStone(p.kind)).length > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
   return null;
 }
 /** Drops fastenings whose pieces no longer touch. */
 export function pruneFastenings(pieces: Piece[], f: Fastening[], terrain: Box[]): Fastening[] {
-  const t = new Set(contacts(pieces, terrain).map((c) => pairKey(c.a, c.b)));
-  return f.filter((x) => t.has(pairKey(x.a, x.b)));
+  const t = new Set(contacts(pieces, terrain).map(c => pairKey(c.a, c.b)));
+  return f.filter(x => t.has(pairKey(x.a, x.b)));
 }
 let uid = 0;
-export function autoFasten(
-  added: string[],
-  pieces: Piece[],
-  existing: Fastening[],
-  terrain: Box[],
-  kind: FastenKind = 'rope',
-): Fastening[] {
-  const set = new Set(added),
-    kindOf = (id: string) => pieces.find((p) => p.id === id)?.kind,
-    have = new Set(existing.map((f) => pairKey(f.a, f.b)));
+/** Ties new wood to what it touches. Stones stay dry unless `mortar` is asked for, except arch stones, which always come mortared. */
+export function autoFasten(added: string[], pieces: Piece[], existing: Fastening[], terrain: Box[], kind: FastenKind = 'rope'): Fastening[] {
+  const set = new Set(added), kinds = new Map(pieces.map(p => [p.id, p.kind])), kindOf = (id: string) => kinds.get(id);
+  const have = new Set(existing.map(f => pairKey(f.a, f.b)));
   return contacts(pieces, terrain)
-    .filter(
-      (c) =>
-        (set.has(c.a) || set.has(c.b)) &&
-        canFasten(c, kindOf) &&
-        !have.has(pairKey(c.a, c.b)) &&
-        !(c.b === 'ground' && kindOf(c.a) !== 'post'),
-    )
-    .map((c) => ({ id: `f-${Date.now().toString(36)}-${uid++}`, a: c.a, b: c.b, kind }));
+    .filter(c => {
+      if (!(set.has(c.a) || set.has(c.b)) || !canFasten(c, kindOf) || have.has(pairKey(c.a, c.b))) return false;
+      const a = kindOf(c.a), b = kindOf(c.b);
+      if (isStone(a)) return kind === 'mortar' || a === 'wedge' || b === 'wedge';
+      return kind !== 'mortar' && (c.b !== 'ground' || a === 'post' || a === 'brace');
+    })
+    .map(c => ({ id: `f-${Date.now().toString(36)}-${uid++}`, a: c.a, b: c.b, kind: isStone(kindOf(c.a)) ? 'mortar' : kind }));
 }
-export function nextId(kind: Kind, pieces: Piece[]): string {
+export function nextId(kind: Kind | UnitKind, pieces: { id: string; kind: string }[]): string {
   let n = 0;
   for (const p of pieces) if (p.kind === kind) n = Math.max(n, +p.id.split('-')[1]);
   return `${kind}-${n + 1}`;
+}
+/** Seven arch stones standing at x,z with their feet at height y. */
+export function archPieces(x: number, y: number, z: number, yaw: number, from: number): Piece[] {
+  const r = ARCH.inner + ARCH.thick / 2, a = (yaw * Math.PI) / 180;
+  return Array.from({ length: ARCH.n }, (_, i) => {
+    const t = ((i + 0.5) / ARCH.n) * Math.PI, dx = Math.cos(t) * r;
+    return { id: `wedge-${from + i}`, kind: 'wedge' as const, x: +(x + dx * Math.cos(a)).toFixed(4), y: +(y + Math.sin(t) * r + 0.002).toFixed(4), z: +(z - dx * Math.sin(a)).toFixed(4), yaw, roll: +((t * 180) / Math.PI - 90).toFixed(3) };
+  });
 }
