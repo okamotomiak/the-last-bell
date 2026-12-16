@@ -213,6 +213,7 @@ export class Units {
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; const f: V3 = [Math.sin(u.yaw), 0, Math.cos(u.yaw)], front = -(dir[0] * f[0] + dir[2] * f[2]) / Math.max(0.01, len(dir));
+    if (dir[1] < -0.25 * len(dir)) return this.hurt(u, 1, by, how); // falling steeply, from a deck or a wall top: over any shield
     if ((u.type === 'shield' || u.type === 'guard') && front > 0.35 && able(u)) { u.stress += 0.05; return; } // caught on the shield
     // a shield bearer close in front of them catches most of what was meant for them
     const L = Math.hypot(dir[0], dir[2]) || 1, s = u.side === 'raid' && this.list.find(o => { const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); return o.type === 'shield' && o !== u && able(o) && d < 1.5 && -(dx * dir[0] + dz * dir[2]) / L > 0.7 * d && -(Math.sin(o.yaw) * dir[0] + Math.cos(o.yaw) * dir[2]) / L > 0.35; });

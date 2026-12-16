@@ -38,6 +38,8 @@ export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | '
 export interface Scenario {
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
   budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: UnitKind[];
+  /** most defenders who can be placed, when fewer than the usual 40 */
+  crew?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
@@ -238,6 +240,7 @@ export const rubbleObb = (r: Rubble): OBB => ({
 });
 /** Why a defender cannot stand here, or null. */
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
+  if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return `Only ${s.crew} defenders here`;
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5) return 'Outside the build area';
   if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
   const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };

@@ -9,7 +9,8 @@ export type PutUnit = [UnitKind, number, number, number?];
 export function layout(id: string, version: number, seed: number, puts: Put[], terrain: Box[], fasten: FastenKind | null = 'rope', units: PutUnit[] = [], mortar = fasten === 'mortar'): Blueprint {
   const pieces: Piece[] = [];
   for (const [kind, x, z, yaw = 0, roll] of puts) {
-    if (kind === 'arch') { const y = surfaceAt(x, z, pieces, terrain); pieces.push(...archPieces(x, y, z, yaw, +nextId('wedge', pieces).split('-')[1])); continue; }
+    if (kind === 'arch') { const a = (yaw * Math.PI) / 180, y = Math.max(...[-1.5, 1.5].map(r => surfaceAt(x + r * Math.cos(a), z - r * Math.sin(a), pieces, terrain))); // stands on its feet, as in the editor
+      pieces.push(...archPieces(x, y, z, yaw, +nextId('wedge', pieces).split('-')[1])); continue; }
     const p: Piece = { id: nextId(kind, pieces), kind, x, y: 0, z, yaw, ...(roll ? { roll } : {}) };
     p.y = restY(p, pieces, terrain); pieces.push(p);
   }
