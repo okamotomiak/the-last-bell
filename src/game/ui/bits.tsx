@@ -2,6 +2,7 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGame } from '../store.ts';
+import { effects, woundText, type Scar, type Wound } from '../../sim/wounds.ts';
 import { Icon } from './icons.tsx';
 
 type All = ReturnType<typeof useGame.getState>;
@@ -27,6 +28,11 @@ export function Menu({ n, label, children, className = '' }: { n: string; label:
 export const Item = ({ n, children, go, k, disabled }: { n: string; children: ReactNode; go: () => void; k?: string; disabled?: boolean }) => <button type="button" className="item" data-shut onClick={go} disabled={disabled}><Icon n={n} size={18} /><span>{children}</span>{k && <kbd>{k}</kbd>}</button>;
 export const Check = ({ on, children, go }: { on: boolean; children: ReactNode; go: (v: boolean) => void }) => <label className="item"><input type="checkbox" checked={on} onChange={e => go(e.target.checked)} /><span>{children}</span></label>;
 export const Meter = ({ v, tone, label }: { v: number; tone: string; label: string }) => <div className="meter" role="progressbar" aria-label={label} aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100}><i className={tone} style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%` }} /></div>;
+/** What someone carries, and what it does to them. Arrows in the shield are counted, not listed. */
+export function Wounds({ list, bow }: { list: readonly { part: Wound['part']; how: Wound['how']; old?: boolean }[]; bow: boolean }) {
+  const hurt = list.filter(w => w.part !== 'shield'), n = list.length - hurt.length, does = effects(hurt as Scar[], bow), seen = new Map<string, number>(); for (const w of hurt) { const t = woundText(w); seen.set(t, (seen.get(t) ?? 0) + 1); } if (!list.length) return null;
+  return <ul className="wounds">{[...seen].map(([t, k]) => <li key={t}>{t}{k > 1 ? ` ×${k}` : ''}</li>)}{n > 0 && <li className="dim">{n === 1 ? 'An arrow' : `${n} arrows`} in the shield</li>}{does.length > 0 && <li className="warm">{does.join(', ').replace(/^./, c => c.toUpperCase())}</li>}</ul>;
+}
 /** One of a few. */
 export function Seg<T extends string | number | boolean>({ label, value, of, go }: { label: string; value: T | null; of: readonly (readonly [T, ReactNode])[]; go: (v: T) => void }) {
   return <div className="seg" role="group" aria-label={label}>{of.map(([v, name]) => <button type="button" key={String(v)} className="btn" aria-pressed={v === value} onClick={() => go(v)}>{name}</button>)}</div>;

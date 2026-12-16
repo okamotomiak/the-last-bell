@@ -5,7 +5,7 @@ import { ghosts, nudged, place, spotFor, type Brush, type Tool } from '../src/ga
 import { LIMIT, SIEGE0, readDesign, siegeScenario } from '../src/game/siege.ts';
 import { KINDS, UNIT_KINDS, UNIT_SPEC, aabbHalf, obb, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
-import { buy, newSurvival, repair, repairCost } from '../src/sim/survival.ts';
+import { buy, heal, healCost, newSurvival, parseSurvival, repair, repairCost } from '../src/sim/survival.ts';
 
 const yard = siegeScenario(SIEGE0), empty: Blueprint = { version: 2, scenario: 'sandbox', scenarioVersion: yard.version, seed: 1, pieces: [], fastenings: [], units: [], rubble: [] };
 const brush = (tool: Tool, yaw = 0): Brush => ({ tool, yaw, roll: null, lift: 0, fastenWith: 'rope' }), aim = (x: number, z: number, id: string | null = null, y = 0) => ({ x, y, z, n: [0, 1, 0] as [number, number, number], id });
@@ -39,4 +39,9 @@ test('snapping never pulls a piece onto a trap the pointer was clear of', () => 
   const trap = drop(empty, 'pit' as Tool, 0, 0), p = trap.pieces[0]; let clear = 0;
   for (let x = -3; x <= 3; x += 0.07) for (let z = -2; z <= 2; z += 0.11) { const at = spotFor(brush('stone'), aim(x, z), trap, yard), w = [aabbHalf(obb(p)), aabbHalf(obb({ ...p, kind: 'stone', ...at }))], over = (a: number, b: number) => Math.abs(a - p.x) < w[0][0] + w[1][0] - 0.01 && Math.abs(b - p.z) < w[0][2] + w[1][2] - 0.01; if (!over(x, z) && Math.hypot(x - at.x, z - at.z) > 0.02) clear++; assert(over(x, z) || !over(at.x, at.z), `${x} ${z}`); }
   assert(clear > 50, 'still snaps elsewhere');
+});
+test('wounds stay between waves, survive a save, and healing costs less than replacing', () => {
+  const u = { id: 'guard-1', kind: 'guard' as const, x: 0, y: 0, z: -1, yaw: 0, hp: 1, wounds: [{ part: 'legL' as const, how: 'arrow' as const }] }, s = { ...newSurvival('normal', 7), carried: [] as string[] }; s.blueprint = { ...s.blueprint, units: [u] };
+  const back = parseSurvival(JSON.parse(JSON.stringify(s))); assert.deepEqual(back.blueprint.units[0].wounds, u.wounds); assert.throws(() => parseSurvival(JSON.parse(JSON.stringify(s).replace('legL', 'tail'))));
+  const price = healCost(s), well = heal(s), gone = buy(s, { ...s.blueprint, units: [] }); assert(price > 0 && typeof gone !== 'string' && price < UNIT_SPEC.guard.cost * (1 - 1 / UNIT_SPEC.guard.hp)); assert.equal(well.credits, s.credits - price); assert.equal(well.blueprint.units[0].hp, UNIT_SPEC.guard.hp); assert.equal(well.blueprint.units[0].wounds, undefined); assert.equal(heal(well), well); assert.equal(heal({ ...s, credits: 0 }).blueprint.units[0].hp, 1);
 });

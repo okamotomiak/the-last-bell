@@ -1,4 +1,5 @@
 import { HZ, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
+import type { Mood, Wound } from '../sim/wounds.ts';
 import { cost, label, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
@@ -17,6 +18,9 @@ export interface Recording {
   aims: AimNote[];
   /** Arrows. One entry per launch and one more per landing, the later one wins. */
   shots: Shot[];
+  /** Not in saves from before people had wounds. */
+  wounds?: Wound[];
+  moods?: Mood[];
   commands: { tick: number; cmd: Command }[];
   result: Result | null;
   ended: boolean;
@@ -31,6 +35,8 @@ export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenari
   notes: [],
   aims: [],
   shots: [],
+  wounds: [],
+  moods: [],
   commands: [],
   result: null,
   ended: false,
@@ -110,6 +116,10 @@ export class Index {
   /** where a piece was last chopped */
   chops = new Map<string, V3>();
   hurts = new Map<string, number[]>();
+  wounds = new Map<string, Wound[]>();
+  moods = new Map<string, Mood[]>();
+  private nw = 0;
+  private nm = 0;
   private nb = 0;
   private ne = 0;
   private ns = 0;
@@ -154,6 +164,8 @@ export class Index {
       else this.notes.set(n.id, [n]);
     }
     for (; this.na < r.aims.length; this.na++) { const n = r.aims[this.na], l = this.aims.get(n.id); if (l) l.push(n); else this.aims.set(n.id, [n]); }
+    for (const l = r.wounds ?? []; this.nw < l.length; this.nw++) { const w = l[this.nw], m = this.wounds.get(w.id); if (m) m.push(w); else this.wounds.set(w.id, [w]); }
+    for (const l = r.moods ?? []; this.nm < l.length; this.nm++) { const w = l[this.nm], m = this.moods.get(w.id); if (m) m.push(w); else this.moods.set(w.id, [w]); }
     for (; this.nf < r.frames.length - 1; this.nf++) this.scan(this.nf);
     return this;
   }
@@ -292,3 +304,10 @@ export function touched(r: Recording, sel: string): Set<string> {
   for (const b of r.bodies) if (b && b.parent && rootId(b.parent) === root) out.add(rootId(b.id));
   return out;
 }
+
+const upTo = <T extends { tick: number }>(l: T[] | undefined, tick: number) => l?.filter(x => x.tick <= tick) ?? [];
+export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).wounds.get(id), tick);
+/** 1 is calm, 0 is about to run. */
+export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
+/** Share of health left. */
+export const hpAt = (r: Recording, slot: number, tick: number) => { const f = r.frames[frameAt(r, tick)]; return f && slot < f.n ? f.xf[slot * STRIDE + 9] / QS : 1; };

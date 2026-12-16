@@ -8,6 +8,7 @@ import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { EngineArt, joint } from './engines.ts';
 import { PeopleArt, newWalk, type Walk } from './people.ts';
+import type { Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
 
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
@@ -85,14 +86,14 @@ export class Painter {
     caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
-  private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
+  private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group); this.group.matrixAutoUpdate = false; }
   get batches(): Batch[] { return [...Object.values(this.b), ...this.engines.all, ...this.people.all]; }
   private list = this.batches;
 
   paint(s: PaintState) {
     this.s = s; this.nFlames = 0; for (const b of this.list) b.begin();
-    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); }
+    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) { this.recId = s.rec; this.walks.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (r && r.frames.length) {
@@ -110,7 +111,7 @@ export class Painter {
 
   private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), burn = b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge', aux = a[8], lit = burn ? aux : b.kind !== 'unit' && aux >= 2 ? 0.9 : 0;
-    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? 1 : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' ? a[7] : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' ? a[7] : 0;
     if (lit > 0 || this.idx?.fires.size) pen.scorch = Math.max(lit * 0.5, this.idx?.scorch(b.id, s.tick) ?? 0);
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
     switch (b.kind) {
@@ -170,7 +171,7 @@ export class Painter {
     const code = Math.floor(a[8] + 1e-3), tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
     if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1; const flinch = this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74);
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? this.idx.wounds.get(b.id) : this.scars.get(b.id), s.tick);
   }
   /** Follows a fastening down to whichever part of a broken piece still carries it. */
   private tie(t: TiePart, r: Recording | null, fi: number) {

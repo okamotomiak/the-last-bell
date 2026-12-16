@@ -2,14 +2,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cost, label } from '../../sim/model.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
-import { timeOf, type AgentState, type SimEvent } from '../../sim/tune.ts';
+import { timeOf, type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump } from '../actions.ts';
-import { alive, diff, noteAt, rootId, isFailure, summarize, type Recording } from '../recording.ts';
+import { alive, diff, noteAt, rootId, isFailure, hpAt, moodAt, summarize, woundsAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
 import { keep, modeOf, player, useGame } from '../store.ts';
 import { clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
 import { focusSelected } from '../view/camera.tsx';
-import { B, Seg, usePick, useTick } from './bits.tsx';
+import { B, Meter, Seg, Wounds, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { Versus } from './Lab.tsx';
 import { EV, toneOf } from './Run.tsx';
@@ -67,14 +67,20 @@ function Runs({ r }: { r: Recording }) {
 /** The story of one piece or person, up to where the replay stands. */
 export function Picked() {
   useTick(); const { sel, rec: r, set, phase, isolate } = usePick('sel', 'rec', 'set', 'phase', 'isolate'); if (!sel || !r) return null; const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
-  if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; }
+  if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
   else { const broke = past.find(e => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked'), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `Likely cause: ${e.inferred}`; }
   return (
     <aside className="panel inspect picked" aria-label="Selected">
-      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b><B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header><p>{line}</p>{why && <p className="dim">{why}</p>}
+      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="F" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header><p>{line}</p>{why && <p className="dim">{why}</p>}{person && alive(b!, c) && <Shape r={r} b={b!} />}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{e.observed}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="F" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );
+}
+const MOOD = (v: number): [string, string] => (v > 0.75 ? ['In good heart', 'good'] : v > 0.5 ? ['Uneasy', 'good'] : v > 0.25 ? ['Shaken', 'warm'] : ['Close to breaking', 'bad']);
+/** Health, morale and wounds of one person, at the moment shown. */
+function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
+  const c = player.cursor, out = isDown(r, b.id, c), hp = out ? 0 : hpAt(r, b.slot, c), mood = moodAt(r, b.id, c), raid = b.side === 'raid', ran = raid && noteAt(r, b.id, c)?.state === 'retreat', [word, tone] = ran ? ['Lost their nerve', 'bad'] : MOOD(mood), list = woundsAt(r, b.id, c);
+  return <>{!out && <><div className="gauge"><span>Health</span><Meter v={hp} tone={hp > 0.67 ? 'good' : hp > 0.34 ? 'warm' : 'bad'} label="Health" /></div>{r.moods && <><div className="gauge"><span>Morale</span><Meter v={ran ? 0 : mood} tone={tone} label="Morale" /></div><p className="dim">{word}{raid ? '' : mood <= 0.5 ? ', but will not leave' : ''}</p></>}</>}<Wounds list={list} bow={b.type === 'archer' || b.type === 'bowman'} /></>;
 }
 type Tab = 'why' | 'events' | 'minds' | 'runs';
 export function Review() {

@@ -217,7 +217,7 @@ export class Throw {
       const c = b.fresh; if (!c || c.J < 20) continue; const o = S.body(c.by), bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : 'a rock from above';
       if (o?.kind === 'unit') {
         const u = S.units.of(o); if (!u || (!bolt && b.mass! > 30)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); continue; }
-        S.units.hurt(u, bolt ? 3 : 2, f.by, `Hit by ${from}`); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
+        S.units.hurt(u, bolt ? 3 : 2, f.by, `Hit by ${from}`, bolt ? 'bolt' : 'blow', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
         if (bolt && !f.people++) { b.rb.setLinvel(v(mul(f.vel, 0.7)), true); b.col.setCollisionGroups(0xfffffffc); } else f.hit = S.tick; continue;
       }
       f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt || !o || o.kind === 'engine') continue;

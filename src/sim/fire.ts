@@ -88,7 +88,7 @@ export class Fire {
         const u = S.units.of(o);
         if (!u || u.state === 'down' || S.tick < (this.hurtAt.get(o) ?? 0) || !b.col.contactCollider(o.col, 0.45)) continue;
         this.hurtAt.set(o, S.tick + 2 * HZ);
-        S.units.hurt(u, 1, b.id, `Too close to burning ${label(b.id)}`);
+        S.units.hurt(u, 1, b.id, `Too close to burning ${label(b.id)}`, 'burn');
       } else {
         if (!b.col.contactCollider(o.col, 0.55)) continue;
         const [x, y, z] = sub(S.pos(o), S.pos(b)), [wx, wz] = S.weather.wind;

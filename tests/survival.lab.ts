@@ -4,7 +4,7 @@ import { run } from './lab.ts';
 import { autoFasten, isStone, nextId, placementError, restY, surfaceAt, unitError, type Blueprint, type FastenKind, type Piece, type Unit } from '../src/sim/model.ts';
 import { row, range, type Put, type PutUnit } from '../src/sim/layout.ts';
 import type { Command } from '../src/sim/tune.ts';
-import { applyResult, buy, newSurvival, repairAll, salvageAll, survivalScenario, type Difficulty, type SurvivalState } from '../src/sim/survival.ts';
+import { applyResult, buy, heal, newSurvival, repairAll, salvageAll, survivalScenario, type Difficulty, type SurvivalState } from '../src/sim/survival.ts';
 
 type Item = { put?: Put; unit?: PutUnit; tie?: FastenKind };
 const P = (puts: Put[], tie: FastenKind = 'rope'): Item[] => puts.map(put => ({ put, tie })), U = (...u: PutUnit[]): Item[] => u.map(unit => ({ unit }));
@@ -61,7 +61,7 @@ export function shop(s: SurvivalState, list: Item[]): SurvivalState {
 export function play(d: Difficulty, seed: number, list: Item[], stop = 11, script?: { tick: number; cmd: Command }[]) {
   let s = newSurvival(d, seed); const log: string[] = [];
   while (!s.over && s.wave < stop) {
-    s = shop(repairAll(salvageAll(s)), list); const sc = survivalScenario(s), bp = s.blueprint, r = run(bp, sc, { script }), survey = r.sim.survey(), wave = s.wave, left = s.credits;
+    s = shop(heal(repairAll(salvageAll(s))), list); const sc = survivalScenario(s), bp = s.blueprint, r = run(bp, sc, { script }), survey = r.sim.survey(), wave = s.wave, left = s.credits;
     s = applyResult(s, { won: r.result!.won, reason: r.result!.reason, tick: r.result!.tick, events: r.events, survey, frameIntact: r.result!.frameIntact }); const h = s.history[s.history.length - 1];
     log.push(`  w${String(wave).padEnd(2)} ${h.won ? 'won ' : 'LOST'} ${h.t.toFixed(0).padStart(3)}s pieces ${bp.pieces.length} units ${bp.units.length}>${survey.units.length} spare ${left.toFixed(0)} earned ${h.earned} lost ${h.lost} down ${h.down} wrecked ${h.wrecked} ms ${(r.ms / r.result!.tick).toFixed(2)} ${h.won ? '' : h.reason}`);
   }

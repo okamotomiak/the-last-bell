@@ -62,7 +62,7 @@ export class Traps {
         if (b.fire > 0) {
           if (S.tick >= (this.scorch.get(u) ?? 0)) {
             this.scorch.set(u, S.tick + 1.2 * HZ);
-            S.units.hurt(u, 1, b.id, 'Caught in burning oil');
+            S.units.hurt(u, 1, b.id, 'Caught in burning oil', 'burn');
           }
         } else if (walking || (u.side === 'raid' && b.type === 'pit' && !u.climb)) this.trigger(t, u);
         if (u.hp <= 0) break;
@@ -83,7 +83,7 @@ export class Traps {
       if (t.crossed.has(u.i)) return;
       t.crossed.add(u.i); b.aux = t.crossed.size / 10;
       action = 'pricked';
-      S.units.hurt(u, 1, b.id, `Stepped on ${label(b.id)}`);
+      S.units.hurt(u, 1, b.id, `Stepped on ${label(b.id)}`, 'spike', undefined, [0, 1, 0]);
     } else if (b.type === 'pit') {
       if (S.tick < t.until) return;
       t.until = S.tick + HZ / 2;

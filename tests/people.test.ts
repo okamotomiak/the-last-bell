@@ -1,5 +1,6 @@
 // Behaviour of raiders, ladders and defenders. Engines are faked where the test is about people, and real in the sieges at the end.
 import test, { after } from 'node:test';
+import { gripOf, limpOf, pickPart, type Scar } from '../src/sim/wounds.ts';
 import assert from 'node:assert/strict';
 import { show } from './lab.ts';
 import { D, man, posts, RAPIER, row, run, Simulation, stones, timeOf, yard } from './people.lab.ts';
@@ -169,4 +170,12 @@ test('forty people and four hundred pieces: thinking costs under 1.5 ms a tick',
   const b = D('sandbox', [...[0, 1, 2, 3, 4].flatMap(() => [-2.4, -3.2].flatMap(z => row('stone', 36, -9.4, 0.53, z, 90))), ...row('post', 24, -9, 0.78, 0)]); for (const x of [-6, -3, 0, 3, 6]) man(b, 'archer', x, -4.6); for (const x of [-4, 4]) man(b, 'guard', x, -4.2); man(b, 'mason', 0, -5);
   const s = new Simulation(RAPIER, b, yard([G('footman', 14), G('axeman', 6), G('shield', 4), G('bowman', 4), G('captain'), G('ladder', 3)], { terrain: [], duration: 60 })), U = s.units; let ms = 0, n = 0; for (const k of ['before', 'after'] as const) { const f = U[k].bind(U); U[k] = () => { const t = performance.now(); f(); if (s.tick > 120) ms += performance.now() - t; }; } while (timeOf(s.tick) < 20) { s.step(); if (s.tick > 120) n++; }
   said.push(`${U.list.length} people, ${b.pieces.length} pieces: people cost ${(ms / n).toFixed(2)} ms a tick`); assert.ok(b.pieces.length >= 380 && U.list.length >= 40); assert.ok(ms / n < 1.5, `${ms / n}`); s.free();
+});
+test('a bad leg slows the walk, a bad arm slows the blow, and every wound is told once', () => {
+  const walk = (wounds: Scar[]) => { const s = new Simulation(RAPIER, bp([]), yard([], { duration: 30 })), u = s.units.recruit('footman', 0, 12); for (let i = 0; i < 60; i++) s.step(); u.limp = limpOf(wounds); const z = u.z; for (let i = 0; i < 180; i++) s.step(); const d = z - u.z; s.free(); return d; };
+  const fit = walk([]), one = walk([{ part: 'legL', how: 'arrow' }]), two = walk([{ part: 'legL', how: 'arrow' }, { part: 'legR', how: 'cut' }]); said.push(`3 s of walking: ${fit.toFixed(1)} m fit, ${one.toFixed(1)} m on one bad leg, ${two.toFixed(1)} m on two`); assert.ok(one < fit * 0.8 && two < one * 0.9 && two > 1, `${fit} ${one} ${two}`);
+  const blows = (grip: number) => { const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('footman', 0, 4); let n = 0; u.grip = grip; for (let i = 0; i < 600; i++) { s.tick++; s.units.swing(u, 60, 1, () => n++); } s.free(); return n; }; assert.equal(blows(1), 10); assert.ok(blows(gripOf([{ part: 'armR', how: 'cut' }], false)) <= 6);
+  const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('shield', 0, 4); for (let i = 0; i < 3; i++) s.step(); u.yaw = Math.PI; s.drain(); s.units.arrow(u.b, [0, 0, 1], 'archer-1', 'Arrow'); s.units.arrow(u.b, [0, 0, -1], 'archer-1', 'Arrow'); const w = s.drain().wounds; assert.deepEqual(w.map(x => x.part === 'shield'), [true, false]); assert.ok(Math.abs(Math.abs(w[0].yaw) - Math.PI) < 0.1 && Math.abs(w[1].yaw) < 0.1, 'from the front, then from behind'); assert.equal(u.wounds.length, 1);
+  s.units.hurt(u, 99, 'pit-1', 'Fell'); assert.equal(s.drain().wounds.length, 0, 'a pit leaves no wound'); s.free();
+  const n: Record<string, number> = {}; for (let i = 0; i < 1000; i++) { const p = pickPart('arrow', s.rand(i, 1), s.rand(i, 2)); n[p] = (n[p] ?? 0) + 1; } assert.equal(Object.keys(n).length, 6); assert.ok(n.legL > 100 && n.armR > 80 && n.body < 400, JSON.stringify(n));
 });

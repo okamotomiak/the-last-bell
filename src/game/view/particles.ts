@@ -1,7 +1,8 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import * as THREE from 'three';
 import { hash } from '../../sim/math.ts';
-import { alive, frameAt, indexOf, since, type Recording, type Thump } from '../recording.ts';
+import { POSE, alive, frameAt, indexOf, placeAt, pose, since, type Recording, type Thump } from '../recording.ts';
+import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
@@ -32,7 +33,8 @@ void main() {
     float d = abs(vUv.x + (n - 0.5) * 0.5) / w; a = smoothstep(1.0, 0.45, d) * smoothstep(1.0, 0.5, abs(vUv.y)); c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.6, 0.0, d) * smoothstep(0.5, -0.8, vUv.y) * 0.9);
   } else if (vT.x < 2.5) a = step(max(abs(vUv.x), abs(vUv.y) * (1.0 + vT.w)), 0.95);
   else if (vT.x < 3.5) { a = smoothstep(1.0, 0.0, abs(vUv.x)) * smoothstep(1.0, 0.2, abs(vUv.y)); a *= a; }
-  else a = smoothstep(0.72, 0.86, r) * smoothstep(1.0, 0.9, r);
+  else if (vT.x < 4.5) a = smoothstep(0.72, 0.86, r) * smoothstep(1.0, 0.9, r);
+  else { float n = texture2D(uTex, vUv * 0.3 + vT.w).r; a = smoothstep(0.86, 0.74, r + (n - 0.5) * 0.7); c *= 0.75 + 0.5 * smoothstep(0.3, 0.8, r); }
   a *= vC.a; if (a < 0.004) discard;
   c *= mix(uLight, vec3(1.0), glow); float f = smoothstep(fogNear, fogFar, vFog); c = mix(c, fogColor, f * (1.0 - glow)); a *= 1.0 - f * 0.4;
   gl_FragColor = vec4(c * a, a * (1.0 - glow * 0.85));
@@ -44,13 +46,13 @@ function blob() {
   for (let i = 0; i < 260; i++) { const r = 3 + hash(i, 5) * 11, u = hash(i, 1) * n, v = hash(i, 2) * n, g = hash(i, 3) > 0.5 ? 255 : 0; for (const a of [-n, 0, n]) for (const b of [-n, 0, n]) { const d = x.createRadialGradient(u + a, v + b, 0, u + a, v + b, r); d.addColorStop(0, `rgba(${g},${g},${g},.2)`); d.addColorStop(1, `rgba(${g},${g},${g},0)`); x.fillStyle = d; x.fillRect(u + a - r, v + b - r, r * 2, r * 2); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
-const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, GROUND = 0.03;
+const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
-const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')];
+const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b');
 type Cols = THREE.Color[];
 
 export class Particles {
-  mesh: THREE.InstancedMesh; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; density = 1;
+  mesh: THREE.InstancedMesh; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
@@ -121,8 +123,24 @@ export class Particles {
       for (let j = 0; j < 2 * this.density; j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
     }
   }
+  /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
+  private blood(r: Recording, tick: number) {
+    const ix = indexOf(r);
+    for (const w of r.wounds ?? []) {
+      if (w.tick > tick) break; const age = tick - w.tick, slot = ix.slot.get(w.id); if (w.part === 'shield' || w.how === 'burn' || w.old || slot === undefined || age > 3000) continue; const b = r.bodies[slot], k = w.tick * 31 + slot; let t = this.trails.get(w); if (!t) this.trails.set(w, (t = { fi: frameAt(r, w.tick), at: [] }));
+      for (; t.fi < r.frames.length && t.at.length < 14 && r.frames[t.fi].tick < Math.min(b.died, w.tick + 600); t.fi += 4) { const p = placeAt(r, slot, t.fi), l = t.at[t.at.length - 1]; if (p && (!l || Math.hypot(p[0] - l[0], p[2] - l[2]) > 0.45)) t.at.push([p[0], p[1] - 0.84, p[2], r.frames[t.fi].tick]); }
+      const fade = Math.min(1, (3000 - age) / 600), dry = Math.min(1, age / 1500), c = this.tone.copy(cBLOOD[0]).lerp(DRIED, dry);
+      if (!w.last) for (let i = 0; i < t.at.length; i++) { const d = t.at[i]; if (d[3] > tick) break; this.put(POOL, d[0] + (hash(k, i) - 0.5) * 0.25, d[1], d[2] + (hash(k, i + 40) - 0.5) * 0.25, 0.07 + 0.1 * hash(k, i + 80), c, 0.85 * fade, 0, 0, hash(k, i)); }
+      else if (age > 25) { const p = placeAt(r, slot, frameAt(r, Math.min(tick, b.died - 1, w.tick + 280))); if (p) { const u = Math.min(1, (age - 25) / 260), R = (0.3 + 0.5 * hash(k, 2)) * (1 - (1 - u) ** 3); this.put(POOL, p[0], p[1] - (b.dims?.[0] ?? 0.27) + 0.02, p[2], R, c, 0.92 * fade, 0, 0, hash(k, 3)); for (let i = 0; i < 5; i++) { const a = hash(k, i + 10) * 6.283, q = 0.5 + hash(k, i + 20) * 0.6; this.put(POOL, p[0] + Math.cos(a) * q, p[1] - (b.dims?.[0] ?? 0.27) + 0.02, p[2] + Math.sin(a) * q, 0.05 + 0.1 * hash(k, i + 30), c, 0.85 * fade * Math.min(1, u * 5), 0, 0, hash(k, i)); } } }
+      if (age < 130 && pose(r, slot, w.tick, frameAt(r, w.tick), this.buf)) {
+        const q = this.buf, yaw = Math.atan2(2 * (q[4] * q[6] + q[3] * q[5]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])) + w.yaw, big = w.last && w.how !== 'arrow', s = age / HZ, y = q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
+        this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cBLOOD, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
+      }
+    }
+  }
+  private tone = new THREE.Color();
   play(r: Recording, tick: number, ghost = 0) {
-    const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
+    if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
     for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
     for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot); }
     const fi = frameAt(r, tick); for (const b of r.bodies) if (b && b.kind === 'boulder' && alive(b, tick)) for (let j = 1; j < 9; j++) { // a pale streak behind a flying stone

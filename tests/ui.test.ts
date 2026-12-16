@@ -1,7 +1,7 @@
 // What the screens are told: the reason a castle fell, old saves, the player's own siege. Run: npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newRecording, isFailure } from '../src/game/recording.ts';
+import { newRecording, isFailure, hpAt, moodAt, readable, woundsAt } from '../src/game/recording.ts';
 import { LIMIT, SIEGE0, headcount, readDesign, readSiege, siegeScenario } from '../src/game/siege.ts';
 import { about, coming, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
 import { KINDS, UNIT_KINDS, type Blueprint, type Scenario } from '../src/sim/model.ts';
@@ -13,7 +13,7 @@ import { RAPIER } from './lab.ts';
 
 function record(bp: Blueprint, s: Scenario, until = Infinity) {
   const sim = new Simulation(RAPIER, bp, s, {}), r = newRecording(1, bp, s);
-  while (!sim.ended && sim.tick < until) { sim.step(); const d = sim.drain(); for (const b of d.bodies) r.bodies[b.slot] = b; r.frames.push(...d.frames); r.events.push(...d.events); r.notes.push(...d.notes); r.aims.push(...d.aims); r.shots.push(...d.shots); }
+  while (!sim.ended && sim.tick < until) { sim.step(); const d = sim.drain(); for (const b of d.bodies) r.bodies[b.slot] = b; r.frames.push(...d.frames); r.events.push(...d.events); r.notes.push(...d.notes); r.aims.push(...d.aims); r.shots.push(...d.shots); r.wounds!.push(...d.wounds); r.moods!.push(...d.moods); }
   r.result = sim.result; r.ended = true; return r;
 }
 const s = SCENARIOS.timber, rec = record(s.starter!, s);
@@ -38,4 +38,9 @@ test('a siege nobody can get into is skipped once the arrows stop', () => {
   const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, bp = plan(sc, row('post', 48, -10.75, 0.457, 4.5), 'iron', [['archer', 7.9, 1]]);
   const r = record(bp, sc), end = r.result!.tick, last = Math.max(...r.shots.filter(x => x.end !== Infinity).map(x => x.end)); let on = 0, late = 0; for (let t = 0; t < end; t += 10) if (stalemate(r, t)) { on += 10; if (t < last) late++; }
   assert(r.result!.won && r.shots.length > 4); assert.equal(late, 0, 'never while arrows fly'); assert(on > end - last - 5 * 60 && on > 120, `${on} of ${end - last} ticks skipped`);
+});
+test('the card reads wounds and morale at any moment, and old recordings still open', () => {
+  const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, r = record(plan(sc, [], 'rope', [['archer', -1, -2], ['archer', 0, -2], ['archer', 1, -2], ['guard', 0, 1]]), sc), w = r.wounds!.find(x => x.part !== 'shield' && !x.last)!;
+  assert(w && r.wounds!.some(x => x.last)); assert.equal(woundsAt(r, w.id, w.tick - 1).length, 0); assert.equal(woundsAt(r, w.id, w.tick)[0], w); const b = r.bodies.find(x => x.id === w.id)!; assert(hpAt(r, b.slot, w.tick - 4) > 0.99 && hpAt(r, b.slot, w.tick + 4) < 0.99); assert(moodAt(r, w.id, w.tick + 2) < 1);
+  const { wounds: _w, moods: _m, ...old } = r; assert(readable(old)); assert.deepEqual(woundsAt(old, w.id, 9999), []); assert.equal(moodAt(old, w.id, 9999), 1);
 });

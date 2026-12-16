@@ -9,7 +9,7 @@ Owner's priorities: **bigger collapses, clever puzzles, tense defending**. No co
 3. **Smart people.** Nobody stands around in the open waiting to be hit. See "Raider thinking".
 4. **Deterministic for the same inputs.** Use `sim.rand(a, b)` / `hash`. Never `Math.random` or `Date` in `src/sim`.
 5. **Fast.** Budget per 60 Hz tick: 6 ms average on an M-series Mac with 400 pieces, 40 units, 4 engines.
-6. No gore. People are "down" or "out of it". They slump, then are carried off (fade) after 5 s.
+6. No blood unless the player turns on "Blood and gore" in Settings (off at first). It only changes the drawing. People are "down" or "out of it". They slump, then are carried off (fade) after 5 s.
 7. `src/sim` has no React and no DOM and runs in Node with `--experimental-strip-types` (no enums, no parameter properties, explicit `.ts` imports).
 
 ## World
@@ -102,6 +102,8 @@ Order in a tick: `units.before` (walk) → `engines.before` → `traps.before` �
 Adding or removing a body during contact handling, `shots.step` or `fire.step` must go through `sim.later(fn)`.
 
 **People ↔ engines.** An enemy engine recruits its crew with `units.recruit('crew', x, z)` at its time `t` and sets `person.engine = id` and `engine.crew`. The brain walks them to `engines.seat(e, i)`, sets `person.seat` once close and the pose (`crank`, `push`). The engine works only while enough hands stand within 0.7 m of a seat. When an engine is wrecked or given up, engines.ts clears `engine` and `seat`. Any spare raider may join through `engines.vacancy`. Home engines use the same seats with guards and masons. `rocks` piles: guards call `engines.tip`.
+**Wounds (`sim/wounds.ts`).** Every `hurt` picks a body part by the kind of harm and records a `Wound`. Arrows caught on a shield are recorded too, and cost nothing. One bad leg leaves 68% speed, two leave 50%. A bad right arm makes a blow take 1.7 times as long, a left one 1.2, both 2, and a bow 1.5 for either. Morale is recorded as `moods`. Only raiders run. In survival `Unit.wounds` and `hp` stay until healed, for half of what the missing health is worth.
+
 **People ↔ traps and fire.** Traps act on people with `hurt`, `topple`, `hold`, `slow`. People read `traps.known()`, `fire.spots()` and `engines.lanes()` and turn them into `nav.danger`.
 **Fire ↔ everything.** Fire owns `body.fire`. It wears pieces with `sim.damage(b, amount, 'fire', 'Burnt')` and engines with `engines.damage(e, amount, 'fire', 'Burnt')`. Ladders burn too: call `units.ladders.struck` is not enough, use `sim.later(() => units.ladders.burn?.(b))` when present.
 **Ladders and towers** publish `nav.links` entries. `units.ts` does the climbing. Remove the link when the ladder or tower goes: climbers fall by themselves.

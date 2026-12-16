@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isStone, isTrap, isWood, label, runError, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
-import { repairCost, salvageValue } from '../../sim/survival.ts';
+import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
 import { isPieceTool, isPlacing, isUnitTool, movePiece, type Tool } from '../editing.ts';
 import { GROUPS } from '../siege.ts';
@@ -10,7 +10,7 @@ import { about, coming, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
-import { B, Meter, Seg, usePick, useScenario } from './bits.tsx';
+import { B, Meter, Seg, usePick, useScenario, Wounds } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
@@ -64,7 +64,7 @@ function Adjust() {
   );
 }
 function Inspector() {
-  const { sel, bp, sv, sid, edit, mend, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
+  const { sel, bp, sv, sid, edit, mend, heal, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'heal', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
   const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for {salvageValue(r) < 1 ? "under 1" : Math.round(salvageValue(r))} credits</button>}</aside>;
   if (!kind) return null; const a = about(kind)!, joints = p ? bp.fastenings.filter(f => f.a === sel || f.b === sel) : [], wood = p && isWood(p.kind), fix = live && sv && p ? repairCost(sv, p.id) : 0;
   const ties = wood ? joints.filter(f => f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.length : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
@@ -77,6 +77,8 @@ function Inspector() {
       {ties.length > 0 && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
       {touches > 0 && p && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
+      {u && <Wounds list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={u.kind === 'archer'} />}
+      {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
       <div className="pad" role="group" aria-label="Move a little"><span>Move</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Arrow key, Shift for more" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>
       <div className="tools">

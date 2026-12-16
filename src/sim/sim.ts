@@ -10,6 +10,7 @@ import { Engines } from './engines.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './fire.ts';
 import { Shots } from './shots.ts';
+import type { Mood, Wound } from './wounds.ts';
 
 export * from './tune.ts';
 export type RB = RAPIER.RigidBody;
@@ -87,7 +88,7 @@ export class Simulation {
     this.shots = new Shots(this); this.fire = new Fire(this); this.traps = new Traps(this); this.engines = new Engines(this); this.units = new Units(this);
     this.rebuildNav(); this.frame();
   }
-  private blank() { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], commands: [] as { tick: number; cmd: Command }[] }; }
+  private blank() { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], wounds: [] as Wound[], moods: [] as Mood[], commands: [] as { tick: number; cmd: Command }[] }; }
 
   // ---- shared services for the other modules ----
   /** Seeded, order independent noise in 0..1. */
@@ -103,6 +104,8 @@ export class Simulation {
   note(n: AgentNote) { this.out.notes.push(n); }
   aim(n: AimNote) { this.out.aims.push(n); }
   shot(s: Shot) { this.out.shots.push(s); }
+  wound(w: Wound) { this.out.wounds.push(w); }
+  mood(m: Mood) { this.out.moods.push(m); }
   /** Runs after the physics step, when it is safe to add or remove bodies. */
   later(f: () => void) { this.breaks.push(f); }
   touching(b: Body): string[] {

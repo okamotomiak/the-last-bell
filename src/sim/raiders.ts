@@ -109,7 +109,7 @@ export class War {
   /** Captains settle nerves around them. Everyone calms down slowly by themselves. */
   private steady() {
     const caps = this.us.list.filter(u => u.type === 'captain' && able(u) && u.state !== 'retreat');
-    for (const u of this.us.list) { if (u.side !== 'raid' || u.b.gone) continue; const led = caps.some(k => k !== u && Math.hypot(k.x - u.x, k.z - u.z) < 6); if (led) u.mem.led = this.sim.tick; u.stress = Math.max(0, u.stress - (led ? 0.12 : 0.007)); }
+    for (const u of this.us.list) { if (u.b.gone) continue; if (u.side === 'home') { u.stress = Math.max(0, u.stress - 0.01); continue; } const led = caps.some(k => k !== u && Math.hypot(k.x - u.x, k.z - u.z) < 6); if (led) u.mem.led = this.sim.tick; u.stress = Math.max(0, u.stress - (led ? 0.12 : 0.007)); }
   }
 
   // ---- the breach ----
@@ -347,7 +347,7 @@ function topple(S: Simulation, b: Body, u: Person) { const a = S.body(b.id + 'a'
 
 function act(us: Units, W: War, u: Person) {
   const S = us.sim, t = S.tick, j = u.mem.job;
-  if (j === 'fight') { const f = us.find(u.mem.foe as string); if (f && !f.b.gone && f.state !== 'down' && Math.hypot(f.x - u.x, f.z - u.z) < 1.35) { u.face = [f.x, f.y, f.z]; us.swing(u, 72, ANIM.strike, () => { if (S.rand(t, u.i) < (f.type === 'guard' && able(f) ? (u.type === 'axeman' ? 0.42 : 0.34) : 0.6)) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`); us.push(f, [f.x - u.x, 0, f.z - u.z], 0.7, u.id); }); } }
+  if (j === 'fight') { const f = us.find(u.mem.foe as string); if (f && !f.b.gone && f.state !== 'down' && Math.hypot(f.x - u.x, f.z - u.z) < 1.35) { u.face = [f.x, f.y, f.z]; us.swing(u, 72, ANIM.strike, () => { if (S.rand(t, u.i) < (f.type === 'guard' && able(f) ? (u.type === 'axeman' ? 0.42 : 0.34) : 0.6)) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`, u.type === 'crew' || u.type === 'ladder' ? 'blow' : 'cut'); us.push(f, [f.x - u.x, 0, f.z - u.z], 0.7, u.id); }); } }
   else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > 1.2 || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
     us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is chopping ${label(b.id)}`, q, { other: b.id }); } us.note(u, 'breach', `Chopping ${label(b.id)}`);

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
-import { clamp } from '../../sim/math.ts';
+import { clamp, hash } from '../../sim/math.ts';
+import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
-import { Kit, COL, cordGeo } from './shapes.ts';
+import { Kit, COL, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
 import { fxCloth } from './material.ts';
 
@@ -41,6 +42,10 @@ const shapes = {
   bannerPole: () => kit(k => k.pole(0.018, 0.022, 2.1, 6, { c: COL.dark, s: 'wood', at: [0, 1.15, -0.2] }).box(0.05, 0.14, 0.05, { c: COL.ochre, s: 'bronze', at: [0, 2.24, -0.2] }, 0.018)),
   banner: () => kit(k => { k.cloth(0.62, 0.8, { c: '#ffffff', tint: true }, 'tail'); }),
   sash: () => kit(k => k.box(0.07, 0.66, 0.36, { c: COL.chalk, at: [0, 0.27, 0], r: [0, 0, 0.68] }, 0.02)),
+  arrow: arrowGeo,
+  band: () => kit(k => k.geo(lathe([[0.98, -0.5], [1.06, -0.42], [1.06, 0.42], [0.98, 0.5]], 8), { c: COL.chalk }).box(0.3, 0.5, 0.5, { c: '#cfc7b0', at: [0, 0, 1.02] }, 0.06)),
+  stain: () => kit(k => { const o = Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * PI * 2, r = i % 3 === 0 ? 1 : 0.66 + (i % 2) * 0.14; return [Math.cos(a) * r, Math.sin(a) * r, 0]; }); for (let i = 0; i < 9; i++) k.raw([[0, 0, 0.22], o[i], o[(i + 1) % 9]], { c: '#ffffff', tint: true, s: 'skin' }); }),
+  stump: () => kit(k => k.pole(0.06, 0.055, 0.05, 7, { c: '#7a1512', s: 'skin' }).pole(0.022, 0.022, 0.07, 5, { c: '#e6dcc4', s: 'skin' })),
   wrap: () => kit(k => k.geo(lathe([[0.135, 0.15], [0.146, 0.16], [0.146, 0.205], [0.135, 0.215]], 8), { c: COL.chalk })),
 };
 type Shape = keyof typeof shapes;
@@ -94,27 +99,58 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
   else if (code === ANIM.cower) { const a = Math.sin(time * 21 + seed * 30) * 0.02; J[HY] = -0.4; J[RH] = -1.35 + a; J[LH] = -1.5; J[RK] = 1.95; J[LK] = 1.95; J[TP] = 0.62 + a; J[HP] = 0.45; J[RX] = -2.5; J[LX] = -2.5; J[RE] = J[LE] = -1.75; J[RZ] = 0.2; J[LZ] = -0.2; }
   if (code === ANIM.down || flop > 0.01) { const f = code === ANIM.down ? Math.max(flop, 0.6) : flop, k = (i: number, v: number) => { J[i] += (v - J[i]) * f; }; k(HY, 0); k(TP, 0.1); k(TR, 0.12); k(RX, -0.5 - seed); k(LX, 0.2 - seed * 0.8); k(RZ, -0.95); k(LZ, 0.7); k(RE, -0.5); k(LE, -0.25); k(RH, -0.15); k(LH, 0.12 - seed * 0.4); k(RK, 0.5); k(LK, 0.25 + seed * 0.5); k(HP, 0.15); k(HW, 0.5); k(WR, 0.9); k(SX, 0.4); k(SYY, 0.05); k(SZ, 0.05); k(SR, 1.3); }
 }
+/** Bad legs drag and bad arms hang. g is the stride, amp how fast they go. */
+function ail(code: number, ws: readonly Wound[], tick: number, gait: number, amp: number) {
+  const has = (p: string) => { for (const w of ws) if (w.part === p && w.tick <= tick) return true; return false; };
+  if (code === ANIM.move || code === ANIM.carry || code === ANIM.push) for (const r of [true, false]) if (has(r ? 'legR' : 'legL')) {
+    const on = Math.max(0, (r ? 1 : -1) * Math.cos(gait)), hip = r ? RH : LH, knee = r ? RK : LK; J[hip] = J[hip] * 0.35 - 0.12 * (1 - amp); J[knee] = 0.12 + 0.2 * (1 - amp); J[HY] -= 0.02 + 0.075 * on * amp; J[TR] += (r ? -1 : 1) * (0.05 + 0.13 * on * amp); J[TP] += 0.06;
+  }
+  if (code !== ANIM.move) return;
+  if (has('armR')) { J[RX] = 0.02 + 0.1 * Math.sin(gait) * amp; J[RE] = -0.22; J[RZ] = -0.04; J[RY] = 0; J[WR] = 0.75; } if (has('armL')) { J[LX] = -0.1; J[LE] = -0.3; J[LZ] = 0.05; }
+}
+/** A harm that may take a limb off in blood mode, when it is the last one. */
+const SEVERS = new Set(['cut', 'bolt', 'blow']), RED = new THREE.Color('#8e1411'), DRY = new THREE.Color('#5a0f0d'), CHAR = new THREE.Color('#2b211c');
+const DV = new THREE.Vector3(), PW = new THREE.Vector3(), SV = new THREE.Vector3(), QW = new THREE.Quaternion(), YUP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1), EW = new THREE.Euler(), NONE: readonly Wound[] = [];
 const R0 = new THREE.Matrix4(), PV = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), HR = new THREE.Matrix4(), HL = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), O = new THREE.Vector3();
 
 export class PeopleArt {
-  group = new THREE.Group(); private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
-  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
+  group = new THREE.Group(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
+  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'arrow', 'band', 'stain', 'stump'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
   get all() { return [...Object.values(this.b), this.cord]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
+  /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */
+  private marks(part: string, seg: number, m: THREE.Matrix4, y0: number, y1: number, r: number) {
+    for (const w of this.ws) {
+      if (w.part !== part || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), h = hash(k, 3); if (seg >= 0 && +(h > 0.55) !== seg) continue; const y = y0 + (y1 - y0) * hash(k, 5), c = Math.cos(w.pitch), age = this.tick - w.tick;
+      DV.set(Math.sin(w.yaw) * c, Math.sin(w.pitch), Math.cos(w.yaw) * c); pen.r = pen.g = pen.b = 1;
+      if (w.old) { this.band(m, y, r, w.how === 'burn'); continue; } const stuck = w.how === 'arrow';
+      if (stuck) { QW.setFromUnitVectors(YUP, DV); PW.copy(DV).multiplyScalar(-r * 0.25); PW.y += y; pen.r = pen.g = pen.b = 1; this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); }
+      if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore) { pen.tint(age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002)); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05); } } else if (!stuck) this.band(m, y, r, false);
+    }
+  }
+  private band(m: THREE.Matrix4, y: number, r: number, dark: boolean) { pen.r = pen.g = pen.b = dark ? 0.75 : 1; QW.identity(); this.b.band.put(M3.multiplyMatrices(m, M3.compose(PW.set(0, y, 0), QW, SV.set(r * 1.06, 0.075, r * 1.06)))); }
+  private blot(m: THREE.Matrix4, y: number, r: number, size: number) { size = Math.min(size, r * 0.8); DV.y *= 0.3; DV.normalize(); QW.setFromUnitVectors(ZF, DV.negate()); PW.copy(DV).multiplyScalar(r * 0.93); PW.y += y; this.b.stain.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.set(size, size * 1.25, size * 0.5)))); }
+  /** Arrows standing in a shield. */
+  private caught(m: THREE.Matrix4, w0: number, h0: number) { pen.r = pen.g = pen.b = 1; for (const w of this.ws) { if (w.part !== 'shield' || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - 0.5, y = hash(k, 5) - 0.5; DV.set(-x * 0.5, Math.sin(w.pitch) + y * 0.3, -1).normalize(); QW.setFromUnitVectors(YUP, DV); PW.set(x * w0, y * h0, 0.02); this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); } }
+  /** Where a limb that came off is by now: thrown the way of the blow, then lying still. */
+  private thrown(out: THREE.Matrix4, feet: THREE.Matrix4, w: Wound) {
+    const e = feet.elements, k = w.tick * 17 + Math.round(w.yaw * 50), a = Math.atan2(e[8], e[10]) + w.yaw + (hash(k, 1) - 0.5) * 1.4, v = 1.2 + hash(k, 2) * 1.8, vy = 2 + hash(k, 3) * 1.6, g0 = e[13] - 0.02, T = (vy + Math.sqrt(vy * vy + 19.6 * 1.1)) / 9.8, s = Math.min((this.tick - w.tick) / 60, T);
+    EW.set(s * (5 + hash(k, 4) * 6), a, s * 4 * (hash(k, 5) - 0.5) + (s >= T ? 1.4 : 0)); return out.makeRotationFromEuler(EW).setPosition(e[12] + Math.sin(a) * v * s, Math.max(g0 + 0.09, g0 + 1.2 + vy * s - 4.9 * s * s), e[14] + Math.cos(a) * v * s);
+  }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number) {
-    const L = look[type] ?? look.footman, hurt = hp < 0.67; setPose(type, code, prog, w.d * 4.6, clamp(speed / 1.6, 0, 1), time, seed, hurt, flop);
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0) {
+    this.ws = ws; this.tick = tick; const L = look[type] ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined; setPose(type, code, prog, w.d * 4.6, clamp(speed / 1.6, 0, 1), time, seed, hurt, flop); if (ws.length && flop < 0.3) ail(code, ws, tick, w.d * 4.6, clamp(speed / 1.6, 0, 1));
     const P = w.pose, k = w.fresh ? 1 : 1 - Math.exp(-dt * (code === ANIM.strike || code === ANIM.throw ? 26 : 13)); for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k; w.fresh = false;
     const j = 0.88 + seed * 0.24, K = (L.k ?? 1) * scale; joint(R0, feet, 0, 0, 0, 0, 0, 0, K); joint(PV, R0, 0, HIP + P[HY], 0, P[TP], P[TY], P[TR]);
-    this.put('torso', PV, L.T, j); for (const x of L.X) this.put(x.s, PV, x.c, j);
-    joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
+    this.put('torso', PV, L.T, j); this.marks('body', -1, PV, 0.12, 0.44, 0.17); for (const x of L.X) this.put(x.s, PV, x.c, j);
+    joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); } this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
     for (const s of [-1, 1]) {
-      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, HIP + P[HY] + 0.01, 0, hip, 0, s * 0.05); this.put('thigh', M1, L.L, j); joint(M2, M1, 0, -0.41, 0, knee); this.put('shin', M2, L.L, j);
-      joint(M1, PV, s * 0.25, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); this.put('upper', M1, L.S, j); joint(M2, M1, 0, -0.27, 0, r ? P[RE] : P[LE]); this.put('fore', M2, L.S, j); joint(r ? HR : HL, M2, 0, -0.255, 0, r ? P[WR] : P[WL]);
+      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, HIP + P[HY] + 0.01, 0, hip, 0, s * 0.05); this.put('thigh', M1, L.L, j); const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put('shin', M2, L.L, j); if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
+      joint(M1, PV, s * 0.25, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); this.put('upper', M1, L.S, j); this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, r ? P[RE] : P[LE]); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put('fore', M2, L.S, j); if (gone !== arm) this.marks(arm, 1, M2, -0.04, -0.18, 0.06); joint(r ? HR : HL, M2, 0, -0.255, 0, r ? P[WR] : P[WL]);
     }
     const free = code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
     if (L.right && !(code === ANIM.crank)) { if (!free) this.put(L.right, HR, null); else if (L.right !== 'hammer') { joint(M3, PV, -0.12, 0.5, -0.2, 2.3, 0, 0.5); this.put(L.right, M3, null); } }
-    if (L.shield) { joint(M3, PV, P[SX], P[SYY], P[SZ], type === 'shield' ? -P[TP] * 0.8 : 0, P[SR], 0); this.put(L.shield, M3, L.D, j); }
+    if (L.shield) { joint(M3, PV, P[SX], P[SYY], P[SZ], type === 'shield' ? -P[TP] * 0.8 : 0, P[SR], 0); this.put(L.shield, M3, L.D, j); if (this.ws.length) { M1.copy(M3); this.caught(M1, type === 'shield' ? 0.5 : 0.32, type === 'shield' ? 1 : 0.36); } }
     if (L.bow) {
       const aim = code === ANIM.shoot; if (free) joint(M3, PV, 0.02, 0.3, -0.24, 0, 0.3, 0.6); this.put('bow', free ? M3 : HL, null); const B = free ? M3 : HL; V1.set(0, 0.13, 0.65).applyMatrix4(B); V2.set(0, 0.13, -0.65).applyMatrix4(B);
       if (aim && P[SX] > 0.05) { O.set(0, 0.13, 0).applyMatrix4(B); V3.setFromMatrixPosition(HR); V3.lerp(O, 1 - Math.min(1, P[SX])); } else V3.addVectors(V1, V2).multiplyScalar(0.5); pen.tint(CORD); span(this.cord, V1, V3, 0.006); span(this.cord, V3, V2, 0.006);

@@ -10,6 +10,7 @@ import { War, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW } from './shots.ts';
 import { Ladders } from './ladders.ts';
+import { gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
@@ -32,6 +33,8 @@ export interface Person {
   engine: string | null;
   /** Speed multiplier for this tick, set by traps and mud. Returns to 1 by itself. */
   slow: number;
+  /** Wounds so far, the speed they leave and how long a blow takes with them. mood is the last value told. */
+  wounds: Scar[]; limp: number; grip: number; mood: number;
   from: { p: V3; q: Q4 } | null; climb: { link: NavLink; d: number; /** where they stepped on */ x: number; z: number } | null; home: V3; hold: number;
   /** Centre and speed at the start of this half tick, so nobody has to ask the physics engine again. */
   x: number; y: number; z: number; vx: number; vz: number;
@@ -64,10 +67,11 @@ export class Units {
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size, type, side });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
-      cap: 0, stress: 0, nerve: (2.6 + h(4) * 2.4) * S.T.nerve, stamina: 1, stuck: 0, px: x, pz: z, lean: i % 2 ? 1 : -1, air: 0, told: -999, lost: -999, seat: null, engine: null, slow: 1, from: null, climb: null, home: [x, y, z], hold: 0, x, y: y + hh + r, z, vx: 0, vz: 0, via: null, mem: {} };
+      cap: 0, stress: 0, nerve: (2.6 + h(4) * 2.4) * S.T.nerve, stamina: 1, stuck: 0, px: x, pz: z, lean: i % 2 ? 1 : -1, air: 0, told: -999, lost: -999, seat: null, engine: null, slow: 1, wounds: [], limp: 1, grip: 1, mood: 1, from: null, climb: null, home: [x, y, z], hold: 0, x, y: y + hh + r, z, vx: 0, vz: 0, via: null, mem: {} };
     this.list.push(u); this.byBody.set(b, u); return u;
   }
-  private enlist(d: Unit) { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, d.kind === 'guard', (d.yaw * Math.PI) / 180); u.nerve = 9; defenderInit(this, u); }
+  private enlist(d: Unit) { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, d.kind === 'guard', (d.yaw * Math.PI) / 180); u.nerve = 9; for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); }
+  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how }); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, u.type === 'archer' || u.type === 'bowman'); }
   /** Brings a raider in. Used by waves, siege engines and their crews. */
   recruit(type: RaiderType, x: number, z: number): Person {
     const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${this.list.filter(p => p.type === type).length + 1}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI);
@@ -100,7 +104,7 @@ export class Units {
       this.show(u);
     }
   }
-  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); u.b.aux = u.pose + clamp(u.poseT, 0, 0.99); }
+  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); u.b.aux = u.pose + clamp(u.poseT, 0, 0.99); const m = Math.round(clamp(1 - u.stress / (u.side === 'raid' ? u.nerve : 5), 0, 1) * 20) / 20; if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m) }); }
 
   // ---- routes ----
   note(u: Person, state: AgentState, reason: string, route = false) {
@@ -176,7 +180,7 @@ export class Units {
       const Y = n.yard, e = u.engine ? S.engines.find(u.engine) : undefined, k = e ? e.crew.indexOf(u.id) : -1, mid = clamp(p.x, Y.x0 + 0.8, Y.x1 - 0.8), q = e && k >= 0 ? S.engines.seat(e, k) : p.z > Y.z1 + 0.5 || Math.abs(mid - p.x) < 0.8 ? [mid, 0, clamp(p.z, Y.z0 + 0.6, Y.z1 - 0.6)] : [p.x, 0, Y.z1 + 1.5], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d > 0.1) { wx = (q[0] - p.x) / d; wz = (q[2] - p.z) / d; }
     }
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * u.slow * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * u.slow * u.limp * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     u.slow = 1;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);
     if (!u.seat && !thin) for (const o of this.list) {
@@ -204,7 +208,7 @@ export class Units {
   /** Follows a ladder or ramp. Anything that takes the ladder away drops the climber. */
   private ascend(u: Person) {
     const c = u.climb!, S = this.sim, rb = u.b.rb, via = c.link.via; if (!S.nav.links.some(l => l.id === c.link.id)) { u.climb = null; return this.topple(u, `${label(c.link.id)} went down under them`, c.link.id); }
-    c.d += c.link.rate / HZ; let d = c.d, k = 0; while (k < via.length - 2 && d > dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
+    c.d += (c.link.rate * u.limp) / HZ; let d = c.d, k = 0; while (k < via.length - 2 && d > dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
     const a = via[k], b = via[k + 1], L = Math.max(0.01, dist(a, b)), t = Math.min(1, d / L), q = add(a, [(b[0] - a[0]) * t, (b[1] - a[1]) * t, (b[2] - a[2]) * t]), dir = sub(b, a), on = Math.max(0, 1 - c.d / 0.4); q[0] += (c.x - via[0][0]) * on; q[2] += (c.z - via[0][2]) * on; // the first step is a step, not a jump
     rb.setTranslation({ x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.pose = ANIM.climb; u.poseT = (c.d * 0.8) % 1; if (Math.hypot(dir[0], dir[2]) > 0.1) u.yaw = Math.atan2(dir[0], dir[2]); rb.setRotation(qo(yawQ(u.yaw)), true);
     if (k === via.length - 2 && t >= 1) { u.climb = null; u.pose = 0; u.plannedAt = -1; u.next = S.tick + 1; u.path = []; this.note(u, (u.mem.was as AgentState) === 'climb' ? 'seek' : ((u.mem.was as AgentState) ?? 'seek'), 'Over the top'); }
@@ -214,21 +218,21 @@ export class Units {
   struck(b: Body, f: Blow) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; const S = this.sim, o = S.body(f.by); if (!o || o.kind === 'unit' || o.kind === 'trap') return;
     const lv = o.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp < 0.9 || f.J < u.mass * S.T.balance) return; // walking into something still is not a blow
-    const hard = f.J / u.mass, by = f.by; S.later(() => { if (hard > 5.5) this.hurt(u, Math.ceil((hard - 3) / 2.5), by, `Struck by ${label(by)}`); if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by); });
+    const hard = f.J / u.mass, by = f.by; S.later(() => { if (hard > 5.5) this.hurt(u, Math.ceil((hard - 3) / 2.5), by, `Struck by ${label(by)}`, 'blow', undefined, [lv.x, lv.y, lv.z]); if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by); });
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; const f: V3 = [Math.sin(u.yaw), 0, Math.cos(u.yaw)], front = -(dir[0] * f[0] + dir[2] * f[2]) / Math.max(0.01, len(dir));
-    if (dir[1] < -0.25 * len(dir)) return this.hurt(u, 1, by, how); // falling steeply, from a deck or a wall top: over any shield
-    if ((u.type === 'shield' || u.type === 'guard') && front > 0.35 && able(u)) { u.stress += 0.05; return; } // caught on the shield
+    if (dir[1] < -0.25 * len(dir)) return this.hurt(u, 1, by, how, 'arrow', undefined, dir); // falling steeply, from a deck or a wall top: over any shield
+    if ((u.type === 'shield' || u.type === 'guard') && front > 0.35 && able(u)) { u.stress += 0.05; this.caught(u, by, dir); return; } // caught on the shield
     // a shield bearer close in front of them catches most of what was meant for them
     const L = Math.hypot(dir[0], dir[2]) || 1, s = u.side === 'raid' && this.list.find(o => { const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); return o.type === 'shield' && o !== u && able(o) && d < 1.5 && -(dx * dir[0] + dz * dir[2]) / L > 0.7 * d && -(Math.sin(o.yaw) * dir[0] + Math.cos(o.yaw) * dir[2]) / L > 0.35; });
-    if (s && this.sim.rand(this.sim.tick * 13 + u.i, 71) < 0.8) { s.stress += 0.03; return; }
-    this.hurt(u, 1, by, how);
+    if (s && this.sim.rand(this.sim.tick * 13 + u.i, 71) < 0.8) { s.stress += 0.03; this.caught(s, by, dir); return; }
+    this.hurt(u, 1, by, how, 'arrow', undefined, dir);
   }
   // ---- fighting ----
   /** One swing after another. `hit` runs once per swing, at the moment it lands. */
   swing(u: Person, every: number, pose: number, hit: () => void) {
-    every = Math.round(every); const t = this.sim.tick; if (u.mem.swung !== t - 1) u.mem.swing = t; u.mem.swung = t; const k = (t - (u.mem.swing as number)) % every; u.pose = pose; u.poseT = k / every; if (k === Math.round(every * 0.55)) hit();
+    every = Math.round(every * u.grip); const t = this.sim.tick; if (u.mem.swung !== t - 1) u.mem.swing = t; u.mem.swung = t; const k = (t - (u.mem.swing as number)) % every; u.pose = pose; u.poseT = k / every; if (k === Math.round(every * 0.55)) hit();
   }
   /** The nearest standing enemy within range, on about the same level. */
   foe(u: Person, range: number, pick?: (o: Person) => boolean): Person | null {
@@ -246,9 +250,18 @@ export class Units {
   eye(u: Person): V3 { return [u.x, u.y + 0.62, u.z]; }
   /** Leaves an engine's crew. */
   quit(u: Person) { if (!u.engine) return; const e = this.sim.engines.find(u.engine); if (e) { const i = e.crew.indexOf(u.id); if (i >= 0) e.crew.splice(i, 1); } u.engine = null; u.seat = null; }
-  hurt(u: Person, amount: number, by: string, how: string) {
-    if (u.state === 'down' || u.b.gone || amount <= 0) return; const S = this.sim, p = this.at(u); u.hp -= amount; u.stress += 0.5 * this.calm(u); this.scare(p, 2.5, 0.15, u);
-    if (u.hp > 0) { S.emit('hurt', u.id, `${label(u.id)} was hurt`, p, { other: by, inferred: how }); this.waver(u); return; }
+  /** The way something came, seen from the body it hit. */
+  private way(u: Person, d: V3) { return { yaw: wrap(Math.atan2(d[0], d[2]) - u.yaw), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }; }
+  private caught(u: Person, by: string, dir: V3) { this.sim.wound({ tick: this.sim.tick, id: u.id, part: 'shield', how: 'arrow', by, ...this.way(u, dir) }); }
+  /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
+  hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3) {
+    if (u.state === 'down' || u.b.gone || amount <= 0) return; const S = this.sim, p = this.at(u); u.hp -= amount; let says = '';
+    if (amount < 99) {
+      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind }, o = dir ? null : S.body(by), from = o ? S.pos(o) : null; this.scar(u, w); says = woundText(w).toLowerCase();
+      S.wound({ tick: S.tick, id: u.id, ...w, by, ...this.way(u, dir ?? (from ? [p[0] - from[0], 0, p[2] - from[2]] : [0, 0, -1])), ...(u.hp > 0 ? null : { last: true as const }) });
+    }
+    u.stress += 0.5 * this.calm(u); this.scare(p, 2.5, 0.15, u);
+    if (u.hp > 0) { S.emit('hurt', u.id, `${label(u.id)} was hurt${says ? `, ${says}` : ''}`, p, { other: by, inferred: how }); this.waver(u); return; }
     if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
     S.emit('down', u.id, `${label(u.id)} is out of the fight`, p, { other: by, inferred: how }); this.scare(p, 4, 0.5, u); if (u.type === 'captain') this.scare(p, 7, 0.8, u);
   }
@@ -300,5 +313,5 @@ export class Units {
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
-  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, hp: u.hp })); }
+  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined })); }
 }

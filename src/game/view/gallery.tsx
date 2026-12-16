@@ -12,6 +12,7 @@ import type { Shot } from '../../sim/tune.ts';
 import { newRecording, type Recording } from '../recording.ts';
 import { player, useGame } from '../store.ts';
 import Scene from '../Scene.tsx';
+import type { Harm, Wound } from '../../sim/wounds.ts';
 import { stillThings } from './painter.ts';
 
 type Anim = (t: number, a: number[]) => void; // a is px py pz qx qy qz qw load aux hp
@@ -27,11 +28,13 @@ class Show {
   engine(type: EngineType, side: 'home' | 'raid', x: number, z: number, yaw: number, f?: Anim) { const d = ENGINE[type].dims; return this.body('engine', type, side, d, [x, d[1] / 2, z], yaw, f); }
   at(t: number, type: SimEvent['type'], id: string, pos: V3, power = 1500, other?: string) { this.events.push({ tick: tickOf(t), type, id, other, contacts: [], observed: type, pos, power }); }
   arrow(t: number, from: V3, to: V3, side: 'home' | 'raid', fire = false, hit: string | null = 'x') { const T = Math.hypot(to[0] - from[0], to[2] - from[2]) / 24 + 0.15, g = -9.8, v = ballistic(from, to, T); this.shots.push({ id: this.shots.length + 1, by: '', side, born: tickOf(t), end: tickOf(t + T), from, vel: v, acc: [0, g, 0], fire, hit }); }
+  wounds: Wound[] = [];
+  wound(t: number, id: string, part: Wound['part'], how: Harm, o: Partial<Wound> = {}) { this.wounds.push({ tick: tickOf(t), id, part, how, by: '', yaw: Math.PI + (hash(this.wounds.length, 1) - 0.5), pitch: -0.15, ...o }); }
   make(): Recording {
     const bp: Blueprint = { version: 2, scenario: 'gallery', scenarioVersion: 1, seed: 1, pieces: this.pieces, fastenings: this.ties, units: [], rubble: [] } as Blueprint, r = newRecording(1, bp, this.s), all = [...stillThings(bp, { ...this.s, engines: undefined }).map(x => ({ b: x.meta, a: [...x.pose], f: this.anim.get(x.meta.id) })), ...this.extra];
     r.bodies = all.map((x, i) => ({ ...x.b, slot: i })); const w = new Array<number>(10);
     for (let k = 0; k <= (LENGTH * HZ) / SAMPLE; k++) { const tick = k * SAMPLE, t = (tick - 90) / HZ, xf = new Int16Array(all.length * STRIDE); all.forEach((x, i) => { for (let j = 0; j < 10; j++) w[j] = x.a[j]; x.f?.(t, w); for (let j = 0; j < 10; j++) xf[i * STRIDE + j] = Math.round(w[j] * (j < 3 ? QP : j < 7 ? QQ : j === 8 && x.b.kind === 'unit' ? QS / 2 : QS)); }); r.frames.push({ tick, n: all.length, xf }); }
-    r.events = this.events.sort((a, b) => a.tick - b.tick); r.shots = this.shots; r.aims = this.aims; r.ended = true; return r;
+    r.events = this.events.sort((a, b) => a.tick - b.tick); r.shots = this.shots; r.wounds = this.wounds.sort((a, b) => a.tick - b.tick); r.aims = this.aims; r.ended = true; return r;
   }
 }
 const cyc = (T: number, o = 0): Anim => (t, a) => { const u = ((t / T + o) % 1 + 1) % 1; a[8] = Math.max(0, u < 0.78 ? Math.min(1, u / 0.7) : u < 0.83 ? 1 - (u - 0.78) / 0.05 : 0); };
@@ -57,6 +60,12 @@ function engines(o: Partial<Scenario>) {
 function people(o: Partial<Scenario>) {
   const g = new Show(o), types = [...RAID.map(t => [t, 'raid'] as const), ...UNIT_KINDS.map(t => [t, 'home'] as const)]; types.forEach(([t, s], i) => { for (let c = 0; c < 13; c++) { const x = -8.4 + c * 1.4, z = -0.4 + i * 1.15; g.man(t, s, x, z, 0, c === 0 ? walk(0, 1, 0.8, i * 0.1) : c === 9 ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : c === 5 ? (time, a) => { act(5, 3)(time, a); a[7] = ((time / 3) % 1 + 1) % 1; } : act(c, 1.1 + c * 0.05, i * 0.13)); } }); return g;
 }
+/** Every wound on every kind of person. Columns: standing, walking, then what happens when it was the last one. */
+function wounds(o: Partial<Scenario>) {
+  const g = new Show(o), types = ['shield', 'footman', 'axeman', 'bowman', 'archer', 'guard', 'mason'] as const, set: [Wound['part'], Harm][][] = [[['shield', 'arrow'], ['shield', 'arrow'], ['shield', 'arrow']], [['legR', 'arrow']], [['legL', 'cut'], ['armL', 'arrow']], [['armR', 'cut']], [['body', 'arrow'], ['body', 'arrow'], ['legL', 'arrow']], [['head', 'arrow']], [['armR', 'burn'], ['legR', 'spike']]], ends: [Wound['part'], Harm][] = [['armR', 'cut'], ['head', 'cut'], ['legL', 'bolt'], ['body', 'arrow']];
+  types.forEach((t, i) => { const z = -0.4 + i * 1.5, side = i < 4 ? 'raid' as const : 'home' as const; set.forEach((l, c) => { const id = g.man(t, side, -8 + c * 1.5, z, 0, c === 1 || c === 2 || c === 3 ? walk(0, 1, 1, i * 0.1) : undefined); l.forEach(([p, h]) => g.wound(-1, id, p, h)); });
+    ends.forEach(([p, h], c) => { const id = g.man(t, side, 3 + c * 1.7, z, 0, (time, a) => { const u = Math.min(1, Math.max(0, (time - 1) * 1.8)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; if (u > 0) { a[8] = 9; a[9] = 0; } }); g.wound(0.2, id, 'body', 'arrow'); g.wound(1, id, p, h, { last: true }); }); }); return g;
+}
 function traps(o: Partial<Scenario>) {
   const g = new Show(o); (['caltrops', 'pit', 'snare', 'oil', 'logroll'] as Kind[]).filter(k => k in SPEC).forEach((k, i) => { g.put(k, -7 + i * 3.4, 3); g.put(k, -7 + i * 3.4, 7, 0, {}, (t, a) => { a[8] = k === 'oil' ? (t < 6 ? 2.95 : 1) : 1; }); }); return g;
 }
@@ -75,9 +84,9 @@ function castle(o: Partial<Scenario>, load = false) {
 function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); return <OrbitControls makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
 /** Frame times over the last 240 frames, on window.lbFps. */
 function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
-const VIEWS: Record<string, number[]> = { pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5] };
+const VIEWS: Record<string, number[]> = { pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5] };
 export default function Gallery() {
-  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'people' ? people(o) : kind === 'traps' ? traps(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
-  useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
+  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'traps' ? traps(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
+  useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load'), gore: q.has('gore') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
   const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
 }

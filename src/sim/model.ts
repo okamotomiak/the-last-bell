@@ -1,4 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
+import type { Scar } from './wounds.ts';
 import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
 
 export type Kind =
@@ -15,7 +16,7 @@ export type Q4 = [number, number, number, number];
 export interface Piece { id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number }
 export interface Fastening { id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
-export interface Unit { id: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number }
+export interface Unit { id: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
 /** Something left lying or leaning after a survival wave, at any angle. */
 export interface Rubble { id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 export interface Blueprint {

@@ -31,7 +31,7 @@ npm test
 
 - `tests/early.test.ts` and `tests/late.test.ts` play every challenge: the starter must lose, the best answer must earn three stars, a second answer must also win, and the tempting wrong ones must fail.
 - `?bench` on the page runs the load test: 200 pieces, 20 raiders, 50 boulders.
-- `?gallery` shows every piece, person and engine. `?debug` puts the game's state on `window.lb`.
+- `?gallery` shows every piece, person and engine (`&scene=wounds&gore` for the wounds). `?debug` puts the game's state on `window.lb`.
 
 After changing strengths, prices or waves, see what a plain player makes of survival. It builds, repairs and never gives an order:
 

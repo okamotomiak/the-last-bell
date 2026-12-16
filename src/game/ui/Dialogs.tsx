@@ -5,11 +5,12 @@ import { B, Check, Dialog, Seg, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
 
 function Settings({ close }: { close: () => void }) {
-  const { sound, shake, quality, calm, big, pref, wipe, storageOk, set } = usePick('sound', 'shake', 'quality', 'calm', 'big', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, shake, quality, calm, big, gore, pref, wipe, storageOk, set } = usePick('sound', 'shake', 'quality', 'calm', 'big', 'gore', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
       <Check on={sound} go={v => pref({ sound: v })}>Sound</Check><Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
       <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
+      <Check on={gore} go={v => pref({ gore: v })}>Blood and gore<small>Bleeding wounds, blood on the ground, severed limbs</small></Check>
       <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
       <button type="button" className="item" onClick={() => { set({ coach: 0, dialog: null }); void useGame.getState().open('timber'); }}><Icon n="scroll" size={18} /><span>Show the tutorial again</span></button>
       {!storageOk && <p className="warn">This browser is not saving your castles. Use Export to keep one.</p>}
@@ -37,6 +38,7 @@ function Help({ close }: { close: () => void }) {
       <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
       <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
       {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it a little.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
+      <p>{touch ? 'Tap' : 'Click'} anyone during a siege to see their wounds and morale. A bad leg slows them down, and a bad arm slows their blows. In Survival your people keep their wounds until you pay to heal them.</p>
       <details open={!touch}><summary>Keyboard</summary><dl className="keys">{KEYS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl></details>
     </Dialog>
   );

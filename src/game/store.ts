@@ -3,7 +3,7 @@ import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
 import { cost, isStone, runError, type Blueprint, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
 import { SETTLE, HZ, timeOf, type Command } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
-import { applyResult, buy, newSurvival, parseSurvival, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
+import { applyResult, buy, newSurvival, parseSurvival, heal, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { seat, type Tool } from './editing.ts';
 import { better, firstFailure, headTick, newRecording, readable, rootId, type Recording } from './recording.ts';
@@ -30,7 +30,7 @@ export interface Line { n: number; won: boolean; reason: string; stars: number; 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
-const PREFS = ['sound', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap'] as const;
+const PREFS = ['sound', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'gore'] as const;
 
 interface State {
   screen: Screen;
@@ -85,6 +85,8 @@ interface State {
   home: number;
   calm: boolean;
   big: boolean;
+  /** blood on wounds and on the ground, limbs that come off */
+  gore: boolean;
   /** replay: fade everything the selection never touched */
   isolate: boolean;
   /** replay: the camera flies around the biggest collapse */
@@ -124,6 +126,7 @@ interface State {
   setSiege: (p: Partial<Siege>) => void;
   begin: (d: Difficulty) => void;
   mend: (id?: string) => void;
+  heal: (id?: string) => void;
   clear: (id?: string) => void;
   keepDraft: (i: number, name: string) => void;
   openDraft: (i: number) => void;
@@ -179,7 +182,7 @@ export const useGame = create<State>((set, get) => {
   return {
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', sel: null,
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, shake: true, sound: true, overlay: false, side: false, home: 0, calm: false, big: false, isolate: false, cinema: false,
+    orders: ORDERS0, aiming: false, shake: true, sound: true, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
@@ -248,6 +251,7 @@ export const useGame = create<State>((set, get) => {
       remember({ siege, bp: lost || bp.units.length < s.bp.units.length ? bp : s.bp }); keep(`siege:${s.sid}`, siege); if (lost) s.say(`${lost} ${lost === 1 ? 'piece does' : 'pieces do'} not fit the new yard. Undo brings them back.`);
     },
     begin: d => { const sv = newSurvival(d, (Date.now() % 1e6) + 1); void (async () => { await save('survival', sv); await forget('survival:run'); await forget('log:survival'); await forget('last:survival'); await get().open('survival'); if (!storage.usable) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); })(); },
+    heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
     mend: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = repair(s.sv, id); if (sv === s.sv) return s.say('Not enough credits for that repair'); remember({ sv, bp: sv.blueprint }); },
     clear: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(salvage(s.sv, id)); remember({ sv, bp: sv.blueprint }); if (id) set({ sel: null }); },
     setDrafts: drafts => { set({ drafts }); keep(`drafts:${get().sid}`, drafts); },
@@ -283,6 +287,8 @@ function receive(m: FromWorker) {
   for (const n of m.notes) r.notes.push(n);
   for (const a of m.aims) r.aims.push(a);
   for (const x of m.shots) r.shots.push(x);
+  for (const x of m.wounds) r.wounds!.push(x);
+  for (const x of m.moods) r.moods!.push(x);
   for (const c of m.commands) r.commands.push(c);
   perf.simMs += m.ms;
   perf.simTicks += m.ticks;

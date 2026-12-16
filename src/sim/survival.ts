@@ -1,6 +1,7 @@
 import { hash } from './math.ts';
 import { FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, pruneFastenings,
-  type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Weather } from './model.ts';
+  type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type Weather } from './model.ts';
+import { readScars } from './wounds.ts';
 import type { Survey } from './sim.ts';
 import { timeOf, type SimEvent } from './tune.ts';
 
@@ -225,6 +226,18 @@ export function repair(s: SurvivalState, id?: string | null): SurvivalState {
 }
 export const repairAll = (s: SurvivalState) => repair(s);
 
+/** Half of what is missing of someone, so healing is never dearer than a fresh recruit. */
+const care = (u: Unit) => Math.ceil((UNIT_SPEC[u.kind].cost * (1 - (u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp)) / 2);
+const wounded = (s: SurvivalState, id?: string | null) => s.blueprint.units.filter(u => (!id || u.id === id) && care(u) > 0);
+export const healCost = (s: SurvivalState, id?: string | null) => wounded(s, id).reduce((n, u) => n + care(u), 0);
+/** Heals one defender, or as many as the purse allows, the cheapest first. */
+export function heal(s: SurvivalState, id?: string | null): SurvivalState {
+  if (s.over) return s; let credits = s.credits; const well = new Set<string>();
+  for (const u of wounded(s, id).sort((a, b) => care(a) - care(b))) if (care(u) <= credits) { credits -= care(u); well.add(u.id); }
+  if (!well.size) return s;
+  return balance({ ...s, blueprint: { ...s.blueprint, units: s.blueprint.units.map(u => (well.has(u.id) ? { ...u, hp: UNIT_SPEC[u.kind].hp, wounds: undefined } : u)) } }, credits);
+}
+
 export function salvageValue(r: Rubble) {
   const spec = SPEC[r.from], length = spec.size[r.from === 'post' ? 1 : 0];
   const left = r.dims[r.kind === 'log' ? 1 : 0];
@@ -299,10 +312,10 @@ export function parseSurvival(raw: unknown): SurvivalState {
     if (wear !== undefined) p.wear = wear;
   });
   blueprint.units.forEach((u, i) => {
-    const { hp } = bp.units[i];
+    const { hp, wounds } = bp.units[i];
     if (!finite(u.y, 8.01) || Math.abs(u.yaw) > 1e6 || (hp !== undefined && (!finite(hp, UNIT_SPEC[u.kind].hp) || !hp)))
       throw new Error('Invalid defender position or health.');
-    if (hp !== undefined) u.hp = hp;
+    if (hp !== undefined) u.hp = hp; const w = readScars(wounds); if (w?.length) u.wounds = w;
   });
   blueprint.rubble = readRubble(bp.rubble);
   const carried = s.carried === undefined ? [] : s.carried, pieces = new Set(blueprint.pieces.map(p => p.id));
