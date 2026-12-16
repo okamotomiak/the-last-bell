@@ -1,0 +1,167 @@
+// Modelling kit: bevelled boxes, poles and cloth collected into one geometry with colour, surface and bevel data per corner.
+import * as THREE from 'three';
+import { ARCH, SPEC } from '../../sim/model.ts';
+import { hash } from '../../sim/math.ts';
+import { S, type Surf } from './material.ts';
+
+export const COL = {
+  bark: '#84603c', barkB: '#745236', cutWood: '#e2bd86', sawn: '#a97c49', sawnB: '#94693c', dark: '#4e3826', frame: '#5c4330',
+  stone: '#bdb7a6', block: '#a9a597', wedge: '#c4b795', rock: '#7a7a74', boulder: '#6b6963', mortar: '#d9d2bf',
+  iron: '#3c444b', ironL: '#69737b', rope: '#cdb583', hide: '#7d5a3a', hideB: '#93704b',
+  pitch: '#2a3439', chalk: '#e9e2cf', ochre: '#d6943c', verd: '#4f9c82', verdD: '#2f6b5a', ember: '#b8402a', emberD: '#7c2a20', soot: '#2b2523', skin: '#d9a781', bronze: '#c98f3c',
+};
+type P3 = [number, number, number];
+export interface Put { c?: string; s?: Surf; /** grain runs along x, y or z */ ax?: 0 | 1 | 2; /** takes the instance colour */ tint?: boolean; at?: P3; r?: P3; k?: number | P3 }
+const v = new THREE.Vector3(), o3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), col = new THREE.Color();
+export class Kit {
+  private pos: number[] = []; private col: number[] = []; private s: number[] = []; private off: number[] = [];
+  /** Corners as [x, y, z, offX, offY, offZ, sway] in triples. */
+  raw(pts: number[][], p: Put = {}) {
+    const k = p.k ?? 1, sc: P3 = typeof k === 'number' ? [k, k, k] : k; qt.setFromEuler(eu.set(...(p.r ?? [0, 0, 0]))); m4.compose(v.set(...(p.at ?? [0, 0, 0])), qt, o3.set(...sc));
+    col.set(p.c ?? '#ffffff'); const surf = S[p.s ?? 'plain'];
+    for (const a of pts) {
+      v.set(a[0], a[1], a[2]).applyMatrix4(m4); this.pos.push(v.x, v.y, v.z); v.set(a[3] ?? 0, a[4] ?? 0, a[5] ?? 0).applyQuaternion(qt); this.off.push(v.x, v.y, v.z);
+      this.col.push(col.r, col.g, col.b); this.s.push(surf, p.ax ?? 1, p.tint ? 1 : 0, a[6] ?? 0);
+    }
+    return this;
+  }
+  geo(g: THREE.BufferGeometry, p: Put = {}) { const n = g.index ? g.toNonIndexed() : g, a = n.getAttribute('position'), pts: number[][] = []; for (let i = 0; i < a.count; i++) pts.push([a.getX(i), a.getY(i), a.getZ(i)]); return this.raw(pts, p); }
+  /** Bevelled box in metres. With unit set, the box is 1 m a side and the bevel keeps its size when stretched. */
+  box(w: number, h: number, d: number, p: Put = {}, bevel = 0.02, unit = false) {
+    const H = [w / 2, h / 2, d / 2], b = Math.min(bevel, ...(unit ? [1] : H.map(x => x * 0.6))), tri: number[][] = [];
+    const at = (s: number[], k: number) => { const q: number[] = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < 3; i++) { const cut = i === k ? 0 : -s[i] * b; q[i] = s[i] * H[i] + (unit ? 0 : cut); q[i + 3] = unit ? cut : 0; } return q; };
+    const full = (q: number[]) => [q[0] * 4 + q[3], q[1] * 4 + q[4], q[2] * 4 + q[5]];
+    const t = (a: number[], x: number[], c: number[]) => { const A = full(a), B = full(x), C = full(c), u = B.map((e, i) => e - A[i]), w2 = C.map((e, i) => e - A[i]), n = [u[1] * w2[2] - u[2] * w2[1], u[2] * w2[0] - u[0] * w2[2], u[0] * w2[1] - u[1] * w2[0]]; tri.push(...(n[0] * A[0] + n[1] * A[1] + n[2] * A[2] > 0 ? [a, x, c] : [a, c, x])); };
+    const sg = [-1, 1];
+    for (let k = 0; k < 3; k++) for (const e of sg) { const i = (k + 1) % 3, j = (k + 2) % 3, c = (a: number, z: number) => { const s = [0, 0, 0]; s[k] = e; s[i] = a; s[j] = z; return at(s, k); }; t(c(-1, -1), c(1, -1), c(1, 1)); t(c(-1, -1), c(1, 1), c(-1, 1)); }
+    for (let k = 0; k < 3; k++) for (const a of sg) for (const z of sg) { const i = (k + 1) % 3, j = (k + 2) % 3, c = (e: number, f: number) => { const s = [0, 0, 0]; s[k] = e; s[i] = a; s[j] = z; return at(s, f); }; t(c(-1, i), c(1, i), c(1, j)); t(c(-1, i), c(1, j), c(-1, j)); }
+    for (const a of sg) for (const x of sg) for (const z of sg) t(at([a, x, z], 0), at([a, x, z], 1), at([a, x, z], 2));
+    return this.raw(tri, p);
+  }
+  pole(rt: number, rb: number, h: number, n = 8, p: Put = {}) { return this.geo(new THREE.CylinderGeometry(rt, rb, h, n), p); }
+  /** A pole between two points. */
+  bar(a: P3, b: P3, r: number, p: Put = {}, n = 6) { v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = v.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()), e = new THREE.Euler().setFromQuaternion(q); return this.pole(r, r, L, n, { ...p, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: [e.x, e.y, e.z] }); }
+  /** A squared timber between two points. */
+  timber(a: P3, b: P3, w: number, p: Put = {}) { v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = v.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()), e = new THREE.Euler().setFromQuaternion(q); return this.box(w, L, w, { s: 'wood', c: COL.sawn, ...p, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: [e.x, e.y, e.z] }); }
+  ball(r: number, p: Put = {}, detail = 1, rough = 0, seed = 1) {
+    const g = new THREE.IcosahedronGeometry(r, detail), a = g.getAttribute('position');
+    if (rough) for (let i = 0; i < a.count; i++) { const k = 1 + (hash(Math.round(a.getX(i) * 997) + seed * 31, Math.round(a.getY(i) * 991) * 7 + Math.round(a.getZ(i) * 983)) - 0.5) * rough; a.setXYZ(i, a.getX(i) * k, a.getY(i) * k, a.getZ(i) * k); }
+    return this.geo(g, p);
+  }
+  wheel(r: number, w: number, p: Put = {}) { // axle along x
+    const [x, y, z] = p.at ?? [0, 0, 0]; this.geo(new THREE.TorusGeometry(r - 0.035, 0.05, 5, 12).rotateY(Math.PI / 2).scale(w / 0.1, 1, 1), { c: COL.dark, s: 'wood', ax: 0, ...p });
+    for (let i = 0; i < 3; i++) this.box(w * 0.5, r * 1.9, 0.07, { c: COL.sawnB, s: 'wood', at: [x, y, z], r: [(i * Math.PI) / 3, 0, 0] }, 0.01); return this.pole(0.07, 0.07, w * 1.5, 7, { c: COL.iron, s: 'iron', at: [x, y, z], r: [0, 0, Math.PI / 2] });
+  }
+  /** Cloth hanging from its x = 0 edge, free along +x. */
+  cloth(w: number, h: number, p: Put = {}, cut: 'square' | 'tail' | 'point' = 'square', sway = 1) {
+    const n = 7, pts: number[][] = [], q = (i: number, y: number) => [(i / n) * w, y * (h / 2) * (cut === 'point' ? 1 - (i / n) * 0.92 : 1), 0, 0, 0, 0, (i / n) * sway];
+    const quad = (i: number, a: number, b: number, c: number, d: number) => pts.push(q(i, a), q(i + 1, b), q(i + 1, c), q(i, a), q(i + 1, c), q(i, d));
+    for (let i = 0; i < n; i++) { const t = cut === 'tail' ? Math.max(0, i - 4) / 3 : 0, u = cut === 'tail' ? Math.max(0, i - 3) / 3 : 0; if (u > 0) { quad(i, t, u, 1, 1); quad(i, -1, -1, -u, -t); } else quad(i, -1, -1, 1, 1); }
+    return this.raw(pts, p);
+  }
+  done() {
+    const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n);
+    g.setAttribute('position', f(this.pos, 3)); g.setAttribute('aCol', f(this.col, 3)); g.setAttribute('aS', f(this.s, 4)); g.setAttribute('aOff', f(this.off, 3)); g.computeVertexNormals(); return g;
+  }
+}
+const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); };
+const PI = Math.PI;
+
+// ---- pieces, unit sized where they can break ----
+/** Unit radius and height. Uneven bark facets, slight taper, knots, pale end grain. */
+export const logGeo = () => kit(k => {
+  const n = 11, rows = [-0.5, -0.22, 0.1, 0.5], p = (i: number, r: number) => { const a = (i / n) * PI * 2 + rows[r] * 0.12, w = (1.03 - (rows[r] + 0.5) * 0.06) * (i % 2 ? 1 : 0.93) * (0.97 + 0.06 * hash(i % n, r)); return [Math.cos(a) * w, rows[r], Math.sin(a) * w]; };
+  for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) k.raw([p(i, r), p(i, r + 1), p(i + 1, r + 1), p(i, r), p(i + 1, r + 1), p(i + 1, r)], { s: 'wood', tint: true, c: i % 4 === 0 ? '#d8d0c6' : '#ffffff' });
+  for (const r of [0, 3]) for (let i = 0; i < n; i++) {
+    const a = p(i, r), b = p(i + 1, r), y = rows[r], A = [a[0] * 0.86, y, a[2] * 0.86], B = [b[0] * 0.86, y, b[2] * 0.86], up = r === 3, f = (...q: number[][]) => (up ? q : [...q].reverse());
+    k.raw(f([0, y, 0], B, A), { s: 'wood', c: COL.cutWood }); k.raw(f(A, B, b, A, b, a), { s: 'wood', c: '#7d5532' });
+  }
+  for (const [a, y, s] of [[0.8, 0.17, 1], [3.3, -0.2, 0.8]]) { const g = new THREE.CylinderGeometry(0.028, 0.05, 0.07, 5).toNonIndexed().rotateZ(-PI / 2).scale(s, s, s).rotateY(-a), q = g.getAttribute('position'), pts: number[][] = []; for (let i = 0; i < q.count; i++) pts.push([Math.cos(a) * 0.95, y, Math.sin(a) * 0.95, q.getX(i), q.getY(i), q.getZ(i)]); k.raw(pts, { s: 'wood', tint: true, c: '#e8c090' }); }
+});
+/** Squared, carved timber for the bell frame. */
+export const frameGeo = () => kit(k => {
+  k.box(1.72, 1, 1.72, { s: 'wood', c: '#ffffff', tint: true }, 0.035, true);
+  for (const y of [-0.5, 0.5]) { const pts: number[][] = [], s = -Math.sign(y); for (const [h, t, c] of [[0.13, 0.012, COL.verdD], [0.2, 0.02, COL.ochre]] as const) { pts.length = 0; const b = new THREE.BoxGeometry(1.74, 0, 1.74).toNonIndexed(), q = b.getAttribute('position'), e = new THREE.BoxGeometry(2, 1, 2).toNonIndexed().getAttribute('position'); for (let i = 0; i < q.count; i++) pts.push([q.getX(i), y, q.getZ(i), Math.sign(e.getX(i)) * t, s * h + e.getY(i) * 0.07, Math.sign(e.getZ(i)) * t]); k.raw(pts, { c, s: c === COL.ochre ? 'bronze' : 'plain' }); } }
+});
+/** Torn fibres on a broken end, pointing up. */
+export const splinterGeo = () => kit(k => {
+  const n = 9; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2, h = 0.35 + 1.3 * hash(i, 4), m = (a + b) / 2 + 0.2, t = [Math.cos(m) * 0.72, h, Math.sin(m) * 0.72], A = [Math.cos(a) * 0.97, -0.05, Math.sin(a) * 0.97], B = [Math.cos(b) * 0.97, -0.05, Math.sin(b) * 0.97], O = [0, 0.12, 0]; k.raw([B, A, t, O, B, t, A, O, t], { s: 'wood', c: i % 2 ? COL.cutWood : '#d1a468' }); }
+});
+export const stoneGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: '#ffffff', tint: true }, 0.028, true));
+export const brokenGeo = () => kit(k => { // rough face on a cracked stone, pointing +x, unit cross section
+  const n = 4, q = (i: number, j: number) => [i && j && i < n && j < n ? (hash(i * 7, j) - 0.35) * 0.11 : 0, j / n - 0.5, i / n - 0.5, 0, (j ? (j === n ? -1 : 0) : 1) * 0.02, (i ? (i === n ? -1 : 0) : 1) * 0.02];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) k.raw([q(i, j), q(i, j + 1), q(i + 1, j + 1), q(i, j), q(i + 1, j + 1), q(i + 1, j)], { s: 'stone', tint: true, c: '#e9e2d2' });
+});
+export const wedgeGeo = () => kit(k => {
+  const o = ARCH.outerChord / 2, i = o * ARCH.taper, h = 0.25, z = 0.25, b = 0.022, P = (x: number, y: number, e: number): [number, number, number] => [x, y, e];
+  const front: P3[] = [P(-i + b, -h + b, z), P(i - b, -h + b, z), P(o - b, h - b, z), P(-o + b, h - b, z)], rim: P3[] = [P(-i, -h, z - b), P(i, -h, z - b), P(o, h, z - b), P(-o, h, z - b)], put = { s: 'stone', c: '#ffffff', tint: true } as Put;
+  for (const s of [1, -1]) { const f = front.map(a => [a[0], a[1], a[2] * s]), r = rim.map(a => [a[0], a[1], a[2] * s]), w = (...q: number[][]) => (s > 0 ? q : [...q].reverse()); k.raw(w(f[0], f[1], f[2], f[0], f[2], f[3]), put); for (let a = 0; a < 4; a++) { const c = (a + 1) % 4; k.raw(w(r[a], r[c], f[c], r[a], f[c], f[a]), put); } }
+  for (let a = 0; a < 4; a++) { const c = (a + 1) % 4, A = rim[a], C = rim[c], B = [A[0], A[1], -A[2]], D = [C[0], C[1], -C[2]]; k.raw([A, B, D, A, D, C], put); }
+});
+/** Deck of n boards along x on two battens, unit sized. */
+export const deckGeo = (n: number) => kit(k => {
+  for (let i = 0; i < n; i++) k.box(1, n > 1 ? 0.66 : 1, 1 / n, { at: [0, n > 1 ? 0.17 : 0, (i + 0.5) / n - 0.5], s: 'wood', ax: 0, tint: true, c: ['#ffffff', '#e2d6c8', '#f3ebdf', '#d5c8b6'][i % 4] }, 0.012, true);
+  if (n > 1) for (const x of [-0.36, 0.36]) { k.box(0.07, 0.36, 0.96, { at: [x, -0.32, 0], s: 'wood', ax: 2, tint: true, c: '#a58a70' }, 0.006, true); for (let i = 0; i < n; i++) k.box(0.016, 0.1, 0.034, { at: [x, 0.5, (i + 0.5) / n - 0.5], s: 'iron', c: COL.iron }, 0.002, true); }
+});
+export const boulderGeo = () => kit(k => k.ball(1, { s: 'stone', c: '#ffffff', tint: true }, 2, 0.17, 3));
+export const rockGeo = () => kit(k => k.ball(1, { s: 'rock', c: '#ffffff', tint: true }, 1, 0.5, 5));
+export const bellGeo = () => {
+  const g = new THREE.LatheGeometry([[0, 0.5], [0.12, 0.5], [0.2, 0.46], [0.27, 0.36], [0.3, 0.3], [0.31, 0.285], [0.305, 0.26], [0.325, 0.1], [0.36, -0.1], [0.43, -0.28], [0.445, -0.3], [0.45, -0.33], [0.53, -0.42], [0.6, -0.5], [0.565, -0.515], [0.5, -0.46], [0.38, -0.25], [0.28, 0.15], [0, 0.34]].map(([x, y]) => new THREE.Vector2(x * 0.62, y * 0.72)), 28), k = new Kit(); k.geo(g, { c: COL.bronze, s: 'bronze' });
+  k.pole(0.06, 0.045, 0.12, 8, { c: COL.bronze, s: 'bronze', at: [0, 0.4, 0] }); const d = k.done(), n = d.getAttribute('normal'), src = g.toNonIndexed().getAttribute('normal'); for (let i = 0; i < src.count; i++) n.setXYZ(i, src.getX(i), src.getY(i), src.getZ(i)); return d;
+};
+/** Clapper, yoke and pull rope, hung inside the bell. */
+export const clapperGeo = () => kit(k => { k.bar([0, 0.2, 0], [0, -0.36, 0], 0.018, { c: COL.iron, s: 'iron' }).ball(0.065, { c: COL.iron, s: 'iron', at: [0, -0.37, 0] }).bar([0, -0.4, 0], [0.02, -0.95, 0.01], 0.013, { c: COL.rope, s: 'rope' }).ball(0.035, { c: COL.ember, at: [0.02, -0.97, 0.01] }); for (const x of [-0.07, 0.07]) k.box(0.035, 0.32, 0.07, { c: COL.iron, s: 'iron', at: [x, 0.5, 0] }, 0.006); });
+
+// ---- fastenings. Radius 1 is the log they hug; thickness stays in metres ----
+const coil = (k: Kit, y: number, t: number, p: Put, n = 9) => { const m = 4, q = (i: number, j: number) => { const a = (i / n) * PI * 2, b = (j / m) * PI * 2 + 0.78, r = Math.cos(b) * t; return [Math.cos(a), 0, Math.sin(a), Math.cos(a) * (r + t * 0.6), y + Math.sin(b) * t, Math.sin(a) * (r + t * 0.6)]; }; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) k.raw([q(i, j), q(i, j + 1), q(i + 1, j + 1), q(i, j), q(i + 1, j + 1), q(i + 1, j)], p); };
+export const ropeGeo = () => kit(k => { for (let i = 0; i < 4; i++) coil(k, (i - 1.5) * 0.042, 0.021, { s: 'rope', c: i % 2 ? '#bfa573' : COL.rope }); });
+const band = (k: Kit, h: number, t: number, p: Put, n = 10) => { for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2, q = (e: number, y: number, o: number) => [Math.cos(e), 0, Math.sin(e), Math.cos(e) * o, y, Math.sin(e) * o]; k.raw([q(a, -h, t), q(a, h, t), q(b, h, t), q(a, -h, t), q(b, h, t), q(b, -h, t), q(a, h, t), q(a, h, 0), q(b, h, 0), q(a, h, t), q(b, h, 0), q(b, h, t), q(a, -h, 0), q(a, -h, t), q(b, -h, t), q(a, -h, 0), q(b, -h, t), q(b, -h, 0)], p); } };
+const studs = (k: Kit, n: number, y: number, o: number) => { for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * PI * 2, g = new THREE.OctahedronGeometry(0.024).getAttribute('position'), pts: number[][] = []; for (let j = 0; j < g.count; j++) pts.push([Math.cos(a), 0, Math.sin(a), g.getX(j) + Math.cos(a) * o, g.getY(j) + y, g.getZ(j) + Math.sin(a) * o]); k.raw(pts, { s: 'iron', c: COL.ironL }); } };
+export const strapGeo = () => kit(k => { band(k, 0.055, 0.016, { s: 'iron', c: COL.iron }); studs(k, 6, 0, 0.02); });
+export const footRopeGeo = () => kit(k => { for (let i = 0; i < 3; i++) coil(k, 0.1 + i * 0.042, 0.021, { s: 'rope', c: i % 2 ? '#bfa573' : COL.rope }); for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2 + 0.78, c = Math.cos(a), s = Math.sin(a), peg = new THREE.CylinderGeometry(0.022, 0.016, 0.2, 5).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let j = 0; j < peg.count; j++) pts.push([c, 0, s, peg.getX(j) + c * 0.17, peg.getY(j) + 0.07, peg.getZ(j) + s * 0.17]); k.raw(pts, { s: 'wood', c: COL.sawnB }); const w = 0.012; k.raw([[c, 0, s, c * 0.02 - s * w, 0.18, s * 0.02 + c * w], [c, 0, s, c * 0.02 + s * w, 0.18, s * 0.02 - c * w], [c, 0, s, c * 0.17, 0.14, s * 0.17]], { s: 'rope', c: COL.rope }); k.raw([[c, 0, s, c * 0.02 + s * w, 0.18, s * 0.02 - c * w], [c, 0, s, c * 0.02 - s * w, 0.18, s * 0.02 + c * w], [c, 0, s, c * 0.17, 0.14, s * 0.17]], { s: 'rope', c: COL.rope }); } });
+export const footIronGeo = () => kit(k => { band(k, 0.14, 0.018, { s: 'iron', c: COL.iron }); studs(k, 8, 0.09, 0.02); for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2 + 0.78, g = new THREE.BoxGeometry(0.16, 0.03, 0.09).toNonIndexed().rotateY(-a).getAttribute('position'), pts: number[][] = []; for (let j = 0; j < g.count; j++) pts.push([Math.cos(a), 0, Math.sin(a), g.getX(j) + Math.cos(a) * 0.08, g.getY(j) + 0.02, g.getZ(j) + Math.sin(a) * 0.08]); k.raw(pts, { s: 'iron', c: COL.ironL }); } });
+/** Ring of loose earth where a post goes into the ground. */
+export const moundGeo = () => kit(k => { const n = 9, q = (i: number, e: number) => { const a = (i / n) * PI * 2, w = 0.15 + 0.07 * hash(i % n, 3); return e ? [Math.cos(a), 0, Math.sin(a), Math.cos(a) * w, -0.02, Math.sin(a) * w] : [Math.cos(a) * 0.9, 0, Math.sin(a) * 0.9, 0, 0.07, 0]; }; for (let i = 0; i < n; i++) k.raw([q(i, 1), q(i, 0), q(i + 1, 0), q(i, 1), q(i + 1, 0), q(i + 1, 1)], { s: 'ground', c: '#7d6a4b' }); });
+export const loopGeo = (iron: boolean) => kit(k => { if (iron) k.box(0, 1, 1, { s: 'iron', c: COL.iron }, -0.018, true); else for (const x of [-0.04, 0, 0.04]) { const b = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let i = 0; i < b.count; i++) pts.push([0, b.getY(i), b.getZ(i), x + b.getX(i) * 0.034, Math.sign(b.getY(i)) * 0.02, Math.sign(b.getZ(i)) * 0.02]); k.raw(pts, { s: 'rope', c: x ? COL.rope : '#bfa573' }); } });
+export const mortarGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: COL.mortar }, 0.002, true));
+export const linkGeo = () => kit(k => { for (const x of [-0.022, 0.022]) k.box(0.014, 0.11, 0.014, { s: 'iron', c: COL.ironL, at: [x, 0, 0] }, 0.002); for (const y of [-0.05, 0.05]) k.box(0.05, 0.014, 0.014, { s: 'iron', c: COL.ironL, at: [0, y, 0] }, 0.002); });
+/** Unit rope between two points: radius and length come from the matrix. */
+export const cordGeo = () => kit(k => k.pole(1, 1, 1, 5, { s: 'rope', c: '#ffffff', tint: true }));
+
+// ---- gate, bridge, traps, small things ----
+const G = SPEC.gate.size, BR = SPEC.bridge.size;
+export const gateGeo = () => kit(k => {
+  const n = 6, w = (G[0] - 0.16) / n; for (let i = 0; i < n; i++) k.box(w, G[1] - 0.14, 0.1, { s: 'wood', c: i % 2 ? COL.sawn : COL.sawnB, at: [(i + 0.5 - n / 2) * w, 0.07, 0] }, 0.014);
+  for (let i = 0; i < n; i++) k.geo(new THREE.ConeGeometry(0.075, 0.17, 4), { s: 'iron', c: COL.ironL, at: [(i + 0.5 - n / 2) * w, -G[1] / 2 + 0.07, 0], r: [PI, 0.78, 0] });
+  for (const y of [-0.62, 0.05, 0.75]) { k.box(G[0] - 0.14, 0.12, 0.17, { s: 'iron', c: COL.iron, at: [0, y, 0], ax: 0 }, 0.012); for (let i = 0; i < n; i++) for (const z of [-0.095, 0.095]) k.geo(new THREE.OctahedronGeometry(0.036), { s: 'iron', c: COL.ironL, at: [(i + 0.5 - n / 2) * w, y, z] }); }
+  for (const s of [-1, 1]) { k.timber([s * -0.95, -0.55, 0.075], [s * 0.95, 0.68, 0.075], 0.085, { c: COL.dark }); k.geo(new THREE.TorusGeometry(0.09, 0.018, 5, 10), { s: 'iron', c: COL.ironL, at: [s * 0.8, G[1] / 2 - 0.06, 0] }); }
+});
+/** Rails and winch beam that hold the gate, origin at the closed gate's centre. */
+export const gateFrameGeo = () => kit(k => {
+  const b = -G[1] / 2, top = b + 4.62; for (const x of [-1, 1]) { for (const z of [-1, 1]) k.box(0.11, 4.6, 0.1, { s: 'wood', c: COL.dark, at: [x * 1.14, b + 2.3, z * 0.17] }, 0.015); for (const y of [0.4, 2.35, 4.2]) k.box(0.14, 0.08, 0.46, { s: 'iron', c: COL.iron, at: [x * 1.14, b + y, 0] }, 0.01); }
+  k.box(2.62, 0.2, 0.46, { s: 'wood', c: COL.frame, ax: 0, at: [0, top, 0] }, 0.03).pole(0.1, 0.1, 1.9, 8, { s: 'wood', c: COL.sawn, at: [0, top + 0.2, 0], r: [0, 0, PI / 2] }); for (const x of [-0.8, 0.8]) k.pole(0.14, 0.14, 0.09, 9, { s: 'rope', c: COL.rope, at: [x, top + 0.2, 0], r: [0, 0, PI / 2] });
+});
+export const bridgeGeo = () => kit(k => {
+  const n = 9, d = BR[2] / n; for (let i = 0; i < n; i++) k.box(BR[0] - 0.1, 0.09, d, { s: 'wood', ax: 0, c: [COL.sawn, COL.sawnB, '#a07447'][i % 3], at: [0, 0.055, (i + 0.5 - n / 2) * d] }, 0.013);
+  for (const x of [-0.95, 0, 0.95]) k.box(0.16, 0.12, BR[2] - 0.04, { s: 'wood', ax: 2, c: COL.dark, at: [x, -0.04, 0] }, 0.015); for (const x of [-1.17, 1.17]) k.box(0.07, 0.2, BR[2], { s: 'wood', ax: 2, c: COL.frame, at: [x, 0.02, 0] }, 0.012);
+  for (const z of [-1.2, 0.1, 1.32]) k.box(BR[0] + 0.02, 0.025, 0.11, { s: 'iron', c: COL.iron, at: [0, 0.106, z] }, 0.006); for (const x of [-1.12, 1.12]) k.geo(new THREE.TorusGeometry(0.07, 0.017, 5, 9), { s: 'iron', c: COL.ironL, at: [x, 0.16, 1.38], r: [0, PI / 2, 0] });
+});
+/** Two winch posts beside the hinge, origin at the hinge. */
+export const bridgeFrameGeo = () => kit(k => { for (const x of [-1, 1]) { k.box(0.2, 2.9, 0.22, { s: 'wood', c: COL.frame, at: [x * 1.36, 1.35, -0.12] }, 0.03).box(0.26, 0.12, 0.28, { s: 'bronze', c: COL.ochre, at: [x * 1.36, 2.84, -0.12] }, 0.02).pole(0.1, 0.1, 0.1, 9, { s: 'iron', c: COL.ironL, at: [x * 1.22, 2.6, -0.02], r: [0, 0, PI / 2] }); } k.pole(0.06, 0.06, 2.9, 7, { s: 'iron', c: COL.iron, at: [0, -0.02, 0], r: [0, 0, PI / 2] }); });
+const spike = (k: Kit, x: number, z: number, i: number) => { for (let j = 0; j < 4; j++) { const a = hash(i, j) * 6, up = j ? -0.3 : 1.2; k.geo(new THREE.ConeGeometry(0.018, 0.14, 4).translate(0, 0.07, 0), { s: 'iron', c: j ? COL.ironL : '#a9b3b8', at: [x, 0.05, z], r: [j ? 1.75 * Math.cos(a + j * 2.1) : 0.1, a, j ? 1.75 * Math.sin(a + j * 2.1) : up * 0.1] }); } };
+export const caltropsGeo = () => kit(k => { for (let i = 0; i < 24; i++) spike(k, (((i % 6) + 0.5) / 6 - 0.5) * 1.5 + (hash(i, 1) - 0.5) * 0.16, ((Math.floor(i / 6) + 0.5) / 4 - 0.5) * 1.1 + (hash(i, 2) - 0.5) * 0.16, i); });
+export const pitLidGeo = () => kit(k => { for (let i = 0; i < 9; i++) k.bar([(hash(i, 1) - 0.5) * 0.3 - 0.6, 0.03 + 0.02 * (i % 2), (i / 8 - 0.5) * 1.1], [0.6, 0.03, (i / 8 - 0.5) * 1.1 + (hash(i, 2) - 0.5) * 0.3], 0.018, { s: 'wood', c: COL.sawnB }, 4); for (let i = 0; i < 46; i++) { const x = (hash(i, 3) - 0.5) * 1.15, z = (hash(i, 4) - 0.5) * 1.15, a = hash(i, 5) * 6, r = 0.1 + hash(i, 6) * 0.07; k.geo(new THREE.CircleGeometry(r, 4).scale(1, 0.55, 1).rotateX(-PI / 2 + (hash(i, 7) - 0.5) * 0.5).rotateY(a), { c: ['#6d7a3c', '#8a7a3e', '#59662f', '#9a6f35'][i % 4], at: [x, 0.065 + hash(i, 8) * 0.03, z] }); } });
+export const pitHoleGeo = () => kit(k => { k.geo(new THREE.PlaneGeometry(1.12, 1.12).rotateX(-PI / 2), { c: '#0a0908', at: [0, 0.012, 0] }); for (let e = 0; e < 4; e++) { const a = (e * PI) / 2; for (let i = 0; i < 4; i++) k.box(0.3, 0.07 + hash(e, i) * 0.05, 0.1, { s: 'ground', c: '#6d5a3e', at: [Math.cos(a) * 0.6 + Math.sin(a) * (i - 1.5) * 0.3, 0.03, Math.sin(a) * 0.6 - Math.cos(a) * (i - 1.5) * 0.3], r: [0, a + PI / 2 + (hash(i, e + 5) - 0.5) * 0.3, 0] }); } for (let i = 0; i < 5; i++) k.geo(new THREE.ConeGeometry(0.04, 0.3, 5), { s: 'wood', c: COL.cutWood, at: [(hash(i, 1) - 0.5) * 0.7, 0.1, (hash(i, 2) - 0.5) * 0.7], r: [(hash(i, 3) - 0.5) * 0.5, 0, (hash(i, 4) - 0.5) * 0.5] }); for (let i = 0; i < 6; i++) k.bar([(i / 5 - 0.5) * 1.1, 0.06, -0.62], [(i / 5 - 0.5) * 1.1 + (hash(i, 9) - 0.5) * 0.3, 0.02, -0.3 + hash(i, 8) * 0.2], 0.018, { s: 'wood', c: COL.sawnB }, 4); });
+export const snareGeo = (sprung: boolean) => kit(k => {
+  const rope = { s: 'rope', c: COL.rope } as const, tip: P3 = sprung ? [-0.3, 2.1, -0.1] : [0.1, 0.95, -0.02]; k.pole(0.06, 0.09, 0.8, 6, { s: 'wood', c: COL.sawnB, at: [-0.5, 0.34, -0.3] }).bar([-0.5, 0.7, -0.3], tip, 0.035, { s: 'wood', c: COL.sawn });
+  if (sprung) k.geo(new THREE.TorusGeometry(0.2, 0.03, 5, 10), { ...rope, at: [-0.2, 1.05, -0.04], r: [0.3, 0.4, 0] }).bar(tip, [-0.2, 1.25, -0.05], 0.02, rope, 4); else { k.geo(new THREE.TorusGeometry(0.42, 0.032, 5, 16), { ...rope, at: [0.1, 0.04, 0.08], r: [PI / 2, 0, 0] }).bar(tip, [0.1, 0.05, -0.34], 0.02, rope, 4); for (let i = 0; i < 4; i++) k.bar([0.1 + Math.cos(i * 1.57 + 0.6) * 0.48, 0, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.48], [0.1 + Math.cos(i * 1.57 + 0.6) * 0.5, 0.16, 0.08 + Math.sin(i * 1.57 + 0.6) * 0.5], 0.026, { s: 'wood', c: COL.cutWood }); }
+});
+export const oilGeo = () => kit(k => { const n = 16, p = (i: number, r: number) => { const a = (i / n) * PI * 2, w = r * (0.8 + 0.2 * hash(i % n, 2)); return [Math.cos(a) * w, 0.016, Math.sin(a) * w]; }; for (let i = 0; i < n; i++) k.raw([[0, 0.018, 0], p(i + 1, 0.9), p(i, 0.9)], { c: '#ffffff', tint: true, s: 'iron' }); for (const [x, z] of [[0.75, -0.72], [-0.8, 0.66]]) k.pole(0.09, 0.12, 0.2, 8, { c: '#7a4a2c', s: 'plain', at: [x, 0.1, z], r: [0, 0, x * 0.3] }); });
+export const rackGeo = () => kit(k => { for (const x of [-0.95, 0.95]) k.timber([x, 0, -0.5], [x, 0.95, -0.42], 0.11, { c: COL.dark }).timber([x, 0.08, -0.5], [x, 0.06, 0.5], 0.11, { c: COL.dark }).timber([x, 0.9, -0.42], [x, 0.1, 0.42], 0.08, { c: COL.sawnB }); });
+/** Pegs and trip line in front of a log rack. */
+export const tripGeo = () => kit(k => { for (const x of [-1.1, 1.1]) k.bar([x, 0, 0], [x, 0.26, 0], 0.025, { s: 'wood', c: COL.sawnB }); k.bar([-1.1, 0.2, 0], [1.1, 0.2, 0], 0.009, { s: 'rope', c: COL.chalk }, 4); for (const x of [-0.5, 0.1, 0.6]) k.raw([[x, 0.2, 0.004], [x + 0.05, 0.1, 0.004], [x + 0.1, 0.2, 0.004], [x, 0.2, -0.004], [x + 0.1, 0.2, -0.004], [x + 0.05, 0.1, -0.004]], { c: COL.ember }); });
+export const ladderGeo = () => kit(k => { for (const x of [-0.24, 0.24]) k.pole(0.036, 0.042, 1, 6, { s: 'wood', c: COL.sawn, at: [x, 0, 0] }); for (let i = 0; i < 13; i++) { const g = new THREE.CylinderGeometry(0.024, 0.024, 0.52, 5).rotateZ(PI / 2).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let j = 0; j < g.count; j++) pts.push([g.getX(j), (i + 0.5) / 13 - 0.5, 0, 0, g.getY(j), g.getZ(j)]); k.raw(pts, { s: 'wood', c: COL.cutWood, ax: 0 }); } });
+export const arrowGeo = () => kit(k => { k.box(0.022, 0.8, 0.022, { s: 'wood', c: COL.cutWood, at: [0, -0.4, 0] }, 0.004).geo(new THREE.ConeGeometry(0.03, 0.11, 4), { s: 'iron', c: COL.ironL, at: [0, 0.03, 0] }); for (const r of [0, PI / 2]) k.box(0.1, 0.16, 0.008, { tint: true, c: '#ffffff', at: [0, -0.7, 0], r: [0, r, 0] }, 0.002); });
+export const boltGeo = () => kit(k => { k.pole(1, 1, 0.86, 7, { s: 'wood', c: COL.sawn, at: [0, -0.05, 0] }).geo(new THREE.ConeGeometry(1.7, 0.16, 5), { s: 'iron', c: COL.ironL, at: [0, 0.44, 0] }); for (const r of [0, PI / 2]) k.box(5, 0.2, 0.2, { c: COL.ember, at: [0, -0.38, 0], r: [0, r, 0] }, 0); });
+export const chipGeo = () => kit(k => k.geo(new THREE.TetrahedronGeometry(1).scale(1, 0.45, 0.7), { c: '#ffffff', tint: true }));
+export const grassGeo = () => kit(k => { for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 0.03 + 0.1 * hash(i, 1), x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.17 + 0.2 * hash(i, 2), w = 0.018, dx = Math.cos(a) * h * 0.35, dz = Math.sin(a) * h * 0.35, c = -Math.sin(a) * w, s = Math.cos(a) * w; k.raw([[x - c, 0, z - s], [x + c, 0, z + s], [x + dx, h, z + dz, 0, 0, 0, h * 3], [x + c, 0, z + s], [x - c, 0, z - s], [x + dx, h, z + dz, 0, 0, 0, h * 3]], { s: 'grass', tint: true, c: i % 2 ? '#ffffff' : '#c8cfa0' }); } });

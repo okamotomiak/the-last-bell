@@ -1,0 +1,61 @@
+'use client';
+// Orbit, pan, zoom, keys, framing and the replay film.
+import { OrbitControls } from '@react-three/drei';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import type { OrbitControls as Orbit } from 'three-stdlib';
+import type { Scenario, V3 } from '../../sim/model.ts';
+import { clamp } from '../../sim/math.ts';
+import { player, useGame } from '../store.ts';
+import { alive, frameAt, placeAt, rootId } from '../recording.ts';
+import { findCollapse, shotAt, speedAt, type Cinema } from './cinema.ts';
+import { calm, live } from './live.ts';
+import { landHeight } from './world.ts';
+
+const P = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), FOV = 40;
+/** Pulls back along a direction until the castle, the bell and the way in all fit, whatever the shape of the window. */
+export function frame(s: Scenario, aspect: number, side: boolean, cam = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 900)) {
+  const b = s.build, e = s.bell, want: V3[] = side ? [[b.x0, 0, b.z1], [b.x1, 0, b.z1], [b.x0, 4, b.z0], [b.x1, 4, b.z0]] : [[b.x0, 0, b.z1], [b.x1, 0, b.z1], [b.x0, 2.6, b.z0], [b.x1, 2.6, b.z0], [e[0] - 1.6, e[1] + 3, e[2]], [e[0] + 1.6, e[1] + 3, e[2]], [e[0], 0, Math.min(s.entry.z0, b.z1 + 2)]];
+  const own = want.length; let far = b.z1; if (!side) for (const g of s.engines ?? []) { want.push([g.x, 0.6, g.z]); far = Math.max(far, g.z); } const look = new THREE.Vector3((b.x0 + b.x1) / 2, side ? 1.4 : 0.6, side ? (b.z0 + b.z1) / 2 : (e[2] + b.z1) / 2 + 0.6 + (far - b.z1) * 0.45), dir = side ? D.set(0.001, 0.1, 1) : D.set(0.26, 0.66, 1); dir.normalize(); cam.aspect = aspect; cam.fov = FOV; cam.updateProjectionMatrix(); let d = 6;
+  for (; d < 70; d += 0.5) { cam.position.copy(look).addScaledVector(dir, d); cam.lookAt(look); cam.updateMatrixWorld(); if (want.every((w, i) => { P.set(...w).project(cam); return Math.abs(P.x) < 0.9 && P.y < 0.86 && P.y > (i < own ? -0.9 : -0.68) && P.z < 1; })) break; }
+  return { look: look.toArray() as V3, eye: cam.position.toArray() as V3, d };
+}
+const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+export function CameraRig({ s }: { s: Scenario }) {
+  const side = useGame(q => q.side), cinema = useGame(q => q.cinema), ctl = useRef<Orbit>(null), { camera, size } = useThree(), aspect = size.width / Math.max(1, size.height), home = useRef(30), off = useRef(new THREE.Vector3()), film = useRef<{ c: Cinema; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null), out = useMemo(() => ({ eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: FOV }), []), shape = aspect < 0.9 ? 0 : aspect < 1.35 ? 1 : 2;
+  useEffect(() => { const f = frame(s, aspect, side), o = ctl.current; home.current = f.d; camera.position.set(...f.eye); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o?.target.set(...f.look); o?.update(); }, [side, s.id, shape]); // eslint-disable-line
+  useEffect(() => {
+    const typing = (e: KeyboardEvent) => (e.target as HTMLElement).matches?.('input:not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey;
+    const down = (e: KeyboardEvent) => {
+      if (typing(e)) return; const g = useGame.getState(); if (g.cinema && e.code !== 'Space') g.set({ cinema: false }); if (KEYS[e.code] && !(e.code.startsWith('Arrow') && (g.phase === 'review' || (e.target as HTMLElement).matches?.('input,[role=slider]')))) { live.keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
+      if (e.code === 'KeyF') focusSelected(); if (e.code === 'Home' || e.code === 'KeyH') { const f = frame(s, aspect, g.side); camera.position.set(...f.eye); ctl.current?.target.set(...f.look); player.focus = null; }
+    }, up = (e: KeyboardEvent) => live.keys.delete(e.code), blur = () => live.keys.clear();
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur); return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); live.keys.clear(); };
+  }, [s, aspect, camera]);
+  useEffect(() => { // the film takes over and hands the camera back
+    const g = useGame.getState(), o = ctl.current; if (!cinema || !g.rec?.frames.length || !o) return; const c = findCollapse(g.rec); film.current = { c, eye: camera.position.clone(), look: o.target.clone() }; o.enabled = false; player.cursor = c.fromTick; player.jumped++; player.focus = null; g.set({ playing: true });
+    return () => { const f = film.current; film.current = null; live.film = null; o.enabled = true; if (f) { camera.position.copy(f.eye); o.target.copy(f.look); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o.update(); } };
+  }, [cinema, camera]);
+  useFrame((_, raw) => {
+    const o = ctl.current, dt = Math.min(raw, 0.1), g = useGame.getState(); if (!o) return; live.orbit = o; camera.position.sub(off.current); off.current.set(0, 0, 0); const f = film.current;
+    if (f) { shotAt(f.c, player.cursor, calm(), out); camera.position.set(...out.eye); camera.position.y = Math.max(camera.position.y, landHeight(s, camera.position.x, camera.position.z) + 0.5); camera.lookAt(...out.look); if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - out.fov) > 0.01) { camera.fov = out.fov; camera.updateProjectionMatrix(); } live.film = speedAt(player.cursor, f.c.peak); if (player.cursor >= f.c.toTick - 0.5) g.set({ cinema: false, playing: false, speed: 1 }); }
+    else {
+      o.enabled = !live.busy; if (live.keys.size) { let x = 0, z = 0; for (const k of live.keys) { x += KEYS[k][0]; z += KEYS[k][1]; } camera.getWorldDirection(F); F.y = 0; F.normalize(); R.crossVectors(F, UP); const v = dt * Math.max(4, camera.position.distanceTo(o.target) * 0.8); P.set(0, 0, 0).addScaledVector(R, x * v).addScaledVector(F, z * v); o.target.add(P); camera.position.add(P); player.focus = null; }
+      const z2 = live.pinch; if (z2.x || z2.y || z2.k !== 1) { // two fingers: the ground stays under them
+        P.copy(camera.position).sub(o.target); const d = P.length(), n = clamp(d * z2.k, o.minDistance, home.current * 1.7), px = (2 * d * Math.tan((FOV * Math.PI) / 360)) / size.height; camera.getWorldDirection(F); const steep = Math.max(0.35, -F.y); F.y = 0; F.normalize(); R.crossVectors(F, UP); camera.position.copy(o.target).addScaledVector(P, n / d); P.set(0, 0, 0).addScaledVector(R, -z2.x * px).addScaledVector(F, (z2.y * px) / steep); camera.position.add(P); o.target.add(P); z2.x = z2.y = 0; z2.k = 1; player.focus = null;
+      }
+      if (player.focus) { P.set(...player.focus).sub(o.target); const done = P.length() < 0.05; P.multiplyScalar(done || calm() ? 1 : 1 - Math.exp(-dt * 7)); o.target.add(P); camera.position.add(P); if (done) player.focus = null; }
+      const y = s.yard, t = o.target, tx = clamp(t.x, y.x0, y.x1), ty = clamp(t.y, 0, 6), tz = clamp(t.z, y.z0, y.z1 + 3); camera.position.x += tx - t.x; camera.position.y += ty - t.y; camera.position.z += tz - t.z; t.set(tx, ty, tz); o.maxDistance = home.current * 1.7; o.update();
+      let low = landHeight(s, camera.position.x, camera.position.z) + 0.5; for (const b of s.terrain) if (Math.abs(camera.position.x - b.c[0]) < b.h[0] + 0.5 && Math.abs(camera.position.z - b.c[2]) < b.h[2] + 0.5) low = Math.max(low, b.c[1] + b.h[1] + 0.5); if (camera.position.y < low) { camera.position.y = low; camera.lookAt(t); }
+    }
+    if (live.shake > 0) { live.shake = Math.max(0, live.shake - dt); if (g.shake && g.playing && !calm()) { const k = live.shake * live.shake * 1.6, a = performance.now() / 1000; off.current.set(Math.sin(a * 61) * k, Math.sin(a * 73 + 1) * k, Math.sin(a * 57 + 2) * k); camera.position.add(off.current); } }
+    live.eye[0] = camera.position.x; live.eye[1] = camera.position.y; live.eye[2] = camera.position.z;
+  }, -2);
+  return <OrbitControls ref={ctl} makeDefault maxPolarAngle={Math.PI / 2 - 0.03} minDistance={2.5} enableDamping={false} zoomSpeed={0.8} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} touches={{ ONE: THREE.TOUCH.ROTATE }} />;
+}
+/** Glides the camera to whatever is selected. */
+export function focusSelected() {
+  const g = useGame.getState(), id = g.sel; if (!id) return; const p = g.bp.pieces.find(x => x.id === id) ?? g.bp.units?.find(x => x.id === id); if (g.phase === 'build') { if (p) player.focus = [p.x, p.y, p.z]; return; }
+  const r = g.rec; if (!r) return; const b = r.bodies.find(x => x && (x.id === id || rootId(x.id) === id) && alive(x, player.cursor)); if (b) player.focus = placeAt(r, b.slot, frameAt(r, player.cursor));
+}

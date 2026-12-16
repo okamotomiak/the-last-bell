@@ -1,29 +1,14 @@
 import { create } from 'zustand';
 import { SCENARIOS } from '../sim/scenarios.ts';
-import {
-  autoFasten,
-  nextId,
-  parseBlueprint,
-  pairKey,
-  placementError,
-  pruneFastenings,
-  restY,
-  runError,
-  SPEC,
-  type Blueprint,
-  type FastenKind,
-  type Impact,
-  type Kind,
-  type Piece,
-  type Scenario,
-} from '../sim/model.ts';
-import { SETTLE, HZ } from '../sim/sim.ts';
+import { parseBlueprint, runError, type Blueprint, type FastenKind, type Impact, type Scenario } from '../sim/model.ts';
+import { SETTLE, HZ, type Command } from '../sim/tune.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
-import { better, firstFailure, newRecording, rootId, type Recording } from './recording.ts';
+import type { Tool } from './editing.ts';
+import { better, firstFailure, newRecording, readable, rootId, type Recording } from './recording.ts';
 import { load, save } from './storage.ts';
 
 export type Phase = 'build' | 'run' | 'review';
-export type Tool = 'select' | Kind | 'fasten' | 'erase';
+export type { Tool };
 export interface SandboxSettings {
   raiders: number;
   wave2: number;
@@ -78,6 +63,8 @@ interface State {
   future: Blueprint[];
   tool: Tool;
   yaw: number;
+  /** slant of the next brace or arch stone in degrees, null for the usual one */
+  roll: number | null;
   lift: number;
   fastenWith: FastenKind;
   sel: string | null;
@@ -92,6 +79,13 @@ interface State {
   sound: boolean;
   overlay: boolean;
   side: boolean;
+  /** replay: fade everything the selection never touched */
+  isolate: boolean;
+  /** replay: the camera flies around the biggest collapse */
+  cinema: boolean;
+  quality: 'low' | 'high';
+  /** touch: a ghost is waiting for Place, Turn or Cancel. See view/editor.tsx */
+  pending: boolean;
   coach: number;
   toast: string | null;
   storageOk: boolean;
@@ -115,6 +109,8 @@ let worker: Worker | null = null,
   runId = 0,
   toastT: ReturnType<typeof setTimeout>;
 const send = (m: ToWorker) => worker?.postMessage(m);
+/** Gives an order to the running siege. */
+export const order = (cmd: Command) => send({ t: 'command', run: runId, cmd });
 let asked = 0;
 export const advance = (to: number) => {
   const t = Math.ceil(to);
@@ -124,6 +120,8 @@ export const advance = (to: number) => {
   }
 };
 
+/** Finger first device. */
+export const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 export const useGame = create<State>((set, get) => ({
   phase: 'build',
   sid: 'timber',
@@ -132,6 +130,7 @@ export const useGame = create<State>((set, get) => ({
   future: [],
   tool: 'select',
   yaw: 0,
+  roll: null,
   lift: 0,
   fastenWith: 'rope',
   sel: null,
@@ -146,6 +145,10 @@ export const useGame = create<State>((set, get) => ({
   sound: true,
   overlay: false,
   side: false,
+  isolate: false,
+  cinema: false,
+  quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high',
+  pending: false,
   coach: 0,
   toast: null,
   storageOk: true,
@@ -192,7 +195,7 @@ export const useGame = create<State>((set, get) => ({
       } catch {
         /* an old or damaged save falls back to the starter */
       }
-    const ok = (r?: Recording) => (r && r.scenario?.version === SCENARIOS[id].version && r.frames?.length ? r : null);
+    const ok = (r?: Recording) => (r && r.scenario?.version === SCENARIOS[id].version && readable(r) ? r : null);
     set({
       sid: id,
       bp,
@@ -207,6 +210,8 @@ export const useGame = create<State>((set, get) => ({
       best: ok(best),
       loaded: true,
       side: false,
+      cinema: false,
+      isolate: false,
     });
     void save('sid', id);
   },
@@ -249,7 +254,9 @@ export const useGame = create<State>((set, get) => ({
     set({
       phase: 'build',
       rec: null,
-      sel: id && s.bp.pieces.some((p) => p.id === id) ? id : null,
+      cinema: false,
+      isolate: false,
+      sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some((p) => p.id === id) ? id : null,
       playing: true,
       coach: s.coach === 2 ? 3 : s.coach,
     });
@@ -299,6 +306,9 @@ function receive(m: FromWorker) {
   for (const f of m.frames) r.frames.push(f);
   for (const e of m.events) r.events.push(e);
   for (const n of m.notes) r.notes.push(n);
+  for (const a of m.aims) r.aims.push(a);
+  for (const x of m.shots) r.shots.push(x);
+  for (const c of m.commands) r.commands.push(c);
   perf.simMs += m.ms;
   perf.simTicks += m.ticks;
   perf.worst = Math.max(perf.worst, m.ms / Math.max(1, m.ticks));
@@ -313,137 +323,5 @@ function receive(m: FromWorker) {
     }
   }
 }
-
-// ---- editing helpers ----
-const snapTo = (v: number, step: number) => Math.round(v / step) * step;
-/** Snaps to neighbours' centres and edges first, then to a 10 cm grid. */
-export function snapped(kind: Kind, yaw: number, x: number, z: number, pieces: Piece[], skip?: string): [number, number] {
-  const ext = (k: Kind, y: number) => {
-    const s = SPEC[k].size,
-      a = (y * Math.PI) / 180;
-    return [
-      (Math.abs(Math.cos(a)) * s[0]) / 2 + (Math.abs(Math.sin(a)) * s[2]) / 2,
-      (Math.abs(Math.sin(a)) * s[0]) / 2 + (Math.abs(Math.cos(a)) * s[2]) / 2,
-    ];
-  };
-  const h = ext(kind, yaw);
-  let bx = snapTo(x, 0.1),
-    bz = snapTo(z, 0.1),
-    dx = 0.13,
-    dz = 0.13;
-  for (const p of pieces) {
-    if (p.id === skip || Math.hypot(p.x - x, p.z - z) > 3) continue;
-    const q = ext(p.kind, p.yaw);
-    for (const c of [p.x, p.x - q[0] - h[0] - 0.01, p.x + q[0] + h[0] + 0.01])
-      if (Math.abs(c - x) < dx) {
-        dx = Math.abs(c - x);
-        bx = c;
-      }
-    for (const c of [p.z, p.z - q[1] - h[1] - 0.01, p.z + q[1] + h[1] + 0.01])
-      if (Math.abs(c - z) < dz) {
-        dz = Math.abs(c - z);
-        bz = c;
-      }
-  }
-  return [+bx.toFixed(3), +bz.toFixed(3)];
-}
-export interface Ghost {
-  piece: Piece;
-  error: string | null;
-}
-/** One piece for a click, a row for a drag, a course of stones for a dragged rectangle. */
-export function ghosts(
-  kind: Kind,
-  yaw: number,
-  lift: number,
-  a: [number, number],
-  b: [number, number],
-  bp: Blueprint,
-  sc: Scenario,
-): Ghost[] {
-  const s = SPEC[kind].size,
-    r = (yaw * Math.PI) / 180,
-    ex = Math.abs(Math.cos(r)) * s[0] + Math.abs(Math.sin(r)) * s[2],
-    ez = Math.abs(Math.sin(r)) * s[0] + Math.abs(Math.cos(r)) * s[2];
-  const px = kind === 'post' ? 0.775 : ex + 0.02,
-    pz = kind === 'post' ? 0.775 : ez + 0.02,
-    dx = b[0] - a[0],
-    dz = b[1] - a[1];
-  const spots: [number, number][] = [];
-  if (kind === 'stone') {
-    const nx = Math.min(24, Math.floor(Math.abs(dx) / px + 0.35)),
-      nz = Math.min(24, Math.floor(Math.abs(dz) / pz + 0.35));
-    for (let j = 0; j <= nz; j++)
-      for (let i = 0; i <= nx; i++) spots.push([a[0] + Math.sign(dx) * i * px, a[1] + Math.sign(dz) * j * pz]);
-  } else {
-    const L = Math.hypot(dx, dz),
-      along = Math.abs(dx) >= Math.abs(dz),
-      p = kind === 'post' ? 0.775 : along ? px : pz,
-      n = Math.min(40, Math.floor(L / p + 0.3));
-    const u = kind === 'post' && L > 0 ? [dx / L, dz / L] : along ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
-    for (let i = 0; i <= n; i++) spots.push([a[0] + u[0] * i * p, a[1] + u[1] * i * p]);
-  }
-  const out: Ghost[] = [],
-    all = [...bp.pieces];
-  let n = +nextId(kind, all).split('-')[1];
-  for (const [x, z] of spots) {
-    const piece: Piece = { id: `${kind}-${n}`, kind, x: +x.toFixed(3), y: 0, z: +z.toFixed(3), yaw };
-    piece.y = +(restY(piece, all, sc.terrain) + lift).toFixed(3);
-    const error = placementError(piece, all, sc);
-    out.push({ piece, error });
-    if (!error) {
-      all.push(piece);
-      n++;
-    }
-  }
-  return out;
-}
-export const addPieces =
-  (add: Piece[], sc: Scenario) =>
-  (b: Blueprint): Blueprint => {
-    if (!add.length) return b;
-    const pieces = [...b.pieces, ...add];
-    return {
-      ...b,
-      pieces,
-      fastenings: [
-        ...b.fastenings,
-        ...autoFasten(
-          add.map((p) => p.id),
-          pieces,
-          b.fastenings,
-          sc.terrain,
-          'rope',
-        ),
-      ],
-    };
-  };
-export const removePiece =
-  (id: string) =>
-  (b: Blueprint): Blueprint => ({
-    ...b,
-    pieces: b.pieces.filter((p) => p.id !== id),
-    fastenings: b.fastenings.filter((f) => f.a !== id && f.b !== id),
-  });
-export const movePiece =
-  (p: Piece, sc: Scenario) =>
-  (b: Blueprint): Blueprint => {
-    const pieces = b.pieces.map((q) => (q.id === p.id ? p : q)),
-      kept = pruneFastenings(pieces, b.fastenings, sc.terrain);
-    return { ...b, pieces, fastenings: [...kept, ...autoFasten([p.id], pieces, kept, sc.terrain, 'rope')] };
-  };
-/** none → rope → iron → none */
-export const cycleFastening =
-  (a: string, z: string) =>
-  (b: Blueprint): Blueprint => {
-    const k = pairKey(a, z),
-      f = b.fastenings.find((x) => pairKey(x.a, x.b) === k);
-    if (!f) return { ...b, fastenings: [...b.fastenings, { id: `f-${Date.now().toString(36)}`, a, b: z, kind: 'rope' }] };
-    return {
-      ...b,
-      fastenings:
-        f.kind === 'rope'
-          ? b.fastenings.map((x) => (x === f ? { ...f, kind: 'iron' as const } : x))
-          : b.fastenings.filter((x) => x !== f),
-    };
-  };
+// ?debug puts the store on the window for browser checks
+if (typeof location !== 'undefined' && location.search.includes('debug')) Object.assign(window, { lb: { useGame, player } });

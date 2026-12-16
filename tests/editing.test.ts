@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ghosts, place, removePiece, spotFor, type Aim, type Brush, type Tool } from '../src/game/editing.ts';
-import { newRecording } from '../src/game/recording.ts';
+import { indexOf, newRecording } from '../src/game/recording.ts';
 import { findCollapse, shotAt } from '../src/game/view/cinema.ts';
 import { KINDS, type Blueprint, type Scenario, type V3 } from '../src/sim/model.ts';
 import { SCENARIOS } from './yards.ts';
@@ -24,4 +24,8 @@ test('the film finds the busiest moment and stays finite', () => {
   const ev = (t: number, p: V3) => r.events.push({ tick: tickOf(t), type: 'split', id: 'post-1', contacts: [], observed: '', pos: p }); ev(4, [5, 1, 5]); for (let i = 0; i < 6; i++) ev(15 + i * 0.2, [-3, 1, 2]);
   const c = findCollapse(r); assert(c.big && c.fromTick < tickOf(15) && c.toTick > tickOf(16)); assert.deepEqual(c.focus, [-3, 1, 2]); let was: V3 | null = null; const out = { eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: 0 };
   for (let t = c.fromTick; t <= c.toTick; t++) { shotAt(c, t, false, out); assert(out.eye.every(Number.isFinite)); if (was) assert(Math.hypot(...out.eye.map((v, i) => v - was![i])) < 0.4, 'no jumps'); was = [...out.eye]; }
+});
+test('an engine turns to its target and back through time', () => {
+  const r = newRecording(2, empty, s), aim = (tick: number, target: V3) => ({ tick, id: 'catapult-1', fireAt: tick + 60, from: [0, 1, 10] as V3, target, flight: 1, side: 'raid' as const }); r.aims = [aim(100, [10, 0, 10]), aim(400, [-10, 0, 0])];
+  const ix = indexOf(r), at = (t: number) => ix.turn('catapult-1', t, 0, 10, Math.PI); assert.equal(at(50), 0); assert(Math.abs(Math.abs(at(200)) - Math.PI / 2) < 1e-6); assert(Math.abs(at(500) - Math.PI / 4) < 1e-6); assert(Math.abs(at(120)) < Math.PI / 2); assert.equal(ix.turn('ram-1', 200, 0, 0, 0), 0);
 });

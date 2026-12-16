@@ -1,0 +1,42 @@
+// Instanced drawing without allocation: set the pen, then stamp a shape wherever it belongs.
+import * as THREE from 'three';
+import { depth, fx } from './material.ts';
+
+/** State shared by every stamp until it is changed. */
+export const pen = {
+  r: 1, g: 1, b: 1, wear: 0, scorch: 0, seed: 0, sel: 0, ghost: 0, fire: 0, bite: -99, heat: 0,
+  reset() { pen.r = pen.g = pen.b = 1; pen.wear = pen.scorch = pen.seed = pen.sel = pen.ghost = pen.fire = pen.heat = 0; pen.bite = -99; },
+  tint(c: THREE.Color, k = 1) { pen.r = c.r * k; pen.g = c.g * k; pen.b = c.b * k; },
+};
+const BIG = new THREE.Sphere(new THREE.Vector3(), 1e5);
+export class Batch {
+  mesh: THREE.InstancedMesh; n = 0; private cap: number; private at: THREE.InstancedBufferAttribute[] = [];
+  constructor(geo: THREE.BufferGeometry, o: { cap?: number; mat?: THREE.Material; cast?: boolean; receive?: boolean } = {}) {
+    this.cap = o.cap ?? 32; this.mesh = new THREE.InstancedMesh(geo, o.mat ?? fx, this.cap);
+    const m = this.mesh; m.castShadow = o.cast ?? true; m.receiveShadow = o.receive ?? true; m.frustumCulled = false; m.boundingSphere = BIG; m.customDepthMaterial = depth; m.raycast = () => {}; m.visible = false; m.count = 0; m.matrixAutoUpdate = false;
+    this.grow(this.cap);
+  }
+  private grow(cap: number) {
+    const g = this.mesh.geometry, mk = (n: number, old?: THREE.InstancedBufferAttribute) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); if (old) (a.array as Float32Array).set(old.array as Float32Array); return a; };
+    const [M, C, A, B] = this.at; this.cap = cap; this.mesh.dispose();
+    this.at = [mk(16, M), mk(3, C), mk(4, A), mk(4, B)]; this.mesh.instanceMatrix = this.at[0];
+    g.setAttribute('iCol', this.at[1]); g.setAttribute('iA', this.at[2]); g.setAttribute('iB', this.at[3]);
+  }
+  begin() { this.n = 0; }
+  put(m: THREE.Matrix4) {
+    if (this.n >= this.cap) this.grow(this.cap * 2);
+    const i = this.n++, [M, C, A, B] = this.at, e = m.elements, a = M.array as Float32Array; let o = i * 16; for (let k = 0; k < 16; k++) a[o + k] = e[k];
+    o = i * 3; C.array[o] = pen.r; C.array[o + 1] = pen.g; C.array[o + 2] = pen.b;
+    o = i * 4; A.array[o] = pen.wear; A.array[o + 1] = pen.scorch; A.array[o + 2] = pen.seed; A.array[o + 3] = pen.sel;
+    B.array[o] = pen.ghost; B.array[o + 1] = pen.fire; B.array[o + 2] = pen.bite; B.array[o + 3] = pen.heat;
+  }
+  end() {
+    this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
+    for (const a of this.at) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+  }
+  /** For scenery that never moves. */
+  static still(geo: THREE.BufferGeometry, o: ConstructorParameters<typeof Batch>[1] = {}, at: THREE.Matrix4[] = [new THREE.Matrix4()]) {
+    const b = new Batch(geo, { cap: at.length, ...o }); pen.reset(); at.forEach((m, i) => { pen.seed = (i * 0.137) % 1; b.put(m); }); b.end(); return b;
+  }
+  dispose() { this.mesh.geometry.dispose(); this.mesh.dispose(); }
+}

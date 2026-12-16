@@ -1,6 +1,5 @@
-import type { BodyMeta, Frame, SimEvent, AgentNote, Result, EvType } from '../sim/sim.ts';
-import { STRIDE, timeOf } from '../sim/sim.ts';
-import { cost, label, type Blueprint, type Scenario } from '../sim/model.ts';
+import { HZ, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
+import { cost, label, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -11,6 +10,10 @@ export interface Recording {
   frames: Frame[];
   events: SimEvent[];
   notes: AgentNote[];
+  aims: AimNote[];
+  /** Arrows. One entry per launch and one more per landing, the later one wins. */
+  shots: Shot[];
+  commands: { tick: number; cmd: Command }[];
   result: Result | null;
   ended: boolean;
 }
@@ -22,6 +25,9 @@ export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenari
   frames: [],
   events: [],
   notes: [],
+  aims: [],
+  shots: [],
+  commands: [],
   result: null,
   ended: false,
 });
@@ -38,7 +44,11 @@ export function frameAt(r: Recording, tick: number): number {
   return lo;
 }
 export const alive = (b: BodyMeta, tick: number) => b.born <= tick && tick < b.died;
-/** Writes position, quaternion and load for one body. */
+/** True for a recording this version can draw. Older saves used another frame format. */
+export const readable = (r: Recording | null | undefined): r is Recording => !!r?.frames?.length && r.frames[0].xf instanceof Int16Array && Array.isArray(r.shots) && Array.isArray(r.aims);
+/** What `pose` writes: p xyz, q xyzw, load, aux, hp. */
+export const POSE = 10;
+/** Writes position, quaternion, load, aux and hp for one body, between frames. */
 export function pose(r: Recording, slot: number, tick: number, fi: number, out: Float32Array): boolean {
   const a = r.frames[fi],
     b = r.frames[Math.min(fi + 1, r.frames.length - 1)],
@@ -47,26 +57,161 @@ export function pose(r: Recording, slot: number, tick: number, fi: number, out: 
   const A = slot < a.n ? a.xf : b.xf,
     B = slot < b.n ? b.xf : a.xf,
     u = b.tick > a.tick ? Math.min(1, Math.max(0, (tick - a.tick) / (b.tick - a.tick))) : 0;
-  let dot = 0;
+  let dot = 0,
+    m = 0;
   for (let i = 3; i < 7; i++) dot += A[o + i] * B[o + i];
   const s = dot < 0 ? -1 : 1;
-  let m = 0;
-  for (let i = 0; i < 8; i++) {
-    const bv = i > 2 && i < 7 ? B[o + i] * s : B[o + i];
-    out[i] = A[o + i] + (bv - A[o + i]) * u;
-    if (i > 2 && i < 7) m += out[i] * out[i];
+  for (let i = 0; i < 3; i++) out[i] = (A[o + i] + (B[o + i] - A[o + i]) * u) / QP;
+  for (let i = 3; i < 7; i++) {
+    out[i] = (A[o + i] + (B[o + i] * s - A[o + i]) * u) / QQ;
+    m += out[i] * out[i];
   }
   m = Math.sqrt(m) || 1;
   for (let i = 3; i < 7; i++) out[i] /= m;
+  const unit = r.bodies[slot]?.kind === 'unit',
+    k = unit ? 2 / QS : 1 / QS,
+    x = A[o + 8] * k,
+    y = B[o + 8] * k;
+  out[7] = (A[o + 7] + (B[o + 7] - A[o + 7]) * u) / QS;
+  // poses and burning are coded in whole steps, so a step between two frames must not be blended
+  out[8] = Math.floor(x / (unit ? 1 : 2)) === Math.floor(y / (unit ? 1 : 2)) && Math.abs(y - x) < 0.5 ? x + (y - x) * u : u < 0.5 ? x : y;
+  out[9] = (A[o + 9] + (B[o + 9] - A[o + 9]) * u) / QS;
   return true;
 }
-export function noteAt(r: Recording, id: string, tick: number, withRoute = false): AgentNote | null {
-  for (let i = r.notes.length - 1; i >= 0; i--) {
-    const n = r.notes[i];
-    if (n.id === id && n.tick <= tick && (!withRoute || n.route)) return n;
+/** Copies one body's position at a frame. */
+export const placeAt = (r: Recording, slot: number, fi: number): V3 | null => {
+  const f = r.frames[fi],
+    o = slot * STRIDE;
+  return f && slot < f.n ? [f.xf[o] / QP, f.xf[o + 1] / QP, f.xf[o + 2] / QP] : null;
+};
+
+/** A hard landing read from the motion itself, for dust and shake. */
+export interface Thump { tick: number; p: V3; v: V3; power: number; slot: number; stone: boolean }
+/** Lookups over a growing recording. Each call only reads what arrived since the last one. */
+export class Index {
+  /** id → slot, and slot → slots of the parts it broke into, low end first. */
+  slot = new Map<string, number>();
+  kids = new Map<number, number[]>();
+  /** "a|b" of the original pieces → tick their fastening let go */
+  released = new Map<string, number>();
+  /** original piece → spans of fire as [from, to] ticks */
+  fires = new Map<string, [number, number][]>();
+  shots = new Map<number, Shot>();
+  shotList: Shot[] = [];
+  thumps: Thump[] = [];
+  /** events by tick, the ones that make something fly */
+  loud: SimEvent[] = [];
+  notes = new Map<string, AgentNote[]>();
+  aims = new Map<string, AimNote[]>();
+  /** where a piece was last chopped */
+  chops = new Map<string, V3>();
+  hurts = new Map<string, number[]>();
+  private nb = 0;
+  private ne = 0;
+  private ns = 0;
+  private nn = 0;
+  private na = 0;
+  private nf = 1;
+  private r: Recording;
+  constructor(r: Recording) {
+    this.r = r;
   }
-  return null;
+  update() {
+    const r = this.r;
+    for (; this.nb < r.bodies.length && r.bodies[this.nb]; this.nb++) {
+      const b = r.bodies[this.nb],
+        p = b.parent === null ? undefined : this.slot.get(b.parent);
+      this.slot.set(b.id, b.slot);
+      if (p !== undefined && b.kind !== 'boulder' && b.kind !== 'bolt') this.kids.set(p, [...(this.kids.get(p) ?? []), b.slot]);
+    }
+    for (; this.ne < r.events.length; this.ne++) {
+      const e = r.events[this.ne];
+      if (e.type === 'release' && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
+      else if (e.type === 'ignite') this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]);
+      else if (e.type === 'doused' || e.type === 'burnt') {
+        const f = this.fires.get(rootId(e.id))?.at(-1);
+        if (f && f[1] === Infinity && e.type === 'doused') f[1] = e.tick;
+      }
+      if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
+      if (e.type === 'hurt') this.hurts.set(e.id, [...(this.hurts.get(e.id) ?? []), e.tick]);
+      if (LOUD.has(e.type)) this.loud.push(e);
+    }
+    for (; this.ns < r.shots.length; this.ns++) {
+      const s = r.shots[this.ns],
+        old = this.shots.get(s.id);
+      if (!old) this.shotList.push(s);
+      else this.shotList[this.shotList.lastIndexOf(old)] = s;
+      this.shots.set(s.id, s);
+    }
+    for (; this.nn < r.notes.length; this.nn++) {
+      const n = r.notes[this.nn],
+        l = this.notes.get(n.id);
+      if (l) l.push(n);
+      else this.notes.set(n.id, [n]);
+    }
+    for (; this.na < r.aims.length; this.na++) { const n = r.aims[this.na], l = this.aims.get(n.id); if (l) l.push(n); else this.aims.set(n.id, [n]); }
+    for (; this.nf < r.frames.length - 1; this.nf++) this.scan(this.nf);
+    return this;
+  }
+  /** Falling or flying things that stop between two frames. */
+  private scan(i: number) {
+    const r = this.r,
+      [a, b, c] = [r.frames[i - 1], r.frames[i], r.frames[i + 1]],
+      d1 = (b.tick - a.tick) / HZ,
+      d2 = (c.tick - b.tick) / HZ;
+    if (d1 <= 0 || d2 <= 0) return;
+    for (let s = 0; s < a.n; s++) {
+      const m = r.bodies[s],
+        o = s * STRIDE;
+      if (!m || m.kind === 'unit' || m.kind === 'bell' || m.died <= c.tick) continue;
+      const vy = (b.xf[o + 1] - a.xf[o + 1]) / QP / d1,
+        vx = (b.xf[o] - a.xf[o]) / QP / d1,
+        vz = (b.xf[o + 2] - a.xf[o + 2]) / QP / d1,
+        sp = Math.hypot(vx, vy, vz);
+      if (sp < 2.2) continue;
+      const jump = Math.hypot((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
+        heavy = m.kind === 'boulder';
+      if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
+    }
+  }
+  /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */
+  turn(id: string, tick: number, x: number, z: number, yaw: number): number {
+    const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), to = (n?: AimNote) => (n ? wrap(Math.atan2(n.target[0] - x, n.target[2] - z) - yaw) : 0), a = to(l[i - 1]), k = Math.min(1, (tick - l[i].tick) / 45);
+    return a + wrap(to(l[i]) - a) * k * k * (3 - 2 * k);
+  }
+  /** Scorch 0..1 left on a piece by its fires up to now. */
+  scorch(id: string, tick: number) {
+    const f = this.fires.get(rootId(id));
+    let s = 0;
+    if (f) for (const [a, b] of f) if (tick > a) s += (Math.min(tick, b) - a) / (HZ * 12);
+    return Math.min(1, s);
+  }
+  note(id: string, tick: number, withRoute = false): AgentNote | null {
+    const l = this.notes.get(id);
+    if (l) for (let i = l.length - 1; i >= 0; i--) if (l[i].tick <= tick && (!withRoute || l[i].route)) return l[i];
+    return null;
+  }
 }
+const LOUD = new Set<EvType>(['split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired']);
+const indexes = new WeakMap<Recording, Index>();
+export const indexOf = (r: Recording) => {
+  let i = indexes.get(r);
+  if (!i) indexes.set(r, (i = new Index(r)));
+  return i.update();
+};
+/** First entry at or after a tick in a list sorted by tick. */
+export function since(list: { tick: number }[], tick: number) {
+  let lo = 0,
+    hi = list.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (list[m].tick < tick) lo = m + 1;
+    else hi = m;
+  }
+  return lo;
+}
+export const noteAt = (r: Recording, id: string, tick: number, withRoute = false) => indexOf(r).note(id, tick, withRoute);
 const FAIL: EvType[] = ['split', 'fracture', 'release', 'bell-detached', 'shift'];
 export const isFailure = (e: SimEvent) => FAIL.includes(e.type);
 export const firstFailure = (r: Recording) =>
@@ -77,8 +222,8 @@ export function capLeader(r: Recording, tick: number): { id: string; p: number }
   if (!f) return null;
   let best: { id: string; p: number } | null = null;
   for (const b of r.bodies)
-    if (b.kind === 'raider' && b.slot < f.n && alive(b, tick)) {
-      const p = f.xf[b.slot * STRIDE + 7];
+    if (b?.kind === 'unit' && b.side === 'raid' && b.slot < f.n && alive(b, tick)) {
+      const p = f.xf[b.slot * STRIDE + 7] / QS;
       if (p > 0.001 && (!best || p > best.p)) best = { id: b.id, p };
     }
   return best;
@@ -129,5 +274,16 @@ export function diff(a: Blueprint, b: Blueprint): string[] {
     dt = b.fastenings.length - a.fastenings.length;
   if (dt) out.push(`${Math.abs(dt)} ${dt > 0 ? 'more' : 'fewer'} fastenings`);
   if (di) out.push(`${Math.abs(di)} ${di > 0 ? 'more' : 'fewer'} in iron`);
+  return out;
+}
+/** Everything the selection is or touched: itself, its parts, and whatever an event names beside it. */
+export function touched(r: Recording, sel: string): Set<string> {
+  const root = rootId(sel),
+    out = new Set<string>([root]);
+  for (const e of r.events) {
+    const ids = [e.id, e.other, ...e.contacts].filter((x): x is string => !!x).map(rootId);
+    if (ids.includes(root)) for (const i of ids) out.add(i);
+  }
+  for (const b of r.bodies) if (b && b.parent && rootId(b.parent) === root) out.add(rootId(b.id));
   return out;
 }

@@ -109,6 +109,15 @@
     font-size: 13px;
     white-space: nowrap;
   }
+  .tag.good {
+    background: #16342bd9;
+  }
+  .vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, transparent 58%, #0c141a6b 100%);
+  }
   .tag.danger {
     background: #8e2f1f;
   }

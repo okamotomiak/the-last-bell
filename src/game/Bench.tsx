@@ -55,6 +55,7 @@ export function Bench() {
           };
           requestAnimationFrame(f);
         });
+        if (stop || !ft.length) return;
         const wall = (performance.now() - t0) / 1000,
           sorted = [...ft].sort((a, b) => a - b),
           r = useGame.getState().rec!,

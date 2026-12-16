@@ -1,0 +1,124 @@
+// One patched standard material draws almost everything. Geometry says what a surface is made of, instances say how worn, burnt, selected or faded it is.
+import * as THREE from 'three';
+
+/** What a triangle is made of. */
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10 } as const;
+export type Surf = keyof typeof S;
+
+function noiseTexture() {
+  const n = 32, d = new Uint8Array(n * n * n);
+  let h = 1234567;
+  for (let i = 0; i < d.length; i++) { h = Math.imul(h ^ (h >>> 15), 2246822519) + 374761393; d[i] = (h >>> 11) & 255; }
+  const t = new THREE.Data3DTexture(d, n, n, n);
+  t.format = THREE.RedFormat; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+export const uniforms = {
+  uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, uLamp: { value: 1 },
+};
+const VERT_HEAD = /* glsl */ `
+attribute vec3 aCol; attribute vec4 aS; attribute vec3 aOff; attribute vec3 iCol; attribute vec4 iA; attribute vec4 iB;
+uniform float uTime; uniform vec3 uWind;
+varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+#include <common>`;
+// aOff is in metres and ignores the instance scale, so bevels, knots and rope keep their size on a piece of any length.
+const VERT = /* glsl */ `
+#include <begin_vertex>
+vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+transformed += aOff / iSc;
+vLocal = position * iSc + aOff;
+if (aS.w > 0.0) {
+  float w = aS.w, gust = length(uWind), ph = iA.z * 40.0 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5;
+  if (aS.x > 8.5) {
+    float g = sin(uTime * (1.6 + gust * 2.0) + ph) * (0.06 + 0.12 * gust) + gust * 0.22;
+    vec2 d = gust > 0.01 ? uWind.xz / gust : vec2(1.0, 0.0);
+    transformed.xz += (d * g + vec2(sin(uTime * 2.3 + ph * 1.7), cos(uTime * 1.9 + ph)) * 0.02) * w / iSc.xz;
+  } else {
+    float fly = clamp(gust * 1.3 + 0.22, 0.0, 1.0);
+    transformed.z += sin(w * 5.5 - uTime * (3.5 + gust * 6.0) + ph) * w * (0.10 + 0.16 * gust);
+    transformed.y += sin(w * 4.0 - uTime * 3.1 + ph) * w * 0.05 - w * w * (1.0 - fly) * 0.35;
+  }
+}
+vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = normal;
+vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
+vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
+const FRAG_HEAD = /* glsl */ `
+uniform highp sampler3D uN; uniform float uTime, uWet, uLamp;
+varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+float fRough, fMetal; vec3 fGlow;
+float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
+#include <common>`;
+const FRAG = /* glsl */ `
+if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
+{
+  vec3 c = vCol, P = vLocal; float s = vS.x, seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
+  float n = texture(uN, P * 0.11 + seed).r;
+  if (s > 0.5 && s < 1.5) {
+    vec3 Q = vS.y < 0.5 ? P.yzx : vS.y < 1.5 ? P.zxy : P.xyz, N = vS.y < 0.5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN.xyz;
+    float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
+    float end = smoothstep(0.75, 0.95, abs(N.z)), ring = 0.5 + 0.5 * sin(length(Q.xy + (h - 0.5) * 0.03) * 190.0);
+    c = mix(c * (0.62 + 0.5 * g + 0.34 * h), c * (0.9 + 0.22 * ring), end);
+    float k = texture(uN, vec3(Q.xy * 0.45, Q.z * 0.07) + seed + 0.3).r;
+    c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, 0.02 + 0.06 * wear, abs(k - 0.5)));
+    if (vB.z > -90.0) {
+      float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.05 + 0.17 * wear) * face, d = abs(Q.z - vB.z + (g - 0.5) * 0.05);
+      float bite = face * step(d, w); c = mix(c, vec3(0.74, 0.46, 0.2) * (0.45 + 0.75 * d / max(w, 0.01)), bite);
+    }
+    fRough = 0.9;
+  } else if (s > 1.5 && s < 2.5) {
+    float b = texture(uN, P * 0.75 + seed).r, m = texture(uN, P * 0.035 + seed * 2.0).r;
+    c *= 0.78 + 0.26 * n + 0.2 * b; c = mix(c, c * vec3(1.1, 1.0, 0.84), m);
+    c = mix(c, vec3(0.2, 0.23, 0.13), 0.4 * smoothstep(0.62, 0.8, n) * smoothstep(0.3, 0.9, vWN.y));
+    float k = texture(uN, P * 0.085 + seed + 0.5).r + (b - 0.5) * 0.05;
+    c *= 1.0 - 0.85 * smoothstep(0.06, 0.4, wear) * (1.0 - smoothstep(0.0, 0.006 + 0.028 * wear, abs(k - 0.5)));
+    fRough = 0.95;
+  } else if (s > 2.5 && s < 3.5) { float b = texture(uN, P * 0.9 + seed).r; c *= 0.7 + 0.6 * b; fRough = 0.42 + 0.3 * n; fMetal = 0.55; }
+  else if (s > 4.5 && s < 5.5) { float b = texture(uN, P * 0.5).r; float pat = smoothstep(0.5, 0.75, n) * smoothstep(0.2, -0.6, vLN.y); c = mix(c * (0.85 + 0.3 * b), vec3(0.16, 0.36, 0.27), pat * 0.55); fRough = 0.3 + pat * 0.4; fMetal = 0.85 - pat * 0.6; }
+  else if (s > 5.5 && s < 6.5) c *= 0.62 + 0.45 * smoothstep(-0.6, 0.7, sin((P.x + P.y * 1.7 + P.z) * 150.0));
+  else if (s > 6.5 && s < 7.5) {
+    float st = texture(uN, vec3(P.xz * 0.012, P.y * 0.07) + 0.2).r, b = texture(uN, P * 0.35).r, big = texture(uN, P * 0.02 + 0.4).r;
+    c *= 0.6 + 0.45 * st + 0.2 * b + 0.25 * big;
+    float top = smoothstep(0.62, 0.86, vWN.y + (n - 0.5) * 0.35); c = mix(c, vec3(0.16, 0.175, 0.075) * (0.75 + 0.6 * b), top * 0.85);
+  } else if (s > 7.5 && s < 8.5) fGlow = c * uLamp;
+  else if (s > 9.5) {
+    float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r, d = texture(uN, vec3(P.xz * 0.6, 0.7)).r, e = texture(uN, vec3(P.xz * 0.28, 0.23)).r;
+    c *= 0.66 + 0.28 * a + 0.26 * b + 0.18 * d; c = mix(c, c * 1.55 + 0.02, smoothstep(0.8, 0.86, e) * 0.5);
+    fRough = 1.0;
+  } else if (s < 0.5) c *= 0.86 + 0.2 * n;
+  c *= 0.74 + 0.26 * smoothstep(-0.05, 0.5, vWY);
+  float ch = clamp(vA.y * 1.5 - (1.0 - n) * 0.6, 0.0, 1.0); c = mix(c, vec3(0.012, 0.01, 0.009), ch * 0.93);
+  if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }
+  float ht = abs(vB.w);
+  if (ht > 0.001) {
+    vec3 tone = vB.w > 0.0 ? vec3(0.76, 0.06, 0.025) : vec3(0.13, 0.5, 0.34);
+    // stripes back the colour up: the closer together, the nearer to breaking
+    float stripe = vB.w > 0.0 ? step(0.62, fract((gl_FragCoord.x + gl_FragCoord.y) / 11.0)) * smoothstep(0.55, 0.8, ht) : 0.0;
+    c = mix(c, tone, min(1.0, ht) * 0.85); c *= 1.0 - 0.45 * stripe; fGlow += tone * ht * 0.12;
+  }
+  if (vA.w > 0.001) { c = mix(c, vec3(0.95, 0.62, 0.16), vA.w * 0.42); fGlow += vec3(0.9, 0.55, 0.12) * vA.w * 0.16; }
+  c *= 1.0 - 0.28 * uWet; fRough = mix(fRough, fRough * 0.55, uWet);
+  diffuseColor.rgb = c;
+}`;
+function patch(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', FRAG_HEAD).replace('#include <color_fragment>', FRAG)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMetal;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
+  };
+  return m;
+}
+export const fx = patch(new THREE.MeshStandardMaterial({ flatShading: true }));
+export const fxSmooth = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }));
+export const fxCloth = patch(new THREE.MeshStandardMaterial({ flatShading: true, side: THREE.DoubleSide }));
+for (const [i, m] of [fx, fxSmooth, fxCloth].entries()) m.customProgramCacheKey = () => `lb${i}`;
+
+/** Shadows skip anything faded out, so a ghost casts nothing. */
+export const depth = new THREE.MeshDepthMaterial();
+depth.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 iB; varying float vG;\n#include <common>').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = iB.x;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying float vG;\n#include <common>').replace('#include <clipping_planes_fragment>', 'if (vG > 0.3) discard;\n#include <clipping_planes_fragment>');
+};

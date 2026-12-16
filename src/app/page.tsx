@@ -5,6 +5,8 @@ const Game = dynamic(() => import('../game/Game'), {
   ssr: false,
   loading: () => <div className="loading">Opening the yard</div>,
 });
+/** ?gallery shows every model and state without a run. */
+const Gallery = dynamic(() => import('../game/view/gallery'), { ssr: false });
 export default function Page() {
-  return <Game />;
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).has('gallery') ? <Gallery /> : <Game />;
 }

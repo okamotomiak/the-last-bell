@@ -1,0 +1,113 @@
+// Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
+import * as THREE from 'three';
+import type { EngineType, Kind } from '../../sim/model.ts';
+import { clamp, hash } from '../../sim/math.ts';
+import { Batch, pen } from './batch.ts';
+import { Kit, COL, cordGeo } from './shapes.ts';
+import { fxCloth } from './material.ts';
+
+const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI;
+const E = new THREE.Euler(0, 0, 0, 'YXZ'), L = new THREE.Matrix4(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), SC = new THREE.Vector3(), D = new THREE.Vector3();
+/** out = parent × (move, then turn). Turns apply as yaw, then pitch, then roll. */
+export function joint(out: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, k = 1) {
+  L.makeRotationFromEuler(E.set(rx, ry, rz)); if (k !== 1) L.scale(SC.set(k, k, k)); L.setPosition(x, y, z); return out.multiplyMatrices(parent, L);
+}
+/** Stamps a unit shape stretched between two world points. */
+export function span(b: Batch, p: THREE.Vector3, q: THREE.Vector3, r: number) {
+  D.subVectors(q, p); const n = D.length(); if (n < 1e-4) return; Q.setFromUnitVectors(UP, D.divideScalar(n)); L.compose(D.addVectors(p, q).multiplyScalar(0.5), Q, SC.set(r, n, r)); b.put(L);
+}
+const at = (v: THREE.Vector3, m: THREE.Matrix4, x: number, y: number, z: number) => v.set(x, y, z).applyMatrix4(m);
+
+const frames: Record<string, () => THREE.BufferGeometry> = {
+  catapult: () => kit(k => {
+    for (const x of [-0.6, 0.6]) { k.box(0.17, 0.2, 2.35, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.46, 0] }, 0.025); for (const z of [-0.85, 0.85]) k.wheel(0.37, 0.12, { at: [x * 1.27, 0.37, z] }); k.timber([x, 0.5, 0.18], [x, 1.5, 0.3], 0.15, { c: COL.sawn }).timber([x, 0.55, 1.05], [x, 1.35, 0.34], 0.11, { c: COL.dark }).timber([x, 0.55, -0.6], [x, 1.1, 0.16], 0.1, { c: COL.dark }).box(0.21, 0.07, 0.21, { s: 'iron', c: COL.iron, at: [x, 1.3, 0.28] }, 0.01); }
+    for (const z of [-1.05, 0.62, 1.08]) k.box(1.3, 0.16, 0.16, { s: 'wood', ax: 0, c: COL.sawn, at: [0, 0.46, z] }, 0.02); k.box(1.46, 0.2, 0.2, { s: 'wood', ax: 0, c: COL.dark, at: [0, 1.5, 0.3] }, 0.03).pole(0.14, 0.14, 0.62, 9, { c: COL.hide, at: [0, 1.5, 0.21], r: [0, 0, PI / 2] });
+    k.pole(0.13, 0.13, 1.06, 10, { s: 'rope', c: COL.rope, at: [0, 0.56, -0.02], r: [0, 0, PI / 2] }); for (const x of [-0.71, 0.71]) k.pole(0.17, 0.17, 0.07, 10, { s: 'iron', c: COL.iron, at: [x, 0.56, -0.02], r: [0, 0, PI / 2] }).box(0.05, 0.42, 0.06, { s: 'iron', c: COL.ironL, at: [x * 1.06, 0.56, -0.02], r: [0.5, 0, 0] }, 0.01);
+    k.pole(0.06, 0.06, 1.34, 7, { s: 'wood', c: COL.dark, at: [0, 0.62, -1.02], r: [0, 0, PI / 2] }); for (const x of [-0.78, 0.78]) for (const a of [0, 1.57]) k.box(0.03, 0.5, 0.045, { s: 'wood', c: COL.cutWood, at: [x, 0.62, -1.02], r: [a + 0.4, 0, 0] }, 0.006);
+  }),
+  trebuchet: () => kit(k => {
+    for (const x of [-0.95, 0.95]) { k.box(0.22, 0.22, 3.6, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.14, 0] }, 0.03); for (const z of [-1.55, 1.55]) k.timber([x, 0.2, z], [x * 0.72, 3.02, 0], 0.19, { c: COL.sawn }); k.timber([x * 0.9, 0.95, -1.12], [x * 0.9, 0.95, 1.12], 0.12, { c: COL.dark }).timber([x * 0.8, 1.95, -0.6], [x * 0.8, 1.95, 0.6], 0.11, { c: COL.dark }).timber([x * 1.5, 0.18, 0], [x * 0.8, 2.1, 0], 0.13, { c: COL.dark }).box(0.28, 0.34, 0.4, { s: 'iron', c: COL.iron, at: [x * 0.72, 3.02, 0] }, 0.03); k.box(0.62, 0.16, 0.2, { s: 'wood', ax: 0, c: COL.sawnB, at: [x * 1.25, 0.11, 0] }, 0.02); }
+    for (const z of [-1.7, -0.5, 0.7, 1.7]) k.box(2.1, 0.18, 0.18, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.14, z] }, 0.025); for (let i = 0; i < 4; i++) k.box(0.15, 0.05, 2.5, { s: 'wood', ax: 2, c: i % 2 ? COL.sawn : COL.cutWood, at: [(i - 1.5) * 0.16, 0.26, -0.45] }, 0.01);
+    k.pole(0.09, 0.09, 1.8, 9, { s: 'iron', c: COL.ironL, at: [0, 3.02, 0], r: [0, 0, PI / 2] }).pole(0.1, 0.1, 1.7, 8, { s: 'wood', c: COL.sawn, at: [0, 0.55, -1.5], r: [0, 0, PI / 2] }).pole(0.15, 0.15, 0.5, 9, { s: 'rope', c: COL.rope, at: [0, 0.55, -1.5], r: [0, 0, PI / 2] }); for (const x of [-0.85, 0.85]) { k.timber([x, 0.2, -1.5], [x, 0.62, -1.5], 0.12, { c: COL.dark }); for (let i = 0; i < 3; i++) k.box(0.035, 0.95, 0.05, { s: 'wood', c: COL.cutWood, at: [x * 1.14, 0.55, -1.5], r: [(i * PI) / 3 + 0.2, 0, 0] }, 0.006); }
+  }),
+  /** the ballista's legs, which stay put while the bow turns */
+  stand: () => kit(k => {
+    for (const s of [-1, 1]) { k.timber([s * 0.42, 0, 0.5], [s * 0.08, 0.72, 0.1], 0.11, { c: COL.sawnB }).timber([s * 0.42, 0, -0.55], [s * 0.08, 0.72, -0.05], 0.11, { c: COL.sawnB }).timber([s * 0.36, 0.15, 0.42], [s * 0.36, 0.15, -0.46], 0.08, { c: COL.dark }); }
+  }),
+  ballista: () => kit(k => {
+    k.box(0.24, 0.17, 1.75, { s: 'wood', ax: 2, c: COL.sawn, at: [0, 0.83, -0.03] }, 0.025).box(0.09, 0.05, 1.7, { s: 'iron', c: COL.iron, at: [0, 0.935, -0.03] }, 0.008); for (const y of [0.64, 1.2]) k.box(1.0, 0.09, 0.22, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, 0.45] }, 0.02);
+    for (const x of [-0.45, -0.17, 0.17, 0.45]) k.box(0.06, 0.6, 0.2, { s: 'wood', c: '#ffffff', tint: true, at: [x, 0.92, 0.45] }, 0.012); for (const x of [-0.31, 0.31]) { k.pole(0.085, 0.085, 0.6, 9, { s: 'rope', c: COL.rope, at: [x, 0.92, 0.45] }); for (const y of [0.6, 1.25]) k.pole(0.11, 0.11, 0.05, 9, { s: 'iron', c: COL.ironL, at: [x, y, 0.45] }); }
+    k.pole(0.05, 0.05, 0.4, 7, { s: 'wood', c: COL.dark, at: [0, 0.83, -0.8], r: [0, 0, PI / 2] }); for (const x of [-0.22, 0.22]) for (const a of [0.3, 1.87]) k.box(0.025, 0.42, 0.035, { s: 'wood', c: COL.cutWood, at: [x, 0.83, -0.8], r: [a, 0, 0] }, 0.005);
+  }),
+  mangonel: () => kit(k => {
+    for (const x of [-0.46, 0.46]) k.box(0.15, 0.17, 1.6, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.1, 0] }, 0.02).timber([x, 0.15, 0.1], [x, 1.08, 0.22], 0.13, { c: COL.sawn }).timber([x, 0.15, 0.72], [x, 0.95, 0.26], 0.09, { c: COL.dark }).box(0.17, 0.06, 0.18, { s: 'bronze', c: COL.ochre, at: [x, 0.92, 0.2] }, 0.01);
+    for (const z of [-0.72, 0.72]) k.box(1.06, 0.14, 0.14, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.1, z] }, 0.02); k.box(1.1, 0.16, 0.16, { s: 'wood', ax: 0, c: COL.dark, at: [0, 1.08, 0.22] }, 0.02).pole(0.11, 0.11, 0.46, 8, { c: COL.chalk, at: [0, 1.08, 0.15], r: [0, 0, PI / 2] }).pole(0.1, 0.1, 0.84, 9, { s: 'rope', c: COL.rope, at: [0, 0.28, -0.05], r: [0, 0, PI / 2] });
+    for (const x of [-1, 1]) k.box(0.05, 0.5, 0.62, { c: '#ffffff', tint: true, at: [x * 0.555, 0.5, 0.42] }, 0.02).box(0.06, 0.3, 0.09, { c: COL.chalk, at: [x * 0.56, 0.5, 0.42] }, 0.01).box(0.06, 0.09, 0.32, { c: COL.chalk, at: [x * 0.56, 0.55, 0.42] }, 0.01);
+  }),
+  ram: () => kit(k => {
+    for (const x of [-0.58, 0.58]) { k.box(0.15, 0.18, 3.35, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.45, 0] }, 0.02); for (const z of [-1.2, 1.2]) k.wheel(0.36, 0.12, { at: [x * 1.22, 0.36, z] }); for (const z of [-1.45, 0, 1.45]) k.timber([x, 0.5, z], [x, 1.3, z], 0.12, { c: COL.sawn }).timber([x * 1.12, 1.26, z], [0, 1.94, z], 0.11, { c: COL.dark }); }
+    for (const z of [-1.55, 1.55]) k.box(1.3, 0.13, 0.13, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.45, z] }, 0.02); k.box(0.12, 0.12, 3.5, { s: 'wood', ax: 2, c: COL.dark, at: [0, 1.95, 0] }, 0.02);
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) k.box(0.52, 0.045, 0.92, { c: [COL.hide, COL.hideB, '#6b4a30', '#866244'][(i + j * 3 + (s > 0 ? 1 : 0)) % 4], at: [s * (0.24 + j * 0.42), 1.83 - j * 0.33 + (i % 2) * 0.012, (i - 1.5) * 0.86], r: [0, (hash(i, j + s) - 0.5) * 0.07, -s * 0.66] }, 0.018);
+    for (const z of [-1.76, 1.76]) k.timber([-0.72, 1.16, z], [0, 1.9, z], 0.07, { c: COL.ember, s: 'plain' }).timber([0.72, 1.16, z], [0, 1.9, z], 0.07, { c: COL.ember, s: 'plain' });
+  }),
+  tower: () => kit(k => {
+    const W = 1.0, Z = 1.1; for (const x of [-W, W]) for (const z of [-Z, Z]) { k.timber([x, 0.35, z], [x * 0.94, 5.0, z * 0.94], 0.17, { c: COL.sawnB }); k.wheel(0.4, 0.15, { at: [x * 1.08, 0.4, z * 0.72] }); }
+    for (const y of [0.62, 2.1, 3.55]) { k.box(2.1, 0.1, 2.3, { s: 'wood', ax: 0, c: COL.sawn, at: [0, y, 0] }, 0.02); for (const x of [-1.04, 1.04]) k.box(0.1, 0.16, 2.4, { s: 'wood', ax: 2, c: COL.dark, at: [x, y, 0] }, 0.015); for (const z of [-1.14, 1.14]) k.box(2.2, 0.16, 0.1, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, z] }, 0.015); }
+    for (const x of [-1.06, 1.06]) for (const [a, b] of [[0.7, 2.0], [2.2, 3.45]]) { const s = Math.sign(x); for (let i = 0; i < 5; i++) if (i !== 2) k.box(0.05, b - a, 0.42, { s: 'wood', c: [COL.sawn, COL.sawnB, '#8a6138'][i % 3], at: [x, (a + b) / 2, (i - 2) * 0.45] }, 0.01); k.timber([x + s * 0.04, a + 0.1, -1], [x + s * 0.04, b - 0.1, 1], 0.09, { c: COL.dark }); }
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 3; i++) k.box(0.78, 0.86, 0.05, { c: [COL.hide, COL.hideB, '#6b4a30'][(i + r * 2) % 3], at: [(i - 1) * 0.72, 0.95 + r * 0.72, 1.2 + (r + i) % 2 * 0.02], r: [-0.05, 0, (hash(i, r) - 0.5) * 0.1] }, 0.02);
+    for (const x of [-1.04, 1.04]) for (let i = 0; i < 4; i++) k.box(0.07, i % 2 ? 0.72 : 1.0, 0.56, { s: 'wood', c: i % 2 ? COL.sawnB : COL.sawn, at: [x, 3.95 + (i % 2 ? 0 : 0.14), (i - 1.5) * 0.58] }, 0.012); for (const x of [-0.26, 0.26]) k.pole(0.035, 0.035, 5.1, 5, { s: 'wood', c: COL.cutWood, at: [x, 2.9, -1.28], r: [0.04, 0, 0] }); for (let i = 0; i < 12; i++) k.box(0.52, 0.045, 0.045, { s: 'wood', ax: 0, c: COL.cutWood, at: [0, 0.6 + i * 0.36, -1.37 + i * 0.015] }, 0.006);
+    for (const x of [-0.94, 0.94]) k.pole(0.03, 0.03, 1.3, 5, { s: 'wood', c: COL.dark, at: [x, 5.5, -1.02] });
+  }),
+};
+const parts = {
+  arm: () => kit(k => { k.box(0.15, 1.75, 0.17, { s: 'wood', c: COL.sawn, at: [0, 0.82, 0] }, 0.03); for (const y of [0.5, 1.1]) k.box(0.18, 0.1, 0.2, { s: 'rope', c: COL.rope, at: [0, y, 0] }, 0.01); k.geo(new THREE.SphereGeometry(0.27, 9, 5, 0, PI * 2, PI * 0.45, PI * 0.55), { s: 'wood', c: COL.dark, at: [0, 1.84, 0.06], r: [PI / 2, 0, 0] }).geo(new THREE.TorusGeometry(0.265, 0.035, 5, 11), { s: 'iron', c: COL.iron, at: [0, 1.84, 0.08] }); }),
+  tArm: () => kit(k => { k.timber([0, -1.15, 0], [0, 1.1, 0], 0.26, { c: COL.sawn }).timber([0, 1.0, 0], [0, 3.35, 0], 0.17, { c: COL.sawn }); for (const y of [-0.7, -0.25, 0.35, 0.95, 1.6, 2.4]) k.box(y > 1 ? 0.2 : 0.3, 0.1, y > 1 ? 0.2 : 0.3, { s: y > 0.5 ? 'rope' : 'iron', c: y > 0.5 ? COL.rope : COL.iron, at: [0, y, 0] }, 0.012); k.box(0.05, 0.2, 0.05, { s: 'iron', c: COL.ironL, at: [0, 3.42, 0] }, 0.01); }),
+  weight: () => kit(k => { for (const x of [-0.5, 0.5]) k.box(0.07, 0.62, 0.1, { s: 'iron', c: COL.iron, at: [x * 0.5, -0.28, 0] }, 0.01); k.box(1.05, 0.85, 0.9, { s: 'wood', ax: 0, c: COL.dark, at: [0, -0.95, 0] }, 0.03); for (const y of [-0.65, -1.22]) k.box(1.1, 0.1, 0.95, { s: 'iron', c: COL.iron, at: [0, y, 0] }, 0.012); for (let i = 0; i < 7; i++) k.ball(0.17, { s: 'stone', c: COL.boulder, at: [(hash(i, 1) - 0.5) * 0.75, -0.52, (hash(i, 2) - 0.5) * 0.6] }, 0, 0.2, i); }),
+  pouch: () => kit(k => k.geo(new THREE.SphereGeometry(0.34, 8, 4, 0, PI * 2, PI * 0.5, PI * 0.4), { c: COL.hide })),
+  limb: () => kit(k => k.box(0.62, 0.075, 0.075, { s: 'wood', ax: 0, c: COL.cutWood, at: [0.29, 0, 0] }, 0.015).box(0.06, 0.11, 0.1, { s: 'iron', c: COL.iron, at: [0.58, 0, 0] }, 0.01)),
+  ramLog: () => kit(k => { k.pole(0.2, 0.22, 3.5, 10, { s: 'wood', ax: 2, c: COL.bark, r: [PI / 2, 0, 0] }); for (const z of [-1.1, 0.2, 1.2]) k.pole(0.235, 0.235, 0.1, 10, { s: 'iron', c: COL.iron, at: [0, 0, z], r: [PI / 2, 0, 0] }); k.pole(0.2, 0.28, 0.34, 8, { s: 'iron', c: COL.ironL, at: [0, 0, 1.83], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(0.2, 0.2, 8), { s: 'iron', c: COL.iron, at: [0, 0, 2.08], r: [PI / 2, 0, 0] }); for (const s of [-1, 1]) k.geo(new THREE.TorusGeometry(0.13, 0.035, 5, 8, PI * 1.2), { s: 'iron', c: COL.ironL, at: [s * 0.2, 0.06, 1.8], r: [0, PI / 2, 0] }); }),
+  ramp: () => kit(k => { for (let i = 0; i < 6; i++) k.box(0.31, 2.05, 0.07, { s: 'wood', c: i % 2 ? COL.sawn : COL.cutWood, at: [(i - 2.5) * 0.32, 1.02, 0] }, 0.012); for (const y of [0.25, 1.0, 1.75]) k.box(1.92, 0.11, 0.07, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, -0.06] }, 0.012); for (const x of [-0.7, 0, 0.7]) k.geo(new THREE.ConeGeometry(0.06, 0.26, 4), { s: 'iron', c: COL.ironL, at: [x, 2.14, 0] }); k.box(0.62, 0.62, 0.02, { c: COL.ember, at: [0, 1.28, 0.05], r: [0, 0, 0.785] }, 0.005).box(0.3, 0.3, 0.02, { c: COL.soot, at: [0, 1.28, 0.065], r: [0, 0, 0.785] }, 0.005); }),
+  tray: () => kit(k => { k.box(0.8, 0.07, 0.8, { s: 'wood', ax: 0, c: COL.sawnB, at: [0, 0.035, 0] }, 0.012); for (const s of [-1, 1]) k.box(0.07, 0.13, 0.8, { s: 'wood', ax: 2, c: COL.dark, at: [s * 0.37, 0.1, 0] }, 0.012).box(0.8, 0.13, 0.07, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.1, s * 0.37] }, 0.012); }),
+  rock: () => kit(k => k.ball(1, { s: 'stone', c: '#ffffff', tint: true }, 1, 0.3, 9)),
+  flag: () => kit(k => k.cloth(0.62, 0.36, { c: '#ffffff', tint: true }, 'point')),
+};
+type Part = keyof typeof parts;
+const ROCKS: [number, number, number, number][] = [[-0.2, 0.2, -0.2, 0.17], [0.19, 0.2, -0.17, 0.18], [-0.17, 0.2, 0.2, 0.18], [0.2, 0.19, 0.2, 0.16], [0, 0.22, 0.02, 0.17], [-0.09, 0.44, -0.07, 0.16], [0.11, 0.44, 0.07, 0.16], [0.01, 0.61, 0, 0.13]];
+const ember = new THREE.Color(COL.ember), verd = new THREE.Color(COL.verd), stone = new THREE.Color(COL.boulder), rope = new THREE.Color(COL.rope), white = new THREE.Color('#fff'), grey = new THREE.Color('#8d8a82');
+
+export class EngineArt {
+  group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
+  constructor() {
+    for (const k in frames) this.f[k] = new Batch(frames[k](), { cap: 6 }); for (const k in parts) this.p[k as Part] = new Batch(parts[k as Part](), { cap: 16, mat: k === 'flag' || k === 'pouch' ? fxCloth : undefined }); this.group.add(...this.all.map(b => b.mesh));
+  }
+  get all() { return [...Object.values(this.f), ...Object.values(this.p), this.cord]; }
+  private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
+  private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
+  /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
+  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0): boolean {
+    const { m, n, p } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn); if (this.f[type]) this.f[type].put(base);
+    const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
+    if (type === 'catapult' || type === 'mangonel') {
+      const big = type === 'catapult', k = big ? 1 : 0.68, px = big ? 0.56 : 0.28, pz = big ? -0.02 : -0.05, a = 0.14 - 1.52 * w; pen.tint(white); p.arm.put(joint(m, base, 0, px, pz, a, 0, 0, k));
+      if (w > 0.45) { pen.tint(stone); p.rock.put(joint(n, m, 0, 1.84, 0.16, 0, 0, 0, 0.24)); } if (w > 0.03) this.line(at(A, m, 0, 1.45, -0.05), at(B, base, 0, big ? 0.62 : 0.2, big ? -1.02 : -0.7), 0.018);
+      if (big) flag(0.6, 1.95, 0.3); else flag(-0.46, 1.55, 0.22, 0.8); this.line(at(A, base, big ? 0.6 : -0.46, big ? 1.5 : 1.0, big ? 0.3 : 0.22), at(B, base, big ? 0.6 : -0.46, big ? 2.14 : 1.72, big ? 0.3 : 0.22), 0.016);
+    } else if (type === 'trebuchet') {
+      const a = 0.16 - 2.62 * w; pen.tint(white); p.tArm.put(joint(m, base, 0, 3.02, 0, a, 0, 0)); at(A, m, 0, -1.02, 0); joint(n, base, 0, 0, 0); n.setPosition(A); p.weight.put(n);
+      at(A, m, 0, 3.46, 0); const s = -0.1 + 1.45 * w, lx = Math.sin(s) * 1.5, ly = -Math.cos(s) * 1.5; joint(n, base, 0, 0, 0); B.set(0, ly, lx).transformDirection(n).multiplyScalar(1.5).add(A); B.y = Math.max(B.y, base.elements[13] + 0.42); const bx = B.x, by = B.y, bz = B.z;
+      n.setPosition(B.x, B.y + 0.1, B.z); pen.tint(white); p.pouch.put(n); if (w > 0.35) { pen.tint(stone); joint(n, n, 0, -0.1, 0, 0, 0, 0, 0.33); p.rock.put(n); } for (const o of [-0.1, 0.1]) { B.set(bx + o, by, bz); this.line(A, B, 0.016); }
+      flag(0.7, 4.0, 0, 1.3); this.line(at(A, base, 0.7, 3.1, 0), at(B, base, 0.7, 4.24, 0), 0.02);
+    } else if (type === 'ballista') {
+      const a = 0.12 + 0.95 * w; pen.tint(white); for (const s of [-1, 1]) { joint(m, base, s * 0.31, 0.95, 0.45, 0, s > 0 ? a : PI - a, 0); p.limb.put(m); at(s > 0 ? A : B, m, 0.58, 0, 0); } at(C, base, 0, 0.98, 0.22 - 0.72 * w); this.line(A, C, 0.011); this.line(B, C, 0.011);
+      if (w > 0.6) { pen.tint(white); at(A, base, 0, 1.0, 0.2 - 0.72 * w); at(B, base, 0, 1.0, 1.25 - 0.72 * w); span(this.cord, A, B, 0.032); } if (home) { flag(0.45, 1.75, 0.45, 0.75); this.line(at(A, base, 0.45, 1.2, 0.45), at(B, base, 0.45, 1.9, 0.45), 0.013); }
+    } else if (type === 'ram') {
+      const z = 0.28 - 0.95 * w; pen.tint(white); p.ramLog.put(joint(m, base, 0, 0.86 + 0.14 * w * w, z)); for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
+    } else if (type === 'tower') {
+      pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], (PI / 2 + 0.08) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
+    } else if (type === 'rocks') {
+      pen.tint(white); p.tray.put(base); const left = Math.round(8 * (1 - w)); for (let i = 0; i < left; i++) { const r = ROCKS[i]; pen.tint(i % 3 ? stone : grey); p.rock.put(joint(m, base, r[0], r[1], r[2], i, i * 2, 0, r[3])); }
+    } else return false;
+    return true;
+  }
+}
+/** Height and forward offset of the ramp's hinge. The ramp is 2.05 m long. */
+export const TOWER_HINGE: [number, number] = [3.62, 1.2];

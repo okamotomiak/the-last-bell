@@ -1,0 +1,190 @@
+// Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
+import * as THREE from 'three';
+import { SPEC, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
+import { ZUP, hash, qmul } from '../../sim/math.ts';
+import { POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
+import { Batch, pen } from './batch.ts';
+import { fxSmooth, fxCloth } from './material.ts';
+import { EngineArt, joint } from './engines.ts';
+import { PeopleArt, newWalk, type Walk } from './people.ts';
+import * as G from './shapes.ts';
+
+/** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
+export interface Thing { meta: BodyMeta; pose: Float32Array; wear?: number; tone?: number }
+/** tone: 0 normal, 1 allowed, 2 not allowed */
+export interface Flame { x: number; y: number; z: number; k: number; r: number; seed: number }
+export interface PaintState {
+  time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
+  sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: string | null;
+  /** the film camera: people right in front of it fade */
+  lens: THREE.Vector3 | null;
+}
+const idHash = new Map<string, number>();
+export const seedOf = (id: string) => { let h = idHash.get(id); if (h === undefined) { let n = 7; for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) | 0; idHash.set(id, (h = hash(n, 11))); } return h; };
+const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
+const at = (p: V3, q: readonly number[]) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[9] = 1; return a; };
+export function pieceThing(p: Piece, tone = 0): Thing {
+  const s = SPEC[p.kind], q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
+  return { meta: meta(p.id, s.shape, log ? (post ? [0.2, s.size[1], 0.2] : [s.size[1] / 2, s.size[0], s.size[1] / 2]) : s.size, p.kind), pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q), wear: p.wear, tone };
+}
+const HALF = 0.87;
+export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
+export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
+  const b = s.bell, log = (id: string, d: V3, p: V3, q: readonly number[]) => ({ meta: meta(id, 'log', d, undefined, 'home', true), pose: at(p, q) });
+  return [
+    ...bp.pieces.map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
+    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
+    ...(s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
+    log('frame-post-1', [0.2, 2.4, 0.2], [b[0] - 0.95, b[1] + 1.2, b[2]], [0, 0, 0, 1]), log('frame-post-2', [0.2, 2.4, 0.2], [b[0] + 0.95, b[1] + 1.2, b[2]], [0, 0, 0, 1]), log('frame-beam-1', [0.15, 2.4, 0.15], [b[0], b[1] + 2.55, b[2]], ZUP),
+    { meta: meta('bell', 'bell', [0.36, 0.7, 0.36]), pose: at([b[0], b[1] + 1.85, b[2]], [0, 0, 0, 1]) },
+  ];
+}
+
+// ---- fastenings, each fixed to the piece it hugs ----
+type TieShape = 'rope' | 'strap' | 'footRope' | 'footIron' | 'mound' | 'loopRope' | 'loopIron' | 'mortar';
+interface TiePart { host: string; shape: TieShape; along: number; local: THREE.Matrix4 }
+export interface Tie { key: string; parts: TiePart[] }
+export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
+  const byId = new Map(bp.pieces.map(p => [p.id, p])), spot = new Map(contacts(bp.pieces, terrain).map(c => [pairKey(c.a, c.b), c.p])), one = new THREE.Vector3(1, 1, 1);
+  const frame = (p: Piece) => { const t = pieceThing(p).pose; return new THREE.Matrix4().compose(new THREE.Vector3(t[0], t[1], t[2]), new THREE.Quaternion(t[3], t[4], t[5], t[6]), one); };
+  return bp.fastenings.flatMap(f => {
+    const p = spot.get(pairKey(f.a, f.b)), a = byId.get(f.a), b = f.b === 'ground' ? null : byId.get(f.b); if (!p || !a || b === undefined) return [];
+    const parts: TiePart[] = [], P = new THREE.Vector3(...p), iron = f.kind === 'iron';
+    if (f.kind === 'mortar') {
+      const m = frame(a), inv = m.clone().invert(), l = P.clone().applyMatrix4(inv), box = new THREE.Matrix4();
+      if (b && a.kind === 'wedge' && b.kind === 'wedge') { const s = Math.sign(l.x) || 1; box.compose(new THREE.Vector3(s * 0.343, 0, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * 0.225), new THREE.Vector3(0.05, 0.494, 0.492)); }
+      else {
+        const A = obb(a), ha = aabbHalf(A), square = (q: Piece) => !q.roll && q.yaw % 90 === 0, c = [p[0], p[1], p[2]], s = [0, 0, 0];
+        if (b && square(a) && square(b)) { const B = obb(b), hb = aabbHalf(B); for (let i = 0; i < 3; i++) { const lo = Math.max(A.c[i] - ha[i], B.c[i] - hb[i]), hi = Math.min(A.c[i] + ha[i], B.c[i] + hb[i]); c[i] = (lo + hi) / 2; s[i] = hi - lo > 0.07 ? hi - lo - 0.008 : 0.055; } }
+        else { const q = b && b.kind !== 'wedge' && SPEC[b.kind].size[0] < SPEC[a.kind].size[0] ? b : a, d = q.kind === 'wedge' ? [0.5, 0, 0.5] : SPEC[q.kind].size; s[0] = d[0] - 0.01; s[1] = 0.05; s[2] = d[2] - 0.01; if (q !== a || a.kind !== 'wedge') { c[0] = b ? p[0] : a.x; c[2] = b ? p[2] : a.z; } }
+        const turn = b && square(a) && square(b) ? new THREE.Quaternion() : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (a.yaw * Math.PI) / 180); box.compose(new THREE.Vector3(...c), turn, new THREE.Vector3(...s)).premultiply(inv);
+      }
+      parts.push({ host: a.id, shape: 'mortar', along: l.x, local: box });
+    } else for (const h of b ? [a, b] : [a]) {
+      const shape = SPEC[h.kind].shape; if (shape !== 'log' && shape !== 'board') continue; const m = frame(h), l = P.clone().applyMatrix4(m.clone().invert()), s = SPEC[h.kind].size;
+      if (shape === 'board') { const x = THREE.MathUtils.clamp(l.x, -1.15, 1.15); parts.push({ host: h.id, shape: iron ? 'loopIron' : 'loopRope', along: x, local: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, 0), new THREE.Quaternion(), new THREE.Vector3(1, s[1], s[2])) }); continue; }
+      const post = h.kind === 'post', L = post ? s[1] : s[0], r = post ? 0.2 : s[1] / 2, up = new THREE.Vector3(0, 1, 0).transformDirection(m).y, foot = !b && Math.abs(up) > 0.3, y = foot ? (up > 0 ? -L / 2 : L / 2) : THREE.MathUtils.clamp(l.y, -L / 2 + 0.14, L / 2 - 0.14);
+      const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));
+      parts.push({ host: h.id, shape: foot ? (iron ? 'footIron' : 'footRope') : iron ? 'strap' : 'rope', along: y, local }); if (foot && post) parts.push({ host: h.id, shape: 'mound', along: y, local });
+    }
+    return [{ key: [f.a, f.b].sort().join('|'), parts }];
+  });
+}
+
+const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#14110c');
+const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+
+export class Painter {
+  group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); flames: Flame[] = []; nFlames = 0;
+  private b = {
+    log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
+    deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
+    rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
+    gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
+  };
+  private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
+  constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group); this.group.matrixAutoUpdate = false; }
+  get batches(): Batch[] { return [...Object.values(this.b), ...this.engines.all, ...this.people.all]; }
+  private list = this.batches;
+
+  paint(s: PaintState) {
+    this.s = s; this.nFlames = 0; for (const b of this.list) b.begin();
+    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); }
+    if (s.rec !== this.recId) { this.recId = s.rec; this.walks.clear(); }
+    const r = s.rec; this.idx = r ? indexOf(r) : null;
+    if (r && r.frames.length) {
+      const fi = frameAt(r, s.tick); for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
+      for (const t of s.ties) if (!((this.idx!.released.get(t.key) ?? Infinity) <= s.tick)) for (const p of t.parts) this.tie(p, r, fi);
+    } else {
+      for (const t of s.still) if (t.meta.id !== s.hide) this.body(t.meta, t.pose, 0, t.wear, 0);
+      for (const t of s.ties) for (const p of t.parts) if (p.host !== s.hide) this.tie(p, null, 0);
+    }
+    for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
+    for (const b of this.list) b.end();
+  }
+  private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
+  private flame(x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (this.flames[this.nFlames] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; this.nFlames++; }
+
+  private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
+    const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), burn = b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge', aux = a[8], lit = burn ? aux : b.kind !== 'unit' && aux >= 2 ? 0.9 : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? 1 : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' ? a[7] : 0;
+    if (lit > 0 || this.idx?.fires.size) pen.scorch = Math.max(lit * 0.5, this.idx?.scorch(b.id, s.tick) ?? 0);
+    P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
+    switch (b.kind) {
+      case 'log': {
+        M.compose(P, Q, S.set(d[0], d[1], d[0])); pen.tint(b.frame ? C.frame : d[0] < 0.18 ? C.barkB : C.bark, j * (b.frame ? 1.15 : 1));
+        const c = this.idx?.chops.get(b.id); if (c && pen.wear > 0.04) { V.set(c[0], c[1], c[2]).sub(P).applyQuaternion(q2.copy(Q).invert()); pen.bite = THREE.MathUtils.clamp(V.y, -d[1] / 2, d[1] / 2); }
+        (b.frame ? B.frame : B.log).put(M); pen.bite = -99;
+        for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? 0.5 : -0.5) * d[1], 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX); B.splinter.put(M2.compose(V, q2, S.set(d[0], d[0] * 1.25, d[0]))); }
+        this.burnAlong(lit, 1, d[1], d[0], seed); break;
+      }
+      case 'board': { M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j); (d[2] > 0.7 ? B.deck : B.slab).put(M); this.burnAlong(lit, 0, d[0], 0.2, seed); break; }
+      case 'stone': {
+        pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3))); B.stone.put(M.compose(P, Q, S.set(d[0], d[1], d[2])));
+        for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * d[0], 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
+      }
+      case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(1, 1, 1))); break;
+      case 'boulder': pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
+      case 'bolt': B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
+      case 'bell': B.bell.put(M.compose(P, Q, S.set(1.08, 1.08, 1.08))); B.clapper.put(M); break;
+      case 'ladder': B.ladder.put(M.compose(P, Q, S.set(d[0] / 0.55, d[1], 1))); if (lit) this.burnAlong(lit, 1, d[1], 0.1, seed); break;
+      case 'gate': this.gate(b, a, lit); break;
+      case 'bridge': this.bridge(b, lit); break;
+      case 'trap': this.trap(b, aux, lit, seed); break;
+      case 'engine': {
+        V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); if (b.side === 'raid') pen.sel = Math.max(pen.sel, s.target === b.id ? 0.4 : 0);
+        V.set(0, 0, 1).applyQuaternion(Q); const turn = this.idx && Math.abs(V.y) < 0.5 ? this.idx.turn(b.id, s.tick, P.x, P.z, Math.atan2(V.x, V.z)) : 0;
+        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, aux >= 2 ? aux - 2 : aux, s.time, s.wind, b.type === 'ram' || b.type === 'tower' || b.type === 'rocks' ? 0 : turn); if (lit) for (let i = 0; i < 4; i++) { V.set((hash(i, 3) - 0.5) * d[0], (i / 4 - 0.3) * d[1], (hash(i, 7) - 0.5) * d[2]).applyQuaternion(Q).add(P); this.flame(V.x, V.y, V.z, lit, 0.4, seed + i * 0.21); } break;
+      }
+      case 'unit': this.person(b, a, speed, seed); break;
+    }
+  }
+  private burnAlong(lit: number, axis: number, L: number, r: number, seed: number) { if (lit < 0.03) return; const n = L > 1.6 ? 3 : L > 0.8 ? 2 : 1; for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * L; V.set(axis ? 0 : t, axis ? t : 0, 0).applyQuaternion(Q).add(P); this.flame(V.x, V.y + 0.05, V.z, lit, r, (seed + i * 0.317) % 1); } }
+  private chain(a: THREE.Vector3, b: THREE.Vector3) { U.subVectors(b, a); const L = U.length(), n = Math.min(60, Math.floor(L / 0.1)); if (!n) return; U.divideScalar(L); q2.setFromUnitVectors(UP, U); for (let i = 0; i < n; i++) { Z.copy(a).addScaledVector(U, ((i + 0.5) / n) * L); Q.setFromAxisAngle(UP, i % 2 ? Math.PI / 2 : 0); this.b.link.put(M3.compose(Z, Q.premultiply(q2), S.set(1, 1, 1))); } }
+  private gate(b: BodyMeta, a: Float32Array, lit: number) {
+    const s = this.s; this.b.gate.put(M.compose(P, Q, S.set(1, 1, 1))); if (lit) for (let i = 0; i < 4; i++) { V.set((i - 1.5) * 0.55, ((i * 7) % 4) * 0.4 - 0.7, 0.1).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.3, i * 0.23); }
+    const p = this.map.get(b.id); if (p) { V.set(p.x, p.y, p.z); Q.setFromAxisAngle(UP, (p.yaw * Math.PI) / 180); } else V.set(a[0], a[1], a[2]); const keep = pen.wear; pen.wear = 0; this.b.gateFrame.put(M2.compose(V, Q, S.set(1, 1, 1))); const top = SPEC.gate.size[1] / 2 + 2.55;
+    for (const x of [-0.8, 0.8]) { P.set(x, SPEC.gate.size[1] / 2, 0).applyMatrix4(M); V.set(x, top, 0).applyMatrix4(M2); this.chain(P, V); } pen.wear = keep; void s;
+  }
+  private bridge(b: BodyMeta, lit: number) {
+    this.b.bridge.put(M.compose(P, Q, S.set(1, 1, 1))); if (lit) for (let i = 0; i < 4; i++) { V.set((i % 2 ? 1 : -1) * 0.6, 0.1, (i - 1.5) * 0.65).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.3, i * 0.27); }
+    const p = this.map.get(b.id), h = SPEC.bridge.size[2] / 2; if (p) { Q.setFromAxisAngle(UP, (p.yaw * Math.PI) / 180); V.set(0, 0, -h).applyQuaternion(Q); V.x += p.x; V.y += p.y; V.z += p.z; } else { V.set(0, 0, -h).applyMatrix4(M); Q.copy(IDQ); }
+    const keep = pen.wear; pen.wear = 0; this.b.bridgeFrame.put(M2.compose(V, Q, S.set(1, 1, 1))); for (const x of [-1, 1]) { P.set(x * 1.12, 0.16, 1.38).applyMatrix4(M); V.set(x * 1.22, 2.6, -0.02).applyMatrix4(M2); this.chain(P, V); } pen.wear = keep;
+  }
+  private trap(b: BodyMeta, aux: number, lit: number, seed: number) {
+    const B = this.b, d = b.dims, up = (aux >= 2 ? aux - 2 : aux) > 0.5; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); pen.wear = 0;
+    if (b.type === 'caltrops') { if (up) pen.tint(C.hide); B.caltrops.put(M); }
+    else if (b.type === 'pit') (up ? B.pitHole : B.pitLid).put(M);
+    else if (b.type === 'snare') (up ? B.snareUp : B.snare).put(M);
+    else if (b.type === 'oil') { pen.tint(OIL); if (up && !lit) pen.scorch = 1; B.oil.put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
+    else {
+      B.rack.put(M); if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, [0.24, 0.24, 0.62][i], [-0.26, 0.2, -0.05][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); B.log.put(M2.compose(V, Q, S.set(0.19, 2.2, 0.19))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; B.trip.put(joint(M2, M, 0, 0, 1.6)); }
+    }
+  }
+  private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
+    const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
+    const step = Math.hypot(a[0] - w.x, a[2] - w.z), dtick = s.tick - w.tick; if (w.tick >= 0 && step < 0.6) w.d += dtick < 0 ? -step : step; if (Math.abs(dtick) > 30) w.fresh = true; w.x = a[0]; w.z = a[2]; w.tick = s.tick;
+    const code = Math.floor(a[8] + 1e-3), tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
+    if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
+    V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1; const flinch = this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74);
+  }
+  /** Follows a fastening down to whichever part of a broken piece still carries it. */
+  private tie(t: TiePart, r: Recording | null, fi: number) {
+    const s = this.s; let along = t.along, shift = 0, id = t.host, ax = 1;
+    if (r) {
+      let slot = this.idx!.slot.get(t.host); if (slot === undefined) return; let b = r.bodies[slot];
+      while (b.died <= s.tick) { const kids = this.idx!.kids.get(slot); if (!kids || kids.length < 2) return; ax = b.kind === 'log' ? 1 : 0; const L = b.dims[ax], lo = r.bodies[kids[0]], cut = -L / 2 + lo.dims[ax], low = along < cut, n = low ? lo : r.bodies[kids[1]], mid = low ? (-L / 2 + cut) / 2 : (cut + L / 2) / 2; along -= mid; shift += mid; slot = n.slot; b = n; }
+      if (!pose(r, slot, s.tick, fi, this.buf)) return; id = b.id; const a = this.buf; M.compose(P.set(a[0], a[1], a[2]), Q.set(a[3], a[4], a[5], a[6]), S.set(1, 1, 1));
+    } else { const h = this.at.get(t.host); if (!h) return; M.compose(P.set(h[0], h[1], h[2]), Q.set(h[3], h[4], h[5], h[6]), S.set(1, 1, 1)); }
+    pen.reset(); const root = rootId(id); pen.seed = seedOf(root); pen.ghost = s.only && !s.only.has(root) ? 0.84 : 0; pen.scorch = this.idx?.fires.size ? this.idx.scorch(id, s.tick) : 0; pen.sel = s.sel === root || s.sel === id ? 0.6 : 0;
+    M2.copy(t.local); if (shift) M2.elements[12 + ax] -= shift; this.b[t.shape].put(M3.multiplyMatrices(M, M2));
+  }
+  /** Poses of the pieces in the blueprint being edited, by id. */
+  at = new Map<string, Float32Array>();
+  setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
+  dispose() { for (const b of this.list) b.dispose(); }
+}

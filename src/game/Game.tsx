@@ -3,9 +3,10 @@ import { useEffect, useMemo, useReducer, useRef } from 'react';
 import Scene from './Scene.tsx';
 import { Bench } from './Bench.tsx';
 import { ORDER, SCENARIOS } from '../sim/scenarios.ts';
-import { FASTEN_COST, SPEC, cost, label, runError, type Kind } from '../sim/model.ts';
+import { FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, label, runError, type Kind, type UnitKind } from '../sim/model.ts';
+import { applyGhost, isPieceTool, isUnitTool, removePiece, turned } from './editing.ts';
 import { HZ, SAMPLE, SETTLE, timeOf, type EvType, type SimEvent } from '../sim/sim.ts';
-import { movePiece, player, removePiece, SANDBOX0, useGame, type SandboxSettings, type Tool } from './store.ts';
+import { player, SANDBOX0, useGame, type SandboxSettings, type Tool } from './store.ts';
 import {
   alive,
   capLeader,
@@ -112,46 +113,58 @@ function useStars(stamp: number, best: Recording | null, sid: string) {
   return ref.current;
 }
 
-const TOOLS: { t: Tool; name: string; key: string }[] = [
-  { t: 'select', name: 'Select and move', key: '1' },
-  { t: 'post', name: 'Post', key: '2' },
-  { t: 'beam', name: 'Beam', key: '3' },
-  { t: 'stone', name: 'Stone', key: '4' },
-  { t: 'fasten', name: 'Fastenings', key: '5' },
-  { t: 'erase', name: 'Remove', key: '6' },
-];
-const HINT: Record<Tool, string> = {
-  select: 'Click a piece to select it. Drag to move it.',
+const KEYED: Partial<Record<Tool, string>> = { select: '1', post: '2', beam: '3', stone: '4', fasten: '5', erase: '6' };
+const TOOLS: { t: Tool; name: string; key: string; cost?: number }[] = [
+  { t: 'select' as const, name: 'Select and move' },
+  ...KINDS.map((t) => ({ t, name: SPEC[t].name, cost: SPEC[t].cost })),
+  { t: 'arch' as const, name: 'Arch', cost: 7 * SPEC.wedge.cost },
+  ...UNIT_KINDS.map((t) => ({ t, name: UNIT_SPEC[t].name, cost: UNIT_SPEC[t].cost })),
+  { t: 'fasten' as const, name: 'Fastenings' },
+  { t: 'erase' as const, name: 'Remove' },
+].map((t) => ({ ...t, key: KEYED[t.t] ?? '' }));
+const usable = (t: Tool, s: { allowed: Kind[]; units?: UnitKind[] }) =>
+  isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : true;
+const HINT: Partial<Record<Tool, string>> = {
+  select: 'Click something to select it. Drag to move it.',
   post: 'Click to set one post. Drag to set a row.',
   beam: 'Point at a post to set a beam on top. Drag across posts for a row.',
   stone: 'Click for one block. Drag a rectangle for a course.',
-  fasten: 'Click a joint to cycle: none, rope (1), iron (2). Loose stone cannot be fastened.',
+  brace: 'Point at the side of a wall or post. The brace leans in from there.',
+  arch: 'Point at the middle of the opening. Both feet need the same height.',
+  fasten: 'Click a joint to change how it is tied.',
   erase: 'Click a piece to remove it for a full refund.',
 };
-const turn = (d: number) => {
+const hintOf = (t: Tool) => HINT[t] ?? (isPieceTool(t) ? SPEC[t].blurb : isUnitTool(t) ? UNIT_SPEC[t].blurb : '');
+const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
   const g = useGame.getState(),
-    p = g.bp.pieces.find((x) => x.id === g.sel);
-  if (g.tool === 'select' && p) g.edit(movePiece({ ...p, yaw: (p.yaw + d + 360) % 360 }, g.scenario()));
-  else g.set({ yaw: (g.yaw + d + 360) % 360 });
+    m = g.tool === 'select' && g.sel ? turned(g.sel, by, g.bp, g.scenario()) : null;
+  if (!m) return false;
+  if (m.error) g.say(m.error);
+  else g.edit(applyGhost(m, g.scenario()));
+  return true;
+};
+const turn = (d: number) => {
+  const g = useGame.getState();
+  if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 });
 };
 const raise = (d: number) => {
-  const g = useGame.getState(),
-    p = g.bp.pieces.find((x) => x.id === g.sel);
-  if (g.tool === 'select' && p)
-    g.edit(movePiece({ ...p, y: Math.max(SPEC[p.kind].size[1] / 2, +(p.y + d).toFixed(3)) }, g.scenario()));
-  else g.set({ lift: Math.max(0, +(g.lift + d).toFixed(2)) });
+  const g = useGame.getState();
+  if (!change({ lift: d })) g.set({ lift: Math.max(0, +(g.lift + d).toFixed(2)) });
+};
+const tilt = (d: number) => {
+  const g = useGame.getState();
+  if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 });
 };
 const remove = () => {
   const g = useGame.getState();
-  if (g.sel && g.bp.pieces.some((p) => p.id === g.sel)) {
-    g.edit(removePiece(g.sel));
-    g.set({ sel: null });
-  }
+  if (!g.sel) return;
+  g.edit(removePiece(g.sel, g.scenario()));
+  g.set({ sel: null });
 };
 const duplicate = () => {
   const g = useGame.getState(),
     p = g.bp.pieces.find((x) => x.id === g.sel);
-  if (p) g.set({ tool: p.kind, yaw: p.yaw, sel: null });
+  if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, sel: null });
 };
 function exportJson() {
   const g = useGame.getState(),
@@ -169,7 +182,7 @@ function BuildPanel() {
     err = runError(g.bp, s),
     file = useRef<HTMLInputElement>(null),
     sel = g.bp.pieces.find((p) => p.id === g.sel),
-    stones = g.bp.pieces.filter((p) => p.kind === 'stone').length;
+    stones = g.bp.pieces.filter((p) => isStone(p.kind)).length;
   const over = s.budget !== null && spent > s.budget,
     joints = sel ? g.bp.fastenings.filter((f) => f.a === sel.id || f.b === sel.id) : [];
   return (
@@ -202,7 +215,7 @@ function BuildPanel() {
         </p>
       )}
       <div className="grid grid-cols-2 gap-1" role="toolbar" aria-label="Tools">
-        {TOOLS.filter((t) => !(t.t in SPEC) || s.allowed.includes(t.t as Kind))
+        {TOOLS.filter((t) => usable(t.t, s))
           .filter((t) => t.t !== 'fasten' || s.allowed.some((k) => k !== 'stone'))
           .map((t) => (
             <button
@@ -213,7 +226,7 @@ function BuildPanel() {
             >
               <span>{t.name}</span>
               <span className="key">
-                {t.t in SPEC ? `${SPEC[t.t as Kind].cost} cr` : ''} {t.key}
+                {t.cost ? `${t.cost} cr` : ''} {t.key}
               </span>
             </button>
           ))}
@@ -222,14 +235,14 @@ function BuildPanel() {
         {g.tag && (g.tag.n || g.tag.error) ? (
           g.tag.n ? (
             <span className="text-chalk">
-              {g.tag.n} × {SPEC[g.tool as Kind]?.name} for {g.tag.cost} credits
+              {g.tag.n} × {TOOLS.find((t) => t.t === g.tool)?.name} for {g.tag.cost} credits
               {g.tag.n && g.tool !== 'stone' ? ', plus 1 per joint' : ''}
             </span>
           ) : (
             <span className="text-ember">{g.tag.error}</span>
           )
         ) : (
-          HINT[g.tool]
+          hintOf(g.tool)
         )}
       </p>
       {sel && (
@@ -240,12 +253,12 @@ function BuildPanel() {
           </div>
           <p className="text-dim text-sm">
             {joints.length
-              ? joints.map((f) => `${f.kind === 'iron' ? 'Iron' : 'Rope'} to ${label(f.a === sel.id ? f.b : f.a)}`).join(', ')
-              : sel.kind === 'stone'
+              ? joints.map((f) => `${{ rope: 'Rope', iron: 'Iron', mortar: 'Mortar' }[f.kind]} to ${label(f.a === sel.id ? f.b : f.a)}`).join(', ')
+              : isStone(sel.kind)
                 ? 'Held by weight and friction only'
                 : 'Not fastened to anything'}
           </p>
-          {joints.length > 0 && (
+          {joints.some((f) => f.kind !== 'mortar') && (
             <button
               className="btn mt-2"
               onClick={() => {
@@ -274,10 +287,13 @@ function BuildPanel() {
         <button className="btn" onClick={() => raise(-0.25)}>
           Lower<span className="key">Q</span>
         </button>
-        <button className="btn" disabled={!sel} onClick={duplicate}>
-          Duplicate<span className="key">D</span>
+        <button className="btn" onClick={() => tilt(15)}>
+          Tilt<span className="key">T</span>
         </button>
-        <button className="btn" disabled={!sel} onClick={remove}>
+        <button className="btn" disabled={!sel} onClick={duplicate}>
+          Duplicate<span className="key">C</span>
+        </button>
+        <button className="btn" disabled={!g.sel} onClick={remove}>
           Remove<span className="key">Del</span>
         </button>
       </div>
@@ -306,7 +322,7 @@ function BuildPanel() {
           <button
             className="btn"
             onClick={() => {
-              g.edit((b) => ({ ...b, pieces: [], fastenings: [] }));
+              g.edit((b) => ({ ...b, pieces: [], units: [], fastenings: [] }));
               g.set({ sel: null });
             }}
           >
@@ -418,9 +434,9 @@ function Picked({ r }: { r: Recording }) {
   const c = player.cursor,
     mine = r.events.filter((e) => e.id === sel || rootId(e.id) === sel),
     past = mine.filter((e) => e.tick <= c);
-  if (sel.startsWith('raider')) {
+  if (r.bodies.find((b) => b?.id === sel)?.kind === 'unit') {
     const n = noteAt(r, sel, c),
-      state = {
+      state: Partial<Record<string, string>> = {
         seek: 'Heading for the bell',
         wait: 'Waiting for a way in',
         capture: 'Holding the bell',
@@ -431,7 +447,7 @@ function Picked({ r }: { r: Recording }) {
     return (
       <div>
         <strong>{label(sel)}</strong>
-        <p>{n ? state[n.state] : 'Not in the yard yet'}</p>
+        <p>{n ? (state[n.state] ?? n.reason) : 'Not in the yard yet'}</p>
         {n && (
           <p className="text-dim text-sm">
             {n.reason}, at {clock(timeOf(n.tick))}
@@ -504,7 +520,7 @@ function RunPanel() {
     t = timeOf(c),
     L = capLeader(r, c),
     over = r.result && c >= r.result.tick ? r.result : null,
-    inYard = r.bodies.filter((b) => b?.kind === 'raider' && alive(b, c)).length,
+    inYard = r.bodies.filter((b) => b?.kind === 'unit' && b.side === 'raid' && alive(b, c)).length,
     broken = r.events.filter((e) => e.tick <= c && isFailure(e) && e.type !== 'shift').length;
   return (
     <aside className="panel scroll p-4 flex flex-col gap-4 pointer-events-auto" aria-label="Siege status">
@@ -864,13 +880,13 @@ function Coach() {
 }
 function ViewBar() {
   const g = useGame();
-  const T = ({ k, n }: { k: 'sound' | 'shake' | 'overlay' | 'side'; n: string }) => (
+  const T = ({ k, n }: { k: 'sound' | 'shake' | 'overlay' | 'side' | 'isolate' | 'cinema'; n: string }) => (
     <button
       className="btn"
       aria-pressed={g[k]}
       onClick={() => {
         g.set({ [k]: !g[k] });
-        void save('prefs', { sound: g.sound, shake: g.shake, overlay: g.overlay, [k]: !g[k] });
+        void save('prefs', { sound: g.sound, shake: g.shake, overlay: g.overlay, quality: g.quality, [k]: !g[k] });
       }}
     >
       {n}
@@ -880,6 +896,19 @@ function ViewBar() {
     <div className="panel p-1 flex gap-1 pointer-events-auto flex-wrap">
       <T k="side" n="Side view" />
       {g.phase !== 'build' && <T k="overlay" n="Relative load" />}
+      {g.phase === 'review' && <T k="isolate" n="Only what it touched" />}
+      {g.phase === 'review' && <T k="cinema" n="Biggest collapse" />}
+      <button
+        className="btn"
+        aria-pressed={g.quality === 'high'}
+        onClick={() => {
+          const quality = g.quality === 'high' ? 'low' : 'high';
+          g.set({ quality });
+          void save('prefs', { sound: g.sound, shake: g.shake, overlay: g.overlay, quality });
+        }}
+      >
+        Rich detail
+      </button>
       <T k="sound" n="Sound" />
       <T k="shake" n="Camera shake" />
     </div>
@@ -936,12 +965,13 @@ export default function Game() {
       if (g.phase === 'build') {
         const t = TOOLS.find((x) => x.key === e.key),
           s = g.scenario();
-        if (t && (!(t.t in SPEC) || s.allowed.includes(t.t as Kind))) return g.set({ tool: t.t, lift: 0 });
+        if (t?.key && usable(t.t, s)) return g.set({ tool: t.t, lift: 0 });
         const k = e.key.toLowerCase();
         if (k === 'r') turn(g.tool === 'select' ? 90 : 45);
         else if (k === 'e') raise(0.25);
         else if (k === 'q') raise(-0.25);
-        else if (k === 'd') duplicate();
+        else if (k === 't') tilt(e.shiftKey ? -15 : 15);
+        else if (k === 'c') duplicate();
         else if (k === 'delete' || k === 'backspace') remove();
         else if (k === 'escape') g.set({ tool: 'select', sel: null });
       } else if (e.key === 'b' || e.key === 'Escape') g.build();

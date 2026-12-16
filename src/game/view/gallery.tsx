@@ -1,0 +1,83 @@
+'use client';
+// ?gallery shows every body and state from a made-up recording, without the simulator.
+// Options: scene=pieces|engines|people|traps|castle|load, sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
+import { useEffect, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { ENGINE, HZ, QP, QQ, QS, SAMPLE, STRIDE, tickOf, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
+import { SPEC, UNIT_KINDS, archPieces, autoFasten, restY, surfaceAt, type Blueprint, type Kind, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
+import { ballistic, hash } from '../../sim/math.ts';
+import { SCENARIOS } from '../../sim/scenarios.ts';
+import type { Shot } from '../../sim/tune.ts';
+import { newRecording, type Recording } from '../recording.ts';
+import { player, useGame } from '../store.ts';
+import Scene from '../Scene.tsx';
+import { stillThings } from './painter.ts';
+
+type Anim = (t: number, a: number[]) => void; // a is px py pz qx qy qz qw load aux hp
+const LENGTH = 14, RAID = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew'] as const;
+class Show {
+  pieces: Piece[] = []; ties: Blueprint['fastenings'] = []; extra: { b: BodyMeta; a: number[]; f?: Anim }[] = []; anim = new Map<string, Anim>(); events: SimEvent[] = []; shots: Shot[] = []; aims: Recording['aims'] = []; s: Scenario; n = 0;
+  constructor(over: Partial<Scenario>) { this.s = { ...SCENARIOS.sandbox, id: 'gallery', terrain: [], groups: [], impacts: [], ...over }; }
+  put(kind: Kind, x: number, z: number, yaw = 0, o: Partial<Piece> = {}, f?: Anim) { const p: Piece = { id: `${kind}-${++this.n}`, kind, x, y: 0, z, yaw, ...o }; if (o.y === undefined) p.y = restY(p, this.pieces, this.s.terrain); this.pieces.push(p); if (f) this.anim.set(p.id, f); return p; }
+  arch(x: number, y: number, z: number, yaw = 0) { const a = archPieces(x, y, z, yaw, this.n + 1); this.n += 7; this.pieces.push(...a); return a; }
+  tie(kind: 'rope' | 'iron' | 'mortar', ids = this.pieces.map(p => p.id)) { this.ties.push(...autoFasten(ids, this.pieces, this.ties, this.s.terrain, kind).map(f => ({ ...f, id: `f-${++this.n}` }))); }
+  body(kind: BodyMeta['kind'], type: BodyMeta['type'], side: 'home' | 'raid', dims: V3, p: V3, yaw: number, f?: Anim, more: Partial<BodyMeta> = {}) { const y = (yaw * Math.PI) / 360, id = `${type ?? kind}-${++this.n}`; this.extra.push({ b: { slot: 0, id, parent: null, kind, dims, born: 0, died: Infinity, frame: false, cut: [false, false], type, side, ...more }, a: [...p, 0, Math.sin(y), 0, Math.cos(y), 0, 0, 1], f }); return id; }
+  man(type: BodyMeta['type'], side: 'home' | 'raid', x: number, z: number, yaw: number, f?: Anim, y = 0) { return this.body('unit', type, side, [0.27, 0.6, 0.27], [x, y + 0.87, z], yaw, f); }
+  engine(type: EngineType, side: 'home' | 'raid', x: number, z: number, yaw: number, f?: Anim) { const d = ENGINE[type].dims; return this.body('engine', type, side, d, [x, d[1] / 2, z], yaw, f); }
+  at(t: number, type: SimEvent['type'], id: string, pos: V3, power = 1500, other?: string) { this.events.push({ tick: tickOf(t), type, id, other, contacts: [], observed: type, pos, power }); }
+  arrow(t: number, from: V3, to: V3, side: 'home' | 'raid', fire = false, hit: string | null = 'x') { const T = Math.hypot(to[0] - from[0], to[2] - from[2]) / 24 + 0.15, g = -9.8, v = ballistic(from, to, T); this.shots.push({ id: this.shots.length + 1, by: '', side, born: tickOf(t), end: tickOf(t + T), from, vel: v, acc: [0, g, 0], fire, hit }); }
+  make(): Recording {
+    const bp: Blueprint = { version: 2, scenario: 'gallery', scenarioVersion: 1, seed: 1, pieces: this.pieces, fastenings: this.ties, units: [], rubble: [] } as Blueprint, r = newRecording(1, bp, this.s), all = [...stillThings(bp, { ...this.s, engines: undefined }).map(x => ({ b: x.meta, a: [...x.pose], f: this.anim.get(x.meta.id) })), ...this.extra];
+    r.bodies = all.map((x, i) => ({ ...x.b, slot: i })); const w = new Array<number>(10);
+    for (let k = 0; k <= (LENGTH * HZ) / SAMPLE; k++) { const tick = k * SAMPLE, t = (tick - 90) / HZ, xf = new Int16Array(all.length * STRIDE); all.forEach((x, i) => { for (let j = 0; j < 10; j++) w[j] = x.a[j]; x.f?.(t, w); for (let j = 0; j < 10; j++) xf[i * STRIDE + j] = Math.round(w[j] * (j < 3 ? QP : j < 7 ? QQ : j === 8 && x.b.kind === 'unit' ? QS / 2 : QS)); }); r.frames.push({ tick, n: all.length, xf }); }
+    r.events = this.events.sort((a, b) => a.tick - b.tick); r.shots = this.shots; r.aims = this.aims; r.ended = true; return r;
+  }
+}
+const cyc = (T: number, o = 0): Anim => (t, a) => { const u = ((t / T + o) % 1 + 1) % 1; a[8] = Math.max(0, u < 0.78 ? Math.min(1, u / 0.7) : u < 0.83 ? 1 - (u - 0.78) / 0.05 : 0); };
+const act = (code: number, T = 1.1, o = 0): Anim => (t, a) => { a[8] = code + Math.min(0.999, (((t / T + o) % 1) + 1) % 1) * 0.999; };
+const walk = (dx: number, dz: number, len: number, o = 0, code = 0): Anim => (t, a) => { const L = Math.hypot(dx, dz), s = (((t * 2.1 + o * len) % len) + len) % len; a[0] += (dx / L) * s; a[2] += (dz / L) * s; a[8] = code; };
+const burn = (k = 0.9): Anim => (t, a) => { a[8] = Math.min(k, Math.max(0, (t + 1.5) * 0.5)); };
+const tip = (a: number[], ax: V3, ang: number) => { const s = Math.sin(ang / 2), [x, y, z, w] = [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(ang / 2)], [X, Y, Z, W] = a.slice(3, 7); a[3] = w * X + x * W + y * Z - z * Y; a[4] = w * Y - x * Z + y * W + z * X; a[5] = w * Z + x * Y - y * X + z * W; a[6] = w * W - x * X - y * Y - z * Z; };
+
+function pieces(o: Partial<Scenario>) {
+  const g = new Show({ ...o, moats: [{ x0: 5.2, x1: 9.2, z0: 3.6, z1: 6 }] }), row = (kind: Kind, z: number, x0: number, dx: number, yaw = 0, roll?: number) => { const e = roll === undefined ? {} : { roll }; g.put(kind, x0, z, yaw, e); g.put(kind, x0 + dx, z, yaw, { ...e, wear: 0.55 }, (_, a) => { a[9] = 0.45; }); g.put(kind, x0 + dx * 2, z, yaw, e, burn()); };
+  row('post', 2, -8.5, 0.9); row('beam', 3.6, -7.6, 2.7); row('plank', 4.9, -7.6, 2.7); row('brace', 0.4, -7.6, 2.4, 0, 45); row('stone', 6.2, -8.4, 1.2); row('block', 7.9, -8, 1.7);
+  const a = g.arch(-1.6, 0, 6.8), L = g.pieces.length; void a; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g.put('stone', 1.2 + i * 0.91, 7.2, 0, { y: 0.25 + j * 0.502 }); g.tie('mortar', g.pieces.slice(L - 7).map(p => p.id));
+  const k = g.pieces.length; g.put('post', 0.4, 2.6); g.put('post', 2.6, 2.6); g.put('beam', 1.5, 2.6); g.put('post', 0.4, 4.6); g.put('post', 2.6, 4.6); g.put('beam', 1.5, 4.6); g.put('plank', 1.5, 3.2, 0); g.put('plank', 1.5, 4.0, 0); g.tie('iron', g.pieces.slice(k).map(p => p.id));
+  g.put('gate', 4.6, 0.6); g.put('gate', 7.6, 0.6, 0, {}, (t, q) => { q[8] = Math.min(1, Math.max(0, (t - 1) / 2)); q[1] += 2.15 * q[8]; });
+  const h = SPEC.bridge.size[2] / 2; g.put('bridge', 7.2, 4.8, 0, { y: 0.1 }, (t, q) => { const u = 1 - Math.min(1, Math.max(0, (t - 2) / 3)), an = -1.4 * u; q[8] = 1 - u; q[1] += -Math.sin(an) * h; q[2] += -h + Math.cos(an) * h; tip(q, [1, 0, 0], an); });
+  const log = (x: number, cut: [boolean, boolean], ang: number) => g.body('log', 'post', 'home', [0.2, 1.1, 0.2], [x, 0.2, 9.4], 0, (_, q) => tip(q, [0, 0, 1], ang), { cut }); log(-8.2, [false, true], 1.45); log(-6.8, [true, false], 1.65); g.body('stone', 'stone', 'home', [0.5, 0.5, 0.5], [-5.2, 0.25, 9.4], 15, undefined, { cut: [false, true] }); g.body('stone', 'stone', 'home', [0.4, 0.5, 0.5], [-4.5, 0.25, 9.5], -10, undefined, { cut: [true, false] }); g.body('boulder', undefined, 'raid', [0.4, 0.4, 0.4], [-3.2, 0.4, 9.4], 0); g.body('bolt', undefined, 'raid', [0.05, 1.4, 0.05], [-2, 0.2, 9.4], 0, (_, q) => tip(q, [0, 0, 1], 1.5)); g.body('ladder', 'ladder', 'raid', [0.55, 4.8, 0.1], [3.8, 2.3, 8], 0, (_, q) => tip(q, [1, 0, 0], -0.3));
+  return g;
+}
+function engines(o: Partial<Scenario>) {
+  const g = new Show(o), R = 180; g.engine('catapult', 'raid', -7.4, 2.5, 0, cyc(5)); g.engine('trebuchet', 'raid', -3.2, 2, 0, cyc(6, 0.2)); g.engine('ballista', 'raid', 0.6, 3, 0, cyc(4, 0.4)); g.engine('ram', 'raid', 3.6, 2.2, 0, cyc(2.4, 0.2)); g.engine('tower', 'raid', 7.2, 2, 0, (t, a) => { a[8] = Math.min(1, Math.max(0, (t - 1) / 1.5)); });
+  g.engine('ballista', 'home', -6.5, 7.6, 0, cyc(4)); g.engine('mangonel', 'home', -3.8, 7.6, 0, cyc(5, 0.5)); g.engine('rocks', 'home', -1.5, 7.6, 0); g.engine('rocks', 'home', 0, 7.6, 0, (_, a) => { a[8] = 0.7; }); g.engine('catapult', 'raid', 3, 7.6, R, (t, a) => { cyc(5)(t, a); a[8] = 2 + a[8] * 0.99; }); for (const [i, x] of [-8.6, -6.2, -5, -1.2].entries()) g.man('crew', 'raid', x, 3.4, i % 2 ? -90 : 90, act(11, 1.2, i * 0.3)); return g;
+}
+function people(o: Partial<Scenario>) {
+  const g = new Show(o), types = [...RAID.map(t => [t, 'raid'] as const), ...UNIT_KINDS.map(t => [t, 'home'] as const)]; types.forEach(([t, s], i) => { for (let c = 0; c < 13; c++) { const x = -8.4 + c * 1.4, z = -0.4 + i * 1.15; g.man(t, s, x, z, 0, c === 0 ? walk(0, 1, 0.8, i * 0.1) : c === 9 ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : c === 5 ? (time, a) => { act(5, 3)(time, a); a[7] = ((time / 3) % 1 + 1) % 1; } : act(c, 1.1 + c * 0.05, i * 0.13)); } }); return g;
+}
+function traps(o: Partial<Scenario>) {
+  const g = new Show(o); (['caltrops', 'pit', 'snare', 'oil', 'logroll'] as Kind[]).filter(k => k in SPEC).forEach((k, i) => { g.put(k, -7 + i * 3.4, 3); g.put(k, -7 + i * 3.4, 7, 0, {}, (t, a) => { a[8] = k === 'oil' ? (t < 6 ? 2.95 : 1) : 1; }); }); return g;
+}
+/** A finished castle under attack from everything at once. n grows it for the frame rate test. */
+function castle(o: Partial<Scenario>, load = false) {
+  const moat: Rect = { x0: -7.5, x1: 7.5, z0: 4.1, z1: 6.1 }, side: Scenario['terrain'] = [{ c: [-6.7, 2.2, -6], h: [3.3, 2.2, 4] }, { c: [6.7, 2.2, -6], h: [3.3, 2.2, 4] }], g = new Show({ ...o, terrain: side, moats: [moat], duration: 12 }), W = (kind: Kind, x: number, z: number, yaw = 0) => g.put(kind, x, z, yaw), s0 = g.pieces.length;
+  for (let j = 0; j < (load ? 9 : 4); j++) for (let i = 0; i < 12; i++) { const x = -5.46 + i * 0.91 + (j % 2 ? 0.0 : 0); if (Math.abs(x) < 1.5) continue; W('stone', x, 2.6); if (load) { W('stone', x, 0.2); W('stone', x, 1.4); } }
+  W('gate', 0, 2.6); g.tie('mortar', g.pieces.slice(s0).map(p => p.id)); const s1 = g.pieces.length; for (const sx of [-1, 1]) for (const z of [-0.2, 1.75]) for (const x of [3.1, 5.2]) W('post', sx * x, z); for (const sx of [-1, 1]) for (const z of [-0.2, 1.75]) W('beam', sx * 4.15, z); for (const sx of [-1, 1]) for (const x of [3.6, 4.5]) W('plank', sx * x, 0.8, 90); if (load) for (let i = 0; i < 180; i++) W(i % 3 ? 'post' : 'beam', -8 + (i % 18) * 0.94, 7.2 + Math.floor(i / 18) * 0.5); g.tie('rope', g.pieces.slice(s1).map(p => p.id)); W('caltrops', -3, 7.4); W('snare', 2.4, 7.6);
+  const near = g.pieces.filter(p => p.kind === 'beam' || p.kind === 'plank'); near.slice(0, load ? 12 : 2).forEach(p => g.anim.set(p.id, burn())); const bh = SPEC.bridge.size[2] / 2; void bh; g.put('bridge', 0, 5.1, 0, { y: 0.1 });
+  const y = (x: number, z: number) => surfaceAt(x, z, g.pieces, g.s.terrain); for (const [i, x] of [-4.6, -3.6, 3.6, 4.6].entries()) g.man('archer', 'home', x, 0.8, 0, act(2, 1.9, i * 0.27), y(x, 0.8)); for (const x of [-1, 1]) g.man('guard', 'home', x, 1.2, 0, act(8, 2)); g.man('mason', 'home', 2, 1.5, 60, act(7, 0.9)); g.man('guard', 'home', 1.2, -4, 0);
+  const n = load ? 37 : 15; for (let i = 0; i < n; i++) { const t = RAID[i % 7]; g.man(t, 'raid', -6 + hash(i, 1) * 12, 11 + hash(i, 2) * 3, 180, i % 5 === 3 ? act(8, 2) : t === 'bowman' ? act(2, 2, i * 0.2) : walk(hash(i, 4) - 0.5, -3, 4, hash(i, 3))); }
+  g.engine('catapult', 'raid', -7.4, 12.6, 180, cyc(5, 0.5)); g.engine('trebuchet', 'raid', 7, 14.6, 180, cyc(6)); g.engine('ram', 'raid', 0.1, 8.6, 180, cyc(2.4)); g.engine('tower', 'raid', -4.4, 8.4, 180); g.engine('ballista', 'raid', 4.4, 12, 180, cyc(4)); const b: V3 = [-5, 2.2, 12], v = ballistic(b, [3.6, 1.8, 2.6], 1.6);
+  g.body('boulder', undefined, 'raid', [0.38, 0.38, 0.38], b, 0, (t, a) => { const u = Math.min(1.6, Math.max(0, t - 1.4)); for (let i = 0; i < 3; i++) a[i] += v[i] * u - (i === 1 ? 4.905 * u * u : 0); tip(a, [1, 0, 0], -u * 4); if (t > 3) { a[1] = Math.max(0.38, a[1] - (t - 3) ** 2 * 4); a[2] += Math.min(0.7, t - 3); } }, { born: 170 }); g.at(3, 'fracture', g.pieces[40].id, [3.6, 1.8, 2.7]); g.at(3.05, 'release', g.pieces[39].id, [3.2, 1.6, 2.8]); for (let i = 0; i < 6; i++) g.at(1 + i * 1.1, 'chop', 'axeman-9', [-2.6, 1, 2.9], 900, g.pieces[2].id); g.at(2.2, 'splash', 'footman-2', [2.4, -0.3, 5.2]); g.at(2.6, 'fired', 'catapult', [-7.4, 1, 12.6]);
+  for (let i = 0; i < 26; i++) { const x = [-4.6, -3.6, 3.6, 4.6][i % 4], e = i % 3 === 2; g.arrow(0.2 + i * 0.37, e ? [x * 0.7, 1.4, 11] : [x, 3.3, 0.9], e ? [x, 1.2 + hash(i, 1), 2.9] : [x * hash(i, 2) * 1.4, 0.05, 9 + hash(i, 3) * 3], e ? 'raid' : 'home', e && i % 2 === 0); } g.aims.push({ tick: 60, id: 'catapult-1', fireAt: tickOf(2.6), from: [-7, 2, 12], target: [3.4, 0.08, 1.4], flight: 1.9, side: 'raid' }); return g;
+}
+function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); return <OrbitControls makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
+/** Frame times over the last 240 frames, on window.lbFps. */
+function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
+const VIEWS: Record<string, number[]> = { pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5] };
+export default function Gallery() {
+  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'people' ? people(o) : kind === 'traps' ? traps(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
+  useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
+  const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
+}
