@@ -196,7 +196,7 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
   html { font-size: 18px; }
   html[data-big='true'] { font-size: 21px; }
   :root { --tap: 42px; }
-  h3, :is(small,kbd,.warn,.group h3,.tile,.tile i,.now,.joints,.gauge,.gauge + .dim,.wounds,.cmd,.ending dt,.versus,.card .foot,.status span,.pad > span,.about,.tab-of,.steps li,.idea,.picked .count > span),
+  h3, :is(small,kbd,.warn,.group h3,.tile,.tile i,.now,.joints,.gauge,.gauge + .dim,.cmd,.ending dt,.versus,.card .foot,.status span,.pad > span,.about,.tab-of,.steps li,.idea,.picked .count > span),
   .status.long small, .dock.long .tile i, .dock.long .tile .cost, .dock.long .tile.shut i,
   .guide .g-page > header p, .guide .g-facts dt, .guide .g-uses p, .guide .g-page ol li::before, .guide .g-know a { font-size: 1rem; }
   .top { min-height: 56px; }

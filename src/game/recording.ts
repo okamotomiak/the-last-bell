@@ -127,6 +127,7 @@ export class Index {
   chops = new Map<string, V3>();
   hurts = new Map<string, number[]>();
   wounds = new Map<string, Wound[]>();
+  heals = new Map<string, number[]>();
   moods = new Map<string, Mood[]>();
   private nw = 0;
   private nm = 0;
@@ -158,6 +159,8 @@ export class Index {
       }
       if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
       if (e.type === 'hurt') this.hurts.set(e.id, [...(this.hurts.get(e.id) ?? []), e.tick]);
+      // A worker repairing equipment names it as 'other'. Healing only names the patient.
+      if (e.type === 'repair' && !e.other && r.scenario.village) this.heals.set(e.id, [...(this.heals.get(e.id) ?? []), e.tick]);
       if (e.type === 'scar') this.marks.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
     }
