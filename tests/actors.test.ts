@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { Matrix4 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
@@ -62,4 +62,43 @@ test('poses stay independent across palette growth, including a turned warg and 
       }
     }
   } finally { for (const b of batches) b.dispose(); }
+});
+
+test('the fitted villager keeps her arms at the sleeves and both hands on the mattock', () => {
+  const people = new PeopleArt(), draws = people.all, worker = people['actors'].goodwife;
+  worker['binds'] = Array.from({ length: 12 }, () => new Matrix4());
+  const socket = (j: number) => new Matrix4().fromArray(worker['poses'].value.image.data as Float32Array, j * 16);
+  const tool = new Matrix4();
+  try {
+    for (let i = 0; i < 60; i++) {
+      for (const b of draws) b.begin();
+      pen.reset();
+      people.draw('villager', new Matrix4(), ANIM.work, i / 60, 0, newWalk(), 1, .016, 1.2 / 997, 1, 0, 0, 1);
+      const chest = socket(0).invert();
+      people['b'].mattock.mesh.getMatrixAt(0, tool);
+      assert.ok(new Vector3(0, 0, -.42).applyMatrix4(tool).applyMatrix4(chest).z > .155, 'handle enters smock');
+      for (const j of [2, 6]) {
+        const shoulder = new Vector3().setFromMatrixPosition(socket(j)).applyMatrix4(chest);
+        assert.ok(Math.abs(shoulder.x - (j === 2 ? -.178 : .178)) < .002);
+        const grip = new Vector3(0, -.255, 0).applyMatrix4(socket(j+1)).applyMatrix4(tool.clone().invert());
+        assert.ok(Math.hypot(grip.x, grip.y) < .025 && grip.z > -.42 && grip.z < .16, 'lost grip at ' + i);
+      }
+    }
+  } finally { for (const b of draws) b.dispose(); }
+});
+
+test('the fitted ladder bearer never wears the modular rope over his harness', () => {
+  const people = new PeopleArt(), draws = people.all, bearer = people['actors'].ladder;
+  try {
+    for (const fitted of [false, true]) {
+      if (fitted) bearer['binds'] = Array.from({ length: 12 }, () => new Matrix4());
+      for (const b of draws) b.begin();
+      pen.reset();
+      people.draw('ladder', new Matrix4(), ANIM.climb, .4, 1, newWalk(), 1, .016, .3, 1, 0, 0, 1);
+      const coil = people['b'].rope;
+      assert.equal(coil.n, fitted ? 0 : 1);
+      assert.equal(bearer.n, fitted ? 1 : 0);
+      assert.ok(coil.mesh.geometry.attributes.position.array.every((v, i) => i % 3 !== 2 || v < -.1));
+    }
+  } finally { for (const b of draws) b.dispose(); }
 });

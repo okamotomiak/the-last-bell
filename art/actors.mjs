@@ -260,17 +260,43 @@ function man(name) {
   let { points, idx, uv, tex } = raw(name);
   const troll = name === 'troll',
     dead = name === 'zombie',
+    worker = name === 'goodwife',
     broad = troll || name === 'orc';
   const sample = (f, which) => {
     let a = points.filter(f);
     if (!a.length) throw Error(name + ' missing landmark ' + which);
     return V(...[0, 1, 2].map((k) => a.reduce((t, p) => t + (k ? p[k] : Math.abs(p[k])), 0) / a.length));
   };
+  // This export is in a T-pose. The rolled cuffs sit below the arm's
+  // centreline, so round them over the biceps before the arms rotate down.
+  if (worker) {
+    for (const p of points) {
+      const x = Math.abs(p[0]);
+      if (x < 0.085 || p[1] < 0.7) continue;
+      // Compress the long flat fingertips of the scanned pose. Keep
+      // the palm on the grip and ease the wrist into the forearm.
+      if (x > 0.407) p[0] = Math.sign(p[0]) * (0.407 + 0.6 * (x - 0.407));
+      const cuff = s(x, 0.1, 0.16) * (1 - s(x, 0.18, 0.193));
+      p[1] += (0.798 - p[1]) * cuff * 0.18 + cuff * 0.009;
+    }
+  }
   let tip = Math.max(...points.map((p) => Math.abs(p[0])));
   let arm = (x) => sample((p) => Math.abs(Math.abs(p[0]) - x) < 0.015 && p[1] > (x < 0.205 ? 0.691 : 0.46), x);
-  const shoulder = dead ? V(0.114, 0.779, -0.027) : arm(troll ? 0.19 : broad ? 0.152 : 0.133);
-  const hand = dead ? V(0.276, 0.531, 0.052) : arm(tip - (troll ? 0.034 : 0.038));
-  let elbow = dead ? V(0.201, 0.647, -0.004) : arm(lerp(shoulder.x, hand.x, 0.49));
+  const shoulder = worker
+    ? V(0.103, 0.794, -0.021)
+    : dead
+      ? V(0.114, 0.779, -0.027)
+      : arm(troll ? 0.19 : broad ? 0.152 : 0.133);
+  const hand = worker
+    ? V(0.407, 0.789, -0.004)
+    : dead
+      ? V(0.276, 0.531, 0.052)
+      : arm(tip - (troll ? 0.034 : 0.038));
+  let elbow = worker
+    ? V(0.258, 0.798, -0.025)
+    : dead
+      ? V(0.201, 0.647, -0.004)
+      : arm(lerp(shoulder.x, hand.x, 0.49));
   let hip = sample((p) => Math.abs(p[1] - 0.47) < 0.022 && Math.abs(p[0]) < 0.149, 'hip');
   hip.y = 0.497;
   hip.x = Math.max(0.058, hip.x);
@@ -315,6 +341,12 @@ function man(name) {
       s(x, shoulder.x - (broad ? 0.046 : 0.042), shoulder.x + 0.046) *
       (1 - s(Math.abs(y - armLine), broad ? 0.094 : 0.069, broad ? 0.155 : 0.113));
     if (x > shoulder.x + 0.064 && y > 0.36) sleeve = 1;
+    if (worker) {
+      // Keep the collar fixed. Let the underarm crease sooner than the
+      // top of the sleeve, and rotate the entire cuff with the upper arm.
+      const top = s(y, 0.747, 0.837);
+      sleeve = s(x, 0.075 + 0.011 * top, 0.116 + 0.028 * top) * s(y, 0.699, 0.753);
+    }
     if (dead)
       sleeve =
         y < 0.714 ? +(x > Math.min(0.17, 0.102 + (0.72 - y) * 0.58)) : s(x, 0.073, 0.146) * (1 - s(y, 0.78, 0.85));
@@ -325,7 +357,7 @@ function man(name) {
       k = 1 - s(y, 0.216, 0.315);
     w[0] = (1 - leg - sleeve) * (1 - head);
     w[1] = (1 - leg - sleeve) * head;
-    const curl = s(V(x, y, z).sub(hand).dot(b), -0.017, 0.03);
+    const curl = s(V(x, y, z).sub(hand).dot(b), -0.017, worker ? 0.015 : 0.03);
     w[2 + o] = sleeve * (1 - e);
     w[3 + o] = sleeve * e * (1 - curl);
     w[u > 0 ? 11 : 10] = sleeve * e * curl;
