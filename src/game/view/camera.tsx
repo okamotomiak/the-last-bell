@@ -17,9 +17,10 @@ import { landHeight } from './world.ts';
 const P = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), FOV = 40;
 /** Pulls back along a direction until the castle, the bell and the way in all fit, whatever the shape of the window. */
 export function frame(s: Scenario, aspect: number, side: boolean, cam = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 900)) {
+  if (s.view && !side) { const L = s.view.look, k = Math.max(1, 1.5 / aspect), e = s.view.eye.map((v, i) => L[i] + (v - L[i]) * k) as V3; return { look: L, eye: e, d: Math.hypot(e[0] - L[0], e[1] - L[1], e[2] - L[2]) }; }
   const b = s.build, e = s.bell, want: V3[] = side ? [[b.x0, 0, b.z1], [b.x1, 0, b.z1], [b.x0, 4, b.z0], [b.x1, 4, b.z0]] : [[b.x0, 0, b.z1], [b.x1, 0, b.z1], [b.x0, 2.6, b.z0], [b.x1, 2.6, b.z0], [e[0] - 1.6, e[1] + 3, e[2]], [e[0] + 1.6, e[1] + 3, e[2]], [e[0], 0, Math.min(s.entry.z0, b.z1 + 2)]];
   const own = want.length; let far = b.z1; if (!side) for (const g of s.engines ?? []) { const z = Math.min(g.z, b.z1 + 11); want.push([g.x, 0.6, z]); far = Math.max(far, z); } /* not all the way for far ones: that shrinks the castle to a toy */ const look = new THREE.Vector3((b.x0 + b.x1) / 2, side ? 1.4 : 0.6, side ? (b.z0 + b.z1) / 2 : (e[2] + b.z1) / 2 + 0.6 + (far - b.z1) * 0.45), dir = side ? D.set(0.001, 0.1, 1) : D.set(s.steep ? 0.08 : 0.26, s.steep ?? 0.66, 1); dir.normalize(); cam.aspect = aspect; cam.fov = FOV; cam.updateProjectionMatrix(); let d = 6;
-  for (; d < 70; d += 0.5) { cam.position.copy(look).addScaledVector(dir, d); cam.lookAt(look); cam.updateMatrixWorld(); if (want.every((w, i) => { P.set(...w).project(cam); return Math.abs(P.x) < 0.9 && P.y < 0.86 && P.y > (i < own ? -0.9 : -0.68) && P.z < 1; })) break; }
+  for (; d < 140; d += 0.5) { cam.position.copy(look).addScaledVector(dir, d); cam.lookAt(look); cam.updateMatrixWorld(); if (want.every((w, i) => { P.set(...w).project(cam); return Math.abs(P.x) < 0.9 && P.y < 0.86 && P.y > (i < own ? -0.9 : -0.68) && P.z < 1; })) break; }
   return { look: look.toArray() as V3, eye: cam.position.toArray() as V3, d };
 }
 /** Where a spot in the yard is in the picture: 0, 0 is the top left corner and 1, 1 the bottom right. */

@@ -4,6 +4,9 @@ import { clamp, rot, sub } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { HZ } from './tune.ts';
 
+/** An engine is thick green timber and hides: a fire arrow takes hold one time in ten, the flames need half a minute to spread, and below HOT its crew keep working. */
+export const HOT = 0.75, CATCH = 0.1;
+const SLOW = 0.18, FEED = 0.03, BEAT = 0.045; // a second of beating takes BEAT off
 const reach = (b: Body) => Math.hypot(...b.dims) / 2 + (b.kind === 'log' ? b.dims[0] : 0);
 
 /** Seconds of full flame something stands. */
@@ -21,10 +24,13 @@ export class Fire {
     const growth = (0.17 * rate * (1 - 0.85 * rain) - 0.13 * rain) / HZ;
     for (const b of S.bodies) {
       if (!b.fire || b.gone || !isWooden(b)) continue;
-      b.fire = Math.min(1, b.fire + growth);
-      if (b.fire < 0.05) { this.douse(b, 1, 'rain'); continue; }
+      const engine = b.kind === 'engine', hot = engine ? HOT : 0.4;
+      b.fire = Math.min(1, b.fire + (engine && growth > 0 ? growth * SLOW : growth));
+      const e = engine ? S.engines.find(b.id) : undefined, by = e && S.engines.beater(e);
+      if (by) b.fire -= BEAT / HZ;
+      if (b.fire < 0.05) { this.douse(b, 1, by || 'rain'); continue; }
       const phase = S.tick + b.slot;
-      if (b.fire > 0.4 && phase % 6 === 0) this.nearby(b, b.fire > 0.5 && phase % (HZ / 2) === 0);
+      if (b.fire > hot && phase % 6 === 0) this.nearby(b, b.fire > 0.5 && phase % (HZ / 2) === 0);
       // The five-second rise from 0.15 to full flame costs about two seconds of heat.
       const heat = b.fire * rate / HZ;
       if (b.kind === 'engine') {
@@ -67,8 +73,12 @@ export class Fire {
   private topple(b: Body) {
     const S = this.sim, top = S.bodies.filter(k => k.parent === b.id && !k.gone && k.kind === 'log' && k.dims[1] > b.dims[1] / 2)[0];
     if (!top || !this.foot(top)) return;
-    const [wx, wz] = S.weather.wind, x = wx * 0.1 + S.rand(S.tick, b.slot) - 0.5, z = wz * 0.1 + S.rand(S.tick, b.slot + 1) - 0.5, k = 1.8 / (Math.hypot(x, z) || 1);
-    top.rb.setAngvel({ x: z * k, y: 0, z: -x * k }, true);
+    const [wx, wz] = S.weather.wind, p = S.pos(top); let x = wx * 0.1 + S.rand(S.tick, b.slot) - 0.5, z = wz * 0.1 + S.rand(S.tick, b.slot + 1) - 0.5;
+    // in a row of posts it goes over forwards or backwards: the next post would hold it up
+    const next = S.bodies.filter(o => o !== top && !o.gone && o.kind === 'log' && o.dims[1] > 1).map(o => { const q = S.pos(o); return [q[0] - p[0], q[2] - p[2], Math.hypot(q[0] - p[0], q[2] - p[2])]; }).filter(o => o[2] > 0.1 && o[2] < 0.8).sort((a, c) => a[2] - c[2])[0];
+    if (next) { const nx = -next[1] / next[2], nz = next[0] / next[2], s = x * nx + z * nz < 0 ? -1 : 1; x = nx * s; z = nz * s; }
+    const k = 1.8 / (Math.hypot(x, z) || 1);
+    const h = top.dims[1] / 2; top.rb.setAngvel({ x: z * k, y: 0, z: -x * k }, true); top.rb.setLinvel({ x: x * k * h, y: 0, z: z * k * h }, true); // about its foot, or the neighbours' grip stops it
   }
 
   private burnt(b: Body, p: V3) {
@@ -106,15 +116,17 @@ export class Fire {
   spark(p: V3, b: Body | null, by: string) {
     const S = this.sim;
     if (S.traps.torch(p, by) || !b) return;
-    if (S.rand(S.tick, b.slot) < 0.75 * (1 - 0.85 * S.weather.rain)) this.ignite(b, by);
+    const dry = 1 - 0.85 * S.weather.rain, engine = b.kind === 'engine';
+    if (engine && b.fire) b.fire = Math.min(1, b.fire + FEED * dry);
+    else if (S.rand(S.tick, b.slot) < (engine ? CATCH : 0.75) * dry) this.ignite(b, by, p);
   }
 
-  ignite(b: Body, by: string) {
+  ignite(b: Body, by: string, at?: V3) {
     if (b.gone || !isWooden(b) || b.fire || b.wear >= 1 || (b.parent && this.spent.has(b.parent))) return;
     b.fire = 0.15;
     const S = this.sim, source = S.body(by);
     const caught = source && (isWooden(source) || source.type === 'oil');
-    S.emit('ignite', b.id, `${label(b.id)} caught fire`, S.pos(b), { other: by, inferred: caught ? `Caught from ${label(by)}` : `Lit by ${label(by)}` });
+    S.emit('ignite', b.id, `${label(b.id)} caught fire`, at ?? S.pos(b), { other: by, inferred: caught ? `Caught from ${label(by)}` : `Lit by ${label(by)}` });
   }
 
   /** Water or a blanket. amount 1 puts out a full blaze. */
@@ -134,7 +146,7 @@ export class Fire {
   spots(): { p: V3; r: number; heat: number }[] {
     const spots: { p: V3; r: number; heat: number }[] = [];
     for (const b of this.sim.bodies) {
-      if (!b.fire || b.gone) continue;
+      if (!b.fire || b.gone || (b.kind === 'engine' && b.fire < HOT)) continue;
       const p = this.sim.pos(b);
       let r = Math.max(b.dims[0], b.dims[2]) / 2 + 0.5;
       if (b.kind === 'log' || b.kind === 'ladder') {

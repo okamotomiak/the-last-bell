@@ -51,7 +51,7 @@
 @media (max-width: 699px) and (orientation: portrait) {
   .shell[data-screen='guide'] { grid-template: auto minmax(0, 40dvh) minmax(0, 1fr) / minmax(0, 1fr); }
   .g-page { grid-area: 3 / 1; padding: 18px 20px calc(28px + var(--b)); box-shadow: none; } .g-list { grid-area: 2 / 1 / -1 / 2; } .g-shade { grid-area: 2 / 1 / -1 / 2; }
-  .g-top { gap: 6px; } .g-top h1 { font-size: 1.2rem; } .g-turn { gap: 2px; } .g-all span { display: none; }
+  .g-top { gap: 6px; } .g-top h1 { font-size: 1.2rem; } .g-turn { gap: 2px; } .g-all span:not(.icon) { display: none; }
 }
 @media (max-width: 699px) { .g-two { grid-template-columns: 1fr; } }
 @media (max-height: 559px) { .g-two, .g-uses { grid-template-columns: 1fr; } }

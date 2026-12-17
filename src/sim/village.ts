@@ -118,7 +118,7 @@ export interface Village {
   blocked?: Record<string, { open: number; clearing: boolean }>;
   scars?: Scar[];
   /** who was in the yard when it was saved */
-  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number }[];
+  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number }[];
   /** highest number used so far for each kind, so names never repeat */
   used: Record<string, number>;
 }

@@ -29,7 +29,7 @@ Traps must be on open ground. Engines and rocks may sit on decks or stone.
 ## Defenders (`bp.units`, placed before the run, act alone)
 | Unit | Cost | Job |
 |---|---|---|
-| archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight and leads moving targets. Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low |
+| archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight and leads moving targets. Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low. One shot every 2.9 s |
 | guard | 9 | Holds a spot near where they were placed. Intercepts anyone inside, shoves ladders off walls, tips rocks from a `rocks` pile onto enemies below, sallies out on order |
 | mason | 8 | Re-ties released fastenings, props worn wood, puts out fires, never walks into obvious danger |
 Home engines need one unit within 2.5 m to work (guards and masons will crew them, archers do not). Engines have recoil that loads what they stand on.
@@ -76,6 +76,7 @@ Burning wood gains wear (about 28 s from lit to failing), lights wood within 0.5
 Terrain holes with water 0.35 m below ground. Logs float, stones sink. People who fall in are out of it. Closed bridge = raised.
 
 ## Modes
+- **2 great castles** already built at full size: place only traps and soldiers.
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.
 - **Survival**: 10 waves with a trebuchet and tower finale, then endless. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
 - **The Long Siege**: one village, time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Houses make room for people, food brings them, soldiers are taken from the villagers. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood.
@@ -110,6 +111,8 @@ Adding or removing a body during contact handling, `shots.step` or `fire.step` m
 **People ↔ traps and fire.** Traps act on people with `hurt`, `topple`, `hold`, `slow`. People read `traps.known()`, `fire.spots()` and `engines.lanes()` and turn them into `nav.danger`.
 **Fire ↔ everything.** Fire owns `body.fire`. It wears pieces with `sim.damage(b, amount, 'fire', 'Burnt')` and engines with `engines.damage(e, amount, 'fire', 'Burnt')`. Ladders burn too: call `units.ladders.struck` is not enough, use `sim.later(() => units.ladders.burn?.(b))` when present.
 **Ladders and towers** publish `nav.links` entries. `units.ts` does the climbing. Remove the link when the ladder or tower goes: climbers fall by themselves.
+**Fire on engines.** One fire arrow in ten takes hold on an engine (three in four on dry posts). It starts where it hit and needs about 30 s to reach a blaze. Until then (`HOT` in `fire.ts`) the crew keep working and one of them beats the flames, which wins against one or two archers and loses against many. More arrows feed a fire that is already burning. The frame carries the strength in quarters.
+**Parts of engines.** `PARTS` in `engines.ts`. A stone, a bolt or a falling log counts against the part it lands on, and at half of the engine's strength (70% for an arm) that part breaks off as loose wood (`part` event). Tower: top with ramp (cannot dock, and its box gets lower), front hides, wheels (half speed). Ram: roof (its collider goes too), beam (cannot batter), wheels. Throwing engines: the arm. Fire takes a tower's hides, axes take wheels. A mason who mends a home engine puts its arm back. The frame carries lost parts on top of health (`LOST`).
 **Labels.** Ids look like `catapult-1`, `axeman-3`. `label(id)` makes them readable. Event text is plain English a player can follow, no jargon.
 **Tests** run with `npm test` (node, no browser). `tests/lab.ts` has `run(bp, scenario, options, eachTick)`. Judge behaviour by numbers: positions, events, times.
 
@@ -129,12 +132,25 @@ Each one hides a single idea the player has to find. The starter shows the obvio
 | 4 | high | High Ground | Height is worth more than thickness | Posts, decks, archers. Shield bearers in front, bowmen behind: shots from the ground hit shields, shots from above do not. Five archers at most (`crew: 5` on the scenario), so numbers cannot replace height |
 | 5 | ladders | Ladder Night | A wall is only as good as the people on it | A ready rock wall gap, guards, rock piles, decks. 4 ladder pairs, night |
 | 6 | arch | The Stone Roof | An arch carries what a beam cannot | A roof over a narrow cleft. Stones drop steeply from a trebuchet: one layer of logs splits, two arches pass the weight into the rock |
-| 7 | traps | No Walls | Shape the crowd, not the ground (shown as a hint: "Two roads and no walls") | Traps and two archers only, almost no wood. 14 footmen with a captain |
+| 7 | traps | No Walls | Shape the crowd, not the ground (shown as a hint: "Two roads and no walls") | Traps and two archers only, almost no wood. 13 footmen with a captain |
 | 8 | sally | Open the Door | The best defence leaves the castle | A gate, guards. A trebuchet that will break any wall you can afford, lightly guarded |
 | 9 | moat | The Dry Bridge | Make them come where you want | Moat, drawbridge, archers. Ladder bearers will bridge the narrow end |
 | 10 | fire | Burning Wind | Fire goes where the wind goes | Oil, archers with fire arrows, masons. Siege tower of dry wood. Wind blows back at a wooden castle |
 | 11 | duel | Counter Battery | Engines kick. Build for the recoil | Ballista, mangonel, decks, stone. Two catapults and a trebuchet, seeded aim |
 | 12 | last | The Last Bell | Everything | All pieces. Storm at dusk. Ram, siege tower, trebuchet, 35 raiders, mostly behind shields, in three waves with a captain |
+### The two great castles
+`src/sim/challenges/castles.ts`. The castle is built before you arrive and cannot be changed. You add traps and soldiers, and everything else is about where they go.
+
+| id | Name | The idea | Setup |
+|---|---|---|---|
+| narrows | The Old Narrows | A great wall with one poor patch | A wall 5 m high shuts a gorge 48 m wide. A hole in it is filled with posts. Behind: a court, one broad stair, the bell and a keep. About 150 raiders, ram, two catapults, ladders. Rain |
+| lantern | Lantern Hill | Three streets, three stands | A town on a rock in the sea: rampart, double gate, three streets with stairs on alternate sides, the bell under a spire. About 170 raiders, ram, siege tower, two catapults. Dusk |
+
+- Both are original. The shapes were studied from photographs of real places: Krak des Chevaliers and Carcassonne for ringed walls and round towers, Mont-Saint-Michel for the town on the rock. Do not copy a castle, name or story from a film or a book.
+- `fixed: true` on the scenario marks the castle. `fixed` pieces (gates, the post patch) come from the starter, cost nothing, cannot be moved or tied, and are put back when a file tries to change them. Stone is `terrain` with an `as`, so it never breaks and costs the physics almost nothing. `scenery` is only drawn. `view/castle.ts` draws both.
+- Ladders reach 5.4 m here, since the raiders knew what they were coming for. They can land on a wall walk.
+- `Nav.great` (more than 45,000 cells) turns on quicker route searches, led by a map of steps to the bell. Smaller yards keep the exact search, so their fights stay the same.
+
 Old ids `timber`, `steps` keep working for saved blueprints. The old `bell` challenge folds into `last`; its saves load as drafts in the sandbox.
 
 ## Phones and tablets (the owner asked for this from the start)

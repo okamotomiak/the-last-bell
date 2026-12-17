@@ -11,7 +11,7 @@ import { B, usePick } from './bits.tsx';
 import { Icon, Stars } from './icons.tsx';
 import { LongMenu } from './Long.tsx';
 
-const MARK: Record<string, string> = { timber: 'post', steps: 'stone', lean: 'brace', high: 'archer', ladders: 'ladder', arch: 'arch', traps: 'caltrops', sally: 'gate', moat: 'bridge', fire: 'fire', duel: 'mangonel', last: 'bell' };
+const MARK: Record<string, string> = { timber: 'post', steps: 'stone', lean: 'brace', high: 'archer', ladders: 'ladder', arch: 'arch', traps: 'caltrops', sally: 'gate', moat: 'bridge', fire: 'fire', duel: 'mangonel', last: 'bell', narrows: 'hold', lantern: 'tower' };
 export const MODE = { challenge: 'Challenge', survival: 'Survival', long: 'The Long Siege', sandbox: 'Sandbox', simulator: 'Simulator' };
 /** Leaves the yard. Everything is already saved. */
 export const toMenu = (screen: 'title' | 'challenges' | 'survival' = 'title') => { const g = useGame.getState(); if (g.phase !== 'build') g.build(); g.set({ screen, sel: null, tool: 'select', toast: null }); };
@@ -39,7 +39,7 @@ function TitleMenu() {
       </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
       {coach >= 0 && sid !== 'long' ? <button type="button" className="go" autoFocus onClick={() => void open('timber')}>Start building</button> : <button type="button" className="go" autoFocus onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
       <div className="modes">
-        <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
+        <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards to hold, ${CHALLENGES.filter(id => SCENARIOS[id].fixed).length} with a castle already built`} go={() => set({ screen: 'challenges' })} />
         <Mode emblem="survival" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
         <Mode emblem="long-siege" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
         <Mode emblem="sandbox" name="Sandbox" text="Every piece, any siege" go={() => void open('sandbox')} />

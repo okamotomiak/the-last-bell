@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import { SCENARIOS } from '../sim/scenarios.ts';
+import { isBuilding, label } from '../sim/model.ts';
 import { clearYard, command, duplicate, exportJson, importFile, pickTool, raise, remove, reset, step, tilt, toggle, turn } from './actions.ts';
 import { Bench } from './Bench.tsx';
 import { mountMusic } from './music.ts';
@@ -39,6 +40,8 @@ function Top() {
     </header>
   );
 }
+/** The building that Del was pressed on once. */
+let sure: string | null = null;
 function keys(e: KeyboardEvent) {
   const el = e.target as HTMLElement, g = useGame.getState(), mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(); if (g.screen !== 'play' || g.dialog || el.matches('input:not([type=range],[type=checkbox]),select,textarea')) return;
   if (mod && k === 'z') { if (open4work(g)) { e.preventDefault(); if (e.shiftKey) g.redo(); else g.undo(); } return; } if (mod || e.altKey) return;
@@ -50,7 +53,12 @@ function keys(e: KeyboardEvent) {
   }
   if (g.phase === 'run' && open4work(g)) { // the Long Siege: the same keys as building, and the numbers give orders
     if (isPlacing(g.tool) && nudgeKey(e)) return;
-    if (k === 'r') return turn(); if (k === 'e') return raise(0.25); if (k === 'q') return raise(-0.25); if (k === 't') return tilt(e.shiftKey ? -15 : 15); if (k === 'c') return duplicate(); if (k === 'g') return g.pref({ snap: !g.snap }); if (k === 'i') return g.set({ ideas: !g.ideas }); if (k === 'delete' || k === 'backspace') return remove(); if (k === 'b') return;
+    if (k === 'r') return turn(); if (k === 'e') return raise(0.25); if (k === 'q') return raise(-0.25); if (k === 't') return tilt(e.shiftKey ? -15 : 15); if (k === 'c') return duplicate(); if (k === 'g') return g.pref({ snap: !g.snap }); if (k === 'i') return g.set({ ideas: !g.ideas }); if (k === 'delete' || k === 'backspace') { // there is no undo for an old building, so one stray key must not cost a house
+      if (e.repeat) return;
+      if (g.sel && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${e.key === 'Backspace' ? 'Backspace' : 'Del'} again to take ${label(g.sel)} down.`); }
+      sure = null; return remove();
+    }
+    sure = null; if (k === 'b') return;
     if (k === 'escape') { if (g.ideas) return g.set({ ideas: false }); if (g.tool !== 'select' || g.sel) return g.set({ tool: 'select', sel: null }); }
   }
   if (g.phase === 'run' && k >= '1' && k <= '5') return command(+k); if (k === 'escape' && g.aiming) return g.set({ aiming: false }); if (k === 'escape' && g.leaving) return g.set({ leaving: null, playing: true }); if (k === 'escape' && g.phase === 'run') return g.set({ playing: false }); if (k === 'b' || k === 'escape') g.leave('build'); else if (k === ',' || (e.key === 'ArrowLeft' && g.phase === 'review')) step(-1); else if (k === '.' || (e.key === 'ArrowRight' && g.phase === 'review')) step(1);

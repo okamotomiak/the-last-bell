@@ -112,6 +112,8 @@ export function seat(b: Blueprint, sc: Scenario): Blueprint {
   return same ? b : { ...b, units };
 }
 const tie = (ids: string[], pieces: Piece[], have: Blueprint['fastenings'], sc: Scenario, kind: FastenKind) => { const kinds = new Map(pieces.map(p => [p.id, p.kind])), stone = ids.filter(i => isStone(kinds.get(i))), wood = ids.filter(i => !isStone(kinds.get(i))), a = autoFasten(wood, pieces, have, sc.terrain, kind === 'iron' ? 'iron' : 'rope'); return [...a, ...autoFasten(stone, pieces, [...have, ...a], sc.terrain, kind === 'mortar' ? 'mortar' : 'rope')]; };
+/** True when an edit leaves the castle that came with the yard alone. */
+export const spares = (was: Blueprint, now: Blueprint) => { const left = new Set(now.pieces); return was.pieces.every(p => !p.fixed || left.has(p)) && (!was.pieces.some(p => p.fixed) || now.fastenings.length === was.fastenings.length && now.fastenings.every((f, i) => f.kind === was.fastenings[i].kind)); };
 /** Adds everything in a ghost that has no error. */
 export const place = (g: Ghost[], sc: Scenario, kind: FastenKind = 'rope'): Edit => b => {
   const add = g.filter(x => !x.error), ps = add.flatMap(x => (x.piece ? [x.piece] : [])), us = add.flatMap(x => (x.unit ? [x.unit] : [])); if (!add.length) return b;

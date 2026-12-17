@@ -108,3 +108,20 @@ test('replaying the same shove produces the same bounded lean in either scrub di
   assert.ok(values.some(n=>Math.abs(n)>0.05)); assert.ok(values.every(n=>Math.abs(n)<=0.201));
   for(let i=values.length-1;i>=0;i--) assert.equal(sample(i),values[i]); s.free();
 });
+
+test('villager repairs restore a lost engine arm only after the work is done', () => {
+  const s = yard(({ blueprint }) => blueprint.pieces.push({
+    kind: 'mangonel', id: 'mangonel-1', x: -2, y: 0.45, z: -2, yaw: 0, wear: 0.5,
+  }));
+  try {
+    const e = s.engines.find('mangonel-1')!;
+    e.b.lost = 1;
+    s.command({ type: 'mend', id: e.id });
+    run(s, 60);
+    assert.ok(s.engines.lame(e));
+    run(s, 540);
+    assert.equal(e.b.wear, 0);
+    assert.equal(e.hp, e.maxHp);
+    assert.ok(!s.engines.lame(e));
+  } finally { s.free(); }
+});

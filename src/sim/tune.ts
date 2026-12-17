@@ -6,7 +6,7 @@ export const timeOf = (tick: number) => (tick - SETTLE) / HZ;
 export const tickOf = (t: number) => Math.round(t * HZ) + SETTLE;
 
 // Frame encoding: Int16 per channel. px py pz | qx qy qz qw | load aux hp
-export const STRIDE = 10, QP = 500, QQ = 32000, QS = 3000;
+export const STRIDE = 10, QP = 500, QQ = 32000, QS = 3000, /** which parts an engine has lost rides on top of its health in a frame */ LOST = 4000;
 
 // Tuned game units. They rank outcomes; they do not predict real timber or masonry.
 export const TUNE = {
@@ -44,7 +44,7 @@ export interface BodyMeta {
 export type EvType =
   | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'scar' | 'smoulder' | 'impact' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
-  | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | 'manned' | 'ignite' | 'burnt' | 'doused'
+  | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'order' | 'dodge';
 export interface SimEvent { tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =

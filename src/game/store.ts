@@ -10,6 +10,7 @@ import { seat, type Tool } from './editing.ts';
 import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootId, type Recording } from './recording.ts';
 import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
+import { spares } from './editing.ts';
 import { dialWords, isFoe, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
@@ -19,6 +20,7 @@ export type Slot = 'a' | 'b';
 export type { Tool };
 export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'long' || sid === 'sandbox' || sid === 'simulator' ? sid : 'challenge');
 const SILENT = -1;
+export const FIXED = 'This castle stays as it is. Place traps and soldiers.';
 /** Playback position. Mutated every frame, so it lives outside React state. */
 export const player = { cursor: 0, focus: null as [number, number, number] | null, jumped: 0 };
 export const perf = { simMs: 0, simTicks: 0, worst: 0 };
@@ -241,6 +243,7 @@ export const useGame = create<State>((set, get) => {
       if (m === 'long') return raiseIt(s, bp);
       if (m === 'survival') { if (!s.sv) return; if (s.locked) return s.say(LOCKED); const r = buy(s.sv, bp); if (typeof r === 'string') return s.say(r); return remember({ sv: r, bp: r.blueprint }, tag); }
       if (m !== 'challenge' && bp.pieces.length > LIMIT.pieces && bp.pieces.length > s.bp.pieces.length) return s.say(`The yard holds ${LIMIT.pieces} pieces at most`);
+      if (!spares(s.bp, bp)) return s.say(FIXED);
       remember({ bp }, tag);
     },
     undo: () => { const s = get(), b = s.past.at(-1); if (modeOf(s.sid) === 'long') { const l = built.pop(); if (!l || player.cursor - l.at > 9.5 * HZ) { built = []; return s.say('Too late to take that back. Remove it for half its price.'); } for (const id of l.ids) order({ type: 'sell', id }); return; } if (b && !s.locked) restore(b, { past: s.past.slice(0, -1), future: [snap(), ...s.future] }); },
@@ -393,7 +396,7 @@ useGame.subscribe((s, p) => {
   else if (c === 5) return; else if (s.phase === 'run') c = Math.max(c, 3); else c = Math.max(c, 4); if (c !== s.coach) s.set({ coach: c });
 });
 /** Stones used so far. */
-export const stones = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
+export const stones = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind) && !p.fixed).length;
 export const endCoach = () => { useGame.setState({ coach: SILENT }); keep('coached', true); };
 export { keep };
 // ?debug puts the store on the window for browser checks

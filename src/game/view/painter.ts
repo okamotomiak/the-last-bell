@@ -115,7 +115,7 @@ export class Painter {
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
   private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
-    const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), burn = b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge', aux = a[8], lit = burn ? aux : b.kind !== 'unit' && aux >= 2 ? 0.9 : 0;
+    const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), burn = b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge', aux = a[8], lit = burn ? aux : b.kind !== 'unit' && aux >= 2 ? (b.kind === 'engine' ? Math.floor(aux / 2) / 4 : 0.9) : 0;
     pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     if (lit > 0 || this.idx?.fires.size) pen.scorch = Math.max(lit * 0.5, this.idx?.scorch(b.id, s.tick) ?? 0);
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
@@ -140,14 +140,20 @@ export class Painter {
       case 'gate': this.gate(b, a, lit); break;
       case 'bridge': this.bridge(b, lit); break;
       case 'trap': this.trap(b, aux, lit, seed); break;
-      case 'building': pen.fire *= 0.35; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); this.buildings.draw(b.type as BuildingKind, M.compose(V, Q, S.set(1, 1, 1)), aux >= 2 ? aux - 2 : aux, a[7], s.rec ? s.tick / 60 : s.time, seed, lit, pen.ghost > 0, this.flame, this.puff); break;
+      case 'building': pen.fire *= 0.35; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); this.buildings.draw(b.type as BuildingKind, M.compose(V, Q, S.set(1, 1, 1)), aux % 2, a[7], s.rec ? s.tick / 60 : s.time, seed, lit, pen.ghost > 0, this.flame, this.puff); break;
       case 'engine': {
         V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); if (b.side === 'raid') pen.sel = Math.max(pen.sel, s.target === b.id ? 0.4 : 0);
         V.set(0, 0, 1).applyQuaternion(Q); const turn = this.idx && Math.abs(V.y) < 0.5 ? this.idx.turn(b.id, s.tick, P.x, P.z, Math.atan2(V.x, V.z)) : 0;
-        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, aux >= 2 ? aux - 2 : aux, s.time, s.wind, b.type === 'ram' || b.type === 'tower' || b.type === 'rocks' ? 0 : turn); if (lit) for (let i = 0; i < 4; i++) { V.set((hash(i, 3) - 0.5) * d[0], (i / 4 - 0.3) * d[1], (hash(i, 7) - 0.5) * d[2]).applyQuaternion(Q).add(P); this.flame(V.x, V.y, V.z, lit, 0.4, seed + i * 0.21); } break;
+        pen.fire *= lit * 0.5; this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, aux % 2, s.time, s.wind, b.type === 'ram' || b.type === 'tower' || b.type === 'rocks' ? 0 : turn, a[10] || 0); if (lit) this.blaze(b.id, lit, d, seed); break;
       }
       case 'unit': this.person(b, a, speed, seed); break;
     }
+  }
+  /** Flames on an engine start where it was hit and take the rest of it step by step, nearest first. */
+  private blaze(id: string, lit: number, d: readonly number[], seed: number) {
+    const at = this.idx?.source(id, this.s.tick), n = Math.round(lit * 6), [x, y, z] = at ?? [0, -d[1] * 0.2, 0];
+    const all = [[x, y, z], ...Array.from({ length: 5 }, (_, i) => [(hash(i, 3) - 0.5) * d[0], (i / 5 - 0.35) * d[1], (hash(i, 7) - 0.5) * d[2]]).sort((p, q) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) - Math.hypot(q[0] - x, q[1] - y, q[2] - z))];
+    for (let i = 0; i < n; i++) { V.set(all[i][0], all[i][1], all[i][2]).applyQuaternion(Q).add(P); this.flame(V.x, V.y, V.z, 0.35 + lit * 0.6, 0.18 + lit * 0.22, (seed + i * 0.21) % 1); }
   }
   private burnAlong(lit: number, axis: number, L: number, r: number, seed: number) { if (lit < 0.03) return; const n = L > 1.6 ? 3 : L > 0.8 ? 2 : 1; for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * L; V.set(axis ? 0 : t, axis ? t : 0, 0).applyQuaternion(Q).add(P); this.flame(V.x, V.y + 0.05, V.z, lit, r, (seed + i * 0.317) % 1); } }
   private chain(a: THREE.Vector3, b: THREE.Vector3) { U.subVectors(b, a); const L = U.length(), n = Math.min(60, Math.floor(L / 0.1)); if (!n) return; U.divideScalar(L); q2.setFromUnitVectors(UP, U); for (let i = 0; i < n; i++) { Z.copy(a).addScaledVector(U, ((i + 0.5) / n) * L); Q.setFromAxisAngle(UP, i % 2 ? Math.PI / 2 : 0); this.b.link.put(M3.compose(Z, Q.premultiply(q2), S.set(1, 1, 1))); } }
@@ -162,7 +168,7 @@ export class Painter {
     const keep = pen.wear; pen.wear = 0; this.b.bridgeFrame.put(M2.compose(V, Q, S.set(1, 1, 1))); for (const x of [-1, 1]) { P.set(x * 1.12, 0.16, 1.38).applyMatrix4(M); V.set(x * 1.22, 2.6, -0.02).applyMatrix4(M2); this.chain(P, V); } pen.wear = keep;
   }
   private trap(b: BodyMeta, aux: number, lit: number, seed: number) {
-    const B = this.b, d = b.dims, up = (aux >= 2 ? aux - 2 : aux) > 0.5; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); pen.wear = 0;
+    const B = this.b, d = b.dims, up = aux % 2 > 0.5; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); pen.wear = 0;
     if (b.type === 'caltrops') { if (up) pen.tint(C.hide); B.caltrops.put(M); }
     else if (b.type === 'pit') (up ? B.pitHole : B.pitLid).put(M);
     else if (b.type === 'snare') (up ? B.snareUp : B.snare).put(M);

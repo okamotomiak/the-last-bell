@@ -1,0 +1,83 @@
+// Castles that are already built, at full size. The walls stay as they are: the player only places traps and people.
+// Shapes come from photographs of real fortresses: Krak des Chevaliers for the ringed walls, Mont-Saint-Michel for the town on the rock.
+import { plan, row, type Put, type PutUnit } from '../layout.ts';
+import type { Box, Kind, Scenario, UnitKind } from '../model.ts';
+
+/** A solid from x0 to x1 and z0 to z1, standing on `from` and reaching up to h. */
+const solid = (as: Box['as'], x0: number, x1: number, z0: number, z1: number, h: number, from = 0, roof?: string): Box => ({ c: [(x0 + x1) / 2, (from + h) / 2, (z0 + z1) / 2], h: [(x1 - x0) / 2, (h - from) / 2, (z1 - z0) / 2], ...(as ? { as } : {}), ...(roof ? { roof } : {}) });
+const tower = (x: number, z: number, r: number, h: number, roof?: string) => solid('tower', x - r, x + r, z - r, z + r, h, 0, roof);
+/** Steps from a towards b along x, or along z, climbing from `from` to just under h. */
+const stairs = (along: 'x' | 'z', a: number, b: number, c0: number, c1: number, from: number, h: number): Box[] => {
+  const n = Math.round((h - from) / 0.3) - 1, w = (b - a) / n, rise = (h - from) / (n + 1);
+  return Array.from({ length: n }, (_, i) => { const p = Math.min(a + w * i, a + w * (i + 1)), q = p + Math.abs(w), y = from + rise * (i + 1); return along === 'x' ? solid('step', p, q, c0, c1, y, from) : solid('step', c0, c1, p, q, y, from); });
+};
+/** A wall whose face is at z: a battlement in front and a walk behind it, 2.6 m deep in all. */
+const rampart = (x0: number, x1: number, z: number, walk: number): Box[] => [solid('wall', x0, x1, z - 2.6, z - 0.6, walk), solid('parapet', x0, x1, z - 0.6, z, walk + 0.7)];
+const TRAPS: Kind[] = ['caltrops', 'pit', 'snare', 'oil', 'logroll'], PEOPLE: UnitKind[] = ['archer', 'guard', 'mason'];
+const castle = (s: Scenario, wood: Put[], people: PutUnit[]) => { const all = plan(s, wood, 'iron', people); return { ...all, pieces: all.pieces.map(p => ({ ...p, fixed: true as const })) }; };
+const SLATE = '#4f6473', TILE = '#9a5a3c';
+const line = (kind: UnitKind, xs: number[], z: number): PutUnit[] => xs.map(x => [kind, x, z]);
+
+export const CASTLES: Record<string, Scenario> = {
+  narrows: {
+    id: 'narrows', version: 1, name: 'The Old Narrows', lesson: 'A great wall with one poor patch', seed: 211,
+    brief: 'One wall shuts the whole gorge. Long ago a piece of it fell, and somebody filled the hole with timber. The stone will hold. The gate may hold. The castle is built, so all you can add is traps and soldiers.',
+    budget: 220, thrift: 180, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
+    duration: 170, objective: true,
+    terrain: [
+      solid(undefined, -24, -19, -6, 2.4, 9), solid(undefined, 19, 24, -6, 2.4, 8),
+      ...rampart(-19, -14.6, 0, 4.2), tower(-13, -0.6, 1.8, 6.2), ...rampart(-11.4, -6.9, 0.6, 4.2),
+      ...rampart(-1.5, 1.3, 0.6, 4.2), tower(3.1, 0.6, 1.8, 7.4), tower(11.7, 0.6, 1.8, 7.4), ...rampart(13.5, 19, 0, 4.2),
+      ...stairs('x', -19, -14, -4.2, -2.6, 0, 4.2), ...stairs('x', 18.9, 13.9, -4.2, -2.6, 0, 4.2), ...stairs('x', 3, -1.8, -3.6, -2, 0, 4.2),
+      solid('court', -24, 24, -30, -14, 3), solid('parapet', -20, -2.4, -14.6, -14, 3.8), solid('parapet', 2.4, 20, -14.6, -14, 3.8), ...stairs('z', -10.4, -14, -2.4, 2.4, 0, 3),
+      tower(-20.6, -14, 2.2, 8), tower(20.6, -14, 2.2, 8), solid('keep', -8, 8, -30, -24, 13, 3),
+    ],
+    scenery: [solid('tower', -10.8, -6.4, -27.4, -23, 16, 3), solid('tower', 6.4, 10.8, -27.4, -23, 16, 3), solid('arch', 4.8, 10, 0.5, 1.9, 6.2)],
+    yard: { x0: -24, x1: 24, z0: -30, z1: 36 }, build: { x0: -20, x1: 20, z0: -23, z1: 4 }, entry: { x0: -15, x1: 15, z0: 26, z1: 35 },
+    bell: [0, 3, -19], ring: 1.9, markY: 1.1, view: { eye: [18, 14, 35], look: [0, 3.5, -7] },
+    groups: [
+      { t: 0, count: 18, type: 'shield' }, { t: 0, count: 7, type: 'axeman' }, { t: 0, count: 8, type: 'bowman' },
+      { t: 16, count: 14 }, { t: 16, count: 8, type: 'ladder' },
+      { t: 50, count: 14, type: 'shield' }, { t: 50, count: 7, type: 'axeman' }, { t: 50, count: 1, type: 'captain' }, { t: 50, count: 6, type: 'ladder' },
+      { t: 90, count: 22 }, { t: 90, count: 10, type: 'shield' }, { t: 90, count: 8, type: 'bowman' }, { t: 90, count: 6, type: 'ladder' }, { t: 90, count: 1, type: 'captain' },
+    ],
+    impacts: [], engines: [{ id: 'ram-1', type: 'ram', x: 7.4, z: 30, yaw: 180, t: 16 }, { id: 'catapult-1', type: 'catapult', x: -14, z: 27, t: 8, aim: 'high' }, { id: 'catapult-2', type: 'catapult', x: 14, z: 27, t: 30, aim: 'high' }],
+    weather: { rain: 0.35, wind: [2, -2], sky: 'storm' }, starter: null!,
+  },
+  lantern: {
+    id: 'lantern', version: 1, name: 'Lantern Hill', lesson: 'Three streets, three stands', seed: 223,
+    brief: 'A town on a rock in the sea, three streets high, with the bell under its spire. They will get through the great gate. What matters is how many of them are left at the top of the stairs.',
+    budget: 260, thrift: 215, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
+    duration: 190, objective: true,
+    terrain: [
+      tower(-21.3, -1.2, 2.8, 6.4, SLATE), ...rampart(-18.4, -11.3, 0, 3.7), tower(-9.4, -0.8, 1.9, 5.6), ...rampart(-7.5, -5.9, 0, 3.7), tower(-4.2, 0.4, 1.7, 7.6, SLATE),
+      tower(4.2, 0.4, 1.7, 7.6, SLATE), ...rampart(5.9, 7.5, 0, 3.7), tower(9.4, -0.8, 1.9, 5.6), ...rampart(11.3, 18.4, 0, 3.7), tower(21.3, -1.2, 2.8, 6.4, SLATE),
+      ...stairs('x', -18, -13.8, -4.2, -2.6, 0, 3.7), ...stairs('x', 18, 13.8, -4.2, -2.6, 0, 3.7),
+      // the first street, then the second and the third, each 2.1 m higher, with stairs on alternate sides
+      solid('court', -24, 24, -40, -10, 2.1), ...stairs('x', -11, -14.4, -10, -7.8, 0, 2.1), solid('court', -24, -14.4, -10, -7.8, 2.1), solid('parapet', -14.4, 22, -10.5, -10, 2.8),
+      solid('court', -19, 19, -40, -18.5, 4.2, 2.1), ...stairs('x', 9, 12.4, -18.5, -16.3, 2.1, 4.2), solid('court', 12.4, 19, -18.5, -16.3, 4.2, 2.1), solid('parapet', -18, 12.4, -19, -18.5, 4.9, 4.2),
+      solid('court', -14, 14, -40, -26.5, 6.3, 4.2), ...stairs('x', -5, -8.4, -26.5, -24.3, 4.2, 6.3), solid('court', -14, -8.4, -26.5, -24.3, 6.3, 4.2), solid('parapet', -8.4, 13.4, -27, -26.5, 7, 6.3),
+      ...[[-23, -19.6, -7.4, -4.4, 0, 3.4, 0], [-8.6, -5.6, -8.8, -6, 0, 3.2, 1], [4.4, 7.6, -8.8, -6, 0, 3.6, 0], [8.4, 11.2, -8.8, -6, 0, 2.9, 1], [19.6, 23.4, -8, -4.6, 0, 3.4, 1],
+        [-22.6, -19.4, -17, -13, 2.1, 5.4, 1], [-9, -5.8, -17.6, -14.8, 2.1, 5.6, 0], [-5.2, -2.2, -17.6, -14.8, 2.1, 5.1, 1], [2, 5.4, -17.6, -14.8, 2.1, 5.8, 0], [19.6, 23, -16, -12, 2.1, 5.2, 0],
+        [-17.6, -14.6, -25.6, -22, 4.2, 7.5, 0], [0.4, 3.6, -25.6, -22.8, 4.2, 7.6, 1], [4.2, 7.2, -25.6, -22.8, 4.2, 7.2, 0], [15, 18.4, -25.6, -21.6, 4.2, 7.4, 1], [-13.4, -10.4, -35, -31, 6.3, 9.4, 1], [10.4, 13.4, -35, -31, 6.3, 9.6, 0],
+        [-19.6, -16.2, -36, -32, 4.2, 7, 1], [16, 18.8, -36, -31, 4.2, 7.2, 0]].map(([x0, x1, z0, z1, from, h, r]) => solid('house', x0, x1, z0, z1, h, from, r ? TILE : SLATE)),
+      solid('abbey', -5.5, 5.5, -40, -35.6, 12, 6.3, SLATE),
+    ],
+    scenery: [solid('arch', -2.6, 2.6, 0.5, 1.9, 6.2), solid('spire', -2.2, 2.2, -40, -35.6, 27, 12, SLATE)],
+    yard: { x0: -24, x1: 24, z0: -40, z1: 36 }, build: { x0: -20, x1: 20, z0: -34, z1: 4 }, entry: { x0: -15, x1: 15, z0: 26, z1: 35 },
+    bell: [0, 6.3, -31.5], ring: 1.9, markY: 1.1, view: { eye: [22, 19, 40], look: [0, 6.5, -13] },
+    groups: [
+      { t: 0, count: 18, type: 'shield' }, { t: 0, count: 8, type: 'axeman' }, { t: 0, count: 8, type: 'bowman' },
+      { t: 20, count: 16 }, { t: 20, count: 8, type: 'ladder' },
+      { t: 56, count: 14, type: 'shield' }, { t: 56, count: 8, type: 'axeman' }, { t: 56, count: 12 }, { t: 56, count: 1, type: 'captain' },
+      { t: 88, count: 28 }, { t: 88, count: 12, type: 'shield' }, { t: 88, count: 8, type: 'bowman' }, { t: 88, count: 8, type: 'ladder' }, { t: 88, count: 1, type: 'captain' },
+    ],
+    impacts: [], engines: [{ id: 'ram-1', type: 'ram', x: 0, z: 30, yaw: 180, t: 12 }, { id: 'tower-1', type: 'tower', x: -13, z: 30, yaw: 180, t: 30 }, { id: 'catapult-1', type: 'catapult', x: -7, z: 27, t: 10, aim: 'high' }, { id: 'catapult-2', type: 'catapult', x: 12, z: 27, t: 24, aim: 'high' }],
+    weather: { rain: 0, wind: [0, -1], sky: 'dusk' }, starter: null!,
+  },
+};
+const { narrows, lantern } = CASTLES, patch = row('post', 12, -6.68, 0.45, -0.6);
+narrows.starter = castle(narrows, [...patch, ...patch, ['gate', 6.18, -0.2], ['gate', 8.62, -0.2]],
+  [...line('archer', [-17.5, -9.5, -8, -0.9, 0.6, 14.6, 16.6], -1.2), ...line('guard', [-1.4, 0, 1.4], -15.4)]);
+lantern.starter = castle(lantern, [['gate', -1.22, -0.2], ['gate', 1.22, -0.2]],
+  [...line('archer', [-16, -12.5, -7, -6.3, 6.3, 7, 12.5, 16], -1.2), ['guard', -12.6, -11.2], ['guard', -13.6, -11.2], ['guard', 11, -19.8], ['guard', -9, -27.6]]);

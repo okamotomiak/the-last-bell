@@ -7,6 +7,7 @@ import { ANIM, ENGINE, HZ, SETTLE, type AgentState } from './tune.ts';
 import { isPiece, type Body, type Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import type { Engine, Lane } from './engines.ts';
+import { HOT } from './fire.ts';
 
 /** A walking cell is worth about this many seconds. Turns times into path costs and back. */
 export const PACE = CELL / 2.2;
@@ -49,7 +50,7 @@ export class War {
   // ---- what they know ----
   /** After the world changed: who can reach what. */
   private survey() {
-    const n = this.sim.nav, B = this.sim.s.bell; n.flood(this.open[0], B[0], B[2], 1.05, 0); n.flood(this.open[1], B[0], B[2], 1.05, 1); n.wallDistance(this.wall);
+    const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [new Uint16Array(n.n), new Uint16Array(n.n)]; n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); n.wallDistance(this.wall);
     // connected ground for the larger body size
     const C = this.comp, q = this.stack, bl = n.blocked[1], H = n.height, w = n.w; C.fill(0); let k = 0;
     for (let s = 0; s < n.n; s++) {
@@ -217,9 +218,10 @@ export class War {
   }
   /** Runs while someone belongs to an engine. */
   crew(u: Person): boolean {
-    const S = this.sim, e = S.engines.find(u.engine); if (!e || !e.alive || e.b.fire > 0.3 || S.engines.throwing.spent(e)) return false; // nobody works in the flames, or without a stone left to throw
+    const S = this.sim, e = S.engines.find(u.engine); if (!e || !e.alive || e.b.fire > HOT || (!e.need && e.b.fire < 0.02) || S.engines.throwing.spent(e)) return false; // nobody works in a blaze, or without a stone left to throw
     const push = e.type === 'ram' || e.type === 'tower', p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]);
-    if (u.seat) { u.face = push ? [u.x + f[0] * 3, 0, u.z + f[2] * 3] : p; u.pose = push ? ANIM.push : ANIM.crank; u.poseT = (S.tick % 80) / 80; if (!e.rate && e.idle > 60) this.job(u, 'crew', 'wait', `Too few hands for ${label(e.id)}`); else this.job(u, 'crew', push ? 'push' : 'crew', push ? `Pushing ${label(e.id)}` : `Working ${label(e.id)}`); } else { u.face = null; this.job(u, 'crew', 'crew', `Heading for ${label(e.id)}`); }
+    if (u.seat && S.engines.beater(e) === u.id) { u.face = p; u.pose = ANIM.repair; u.poseT = (S.tick % 50) / 50; this.job(u, 'crew', 'crew', `Beating out the flames on ${label(e.id)}`); }
+    else if (u.seat) { u.face = push ? [u.x + f[0] * 3, 0, u.z + f[2] * 3] : p; u.pose = push ? ANIM.push : ANIM.crank; u.poseT = (S.tick % 80) / 80; if (!e.rate && e.idle > 60) this.job(u, 'crew', 'wait', `Too few hands for ${label(e.id)}`); else this.job(u, 'crew', push ? 'push' : 'crew', push ? `Pushing ${label(e.id)}` : `Working ${label(e.id)}`); } else { u.face = null; this.job(u, 'crew', 'crew', `Heading for ${label(e.id)}`); }
     return true;
   }
   join(u: Person, e: Engine) { e.crew.push(u.id); u.engine = e.id; u.mem.job = 'crew'; this.us.note(u, 'crew', `Taking a free place at ${label(e.id)}`); if (u.side === 'raid') this.sim.emit('manned', e.id, `${label(u.id)} took a place at ${label(e.id)}`, [u.x, 0, u.z], { other: u.id }); }
@@ -269,13 +271,14 @@ function think(us: Units, W: War, u: Person) {
   const S = us.sim; if (W.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'wait'; u.reason = ''; }
   if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
   if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
+  if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
   const open = W.reach(u); if (us.ladders.think(u, open)) return;
   if (S.realm && raze(us, W, u, open)) return;
   if (u.type === 'bowman' && shootFrom(us, W, u, open)) return;
   if (open) return advance(us, W, u);
   if ((u.type === 'axeman' || u.type === 'torch') && chop(us, W, u)) return;
   if (u.type === 'shield' && screen(us, W, u)) return;
-  if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.05) return W.join(u, e); } }
+  if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.5) return W.join(u, e); } }
   if (u.type !== 'shield' && u.type !== 'bowman' && u.type !== 'captain' && (us.ladders.claim(u) || (u.type !== 'ladder' && W.probe(u)))) return;
   u.face = S.tick % 120 < 60 || !W.eyes.length ? [W.plan.x, 0, W.plan.z] : us.eye(W.eyes[u.i % W.eyes.length]); W.muster(u);
 }

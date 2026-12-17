@@ -16,7 +16,7 @@ It plays with a mouse and keyboard, or by touch on tablets and phones held sidew
 
 | Mode | What it is |
 |---|---|
-| Challenges | Twelve yards, each with one new idea |
+| Challenges | Twelve yards, each with one new idea, then two great castles that are already built |
 | Survival | One castle, ten waves, then endless. Easy, Normal and Hard |
 | The Long Siege | Run a village while waves never stop. Villagers make the wood, stone and food, a workshop unlocks ideas, and it saves itself |
 | Sandbox | Everything unlocked, and you set the siege |
@@ -44,8 +44,8 @@ node --experimental-strip-types tests/survival.lab.ts normal 1 4
 
 ## Where things are
 
-- `DESIGN.md` is the full set of rules: pieces, people, engines, commands, modes and the twelve challenges.
-- `src/sim/` is the game's rules and physics, with no drawing. `tune.ts` has the strengths and limits, `survival.ts` the waves and pay, `challenges/` the twelve yards.
+- `DESIGN.md` is the full set of rules: pieces, people, engines, commands, modes and the challenges.
+- `src/sim/` is the game's rules and physics, with no drawing. `tune.ts` has the strengths and limits, `survival.ts` the waves and pay, `challenges/` the twelve yards and, in `castles.ts`, the two castles.
 - `src/game/` is everything you see: `view/` draws the world, `ui/` has one file per screen, `store.ts` holds the state, `recording.ts` the replay.
 - `public/sfx/` has the sounds, with a list of how each was made.
 - The physics runs in a worker and only as far ahead as the page has watched, so the live view and the replay are the same recording. Orders are part of that recording.

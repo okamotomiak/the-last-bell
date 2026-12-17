@@ -13,7 +13,8 @@ export interface Ladder {
   b: Body; id: string; state: 'held' | 'raising' | 'up' | 'tipping' | 'loose'; men: string[]; spot: Spot | null; /** 0..1 while going up, then the angle while being tipped over */ k: number; /** 0..1 while being pushed off */ shoved: number; pushedAt: number;
   link: NavLink | null; looked: number; since: number; trail: V3[];
 }
-export const TOP = 4.2, MOAT_MAX = 3.2, NOTHING = 0x00040000, WORLD = 0x0004fffe, RATE = 1.1;
+/** The highest wall a ladder reaches. Against a castle that was built before the level they bring longer ones. */
+export const TOP = 4.2, GREAT = 5.4, MOAT_MAX = 3.2, NOTHING = 0x00040000, WORLD = 0x0004fffe, RATE = 1.1;
 
 export class Ladders {
   sim: Simulation; us: Units; list: Ladder[] = []; private n = 0;
@@ -26,7 +27,8 @@ export class Ladders {
     this.list.push({ b, id: b.id, state: 'held', men: [u.id], spot: null, k: 0, shoved: 0, pushedAt: -99, link: null, looked: -999, since: S.tick, trail: [] });
   }
   /** They bring one that suits the walls they can see. */
-  private size() { const S = this.sim, n = S.nav, W = this.us.war; if (S.s.moats?.length) return LADDER.length; let h = 1.5; for (let c = 0; c < n.n; c++) if (W.wall[c] === 0 && n.height[c] <= TOP) h = Math.max(h, n.height[c]); return Math.min(LADDER.length, +(h * 1.1 + 1.1).toFixed(1)); }
+  private get top() { return this.sim.s.fixed ? GREAT : TOP; }
+  private size() { const S = this.sim, n = S.nav, W = this.us.war; if (S.s.moats?.length) return LADDER.length; let h = 1.5; for (let c = 0; c < n.n; c++) if (W.wall[c] === 0 && n.height[c] <= this.top) h = Math.max(h, n.height[c]); return Math.min(S.s.fixed ? 7 : LADDER.length, +(h * 1.1 + 1.1).toFixed(1)); }
   /** Orientation for a ladder leaning along (dx, dz), th up from level. */
   private lay(dx: number, dz: number, th: number): Q4 { return qmul(yawQ(Math.atan2(dx, dz)), axisQ([1, 0, 0], Math.PI / 2 - th)); }
   private pose(l: Ladder, th: number) { const s = l.spot!, L = l.b.dims[1] / 2, c = Math.cos(th), p: V3 = [s.foot[0] + s.dx * (c * L - 0.07), s.foot[1] + Math.sin(th) * L + 0.05, s.foot[2] + s.dz * (c * L - 0.07)]; l.b.rb.setNextKinematicTranslation(v(p)); const q = this.lay(s.dx, s.dz, th); l.b.rb.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }); }
@@ -128,7 +130,8 @@ export class Ladders {
         let D = -1, far = 0, h = 0, water = -1, land = -1;
         for (let d = CELL; d < 5.4; d += CELL) {
           const m = n.cell(x + dx * d, z + dz * d); if (m < 0) break; const H = n.height[m]; if (H < -0.3) { if (D >= 0) break; if (water < 0) { if (d > 0.8) break; water = d; } if (d - water > MOAT_MAX) break; continue; }
-          if (H > h0 + STEP) { if (water >= 0) break; if (D < 0) D = d - 0.125; far = d + 0.125; if (d - D > 2.2) break; for (const k of [-1, 0, 1]) { const q = n.cell(x + dx * d - dz * k * CELL, z + dz * d + dx * k * CELL); if (q >= 0) h = Math.max(h, n.height[q] - h0); } if (h > TOP) break; continue; }
+          if (S.s.fixed && D >= 0 && H > h0 + STEP && H < h0 + h - 0.3 && !n.blocked[1][m]) { land = m; break; } // over the battlement onto the wall walk
+          if (H > h0 + STEP) { if (water >= 0) break; if (D < 0) D = d - 0.125; far = d + 0.125; if (d - D > 2.2) break; for (const k of [-1, 0, 1]) { const q = n.cell(x + dx * d - dz * k * CELL, z + dz * d + dx * k * CELL); if (q >= 0) h = Math.max(h, n.height[q] - h0); } if (h > this.top) break; continue; }
           if (n.blocked[1][m] || (D < 0 && water < 0)) { if (D < 0 && water < 0 && d > 2.3) break; continue; }
           if (W.comp[m] !== comp && Math.abs(H - h0) < 1.3) land = m; break;
         }

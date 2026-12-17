@@ -5,7 +5,7 @@ import type { V3 } from '../sim/model.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { applyGhost, isPlacing, removePiece, turned } from './editing.ts';
 import { headTick } from './recording.ts';
-import { modeOf, open4work, order, player, useGame } from './store.ts';
+import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
 import { isDown, isFoe, ordersFor } from './story.ts';
 
 const G = () => useGame.getState();
@@ -17,14 +17,14 @@ export const turn = (d = G().tool === 'select' ? 90 : 45) => { const g = G(); if
 export const raise = (d: number) => { const g = G(); if (!change({ lift: d })) g.set({ lift: Math.max(0, +(g.lift + d).toFixed(2)) }); };
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
-export const duplicate = () => { const g = G(), p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+export const duplicate = () => { const g = G(), p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
 export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
   const g = G(), closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
   g.set({ tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
   if (isPlacing(tool)) g.meet(tool);
 };
 export const reset = () => { const g = G(), m = modeOf(g.sid), to = SCENARIOS[m === 'simulator' ? 'sandbox' : g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
-export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: [], units: [], fastenings: [] })); g.set({ sel: null }); };
+export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.pieces.filter(p => p.fixed), units: [], fastenings: b.pieces.some(p => p.fixed) ? b.fastenings : [] })); g.set({ sel: null }); };
 
 export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; if (focus) player.focus = focus; window.dispatchEvent(new Event('lb-tick')); };
 /** Half a second before something happened, with the camera on it. */

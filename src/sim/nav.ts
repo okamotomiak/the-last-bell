@@ -167,6 +167,10 @@ export class Nav {
     return !this.blocked[k][b] && Math.abs(this.height[a] - this.height[b]) <= STEP;
   }
 
+  /** Where the bell can be reached from, for small and for large people. raiders.ts keeps it fresh. */
+  open: [Uint8Array, Uint8Array] | null = null; bell: [number, number] = [0, 0];
+  /** Fewest steps from each cell to the bell, which points a search up the right stairs. Only kept for great castles. */
+  steps: [Uint16Array, Uint16Array] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
     const { through, fear = 1, links = true, map = this.danger } = opt;
@@ -216,7 +220,9 @@ export class Nav {
       }
       return top;
     };
-    const H = (c: number) => Math.max(0, Math.hypot(this.x(c) - gx, this.z(c) - gz) - gr) / CELL;
+    // in a great castle a near enough route will do: full searches for a hundred people would not keep up
+    const great = this.great && !through, lean = great ? 1.5 : 1, home = great && links && !!this.open && Math.hypot(gx - this.bell[0], gz - this.bell[1]) < 1, lost = home && !this.open![size][s], can = home && !lost && this.steps ? this.open![size] : null, steps = this.steps?.[size]; let since = 0;
+    const H = (c: number) => can ? (can[c] ? steps![c] * 1.3 : 5000) : (Math.max(0, Math.hypot(this.x(c) - gx, this.z(c) - gz) - gr) / CELL) * lean;
     this.g[s] = 0;
     this.from[s] = -1;
     this.stamp[s] = run;
@@ -231,8 +237,8 @@ export class Nav {
       const h = H(c);
       if (h < bestH) {
         bestH = h;
-        best = c;
-      }
+        best = c; since = 0;
+      } else if (lost && ++since > 2500) break;
       if (h === 0) {
         goal = c;
         break;
@@ -270,13 +276,13 @@ export class Nav {
     return { cells, ok: goal >= 0, cost: this.g[end], breach };
   }
   /** Marks every cell someone of this size can walk or climb from to get within r of (x, z). With `from` it marks the cells they can get to from there. */
-  flood(out: Uint8Array, x: number, z: number, r: number, size: number, from = false) {
+  flood(out: Uint8Array, x: number, z: number, r: number, size: number, from = false, steps?: Uint16Array) {
     out.fill(0); const q = this.queue, b = this.blocked[size], w = this.w, H = this.height, k = Math.ceil(r / CELL) + 1, s = this.cell(x, z); let head = 0, tail = 0; if (s < 0) return;
-    const put = (c: number) => { if (!out[c]) { out[c] = 1; q[tail++] = c; } };
+    let far = 0; const put = (c: number) => { if (!out[c]) { out[c] = 1; q[tail++] = c; if (steps) steps[c] = far; } };
     for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % w) + di, j = ((s / w) | 0) + dj, c = j * w + i; if (i >= 0 && j >= 0 && i < w && j < this.d && !b[c] && Math.hypot(this.x(c) - x, this.z(c) - z) <= r) put(c); }
     const ok = (a: number, m: number) => !b[m] && Math.abs(H[a] - H[m]) <= STEP;
     while (head < tail) {
-      const c = q[head++], i = c % w, j = (c / w) | 0, l = i > 0 && ok(c, c - 1), e = i < w - 1 && ok(c, c + 1), u = j > 0 && ok(c, c - w), d = j < this.d - 1 && ok(c, c + w);
+      const c = q[head++], i = c % w, j = (c / w) | 0; if (steps) far = steps[c] + 1; const l = i > 0 && ok(c, c - 1), e = i < w - 1 && ok(c, c + 1), u = j > 0 && ok(c, c - w), d = j < this.d - 1 && ok(c, c + w);
       if (l) put(c - 1); if (e) put(c + 1); if (u) put(c - w); if (d) put(c + w);
       if (l && u && ok(c, c - w - 1)) put(c - w - 1); if (e && u && ok(c, c - w + 1)) put(c - w + 1); if (l && d && ok(c, c + w - 1)) put(c + w - 1); if (e && d && ok(c, c + w + 1)) put(c + w + 1);
       for (const n of this.links) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
