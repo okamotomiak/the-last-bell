@@ -46,7 +46,7 @@ export type EvType =
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'order' | 'dodge';
-export interface SimEvent { tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
+export interface SimEvent { masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';

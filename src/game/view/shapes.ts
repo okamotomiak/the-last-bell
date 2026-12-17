@@ -14,6 +14,7 @@ type P3 = [number, number, number];
 export interface Put { c?: string; s?: Surf; /** grain runs along x, y or z */ ax?: 0 | 1 | 2; /** takes the instance colour */ tint?: boolean; at?: P3; r?: P3; k?: number | P3 }
 const v = new THREE.Vector3(), o3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), col = new THREE.Color();
 export class Kit {
+  get vertices() { return this.pos.length / 3; }
   /** Put on every corner that brings no sway of its own. Buildings use it for their stages, see RISE in material.ts. */
   w = 0; private g: THREE.Matrix4 | null = null; private gq = new THREE.Quaternion(); private flip = false;
   private pos: number[] = []; private col: number[] = []; private s: number[] = []; private off: number[] = [];
@@ -103,6 +104,14 @@ export const wedgeGeo = () => kit(k => {
   const front: P3[] = [P(-i + b, -h + b, z), P(i - b, -h + b, z), P(o - b, h - b, z), P(-o + b, h - b, z)], rim: P3[] = [P(-i, -h, z - b), P(i, -h, z - b), P(o, h, z - b), P(-o, h, z - b)], put = { s: 'stone', c: '#ffffff', tint: true } as Put;
   for (const s of [1, -1]) { const f = front.map(a => [a[0], a[1], a[2] * s]), r = rim.map(a => [a[0], a[1], a[2] * s]), w = (...q: number[][]) => (s > 0 ? q : [...q].reverse()); k.raw(w(f[0], f[1], f[2], f[0], f[2], f[3]), put); for (let a = 0; a < 4; a++) { const c = (a + 1) % 4; k.raw(w(r[a], r[c], f[c], r[a], f[c], f[a]), put); } }
   for (let a = 0; a < 4; a++) { const c = (a + 1) % 4, A = rim[a], C = rim[c], B = [A[0], A[1], -A[2]], D = [C[0], C[1], -C[2]]; k.raw([A, B, D, A, D, C], put); }
+});
+// Oak boards on a pair of cross rails, with the iron heads facing out.
+export const merlonGeo = () => kit(k => {
+  for (let i = -1; i <= 1; i++) k.box(0.32, 1, 0.68, { at: [i * 0.333, 0, 0.15], s: 'wood', ax: 1, tint: true, c: i ? '#f1dcc5' : '#fff4e2' }, 0.024, true);
+  for (const y of [-0.31, 0.31]) {
+    k.box(0.98, 0.14, 0.32, { at: [0, y, -0.34], s: 'wood', ax: 0, c: COL.dark }, 0.015, true);
+    for (const x of [-0.335, 0, 0.335]) k.box(0.07, 0.05, 0.08, { at: [x, y, 0.5], s: 'iron', c: COL.iron }, 0.01, true);
+  }
 });
 /** Deck of n boards along x on two battens, unit sized. */
 export const deckGeo = (n: number) => kit(k => {

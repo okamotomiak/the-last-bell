@@ -8,7 +8,7 @@ import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
-import { masonry } from './castle.ts';
+import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
 
 interface Sky { top: string; mid: string; low: string; sun: V3; light: string; power: number; fill: string; under: string; amb: number; near: number; far: number; lamp: number; exp: number; peak: string; snow: string; disc: string }
@@ -101,6 +101,7 @@ const camp = (k: Kit, x: number, z: number, i: number) => {
 };
 
 export class World {
+  castle?: CastleView;
   group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; p: V3 }[] = []; private w: Weather; s: Scenario;
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
@@ -112,7 +113,7 @@ export class World {
     const span = Math.max(y.x1 - y.x0, y.z1 - y.z0) / 2 + 3.5; this.sun.position.set(cx + K.sun[0] * (s.view ? 3.6 : 1.5), K.sun[1] * (s.view ? 3.6 : 1.5), cz + K.sun[2] * (s.view ? 3.6 : 1.5)); this.sun.target.position.set(cx, 0, cz); this.sun.color.set(K.light); this.sun.intensity = K.power; this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.setScalar(high ? 2048 : 1024); Object.assign(sc.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: s.view ? 170 : 80 }); sc.camera.updateProjectionMatrix(); sc.bias = -0.0005; sc.normalBias = 0.035; sc.radius = 2.2; g.add(this.sun, this.sun.target);
     this.hemi.color.set(K.fill); this.hemi.groundColor.set(K.under); this.hemi.intensity = K.amb; g.add(this.hemi); for (let i = 0; i < 4; i++) { const p = new THREE.PointLight('#ff9a4a', 0, 11, 1.7); this.points.push(p); g.add(p); }
     uniforms.uLamp.value = K.lamp; uniforms.uWet.value = Math.min(1, w.rain * 1.1); uniforms.uWind.value.set(w.wind[0], 0, w.wind[1]).multiplyScalar(1 / 9); if (uniforms.uWind.value.length() < 0.16) uniforms.uWind.value.set(0.15, 0, 0.06); air.uLight.value.set(K.light).lerp(C('#ffffff'), 0.55).multiplyScalar(K.power * 0.1).add(C(K.fill).multiplyScalar(K.amb * 0.16));
-    const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); const ms = masonry(s); if (ms) add(Batch.still(ms, { cast: high, receive: true })); const r = rocks(s.terrain.filter(t => !t.as)); if (r) add(Batch.still(r));
+    const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); if (s.fixed) { this.castle = new CastleView(s, high); g.add(this.castle.group); this.junk.push(this.castle); } const r = rocks(s.terrain.filter(t => !t.as)); if (r) add(Batch.still(r));
     this.scatter(add, high); this.peaks(); for (const m of s.moats ?? []) this.water(m); if (s.land === 'sea') this.water({ x0: -260, x1: 260, z0: -260, z1: 110 }); this.cloth = this.scene(add);
     if (s.id === 'long') {
       const geo = new THREE.CircleGeometry(1, 13), pos = geo.attributes.position;

@@ -8,7 +8,7 @@ import type { Engine, Engines, Lane } from './engines.ts';
 
 /** Where it is going. `to` is the spot on the wall face, `land` where people come down behind it. */
 export interface Course { phase: 'idle' | 'turn' | 'go' | 'stuck' | 'work' | 'back' | 'done'; who: string; to: V3; yaw: number; top: number; land: V3 | null; since: number; told: string; left: number; lost: number }
-interface Hit { d: number; b: Body | null; name: string }
+interface Hit { handle?: number; d: number; b: Body | null; name: string }
 /** half widths and heights checked ahead, stopping gap, metres a second */
 export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 } };
 export const TURN = 0.35, SWING = 2, RAMP = 2.5, REACH = 1.1;
@@ -48,7 +48,7 @@ export class Roll {
   private ahead(e: Engine, yaw: number, L: number, hw: number, lo: number, hi: number, wheels = true): Hit | null {
     const S = this.S, n = this.nose(e, yaw), f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)]; let best: Hit | null = null;
     const h = S.w.castShape({ x: n[0] - f[0] * 0.1, y: n[1] + (lo + hi) / 2, z: n[2] - f[2] * 0.1 }, qo(yawQ(yaw)), v(f), new S.R.Cuboid(hw, (hi - lo) / 2, 0.04), 0, L + 0.1, true, undefined, undefined, undefined, e.b.rb, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'bolt' || b.kind === 'trap' || (b.kind === 'boulder' && b.mass! < 100))); });
-    if (h) { const b = S.bodyOf(h.collider) ?? null; best = { d: Math.max(0, h.time_of_impact - 0.06), b, name: b ? label(b.id) : 'the rock' }; }
+    if (h) { const b = S.bodyOf(h.collider) ?? null; best = { handle: h.collider.handle, d: Math.max(0, h.time_of_impact - 0.06), b, name: b ? label(b.id) : S.fortress?.section(h.collider.handle) ?? 'the rock' }; }
     if (!wheels) return best;
     for (const b of S.bodies) if (b.kind === 'trap' && !b.gone && (b.aux < 1 || b.type === 'pit')) {
       const p = sub(S.pos(b), n), a = p[0] * f[0] + p[2] * f[2] - b.dims[2] / 2, l = Math.abs(p[0] * f[2] - p[2] * f[0]); if (a > -0.3 && a < L && l < hw * 0.8 + b.dims[0] / 2 && (!best || a < best.d)) best = { d: Math.max(0, a), b, name: label(b.id) };
@@ -89,6 +89,18 @@ export class Roll {
       if (ram) { Object.assign(c, k); this.said(e, c); return; }
       const over = this.over(to, yaw); if (!over) continue; k.top = over.top; k.land = over.land; if (over.open) { Object.assign(c, k); this.said(e, c); return; } spare ??= k;
     }
+    // A gate is still the first choice. A crew with a clear run to the
+    // curtain wall can batter it, or dock a siege tower on its walk.
+    if (S.fortress && !spare) for (const t of S.fortress.targets(p, false)) {
+      const yaw = Math.atan2(t.p[0] - p[0], t.p[2] - p[2]), n = this.nose(e, yaw);
+      const h = this.look(e, yaw, Math.hypot(t.p[0] - n[0], t.p[2] - n[2]) + 0.5);
+      if (!h || h.name !== t.target) continue;
+      const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d];
+      const over = ram ? null : this.over(to, yaw);
+      if (!ram && !over) continue;
+      Object.assign(c, still(), { phase: 'turn', who: h.name, to, yaw, since: S.tick, left: h.d - M.gap, top: over?.top ?? 0, land: over?.land ?? null });
+      this.said(e, c); return;
+    }
     spare ??= litter; // nothing clear: they set out all the same, and find out what stops them
     if (spare) { Object.assign(c, spare); this.said(e, c); return; }
     c.phase = 'idle'; c.since = S.tick + 60; c.lost++;
@@ -113,8 +125,12 @@ export class Roll {
   private swing(e: Engine, c: Course) {
     const S = this.S; e.work += e.rate / (SWING * HZ); e.b.aux = clamp(e.work, 0, 1); if (e.work < 1) return; e.work = 0; e.b.aux = 0;
     const yaw = this.yaw(e), h = this.ahead(e, yaw, REACH, 0.3, 0.65, 1.35, false), f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)], n = this.nose(e, yaw); e.shots++;
-    if (!h) { this.through(e, c); return; } if (!h.b) { this.go(e, c, 'idle'); return; }
-    const b = h.b, at: V3 = [n[0] + f[0] * h.d, n[1] + 1, n[2] + f[2] * h.d], power = 1300 * e.rate; S.emit('chop', e.id, `${label(e.id)} struck ${label(b.id)}`, at, { other: b.id, power });
+    if (!h) { this.through(e, c); return; } const at: V3 = [n[0] + f[0] * h.d, n[1] + 1, n[2] + f[2] * h.d], power = 1300 * e.rate;
+    if (!h.b) {
+      if (h.handle === undefined || !S.fortress?.struckByRam(h.handle, at, power, e.id)) this.go(e, c, 'idle');
+      return;
+    }
+    const b = h.b; S.emit('chop', e.id, `${label(e.id)} struck ${label(b.id)}`, at, { other: b.id, power });
     for (const u of S.units.list) if (!u.b.gone && u.side === 'home') { const p = sub(S.units.at(u), at), a = p[0] * f[0] + p[2] * f[2], l = Math.abs(p[0] * f[2] - p[2] * f[0]); if (a > 0 && a < 1 && l < 0.7 && Math.abs(p[1]) < 1.2) S.units.push(u, f, 3.6, e.id); }
     if (b.kind !== 'gate' && b.kind !== 'bridge') b.rb.applyImpulseAtPoint(v([f[0] * power, 0, f[2] * power].map(x => x * (isWooden(b) ? 0.3 : 1)) as V3), v(at), true);
     if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (b.kind === 'gate' || b.kind === 'bridge' ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);

@@ -22,7 +22,7 @@ export const SITE: Record<BuildingKind, { hands: number; makes?: Good; rate: num
 export const BASE = { room: 4, house: 3, cap: 250, store: 150, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
 const wood = (n: number): Price => ({ wood: n });
 export const PRICE: Record<Kind | UnitKind, Price> = {
-  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18),
+  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18),
   ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 8 }, caltrops: { stone: 5 }, pit: wood(6), snare: wood(3), oil: { wood: 3, food: 8 }, logroll: wood(14),
   house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, study: wood(26), healer: { wood: 24, stone: 14 },
   archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, villager: {},

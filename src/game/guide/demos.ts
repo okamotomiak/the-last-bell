@@ -1,5 +1,6 @@
 // The little sieges behind the field guide. Each is a real blueprint and yard, run by the real simulation.
 // The page shows one held at its first moment, then plays it. tests/guide.test.ts runs them all.
+import { BUILDS } from '../../sim/fortifications.ts';
 import { plan, range, row, shoulders, type Put, type PutUnit } from '../../sim/layout.ts';
 import { LONG, SITE, newVillage, type Village } from '../../sim/village.ts';
 import { CALM, type Blueprint, type BuildingKind, type EngineSpec, type FastenKind, type Group, type Impact, type RaiderType, type Scenario, type V3 } from '../../sim/model.ts';
@@ -72,6 +73,10 @@ const make: Record<string, Make> = {
   block: { puts: [['block', -1.5, 0], ['block', -1.5, 0], ...row('stone', 2, 1.04, 0.92, 0), ['stone', 1.5, 0], ['stone', 1.5, 0]], hits: [hit(1.5, -1.5, 1, 160), hit(1.5, 1.5, 1, 160)], end: 5, eye: [2.2, 2.6, 5.6], at: [0, 0.7, 0], key: { type: 'fracture', id: /^stone/ }, stands: /^block/, falls: /^stone-4/ },
   wedge: { puts: [['arch', 0, 0]], mortar: true, hits: [hit(1.5, -0.6, 1.5, 240)], end: 6, eye: [2.8, 2.4, 5], at: [0, 0.9, 0], key: { type: 'shift', id: /^wedge/ }, falls: /^wedge-4/ },
   arch: { puts: [['arch', 0, 0], ['block', 0, 0]], hits: [{ t: 2, from: [0, 8, 0.01], target: [0, 2.6, 0], mass: 120, flight: 0.9 }], mortar: true, end: 6, eye: [3.5, 2.6, 5.5], at: [0, 1.2, 0], key: { type: 'impact' }, stands: /^wedge/ },
+  merlon: { puts: [['plank', 0, 0], ['merlon', -0.85, 0.23]], hits: [hit(1.5, -0.85, 0.8, 42)], end: 5, eye: [3, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
+  woodCrenels: { puts: BUILDS.woodCrenels.parts, hits: [hit(1.5, 0.85, 0.8, 70)], end: 5, eye: [2.8, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
+  stoneCrenels: { puts: BUILDS.stoneCrenels.parts, hits: [hit(1.5, 0.91, 1.25, 120)], end: 5, eye: [2.8, 2, 4], at: [0, 0.8, 0], key: { type: 'impact' } },
+  watchtower: { puts: BUILDS.watchtower.parts, units: [['archer', 0, -0.35]], hits: [hit(2, 0.64, 3.8, 220)], end: 6, eye: [5, 4.5, 7], at: [0, 2.6, 0], key: { type: 'impact' } },
   // ---- fastenings ----
   rope: { puts: [['post', -1.4, 0], ['post', 1.4, 0]], retie: [/^post-2/, null], hits: [hit(1.5, -1.4, 1.6, 40), hit(1.5, 1.4, 1.6, 40)], end: 5, eye: [2.6, 2.4, 5.6], at: [0, 1, 0], key: { type: 'shift', id: /^post-2/ }, stands: /^post-1/, falls: /^post-2/ },
   iron: { puts: [['post', -1.4, 0], ['post', 1.4, 0]], fasten: 'iron', retie: [/^post-2/, 'rope'], hits: [hit(1.5, -1.4, 1.6, 70), hit(1.5, 1.4, 1.6, 70)], end: 5, eye: [2.6, 2.4, 5.6], at: [0, 1, 0], key: { type: 'release', id: /^post-2/ }, stands: /^post-1/, falls: /^post-2/ },

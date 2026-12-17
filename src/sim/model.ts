@@ -4,7 +4,7 @@ import type { Village } from './village.ts';
 import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
 
 export type Kind =
-  | 'post' | 'beam' | 'brace' | 'plank' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge'
+  | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge'
   | 'ballista' | 'mangonel' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll'
   | BuildingKind;
 /** Buildings of the Long Siege. Villagers work in them. */
@@ -57,9 +57,9 @@ export interface Scenario {
   repel?: boolean;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
-  /** the castle in the starter stays as it is: only traps and people can be placed */
+  /** prebuilt castle, locked in the editor but destructible in battle */
   fixed?: true;
-  /** solids nobody can touch, only drawn: what stands behind and above the yard */
+  /** structures outside the build grid, including arches over the gates */
   scenery?: Box[];
   /** the country around it: cliffs on both sides, or sea */
   land?: 'gorge' | 'sea';
@@ -76,6 +76,7 @@ export const SPEC: Record<Kind, Spec> = {
   post: { size: [0.4, 2.4, 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
   beam: { size: [2.5, 0.3, 0.3], cost: 3, name: 'Beam', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Lies across posts and ties them together.' },
   brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log that stops a wall from leaning. It leans on the side you click, so look from behind too.' },
+  merlon: { size: [0.76, 1.12, 0.34], cost: 3, name: 'Timber shield', pitch: 0.78, mat: 'wood', shape: 'board', blurb: 'Upright cover for a wall walk. Tie it down and leave a gap to shoot through.' },
   plank: { size: [2.5, 0.14, 0.9], cost: 4, name: 'Deck', pitch: 2.52, mat: 'wood', shape: 'board', blurb: 'Flat boards for people and engines to stand on.' },
   stone: { size: [0.9, 0.5, 0.5], cost: 6, name: 'Stone', pitch: 0.92, mat: 'stone', shape: 'stone', blurb: 'Cut block. Holds by weight, or with mortar.' },
   block: { size: [1.4, 0.7, 0.7], cost: 14, name: 'Great stone', pitch: 1.42, mat: 'stone', shape: 'stone', blurb: 'Over a tonne. Hard to move and hard to crack.' },
@@ -130,7 +131,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function label(id: string) {

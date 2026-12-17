@@ -1,4 +1,5 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
+import { BUILDS, isBuild } from '../sim/fortifications.ts';
 import { SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
@@ -28,6 +29,7 @@ export const ENEMIES: Record<string, Who> = {
 };
 /** One line about any piece, person or engine. */
 export function about(id: string): { name: string; line: string } | null {
+  if (isBuild(id)) return BUILDS[id];
   if (id === 'arch') return { name: 'Arch', line: SPEC.wedge.blurb };
   if (id.startsWith('raid:')) return ENEMIES[id.slice(5)] ?? RAIDERS[id.slice(5) as RaiderType] ?? null;
   const s = Object.hasOwn(SPEC, id) ? SPEC[id as Kind] : Object.hasOwn(UNIT_SPEC, id) ? UNIT_SPEC[id as UnitKind] : null; return s && { name: s.name, line: s.blurb };
@@ -72,8 +74,9 @@ export function raidersLeft(r: Recording, tick: number) {
 }
 export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {
+  fracture: [4, 2, e => e.masonry ? e.observed : null],
   breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`], 'ladder-up': [6, 2, () => 'A ladder is up against your wall'], climb: [3, 2, e => `${label(e.id)} is climbing in`],
-  'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|gate|bridge)-/.test(e.id) ? `${label(e.id)} is on fire` : null)],
+  'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|gate|bridge)-/.test(e.id) ? `${label(e.id)} is on fire` : null)],
   chop: [4, 1, e => (e.id.startsWith('ram') ? `${label(e.id)} is striking ${label(e.other ?? 'your wall')}` : e.observed)],
 };
 /** The one thing to watch right now. */

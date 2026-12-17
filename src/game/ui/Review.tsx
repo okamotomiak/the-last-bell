@@ -36,7 +36,7 @@ function Why({ r }: { r: Recording }) {
     </>
   );
 }
-const CASTLE = (e: SimEvent) => isFailure(e) || ['impact', 'bell-fell', 'burnt', 'ignite', 'doused', 'breach', 'repair', 'gate', 'docked', 'chop'].includes(e.type), RAID = (r: Recording) => { const raid = new Set(r.bodies.filter(b => b?.side === 'raid').map(b => b.id)); return (e: SimEvent) => raid.has(e.id); };
+const CASTLE = (e: SimEvent) => !!e.masonry || isFailure(e) || ['impact', 'bell-fell', 'burnt', 'ignite', 'doused', 'breach', 'repair', 'gate', 'docked', 'chop'].includes(e.type), RAID = (r: Recording) => { const raid = new Set(r.bodies.filter(b => b?.side === 'raid').map(b => b.id)); return (e: SimEvent) => raid.has(e.id); };
 type Filter = 'castle' | 'raiders' | 'all' | 'picked';
 function Events({ r }: { r: Recording }) {
   useTick(); const sel = useGame(g => g.sel), [f, setF] = useState<Filter>('castle'), [more, setMore] = useState(1), c = player.cursor, root = sel && rootId(sel), kind = f === 'picked' && !sel ? 'castle' : f;

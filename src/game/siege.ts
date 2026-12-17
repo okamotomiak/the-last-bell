@@ -3,6 +3,7 @@ import {
   fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
   type Blueprint, type Box, type EngineSpec, type Kind, type Piece, type Scenario, type Unit, type Weather,
 } from '../sim/model.ts';
+import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
@@ -103,7 +104,7 @@ export function readDesign(raw: unknown, siege: Siege): Design {
   if (all && lost === all) throw new Error('Nothing in it fits this yard any more');
   return { sid: home, bp, siege: own, note: `${gone ? `${RETIRED[b.scenario]} is now part of The Last Bell, so this castle opened in the sandbox.` : 'This castle was made for an earlier version of the yard.'}${lost ? ` ${lost} ${lost === 1 ? 'piece' : 'pieces'} no longer fit and stayed behind.` : ''}` };
 }
-export const GROUPS: { name: string; kinds: (Kind | 'arch')[] }[] = [
-  { name: 'Wood', kinds: ['post', 'beam', 'brace', 'plank'] }, { name: 'Stone', kinds: ['stone', 'block', 'arch', 'wedge'] }, { name: 'Gates', kinds: ['gate', 'bridge'] },
+export const GROUPS: { name: string; kinds: (Kind | Build | 'arch')[] }[] = [
+  { name: 'Wood', kinds: ['post', 'beam', 'brace', 'plank', 'woodCrenels'] }, { name: 'Stone', kinds: ['stone', 'block', 'arch', 'wedge', 'stoneCrenels', 'watchtower'] }, { name: 'Gates', kinds: ['gate', 'bridge'] },
   { name: 'Engines', kinds: ['ballista', 'mangonel', 'rocks'] }, { name: 'Traps', kinds: ['caltrops', 'pit', 'snare', 'oil', 'logroll'] },
 ];

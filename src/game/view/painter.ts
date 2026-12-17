@@ -1,7 +1,7 @@
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
 import { SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
-import { ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
+import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
@@ -90,7 +90,7 @@ export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private b = {
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
-    deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
+    merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
     caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
@@ -113,6 +113,11 @@ export class Painter {
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (r && r.frames.length) {
       const fi = frameAt(r, s.tick);
+      for (const e of this.idx!.masonry) {
+        if (e.tick > s.tick) break;
+        const fallen = e.masonry!.fallen;
+        if (fallen && s.tick - e.tick < HZ * 3) this.facing(fallen, (s.tick - e.tick) / HZ, e.tick + e.masonry!.index);
+      }
       this.rocks.prepare(r, this.idx!, s.tick, fi);
       this.duels.prepare(r, this.idx!, s.tick, fi);
       for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
@@ -124,6 +129,33 @@ export class Painter {
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
     for (const b of this.list) b.end();
   }
+  // Thin courses peel off the core as it breaks. Only the large blocks
+  // that can hit people or obstruct a path need live physics bodies.
+  private facing(t: Box, age: number, key: number) {
+    const [x,y,z] = t.c, [a,h,d] = t.h, floor = y - h, round = t.as === 'tower';
+    const rows = Math.min(17, Math.ceil(2 * h / 0.63)), count = round ? Math.ceil(a * 7) : Math.max(2, Math.ceil(2 * a / 0.86));
+    pen.reset(); pen.wear = 0.48;
+    for (let row = 0; row < rows; row++) {
+      const lift = (row + 0.5) * 2 * h / rows, roof = t.as === 'spire' && lift > 0.31 * 2 * h;
+      const radius = round ? a * (1.25 - 0.11 * row / rows) : roof ? a * (1 - row / rows) / 0.69 : a;
+      const width = radius * (round ? 6.2 : 1.96) / count;
+      for (let i = 0; i < count; i++) {
+        const id = key + row * 37 + i, spin = hash(id, 0) * 2 - 1, yaw = round ? (i + 0.5 * (row % 2)) * 2 * Math.PI / count : 0;
+        const dt = Math.max(0, age - lift * 0.017 - 0.06 * hash(id, 1)), hit = Math.sqrt(lift / 4.905);
+        const fade = Math.min(1, (hit + 0.28 - dt) * 5);
+        if (fade <= 0) continue;
+        const time = Math.min(dt, hit), scatter = (0.2 + 1.25 * hash(id, 2)) * time;
+        const dx = round ? Math.sin(yaw) * (radius + scatter) : (i + 0.5 - count / 2) * width + time * spin;
+        const dz = round ? Math.cos(yaw) * (radius + scatter) : (roof ? radius : d) - 0.14 + scatter;
+        P.set(x + dx, floor + Math.max(0.14, lift - 4.905 * time * time), z + dz);
+        Q.setFromAxisAngle(UP, yaw + spin * time).multiply(q2.setFromAxisAngle(V.set(1, 0, spin).normalize(), spin * 3 * time));
+        pen.seed = hash(id, 3); pen.tint(roof ? C.pitch : C.block, 0.62 + pen.seed * 0.36);
+        this.b.stone.put(M.compose(P, Q, S.set(width, h * 1.9 / rows, Math.min(0.42, d)).multiplyScalar(fade)));
+      }
+    }
+    pen.reset();
+  }
+
   private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
   private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; }
   private flame = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.flames, this.nFlames++, x, y, z, k, r, seed);
@@ -142,7 +174,7 @@ export class Painter {
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? 0.5 : -0.5) * d[1], 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX); B.splinter.put(M2.compose(V, q2, S.set(d[0], d[0] * 1.25, d[0]))); }
         this.burnAlong(lit, 1, d[1], d[0], seed); break;
       }
-      case 'board': { M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j); (d[2] > 0.7 ? B.deck : B.slab).put(M); this.burnAlong(lit, 0, d[0], 0.2, seed); break; }
+      case 'board': { M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j); (b.type === 'merlon' && !b.parent ? B.merlon : d[2] > 0.7 ? B.deck : B.slab).put(M); this.burnAlong(lit, 0, d[0], 0.2, seed); break; }
       case 'stone': {
         pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3))); B.stone.put(M.compose(P, Q, S.set(d[0], d[1], d[2])));
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * d[0], 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;

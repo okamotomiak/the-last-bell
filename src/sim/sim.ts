@@ -3,6 +3,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, isWreck, label, pieceQ, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
+import { Fortress } from './fortress.ts';
+import { permanent } from './masonry.ts';
 import { Nav, type Solid } from './nav.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { Units } from './units.ts';
@@ -49,7 +51,7 @@ export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || b
 const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
 export class Simulation {
-  tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; result: Result | null = null; ended = false;
+  tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; bellLost: string | null = null;
   units: Units; engines: Engines; traps: Traps; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
@@ -78,8 +80,9 @@ export class Simulation {
     for (const [c, h] of [[[y.x0 - 0.5, 3, cz], [0.5, 4, hz + 1]], [[y.x1 + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [hx + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth);
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    this.nav.setFixed(s.terrain.map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
+    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
 
+    if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from }).shifted = true;
     for (const f of bp.fastenings) {
@@ -261,6 +264,7 @@ export class Simulation {
       const hit = (x: Body | undefined, y: Body | undefined, oc: number) => {
         if (!x || x.gone) return;
         const r0 = x.rest.get(oc), was = r0 && this.tick - r0.t < 4 ? r0.F : 0, J = Math.max(0, F - was) * dt; x.rest.set(oc, { F: was + (F - was) * 0.25, t: this.tick });
+        if (!y && this.fortress && J > 380) this.fortress.hit(oc, x, J);
         const axis = rot(this.rotation(x), x.kind === 'stone' ? [1, 0, 0] : [0, 1, 0]), along = Math.abs(dir[0] * axis[0] + dir[1] * axis[1] + dir[2] * axis[2]), perp = x.kind === 'log' ? Math.sqrt(Math.max(0, 1 - along * along)) * 0.95 + 0.05 : 1;
         if (y) x.crush += was * perp;
         if (!x.fresh || J * perp > x.fresh.J * x.fresh.perp) x.fresh = { J, perp, at: this.contactAt(x, y), by: y ? y.id : 'ground' };
@@ -277,7 +281,7 @@ export class Simulation {
       if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
       if (b.kind === 'gate' || b.kind === 'bridge') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
       if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
-      if (!isPiece(b)) continue;
+      if (!isPiece(b) || b.parent?.startsWith('masonry-')) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const lim = (wood ? T.splitLog * T.woodStrength * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength : T.crushStone * T.stoneStrength) * weak;
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;

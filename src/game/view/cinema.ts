@@ -1,7 +1,7 @@
 // Finds the biggest collapse in a recording and films it. Pure: everything follows from the recording and a tick.
 import { obb, type V3 } from '../../sim/model.ts';
 import { clamp } from '../../sim/math.ts';
-import { headTick, indexOf, type Recording } from '../recording.ts';
+import { headTick, indexOf, terrainAt, type Recording } from '../recording.ts';
 import { QP, STRIDE } from '../../sim/tune.ts';
 import { HZ, SETTLE } from './types.ts';
 
@@ -13,12 +13,12 @@ const WORTH: Record<string, number> = { split: 3, fracture: 3, release: 1.2, shi
 /** Slow near the peak, close to real time at both ends. */
 export const speedAt = (tick: number, peak: number) => { const d = (tick - peak) / HZ; return d < 0 ? 0.22 + 0.68 * clamp((-d - 0.25) / 1.1, 0, 1) : 0.22 + 0.5 * clamp((d - 0.7) / 1.6, 0, 1); };
 export function findCollapse(r: Recording): Cinema {
-  const ix = indexOf(r), head = headTick(r), hits = [...r.events.filter(e => WORTH[e.type]).map(e => ({ t: e.tick, p: e.pos, w: WORTH[e.type] })), ...ix.thumps.filter(t => !r.bodies[t.slot]?.id.startsWith('boulder')).map(t => ({ t: t.tick, p: t.p, w: 0.5 }))].filter(h => h.t > SETTLE).sort((a, b) => a.t - b.t);
+  const ix = indexOf(r), head = headTick(r), hits = [...r.events.filter(e => WORTH[e.type]).map(e => ({ t: e.tick, p: e.pos, w: e.masonry?.fallen ? 7 : WORTH[e.type] })), ...ix.thumps.filter(t => !r.bodies[t.slot]?.id.startsWith('boulder')).map(t => ({ t: t.tick, p: t.p, w: 0.5 }))].filter(h => h.t > SETTLE).sort((a, b) => a.t - b.t);
   let best = 0, i0 = 0, i1 = 0, sum = 0; for (let i = 0, j = 0; j < hits.length; j++) { sum += hits[j].w; while (hits[j].t - hits[i].t > SPAN) sum -= hits[i++].w; if (sum > best) { best = sum; i0 = i; i1 = j; } }
   const big = best >= 4, set = hits.slice(i0, i1 + 1), b = r.scenario.bell, mid = (k: number) => { const s = [...set].sort((x, y) => x.p[k] - y.p[k]), half = set.reduce((n, h) => n + h.w, 0) / 2; let n = 0; for (const h of s) if ((n += h.w) >= half) return h.p[k]; return 0; };
-  const last = r.result?.tick ?? head, focus: V3 = big ? [mid(0), clamp(mid(1), 0.7, 3.5), mid(2)] : [b[0], b[1] + 1.3, b[2] + 0.6], first = big ? set[0].t : last - 60, peak = big ? first + (set[set.length - 1].t - first) * 0.35 : last - 20;
+  const last = r.result?.tick ?? head, focus: V3 = big ? [mid(0), clamp(mid(1), 0.7, r.scenario.fixed ? 15 : 3.5), mid(2)] : [b[0], b[1] + 1.3, b[2] + 0.6], first = big ? set[0].t : last - 60, peak = big ? first + (set[set.length - 1].t - first) * 0.35 : last - 20;
   const fromTick = Math.max(0, Math.round(first - 1.4 * HZ)), toTick = Math.max(fromTick + 30, Math.min(head, Math.round((big ? set[set.length - 1].t : last) + 2 * HZ))), passed = new Float32Array(toTick - fromTick + 1); for (let i = 1; i < passed.length; i++) passed[i] = passed[i - 1] + 1 / HZ / speedAt(fromTick + i, peak);
-  return { fromTick, toTick, peak, focus, moves: path(r, focus, big, crowd(r, fromTick, toTick, passed)), big, length: passed[passed.length - 1], passed };
+  return { fromTick, toTick, peak, focus, moves: path(r, fromTick, focus, big, crowd(r, fromTick, toTick, passed)), big, length: passed[passed.length - 1], passed };
 }
 const LEGS = 6, along = (u: number) => 0.35 * u + 0.65 * ease(u);
 /** Where people are while the camera is near each point of its path. */
@@ -28,8 +28,8 @@ function crowd(r: Recording, from: number, to: number, passed: Float32Array): V3
   return out;
 }
 /** Tries arcs from every side and keeps the one that stays clearest of rock and castle. */
-function path(r: Recording, f: V3, big: boolean, people: V3[][]): Move[] {
-  const s = r.scenario, y = s.yard, solid = [...s.terrain.map(t => ({ c: t.c, h: t.h })), ...r.blueprint.pieces.map(p => { const o = obb(p), m = Math.max(...o.h); return { c: o.c, h: [m * 0.5, o.h[1], m * 0.5] as V3, soft: true }; })], R = big ? 6.4 : 5.6, N = LEGS, arc = big ? 1.15 : 0.8; let best: Move[] = [], low = 1e9;
+function path(r: Recording, fromTick: number, f: V3, big: boolean, people: V3[][]): Move[] {
+  const s = r.scenario, y = s.yard, solid = [...terrainAt(r, fromTick).map(t => ({ c: t.c, h: t.h })), ...r.blueprint.pieces.map(p => { const o = obb(p), m = Math.max(...o.h); return { c: o.c, h: [m * 0.5, o.h[1], m * 0.5] as V3, soft: true }; })], R = big ? 6.4 : 5.6, N = LEGS, arc = big ? 1.15 : 0.8; let best: Move[] = [], low = 1e9;
   const inside = (p: V3, pad: number) => { let n = 0; for (const b of solid) if ([0, 1, 2].every(k => Math.abs(p[k] - b.c[k]) < b.h[k] + pad)) n += 'soft' in b ? 0.15 : 1; return n; };
   for (let a = 0; a < 16; a++) for (const dir of [-1, 1]) for (const lift of [0, 1.6]) {
     const a0 = (a / 16) * Math.PI * 2, m: Move[] = []; let bad = (1 - Math.cos(a0 + (dir * arc) / 2)) * 1.2 + lift * 0.35; // prefers the raiders' side, and low
