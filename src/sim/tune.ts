@@ -55,7 +55,14 @@ export interface AgentNote { tick: number; id: string; state: AgentState; reason
 /** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
 export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side }
 export interface Shot { id: number; by: string; side: Side; born: number; end: number; from: V3; vel: V3; acc: V3; fire: boolean; hit: string | null }
-export interface Frame { tick: number; n: number; xf: Int16Array }
+// Optional replay cues only. No new combat events in the player's log.
+export interface Exchange {
+  tick: number; from: number; to: number;
+  bash: boolean;
+  result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop';
+  pos: V3;
+}
+export interface Frame { tick: number; n: number; xf: Int16Array; exchanges?: Exchange[] }
 export interface Result { won: boolean; reason: string; tick: number; frameIntact: boolean; stars: number }
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }

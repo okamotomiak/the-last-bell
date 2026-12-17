@@ -93,7 +93,12 @@ export class Particles {
       case 'split': this.dust(p, s, k, 6, cDUST, 0.9, 0.5, 0.35); this.chips(p, s, k, 26 * w, cWOOD, 4.2, 0.06); break;
       case 'fracture': this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 24 * w, cSTONE, 3.4, 0.07); this.sparks(p, s, k, 8, cMORTAR, 3); break;
       case 'release': if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, 8, cROPE, 2.4, 0.035); break;
-      case 'chop': this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1); break;
+      case 'chop':
+        if (e.power) {
+          this.chips(p, s, k, 13, cWOOD, 3, .055);
+          this.dust(p, s, k, 7, cDUST, .48, .4, .42, .68, .65);
+        } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
+        break;
       case 'splash': for (let i = 0; i < 3; i++) this.put(RING, p[0], -0.3, p[2], 0.2 + s * (1.5 - i * 0.35), cWATER[1], Math.max(0, 0.6 - s * 0.45)); this.chips(p, s, k, 26, cWATER, 4.4, 0.05); this.dust(p, s, k, 6, cWATER, 0.7, 0.5, 0.5, 1.4, 0.8); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
@@ -154,6 +159,19 @@ export class Particles {
   play(r: Recording, tick: number, ghost = 0) {
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
     for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
+    for (i = since(ix.exchanges, tick - 33); i < ix.exchanges.length; i++) {
+      const e = ix.exchanges[i];
+      if (e.tick > tick) break;
+      if (e.result === 'windup') continue;
+      const age = (tick - e.tick) / HZ, key = e.tick * 31 + e.to;
+      if (e.result === 'parry') this.sparks([e.pos[0], e.pos[1] + .12, e.pos[2]], age, key, 6, cMORTAR, 2.7, .17, 9);
+      if (e.result === 'chop') {
+        if (r.bodies[e.to]?.kind === 'stone') this.chips(e.pos, age, key, 5, cMORTAR, 1.7, .024);
+        else this.chips(e.pos, age, key, 6, cWOOD, 2.2, .035);
+      }
+      if (e.result === 'block') this.chips(e.pos, age, key, 4, cWOOD, 1.35, .021);
+      if (e.bash || e.result === 'evade') this.dust([e.pos[0], Math.max(.03, e.pos[1] - 1.25), e.pos[2]], age, key, 4, cDUST, .32, .18, .34, .17, .36);
+    }
     for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot); }
     const fi = frameAt(r, tick); for (const b of r.bodies) if (b && b.kind === 'boulder' && alive(b, tick)) for (let j = 1; j < 9; j++) { // a pale streak behind a flying stone
       const f = r.frames[fi - j], g = r.frames[fi - j + 1], o = b.slot * STRIDE; if (!f || !g || b.slot >= f.n || f.tick < b.born) break; const x = f.xf[o] / QP, y = f.xf[o + 1] / QP, z = f.xf[o + 2] / QP, vx = g.xf[o] / QP - x, vy = g.xf[o + 1] / QP - y, vz = g.xf[o + 2] / QP - z; if (vx * vx + vy * vy + vz * vz < 0.12) continue;

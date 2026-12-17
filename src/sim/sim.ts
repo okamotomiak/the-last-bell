@@ -4,7 +4,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, isWreck, label, pieceQ, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Nav, type Solid } from './nav.ts';
-import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
+import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import { Traps } from './traps.ts';
@@ -440,6 +440,8 @@ export class Simulation {
     return { pieces, rubble, units: this.units.survivors(), fastenings: this.bp.fastenings.filter(f => alive.has(f.id) && ok.has(f.a) && (f.b === 'ground' || ok.has(f.b))) };
   }
 
+  private exchanges?: Exchange[];
+  exchange(cue: Exchange) { (this.exchanges ??= []).push(cue); }
   private frame() {
     const n = this.bodies.length, xf = new Int16Array(n * STRIDE), prev = this.last, c = (x: number) => Math.max(-32767, Math.min(32767, Math.round(x)));
     for (let i = 0; i < n; i++) {
@@ -448,7 +450,9 @@ export class Simulation {
       xf[o] = c(p.x * QP); xf[o + 1] = c(p.y * QP); xf[o + 2] = c(p.z * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
       xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
-    this.last = { tick: this.tick, n, xf }; this.out.frames.push({ ...this.last });
+    this.last = { tick: this.tick, n, xf };
+    if (this.exchanges) { this.last.exchanges = this.exchanges; this.exchanges = undefined; }
+    this.out.frames.push({ ...this.last });
   }
   private last: Frame | null = null;
   /** Shows the yard as it is now, without a step. */

@@ -364,12 +364,17 @@ function topple(S: Simulation, b: Body, u: Person) { const a = S.body(b.id + 'a'
 
 function act(us: Units, W: War, u: Person) {
   const S = us.sim, t = S.tick, j = u.mem.job;
-  if (j === 'fight') { const f = us.find(u.mem.foe as string); if (f && !f.b.gone && f.state !== 'down' && Math.hypot(f.x - u.x, f.z - u.z) < 1.35) { u.face = [f.x, f.y, f.z]; us.swing(u, 72, ANIM.strike, () => { if (S.rand(t, u.i) < (isBlade(f.type) && able(f) ? (u.type === 'axeman' ? 0.42 : 0.34) : 0.6)) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`, u.type === 'crew' || u.type === 'ladder' ? 'blow' : 'cut'); us.push(f, [f.x - u.x, 0, f.z - u.z], 0.7, u.id); }); } }
+  if (j === 'fight') { const f = us.find(u.mem.foe as string); if (f && !f.b.gone && f.state !== 'down' && Math.hypot(f.x - u.x, f.z - u.z) < 1.35) { u.face = [f.x, f.y, f.z]; us.swing(u, 72, ANIM.strike, () => { if (S.rand(t, u.i) < (isBlade(f.type) && able(f) ? (u.type === 'axeman' ? 0.42 : 0.34) : 0.6)) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`, u.type === 'crew' || u.type === 'ladder' ? 'blow' : 'cut'); us.push(f, [f.x - u.x, 0, f.z - u.z], 0.7, u.id); }, f); } }
   else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > 1.2 || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
     us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is chopping ${label(b.id)}`, q, { other: b.id }); } us.note(u, 'breach', `Chopping ${label(b.id)}`);
     if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
-    us.swing(u, 54, ANIM.strike, () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0, y = base > 0.2 ? 2.1 : 0.3; if (S.damage(b, (0.9 / chopTime(b, 0)) * S.T.chopRate, u.id, 'Chopped', nearest(S, b, [u.x, y, u.z]))) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8); }); // low on a standing post, high on a hanging one
+    us.swing(u, 54, ANIM.strike, () => {
+      const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0, y = base > 0.2 ? 2.1 : 0.3;
+      const pos = nearest(S, b, [u.x, y, u.z]);
+      S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos });
+      if (S.damage(b, (0.9 / chopTime(b, 0)) * S.T.chopRate, u.id, 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
+    }); // low on a standing post, high on a hanging one
   } else if (j === 'raze') {
     const b = S.body(u.mem.piece as string); if (!b) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.25) return; us.root(u); u.face = q; us.note(u, 'breach', `${u.type === 'torch' ? 'Setting fire to' : 'Wrecking'} ${label(b.id)}`);
     if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (u.type === 'axeman' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });

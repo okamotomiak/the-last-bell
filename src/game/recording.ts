@@ -1,4 +1,4 @@
-import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
+import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
 import { cost, isBlade, isWreck, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
@@ -128,6 +128,23 @@ export class Index {
   hurts = new Map<string, number[]>();
   wounds = new Map<string, Wound[]>();
   heals = new Map<string, number[]>();
+  exchanges: Exchange[] = [];
+  private cueFrame = 0;
+  ringing: SimEvent[] = [];
+  ramBlows = new Map<string, SimEvent[]>();
+  // A recorded stop keeps the iron cap on the near side of the timber.
+  // Look ahead during the release and back during the rebound.
+  ramContact(id: string, tick: number) {
+    const blows = this.ramBlows.get(id);
+    if (!blows) return;
+    const e = blows[since(blows, tick - 32)];
+    if (e && e.tick <= tick + 32) return e;
+  }
+  impacts = new Map<string, SimEvent[]>();
+  impact(id: string, tick: number) {
+    const list = this.impacts.get(id);
+    return list?.[since(list, Math.floor(tick) + 1) - 1];
+  }
   carts: BodyMeta[] = [];
   rockPiles: BodyMeta[] = [];
   guards: BodyMeta[] = [];
@@ -170,6 +187,21 @@ export class Index {
       if (e.type === 'hurt') this.hurts.set(e.id, [...(this.hurts.get(e.id) ?? []), e.tick]);
       // A worker repairing equipment names it as 'other'. Healing only names the patient.
       if (e.type === 'repair' && !e.other && r.scenario.village) this.heals.set(e.id, [...(this.heals.get(e.id) ?? []), e.tick]);
+      // The ram is e.id and the struck structure is e.other. A trap or
+      // docking tower is itself the moving object.
+      if (e.type === 'capture-start' || e.type === 'capture-lost' || e.type === 'captured') this.ringing.push(e);
+      if (e.type === 'chop' && e.power) {
+        const blows = this.ramBlows.get(e.id);
+        if (blows) blows.push(e);
+        else this.ramBlows.set(e.id, [e]);
+      }
+      const affected = e.type === 'chop' && e.power ? e.other
+        : e.type === 'trap' || e.type === 'impact' || e.type === 'docked' || e.type === 'fired' || e.type === 'part' || e.type === 'ladder-up' || e.type === 'jam' ? e.id : undefined;
+      if (affected) {
+        const list = this.impacts.get(affected);
+        if (list) list.push(e);
+        else this.impacts.set(affected, [e]);
+      }
       if (e.type === 'drop' && e.other) {
         this.rockDrops.push(e);
         this.drops.set(e.other, e);
@@ -196,6 +228,10 @@ export class Index {
     for (; this.na < r.aims.length; this.na++) { const n = r.aims[this.na], l = this.aims.get(n.id); if (l) l.push(n); else this.aims.set(n.id, [n]); }
     for (const l = r.wounds ?? []; this.nw < l.length; this.nw++) { const w = l[this.nw], m = this.wounds.get(w.id); if (m) m.push(w); else this.wounds.set(w.id, [w]); }
     for (const l = r.moods ?? []; this.nm < l.length; this.nm++) { const w = l[this.nm], m = this.moods.get(w.id); if (m) m.push(w); else this.moods.set(w.id, [w]); }
+    for (; this.cueFrame < r.frames.length; this.cueFrame++) {
+      const cues = r.frames[this.cueFrame].exchanges;
+      if (cues) this.exchanges.push(...cues);
+    }
     for (; this.nf < r.frames.length - 1; this.nf++) this.scan(this.nf);
     return this;
   }

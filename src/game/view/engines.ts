@@ -169,7 +169,7 @@ export class EngineArt {
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
-  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack): boolean {
+  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28): boolean {
     const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn); if (lost & 4) joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025); if (this.f[type]) this.f[type].put(base);
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
     if ((type === 'ram' || type === 'tower' || type === 'catapult') && !(lost & 4)) {
@@ -202,7 +202,7 @@ export class EngineArt {
       // The crew pulls slowly and releases into the impact at phase zero.
       // Follow the arc of the suspension so the ropes keep their length.
       const pull = w < .72 ? THREE.MathUtils.smoothstep(w, 0, .72) : Math.cos((w - .72) / .28 * PI / 2);
-      const z = .28 - .95 * pull, y = 1.8 - Math.sqrt(.98 ** 2 - z * z);
+      const z = ramStop - (ramStop + .67) * pull, y = 1.8 - Math.sqrt(.98 ** 2 - z * z);
       pen.tint(white); joint(m, base, 0, y, z); if (!(lost & 2)) p.ramLog.put(m); if (!(lost & 2)) for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
     } else if (type === 'tower') {
       if (lost & 1) return true; pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], (PI / 2 + 0.08) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);

@@ -7,6 +7,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { Kit, COL, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
+import type { Duel } from './duels.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { fxCloth } from './material.ts';
 
@@ -274,6 +275,15 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
   if (code === ANIM.cower && LOOK[type as UnitKind]?.shield) {
     J[SX] = 0.2; J[SYY] = big ? 0.63 : 0.47; J[SZ] = 0.51; J[SR] = 0.15;
   }
+  if (code === ANIM.move && amp < .25 && flop < .01) {
+    const rest = 1 - seg(amp, 0, .25);
+    const shift = Math.sin(time * .86 + seed * 17);
+    J[TP] += .017 * br * rest;
+    J[TR] += .026 * shift * rest;
+    J[HP] -= .022 * br * rest;
+    J[RK] += .08 * Math.max(0, shift) * rest;
+    J[LK] += .08 * Math.max(0, -shift) * rest;
+  }
   if (amp > 0 && (code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push)) {
     // Tie the support foot to distance travelled. Shift the shoulders over it
     // before lifting the opposite heel. Spend longer on both feet under a load.
@@ -474,6 +484,85 @@ function fitShaft(right: number, left: number, scale: number) {
   }
 }
 
+// The recorded pair shares a plane between their feet. Stop an intercepted
+// blade there, leave space for a shield, and follow through on an open hit.
+function fight(type: string, p: number, d: Duel, scale: number) {
+  const weapon = LOOK[type as UnitKind]?.right;
+  const attack = d.swing, incoming = d.incoming, recoil = d.reaction;
+  const distance = (d.gap * .5 + Math.min(.15, Math.max(0, .54 - d.gap * .5))) / scale;
+  const height = (1.32 + d.height) / scale;
+  const bash = attack?.bash, parry = incoming?.result === 'parry' ||
+    (incoming?.result === 'windup' && (weapon === 'longsword' || weapon === 'axe'));
+  const guard = d.guard, impact = incoming?.result === 'hit';
+  const contact = attack ? seg(p, .34, .55) * (1 - seg(p, .58, .83)) : 0;
+  const wind = attack ? seg(p, .02, .34) * (1 - seg(p, .34, .53)) : 0;
+  const open = attack?.result === 'hit' ? seg(p, .55, .64) * (1 - seg(p, .65, .85)) : 0;
+  const reverse = attack && (attack.tick + attack.from) % 3 === 1 ? -1 : 1;
+  const beat = parry && guard > contact ? guard : contact;
+  const brace = guard * (impact ? 1 - recoil : 1);
+  const shove = bash ? contact : 0;
+  // Feet stay staggered as the weight goes from the back leg to the front.
+  if (attack) {
+    J[RH] = .08 + .12 * contact - .31 * wind;
+    J[RK] = .22 + .46 * wind;
+    J[LH] = -.44 - .29 * contact;
+    J[LK] = .43 + .54 * contact;
+    J[TP] = .07 - .15 * wind + .17 * contact;
+    J[TY] = (.32 * wind - .27 * contact) * (bash ? -1 : 1);
+    J[HW] = -J[TY] * .87;
+    J[HP] = -.07 * contact;
+  }
+  if (weapon === 'spear' && attack) {
+    // Slide the hand up the shaft in tight quarters. A shield shove keeps
+    // the spear upright and outside the shield rim.
+    const thrust = bash ? 0 : contact;
+    const pitch = -1.49 + 1.31 * thrust + .12 * open;
+    const handle = .13 + thrust * (.56 + Math.max(0, .55 - distance));
+    const yaw = .22 * thrust;
+    const tip = .5 + thrust * (distance - .54) + .17 * open;
+    grip(-.37 - .06 * wind, 1.04 + .085 * thrust, tip - (1.44 - handle) * Math.cos(pitch),
+      pitch, yaw, 0, 1, 0);
+    J[GS] = handle;
+  } else if (weapon === 'sword' || weapon === 'longsword' || weapon === 'axe') {
+    if (attack || parry) {
+      const two = weapon !== 'sword';
+      const base = two ? -.12 : -.31;
+      const heightAtGrip = height - (two ? .18 : .27);
+      const across = parry && guard > contact;
+      const raised = wind * (across ? 0 : 1);
+      const x = mix(base - .08 * raised, across ? -.23 : -.265, beat);
+      const y = mix(1.11 + .47 * raised, heightAtGrip, beat) - .13 * open;
+      const z = mix(.34 - .11 * raised, Math.max(.17, distance - (across ? .25 : .18)), beat) + .09 * open;
+      const pitch = mix(-1.13 - .88 * raised, across ? -.84 : -.96, beat) + .59 * open;
+      const yaw = mix(.15 - reverse * .68 * raised, across ? .77 : .48, beat);
+      grip(x, y, z, pitch, yaw, reverse * .17 * raised, 1, two ? 1 : 0);
+    }
+  }
+  if (incoming) {
+    const hard = incoming.bash ? 1.42 : 1;
+    J[TP] -= recoil * hard * (impact ? .37 : .17);
+    J[HP] -= recoil * (impact ? .26 : .1);
+    J[TR] += recoil * (incoming.result === 'evade' ? .38 : .1);
+    J[RK] += recoil * .47; J[RH] -= recoil * .35;
+    J[LK] += recoil * .15;
+    J[TY] -= recoil * .21;
+    if (impact) { J[GY] -= .18 * recoil; J[GP] += .28 * recoil; }
+  }
+  return Math.max(brace, shove);
+}
+
+const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
+function cover(d: Duel, strength: number, scale: number, tower: boolean) {
+  const bash = d.swing?.bash && !d.guard, push = d.incoming?.bash;
+  const plane = (d.gap * .5 + Math.min(.15, Math.max(0, .54 - d.gap * .5))) / scale;
+  const z = clamp(plane - .032 + (bash ? .06 : 0) - .095 * d.reaction, .32, .64);
+  joint(boardTarget, R0, bash || push ? .06 : .16,
+    (tower ? 1.12 : 1.27 + d.height) / scale, z, tower ? -.18 : -.045, .05 + .18 * d.reaction);
+  SH.decompose(O, boardQ, SV);
+  boardTarget.decompose(T, boardTurn, V1);
+  SH.compose(O.lerp(T, strength), boardQ.slerp(boardTurn, strength), SV);
+}
+
 export class PeopleArt {
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
@@ -502,6 +591,8 @@ export class PeopleArt {
   private held(type: string, r: boolean, code: number, P: Float32Array) {
     const s = r ? -1 : 1, haul = type === 'crossbow' && code === ANIM.shoot ? clamp(P[GO] / PI, 0, 1) : 0;
     if (type === 'crossbow') T.set(mix(0, -s * 0.07, haul), mix(-0.045, 0.06, haul), mix(r ? -0.02 : 0.25, mix(0.335, 0.075, clamp(P[GS], 0, 1)), haul)); else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
+    else if (type === 'guard') T.set(0, 0, P[GS]);
+    else if (LOOK[type as UnitKind]?.right === 'sword') T.set(0, 0, 0);
     else if (type === 'axeman') T.set(0, 0, r ? -.12 : .13);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
@@ -509,13 +600,14 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-0.27, 0.1, 0.08); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel) {
     this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;
     const amp = clamp(speed / 1.6, 0, 1), K = (L.k ?? 1) * scale;
     if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
     setPose(type, code, prog, w.d * 4.6, amp, time, seed, hurt, flop);
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
+    const bracing = duel ? fight(type, prog, duel, K) : 0;
     if (ws.length && flop < 0.3) ail(type, code, prog, ws, tick, w.d, amp);
     if (lean) {
       J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
@@ -525,12 +617,17 @@ export class PeopleArt {
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
-    if (w.code !== code) {
+    if (w.code !== code || (J[GR] === 1 && P[GR] === 0)) {
       for (let i = GX; i < N; i++) P[i] = J[i];
       w.code = code;
     }
+    if (!J[GR] && !J[GL] && P[GR] > .01) {
+      // Fade the constraint, never interpolate a grip through the feet.
+      for (let i = GX; i < GR; i++) J[i] = P[i];
+      J[GS] = P[GS];
+    }
     const quick = code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot;
-    const k = w.fresh ? 1 : 1 - Math.exp(-dt * (quick ? 26 : 13));
+    const k = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     w.fresh = false;
     // Match the ground after interpolation, even on the way into a squat.
@@ -553,7 +650,18 @@ export class PeopleArt {
         const tilt = code === ANIM.move ? Math.min(0.46, P[TP] + 0.16) : Math.min(0.32, P[TP] + 0.07);
         joint(SH, PV, P[SX], P[SYY], P[SZ], tower ? -tilt : 0, P[SR]);
       }
-      if (holding) INV.copy(PV).invert();
+      if (holding && duel && bracing > 0) cover(duel, bracing, K, tower);
+      if (holding) {
+        // Kick the board before the elbow solve so the grip and every
+        // previously embedded shaft follow the same short recoil.
+        for (const w of ws) {
+          const age = tick - w.tick;
+          if (w.old || w.part !== 'shield' || age < 0 || age > 25) continue;
+          const kick = Math.sin(.54 * age) * Math.exp(-age / 6);
+          joint(SH, SH, 0, 0, -.074 * kick, .115 * kick, .13 * kick);
+        }
+        INV.copy(PV).invert();
+      }
     }
     const led = !!bar || P[GR] > 0.01 || P[GL] > 0.01;
     if (bar) {
@@ -564,6 +672,19 @@ export class PeopleArt {
       if (type === 'axeman') fitShaft(-.12, .13, K);
       else if (type === 'villager' && (code === ANIM.work || code === ANIM.strike)) fitShaft(.12, -.28, K);
       else if (type === 'knight' && !lift) fitShaft(0, -.14, K);
+    }
+    // At a parry the blades meet at one recorded point. Rotate around the
+    // grip before solving the elbows so the hand follows even in slow motion.
+    const cross = duel?.incoming?.result === 'parry' ? duel.incoming : duel?.swing?.result === 'parry' ? duel.swing : undefined;
+    if (cross && led && tick - cross.tick < 9 && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) {
+      GM.decompose(O, boardQ, SV);
+      T.fromArray(cross.pos).sub(O);
+      T.y += .12;
+      V1.copy(ZF).applyQuaternion(boardQ);
+      if (T.lengthSq() > .035 && T.normalize().dot(V1) > .55) {
+        boardTurn.setFromUnitVectors(V1, T).multiply(boardQ);
+        GM.compose(O, boardQ.slerp(boardTurn, 1 - seg(tick - cross.tick, 1, 9)), SV);
+      }
     }
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j); const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j); if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
@@ -605,6 +726,11 @@ export class PeopleArt {
       else if (led && P[GL] > .4) this.put('mattock', GM, null);
     }
     const inGrip = led && P[GR] > 0.4 && !free;
+    if (inGrip && (L.right === 'sword' || L.right === 'spear')) {
+      // Reach limits or injury can shift the palm away from the ideal pose.
+      O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] : 0).applyMatrix4(GM));
+      GM.setPosition(O.add(T.setFromMatrixPosition(GM)));
+    }
     if (L.right && !(code === ANIM.crank)) { if (!free) this.put(L.right, inGrip ? GM : HR, null); else if (L.right !== 'hammer') { if (L.shield) joint(M3, PV, -0.29, 0.45, -0.21, L.right === 'spear' ? -1.48 : 1.68);
         else joint(M3, PV, -0.12, 0.5, -0.2, 2.3, 0, 0.5);
         this.put(L.right, M3, null); } }
@@ -625,6 +751,12 @@ export class PeopleArt {
       const nocked = aim && prog < .55;
       V3.addVectors(V1, V2).multiplyScalar(.5);
       if (nocked) V3.setFromMatrixPosition(HR);
+      else if (aim) {
+        // The midpoint rings briefly between the two fixed bow tips.
+        const age = prog - .55;
+        DV.set(0, 0, 1).transformDirection(B);
+        V3.addScaledVector(DV, .067 * K * Math.sin(age * 118) * Math.exp(-age * 24));
+      }
       pen.tint(CORD); span(this.cord, V1, V3, .006); span(this.cord, V3, V2, .006);
       if (nocked) {
         // The same arrow mesh used for impacts, with its nock at the fingers.
@@ -634,7 +766,11 @@ export class PeopleArt {
         this.put('arrow', M3.compose(PW, QW, SV.setScalar(K)), L.T);
       }
     }
-    if (L.cape) { joint(M3, PV, 0, 0.52, -0.17, 0.16 + clamp(speed, 0, 2) * 0.22, 0, 0); this.put('cape', M3, L.C, j); }
+    if (L.cape) {
+      const sweep = duel ? .16 * duel.reaction + .1 * Math.abs(P[TY]) : 0;
+      joint(M3, PV, 0, .52, -.17, .16 + clamp(speed, 0, 2) * .22 + sweep, -.46 * P[TY], -.32 * P[TR]);
+      this.put('cape', M3, L.C, j);
+    }
     if (L.banner) { V1.set(0, 1.78, -0.2).applyMatrix4(PV); const e = PV.elements, up = e[5]; if (up > 0.5) { M3.makeRotationY(windYaw).setPosition(V1); this.put('banner', M3, EMB); } }
   }
 }

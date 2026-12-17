@@ -142,10 +142,20 @@ export const gateGeo = () => kit(k => {
   for (const y of [-0.62, 0.05, 0.75]) { k.box(G[0] - 0.14, 0.12, 0.17, { s: 'iron', c: COL.iron, at: [0, y, 0], ax: 0 }, 0.012); for (let i = 0; i < n; i++) for (const z of [-0.095, 0.095]) k.geo(new THREE.OctahedronGeometry(0.036), { s: 'iron', c: COL.ironL, at: [(i + 0.5 - n / 2) * w, y, z] }); }
   for (const s of [-1, 1]) { k.timber([s * -0.95, -0.55, 0.075], [s * 0.95, 0.68, 0.075], 0.085, { c: COL.dark }); k.geo(new THREE.TorusGeometry(0.09, 0.018, 5, 10), { s: 'iron', c: COL.ironL, at: [s * 0.8, G[1] / 2 - 0.06, 0] }); }
 });
+// The winding shaft turns about its own axle. Two iron dogs on the end
+// discs make the rotation legible even when seen along the wall.
+export const winchGeo = () => kit(k => {
+  k.pole(.1, .1, 2.62, 10, { s: 'wood', c: COL.sawn, r: [0, 0, PI / 2] });
+  for (const side of [-1, 1]) {
+    k.pole(.14, .14, .09, 9, { s: 'rope', c: COL.rope, at: [side * .8, 0, 0], r: [0, 0, PI / 2] });
+    k.pole(.185, .185, .07, 10, { s: 'wood', c: COL.sawnB, at: [side * 1.28, 0, 0], r: [0, 0, PI / 2] });
+    k.box(.045, .33, .055, { s: 'iron', c: COL.iron, at: [side * 1.32, 0, 0] }, .01);
+  }
+});
 /** Rails and winch beam that hold the gate, origin at the closed gate's centre. */
 export const gateFrameGeo = () => kit(k => {
   const b = -G[1] / 2, top = b + 4.62; for (const x of [-1, 1]) { for (const z of [-1, 1]) k.box(0.11, 4.6, 0.1, { s: 'wood', c: COL.dark, at: [x * 1.14, b + 2.3, z * 0.17] }, 0.015); for (const y of [0.4, 2.35, 4.2]) k.box(0.14, 0.08, 0.46, { s: 'iron', c: COL.iron, at: [x * 1.14, b + y, 0] }, 0.01); }
-  k.box(2.62, 0.2, 0.46, { s: 'wood', c: COL.frame, ax: 0, at: [0, top, 0] }, 0.03).pole(0.1, 0.1, 1.9, 8, { s: 'wood', c: COL.sawn, at: [0, top + 0.2, 0], r: [0, 0, PI / 2] }); for (const x of [-0.8, 0.8]) k.pole(0.14, 0.14, 0.09, 9, { s: 'rope', c: COL.rope, at: [x, top + 0.2, 0], r: [0, 0, PI / 2] });
+  k.box(2.62, 0.2, 0.46, { s: 'wood', c: COL.frame, ax: 0, at: [0, top, 0] }, 0.03);
 });
 export const bridgeGeo = () => kit(k => {
   const n = 9, d = BR[2] / n; for (let i = 0; i < n; i++) k.box(BR[0] - 0.1, 0.09, d, { s: 'wood', ax: 0, c: [COL.sawn, COL.sawnB, '#a07447'][i % 3], at: [0, 0.055, (i + 0.5 - n / 2) * d] }, 0.013);

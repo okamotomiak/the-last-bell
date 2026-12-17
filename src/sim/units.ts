@@ -244,11 +244,26 @@ export class Units {
   }
   // ---- fighting ----
   /** One swing after another. `hit` runs once per swing, at the moment it lands. */
-  swing(u: Person, every: number, pose: number, hit: () => void) {
+  swing(u: Person, every: number, pose: number, hit: () => void, foe?: Person) {
     every = Math.round(every * u.grip); const t = this.sim.tick; if (u.mem.swung !== t - 1) u.mem.swing = t; u.mem.swung = t; 
     // a wound taken in mid swing stretches what is left of it, so it never lands twice and never gets lost
     const was = u.mem.every as number; if (u.mem.swing !== t && was !== every) { const k = (t - (u.mem.swing as number)) % was, hit = (n: number) => Math.round(n * 0.55); u.mem.swing = t - (k > hit(was) ? Math.max(hit(every) + 1, Math.round(k / was * every)) : Math.min(hit(every), Math.round(k / was * every))); } u.mem.every = every;
-    const k = (t - (u.mem.swing as number)) % every; u.pose = pose; u.poseT = k / every; if (k === Math.round(every * 0.55)) hit();
+    const k = (t - (u.mem.swing as number)) % every; u.pose = pose; u.poseT = k / every;
+    const contact = k === Math.round(every * .55);
+    if (!foe || (!contact && k !== 0)) { if (contact) hit(); return; }
+
+    // Use the existing combat roll, including misses and the fourth shove.
+    // Record the actual opponent even in a crowd or after a change of target.
+    const hp = foe.hp, bash = u.type === 'guard' && ((Number(u.mem.blows) || 0) + 1) % 4 === 0;
+    const dx = u.x - foe.x, dz = u.z - foe.z;
+    const facing = dx * Math.sin(foe.yaw) + dz * Math.cos(foe.yaw) > .15;
+    const block = foe.type === 'guard' || foe.type === 'footman' || foe.type === 'shield';
+    const parry = foe.type === 'knight' || foe.type === 'axeman' || foe.type === 'captain';
+    if (contact) hit();
+    const result = !contact ? 'windup' : hp > foe.hp ? 'hit' : !facing ? 'evade' :
+      block ? 'block' : parry ? 'parry' : 'evade';
+    this.sim.exchange({ tick: t, from: u.b.slot, to: foe.b.slot, bash, result,
+      pos: [(u.x + foe.x) / 2, (u.y + foe.y) / 2 + (bash ? .24 : .4), (u.z + foe.z) / 2] });
   }
   /** The nearest standing enemy within range, on about the same level. */
   foe(u: Person, range: number, pick?: (o: Person) => boolean): Person | null {

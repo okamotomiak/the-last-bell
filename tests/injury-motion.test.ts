@@ -164,3 +164,18 @@ test('at least one boot stays on the ground through steps, swings and blocks', (
     }
   }
 });
+
+test('a caught arrow follows the shield through recoil and settling', () => {
+  function sample(age: number) {
+    draw('guard', ['shield'], ANIM.shield, 0, 10 + age);
+    const board = new Matrix4(), shaft = new Matrix4();
+    art['b'].heater.mesh.getMatrixAt(0, board);
+    assert.equal(art['b'].arrow.n, 1);
+    art['b'].arrow.mesh.getMatrixAt(0, shaft);
+    return { board, local: shaft.premultiply(board.clone().invert()) };
+  }
+  const start = sample(0), recoil = sample(3), end = sample(30);
+  assert.ok(Math.abs(recoil.board.elements[14] - start.board.elements[14]) > .02);
+  assert.deepEqual(start.board, end.board);
+  assert.ok(start.local.elements.every((v, i) => Math.abs(v - recoil.local.elements[i]) < .00001));
+});
