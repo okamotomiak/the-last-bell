@@ -1,7 +1,7 @@
 import type { EngineType } from '../sim/model.ts';
 import { LOST, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { PARTS, effects, type Part, type Wound } from '../sim/wounds.ts';
-import { frameAt, hpAt, indexOf, woundsAt, type Recording } from './recording.ts';
+import { frameAt, hpAt, indexOf, type Index, type Recording } from './recording.ts';
 
 export type Injury = Pick<Wound, 'how' | 'part' | 'old'>;
 export type Region = { slot: number; name: string; detail: string; state: 'hurt' | 'bound' | 'sound' };
@@ -9,16 +9,22 @@ const names: Record<Part, string> = { head: 'Head', body: 'Chest', armL: 'Left a
 const harms = { arrow: 'Arrow wound', bolt: 'Bolt wound', cut: 'Deep cut', blow: 'Heavy blow', spike: 'Spike in foot', burn: 'Burn' };
 
 /** A healer removes the oldest injury. Arrows in a shield stay there. */
-export function injuriesAt(r: Recording, id: string, tick: number) {
-  const list = woundsAt(r, id, tick);
-  let remaining = indexOf(r).heals.get(id)?.filter(t => t <= tick).length ?? 0;
-  if (!remaining) return list;
-  return list.filter(w => {
-    if (w.part === 'shield' || !remaining) return true;
-    remaining--;
-    return false;
-  });
+export function activeWounds(idx: Index, id: string, tick: number, out: Wound[]) {
+  out.length = 0;
+  const list = idx.wounds.get(id);
+  if (!list) return out;
+  const heals = idx.heals.get(id);
+  let remaining = 0;
+  if (heals) for (const t of heals) if (t <= tick) remaining++;
+  for (const w of list) {
+    if (w.tick > tick) continue;
+    if (remaining && w.part !== 'shield') remaining--;
+    else out.push(w);
+  }
+  return out;
 }
+
+export const injuriesAt = (r: Recording, id: string, tick: number) => activeWounds(indexOf(r), id, tick, []);
 
 export function bodyChart(list: readonly Injury[], bow: boolean) {
   const hurt = list.filter((w): w is Injury & { part: Part } => w.part !== 'shield');

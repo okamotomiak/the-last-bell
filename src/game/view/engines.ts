@@ -1,7 +1,8 @@
 // Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
 import * as THREE from 'three';
 import type { EngineType, Kind } from '../../sim/model.ts';
-import { clamp, hash } from '../../sim/math.ts';
+import { clamp, hash, wrap } from '../../sim/math.ts';
+import { alive, frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { Kit, COL, cordGeo } from './shapes.ts';
 import { fxCloth } from './material.ts';
@@ -18,9 +19,10 @@ export function span(b: Batch, p: THREE.Vector3, q: THREE.Vector3, r: number) {
 }
 const at = (v: THREE.Vector3, m: THREE.Matrix4, x: number, y: number, z: number) => v.set(x, y, z).applyMatrix4(m);
 
+const RAM_BARS = [.32, -.73], BAR_HEIGHT = 1.08;
 const frames: Record<string, () => THREE.BufferGeometry> = {
   catapult: () => kit(k => {
-    for (const x of [-0.6, 0.6]) { k.box(0.17, 0.2, 2.35, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.46, 0] }, 0.025); for (const z of [-0.85, 0.85]) k.wheel(0.37, 0.12, { at: [x * 1.27, 0.37, z] }); k.timber([x, 0.5, 0.18], [x, 1.5, 0.3], 0.15, { c: COL.sawn }).timber([x, 0.55, 1.05], [x, 1.35, 0.34], 0.11, { c: COL.dark }).timber([x, 0.55, -0.6], [x, 1.1, 0.16], 0.1, { c: COL.dark }).box(0.21, 0.07, 0.21, { s: 'iron', c: COL.iron, at: [x, 1.3, 0.28] }, 0.01); }
+    for (const x of [-0.6, 0.6]) { k.box(0.17, 0.2, 2.35, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.46, 0] }, 0.025); k.timber([x, 0.5, 0.18], [x, 1.5, 0.3], 0.15, { c: COL.sawn }).timber([x, 0.55, 1.05], [x, 1.35, 0.34], 0.11, { c: COL.dark }).timber([x, 0.55, -0.6], [x, 1.1, 0.16], 0.1, { c: COL.dark }).box(0.21, 0.07, 0.21, { s: 'iron', c: COL.iron, at: [x, 1.3, 0.28] }, 0.01); }
     for (const z of [-1.05, 0.62, 1.08]) k.box(1.3, 0.16, 0.16, { s: 'wood', ax: 0, c: COL.sawn, at: [0, 0.46, z] }, 0.02); k.box(1.46, 0.2, 0.2, { s: 'wood', ax: 0, c: COL.dark, at: [0, 1.5, 0.3] }, 0.03).pole(0.14, 0.14, 0.62, 9, { c: COL.hide, at: [0, 1.5, 0.21], r: [0, 0, PI / 2] });
     k.pole(0.13, 0.13, 1.06, 10, { s: 'rope', c: COL.rope, at: [0, 0.56, -0.02], r: [0, 0, PI / 2] }); for (const x of [-0.71, 0.71]) k.pole(0.17, 0.17, 0.07, 10, { s: 'iron', c: COL.iron, at: [x, 0.56, -0.02], r: [0, 0, PI / 2] }).box(0.05, 0.42, 0.06, { s: 'iron', c: COL.ironL, at: [x * 1.06, 0.56, -0.02], r: [0.5, 0, 0] }, 0.01);
     k.pole(0.06, 0.06, 1.34, 7, { s: 'wood', c: COL.dark, at: [0, 0.62, -1.02], r: [0, 0, PI / 2] }); for (const x of [-0.78, 0.78]) for (const a of [0, 1.57]) k.box(0.03, 0.5, 0.045, { s: 'wood', c: COL.cutWood, at: [x, 0.62, -1.02], r: [a + 0.4, 0, 0] }, 0.006);
@@ -45,6 +47,10 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
     for (const x of [-1, 1]) k.box(0.05, 0.5, 0.62, { c: '#ffffff', tint: true, at: [x * 0.555, 0.5, 0.42] }, 0.02).box(0.06, 0.3, 0.09, { c: COL.chalk, at: [x * 0.56, 0.5, 0.42] }, 0.01).box(0.06, 0.09, 0.32, { c: COL.chalk, at: [x * 0.56, 0.55, 0.42] }, 0.01);
   }),
   ram: () => kit(k => {
+    for (const side of [-1, 1]) for (const z of RAM_BARS) {
+      k.timber([side * .58, BAR_HEIGHT, z], [side * 1.44, BAR_HEIGHT, z], .07, { c: COL.sawn });
+      k.timber([side * .58, .49, z], [side * .58, BAR_HEIGHT, z], .085, { c: COL.sawnB });
+    }
     for (const x of [-0.58, 0.58]) { k.box(0.15, 0.18, 3.35, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.45, 0] }, 0.02); for (const z of [-1.45, 0, 1.45]) k.timber([x, 0.5, z], [x, 1.3, z], 0.12, { c: COL.sawn }).timber([x * 1.12, 1.26, z], [0, 1.94, z], 0.11, { c: COL.dark }); }
     for (const z of [-1.55, 1.55]) k.box(1.3, 0.13, 0.13, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.45, z] }, 0.02); k.box(0.12, 0.12, 3.5, { s: 'wood', ax: 2, c: COL.dark, at: [0, 1.95, 0] }, 0.02);
     for (const z of [-1.76, 1.76]) k.timber([-0.72, 1.16, z], [0, 1.9, z], 0.07, { c: COL.ember, s: 'plain' }).timber([0.72, 1.16, z], [0, 1.9, z], 0.07, { c: COL.ember, s: 'plain' });
@@ -52,8 +58,10 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
   ramRoof: () => kit(k => {
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) k.box(0.52, 0.045, 0.92, { c: [COL.hide, COL.hideB, '#6b4a30', '#866244'][(i + j * 3 + (s > 0 ? 1 : 0)) % 4], at: [s * (0.24 + j * 0.42), 1.83 - j * 0.33 + (i % 2) * 0.012, (i - 1.5) * 0.86], r: [0, (hash(i, j + s) - 0.5) * 0.07, -s * 0.66] }, 0.018);
   }),
-  ramWheels: () => kit(k => { for (const x of [-0.58, 0.58]) for (const z of [-1.2, 1.2]) k.wheel(0.36, 0.12, { at: [x * 1.22, 0.36, z] }); }),
+  ramWheels: () => kit(k => k.wheel(.36, .12)),
+  catapultWheels: () => kit(k => k.wheel(.37, .12)),
   tower: () => kit(k => {
+    k.timber([-1, BAR_HEIGHT, -1.13], [1, BAR_HEIGHT, -1.13], .075, { c: COL.sawn });
     const W = 1.0, Z = 1.1; for (const x of [-W, W]) for (const z of [-Z, Z]) k.timber([x, 0.35, z], [x * 0.96, 3.5, z * 0.96], 0.17, { c: COL.sawnB });
     for (const y of [0.62, 2.1, 3.55]) { k.box(2.1, 0.1, 2.3, { s: 'wood', ax: 0, c: COL.sawn, at: [0, y, 0] }, 0.02); for (const x of [-1.04, 1.04]) k.box(0.1, 0.16, 2.4, { s: 'wood', ax: 2, c: COL.dark, at: [x, y, 0] }, 0.015); for (const z of [-1.14, 1.14]) k.box(2.2, 0.16, 0.1, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, z] }, 0.015); }
     for (const x of [-1.06, 1.06]) for (const [a, b] of [[0.7, 2.0], [2.2, 3.45]]) { const s = Math.sign(x); for (let i = 0; i < 5; i++) if (i !== 2) k.box(0.05, b - a, 0.42, { s: 'wood', c: [COL.sawn, COL.sawnB, '#8a6138'][i % 3], at: [x, (a + b) / 2, (i - 2) * 0.45] }, 0.01); k.timber([x + s * 0.04, a + 0.1, -1], [x + s * 0.04, b - 0.1, 1], 0.09, { c: COL.dark }); }
@@ -67,7 +75,7 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
   towerFront: () => kit(k => {
     for (let r = 0; r < 4; r++) for (let i = 0; i < 3; i++) k.box(0.78, 0.86, 0.05, { c: [COL.hide, COL.hideB, '#6b4a30'][(i + r * 2) % 3], at: [(i - 1) * 0.72, 0.95 + r * 0.72, 1.2 + (r + i) % 2 * 0.02], r: [-0.05, 0, (hash(i, r) - 0.5) * 0.1] }, 0.02);
   }),
-  towerWheels: () => kit(k => { for (const x of [-1, 1]) for (const z of [-1.1, 1.1]) k.wheel(0.4, 0.15, { at: [x * 1.08, 0.4, z * 0.72] }); }),
+  towerWheels: () => kit(k => k.wheel(.4, .15)),
 };
 const parts = {
   arm: () => kit(k => { k.box(0.15, 1.75, 0.17, { s: 'wood', c: COL.sawn, at: [0, 0.82, 0] }, 0.03); for (const y of [0.5, 1.1]) k.box(0.18, 0.1, 0.2, { s: 'rope', c: COL.rope, at: [0, y, 0] }, 0.01); k.geo(new THREE.SphereGeometry(0.27, 9, 5, 0, PI * 2, PI * 0.45, PI * 0.55), { s: 'wood', c: COL.dark, at: [0, 1.84, 0.06], r: [PI / 2, 0, 0] }).geo(new THREE.TorusGeometry(0.265, 0.035, 5, 11), { s: 'iron', c: COL.iron, at: [0, 1.84, 0.08] }); }),
@@ -82,8 +90,75 @@ const parts = {
   flag: () => kit(k => k.cloth(0.62, 0.36, { c: '#ffffff', tint: true }, 'point')),
 };
 type Part = keyof typeof parts;
-const ROCKS: [number, number, number, number][] = [[-0.2, 0.2, -0.2, 0.17], [0.19, 0.2, -0.17, 0.18], [-0.17, 0.2, 0.2, 0.18], [0.2, 0.19, 0.2, 0.16], [0, 0.22, 0.02, 0.17], [-0.09, 0.44, -0.07, 0.16], [0.11, 0.44, 0.07, 0.16], [0.01, 0.61, 0, 0.13]];
+export const ROCKS: [number, number, number, number][] = [[-0.2, 0.2, -0.2, 0.17], [0.19, 0.2, -0.17, 0.18], [-0.17, 0.2, 0.2, 0.18], [0.2, 0.19, 0.2, 0.16], [0, 0.22, 0.02, 0.17], [-0.09, 0.44, -0.07, 0.16], [0.11, 0.44, 0.07, 0.16], [0.01, 0.61, 0, 0.13]];
 const ember = new THREE.Color(COL.ember), verd = new THREE.Color(COL.verd), stone = new THREE.Color(COL.boulder), rope = new THREE.Color(COL.rope), white = new THREE.Color('#fff'), grey = new THREE.Color('#8d8a82');
+
+// Integrate forward travel and heading once per sampled frame. Rewind,
+// pause and slow motion then give the same wheel angle as uninterrupted play.
+const sample = new Float32Array(POSE);
+export class WheelTrack {
+  private forward: number[] = [];
+  private turns: number[] = [];
+  private start = -1;
+  private x = 0;
+  private z = 0;
+  private heading = 0;
+  distance = 0;
+  yaw = 0;
+
+  at(r: Recording, slot: number, tick: number) {
+    const frames = r.frames, i = frameAt(r, tick), j = Math.min(frames.length - 1, i + 1);
+    if (this.start < 0) this.start = frameAt(r, r.bodies[slot].born);
+    for (let n = this.forward.length; n <= j - this.start; n++) {
+      const fi = n + this.start;
+      pose(r, slot, frames[fi].tick, fi, sample);
+      const [, , , x, y, z, w] = sample;
+      const angle = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
+      const turn = wrap(angle - this.heading), mid = this.heading + turn * .5;
+      const step = (sample[0] - this.x) * Math.sin(mid) + (sample[2] - this.z) * Math.cos(mid);
+      this.forward.push(n ? this.forward[n - 1] + step : 0);
+      this.turns.push(n ? this.turns[n - 1] + turn : 0);
+      this.x = sample[0]; this.z = sample[2]; this.heading = angle;
+    }
+    const a = i - this.start, b = j - this.start;
+    const t = i === j ? 0 : clamp((tick - frames[i].tick) / (frames[j].tick - frames[i].tick), 0, 1);
+    this.distance = this.forward[a] + (this.forward[b] - this.forward[a]) * t;
+    this.yaw = this.turns[a] + (this.turns[b] - this.turns[a]) * t;
+    return this;
+  }
+}
+
+// Find the handle in the same recorded pose as the cart. The two crew
+// slots along each side of a ram are separated by just over a metre.
+export class CrewGrips {
+  private center = new THREE.Vector3();
+  private rotation = new THREE.Quaternion();
+  private point = new THREE.Vector3();
+  private bar = new THREE.Matrix4();
+  at(r: Recording, idx: Index, worker: Float32Array, tick: number) {
+    const fi = frameAt(r, tick);
+    for (const cart of idx.carts) {
+      if (!alive(cart, tick) || !pose(r, cart.slot, tick, fi, sample)) continue;
+      this.center.fromArray(sample);
+      this.rotation.fromArray(sample, 3).invert();
+      const q = this.point.fromArray(worker).sub(this.center).applyQuaternion(this.rotation);
+      const height = BAR_HEIGHT - cart.dims[1] / 2;
+      if (Math.abs(q.y - height) > .58) continue;
+      if (cart.type === 'ram') {
+        if (Math.abs(Math.abs(q.x) - 1.12) > .28) continue;
+        const z = RAM_BARS[q.z < -.63 ? 1 : 0];
+        if (z - q.z < .16 || z - q.z > .83) continue;
+        q.set(Math.sign(q.x) * clamp(Math.abs(q.x), .95, 1.24), height, z);
+      } else {
+        if (Math.abs(q.x) > .83 || q.z > -1.3 || q.z < -2.04) continue;
+        q.set(q.x, height, -1.13);
+      }
+      this.rotation.invert();
+      q.applyQuaternion(this.rotation).add(this.center);
+      return this.bar.makeRotationFromQuaternion(this.rotation).setPosition(q);
+    }
+  }
+}
 
 export class EngineArt {
   group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
@@ -94,10 +169,23 @@ export class EngineArt {
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
-  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0): boolean {
+  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack): boolean {
     const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn); if (lost & 4) joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025); if (this.f[type]) this.f[type].put(base);
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
-    if (type === 'ram') { if (!(lost & 1)) f.ramRoof.put(base); if (!(lost & 4)) f.ramWheels.put(base); } else if (type === 'tower') { if (!(lost & 1)) f.towerTop.put(base); if (!(lost & 2)) f.towerFront.put(base); if (!(lost & 4)) f.towerWheels.put(base); } else if (lost & 1) return true; // the arm is gone
+    if ((type === 'ram' || type === 'tower' || type === 'catapult') && !(lost & 4)) {
+      const tower = type === 'tower', ram = type === 'ram';
+      const wheels = tower ? f.towerWheels : ram ? f.ramWheels : f.catapultWheels;
+      const radius = tower ? .4 : ram ? .36 : .37, offset = tower ? .792 : ram ? 1.2 : .85;
+      for (const s of [-1, 1]) {
+        const x = s * (tower ? 1.08 : ram ? .58 * 1.22 : .6 * 1.27);
+        const roll = travel ? (travel.distance - x * travel.yaw) / radius : 0;
+        wheels.put(joint(m, base, x, radius, offset, roll));
+        wheels.put(joint(m, base, x, radius, -offset, roll));
+      }
+    }
+    if (type === 'ram') { if (!(lost & 1)) f.ramRoof.put(base); }
+    else if (type === 'tower') { if (!(lost & 1)) f.towerTop.put(base); if (!(lost & 2)) f.towerFront.put(base); }
+    else if (lost & 1) return true;
     if (type === 'catapult' || type === 'mangonel') {
       const big = type === 'catapult', k = big ? 1 : 0.68, px = big ? 0.56 : 0.28, pz = big ? -0.02 : -0.05, a = 0.14 - 1.52 * w; pen.tint(white); p.arm.put(joint(m, base, 0, px, pz, a, 0, 0, k));
       if (w > 0.45) { pen.tint(stone); p.rock.put(joint(n, m, 0, 1.84, 0.16, 0, 0, 0, 0.24)); } if (w > 0.03) this.line(at(A, m, 0, 1.45, -0.05), at(B, base, 0, big ? 0.62 : 0.2, big ? -1.02 : -0.7), 0.018);
@@ -111,11 +199,15 @@ export class EngineArt {
       const a = 0.12 + 0.95 * w; pen.tint(white); for (const s of [-1, 1]) { joint(m, base, s * 0.31, 0.95, 0.45, 0, s > 0 ? a : PI - a, 0); p.limb.put(m); at(s > 0 ? A : B, m, 0.58, 0, 0); } at(C, base, 0, 0.98, 0.22 - 0.72 * w); this.line(A, C, 0.011); this.line(B, C, 0.011);
       if (w > 0.6) { pen.tint(white); at(A, base, 0, 1.0, 0.2 - 0.72 * w); at(B, base, 0, 1.0, 1.25 - 0.72 * w); span(this.cord, A, B, 0.032); } if (home) { flag(0.45, 1.75, 0.45, 0.75); this.line(at(A, base, 0.45, 1.2, 0.45), at(B, base, 0.45, 1.9, 0.45), 0.013); }
     } else if (type === 'ram') {
-      const z = 0.28 - 0.95 * w; pen.tint(white); joint(m, base, 0, 0.86 + 0.14 * w * w, z); if (!(lost & 2)) p.ramLog.put(m); if (!(lost & 2)) for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
+      // The crew pulls slowly and releases into the impact at phase zero.
+      // Follow the arc of the suspension so the ropes keep their length.
+      const pull = w < .72 ? THREE.MathUtils.smoothstep(w, 0, .72) : Math.cos((w - .72) / .28 * PI / 2);
+      const z = .28 - .95 * pull, y = 1.8 - Math.sqrt(.98 ** 2 - z * z);
+      pen.tint(white); joint(m, base, 0, y, z); if (!(lost & 2)) p.ramLog.put(m); if (!(lost & 2)) for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
     } else if (type === 'tower') {
       if (lost & 1) return true; pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], (PI / 2 + 0.08) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
     } else if (type === 'rocks') {
-      pen.tint(white); p.tray.put(base); const left = Math.round(8 * (1 - w)); for (let i = 0; i < left; i++) { const r = ROCKS[i]; pen.tint(i % 3 ? stone : grey); p.rock.put(joint(m, base, r[0], r[1], r[2], i, i * 2, 0, r[3])); }
+      pen.tint(white); p.tray.put(base); const left = available ?? Math.round(ROCKS.length * (1 - w)); for (let i = 0; i < left; i++) { const r = ROCKS[i]; pen.tint(i % 3 ? stone : grey); p.rock.put(joint(m, base, r[0], r[1], r[2], i, i * 2, 0, r[3])); }
     } else return false;
     return true;
   }

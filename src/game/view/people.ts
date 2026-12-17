@@ -7,10 +7,18 @@ import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { Kit, COL, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
+import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { fxCloth } from './material.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, HIP = 0.84;
 const lathe = (pts: [number, number][], n = 9, z = 1) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).scale(1, 1, z);
+// In shield space the decorated face points along +z. Both the mesh and
+// the two-bone arm solver use the same handle behind the board.
+const GRIP_DEPTH = 0.115, TOWER_DEPTH = 0.155;
+function shieldGrip(k: Kit, depth = GRIP_DEPTH) {
+  k.bar([0, -0.1, -depth], [0, 0.1, -depth], 0.019, { c: COL.dark });
+  for (const y of [-0.1, 0.1]) k.bar([0, y, -depth], [0, y, 0], 0.017, { c: COL.iron, s: 'iron' });
+}
 const shapes = {
   torso: () => kit(k => { k.geo(lathe([[0.275, -0.26], [0.23, -0.04], [0.19, 0.06], [0.215, 0.3], [0.235, 0.46], [0.15, 0.56], [0.07, 0.6]], 9, 0.74), { c: '#ffffff', tint: true }).geo(lathe([[0.2, 0.0], [0.212, 0.01], [0.212, 0.075], [0.2, 0.085]], 9, 0.78), { c: COL.dark, s: 'skin' }).box(0.07, 0.065, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0.042, 0.165] }, 0.008).pole(0.06, 0.075, 0.1, 6, { c: COL.skin, s: 'skin', at: [0, 0.6, 0] }); }),
   head: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.132, 1).scale(0.92, 1.1, 1), { c: COL.skin, s: 'skin', at: [0, 0.13, 0.01] }).box(0.035, 0.05, 0.045, { c: '#c9906a', s: 'skin', at: [0, 0.115, 0.14] }, 0.01).box(0.035, 0.022, 0.02, { c: COL.soot, at: [-0.05, 0.15, 0.125] }, 0.003).box(0.035, 0.022, 0.02, { c: COL.soot, at: [0.05, 0.15, 0.125] }, 0.003)),
@@ -36,9 +44,9 @@ const shapes = {
   spear: () => kit(k => k.pole(0.018, 0.02, 2.0, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.2], r: [PI / 2, 0, 0] }).geo(new THREE.ConeGeometry(0.048, 0.26, 4).scale(1, 1, 0.45), { c: '#a9b6bd', s: 'iron', at: [0, 0, 1.31], r: [PI / 2, 0, 0] }).box(0.12, 0.02, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0, 1.16] }, 0.005)),
   hammer: () => kit(k => k.pole(0.018, 0.022, 0.46, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.14], r: [PI / 2, 0, 0] }).box(0.085, 0.2, 0.09, { c: COL.ironL, s: 'iron', at: [0, 0, 0.36] }, 0.014)),
   bow: () => kit(k => { const p = (i: number): [number, number, number] => { const a = (i / 8) * 2 - 1; return [0, -0.07 + a * a * 0.2, a * 0.66]; }; for (let i = 0; i < 8; i++) k.bar(p(i), p(i + 1), 0.018 - Math.abs(i - 3.5) * 0.0018, { c: i === 3 || i === 4 ? COL.dark : COL.sawn, s: 'wood', ax: 2 }, 5); }),
-  round: () => kit(k => { k.pole(0.3, 0.3, 0.035, 12, { c: '#ffffff', tint: true, r: [PI / 2, 0, 0] }).geo(new THREE.TorusGeometry(0.3, 0.02, 5, 12), { c: COL.iron, s: 'iron' }).geo(new THREE.SphereGeometry(0.085, 7, 4, 0, PI * 2, 0, PI / 2), { c: COL.ironL, s: 'iron', at: [0, 0, 0.015], r: [PI / 2, 0, 0] }); for (const a of [0.785, -0.785]) k.box(0.52, 0.06, 0.012, { c: COL.soot, at: [0, 0, 0.02], r: [0, 0, a] }, 0.003); }),
-  tower: () => kit(k => { for (const s of [-1, 1]) k.box(0.36, 1.22, 0.05, { c: '#ffffff', tint: true, s: 'wood', at: [s * 0.17, 0, -0.04], r: [0, s * 0.3, 0] }, 0.02); k.box(0.07, 1.26, 0.07, { c: COL.iron, s: 'iron', at: [0, 0, 0.005] }, 0.012); for (const y of [-0.45, 0.45]) for (const s of [-1, 1]) k.box(0.37, 0.06, 0.06, { c: COL.iron, s: 'iron', at: [s * 0.17, y, -0.036], r: [0, s * 0.3, 0] }, 0.008); k.box(0.26, 0.26, 0.03, { c: COL.soot, at: [0, 0.02, 0.04], r: [0, 0, 0.785] }, 0.004).box(0.13, 0.13, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0.02, 0.056], r: [0, 0, 0.785] }, 0.004); }),
-  heater: () => kit(k => { const o: [number, number][] = [[-0.24, 0.32], [0.24, 0.32], [0.23, 0.02], [0.14, -0.22], [0, -0.38], [-0.14, -0.22], [-0.23, 0.02]]; for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; k.raw([[0, 0, 0.055], [b[0], b[1], 0], [a[0], a[1], 0]], { c: '#ffffff', tint: true }).raw([[0, 0, -0.005], [a[0], a[1], 0], [b[0], b[1], 0]], { c: COL.dark }).bar([a[0], a[1], 0], [b[0], b[1], 0], 0.016, { c: COL.ironL, s: 'iron' }, 4); } k.box(0.075, 0.5, 0.02, { c: COL.chalk, at: [0, 0.02, 0.05] }, 0.004).box(0.32, 0.075, 0.02, { c: COL.chalk, at: [0, 0.1, 0.05] }, 0.004); }),
+  round: () => kit(k => { shieldGrip(k); k.pole(0.3, 0.3, 0.035, 12, { c: '#ffffff', tint: true, r: [PI / 2, 0, 0] }).geo(new THREE.TorusGeometry(0.3, 0.02, 5, 12), { c: COL.iron, s: 'iron' }).geo(new THREE.SphereGeometry(0.085, 7, 4, 0, PI * 2, 0, PI / 2), { c: COL.ironL, s: 'iron', at: [0, 0, 0.015], r: [PI / 2, 0, 0] }); for (const a of [0.785, -0.785]) k.box(0.52, 0.06, 0.012, { c: COL.soot, at: [0, 0, 0.02], r: [0, 0, a] }, 0.003); }),
+  tower: () => kit(k => { shieldGrip(k, TOWER_DEPTH); for (const s of [-1, 1]) k.box(0.36, 1.22, 0.05, { c: '#ffffff', tint: true, s: 'wood', at: [s * 0.17, 0, -0.04], r: [0, s * 0.3, 0] }, 0.02); k.box(0.07, 1.26, 0.07, { c: COL.iron, s: 'iron', at: [0, 0, 0.005] }, 0.012); for (const y of [-0.45, 0.45]) for (const s of [-1, 1]) k.box(0.37, 0.06, 0.06, { c: COL.iron, s: 'iron', at: [s * 0.17, y, -0.036], r: [0, s * 0.3, 0] }, 0.008); k.box(0.26, 0.26, 0.03, { c: COL.soot, at: [0, 0.02, 0.04], r: [0, 0, 0.785] }, 0.004).box(0.13, 0.13, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0.02, 0.056], r: [0, 0, 0.785] }, 0.004); }),
+  heater: () => kit(k => { shieldGrip(k); const o: [number, number][] = [[-0.24, 0.32], [0.24, 0.32], [0.23, 0.02], [0.14, -0.22], [0, -0.38], [-0.14, -0.22], [-0.23, 0.02]]; for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; k.raw([[0, 0, 0.055], [b[0], b[1], 0], [a[0], a[1], 0]], { c: '#ffffff', tint: true }).raw([[0, 0, -0.005], [a[0], a[1], 0], [b[0], b[1], 0]], { c: COL.dark }).bar([a[0], a[1], 0], [b[0], b[1], 0], 0.016, { c: COL.ironL, s: 'iron' }, 4); } k.box(0.075, 0.5, 0.02, { c: COL.chalk, at: [0, 0.02, 0.05] }, 0.004).box(0.32, 0.075, 0.02, { c: COL.chalk, at: [0, 0.1, 0.05] }, 0.004); }),
   bannerPole: () => kit(k => k.pole(0.018, 0.022, 2.1, 6, { c: COL.dark, s: 'wood', at: [0, 1.15, -0.2] }).box(0.05, 0.14, 0.05, { c: COL.ochre, s: 'bronze', at: [0, 2.24, -0.2] }, 0.018)),
   banner: () => kit(k => { k.cloth(0.62, 0.8, { c: '#ffffff', tint: true }, 'tail'); }),
   sash: () => kit(k => k.box(0.07, 0.66, 0.36, { c: COL.chalk, at: [0, 0.27, 0], r: [0, 0, 0.68] }, 0.02)),
@@ -57,8 +65,10 @@ const shapes = {
   bucket: () => kit(k => {
     k.pole(0.16,0.13,0.26,10,{ c:COL.sawn, s:'wood' });
     for (const h of [-0.09, 0.09]) k.pole(0.155 + h*0.1,0.155 + h*0.1,0.022,10,{at:[0,h,0],s:'iron',c:COL.iron});
-    k.pole(0.145,0.145,0.012,10,{at:[0,0.133,0],s:'plain',c:'#83afbf'});
+    for (const side of [-1, 1]) k.bar([side * .14, .035, 0], [side * .195, .035, 0], .023, { c: COL.iron }, 6);
   }),
+  water: () => kit(k => k.pole(.145, .145, .012, 10, { at: [0, .133, 0], s: 'plain', c: '#83afbf' })),
+  splash: () => kit(k => k.ball(.04, { c: '#95c9d6' }, 0)),
   bag: () => kit(k => k.geo(lathe([[0, -0.3], [0.15, -0.27], [0.19, -0.1], [0.17, 0.12], [0.07, 0.24], [0.045, 0.26], [0.09, 0.33], [0, 0.31]], 8, 0.8), { c: '#d3bd8c', s: 'skin', r: [1.35, 0, 0] }).pole(0.06, 0.06, 0.03, 6, { c: COL.rope, s: 'rope', at: [0, 0.055, 0.245], r: [1.35, 0, 0] })),
   quilt: () => kit(k => { const n = 22, p: [number, number][] = [[0.305, -0.38], [0.285, -0.22], [0.232, -0.03], [0.21, 0.06], [0.235, 0.3], [0.248, 0.46], [0.15, 0.57], [0.085, 0.63]]; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2, v = (t: number, j: number, q: number) => [Math.sin(t) * p[j][0] * q, p[j][1], Math.cos(t) * p[j][0] * q * 0.76]; for (let j = 0; j < p.length - 1; j++) for (const [t0, t1, q0, q1] of [[a, (a + b) / 2, 0.955, 1.03], [(a + b) / 2, b, 1.03, 0.955]]) k.raw([v(t0, j, q0), v(t1, j, q1), v(t1, j + 1, q1), v(t0, j, q0), v(t1, j + 1, q1), v(t0, j + 1, q0)], { c: '#ffffff', tint: true }); } k.geo(lathe([[0.243, -0.005], [0.24, 0.075]], 11, 0.79), { c: COL.dark, s: 'skin' }).box(0.075, 0.075, 0.03, { c: COL.bronze, s: 'bronze', at: [0, 0.038, 0.192] }, 0.008).geo(lathe([[0.118, 0.56], [0.1, 0.65]], 9), { c: COL.verdD }); for (let i = 0; i < 3; i++) k.box(0.09, 0.02, 0.02, { c: COL.dark, s: 'skin', at: [0, 0.18 + i * 0.12, 0.176 + i * 0.006] }, 0.005); }),
   boltCase: () => kit(k => { k.box(0.13, 0.27, 0.085, { c: COL.hide, s: 'skin', at: [-0.245, -0.12, 0.03], r: [0.12, 0.25, -0.12] }, 0.02).box(0.14, 0.04, 0.095, { c: COL.verdD, at: [-0.232, -0.01, 0.018], r: [0.12, 0.25, -0.12] }, 0.01); for (let i = 0; i < 5; i++) k.box(0.02, 0.1, 0.02, { c: i % 2 ? COL.chalk : COL.ochre, at: [-0.27 + i * 0.022, 0.04 + 0.012 * (i % 2), 0.012], r: [0.12, 0.25, -0.12] }, 0.003); }),
@@ -100,10 +110,10 @@ const LOOK: Record<RaiderType | UnitKind, Look> = {
   captain: { tunic: '#8e2f1f', sleeve: '#59605f', leg: '#2b2523', head: 'plume', extra: [['pauldron'], ['bannerPole']], right: 'sword', banner: true, cape: '#c04a2c', k: 1.09 },
   crew: { tunic: '#b59a72', sleeve: '#b59a72', leg: '#5a3d2c', head: 'cap', headC: '#7c2a20', extra: [['apron', '#6b4a30']], right: 'hammer' },
   archer: { tunic: '#e0d8c2', sleeve: '#3d8570', leg: '#5b5a4c', head: 'hood', headC: '#3d8570', extra: [['quiver']], bow: true },
-  guard: { tunic: '#4f9c82', sleeve: '#7b858b', leg: '#4a5154', head: 'kettle', extra: [['tabard'], ['pauldron']], right: 'spear', shield: 'heater', shieldC: '#3d8570', k: 1.04 },
+  guard: { tunic: '#4f9c82', sleeve: '#7b858b', leg: '#4a5154', head: 'kettle', extra: [['tabard'], ['pauldron']], right: 'spear', shield: 'heater', shieldC: '#3d8570', k: BLADE_SCALE.guard },
   mason: { tunic: '#e0d8c2', sleeve: '#e0d8c2', leg: '#54665f', head: 'cap', headC: '#3d8570', extra: [['apron', '#c78b3e']], right: 'hammer' },
   crossbow: { tunic: '#bf8741', sleeve: '#3d8570', leg: '#5b4a3a', head: 'kettle', extra: [['boltCase']], torso: 'quilt', right: 'crossbow', k: 1.01 },
-  knight: { tunic: '#e9e2cf', sleeve: '#7b858b', leg: '#59605f', head: 'greatHelm', extra: [['spaulder']], torso: 'surcoat', limbs: ['cuisse', 'greave', 'rerebrace', 'gauntlet'], right: 'longsword', k: 1.12 },
+  knight: { tunic: '#e9e2cf', sleeve: '#7b858b', leg: '#59605f', head: 'greatHelm', extra: [['spaulder']], torso: 'surcoat', limbs: ['cuisse', 'greave', 'rerebrace', 'gauntlet'], right: 'longsword', k: BLADE_SCALE.knight },
   villager: { tunic: '#c9b184', sleeve: '#e0d8c2', leg: '#6b5a45', head: 'straw', extra: [] },
   torch: { tunic: '#332a27', sleeve: '#a53c26', leg: '#2b2727', head: 'hood', headC: '#4a1d17', extra: [['oilGear']], under: ['mask'], hair: '#a53c26', right: 'brand', k: 0.97 },
 };
@@ -133,7 +143,7 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
     else if (code === ANIM.strike) {
       const up = seg(p, 0.02, 0.42) * (1 - seg(p, 0.46, 0.57)), hit = seg(p, 0.46, 0.57) * (1 - seg(p, 0.72, 0.98));
       J[TP] = 0.08 - 0.2 * up + 0.4 * hit; J[TY] = 0.1 - 0.5 * up + 0.5 * hit; J[HY] = -0.04 + 0.03 * up - 0.11 * hit; J[RH] = 0.25 + 0.2 * hit; J[RK] = 0.12; J[LH] = -0.35 - 0.35 * hit; J[LK] = 0.35 + 0.3 * hit; J[HP] = -0.02; J[HW] = 0;
-      grip(-0.14 - 0.06 * up + 0.2 * hit, 1.16 + 0.48 * up - 0.16 * hit, 0.34 - 0.28 * up + 0.2 * hit, -0.95 - 1.5 * up + 1.5 * hit, -0.5 * up + 0.35 * hit, 0.5 * hit);
+      grip(-0.14 - 0.06 * up + 0.2 * hit, 1.16 + 0.48 * up - 0.16 * hit, 0.34 + 0.035 * up + 0.2 * hit, -0.95 - 0.72 * up + 1.5 * hit, -0.5 * up + 0.35 * hit, 0.5 * hit);
     } else if (code === ANIM.cower || code === ANIM.repair || code === ANIM.shield) grip(0, 0.98 + J[HY] * 0.5, 0.42, PI / 2);
   } else if (type === 'crossbow') {
     if (code === ANIM.move) grip(-0.16 + st * 0.02, 1.06 + bob, 0.25, -0.5 - 0.1 * amp, 0.75);
@@ -143,23 +153,84 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
       grip(mix(mix(-0.1, -0.12, a), 0, s), mix(mix(1.08, 1.35, a), 0.6, s) + 0.03 * kick, mix(mix(0.3, 0.26, a) - 0.05 * kick, 0.3, s), mix(mix(0.1, 0, a) - 0.1 * kick, PI / 2, s), mix(mix(0.45, 0.02, a), 0, s), PI * s);
       J[GS] = p < 0.55 ? 1 : pull; J[GB] = low * (p < 0.5 ? seg(p, 0, 0.03) * (1 - seg(p, 0.05, 0.1)) : 0) + (p < 0.1 && lay ? 0.001 : 0);
     } else if (code !== ANIM.down) grip(-0.12, 0.92 + J[HY] * 0.6, 0.3, 0.3, 0.6);
+  } else if (type === 'axeman') {
+    if (code === ANIM.move) {
+      grip(-.045, 1.11 + bob, .34 + .025 * st, -.68 + .06 * st, .64);
+    } else if (code === ANIM.strike) {
+      const wind = seg(p, 0, .41) * (1 - seg(p, .42, .56));
+      const chop = seg(p, .42, .56) * (1 - seg(p, .69, .99));
+      grip(-.045 - .11 * wind, 1.11 + .48 * wind - .16 * chop, .34 + .15 * chop,
+        -.68 - 1.41 * wind + 1.18 * chop, .64 - .52 * wind - .54 * chop);
+    }
+  } else if (LOOK[type as UnitKind]?.bow && code === ANIM.shoot) {
+    // Push the bow out as the string comes back, then leave the drawing
+    // hand by the cheek for a beat while the string snaps forward.
+    const draw = seg(p, .08, .46), rest = seg(p, .61, .92);
+    const pull = draw * (1 - rest), kick = seg(p, .55, .58) * (1 - seg(p, .58, .72));
+    J[TY] = -.56 - .61 * pull; J[HW] = -J[TY] * .9;
+    J[TP] = .06 - .1 * pull; J[HY] = -.035; J[LK] = .28; J[RK] = .16;
+    J[SX] = pull + .07 * kick;
+    // Keep the arrow beside the cheek and over the bow hand.
+    grip(-.105 - .038 * pull, 1.08 + .29 * pull, .34 + .20 * pull + .014 * kick, -PI / 2);
   } else if (type === 'villager') {
-    if (code === ANIM.water) {
-      J[RX] = -0.63; J[RE] = -1.08; J[TP] = 0.09;
+    if (code === ANIM.water || code === ANIM.throw) {
+      const pouring = code === ANIM.throw;
+      const wind = pouring ? seg(p, 0, .28) * (1 - seg(p, .28, .46)) : 0;
+      const pour = pouring ? seg(p, .27, .51) * (1 - seg(p, .59, .94)) : 0;
+      J[TP] = .08 - .19 * wind + .32 * pour;
+      J[TY] = -.18 * wind; J[HP] = .08 - .24 * pour;
+      if (pouring) {
+        J[HY] = -.05 - .07 * wind; J[RH] = .15 * pour; J[LH] = -.34;
+        J[RK] = .22 + .4 * wind; J[LK] = .39 + .32 * wind;
+      }
+      grip(-.065 * wind, 1.04 + J[HY] + .32 * pour, .4 - .12 * wind + .18 * pour,
+        -.12 * wind + 1.73 * pour, 0, .045 * st);
+
     } else if (code === ANIM.work || code === ANIM.strike) {
       const up = seg(p, 0.04, 0.46) * (1 - seg(p, 0.5, 0.6)), hit = seg(p, 0.5, 0.6) * (1 - seg(p, 0.7, 0.98));
       J[TP] = 0.28 - 0.36 * up + 0.22 * hit; J[TY] = 0.12 - 0.3 * up; J[HY] = -0.07 + 0.05 * up - 0.06 * hit; J[RH] = 0.2; J[RK] = 0.22; J[LH] = -0.42; J[LK] = 0.5; J[HP] = 0.1 + 0.12 * up; J[HW] = 0;
-      grip(-0.05 - 0.07 * up, 0.96 + 0.5 * up - 0.14 * hit, 0.42 - 0.28 * up + 0.06 * hit, 0.42 - 2.45 * up + 0.42 * hit, -0.1 * up);
-    } else if (code === ANIM.carry) { J[TP] = 0.12 + 0.04 * amp; J[HP] = 0.02; J[TR] = -0.06; J[LX] = -st * 0.55 - 0.1; J[LE] = -0.45; J[LZ] = 0.2; grip(-0.23, 1.54 + J[HY], 0.2, 0, 0, 0, 1, 0); }
+      grip(-0.05 - 0.07 * up, 0.96 + 0.5 * up - 0.14 * hit, 0.42 - 0.025 * up + 0.06 * hit, 0.42 - 2.12 * up + 0.42 * hit, -0.1 * up);
+    } else if (code === ANIM.carry) { J[TP] = 0.12 + 0.04 * amp; J[HP] = 0.02; J[TR] = -0.06; J[LX] = -st * 0.55 - 0.1; J[LE] = -0.45; J[LZ] = 0.2; grip(-0.3, 1.55 + bob, .055, -.04 + st * .045, 0, 0, 1, 0); }
   }
 }
+// Turn to the tray, squat under the weight, draw it in, then step through.
+// An obstructed throw returns the stone to its tray instead of dropping it.
+function heave(p: number, lift: Lift, feet: THREE.Matrix4, scale: number) {
+  const q = !lift.released && p > 0.56 ? 0.56 - (p - 0.56) * 0.42 / 0.36 : p;
+  const scoop = seg(q, 0, 0.14) * (1 - seg(q, 0.16, 0.38));
+  const load = seg(q, 0.13, 0.36) * (1 - seg(q, 0.4, 0.54));
+  const push = seg(q, 0.42, 0.55) * (1 - seg(q, 0.61, 0.9));
+  const follow = seg(q, 0.55, 0.67) * (1 - seg(q, 0.67, 0.95));
+  T.copy(lift.source).applyMatrix4(INV.copy(feet).invert()).divideScalar(scale);
+  const turn = lift.released ? 0 : Math.atan2(T.x, T.z) * scoop;
+  const distance = Math.hypot(T.x, T.z), reach = clamp(distance, .46, .69);
+  // Step to the selected stone on the far side of a tray. The simulation
+  // root and the pose at release stay put.
+  const step = scoop * (distance - reach) / Math.max(.001, distance) * scale;
+  joint(R0, feet, T.x * step, 0, T.z * step, 0, turn, 0, scale);
+  J[HY] = -0.39 * scoop - 0.12 * load - 0.095 * follow;
+  J[TP] = 0.06 + 0.72 * scoop - 0.15 * load + 0.24 * push + 0.39 * follow;
+  J[HP] = 0.28 * scoop - 0.13 * push;
+  J[TY] = -0.12 * load + 0.09 * follow;
+  J[RH] = -0.95 * scoop - 0.38 * load + 0.23 * push;
+  J[LH] = J[RH] - 0.14 - 0.48 * push - 0.32 * follow;
+  J[RK] = 1.98 * scoop + 0.78 * load + 0.12;
+  J[LK] = J[RK] + 0.16 * push + 0.54 * follow;
+  J[RX] = J[LX] = -0.38 - 1.23 * push - 0.61 * follow;
+  J[RE] = J[LE] = -0.32 + 0.22 * push;
+  J[RZ] = -0.16; J[LZ] = 0.16;
+  const hands = seg(q, 0, 0.12) * (1 - seg(q, 0.56, 0.7));
+  grip(0, mix(mix(1.05, clamp(T.y, 0.43, 0.75), scoop) + load * 0.18, RELEASE_Y, push),
+    mix(mix(0.41, reach, scoop) - load * 0.08, RELEASE_Z, push), 0, 0, 0, hands, hands);
+}
+
 function setPose(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
   J.fill(0); const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = type === 'axeman';
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
   J[RX] = s * 0.45 * amp - 0.12; J[LX] = -s * 0.45 * amp - 0.12; J[RE] = -0.5 - 0.3 * amp + br * 0.03; J[LE] = -0.5 - 0.3 * amp; J[RZ] = -0.14; J[LZ] = 0.14;
-  J[SX] = 0.3; J[SYY] = 0.16; J[SZ] = 0.16; J[SR] = 0.75; // shield at the side
+  J[SX] = 0.4; J[SYY] = 0.255; J[SZ] = 0.35; J[SR] = 0.75; // shield at the side
   if (LOOK[type as UnitKind]?.shield) { J[LX] = -0.55; J[LE] = -1.1; J[LZ] = 0.2; }
-  if (big) { J[SX] = 0.12; J[SYY] = 0.02; J[SZ] = 0.36; J[SR] = 0.1; J[LX] = -0.8; J[LE] = -0.9; J[LZ] = -0.05; J[TP] += 0.08; }
+  if (big) { J[SX] = 0.25; J[SYY] = 0.26; J[SZ] = 0.56; J[SR] = 0.1; J[LX] = -0.8; J[LE] = -0.9; J[LZ] = -0.05; J[TP] += 0.08; }
   if (two) { J[RX] = -0.45 + s * 0.12 * amp; J[RE] = -1.15; J[RZ] = -0.05; J[LX] = -0.75; J[LE] = -0.9; J[LZ] = -0.35; J[WR] = 0.45; }
   if (type === 'guard') { J[RX] = -0.35; J[RE] = -1.15; J[RZ] = -0.22; J[WR] = -0.02; }
   if (LOOK[type as UnitKind]?.bow) { J[LX] = -0.3 - s * 0.2 * amp; J[LE] = -0.7; J[WL] = 0.5; }
@@ -171,42 +242,241 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
     else if (type === 'torch') { J[RX] = -0.75 + 0.5 * up - 0.75 * hit; J[RE] = -1.15 - 0.5 * up + 0.95 * hit; J[WR] = 0.2 + 0.1 * up + 0.95 * hit; J[TP] = -0.06 * up + 0.4 * hit; J[TY] = -0.35 * up + 0.4 * hit; J[RH] = 0.4 * hit; J[LH] = -0.55 * hit; J[LK] = 0.6 * hit; J[HY] = -0.07 * hit; J[LX] = 0.3 * hit; }
     else { J[RX] = -0.7 - 2.0 * up - 0.35 * hit; J[RE] = -0.9 * up - 0.35; J[WR] = -0.4 * up + 0.65 * hit; J[TP] = -0.16 * up + 0.42 * hit; J[TY] = 0.3 * up - 0.25 * hit; J[RH] = 0.22; J[LH] = -0.32; J[LK] = 0.3; J[RK] = 0.15; J[HY] = -0.05 - 0.05 * hit; if (two) { J[LX] = J[RX] - 0.1; J[LE] = J[RE] - 0.1; J[LZ] = -0.42; J[RZ] = 0.1; } }
   } else if (code === ANIM.shoot) {
-    const d = seg(p, 0.05, 0.62) * (p > 0.72 ? 1 - seg(p, 0.72, 0.78) : 1); J[TY] = -0.7; J[HW] = 0.65; J[LY] = 0.72; J[LX] = -1.5; J[LE] = -0.06; J[LZ] = 0; J[WL] = 0; J[RX] = 0; J[RY] = 0.5; J[RZ] = -1.15 - 0.2 * d; J[RE] = -1.55 - 0.75 * d; J[RH] = 0.16; J[LH] = -0.24; J[TP] = 0.02; J[SX] = d;
-  } else if (code === ANIM.climb) { const a = Math.sin(p * PI * 2); J[TP] = 0.16; J[RX] = -2.35 - a * 0.42; J[LX] = -2.35 + a * 0.42; J[RE] = -0.55 + a * 0.3; J[LE] = -0.55 - a * 0.3; J[RH] = -0.75 + a * 0.55; J[LH] = -0.75 - a * 0.55; J[RK] = 1.1 - a * 0.6; J[LK] = 1.1 + a * 0.6; J[HP] = -0.4; J[SX] = 0.05; J[SYY] = 0.25; J[SZ] = -0.26; J[SR] = PI; }
-  else if (code === ANIM.push) { J[TP] = 0.5; J[HP] = -0.4; J[RX] = J[LX] = -1.75; J[RE] = J[LE] = -0.35; J[RZ] = -0.1; J[LZ] = 0.1; J[HY] = -0.07; J[RH] -= 0.2; J[LH] -= 0.2; if (amp < 0.2) { J[RH] = 0.45; J[LH] = -0.5; J[LK] = 0.6; } J[SX] = 0.05; J[SYY] = 0.25; J[SZ] = -0.26; J[SR] = PI; }
-  else if (code === ANIM.capture) { const a = Math.sin(time * 4.4 + seed * 9); J[RX] = -2.55 + a * 0.35; J[LX] = -2.3 + a * 0.35; J[RE] = -0.5 - a * 0.3; J[LE] = -0.7 - a * 0.3; J[RZ] = 0.12; J[LZ] = -0.12; J[TP] = 0.05 + a * 0.13; J[HY] = -0.05 - a * 0.04; J[RK] = J[LK] = 0.22 + a * 0.16; J[RH] = J[LH] = -0.12 - a * 0.08; J[HP] = -0.35; J[SX] = 0.05; J[SYY] = 0.25; J[SZ] = -0.26; J[SR] = PI; }
-  else if (code === ANIM.carry) { J[RX] = -2.75; J[LX] = -2.75; J[RE] = J[LE] = -0.35; J[TP] = 0.08 + 0.05 * amp; J[HP] = 0.05; }
-  else if (code === ANIM.repair) { const h = Math.abs(Math.sin(p * PI * 4)); J[HY] = -0.36; J[RH] = -0.1; J[RK] = 1.5; J[LH] = -1.45; J[LK] = 1.45; J[TP] = 0.3; J[RX] = -1.1 - h * 0.8; J[RE] = -0.5 - h * 0.6; J[WR] = 0.5 - h * 0.5; J[LX] = -1.05; J[LE] = -0.5; J[HP] = 0.1; }
-  else if (code === ANIM.shield) { J[HY] = -0.2; J[RH] = -0.5; J[LH] = -0.85; J[RK] = 1.15; J[LK] = 1.05; J[TP] = 0.28; J[HP] = big ? 0.1 : -0.15; J[SX] = 0.04; J[SYY] = big ? 0.06 : 0.34; J[SZ] = 0.4; J[SR] = 0; J[LX] = -1.2; J[LE] = -0.9; J[LZ] = -0.25; }
-  else if (code === ANIM.throw) { const up = seg(p, 0, 0.5) * (1 - seg(p, 0.55, 0.72)), out = seg(p, 0.55, 0.7) * (1 - seg(p, 0.8, 1)); J[RX] = J[LX] = -0.8 - 2.0 * up - 0.5 * out; J[RE] = J[LE] = -0.7 * up - 0.2; J[RZ] = 0.1; J[LZ] = -0.1; J[TP] = -0.2 * up + 0.5 * out + 0.1; J[LH] = -0.35; J[RH] = 0.25; J[LK] = 0.3; }
-  else if (code === ANIM.crank) { const a = p * PI * 2 + time * 0.001; J[TP] = 0.42 + Math.sin(a) * 0.14; J[HY] = -0.1; J[RX] = -1.05 + Math.cos(a) * 0.38; J[LX] = -1.05 - Math.cos(a) * 0.38; J[RE] = -0.6 + Math.sin(a) * 0.35; J[LE] = -0.6 - Math.sin(a) * 0.35; J[RH] = 0.15; J[LH] = -0.5; J[LK] = 0.55; J[RK] = 0.2; J[HP] = -0.15; }
-  else if (code === ANIM.cower) { const a = Math.sin(time * 21 + seed * 30) * 0.02; J[HY] = -0.4; J[RH] = -1.35 + a; J[LH] = -1.5; J[RK] = 1.95; J[LK] = 1.95; J[TP] = 0.62 + a; J[HP] = 0.45; J[RX] = -2.5; J[LX] = -2.5; J[RE] = J[LE] = -1.75; J[RZ] = 0.2; J[LZ] = -0.2; }
-  setGrip(type, code, p, gait, amp, time, seed);
-  if (code === ANIM.down || flop > 0.01) { const f = code === ANIM.down ? Math.max(flop, 0.6) : flop, k = (i: number, v: number) => { J[i] += (v - J[i]) * f; }; k(HY, 0); k(TP, 0.1); k(TR, 0.12); k(RX, -0.5 - seed); k(LX, 0.2 - seed * 0.8); k(RZ, -0.95); k(LZ, 0.7); k(RE, -0.5); k(LE, -0.25); k(RH, -0.15); k(LH, 0.12 - seed * 0.4); k(RK, 0.5); k(LK, 0.25 + seed * 0.5); k(HP, 0.15); k(HW, 0.5); k(WR, 0.9); k(SX, 0.4); k(SYY, 0.05); k(SZ, 0.05); k(SR, 1.3); k(GR, 0); k(GL, 0); }
-}
-/** Bad legs drag and bad arms hang. g is the stride, amp how fast they go. */
-function ail(code: number, ws: readonly Wound[], tick: number, gait: number, amp: number) {
-  const has = (p: string) => { for (const w of ws) if (w.part === p && w.tick <= tick) return true; return false; };
-  if (code === ANIM.move || code === ANIM.carry || code === ANIM.push) for (const r of [true, false]) if (has(r ? 'legR' : 'legL')) {
-    const on = Math.max(0, (r ? 1 : -1) * Math.cos(gait)), hip = r ? RH : LH, knee = r ? RK : LK; J[hip] = J[hip] * 0.35 - 0.12 * (1 - amp); J[knee] = 0.12 + 0.2 * (1 - amp); J[HY] -= 0.02 + 0.075 * on * amp; J[TR] += (r ? -1 : 1) * (0.05 + 0.13 * on * amp); J[TP] += 0.06;
+    J[RH] = 0.16; J[LH] = -0.24;
+  } else if (code === ANIM.climb) {
+    const a = Math.sin(p * PI * 2), step = Math.sin((p - .09) * PI * 2);
+    J[TP] = .14 + .06 * a * a; J[TR] = .08 * a; J[TY] = -.12 * a;
+    J[RX] = -2.3 - a * .53; J[LX] = -2.3 + a * .53;
+    J[RE] = -.57 + a * .44; J[LE] = -.57 - a * .44;
+    J[RH] = -.8 + step * .61; J[LH] = -.8 - step * .61;
+    J[RK] = 1.07 - step * .66; J[LK] = 1.07 + step * .66; J[HP] = -.4;
+  } else if (code === ANIM.push) {
+    const drive = Math.sin(2 * PI * p);
+    J[TP] = .49 + .065 * drive; J[HP] = -.38; J[HY] = -.07 - .02 * drive;
+    J[RX] = J[LX] = -1.75 + .09 * drive; J[RE] = J[LE] = -.37 - .16 * drive;
+    J[RZ] = -.1; J[LZ] = .1;
+    if (amp < .2) { J[RH] = .36; J[LH] = -.5; J[LK] = .6 + .15 * drive; }
   }
-  if (code !== ANIM.move) return;
-  if (has('armR')) { J[RX] = 0.02 + 0.1 * Math.sin(gait) * amp; J[RE] = -0.22; J[RZ] = -0.04; J[RY] = 0; J[WR] = 0.75; } if (has('armL')) { J[LX] = -0.1; J[LE] = -0.3; J[LZ] = 0.05; }
+  else if (code === ANIM.capture) { const a = Math.sin(time * 4.4 + seed * 9); J[RX] = -2.55 + a * 0.35; J[LX] = -2.3 + a * 0.35; J[RE] = -0.5 - a * 0.3; J[LE] = -0.7 - a * 0.3; J[RZ] = 0.12; J[LZ] = -0.12; J[TP] = 0.05 + a * 0.13; J[HY] = -0.05 - a * 0.04; J[RK] = J[LK] = 0.22 + a * 0.16; J[RH] = J[LH] = -0.12 - a * 0.08; J[HP] = -0.35; }
+  else if (code === ANIM.carry) { J[RX] = -2.75; J[LX] = -2.75; J[RE] = J[LE] = -0.35; J[TP] = 0.08 + 0.05 * amp; J[HP] = 0.05; }
+  else if (code === ANIM.repair) { const beat = (p * 2) % 1, h = seg(beat, .05, .59) * (1 - seg(beat, .62, .83)); J[HY] = -.36 + .04 * h; J[RH] = -0.1; J[RK] = 1.5; J[LH] = -1.45; J[LK] = 1.45; J[TP] = .38 - .21 * h; J[TY] = .16 * h; J[RX] = -.94 - h * .57; J[RE] = -.68 - h * .54; J[WR] = 1.68 - h * .31; J[RZ] = -.25; J[LX] = -1.05; J[LE] = -0.5; J[HP] = 0.1; }
+  else if (code === ANIM.shield) { J[HY] = -0.2; J[RH] = -0.5; J[LH] = -0.85; J[RK] = 1.15; J[LK] = 1.05; J[TP] = 0.28; J[HP] = big ? 0.1 : -0.15; J[SX] = big ? 0.16 : 0.1; J[SYY] = big ? 0.29 : 0.34; J[SZ] = big ? 0.57 : 0.48; J[SR] = 0; J[LX] = -1.2; J[LE] = -0.9; J[LZ] = -0.25; }
+  else if (code === ANIM.crank) {
+    const a = p * PI * 2, pull = Math.sin(a), side = Math.cos(a);
+    J[TP] = .37 + pull * .12; J[TY] = .22 * side; J[TR] = -.08 * side;
+    J[HY] = -.12 - pull * .045; J[HP] = -.15;
+    J[RX] = -1.05 + side * .38; J[LX] = -1.05 - side * .38;
+    J[RE] = -.6 + pull * .35; J[LE] = -.6 - pull * .35;
+    J[RH] = .15; J[LH] = -.55; J[LK] = .55 + .18 * pull; J[RK] = .22 + .15 * pull;
+  }
+  else if (code === ANIM.cower) { const a = Math.sin(time * 21 + seed * 30) * 0.02; J[HY] = -0.4; J[RH] = -1.35 + a; J[LH] = -1.5; J[RK] = 1.95; J[LK] = 1.95; J[TP] = 0.62 + a; J[HP] = 0.45; J[RX] = -2.5; J[LX] = -2.5; J[RE] = J[LE] = -1.75; J[RZ] = 0.2; J[LZ] = -0.2; }
+  // Keep a tucked shield in front of the bent knees and out of the helmet.
+  if (code === ANIM.cower && LOOK[type as UnitKind]?.shield) {
+    J[SX] = 0.2; J[SYY] = big ? 0.63 : 0.47; J[SZ] = 0.51; J[SR] = 0.15;
+  }
+  if (amp > 0 && (code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push)) {
+    // Tie the support foot to distance travelled. Shift the shoulders over it
+    // before lifting the opposite heel. Spend longer on both feet under a load.
+    const cycle = gait / (2 * PI) - 0.25, phase = cycle - Math.floor(cycle);
+    const loaded = code !== ANIM.move, weight = seg(amp, .04, .45);
+    const stride = 2 * PI / 4.6, stance = loaded ? .56 : .51;
+    J[HY] -= (loaded ? .038 : .027) * weight;
+    J[TR] += .043 * Math.sin(2 * PI * phase) * weight;
+    stepLeg(true, phase, stance, stride, loaded ? .085 : .12, weight);
+    stepLeg(false, (phase + .5) % 1, stance, stride, loaded ? .085 : .12, weight);
+  }
+  setGrip(type, code, p, gait, amp, time, seed);
+  if (code === ANIM.down || flop > 0.01) { const f = code === ANIM.down ? Math.max(flop, 0.6) : flop, k = (i: number, v: number) => { J[i] += (v - J[i]) * f; }; k(HY, 0); k(TP, 0.1); k(TR, 0.12); k(RX, -0.5 - seed); k(LX, 0.2 - seed * 0.8); k(RZ, -0.95); k(LZ, 0.7); k(RE, -0.5); k(LE, -0.25); k(RH, -0.15); k(LH, 0.12 - seed * 0.4); k(RK, 0.5); k(LK, 0.25 + seed * 0.5); k(HP, 0.15); k(HW, 0.5); k(WR, 0.9); k(SX, 0.52); k(SYY, 0.2); k(SZ, 0.29); k(SR, 0.92); k(GR, 0); k(GL, 0); }
+}
+function bootReach(hip: number, knee: number) {
+  const pitch = hip + knee, toe = Math.sin(pitch);
+  // Lowest point of the bevelled boot under the two leg segments.
+  return .41 * Math.cos(hip) + .392 * Math.cos(pitch) + .045 * toe + .097 * Math.abs(toe) + .028;
+}
+
+// During stance the support foot moves back at walking speed.
+function stepLeg(right: boolean, phase: number, stance: number, stride: number, lift: number, weight: number) {
+  const swing = clamp((phase - stance) / (1 - stance), 0, 1);
+  const z = stride * (stance * 0.5 - phase + ease(swing));
+  const down = HIP + J[HY] - 0.04 - lift * Math.sin(PI * swing);
+  // Solve the two 41 cm leg segments, allowing room for the toe as the shin tips.
+  const bend = Math.acos(clamp(Math.hypot(z, down) / 0.82, 0, 1));
+  const toe = Math.max(0, Math.sin(bend - Math.atan2(z, down))) * 0.11;
+  const height = down - toe, half = Math.acos(clamp(Math.hypot(z, height) / 0.82, 0, 1));
+  const hip = right ? RH : LH, knee = right ? RK : LK;
+  J[hip] = mix(J[hip], -Math.atan2(z, height) - half, weight);
+  J[knee] = mix(J[knee], 2 * half, weight);
+}
+
+function limp(right: boolean, both: boolean, distance: number, amp: number, code: number) {
+  const side = both ? 0 : right ? 1 : -1;
+  // Favour the sound side even when bracing for a blow.
+  J[TR] -= side * 0.11;
+  if (code === ANIM.strike || code === ANIM.shoot) {
+    J[right ? RK : LK] += 0.2;
+    if (both) J[LK] += 0.2;
+    return;
+  }
+  J[TP] += both ? 0.15 : 0.065;
+  const stride = both ? 0.82 : 1.12, cycle = distance / stride, phase = cycle - Math.floor(cycle);
+  const moving = seg(amp, 0.04, 0.5);
+  const dip = both ? Math.sin(phase * 2 * PI) ** 2 : Math.sin(PI * Math.min(1, phase / 0.4)) ** 2;
+  J[HY] -= (both ? 0.095 : 0.046) + moving * (0.018 + dip * 0.092);
+  J[TP] += moving * dip * 0.1;
+  J[TR] += moving * (both ? 0.14 * Math.sin(phase * 2 * PI) : side * (0.24 * dip - 0.05));
+  J[HP] -= 0.08 * moving * dip;
+  const other = both ? 0.5 : 0.34;
+  stepLeg(right, phase, both ? 0.56 : 0.39, stride, 0.026, moving);
+  stepLeg(!right, (phase + 1 - other) % 1, both ? 0.56 : 0.7, stride, both ? 0.026 : 0.115, moving);
+  // At rest keep the injured knee bent rather than marching in place.
+  const rest = 1 - moving;
+  J[right ? RH : LH] -= 0.48 * rest;
+  J[right ? RK : LK] += 0.82 * rest;
+  J[right ? LH : RH] -= (both ? 0.48 : 0.12) * rest;
+  J[right ? LK : RK] += (both ? 0.82 : 0.23) * rest;
+}
+
+/** The simulation already slows attacks. Show the effort on either side
+ * of the hit at 55%, leaving the point of contact and release intact. */
+function strain(type: string, code: number, p: number, right: boolean, left: boolean, gait: number, amp: number) {
+  const side = right ? 1 : -1, strength = right && left ? 1.25 : 1;
+  if (code === ANIM.shoot) {
+    const struggle = seg(p, 0.1, 0.22) * (1 - seg(p, 0.33, 0.51));
+    const sag = strength * (struggle + seg(p, 0.59, 0.71) * (1 - seg(p, 0.78, 1)));
+    J[TR] += side * 0.13 * sag;
+    J[TP] += 0.14 * sag;
+    if (type === 'crossbow') {
+      // Both hands follow the stock. Leave the reload and string attached.
+      J[GY] -= 0.18 * struggle;
+      J[GP] += 0.34 * struggle;
+    } else {
+      J[GY] -= (left ? .24 : .13) * sag;
+      J[GZ] -= .09 * sag;
+      J[GO] += side * .18 * sag;
+      J[SX] *= 1 - 0.48 * struggle;
+    }
+    return;
+  }
+  if (code !== ANIM.move && code !== ANIM.strike && code !== ANIM.shield && code !== ANIM.work) return;
+  if (left && LOOK[type as UnitKind]?.shield) {
+    J[SYY] -= type === 'shield' ? 0.055 : code === ANIM.shield ? 0.09 : 0.19;
+    J[SR] += 0.3;
+    J[LX] += 0.45;
+    J[LE] += 0.32;
+  }
+  if (code === ANIM.move) {
+    J[TR] += 0.12 * side;
+    if (right) {
+      J[RX] = -0.04 + 0.08 * Math.sin(gait) * amp;
+      J[RE] = -0.32; J[RZ] = -0.09;
+      J[WR] = type === 'guard' ? 0.54 : 0.81;
+    }
+    if (left && !LOOK[type as UnitKind]?.shield) { J[LX] = -0.08; J[LE] = -0.34; J[LZ] = 0.07; }
+    if (type === 'axeman') {
+      J[GY] -= .13; J[GP] += .39; J[GW] += .12 * side;
+    }
+    if (type === 'crossbow' || type === 'knight') {
+      J[GY] -= type === 'crossbow' ? 0.19 : 0.06 * amp;
+      J[GP] += type === 'crossbow' ? 0.5 : 0.48 * amp;
+    }
+    return;
+  }
+  if (code === ANIM.shield) return;
+  const shared = type === 'axeman' || type === 'knight' || type === 'villager';
+  const effort = right || shared ? strength : 0.35;
+  const lift = seg(p, 0, 0.22) * (1 - seg(p, 0.29, 0.49));
+  const recover = seg(p, 0.61, 0.82) * (1 - seg(p, 0.89, 1));
+  const load = effort * (lift + recover);
+  J[TR] += side * 0.19 * load;
+  J[TP] += (0.18 * lift + 0.23 * recover) * effort;
+  J[HP] += 0.12 * load;
+  if (shared) {
+    J[GY] -= 0.19 * load;
+    J[GP] += effort * (0.48 * lift + 0.21 * recover);
+  } else if (right) {
+    const lag = (type === 'guard' ? -0.46 : 0.94) * lift * effort;
+    J[RX] += lag + 0.38 * recover;
+    J[RE] += 0.22 * load;
+    J[WR] += 0.26 * load;
+  }
+}
+
+function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: number, distance: number, amp: number) {
+  if (code === ANIM.down) return;
+  let legR = false, legL = false, armR = false, armL = false, chest = false, head = false;
+  for (const w of ws) {
+    if (w.tick > tick) continue;
+    switch (w.part) {
+      case 'armR': armR = true; break;
+      case 'armL': armL = true; break;
+      case 'legR': legR = true; break;
+      case 'legL': legL = true; break;
+      case 'body': chest = true; break;
+      case 'head': head = true; break;
+    }
+  }
+  if (!(armR || armL || legR || legL || head || chest)) return;
+  if (code === ANIM.move) {
+    if (chest) J[TP] += 0.21;
+    if (head) J[HP] += 0.26;
+  }
+  if ((legR || legL) && (code === ANIM.move || code === ANIM.carry || code === ANIM.water ||
+      code === ANIM.strike || code === ANIM.shoot || (code === ANIM.push && amp > 0.2))) {
+    limp(legR, legR && legL, distance, amp, code);
+  }
+  if (armR || armL) strain(type, code, p, armR, armL, distance * 4.6, amp);
+
+  // Long weapons and tower shields need ground clearance as the shoulders sink.
+  if (code === ANIM.move || code === ANIM.strike) {
+    if (type === 'guard') {
+      const pitch = J[TP] + J[RX] + J[RE] + J[WR];
+      if (code === ANIM.move) J[WR] += clamp(pitch, -0.68, 0.38 + J[HY]) - pitch;
+      else J[WR] -= seg(p, 0.61, 0.72) * Math.max(0, pitch - 0.38);
+    }
+    if (code === ANIM.move && armR && LOOK[type as UnitKind]?.right === 'sword') {
+      const limit = 0.64 + J[HY];
+      J[WR] = Math.min(J[WR], limit - J[TP] - J[RX] - J[RE]);
+    }
+    if (type === 'shield') {
+      if (code === ANIM.move) J[TP] = Math.min(0.45, J[TP]);
+      const drop = Math.sin(J[TP]) * J[SZ] + Math.abs(Math.sin(J[TR])) * 0.38;
+      J[SYY] = Math.max(J[SYY], 0.68 - HIP - J[HY] + drop + (armL ? 0.05 : 0));
+    }
+  }
 }
 /** A harm that may take a limb off in blood mode, when it is the last one. */
 const SEVERS = new Set(['cut', 'bolt', 'blow']), RED = new THREE.Color('#8e1411'), DRY = new THREE.Color('#5a0f0d'), CHAR = new THREE.Color('#2b211c');
 const DV = new THREE.Vector3(), PW = new THREE.Vector3(), SV = new THREE.Vector3(), QW = new THREE.Quaternion(), YUP = new THREE.Vector3(0, 1, 0), ZF = new THREE.Vector3(0, 0, 1), EW = new THREE.Euler(), NONE: readonly Wound[] = [];
 const R0 = new THREE.Matrix4(), PV = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), HR = new THREE.Matrix4(), HL = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), O = new THREE.Vector3();
-const GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255;
+const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255;
 /** Bends an arm so the hand gets to t, in the frame of the chest. s is the side. Writes the upper arm into out and returns the bend of the elbow. */
 function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3) {
   t.x -= s * 0.25; t.y -= 0.48; const L = clamp(t.length(), 0.14, UA + FA - 0.004), e = Math.acos(clamp((L * L - UA * UA - FA * FA) / (2 * UA * FA), -1, 1)); B2.copy(t).normalize(); H.set(0, -UA - FA * Math.cos(e), FA * Math.sin(e)).normalize();
   B3.set(s * 0.55, -0.8, -0.35).addScaledVector(B2, -B3.dot(B2)).normalize(); B1.crossVectors(B2, B3); BB.makeBasis(B1, B2, B3); B3.crossVectors(XA, H); BA.makeBasis(XA, H, B3).transpose(); BB.multiply(BA).setPosition(s * 0.25, 0.48, 0); out.multiplyMatrices(chest, BB); return -e;
 }
 
+// Pull a long handle into the common reach of both arms before solving
+// the elbows. Otherwise the far hand can let go at the top of a swing.
+function fitShaft(right: number, left: number, scale: number) {
+  const max = (UA + FA - .006) * scale;
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (let s = -1; s <= 1; s += 2) {
+      V1.set(s * .25, .48, 0).applyMatrix4(PV);
+      V2.set(0, 0, s < 0 ? right : left).applyMatrix4(GM).sub(V1);
+      const length = V2.length();
+      if (length > max) {
+        GM.setPosition(V1.setFromMatrixPosition(GM).addScaledVector(V2, max / length - 1));
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+}
+
 export class PeopleArt {
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
-  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
+  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
   get all() { return [...Object.values(this.b), this.cord]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
   /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */
@@ -219,7 +489,7 @@ export class PeopleArt {
       if (w.how === 'burn') { pen.tint(CHAR); this.blot(m, y, r, 0.1); } else if (this.gore) { pen.tint(age > 900 ? DRY : RED); this.blot(m, y, r, (stuck ? 0.06 : 0.1) + Math.min(0.05, age * 0.0002)); if (!stuck && age > 30) { y - 0.1 > y0 && this.blot(m, y - 0.08, r, 0.05); } } else if (!stuck) this.band(m, y, r, false);
     }
   }
-  private band(m: THREE.Matrix4, y: number, r: number, dark: boolean) { pen.r = pen.g = pen.b = dark ? 0.75 : 1; QW.identity(); this.b.band.put(M3.multiplyMatrices(m, M3.compose(PW.set(0, y, 0), QW, SV.set(r * 1.06, 0.075, r * 1.06)))); }
+  private band(m: THREE.Matrix4, y: number, r: number, dark: boolean) { pen.r = pen.g = pen.b = dark ? 0.75 : 1; QW.identity(); this.b.band.put(M3.multiplyMatrices(m, M3.compose(PW.set(0, y, 0), QW, SV.set(r * 1.14, 0.105, r * 1.14)))); }
   private blot(m: THREE.Matrix4, y: number, r: number, size: number) { size = Math.min(size, r * 0.8); DV.y *= 0.3; DV.normalize(); QW.setFromUnitVectors(ZF, DV.negate()); PW.copy(DV).multiplyScalar(r * 0.93); PW.y += y; this.b.stain.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.set(size, size * 1.25, size * 0.5)))); }
   /** Arrows standing in a shield. */
   private caught(m: THREE.Matrix4, w0: number, h0: number) { pen.r = pen.g = pen.b = 1; for (const w of this.ws) { if (w.part !== 'shield' || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - 0.5, y = hash(k, 5) - 0.5; DV.set(-x * 0.5, Math.sin(w.pitch) + y * 0.3, -1).normalize(); QW.setFromUnitVectors(YUP, DV); PW.set(x * w0, y * h0, 0.02); this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); } }
@@ -231,41 +501,138 @@ export class PeopleArt {
   /** The spot a hand holds, into T in the frame of the chest: on the grip, on the string while it is hauled back, or in the bolt case. */
   private held(type: string, r: boolean, code: number, P: Float32Array) {
     const s = r ? -1 : 1, haul = type === 'crossbow' && code === ANIM.shoot ? clamp(P[GO] / PI, 0, 1) : 0;
-    if (type === 'crossbow') T.set(mix(0, -s * 0.07, haul), mix(-0.045, 0.06, haul), mix(r ? -0.02 : 0.25, mix(0.335, 0.075, clamp(P[GS], 0, 1)), haul)); else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14); else if (code === ANIM.carry) T.set(0, 0, 0); else T.set(0, 0, r ? 0.12 : -0.28);
+    if (type === 'crossbow') T.set(mix(0, -s * 0.07, haul), mix(-0.045, 0.06, haul), mix(r ? -0.02 : 0.25, mix(0.335, 0.075, clamp(P[GS], 0, 1)), haul)); else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
+    else if (type === 'axeman') T.set(0, 0, r ? -.12 : .13);
+    else if (code === ANIM.carry) T.set(-.045, -.09, .19);
+    else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
+    else if (code === ANIM.shoot) T.set(r ? -.052 : 0, r ? .13 + P[SX] * .37 : -.07, r ? .065 : 0); else T.set(0, 0, r ? 0.12 : -0.28);
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-0.27, 0.1, 0.08); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array) {
-    this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined; setPose(type, code, prog, w.d * 4.6, clamp(speed / 1.6, 0, 1), time, seed, hurt, flop); if (ws.length && flop < 0.3) ail(code, ws, tick, w.d * 4.6, clamp(speed / 1.6, 0, 1));
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4) {
+    this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;
+    const amp = clamp(speed / 1.6, 0, 1), K = (L.k ?? 1) * scale;
+    if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
+    setPose(type, code, prog, w.d * 4.6, amp, time, seed, hurt, flop);
+    if (lift) heave(prog, lift, feet, K);
+    else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
+    if (ws.length && flop < 0.3) ail(type, code, prog, ws, tick, w.d, amp);
     if (lean) {
       J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
     }
     if (L.skirt && flop < 0.3) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
-    const P = w.pose, k = w.fresh ? 1 : 1 - Math.exp(-dt * (code === ANIM.strike || code === ANIM.throw || code === ANIM.work || (type === 'crossbow' && code === ANIM.shoot) ? 26 : 13)); for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k; w.fresh = false;
-    const j = 0.88 + seed * 0.24, K = (L.k ?? 1) * scale; joint(R0, feet, 0, 0, 0, 0, 0, 0, K); joint(PV, R0, 0, HIP + P[HY], 0, P[TP], P[TY], P[TR]);
-    this.torch = null; this.put(L.torso ?? 'torso', PV, L.T, j); this.marks('body', -1, PV, 0.12, 0.44, 0.17); for (const x of L.X) this.put(x.s, PV, x.c, j); if (L.skirt) { const up = (HIP + P[HY] - 0.24) / (HIP - 0.24); joint(M3, R0, 0, HIP + P[HY], 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
+    // A new prop needs a valid transform immediately. Easing its local
+    // position from an unrelated tool would pull the hands through the body.
+    const P = w.pose;
+    if (w.code !== code) {
+      for (let i = GX; i < N; i++) P[i] = J[i];
+      w.code = code;
+    }
+    const quick = code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot;
+    const k = w.fresh ? 1 : 1 - Math.exp(-dt * (quick ? 26 : 13));
+    for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
+    w.fresh = false;
+    // Match the ground after interpolation, even on the way into a squat.
+    // Keep the original root on ladders and on bodies driven by physics.
+    const pelvis = code === ANIM.climb || code === ANIM.down || flop > .01 ? HIP + P[HY]
+      : Math.max(bootReach(P[RH], P[RK]), bootReach(P[LH], P[LK])) - .01;
+    const j = 0.88 + seed * 0.24;
+    joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
+    this.torch = null; this.put(L.torso ?? 'torso', PV, L.T, j); this.marks('body', -1, PV, 0.12, 0.44, 0.17); for (const x of L.X) this.put(x.s, PV, x.c, j); if (L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
     joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); } if (type !== 'knight') this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); } if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
-    const led = P[GR] > 0.01 || P[GL] > 0.01; if (led) { joint(GM, R0, P[GX], P[GY], P[GZ], 0, P[GW], 0); joint(M3, GM, 0, 0, 0, P[GP]); joint(GM, M3, 0, 0, 0, 0, 0, P[GO]); INV.copy(PV).invert(); }
+    const free = code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
+    const stowed = free || code === ANIM.crank || code === ANIM.repair;
+    const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
+    const holding = L.shield && !stowed && off?.part !== 'armL';
+    if (L.shield) {
+      if (stowed) joint(SH, PV, 0.12, tower ? 0.16 : 0.26, tower ? -0.42 : lift ? -0.3 : -0.35, 0, PI);
+      else {
+        // Tip the lower rim away from the advancing boot. Limit the tilt
+        // near the helmet as the bearer leans forward to strike or block.
+        const tilt = code === ANIM.move ? Math.min(0.46, P[TP] + 0.16) : Math.min(0.32, P[TP] + 0.07);
+        joint(SH, PV, P[SX], P[SYY], P[SZ], tower ? -tilt : 0, P[SR]);
+      }
+      if (holding) INV.copy(PV).invert();
+    }
+    const led = !!bar || P[GR] > 0.01 || P[GL] > 0.01;
+    if (bar) {
+      GM.copy(bar);
+      INV.copy(PV).invert();
+    } else if (led) { joint(GM, R0, P[GX], P[GY], P[GZ], 0, P[GW], 0); joint(M3, GM, 0, 0, 0, P[GP]); joint(GM, M3, 0, 0, 0, 0, 0, P[GO]); INV.copy(PV).invert(); }
+    if (led && P[GL] > .4) {
+      if (type === 'axeman') fitShaft(-.12, .13, K);
+      else if (type === 'villager' && (code === ANIM.work || code === ANIM.strike)) fitShaft(.12, -.28, K);
+      else if (type === 'knight' && !lift) fitShaft(0, -.14, K);
+    }
     for (const s of [-1, 1]) {
-      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, HIP + P[HY] + 0.01, 0, hip, 0, s * 0.05); this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j); const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j); if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
-      joint(M1, PV, s * 0.25, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV); this.held(type, r, code, P); bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(Math.min(1, hold)).add(V1)); }
+      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j); const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j); if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
+      joint(M1, PV, s * 0.25, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? 1 : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV); if (bar) T.set(s * .17, 0, 0).applyMatrix4(GM).applyMatrix4(INV);
+        else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
+        else this.held(type, r, code, P);
+        bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(Math.min(1, hold)).add(V1)); }
+      if (!r && holding) {
+        T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV);
+        bend = reach(M1, PV, s, T);
+      }
       this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j); this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j); if (L.bare && gone !== arm) this.put('cuff', M2, L.S, j); if (gone !== arm) this.marks(arm, 1, M2, -0.04, -0.18, 0.06); joint(r ? HR : HL, M2, 0, -0.255, 0, r ? P[WR] : P[WL]);
     }
-    const free = code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
-    if (type === 'villager') { if (code === ANIM.water || code === ANIM.throw) {
-      const toss = code === ANIM.throw ? Math.sin(prog * PI) : 0;
-      joint(M3, PV, -0.23, 0.06 + toss * 0.4, 0.43, toss * 1.8, 0, 0); this.put('bucket', M3, null);
-    } else if (code === ANIM.repair) this.put('mallet', HR, null); else if (led && P[GL] > 0.4) this.put('mattock', GM, null); else if (code === ANIM.carry) { joint(M3, PV, -0.2, 0.69, -0.04, 0.02 - P[TP], 0.06, 0); this.put(seed * 31 % 1 < 0.5 ? 'load' : 'bag', M3, null); } }
+    if (lift?.held) {
+      // Centre the rock between the palms, even when elbow reach is limited.
+      const take = seg(prog, 0.14, 0.24) * (1 - seg(prog, 0.82, 0.92));
+      O.setFromMatrixPosition(HR).lerp(T.setFromMatrixPosition(HL), 0.5);
+      O.y += 0.035 * K;
+      O.lerp(lift.source, 1 - take);
+      lift.matrix.makeScale(1, 1, 1).setPosition(O).scale(SV.setScalar(mix(lift.radius, 0.166, take)));
+    }
+    if (type === 'villager') {
+      if (code === ANIM.water || code === ANIM.throw) {
+        this.put('bucket', GM, null);
+        const pouring = code === ANIM.throw;
+        if (prog < (pouring ? .4 : .5)) this.put('water', GM, null);
+        // The throw ends on the douse tick. Let the leading edge of the
+        // splash arrive then, with a little spray trailing the lip.
+        if (pouring) for (let i = 0; i < 12; i++) {
+          const age = (prog - .36 - i * .006) / .14;
+          if (age < 0 || age > 1) continue;
+          const lateral = (hash(i, 3) - .5) * (.19 + .24 * age);
+          joint(M3, R0, P[GX] + lateral, P[GY] + .065 + age * (.57 - .82 * age),
+            P[GZ] + .17 + age * (1.18 + .31 * hash(i, 8)), 0, 0, 0, 1.45 - age * .75);
+          this.put('splash', M3, null);
+        }
+      } else if (code === ANIM.repair) this.put('mallet', HR, null);
+      else if (code === ANIM.carry) this.put(seed * 31 % 1 < .5 ? 'load' : 'bag', GM, null);
+      else if (led && P[GL] > .4) this.put('mattock', GM, null);
+    }
     const inGrip = led && P[GR] > 0.4 && !free;
-    if (L.right && !(code === ANIM.crank)) { if (!free) this.put(L.right, inGrip ? GM : HR, null); else if (L.right !== 'hammer') { joint(M3, PV, -0.12, 0.5, -0.2, 2.3, 0, 0.5); this.put(L.right, M3, null); } }
+    if (L.right && !(code === ANIM.crank)) { if (!free) this.put(L.right, inGrip ? GM : HR, null); else if (L.right !== 'hammer') { if (L.shield) joint(M3, PV, -0.29, 0.45, -0.21, L.right === 'spear' ? -1.48 : 1.68);
+        else joint(M3, PV, -0.12, 0.5, -0.2, 2.3, 0, 0.5);
+        this.put(L.right, M3, null); } }
     if (type === 'torch' && code !== ANIM.crank) { if (free) this.tv.set(0, 0, 0.5).applyMatrix4(M3); else this.tv.set(0, 0, 0.5).applyMatrix4(HR); this.torch = this.tv; }
     if (type === 'crossbow') { const B = free ? M3 : inGrip ? GM : HR, d = code === ANIM.shoot ? clamp(P[GS], 0, 1) : code === ANIM.move ? 1 : 0; V1.set(0.37, 0.034, 0.345).applyMatrix4(B); V2.set(-0.37, 0.034, 0.345).applyMatrix4(B); V3.set(0, 0.045, mix(0.335, 0.075, d)).applyMatrix4(B); pen.tint(CORD); span(this.cord, V1, V3, 0.0065); span(this.cord, V3, V2, 0.0065); if (d > 0.9 && (code === ANIM.move || (prog > 0.09 && prog < 0.55))) { joint(M3, B, 0, 0.048, 0.085); this.put('quarrel', M3, null); } }
-    if (L.shield) { joint(M3, PV, P[SX], P[SYY], P[SZ], type === 'shield' ? -P[TP] * 0.8 : 0, P[SR], 0); this.put(L.shield, M3, L.D, j); if (this.ws.length) { M1.copy(M3); this.caught(M1, type === 'shield' ? 0.5 : 0.32, type === 'shield' ? 1 : 0.36); } }
+    if (L.shield) {
+      // reach clamps an overextended arm. Bring the board back to the hand
+      // in that case, including during transitions between poses.
+      if (holding) {
+        O.setFromMatrixPosition(HL).sub(T.set(0, 0, -depth).applyMatrix4(SH));
+        SH.setPosition(O.add(T.setFromMatrixPosition(SH)));
+      }
+      this.put(L.shield, SH, L.D, j);
+      if (this.ws.length) this.caught(SH, tower ? 0.5 : 0.32, tower ? 1 : 0.36);
+    }
     if (L.bow) {
-      const aim = code === ANIM.shoot; if (free) joint(M3, PV, 0.02, 0.3, -0.24, 0, 0.3, 0.6); this.put('bow', free ? M3 : HL, null); const B = free ? M3 : HL; V1.set(0, 0.13, 0.65).applyMatrix4(B); V2.set(0, 0.13, -0.65).applyMatrix4(B);
-      if (aim && P[SX] > 0.05) { O.set(0, 0.13, 0).applyMatrix4(B); V3.setFromMatrixPosition(HR); V3.lerp(O, 1 - Math.min(1, P[SX])); } else V3.addVectors(V1, V2).multiplyScalar(0.5); pen.tint(CORD); span(this.cord, V1, V3, 0.006); span(this.cord, V3, V2, 0.006);
-      if (aim && P[SX] > 0.15) { V2.set(0, -0.2, 0).applyMatrix4(B); span(this.cord, V3, V2, 0.011); }
+      const aim = code === ANIM.shoot && led; if (free) joint(M3, PV, 0.02, 0.3, -0.24, 0, 0.3, 0.6); const B = free ? M3 : aim ? GM : HL; this.put('bow', B, null); V1.set(0, 0.13, 0.65).applyMatrix4(B); V2.set(0, 0.13, -0.65).applyMatrix4(B);
+      const nocked = aim && prog < .55;
+      V3.addVectors(V1, V2).multiplyScalar(.5);
+      if (nocked) V3.setFromMatrixPosition(HR);
+      pen.tint(CORD); span(this.cord, V1, V3, .006); span(this.cord, V3, V2, .006);
+      if (nocked) {
+        // The same arrow mesh used for impacts, with its nock at the fingers.
+        DV.set(-.052, -.07, .065).applyMatrix4(B).sub(V3).normalize();
+        QW.setFromUnitVectors(YUP, DV);
+        PW.copy(V3).addScaledVector(DV, .8 * K);
+        this.put('arrow', M3.compose(PW, QW, SV.setScalar(K)), L.T);
+      }
     }
     if (L.cape) { joint(M3, PV, 0, 0.52, -0.17, 0.16 + clamp(speed, 0, 2) * 0.22, 0, 0); this.put('cape', M3, L.C, j); }
     if (L.banner) { V1.set(0, 1.78, -0.2).applyMatrix4(PV); const e = PV.elements, up = e[5]; if (up > 0.5) { M3.makeRotationY(windYaw).setPosition(V1); this.put('banner', M3, EMB); } }
