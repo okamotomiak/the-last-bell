@@ -59,3 +59,11 @@ test('restored engine integrity, fire, part loss, repair and wreck follow the se
   assert.equal(engineChart('ballista', 1).penalty, 'Cannot fire');
   assert.deepEqual(engineChart('rocks', 0).rows, []);
 });
+
+test('zombies retain the six wound regions without helmet text', () => {
+  const shots = [{ part: 'head', how: 'arrow' }, { part: 'legR', how: 'arrow' }] as const;
+  assert.equal(bodyChart(shots, false).rows[0].detail, 'Arrow in helmet');
+  const zombie = bodyChart(shots, false, 'zombie');
+  assert.deepEqual(zombie.rows.map(r => [r.slot, r.detail]), [[1, 'Arrow wound'], [6, 'Arrow wound']]);
+  assert.deepEqual(zombie.penalties, ['limping']);
+});

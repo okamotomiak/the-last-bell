@@ -18,19 +18,21 @@ const rise = 1.03, step = .72;
 
 export class Horde {
   private us: Units;
-  private pile?: Pile;
+  private piles: Pile[] = [];
+  private destination = new Map<Person, Pile>();
   private retry = 0;
   constructor(us: Units) { this.us = us; }
 
   // Both yards admit the wave from the north (+z). Scan the actual walk
   // grid toward the bell, including the depth and far side of the wall.
-  private find(lead: Person): Pile | undefined {
+  private find(lead: Person, available: number): Pile | undefined {
     const S = this.us.sim, n = S.nav, W = this.us.war, B = S.s.bell;
     const comp = W.ground(lead.x, lead.z);
     if (!comp) return;
     let best: Pile | undefined, score = Infinity;
-    for (let i = -20; i <= 20; i++) {
-      const x = B[0] + i * CELL;
+    for (let x = S.s.build.x0; x <= S.s.build.x1; x += CELL) {
+      // Separate the queues far enough for defenders to attack each base.
+      if (this.piles.some(p => Math.abs(p.approach[0] - (x + CELL / 2)) < 3.5)) continue;
       for (let z = Math.min(lead.z + .5, S.s.build.z1 + 2); z > B[2] + .5; z -= CELL) {
         const a = n.cell(x, z), c = n.cell(x, z - CELL);
         if (a < 0 || c < 0 || n.top[c] < 0 || n.height[c] - n.height[a] < .65) continue;
@@ -47,9 +49,10 @@ export class Horde {
         const height = top - ground;
         if (back < 0 || height > 4.35 || ground < -.15) continue;
         const rows = Math.max(1, Math.ceil((height - .52) / rise));
+        if (rows * (rows + 1) / 2 + (this.piles.length ? 2 : 1) > available) continue;
         const front = Z + .63, start = front + step * rows, foot = n.cell(X, start);
         if (foot < 0 || W.comp[foot] !== comp || n.blocked[0][foot]) continue;
-        const cost = Math.abs(X - B[0]) * 1.75 + rows + (lead.z - Z) * .2 + (W.open[0][back] ? 0 : 5);
+        const cost = Math.abs(X - B[0]) * .65 + rows + (lead.z - Z) * .2 + (W.open[0][back] ? 0 : 5);
         if (cost >= score) break;
         const levels: V3[] = [];
         for (let layer = 0; layer < rows; layer++) for (let j = 0; j < rows - layer; j++)
@@ -70,29 +73,67 @@ export class Horde {
     return best;
   }
 
-  before() {
-    const us = this.us, S = us.sim, n = S.nav, t = S.tick;
-    let p = this.pile;
-    if (!p) {
-      if (t < this.retry) return;
-      this.retry = t + 60;
-      const group = us.list.filter(u => live(u) && u.z > S.s.bell[2] + 2);
-      if (group.length < 3) return;
-      const lead = group.reduce((a, b) => Math.abs(a.x) < Math.abs(b.x) ? a : b);
-      p = this.pile = this.find(lead);
-      if (!p) return;
+  // Split the front along x so columns don't cross on the way in. Budget
+  // the actual number of supports for each wall and leave climbers spare.
+  private muster() {
+    const { sim: S, war } = this.us;
+    const group = this.us.list.filter(u => live(u) && u.state !== 'climb' && !u.climb &&
+      u.z > S.s.bell[2] + 2 && (!this.piles.length || this.piles.some(p => u.z >= p.approach[2] - .9)));
+    this.destination.clear();
+    if (!group.length) return;
+    const missing = (p: Pile) => p.levels.length - p.base.length;
+    const spare = group.length - this.piles.reduce((n, p) => n + missing(p) + 2, 0);
+    if (spare >= 3 && S.tick >= this.retry && this.piles.length < 4) {
+      this.retry = S.tick + HZ;
+      const lead = group.reduce((a, b) => a.z > b.z ? a : b);
+      const p = this.find(lead, spare);
+      if (p) this.piles.push(p);
     }
+    if (!this.piles.length) return;
+    // If casualties leave too few bodies, finish the most advanced pile first.
+    const needed = (p: Pile) => Math.max(3 - p.base.length, missing(p) + 1);
+    const active = [...this.piles].sort((a, b) => missing(a) - missing(b));
+    let left = group.length;
+    for (let i = 0; i < active.length; i++) {
+      const need = needed(active[i]);
+      if (left < need && i) { active.length = i; break; }
+      left -= need;
+    }
+    group.sort((a, b) => a.x - b.x);
+    active.sort((a, b) => a.approach[0] - b.approach[0]);
+    const extra = Math.max(0, left);
+    for (const [index, p] of active.entries()) {
+      const quota = needed(p) + Math.floor(extra / active.length) + (index < extra % active.length ? 1 : 0);
+      let assigned = 0;
+      for (const u of group) {
+        if (this.destination.has(u) || u.z < p.approach[2] - .9 ||
+            war.ground(u.x, u.z) !== war.comp[p.link.a]) continue;
+        this.destination.set(u, p);
+        if (++assigned >= quota) break;
+      }
+    }
+  }
+
+  before() {
+    const t = this.us.sim.tick;
+    if (t % (HZ / 2) === 0) this.muster();
+    for (let i = this.piles.length - 1; i >= 0; i--) this.advance(this.piles[i]);
+  }
+
+  private advance(p: Pile) {
+    const us = this.us, S = us.sim, n = S.nav, t = S.tick;
     const { base, levels, link, approach } = p;
     const broken = Math.abs(n.height[p.wall] - p.height) > .25 || n.blocked[0][link.b] ||
       base.some(u => !live(u) || u.hold > 3 || Math.hypot(u.vx, u.vz) > 2.8);
     if (broken || t - p.last > HZ * 12) {
-      this.pile = undefined;
+      this.piles.splice(this.piles.indexOf(p), 1);
+      for (const [u, target] of this.destination) if (target === p) this.destination.delete(u);
       this.retry = t + 120;
       for (const u of base) if (live(u)) us.topple(u, 'The pile gave way', null);
       for (const u of us.list) if (u.climb?.link === link) us.topple(u, 'Lost footing on the pile', null);
       return;
     }
-    const local = us.list.filter(u => live(u) && !base.includes(u) && !u.climb && u.hold <= 0 &&
+    const local = us.list.filter(u => live(u) && this.destination.get(u) === p && u.state !== 'climb' && !u.climb && u.hold <= 0 &&
       u.z >= approach[2] - .9 && near(u, approach) < 2.15 && Math.abs(us.feet(u) - approach[1]) < .4 &&
       n.clear(n.cell(u.x, u.z), link.a, 0));
     if (base.length < levels.length) {
@@ -118,12 +159,11 @@ export class Horde {
     }
   }
 
-  owns(link: NavLink) { return this.pile?.link === link; }
+  owns(link: NavLink) { return this.piles.some(p => p.link === link); }
   brace(u: Person) {
-    const p = this.pile;
+    const p = this.piles.find(p => p.base.includes(u));
     if (!p) return false;
     const i = p.base.indexOf(u);
-    if (i < 0) return false;
     const goal = p.levels[i], here = this.us.at(u);
     here[1] -= u.hh + u.r + .02;
     const f = Math.min(1, 2.85 / HZ / Math.max(.001, dist(goal, here)));
@@ -136,7 +176,7 @@ export class Horde {
     return true;
   }
   gather(u: Person) {
-    const p = this.pile;
+    const p = this.destination.get(u);
     if (!p || u.z < p.approach[2] - .9 || Math.abs(u.x - p.approach[0]) > 7 && this.us.war.reach(u)) return false;
     const [x, , z] = p.approach;
     u.face = null; u.mem.job = 'gather';

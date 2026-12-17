@@ -18,7 +18,7 @@
   aspect-ratio: 1;
   background: var(--plate) 0 0 / var(--sheet) no-repeat;
 }
-.condition[data-kind="person"] .engraving { aspect-ratio: 10 / 17; }
+.condition:is([data-kind="person"], [data-kind="zombie"]) .engraving { aspect-ratio: 10 / 17; }
 .condition[data-kind="tower"] .engraving { aspect-ratio: 10 / 13; }
 .engraving i {
   position: absolute;

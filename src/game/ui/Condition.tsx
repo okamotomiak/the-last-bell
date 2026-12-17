@@ -5,13 +5,13 @@ import { PARTS } from '../../sim/wounds.ts';
 import { bodyChart, engineChart, type Injury, type Region } from '../condition.ts';
 
 type DiagramProps = {
-  kind: 'person' | EngineType; hp: number; status: string; rows: Region[]; warning?: boolean; wrecked?: boolean;
+  kind: 'person' | 'zombie' | EngineType; hp: number; status: string; rows: Region[]; warning?: boolean; wrecked?: boolean;
 };
 
 /** Each plate has the complete engraving followed by one transparent mask per region. */
 function Diagram({ kind, hp, status, rows, warning, wrecked }: DiagramProps) {
   const [pin, setPin] = useState(0), [hover, setHover] = useState(0);
-  const person = kind === 'person', count = person ? PARTS.length : rows.length;
+  const person = kind === 'person' || kind === 'zombie', count = person ? PARTS.length : rows.length;
   const label = person ? 'Health' : 'Integrity', percent = Math.max(0, Math.min(100, Math.round(hp * 100)));
   const tone = hp > .67 ? 'good' : hp > .34 ? 'warm' : 'bad';
   const style = { '--plate': `url("/condition/${kind}.webp")`, '--sheet': `${100 * (count + 1)}% 100%` } as CSSProperties;
@@ -41,11 +41,11 @@ function Diagram({ kind, hp, status, rows, warning, wrecked }: DiagramProps) {
   );
 }
 
-export function PersonCondition({ hp, list, bow, out = false }: { hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
-  const { rows, blocked, penalties } = bodyChart(list, bow);
+export function PersonCondition({ hp, list, bow, out = false, kind = 'person' }: { kind?: 'person' | 'zombie'; hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
+  const { rows, blocked, penalties } = bodyChart(list, bow, kind);
   const status = out ? 'Fallen' : hp <= .34 ? 'Critical' : rows.some(r => r.state === 'hurt') ? 'Wounded' : rows.length ? 'Bandaged' : hp < 1 ? 'Hurt' : 'Unhurt';
   return <>
-    <Diagram kind="person" hp={out ? 0 : hp} rows={rows} status={status} warning={out || hp <= .34} />
+    <Diagram kind={kind} hp={out ? 0 : hp} rows={rows} status={status} warning={out || hp <= .34} />
     {blocked > 0 && <p className="dim">Shield caught {blocked === 1 ? 'one arrow' : `${blocked} arrows`}</p>}
     {!out && penalties.length > 0 && <p className="warm">{penalties.join(', ').replace(/^./, c => c.toUpperCase())}</p>}
   </>;

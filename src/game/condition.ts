@@ -26,7 +26,7 @@ export function activeWounds(idx: Index, id: string, tick: number, out: Wound[])
 
 export const injuriesAt = (r: Recording, id: string, tick: number) => activeWounds(indexOf(r), id, tick, []);
 
-export function bodyChart(list: readonly Injury[], bow: boolean) {
+export function bodyChart(list: readonly Injury[], bow: boolean, kind: 'person' | 'zombie' = 'person') {
   const hurt = list.filter((w): w is Injury & { part: Part } => w.part !== 'shield');
   const rows: Region[] = [];
   PARTS.forEach((part, i) => {
@@ -34,7 +34,7 @@ export function bodyChart(list: readonly Injury[], bow: boolean) {
     if (!wounds.length) return;
     const counts = new Map<string, number>();
     for (const w of wounds) {
-      const helmet = part === 'head' && !w.old;
+      const helmet = kind === 'person' && part === 'head' && !w.old;
       const cause = helmet && w.how === 'arrow' ? 'Arrow in helmet' : helmet && w.how === 'bolt' ? 'Glancing bolt' : harms[w.how];
       const text = w.old ? `${w.how === 'spike' ? 'Foot wound' : cause} · bandaged` : cause;
       counts.set(text, (counts.get(text) ?? 0) + 1);
