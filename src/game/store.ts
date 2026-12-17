@@ -36,7 +36,7 @@ export interface Line { n: number; won: boolean; reason: string; stars: number; 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
-const PREFS = ['sound', 'music', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'gore', 'own', 'single'] as const;
+const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'gore', 'own', 'single'] as const;
 
 interface State {
   screen: Screen;
@@ -99,6 +99,10 @@ interface State {
   shake: boolean;
   sound: boolean;
   music: number;
+  /** captain and soldiers, 0..100 */
+  voice: number;
+  /** the line being spoken, shown as text */
+  said: string | null;
   overlay: boolean;
   side: boolean;
   /** counts up to bring the camera back to the whole yard */
@@ -232,7 +236,7 @@ export const useGame = create<State>((set, get) => {
   return {
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', sel: null, squad: [],
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
+    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
@@ -332,8 +336,8 @@ const pick = (p: unknown) => {
   const x = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>, out: Partial<State> = {};
   for (const k of PREFS) {
     const v = x[k];
-    if (k === 'music') {
-      if (typeof v === 'number' && v >= 0 && v <= 100) out.music = v;
+    if (k === 'music' || k === 'voice') {
+      if (typeof v === 'number' && v >= 0 && v <= 100) out[k] = v;
     } else if (k === 'own') out.own = readOwn(v);
     else if (k === 'quality' ? v === 'low' || v === 'high' : typeof v === 'boolean') Object.assign(out, { [k]: v });
   }

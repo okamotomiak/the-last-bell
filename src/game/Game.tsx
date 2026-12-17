@@ -11,7 +11,7 @@ import { B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
 import { Build, Dock, Purse, allowed } from './ui/Build.tsx';
 import { Dialogs } from './ui/Dialogs.tsx';
 import { Guide, GuideRig, canRead, openGuide } from './guide/open.tsx';
-import { Coach, News, Toast, Turned } from './ui/Guide.tsx';
+import { Coach, News, Said, Toast, Turned } from './ui/Guide.tsx';
 import { Picked, Review } from './ui/Review.tsx';
 import { Lookout, Run, Status, Timeline, Transport } from './ui/Run.tsx';
 import { Ending, Leaving } from './ui/Survival.tsx';
@@ -96,7 +96,7 @@ export default function Game() {
       <div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway /><Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && <Dock /> : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
-      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && <Menus />}<Dialogs /><Toast /><Bench />
+      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && <Menus />}<Dialogs />{play && <Said />}<Toast /><Bench />
     </main>
   );
 }

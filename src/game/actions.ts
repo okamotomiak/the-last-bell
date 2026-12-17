@@ -6,6 +6,7 @@ import { SCENARIOS } from '../sim/scenarios.ts';
 import { applyGhost, isPieceTool, isPlacing, removePiece, turned, type Tool } from './editing.ts';
 import { frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
+import { call, cueOfOrder } from './voice.ts';
 import { ARMS } from '../sim/village.ts';
 import { train } from './squad.ts';
 import { foesToWatch, isDown, isFoe, marksOf, ordersFor } from './story.ts';
@@ -59,7 +60,7 @@ export const again = () => { G().build(); G().start(); };
 export const canOrder = () => { const g = G(), L = g.ledger, o = ordersFor(L ? g.bp : g.rec!.blueprint); return { ...o, fire: o.fire && (!L || L.known.includes('oil')) }; };
 /** Order buttons by number, as shown on them. */
 export const command = (n: number) => {
-  const g = G(), r = g.rec, o = g.orders; if (g.phase !== 'run' || !r || r.result) return; const can = canOrder(), go = (c: Command) => order(c);
+  const g = G(), r = g.rec, o = g.orders; if (g.phase !== 'run' || !r || r.result) return; const can = canOrder(), go = (c: Command) => { const say = order(c) && cueOfOrder(c); if (say) call(say); };
   if (n === 1 && can.target) { if (o.target && o.target !== g.sel && isFoe(r, g.sel)) go({ type: 'target', id: g.sel }); else if (o.target && !isDown(r, o.target, player.cursor)) go({ type: 'target', id: null }); else if (!g.aiming && isFoe(r, g.sel)) go({ type: 'target', id: g.sel }); else g.set({ aiming: !g.aiming, sel: null, tool: 'select' }); }
   if (n === 2 && can.stance) go({ type: 'stance', stance: o.stance === 'hold' ? 'back' : 'hold' });
   if (n === 3 && can.sally) go({ type: 'sally', on: !o.sally });

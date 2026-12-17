@@ -2,6 +2,7 @@
 import type { UnitKind, V3 } from '../sim/model.ts';
 import type { Ledger } from '../sim/village.ts';
 import { play } from './sound.ts';
+import { answer } from './voice.ts';
 import { alive, type Recording } from './recording.ts';
 import { modeOf, order, player, useGame } from './store.ts';
 import { isDown } from './story.ts';
@@ -29,4 +30,6 @@ export const halls = (L: Ledger) => Object.keys(L.sites).filter(i => i.startsWit
 /** Orders a soldier at the selected barracks, or at the one with the shortest line. */
 export const train = (kind: UnitKind) => { const g = G(), id = hallOf(g) ?? (g.ledger && halls(g.ledger)[0]); if (!id) return g.say('Build a barracks first'); if (order({ type: 'train', id, kind })) play('knock', 0.3); };
 /** Sends whoever is selected, or moves the flag of the selected barracks. */
-export const march = (p: V3) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p; if (ids.length ? order({ type: 'move', ids, x, y, z }) : hall && order({ type: 'flag', id: hall, x, y, z })) player.sent = { p, ok: null, text: '', at: performance.now() }; };
+export const march = (p: V3) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p; if (ids.length ? order({ type: 'move', ids, x, y, z }) : hall && order({ type: 'flag', id: hall, x, y, z })) { player.sent = { p, ok: null, text: '', at: performance.now() }; if (ids.length) answer(ids.length > 1 ? 'together' : 'go', ids[0]); } };
+// a soldier answers when picked, the whole group once when several are
+useGame.subscribe((s, p) => { if (s.sel === p.sel || !s.sel) return; const ids = squadOf(s); if (ids.includes(s.sel)) answer(ids.length > 1 ? 'ready' : 'yes', s.sel); });

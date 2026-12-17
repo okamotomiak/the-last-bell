@@ -26,5 +26,7 @@ export function News() {
   const { news, coach, set } = usePick('news', 'coach', 'set'), a = news ? about(news) : null; useEffect(() => { if (!news) return; const t = setTimeout(() => set({ news: null }), 7000); return () => clearTimeout(t); }, [news, set]);
   return a && coach < 0 ? <div key={news} className="panel news rise" role="status"><Icon n={news!.replace('raid:', '')} size={28} /><p><b>{a.name}. </b>{a.line}</p><B n="close" label="Close" go={() => set({ news: null })} /></div> : null;
 }
+/** What the captain or a soldier just said, for anyone who cannot hear it. */
+export const Said = () => { const said = useGame(g => g.said); return said ? <p className="said" aria-live="polite">{said}</p> : null; };
 export const Toast = () => { const toast = useGame(g => g.toast); return <div className="toast" role="alert">{toast && <p className="panel rise">{toast}</p>}</div>; };
 export const Turned = () => <div className="turned"><Icon n="phone" size={48} /><h2>Turn your phone</h2><p>The yard needs the long side. Menus and reviews work either way.</p></div>;

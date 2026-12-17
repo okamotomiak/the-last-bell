@@ -35,13 +35,13 @@ export function connectMusic(song: HTMLAudioElement) {
 
 const load = (file: string) => {
   let p = files.get(file);
-  if (!p) { p = fetch(new URL(`sfx/${file}.mp3`, document.baseURI)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(b => audio().decodeAudioData(b)).catch(() => null); files.set(file, p); }
+  if (!p) { p = fetch(new URL(`${file}.mp3`, document.baseURI)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(b => audio().decodeAudioData(b)).catch(() => null); files.set(file, p); }
   return p;
 };
 const takes = (n: SoundName) => FILES[n] ?? Array.from({ length: TAKES[n] }, (_, i) => i + 1);
 
 /** Call from a click: browsers only allow sound after one. */
-export function preload() { try { audio(); for (const n of Object.keys(TAKES) as SoundName[]) for (const i of takes(n)) void load(`${n}-${i}`); } catch { /* sound is optional */ } }
+export function preload() { try { audio(); for (const n of Object.keys(TAKES) as SoundName[]) for (const i of takes(n)) void load(`sfx/${n}-${i}`); } catch { /* sound is optional */ } }
 
 /** vol 0..1, pan -1..1, rate below 1 is deeper and slower. */
 export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
@@ -49,12 +49,24 @@ export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   try {
     const c = audio(), t = c.currentTime; if (voices > 28 || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05)) return; lastAt[n] = t;
     const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all, pick = rest[(Math.random() * rest.length) | 0]; lastTake[n] = pick;
-    void load(`${n}-${pick}`).then(b => {
+    void load(`sfx/${n}-${pick}`).then(b => {
       if (!b || c.currentTime - t > 0.25) return; // still loading: a late bang is worse than none
       const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate * (n === 'bell' ? 1 : 0.93 + Math.random() * 0.14);
       g.gain.value = Math.min(1, vol); p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); s.connect(g).connect(p).connect(out!); voices++; s.onended = () => { voices--; }; s.start();
     });
   } catch { /* sound is optional */ }
+}
+
+/** A spoken line from public/voice. Waits for it to load, but drops it if it would come too late to mean anything. */
+export function speak(file: string, vol: number): Promise<{ stop: () => void; secs: number } | null> {
+  try {
+    const c = audio(), t = c.currentTime;
+    return load(`voice/${file}`).then(b => {
+      if (!b || c.currentTime - t > 1) return null;
+      const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = Math.min(1, vol); s.connect(g).connect(out!); s.start();
+      return { stop: () => { try { s.stop(); } catch { /* already over */ } }, secs: b.duration };
+    });
+  } catch { return Promise.resolve(null); }
 }
 
 /** Background level 0..1 per loop. Call as often as you like; it only acts on a change. */
@@ -65,7 +77,7 @@ export function ambience(levels: Partial<Record<LoopName, number>>) {
       const want = on ? Math.min(1, levels[n] ?? 0) : 0; let l = loops.get(n); if (!l && want < 0.01) continue;
       if (!l) {
         const c = audio(), gain = c.createGain(); gain.gain.value = 0; gain.connect(out!); l = { gain, level: 0 }; loops.set(n, l);
-        void load(`${n}-loop`).then(b => { if (!b) return; const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(gain); s.start(); });
+        void load(`sfx/${n}-loop`).then(b => { if (!b) return; const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(gain); s.start(); });
       }
       if (Math.abs(want - l.level) < 0.01 && (want > 0 || l.level === 0)) continue;
       l.level = want; l.gain.gain.setTargetAtTime(want * 0.5, audio().currentTime, 0.4);

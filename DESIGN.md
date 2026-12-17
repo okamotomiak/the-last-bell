@@ -166,6 +166,11 @@ Old ids `timber`, `steps` keep working for saved blueprints. The old `bell` chal
 - Orders wait while something is in hand. Frame stepping is for replays only.
 - `ui/Choose.tsx` (View menu) lists everything in the yard, so selecting, targeting and sending work without a pointer.
 
+## Voices (`src/game/voice.ts`, recordings in `public/voice`)
+- A captain calls out what matters during a siege: waves, ladders, rams, fire, breaches, raiders at the bell, the end. Soldiers answer when picked or sent, in one of three voices each.
+- One captain line at a time. Urgent calls cut in over minor ones, each call has a quiet time before it can come again, and nothing is said while skipping or in replays.
+- Every line also shows as text above the play bar. Settings has a Voices volume. Recorded with ElevenLabs, two takes per line. The script in voice.ts matches the files.
+
 ## Phones and tablets (the owner asked for this from the start)
 Desktop stays the main version. Everything must also be playable by touch, with no hover-only or keyboard-only action.
 - **Detect by capability**, not by device name: `(pointer: coarse)` turns on touch controls, width and height pick the layout. A laptop with a touch screen gets both.

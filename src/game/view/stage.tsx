@@ -9,6 +9,7 @@ import { isPlacing, rectOf } from '../editing.ts';
 import { Labels, type Tone } from './labels.ts';
 import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf } from '../sound.ts';
+import { heard } from '../voice.ts';
 import { advance, open4work, player, small, turnOver, useGame } from '../store.ts';
 import { hallOf, squadOf } from '../squad.ts';
 import { stalemate } from '../story.ts';
@@ -70,7 +71,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
 type Tag = (x: number, y: number, z: number, text: string, tone?: Tone) => void;
 const targetAt = (r: Recording, tick: number) => { let id: string | null = null; for (const c of r.commands) if (c.tick <= tick && c.cmd.type === 'target') id = c.cmd.id; return id; };
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
-  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), k = soundOf(e, slot === undefined ? undefined : r.bodies[slot].type); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
+  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];

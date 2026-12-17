@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { CAPTAIN, SOLDIER, cueOf, cueOfOrder } from '../src/game/voice.ts';
+import type { SimEvent } from '../src/sim/tune.ts';
+
+const ev = (type: SimEvent['type'], observed = ''): SimEvent => ({ tick: 1, type, id: 'x', contacts: [], observed, pos: [0, 0, 0] });
+
+test('the captain calls the moments that matter, and only those', () => {
+  assert.equal(cueOf(ev('wave', 'Wave 4, a large one'), undefined, true), 'big');
+  assert.equal(cueOf(ev('spawn'), undefined, true), null);
+  assert.equal(cueOf(ev('spawn'), undefined, false), 'wave');
+  assert.equal(cueOf(ev('chop'), { kind: 'engine', type: 'ram', side: 'raid' }, false), 'ram');
+  assert.equal(cueOf(ev('chop'), { kind: 'unit', type: 'axeman', side: 'raid' }, false), null);
+  assert.equal(cueOf(ev('ignite'), { kind: 'log', type: 'post', side: 'home' }, false), 'fire');
+  assert.equal(cueOf(ev('ignite'), { kind: 'engine', type: 'catapult', side: 'raid' }, false), null);
+  assert.equal(cueOf(ev('wrecked'), { kind: 'engine', type: 'catapult', side: 'raid' }, false), 'engine');
+  assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'captain', side: 'raid' }, false), 'captain');
+  assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'guard', side: 'home' }, false), 'loss');
+  assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'villager', side: 'home' }, false), null);
+  assert.equal(cueOf(ev('fall'), undefined, false), null);
+  assert.equal(cueOfOrder({ type: 'sally', on: false }), 'return');
+  assert.equal(cueOfOrder({ type: 'target', id: null }), null);
+});
+
+test('every line has both takes on disk', () => {
+  for (const [who, set] of [['c', CAPTAIN], ['s1', SOLDIER], ['s2', SOLDIER], ['s3', SOLDIER]] as const)
+    for (const [cue, lines] of Object.entries(set)) (lines as readonly string[]).forEach((_, i) => { for (const t of [1, 2]) assert.ok(existsSync(`public/voice/${who}-${cue}-${i + 1}-${t}.mp3`), `${who}-${cue}-${i + 1}-${t}`); });
+});
