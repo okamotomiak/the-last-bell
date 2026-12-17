@@ -1,10 +1,10 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cost, isBow, label } from '../../sim/model.ts';
+import { cost, isBow, isTrap, isKind, label } from '../../sim/model.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump } from '../actions.ts';
-import { alive, diff, frameAt, noteAt, rootId, isFailure, hpAt, moodAt, summarize, woundsAt, placeAt, type Recording } from '../recording.ts';
+import { alive, diff, frameAt, noteAt, rootId, deeds, isFailure, hpAt, moodAt, summarize, woundsAt, placeAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
 import { clockAt, keep, modeOf, player, small, useGame } from '../store.ts';
 import { about, clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
@@ -80,13 +80,21 @@ export function Picked({ children }: { children?: ReactNode }) {
   }
   const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
   if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
-  else { const broke = past.find(e => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked'), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `Likely cause: ${e.inferred}`; }
+  else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
     <aside className="panel inspect picked" data-away={away} aria-label="Selected">
-      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="F" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header><p>{line}</p>{why && <p className="dim">{why}</p>}{person && (alive(b!, c) ? <Shape r={r} b={b!} /> : <Wounds list={woundsAt(r, b!.id, c)} bow={isBow(b!.type)} />)}{b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{children}
+      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="F" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header><p>{line}</p>{why && <p className="dim">{why}</p>}{person && (alive(b!, c) ? <Shape r={r} b={b!} /> : <Wounds list={woundsAt(r, b!.id, c)} bow={isBow(b!.type)} />)}{b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{b?.type && (person || b.kind === 'engine' || (isKind(b.type) && isTrap(b.type))) && <Tally r={r} id={b.id} at={phase === 'review' ? Infinity : c} folk={person} />}{children}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{e.observed}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="F" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );
+}
+/** "3 × Shield bearer, 1 × Axeman", or the names when there are only one or two. */
+const roll = (ids: string[]) => { if (ids.length < 3) return ids.map(label).join(', '); const n = new Map<string, number>(); for (const id of ids) { const k = label(id).replace(/ \d+\w*$/, ''); n.set(k, (n.get(k) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} × ${k}`).join(', '); };
+/** What it did to the other side: the whole siege in a review, so far while it runs. */
+function Tally({ r, id, at, folk }: { r: Recording; id: string; at: number; folk: boolean }) {
+  const d = deeds(r, id, at), rows: [string, number, string][] = [['Out of the fight', d.downed.length, roll(d.downed)], ['Wounded', d.hurt.length, roll(d.hurt)], ['Wrecked', d.wrecked.length, roll(d.wrecked)], ['Parts knocked off', d.parts.length, d.parts.map(x => `${label(x.id)}: ${x.what}`).join(', ')], ['Damaged', d.damaged.length, roll(d.damaged)], ['Broke', d.broke.length, roll(d.broke)], ['Set alight', d.lit.length, roll(d.lit)], [folk ? 'Hit their own side' : 'Hit its own side', d.own.length, roll(d.own)]], got = rows.filter(x => x[1]);
+  if (!got.length && !d.shots) return null;
+  return <section className="tally"><h3>What {folk ? 'they' : 'it'} did</h3><dl>{d.shots > 0 && <div><dt>Shots</dt><dd>{d.shots}</dd></div>}{got.map(([k, n, who]) => <div key={k}><dt>{k}</dt><dd>{n}</dd><dd className="dim">{who}</dd></div>)}</dl>{!got.length && <p className="dim">{at === Infinity ? 'Nothing hit.' : 'Nothing hit yet.'}</p>}</section>;
 }
 const MOOD = (v: number): [string, string] => (v > 0.75 ? ['In good heart', 'good'] : v > 0.5 ? ['Uneasy', 'good'] : v > 0.25 ? ['Shaken', 'warm'] : ['Close to breaking', 'bad']);
 /** Health, morale and wounds of one person, at the moment shown. */

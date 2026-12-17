@@ -7,7 +7,7 @@ import { applyResult, buy, newSurvival, parseSurvival, heal, repair, salvage, su
 import { LONG, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { seat, type Tool } from './editing.ts';
-import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootId, type Recording } from './recording.ts';
+import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
 import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { spares } from './editing.ts';
@@ -327,7 +327,7 @@ function receive(m: FromWorker) {
   if (m.t === 'saved') { if (s.long?.village.seed !== m.village.seed) return; const long = { village: m.village, blueprint: m.blueprint }; s.set({ long }); return keep('long', long); }
   if (m.run !== runId || rec?.id !== m.run) return; // late frames from an old run
   // a long siege starts a fresh recording now and then. It takes over when playback gets there, see turnOver.
-  if (m.t === 'batch' && m.fresh) incoming = newRecording(m.run, m.fresh, rec.scenario);
+  if (m.t === 'batch' && m.fresh) { const before = tally(incoming ?? rec); incoming = newRecording(m.run, m.fresh, rec.scenario); incoming.before = before; }
   const r = incoming ?? rec;
   if (m.t === 'error') {
     s.say(`The siege could not run: ${m.message}`);

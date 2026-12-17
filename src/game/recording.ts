@@ -21,6 +21,8 @@ export interface Recording {
   /** Not in saves from before people had wounds. */
   wounds?: Wound[];
   moods?: Mood[];
+  /** The Long Siege records in stretches: what each defender did in the earlier ones. */
+  before?: Record<string, Deeds>;
   commands: { tick: number; cmd: Command }[];
   result: Result | null;
   ended: boolean;
@@ -263,6 +265,35 @@ export function capLeader(r: Recording, tick: number): { id: string; p: number }
 }
 /** The original piece an id belongs to: post-6ab came from post-6. */
 export const rootId = (id: string) => /^(frame-)?[a-z]+(-[a-z]+)?-\d+/.exec(id)?.[0] ?? id;
+
+/** What one engine, trap or person did to others up to a tick. Stones and bolts count for whoever threw them. */
+export interface Deeds { shots: number; downed: string[]; hurt: string[]; wrecked: string[]; parts: { id: string; what: string }[]; damaged: string[]; broke: string[]; lit: string[]; own: string[] }
+export function deeds(r: Pick<Recording, 'events' | 'bodies' | 'shots' | 'before'>, id: string, tick: number): Deeds {
+  const by = new Map(r.bodies.filter((b) => b).map((b) => [b.id, b])), side = by.get(id)?.side ?? 'home';
+  const mine = new Set([id, ...r.bodies.filter((b) => b && b.parent === id && (b.kind === 'boulder' || b.kind === 'bolt')).map((b) => b.id)]);
+  const o = r.before?.[id], set = (k: 'downed' | 'hurt' | 'wrecked' | 'damaged' | 'broke' | 'lit' | 'own') => new Set(o?.[k]), downed = set('downed'), hurt = set('hurt'), wrecked = set('wrecked'), damaged = set('damaged'), broke = set('broke'), lit = set('lit'), own = set('own'), parts = [...(o?.parts ?? [])];
+  let shots = (o?.shots ?? 0) + new Set(r.shots.filter((s) => s.by === id && s.born <= tick).map((s) => s.id)).size;
+  for (const e of r.events) {
+    if (e.tick > tick) break;
+    if (e.id === id && (e.type === 'fired' || (e.type === 'impact' && e.other && mine.has(e.other)))) shots++;
+    if (!e.other || !mine.has(e.other) || mine.has(e.id)) continue;
+    const b = by.get(e.id), person = b?.kind === 'unit', engine = b?.kind === 'engine', foe = (b?.side ?? 'home') !== side;
+    if (person && (e.type === 'down' || e.type === 'hurt' || e.type === 'fall')) (foe ? (e.type === 'down' ? downed : hurt) : own).add(e.id);
+    else if (engine && !foe) own.add(e.id);
+    else if (e.type === 'wrecked') wrecked.add(e.id);
+    else if (e.type === 'part') parts.push({ id: e.id, what: e.observed.split(' lost ')[1] });
+    else if (e.type === 'hurt' && engine) damaged.add(e.id);
+    else if (e.type === 'split' || e.type === 'fracture') broke.add(rootId(e.id));
+    else if (e.type === 'ignite') lit.add(e.id);
+  }
+  for (const x of downed) hurt.delete(x);
+  for (const x of wrecked) damaged.delete(x);
+  for (const x of parts) damaged.delete(x.id);
+  return { shots, downed: [...downed], hurt: [...hurt], wrecked: [...wrecked], parts, damaged: [...damaged], broke: [...broke], lit: [...lit], own: [...own] };
+}
+
+/** Everyone's deeds so far, to carry into the next stretch of a Long Siege. */
+export const tally = (r: Recording) => Object.fromEntries(r.bodies.filter((b) => b && !b.parent && b.side !== 'raid' && b.died === Infinity && b.type).map((b) => [b.id, deeds(r, b.id, Infinity)] as const).filter(([, d]) => d.shots || Object.values(d).some((x) => Array.isArray(x) && x.length)));
 
 export interface Summary {
   won: boolean;

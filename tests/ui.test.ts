@@ -1,7 +1,7 @@
 // What the screens are told: the reason a castle fell, old saves, the player's own siege. Run: npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newRecording, isFailure, hpAt, moodAt, readable, woundsAt } from '../src/game/recording.ts';
+import { newRecording, isFailure, hpAt, moodAt, readable, woundsAt, deeds, tally } from '../src/game/recording.ts';
 import { LIMIT, SIEGE0, headcount, readDesign, readSiege, siegeScenario } from '../src/game/siege.ts';
 import { about, coming, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
 import { KINDS, UNIT_KINDS, type Blueprint, type Scenario } from '../src/sim/model.ts';
@@ -44,4 +44,10 @@ test('the card reads wounds and morale at any moment, and old recordings still o
   const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, r = record(plan(sc, [], 'rope', [['archer', -1, -2], ['archer', 0, -2], ['archer', 1, -2], ['guard', 0, 1]]), sc), w = r.wounds!.find(x => x.part !== 'shield' && !x.last)!;
   assert(w && r.wounds!.some(x => x.last)); assert.equal(woundsAt(r, w.id, w.tick - 1).length, 0); assert.equal(woundsAt(r, w.id, w.tick)[0], w); const b = r.bodies.find(x => x.id === w.id)!; assert(hpAt(r, b.slot, w.tick - 4) > 0.99 && hpAt(r, b.slot, w.tick + 4) < 0.99); assert(moodAt(r, w.id, w.tick + 2) < 1);
   const { wounds: _w, moods: _m, ...old } = r; assert(readable(old)); assert.deepEqual(woundsAt(old, w.id, 9999), []); assert.equal(moodAt(old, w.id, 9999), 1);
+});
+test('an engine is credited with what its shots did, also after a long siege starts a new stretch', async () => {
+  const { LATE_ANSWERS } = await import('./late.answers.ts'), s = SCENARIOS.duel, r = record(LATE_ANSWERS.duel.best, s), d = deeds(r, 'ballista-1', Infinity);
+  const down = r.events.filter(e => e.type === 'down' && e.other === 'ballista-1').map(e => e.id), won = r.events.filter(e => e.type === 'wrecked' && e.other === 'ballista-1').map(e => e.id);
+  assert.ok(d.shots >= 3 && d.wrecked.length + d.parts.length > 0, JSON.stringify(d)); assert.deepEqual(d.downed, [...new Set(down)]); assert.deepEqual(d.wrecked, won); assert.ok(!d.own.length && !d.damaged.some(x => d.wrecked.includes(x)));
+  assert.equal(deeds(r, 'ballista-1', 0).shots, 0); const next = { ...r, events: [], shots: [], before: tally(r) }; assert.deepEqual(deeds(next, 'ballista-1', Infinity), d);
 });
