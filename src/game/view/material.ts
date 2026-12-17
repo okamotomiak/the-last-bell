@@ -60,7 +60,11 @@ float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = flo
 const FRAG = /* glsl */ `
 if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
 {
-  vec3 c = vCol, P = vLocal; float s = vS.x, seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
+  vec3 c = vCol;
+  #ifdef LB_MODEL
+    c *= diffuseColor.rgb;
+  #endif
+  vec3 P = vLocal; float s = vS.x, seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
   float n = texture(uN, P * 0.11 + seed).r;
   if (s > 0.5 && s < 1.5) {
     vec3 Q = vS.y < 0.5 ? P.yzx : vS.y < 1.5 ? P.zxy : P.xyz, N = vS.y < 0.5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN.xyz;
@@ -112,13 +116,36 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   c *= 1.0 - 0.28 * uWet; fRough = mix(fRough, fRough * 0.55, uWet);
   diffuseColor.rgb = c;
 }`;
-function patch(m: THREE.MeshStandardMaterial) {
+// Textured meshes use the same shader effects as procedural pieces. Keep the
+// PBR maps and apply damage, wetness and placement feedback over the albedo.
+export function modelMaterial(m: THREE.MeshStandardMaterial) {
+  const masonry = m.name === 'Weathered limestone';
+  m.defines = { ...m.defines, LB_MODEL: 1 };
+  m.customProgramCacheKey = () => masonry ? 'lb-stonewatch-stone' : 'lb-stonewatch';
+  // The game uses lower sky fill than the asset viewer, especially in rain.
+  // Lift the albedo before the wear and selection passes, never the whole scene.
+  if (m.name === 'Smoked oak' || m.name === 'Heartwood') m.color.multiplyScalar(3.15);
+  if (m.name === 'Blackened iron' || m.name === 'Burnished steel') m.color.multiplyScalar(1.85);
+  if (m.name === 'Cast bronze') m.color.multiplyScalar(1.35);
+  if (masonry) m.normalScale.multiplyScalar(0.75);
+  for (const tex of [m.map, m.normalMap, m.roughnessMap]) if (tex) tex.anisotropy = 4;
+  return patch(m, true);
+}
+function patch(m: THREE.MeshStandardMaterial, textured = false) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
+    if (textured && m.name === 'Weathered limestone') {
+      // Offset the tile consistently, even after a stone comes loose.
+      s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        vec2 offsetUV = vec2(iA.z, iA.z * 7.37);
+        vMapUv += offsetUV; vNormalMapUv += offsetUV; vRoughnessMapUv += offsetUV;`);
+    }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', FRAG_HEAD).replace('#include <color_fragment>', FRAG)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMetal;')
+      .replace('#include <common>', FRAG_HEAD)
+      .replace('#include <color_fragment>', FRAG)
+      .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - uWet * 0.45;' : 'float roughnessFactor = fRough;')
+      .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>' : 'float metalnessFactor = fMetal;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
   };
   return m;

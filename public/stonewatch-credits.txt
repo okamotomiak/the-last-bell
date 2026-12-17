@@ -1,0 +1,16 @@
+The Last Bell • Stonewatch playtest
+
+Parapets, stone blocks, round tower wedges, gates and the bell use a single
+rendering pack. The simulation still owns the dimensions and movement.
+The original four Blender models were adapted for this game. The two posts,
+lintel, bell and clapper are individual meshes. The gate travels as a whole.
+The ashlar and wedge use 108 triangles each and share their texture maps.
+
+Texture sources from Poly Haven (CC0)
+https://polyhaven.com/license
+Rock Boulder Dry — Dimitrios Savva and Rico Cilliers
+https://polyhaven.com/a/rock_boulder_dry
+Rough Wood — Rob Tuytel
+https://polyhaven.com/a/rough_wood
+Rusty Metal 04 — Amal Kumar
+https://polyhaven.com/a/rusty_metal_04

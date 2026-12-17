@@ -13,6 +13,7 @@ import { advance, open4work, player, small, turnOver, useGame } from '../store.t
 import { stalemate } from '../story.ts';
 import { calm, live } from './live.ts';
 import { Marks, TONE } from './marks.ts';
+import { loadStonewatch } from './stonewatch.ts';
 import { uniforms } from './material.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
 import { Particles } from './particles.ts';
@@ -32,6 +33,15 @@ export interface Still { bp: Blueprint; things: Thing[]; spots: ContactSpot[]; t
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
   const { gl, scene, camera, size } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), world = useMemo(() => new World(s, high), [s, high]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
+  useEffect(() => {
+    let current = true;
+    loadStonewatch().then(models => {
+      if (!current) return;
+      painter.install(models);
+      world.castle?.install(models);
+    }).catch(error => console.warn('Using the built-in castle meshes', error));
+    return () => { current = false; };
+  }, [painter, world]);
   useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);

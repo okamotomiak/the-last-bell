@@ -5,6 +5,7 @@ import { hash } from '../../sim/math.ts';
 import { bays, permanent, remaining, type Bay } from '../../sim/masonry.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import { stones, joint, stoneColor, type Ashlar } from '../../sim/ashlar.ts';
+import type { Stonewatch } from './stonewatch.ts';
 import { Batch, pen } from './batch.ts';
 import { COL, Kit, stoneGeo, ringStoneGeo } from './shapes.ts';
 
@@ -170,6 +171,11 @@ export class CastleView {
     this.radial.mesh.castShadow = this.rectangular.mesh.castShadow = high;
     this.group.add(this.intact.mesh, this.rectangular.mesh, this.radial.mesh);
     this.stamp();
+  }
+
+  install(models: Stonewatch) {
+    this.rectangular.install(models.Ashlar);
+    this.radial.install(models.Wedge);
   }
 
   // Two instanced draws for the entire bonded castle. A released stone is
