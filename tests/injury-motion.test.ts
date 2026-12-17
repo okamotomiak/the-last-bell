@@ -101,3 +101,66 @@ test('each shield covers its bearer’s hand, forearm and shoulder through the a
     }
   }
 });
+
+type Tool = 'fore' | 'head' | 'bow' | 'arrow' | 'axe' | 'mattock' | 'bucket' | 'longsword' | 'greatHelm' | 'gauntlet';
+function point(name: Tool, instance: number, x: number, y: number, z: number) {
+  const batch = art['b'][name], m = new Matrix4();
+  assert.ok(batch.n > instance, name);
+  batch.mesh.getMatrixAt(instance, m);
+  return new Vector3(x, y, z).applyMatrix4(m);
+}
+
+test('both hands follow the handle through the swing, clear of the head', () => {
+  for (const [type, tool, right, left] of [
+    ['axeman', 'axe', -.12, .13], ['villager', 'mattock', .12, -.28], ['knight', 'longsword', 0, -.14],
+  ] as const) {
+    const knight = type === 'knight', arm = knight ? 'gauntlet' : 'fore';
+    for (const hurt of [[], ['armR'], ['armL']] as const) for (let i = 0; i < 60; i++) {
+      draw(type, [...hurt], type === 'villager' ? ANIM.work : ANIM.strike, i / 60);
+      const head = point(knight ? 'greatHelm' : 'head', 0, 0, .14, 0);
+      for (const hand of [0, 1]) {
+        const palm = point(arm, hand, 0, -.255, 0);
+        assert.ok(palm.distanceTo(point(tool, 0, 0, 0, hand ? left : right)) < .025, tool + ' lost hand at ' + i);
+      }
+      for (let z = -.22; z < .8; z += .04) assert.ok(head.distanceTo(point(tool, 0, 0, 0, z)) > .18, tool + ' crosses head');
+    }
+  }
+});
+
+test('arrows stay nocked until the simulated release and clear the face', () => {
+  for (const type of ['archer', 'bowman'] as const) for (const hurt of [[], ['armL'], ['armR']] as const) {
+    for (let i = 0; i < 100; i++) {
+      draw(type, [...hurt], ANIM.shoot, i / 100);
+      assert.equal(art['b'].arrow.n, i < 55 ? 1 : 0);
+      assert.ok(point('fore', 1, 0, -.255, 0).distanceTo(point('bow', 0, 0, -.07, 0)) < .02);
+      if (i >= 55) continue;
+      const nock = point('arrow', 0, 0, -.8, 0);
+      assert.ok(nock.distanceTo(point('fore', 0, 0, -.255, 0)) < .001);
+      assert.ok(nock.distanceTo(point('head', 0, 0, .14, 0)) > .18);
+    }
+  }
+});
+
+test('villagers keep both hands on the bucket through the pour and return with it empty', () => {
+  for (let i = 0; i < 60; i++) {
+    draw('villager', [], ANIM.throw, i / 60);
+    for (const hand of [0, 1]) {
+      const palm = point('fore', hand, 0, -.255, 0);
+      assert.ok(palm.distanceTo(point('bucket', 0, hand ? .175 : -.175, .035, 0)) < .03);
+    }
+    if (i === 28) assert.ok(art['b'].splash.n > 0);
+  }
+  draw('villager', [], ANIM.water, 0);
+  assert.equal(art['b'].water.n, 1);
+  draw('villager', [], ANIM.water, .9);
+  assert.equal(art['b'].water.n, 0);
+});
+
+test('at least one boot stays on the ground through steps, swings and blocks', () => {
+  for (const action of [ANIM.move, ANIM.strike, ANIM.shield, ANIM.push, ANIM.crank]) {
+    for (let i = 0; i < 60; i++) {
+      draw('footman', [], action, i / 60);
+      assert.ok(Math.abs(Math.min(bottom('shin'), bottom('shin', 1))) < .025);
+    }
+  }
+});

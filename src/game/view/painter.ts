@@ -7,8 +7,9 @@ import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { momentum, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
-import { EngineArt, joint } from './engines.ts';
+import { CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
+import { RockTransfers } from './rocks.ts';
 import { PeopleArt, newWalk, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -89,6 +90,9 @@ export class Painter {
     caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
+  private readonly rocks = new RockTransfers();
+  private readonly grips = new CrewGrips();
+  private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
@@ -98,10 +102,12 @@ export class Painter {
   paint(s: PaintState) {
     this.s = s; this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
-    if (s.rec !== this.recId) { this.recId = s.rec; this.walks.clear(); }
+    if (s.rec !== this.recId) { this.recId = s.rec; this.walks.clear(); this.tracks.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (r && r.frames.length) {
-      const fi = frameAt(r, s.tick); for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
+      const fi = frameAt(r, s.tick);
+      this.rocks.prepare(r, this.idx!, s.tick, fi);
+      for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
       for (const t of s.ties) if (!((this.idx!.released.get(t.key) ?? Infinity) <= s.tick)) for (const p of t.parts) this.tie(p, r, fi);
     } else {
       for (const t of s.still) if (t.meta.id !== s.hide) this.body(t.meta, t.pose, 0, t.wear, 0);
@@ -134,7 +140,9 @@ export class Painter {
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * d[0], 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
       }
       case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(1, 1, 1))); break;
-      case 'boulder': pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
+      case 'boulder':
+        if (s.rec && this.idx && b.parent) this.rocks.release(s.rec, this.idx, b, s.tick, P);
+        pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
       case 'bolt': B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
       case 'bell': B.bell.put(M.compose(P, Q, S.set(1.08, 1.08, 1.08))); B.clapper.put(M); break;
       case 'ladder': B.ladder.put(M.compose(P, Q, S.set(d[0] / 0.55, d[1], 1))); if (lit) this.burnAlong(lit, 1, d[1], 0.1, seed); break;
@@ -145,7 +153,18 @@ export class Painter {
       case 'engine': {
         V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); if (b.side === 'raid') pen.sel = Math.max(pen.sel, s.target === b.id ? 0.4 : 0);
         V.set(0, 0, 1).applyQuaternion(Q); const turn = this.idx && Math.abs(V.y) < 0.5 ? this.idx.turn(b.id, s.tick, P.x, P.z, Math.atan2(V.x, V.z)) : 0;
-        pen.fire *= lit * 0.5; this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, aux % 2, s.time, s.wind, b.type === 'ram' || b.type === 'tower' || b.type === 'rocks' ? 0 : turn, a[10] || 0); if (lit) this.blaze(b.id, lit, d, seed); break;
+        let travel: WheelTrack | undefined;
+        const rolling = b.type === 'tower' || b.type === 'ram';
+        if (s.rec && b.slot >= 0 && (rolling || b.type === 'catapult')) {
+          travel = this.tracks.get(b.slot);
+          if (!travel) this.tracks.set(b.slot, travel = new WheelTrack());
+          travel.at(s.rec, b.slot, s.tick);
+        }
+        pen.fire *= lit * .5;
+        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, aux % 2, s.time, s.wind,
+          rolling || b.type === 'rocks' ? 0 : turn, a[10] || 0,
+          this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel);
+        if (lit) this.blaze(b.id, lit, d, seed); break;
       }
       case 'unit': this.person(b, a, speed, seed); break;
     }
@@ -183,12 +202,20 @@ export class Painter {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const step = Math.hypot(a[0] - w.x, a[2] - w.z), dtick = s.tick - w.tick; if (w.tick >= 0 && step < 0.6) w.d += dtick < 0 ? -step : step; if (Math.abs(dtick) > 30) w.fresh = true; w.x = a[0]; w.z = a[2]; w.tick = s.tick;
-    const code = Math.floor(a[8] + 1e-3), tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
+    const recorded = Math.floor(a[8] + 1e-3);
+    // A crew member can have a walking frame between decisions while still
+    // assigned to push. Never replace a dodge, attack or fall.
+    const pushing = recorded === ANIM.push || (recorded === ANIM.move && b.type === 'crew' && this.idx?.note(b.id, s.tick)?.state === 'push');
+    const code = pushing ? ANIM.push : recorded;
+    const bar = pushing && b.side !== 'home' && s.rec && this.idx ? this.grips.at(s.rec, this.idx, a, s.tick) : undefined;
+    const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
     if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1; const flinch = this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     const lean = s.rec?.scenario.village && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
     if (lean && s.rec) momentum(s.rec,b.slot,frameAt(s.rec,s.tick),lean);
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean);
+    const lift = this.idx && code === ANIM.throw ? this.rocks.get(b.slot) : undefined;
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar);
+    if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
   }
   /** Follows a fastening down to whichever part of a broken piece still carries it. */

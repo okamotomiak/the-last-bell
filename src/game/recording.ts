@@ -1,6 +1,6 @@
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
-import { cost, isWreck, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { cost, isBlade, isWreck, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -128,6 +128,12 @@ export class Index {
   hurts = new Map<string, number[]>();
   wounds = new Map<string, Wound[]>();
   heals = new Map<string, number[]>();
+  carts: BodyMeta[] = [];
+  rockPiles: BodyMeta[] = [];
+  guards: BodyMeta[] = [];
+  rockDrops: SimEvent[] = [];
+  drops = new Map<string, SimEvent>();
+  dropsByGuard = new Map<string, SimEvent[]>();
   moods = new Map<string, Mood[]>();
   private nw = 0;
   private nm = 0;
@@ -147,6 +153,9 @@ export class Index {
       const b = r.bodies[this.nb],
         p = b.parent === null ? undefined : this.slot.get(b.parent);
       this.slot.set(b.id, b.slot);
+      if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
+      if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
+      if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);
       if (p !== undefined && b.kind !== 'boulder' && b.kind !== 'bolt') this.kids.set(p, [...(this.kids.get(p) ?? []), b.slot]);
     }
     for (; this.ne < r.events.length; this.ne++) {
@@ -161,6 +170,13 @@ export class Index {
       if (e.type === 'hurt') this.hurts.set(e.id, [...(this.hurts.get(e.id) ?? []), e.tick]);
       // A worker repairing equipment names it as 'other'. Healing only names the patient.
       if (e.type === 'repair' && !e.other && r.scenario.village) this.heals.set(e.id, [...(this.heals.get(e.id) ?? []), e.tick]);
+      if (e.type === 'drop' && e.other) {
+        this.rockDrops.push(e);
+        this.drops.set(e.other, e);
+        const previous = this.dropsByGuard.get(e.id);
+        if (previous) previous.push(e);
+        else this.dropsByGuard.set(e.id, [e]);
+      }
       if (e.type === 'scar') this.marks.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
     }

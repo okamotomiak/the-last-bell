@@ -355,7 +355,10 @@ export class Realm {
       u.mem.at = null; u.mem.job = '';
       if (u.mem.empty) {
         const B = S.s.bell, well: V3 = [B[0],0,B[2]+1.4];
-        if (Math.hypot(u.x-well[0],u.z-well[2]) > 1.1) { walk(well, 'Refilling water at the bell', 'return', 0.7); return; }
+        if (Math.hypot(u.x-well[0],u.z-well[2]) > 1.1) {
+          u.poseT = .9; // empty bucket on the return trip
+          walk(well, 'Refilling water at the bell', 'return', 0.7); return;
+        }
         u.mem.empty = 0;
       }
       const p = S.pos(f), r = Math.max(f.dims[0], f.dims[2]) / 2 + 1.5, d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < r + 0.4) { U.root(u); u.face = p; u.pose = ANIM.throw; u.poseT = ((t + u.i * 7) % HZ) / HZ; U.note(u, 'repair', `Throwing water on ${label(f.id)}`); if ((t + u.i * 7) % HZ === 30) { S.fire.douse(f, 0.42, u.id); u.mem.empty = 1; } } else { const n = S.nav, c = n.nearestFree(Math.max(0, n.cell(p[0] + ((u.x - p[0]) / d) * r, p[2] + ((u.z - p[2]) / d) * r)), 1); walk([n.x(c), 0, n.z(c)], `Running with water for ${label(f.id)}`, 'return', 0.3); } return;
