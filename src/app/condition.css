@@ -19,6 +19,11 @@
   background: var(--plate) 0 0 / var(--sheet) no-repeat;
 }
 .condition:is([data-kind="person"], [data-kind="zombie"]) .engraving { aspect-ratio: 10 / 17; }
+.condition[data-kind="orc"] .engraving { aspect-ratio: 2 / 3; }
+.condition[data-kind="warg"] .engraving { aspect-ratio: 3 / 2; }
+.condition:is([data-kind="troll"], [data-kind="warg"]) {
+  grid-template-columns: 45% 10px minmax(0, 1fr);
+}
 .condition[data-kind="tower"] .engraving { aspect-ratio: 10 / 13; }
 .engraving i {
   position: absolute;

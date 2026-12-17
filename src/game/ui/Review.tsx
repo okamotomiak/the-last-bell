@@ -11,6 +11,7 @@ import { about, clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } 
 import { focusSelected, onScreen } from '../view/camera.tsx';
 import { B, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
+import { bodyKind } from '../../sim/wounds.ts';
 import { engineAt, injuriesAt } from '../condition.ts';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
 import { About } from './Build.tsx';
@@ -109,7 +110,7 @@ const MOOD = (v: number): [string, string] => (v > 0.75 ? ['In good heart', 'goo
 function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
   const c = player.cursor, out = isDown(r, b.id, c), hp = out ? 0 : hpAt(r, b.slot, c), mood = moodAt(r, b.id, c), raid = b.side === 'raid', ran = raid && noteAt(r, b.id, c)?.state === 'retreat', [word, tone] = ran ? ['Lost their nerve', 'bad'] : MOOD(mood), list = injuriesAt(r, b.id, c);
   return <>
-    <PersonCondition kind={b.type === 'zombie' ? 'zombie' : 'person'} hp={hp} out={out} list={list} bow={isBow(b.type)} />
+    <PersonCondition kind={bodyKind(b.type)} hp={hp} out={out} list={list} bow={isBow(b.type)} />
     {!out && alive(b, c) && r.moods && <>
       <div className="gauge"><span>Morale</span><Meter v={ran ? 0 : mood} tone={tone} label="Morale" /></div>
       {!ran && <p className="dim">{word}{raid ? '' : mood <= 0.5 ? ', but will not leave' : ''}</p>}

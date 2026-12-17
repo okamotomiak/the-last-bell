@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Wound } from '../../sim/wounds.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { clamp } from '../../sim/math.ts';
 import { Kit } from './shapes.ts';
@@ -53,13 +54,23 @@ const body = new THREE.Matrix4(), head = new THREE.Matrix4(), limb = new THREE.M
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vector3();
 type Parts = Record<keyof typeof wargShapes, Batch>;
 const tau = Math.PI * 2;
+// The rig faces +Z. Its right paws are at -X, front pair first.
+const paws = ['armR', 'armL', 'legR', 'legL'] as const;
 
 // The stride follows distance travelled. Offset the hind pair from the
 // forelegs, fold them towards the belly in flight and reach before landing.
 export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: number,
-  distance: number, speed: number, time: number, seed: number, flop: number, injured: boolean) {
+  distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number) {
   pen.r = pen.g = pen.b = 1;
   const leap = code === ANIM.leap, down = code === ANIM.down || flop > .1;
+  let injured = -1;
+  if (!leap && !down) {
+    // Favor one paw at a time, even when several legs are wounded.
+    for (let i = wounds.length - 1; i >= 0 && injured < 0; i--) {
+      const w = wounds[i];
+      if (w.tick <= tick) injured = paws.findIndex(part => part === w.part);
+    }
+  }
   const run = leap || down ? 0 : clamp(speed / 3.5, 0, 1);
   const phase = distance / 2.14 + seed, beat = phase * tau;
   const spring = leap ? Math.sin(p * Math.PI) : 0;
@@ -67,7 +78,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   const breath = Math.sin(time * 3.6 + seed * 9);
   const h = .727 + run * .052 * Math.cos(beat) + .012 * breath - .064 * bite - .09 * flop;
   const pitch = leap ? -.41 * Math.cos(p * Math.PI) : .108 * run * Math.sin(beat) + .09 * bite;
-  joint(body, feet, 0, h, 0, pitch, .04 * run * Math.sin(beat), injured ? .08 : 0);
+  joint(body, feet, 0, h, 0, pitch, .04 * run * Math.sin(beat), injured < 0 ? 0 : injured % 2 ? .08 : -.08);
   parts.barrel.put(body);
   joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat), .2 * breath);
   parts.brush.put(limb);
@@ -81,7 +92,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     const contact = .355, swing = Math.max(0, (t - contact) / (1 - contact));
     const step = t < contact ? .5 - t / contact : -.5 * Math.cos(swing * Math.PI);
     let lift = .19 * Math.sin(swing * Math.PI) * run;
-    if (injured && i === 0) lift += .11;
+    if (injured === i) lift += .11;
     const stretch = front ? .34 - .37 * spring : -.41 + .45 * p;
     const dz = leap ? stretch : step * .76 * run;
     const z = front ? .319 : -.367, y = h - Math.sin(pitch) * z;

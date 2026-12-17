@@ -1,11 +1,10 @@
 import type { EngineType } from '../sim/model.ts';
 import { LOST, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
-import { PARTS, effects, type Part, type Wound } from '../sim/wounds.ts';
+import { PARTS, effects, partName, wearsHelmet, type BodyKind, type Part, type Wound } from '../sim/wounds.ts';
 import { frameAt, hpAt, indexOf, type Index, type Recording } from './recording.ts';
 
 export type Injury = Pick<Wound, 'how' | 'part' | 'old'>;
 export type Region = { slot: number; name: string; detail: string; state: 'hurt' | 'bound' | 'sound' };
-const names: Record<Part, string> = { head: 'Head', body: 'Chest', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
 const harms = { arrow: 'Arrow wound', bolt: 'Bolt wound', cut: 'Deep cut', blow: 'Heavy blow', spike: 'Spike in foot', burn: 'Burn' };
 
 /** A healer removes the oldest injury. Arrows in a shield stay there. */
@@ -26,7 +25,7 @@ export function activeWounds(idx: Index, id: string, tick: number, out: Wound[])
 
 export const injuriesAt = (r: Recording, id: string, tick: number) => activeWounds(indexOf(r), id, tick, []);
 
-export function bodyChart(list: readonly Injury[], bow: boolean, kind: 'person' | 'zombie' = 'person') {
+export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind = 'person') {
   const hurt = list.filter((w): w is Injury & { part: Part } => w.part !== 'shield');
   const rows: Region[] = [];
   PARTS.forEach((part, i) => {
@@ -34,15 +33,20 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: 'person' 
     if (!wounds.length) return;
     const counts = new Map<string, number>();
     for (const w of wounds) {
-      const helmet = kind === 'person' && part === 'head' && !w.old;
-      const cause = helmet && w.how === 'arrow' ? 'Arrow in helmet' : helmet && w.how === 'bolt' ? 'Glancing bolt' : harms[w.how];
-      const text = w.old ? `${w.how === 'spike' ? 'Foot wound' : cause} · bandaged` : cause;
+      let cause = harms[w.how];
+      if (w.how === 'spike') {
+        cause = kind === 'warg' ? (w.old ? 'Paw wound' : 'Spike in paw') : (w.old ? 'Foot wound' : 'Spike in foot');
+      } else if (wearsHelmet(kind) && part === 'head' && !w.old) {
+        if (w.how === 'arrow') cause = 'Arrow in helmet';
+        if (w.how === 'bolt') cause = 'Glancing bolt';
+      }
+      const text = w.old ? cause + ' · bandaged' : cause;
       counts.set(text, (counts.get(text) ?? 0) + 1);
     }
     const detail = [...counts].map(([text, n]) => n > 1 ? `${text} ×${n}` : text).join(', ');
-    rows.push({ name: names[part], slot: i + 1, detail, state: wounds.every(w => w.old) ? 'bound' : 'hurt' });
+    rows.push({ name: partName(part, kind), slot: i + 1, detail, state: wounds.every(w => w.old) ? 'bound' : 'hurt' });
   });
-  return { rows, blocked: list.length - hurt.length, penalties: effects(hurt, bow) };
+  return { rows, blocked: list.length - hurt.length, penalties: effects(hurt, bow, kind) };
 }
 
 // Ordered like the lost-part bits in sim/engines and the masks in each plate.

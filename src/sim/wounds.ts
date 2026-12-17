@@ -20,14 +20,32 @@ export const limpOf = (w: readonly Scar[]) => [1, 0.68, 0.5][+has(w, 'legL') + +
 /** Time one blow or one shot takes. A bow needs both arms, a sword mostly the right one. */
 export const gripOf = (w: readonly Scar[], bow: boolean) => { const l = has(w, 'armL'), r = has(w, 'armR'); return l && r ? 2 : bow ? (l || r ? 1.5 : 1) : r ? 1.7 : l ? 1.2 : 1; };
 
-const PLACE: Record<Part, string> = { head: 'head', body: 'chest', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' };
-export function woundText(w: { part: Part | 'shield'; how: Harm; old?: boolean }): string {
-  if (w.part === 'shield') return 'Arrow in the shield'; const at = PLACE[w.part], foot = w.how === 'spike' ? at.replace('leg', 'foot') : at;
-  if (w.part === 'head' && !w.old && (w.how === 'arrow' || w.how === 'bolt')) return w.how === 'arrow' ? 'Arrow stuck in the helmet' : 'Bolt glanced off the helmet';
+export const BODY_KINDS = ['person', 'zombie', 'orc', 'troll', 'warg'] as const;
+export type BodyKind = typeof BODY_KINDS[number];
+export const bodyKind = (type?: string): BodyKind => BODY_KINDS.find(k => k === type) ?? 'person';
+export const wearsHelmet = (kind: BodyKind) => kind === 'person' || kind === 'orc';
+
+const upright: Record<Part, string> = { head: 'Head', body: 'Chest', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
+// Save and replay slots stay stable. On a quadruped the front pair takes
+// the arm slots and the hind pair takes the leg slots, from its own POV.
+const quadruped: Record<Part, string> = {
+  head: 'Head', body: 'Torso', armL: 'Left foreleg', armR: 'Right foreleg', legL: 'Left hind leg', legR: 'Right hind leg',
+};
+export const partName = (part: Part, kind: BodyKind) => (kind === 'warg' ? quadruped : upright)[part];
+export function woundText(w: { part: Part | 'shield'; how: Harm; old?: boolean }, kind: BodyKind = 'person'): string {
+  if (w.part === 'shield') return 'Arrow in the shield';
+  const at = partName(w.part, kind).toLowerCase();
+  const foot = w.how === 'spike' ? at.replace('leg', kind === 'warg' ? 'paw' : 'foot') : at;
+  if (wearsHelmet(kind) && w.part === 'head' && !w.old && (w.how === 'arrow' || w.how === 'bolt')) return w.how === 'arrow' ? 'Arrow stuck in the helmet' : 'Bolt glanced off the helmet';
   return w.old ? `${{ arrow: 'Arrow wound in the', bolt: 'Bolt wound in the', cut: 'Cut on the', blow: 'Bruised', burn: 'Burnt', spike: 'Spike wound in the' }[w.how]} ${foot}, bandaged` : w.how === 'blow' ? `Heavy blow to the ${at}` : w.how === 'burn' ? `Burnt ${at}` : `${{ arrow: 'Arrow in', bolt: 'Bolt through', cut: 'Deep cut on', spike: 'Iron spike in' }[w.how]} the ${foot}`;
 }
 /** What the wounds do to someone, in words. */
-export const effects = (w: readonly Scar[], bow: boolean): string[] => [limpOf(w) < 0.6 ? 'can barely walk' : limpOf(w) < 1 ? 'limping' : '', gripOf(w, bow) >= 1.5 ? (bow ? 'slow to draw the bow' : 'hardly able to swing') : gripOf(w, bow) > 1 ? 'a weak left arm' : ''].filter(Boolean);
+export function effects(w: readonly Scar[], bow: boolean, kind: BodyKind = 'person'): string[] {
+  const pace = limpOf(w), grip = gripOf(w, bow);
+  const movement = pace < .6 ? 'can barely walk' : pace < 1 ? 'limping' : '';
+  const attack = kind === 'warg' ? 'slower to bite' : grip >= 1.5 ? (bow ? 'slow to draw the bow' : 'hardly able to swing') : 'a weak left arm';
+  return [movement, grip > 1 ? attack : ''].filter(Boolean);
+}
 /** Reads a saved list. Anything odd throws. */
 export function readScars(x: unknown): Scar[] | undefined {
   if (x === undefined) return undefined; if (!Array.isArray(x) || x.length > 20) throw new Error('Invalid wounds.');

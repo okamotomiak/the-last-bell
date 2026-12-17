@@ -698,7 +698,7 @@ export class PeopleArt {
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel) {
     this.torch = null;
     if (type === 'warg') {
-      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws.some(w => w.part.startsWith('leg')));
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick);
       return;
     }
     this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;

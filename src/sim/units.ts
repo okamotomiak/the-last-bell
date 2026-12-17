@@ -11,7 +11,7 @@ import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW } from './shots.ts';
 import { Horde } from './horde.ts';
 import { Ladders } from './ladders.ts';
-import { gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
+import { bodyKind, gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
@@ -342,7 +342,7 @@ export class Units {
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return; const S = this.sim, p = this.at(u); u.hp -= amount; let says = '';
     if (amount < 99) {
-      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind }, o = dir ? null : S.body(by), from = o ? S.pos(o) : null; this.scar(u, w); says = woundText(w).toLowerCase();
+      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind }, o = dir ? null : S.body(by), from = o ? S.pos(o) : null; this.scar(u, w); says = woundText(w, bodyKind(u.type)).toLowerCase();
       S.wound({ tick: S.tick, id: u.id, ...w, by, ...this.way(u, dir ?? (from ? [p[0] - from[0], 0, p[2] - from[2]] : [0, 0, -1])), ...(u.hp > 0 ? null : { last: true as const }) });
     }
     u.stress += 0.5 * this.calm(u); this.scare(p, 2.5, 0.15, u);

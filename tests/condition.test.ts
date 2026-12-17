@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bodyChart, engineAt, engineChart, injuriesAt } from '../src/game/condition.ts';
+import { BODY_KINDS, PARTS, bodyKind, woundText } from '../src/sim/wounds.ts';
 import { newRecording } from '../src/game/recording.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { LOST, QS, STRIDE } from '../src/sim/tune.ts';
@@ -66,4 +67,36 @@ test('zombies retain the six wound regions without helmet text', () => {
   const zombie = bodyChart(shots, false, 'zombie');
   assert.deepEqual(zombie.rows.map(r => [r.slot, r.detail]), [[1, 'Arrow wound'], [6, 'Arrow wound']]);
   assert.deepEqual(zombie.penalties, ['limping']);
+});
+
+test('each fantasy creature has a dedicated six-region chart matching the combat log', () => {
+  const injuries = PARTS.map(part => ({ part, how: 'cut' as const }));
+  assert.equal(bodyKind('guard'), 'person');
+  for (const kind of BODY_KINDS) {
+    assert.equal(bodyKind(kind), kind);
+    const chart = bodyChart(injuries, false, kind);
+    assert.deepEqual(chart.rows.map(r => r.slot), [1, 2, 3, 4, 5, 6]);
+    const expected = kind === 'warg'
+      ? ['Head', 'Torso', 'Left foreleg', 'Right foreleg', 'Left hind leg', 'Right hind leg']
+      : ['Head', 'Chest', 'Left arm', 'Right arm', 'Left leg', 'Right leg'];
+    assert.deepEqual(chart.rows.map(r => r.name), expected);
+    for (const [i, w] of injuries.entries()) assert.ok(woundText(w, kind).endsWith(expected[i].toLowerCase()));
+  }
+  const shot = { part: 'head', how: 'arrow' } as const;
+  for (const kind of ['troll', 'warg'] as const) {
+    assert.equal(bodyChart([shot], false, kind).rows[0].detail, 'Arrow wound');
+    assert.doesNotMatch(woundText(shot, kind), /helmet/);
+  }
+  assert.equal(bodyChart([shot], false, 'orc').rows[0].detail, 'Arrow in helmet');
+});
+
+test('warg wounds refer to paws and bites and preserve old and repeated injuries', () => {
+  const paw = { part: 'legL', how: 'spike' } as const;
+  const front = { part: 'armR', how: 'arrow' } as const;
+  const chart = bodyChart([paw, front, front], false, 'warg');
+  assert.deepEqual(chart.penalties, ['limping', 'slower to bite']);
+  assert.equal(chart.rows[0].detail, 'Arrow wound ×2');
+  assert.equal(chart.rows[1].detail, 'Spike in paw');
+  assert.match(woundText(paw, 'warg'), /left hind paw/);
+  assert.equal(bodyChart([{ ...paw, old: true }], false, 'warg').rows[0].detail, 'Paw wound · bandaged');
 });
