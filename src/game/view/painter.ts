@@ -9,6 +9,7 @@ import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
+import { LadderGrips } from './ladder-grips.ts';
 import { CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
 import { Duels, faceOpponent } from './duels.ts';
@@ -103,6 +104,7 @@ export class Painter {
   };
   private readonly duels = new Duels();
   private readonly rocks = new RockTransfers();
+  private readonly rails = new LadderGrips();
   private readonly grips = new CrewGrips();
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
@@ -135,6 +137,7 @@ export class Painter {
         const fallen = e.masonry!.fallen;
         if (fallen && s.tick - e.tick < HZ * 3) this.facing(fallen, (s.tick - e.tick) / HZ, e.tick + e.masonry!.index);
       }
+      this.rails.prepare(r, this.idx!, s.tick, fi);
       this.rocks.prepare(r, this.idx!, s.tick, fi);
       this.duels.prepare(r, this.idx!, s.tick, fi);
       for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
@@ -230,7 +233,12 @@ export class Painter {
         break;
       }
       case 'ladder': {
-        const placed = this.idx?.impact(b.id, s.tick);
+        const held = s.rec && this.rails.carried(b.slot);
+        if (held) {
+          P.setFromMatrixPosition(held);
+          Q.setFromRotationMatrix(held);
+        }
+        const placed = !held && this.idx?.impact(b.id, s.tick);
         if (placed) {
           // Keep the foot planted when the head meets the parapet.
           V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P);
@@ -399,10 +407,13 @@ export class Painter {
     // assigned to push. Never replace a dodge, attack or fall.
     const pushing = recorded === ANIM.push || (recorded === ANIM.move && b.type === 'crew' && this.idx?.note(b.id, s.tick)?.state === 'push');
     const code = pushing ? ANIM.push : recorded;
-    const bar = pushing && b.side !== 'home' && s.rec && this.idx ? this.grips.at(s.rec, this.idx, a, s.tick) : undefined;
+    let bar = pushing && b.side !== 'home' && s.rec && this.idx ? this.grips.at(s.rec, this.idx, a, s.tick) : undefined;
     const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
     if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1;
+    if (s.rec && (code === ANIM.carry || code === ANIM.climb)) {
+      bar = this.rails.at(b.slot, V, Q, code === ANIM.carry);
+    }
     const duel = this.idx && flop < .05 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield) ? this.duels.get(b.slot) : undefined;
     if (duel) faceOpponent(duel, Q, V);
     // Keep the planted feet and committed swing plane when several blows

@@ -148,6 +148,8 @@ export class Index {
     const list = this.impacts.get(id);
     return list?.[since(list, Math.floor(tick) + 1) - 1];
   }
+  ladders: BodyMeta[] = [];
+  raiders: BodyMeta[] = [];
   carts: BodyMeta[] = [];
   rockPiles: BodyMeta[] = [];
   guards: BodyMeta[] = [];
@@ -173,6 +175,8 @@ export class Index {
       const b = r.bodies[this.nb],
         p = b.parent === null ? undefined : this.slot.get(b.parent);
       this.slot.set(b.id, b.slot);
+      if (b.kind === 'ladder') this.ladders.push(b);
+      if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg') this.raiders.push(b);
       if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
       if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);

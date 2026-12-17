@@ -158,7 +158,17 @@ const shapes = {
   longsword: () => kit(k => { const w = 0.042, t = 0.014, z0 = 0.11, z1 = 1.02, z2 = 1.17, q = (s: number, e: number, c: string) => { const f = (a: number[][]) => (s * e > 0 ? a : [...a].reverse()); k.raw(f([[e * w, 0, z0], [0, s * t, z1], [0, s * t, z0]]), { c, s: 'iron' }).raw(f([[e * w, 0, z0], [e * w * 0.8, 0, z1], [0, s * t, z1]]), { c, s: 'iron' }).raw(f([[e * w * 0.8, 0, z1], [0, 0, z2], [0, s * t, z1]]), { c, s: 'iron' }); }; for (const s of [-1, 1]) for (const e of [-1, 1]) q(s, e, e > 0 ? '#c3d0d6' : '#97a6ae');
     k.box(0.3, 0.035, 0.04, { c: COL.bronze, s: 'bronze', at: [0, 0, 0.09] }, 0.01); for (const s of [-1, 1]) k.ball(0.028, { c: COL.bronze, s: 'bronze', at: [s * 0.155, 0, 0.095] }, 0); k.pole(0.018, 0.022, 0.3, 6, { c: COL.verdD, s: 'rope', at: [0, 0, -0.06], r: [PI / 2, 0, 0] }).ball(0.04, { c: COL.bronze, s: 'bronze', at: [0, 0, -0.23] }, 1); }),
   brand: () => kit(k => { k.pole(0.024, 0.02, 0.58, 6, { c: COL.barkB, s: 'wood', ax: 2, at: [0, 0, 0.12], r: [PI / 2, 0, 0] }).geo(lathe([[0.03, 0.36], [0.058, 0.4], [0.062, 0.5], [0.03, 0.56]], 7), { c: COL.soot, s: 'rope', r: [PI / 2, 0, 0] }).geo(new THREE.TorusGeometry(0.06, 0.008, 4, 8), { c: COL.iron, s: 'iron', at: [0, 0, 0.42] }); }),
-  oilGear: () => kit(k => { k.box(0.06, 0.72, 0.4, { c: '#4a352a', s: 'skin', at: [0, 0.27, 0.0], r: [0, 0, -0.66] }, 0.015); for (const [x, z, s] of [[0.2, 0.12, 1], [0.255, -0.02, 0.82]]) k.geo(lathe([[0, -0.1], [0.07, -0.085], [0.085, -0.01], [0.06, 0.05], [0.026, 0.08], [0.034, 0.11]], 7).scale(s, s, s), { c: '#7a4630', s: 'stone', at: [x, -0.07, z] }).pole(0.02 * s, 0.024 * s, 0.05, 5, { c: '#d8c79c', at: [x, -0.07 + 0.125 * s, z] }).geo(new THREE.TorusGeometry(0.083 * s, 0.009, 4, 8), { c: COL.rope, s: 'rope', at: [x, -0.08, z], r: [PI / 2, 0, 0] }); }),
+  // A loop on the rear of the belt keeps each flask clear of the swinging arm.
+  oilGear: () => kit(k => {
+    for (const [x, z, size] of [[.145, -.14, .79], [.025, -.19, .67]]) {
+      k.bar([x, .1, z + .075], [x, .006, z], .017, { c: COL.hide, s: 'skin' }, 6);
+      k.geo(lathe([[0, -.1], [.07, -.085], [.085, -.01], [.06, .05], [.026, .08], [.034, .11]], 7).scale(size, size, size),
+        { c: '#7a4630', s: 'stone', at: [x, -.06, z] });
+      k.pole(.02 * size, .024 * size, .04, 5, { c: '#d8c79c', at: [x, -.06 + .125 * size, z] });
+      k.geo(new THREE.TorusGeometry(.083 * size, .007, 4, 8),
+        { c: COL.rope, s: 'rope', at: [x, -.07, z], r: [PI / 2, 0, 0] });
+    }
+  }),
   mask: () => kit(k => k.geo(lathe([[0.1, -0.03], [0.142, 0.03], [0.148, 0.1], [0.135, 0.118]], 8), { c: '#ffffff', tint: true, at: [0, 0, 0.018] })),
   arrow: arrowGeo,
   band: () => kit(k => k.geo(lathe([[0.98, -0.5], [1.06, -0.42], [1.06, 0.42], [0.98, 0.5]], 8), { c: COL.chalk }).box(0.3, 0.5, 0.5, { c: '#cfc7b0', at: [0, 0, 1.02] }, 0.06)),
@@ -211,12 +221,12 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
   const bob = J[HY] + Math.sin(time * 1.7 + seed * 20) * 0.006, st = Math.sin(gait) * amp;
   if (type === 'knight') {
     const g = seg(amp, 0.08, 0.4); // at rest the point stands on the ground, on the march the blade lies on the shoulder
-    if (code === ANIM.move) { J[TP] += 0.02 - 0.05 * g; J[RZ] = -0.2; grip(mix(0, -0.2, g), mix(1.16, 1.2, g) + bob * g, mix(0.34, 0.27, g) + st * 0.03 * g, mix(PI / 2, -2.62, g), 0.05 * g, 0, 1, 1 - g); J[LX] = mix(J[LX], -st * 0.5 - 0.1, g); J[HW] *= 0.8; }
+    if (code === ANIM.move) { J[TP] += 0.02 - 0.05 * g; J[RZ] = -0.2; grip(mix(0, -.29, g), mix(1.174, 1.2, g) + bob * g, mix(0.34, 0.27, g) + st * 0.03 * g, mix(PI / 2, -2.62, g), 0.05 * g, 0, 1, 1 - g); J[LX] = mix(J[LX], -st * 0.5 - 0.1, g); J[HW] *= 0.8; }
     else if (code === ANIM.strike) {
       const up = seg(p, 0.02, 0.42) * (1 - seg(p, 0.46, 0.57)), hit = seg(p, 0.46, 0.57) * (1 - seg(p, 0.72, 0.98));
       J[TP] = 0.08 - 0.2 * up + 0.4 * hit; J[TY] = 0.1 - 0.5 * up + 0.5 * hit; J[HY] = -0.04 + 0.03 * up - 0.11 * hit; J[RH] = 0.25 + 0.2 * hit; J[RK] = 0.12; J[LH] = -0.35 - 0.35 * hit; J[LK] = 0.35 + 0.3 * hit; J[HP] = -0.02; J[HW] = 0;
       grip(-0.14 - 0.06 * up + 0.2 * hit, 1.16 + 0.48 * up - 0.16 * hit, 0.34 + 0.035 * up + 0.2 * hit, -0.95 - 0.72 * up + 1.5 * hit, -0.5 * up + 0.35 * hit, 0.5 * hit);
-    } else if (code === ANIM.cower || code === ANIM.repair || code === ANIM.shield) grip(0, 0.98 + J[HY] * 0.5, 0.42, PI / 2);
+    } else if (code === ANIM.cower || code === ANIM.repair || code === ANIM.shield) grip(-.11, .98 + J[HY] * .5, .47, .59, -.2);
   } else if (type === 'crossbow') {
     if (code === ANIM.move) grip(-0.16 + st * 0.02, 1.06 + bob, 0.25, -0.5 - 0.1 * amp, 0.75);
     else if (code === ANIM.shoot) { // lay a bolt, aim, shoot at 0.55, then foot in the stirrup and haul the string back
@@ -310,7 +320,7 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
   if (type === 'captain' || type === 'footman') { J[RX] -= 0.15; J[RE] = -0.95; J[WR] = -0.35; }
   if (code === ANIM.strike) {
     const up = seg(p, 0, 0.45) * (1 - seg(p, 0.48, 0.62)), hit = seg(p, 0.46, 0.6) * (1 - seg(p, 0.72, 1));
-    if (type === 'guard') { J[TY] = 0.35 * up - 0.45 * hit; J[RX] = -0.5 + 0.9 * up - 1.0 * hit; J[RE] = -1.2 * (1 - hit); J[WR] = 1.15 + 0.35 * hit; J[TP] = 0.1 + 0.25 * hit; J[RH] = 0.35 * hit; J[LH] = -0.5 * hit; J[LK] = 0.4 * hit; }
+    if (type === 'guard') { J[TY] = 0.35 * up - 0.45 * hit; J[RX] = -0.5 + 0.9 * up - 1.0 * hit; J[RE] = -1.2 * (1 - hit); J[WR] = .15 + .87 * hit; J[TP] = 0.1 + 0.25 * hit; J[RH] = 0.35 * hit; J[LH] = -0.5 * hit; J[LK] = 0.4 * hit; }
     else if (type === 'torch') { J[RX] = -0.75 + 0.5 * up - 0.75 * hit; J[RE] = -1.15 - 0.5 * up + 0.95 * hit; J[WR] = 0.2 + 0.1 * up + 0.95 * hit; J[TP] = -0.06 * up + 0.4 * hit; J[TY] = -0.35 * up + 0.4 * hit; J[RH] = 0.4 * hit; J[LH] = -0.55 * hit; J[LK] = 0.6 * hit; J[HY] = -0.07 * hit; J[LX] = 0.3 * hit; }
     else { J[RX] = -0.7 - 2.0 * up - 0.35 * hit; J[RE] = -0.9 * up - 0.35; J[WR] = -0.4 * up + 0.65 * hit; J[TP] = -0.16 * up + 0.42 * hit; J[TY] = 0.3 * up - 0.25 * hit; J[RH] = 0.22; J[LH] = -0.32; J[LK] = 0.3; J[RK] = 0.15; J[HY] = -0.05 - 0.05 * hit; if (two) { J[LX] = J[RX] - 0.1; J[LE] = J[RE] - 0.1; J[LZ] = -0.42; J[RZ] = 0.1; } }
   } else if (code === ANIM.shoot) {
@@ -578,15 +588,26 @@ function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vec
   B3.set(s * 0.55, -0.8, -0.35).addScaledVector(B2, -B3.dot(B2)).normalize(); B1.crossVectors(B2, B3); BB.makeBasis(B1, B2, B3); B3.crossVectors(XA, H); BA.makeBasis(XA, H, B3).transpose(); BB.multiply(BA).setPosition(s * shoulder, 0.48, 0); out.multiplyMatrices(chest, BB); return -e;
 }
 
+// While spanning, both hands follow the string on either side of the rail.
+// Use these exact points for reach limits and for the final elbow solve.
+function crossbowGrip(out: THREE.Vector3, side: number, code: number, pose: Float32Array) {
+  const haul = code === ANIM.shoot ? clamp(pose[GO] / PI, 0, 1) : 0;
+  const nock = mix(.335, .075, clamp(pose[GS], 0, 1));
+  out.set(-side * .07 * haul, mix(-.045, .043, haul),
+    mix(side < 0 ? -.02 : .25, mix(nock, .345, .07 / .37), haul));
+}
+
 // Pull a long handle into the common reach of both arms before solving
 // the elbows. Otherwise the far hand can let go at the top of a swing.
-function fitShaft(right: number, left: number, scale: number, shoulder: number) {
+function fitShaft(right: number, left: number, scale: number, shoulder: number, stock?: Float32Array, code = 0) {
   const max = (UA + FA - .006) * scale;
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
     for (let s = -1; s <= 1; s += 2) {
       V1.set(s * shoulder, .48, 0).applyMatrix4(PV);
-      V2.set(0, 0, s < 0 ? right : left).applyMatrix4(GM).sub(V1);
+      if (stock) crossbowGrip(V2, s, code, stock);
+      else V2.set(0, 0, s < 0 ? right : left);
+      V2.applyMatrix4(GM).sub(V1);
       const length = V2.length();
       if (length > max) {
         GM.setPosition(V1.setFromMatrixPosition(GM).addScaledVector(V2, max / length - 1));
@@ -710,15 +731,16 @@ export class PeopleArt {
   }
   /** The spot a hand holds, into T in the frame of the chest: on the grip, on the string while it is hauled back, or in the bolt case. */
   private held(type: string, r: boolean, code: number, P: Float32Array, slide: number) {
-    const s = r ? -1 : 1, haul = type === 'crossbow' && code === ANIM.shoot ? clamp(P[GO] / PI, 0, 1) : 0;
-    if (type === 'crossbow') T.set(mix(0, -s * 0.07, haul), mix(-0.045, 0.06, haul), mix(r ? -0.02 : 0.25, mix(0.335, 0.075, clamp(P[GS], 0, 1)), haul)); else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
+    const s = r ? -1 : 1;
+    if (type === 'crossbow') crossbowGrip(T, s, code, P);
+    else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
     else if (type === 'guard') T.set(0, 0, P[GS]);
     else if (LOOK[type as UnitKind]?.right === 'sword') T.set(0, 0, 0);
     else if (usesShaft(type)) T.set(0, 0, r ? -.12 : .13);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
     else if (code === ANIM.shoot) T.set(r ? -.052 : 0, r ? .13 + P[SX] * .37 : -.07, r ? .065 : 0); else T.set(0, 0, r ? .12 - slide : -.28 - .3 * slide);
-    T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-0.27, 0.1, 0.08); T.lerp(O, Math.min(1, P[GB])); }
+    T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel) {
@@ -786,7 +808,10 @@ export class PeopleArt {
     for (const x of L.X) {
       if (actor && !wornGear.has(x.s)) continue;
       if (x.s === 'tabard' || x.s === 'apron') pen.bite = hem;
-      this.put(x.s, PV, x.c, j);
+      if (actor && x.s === 'boltCase') {
+        joint(M3, PV, .043, .038, -.046);
+        this.put(x.s, M3, x.c, j);
+      } else this.put(x.s, PV, x.c, j);
       pen.bite = bite;
     }
     if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
@@ -830,6 +855,12 @@ export class PeopleArt {
       GM.copy(bar);
       INV.copy(PV).invert();
     } else if (led) { joint(GM, R0, P[GX], P[GY], P[GZ], 0, P[GW], 0); joint(M3, GM, 0, 0, 0, P[GP]); joint(GM, M3, 0, 0, 0, 0, 0, P[GO]); INV.copy(PV).invert(); }
+    if (type === 'villager' && code === ANIM.carry) {
+      // Seat the load on the moving shoulder instead of leaving it at
+      // a fixed world height when the carrier steps down or limps.
+      const sack = seed * 31 % 1 >= .5;
+      GM.setPosition(V1.set(-shoulder - (sack ? .119 : .042), sack ? .669 : .638, 0).applyMatrix4(PV));
+    }
     let slide = 0;
     if (led && P[GL] > .4) {
       if (usesShaft(type)) fitShaft(-.12, .13, K, shoulder);
@@ -837,7 +868,7 @@ export class PeopleArt {
         // Slide the forward hand down the mattock as it swings past the
         // chest. The butt must clear the smock even when leaning forward.
         fitShaft(.12, -.28, K, shoulder);
-        if (fittedWorker) {
+        if (actor) {
           V1.set(0, 0, -.42).applyMatrix4(GM).applyMatrix4(INV);
           V2.set(0, 0, 0).applyMatrix4(GM).applyMatrix4(INV);
           slide = clamp((.186 - V1.z) * .42 / Math.max(.15, V2.z - V1.z), 0, .30);
@@ -845,6 +876,7 @@ export class PeopleArt {
           fitShaft(.12 - slide, -.28 - .3 * slide, K, shoulder);
         }
       }
+      else if (type === 'crossbow' && !free && !bar) fitShaft(0, 0, K, shoulder, P, code);
       else if (type === 'knight' && !lift) fitShaft(0, -.14, K, shoulder);
     }
     // At a parry the blades meet at one recorded point. Rotate around the
@@ -868,7 +900,12 @@ export class PeopleArt {
       if (actor) actor.bone(r ? 5 : 9, M2);
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
-      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? 1 : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV); if (bar) T.set(s * .17, 0, 0).applyMatrix4(GM).applyMatrix4(INV);
+      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? 1 : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
+        if (bar) {
+          const rail = code === ANIM.carry || code === ANIM.climb;
+          const step = code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
+          T.set(s * (rail ? .24 : .17), step, 0).applyMatrix4(GM).applyMatrix4(INV);
+        }
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P, slide);
         bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(Math.min(1, hold)).add(V1), shoulder); }
@@ -887,14 +924,29 @@ export class PeopleArt {
       const hand = r ? HR : HL;
       joint(hand, M2, 0, -FA, 0, r ? P[WR] : P[WL]);
       if (actor) {
-        // Close the fingers towards the shaft while the palm follows the
-        // wrist. Free hands open again on release, climbs and falls.
-        const equipped = r ? L.right : L.bow || holding;
-        const curl = fittedWorker
-          ? mix(.3, 1.48, r && code === ANIM.repair ? 1 : hold)
-          : !free && equipped && code !== ANIM.down ? 1 : hold;
-        joint(M3, hand, 0, 0, 0, 0, 0, -.99 * s * curl);
-        actor.bone(r ? 10 : 11, M3);
+        if (type === 'zombie') {
+          joint(M3, hand, 0, 0, 0, 0, 0, -s * hold);
+          actor.bone(r ? 10 : 11, M3);
+        } else {
+          // Offset the knuckles outside the shaft, then hook the fingertips
+          // back around it. The palm socket itself stays on the handle.
+          const equipped = r ? L.right || (type === 'villager' && code === ANIM.repair) : L.bow || holding;
+          let squeeze = !free && equipped && code !== ANIM.down ? 1 : hold;
+          if (L.bow && r && code === ANIM.shoot) squeeze *= 1 - seg(prog, .54, .58);
+          if (code === ANIM.pull) squeeze = seg(prog, .24, .4) * (1 - seg(prog, .92, 1));
+          if (code === ANIM.crank) squeeze = 1;
+          if (lift) squeeze *= .4;
+          if (type === 'villager' && code === ANIM.carry) squeeze *= .42;
+          const close = clamp(squeeze, 0, 1);
+          const pitch = r ? P[WR] : P[WL];
+          // Extreme wrist pitches aim a prop, they shouldn't fold the
+          // fingers back through the cuff.
+          joint(M3, M2, 0, -FA, 0, clamp(pitch, -.55, .55));
+          joint(M3, M3, s * .029 * close, -.022 * close, 0, 0, 0, -s * mix(.17, 1.24, close));
+          actor.bone(r ? 10 : 11, M3);
+          joint(M3, M3, 0, -.045, 0, 0, 0, -s * mix(.18, 1.29, close));
+          actor.bone(r ? 12 : 13, M3);
+        }
       }
     }
     if (lift?.held) {
@@ -931,7 +983,10 @@ export class PeopleArt {
       GM.setPosition(O.add(T.setFromMatrixPosition(GM)));
     }
     if (L.right && !(code === ANIM.crank)) { if (!free) this.put(L.right, inGrip ? GM : HR, null); else if (L.right !== 'hammer') { if (L.shield) joint(M3, PV, -0.29, 0.45, -0.21, L.right === 'spear' ? -1.48 : 1.68);
-        else joint(M3, PV, -0.12, 0.5, -0.2, 2.3, 0, 0.5);
+        else if (L.banner) joint(M3, PV, -.215, .13, .02, 1.95);
+        else if (type === 'crossbow') joint(M3, PV, -.12, .48, -.23, 1.05, PI / 2, PI / 2);
+        else if (type === 'torch') joint(M3, PV, -.22, .28, -.185, -1.24, -PI / 2);
+        else joint(M3, PV, -.12, .48, -.215, 1.05, PI / 2, .5);
         this.put(L.right, M3, null); } }
     if (type === 'torch' && code !== ANIM.crank) { if (free) this.tv.set(0, 0, 0.5).applyMatrix4(M3); else this.tv.set(0, 0, 0.5).applyMatrix4(HR); this.torch = this.tv; }
     if (type === 'crossbow') { const B = free ? M3 : inGrip ? GM : HR, d = code === ANIM.shoot ? clamp(P[GS], 0, 1) : code === ANIM.move ? 1 : 0; V1.set(0.37, 0.034, 0.345).applyMatrix4(B); V2.set(-0.37, 0.034, 0.345).applyMatrix4(B); V3.set(0, 0.045, mix(0.335, 0.075, d)).applyMatrix4(B); pen.tint(CORD); span(this.cord, V1, V3, 0.0065); span(this.cord, V3, V2, 0.0065); if (d > 0.9 && (code === ANIM.move || (prog > 0.09 && prog < 0.55))) { joint(M3, B, 0, 0.048, 0.085); this.put('quarrel', M3, null); } }
@@ -946,7 +1001,14 @@ export class PeopleArt {
       if (this.ws.length) this.caught(SH, tower ? 0.5 : 0.32, tower ? 1 : 0.36);
     }
     if (L.bow) {
-      const aim = code === ANIM.shoot && led; if (free) joint(M3, PV, 0.02, 0.3, -0.24, 0, 0.3, 0.6); const B = free ? M3 : aim ? GM : HL; this.put('bow', B, null); V1.set(0, 0.13, 0.65).applyMatrix4(B); V2.set(0, 0.13, -0.65).applyMatrix4(B);
+      const aim = code === ANIM.shoot && led;
+      // Carry by the wrapped centre, which sits 7 cm off the mesh origin.
+      // Sling across the back outside the quiver when both hands are busy.
+      if (free) joint(M3, PV, 0, .29, -.32, -.92, -PI / 2);
+      else if (!aim) joint(M3, HL, 0, .07, 0);
+      const B = aim ? GM : M3;
+      this.put('bow', B, null);
+      V1.set(0, .13, .66).applyMatrix4(B); V2.set(0, .13, -.66).applyMatrix4(B);
       const nocked = aim && prog < .55;
       V3.addVectors(V1, V2).multiplyScalar(.5);
       if (nocked) V3.setFromMatrixPosition(HR);
@@ -970,6 +1032,15 @@ export class PeopleArt {
       joint(M3, PV, 0, .52, -.17, .16 + clamp(speed, 0, 2) * .22 + sweep, -.46 * P[TY], -.32 * P[TR]);
       this.put('cape', M3, L.C, j);
     }
-    if (L.banner) { V1.set(0, 1.78, -0.2).applyMatrix4(PV); const e = PV.elements, up = e[5]; if (up > 0.5) { M3.makeRotationY(windYaw).setPosition(V1); this.put('banner', M3, EMB); } }
+    if (L.banner && PV.elements[5] > .5) {
+      // The whole hoist follows the leaning pole, the fly follows the wind.
+      V1.set(0, 1.78, -.2).applyMatrix4(PV);
+      B2.setFromMatrixColumn(PV, 1).normalize();
+      B1.set(Math.cos(windYaw), 0, -Math.sin(windYaw));
+      B3.crossVectors(B1, B2).normalize();
+      B1.crossVectors(B2, B3);
+      M3.makeBasis(B1, B2, B3).setPosition(V1).scale(SV.setScalar(K));
+      this.put('banner', M3, EMB);
+    }
   }
 }

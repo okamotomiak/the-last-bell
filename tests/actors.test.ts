@@ -18,7 +18,7 @@ test('each unit has a single mesh with normalized joint weights and a complete b
     const doc = JSON.parse(file.toString('utf8', 20, end));
     assert.equal(doc.nodes[0].name, name);
     const binds: number[][] = doc.nodes[0].extras.inverseBind;
-    assert.equal(binds.length, name === 'warg' ? 16 : 12, name);
+    assert.equal(binds.length, name === 'warg' ? 16 : name === 'zombie' ? 12 : 14, name);
     for (const m of binds) assert.ok(Math.abs(new Matrix4().fromArray(m).determinant()) > .001, name);
     assert.equal(doc.meshes[0].primitives.length, 1);
     const attrs = doc.meshes[0].primitives[0].attributes;
@@ -29,6 +29,11 @@ test('each unit has a single mesh with normalized joint weights and a complete b
     };
     const weights = bytes('_BLEND'), bones = bytes('_BONES');
     assert.ok(bones.every(b => b < binds.length), name);
+    if (binds.length === 14) {
+      for (const j of [10, 11, 12, 13]) {
+        assert.ok(bones.some((b, i) => b === j && weights[i] > 100), name + ' unused finger joint ' + j);
+      }
+    }
     for (let i = 0; i < weights.length; i += 4) {
       assert.equal(weights[i] + weights[i+1] + weights[i+2] + weights[i+3], 255, name);
     }
@@ -39,7 +44,7 @@ test('poses stay independent across palette growth, including a turned warg and 
   try {
     for (const b of batches) b.begin();
     for (const name of names) {
-      const actor = actors[name], count = name === 'warg' ? 16 : 12;
+      const actor = actors[name], count = name === 'warg' ? 16 : name === 'zombie' ? 12 : 14;
       // Use identity inverse binds to inspect the world-space sockets without a GPU.
       actor['binds'] = Array.from({ length: count }, () => new Matrix4());
       const n = name === 'zombie' ? 67 : 2;
@@ -66,7 +71,7 @@ test('poses stay independent across palette growth, including a turned warg and 
 
 test('the fitted villager keeps her arms at the sleeves and both hands on the mattock', () => {
   const people = new PeopleArt(), draws = people.all, worker = people['actors'].goodwife;
-  worker['binds'] = Array.from({ length: 12 }, () => new Matrix4());
+  worker['binds'] = Array.from({ length: 14 }, () => new Matrix4());
   const socket = (j: number) => new Matrix4().fromArray(worker['poses'].value.image.data as Float32Array, j * 16);
   const tool = new Matrix4();
   try {
@@ -91,7 +96,7 @@ test('the fitted ladder bearer never wears the modular rope over his harness', (
   const people = new PeopleArt(), draws = people.all, bearer = people['actors'].ladder;
   try {
     for (const fitted of [false, true]) {
-      if (fitted) bearer['binds'] = Array.from({ length: 12 }, () => new Matrix4());
+      if (fitted) bearer['binds'] = Array.from({ length: 14 }, () => new Matrix4());
       for (const b of draws) b.begin();
       pen.reset();
       people.draw('ladder', new Matrix4(), ANIM.climb, .4, 1, newWalk(), 1, .016, .3, 1, 0, 0, 1);
@@ -99,6 +104,56 @@ test('the fitted ladder bearer never wears the modular rope over his harness', (
       assert.equal(coil.n, fitted ? 0 : 1);
       assert.equal(bearer.n, fitted ? 1 : 0);
       assert.ok(coil.mesh.geometry.attributes.position.array.every((v, i) => i % 3 !== 2 || v < -.1));
+    }
+  } finally { for (const b of draws) b.dispose(); }
+});
+
+test('textured hands follow the centre of the bow, stock and two-handed weapons throughout each cycle', () => {
+  const people = new PeopleArt(), draws = people.all, tool = new Matrix4();
+  const cases = [
+    ['archer', 'bow', ANIM.move], ['archer', 'bow', ANIM.shoot],
+    ['bowman', 'bow', ANIM.move], ['bowman', 'bow', ANIM.shoot],
+    ['crossbow', 'crossbow', ANIM.move], ['crossbow', 'crossbow', ANIM.shoot],
+    ['axeman', 'axe', ANIM.strike], ['orc', 'axe', ANIM.strike],
+    ['troll', 'club', ANIM.sweep], ['knight', 'longsword', ANIM.strike],
+    ['knight', 'longsword', ANIM.shield], ['villager', 'mattock', ANIM.work],
+    ['mason', 'hammer', ANIM.repair], ['crew', 'hammer', ANIM.move],
+    ['guard', 'spear', ANIM.strike], ['torch', 'brand', ANIM.strike],
+    ['footman', 'sword', ANIM.strike], ['captain', 'sword', ANIM.strike],
+    ['shield', 'sword', ANIM.shield],
+  ] as const;
+  try {
+    for (const [id, item, code] of cases) {
+      const actor = people['actors'][id];
+      actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
+      const walk = newWalk();
+      for (let i = 0; i < 100; i++) {
+        for (const b of draws) b.begin();
+        pen.reset();
+        walk.d = i * .025;
+        const t = i / 100;
+        people.draw(id, new Matrix4(), code, t, code === ANIM.move ? 1.5 : 0, walk, t, .016, 0, 1, 0, 0, 1);
+        const batch = people['b'][item], where = id + ' at ' + i;
+        assert.equal(batch.n, 1, where);
+        batch.mesh.getMatrixAt(0, tool);
+        if (item === 'longsword') assert.ok(new Vector3(0, 0, 1.17).applyMatrix4(tool).y >= 0, where);
+        tool.invert();
+        const bone = (j: number) => new Matrix4().fromArray(actor['poses'].value.image.data as Float32Array, j * 16);
+        const palm = (j: number) => new Vector3(0, -.255, 0).applyMatrix4(bone(j)).applyMatrix4(tool);
+        const right = palm(3), left = palm(7);
+        if (item === 'bow') assert.ok(left.distanceTo(new Vector3(0, -.07, 0)) < .015, where);
+        else if (item === 'crossbow') {
+          if (code === ANIM.move || i < 64) assert.ok(left.distanceTo(new Vector3(0, -.045, .25)) < .015, where);
+          if (code === ANIM.move || (i > 26 && i < 64)) assert.ok(right.distanceTo(new Vector3(0, -.045, -.02)) < .015, where);
+        } else if (item === 'axe' || item === 'club' || item === 'longsword') {
+          assert.ok(right.distanceTo(new Vector3(0, 0, item === 'longsword' ? 0 : -.12)) < .012, where);
+          assert.ok(left.distanceTo(new Vector3(0, 0, item === 'longsword' ? -.14 : .13)) < .012, where);
+        } else if (item === 'mattock') {
+          for (const hand of [left, right]) assert.ok(Math.hypot(hand.x, hand.y) < .02, where);
+          const butt = new Vector3(0, 0, -.42).applyMatrix4(tool.invert()).applyMatrix4(bone(0).invert());
+          assert.ok(butt.z > .15, where);
+        } else assert.ok(right.length() < .001, where);
+      }
     }
   } finally { for (const b of draws) b.dispose(); }
 });

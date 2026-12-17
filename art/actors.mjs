@@ -273,25 +273,25 @@ function man(name) {
     for (const p of points) {
       const x = Math.abs(p[0]);
       if (x < 0.085 || p[1] < 0.7) continue;
-      // Compress the long flat fingertips of the scanned pose. Keep
-      // the palm on the grip and ease the wrist into the forearm.
-      if (x > 0.407) p[0] = Math.sign(p[0]) * (0.407 + 0.6 * (x - 0.407));
       const cuff = s(x, 0.1, 0.16) * (1 - s(x, 0.18, 0.193));
       p[1] += (0.798 - p[1]) * cuff * 0.18 + cuff * 0.009;
     }
   }
-  let tip = Math.max(...points.map((p) => Math.abs(p[0])));
-  let arm = (x) => sample((p) => Math.abs(Math.abs(p[0]) - x) < 0.015 && p[1] > (x < 0.205 ? 0.691 : 0.46), x);
+  const tip = Math.max(...points.map((p) => Math.abs(p[0])));
+  const arm = (x) => sample((p) => Math.abs(Math.abs(p[0]) - x) < 0.015 && p[1] > (x < 0.205 ? 0.691 : 0.46), x);
   const shoulder = worker
     ? V(0.103, 0.794, -0.021)
     : dead
       ? V(0.114, 0.779, -0.027)
       : arm(troll ? 0.19 : broad ? 0.152 : 0.133);
+  // The socket belongs in the palm. A dropped arm projects a shorter
+  // finger length on X than a T-pose does.
+  const reach = arm(tip - 0.038).sub(shoulder).normalize();
   const hand = worker
     ? V(0.407, 0.789, -0.004)
     : dead
       ? V(0.276, 0.531, 0.052)
-      : arm(tip - (troll ? 0.034 : 0.038));
+      : arm(tip - reach.x * (broad ? 0.069 : 0.061));
   let elbow = worker
     ? V(0.258, 0.798, -0.025)
     : dead
@@ -327,12 +327,33 @@ function man(name) {
       .multiply(new T.Matrix4().fromArray(rest(flip(elbow), flip(hand), 0.255)));
     joints.push(grip.toArray());
   }
+  // The second bend sits 45 mm past the knuckles, in forearm space.
+  // Both pairs fit in the existing sixteen-slot GPU palette.
+  if (!dead) for (const i of [10, 11]) {
+    joints.push(new T.Matrix4().makeTranslation(0, 0.045, 0)
+      .multiply(new T.Matrix4().fromArray(joints[i])).toArray());
+  }
   const a = elbow.clone().sub(shoulder).normalize(),
     b = hand.clone().sub(elbow).normalize();
+  const foreScale = 0.255 / elbow.distanceTo(hand);
+  // Keep the open fingers proportional after retargeting short forearms.
+  if (!dead) {
+    // On steep A-poses the boots also project past the elbow plane.
+    const extent = (p) => Math.abs(p[0]) > elbow.x && p[1] > 0.36
+      ? V(Math.abs(p[0]), p[1], p[2]).sub(hand).dot(b) : 0;
+    const length = Math.max(...points.map(extent));
+    const shrink = Math.min(1, (broad ? 0.106 : 0.091) / (length * foreScale));
+    for (const p of points) {
+      const trim = Math.max(0, extent(p)) * (1 - shrink);
+      p[0] -= Math.sign(p[0]) * trim * b.x;
+      p[1] -= trim * b.y;
+      p[2] -= trim * b.z;
+    }
+  }
   const weight = ([u, y, z]) => {
     let x = Math.abs(u),
       o = u > 0 ? 4 : 0,
-      w = Array(12).fill(0);
+      w = Array(joints.length).fill(0);
     let d = V(x, y, z).sub(shoulder),
       t = d.dot(a),
       f = V(x, y, z).sub(elbow).dot(a.clone().add(b).normalize());
@@ -357,10 +378,13 @@ function man(name) {
       k = 1 - s(y, 0.216, 0.315);
     w[0] = (1 - leg - sleeve) * (1 - head);
     w[1] = (1 - leg - sleeve) * head;
-    const curl = s(V(x, y, z).sub(hand).dot(b), -0.017, worker ? 0.015 : 0.03);
+    const along = V(x, y, z).sub(hand).dot(b);
+    const curl = dead ? s(along, -0.017, 0.03) : s(along * foreScale, -0.044, 0.012);
+    const distal = dead ? 0 : s(along * foreScale, 0.028, 0.057);
     w[2 + o] = sleeve * (1 - e);
     w[3 + o] = sleeve * e * (1 - curl);
-    w[u > 0 ? 11 : 10] = sleeve * e * curl;
+    w[u > 0 ? 11 : 10] = sleeve * e * curl * (1 - distal);
+    if (!dead) w[u > 0 ? 13 : 12] = sleeve * e * curl * distal;
     w[4] = leg * (1 - side) * (1 - k);
     w[5] = leg * (1 - side) * k;
     w[8] = leg * side * (1 - k);

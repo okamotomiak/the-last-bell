@@ -65,7 +65,7 @@ export class ActorBatch extends Batch {
       part.material.dispose();
       if (generation !== this.generation) { g.dispose(); map?.dispose(); return; }
       const inverse: number[][] = part.userData.inverseBind;
-      const count = name === 'warg' ? 16 : 12;
+      const count = name === 'warg' ? 16 : name === 'zombie' ? 12 : 14;
       if (!map || !g.index || !g.attributes._bones || !g.attributes._blend || inverse?.length !== count) {
         g.dispose();
         map?.dispose();

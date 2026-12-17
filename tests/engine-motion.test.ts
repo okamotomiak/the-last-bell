@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import { EngineArt, WheelTrack } from '../src/game/view/engines.ts';
 import { newRecording } from '../src/game/recording.ts';
-import { QP, QQ, STRIDE } from '../src/sim/tune.ts';
+import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { D } from './designs.ts';
 
@@ -80,4 +80,34 @@ test('crew hands stay on the moving ram during walking frames and let go to dodg
       assert.ok(Math.abs(grip.y - 1.08) < .01);
     }
   }
+});
+
+test('unequal ladder bearers share both overhead rails and let go when the ladder drops', () => {
+  const r = newRecording(1, D('sandbox', []), SCENARIOS.sandbox), painter = new Painter();
+  const base = { born: 0, died: Infinity, frame: false, parent: null, side: 'raid' as const, cut: [false, false] as [boolean, boolean] };
+  r.bodies.push({ ...base, id: 'lead', kind: 'unit', type: 'ladder', slot: 0, dims: [.25, .6, .25] },
+    { ...base, id: 'ladder', kind: 'ladder', type: 'ladder', slot: 1, dims: [.55, 4.8, .1] },
+    { ...base, id: 'rear', kind: 'unit', type: 'ladder', slot: 2, dims: [.34, .62, .34] });
+  for (const tick of [0, 3, 6]) {
+    const xf = new Int16Array(STRIDE * 3), state = tick === 6 ? 0 : ANIM.carry * QS / 2;
+    xf.set([0, .87 * QP, QP, 0, 0, 0, QQ, 0, state, QS]);
+    xf.set([0, (state ? 1.3 : .1) * QP, 0, QQ * Math.SQRT1_2, 0, 0, QQ * Math.SQRT1_2], STRIDE);
+    xf.set([0, .98 * QP, -QP, 0, 0, 0, QQ, 0, state, QS], STRIDE * 2);
+    r.frames.push({ tick, n: 3, xf });
+  }
+  try {
+    for (const tick of [0, 1.5, 3, 6, 0]) {
+      painter.paint({ tick, time: tick / 60, dt: 1, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null });
+      const ladder = new Matrix4(), arm = new Matrix4();
+      painter['b'].ladder.mesh.getMatrixAt(0, ladder);
+      if (tick === 6) { assert.ok(ladder.elements[13] < .12); continue; }
+      assert.ok(ladder.elements[13] > 1.8);
+      ladder.invert();
+      for (let i = 0; i < 4; i++) {
+        painter.people['b'].fore.mesh.getMatrixAt(i, arm);
+        const hand = new Vector3(0, -.255, 0).applyMatrix4(arm).applyMatrix4(ladder);
+        assert.ok(Math.abs(hand.x - (i % 2 ? .24 : -.24)) < .02 && Math.abs(hand.z) < .02, hand.toArray().join());
+      }
+    }
+  } finally { for (const b of painter.batches) b.dispose(); }
 });
