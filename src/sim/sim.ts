@@ -39,7 +39,7 @@ export interface Body extends BodyMeta {
 export interface Link { id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
-  cut?: [boolean, boolean]; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
+  cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
 }
@@ -170,11 +170,90 @@ export class Simulation {
     if (opt.friction !== undefined) c.setFriction(opt.friction);
     c.setRestitution(0).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250);
     const col = this.w.createCollider(c, rb);
-    const b: Body = { slot: this.bodies.length, id, parent, kind, dims, born: this.tick, died: Infinity, frame, cut: opt.cut ?? [false, false], size: opt.size, cord: opt.cord, type: opt.type, side: opt.side, mass: opt.mass,
-      rb, col, home: p, up0: rot(q, [0, 1, 0]), shifted: false, load: 0, crush: 0, rest: new Map(), fresh: null, sustain: 0, gone: false, wear: opt.wear ?? 0, fire: 0, aux: 0, hp: 1 };
-    this.bodies.push(b); this.byCol.set(col.handle, b); this.byId.set(id, b); this.out.bodies.push(this.meta(b)); return b;
+    return this.register(rb, col, id, parent, kind, dims, p, q, frame, opt);
   }
-  private meta(b: Body): BodyMeta { return { slot: b.slot, id: b.id, parent: b.parent, kind: b.kind, dims: b.dims, born: b.born, died: b.died, frame: b.frame, cut: b.cut, size: b.size, cord: b.cord, type: b.type, side: b.side, mass: b.mass }; }
+  // Bonded stones already own a Rapier body. Start recording it only once it moves.
+  freeStone(rb: RB, col: RAPIER.Collider, id: string, parent: string, dims: V3, wear: number, ring: boolean) {
+    rb.setBodyType(this.R.RigidBodyType.Dynamic, true);
+    col.setActiveEvents(this.R.ActiveEvents.CONTACT_FORCE_EVENTS);
+    col.setContactForceEventThreshold(250);
+    const b = this.register(rb, col, id, parent, 'stone', dims, arr(rb.translation()), qa(rb.rotation()), false, {
+      wear,
+      ring: ring || undefined,
+    });
+    b.shifted = true;
+    this.forceFrame = true;
+    return b;
+  }
+  private register(
+    rb: RB,
+    col: RAPIER.Collider,
+    id: string,
+    parent: string | null,
+    kind: BodyKind,
+    dims: V3,
+    p: V3,
+    q: Q4,
+    frame: boolean,
+    opt: MakeOptions,
+  ) {
+    const b: Body = {
+      slot: this.bodies.length,
+      id,
+      parent,
+      kind,
+      dims,
+      born: this.tick,
+      died: Infinity,
+      frame,
+      cut: opt.cut ?? [false, false],
+      size: opt.size,
+      ring: opt.ring,
+      cord: opt.cord,
+      type: opt.type,
+      side: opt.side,
+      mass: opt.mass,
+      rb,
+      col,
+      home: p,
+      up0: rot(q, [0, 1, 0]),
+      shifted: false,
+      load: 0,
+      crush: 0,
+      rest: new Map(),
+      fresh: null,
+      sustain: 0,
+      gone: false,
+      wear: opt.wear ?? 0,
+      fire: 0,
+      aux: 0,
+      hp: 1,
+    };
+    this.bodies.push(b);
+    this.byCol.set(col.handle, b);
+    this.byId.set(id, b);
+    this.out.bodies.push(this.meta(b));
+    return b;
+  }
+  private meta(b: Body): BodyMeta {
+    return {
+      slot: b.slot,
+      id: b.id,
+      parent: b.parent,
+      kind: b.kind,
+      dims: b.dims,
+      born: b.born,
+      died: b.died,
+      frame: b.frame,
+      cut: b.cut,
+      size: b.size,
+      ring: b.ring,
+      cord: b.cord,
+      type: b.type,
+      side: b.side,
+      mass: b.mass,
+    };
+  }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
   remove(b: Body) {
     if (b.gone) return;
@@ -282,7 +361,14 @@ export class Simulation {
       if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
       if (b.kind === 'gate' || b.kind === 'bridge') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
       if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
-      if (!isPiece(b) || b.parent?.startsWith('masonry-')) continue;
+      if (b.parent?.startsWith('masonry-')) {
+        if (f && f.J > 780 * this.T.stoneStrength && f.by.startsWith('boulder-'))
+          this.later(() => {
+            if (!b.gone) this.crumble(b, 'Shattered by another impact', f.by);
+          });
+        continue;
+      }
+      if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const lim = (wood ? T.splitLog * T.woodStrength * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength : T.crushStone * T.stoneStrength) * weak;
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;

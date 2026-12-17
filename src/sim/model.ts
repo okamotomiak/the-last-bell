@@ -136,6 +136,7 @@ const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great ston
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
+  if (/^(ashlar|chip)-/.test(id)) return 'Loose stone';
   if (id === 'bell') return 'Bell';
   const m = /^(frame-)?([a-z]+)-(\d+)([a-z]*)$/.exec(id);
   if (!m) return id;

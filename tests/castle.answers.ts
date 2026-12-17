@@ -16,6 +16,15 @@ const { narrows: N, lantern: L } = CASTLES, at = (t: number, ...cmds: Command[])
 const line = (kind: PutUnit[0], xs: number[], z: number): PutUnit[] => xs.map(x => [kind, x, z]), own = (s: Scenario): PutUnit[] => s.starter.units.map(u => [u.kind, u.x, u.z]);
 const wide = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => +(a + ((b - a) * i) / (n - 1)).toFixed(2));
 
+// Hold the last staircase with the four archers formerly behind the gate battlements.
+// Solid merlons now block their shots at the foot of the wall.
+const hillWatch = [
+  ...line('archer', [-16, -12.5], -1.2),
+  ...line('archer', [-7, -5.9, -4.8, -3.7], -28),
+  ...line('archer', [12.5, 16], -1.2),
+  ...own(L).filter(([kind]) => kind === 'guard'),
+];
+
 export const CASTLE_PLANS: Record<string, Record<string, Plan>> = {
   narrows: {
     starter: { bp: N.starter },
@@ -29,7 +38,7 @@ export const CASTLE_PLANS: Record<string, Record<string, Plan>> = {
   lantern: {
     starter: { bp: L.starter },
     none: { bp: man(L, [], []) },
-    best: { bp: man(L, [...row('caltrops', 2, -10, 1.62, -8.4), ['pit', -10.2, -9.6], ...row('caltrops', 2, 6.6, 1.62, -12), ['caltrops', 8, -17.4], ['caltrops', -4, -25.4], ['pit', -2.4, -25.2]], [...own(L), ...line('archer', [-11.6, -10.6, -9.6], -11.4), ...line('archer', [9.4, 10.2], -19.8), ...line('guard', [-13.1], -12), ...line('guard', [-9.8], -27.6)]) },
+    best: { bp: man(L, [...row('caltrops', 2, -10, 1.62, -8.4), ['pit', -10.2, -9.6], ...row('caltrops', 2, 6.6, 1.62, -12), ['caltrops', 8, -17.4], ['caltrops', -4, -25.4], ['pit', -2.4, -25.2]], [...hillWatch, ...line('archer', [-11.6, -10.6, -9.6], -11.4), ...line('archer', [9.4, 10.2], -19.8), ...line('guard', [-13.1], -12), ...line('guard', [-9.8], -27.6)]) },
     wallonly: { bp: man(L, [], [...own(L), ...line('archer', [...wide(-17.6, -11.6, 9), ...wide(11.6, 17.6, 9)], -1.9)]) },
     toponly: { bp: man(L, [['caltrops', -4, -25.4], ['pit', -2.4, -25.2]], [...line('guard', [-9.2, -10, -10.8, -11.6], -27.4), ...line('archer', wide(-7, 8, 12), -27.6)]) },
     gate: { bp: man(L, [...row('oil', 2, -0.95, 1.85, 2.8), ...row('oil', 2, -0.95, 1.85, -2.2), ...row('caltrops', 3, -1.6, 1.62, -4.2), ['logroll', 0, -6.4]], [...own(L), ...line('archer', [-15, -14, 14, 15], -1.8), ...line('archer', wide(-6, 6, 6), -11.2)]), script: fire },

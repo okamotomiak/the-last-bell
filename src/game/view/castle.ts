@@ -4,8 +4,9 @@ import type { Box, Scenario, V3 } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { bays, permanent, remaining, type Bay } from '../../sim/masonry.ts';
 import type { SimEvent } from '../../sim/tune.ts';
+import { stones, joint, stoneColor, type Ashlar } from '../../sim/ashlar.ts';
 import { Batch, pen } from './batch.ts';
-import { COL, Kit } from './shapes.ts';
+import { COL, Kit, stoneGeo, ringStoneGeo } from './shapes.ts';
 
 const STONE = { gorge: ['#8e8d88', '#9a9890', '#84847f', '#a19d92'], sea: ['#c9b48f', '#bda782', '#d3c09c', '#b49e7b'] }, MORTAR = { gorge: '#5c5b57', sea: '#8b7757' };
 type P = number[];
@@ -37,24 +38,6 @@ const cone = (k: Kit, x: number, y: number, z: number, r: number, h: number, c: 
 };
 const pennant = (k: Kit, x: number, y: number, z: number, h: number, c = COL.verd) => { k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, y + h / 2, z] }); for (const s of [1, -1]) { const p: P[] = [[x, y + h - 0.1, z], [x, y + h - 0.95, z], [x + 1.5, y + h - 0.5, z + 0.25]]; k.raw(s > 0 ? p : p.reverse(), { c }); } };
 
-function tower(k: Kit, t: Box, cols: string[], core: string, seed: number, broken = false) {
-  const [x, , z] = t.c, top = t.c[1] + t.h[1], y0 = t.c[1] - t.h[1], r = t.h[0] * 1.14, n = Math.max(12, Math.round(r * 8)), H = top - y0, rows = Math.round(H / 0.62), rh = H / rows, ring = (a: number, y: number, q: number): P => [x + Math.sin(a) * q, y, z + Math.cos(a) * q];
-  k.geo(new THREE.CylinderGeometry(r, r * 1.1, H, n), { s: 'stone', c: core, at: [x, (y0 + top) / 2, z] });
-  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const s = (j % 2) * 0.5, q = (v: number) => r * (1.1 - 0.1 * v) + 0.03 + hash(i + seed, j) * 0.03, a = ((i + s) / n) * 6.2832 + 0.02 / r, b = ((i + 1 + s) / n) * 6.2832 - 0.02 / r, u = y0 + j * rh + 0.02, v = u + rh - 0.04, p = ring(a, u, q(j / rows)), w = ring(b, u, q(j / rows)), e = ring(b, v, q((j + 1) / rows)), f = ring(a, v, q((j + 1) / rows)); k.raw([p, w, e, p, e, f], { s: 'stone', c: cols[Math.floor(hash(i * 5 + seed, j * 3) * cols.length)] }); }
-  if (broken) {
-    for (let i = 0; i < n; i++) {
-      const a = i * 2 * Math.PI / n, h = hash(i, seed) * 0.46;
-      if (h > 0.12) k.box(0.65, h, 0.48, { s: 'stone', c: cols[i % cols.length], at: [x + Math.sin(a) * (r - 0.28), top + h / 2, z + Math.cos(a) * (r - 0.28)], r: [0, a, 0] }, 0.04);
-    }
-    return;
-  }
-  // a ring of brackets carries the battlement out over the wall
-  const R = r + 0.16, m = Math.max(8, Math.round(r * 4.4)); for (let i = 0; i < m; i++) { const a = ((i + 0.5) / m) * 6.2832; k.box(0.2, 0.42, 0.34, { s: 'stone', c: cols[i % cols.length], at: [x + Math.sin(a) * R, top - 0.22, z + Math.cos(a) * R], r: [0, a, 0] }, 0.04); }
-  k.geo(new THREE.CylinderGeometry(R + 0.16, R + 0.16, 0.16, n), { s: 'stone', c: cols[2], at: [x, top - 0.06, z] });
-  const w = ((R * 2 * 3.1416) / m) * 0.62, tall = t.roof ? 1.5 : 0.62; for (let i = 0; i < m; i++) { const a = (i / m) * 6.2832; k.box(w, 0.36, 0.26, { s: 'stone', c: cols[(i + 1) % cols.length], at: [x + Math.sin(a) * (R + 0.02), top + 0.18, z + Math.cos(a) * (R + 0.02)], r: [0, a, 0] }, 0.02).box(w * 0.94, tall, 0.28, { s: 'stone', c: cols[i % cols.length], at: [x + Math.sin(a) * (R + 0.02), top + 0.36 + tall / 2, z + Math.cos(a) * (R + 0.02)], r: [0, a, 0] }, 0.04); }
-  for (let i = 0; i < 4; i++) { const a = -0.9 + i * 0.6; slit(k, x + Math.sin(a) * (r * 1.04 + 0.02), y0 + H * (i % 2 ? 0.62 : 0.4), z + Math.cos(a) * (r * 1.04 + 0.02), a); }
-  if (t.roof) cone(k, x, top + 1.84, z, R + 0.5, r * 2.1 + 1, t.roof); else pennant(k, x, top, z - R * 0.6, 2.8);
-}
 /** A roof with its ridge along x or z. */
 function gable(k: Kit, x: number, y: number, z: number, w: number, d: number, h: number, c: string, along: boolean, seed: number) {
   const L = (along ? w : d) / 2 + 0.22, W = (along ? d : w) / 2 + 0.28, at = (l: number, s: number, v: number): P => (along ? [x + l, y + v, z + s] : [x + s, y + v, z - l]), N = 5, M = Math.max(3, Math.round(L * 2.2)), lift = 0.1;
@@ -71,21 +54,10 @@ function house(k: Kit, t: Box, cols: string[], seed: number, lit: boolean) {
   k.box(0.7, Math.min(1.5, base + 0.3), 0.1, { ...tim, at: [x + (n > 1 ? 0 : a * 0.5), y0 + Math.min(1.5, base + 0.3) / 2, z + c + 0.1] }, 0.02);
   const h = (along ? c : a) * 1.25; gable(k, x, y0 + b * 2, z, a * 2 + 0.16, c * 2 + 0.16, h, t.roof ?? '#4f6473', along, seed); k.box(0.5, 1.2, 0.5, { s: 'stone', c: cols[(seed + 1) % cols.length], at: [x + a * 0.5, y0 + b * 2 + h * 0.75, z - c * 0.4] }, 0.04);
 }
-function keep(k: Kit, t: Box, cols: string[], core: string, lit: boolean) {
-  shell(k, t, cols, core, 5); const [x, y, z] = t.c, [a, b, c] = t.h, y0 = y - b, top = y + b, n = Math.max(1, Math.round(a / 2));
-  for (let i = 0; i <= n; i++) { const u = x - a + (i * 2 * a) / n; k.box(1, b * 2 - 1.6, 0.7, { s: 'stone', c: cols[i % cols.length], at: [u, y0 + b - 0.8, z + c + 0.2] }, 0.08).box(1, 0.9, 0.5, { s: 'stone', c: cols[0], at: [u, top - 1.4, z + c + 0.1], r: [-0.5, 0, 0] }, 0.05); }
-  for (let j = 0; j < 3; j++) for (let i = 0; i < n; i++) { const u = x - a + ((i + 0.5) * 2 * a) / n, v = y0 + 2.8 + j * (b * 0.52); k.box(0.7, 1.5, 0.14, { s: 'stone', c: cols[2], at: [u, v, z + c + 0.05] }, 0.03); if (lit && (i + j) % 2 === 0) glow(k, u, v, z + c + 0.11, 0.34, 1.1, 0.06); else slit(k, u, v, z + c + 0.1, 0, 1.1); }
-  k.box(a * 2 + 0.7, 0.5, c * 2 + 0.7, { s: 'stone', c: cols[1], at: [x, top + 0.1, z] }, 0.08); merlons(k, x - a - 0.3, x + a + 0.3, z + c - 0.1, z + c + 0.35, top + 0.35, cols, 0.9); merlons(k, x - a - 0.35, x - a + 0.1, z - c, z + c, top + 0.35, cols, 0.9); merlons(k, x + a - 0.1, x + a + 0.35, z - c, z + c, top + 0.35, cols, 0.9); if (a > 4) { pennant(k, x - a * 0.5, top, z, 4.5); pennant(k, x + a * 0.5, top, z, 4.5); }
-}
 function arch(k: Kit, t: Box, cols: string[], seed: number) { // a gatehouse front: an arch between two towers, with a fighting gallery on top. The gate slides behind it
   const [x, , z] = t.c, a = t.h[0], top = t.c[1] + t.h[1], r = a - 0.1, spring = 2.5, d = t.h[2] * 2, n = 12;
   for (let i = 0; i < n; i++) { const p = (Math.PI * i) / n, q = (Math.PI * (i + 1)) / n, m = (p + q) / 2, R = r * 0.96 + 0.25; k.box(0.5, (R * Math.PI) / n - 0.03, d + 0.1, { s: 'stone', c: cols[(i + seed) % cols.length], at: [x + Math.cos(m) * R, Math.min(top - 0.3, spring + Math.sin(m) * R * 0.75), z], r: [0, 0, m] }, 0.03); const u0 = x + Math.cos(p) * R, u1 = x + Math.cos(q) * R, v = spring + Math.sin(m) * R * 0.75, w = Math.abs(u0 - u1); if (top - v > 0.2) k.box(w + 0.02, top - v, d, { s: 'stone', c: cols[(i * 3 + 1) % cols.length], at: [(u0 + u1) / 2, (v + top) / 2, z] }, 0.02); }
   k.box(a * 2 + 0.2, 0.22, d + 0.5, { s: 'stone', c: cols[2], at: [x, top, z] }, 0.04); merlons(k, x - a, x + a, z + d / 2 - 0.05, z + d / 2 + 0.22, top + 0.1, cols, 0.62); for (const s of [-1, 1]) { const u = x + s * 0.55, P: P[] = [[u - 0.4, top - 0.1, z + d / 2 + 0.3], [u + 0.4, top - 0.1, z + d / 2 + 0.3], [u, top - 1.5, z + d / 2 + 0.34]]; k.raw(P.slice().reverse(), { c: COL.verd }); }
-}
-function abbey(k: Kit, t: Box, cols: string[], core: string, lit: boolean) { // a great hall with tall windows and buttresses
-  shell(k, t, cols, core, 9); const [x, y, z] = t.c, [a, b, c] = t.h, y0 = y - b; gable(k, x, y + b, z, a * 2, c * 2, c * 1.3, t.roof ?? '#4f6473', true, 3);
-  const n = Math.max(1, Math.round(a / 1.375));
-  for (let i = 0; i <= n; i++) { const u = x - a + (i * 2 * a) / n; k.box(0.5, b * 2 + 0.4, 0.8, { s: 'stone', c: cols[i % cols.length], at: [u, y0 + b, z + c + 0.3] }, 0.06); cone(k, u, y0 + b * 2 + 0.2, z + c + 0.4, 0.34, 1.7, cols[2], 6); if (i < n) { const m = u + a / n; k.box(1.2, 3.6, 0.14, { s: 'stone', c: cols[2], at: [m, y0 + b * 1.05, z + c + 0.05] }, 0.05); if (lit) glow(k, m, y0 + b * 1.05, z + c + 0.1, 0.8, 3.1, 0.06); } }
 }
 function spire(k: Kit, t: Box, cols: string[], core: string, lit: boolean) { // a bell tower that a lamp burns in, under a very tall roof
   const [x, y, z] = t.c, [a, b, c] = t.h, y0 = y - b, H = b * 0.62, body: Box = { c: [x, y0 + H / 2, z], h: [a, H / 2, c] }; shell(k, body, cols, core, 13);
@@ -105,43 +77,128 @@ function draw(k: Kit, s: Scenario, t: Box, i: number, broken = false) {
         if (h > 0.1) k.box(w - 0.04, h, Math.min(0.6, t.h[2] * 1.8), { s: 'stone', c: cols[j % cols.length], at: [x0 + (j + 0.5) * w, top + h / 2, z1 - 0.3] }, 0.04);
       }
     }
-    else if (t.as === 'tower') tower(k, t, cols, core, i, broken); else if (t.as === 'house') house(k, t, cols, i, lit); else if (t.as === 'keep') keep(k, t, cols, core, lit); else if (t.as === 'arch') arch(k, t, cols, i); else if (t.as === 'abbey') abbey(k, t, cols, core, lit); else if (t.as === 'spire') spire(k, t, cols, core, lit);
+    else if (t.as === 'house') house(k, t, cols, i, lit); else if (t.as === 'arch') arch(k, t, cols, i); else if (t.as === 'spire') spire(k, t, cols, core, lit);
     else { if (t.as === 'court' || t.as === 'wall') { k.box(t.h[0] * 2, t.h[1] * 2, t.h[2] * 2, { s: 'stone', c: core, at: t.c }, 0.01); courses(k, [x0, t.c[1] - t.h[1], z1], [1, 0], x1 - x0, t.h[1] * 2, cols, i); courses(k, [x1, t.c[1] - t.h[1], z1], [0, -1], z1 - z0, t.h[1] * 2, cols, i + 1); courses(k, [x0, t.c[1] - t.h[1], z0], [0, 1], z1 - z0, t.h[1] * 2, cols, i + 2); if (t.as === 'wall') courses(k, [x1, t.c[1] - t.h[1], z0], [-1, 0], x1 - x0, t.h[1] * 2, cols, i + 3); } else shell(k, t, cols, core, i); paved(k, t, cols, i, t.as === 'court' ? 1.5 : 1); if (t.as === 'parapet') merlons(k, x0, x1, z0, z1, top, cols, t.h[1] > 1 ? 0.62 : 0.3); }
 }
 
-// Keep the original art in a single draw call. On a hit only the affected
-// structure is replaced. Restoring earlier events also restores its shadows.
-interface Range { start: number; end: number; parts: Bay[] }
-const identity = new THREE.Matrix4();
+// Ornament is attached to the stone that carries it, never to an invisible
+// cylinder behind the blocks. Keep the flag and roof while their seats hold.
+function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolean, gone = new Set<number>()) {
+  const t = b.boxes[0],
+    [x, , z] = t.c,
+    [a, , d] = t.h,
+    cols = STONE[s.land ?? 'gorge'];
+  const lit = (s.weather?.sky ?? 'day') !== 'day',
+    first = b.source[0],
+    sea = s.land === 'sea';
+  if (t.roof && !roofLost) {
+    if (b.kind === 'tower') cone(k, x, b.crown + 1.84, z, a + 0.24, a * 2.35 + 1, t.roof);
+    if (b.kind === 'abbey') gable(k, x, b.crown, z, a * 2, d * 2, d * 1.3, t.roof, true, b.seed);
+  }
+  const flag =
+    !t.roof && (b.kind === 'tower' || (b.kind === 'keep' && b.index % 2 === 0))
+      ? blocks.find((o) => o.role === 'merlon' && o.c[2] < z)
+      : undefined;
+  for (const o of blocks) {
+    if (gone.has(o.key)) continue;
+    const [u, y, v] = o.c,
+      [w, h, depth] = o.dims;
+    if (o.role === 'merlon') {
+      if (o === flag) pennant(k, u, y + h / 2, v, 2.6);
+      k.box(w + 0.06, 0.08, depth + 0.06, { s: 'stone', c: cols[0], at: [u, y + h / 2, v], r: [0, o.yaw, 0] }, 0.018);
+    } else if (o.role === 'ring') {
+      const r = Math.hypot(u - x, v - z) + depth / 2;
+      if (Math.abs(y - b.crown + h / 2) < 0.01)
+        k.box(
+          w,
+          0.2,
+          0.26,
+          { s: 'stone', c: cols[o.key % 4], at: [x + Math.sin(o.yaw) * r, y + 0.1, z + Math.cos(o.yaw) * r], r: [0, o.yaw, 0] },
+          0.04,
+        );
+      const level = (y - b.base) / (b.crown - b.base);
+      if (o.key % 3 === 0 && Math.abs(level - (o.key % 2 ? 0.63 : 0.37)) < (h * 0.49) / (b.crown - b.base))
+        slit(k, x + Math.sin(o.yaw) * r, y, z + Math.cos(o.yaw) * r, o.yaw, 0.56);
+    } else if ((b.kind === 'keep' || b.kind === 'abbey') && !o.yaw && v > z) {
+      const front = v + depth / 2,
+        level = Math.round((y - b.base) / h - 0.5);
+      if (Math.abs(u - x) < 0.49 * w && (sea ? level >= 2 && level <= 6 : level % 4 === 2)) {
+        const bright = lit && (sea || (b.index + Math.floor(level / 4)) % 2 === 0);
+        if (bright) glow(k, u, y, front + 0.035, sea ? 0.58 : 0.28, h, 0.1);
+        else slit(k, u, y, front + 0.02, 0, h);
+      }
+      if (u - w / 2 < x - a + 0.02 || u + w / 2 > first.c[0] + first.h[0] - 0.02)
+        k.box(0.44, h - 0.01, 0.38, { s: 'stone', c: cols[level % 4], at: [u - w / 2 + 0.22, y, front + 0.15] }, 0.03);
+    }
+  }
+}
+
+const up = new THREE.Vector3(0, 1, 0);
 export class CastleView {
   group = new THREE.Group();
   private s: Scenario;
   private high: boolean;
   private intact: Batch;
-  private spans: Range[] = [];
+  private spans: { start: number; end: number; bay: Bay; blocks: Ashlar[] }[] = [];
   private pieces = new Map<number, Batch>();
   private applied = new Map<number, SimEvent>();
   private last?: SimEvent;
+  private rectangular = new Batch(stoneGeo(), { cap: 1024 });
+  private radial = new Batch(ringStoneGeo(), { cap: 1024 });
 
   constructor(s: Scenario, high: boolean) {
-    this.s = s; this.high = high;
-    const k = new Kit(), all = [...s.terrain, ...(s.scenery ?? [])].filter(t => t.as);
-    for (const [i,t] of all.entries()) if (permanent(t)) draw(k, s, t, i);
-    this.spans.push({ start: 0, end: k.vertices, parts: [] });
-    const groups = new Map<Box[], Bay[]>();
-    for (const b of bays(s)) {
-      if (!groups.has(b.source)) groups.set(b.source, []);
-      groups.get(b.source)!.push(b);
-    }
-    for (const [boxes, parts] of groups) {
-      const start = k.vertices;
-      for (const t of boxes) draw(k, s, t, all.indexOf(t));
-      this.spans.push({ start, end: k.vertices, parts });
+    this.s = s;
+    this.high = high;
+    const k = new Kit(),
+      all = [...s.terrain, ...(s.scenery ?? [])].filter((t) => t.as);
+    for (const [i, t] of all.entries()) if (permanent(t)) draw(k, s, t, i);
+    for (const bay of bays(s)) {
+      const start = k.vertices,
+        blocks = stones(bay);
+      if (blocks.length) details(k, s, bay, blocks, false);
+      else bay.boxes.forEach((t, i) => draw(k, s, t, bay.seed + i));
+      this.spans.push({ start, end: k.vertices, bay, blocks });
     }
     const geo = k.done();
-    geo.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: k.vertices }, (_, i) => i), 1));
+    geo.setIndex(
+      new THREE.BufferAttribute(
+        Uint32Array.from({ length: k.vertices }, (_, i) => i),
+        1,
+      ),
+    );
     this.intact = Batch.still(geo, { cast: high });
-    this.group.add(this.intact.mesh);
+    this.radial.mesh.castShadow = this.rectangular.mesh.castShadow = high;
+    this.group.add(this.intact.mesh, this.rectangular.mesh, this.radial.mesh);
+    this.stamp();
+  }
+
+  // Two instanced draws for the entire bonded castle. A released stone is
+  // drawn by the live body painter from its recorded transform instead.
+  private stamp() {
+    const m = new THREE.Matrix4(),
+      q = new THREE.Quaternion(),
+      p = new THREE.Vector3(),
+      d = new THREE.Vector3(),
+      tint = new THREE.Color();
+    this.rectangular.begin();
+    this.radial.begin();
+    pen.reset();
+    for (const { bay, blocks } of this.spans) {
+      const state = this.applied.get(bay.index)?.masonry;
+      const loose = new Set(state?.loose),
+        wear = new Map(state?.cracked);
+      for (const o of blocks) {
+        if (loose.has(o.key) || (state && !state.loose && o.c[1] > state.height && state.height < bay.crown)) continue;
+        pen.seed = hash(bay.index, o.key);
+        pen.wear = wear.get(o.key) ?? 0;
+        pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index, o.key)), 1 - pen.wear * 0.56);
+        m.compose(p.set(...o.c), q.setFromAxisAngle(up, o.yaw), d.set(...o.dims).addScalar(-joint));
+        (o.role === 'ring' ? this.radial : this.rectangular).put(m);
+      }
+    }
+    this.rectangular.end();
+    this.radial.end();
+    pen.reset();
   }
 
   update(events: SimEvent[], tick: number) {
@@ -151,32 +208,41 @@ export class CastleView {
     this.last = events[n - 1];
     const states = new Map<number, SimEvent>();
     for (let i = 0; i < n; i++) states.set(events[i].masonry!.index, events[i]);
-    const geo = this.intact.mesh.geometry, index = geo.index!;
-    let count = 0;
-    for (const span of this.spans) {
-      const affected = span.parts.some(b => states.has(b.index));
-      if (!affected) for (let i = span.start; i < span.end; i++) index.array[count++] = i;
-      const changed = span.parts.some(b => this.applied.get(b.index) !== states.get(b.index));
-      if (!changed) continue;
-      // Cracks alone should not rearrange windows or strip the flags
-      // from a keep. Split the building only when a bay actually falls.
-      const whole = span.parts.length > 1 && ['keep', 'abbey'].includes(span.parts[0].kind)
-        && span.parts.every(b => (states.get(b.index)?.masonry?.height ?? b.crown) === b.crown);
-      for (const b of span.parts) {
-        const prev = this.pieces.get(b.index);
-        if (prev) { this.group.remove(prev.mesh); prev.dispose(); this.pieces.delete(b.index); }
-        if (!affected || (whole && b !== span.parts[0])) continue;
-        const state = states.get(b.index)?.masonry, height = state?.height ?? b.crown;
-        if (height <= b.base) continue;
-        const k = new Kit();
-        (whole ? b.source : remaining(b, height)).forEach((t, i) => draw(k, this.s, t, b.seed + i, height < b.crown));
-        const part = new Batch(k.done(), { cap: 1, cast: this.high });
-        pen.reset(); pen.wear = whole ? Math.max(...span.parts.map(p => states.get(p.index)?.masonry?.wear ?? 0)) : state?.wear ?? 0; part.put(identity); part.end(); pen.reset();
-        this.group.add(part.mesh); this.pieces.set(b.index, part);
+    const geo = this.intact.mesh.geometry,
+      index = geo.index!;
+    let count = this.spans[0]?.start ?? index.count;
+    for (const { start, end, bay: b, blocks } of this.spans) {
+      const event = states.get(b.index),
+        state = event?.masonry;
+      if (!state) for (let i = start; i < end; i++) index.array[count++] = i;
+      if (this.applied.get(b.index) === event) continue;
+      const prev = this.pieces.get(b.index);
+      if (prev) {
+        this.group.remove(prev.mesh);
+        prev.dispose();
+        this.pieces.delete(b.index);
       }
+      if (!state || state.height <= b.base) continue;
+      const k = new Kit();
+      if (blocks.length) {
+        const gone = new Set(state.loose);
+        if (!state.loose && state.height < b.crown) for (const o of blocks) if (o.c[1] > state.height) gone.add(o.key);
+        details(k, this.s, b, blocks, !!state.roofLost, gone);
+      } else remaining(b, state.height).forEach((t, i) => draw(k, this.s, t, b.seed + i, state.height < b.crown));
+      if (!k.vertices) continue;
+      const part = Batch.still(k.done(), { cast: this.high });
+      this.group.add(part.mesh);
+      this.pieces.set(b.index, part);
     }
-    index.needsUpdate = true; geo.setDrawRange(0, count); this.applied = states;
+    index.needsUpdate = true;
+    geo.setDrawRange(0, count);
+    this.applied = states;
+    this.stamp();
   }
-
-  dispose() { this.intact.dispose(); for (const part of this.pieces.values()) part.dispose(); }
+  dispose() {
+    this.intact.dispose();
+    this.radial.dispose();
+    this.rectangular.dispose();
+    for (const part of this.pieces.values()) part.dispose();
+  }
 }

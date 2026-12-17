@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
+import { stoneColor } from '../../sim/ashlar.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
@@ -26,6 +27,7 @@ export interface PaintState {
   /** the film camera: people right in front of it fade */
   lens: THREE.Vector3 | null;
 }
+const blockTint = new THREE.Color();
 const idHash = new Map<string, number>();
 export const seedOf = (id: string) => { let h = idHash.get(id); if (h === undefined) { let n = 7; for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) | 0; idHash.set(id, (h = hash(n, 11))); } return h; };
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
@@ -89,7 +91,7 @@ function vibration(age: number, frequency = .31, decay = 14) {
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private b = {
-    log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
+    log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
@@ -176,6 +178,13 @@ export class Painter {
       }
       case 'board': { M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j); (b.type === 'merlon' && !b.parent ? B.merlon : d[2] > 0.7 ? B.deck : B.slab).put(M); this.burnAlong(lit, 0, d[0], 0.2, seed); break; }
       case 'stone': {
+        if (b.id.startsWith('ashlar-')) {
+          const [,section,key] = b.id.split('-');
+          pen.seed = hash(+section, +key);
+          pen.tint(blockTint.set(stoneColor(s.rec?.scenario.land === 'sea', +section, +key)), 1 - pen.wear * 0.56);
+          (b.ring ? B.ringStone : B.stone).put(M.compose(P,Q,S.set(...d)));
+          break;
+        }
         pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3))); B.stone.put(M.compose(P, Q, S.set(d[0], d[1], d[2])));
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * d[0], 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
       }

@@ -39,7 +39,7 @@ export interface BodyMeta {
   frame: boolean; cut: [boolean, boolean];
   /** raider or defender type, engine type, trap kind, or the piece kind for pieces */
   type?: RaiderType | UnitKind | EngineType | Kind | 'ladder';
-  side?: Side; cord?: number; size?: number; mass?: number;
+  side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
   | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'scar' | 'smoulder' | 'impact' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'

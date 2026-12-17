@@ -8,7 +8,7 @@ export interface Bay {
   index: number; seed: number; id: string; kind: NonNullable<Box['as']>; boxes: Box[]; source: Box[];
   base: number; crown: number; supports: number[];
 }
-export interface MasonryState { index: number; height: number; wear: number; fallen?: Box }
+export interface MasonryState { index: number; height: number; wear: number; fallen?: Box; loose?: number[]; cracked?: [number, number][]; roofLost?: boolean }
 export const permanent = (b: Box) => !b.as || b.as === 'court';
 
 export function bays(s: Scenario): Bay[] {

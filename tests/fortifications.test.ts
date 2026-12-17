@@ -5,6 +5,7 @@ import { RAPIER, run } from './lab.ts';
 import { CASTLES } from '../src/sim/challenges/castles.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation, type SimEvent } from '../src/sim/sim.ts';
+import { stones } from '../src/sim/ashlar.ts';
 import { bays } from '../src/sim/masonry.ts';
 import { BUILDS, buildCost, type Build } from '../src/sim/fortifications.ts';
 import { cost, parseBlueprint, surfaceAt, unitError, type Scenario, type V3 } from '../src/sim/model.ts';
@@ -15,56 +16,150 @@ import { CastleView } from '../src/game/view/castle.ts';
 
 function advance(sim: Simulation, frames: number) {
   const events: SimEvent[] = [];
-  for (let i = 0; i < frames; i++) { sim.step(); events.push(...sim.drain().events); }
-  return events.filter(e => e.masonry);
+  for (let i = 0; i < frames; i++) {
+    sim.step();
+    events.push(...sim.drain().events);
+  }
+  return events.filter((e) => e.masonry);
 }
-const empty = (s: Scenario) => new Simulation(RAPIER, { ...s.starter, units: [] }, { ...s, engines: [], groups: [], objective: false });
+const empty = (s: Scenario) =>
+  new Simulation(RAPIER, { ...s.starter, units: [] }, { ...s, engines: [], groups: [], objective: false });
 
 for (const s of Object.values(CASTLES)) {
-  test(s.id + ' repeated hits open a local breach in both collision and pathfinding, rewind restores it', () => {
-    const sim = empty(s), view = new CastleView(s, true), x = s.id === 'narrows' ? -8.025 : 12.48;
+  const narrows = s.id === 'narrows',
+    x = narrows ? -8.025 : 12.48;
+  test(s.id + ' a blow breaks individual joints and replay restores exactly those blocks', () => {
+    const sim = empty(s),
+      view = new CastleView(s, true);
     try {
-      const floor = () => sim.floor(x, -1), mesh = view.group.children[0] as import('three').InstancedMesh;
-      const ray = () => sim.w.castRay(new RAPIER.Ray({ x, y: 1.8, z: 2 }, { x: 0, y: 0, z: -1 }), 4, true);
-      const hit = () => { sim.boulder([x, 1.8, 4], [0, 0, -16], 140, 'raid'); return advance(sim, 90); };
-      assert.ok(floor() > 3);
-      const first = hit(); assert.equal(first[0].type, 'strain'); assert.ok(ray());
-      const events = [...first, ...hit()], breach = events.find(e => e.type === 'fracture')!;
-      assert.equal(breach.masonry!.height, 0); assert.ok(floor() < 1); assert.ok(!ray());
-      assert.ok(sim.bodies.some(b => b.parent === breach.id && b.shifted && !b.gone));
-      advance(sim, 110);
-      assert.ok(sim.nav.path(x, 4, x, -5, 0.6, 0, 1, { links: false }).ok);
-      assert.ok(sim.floor(x + (s.id === 'narrows' ? -2.25 : 2.36), -1) > 3);
+      const count = () => view.group.children.slice(1, 3).reduce((n, o) => n + (o as import('three').InstancedMesh).count, 0);
+      const before = count();
+      const layout = bays(s).flatMap(stones);
+      assert.equal(before, layout.length);
+      const bonded = new Set<number>();
+      sim.w.forEachRigidBody((rb) => {
+        if (rb.isFixed() && rb.numColliders() === 1 && sim.fortress?.section(rb.collider(0).handle)) bonded.add(rb.handle);
+      });
+      assert.equal(bonded.size, layout.length);
+      assert.ok(layout.every((o) => o.bearing.every(([key]) => key < o.key)));
+      sim.boulder([x, 1.8, 5], [0, 0, -16], 140, 'raid');
+      const events = advance(sim, 100);
+      const e = events.find((e) => e.masonry!.loose?.length)!;
+      const m = e.masonry!,
+        b = bays(s)[m.index];
+      assert.equal(b.kind, 'wall');
+      assert.ok(m.loose!.length < stones(b).length);
+      assert.equal(m.height, b.crown);
+      assert.ok(sim.bodies.some((o) => o.parent === b.id && o.id.startsWith('chip-')));
+      const moving = sim.bodies.filter((o) => o.parent === b.id && o.id.startsWith('ashlar-') && !o.gone);
+      assert.ok(
+        moving.some((o) => o.rb.isDynamic() && o.rb.mass() > 0 && o.shifted && Math.abs(sim.pos(o)[1] - o.home[1]) > 0.1),
+      );
+      assert.ok(new Set(moving.map((o) => o.rb.handle)).size > 1);
+      assert.ok(moving.every((o) => bonded.has(o.rb.handle)), 'released blocks keep their original bodies');
+      view.update(events, e.tick);
+      assert.equal(count(), before - m.loose!.length);
+      view.update(events, e.tick - 1);
+      assert.equal(count(), before);
+      view.update(events, e.tick);
+      assert.equal(count(), before - m.loose!.length);
+    } finally {
+      sim.free();
+      view.dispose();
+    }
+  });
+  test(s.id + ' a cleared breach admits a ray and a troop path while the next wall stands', () => {
+    const sim = empty(s),
+      events: SimEvent[] = [];
+    try {
+      advance(sim, 1);
+      const ray = () => sim.w.castRay(new RAPIER.Ray({ x, y: 1.7, z: 2 }, { x: 0, y: 0, z: -1 }), 4.8, true);
+      const route = () => sim.nav.path(x, 3, x, -4, 0.6, 0, 1, { links: false }).ok;
+      assert.ok(ray());
+      assert.ok(!route());
+      // Isolate the standing wall from rubble, which can itself plug a breach.
+      for (let i = 0; i < 3; i++) {
+        sim.boulder([x, 0.37, 4], [0, 0, -24], 340, 'raid');
+        events.push(...advance(sim, 38));
+        for (const o of sim.bodies) if (!o.gone && (o.kind === 'stone' || o.kind === 'boulder')) sim.remove(o);
+        events.push(...advance(sim, 15));
+      }
+      assert.ok(!ray());
+      assert.ok(route());
+      assert.equal(sim.floor(x, -1), 0);
+      assert.ok(sim.floor(x + (narrows ? -2.25 : 2.36), -1) > 3);
       const r = newRecording(1, s.starter, s);
       r.events = events;
-      const inWay = (tick: number) => terrainAt(r, tick).some(t => Math.abs(t.c[0] - x) < t.h[0] && Math.abs(t.c[2] + 1) < t.h[2]);
-      assert.ok(!inWay(breach.tick)); assert.ok(inWay(breach.tick - 1));
-      view.update(events, breach.tick);
-      const cut = mesh.geometry.drawRange.count; assert.ok(cut < mesh.geometry.index!.count);
-      view.update(events, 0); assert.equal(mesh.geometry.drawRange.count, mesh.geometry.index!.count);
-      view.update(events, breach.tick); assert.equal(mesh.geometry.drawRange.count, cut);
-    } finally { sim.free(); view.dispose(); }
+      const inWay = (tick: number) =>
+        terrainAt(r, tick).some((t) => Math.abs(t.c[0] - x) < t.h[0] && Math.abs(t.c[2] + 1) < t.h[2]);
+      assert.ok(inWay(0));
+      assert.ok(!inWay(sim.tick));
+      assert.ok(inWay(0));
+    } finally {
+      sim.free();
+    }
   });
-  test(s.id + ' a high tower strike leaves a stump and drops the unsupported gate arch', () => {
-    const sim = empty(s), x = s.id === 'narrows' ? 3.1 : 4.2;
+  test(s.id + ' a high tower strike opens the near ring without erasing the far side or gate arch', () => {
+    const sim = empty(s),
+      x = narrows ? 3.1 : 4.2;
     try {
-      const hit = () => { sim.boulder([x, 6, 5], [0, 0, -16], 140, 'raid'); return advance(sim, 65); };
-      const events = [...hit(), ...hit()];
-      assert.ok(events.some(e => e.type === 'fracture' && /Tower/.test(e.observed) && e.masonry!.height > 0));
-      assert.ok(events.some(e => e.type === 'fracture' && /arch/.test(e.observed) && e.power === 0));
-      assert.ok(sim.floor(x, 0) < 5); assert.ok(sim.floor(s.id === 'narrows' ? 11.7 : -4.2, 0) > 7);
-    } finally { sim.free(); }
+      advance(sim, 1);
+      // Centre the probe on a single wedge, away from the joint between two stones.
+      const bay = bays(s).find((b) => b.kind === 'tower' && Math.abs(b.boxes[0].c[0] - x) < 0.1)!;
+      const ring = stones(bay).filter((o) => o.role === 'ring' && o.c[2] > 1.4 && Math.abs(o.c[1] - 5.85) < 0.4);
+      const probe = (o: (typeof ring)[number]) =>
+        sim.w.castRay(
+          new RAPIER.Ray({ x: o.c[0], y: o.c[1], z: 4 }, { x: 0, y: 0, z: -1 }),
+          8,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          (c) => !!sim.fortress?.section(c.handle),
+        )?.timeOfImpact;
+      const intact = ring.map(probe);
+      sim.boulder([x, 6, 5], [0, 0, -16], 140, 'raid');
+      const events = advance(sim, 100);
+      const hit = events.find((e) => e.type === 'fracture' && e.observed.startsWith('Tower'))!;
+      assert.ok(hit.masonry!.loose!.length > 0);
+      assert.ok(!events.some((e) => e.observed.includes('arch')));
+      assert.ok(ring.some((o, i) => hit.masonry!.loose!.includes(o.key) && probe(o)! > intact[i]! + 1));
+      assert.ok(sim.floor(x, 0) > 7);
+      assert.ok(sim.bodies.some((o) => o.parent === hit.id && o.ring && o.col.shapeType() === RAPIER.ShapeType.ConvexPolyhedron));
+    } finally {
+      sim.free();
+    }
   });
-  test(s.id + ' inner stronghold can lose a bay and the spire needs its central support', () => {
-    const sim = empty(s), narrows = s.id === 'narrows';
+  test(s.id + ' the gate arch falls when its bearing stones are knocked out', () => {
+    const sim = empty(s);
+    try {
+      // Fire across the opening, below the arch, into the flank of one tower.
+      sim.boulder([narrows ? 7.4 : 0, 3.57, 0.65], [narrows ? -24 : 24, 0, 0], 340, 'raid');
+      const events = advance(sim, 45);
+      const tower = events.find((e) => e.observed.startsWith('Tower lost'))!;
+      const arch = events.find((e) => e.observed === 'Gate arch collapsed')!;
+      assert.equal(arch.other, tower.id);
+      assert.equal(arch.power, 0);
+      assert.equal(arch.masonry!.height, bays(s)[arch.masonry!.index].base);
+      assert.ok(sim.floor(narrows ? 11.7 : -4.2, 0) > 7);
+    } finally {
+      sim.free();
+    }
+  });
+  test(s.id + ' a heavy inner hit dislodges courses and the spire needs its central support', () => {
+    const sim = empty(s);
     try {
       const p: V3 = narrows ? [2, 6, -21] : [0, 8, -33];
       sim.boulder(p, [0, 0, -24], 340, 'raid');
       const events = advance(sim, 40);
-      assert.ok(events.some(e => e.type === 'fracture' && e.observed.includes(narrows ? 'Keep' : 'Abbey')));
-      if (!narrows) assert.ok(events.some(e => e.observed === 'Spire collapsed'));
-      assert.ok(events.filter(e => e.type === 'fracture').every(e => e.masonry!.height === bays(s)[e.masonry!.index].base));
-    } finally { sim.free(); }
+      const e = events.find((e) => e.type === 'fracture' && e.observed.includes(narrows ? 'Keep' : 'Abbey'))!;
+      assert.ok(e.masonry!.loose!.length > 1);
+      assert.ok(e.masonry!.loose!.length < stones(bays(s)[e.masonry!.index]).length);
+      if (!narrows) assert.ok(events.some((e) => e.observed === 'Spire collapsed'));
+    } finally {
+      sim.free();
+    }
   });
 }
 
@@ -72,7 +167,7 @@ test('a ram can breach masonry when there is no wooden gate to attack', () => {
   const s = CASTLES.narrows;
   const r = run({ ...s.starter, pieces: [], fastenings: [], units: [] }, {
     ...s, groups: [], objective: false, engines: [{ id: 'ram-1', type: 'ram', t: 0, x: -8.025, z: 8, yaw: 180 }],
-  }, {}, undefined, 23);
+  }, {}, undefined, 56);
   try {
     const crack = r.events.find(e => e.type === 'strain' && e.masonry);
     const fall = r.events.find(e => e.type === 'fracture' && e.id === crack?.id);

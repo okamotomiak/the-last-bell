@@ -94,7 +94,7 @@ export class Roll {
     if (S.fortress && !spare) for (const t of S.fortress.targets(p, false)) {
       const yaw = Math.atan2(t.p[0] - p[0], t.p[2] - p[2]), n = this.nose(e, yaw);
       const h = this.look(e, yaw, Math.hypot(t.p[0] - n[0], t.p[2] - n[2]) + 0.5);
-      if (!h || h.name !== t.target) continue;
+      if (!h || (h.name !== t.target && !(ram && h.name.startsWith('masonry-') && Math.abs(t.p[0]-p[0])<0.75))) continue;
       const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d];
       const over = ram ? null : this.over(to, yaw);
       if (!ram && !over) continue;
@@ -133,7 +133,10 @@ export class Roll {
     const b = h.b; S.emit('chop', e.id, `${label(e.id)} struck ${label(b.id)}`, at, { other: b.id, power });
     for (const u of S.units.list) if (!u.b.gone && u.side === 'home') { const p = sub(S.units.at(u), at), a = p[0] * f[0] + p[2] * f[2], l = Math.abs(p[0] * f[2] - p[2] * f[0]); if (a > 0 && a < 1 && l < 0.7 && Math.abs(p[1]) < 1.2) S.units.push(u, f, 3.6, e.id); }
     if (b.kind !== 'gate' && b.kind !== 'bridge') b.rb.applyImpulseAtPoint(v([f[0] * power, 0, f[2] * power].map(x => x * (isWooden(b) ? 0.3 : 1)) as V3), v(at), true);
-    if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (b.kind === 'gate' || b.kind === 'bridge' ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
+    if (b.parent?.startsWith('masonry-')) {
+      S.emit('fracture',b.id,'The ram crushed a loose stone',at,{other:e.id,power});
+      S.remove(b);
+    } else if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (b.kind === 'gate' || b.kind === 'bridge' ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
   }
   /** Nothing left in front of the log. Either the way is open and the ram backs off to let people by, or there is more to break. */
   private through(e: Engine, c: Course) {

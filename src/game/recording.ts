@@ -1,4 +1,5 @@
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
+import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
 import { cost, isBlade, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
@@ -303,12 +304,17 @@ export function terrainAt(r: Recording, tick: number): Box[] {
   const events = indexOf(r).masonry, count = since(events, Math.floor(tick) + 1);
   const cached = surfaces.get(r);
   if (cached?.count === count) return cached.boxes;
-  const heights = new Map<number, number>();
+  const states = new Map<number, NonNullable<SimEvent['masonry']>>();
   for (let i = 0; i < count; i++) {
     const m = events[i].masonry!;
-    heights.set(m.index, m.height);
+    states.set(m.index, m);
   }
-  const boxes = s.terrain.filter(permanent).concat(bays(s).flatMap(b => remaining(b, heights.get(b.index) ?? b.crown)));
+  const boxes = s.terrain.filter(permanent).concat(bays(s).flatMap(b => {
+    const m = states.get(b.index);
+    if (!m?.loose?.length) return remaining(b, m?.height ?? b.crown);
+    const loose = new Set(m.loose);
+    return stones(b).filter(o => !loose.has(o.key)).map(stoneBox);
+  }));
   surfaces.set(r, { count, boxes });
   return boxes;
 }

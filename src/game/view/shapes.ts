@@ -1,6 +1,7 @@
 // Modelling kit: bevelled boxes, poles and cloth collected into one geometry with colour, surface and bevel data per corner.
 import * as THREE from 'three';
 import { ARCH, RACK, SPEC } from '../../sim/model.ts';
+import { taper } from '../../sim/ashlar.ts';
 import { hash } from '../../sim/math.ts';
 import { S, type Surf } from './material.ts';
 
@@ -94,6 +95,14 @@ export const frameGeo = () => kit(k => {
 export const splinterGeo = () => kit(k => {
   const n = 9; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2, h = 0.35 + 1.3 * hash(i, 4), m = (a + b) / 2 + 0.2, t = [Math.cos(m) * 0.72, h, Math.sin(m) * 0.72], A = [Math.cos(a) * 0.97, -0.05, Math.sin(a) * 0.97], B = [Math.cos(b) * 0.97, -0.05, Math.sin(b) * 0.97], O = [0, 0.12, 0]; k.raw([B, A, t, O, B, t, A, O, t], { s: 'wood', c: i % 2 ? COL.cutWood : '#d1a468' }); }
 });
+// Trapezoidal radial stones fit together without overlapping at the inner edge.
+export const ringStoneGeo = () => {
+  const geo = stoneGeo(),
+    p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) p.setX(i, p.getX(i) * taper);
+  geo.computeVertexNormals();
+  return geo;
+};
 export const stoneGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: '#ffffff', tint: true }, 0.028, true));
 export const brokenGeo = () => kit(k => { // rough face on a cracked stone, pointing +x, unit cross section
   const n = 4, q = (i: number, j: number) => [i && j && i < n && j < n ? (hash(i * 7, j) - 0.35) * 0.11 : 0, j / n - 0.5, i / n - 0.5, 0, (j ? (j === n ? -1 : 0) : 1) * 0.02, (i ? (i === n ? -1 : 0) : 1) * 0.02];
