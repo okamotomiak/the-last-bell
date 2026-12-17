@@ -30,6 +30,8 @@ export const CAPTAIN = {
   raised: ['The work is done. A fine job.'],
   trained: ['A new soldier for the wall. Good.'],
   learnt: ['We have worked it out. Put it to use.'],
+  arrows: ['Fire arrows! Now we can burn them out!'],
+  burning: ['Their engine is burning!'],
   target: ['All on that one! Bring it down!'],
   back: ['Fall back! Back to the bell!'],
   hold: ['To your posts! Hold the line!'],
@@ -52,7 +54,7 @@ export type Cue = keyof typeof CAPTAIN;
 type Reply = keyof typeof SOLDIER;
 const ORDERS: Cue[] = ['target', 'back', 'hold', 'sally', 'return', 'burn', 'open', 'shut'];
 /** Higher cuts in over lower. Orders are the player's own, so they always come through. */
-const RANK: Partial<Record<Cue, number>> = { win: 9, lose: 9, bell: 7, drop: 7, safe: 6, breach: 5, tower: 5, captain: 4, ram: 4, ladder: 4, climb: 4, fire: 4, strain: 4, jam: 4, wave: 4, big: 4, rain: 1, stuck: 1, raised: 1, trained: 1, learnt: 1 };
+const RANK: Partial<Record<Cue, number>> = { win: 9, lose: 9, bell: 7, drop: 7, safe: 6, breach: 5, tower: 5, captain: 4, ram: 4, ladder: 4, climb: 4, fire: 4, strain: 4, jam: 4, wave: 4, big: 4, arrows: 3, rain: 1, stuck: 1, raised: 1, trained: 1, learnt: 1 };
 /** Seconds before the same call can come again. */
 const QUIET: Partial<Record<Cue, number>> = { bell: 12, safe: 12, wave: 20, big: 20, loss: 45, run: 45, thief: 45, stuck: 120, rain: 60, win: 0, lose: 0 };
 const rank = (c: Cue) => (ORDERS.includes(c) ? 8 : RANK[c] ?? 2);
@@ -69,7 +71,7 @@ export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type'> & { side?:
     case 'chop': return b?.type === 'ram' ? 'ram' : null;
     case 'impact': return b?.kind === 'engine' && b.type !== 'ram' ? 'stones' : null;
     case 'breach': return 'breach';
-    case 'ignite': return foe ? null : 'fire';
+    case 'ignite': return foe ? (b?.kind === 'engine' ? 'burning' : null) : 'fire';
     case 'strain': case 'ruin': return 'strain';
     case 'capture-start': return 'bell';
     case 'capture-lost': return 'safe';
@@ -83,7 +85,7 @@ export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type'> & { side?:
     case 'muster': return e.observed.startsWith('Raiders find no way') ? 'stuck' : null;
     case 'raised': return 'raised';
     case 'built': return e.observed.endsWith('ready to fight') ? 'trained' : null;
-    case 'learnt': return 'learnt';
+    case 'learnt': return e.other === 'oil' ? 'arrows' : 'learnt';
     case 'win': return 'win';
     case 'lose': return 'lose';
     default: return null;

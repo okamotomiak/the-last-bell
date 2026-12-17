@@ -19,6 +19,9 @@ test('the captain calls the moments that matter, and only those', () => {
   assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'guard', side: 'home' }, false), 'loss');
   assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'villager', side: 'home' }, false), null);
   assert.equal(cueOf(ev('fall'), undefined, false), null);
+  assert.equal(cueOf(ev('ignite'), { kind: 'engine', type: 'ram', side: 'raid' }, false), 'burning');
+  assert.equal(cueOf({ ...ev('learnt'), other: 'oil' }, undefined, true), 'arrows');
+  assert.equal(cueOf({ ...ev('learnt'), other: 'pits' }, undefined, true), 'learnt');
   assert.equal(cueOfOrder({ type: 'sally', on: false }), 'return');
   assert.equal(cueOfOrder({ type: 'target', id: null }), null);
 });

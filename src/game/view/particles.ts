@@ -15,16 +15,20 @@ varying vec2 vUv; varying vec4 vC; varying vec4 vT; varying float vFog;
 void main() {
   vUv = uv * 2.0 - 1.0; vC = iC; vT = iT;
   vec4 c = viewMatrix * vec4(iP.xyz, 1.0); vec2 q = position.xy * 2.0;
-  if (iT.x > 3.5) { vec4 w = viewMatrix * vec4(iP.xyz + vec3(q.x, 0.0, q.y) * iP.w, 1.0); gl_Position = projectionMatrix * w; vFog = -w.z; return; }
+  if (iT.x > 3.5 && iT.x < 5.5) { vec4 w = viewMatrix * vec4(iP.xyz + vec3(q.x, 0.0, q.y) * iP.w, 1.0); gl_Position = projectionMatrix * w; vFog = -w.z; return; }
   if (iV.w > 0.0) {
     vec3 a = (viewMatrix * vec4(iV.xyz, 0.0)).xyz; float L = max(length(a.xy), 0.001); vec2 d = a.xy / L;
     c.xy += (d * q.y * (iP.w + iV.w * L) + vec2(d.y, -d.x) * q.x * iP.w);
   } else { float s = sin(iT.y), k = cos(iT.y); c.xy += mat2(k, s, -s, k) * q * iP.w; }
+  if (iT.x > 5.5) c.xyz *= 1.0 - min(0.5, (iT.x > 7.5 ? 0.7 : 0.15) * iP.w / max(0.1, length(c.xyz))); // a little nearer, so walls and ground do not slice it
   vFog = -c.z; gl_Position = projectionMatrix * c;
 }`;
 const FRAG = /* glsl */ `
-uniform sampler2D uTex; uniform vec3 uLight; uniform vec3 fogColor; uniform float fogNear, fogFar;
+uniform sampler2D uTex, uFire; uniform vec3 uLight; uniform vec3 fogColor; uniform float fogNear, fogFar;
 varying vec2 vUv; varying vec4 vC; varying vec4 vT; varying float vFog;
+// one cell of a looping sheet, blended into the next. at: corner, cell: size of a cell in the picture, n: columns and frames
+float cell(vec2 at, vec2 cell, vec2 n, float f, vec2 uv) { return texture2D(uFire, at + (vec2(mod(f, n.x), floor(f / n.x)) + uv) * cell).r; }
+float film(vec2 at, vec2 size, vec2 n, float u, vec2 uv) { float f = fract(u) * n.y, i = floor(f); return mix(cell(at, size, n, i, uv), cell(at, size, n, mod(i + 1.0, n.y), uv), f - i); }
 void main() {
   float r = length(vUv), a = 0.0, glow = vT.z; vec3 c = vC.rgb;
   if (vT.x < 0.5) { float n = texture2D(uTex, vUv * 0.22 + vT.w).r; a = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.9); c *= 0.8 + 0.35 * n + 0.18 * vUv.y; }
@@ -34,7 +38,16 @@ void main() {
   } else if (vT.x < 2.5) a = step(max(abs(vUv.x), abs(vUv.y) * (1.0 + vT.w)), 0.95);
   else if (vT.x < 3.5) { a = smoothstep(1.0, 0.0, abs(vUv.x)) * smoothstep(1.0, 0.2, abs(vUv.y)); a *= a; }
   else if (vT.x < 4.5) a = smoothstep(0.72, 0.86, r) * smoothstep(1.0, 0.9, r);
-  else { float n = texture2D(uTex, vUv * 0.3 + vT.w).r; a = smoothstep(0.86, 0.74, r + (n - 0.5) * 0.7); c *= 0.75 + 0.5 * smoothstep(0.3, 0.8, r); }
+  else if (vT.x > 7.5) { a = max(0.0, 1.0 - r); a *= a; }
+  else if (vT.x > 6.5) {
+    vec2 uv = clamp(vec2(vUv.x, -vUv.y) * 0.5 + 0.5, 0.01, 0.99); vec2 n = vec2(8.0, 64.0), k = vec2(1.0 / 32.0, 1.0 / 16.0);
+    a = film(vec2(0.5, 0.5), k, n, vT.w, uv); float lit = film(vec2(0.75, 0.5), k, n, vT.w, uv); c *= 0.45 + 1.1 * lit;
+  } else if (vT.x > 5.5) {
+    vec2 uv = clamp(vec2(mod(vT.y, 2.0) < 0.5 ? vUv.x : -vUv.x, -vUv.y) * 0.5 + 0.5, 0.01, 0.99);
+    float h = vT.y < 1.5 ? film(vec2(0.0), vec2(1.0 / 16.0, 0.25), vec2(8.0, 32.0), vT.w, uv) : film(vec2(0.5, 0.0), vec2(1.0 / 32.0, 1.0 / 8.0), vec2(16.0, 64.0), vT.w, uv);
+    h *= smoothstep(0.0, 0.34, 1.0 - uv.y - 2.6 * (uv.x - 0.5) * (uv.x - 0.5)); // round off the burner the film was shot on
+    a = smoothstep(0.04, 0.6, h); c = vC.rgb * vec3(0.3 + 1.25 * h, 1.2 * h * h, 0.65 * h * h * h * h);
+  } else { float n = texture2D(uTex, vUv * 0.3 + vT.w).r; a = smoothstep(0.86, 0.74, r + (n - 0.5) * 0.7); c *= 0.75 + 0.5 * smoothstep(0.3, 0.8, r); }
   a *= vC.a; if (a < 0.004) discard;
   c *= mix(uLight, vec3(1.0), glow); float f = smoothstep(fogNear, fogFar, vFog); c = mix(c, fogColor, f * (1.0 - glow)); a *= 1.0 - f * 0.4;
   gl_FragColor = vec4(c * a, a * (1.0 - glow * 0.85));
@@ -46,9 +59,11 @@ function blob() {
   for (let i = 0; i < 260; i++) { const r = 3 + hash(i, 5) * 11, u = hash(i, 1) * n, v = hash(i, 2) * n, g = hash(i, 3) > 0.5 ? 255 : 0; for (const a of [-n, 0, n]) for (const b of [-n, 0, n]) { const d = x.createRadialGradient(u + a, v + b, 0, u + a, v + b, r); d.addColorStop(0, `rgba(${g},${g},${g},.2)`); d.addColorStop(1, `rgba(${g},${g},${g},0)`); x.fillStyle = d; x.fillRect(u + a - r, v + b - r, r * 2, r * 2); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
-const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, GROUND = 0.03;
+/** Flames and smoke filmed from a fluid simulation: Unity Labs' free VFX image sequences (CC0), packed into one grey picture. */
+function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.flipY = false; t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
+const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
-const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b');
+const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 
 export class Particles {
@@ -57,7 +72,7 @@ export class Particles {
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.a = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, this.a[i]));
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTex: { value: blob() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     this.mesh = new THREE.InstancedMesh(g, mat, this.cap); this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.mesh.renderOrder = 5; this.mesh.count = 0;
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
@@ -116,6 +131,10 @@ export class Particles {
     const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p; this.dust(p, s, k, 5 + t.power * 6, t.stone ? cSTONE : cDUST, 0.5 + t.power * 0.8, 0.4 + t.power * 0.35, 0.2 + t.power * 0.16, 0.4 + t.power * 0.3, 1.1 + t.power * 0.5);
     if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 7, t.p[1] < 0.8 ? cDUST : cSTONE, 2.4 + t.power, 0.055); this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); }
   }
+  /** One filmed flame standing on x, y, z. w is half its width, look picks the sheet and which way round, u runs through the loop. */
+  private flame(x: number, y: number, z: number, w: number, alpha: number, look: number, u: number, wx: number, wz: number) {
+    const L = Math.hypot(wx, 1, wz); this.put(FIRE, x + (wx / L) * w * 2, y + (w * 2) / L, z + (wz / L) * w * 2, w, WHITE, alpha, 0.62, look, u % 1, wx / L, 1 / L, wz / L, w);
+  }
   /** Thin pale smoke from chimneys. k is how busy the hearth is. */
   hearths(list: Flame[], n: number, time: number, wx: number, wz: number) {
     for (let i = 0; i < n; i++) { const f = list[i], N = Math.ceil(5 * Math.max(0.6, this.density)); for (let j = 0; j < N; j++) { const L = 3.4, c = time / L + j / N + f.seed, id = Math.floor(c), u = c - id, h = hash(id * 13 + j, Math.floor(f.seed * 9973)), y = u * (1 + 0.5 * f.k); this.put(PUFF, f.x + wx * u * u * 2.6 + Math.sin(u * 5 + h * 6) * 0.05 * (1 + u), f.y + y, f.z + wz * u * u * 2.6 + (h - 0.5) * 0.12 * u, f.r * (0.8 + u * 3.4), cHEARTH[j % 2], (0.2 + 0.3 * f.k) * Math.min(1, u * 8) * (1 - u) ** 1.4, 0, h * 6 + u, h); } }
@@ -125,17 +144,19 @@ export class Particles {
     const few = n > 40 ? 0.6 : 1;
     for (let i = 0; i < n; i++) {
       const f = list[i], k = Math.sqrt(f.k), N = Math.ceil(4 * this.density * few); if (f.k < 0.15) continue;
-      for (let j = 0; j < N; j++) { const L = 2.6, c = time / L + j / N + f.seed, id = Math.floor(c), u = c - id, h = hash(id * 13 + j, Math.floor(f.seed * 9973)), y = u * 3.4; this.put(PUFF, f.x + wx * u * u * 4 + (h - 0.5) * 0.5, f.y + 0.35 + y, f.z + wz * u * u * 4 + (hash(id, j + 7) - 0.5) * 0.5, (0.22 + u * 0.95) * (0.6 + k * 0.5), cSMOKE[j % 2], 0.4 * k * Math.min(1, u * 6) * (1 - u) ** 1.3, 0, h * 6 + u, h); }
+      for (let j = 0; j < N; j++) { const L = 2.6, c = time / L + j / N + f.seed, id = Math.floor(c), u = c - id, h = hash(id * 13 + j, Math.floor(f.seed * 9973)), y = u * 3.4; this.put(SMOKE, f.x + wx * u * u * 4 + (h - 0.5) * 0.5, f.y + 0.6 + y, f.z + wz * u * u * 4 + (hash(id, j + 7) - 0.5) * 0.5, (0.45 + u * 1.5) * (0.6 + k * 0.5), cSMOKE[j % 2], 0.95 * k * Math.min(1, u * 5) * (1 - u) ** 1.3, 0, (h - 0.5) * 2 + u * (h - 0.5), h + u * 0.7); }
     }
     for (let i = 0; i < n; i++) {
-      const f = list[i], k = Math.sqrt(f.k), N = Math.max(3, Math.ceil(7 * this.density * few)), sc = Math.max(0.16, f.r) * 0.8 + 0.1;
+      const f = list[i], k = Math.sqrt(f.k), N = this.density * few < 0.6 ? 2 : 3, sc = Math.max(0.16, f.r) * 0.8 + 0.1;
       if (!f.r) { // a torch in someone's hand
-        for (let j = 0; j < 5; j++) { const L = 0.36 + 0.08 * (j % 3), c = time / L + j * 0.618 + f.seed * 7, id = Math.floor(c), u = c - id, h = hash(id * 17 + j, Math.floor(f.seed * 9973)), g = hash(id + 3, j * 5), s = 0.125 * (1 - u * 0.6); this.put(FLAME, f.x + (h - 0.5) * 0.06 + wx * u * 0.1, f.y + 0.05 + u * 0.24, f.z + (g - 0.5) * 0.06 + wz * u * 0.1, s, cFIRE[j % 2], 0.85 * (1 - u) ** 0.7 * Math.min(1, u * 8), 0.9, 0, h, wx * 0.3, 1, wz * 0.3, s * 0.5); }
+        this.put(HALO, f.x, f.y + 0.15, f.z, 0.55, cGLOW[1], 0.2 + 0.04 * Math.sin(time * 13 + f.seed * 40), 1);
+        this.flame(f.x, f.y - 0.04, f.z, 0.13, 1, 2, time * 1.1 + f.seed * 7, wx * 0.3, wz * 0.3); this.flame(f.x, f.y - 0.04, f.z, 0.1, 0.8, 1, time * 0.9 + f.seed * 3, wx * 0.3, wz * 0.3);
         const c = time / 0.9 + f.seed * 5, id = Math.floor(c), u = c - id; if (hash(id, 9) < 0.6) this.put(SPARK, f.x + Math.sin(u * 8 + id) * 0.05 + wx * u * 0.4, f.y + 0.1 + u * 0.8, f.z + wz * u * 0.4, 0.016, cGLOW[id & 1], 1 - u, 1, 0, 0, wx, 2, wz, 0.02); continue;
       }
+      this.put(HALO, f.x, f.y + 0.35 * k, f.z, (1.1 + sc * 1.6) * k, cGLOW[1], (0.15 + 0.03 * Math.sin(time * 11 + f.seed * 50)) * k, 1);
       for (let j = 0; j < N; j++) {
-        const L = 0.62 + 0.2 * (j % 3), c = time / L + j * 0.618 + f.seed * 7, id = Math.floor(c), u = c - id, h = hash(id * 17 + j, Math.floor(f.seed * 9973)), g = hash(id + 3, j * 5), s = (0.3 + sc * 0.55) * (0.45 + 0.6 * k) * Math.sin(Math.min(1, u * 1.5 + 0.22) * 1.9);
-        this.put(FLAME, f.x + (h - 0.5) * sc * 1.5 + wx * u * 0.9, Math.max(f.y, s * (1 - u * 0.55) + s * 0.4) + u * (0.55 + 0.5 * k) * (0.7 + sc), f.z + (g - 0.5) * sc * 1.5 + wz * u * 0.9, s * (1 - u * 0.55), cFIRE[j % 2], 0.78 * (1 - u) ** 0.8 * Math.min(1, u * 8), 0.9, 0, h, wx * 0.9, 1, wz * 0.9, s * 0.5);
+        const h = hash(j, Math.floor(f.seed * 9973)), g = hash(j + 5, Math.floor(f.seed * 997)), w = (0.26 + sc * 0.56) * (0.45 + 0.6 * k) * (1.15 - 0.3 * g);
+        this.flame(f.x + (h - 0.5) * sc * 1.3, f.y - 0.1 - w * 0.15, f.z + (g - 0.5) * sc * 1.3, w, 0.95, (j + Math.floor(h * 2) * 2) % 4, time * (0.65 + 0.2 * h) + g * 5 + f.seed * 7, wx * 0.35, wz * 0.35);
       }
       for (let j = 0; j < 2 * this.density; j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
     }
@@ -185,5 +206,5 @@ export class Particles {
       if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.022, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = s.from[1] + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.15 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
     }
   }
-  dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.dispose(); this.arrows.dispose(); }
+  dispose() { this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }
 }
