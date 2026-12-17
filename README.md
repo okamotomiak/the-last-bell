@@ -48,6 +48,7 @@ node --experimental-strip-types tests/survival.lab.ts normal 1 4
 - `src/sim/` is the game's rules and physics, with no drawing. `tune.ts` has the strengths and limits, `survival.ts` the waves and pay, `challenges/` the twelve yards and, in `castles.ts`, the two castles.
 - `src/game/` is everything you see: `view/` draws the world, `ui/` has one file per screen, `store.ts` holds the state, `recording.ts` the replay.
 - `public/sfx/` has the sounds, with a list of how each was made.
+- `public/fx/` has the fire and smoke picture, from Unity Labs' free CC0 flipbooks; `CREDITS.md` there says how it is packed.
 - The physics runs in a worker and only as far ahead as the page has watched, so the live view and the replay are the same recording. Orders are part of that recording.
 
 Rapier does not report the load on a joint. Fastenings are ball joints with springs, and the load is read from how far each spring bends (about 8% accurate in the calibration check). The load view is for comparing pieces, not for real engineering.
