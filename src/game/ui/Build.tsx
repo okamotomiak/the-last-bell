@@ -18,7 +18,7 @@ import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
 
 export const toolCost = (t: Tool) => (isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
-export const allowed = (t: Tool, s: Scenario) => (isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : true);
+export const allowed = (t: Tool, s: Scenario) => (isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
 export const KEYED: Partial<Record<Tool, string>> = { select: '1', post: '2', beam: '3', stone: '4', fasten: '5', erase: '6' };
 const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'People', kinds: UNIT_KINDS }];
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
@@ -37,7 +37,7 @@ export function Dock() {
   const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
   return (
     <section className="dock" aria-label="Pieces">
-      <div className="fixed-tools" role="toolbar" aria-label="Tools">{([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={`${name} (${KEYED[t]})`} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span></button>)}</div>
+      <div className="fixed-tools" role="toolbar" aria-label="Tools">{([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={`${name} (${KEYED[t]})`} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span></button>)}</div>
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
         {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} over={toolCost(t) > left} />)}</div></div>)}
       </div>
@@ -51,12 +51,12 @@ export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ?
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 export function Tip() {
   const { tool, tag, seen, ledger } = usePick('tool', 'tag', 'seen', 'ledger'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : HOW[tool]?.[coarse() ? 1 : 0];
-  if (tag) return <p className="tip panel" role="status">
+  if (tag && (tag.detail || (tag.error && tag.n > 0))) return <p className="tip panel" role="status">
     <span className="sr-only">{tag.error || tag.price}</span>
     {tag.detail && <b>{tag.detail}</b>}
     {tag.error && tag.n > 0 ? <span className="bad"> {tag.price}</span> : null}
   </p>;
-  return <p className="tip panel" role="status">{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></p>;
+  return <p className="tip panel" role="status">{tag && <span className="sr-only">{tag.error || tag.price}</span>}{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></p>;
 }
 /** Beside the thumb: what can be done with the piece in hand. */
 export function Adjust() {
@@ -80,21 +80,21 @@ function Inspector() {
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k } : f)) })); };
   return (
     <aside className="panel inspect" aria-label="Selected">
-      <header><Icon n={kind} /><b>{label(sel)}</b><span className="num">{toolCost(kind)}</span><B n="close" label="Close" go={() => set({ sel: null })} /></header>
+      <header><Icon n={kind} /><b>{label(sel)}</b>{!p?.fixed && <span className="num">{toolCost(kind)}</span>}<B n="close" label="Close" go={() => set({ sel: null })} /></header>
       <p className="dim">{a.line}</p>
       <About id={kind} />
       {p && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
-      {ties.length > 0 && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
-      {touches > 0 && p && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
+      {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
+      {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {u?.hp !== undefined && <div className="gauge"><span>Health</span><Meter v={u.hp / UNIT_SPEC[u.kind].hp} tone={u.hp / UNIT_SPEC[u.kind].hp > 0.34 ? 'warm' : 'bad'} label="Health" /></div>}
       {u && <Wounds list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
-      <div className="pad" role="group" aria-label="Move a little"><span>Move</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Arrow key, Shift for more" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>
+      {p?.fixed ? <p>Part of the castle. It stays where it is.</p> : <div className="pad" role="group" aria-label="Move a little"><span>Move</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Arrow key, Shift for more" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>}
       <div className="tools">
-        <B n="turn" label="Turn" k="R" go={() => turn(90)} />{p && !isTrap(p.kind) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} /><B n="lower" label="Lower" k="Q" go={() => raise(-0.25)} /></>}{(kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
-        <B n="copy" label="Duplicate" k="C" go={duplicate} /><B n="eye" label="Look closer" k="F" go={focusSelected} /><B n="erase" label="Remove" k="Del" go={remove} />
+        {!p?.fixed && <B n="turn" label="Turn" k="R" go={() => turn(90)} />}{p && !p.fixed && !isTrap(p.kind) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} /><B n="lower" label="Lower" k="Q" go={() => raise(-0.25)} /></>}{!p?.fixed && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
+        {!p?.fixed && <B n="copy" label="Duplicate" k="C" go={duplicate} />}<B n="eye" label="Look closer" k="F" go={focusSelected} />{!p?.fixed && <B n="erase" label="Remove" k="Del" go={remove} />}
       </div>
     </aside>
   );
@@ -104,7 +104,7 @@ export function Coming({ s }: { s: Scenario }) {
 }
 function Brief({ s }: { s: Scenario }) {
   const bp = useGame(g => g.bp), not = PALETTE.filter(g => !g.kinds.some(k => allowed(k, s))).map(g => g.name.toLowerCase());
-  return <><h2>{s.lesson}</h2><p>{s.brief}</p><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> Keep the bell frame whole</li></ul>{not.length > 0 && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
+  return <><h2>{s.lesson}</h2><p>{s.brief}</p><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> Keep the bell frame whole</li></ul>{not.length > 0 && !s.fixed && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
 }
 /** The panel on the left while building. It slides away. */
 function Yard() {

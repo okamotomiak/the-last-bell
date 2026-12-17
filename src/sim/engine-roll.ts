@@ -28,7 +28,7 @@ export class Roll {
     if (S.tick > SETTLE && (e.rate || c.phase === 'back')) {
       if (c.phase === 'idle') { if (S.tick >= c.since) this.plan(e, c); }
       else if (c.phase === 'turn') { const d = wrap(c.yaw - this.yaw(e)); if (Math.abs(d) < 0.015) this.go(e, c, 'go'); else turn = clamp(d * 4, -TURN, TURN) * e.rate; }
-      else if (c.phase === 'go') { speed = M.speed * e.rate; turn = clamp(wrap(c.yaw - this.yaw(e)) * 2, -0.2, 0.2); if (S.tick % 6 === 0) this.watch(e, c); if (c.phase !== 'go') speed = 0; else speed = Math.min(speed, 0.15 + c.left * 1.5); }
+      else if (c.phase === 'go') { speed = M.speed * e.rate * (e.b.lost! & 4 ? 0.5 : 1); turn = clamp(wrap(c.yaw - this.yaw(e)) * 2, -0.2, 0.2); if (S.tick % 6 === 0) this.watch(e, c); if (c.phase !== 'go') speed = 0; else speed = Math.min(speed, 0.15 + c.left * 1.5); }
       else if (c.phase === 'stuck') { if (S.tick % 30 === 0) this.stuck(e, c); }
       else if (c.phase === 'work') { if (e.type === 'ram') this.swing(e, c); else this.lower(e, c); }
       else if (c.phase === 'back') { speed = -0.6; if (S.tick - c.since > 210) { this.go(e, c, 'done'); e.need = 0; this.E.dismiss(e); } }
@@ -68,7 +68,7 @@ export class Roll {
     const h = this.look(e, c.yaw, 1.2); if (!h || h.d > 0.9) { this.go(e, c, 'go'); return; }
     if (this.S.tick - c.since > 480) { this.plan(e, c, true); if (c.phase === 'idle') this.giveUp(e, c, `${label(e.id)} was left standing`, `${h.name} is still in the way and there is no other clear path`); }
   }
-  private giveUp(e: Engine, c: Course, what: string, why: string) { c.phase = 'done'; e.need = 0; this.S.emit('blocked', e.id, what, this.S.pos(e.b), { inferred: why }); this.E.dismiss(e); }
+  giveUp(e: Engine, c: Course | null, what: string, why: string) { c ??= e.course = still(); c.phase = 'done'; e.need = 0; this.S.emit('blocked', e.id, what, this.S.pos(e.b), { inferred: why }); this.E.dismiss(e); }
 
   // ---- choosing ----
   private plan(e: Engine, c: Course, again = false) {

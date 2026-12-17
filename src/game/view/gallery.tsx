@@ -4,7 +4,7 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { ENGINE, HZ, QP, QQ, QS, SAMPLE, STRIDE, tickOf, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
+import { ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, STRIDE, tickOf, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { SPEC, UNIT_KINDS, archPieces, autoFasten, restY, surfaceAt, BUILDINGS, type Blueprint, type Kind, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { ballistic, hash } from '../../sim/math.ts';
 import { SCENARIOS } from '../../sim/scenarios.ts';
@@ -55,7 +55,9 @@ function pieces(o: Partial<Scenario>) {
 }
 function engines(o: Partial<Scenario>) {
   const g = new Show(o), R = 180; g.engine('catapult', 'raid', -7.4, 2.5, 0, cyc(5)); g.engine('trebuchet', 'raid', -3.2, 2, 0, cyc(6, 0.2)); g.engine('ballista', 'raid', 0.6, 3, 0, cyc(4, 0.4)); g.engine('ram', 'raid', 3.6, 2.2, 0, cyc(2.4, 0.2)); g.engine('tower', 'raid', 7.2, 2, 0, (t, a) => { a[8] = Math.min(1, Math.max(0, (t - 1) / 1.5)); });
-  g.engine('ballista', 'home', -6.5, 7.6, 0, cyc(4)); g.engine('mangonel', 'home', -3.8, 7.6, 0, cyc(5, 0.5)); g.engine('rocks', 'home', -1.5, 7.6, 0); g.engine('rocks', 'home', 0, 7.6, 0, (_, a) => { a[8] = 0.7; }); g.engine('catapult', 'raid', 3, 7.6, R, (t, a) => { cyc(5)(t, a); a[8] = 2 + a[8] * 0.99; }); for (const [i, x] of [-8.6, -6.2, -5, -1.2].entries()) g.man('crew', 'raid', x, 3.4, i % 2 ? -90 : 90, act(11, 1.2, i * 0.3)); return g;
+  g.engine('ballista', 'home', -6.5, 7.6, 0, cyc(4)); g.engine('mangonel', 'home', -3.8, 7.6, 0, cyc(5, 0.5)); g.engine('rocks', 'home', -1.5, 7.6, 0); g.engine('rocks', 'home', 0, 7.6, 0, (_, a) => { a[8] = 0.7; }); g.engine('catapult', 'raid', 3, 7.6, R, (t, a) => { cyc(5)(t, a); a[8] = 2 + a[8] * 0.99; }); for (const [i, x] of [-8.6, -6.2, -5, -1.2].entries()) g.man('crew', 'raid', x, 3.4, i % 2 ? -90 : 90, act(11, 1.2, i * 0.3));
+  // what is left when parts have broken off
+  const bits = (n: number): Anim => (_, a) => { a[9] = 1 + (n * LOST) / QS; }; ([['tower', 1], ['tower', 6], ['ram', 1], ['ram', 6], ['catapult', 1]] as const).forEach(([t, n], i) => g.engine(t, 'raid', -8 + i * 3.6, -3.5, 0, bits(n))); return g;
 }
 function people(o: Partial<Scenario>) {
   const g = new Show(o), types = [...RAID.map(t => [t, 'raid'] as const), ...UNIT_KINDS.map(t => [t, 'home'] as const)]; types.forEach(([t, s], i) => { for (let c = 0; c < 13; c++) { const x = -8.4 + c * 1.4, z = -0.4 + i * 1.15; g.man(t, s, x, z, 0, c === 0 ? walk(0, 1, 0.8, i * 0.1) : c === 9 ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : c === 5 ? (time, a) => { act(5, 3)(time, a); a[7] = ((time / 3) % 1 + 1) % 1; } : act(c, 1.1 + c * 0.05, i * 0.13)); } }); return g;

@@ -38,7 +38,7 @@ export class Throw {
 
   // ---- the working cycle ----
   work(e: Engine) {
-    const S = this.S, K = this.kit(e); if (e.spec?.shots?.length) return this.scripted(e, K);
+    const S = this.S, K = this.kit(e); if (this.E.lame(e)) { e.b.aux = 0; e.pick = null; return; } if (e.spec?.shots?.length) return this.scripted(e, K);
     if (S.tick < SETTLE || !e.rate) { e.b.aux = clamp((e.work - 0.1) / 0.85, 0, 1); return; }
     const total = K.cad * HZ, left = (1 - e.work) * total;
     if (left <= K.lead && !e.pick) {
@@ -63,7 +63,7 @@ export class Throw {
   }
   private tell(e: Engine, k: Pick, fireAt: number) { k.noted = k.to; this.S.aim({ tick: this.S.tick, id: e.id, fireAt, from: this.muzzle(e, k.to), target: k.to, flight: k.T, side: e.side }); }
   /** Every stone it was given has been thrown. */
-  spent(e: Engine) { const L = e.spec?.shots; return !!L?.length && L.every(s => tickOf(s.t) - Math.round(s.flight * HZ) < this.S.tick); }
+  spent(e: Engine) { const L = e.spec?.shots; return this.E.lame(e) || !!L?.length && L.every(s => tickOf(s.t) - Math.round(s.flight * HZ) < this.S.tick); }
   lanes(): Lane[] {
     const S = this.S, out = this.coming.filter(l => l.eta >= S.tick && this.E.find(l.id)); this.coming = out; const more: Lane[] = [];
     for (const e of this.E.list) if (e.alive && e.pick && e.rate) { const K = this.kit(e); more.push({ id: e.id, side: e.side, from: this.muzzle(e, e.pick.to), to: e.pick.to, r: K.r, flat: !!K.speed, eta: Math.round(Math.max(S.tick + ((1 - e.work) * K.cad * HZ) / e.rate, e.next) + e.pick.T * HZ) }); }
@@ -175,7 +175,7 @@ export class Throw {
       if (this.friends(p, K.speed ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
     };
     const want = S.orders.target, W = { trebuchet: 50, catapult: 48, ballista: 46, tower: 31, ram: 30 } as Partial<Record<EngineType, number>>;
-    for (const o of this.E.list) if (o.alive && o.side === 'raid') put(o.b, o.id === want ? 100 : W[o.type]! - (o.came && !o.crew.length ? 45 : 0) - dist(S.pos(o.b), at) * 0.05);
+    for (const o of this.E.list) if (o.alive && o.side === 'raid') put(o.b, o.id === want ? 100 : (this.E.lame(o) ? -60 : 0) + W[o.type]! - (o.came && !o.crew.length ? 45 : 0) - dist(S.pos(o.b), at) * 0.05);
     for (const k of this.knots(this.people('raid'))) put(k.b!, k.b!.id === want ? 100 : 10 + k.n - dist(k.p, at) * 0.05, !K.speed);
     return out.sort((a, b) => b.s - a.s);
   }

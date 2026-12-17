@@ -1,4 +1,4 @@
-import { HZ, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
+import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
 import { cost, isWreck, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
@@ -63,8 +63,8 @@ export const alive = (b: BodyMeta, tick: number) => b.born <= tick && tick < b.d
 /** True for a recording this version can draw. Older saves used another frame format. */
 export const readable = (r: Recording | null | undefined): r is Recording => !!r?.frames?.length && r.frames[0].xf instanceof Int16Array && Array.isArray(r.shots) && Array.isArray(r.aims);
 /** What `pose` writes: p xyz, q xyzw, load, aux, hp. */
-export const POSE = 10;
-/** Writes position, quaternion, load, aux and hp for one body, between frames. */
+export const POSE = 11;
+/** Writes position, quaternion, load, aux, hp and lost parts for one body, between frames. */
 export function pose(r: Recording, slot: number, tick: number, fi: number, out: Float32Array): boolean {
   const a = r.frames[fi],
     b = r.frames[Math.min(fi + 1, r.frames.length - 1)],
@@ -91,7 +91,8 @@ export function pose(r: Recording, slot: number, tick: number, fi: number, out: 
   out[7] = (A[o + 7] + (B[o + 7] - A[o + 7]) * u) / QS;
   // poses and burning are coded in whole steps, so a step between two frames must not be blended
   out[8] = Math.floor(x / (unit ? 1 : 2)) === Math.floor(y / (unit ? 1 : 2)) && Math.abs(y - x) < 0.5 ? x + (y - x) * u : u < 0.5 ? x : y;
-  out[9] = (A[o + 9] + (B[o + 9] - A[o + 9]) * u) / QS;
+  out[9] = ((A[o + 9] % LOST) + ((B[o + 9] % LOST) - (A[o + 9] % LOST)) * u) / QS;
+  out[10] = Math.floor(A[o + 9] / LOST);
   return true;
 }
 /** Copies one body's position at a frame. */
@@ -202,6 +203,15 @@ export class Index {
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), to = (n?: AimNote) => (n ? wrap(Math.atan2(n.target[0] - x, n.target[2] - z) - yaw) : 0), a = to(l[i - 1]), k = Math.min(1, (tick - l[i].tick) / 45);
     return a + wrap(to(l[i]) - a) * k * k * (3 - 2 * k);
   }
+  private lit = new Map<string, [number, [number, number, number]]>();
+  /** Where on an engine its latest fire began, in the engine's own frame. */
+  source(id: string, tick: number): [number, number, number] | null {
+    const l = this.fires.get(id), f = l?.findLast(x => x[0] <= tick); if (!f) return null; const old = this.lit.get(id); if (old?.[0] === f[0]) return old[1];
+    const e = this.r.events.find(x => x.type === 'ignite' && x.id === id && x.tick === f[0]), slot = this.slot.get(id), k = this.r.frames[frameAt(this.r, f[0])]; if (!e || slot === undefined || !k || slot >= k.n) return null;
+    const o = slot * STRIDE, x = -k.xf[o + 3] / QQ, y = -k.xf[o + 4] / QQ, z = -k.xf[o + 5] / QQ, w = k.xf[o + 6] / QQ, d = [0, 1, 2].map(i => e.pos[i] - k.xf[o + i] / QP);
+    const a = 2 * (y * d[2] - z * d[1]), b = 2 * (z * d[0] - x * d[2]), c = 2 * (x * d[1] - y * d[0]), at: [number, number, number] = [d[0] + w * a + y * c - z * b, d[1] + w * b + z * a - x * c, d[2] + w * c + x * b - y * a];
+    this.lit.set(id, [f[0], at]); return at;
+  }
   /** Scorch 0..1 left on a piece by its fires up to now. */
   scorch(id: string, tick: number) {
     const f = this.fires.get(rootId(id));
@@ -215,7 +225,7 @@ export class Index {
     return null;
   }
 }
-const LOUD = new Set<EvType>(['split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired']);
+const LOUD = new Set<EvType>(['split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired']);
 const indexes = new WeakMap<Recording, Index>();
 export const indexOf = (r: Recording) => {
   let i = indexes.get(r);
@@ -316,4 +326,4 @@ export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf
 /** 1 is calm, 0 is about to run. */
 export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
 /** Share of health left. */
-export const hpAt = (r: Recording, slot: number, tick: number) => { const f = r.frames[frameAt(r, tick)]; return f && slot < f.n ? f.xf[slot * STRIDE + 9] / QS : 1; };
+export const hpAt = (r: Recording, slot: number, tick: number) => { const f = r.frames[frameAt(r, tick)]; return f && slot < f.n ? (f.xf[slot * STRIDE + 9] % LOST) / QS : 1; };

@@ -45,19 +45,29 @@ const frames: Record<string, () => THREE.BufferGeometry> = {
     for (const x of [-1, 1]) k.box(0.05, 0.5, 0.62, { c: '#ffffff', tint: true, at: [x * 0.555, 0.5, 0.42] }, 0.02).box(0.06, 0.3, 0.09, { c: COL.chalk, at: [x * 0.56, 0.5, 0.42] }, 0.01).box(0.06, 0.09, 0.32, { c: COL.chalk, at: [x * 0.56, 0.55, 0.42] }, 0.01);
   }),
   ram: () => kit(k => {
-    for (const x of [-0.58, 0.58]) { k.box(0.15, 0.18, 3.35, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.45, 0] }, 0.02); for (const z of [-1.2, 1.2]) k.wheel(0.36, 0.12, { at: [x * 1.22, 0.36, z] }); for (const z of [-1.45, 0, 1.45]) k.timber([x, 0.5, z], [x, 1.3, z], 0.12, { c: COL.sawn }).timber([x * 1.12, 1.26, z], [0, 1.94, z], 0.11, { c: COL.dark }); }
+    for (const x of [-0.58, 0.58]) { k.box(0.15, 0.18, 3.35, { s: 'wood', ax: 2, c: COL.sawnB, at: [x, 0.45, 0] }, 0.02); for (const z of [-1.45, 0, 1.45]) k.timber([x, 0.5, z], [x, 1.3, z], 0.12, { c: COL.sawn }).timber([x * 1.12, 1.26, z], [0, 1.94, z], 0.11, { c: COL.dark }); }
     for (const z of [-1.55, 1.55]) k.box(1.3, 0.13, 0.13, { s: 'wood', ax: 0, c: COL.dark, at: [0, 0.45, z] }, 0.02); k.box(0.12, 0.12, 3.5, { s: 'wood', ax: 2, c: COL.dark, at: [0, 1.95, 0] }, 0.02);
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) k.box(0.52, 0.045, 0.92, { c: [COL.hide, COL.hideB, '#6b4a30', '#866244'][(i + j * 3 + (s > 0 ? 1 : 0)) % 4], at: [s * (0.24 + j * 0.42), 1.83 - j * 0.33 + (i % 2) * 0.012, (i - 1.5) * 0.86], r: [0, (hash(i, j + s) - 0.5) * 0.07, -s * 0.66] }, 0.018);
     for (const z of [-1.76, 1.76]) k.timber([-0.72, 1.16, z], [0, 1.9, z], 0.07, { c: COL.ember, s: 'plain' }).timber([0.72, 1.16, z], [0, 1.9, z], 0.07, { c: COL.ember, s: 'plain' });
   }),
+  ramRoof: () => kit(k => {
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) k.box(0.52, 0.045, 0.92, { c: [COL.hide, COL.hideB, '#6b4a30', '#866244'][(i + j * 3 + (s > 0 ? 1 : 0)) % 4], at: [s * (0.24 + j * 0.42), 1.83 - j * 0.33 + (i % 2) * 0.012, (i - 1.5) * 0.86], r: [0, (hash(i, j + s) - 0.5) * 0.07, -s * 0.66] }, 0.018);
+  }),
+  ramWheels: () => kit(k => { for (const x of [-0.58, 0.58]) for (const z of [-1.2, 1.2]) k.wheel(0.36, 0.12, { at: [x * 1.22, 0.36, z] }); }),
   tower: () => kit(k => {
-    const W = 1.0, Z = 1.1; for (const x of [-W, W]) for (const z of [-Z, Z]) { k.timber([x, 0.35, z], [x * 0.94, 5.0, z * 0.94], 0.17, { c: COL.sawnB }); k.wheel(0.4, 0.15, { at: [x * 1.08, 0.4, z * 0.72] }); }
+    const W = 1.0, Z = 1.1; for (const x of [-W, W]) for (const z of [-Z, Z]) k.timber([x, 0.35, z], [x * 0.96, 3.5, z * 0.96], 0.17, { c: COL.sawnB });
     for (const y of [0.62, 2.1, 3.55]) { k.box(2.1, 0.1, 2.3, { s: 'wood', ax: 0, c: COL.sawn, at: [0, y, 0] }, 0.02); for (const x of [-1.04, 1.04]) k.box(0.1, 0.16, 2.4, { s: 'wood', ax: 2, c: COL.dark, at: [x, y, 0] }, 0.015); for (const z of [-1.14, 1.14]) k.box(2.2, 0.16, 0.1, { s: 'wood', ax: 0, c: COL.dark, at: [0, y, z] }, 0.015); }
     for (const x of [-1.06, 1.06]) for (const [a, b] of [[0.7, 2.0], [2.2, 3.45]]) { const s = Math.sign(x); for (let i = 0; i < 5; i++) if (i !== 2) k.box(0.05, b - a, 0.42, { s: 'wood', c: [COL.sawn, COL.sawnB, '#8a6138'][i % 3], at: [x, (a + b) / 2, (i - 2) * 0.45] }, 0.01); k.timber([x + s * 0.04, a + 0.1, -1], [x + s * 0.04, b - 0.1, 1], 0.09, { c: COL.dark }); }
-    for (let r = 0; r < 4; r++) for (let i = 0; i < 3; i++) k.box(0.78, 0.86, 0.05, { c: [COL.hide, COL.hideB, '#6b4a30'][(i + r * 2) % 3], at: [(i - 1) * 0.72, 0.95 + r * 0.72, 1.2 + (r + i) % 2 * 0.02], r: [-0.05, 0, (hash(i, r) - 0.5) * 0.1] }, 0.02);
-    for (const x of [-1.04, 1.04]) for (let i = 0; i < 4; i++) k.box(0.07, i % 2 ? 0.72 : 1.0, 0.56, { s: 'wood', c: i % 2 ? COL.sawnB : COL.sawn, at: [x, 3.95 + (i % 2 ? 0 : 0.14), (i - 1.5) * 0.58] }, 0.012); for (const x of [-0.26, 0.26]) k.pole(0.035, 0.035, 5.1, 5, { s: 'wood', c: COL.cutWood, at: [x, 2.9, -1.28], r: [0.04, 0, 0] }); for (let i = 0; i < 12; i++) k.box(0.52, 0.045, 0.045, { s: 'wood', ax: 0, c: COL.cutWood, at: [0, 0.6 + i * 0.36, -1.37 + i * 0.015] }, 0.006);
+    for (const x of [-0.26, 0.26]) k.pole(0.035, 0.035, 5.1, 5, { s: 'wood', c: COL.cutWood, at: [x, 2.9, -1.28], r: [0.04, 0, 0] }); for (let i = 0; i < 12; i++) k.box(0.52, 0.045, 0.045, { s: 'wood', ax: 0, c: COL.cutWood, at: [0, 0.6 + i * 0.36, -1.37 + i * 0.015] }, 0.006);
+  }),
+  towerTop: () => kit(k => {
+    for (const x of [-1, 1]) for (const z of [-1.1, 1.1]) k.timber([x * 0.96, 3.5, z * 0.96], [x * 0.94, 5.0, z * 0.94], 0.17, { c: COL.sawnB });
+    for (const x of [-1.04, 1.04]) for (let i = 0; i < 4; i++) k.box(0.07, i % 2 ? 0.72 : 1.0, 0.56, { s: 'wood', c: i % 2 ? COL.sawnB : COL.sawn, at: [x, 3.95 + (i % 2 ? 0 : 0.14), (i - 1.5) * 0.58] }, 0.012);
     for (const x of [-0.94, 0.94]) k.pole(0.03, 0.03, 1.3, 5, { s: 'wood', c: COL.dark, at: [x, 5.5, -1.02] });
   }),
+  towerFront: () => kit(k => {
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 3; i++) k.box(0.78, 0.86, 0.05, { c: [COL.hide, COL.hideB, '#6b4a30'][(i + r * 2) % 3], at: [(i - 1) * 0.72, 0.95 + r * 0.72, 1.2 + (r + i) % 2 * 0.02], r: [-0.05, 0, (hash(i, r) - 0.5) * 0.1] }, 0.02);
+  }),
+  towerWheels: () => kit(k => { for (const x of [-1, 1]) for (const z of [-1.1, 1.1]) k.wheel(0.4, 0.15, { at: [x * 1.08, 0.4, z * 0.72] }); }),
 };
 const parts = {
   arm: () => kit(k => { k.box(0.15, 1.75, 0.17, { s: 'wood', c: COL.sawn, at: [0, 0.82, 0] }, 0.03); for (const y of [0.5, 1.1]) k.box(0.18, 0.1, 0.2, { s: 'rope', c: COL.rope, at: [0, y, 0] }, 0.01); k.geo(new THREE.SphereGeometry(0.27, 9, 5, 0, PI * 2, PI * 0.45, PI * 0.55), { s: 'wood', c: COL.dark, at: [0, 1.84, 0.06], r: [PI / 2, 0, 0] }).geo(new THREE.TorusGeometry(0.265, 0.035, 5, 11), { s: 'iron', c: COL.iron, at: [0, 1.84, 0.08] }); }),
@@ -84,9 +94,10 @@ export class EngineArt {
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
-  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0): boolean {
-    const { m, n, p } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn); if (this.f[type]) this.f[type].put(base);
+  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0): boolean {
+    const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn); if (lost & 4) joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025); if (this.f[type]) this.f[type].put(base);
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
+    if (type === 'ram') { if (!(lost & 1)) f.ramRoof.put(base); if (!(lost & 4)) f.ramWheels.put(base); } else if (type === 'tower') { if (!(lost & 1)) f.towerTop.put(base); if (!(lost & 2)) f.towerFront.put(base); if (!(lost & 4)) f.towerWheels.put(base); } else if (lost & 1) return true; // the arm is gone
     if (type === 'catapult' || type === 'mangonel') {
       const big = type === 'catapult', k = big ? 1 : 0.68, px = big ? 0.56 : 0.28, pz = big ? -0.02 : -0.05, a = 0.14 - 1.52 * w; pen.tint(white); p.arm.put(joint(m, base, 0, px, pz, a, 0, 0, k));
       if (w > 0.45) { pen.tint(stone); p.rock.put(joint(n, m, 0, 1.84, 0.16, 0, 0, 0, 0.24)); } if (w > 0.03) this.line(at(A, m, 0, 1.45, -0.05), at(B, base, 0, big ? 0.62 : 0.2, big ? -1.02 : -0.7), 0.018);
@@ -100,9 +111,9 @@ export class EngineArt {
       const a = 0.12 + 0.95 * w; pen.tint(white); for (const s of [-1, 1]) { joint(m, base, s * 0.31, 0.95, 0.45, 0, s > 0 ? a : PI - a, 0); p.limb.put(m); at(s > 0 ? A : B, m, 0.58, 0, 0); } at(C, base, 0, 0.98, 0.22 - 0.72 * w); this.line(A, C, 0.011); this.line(B, C, 0.011);
       if (w > 0.6) { pen.tint(white); at(A, base, 0, 1.0, 0.2 - 0.72 * w); at(B, base, 0, 1.0, 1.25 - 0.72 * w); span(this.cord, A, B, 0.032); } if (home) { flag(0.45, 1.75, 0.45, 0.75); this.line(at(A, base, 0.45, 1.2, 0.45), at(B, base, 0.45, 1.9, 0.45), 0.013); }
     } else if (type === 'ram') {
-      const z = 0.28 - 0.95 * w; pen.tint(white); p.ramLog.put(joint(m, base, 0, 0.86 + 0.14 * w * w, z)); for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
+      const z = 0.28 - 0.95 * w; pen.tint(white); joint(m, base, 0, 0.86 + 0.14 * w * w, z); if (!(lost & 2)) p.ramLog.put(m); if (!(lost & 2)) for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
     } else if (type === 'tower') {
-      pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], (PI / 2 + 0.08) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
+      if (lost & 1) return true; pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], (PI / 2 + 0.08) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
     } else if (type === 'rocks') {
       pen.tint(white); p.tray.put(base); const left = Math.round(8 * (1 - w)); for (let i = 0; i < left; i++) { const r = ROCKS[i]; pen.tint(i % 3 ? stone : grey); p.rock.put(joint(m, base, r[0], r[1], r[2], i, i * 2, 0, r[3])); }
     } else return false;

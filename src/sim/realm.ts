@@ -26,7 +26,7 @@ export class Realm {
   /** People who were in the yard when it was saved come back where they stood. Runs once everything else exists. */
   wake() {
     const S = this.sim; for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z); u.hp = Math.max(1, Math.min(u.maxHp * 2, r.hp)); u.maxHp = Math.max(u.maxHp, u.hp); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
-    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); } this.s.raid = []; this.s.machines = [];
+    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
     for (const u of S.units.home) if (u.type !== 'villager' && this.knows('armour')) { const hp = u.hp; this.pad(u); u.hp = hp; } // what was saved already counts the coat
   }
   knows(id: string) { return this.s.known.includes(id); }
@@ -212,6 +212,6 @@ export class Realm {
   /** Everything needed to carry on later. */
   save(): Village {
     const S = this.sim, s = structuredClone(this.s); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined })); for (const q of this.queue) s.raid.push({ type: q.type, x: (hash(s.raid.length, 5) - 0.5) * 20, z: S.s.entry.z0 + 1 + hash(s.raid.length, 6) * 2, hp: FOLK[q.type].hp * (1 + q.tough) });
-    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, crew: e.came ? e.crew.length : e.need }; }); return s;
+    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, crew: e.came ? e.crew.length : e.need }; }); return s;
   }
 }

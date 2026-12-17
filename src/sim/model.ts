@@ -17,7 +17,7 @@ export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
-export interface Piece { id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number }
+export interface Piece { id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 export interface Fastening { id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
@@ -28,7 +28,8 @@ export interface Blueprint {
   pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[];
 }
 export interface Impact { t: number; from: V3; target: V3; mass: number; flight: number }
-export interface Box { c: V3; h: V3 }
+/** A solid that never moves. `as` says what it is drawn as. Left out, it is rock. */
+export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch'; roof?: string }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group { t: number; count: number; type?: RaiderType }
 export interface EngineSpec {
@@ -56,6 +57,14 @@ export interface Scenario {
   repel?: boolean;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
+  /** the castle in the starter stays as it is: only traps and people can be placed */
+  fixed?: true;
+  /** solids nobody can touch, only drawn: what stands behind and above the yard */
+  scenery?: Box[];
+  /** the country around it: cliffs on both sides, or sea */
+  land?: 'gorge' | 'sea';
+  /** where the camera starts */
+  view?: { eye: V3; look: V3 };
   starter: Blueprint;
 }
 
@@ -117,8 +126,8 @@ export const MOAT = { depth: 1.5, water: -0.35 };
 export const CALM: Weather = { rain: 0, wind: [0, 0], sky: 'day' };
 
 export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Unit[] }) =>
-  b.pieces.reduce((s, p) => s + SPEC[p.kind].cost, 0) +
-  b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0) +
+  b.pieces.reduce((s, p) => s + (p.fixed ? 0 : SPEC[p.kind].cost), 0) +
+  (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
 const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
@@ -254,9 +263,9 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
   if (base < -0.02) return 'Below the ground';
-  if (trap && (base > groundUnder(o, s.terrain) + 0.03 || base > 0.5)) return 'Traps go on open ground';
+  if (trap && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
   for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
-  for (const t of s.terrain) if (overlaps(o, boxObb(t))) return 'Embedded in rock';
+  for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) {
     if (q.id === p.id) continue;
     const b = obb(q), t = trap ? p : isTrap(q.kind) ? q : null;
@@ -277,7 +286,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5) return 'Outside the build area';
   if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
   const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
-  for (const t of s.terrain) if (overlaps(body, boxObb(t))) return 'Embedded in rock';
+  for (const t of s.terrain) if (overlaps(body, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
   if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
   if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < 0.6)) return 'Someone already stands there';
@@ -294,8 +303,9 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
   if (b.scenarioVersion !== s.version) fail(`Made for version ${String(b.scenarioVersion)} of this challenge, this is version ${s.version}`);
   if (!Number.isSafeInteger(b.seed)) fail('Bad seed');
   if (!Array.isArray(b.pieces) || !Array.isArray(b.fastenings) || b.pieces.length > 1200 || b.fastenings.length > 5000) fail('Bad piece list');
-  const ids = new Map<string, Kind>(), pieces: Piece[] = [];
+  const castle = s.fixed ? s.starter.pieces.filter(p => p.fixed) : [], ids = new Map<string, Kind>(castle.map(p => [p.id, p.kind])), pieces: Piece[] = [...castle]; // a fixed castle comes from the yard, never from the file
   for (const p of b.pieces) {
+    if (s.fixed && p?.fixed) continue;
     if (!p || typeof p.id !== 'string' || typeof p.kind !== 'string' || !Object.hasOwn(SPEC, p.kind)) fail('Bad piece');
     if (!new RegExp(`^${p.kind}-\\d{1,5}$`).test(p.id) || ids.has(p.id)) fail('Bad or repeated piece id');
     if (!s.allowed.includes(p.kind)) fail(`${SPEC[p.kind].name}s are not available in this challenge`);
@@ -310,7 +320,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
   }
   const touching = new Set(contacts(pieces, s.terrain).filter(c => canFasten(c, i => ids.get(i))).map(c => pairKey(c.a, c.b)));
   const seen = new Set<string>(), fastenings: Fastening[] = [];
-  for (const f of b.fastenings) {
+  if (s.fixed) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
     if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const k = pairKey(f.a, f.b);
     if (!touching.has(k) || seen.has(k)) fail('A fastening joins pieces that do not touch');
@@ -319,7 +329,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind });
   }
   const units: Unit[] = [];
-  if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 40)) fail('Bad defender list');
+  if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 60)) fail('Bad defender list');
   for (const u of b.units ?? []) {
     if (!u || typeof u.id !== 'string' || typeof u.kind !== 'string' || !Object.hasOwn(UNIT_SPEC, u.kind) || !new RegExp(`^${u.kind}-\\d{1,3}$`).test(u.id) || units.some(v => v.id === u.id)) fail('Bad defender');
     if (!(s.units ?? []).includes(u.kind)) fail(`${UNIT_SPEC[u.kind].name}s are not available in this challenge`);
@@ -333,7 +343,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
 /** Reasons a blueprint may be saved but not run. */
 export function runError(b: Blueprint, s: Scenario): string | null {
   if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
-  if (b.pieces.filter(p => isStone(p.kind)).length > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
+  if (b.pieces.filter(p => isStone(p.kind) && !p.fixed).length > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
   return null;
 }
 /** Drops fastenings whose pieces no longer touch. */

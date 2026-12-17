@@ -7,7 +7,7 @@ import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
 import { ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
-import { MOAT_MAX, TOP } from '../../sim/ladders.ts';
+import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
@@ -321,7 +321,7 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
 // ---- your people ----
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
   what: 'Your long arm. Archers pick their own targets and lead the ones that move.',
-  how: ['They need to see what they shoot at. They go for the biggest danger first: climbers, axemen at your wood, ladder carriers, engine crews and captains.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.'],
+  how: ['They need to see what they shoot at. They go for the biggest danger first: climbers, axemen at your wood, ladder carriers, engine crews and captains.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
   steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front. They have little health.', 'In the siege, use Focus [(1)|] to choose a target and Fire arrows [(4)|] against oil and wooden engines.'],
   good: ['Anyone slowed down by a trap', 'Engine crews, who have no cover', 'Climbers on a ladder'],
   bad: ['Shield bearers coming straight at them', 'Bowmen', 'Anyone who reaches them'], also: ['plank', 'caltrops', 'shield'],
@@ -391,7 +391,7 @@ raider('shield', [], {
   bad: ['Archers high up, or off to one side', 'A pit. His shield does not help', 'Stones and bolts', 'A guard in a narrow gap'], also: ['archer', 'plank', 'pit'],
   know: { text: 'Medieval crossbowmen used a shield as tall as a person, called a pavise. It had a prop at the back, so it stood by itself while they reloaded behind it.', source: 'The Metropolitan Museum of Art', url: 'https://www.metmuseum.org/art/collection/search/23333' },
 });
-raider('ladder', [['Wall height', `up to ${m(TOP)}`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
+raider('ladder', [['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great castle`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
   what: 'A raider who carries a ladder. Two together carry it faster.',
   how: ['He looks for a wall that the ladder can top, with somewhere to climb down behind. Once it is up, everyone uses it.', 'A ladder can also lie flat across a narrow moat as a bridge.'],
   steps: ['He carries the ladder to the wall he has chosen.', 'He raises it against the top. This takes a few seconds.', 'He climbs, and the others follow.'],
@@ -460,7 +460,7 @@ siege('ballista', 'bolt', thrown('ballista'), {
 });
 siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every', sec(SWING)]], {
   what: 'A tree trunk with an iron head, slung under a roof on wheels.',
-  how: ['It rolls up to a gate if you have one, or else to a wooden wall, and beats on it. The roof keeps arrows off the people who push.', 'A gate breaks after about seven swings, a post after about three.'],
+  how: ['It rolls up to a gate if you have one, or else to a wooden wall, and beats on it. The roof keeps arrows off the people who push.', 'A gate breaks after about seven swings, a post after about three.', 'Stones break what they hit. Its roof shelters the crew, so once that is off your archers can reach them. Without its beam it cannot batter at all.'],
   steps: ['Four people push it toward your gate.', 'It stops against the wood and starts to swing.', 'Everyone else waits close by for the door to break.'],
   good: ['A gate with a clear road in front', 'A wooden wall without braces'],
   bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat'], also: ['gate', 'brace', 'ballista'],
@@ -468,13 +468,13 @@ siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every'
 });
 siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Wall height', '2 to 4.6 m']], {
   what: 'A wooden tower on wheels, taller than your wall, with a ramp at the top.',
-  how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'It is slow and heavy, and it is all wood.'],
+  how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'It is slow and heavy, and it is all wood. Still, only about one fire arrow in ten takes hold. The fire starts where it hit and spreads slowly, and the crew keep pushing while one of them beats it out.', 'Stones break what they hit. Knock the top off and the ramp goes with it, so it can no longer reach your wall. Hit it low and it loses two wheels and half its speed.'],
   steps: ['Four people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.'],
   good: ['A long stone wall with nobody on it', 'A flat road right up to the wall'],
-  bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push', 'Fire arrows', 'Guards at the place where the ramp lands', 'A wall higher than it can reach'], also: ['ladder', 'guard', 'archer'],
+  bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach'], also: ['ladder', 'guard', 'archer'],
   know: { text: 'Demetrius brought a siege tower more than 30 metres high against Rhodes in 305 BC, and failed. The people of Rhodes sold what he left behind and used the money for a giant statue, the Colossus.', source: 'National Geographic', url: 'https://www.nationalgeographic.com/history/history-magazine/article/colossus-of-rhodes-ancient-greece-statue' },
 });
-add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall height', `up to ${m(TOP)}`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
+add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great castle`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
   what: 'The simplest siege engine. It turns any low wall into a staircase.',
   how: ['Once it leans on the wall, anyone can climb it, one behind the other. It stays until somebody pushes it away or it burns.', 'Pushing works even when it is full. In the demo two raiders are on it when the guard gives it a shove.'],
   steps: ['Ladder carriers bring it and set it up.', 'Raiders climb while others wait at the foot.', 'Laid flat, it makes a footbridge over a narrow moat.'],

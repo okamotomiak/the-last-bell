@@ -69,7 +69,7 @@ function archer(us: Units, u: Person, due: boolean) {
   if (S.orders.stance === 'back' && !us.perched(u)) { if (due && post(us, u, 'On watch')) { u.mem.mark = null; return; } if (u.mem.job === 'post' && u.state === 'return') return; }
   if (due && (t + u.i * 7) % 30 < 6) mark(us, u);
   const m = u.mem.mark as string | null; if (!m) { if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
-  const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? 4.2 : 2.4) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
+  const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? 4.2 : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
   if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, f.y + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
   us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))), move = f && !f.climb ? [f.vx, 0, f.vz] as V3 : [0, 0, 0] as V3; us.loose(u, at, move, (0.023 + d * 0.0003) * (1 - 0.06 * up), fire); });
 }
@@ -83,7 +83,7 @@ function mark(us: Units, u: Person) {
     if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (S.orders.target === o.id || (o.engine && S.orders.target === o.engine)) { s -= 40; why = 'as ordered'; }
     list.push({ id: o.id, s, p: [o.x, o.y + 0.25, o.z], why });
   }
-  for (const e of S.engines.list) if (e.alive && e.side === 'raid') { const p = S.pos(e.b), d = dist(p, eye), told = S.orders.target === e.id; if (d < range && (S.orders.fire || safe(us, p))) list.push({ id: e.id, s: told && S.orders.fire ? -60 : told ? d - 30 : d + 16, p: add(p, [0, 0.3, 0]), why: told ? 'as ordered' : '' }); }
+  for (const e of S.engines.list) if (e.alive && e.side === 'raid') { const p = S.pos(e.b), d = dist(p, eye), told = S.orders.target === e.id; if (d < range && (S.orders.fire || safe(us, p))) list.push({ id: e.id, s: told && S.orders.fire ? -60 : told ? d - 30 : d + (S.engines.lame(e) ? 60 : 16), p: add(p, [0, 0.3, 0]), why: told ? 'as ordered' : '' }); }
   // fire arrows at oil once a raider is in it or a step away
   if (S.orders.fire) for (const b of S.bodies) if (b.type === 'oil' && !b.gone && !b.aux && !b.fire) { const p = S.pos(b), d = dist(p, eye); if (d < range && us.list.filter(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && Math.hypot(o.x - p[0], o.z - p[2]) < b.dims[0] / 2 + 1).length) list.push({ id: b.id, s: d - 60, p: add(p, [0, 0.1, 0]), why: 'to light it under them' }); }
   list.sort((a, b) => a.s - b.s); const f = list.slice(0, 6).find(k => S.shots.sees(eye, k.p, [k.id])); u.mem.mark = f?.id ?? null; u.mem.why = f?.why ?? '';
@@ -152,7 +152,7 @@ function mason(us: Units, u: Person, due: boolean) {
   us.root(u); u.face = w.p; u.pose = ANIM.repair;
   if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, 0.25, u.id); if (w.b.fire < 0.02) u.mem.job = ''; return; }
   const p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + 1); u.poseT = (p % 60) / 60;
-  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 / HZ); if (w.b.wear < 0.02) { S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
+  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 / HZ); if (w.b.wear < 0.02) { S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
   us.note(u, 'repair', `Tying ${label(w.b.id)} back in place`); if (p < REPAIR) return; const k = w.tie!, a = k.a ? S.body(k.a) : null; u.mem.job = ''; u.mem.prog = 0; if (a === undefined || !sound(S, w.b) || (a && !sound(S, a))) return;
   S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });
 }

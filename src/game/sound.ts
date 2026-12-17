@@ -90,6 +90,7 @@ export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?
     case 'ladder-up': case 'ladder-down': return ['knock', 0.7];
     case 'docked': return ['ram', 0.7];
     case 'fired': case 'impact': return type === 'boulder' || !type ? ['whoosh', 0.5] : type === 'trebuchet' ? ['trebuchet', 0.9] : type === 'ballista' ? ['ballista', 0.7] : type === 'ram' ? ['ram', 0.8] : type === 'rocks' ? ['place', 0.5] : ['catapult', 0.8];
+    case 'part': return ['collapse', 0.5, 1.4];
     case 'wrecked': return ['collapse', 0.8, 1.15];
     case 'ignite': return ['ignite', 0.7];
     case 'burnt': return ['snap', 0.5, 0.8];

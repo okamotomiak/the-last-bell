@@ -172,7 +172,7 @@
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 }
 /* notes over the yard never swallow a press meant for it */
-.news, .tip, .coach { pointer-events: none; } .news button, .coach button { pointer-events: auto; }
+.news, .coach { pointer-events: none; } .news button, .coach button { pointer-events: auto; }
 .skip { display: flex; align-items: center; gap: 8px; white-space: nowrap; padding: 2px 4px 2px 14px; z-index: 5; } .pad { display: flex; align-items: center; gap: 4px; } .pad > span:not(.icon) { flex: 1; color: var(--color-dim); font-size: 0.9rem; }
 @media (max-height: 559px) { .pad { display: grid; grid-template-columns: repeat(4, 1fr); } .pad > span:not(.icon) { grid-column: 1 / -1; line-height: 1; } .pad > button { min-width: 0; width: auto; } }
 .skip { animation: skip-in 0.2s 0.35s both; } @keyframes skip-in { from { opacity: 0; } }

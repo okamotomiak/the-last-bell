@@ -75,9 +75,9 @@ export function readSiege(raw: unknown): Siege {
 
 /** Keeps whatever still fits a yard and drops the rest. */
 export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
-  const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: s.seed }, pieces: Piece[] = [], units: Unit[] = [], map = { [s.id]: s };
+  const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: s.seed }, pieces: Piece[] = s.fixed ? s.starter.pieces.filter(p => p.fixed) : [], units: Unit[] = [], map = { [s.id]: s };
   const alone = (p: unknown, u?: unknown) => { try { return parseBlueprint({ ...head, pieces: p ? [p] : [], fastenings: [], units: u ? [{ ...(u as Unit) }] : [] }, map); } catch { return null; } };
-  for (const p of (Array.isArray(raw.pieces) ? raw.pieces : []).slice(0, 1200)) { const q = alone(p)?.pieces[0]; if (q && !pieces.some(o => o.id === q.id) && !placementError(q, pieces, s)) pieces.push(q); }
+  for (const p of (Array.isArray(raw.pieces) ? raw.pieces : []).slice(0, 1200)) { const q = p?.fixed ? null : alone(p)?.pieces.at(-1); if (q && !pieces.some(o => o.id === q.id) && !placementError(q, pieces, s)) pieces.push(q); }
   for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, 40)) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
   const kind = new Map(pieces.map(p => [p.id, p.kind])), seen = new Set<string>();
   const ties = (Array.isArray(raw.fastenings) ? raw.fastenings : []).filter(f => {
@@ -85,7 +85,7 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
     const a = kind.get(f.a), b = f.b === 'ground' ? undefined : kind.get(f.b), k = pairKey(f.a, f.b); if (seen.has(k) || (b && isWood(a) !== isWood(b)) || !fastenKinds(a, b).includes(f.kind)) return false; seen.add(k); return true;
   }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind }));
   const bp = { ...head, pieces, units, rubble: [], fastenings: pruneFastenings(pieces, ties, s.terrain) };
-  try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: [] }; }
+  try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: s.fixed ? s.starter.fastenings : [] }; }
 }
 /** Challenges that are gone. Their castles open in the sandbox. */
 export const RETIRED: Record<string, string> = { bell: 'The Bell Yard' };
