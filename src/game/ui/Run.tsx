@@ -10,7 +10,7 @@ import { clockAt, order, player, small, useGame } from '../store.ts';
 import { clock, coming, isDown, isFoe, raidersLeft, threatAt } from '../story.ts';
 import { B, Meter, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
-import { Icon } from './icons.tsx';
+import { Icon, ResultBell } from './icons.tsx';
 
 export const EV: Partial<Record<EvType, string>> = {
   split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', chop: 'axeman', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
@@ -89,6 +89,6 @@ export function Run() {
   useEffect(() => { let lock: { release(): Promise<void> } | undefined, off = false; void (navigator as { wakeLock?: { request(t: 'screen'): Promise<typeof lock & object> } }).wakeLock?.request('screen').then(l => { if (off) void l.release(); else lock = l; }).catch(() => {}); return () => { off = true; void lock?.release().catch(() => {}); }; }, []);
   // each new kind of raider or engine is introduced once, after the tutorial
   const fresh = r && coach < 0 && !news && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
-  return <><Hint />{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status"><p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.objective ? 'The bell still stands' : 'Run complete') : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
+  return <><Hint />{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status">{r!.scenario.objective && <ResultBell won={over.won} />}<p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.objective ? 'The bell still stands' : 'Run complete') : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
 }
 export const breaks = (r: Recording, tick: number) => r.events.filter(e => e.tick <= tick && isFailure(e) && e.type !== 'shift').length;

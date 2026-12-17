@@ -14,7 +14,14 @@
   --pin: radial-gradient(circle, #edc981 0 1px, #815c32 1px 2px, #111916 2px 3px, transparent 3px);
 }
 body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabular-nums; }
-.icon { stroke-width: 1.85; stroke-linejoin: bevel; }
+.result-bell { width: clamp(52px, 11vh, 116px); height: auto; flex: none; }
+.verdict .result-bell { width: clamp(36px, 6vh, 68px); }
+@media (max-width: 740px) {
+  .verdict { gap: 8px; padding-inline: 10px; }
+}
+@media (max-height: 500px) {
+  .ending .result-bell { width: 36px; }
+}
 .panel, .dialog, .ask {
   border-radius: 0;
   border: 1px solid var(--brass);
@@ -67,7 +74,11 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
 }
 .title > * { flex-shrink: 0; }
 .masthead { display: flex; align-items: center; gap: 18px; }
-.standard { flex: none; width: 3.65rem; height: auto; }
+.standard { flex: none; width: 4.25rem; height: auto; }
+.emblem { flex: none; width: 3.1rem; height: auto; }
+@media (max-height: 760px), (max-width: 680px) {
+  .mode .emblem { width: 2.4rem; }
+}
 .title h1 { white-space: nowrap; font-size: 4.12rem; letter-spacing: -.02em; text-shadow: 1px 3px #0f1716; }
 .title > p { max-width: 22em; text-wrap: pretty; }
 .title .go { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 9px 24px; min-width: 265px; font-size: 1.55rem; }
@@ -82,7 +93,7 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
 .mode b { font: 600 1.4rem/1 var(--font-display),serif; }
 .mode small { line-height: 1.16; margin-top: 3px; }
 .mode:nth-child(n+4) { align-items: flex-start; border-bottom: none; gap: 8px; padding-block: 13px; }
-.mode:nth-child(n+4) .icon { width: 23px; height: 23px; }
+.mode:nth-child(n+4) .emblem { width: min(2.7rem, 10vw); }
 .mode:nth-child(n+4) b { font-size: 1.15rem; }
 .mode:hover, .mode:focus-visible { background: linear-gradient(90deg,#a079384d,transparent); color: #ffcf7b; }
 .title-links { display: flex; flex-wrap: wrap; column-gap: 1em; }
@@ -158,7 +169,7 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
 .status.long .stores .drop { left: 0; right: auto; width: 305px; padding: 14px; }
 .stores .drop p { margin-block: 8px; }
 .stores .drop b { margin-left: auto; }
-.stores .drop span { min-width: 6ch; text-align: right; }
+.stores .drop span:not(.icon) { min-width: 6ch; text-align: right; }
 .steps > button { position: absolute; right: 6px; top: 4px; background: none; box-shadow: none; }
 .steps summary { color: var(--color-ochre); font-weight: bold; padding: 4px 30px 6px 0; }
 .steps details[open] + p { display: none; }
@@ -223,7 +234,7 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
   .adjust { flex-direction: column; }
   .stage:has(.adjust) .coach { max-width: min(44%, calc(100% - 365px)); }
   .top .status.long { gap: 8px; }
-  .status.long .bellbox span { display: none; }
+  .status.long .bellbox span:not(.icon) { display: none; }
   .dock.long .tabs { overflow-x: auto; }
   .dock.long .tab-of { padding-inline: 7px; }
   .dock.long .tab-of .icon { display: none; }
@@ -243,7 +254,7 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
   .stage:has(.adjust) .coach { max-width: min(240px, calc(100% - 390px)); }
   .stage:has(.coach) .yard { max-height: calc(100% - 2 * var(--gap)); }
   .stage:has(.yard) .coach { visibility: hidden; }
-  .top .status.long .stores .drop p > span { display: inline; }
+  .top .status.long .stores .drop p > span:not(.icon) { display: inline; }
   .stage .coach ~ .tab:not(.inspect-tab) { display: inline-flex; }
   .coach .acts .btn { min-width: 44px; padding-inline: 6px; }
   .top .purse .dim { margin-left: 3px; }

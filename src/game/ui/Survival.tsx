@@ -2,7 +2,7 @@
 import { heal as healed, healCost, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
-import { Icon } from './icons.tsx';
+import { Icon, ResultBell } from './icons.tsx';
 import { Coming } from './Build.tsx';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -34,7 +34,7 @@ export function Ending() {
   const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[sv.difficulty];
   return (
     <div className="ending"><div className="panel rise" role="dialog" aria-label={ending === 'won' ? 'You held ten waves' : 'The siege is over'}>
-      <Icon n="bell" size={44} className={ending === 'won' ? 'good' : 'bad'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>
+      <ResultBell won={ending === 'won'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>
       <p>{ending === 'won' ? 'Ten waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
       <dl><div><dt>Score</dt><dd className="num">{Math.round(sv.score)}</dd></div><div><dt>Raiders down</dt><dd className="num">{down}</dd></div><div><dt>Engines wrecked</dt><dd className="num">{wrecked}</dd></div><div><dt>Best</dt><dd className="num">{best?.score ?? 0}</dd></div></dl>
       <div className="row2">{ending === 'won' ? <><button type="button" className="go" autoFocus onClick={build}>Keep going</button><button type="button" className="btn" onClick={() => set({ ending: null })}>Watch the last wave</button></> : <><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={() => { build(); useGame.setState({ screen: 'survival' }); }}>New siege</button></>}</div>

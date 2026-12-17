@@ -22,34 +22,28 @@ export function Sway() {
   useFrame(({ clock }) => { if (controls && screen !== 'play' && screen !== 'guide') { controls.autoRotate = !calm(); controls.autoRotateSpeed = 0.35 * Math.cos(clock.elapsedTime * 0.08); } }, -3);
   return null;
 }
-const Mode = ({ n, name, text, go }: { n: string; name: string; text: string; go: () => void }) => <button type="button" className="mode" onClick={go}><Icon n={n} size={30} /><span><b>{name}</b><small>{text}</small></span></button>;
+type ModeEmblem = 'challenges' | 'survival' | 'long-siege' | 'sandbox' | 'simulator';
+const Mode = ({ emblem, name, text, go }: { emblem: ModeEmblem; name: string; text: string; go: () => void }) => (
+  <button type="button" className="mode" onClick={go}>
+    <img className="emblem" src={`/woodcuts/${emblem}.webp`} width={56} height={56} alt="" draggable={false} />
+    <span><b>{name}</b><small>{text}</small></span>
+  </button>
+);
 function TitleMenu() {
   const { sid, coach, open, set } = usePick('sid', 'coach', 'open', 'set'), name = modeOf(sid) === 'challenge' ? SCENARIOS[sid].name : MODE[modeOf(sid)];
   return (
     <div className="title rise">
       <div className="masthead">
-        <svg className="standard" aria-hidden="true" width="76" height="98" viewBox="0 0 76 98">
-          <path fill="#551d16" d="M3 5h70v67L38 96 3 72z"/>
-          <path fill="#983c24" d="M7 6h62v63L38 91 7 69z"/>
-          <path fill="#732716" d="M38 6h31v63L38 91z"/>
-          <g fill="none" stroke="#efbd6d" strokeWidth="2">
-            <path d="M11 8v59l27 19 27-19V8M1 5h74M22 65l16 11 16-11"/>
-            <circle cx="38" cy="23" r="4"/>
-          </g>
-          <path fill="#edb559" d="M19 59v-4c11-4 0-28 19-28s8 24 19 28v4zM33 61h10a5 5 0 0 1-10 0"/>
-          <path fill="#ffdf96" d="M25 52c5-6 1-20 13-23-6 3-3 16-6 23z"/>
-          <path fill="#9b5622" d="M44 34q5 3 5 14l2 4h-7zM20 55h36v1H20z"/>
-          <path fill="#ebc078" d="M0 1h76v6H0zM35 14l3-4 3 4-3 4z"/>
-        </svg>
+        <img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} />
         <h1>The Last Bell</h1>
       </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
       {coach >= 0 && sid !== 'long' ? <button type="button" className="go" autoFocus onClick={() => void open('timber')}>Start building</button> : <button type="button" className="go" autoFocus onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
       <div className="modes">
-        <Mode n="bell" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
-        <Mode n="hold" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
-        <Mode n="house" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
-        <Mode n="stone" name="Sandbox" text="Every piece, any siege" go={() => void open('sandbox')} />
-        <Mode n="dial" name="Simulator" text="Compare rule changes" go={() => void open('simulator')} />
+        <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
+        <Mode emblem="survival" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
+        <Mode emblem="long-siege" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
+        <Mode emblem="sandbox" name="Sandbox" text="Every piece, any siege" go={() => void open('sandbox')} />
+        <Mode emblem="simulator" name="Simulator" text="Compare rule changes" go={() => void open('simulator')} />
       </div>
       <div className="title-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
     </div>
