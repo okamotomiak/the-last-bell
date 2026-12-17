@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { Matrix4 } from 'three';
+import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { ANIM } from '../src/sim/tune.ts';
+import { pen } from '../src/game/view/batch.ts';
+
+const art = new PeopleArt(), batches = art.all;
+const actors = art['actors'];
+const root = new Matrix4();
+const names = Object.keys(actors) as (Parameters<typeof art.draw>[0] | 'goodwife')[];
+
+test('each unit has a single mesh with normalized joint weights and a complete bind pose', () => {
+  for (const name of names) {
+    const file = readFileSync(new URL('../public/actors/' + name + '.glb', import.meta.url));
+    const end = file.readUInt32LE(12) + 20;
+    const doc = JSON.parse(file.toString('utf8', 20, end));
+    assert.equal(doc.nodes[0].name, name);
+    const binds: number[][] = doc.nodes[0].extras.inverseBind;
+    assert.equal(binds.length, name === 'warg' ? 16 : 12, name);
+    for (const m of binds) assert.ok(Math.abs(new Matrix4().fromArray(m).determinant()) > .001, name);
+    assert.equal(doc.meshes[0].primitives.length, 1);
+    const attrs = doc.meshes[0].primitives[0].attributes;
+    const bytes = (key: string) => {
+      const a = doc.accessors[attrs[key]], view = doc.bufferViews[a.bufferView];
+      assert.equal(a.count, doc.accessors[attrs.POSITION].count);
+      return file.subarray(end + 8 + view.byteOffset, end + 8 + view.byteOffset + view.byteLength);
+    };
+    const weights = bytes('_BLEND'), bones = bytes('_BONES');
+    assert.ok(bones.every(b => b < binds.length), name);
+    for (let i = 0; i < weights.length; i += 4) {
+      assert.equal(weights[i] + weights[i+1] + weights[i+2] + weights[i+3], 255, name);
+    }
+  }
+});
+
+test('poses stay independent across palette growth, including a turned warg and a climbing horde', () => {
+  try {
+    for (const b of batches) b.begin();
+    for (const name of names) {
+      const actor = actors[name], count = name === 'warg' ? 16 : 12;
+      // Use identity inverse binds to inspect the world-space sockets without a GPU.
+      actor['binds'] = Array.from({ length: count }, () => new Matrix4());
+      const n = name === 'zombie' ? 67 : 2;
+      for (let i = 0; i < n; i++) {
+        pen.reset();
+        const code = name === 'warg' ? ANIM.leap : name === 'zombie' ? ANIM.climb : ANIM.move;
+        const seed = name === 'goodwife' ? 1.2 / 997 : 0;
+        art.draw(name === 'goodwife' ? 'villager' : name, root.makeRotationY(1.7).setPosition(3*i,0,0),
+          code, .4, 1.5, newWalk(), .25, .016, seed, 1, 0, 0, 1);
+      }
+      actor.end();
+      assert.equal(actor.mesh.count, n, name);
+      const data = actor['poses'].value.image.data as Float32Array;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < count; j++) {
+          const m = new Matrix4().fromArray(data, 16 * (16*i + j));
+          assert.ok(m.elements.every(Number.isFinite) && m.determinant() > .001, name);
+          assert.ok(Math.abs(m.elements[12] - i*3) < 2, name);
+        }
+      }
+    }
+  } finally { for (const b of batches) b.dispose(); }
+});

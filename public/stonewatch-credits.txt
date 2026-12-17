@@ -10,6 +10,11 @@ The Retinue pack contains 68 original Blender parts for characters,
 creatures, equipment and siege engines. The game reuses these meshes
 across animated units and applies team colors at runtime.
 
+The character pack uses 17 new Tripo Studio models and the earlier zombie
+and warg. Each unit uses one textured mesh with custom joint weights.
+The original equipment, combat poses and physics still drive the action.
+The modular figures remain available during loading and for detached limbs.
+
 Texture sources from Poly Haven (CC0)
 https://polyhaven.com/license
 Rock Boulder Dry — Dimitrios Savva and Rico Cilliers

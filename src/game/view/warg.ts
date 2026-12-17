@@ -4,6 +4,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { clamp } from '../../sim/math.ts';
 import { Kit } from './shapes.ts';
 import { joint, span } from './engines.ts';
+import type { ActorBatch } from './actors.ts';
 import { pen, type Batch } from './batch.ts';
 
 const fur = '#51483f', dark = '#302f30', ruff = '#706155', chin = '#b2a28a', nose = '#211f20';
@@ -53,6 +54,13 @@ export const wargShapes = {
 const body = new THREE.Matrix4(), head = new THREE.Matrix4(), limb = new THREE.Matrix4();
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vector3();
 type Parts = Record<keyof typeof wargShapes, Batch>;
+const downAxis = new THREE.Vector3(0, -1, 0), axis = new THREE.Vector3(), stretch = new THREE.Vector3();
+const turn = new THREE.Quaternion(), baseTurn = new THREE.Quaternion(), undoTurn = new THREE.Quaternion();
+function segment(actor: ActorBatch, index: number, start: THREE.Vector3, end: THREE.Vector3) {
+  const length = axis.subVectors(end, start).length();
+  turn.setFromUnitVectors(downAxis, axis.normalize().applyQuaternion(undoTurn)).premultiply(baseTurn);
+  actor.bone(index, limb.compose(start, turn, stretch.set(1, length / .405, 1)));
+}
 const tau = Math.PI * 2;
 // The rig faces +Z. Its right paws are at -X, front pair first.
 const paws = ['armR', 'armL', 'legR', 'legL'] as const;
@@ -60,8 +68,12 @@ const paws = ['armR', 'armL', 'legR', 'legL'] as const;
 // The stride follows distance travelled. Offset the hind pair from the
 // forelegs, fold them towards the belly in flight and reach before landing.
 export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: number,
-  distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number) {
+  distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number, actor?: ActorBatch) {
   pen.r = pen.g = pen.b = 1;
+  if (actor) {
+    baseTurn.setFromRotationMatrix(feet);
+    undoTurn.copy(baseTurn).invert();
+  }
   const leap = code === ANIM.leap, down = code === ANIM.down || flop > .1;
   let injured = -1;
   if (!leap && !down) {
@@ -79,13 +91,21 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   const h = .727 + run * .052 * Math.cos(beat) + .012 * breath - .064 * bite - .09 * flop;
   const pitch = leap ? -.41 * Math.cos(p * Math.PI) : .108 * run * Math.sin(beat) + .09 * bite;
   joint(body, feet, 0, h, 0, pitch, .04 * run * Math.sin(beat), injured < 0 ? 0 : injured % 2 ? .08 : -.08);
-  parts.barrel.put(body);
+  if (actor) actor.bone(0, body); else parts.barrel.put(body);
   joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat), .2 * breath);
-  parts.brush.put(limb);
+  if (actor) actor.bone(2, limb); else parts.brush.put(limb);
   joint(head, body, 0, .191 - .07 * bite, .548 + .146 * bite, .055 + .08 * breath - pitch * .45, .048 * breath);
-  parts.wolf.put(head);
-  joint(limb, head, 0, -.093, .057, .06 + .11 * run + .45 * Math.sin(Math.min(1, p * 1.9) * Math.PI) * Number(code === ANIM.strike));
-  parts.jaw.put(limb);
+  if (actor) actor.bone(1, head); else parts.wolf.put(head);
+  const gape = code === ANIM.strike ? Math.sin(Math.min(1, p * 1.9) * Math.PI) : 0;
+  if (actor) {
+    // The imported muzzle is already open. Close the jaw at rest and
+    // release it just before contact, then snap back on the bite.
+    joint(limb, head, 0, -.093, .057, -.145 + .055 * run + .19 * gape);
+    actor.bone(3, limb);
+  } else {
+    joint(limb, head, 0, -.093, .057, .06 + .11 * run + .45 * gape);
+    parts.jaw.put(limb);
+  }
   for (let i = 0; i < 4; i++) {
     const side = i % 2 ? 1 : -1, front = i < 2, sign = front ? 1 : -1;
     const t = (phase + .13 * (i % 2) + (front ? 0 : .49)) % 1;
@@ -99,14 +119,23 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     const footY = down ? .38 : leap ? .06 + .31 * spring + (front ? 1 - p : p) * .09 : .052 + lift;
     const footZ = z + (leap ? dz - .12 * sign * spring : dz + sign * .06);
     const dy = y - footY, stride = footZ - z, len = Math.max(.001, Math.hypot(dy, stride));
-    const bend = sign * Math.sqrt(Math.max(.003, .405 ** 2 - len * len * .25));
+    // Limit the elbow fold to leave room for the textured chest and
+    // haunches when all four paws tuck under the body in flight.
+    const flex = Math.sqrt(Math.max(.003, .405 ** 2 - len * len * .25));
+    const bend = sign * (actor ? Math.min(front ? .19 : .205, flex) : flex);
     const x = side * .166;
     hip.set(x, y, z).applyMatrix4(feet);
     knee.set(x, (y + footY) / 2 - stride * bend / len, (z + footZ) / 2 - dy * bend / len).applyMatrix4(feet);
     paw.set(x, footY, footZ).applyMatrix4(feet);
-    span(parts.haunch, knee, hip, front ? .111 : .143);
-    span(parts.hock, paw, knee, .072);
+    const bone = 4 + i * 3;
+    if (actor) {
+      segment(actor, bone, hip, knee);
+      segment(actor, bone + 1, knee, paw);
+    } else {
+      span(parts.haunch, knee, hip, front ? .111 : .143);
+      span(parts.hock, paw, knee, .072);
+    }
     joint(limb, feet, x, footY, footZ, leap ? .45 : lift * 1.35);
-    parts.paw.put(limb);
+    if (actor) actor.bone(bone + 2, limb); else parts.paw.put(limb);
   }
 }

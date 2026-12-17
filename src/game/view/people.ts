@@ -5,6 +5,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { wargShapes, drawWarg } from './warg.ts';
+import { ActorBatch } from './actors.ts';
 import { Batch, pen } from './batch.ts';
 import { Kit, COL, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
@@ -667,7 +668,9 @@ function cover(d: Duel, strength: number, scale: number, tower: boolean) {
   SH.compose(O.lerp(T, strength), boardQ.slerp(boardTurn, strength), SV);
 }
 
+const wornGear = new Set<Shape>(['quiver', 'boltCase', 'rope', 'bannerPole', 'oilGear']);
 export class PeopleArt {
+  private actors = Object.fromEntries([...Object.keys(LOOK), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
   install(models: import('./retinue.ts').Retinue) {
@@ -676,7 +679,7 @@ export class PeopleArt {
       if (model) this.b[name].install(model);
     }
   }
-  get all() { return [...Object.values(this.b), this.cord]; }
+  get all() { return [...Object.values(this.b), this.cord, ...Object.values(this.actors)]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
   /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */
   private marks(part: string, seg: number, m: THREE.Matrix4, y0: number, y1: number, r: number) {
@@ -713,7 +716,7 @@ export class PeopleArt {
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel) {
     this.torch = null;
     if (type === 'warg') {
-      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick);
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));
       return;
     }
     this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;
@@ -758,17 +761,33 @@ export class PeopleArt {
     const back = clamp(Math.max(P[RH], P[LH]) - P[TP] - .2, 0, 1.37);
     const bite = pen.bite;
     const hem = Math.round(front * 100) + Math.round(back * 100) * 256;
+    // Detached limbs need the original separable parts. Otherwise the same
+    // solved poses drive the textured body and the independent held items.
+    const name = type === 'villager' && L.skirt ? 'goodwife' : type;
+    const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
+    const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     pen.bite = hem;
-    this.put(L.torso ?? 'torso', PV, type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T, j);
+    if (actor) actor.bone(0, PV);
+    else this.put(L.torso ?? 'torso', PV, cloth, j);
     pen.bite = bite;
     this.marks('body', -1, PV, 0.12, 0.44, 0.17);
     for (const x of L.X) {
+      if (actor && !wornGear.has(x.s)) continue;
       if (x.s === 'tabard' || x.s === 'apron') pen.bite = hem;
       this.put(x.s, PV, x.c, j);
       pen.bite = bite;
     }
-    if (L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
-    joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); } if (type !== 'knight' && type !== 'orc' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); } if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
+    if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
+    joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0);
+    if (actor) actor.bone(1, M1);
+    else {
+      if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); }
+      if (type !== 'knight' && type !== 'orc' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null);
+      this.put(L.head, M1, L.H, j);
+      if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); }
+    }
+    if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13);
+    if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
     const free = code === ANIM.pull || code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
     const stowed = free || code === ANIM.crank || code === ANIM.repair;
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
@@ -818,7 +837,13 @@ export class PeopleArt {
       }
     }
     for (const s of [-1, 1]) {
-      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j); const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j); if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
+      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05);
+      if (actor) actor.bone(r ? 4 : 8, M1);
+      else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
+      const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
+      if (actor) actor.bone(r ? 5 : 9, M2);
+      else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
+      if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
       joint(M1, PV, s * 0.25, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? 1 : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV); if (bar) T.set(s * .17, 0, 0).applyMatrix4(GM).applyMatrix4(INV);
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P);
@@ -827,7 +852,24 @@ export class PeopleArt {
         T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV);
         bend = reach(M1, PV, s, T);
       }
-      this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j); this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j); if (L.bare && gone !== arm) this.put('cuff', M2, L.S, j); if (gone !== arm) this.marks(arm, 1, M2, -0.04, -0.18, 0.06); joint(r ? HR : HL, M2, 0, -0.255, 0, r ? P[WR] : P[WL]);
+
+      if (actor) actor.bone(r ? 2 : 6, M1);
+      else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);
+      this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
+      if (actor) actor.bone(r ? 3 : 7, M2);
+      else this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j);
+      if (!actor && L.bare && gone !== arm) this.put('cuff', M2, L.S, j);
+      if (gone !== arm) this.marks(arm, 1, M2, -0.04, -0.18, 0.06);
+      const hand = r ? HR : HL;
+      joint(hand, M2, 0, -FA, 0, r ? P[WR] : P[WL]);
+      if (actor) {
+        // Close the fingers towards the shaft while the palm follows the
+        // wrist. Free hands open again on release, climbs and falls.
+        const equipped = r ? L.right : L.bow || holding;
+        const curl = !free && equipped && code !== ANIM.down ? 1 : hold;
+        joint(M3, hand, 0, 0, 0, 0, 0, -.99 * s * curl);
+        actor.bone(r ? 10 : 11, M3);
+      }
     }
     if (lift?.held) {
       // Centre the rock between the palms, even when elbow reach is limited.
