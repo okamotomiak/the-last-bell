@@ -6,6 +6,10 @@ The original four Blender models were adapted for this game. The two posts,
 lintel, bell and clapper are individual meshes. The gate travels as a whole.
 The ashlar and wedge use 108 triangles each and share their texture maps.
 
+The Retinue pack contains 68 original Blender parts for characters,
+creatures, equipment and siege engines. The game reuses these meshes
+across animated units and applies team colors at runtime.
+
 Texture sources from Poly Haven (CC0)
 https://polyhaven.com/license
 Rock Boulder Dry — Dimitrios Savva and Rico Cilliers
@@ -14,3 +18,31 @@ Rough Wood — Rob Tuytel
 https://polyhaven.com/a/rough_wood
 Rusty Metal 04 — Amal Kumar
 https://polyhaven.com/a/rusty_metal_04
+
+Field materials • Poly Haven CC0, 1K Diffuse, nor_gl and Rough JPG maps
+Repacked into field-colors.jpg and field-detail.jpg for the in-game shader.
+
+Rough Wood — Rob Tuytel
+https://polyhaven.com/a/rough_wood
+Rock Boulder Dry — Dimitrios Savva, Rico Cilliers
+https://polyhaven.com/a/rock_boulder_dry
+Rusty Metal 04 — Amal Kumar
+https://polyhaven.com/a/rusty_metal_04
+Brown Leather — Rob Tuytel
+https://polyhaven.com/a/brown_leather
+Rough Linen — colormass, Rico Cilliers
+https://polyhaven.com/a/rough_linen
+Rock Boulder Cracked — Dario Barresi, Dimitrios Savva
+https://polyhaven.com/a/rock_boulder_cracked
+Sparse Grass — Amal Kumar
+https://polyhaven.com/a/sparse_grass
+Stony Dirt Path — eye-candy.xyz
+https://polyhaven.com/a/stony_dirt_path
+Reed Roof 03 — Rob Tuytel
+https://polyhaven.com/a/reed_roof_03
+White Plaster Rough 01 — Rob Tuytel
+https://polyhaven.com/a/white_plaster_rough_01
+Pine Bark — Dimitrios Savva
+https://polyhaven.com/a/pine_bark
+Poly Wool Herringbone — colormass, Rico Cilliers
+https://polyhaven.com/a/poly_wool_herringbone

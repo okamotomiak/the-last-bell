@@ -44,6 +44,7 @@ const brute = (troll: boolean) => kit(k => {
 });
 const shapes = {
   ...wargShapes,
+  rags: (): THREE.BufferGeometry => shapes.torso(),
   orcHead: () => brute(false),
   trollHead: () => brute(true),
   deadHead: () => kit(k => {
@@ -159,7 +160,7 @@ const shapes = {
 type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
 const LOOK: Record<Exclude<RaiderType, 'warg'> | UnitKind, Look> = {
-  zombie: { tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
+  zombie: { torso: 'rags', tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
   troll: { tunic: '#6d503c', sleeve: '#727f73', leg: '#564533', head: 'trollHead', extra: [['mantle']], right: 'club', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
   footman: { tunic: '#b5452f', sleeve: '#8f3526', leg: '#3b3230', head: 'helm', extra: [], right: 'sword', shield: 'round', shieldC: '#a23a26' },
@@ -669,6 +670,12 @@ function cover(d: Duel, strength: number, scale: number, tower: boolean) {
 export class PeopleArt {
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
+  install(models: import('./retinue.ts').Retinue) {
+    for (const name of Object.keys(this.b) as Shape[]) {
+      const model = models.get(name);
+      if (model) this.b[name].install(model);
+    }
+  }
   get all() { return [...Object.values(this.b), this.cord]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
   /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */
@@ -744,7 +751,23 @@ export class PeopleArt {
       : Math.max(bootReach(P[RH], P[RK]), bootReach(P[LH], P[LK])) - .01;
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
-    this.torch = null; this.put(L.torso ?? 'torso', PV, type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T, j); this.marks('body', -1, PV, 0.12, 0.44, 0.17); for (const x of L.X) this.put(x.s, PV, x.c, j); if (L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
+    this.torch = null;
+    // Front and back panels follow the leading leg on each side of the belt.
+    // The loose cut clears the first .2 radians. Pack centiradians into iB.z.
+    const front = clamp(P[TP] - Math.min(P[RH], P[LH]) - .2, 0, 1.37);
+    const back = clamp(Math.max(P[RH], P[LH]) - P[TP] - .2, 0, 1.37);
+    const bite = pen.bite;
+    const hem = Math.round(front * 100) + Math.round(back * 100) * 256;
+    pen.bite = hem;
+    this.put(L.torso ?? 'torso', PV, type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T, j);
+    pen.bite = bite;
+    this.marks('body', -1, PV, 0.12, 0.44, 0.17);
+    for (const x of L.X) {
+      if (x.s === 'tabard' || x.s === 'apron') pen.bite = hem;
+      this.put(x.s, PV, x.c, j);
+      pen.bite = bite;
+    }
+    if (L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
     joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); } if (type !== 'knight' && type !== 'orc' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); } if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
     const free = code === ANIM.pull || code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
     const stowed = free || code === ANIM.crank || code === ANIM.repair;

@@ -1,8 +1,9 @@
 // One patched standard material draws almost everything. Geometry says what a surface is made of, instances say how worn, burnt, selected or faded it is.
 import * as THREE from 'three';
+import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17 } as const;
 export type Surf = keyof typeof S;
 
 function noiseTexture() {
@@ -25,6 +26,15 @@ if (aS.w < 0.0) {
   transformed.y += 0.3 * (1.0 - smoothstep(0.0, 0.02, p - from));
   if (p < from || (loss > 0.5 && loss < 9.5 && iA.x > loss * 0.1) || (loss > 9.5 && p > 0.995)) transformed = vec3(0.0);
 }`;
+// Coats use the spare wood-damage channel for front and back hip angles.
+// Bend around the belt, preserving the length of each panel in the shadow pass too.
+const HEM = /* glsl */ `
+if (aS.y == 3. && position.y < 0. && iB.z > 0.) {
+  float angle = (position.z > 0. ? mod(iB.z, 256.) : floor(iB.z / 256.)) * .01;
+  float fold = smoothstep(.0, .14, abs(position.z));
+  transformed.z += sign(position.z) * sin(angle) * -position.y * fold;
+  transformed.y *= mix(1., cos(angle), fold);
+}`;
 const VERT_HEAD = /* glsl */ `
 attribute vec3 aCol; attribute vec4 aS; attribute vec3 aOff; attribute vec3 iCol; attribute vec4 iA; attribute vec4 iB;
 uniform float uTime; uniform vec3 uWind;
@@ -35,7 +45,7 @@ const VERT = /* glsl */ `
 #include <begin_vertex>
 vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
 transformed += aOff / iSc;
-vLocal = position * iSc + aOff;${RISE}
+vLocal = position * iSc + aOff;${RISE}${HEM}
 if (aS.w > 0.0) {
   float w = aS.w, gust = length(uWind), ph = iA.z * 40.0 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5;
   if (aS.x > 8.5) {
@@ -64,9 +74,9 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   #ifdef LB_MODEL
     c *= diffuseColor.rgb;
   #endif
-  vec3 P = vLocal; float s = vS.x, seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
+  vec3 P = vLocal; float s = floor(vS.x + .5), seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
   float n = texture(uN, P * 0.11 + seed).r;
-  if (s > 0.5 && s < 1.5) {
+  if (s == 1. || s == 13.) {
     vec3 Q = vS.y < 0.5 ? P.yzx : vS.y < 1.5 ? P.zxy : P.xyz, N = vS.y < 0.5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN.xyz;
     float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
     float end = smoothstep(0.75, 0.95, abs(N.z)), ring = 0.5 + 0.5 * sin(length(Q.xy + (h - 0.5) * 0.03) * 190.0);
@@ -93,15 +103,18 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     c *= 0.6 + 0.45 * st + 0.2 * b + 0.25 * big;
     float top = smoothstep(0.62, 0.86, vWN.y + (n - 0.5) * 0.35); c = mix(c, vec3(0.16, 0.175, 0.075) * (0.75 + 0.6 * b), top * 0.85);
   } else if (s > 7.5 && s < 8.5) fGlow = c * uLamp;
-  else if (s > 10.5) { // straw laid down the slope: vS.y says which way the ridge runs
+  else if (s == 11.) { // straw laid down the slope: vS.y says which way the ridge runs
     float a = vS.y < 0.5 ? P.x : P.z, g = texture(uN, vec3(a * 1.5, P.y * 0.07, seed)).r, h = texture(uN, vec3(a * 0.42, P.y * 0.05, seed + 0.4)).r, b = texture(uN, P * 0.09 + seed).r;
     c *= 0.5 + 0.6 * g + 0.34 * h; c = mix(c, c * vec3(0.78, 0.92, 0.6), 0.75 * smoothstep(0.52, 0.72, b)); c *= 1.0 - 0.75 * smoothstep(0.1, 0.8, wear) * smoothstep(0.5, 0.36, n); fRough = 1.0;
   }
-  else if (s > 9.5) {
+  else if (s == 10.) {
     float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r, d = texture(uN, vec3(P.xz * 0.6, 0.7)).r, e = texture(uN, vec3(P.xz * 0.28, 0.23)).r;
     c *= 0.66 + 0.28 * a + 0.26 * b + 0.18 * d; c = mix(c, c * 1.55 + 0.02, smoothstep(0.8, 0.86, e) * 0.5);
     fRough = 1.0;
   } else if (s < 0.5) c *= 0.86 + 0.2 * n;
+  #ifndef LB_MODEL
+  ${FIELD_COLOR}
+  #endif
   c *= 0.74 + 0.26 * smoothstep(-0.05, 0.5, vWY);
   float ch = clamp(vA.y * 1.5 - (1.0 - n) * 0.6, 0.0, 1.0); c = mix(c, vec3(0.012, 0.01, 0.009), ch * 0.93);
   if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }
@@ -133,7 +146,7 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
 }
 function patch(m: THREE.MeshStandardMaterial, textured = false) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
+    Object.assign(s.uniforms, uniforms, field);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
     if (textured && m.name === 'Weathered limestone') {
       // Offset the tile consistently, even after a stone comes loose.
@@ -142,7 +155,8 @@ function patch(m: THREE.MeshStandardMaterial, textured = false) {
         vMapUv += offsetUV; vNormalMapUv += offsetUV; vRoughnessMapUv += offsetUV;`);
     }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', FRAG_HEAD)
+      .replace('#include <common>', (textured ? '' : FIELD_HEAD) + FRAG_HEAD)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? '' : FIELD_NORMAL))
       .replace('#include <color_fragment>', FRAG)
       .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - uWet * 0.45;' : 'float roughnessFactor = fRough;')
       .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>' : 'float metalnessFactor = fMetal;')
@@ -158,6 +172,6 @@ for (const [i, m] of [fx, fxSmooth, fxCloth].entries()) m.customProgramCacheKey 
 /** Shadows skip anything faded out, so a ghost casts nothing. */
 export const depth = new THREE.MeshDepthMaterial();
 depth.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 aS; attribute vec4 iA; attribute vec4 iB; varying float vG;\n#include <common>').replace('#include <begin_vertex>', `#include <begin_vertex>\nvG = iB.x;${RISE}`);
+  s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 aS; attribute vec4 iA; attribute vec4 iB; varying float vG;\n#include <common>').replace('#include <begin_vertex>', `#include <begin_vertex>\nvG = iB.x;${RISE}${HEM}`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying float vG;\n#include <common>').replace('#include <clipping_planes_fragment>', 'if (vG > 0.3) discard;\n#include <clipping_planes_fragment>');
 };

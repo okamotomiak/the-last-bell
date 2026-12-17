@@ -29,8 +29,15 @@ void main() {
   float r = length(vUv), a = 0.0, glow = vT.z; vec3 c = vC.rgb;
   if (vT.x < 0.5) { float n = texture2D(uTex, vUv * 0.22 + vT.w).r; a = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.9); c *= 0.8 + 0.35 * n + 0.18 * vUv.y; }
   else if (vT.x < 1.5) {
-    float n = texture2D(uTex, vec2(vUv.x * 0.2, vUv.y * 0.16) + vT.w).r, w = mix(0.85, 0.12, clamp(vUv.y * 0.5 + 0.5, 0.0, 1.0));
-    float d = abs(vUv.x + (n - 0.5) * 0.5) / w; a = smoothstep(1.0, 0.45, d) * smoothstep(1.0, 0.5, abs(vUv.y)); c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.6, 0.0, d) * smoothstep(0.5, -0.8, vUv.y) * 0.9);
+    float t = vUv.y * .5 + .5;
+    float n = texture2D(uTex, vec2(vUv.x * .31, vUv.y * .19) + vT.w).r - .5;
+    float eddy = texture2D(uTex, vec2(vUv.x * .93, vUv.y * .43) - vT.w).r - .5;
+    float d = abs(vUv.x + n * .72 + eddy * .23) / mix(.58, .04, t);
+    float heat = 1. - smoothstep(.32, 1.06, d + eddy * .75);
+    a = heat * smoothstep(0., .2, t) * (1. - smoothstep(.64, 1., t + n * .16));
+    c = mix(vec3(.82, .087, .009), c, heat);
+    c = mix(c, vec3(1., .65, .19), (1. - smoothstep(.02, .54, d)) * (1. - smoothstep(.24, .76, t)));
+    glow *= .71;
   } else if (vT.x < 2.5) a = step(max(abs(vUv.x), abs(vUv.y) * (1.0 + vT.w)), 0.95);
   else if (vT.x < 3.5) { a = smoothstep(1.0, 0.0, abs(vUv.x)) * smoothstep(1.0, 0.2, abs(vUv.y)); a *= a; }
   else if (vT.x < 4.5) a = smoothstep(0.72, 0.86, r) * smoothstep(1.0, 0.9, r);

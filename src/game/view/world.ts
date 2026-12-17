@@ -43,7 +43,10 @@ float w(vec2 p) { float t = uTime; return sin(p.x * 2.1 + t * 0.9) * 0.4 + sin(p
 void main() {
   vec2 p = vW.xz; float e = 0.06; vec3 n = normalize(vec3(-(w(p + vec2(e, 0)) - w(p - vec2(e, 0))) * 0.5, 1.0, -(w(p + vec2(0, e)) - w(p - vec2(0, e))) * 0.5) * vec3(0.5, 1.0, 0.5) * vec3(smoothstep(120.0, 25.0, vFogDepth), 1.0, smoothstep(120.0, 25.0, vFogDepth)));
   vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 c = mix(deep * (1.0 + 0.3 * w(p)), sky, 0.03 + 0.7 * f);
-  c += sunC * pow(max(dot(reflect(-normalize(sunD), n), v), 0.0), 90.0) * 1.4; float d = min(vE.x, vE.y) + w(p * 1.6) * 0.035; c = mix(c, sky * 0.9 + 0.12, smoothstep(0.17, 0.1, d) * 0.55);
+  c += sunC * pow(max(dot(reflect(-normalize(sunD), n), v), 0.0), 90.0) * 1.4; float chop = w(p * 3.4);
+  float d = min(vE.x, vE.y) + w(p * 1.6) * 0.035;
+  c += sky * .1 * smoothstep(.68,1.2,chop) * smoothstep(.05,.8,f);
+  c = mix(c, c * vec3(.54,.73,.68), .65 * (1. - smoothstep(.1,.64,d))); c = mix(c, sky * 0.9 + 0.12, smoothstep(0.17, 0.1, d) * 0.55);
   vec2 q = p * 2.2, i = floor(q); float h = fract(sin(dot(i, vec2(12.9, 78.2))) * 43758.5), r = fract(uTime * 1.4 + h); c += uWet * 0.22 * smoothstep(0.05, 0.0, abs(length(fract(q) - 0.5) - r * 0.45)) * (1.0 - r);
   c = mix(c, fogColor, smoothstep(fogNear, fogFar, vFogDepth)); gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
@@ -68,13 +71,13 @@ const pathX = (s: Scenario, z: number) => s.bell[0] + Math.sin((z - s.bell[2]) *
 function land(s: Scenario) {
   const y = s.yard, moats = s.moats ?? [], lines = (a: number, b: number, extra: number[]) => { const o = new Set<number>(extra); for (let v = a; v <= b + 0.01; v += 1) o.add(v); for (let v = a, d = 1; v > a - 130; v -= d, d *= 1.13) o.add(v); for (let v = b, d = 1; v < b + 130; v += d, d *= 1.13) o.add(v); const l = [...o].sort((p, q) => p - q); return l.filter((v, i) => extra.includes(v) || !((i && v - l[i - 1] < 0.25 && extra.includes(l[i - 1])) || (l[i + 1] - v < 0.25 && extra.includes(l[i + 1])))); };
   const cliff = [0.5, 0.95, 1.4, 1.85, 2.3, 2.8, 3.4], X = lines(y.x0 - 2, y.x1 + 2, [...moats.flatMap(m => [m.x0, m.x1]), ...cliff.flatMap(d => [y.x0 - d - 0.2, y.x1 + d + 0.2])]), Z = lines(y.z0 - 2, y.z1 + 6, [...moats.flatMap(m => [m.z0, m.z1]), ...cliff.map(d => y.z0 - d)]), k = new Kit(), pos: number[] = [], col: number[] = [], surf: number[] = [];
-  const sea = s.land === 'sea', grass = C(sea ? '#b09a70' : '#75824a'), dry = C(sea ? '#c2ae84' : '#99935a'), dirt = C('#a08962'), path = C('#b39a72'), rock = C('#7f7d76'), warm = C('#96897a'), mud = C('#5d4c38'), c = new THREE.Color(), b = s.build;
+  const sea = s.land === 'sea', grass = C(sea ? '#aa966c' : '#657b4b'), dry = C(sea ? '#b69b73' : '#858451'), dirt = C('#a08962'), path = C('#b39a72'), rock = C('#7f7d76'), warm = C('#96897a'), mud = C('#5d4c38'), c = new THREE.Color(), b = s.build;
   const jit = (x: number, z: number): V3 => { const inY = x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, landHeight(s, x + jx, z + jz), z + jz]; };
   const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - sm(0.7, 2.2, d)); for (const r of moats) { const e = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1); c.lerp(mud, (1 - sm(0.1, 1.2, e)) * 0.7); } return c; };
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), n3 = new THREE.Vector3();
   const steep = (p: V3, q: V3, r: V3) => { a3.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); b3.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); return n3.crossVectors(a3, b3).normalize().y; };
   // rock or grass is decided for the whole square, so the edge runs along the grid instead of in teeth
-  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.82 + 0.36 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : tone(v); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
+  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : tone(v); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < 0.74; if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
   for (const m of moats) { const w = m.x1 - m.x0, d = m.z1 - m.z0, cx = (m.x0 + m.x1) / 2, cz = (m.z0 + m.z1) / 2, D = MOAT.depth, box = (a: number, e: number, x: number, z: number, i: number) => k.box(a, D, e, { s: 'stone', c: ['#8f8876', '#9b937f', '#857e6d'][i % 3], at: [x, -D / 2 - 0.005, z] }, 0.04); const run = (L: number) => Math.max(1, Math.round(L / 0.9)); for (let i = 0, n = run(w); i < n; i++) for (const s2 of [-1, 1]) box(w / n - 0.02, 0.3, m.x0 + ((i + 0.5) * w) / n, cz + s2 * (d / 2 + 0.14), i + (s2 > 0 ? 1 : 0)); for (let i = 0, n = run(d); i < n; i++) for (const s2 of [-1, 1]) box(0.3, d / n - 0.02, cx + s2 * (w / 2 + 0.14), m.z0 + ((i + 0.5) * d) / n, i + (s2 > 0 ? 1 : 0)); k.box(w, 0.1, d, { c: '#3a3226', at: [cx, -D, cz] }, 0.01); }
   const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(pos, 3)); g.setAttribute('aCol', f(col, 3)); g.setAttribute('aS', f(surf, 4)); g.setAttribute('aOff', f(pos.map(() => 0), 3)); g.computeVertexNormals();
@@ -85,10 +88,10 @@ function rocks(boxes: Box[]) {
   const k = new Kit(); for (const [bi, t] of boxes.entries()) {
     const [cx, cy, cz] = t.c, [hx, hy, hz] = t.h, top = cy + hy;
     if (hy < 1.1) { const n = Math.max(1, Math.round((hx * 2) / 1.25)), m = Math.max(1, Math.round((hz * 2) / 1.1)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { if (j < m - 2 && boxes.some(o => o !== t && o.h[1] < 1.1 && o.c[1] + o.h[1] > top && Math.abs(o.c[2] - (cz - hz + ((j + 0.5) * hz * 2) / m)) < o.h[2] - 0.6)) continue; k.box((hx * 2) / n - 0.012, hy * 2, (hz * 2) / m - 0.012, { s: 'stone', c: ['#b0a892', '#a39b86', '#bab19a', '#aaa28f'][Math.floor(hash(i + bi * 9, j) * 4)], at: [cx - hx + ((i + 0.5) * hx * 2) / n, cy - 0.001 * ((i + j) % 2), cz - hz + ((j + 0.5) * hz * 2) / m] }, 0.03); } continue; }
-    const cell = 0.85, R = (a: number, b: number) => hash(Math.round(a * 40) + bi * 7, Math.round(b * 40)), P = (x: number, y: number, z: number): V3 => { // x y z in -1..1
+    const cell = 0.62, R = (a: number, b: number) => hash(Math.round(a * 40) + bi * 7, Math.round(b * 40)), P = (x: number, y: number, z: number): V3 => { // x y z in -1..1
       const wx = cx + x * hx, wy = cy + y * hy, wz = cz + z * hz, up = (y + 1) / 2, e = Math.max(Math.abs(x), Math.abs(z)), r = R(wx + wy * 3.1, wz - wy * 2.3), s = R(wz * 1.7 + wy, wx - wy); const lip = y > 0.99 ? (e > 0.98 ? -0.16 - r * 0.3 : -0.02 + (e < 0.8 ? r * 0.05 : -r * 0.1)) : 0, out = Math.abs(x) > 0.99 || Math.abs(z) > 0.99 ? 0.02 + (1 - up) * 0.16 + (r - 0.4) * 0.26 : 0, strata = Math.sin(wy * 5.5 + r) * 0.05;
       return [wx + (Math.abs(x) > 0.99 ? Math.sign(x) * (out + strata) : (s - 0.5) * 0.3), wy + lip + (Math.abs(y) < 0.99 ? (s - 0.5) * 0.3 : 0), wz + (Math.abs(z) > 0.99 ? Math.sign(z) * (out + strata) : (r - 0.5) * 0.3)]; };
-    const face = (u: number, v: number, f: (a: number, b: number) => V3, flip: boolean) => { for (let i = 0; i < u; i++) for (let j = 0; j < v; j++) { const q = (a: number, b: number) => f((a / u) * 2 - 1, (b / v) * 2 - 1), p = [q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)], c = ['#8b887d', '#817e75', '#95917f', '#8a8372'][Math.floor(R(p[0][0] + p[0][1], p[0][2] + 3) * 4)]; const t1 = [p[0], p[1], p[2]], t2 = [p[0], p[2], p[3]]; k.raw((flip ? [...t1.reverse(), ...t2.reverse()] : [...t1, ...t2]) as number[][], { s: 'rock', c }); } };
+    const face = (u: number, v: number, f: (a: number, b: number) => V3, flip: boolean) => { for (let i = 0; i < u; i++) for (let j = 0; j < v; j++) { const q = (a: number, b: number) => f((a / u) * 2 - 1, (b / v) * 2 - 1), p = [q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)], c = ['#797873', '#727371', '#858477', '#817c72'][Math.floor(R(p[0][0] + p[0][1], p[0][2] + 3) * 4)]; const t1 = [p[0], p[1], p[2]], t2 = [p[0], p[2], p[3]]; k.raw((flip ? [...t1.reverse(), ...t2.reverse()] : [...t1, ...t2]) as number[][], { s: 'rock', c }); } };
     const nx = Math.max(2, Math.round((hx * 2) / cell)), ny = Math.max(2, Math.round((hy * 2) / cell)), nz = Math.max(2, Math.round((hz * 2) / cell));
     face(nx, ny, (a, b) => P(a, b, 1), false); face(nx, ny, (a, b) => P(a, b, -1), true); face(nz, ny, (a, b) => P(1, b, a), true); face(nz, ny, (a, b) => P(-1, b, a), false); face(nx, nz, (a, b) => P(a, 1, b), true);
   }
@@ -99,6 +102,32 @@ const camp = (k: Kit, x: number, z: number, i: number) => {
   for (const s of [-1, 1]) for (let j = 0; j < 6; j++) { const z0 = -L + (j * L) / 3, z1 = z0 + L / 3, o = [0, H, z0], p = [0, H, z1], q = [s * W, 0.1, z1], r = [s * W, 0.1, z0], mid = (u: number[], v: number[]) => [(u[0] + v[0]) / 2 - s * 0.09, (u[1] + v[1]) / 2 - 0.1, (u[2] + v[2]) / 2], m0 = mid(o, r), m1 = mid(p, q), t = [o, p, m1, o, m1, m0, m0, m1, q, m0, q, r].map(R); k.raw(s > 0 ? t : t.reverse(), { c: cols[j % 2] }); }
   for (const e of [-1, 1]) { const t = [[0, H, e * L], [-W, 0.1, e * L], [-0.3 * (e > 0 ? 1 : 0), 0.05, e * L]].map(R), u = [[0, H, e * L], [0.3 * (e > 0 ? 1 : 0), 0.05, e * L], [W, 0.1, e * L]].map(R); k.raw(e > 0 ? [...t, ...u] : [...t, ...u].reverse(), { c: cols[0] }); const pt = R([0, 0, e * (L + 0.05)]); k.pole(0.04, 0.05, 2.5, 6, { c: COL.dark, s: 'wood', at: [pt[0], 1.2, pt[2]] }); }
 };
+
+// Staggered fans of boughs with a heavier, shaded underside. Thin outer
+// tips take the gusts while inner branches stay anchored to the trunk.
+function fir(high: boolean) {
+  const k = new Kit(), rows = high ? 11 : 8;
+  k.pole(.036, .153, 4.35, 9, { s: 'bark', c: '#674734', at: [0, 2, 0] });
+  for (let j = 0; j < rows; j++) {
+    const t = j / rows, n = Math.round(9 - 4*t), y = 1.18 + t*3.31;
+    for (let i = 0; i < n; i++) {
+      const a = i*2*Math.PI/n + j*2.4, c = Math.cos(a), s = Math.sin(a);
+      const l = (1.32 - t*1.1)*(.72 + hash(i,j+41)*.42);
+      const point = (r: number, w: number, up: number) =>
+        [l*(c*r - s*w), y + up + .24*t*r, l*(s*r + c*w), 0, 0, 0, r*.25];
+      const base = point(0,0,.18), left = point(.49,-.27,-.15), right = point(.49,.27,-.15);
+      const spine = point(.53,0,.033), tip = point(1,0,-.23-.19*hash(i,j));
+      const color = ['#243a31','#304735','#394f38','#415b40','#596c42'][Math.floor(t*3.6+hash(j,i))];
+      k.raw([base,left,spine, base,spine,right, left,tip,spine, spine,tip,right], { s: 'grass', c: color });
+      if (high) for (const e of [-1,1]) {
+        const out = point(.78,e*.31,-.34), side = e < 0 ? left : right;
+        k.raw([spine,side,out, spine,out,point(.89,e*.12,-.25)], { s: 'grass', c: color });
+      }
+    }
+  }
+  k.pole(.008,.159,.57,7,{ c:'#53663f', at:[0,4.32,0] });
+  return k.done();
+}
 
 export class World {
   castle?: CastleView;
@@ -139,7 +168,7 @@ export class World {
     const rb = new Batch(rockGeo(), { cap: R.length }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); add(rb);
     // pines on the slopes
     const T: THREE.Matrix4[] = []; for (let i = 0; i < 420 && T.length < (high ? 150 : 60); i++) { const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42, x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r), z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r); if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue; const h = landHeight(s, x, z); if (s.land === 'sea') continue; const sl = Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h); if (sl > 1.5) continue; const sc = 0.7 + hash(i, 83) * 0.9; T.push(new THREE.Matrix4().compose(v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc))); }
-    const tree = new Kit(); tree.pole(0.09, 0.15, 1.2, 6, { s: 'wood', c: COL.barkB, at: [0, 0.5, 0] }); for (let i = 0; i < 4; i++) tree.geo(new THREE.ConeGeometry(1.15 - i * 0.24, 1.5 - i * 0.13, 7), { c: ['#3d5238', '#46603f', '#50693f', '#5b7546'][i], at: [0, 1.5 + i * 0.82, 0], r: [0, i * 1.1, 0] }); const pine = tree.done(); if (T.length) add(Batch.still(pine, { cast: high }, T)); else pine.dispose();
+    if (T.length) add(Batch.still(fir(high), { cast: high, mat: fxCloth }, T));
   }
   private peaks() {
     const K = this.sky, pos: number[] = [], col: number[] = [], a = C(K.peak), sn = C(K.snow), fg = this.fog.color, c = new THREE.Color();
@@ -218,4 +247,4 @@ export class World {
   }
   dispose() { for (const j of this.junk) j.dispose(); this.sun.dispose(); }
 }
-const V = new THREE.Vector3(), TONES = ['#8c9a52', '#a5a25c', '#73863f', '#b7a768'].map(C);
+const V = new THREE.Vector3(), TONES = ['#748443', '#898745', '#667939', '#988453'].map(C);
