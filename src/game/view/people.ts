@@ -312,6 +312,14 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
     J[RE] = -.57 + a * .44; J[LE] = -.57 - a * .44;
     J[RH] = -.8 + step * .61; J[LH] = -.8 - step * .61;
     J[RK] = 1.07 - step * .66; J[LK] = 1.07 + step * .66; J[HP] = -.4;
+  } else if (code === ANIM.pull) {
+    // Reach for the knot, plant a foot, then pull down with both hands.
+    const grasp = seg(p, 0, .38), tug = seg(p, .42, .95);
+    J[TP] = .28 * grasp - .37 * tug; J[HP] = -.22 + .53 * tug;
+    J[HY] = -.13 * tug; J[RH] = .27; J[LH] = -.42; J[LK] = .41 + .28 * tug;
+    J[RX] = J[LX] = -.6 - 1.03 * grasp + 1.13 * tug;
+    J[RE] = J[LE] = -.76 + .43 * grasp - .71 * tug;
+    J[RZ] = -.31; J[LZ] = .31;
   } else if (code === ANIM.push) {
     const drive = Math.sin(2 * PI * p);
     J[TP] = .49 + .065 * drive; J[HP] = -.38; J[HY] = -.07 - .02 * drive;
@@ -738,7 +746,7 @@ export class PeopleArt {
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
     this.torch = null; this.put(L.torso ?? 'torso', PV, type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T, j); this.marks('body', -1, PV, 0.12, 0.44, 0.17); for (const x of L.X) this.put(x.s, PV, x.c, j); if (L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
     joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); } if (type !== 'knight' && type !== 'orc' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); } if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
-    const free = code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
+    const free = code === ANIM.pull || code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
     const stowed = free || code === ANIM.crank || code === ANIM.repair;
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
     const holding = L.shield && !stowed && off?.part !== 'armL';

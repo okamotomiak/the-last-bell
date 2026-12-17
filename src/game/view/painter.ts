@@ -1,6 +1,6 @@
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
-import { SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
@@ -32,7 +32,7 @@ const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['typ
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
   const s = SPEC[p.kind], q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
-  return { meta: meta(p.id, s.shape, log ? (post ? [0.2, s.size[1], 0.2] : [s.size[1] / 2, s.size[0], s.size[1] / 2]) : s.size, p.kind), pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
+  return { meta: { ...meta(p.id, s.shape, log ? (post ? [0.2, s.size[1], 0.2] : [s.size[1] / 2, s.size[0], s.size[1] / 2]) : s.size, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
 const HALF = 0.87;
 export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -93,7 +93,7 @@ export class Painter {
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
-    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private readonly duels = new Duels();
@@ -210,7 +210,7 @@ export class Painter {
       }
       case 'gate': this.gate(b, a, lit); break;
       case 'bridge': this.bridge(b, lit); break;
-      case 'trap': this.trap(b, aux, lit, seed); break;
+      case 'trap': this.trap(b, aux, lit, seed, a[7]); break;
       case 'building': pen.fire *= 0.35; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); this.buildings.draw(b.type as BuildingKind, M.compose(V, Q, S.set(1, 1, 1)), aux % 2, a[7], s.rec ? s.tick / 60 : s.time, seed, lit, pen.ghost > 0, this.flame, this.puff); break;
       case 'engine': {
         V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); if (b.side === 'raid') pen.sel = Math.max(pen.sel, s.target === b.id ? 0.4 : 0);
@@ -325,7 +325,7 @@ export class Painter {
     const p = this.map.get(b.id), h = SPEC.bridge.size[2] / 2; if (p) { Q.setFromAxisAngle(UP, (p.yaw * Math.PI) / 180); V.set(0, 0, -h).applyQuaternion(Q); V.x += p.x; V.y += p.y; V.z += p.z; } else { V.set(0, 0, -h).applyMatrix4(M); Q.copy(IDQ); }
     const keep = pen.wear; pen.wear = 0; this.b.bridgeFrame.put(M2.compose(V, Q, S.set(1, 1, 1))); for (const x of [-1, 1]) { P.set(x * 1.12, 0.16, 1.38).applyMatrix4(M); V.set(x * 1.22, 2.6, -0.02).applyMatrix4(M2); this.chain(P, V, x * .1 * sway); } pen.wear = keep;
   }
-  private trap(b: BodyMeta, aux: number, lit: number, seed: number) {
+  private trap(b: BodyMeta, aux: number, lit: number, seed: number, pull: number) {
     const B = this.b, d = b.dims, up = aux % 2 > 0.5; V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P); M.compose(V, Q, S.set(1, 1, 1)); pen.wear = 0;
     const trigger = this.idx?.impact(b.id, this.s.tick);
     const age = trigger ? this.s.tick - trigger.tick : Infinity;
@@ -348,7 +348,14 @@ export class Painter {
     }
     else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); B.oil.put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
     else {
-      B.rack.put(M); if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, [0.24, 0.24, 0.62][i], [-0.26, 0.2, -0.05][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); B.log.put(M2.compose(V, Q, S.set(0.19, 2.2, 0.19))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; B.trip.put(joint(M2, M, 0, 0, 1.6)); }
+      B.rack.put(M);
+      if (b.cord !== undefined) {
+        B.hooks.put(M);
+        const drop = b.cord + (up ? -.08 : .36 * THREE.MathUtils.smoothstep(pull, .4, .95));
+        B.cord.put(joint(M2, M, 0, .55, -RACK.cord).scale(S.set(1, drop, 1)));
+        B.toggle.put(joint(M2, M, 0, .55 - drop, -RACK.cord, 0, 0, up ? .52 : 0));
+      }
+      if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, i === 2 ? .62 : .225, [.23, -.23, 0][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); B.log.put(M2.compose(V, Q, S.set(0.22, 2.3, 0.22))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; if (b.cord === undefined) B.trip.put(joint(M2, M, 0, 0, 1.6)); }
     }
   }
   private readonly injuries: Wound[] = [];

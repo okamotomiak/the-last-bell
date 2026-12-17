@@ -9,6 +9,7 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   if (!list.length) return null;
   const valid = list.filter(x => !x.error), n = valid.length, error = list.find(x => x.error)?.error ?? null;
   if (!n) return { n, error, price: '', detail: '' };
+  const rack = valid[0].piece?.kind === 'logroll' ? valid[0].piece.mounted ? 'Wall rack · Select and release in battle' : 'Ground rack · Trip line' : '';
   const after = (moving ? applyGhost(valid[0], s) : place(valid, s, kind))(bp);
   const prefix = n > 1 ? `${n} for ` : '';
   if (s.village) {
@@ -18,7 +19,7 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
       units: after.units.filter(u => !oldUnits.has(u.id)),
       fastenings: after.fastenings.slice(bp.fastenings.length),
     };
-    return { n, error, price: prefix + priceText(priceOf(added)), detail: '' };
+    return { n, error, price: prefix + priceText(priceOf(added)), detail: rack };
   }
 
   const spent = cost(after), delta = spent - cost(bp), base = ghostCost(valid);
@@ -27,6 +28,6 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   const balance = typeof left !== 'number' ? '' : left < 0 ? ` · ${-left} over` : ` · ${Math.floor(left)} left`;
   const joints = !moving && delta > base ? `${base} + ${delta - base} for joints` : '';
   const star = !sv && s.budget !== null && spent > s.thrift ? `★ ${spent - s.thrift} over target` : '';
-  const detail = [joints, star].filter(Boolean).join(' · ');
+  const detail = [rack, joints, star].filter(Boolean).join(' · ');
   return { n, error: typeof left === 'string' ? left : error, price: prefix + change + balance, detail };
 }

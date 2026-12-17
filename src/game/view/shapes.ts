@@ -1,6 +1,6 @@
 // Modelling kit: bevelled boxes, poles and cloth collected into one geometry with colour, surface and bevel data per corner.
 import * as THREE from 'three';
-import { ARCH, SPEC } from '../../sim/model.ts';
+import { ARCH, RACK, SPEC } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { S, type Surf } from './material.ts';
 
@@ -185,6 +185,23 @@ export const oilGeo = () => kit(k => { const n = 16, p = (i: number, r: number) 
   for (const [r, a0, m, w, c] of [[0.56, 2.1, 5, 0.07, '#8d8468'], [0.33, 2.5, 4, 0.05, '#6c6350'], [0.6, 5.5, 3, 0.04, '#5d5b62']] as [number, number, number, number, string][]) for (let i = 0; i < m; i++) { const q = (j: number, d: number) => { const a = a0 + j * 0.22, e = Math.sin((j / m) * PI) * w; return [Math.cos(a) * (r + d * e), 0.021, Math.sin(a) * (r + d * e)]; }; k.raw([q(i, -1), q(i + 1, -1), q(i + 1, 1), q(i, -1), q(i + 1, 1), q(i, 1)], { c }); }
   for (const [x, z] of [[0.75, -0.72], [-0.8, 0.66]]) k.pole(0.09, 0.12, 0.2, 8, { c: '#7a4a2c', s: 'plain', at: [x, 0.1, z], r: [0, 0, x * 0.3] }); });
 export const rackGeo = () => kit(k => { for (const x of [-0.95, 0.95]) k.timber([x, 0, -0.5], [x, 0.95, -0.42], 0.11, { c: COL.dark }).timber([x, 0.08, -0.5], [x, 0.06, 0.5], 0.11, { c: COL.dark }).timber([x, 0.9, -0.42], [x, 0.1, 0.42], 0.08, { c: COL.sawnB }); });
+// The sloping struts bear against the wall. A short arm carries the rope
+// over the wall walk, with a bright wooden toggle visible from behind.
+export const wallRackGeo = () => kit(k => {
+  for (const x of RACK.hooks) {
+    k.timber([x, -.61, -.5], [x, .03, .39], .11, { c: COL.sawnB });
+    k.timber([x, -.68, -.48], [x, .09, -.48], .105, { c: COL.dark });
+    k.box(.15, .09, .44, { c: COL.iron, s: 'iron', at: [x, .055, -.64] }, .015);
+  }
+  k.timber([0, .04, -.47], [0, .65, -.47], .085, { c: COL.sawnB });
+  k.timber([0, .55, -.45], [0, .55, -RACK.cord], .065, { c: COL.sawn });
+  k.bar([0, .55, -.45], [0, .18, .46], .023, { s: 'rope', c: COL.chalk });
+});
+export const pullCordGeo = () => kit(k => k.bar([0, 0, 0], [0, -1, 0], .022, { s: 'rope', c: COL.chalk }, 6));
+export const toggleGeo = () => kit(k => {
+  k.timber([-.19, 0, 0], [.19, 0, 0], .075, { c: COL.ember });
+  k.box(.09, .105, .105, { c: COL.chalk, at: [0, 0, 0], s: 'rope' }, .01);
+});
 /** Pegs and trip line in front of a log rack. */
 export const tripGeo = () => kit(k => { for (const x of [-1.1, 1.1]) k.bar([x, 0, 0], [x, 0.26, 0], 0.025, { s: 'wood', c: COL.sawnB }); k.bar([-1.1, 0.2, 0], [1.1, 0.2, 0], 0.009, { s: 'rope', c: COL.chalk }, 4); for (const x of [-0.5, 0.1, 0.6]) k.raw([[x, 0.2, 0.004], [x + 0.05, 0.1, 0.004], [x + 0.1, 0.2, 0.004], [x, 0.2, -0.004], [x + 0.1, 0.2, -0.004], [x + 0.05, 0.1, -0.004]], { c: COL.ember }); });
 export const ladderGeo = () => kit(k => { for (const x of [-0.24, 0.24]) k.pole(0.036, 0.042, 1, 6, { s: 'wood', c: COL.sawn, at: [x, 0, 0] }); for (let i = 0; i < 13; i++) { const g = new THREE.CylinderGeometry(0.024, 0.024, 0.52, 5).rotateZ(PI / 2).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let j = 0; j < g.count; j++) pts.push([g.getX(j), (i + 0.5) / 13 - 0.5, 0, 0, g.getY(j), g.getZ(j)]); k.raw(pts, { s: 'wood', c: COL.cutWood, ax: 0 }); } });

@@ -435,6 +435,11 @@ export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf
 /** 1 is calm, 0 is about to run. */
 export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
 /** Share of health left. */
+/** A long siege can start a fresh recording with an already empty rack. */
+export function logsSpent(r: Recording, slot: number, tick: number) {
+  const frame = r.frames[frameAt(r, tick)];
+  return !!frame && slot < frame.n && frame.xf[slot * STRIDE + 8] >= QS;
+}
 export const hpAt = (r: Recording, slot: number, tick: number) => { const f = r.frames[frameAt(r, tick)]; return f && slot < f.n ? (f.xf[slot * STRIDE + 9] % LOST) / QS : 1; };
 
 /** Body-space lean from two short spans of recorded travel. No dependence on render FPS or seek direction. */

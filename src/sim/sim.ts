@@ -39,7 +39,7 @@ export interface Body extends BodyMeta {
 export interface Link { id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
-  cut?: [boolean, boolean]; mass?: number; size?: number; type?: BodyMeta['type']; side?: BodyMeta['side']; friction?: number;
+  cut?: [boolean, boolean]; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
 }
@@ -127,7 +127,8 @@ export class Simulation {
   command(cmd: Command) {
     this.out.commands.push({ tick: this.tick, cmd }); const o = this.orders, at = this.pos(this.bell), say = (m: string) => this.emit('order', 'bell', m, at);
     if (cmd.type === 'fire' && cmd.on && this.realm && !this.realm.knows('oil')) return;
-    if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
+    if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
+    else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
     else if (cmd.type === 'stance') { o.stance = cmd.stance; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
@@ -169,11 +170,11 @@ export class Simulation {
     if (opt.friction !== undefined) c.setFriction(opt.friction);
     c.setRestitution(0).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250);
     const col = this.w.createCollider(c, rb);
-    const b: Body = { slot: this.bodies.length, id, parent, kind, dims, born: this.tick, died: Infinity, frame, cut: opt.cut ?? [false, false], size: opt.size, type: opt.type, side: opt.side, mass: opt.mass,
+    const b: Body = { slot: this.bodies.length, id, parent, kind, dims, born: this.tick, died: Infinity, frame, cut: opt.cut ?? [false, false], size: opt.size, cord: opt.cord, type: opt.type, side: opt.side, mass: opt.mass,
       rb, col, home: p, up0: rot(q, [0, 1, 0]), shifted: false, load: 0, crush: 0, rest: new Map(), fresh: null, sustain: 0, gone: false, wear: opt.wear ?? 0, fire: 0, aux: 0, hp: 1 };
     this.bodies.push(b); this.byCol.set(col.handle, b); this.byId.set(id, b); this.out.bodies.push(this.meta(b)); return b;
   }
-  private meta(b: Body): BodyMeta { return { slot: b.slot, id: b.id, parent: b.parent, kind: b.kind, dims: b.dims, born: b.born, died: b.died, frame: b.frame, cut: b.cut, size: b.size, type: b.type, side: b.side, mass: b.mass }; }
+  private meta(b: Body): BodyMeta { return { slot: b.slot, id: b.id, parent: b.parent, kind: b.kind, dims: b.dims, born: b.born, died: b.died, frame: b.frame, cut: b.cut, size: b.size, cord: b.cord, type: b.type, side: b.side, mass: b.mass }; }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
   remove(b: Body) {
     if (b.gone) return;
@@ -196,7 +197,7 @@ export class Simulation {
   restart() {
     Object.assign(this.bp, this.survey()); this.frame(); this.past.push(this.out); this.out = this.blank(); this.out.fresh = structuredClone(this.bp);
     this.bodies = this.bodies.filter(b => !b.gone); this.bodies.forEach((b, i) => { b.slot = i; b.rest.clear(); this.out.bodies.push(this.meta(b)); }); this.last = null;
-    this.units.again(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
+    this.units.again(); this.traps.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
   }
 
   // ---- fastenings ----
@@ -436,7 +437,7 @@ export class Simulation {
     const pieces: Piece[] = [], rubble: Rubble[] = [], ok = new Set<string>(), orig = new Map(this.bp.pieces.map(p => [p.id, p])); let n = 0;
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
-      if (o && (b.kind === 'gate' || b.kind === 'bridge' || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
+      if (o && !(b.type === 'logroll' && b.aux) && (b.kind === 'gate' || b.kind === 'bridge' || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
     }
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);

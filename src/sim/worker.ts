@@ -102,8 +102,8 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   } else if (m.t === 'command') {
     if (m.run !== run || !sim || sim.ended) return;
     sim.command(m.cmd);
-    if (!sim.realm) return;
-    // building goes on while the siege is paused, so it has to show without a step
+    if (!sim.realm && m.cmd.type !== 'releaseLogs') return;
+    // Building and pull-cord assignments should show even while paused.
     heard++;
     told = true;
     sim.flush();

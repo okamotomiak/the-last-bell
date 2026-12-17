@@ -329,9 +329,9 @@ piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
   know: { text: 'Hot sand was a weapon too. When Alexander the Great attacked Tyre in 332 BC, the defenders heated sand in bronze and iron shields until it glowed and tipped it on his men. It slid under their armour.', source: 'Diodorus Siculus, book 17, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/17C*.html' },
 });
 piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
-  what: 'Three logs on a rack, held back by a trip line. One foot on the line and they all come.',
+  what: 'Mount the rack on a wall edge for manual release. Ground racks also have a trip line.',
   how: ['The logs roll straight ahead at running speed and sweep legs from under everyone in the lane. Knocked down, people are helpless for a moment, and frightened.', 'They keep rolling until something stops them. That can be a raider, a wall or one of your own guards.'],
-  steps: [lay('Log roll'), 'Turn it [with R|] so the trip line faces the raiders.', 'Leave the lane in front of it empty, and keep your own people out of it.'],
+  steps: ['Aim Log roll at a wall face or the edge of a deck. Rest both hooks on level timber or stone.', 'Leave a path behind the rack. Select it during battle and choose Release. The nearest available guard or mason walks over and pulls the cord.', 'Cancel release to call them back. If the wall falls, the logs fall too.', 'On open ground, turn the trip line [with R|] toward the raiders. Keep your people clear.'],
   good: ['A tight group in a narrow way', 'A first shock, with archers ready behind it', 'Breaking their nerve early'],
   bad: ['Anyone who comes from the side', 'Your own wall in front of it'],
   uses: { label: 'Used once', note: 'All three logs go together.', own: 'The logs knock down anyone in the way, your own people as well.', safe: false }, also: ['morale', 'archer', 'oil'],

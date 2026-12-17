@@ -87,7 +87,7 @@ function Inspector() {
   return (
     <aside className="panel inspect" aria-label="Selected">
       <header><Icon n={kind} /><b>{label(sel)}</b>{!p?.fixed && <span className="num">{toolCost(kind)}</span>}<B n="close" label="Close" go={() => set({ sel: null })} /></header>
-      <p className="dim">{a.line}</p>
+      <p className="dim">{p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : a.line}</p>
       <About id={kind} />
       {p && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}

@@ -22,7 +22,7 @@ export const TUNE = {
 export type Tune = typeof TUNE;
 
 /** Unit poses, sent as `aux = code + progress`. Unit aux is stored at half scale so codes up to 20 fit. */
-export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12, /** inside a house, not drawn */ hide: 13, /** swinging an axe at a log, cutting stone, hoeing: work that is not a fight */ work: 14, water: 15, leap: 16, sweep: 17 } as const;
+export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12, /** inside a house, not drawn */ hide: 13, /** swinging an axe at a log, cutting stone, hoeing: work that is not a fight */ work: 14, water: 15, leap: 16, sweep: 17, pull: 18 } as const;
 
 /** Collision box per engine, base on the ground. Local +z is the way it faces. Arms and ramps reach outside the box. */
 export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }> = {
@@ -39,14 +39,14 @@ export interface BodyMeta {
   frame: boolean; cut: [boolean, boolean];
   /** raider or defender type, engine type, trap kind, or the piece kind for pieces */
   type?: RaiderType | UnitKind | EngineType | Kind | 'ladder';
-  side?: Side; size?: number; mass?: number;
+  side?: Side; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
   | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'scar' | 'smoulder' | 'impact' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'order' | 'dodge';
-export interface SimEvent { masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
+export interface SimEvent { rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
@@ -67,6 +67,7 @@ export interface Result { won: boolean; reason: string; tick: number; frameIntac
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
 export type Command =
+  | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
