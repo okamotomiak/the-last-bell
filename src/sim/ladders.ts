@@ -53,10 +53,11 @@ export class Ladders {
     }
   }
   private stand(l: Ladder, men: Person[]) {
-    const S = this.sim, s = l.spot!; l.state = 'up'; l.since = S.tick; l.shoved = 0; let len = 0; for (let i = 1; i < s.via.length; i++) len += dist(s.via[i - 1], s.via[i]);
-    l.link = { id: l.id, a: s.a, b: s.b, cost: (len / RATE / PACE) * 0.6 + 6, via: s.via, rate: RATE }; S.nav.links.push(l.link); l.men = []; for (const u of men) { u.mem.job = ''; u.pace = 0.95; u.seat = null; }
+    const S = this.sim, s = l.spot!; l.state = 'up'; l.since = S.tick; l.shoved = 0;
+    this.join(l); l.men = []; for (const u of men) { u.mem.job = ''; u.pace = 0.95; u.seat = null; }
     S.emit('ladder-up', l.id, s.flat ? `${label(l.id)} was laid across the water` : `${label(l.id)} went up against the wall`, s.via[1], { other: men[0]?.id });
   }
+  private join(l: Ladder) { const s = l.spot!; let len = 0; for (let i = 1; i < s.via.length; i++) len += dist(s.via[i - 1], s.via[i]); l.link = { id: l.id, a: s.a, b: s.b, cost: (len / RATE / PACE) * 0.6 + 6, via: s.via, rate: RATE }; this.sim.nav.links.push(l.link); }
   private unlink(l: Ladder) { if (l.link) { const i = this.sim.nav.links.indexOf(l.link); if (i >= 0) this.sim.nav.links.splice(i, 1); l.link = null; } }
   /** A standing ladder needs its wall, its landing and no stone coming through it. */
   private mind(l: Ladder, t: number) {
@@ -64,7 +65,7 @@ export class Ladders {
     for (const b of S.bodies) if (b.kind === 'boulder' && !b.gone) { const p = S.pos(b), q = b.rb.linvel(); if (Math.hypot(q.x, q.y, q.z) < 3) continue; const a = S.pos(l.b), ax = rot(S.rotation(l.b), [0, 1, 0]), k = Math.max(-l.b.dims[1] / 2, Math.min(l.b.dims[1] / 2, (p[0] - a[0]) * ax[0] + (p[1] - a[1]) * ax[1] + (p[2] - a[2]) * ax[2])); if (dist(p, add(a, mul(ax, k))) < b.dims[0] + 0.25) return this.smash(l, `Struck by ${label(b.id)}`, b.id); }
     if (t % 12) return;
     if (!s.flat) { const hx = s.foot[0] + s.dx * (s.D + 0.12), hz = s.foot[2] + s.dz * (s.D + 0.12); let h = -9; for (let i = -1; i <= 1; i++) for (let k = 0; k < 2; k++) { const c = n.cell(hx + s.dz * i * CELL + s.dx * k * 0.2, hz - s.dx * i * CELL + s.dz * k * 0.2); if (c >= 0) h = Math.max(h, n.height[c]); } if (h < top[1] - 0.4) return this.fall(l, 'The wall under it went', null, 1); }
-    const ok = !n.blocked[1][s.b] && Math.abs(n.height[s.b] - s.via[s.via.length - 1][1]) < STEP && !n.blocked[1][s.a]; if (!ok) this.unlink(l); else if (!l.link) { l.link = { id: l.id, a: s.a, b: s.b, cost: 20, via: s.via, rate: RATE }; n.links.push(l.link); }
+    const ok = !n.blocked[1][s.b] && Math.abs(n.height[s.b] - s.via[s.via.length - 1][1]) < STEP && !n.blocked[1][s.a]; if (!ok) this.unlink(l); else if (!l.link) this.join(l);
   }
   /** Dropped or thrown down a while ago, and nobody has it. */
   loose(b: Body, ticks: number) { const l = this.list.find(l => l.b === b); return !l || (l.state === 'loose' && this.sim.tick - l.since > ticks) || (l.state === 'up' && this.sim.tick - l.since > ticks * 3 && !this.us.list.some(u => u.side === 'raid' && able(u) && u.state !== 'retreat')); }
@@ -106,7 +107,9 @@ export class Ladders {
   think(u: Person, open: boolean): boolean {
     const l = this.of(u), S = this.sim, W = this.us.war, t = S.tick; if (!l) return false; u.pose = ANIM.carry;
     if (l.state === 'raising') { W.job(u, 'ladder', 'ladder', `Raising ${label(l.id)}`); return true; }
-    const lead = l.men[0] === u.id; if (open) { if (lead) { this.us.note(u, 'wait', 'No need for the ladder now'); this.drop(l); } u.mem.job = 'x'; return false; }
+    const lead = l.men[0] === u.id;
+    // the only way in may be one narrow ladder: a second is still worth raising when they are nearly there
+    const near = l.spot && S.nav.links.length && Math.hypot(u.x - l.spot.foot[0], u.z - l.spot.foot[2]) < 9; if (open && !near) { if (lead) { this.us.note(u, 'wait', 'No need for the ladder now'); this.drop(l); } u.mem.job = 'x'; return false; }
     if (!lead) { const a = this.us.find(l.men[0])!, b = l.trail.find(p => Math.hypot(p[0] - a.x, p[2] - a.z) > l.b.dims[1] * 0.45) ?? l.trail[l.trail.length - 1]; W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} with ${label(a.id)}`); if (b && Math.hypot(b[0] - u.x, b[2] - u.z) > 0.4) this.us.go(u, { x: b[0], z: b[2], r: 0.2, why: 'Carrying' }, {}); else this.us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Carrying' }, {}); return true; }
     if (t - l.looked > (l.spot ? 120 : 75)) { l.looked = t; const was = l.spot, s = this.seek(u, l); if (!was || !s || s.cost < this.worth(u, was) * 0.75 || !this.fits(was)) l.spot = s; }
     const s = l.spot; if (!s) { u.face = null; W.muster(u, `Carrying ${label(l.id)}, no wall they can top yet`); return true; }

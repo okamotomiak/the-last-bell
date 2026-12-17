@@ -26,7 +26,7 @@ for (const [id, s] of Object.entries(LATE)) test(`${id}: one good answer, a seco
   const starter = end(s.starter); assert.ok(!starter.won, 'the starter should lose'); assert.ok(LESSON[id](starter.events), `the starter lost for another reason\n${show(starter.events)}`);
   assert.ok(!end({ ...s.starter, pieces: [], fastenings: [], units: [] }).won, 'an empty yard should lose');
   const best = end(a.best, a.script); assert.ok(best.won && best.stars === 3, `best: ${best.reason}, ${best.stars} stars`); assert.ok(cost(a.best) <= s.thrift); assert.ok(a.best.pieces.length <= (id === 'last' ? 60 : 45));
-  assert.ok(end({ ...a.best, seed: a.best.seed + 1 }, a.script).won, 'best, another seed'); const other = end(a.other, a.otherScript); assert.ok(other.won, `other: ${other.reason}`);
+  const luck = [1, 2, 3, 4, 5].filter(k => end({ ...a.best, seed: a.best.seed + k }, a.script).won).length; assert.ok(luck >= 3, `best wins ${luck} of 5 other seeds`); const other = end(a.other, a.otherScript); assert.ok(other.won, `other: ${other.reason}`);
   assert.ok(a.wrong.length >= 2); for (const w of a.wrong) assert.ok(!end(w.bp, w.script).won, w.why);
 });
 

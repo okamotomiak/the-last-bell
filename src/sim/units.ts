@@ -2,11 +2,11 @@
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { UNIT_SPEC, isBlade, isBow, label, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
-import { CELL, RADII, type NavLink, type PathOptions } from './nav.ts';
+import { CELL, RADII, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
 import type { Q4 } from './model.ts';
-import { War, raiderBrain, raiderInit } from './raiders.ts';
+import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW } from './shots.ts';
 import { Horde } from './horde.ts';
@@ -72,11 +72,11 @@ export class Units {
   // ---- arriving ----
   private person(id: string, side: 'raid' | 'home', type: Person['type'], x: number, y: number, z: number, hp: number, maxHp: number, big: boolean, yaw: number): Person {
     const S = this.sim, i = this.born++, h = (n: number) => hash(S.bp.seed + i * 17, n);
-    const size = big ? 1 : 0, r = RADII[size];
+    const size = type === 'troll' ? 2 : big ? 1 : 0, r = RADII[size];
     // Capsule height drives both the physics body and the rendered rig.
     const hh = type === 'troll' ? 1.74 - r : type === 'warg' ? .32 : big ? .62 : .6;
     const mass = type === 'troll' ? 295 : type === 'warg' ? 65 : big ? 112 : 78;
-    const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size, type, side });
+    const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size: Math.min(size, 1), type, side });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
       cap: 0, stress: 0, nerve: (2.6 + h(4) * 2.4) * S.T.nerve, stamina: 1, stuck: 0, px: x, pz: z, lean: i % 2 ? 1 : -1, air: 0, told: -999, lost: -999, seat: null, engine: null, slow: 1, wounds: [], limp: 1, grip: 1, mood: 1, from: null, climb: null, home: [x, y, z], hold: 0, x, y: y + hh + r, z, vx: 0, vz: 0, via: null, mem: {} };
@@ -152,11 +152,11 @@ export class Units {
     const g = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: 1.05 }), toBell = !out && !u.goal;
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
-    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, u.pathOpt); u.plannedAt = S.tick; u.pathCost = res.cost; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, u.pathOpt); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     if (had && !blockedBy && res.ok && !first && old.length) {
-      let left = 0; for (let i = u.pi + 1; i < old.length; i++) left += (n.passable(old[i - 1], old[i], u.size) || this.linkStep(u, i - 1) ? 1.2 : 99) + n.danger[old[i]];
-      if (res.cost > left * 0.7 || left < 8) return; // keep the current route unless the new one is clearly better
+      let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + n.danger[old[i]]; }
+      if (res.cost > left * 0.7 || left < 8) { u.via = was; return; } // keep the current route unless the new one is clearly better
     }
     u.path = res.cells; u.pi = 0; u.ok = res.ok;
     if (u.state !== 'seek' && u.state !== 'wait') return; // busy with a job, the route is only for later
@@ -392,6 +392,8 @@ export class Units {
       // a guard in the ring contests it: nobody can hold the bell within arm's reach of one
       if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) reach = false;
     }
+    // one pair of hands is enough: while somebody holds the bell the rest see to whoever is near
+    const held = reach && this.list.find(o => o !== u && o.cap > u.cap && o.state === 'capture'); if (held && prey(this, u)) { if (u.state === 'capture') { u.cap = 0; u.pose = 0; u.next = S.tick; this.note(u, 'seek', `Covering ${label(held.id)} at the bell`); } return; }
     if (reach && !S.result) {
       if (u.cap === 0) { S.emit('capture-start', u.id, `${label(u.id)} reached the bell`, p); this.note(u, 'capture', 'Holding the bell'); u.pose = ANIM.capture; }
       u.cap += 1 / HZ;

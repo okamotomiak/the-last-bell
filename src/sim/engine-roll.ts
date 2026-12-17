@@ -111,18 +111,19 @@ export class Roll {
 
   // ---- the ram ----
   private swing(e: Engine, c: Course) {
-    const S = this.S; e.work += e.rate / (SWING * HZ); e.b.aux = clamp(e.work, 0, 1); if (e.work < 1) return; e.work = 0; e.b.aux = 0;
-    const yaw = this.yaw(e), h = this.ahead(e, yaw, REACH, 0.3, 0.65, 1.35, false), f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)], n = this.nose(e, yaw); e.shots++;
-    if (!h) { this.through(e, c); return; } if (!h.b) { this.go(e, c, 'idle'); return; }
+    const S = this.S, M = this.M(e); e.work += e.rate / (SWING * HZ); e.b.aux = clamp(e.work, 0, 1); if (e.work < 1) return; e.work = 0; e.b.aux = 0;
+    const yaw = this.yaw(e), f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)], n = this.nose(e, yaw); let h = this.ahead(e, yaw, REACH, 0.3, 0.65, 1.35, false); e.shots++;
+    // the log meets nothing, yet the frame is held up by what stands beside it: a gate set back between its posts
+    if (!h) { if (this.through(e, c)) return; h = this.ahead(e, yaw, M.gap + 0.3, M.hw, 0.13, M.hi, false); } if (!h?.b) { this.go(e, c, 'idle'); return; }
     const b = h.b, at: V3 = [n[0] + f[0] * h.d, n[1] + 1, n[2] + f[2] * h.d], power = 1300 * e.rate; S.emit('chop', e.id, `${label(e.id)} struck ${label(b.id)}`, at, { other: b.id, power });
     for (const u of S.units.list) if (!u.b.gone && u.side === 'home') { const p = sub(S.units.at(u), at), a = p[0] * f[0] + p[2] * f[2], l = Math.abs(p[0] * f[2] - p[2] * f[0]); if (a > 0 && a < 1 && l < 0.7 && Math.abs(p[1]) < 1.2) S.units.push(u, f, 3.6, e.id); }
     if (b.kind !== 'gate' && b.kind !== 'bridge') b.rb.applyImpulseAtPoint(v([f[0] * power, 0, f[2] * power].map(x => x * (isWooden(b) ? 0.3 : 1)) as V3), v(at), true);
     if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (b.kind === 'gate' || b.kind === 'bridge' ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
   }
   /** Nothing left in front of the log. Either the way is open and the ram backs off to let people by, or there is more to break. */
-  private through(e: Engine, c: Course) {
+  private through(e: Engine, c: Course): boolean {
     const S = this.S, yaw = this.yaw(e), n = this.nose(e, yaw), B = S.s.bell, r = S.nav.path(n[0] + Math.sin(yaw) * 0.5, n[2] + Math.cos(yaw) * 0.5, B[0], B[2], 1.05, 0, 1, { fear: 0 });
-    if (r.ok) { S.emit('breach', e.id, `${label(e.id)} broke through at ${label(c.who.replace(/[a-z]+$/, ''))}`, n, { other: c.who }); this.go(e, c, 'back'); } else this.go(e, c, 'idle');
+    if (r.ok) { S.emit('breach', e.id, `${label(e.id)} broke through at ${label(c.who.replace(/[a-z]+$/, ''))}`, n, { other: c.who }); this.go(e, c, 'back'); } return r.ok;
   }
 
   // ---- the tower ----

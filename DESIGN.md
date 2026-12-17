@@ -57,6 +57,9 @@ A raider with no way in must do something sensible, never idle at the foot of a 
 5. Sprung traps are remembered by everyone and avoided. Fire is avoided.
 6. Nerve: losses, fire and near misses drain it. Captains restore it. Broken raiders run for the exit.
 7. Nobody walks through walls, teleports or gets permanently stuck.
+8. A ladder costs more the longer its queue. Those waiting look round once a second and change to a clearly shorter one. A ladder nearly at the wall still goes up when another way is open.
+9. One raider holds the bell. While someone does, the others fight whoever is near and take over if the holder falls.
+10. A troll is 3.5 m tall and knows it (`nav.giants`, the third body size): a low doorway is shut to him until he has smashed it.
 `nav.danger` is a per-cell cost (Float32Array) rebuilt a few times a second by `units.ts`; modules add to it through `sim.hazards`.
 
 ## Enemy engines (visible, crewed, destroyable)

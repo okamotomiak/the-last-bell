@@ -1,0 +1,50 @@
+// Slips in judgement that players noticed. Each of these once failed.
+import assert from 'node:assert/strict'; import { test } from 'node:test';
+import { D, man, posts, row, run, yard } from './people.lab.ts'; import type { Simulation } from '../src/sim/sim.ts';
+const G = (type: string, count: number, t = 0) => ({ t, count, type }) as never, bp = (p: unknown[]) => D('timber', p as never);
+const still = (s: Simulation) => { for (const u of s.units.raiders) { u.hold = 900; u.stress = 0; } }, deck = [['post', -1.05, -3], ['post', 1.05, -3], ['post', -1.05, -4.6], ['post', 1.05, -4.6], ['beam', 0, -3], ['beam', 0, -4.6], ['plank', -0.92, -3.8, 90], ['plank', 0, -3.8, 90], ['plank', 0.92, -3.8, 90]];
+
+test('two ladders up: nobody queues at one while the other stands idle', () => {
+  for (const seed of [1, 2, 3]) {
+    const b = bp(Array.from({ length: 3 }, () => row('stone', 40, -9.75, 0.5, -2.4, 90)).flat()); b.seed = seed; let idle = 0; const over = new Map<string, Set<string>>();
+    const r = run(b, yard([G('ladder', 4), G('footman', 24)], { terrain: [], duration: 60 }), {}, s => {
+      const U = s.units.list, up = s.units.ladders.list.filter(l => l.link), wait = U.filter(u => u.mem.turn && u.mem.job === 'muster');
+      for (const u of U) if (u.climb) over.set(u.climb.link.id, (over.get(u.climb.link.id) ?? new Set()).add(u.id));
+      if (up.length > 1 && wait.length > 3 && up.some(l => !U.some(u => u.side === 'raid' && (u.via === l.id || u.mem.turn === l.id || u.climb?.link.id === l.id)))) idle++;
+    });
+    assert.equal(over.size, 2, `seed ${seed}: both ladders are climbed`); assert.ok([...over.values()].every(m => m.size > 5), [...over.values()].map(m => m.size).join()); assert.ok(idle < 90, `${idle} ticks with a ladder nobody used`); r.sim.free();
+  }
+});
+test('an archer looks past hidden raiders to one in plain sight', () => {
+  const b = bp(Array.from({ length: 4 }, () => row('stone', 8, -6, 0.5, 0, 90)).flat()); man(b, 'archer', -4, -4); let shot = 0;
+  const r = run(b, yard([G('footman', 1, 999)], { terrain: [], duration: 12 }), {}, s => { if (s.tick === 60) { for (let i = 0; i < 8; i++) s.units.recruit('footman', -5.6 + i * 0.4, 1.2); s.units.recruit('footman', 6, 4).mem.seen = 1; } still(s); const u = s.units.home[0], f = s.units.find(u.mem.mark as string); if (f?.mem.seen) shot++; }, 12);
+  assert.ok(shot > 60, `${shot}`); r.sim.free();
+});
+test('one raider holds the bell, the rest deal with the archers beside it', () => {
+  const b = bp([]); man(b, 'crossbow', 1.2, -6.6); man(b, 'crossbow', -1.2, -6.6); let many = 0, hands = 0, fight = 0;
+  const r = run(b, yard([G('footman', 5)], { duration: 60 }), { tune: { capture: 8 } }, s => { const L = s.units.raiders.filter(u => u.hp > 0), c = L.filter(u => u.state === 'capture').length; if (c) hands++; if (c > 1 && s.units.home.some(h => h.hp > 0 && h.state !== 'fallen')) many++; if (c && L.some(u => u.mem.job === 'fight' && u.state !== 'capture')) fight++; }, 60);
+  assert.ok(hands > 60); assert.ok(fight > 60, `${fight} ticks of fighting`); assert.ok(many < 40, `${many} ticks with spare hands on the bell`); r.sim.free();
+});
+test('a troll breaks a doorway he is too tall for', () => {
+  const b = bp([...row('post', 3, -2.6, 0.64, -2.4), ...row('post', 3, 1.3, 0.64, -2.4), ['beam', 0, -2.4]]), r = run(b, yard([G('troll', 1)], { duration: 60 }), {}, undefined, 60);
+  assert.ok(r.events.some(e => e.type === 'chop' && e.id.startsWith('troll'))); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason); r.sim.free();
+});
+test('a ram gets through a gate set back between its posts', () => {
+  const b = bp([...row('stone', 5, -3.6, 0.5, -2.4, 90), ...row('stone', 5, 1.6, 0.5, -2.4, 90), ['gate', 0, -2.4], ['post', -1.25, -1.6], ['post', 1.25, -1.6]]);
+  const r = run(b, yard([G('footman', 4)], { duration: 90, engines: [{ id: 'ram-1', type: 'ram', x: 0, z: 8, t: 0 }] as never }), {}, undefined, 90), e = r.sim.engines.list[0], blows = r.events.filter(e => e.id === 'ram-1' && e.type === 'chop').length;
+  assert.ok(blows >= e.shots - 2 && blows > 2, `${blows} blows of ${e.shots} swings`); assert.ok(r.events.some(e => e.type === 'breach' || e.type === 'captured'), r.result?.reason); r.sim.free();
+});
+test('a guard only heaves rocks at someone a rock can reach', () => {
+  for (const out of [false, true]) {
+    const b = bp([...deck, ['rocks', 0, -3.4]]); man(b, 'guard', 0, -4.2, 2.86); let tip = 0;
+    const r = run(b, yard([G('shield', 1, 999)], { duration: 25 }), {}, s => { if (s.tick === 60) for (const x of [-0.5, 0.5]) { const u = s.units.recruit('footman', x, out ? -0.95 : -1.8); u.hp = u.maxHp = 99; } still(s); if (s.units.home[0].mem.job === 'tip') tip++; }, 25), used = r.sim.engines.list.find(e => e.type === 'rocks')!.used;
+    if (out) assert.ok(tip < 240, `${tip} ticks heaving at nobody`); else assert.ok(used > 2, `${used} rocks`); r.sim.free();
+  }
+});
+test('a guard at a ballista leaves it when told to fall back, or to fight', () => {
+  for (const how of ['back', 'fight']) {
+    const b = bp([...posts(-2.4), ['ballista', 0, -4]]); man(b, 'guard', 0, -5.1); let at = 0;
+    const r = run(b, yard([G('shield', 1, 999)], { duration: 20 }), {}, s => { if (s.tick === 390) at = s.engines.list[0].crew.length; if (s.tick === 400) { if (how === 'back') s.orders.stance = 'back'; else s.units.recruit('footman', 2.6, -5.4).hp = 99; } still(s); if (s.tick === 620) { assert.equal(s.engines.list[0].crew.length, 0, how); const u = s.units.home[0], B = s.s.bell; if (how === 'back') assert.ok(Math.hypot(u.x - B[0], u.z - B[2]) < 2.2); } }, 20);
+    assert.equal(at, 1, 'the guard was working it'); r.sim.free();
+  }
+});

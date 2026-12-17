@@ -4,7 +4,8 @@ import type { Rect, V3 } from './model.ts';
 export const CELL = 0.25,
   STEP = 0.45,
   HEADROOM = 1.95;
-export const RADII = [0.25, 0.34]; // two body sizes
+export const RADII = [0.25, 0.34, 0.34]; // two body sizes, and trolls
+const GIANT = 3.55; // what a troll needs overhead
 /** c centre, ax three unit axes, h half extents */
 export interface Solid {
   c: V3;
@@ -16,7 +17,9 @@ export interface Solid {
 }
 
 /** A way across that is not walking: a ladder, a siege tower ramp. From cell a to cell b, one way. */
-export interface NavLink { id: string; a: number; b: number; cost: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
+/** What waiting for one person ahead is worth in path cost: a second, at the pace they walk. */
+export const WAIT = 2.2 / CELL;
+export interface NavLink { id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
 export interface PathOptions {
   /** Extra seconds-like cost to go through a blocker by name, or Infinity. Lets axemen plan a breach. */
   through?: (blocker: string) => number;
@@ -35,7 +38,7 @@ export class Nav {
   w: number; d: number; n: number; yard: Rect;
   /** Walking height per cell, and the ground height under it (negative in a moat). */
   height: Float32Array; base: Float32Array;
-  blocked: [Uint8Array, Uint8Array]; owner: Int32Array; lastBlockTick: Int32Array; lastBlocker: Int32Array; names: string[] = [];
+  /** Set once a troll has come. Until then the third size is left out. */ giants = false; blocked: Uint8Array[]; owner: Int32Array; lastBlockTick: Int32Array; lastBlocker: Int32Array; names: string[] = [];
   crowd: Float32Array;
   /** Added walking cost per cell. Rebuilt by units.ts from fire lanes, archers, fire and known traps. */
   danger: Float32Array;
@@ -52,7 +55,7 @@ export class Nav {
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
     const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v);
     this.height = f(); this.base = f(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f(); this.top = i(-1); this.queue = i();
-    this.blocked = [new Uint8Array(n), new Uint8Array(n)];
+    this.blocked = [0, 1, 2].map(() => new Uint8Array(n));
     this.owner = i(-1); this.lastBlockTick = i(-1); this.lastBlocker = i(-1); this.from = i(); this.stamp = i(); this.closed = i();
     this.spans = Array.from({ length: n }, () => []);
     for (let c = 0; c < n; c++) if (moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1)) this.base[c] = -depth;
@@ -133,8 +136,8 @@ export class Nav {
       this.height[c] = h; this.top[c] = who;
     }
     let changed = false;
-    for (let k = 0; k < 2; k++) {
-      fill(RADII[k]);
+    for (let k = 0; k < (this.giants ? 3 : 2); k++) {
+      if (k < 2) fill(RADII[k]); const room = k === 2 ? GIANT : HEADROOM;
       const bl = this.blocked[k];
       for (let c = 0; c < this.n; c++) {
         const h = this.height[c];
@@ -143,7 +146,7 @@ export class Nav {
           who = -1;
         if (this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine or a building
         for (const s of this.spans[c]) {
-          if (s.lo > h + HEADROOM || s.hi < h + 0.05) continue;
+          if (s.lo > h + room || s.hi < h + 0.05) continue;
           if (s.hi > h + STEP || s.mv) {
             b = 1;
             who = s.id;
@@ -154,7 +157,7 @@ export class Nav {
           changed = true;
           bl[c] = b;
         }
-        if (b) {
+        if (b && (k < 2 || !this.blocked[1][c])) {
           this.lastBlockTick[c] = tick;
           this.lastBlocker[c] = who;
         }
@@ -168,9 +171,9 @@ export class Nav {
   }
 
   /** Where the bell can be reached from, for small and for large people. raiders.ts keeps it fresh. */
-  open: [Uint8Array, Uint8Array] | null = null; bell: [number, number] = [0, 0];
+  open: Uint8Array[] | null = null; bell: [number, number] = [0, 0];
   /** Fewest steps from each cell to the bell, which points a search up the right stairs. Only kept for great castles. */
-  steps: [Uint16Array, Uint16Array] | null = null; get great() { return this.n > 45000; }
+  steps: Uint16Array[] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
     const { through, fear = 1, links = true, map = this.danger } = opt;
@@ -267,7 +270,7 @@ export class Nav {
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
           relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[m] * 0.5 + map[m] * fear + (this.height[m] !== this.height[c] && !t ? 0.6 : 0)) + t);
         }
-      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost);
+      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost + (l.queue ?? 0) * WAIT);
     }
     const end = goal < 0 ? best : goal, cells: number[] = [], breach: string[] = [];
     for (let c = end; c >= 0; c = this.from[c]) cells.push(c);

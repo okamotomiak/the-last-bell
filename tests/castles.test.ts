@@ -24,6 +24,7 @@ for (const [id, s] of Object.entries(CASTLES)) {
   test(`${id}: empty walls fall, a good plan holds for three stars`, () => {
     const end = (p: { bp: Blueprint; script?: typeof CASTLE_PLANS[string][string]['script'] }) => { const r = run(p.bp, s, { script: p.script }); r.sim.free(); return r; };
     const none = end(CASTLE_PLANS[id].none); assert.ok(!none.result!.won); assert.ok(first(none.events, 'split', /^gate|^post/) < first(none.events, 'captured'), 'they broke in, they did not walk round');
+    assert.ok(!end(CASTLE_PLANS[id].starter).result!.won, 'the garrison it comes with is not enough');
     const best = end(CASTLE_PLANS[id].best); assert.ok(best.result!.won && best.result!.stars === 3, `${best.result!.reason}, ${best.result!.stars} stars`); assert.ok(best.events.some(e => e.type === 'trap'));
   });
 }

@@ -6,6 +6,7 @@ import { ANIM, HZ, type AgentState } from './tune.ts';
 import { isPiece, isWooden, type Body, type Link, type Simulation } from './sim.ts';
 import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
+import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
@@ -86,7 +87,7 @@ function mark(us: Units, u: Person) {
   for (const e of S.engines.list) if (e.alive && e.side === 'raid') { const p = S.pos(e.b), d = dist(p, eye), told = S.orders.target === e.id; if (d < range && (S.orders.fire || safe(us, p))) list.push({ id: e.id, s: told && S.orders.fire ? -60 : told ? d - 30 : d + (S.engines.lame(e) ? 60 : 16), p: add(p, [0, 0.3, 0]), why: told ? 'as ordered' : '' }); }
   // fire arrows at oil once a raider is in it or a step away
   if (S.orders.fire) for (const b of S.bodies) if (b.type === 'oil' && !b.gone && !b.aux && !b.fire) { const p = S.pos(b), d = dist(p, eye); if (d < range && us.list.filter(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && Math.hypot(o.x - p[0], o.z - p[2]) < b.dims[0] / 2 + 1).length) list.push({ id: b.id, s: d - 60, p: add(p, [0, 0.1, 0]), why: 'to light it under them' }); }
-  list.sort((a, b) => a.s - b.s); const f = list.slice(0, 6).find(k => S.shots.sees(eye, k.p, [k.id])); u.mem.mark = f?.id ?? null; u.mem.why = f?.why ?? '';
+  list.sort((a, b) => a.s - b.s); const f = list.find(k => S.shots.sees(eye, k.p, [k.id])); u.mem.mark = f?.id ?? null; u.mem.why = f?.why ?? '';
 }
 
 // ---- guards ----
@@ -103,24 +104,26 @@ function guard(us: Units, u: Person, due: boolean) {
     }
   }
   else if (j === 'shove') { const l = us.ladders.list.find(l => l.id === u.mem.piece), h = l && us.ladders.head(l); if (h && reach(h)) { us.root(u); u.face = h; u.pose = ANIM.push; u.poseT = l.shoved; us.ladders.shove(l, u.id); } }
-  else if (j === 'tip') { const e = S.engines.find(u.mem.piece as string), f = us.find(u.mem.foe as string); if (e && f) { us.root(u); u.face = [f.x, f.y, f.z]; us.swing(u, 110, ANIM.throw, () => { const k = 0.5 * Math.sqrt(Math.max(0.5, u.y)); S.engines.tip(e, [f.x + f.vx * k, 0, f.z + f.vz * k], u.id); }); } }
+  else if (j === 'tip') { const e = S.engines.find(u.mem.piece as string), f = us.find(u.mem.foe as string); if (e && f) { us.root(u); u.face = [f.x, f.y, f.z]; us.swing(u, 110, ANIM.throw, () => { const k = 0.5 * Math.sqrt(Math.max(0.5, u.y)); if (!S.engines.tip(e, [f.x + f.vx * k, 0, f.z + f.vz * k], u.id)) u.mem.dry = t + 120; }); } }
   else if (j === 'raid') { const e = S.engines.find(u.mem.piece as string); if (e?.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.15) { us.root(u); u.face = q; us.note(u, 'sally', `Wrecking ${label(e.id)}`); us.swing(u, 60, ANIM.strike, () => { if (S.engines.damage(e, e.maxHp / 10, u.id, 'Wrecked')) S.emit('sally', u.id, `${label(u.id)} wrecked ${label(e.id)}`, q, { other: e.id }); }); } } }
 
   function reach(h: V3) { return Math.hypot(h[0] - u.x, h[2] - u.z) < 1.7 && h[1] - (u.y - 0.87) < 2.5 && h[1] - (u.y - 0.87) > -0.6; }
   function decide() {
+    if (back) us.quit(u);
     const sally = S.orders.sally && !back && !perched;
     // somebody in arm's length comes first, climbers coming over the top included
     let f = us.foe(u, 1.3, o => o.state !== 'retreat') ?? us.list.find(o => o.climb && o.side === 'raid' && gap(o, u) < 1.3 && Math.abs(o.y - u.y) < 1.6) ?? null;
     for (const l of us.ladders.list) { // a ladder within a few steps
       const h = us.ladders.head(l), up = h ?? (l.state === 'raising' && !l.spot!.flat ? l.spot!.via[1] : null); if (!up || (f && !reach(up))) continue; if (h && reach(h)) { job(us, u, 'shove', 'fight', `Pushing ${label(l.id)} off the wall`); u.mem.piece = l.id; return; }
-      const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && d < 5.5 && up[1] < 2.4 && us.war.ground(u.x, u.z) === us.war.ground(g[0], g[2])) { job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
+      const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && d < 5.5 && up[1] < 2.4 && us.war.ground(u.x, u.z) === us.war.ground(g[0], g[2])) { us.quit(u); job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
     }
     if (!f && !perched) { const p = back ? { x: S.s.bell[0], z: S.s.bell[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
     const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.ground(mark.x, mark.z) === us.war.ground(u.x, u.z)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${label(f.id)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
-    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${label(f.id)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (gap(f, u) > 1.1) walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
+    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${label(f.id)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;
-    const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
-    if (pile && !(u.mem.dry && t < (u.mem.dry as number))) { const p = S.pos(pile.b), o = us.list.find(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && p[1] - o.y > 1 && Math.hypot(o.x - p[0], o.z - p[2]) < 2.8); if (o) { job(us, u, 'tip', 'fight', `Tipping rocks on ${label(o.id)}`); u.mem.piece = pile.id; u.mem.foe = o.id; return; } }
+    const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && e.used < ROCKS.n && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
+    // somebody on the move may be within reach by the time the rock is up
+    if (pile && !(u.mem.dry && t < (u.mem.dry as number))) { const p = S.pos(pile.b), o = us.list.find(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && p[1] - o.y > 1 && Math.hypot(o.x - p[0], o.z - p[2]) < (Math.hypot(o.vx, o.vz) > 0.5 ? 2.8 : ROCKS.reach)); if (o) { job(us, u, 'tip', 'fight', `Tipping rocks on ${label(o.id)}`); u.mem.piece = pile.id; u.mem.foe = o.id; return; } }
     if (sally) {
       const want = S.engines.find(S.orders.target), e = want?.alive && want.side === 'raid' ? want : S.engines.list.filter(e => e.alive && e.side === 'raid').sort((a, b) => gap({ x: S.pos(a.b)[0], z: S.pos(a.b)[2] }, u) - gap({ x: S.pos(b.b)[0], z: S.pos(b.b)[2] }, u))[0];
       if (e) {
