@@ -79,6 +79,8 @@ export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?
     case 'split': return ['snap', 0.8];
     case 'fracture': return ['crack', 0.8];
     case 'release': return type === 'stone' || type === 'block' ? ['crack', 0.4, 0.8] : ['snap', 0.45, 1.25];
+    case 'ruin': return ['creak', 0.95];
+    case 'strain': return ['creak', 0.74];
     case 'shift': return ['creak', 0.4];
     case 'bell-detached': return ['snap', 0.9];
     case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];

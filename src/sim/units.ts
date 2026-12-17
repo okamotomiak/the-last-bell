@@ -185,22 +185,30 @@ export class Units {
     }
     // tired legs slow down, and come back with rest
     const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * u.slow * u.limp * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
-    u.slow = 1;
+    u.slow = 1; let pressure = 0;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);
     if (!u.seat && !thin) for (const o of this.list) {
       if (o === u || o.b.gone || o.state === 'down' || o.state === 'fallen') continue; const dx = p.x - o.x, dz = p.z - o.z; if (dx > 1.5 || dx < -1.5 || dz > 1.5 || dz < -1.5) continue; const d = Math.hypot(dx, dz), min = u.r + o.r + 0.22; if (d > 1.5 || d < 1e-3 || Math.abs(p.y - o.y) > 1.2) continue;
-      if (d < min) { const f = (min - d) / min; ax += (dx / d) * f * 2.2; az += (dz / d) * f * 2.2; }
+      if (d < min) { const f = (min - d) / min; pressure += f; ax += (dx / d) * f * 2.2; az += (dz / d) * f * 2.2; }
       const ahead = -(dx * wx + dz * wz) / d; if (ahead > 0.75 && d < 1) { const lead = o.vx * wx + o.vz * wz, x = dx * wz - dz * wx; sp = Math.min(sp, Math.max(0.5, lead + (d - min) * 2)); if (lead < 0.4) { const s = (Math.abs(x) < 0.06 ? u.lean : Math.sign(x)) * 1.1; ax += wz * s; az -= wx * s; } } // round someone who stands still
     }
     if (this.perched(u) || (u.side === 'home' && !u.path.length)) { ax = 0; az = 0; } // nobody gets nudged off a wall
     if (u.stuck > 0 && !thin) { u.stuck--; const t = wx; wx = wx * 0.4 - wz * u.lean * 0.9; wz = wz * 0.4 + t * u.lean * 0.9; }
-    let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.size ? 900 : 620) / HZ; if (m > cap) { ix *= cap / m; iz *= cap / m; }
+    // Give way under pressure. A wet step or a landing takes a moment to regain traction.
+    if (S.realm && !u.seat && !this.perched(u)) {
+      const crowd = Math.min(1, pressure * 1.7);
+      sp *= 1 - 0.26 * crowd - 0.1 * S.weather.rain;
+      if (hop && crowd > 0.25) u.mem.unsteady = S.tick + 14;
+      if (S.tick < Number(u.mem.unsteady ?? 0)) sp *= 0.8;
+      u.mem.squeeze = crowd;
+    }
+    let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     const hs = Math.hypot(lv.x, lv.z), look = u.face && hs < 0.6 ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
-    rb.setRotation(qo(yawQ(u.yaw)), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
+    rb.setRotation(qo(yawQ(u.yaw + (S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < 0.15) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
-    if (S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < 0.7) { u.mem.thin = S.tick + 180; u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
+    if (S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < 0.7) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
     else if (u.mem.thin && !thin && u.state !== 'retreat' && !this.list.some(o => o !== u && !o.b.gone && Math.hypot(o.x - p.x, o.z - p.z) < 0.55)) { u.mem.thin = 0; u.b.col.setCollisionGroups(SOLID); }
     u.air = lv.y < -3.2 ? u.air + 1 : 0; if (u.air > 4) this.topple(u, 'Lost footing and fell', null);
   }

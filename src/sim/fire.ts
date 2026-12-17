@@ -74,6 +74,7 @@ export class Fire {
   private burnt(b: Body, p: V3) {
     b.fire = 0;
     this.spent.add(b.id);
+    this.sim.realm?.mark(p, 'ash');
     this.sim.emit('burnt', b.id, `${label(b.id)} burnt through`, p, { other: 'fire' });
   }
 
@@ -122,6 +123,10 @@ export class Fire {
     b.fire = Math.max(0, b.fire - amount);
     if (b.fire >= 0.05) return;
     b.fire = 0;
+    if (this.sim.realm) {
+      const p = this.sim.pos(b); this.sim.realm.mark(p,'ash');
+      this.sim.emit('smoulder', b.id, 'Embers cooling', p);
+    }
     this.sim.emit('doused', b.id, `${by === 'rain' ? 'Rain' : label(by)} put out the fire on ${label(b.id)}`, this.sim.pos(b), { other: by });
   }
 

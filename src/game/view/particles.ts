@@ -87,6 +87,9 @@ export class Particles {
   private event(e: SimEvent, s: number, k: number) {
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
+      case 'strain': this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
+      case 'smoulder': this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
+      case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
       case 'split': this.dust(p, s, k, 6, cDUST, 0.9, 0.5, 0.35); this.chips(p, s, k, 26 * w, cWOOD, 4.2, 0.06); break;
       case 'fracture': this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 24 * w, cSTONE, 3.4, 0.07); this.sparks(p, s, k, 8, cMORTAR, 3); break;
       case 'release': if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, 8, cROPE, 2.4, 0.035); break;
