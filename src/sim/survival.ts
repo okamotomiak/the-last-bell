@@ -27,7 +27,7 @@ export function newSurvival(difficulty: Difficulty, seed: number, army: Army = '
 }
 
 type Engine = EngineSpec['type'];
-type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'troll'>;
+type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'troll' | 'warg'>;
 interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
 const waves: Wave[] = [
   { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },
@@ -132,7 +132,7 @@ export function survivalScenario(s: SurvivalState): Scenario {
     .map(([type, count], i) => ({ type: type as RaiderType, count, t: i * .65 }))
     : groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
   return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? 'The dead climb over each other. Break the crowd at the foot of your wall.' :
-      army === 'fantasy' ? horde?.troll ? 'Trolls batter walls and knock guards down. Keep your archers high.' : 'Footmen and orcs advance together. Cover any exposed timber.' : w.warning, seed: s.seed,
+      army === 'fantasy' ? horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },

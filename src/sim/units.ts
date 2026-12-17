@@ -15,6 +15,7 @@ import { gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } 
 
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
+  warg: { hp: 3, pace: 1.88, big: 0, name: 'Warg' },
   zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
   orc: { hp: 4, pace: 1.04, big: .65, name: 'Orc' },
   troll: { hp: 12, pace: .68, big: 1, name: 'Troll' },
@@ -45,6 +46,8 @@ export interface Person {
   /** Name of the ladder or ramp their route leads over, if any. */
   via: string | null;
   /** Scratch space for the brains. */
+  leap?: { start: number; duration: number };
+  sweep?: { start: number; duration: number; yaw: number; hit: boolean };
   mem: Record<string, number | string | null | undefined>;
 }
 const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
@@ -68,7 +71,11 @@ export class Units {
 
   // ---- arriving ----
   private person(id: string, side: 'raid' | 'home', type: Person['type'], x: number, y: number, z: number, hp: number, maxHp: number, big: boolean, yaw: number): Person {
-    const S = this.sim, i = this.born++, h = (n: number) => hash(S.bp.seed + i * 17, n), size = big ? 1 : 0, r = RADII[size], hh = type === 'troll' ? .98 : big ? .62 : .6, mass = type === 'troll' ? 215 : big ? 112 : 78;
+    const S = this.sim, i = this.born++, h = (n: number) => hash(S.bp.seed + i * 17, n);
+    const size = big ? 1 : 0, r = RADII[size];
+    // Capsule height drives both the physics body and the rendered rig.
+    const hh = type === 'troll' ? 1.74 - r : type === 'warg' ? .32 : big ? .62 : .6;
+    const mass = type === 'troll' ? 295 : type === 'warg' ? 65 : big ? 112 : 78;
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size, type, side });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
@@ -108,10 +115,14 @@ export class Units {
     for (const u of this.list) {
       if (u.b.gone) continue;
       if (u.state === 'down') { if (S.tick - u.since > 300) S.later(() => S.remove(u.b)); this.show(u); continue; }
-      if (u.state === 'fallen') { this.tryRise(u); this.show(u); continue; }
-      if (u.state === 'recovering' || u.state === 'climb') { this.show(u); continue; }
+      if (u.state === 'fallen') {
+        if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z) + .06) {
+          u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
+        }
+        this.tryRise(u); this.show(u); continue; }
+      if (u.state === 'recovering' || u.state === 'climb' || u.leap) { this.show(u); continue; }
       if (u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
-      if (u.side === 'raid') this.grab(u); (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
+      if (u.side === 'raid' && !u.sweep) this.grab(u); (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
       if (S.tick >= u.next) { if (u.state !== 'capture' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
       this.show(u);
     }
@@ -174,6 +185,17 @@ export class Units {
       u.b.col.setCollisionGroups(THIN);
       return;
     }
+    // Once launched, the warg has no steering or extra upward impulse.
+    if (u.leap) {
+      const age = S.tick - u.leap.start;
+      if (age <= u.leap.duration + 4 && (age < 6 || lv.y < -.2 || lv.y > .2 || this.feet(u) > S.floor(p.x, p.z) + .08)) {
+        u.poseT = Math.min(.99, age / u.leap.duration);
+        return;
+      }
+      u.leap = undefined;
+      u.pose = ANIM.move; u.poseT = 0; u.air = 0; u.next = S.tick; u.plannedAt = -1;
+      this.note(u, 'seek', 'Landed');
+    }
     if (u.climb) return this.ascend(u);
     const n = S.nav, here = n.cell(p.x, p.z), feet = p.y - u.hh - u.r; let wx = 0, wz = 0, hop = false; const B = S.s.bell, db = Math.hypot(p.x - B[0], p.z - B[2]);
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
@@ -216,8 +238,8 @@ export class Units {
     }
     let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
-    const hs = Math.hypot(lv.x, lv.z), look = u.face && hs < 0.6 ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
-    rb.setRotation(qo(yawQ(u.yaw + (S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
+    const hs = Math.hypot(lv.x, lv.z), look = u.sweep ? [Math.sin(u.sweep.yaw), 0, Math.cos(u.sweep.yaw)] : u.face && hs < 0.6 ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
+    rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < 0.15) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
     if (S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < 0.7) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
@@ -291,7 +313,15 @@ export class Units {
   }
   /** The nearest standing enemy within range, on about the same level. */
   foe(u: Person, range: number, pick?: (o: Person) => boolean): Person | null {
-    let best: Person | null = null, bd = range; for (const o of this.list) { if (o.side === u.side || o.b.gone || o.state === 'down' || o.mem.hidden || Math.abs(o.y - u.y) > 1.1) continue; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d < bd && (!pick || pick(o))) { bd = d; best = o; } } return best;
+    let best: Person | null = null, bd = range;
+    for (const o of this.list) {
+      if (o.side === u.side || o.b.gone || o.state === 'down' || o.mem.hidden) continue;
+      const d = Math.hypot(o.x - u.x, o.z - u.z);
+      if (d >= bd) continue;
+      const dy = u.type === 'troll' || o.type === 'troll' ? (o.y - o.hh - o.r) - (u.y - u.hh - u.r) : o.y - u.y;
+      if (Math.abs(dy) <= 1.1 && (!pick || pick(o))) { bd = d; best = o; }
+    }
+    return best;
   }
   /** Draws a bow on a moving point and lets go. spread is the aiming error in radians. Returns false when out of range. */
   loose(u: Person, to: V3, vel: V3, spread: number, fire = false): boolean {
@@ -328,23 +358,27 @@ export class Units {
   /** Something flew past close enough to feel. Counts once per stone or arrow. */
   whizz(p: V3, radius: number, amount: number, id: string, hit?: string) { for (const o of this.list) if (o.side === 'raid' && o.id !== hit && !o.engine && o.mem.whizz !== id && able(o) && Math.abs(o.y - p[1]) < radius + 0.6 && Math.hypot(o.x - p[0], o.z - p[2]) < radius) { o.mem.whizz = id; o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1); this.waver(o); } }
   private waver(u: Person) {
-    if (u.side !== 'raid' || u.stress <= u.nerve || u.state === 'retreat' || !able(u)) return; this.quit(u); u.goal = null; u.pathOpt = {}; u.plannedAt = -1; u.pose = 0; u.cap = 0; u.mem.job = '';
+    if (u.side !== 'raid' || u.stress <= u.nerve || u.state === 'retreat' || !able(u)) return; this.quit(u); u.sweep = undefined; u.goal = null; u.pathOpt = {}; u.plannedAt = -1; u.pose = 0; u.cap = 0; u.mem.job = '';
     u.b.col.setCollisionGroups(THIN); // squeezes past the others, or two streams lock up in a narrow gap
     this.note(u, 'retreat', 'Lost their nerve'); this.sim.emit('retreat', u.id, `${label(u.id)} is retreating`, this.at(u), { inferred: 'Too many falls, losses and near misses' });
   }
   topple(u: Person, why: string, by: string | null, dead = false) {
-    if (u.state === 'fallen' || u.state === 'down') return; const S = this.sim, rb = u.b.rb, p = arr(rb.translation()); u.climb = null; u.mem.job = ''; u.face = null;
+    if (u.state === 'fallen' || u.state === 'down') return; const S = this.sim, rb = u.b.rb, p = arr(rb.translation()); u.climb = null; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
     if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { other: by ?? undefined, inferred: why });
     u.cap = 0; u.since = S.tick; u.stress += this.calm(u); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();
     rb.applyTorqueImpulse({ x: u.mass * (0.35 + lv.z * 0.1), y: 0, z: -u.mass * (0.1 * u.lean + lv.x * 0.1) }, true);
     if (!dead) S.emit('fall', u.id, `${label(u.id)} went down`, p, { other: by ?? undefined, inferred: why, contacts: S.touching(u.b) }); this.note(u, 'fallen', why); this.scare(p, 3, 0.35, u);
   }
   /** Shoves someone back: guards at a gap, raiders at a guard. */
-  push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return; const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
+  push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return;
+    // A guard's shove carries the same momentum into a heavier opponent.
+    if (u.type === 'troll') speed *= 112 / u.mass;
+    const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
     const c = S.nav.cell(p[0], p[2]), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c] && !S.nav.aloft(c)) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
     if (S.w.intersectionWithShape({ x: p[0], y, z: p[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(u.hh, u.r * 0.9), undefined, undefined, u.b.col)) return;
+    if (u.mem.flung) { rb.setLinearDamping(0); rb.setAngularDamping(.1); u.mem.flung = 0; }
     u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Clear ground, standing up');
   }
   knock(i: number) { const u = this.raiders[i]; if (u) this.topple(u, 'Pushed by a test', null); }

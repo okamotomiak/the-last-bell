@@ -4,6 +4,7 @@ import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import type { Wound } from '../../sim/wounds.ts';
+import { wargShapes, drawWarg } from './warg.ts';
 import { Batch, pen } from './batch.ts';
 import { Kit, COL, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
@@ -42,6 +43,7 @@ const brute = (troll: boolean) => kit(k => {
   }
 });
 const shapes = {
+  ...wargShapes,
   orcHead: () => brute(false),
   trollHead: () => brute(true),
   deadHead: () => kit(k => {
@@ -156,7 +158,7 @@ const shapes = {
 };
 type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
-const LOOK: Record<RaiderType | UnitKind, Look> = {
+const LOOK: Record<Exclude<RaiderType, 'warg'> | UnitKind, Look> = {
   zombie: { tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
   troll: { tunic: '#6d503c', sleeve: '#727f73', leg: '#564533', head: 'trollHead', extra: [['mantle']], right: 'club', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
@@ -355,6 +357,19 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
     stepLeg(false, (phase + .5) % 1, stance, stride, loaded ? .085 : .12, weight);
   }
   setGrip(type, code, p, gait, amp, time, seed);
+  if (code === ANIM.sweep) {
+    // Plant, load the back leg, then drive the club across chest height.
+    // Centre contact is at 55% of the recorded swing, including slow swings.
+    const load = seg(p, 0, .36), cross = seg(p, .39, .69), recover = seg(p, .71, 1);
+    const weight = load * (1 - recover), turn = (2 * cross - 1) * weight;
+    const dip = seg(p, .33, .54) * (1 - seg(p, .65, .97));
+    J[TY] = turn * .84; J[HW] = -turn * .65;
+    J[TP] = .14 + .26 * dip; J[HP] = -.13 - .14 * dip;
+    J[RH] = .11 - .32 * weight; J[RK] = .31 + .45 * weight;
+    J[LH] = -.25 - .38 * dip; J[LK] = .27 + .47 * dip;
+    grip(-.045 + .314 * turn, 1.11 + .12 * weight - .34 * dip, .34 + .19 * dip - .13 * Math.abs(turn),
+      -.68 + .47 * weight + .68 * dip, .64 * (1 - weight) + turn * 1.45);
+  }
   if (type === 'troll' && code === ANIM.move) {
     J[TP] += .19; J[HP] -= .14; J[TR] += s * amp * .115;
     J[GY] -= .12; J[GP] += .35;
@@ -681,10 +696,15 @@ export class PeopleArt {
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel) {
+    this.torch = null;
+    if (type === 'warg') {
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws.some(w => w.part.startsWith('leg')));
+      return;
+    }
     this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;
     const amp = clamp(speed / 1.6, 0, 1), K = (L.k ?? 1) * scale;
     if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
-    setPose(type, code, prog, w.d * 4.6, amp, time, seed, hurt, flop);
+    setPose(type, code, prog, w.d * 4.6 / (type === 'troll' ? scale : 1), amp, time, seed, hurt, flop);
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     const bracing = duel ? fight(type, prog, duel, K) : 0;
@@ -706,7 +726,7 @@ export class PeopleArt {
       for (let i = GX; i < GR; i++) J[i] = P[i];
       J[GS] = P[GS];
     }
-    const quick = code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot;
+    const quick = code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot;
     const k = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     w.fresh = false;

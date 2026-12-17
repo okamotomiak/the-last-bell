@@ -335,7 +335,9 @@ export class Painter {
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1;
     const duel = this.idx && flop < .05 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield) ? this.duels.get(b.slot) : undefined;
     if (duel) faceOpponent(duel, Q, V);
-    const flinch = duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    // Keep the planted feet and committed swing plane when several blows
+    // land in the same wind-up. Wounds still affect the arm and grip.
+    const flinch = code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     const lean = s.rec?.scenario.village && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
     if (lean && s.rec) momentum(s.rec,b.slot,frameAt(s.rec,s.tick),lean);
     const lift = this.idx && code === ANIM.throw ? this.rocks.get(b.slot) : undefined;

@@ -383,11 +383,19 @@ raider('orc', [['Army', 'Fantasy']], {
   bad: ['Slow the front rank with caltrops', 'Cover the gap with archers'], also: ['footman', 'troll', 'caltrops'],
   know: { text: 'The Old English poem Beowulf lists creatures called orcneas in the same line as elves and giants.', source: 'Beowulf, line 112', url: 'https://faculty.gordonstate.edu/cperkowski/1501/Beowulf.pdf#page=20' },
 });
-raider('troll', [['Army', 'Fantasy'], ['Club', '2 hits']], {
-  what: 'A towering fighter with a heavy club. A single blow can knock a guard off his feet.',
-  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. Once they reach your posts, they can break through faster than orcs.'],
+raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
+  what: 'A long-legged pack hunter. Look for the dark mane bounding ahead of the orcs.',
+  how: ['Wargs get to your wall before the footmen. They can leap a metre of stone or spring at a defender.', 'A full wooden post stops them. Watch for a gap when a troll reaches the wall.'],
+  steps: ['The warg runs up to the stones.', 'It tucks its paws under its belly.', 'It lands on the far side and keeps running.'],
+  good: ['A low wall with room to land', 'Archers left alone in the open'],
+  bad: ['Build higher than half a post', 'Keep a guard between the pack and the bell'], also: ['post', 'orc', 'troll'],
+  know: { text: 'Wargs are creatures of fantasy. Their real cousins, grey wolves, share an ancestor with the dogs in our homes.', source: 'Animal Diversity Web, Canis lupus', url: 'https://www.animaldiversity.org/accounts/Canis_lupus/' },
+});
+raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
+  what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
+  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
-  good: ['Timber walls without a second line', 'Guards caught alone'],
+  good: ['Timber walls without a second line', 'Defenders bunched together'],
   bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot'], also: ['orc', 'snare', 'archer'],
   know: { text: 'In Norwegian tales the first sunlight can turn a troll to stone. The trolls in this yard walk in broad daylight.', source: 'Visit Norway, Mythical Norway', url: 'https://www.visitnorway.com/typically-norwegian/mythical-norway/' },
 });

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RAPIER, D, row, yard, posts, Simulation } from './people.lab.ts';
+import { RAPIER, D, row, yard, posts, stones, man, Simulation } from './people.lab.ts';
 import { newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
+import { SPEC } from '../src/sim/model.ts';
+import { sweep } from '../src/sim/fantasy.ts';
 import { scoreKey } from '../src/sim/armies.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
@@ -36,7 +38,7 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
           assert.deepEqual(Object.keys(people), ['zombie']);
           assert.equal(sc.engines!.length + village.engines.length, 0);
         } else {
-          assert.ok(people.orc && people.footman && !people.zombie);
+          assert.ok(people.warg && people.orc && people.footman && !people.zombie);
           if (wave >= 3) assert.ok(people.troll && people.shield && people.bowman);
         }
       }
@@ -97,7 +99,7 @@ for (const army of ['zombies', 'fantasy'] as const) test('Long Siege spawns and 
     const types = s.units.raiders.map(u => u.type);
     if (army === 'zombies') assert.ok(types.length > 4 && types.every(t => t === 'zombie'));
     else {
-      assert.ok(types.includes('orc') && types.includes('troll') && types.includes('footman'));
+      assert.ok(types.includes('warg') && types.includes('orc') && types.includes('troll') && types.includes('footman'));
       const troll = s.units.raiders.find(u => u.type === 'troll')!;
       assert.ok(troll.hp > 8 && troll.mass > 180);
     }
@@ -125,4 +127,81 @@ test('trolls reach timber later but breach it faster than orcs', () => {
   }
   const troll = breach('troll'), orc = breach('orc');
   assert.ok(troll.start > orc.start && troll.duration < orc.duration);
+});
+
+
+test('wargs run fast, leap half a post, land and cannot scale a full post', () => {
+  for (const low of [true, false]) {
+    const s = new Simulation(RAPIER, D('timber', low ? stones(2) : posts(), low ? 'mortar' : 'rope'), yard([]));
+    try {
+      for (let i = 0; i < 95; i++) s.step();
+      const w = s.units.recruit('warg', 0, 6);
+      let high = 0, speed = 0;
+      for (let t = 0; t < 260; t++) {
+        s.step();
+        high = Math.max(high, s.units.feet(w));
+        if (!w.leap) speed = Math.max(speed, Math.hypot(w.vx, w.vz));
+        assert.notEqual(w.state, 'fallen');
+      }
+      if (low) {
+        assert.ok(speed > 3.5);
+        assert.ok(Math.abs(high - SPEC.post.size[1] / 2) < .05);
+        assert.ok(w.z < -3 && !w.leap && s.units.feet(w) < .05);
+      } else assert.ok(high < .1 && w.z > -2.4);
+    } finally { s.free(); }
+  }
+});
+
+test('a troll sweeps three defenders at once, launching them without killing the armoured ones', () => {
+  const sc = survivalScenario(newSurvival('normal', 7, 'fantasy'));
+  sc.groups = []; sc.terrain = [];
+  const bp = sc.starter!;
+  man(bp, 'guard', -.98, 0); man(bp, 'knight', 0, 0); man(bp, 'guard', .98, 0);
+  const s = new Simulation(RAPIER, bp, sc);
+  try {
+    for (let i = 0; i < 95; i++) s.step();
+    const troll = s.units.recruit('troll', 0, 6);
+    assert.equal(2 * (troll.hh + troll.r), 3.48);
+    const defenders = s.units.home;
+    for (let i = 0; i < 250 && !troll.sweep?.hit; i++) s.step();
+    assert.ok(troll.sweep?.hit);
+    assert.ok(Math.cos(troll.yaw - troll.sweep.yaw) > .98, 'incoming strikes must not turn the troll away');
+    assert.deepEqual(defenders.map(o => o.hp), [3, 8, 3]);
+    const start = defenders.map(o => o.z);
+    for (const o of defenders) {
+      assert.equal(o.state, 'fallen');
+      assert.ok(o.b.rb.linvel().y > 2);
+    }
+    for (let i = 0; i < 45; i++) s.step();
+    defenders.forEach((o, i) => assert.ok(start[i] - o.z > 1.5));
+    assert.deepEqual(defenders.map(o => o.hp), [3, 8, 3]);
+    for (let i = 0; i < 110; i++) s.step();
+    assert.ok(defenders.every(o => o.state !== 'fallen' && o.hp > 0));
+  } finally { s.free(); }
+});
+
+test('the club can fell a light target but cannot pass through a wall or hit behind the troll', () => {
+  const bp = D('timber', [['post', .7, 0]]);
+  man(bp, 'archer', -.8, -.4); man(bp, 'archer', 1.12, -.6); man(bp, 'guard', 0, 2.2);
+  const s = new Simulation(RAPIER, bp, yard([]));
+  try {
+    for (let t = 0; t < 90; t++) s.step();
+    const [light, covered, behind] = s.units.home, troll = s.units.recruit('troll', 0, 1);
+    troll.sweep = { start: s.tick - 57, duration: 103, yaw: Math.PI, hit: false };
+    sweep(s.units, troll);
+    assert.equal(light.hp, 0);
+    assert.ok(light.b.rb.linvel().y > 3);
+    assert.equal(covered.hp, covered.maxHp);
+    assert.equal(behind.hp, behind.maxHp);
+  } finally { s.free(); }
+});
+
+test('a troll fractures stone on a sealed route', () => {
+  const s = new Simulation(RAPIER, D('timber', stones(3), 'mortar'), yard([]));
+  try {
+    for (let i = 0; i < 95; i++) s.step();
+    const troll = s.units.recruit('troll', 0, 6);
+    for (let i = 0; i < 850; i++) s.step();
+    assert.ok(s.drain().events.some(e => e.type === 'fracture' && e.id.startsWith('stone') && e.other === troll.id));
+  } finally { s.free(); }
 });

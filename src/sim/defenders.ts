@@ -94,7 +94,14 @@ function guard(us: Units, u: Person, due: boolean) {
   const S = us.sim, t = S.tick, back = S.orders.stance === 'back', perched = us.perched(u);
   if (due) decide();
   const j = u.mem.job;
-  if (j === 'fight') { const f = us.find(u.mem.foe as string); if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < 1.35 && Math.abs(f.y - u.y) < 1.6) strike(us, u, f); }
+  if (j === 'fight') {
+    const f = us.find(u.mem.foe as string);
+    if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (f.type === 'troll' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
+      // Leave room for the giant's shoulders and club during the wind-up.
+      if (f.type === 'troll' && gap(f, u) < 1.5) us.root(u);
+      strike(us, u, f);
+    }
+  }
   else if (j === 'shove') { const l = us.ladders.list.find(l => l.id === u.mem.piece), h = l && us.ladders.head(l); if (h && reach(h)) { us.root(u); u.face = h; u.pose = ANIM.push; u.poseT = l.shoved; us.ladders.shove(l, u.id); } }
   else if (j === 'tip') { const e = S.engines.find(u.mem.piece as string), f = us.find(u.mem.foe as string); if (e && f) { us.root(u); u.face = [f.x, f.y, f.z]; us.swing(u, 110, ANIM.throw, () => { const k = 0.5 * Math.sqrt(Math.max(0.5, u.y)); S.engines.tip(e, [f.x + f.vx * k, 0, f.z + f.vz * k], u.id); }); } }
   else if (j === 'raid') { const e = S.engines.find(u.mem.piece as string); if (e?.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.15) { us.root(u); u.face = q; us.note(u, 'sally', `Wrecking ${label(e.id)}`); us.swing(u, 60, ANIM.strike, () => { if (S.engines.damage(e, e.maxHp / 10, u.id, 'Wrecked')) S.emit('sally', u.id, `${label(u.id)} wrecked ${label(e.id)}`, q, { other: e.id }); }); } } }
