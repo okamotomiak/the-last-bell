@@ -53,15 +53,9 @@ export class War {
   private survey() {
     const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [new Uint16Array(n.n), new Uint16Array(n.n)]; n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); n.wallDistance(this.wall);
     // connected ground for the larger body size
-    const C = this.comp, q = this.stack, bl = n.blocked[1], H = n.height, w = n.w; C.fill(0); let k = 0;
-    for (let s = 0; s < n.n; s++) {
-      if (C[s] || bl[s]) continue; C[s] = ++k; let top = 0; q[top++] = s;
-      while (top) { const c = q[--top], i = c % w, h = H[c]; for (let e = 0; e < 4; e++) { const m = e === 0 ? c - 1 : e === 1 ? c + 1 : e === 2 ? c - w : c + w; if ((e === 0 && !i) || (e === 1 && i === w - 1) || m < 0 || m >= n.n || C[m] || bl[m] || Math.abs(H[m] - h) > 0.45) continue; C[m] = k; q[top++] = m; } }
-    }
+    n.regions(this.comp, 1);
     this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();
   }
-  private stackBuf: Int32Array | null = null;
-  private get stack() { return (this.stackBuf ??= new Int32Array(this.sim.nav.n)); }
   /** The number of the connected ground at a point. */
   ground(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); if (c < 0) return 0; return this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
   reach(u: Person) { const n = this.sim.nav, c = n.cell(u.x, u.z), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }

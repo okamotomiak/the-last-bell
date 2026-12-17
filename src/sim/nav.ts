@@ -275,6 +275,28 @@ export class Nav {
     if (through) for (const c of cells) if (this.blocked[size][c] || (this.top[c] >= 0 && this.height[c] > this.base[c] + 1)) { const w = this.names[this.blocked[size][c] ? this.lastBlocker[c] : this.top[c]]; if (w && !breach.includes(w)) breach.push(w); }
     return { cells, ok: goal >= 0, cost: this.g[end], breach };
   }
+  /** Connected walking ground, ignoring ladders. A narrow lane may fit only small bodies. */
+  regions(out: Int32Array, size: number) {
+    const q = this.queue, blocked = this.blocked[size], w = this.w;
+    out.fill(0);
+    let id = 0;
+    for (let start = 0; start < this.n; start++) {
+      if (out[start] || blocked[start]) continue;
+      out[start] = ++id;
+      let top = 0;
+      q[top++] = start;
+      while (top) {
+        const c = q[--top], x = c % w;
+        for (let e = 0; e < 4; e++) {
+          if ((e === 0 && !x) || (e === 1 && x === w - 1)) continue;
+          const m = e === 0 ? c - 1 : e === 1 ? c + 1 : e === 2 ? c - w : c + w;
+          if (m < 0 || m >= this.n || out[m] || !this.passable(c, m, size)) continue;
+          out[m] = id;
+          q[top++] = m;
+        }
+      }
+    }
+  }
   /** Marks every cell someone of this size can walk or climb from to get within r of (x, z). With `from` it marks the cells they can get to from there. */
   flood(out: Uint8Array, x: number, z: number, r: number, size: number, from = false, steps?: Uint16Array) {
     out.fill(0); const q = this.queue, b = this.blocked[size], w = this.w, H = this.height, k = Math.ceil(r / CELL) + 1, s = this.cell(x, z); let head = 0, tail = 0; if (s < 0) return;
