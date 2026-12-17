@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { clearYard, command, duplicate, exportJson, importFile, pickTool, raise, remove, reset, step, tilt, toggle, turn } from './actions.ts';
 import { Bench } from './Bench.tsx';
+import { mountMusic } from './music.ts';
 import Scene from './Scene.tsx';
 import { modeOf, open4work, saveNow, useGame } from './store.ts';
 import { B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
@@ -60,6 +61,7 @@ export default function Game() {
   const { phase, screen, rec, loaded, boot, calm, big, panel, sid } = usePick('phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid'), long = modeOf(sid) === 'long', scenario = useScenario(), play = screen === 'play';
   useEffect(() => { void boot(); window.addEventListener('keydown', keys); window.addEventListener('keyup', space); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('keyup', space); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
+  useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
   if (!loaded) return <div className="loading">Opening the yard</div>;
   return (
     <main className="shell" data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-mode={modeOf(sid)}>

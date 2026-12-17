@@ -25,6 +25,14 @@ const audio = () => {
   if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
   return ctx;
 };
+/** Route streaming music through the same limiter as the yard sounds. */
+export function connectMusic(song: HTMLAudioElement) {
+  const context = audio(), source = context.createMediaElementSource(song), gain = context.createGain();
+  gain.gain.value = 0;
+  source.connect(gain).connect(out!);
+  return { context, source, gain };
+}
+
 const load = (file: string) => {
   let p = files.get(file);
   if (!p) { p = fetch(new URL(`sfx/${file}.mp3`, document.baseURI)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(b => audio().decodeAudioData(b)).catch(() => null); files.set(file, p); }
