@@ -191,6 +191,7 @@ export class CrewGrips {
 }
 
 export class EngineArt {
+  private fittedWeight = false;
   group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
   constructor() {
     for (const k in frames) this.f[k] = new Batch(frames[k](), { cap: 6 }); for (const k in parts) this.p[k as Part] = new Batch(parts[k as Part](), { cap: 16, mat: k === 'flag' || k === 'pouch' ? fxCloth : undefined }); this.group.add(...this.all.map(b => b.mesh));
@@ -198,6 +199,7 @@ export class EngineArt {
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'engine', this.f);
     fitKit(kit, 'part', this.p);
+    this.fittedWeight = kit.has('part_weight');
   }
   install(models: import('./retinue.ts').Retinue) {
     for (const name of ['ramWheels', 'towerWheels', 'catapultWheels']) {
@@ -234,6 +236,9 @@ export class EngineArt {
       if (big) flag(0.6, 1.95, 0.3); else flag(-0.46, 1.55, 0.22, 0.8); this.line(at(A, base, big ? 0.6 : -0.46, big ? 1.5 : 1.0, big ? 0.3 : 0.22), at(B, base, big ? 0.6 : -0.46, big ? 2.14 : 1.72, big ? 0.3 : 0.22), 0.016);
     } else if (type === 'trebuchet') {
       const a = 0.16 - 2.62 * w; pen.tint(white); p.tArm.put(joint(m, base, 0, 3.02, 0, a, 0, 0)); at(A, m, 0, -1.02, 0); joint(n, base, 0, 0, 0); n.setPosition(A); p.weight.put(n);
+      if (this.fittedWeight) for (const side of [-.27, .27]) {
+        this.line(at(A,n,side,0,0),at(B,n,side,-.57,0),.037);
+      }
       at(A, m, 0, 3.46, 0); const s = -0.1 + 1.45 * w, lx = Math.sin(s) * 1.5, ly = -Math.cos(s) * 1.5; joint(n, base, 0, 0, 0); B.set(0, ly, lx).transformDirection(n).multiplyScalar(1.5).add(A); B.y = Math.max(B.y, base.elements[13] + 0.42); const bx = B.x, by = B.y, bz = B.z;
       n.setPosition(B.x, B.y + 0.1, B.z); pen.tint(white); p.pouch.put(n); if (w > 0.35) { pen.tint(stone); joint(n, n, 0, -0.1, 0, 0, 0, 0, 0.33); p.rock.put(n); } for (const o of [-0.1, 0.1]) { B.set(bx + o, by, bz); this.line(A, B, 0.016); }
       flag(0.7, 4.0, 0, 1.3); this.line(at(A, base, 0.7, 3.1, 0), at(B, base, 0.7, 4.24, 0), 0.02);

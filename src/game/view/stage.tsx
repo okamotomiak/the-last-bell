@@ -52,7 +52,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     // Start all three downloads together. Apply the detailed equipment last,
     // even when a cached GLB finishes before its fallback.
     Promise.all([loadKit(), people, castle]).then(([kit]) => {
-      if (current) painter.installKit(kit);
+      if (current) { painter.installKit(kit); world.installKit(kit); }
     }).catch(error => console.warn('Using standard equipment', error));
     return () => { current = false; };
   }, [painter, world]);

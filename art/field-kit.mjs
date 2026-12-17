@@ -1,6 +1,7 @@
 // Run from the game root with node art/field-kit.mjs /path/to/originals.
 // Export only fitted pieces. Complete siege engines, castles and traps cannot
 // replace the moving or individually destructible parts of an assembly.
+import { expansion } from './expansion.mjs';
 import { read } from './tripo-source.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,14 +84,48 @@ function shaft(points, dir, lo, hi, width, roll = 0) {
     p.set(p.x * k, p.y * k, lo + ((hi - lo) * (p.z - bounds.min.z)) / (bounds.max.z - bounds.min.z));
 }
 const textures = new Map();
-async function part(socket, file, size, center = [0, 0, 0], adjust = null, faces = 850, res = 384) {
+async function part(
+  socket,
+  file,
+  size,
+  center = [0, 0, 0],
+  adjust = null,
+  faces = 850,
+  res = 384,
+  keep = null,
+  shape = null,
+) {
   const source = read(path.join(src, file + '.glb'));
   if (source.length !== 1) throw Error(file + ' has multiple meshes');
-  const { p, idx, uv, tex } = source[0];
+  const { p, uv, tex } = source[0];
+  let { idx } = source[0];
   const full = Array.from({ length: p.length / 3 }, (_, i) => V(-p[i * 3 + 2], p[i * 3 + 1], p[i * 3]));
+  if (keep) {
+    // Select triangles by their centroid while the mesh is in source space.
+    const mid = V(),
+      kept = [];
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i],
+        b = idx[i + 1],
+        c = idx[i + 2];
+      if (
+        keep(
+          mid
+            .copy(full[a])
+            .add(full[b])
+            .add(full[c])
+            .multiplyScalar(1 / 3),
+        )
+      )
+        kept.push(a, b, c);
+    }
+    if (!kept.length) throw Error('Empty crop ' + socket);
+    idx = Uint32Array.from(kept);
+  }
   adjust?.(full);
   if (size) fit(full, size, V(...center));
   if (socket === 'person_quiver') for (const v of full) v.applyAxisAngle(Z, -0.45).add(V(0.104, 0.38, -0.2));
+  faces = Math.min(faces, idx.length / 3);
   let [simple] = MeshoptSimplifier.simplifyWithAttributes(
     idx,
     p,
@@ -106,6 +141,11 @@ async function part(socket, file, size, center = [0, 0, 0], adjust = null, faces
   // Some small pieces have many UV islands. Permit slightly more UV
   // distortion on those pieces to avoid a costly high-poly crowd.
   if (simple.length > faces * 4.2) [simple] = MeshoptSimplifier.simplify(idx, p, 3, faces * 3, 0.12, ['Prune']);
+  // Narrow detached blades have a triangle-count floor with edge collapse.
+  // Cluster foliage vertices to cap the cost of thousands of instanced tufts.
+  if (['grass', 'pine', 'sheaf', 'pit', 'pithole'].includes(file) && simple.length > faces * 5) {
+    [simple] = MeshoptSimplifier.simplifySloppy(idx, p, 3, null, faces * 3, 1);
+  }
   const pos = [],
     coords = [],
     ids = new Map(),
@@ -123,7 +163,10 @@ async function part(socket, file, size, center = [0, 0, 0], adjust = null, faces
   if (size && socket !== 'person_quiver') {
     const kept = [...ids.keys()].map((i) => full[i]);
     fit(kept, size, V(...center));
-    kept.forEach((v, i) => v.toArray(pos, i * 3));
+    kept.forEach((v, i) => {
+      shape?.(v);
+      v.toArray(pos, i * 3);
+    });
   }
   // All shield rigs grasp a vertical bar. Add that exact handle on the
   // undecorated side, with a single UV sample for the grip.
@@ -286,6 +329,7 @@ await part('body_roller', 'roller', [2, 1, 2], undefined, rotate(Z, q), 360, 256
 await part('body_ashlar', 'stone', [1, 1, 1], undefined, null, 270, 384);
 await part('body_great', 'block', [1, 1, 1], undefined, null, 300, 384);
 await part('body_wedge', 'wedge', [0.799, 0.5, 0.5], undefined, null, 360, 384);
+await expansion(part);
 let json = Buffer.from(JSON.stringify(glb));
 json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 32)]);
 const words = (...v) => Buffer.from(new Uint32Array(v).buffer),

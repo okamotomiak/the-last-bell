@@ -45,6 +45,7 @@ const brute = (troll: boolean) => kit(k => {
   }
 });
 const shapes = {
+  sheaf: () => new THREE.BufferGeometry(),
   ...wargShapes,
   rags: (): THREE.BufferGeometry => shapes.torso(),
   orcHead: () => brute(false),
@@ -700,11 +701,13 @@ function cover(d: Duel, strength: number, scale: number, tower: boolean) {
 
 const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear']);
 export class PeopleArt {
+  private wheat = false;
   private actors = Object.fromEntries([...Object.keys(LOOK), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'person', this.b);
+    this.wheat = kit.has('person_sheaf');
   }
   install(models: import('./retinue.ts').Retinue) {
     for (const name of Object.keys(this.b) as Shape[]) {
@@ -977,7 +980,7 @@ export class PeopleArt {
           this.put('splash', M3, null);
         }
       } else if (code === ANIM.repair) this.put('mallet', HR, null);
-      else if (code === ANIM.carry) this.put(seed * 31 % 1 < .5 ? 'load' : 'bag', GM, null);
+      else if (code === ANIM.carry) this.put(this.wheat && seed * 31 % 1 > .72 ? 'sheaf' : seed * 31 % 1 < .5 ? 'load' : 'bag', GM, null);
       else if (led && P[GL] > .4) this.put('mattock', GM, null);
     }
     const inGrip = led && P[GR] > 0.4 && !free;

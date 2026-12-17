@@ -96,6 +96,7 @@ function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolea
     if (b.kind === 'tower') cone(k, x, b.crown + 1.84, z, a + 0.24, a * 2.35 + 1, t.roof);
     if (b.kind === 'abbey') gable(k, x, b.crown, z, a * 2, d * 2, d * 1.3, t.roof, true, b.seed);
   }
+  const roofEnd = k.vertices;
   const flag =
     !t.roof && (b.kind === 'tower' || (b.kind === 'keep' && b.index % 2 === 0))
       ? blocks.find((o) => o.role === 'merlon' && o.c[2] < z)
@@ -132,6 +133,7 @@ function details(k: Kit, s: Scenario, b: Bay, blocks: Ashlar[], roofLost: boolea
         k.box(0.44, h - 0.01, 0.38, { s: 'stone', c: cols[level % 4], at: [u - w / 2 + 0.22, y, front + 0.15] }, 0.03);
     }
   }
+  return roofEnd;
 }
 
 const up = new THREE.Vector3(0, 1, 0);
@@ -140,10 +142,11 @@ export class CastleView {
   private s: Scenario;
   private high: boolean;
   private intact: Batch;
-  private spans: { start: number; end: number; bay: Bay; blocks: Ashlar[] }[] = [];
+  private spans: { start: number; end: number; roofEnd: number; bay: Bay; blocks: Ashlar[] }[] = [];
   private pieces = new Map<number, Batch>();
   private applied = new Map<number, SimEvent>();
   private last?: SimEvent;
+  private skins = new Map<string, Batch>();
   private rectangular = new Batch(stoneGeo(), { cap: 1024 });
   private radial = new Batch(ringStoneGeo(), { cap: 1024 });
 
@@ -156,9 +159,10 @@ export class CastleView {
     for (const bay of bays(s)) {
       const start = k.vertices,
         blocks = stones(bay);
-      if (blocks.length) details(k, s, bay, blocks, false);
+      let roofEnd = start;
+      if (blocks.length) roofEnd = details(k, s, bay, blocks, false);
       else bay.boxes.forEach((t, i) => draw(k, s, t, bay.seed + i));
-      this.spans.push({ start, end: k.vertices, bay, blocks });
+      this.spans.push({ start, roofEnd, end: k.vertices, bay, blocks });
     }
     const geo = k.done();
     geo.setIndex(
@@ -178,18 +182,80 @@ export class CastleView {
     this.radial.install(models.Wedge);
   }
 
-  // Two instanced draws for the entire bonded castle. A released stone is
-  // drawn by the live body painter from its recorded transform instead.
+  installKit(kit: import('./retinue.ts').Retinue) {
+    if (this.skins.size) return;
+    const radial = kit.get('body_ringStone');
+    if (radial) this.radial.install(radial);
+    for (const key of ['portal', 'arch', 'spire', 'step', 'house', 'abbey', 'roof', 'crenel']) {
+      const model = kit.get((key === 'crenel' ? 'body_' : 'castle_') + key);
+      if (!model) continue;
+      const batch = new Batch(new THREE.BufferGeometry(), { cast: this.high });
+      batch.install(model);
+      this.group.add(batch.mesh);
+      this.skins.set(key, batch);
+    }
+    // A save or replay can be partway through a collapse when assets arrive.
+    const active = [...this.applied.values()],
+      last = this.last;
+    this.applied.clear();
+    for (const part of this.pieces.values()) {
+      this.group.remove(part.mesh);
+      part.dispose();
+    }
+    this.pieces.clear();
+    this.refresh(active, active.length);
+    this.last = last;
+  }
+
+  // Keep the header over the actual gate clearance. Fit a separate tread to
+  // each physics box. Only the original roofed towers receive a slate cap.
+  private dress(b: Bay) {
+    const state = this.applied.get(b.index)?.masonry;
+    const shell = state ? undefined : this.skins.get(b.kind);
+    const m = new THREE.Matrix4();
+    if (shell && !['abbey', 'keep'].includes(b.kind)) {
+      for (const t of b.boxes) {
+        const [x, y, z] = t.c,
+          [a, h, d] = t.h;
+        const extra = b.kind === 'house' ? Math.min(1.55, a) : 0;
+        shell.put(m.makeScale(2 * a, 2 * h + extra, 2 * d).setPosition(x, y + extra / 2, z));
+      }
+    }
+    const t = b.boxes[0],
+      [x, , z] = t.c,
+      [a, , d] = t.h;
+    if (t.roof && !state?.roofLost && (!state || state.height >= b.crown)) {
+      if (b.kind === 'tower') {
+        const height = a * 2.35 + 1;
+        this.skins
+          .get('roof')
+          ?.put(m.makeScale(2 * a + 0.48, height, 2 * a + 0.48).setPosition(x, b.crown + 1.84 + height / 2, z));
+      } else if (b.kind === 'abbey') {
+        const height = d * 1.3;
+        this.skins.get('abbey')?.put(m.makeScale(2 * a, height, 2 * d + 0.24).setPosition(x, b.crown + height / 2, z));
+      }
+    }
+    // The doorway is decorative relief on the two central bays. Remove it
+    // immediately if either supporting wall starts coming apart.
+    if (b.kind === 'keep' && x > b.source[0].c[0] && x - a === b.source[0].c[0] && !state && !this.applied.has(b.index - 1)) {
+      this.skins.get('portal')?.put(m.makeScale(1.76, 2.52, 0.21).setPosition(x - a, b.base + 1.26, z + d + 0.06));
+    }
+  }
+
+  // Live bodies take over loose stones from the same recorded transform.
   private stamp() {
     const m = new THREE.Matrix4(),
       q = new THREE.Quaternion(),
       p = new THREE.Vector3(),
       d = new THREE.Vector3(),
       tint = new THREE.Color();
+    for (const part of this.skins.values()) part.begin();
     this.rectangular.begin();
     this.radial.begin();
     pen.reset();
     for (const { bay, blocks } of this.spans) {
+      pen.reset();
+      this.dress(bay);
       const state = this.applied.get(bay.index)?.masonry;
       const loose = new Set(state?.loose),
         wear = new Map(state?.cracked);
@@ -199,9 +265,15 @@ export class CastleView {
         pen.wear = wear.get(o.key) ?? 0;
         pen.tint(tint.set(stoneColor(this.s.land === 'sea', bay.index, o.key)), 1 - pen.wear * 0.56);
         m.compose(p.set(...o.c), q.setFromAxisAngle(up, o.yaw), d.set(...o.dims).addScalar(-joint));
-        (o.role === 'ring' ? this.radial : this.rectangular).put(m);
+        (o.role === 'ring'
+          ? this.radial
+          : o.role === 'merlon'
+            ? (this.skins.get('crenel') ?? this.rectangular)
+            : this.rectangular
+        ).put(m);
       }
     }
+    for (const part of this.skins.values()) part.end();
     this.rectangular.end();
     this.radial.end();
     pen.reset();
@@ -212,15 +284,20 @@ export class CastleView {
     while (n && events[n - 1].tick > tick) n--;
     if (this.last === events[n - 1]) return;
     this.last = events[n - 1];
+    this.refresh(events, n);
+  }
+  private refresh(events: SimEvent[], n: number) {
     const states = new Map<number, SimEvent>();
     for (let i = 0; i < n; i++) states.set(events[i].masonry!.index, events[i]);
     const geo = this.intact.mesh.geometry,
       index = geo.index!;
     let count = this.spans[0]?.start ?? index.count;
-    for (const { start, end, bay: b, blocks } of this.spans) {
+    for (const { start, end, roofEnd, bay: b, blocks } of this.spans) {
+      const roof = this.skins.has(b.kind === 'tower' ? 'roof' : 'abbey') && (b.kind === 'tower' || b.kind === 'abbey');
+      const from = blocks.length ? (roof ? roofEnd : start) : this.skins.has(b.kind) ? end : start;
       const event = states.get(b.index),
         state = event?.masonry;
-      if (!state) for (let i = start; i < end; i++) index.array[count++] = i;
+      if (!state) for (let i = from; i < end; i++) index.array[count++] = i;
       if (this.applied.get(b.index) === event) continue;
       const prev = this.pieces.get(b.index);
       if (prev) {
@@ -233,7 +310,7 @@ export class CastleView {
       if (blocks.length) {
         const gone = new Set(state.loose);
         if (!state.loose && state.height < b.crown) for (const o of blocks) if (o.c[1] > state.height) gone.add(o.key);
-        details(k, this.s, b, blocks, !!state.roofLost, gone);
+        details(k, this.s, b, blocks, roof || !!state.roofLost, gone);
       } else remaining(b, state.height).forEach((t, i) => draw(k, this.s, t, b.seed + i, state.height < b.crown));
       if (!k.vertices) continue;
       const part = Batch.still(k.done(), { cast: this.high });
@@ -246,6 +323,7 @@ export class CastleView {
     this.stamp();
   }
   dispose() {
+    for (const part of this.skins.values()) part.dispose();
     this.intact.dispose();
     this.radial.dispose();
     this.rectangular.dispose();

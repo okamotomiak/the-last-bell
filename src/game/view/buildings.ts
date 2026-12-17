@@ -218,6 +218,8 @@ const crops = () => kit(k => {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const key = i * 9 + j + 70, x = 0.82 + ((i + 0.5) / 4 - 0.5) * 1.18, z = 0.63 + ((j + 0.5) / 5 - 0.5) * 0.82; cone(k, 0.03, 0.08, 5, { c: '#d8742f', at: [x, 0.145, z], r: [PI, 0, 0] }); for (let b = 0; b < 6; b++) blade(k, x, z, b * 1.05 + hash(key, 1), 0.17 + 0.09 * hash(key, b), 0.45, 0.022, b % 2 ? '#5f8a3d' : '#78a04b', 0.16); }
 });
 const live = {
+  pulley: () => new THREE.BufferGeometry(), coil: () => new THREE.BufferGeometry(),
+  barrel: () => new THREE.BufferGeometry(), crate: () => new THREE.BufferGeometry(),
   crops,
   /** two hands on a long blade, cutting along z */
   saw: () => kit(k => { k.box(0.012, 0.1, 0.78, { s: 'iron', c: '#a9b6bd', at: [0, 0, 0] }, 0.003); for (let i = 0; i < 12; i++) k.geo(new THREE.TetrahedronGeometry(0.02), { s: 'iron', c: COL.ironL, at: [0, -0.055, -0.36 + i * 0.065] }); for (const z of [-0.4, 0.4]) k.pole(0.018, 0.018, 0.24, 6, { s: 'wood', c: COL.cutWood, at: [0, 0.08, z] }); }),
@@ -241,29 +243,34 @@ type Spot = (x: number, y: number, z: number, k: number, r: number, seed: number
 export class BuildingArt {
   // Intact skins are optional. Construction and structural loss always use
   // the existing staged geometry, including its per-piece damage thresholds.
-  private finished = { house: new Batch(new THREE.BufferGeometry()), healer: new Batch(new THREE.BufferGeometry()) };
-  private detailed = false;
+  private finished = Object.fromEntries(Object.keys(BUILD).map(key => [key, new Batch(new THREE.BufferGeometry(), { cap: 4 })])) as Record<BuildingKind,Batch>;
+  private detailed = new Set<string>();
   group = new THREE.Group(); private b = {} as Record<BuildingKind, Batch>; private l = {} as Record<Live, Batch>; private m = new THREE.Matrix4(); private n = new THREE.Matrix4(); private v = new THREE.Vector3();
   constructor() { for (const k in BUILD) this.b[k as BuildingKind] = new Batch(kit(BUILD[k as BuildingKind]), { cap: 4 }); for (const k in live) this.l[k as Live] = new Batch(live[k as Live](), { cap: 4, mat: k === 'crops' ? fxCloth : undefined, cast: k !== 'rope' }); this.group.add(...this.all.map(b => b.mesh)); }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'live', this.l);
     fitKit(kit, 'town', this.finished);
-    this.detailed = kit.has('town_house') && kit.has('town_healer');
+    this.detailed = new Set(kit.keys());
   }
   get all() { return [...Object.values(this.b), ...Object.values(this.l), ...Object.values(this.finished)]; }
   /** base: on the ground, door at +z. p is how far it is built, busy how hard people work in it, t the clock of the recording. */
   draw(kind: BuildingKind, base: THREE.Matrix4, p: number, busy: number, t: number, seed: number, lit: number, ghost: boolean, fire: Spot, smoke: Spot) {
     const { m, n, v, l } = this, hue = TRIM[Math.floor(seed * 97) % (kind === 'healer' ? 1 : TRIM.length)], done = p > 0.995; pen.tint(hue, 0.92 + 0.16 * ((seed * 13) % 1)); pen.bite = Math.min([1, 0.6, 0.32][stageOf(pen.wear)], p) - 200;
-    const intact = this.detailed && done && !lit && stageOf(pen.wear) === 0;
-    if (intact && (kind === 'house' || kind === 'healer')) this.finished[kind].put(base);
+    const intact = done && this.detailed.has('town_' + kind) && !lit && stageOf(pen.wear) === 0;
+    if (intact) this.finished[kind].put(base);
     else this.b[kind].put(base);
     if (!done && kind !== 'farm') { const d = SPEC[kind].size; l.scaffold.put(joint(n, base, 0, 0, 0).scale(v.set(d[0] / 2.4, Math.max(0.86, d[1] / 2.2), d[2] / 2.2))); }
     pen.r = pen.g = pen.b = 1; pen.bite = -99; const w = busy > 0.02 ? 0.35 + busy : 0, s = seed * 40;
+    if (intact && kind === 'store') {
+      l.barrel.put(joint(n,base,-.91,0,.83));
+      l.crate.put(joint(n,base,.89,0,.82));
+      l.coil.put(joint(n,base,.89,.42,.82));
+    }
     if (kind === 'farm') { const g = p < 0.6 ? 0 : Math.min(1, (p - 0.6) / 0.38); if (g > 0.02) { const k = (0.25 + 0.75 * g) * (1 - 0.55 * Math.max(0, pen.wear - 0.3)); if (pen.wear < 0.97) l.crops.put(joint(n, base, 0, 0.1 * (1 - k), 0).scale(v.set(1, k, 1))); } }
     else if (done && kind === 'lumber') l.saw.put(joint(n, base, 0.5, 0.7, 0.68 + (w ? Math.sin(t * 4.2 + s) * 0.2 : 0.12), w ? Math.sin(t * 4.2 + s + 1) * 0.04 : 0.05));
-    else if (done && kind === 'quarry') { const L = 0.95 + (w ? 0.38 * Math.sin(t * 0.55 + s) : 0.42); joint(m, base, 0.5, 2.17, 0.42, Math.sin(t * 1.7 + s) * (0.02 + 0.04 * w), 0, Math.cos(t * 1.3 + s) * (0.015 + 0.03 * w)); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.block.put(joint(n, m, 0, -L, 0, 0, 0.4 + Math.sin(t * 0.5 + s) * 0.5 * (w ? 1 : 0.3))); }
-    else if (done && kind === 'store') { const L = 0.5 + (w ? 0.34 * (1 + Math.sin(t * 0.7 + s)) : 0.2); joint(m, base, 0, 2.12, 1.11, Math.sin(t * 1.5 + s) * 0.03, 0, Math.cos(t * 1.2 + s) * (0.02 + 0.03 * w)); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.sacks.put(joint(n, m, 0, -L, 0, 0, t * 0.2 + s)); }
-    else if (p > 0.93 && kind === 'study') { const a = w * t * 0.9 + s; l.gear.put(joint(n, base, -0.46, 1.36, 0.53, 0, 0, a, 0.15)); l.gear.put(joint(n, base, -0.245, 1.515, 0.53, 0, 0, -a * 1.5 + 0.2, 0.1)); }
+    else if (done && kind === 'quarry') { const L = 0.95 + (w ? 0.38 * Math.sin(t * 0.55 + s) : 0.42); joint(m, base, 0.5, 2.17, intact ? .88 : .42, Math.sin(t * 1.7 + s) * (0.02 + 0.04 * w), 0, Math.cos(t * 1.3 + s) * (0.015 + 0.03 * w)); if (intact) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.block.put(joint(n, m, 0, -L, 0, 0, 0.4 + Math.sin(t * 0.5 + s) * 0.5 * (w ? 1 : 0.3))); }
+    else if (done && kind === 'store') { const L = 0.5 + (w ? 0.34 * (1 + Math.sin(t * 0.7 + s)) : 0.2); joint(m, base, 0, 2.12, intact ? 1.22 : 1.11, Math.sin(t * 1.5 + s) * 0.03, 0, Math.cos(t * 1.2 + s) * (0.02 + 0.03 * w)); if (intact) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.sacks.put(joint(n, m, 0, -L, 0, 0, t * 0.2 + s)); }
+    else if (p > 0.93 && kind === 'study') { const a = w * t * 0.9 + s; l.gear.put(joint(n, base, -0.46, 1.21, intact ? 1.02 : .53, 0, 0, a, 0.15)); l.gear.put(joint(n, base, -0.245, 1.365, intact ? 1.02 : .53, 0, 0, -a * 1.5 + 0.2, 0.1)); }
     const vent = VENT[kind]; if (done && vent && !ghost && !lit && pen.wear < 0.75) { v.set(...vent).applyMatrix4(base); smoke(v.x, v.y, v.z, Math.min(1, kind === 'house' ? 0.3 + busy * 0.7 : busy), 0.1, seed); }
     if (lit) for (const [i, q] of BURN[kind].entries()) { v.set(...q).applyMatrix4(base); fire(v.x, v.y, v.z, lit * (0.55 + 0.3 * hash(i, 3)), 0.22 + 0.14 * hash(i, 5), (seed + i * 0.237) % 1); }
   }

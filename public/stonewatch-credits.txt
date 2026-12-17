@@ -9,9 +9,11 @@ The Retinue pack contains 68 original Blender parts for characters,
 creatures, equipment and siege engines. The game reuses these meshes
 across animated units and applies team colors at runtime.
 
-The field kit uses 49 reference-based Tripo Studio models, fitted to
-the existing animations and individual physics bodies. The house and
-healer use staged geometry during construction, fire and structural loss.
+The field kit uses 109 reference-based Tripo Studio models. Individual
+pieces are fitted to the existing animations and physics bodies. The
+castle retains its separate courses, steps and breakable roof supports.
+Village buildings use staged geometry during construction, fire and
+structural loss. Dense vegetation mixes fitted and lightweight meshes.
 
 The character pack uses 16 reference-based Tripo Studio models plus
 the earlier guard, zombie and warg. Each unit uses one textured mesh with custom joint weights.

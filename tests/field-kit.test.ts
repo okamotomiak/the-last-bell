@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Mesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { pen } from '../src/game/view/batch.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
 import { Painter } from '../src/game/view/painter.ts';
+
+import { BUILDINGS } from '../src/sim/model.ts';
+import { World } from '../src/game/view/world.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+import type { SimEvent } from '../src/sim/tune.ts';
 
 async function readKit() {
   const bytes = await readFile(new URL('../public/field-kit.glb', import.meta.url));
@@ -28,8 +33,13 @@ async function readKit() {
 }
 const kit = await readKit();
 
-test('each imported piece fits one existing batch and preserves its pose and placement state', () => {
+test('every imported piece has a render batch and late loading preserves pose and placement state', () => {
   const p = new Painter();
+  const maps = [
+    new World(SCENARIOS.lantern, true),
+    new World(SCENARIOS.narrows, true),
+    new World(SCENARIOS.sandbox, true),
+  ];
   try {
     pen.reset();
     pen.ghost = 0.44;
@@ -41,11 +51,19 @@ test('each imported piece fits one existing batch and preserves its pose and pla
     p.installKit(kit);
     assert.equal(beam.geometry.getAttribute('iB'), state);
     assert.deepEqual(beam.instanceMatrix.array, pose);
-    assert.ok(kit.size >= 50);
+    for (const world of maps) world.installKit(kit);
+    assert.equal(new Set([...kit.values()].map((m) => m.materials[0].name)).size, 109);
     for (const [name, model] of kit) {
-      const matched = p.batches.filter((b) => b.mesh.material === model.materials);
-      assert.equal(matched.length, 1, name);
-      const g = matched[0].mesh.geometry;
+      const matched: Mesh[] = p.batches.map((b) => b.mesh).filter((mesh) => mesh.material === model.materials);
+      for (const world of maps) {
+        world.group.traverse((o) => {
+          if (o instanceof Mesh && o.material === model.materials) matched.push(o);
+        });
+      }
+      if (/^(land|castle)_/.test(name) || name === 'body_ringStone' || name === 'body_crenel')
+        assert.ok(matched.length >= 1, name);
+      else assert.equal(matched.length, 1, name);
+      const g = matched[0].geometry;
       assert.equal(g.groups.length, 1, name);
       assert.equal(g.groups[0].count, g.index!.count);
       for (const key of ['position', 'normal', 'uv', 'aS', 'aOff', 'aCol']) {
@@ -55,6 +73,7 @@ test('each imported piece fits one existing batch and preserves its pose and pla
       }
     }
   } finally {
+    for (const w of maps) w.dispose();
     p.dispose();
     pen.reset();
   }
@@ -98,33 +117,156 @@ test('intact village skins give way to the existing staged building during const
   const p = new Painter();
   try {
     p.installKit(kit);
-    for (const [built, wear, lit, expected] of [
-      [0.4, 0, 0, false],
-      [1, 0, 0, true],
-      [1, 0.7, 0, false],
-      [1, 0.1, 1, false],
-    ] as const) {
-      pen.reset();
-      pen.wear = wear;
-      const buildings = p.buildings;
-      for (const b of buildings.all) b.begin();
-      buildings.draw(
-        'house',
-        new Matrix4(),
-        built,
-        0,
-        0,
-        0.4,
-        lit,
-        false,
-        () => {},
-        () => {},
-      );
-      assert.equal(buildings['finished'].house.n, Number(expected));
-      assert.equal(buildings['b'].house.n, Number(!expected));
-    }
+    for (const kind of BUILDINGS)
+      for (const [built, wear, lit, expected] of [
+        [0.4, 0, 0, false],
+        [1, 0, 0, true],
+        [1, 0.7, 0, false],
+        [1, 0.1, 1, false],
+      ] as const) {
+        pen.reset();
+        pen.wear = wear;
+        const buildings = p.buildings;
+        for (const b of buildings.all) b.begin();
+        buildings.draw(
+          kind,
+          new Matrix4(),
+          built,
+          0,
+          0,
+          0.4,
+          lit,
+          false,
+          () => {},
+          () => {},
+        );
+        assert.equal(buildings['finished'][kind].n, Number(expected));
+        assert.equal(buildings['b'][kind].n, Number(!expected));
+      }
   } finally {
     p.dispose();
     pen.reset();
+  }
+});
+
+test('a roofed tower releases one ring stone, loses its roof and rewinds even if the kit arrives late', () => {
+  const world = new World(SCENARIOS.lantern, true);
+  try {
+    const c = world.castle!;
+    const { bay, blocks } = c['spans'].find((s) => s.bay.kind === 'tower' && s.bay.boxes[0].roof)!;
+    const ring = blocks.find((o) => o.role === 'ring')!;
+    const count = c['radial'].n;
+    const events = [
+      {
+        tick: 12,
+        type: 'impact',
+        id: 'stone',
+        contacts: [],
+        observed: 'impact',
+        pos: [0, 0, 0],
+        masonry: {
+          index: bay.index,
+          height: bay.crown,
+          loose: [ring.key],
+          cracked: [],
+          wear: 0.45,
+          roofLost: true,
+        },
+      },
+    ] as SimEvent[];
+    c.update(events, 20);
+    world.installKit(kit);
+    assert.equal(c['radial'].n, count - 1);
+    const roof = c['skins'].get('roof')!;
+    assert.equal(roof.n, 3);
+    c.update(events, 0);
+    assert.equal(c['radial'].n, count);
+    assert.equal(roof.n, 4);
+    c.update(events, 12);
+    assert.equal(roof.n, 3);
+    assert.equal(c['radial'].n, count - 1);
+  } finally {
+    world.dispose();
+  }
+});
+
+test('fitted archers and wind-driven cloth retain the grip, string anchors and pinned edges', () => {
+  const bow = kit.get('person_bow')!.geometry.attributes.position;
+  for (const z of [-0.66, 0, 0.66]) {
+    let distance = Infinity;
+    for (let i = 0; i < bow.count; i++)
+      distance = Math.min(
+        distance,
+        Math.hypot(bow.getX(i), bow.getY(i) - (z === 0 ? -0.07 : 0.13), bow.getZ(i) - z),
+      );
+    assert.ok(distance < 0.035, String(z));
+  }
+  for (const name of ['person_cape', 'person_banner', 'land_flag', 'land_raider', 'land_grass', 'land_pine']) {
+    const a = kit.get(name)!.geometry.attributes.aS;
+    const weights = Array.from({ length: a.count }, (_, i) => a.getW(i));
+    assert.ok(Math.min(...weights) < 1e-5, name);
+    assert.ok(Math.max(...weights) > 0.04, name);
+  }
+  assert.ok(kit.get('land_grass')!.geometry.index!.count <= 3 * 1600);
+});
+
+test('engine pivots, held loads, wheel counts and detached components match at every stage of the cycle', () => {
+  const a = new Painter(),
+    b = new Painter();
+  try {
+    b.installKit(kit);
+    for (const engine of ['catapult', 'trebuchet', 'mangonel', 'ballista', 'ram', 'tower'] as const) {
+      for (const progress of [0, 0.23, 0.46, 0.75, 1])
+        for (const damage of [0, 1, 2, 4, 7]) {
+          for (const painter of [a, b]) {
+            pen.reset();
+            for (const batch of painter.engines.all) batch.begin();
+            painter.engines.draw(
+              engine,
+              engine === 'mangonel',
+              new Matrix4().makeTranslation(1, 0, 2),
+              progress,
+              3,
+              0.4,
+              0.3,
+              damage,
+            );
+          }
+          const before = a.engines.all,
+            after = b.engines.all;
+          for (const [i, x] of before.entries()) {
+            if (x === a.engines.cord) continue; // additional fitted counterweight ties
+            const y = after[i];
+            assert.equal(y.n, x.n, engine);
+            if (x.n)
+              assert.deepEqual(
+                y.mesh.instanceMatrix.array.slice(0, x.n * 16),
+                x.mesh.instanceMatrix.array.slice(0, x.n * 16),
+                engine,
+              );
+          }
+        }
+    }
+  } finally {
+    a.dispose();
+    b.dispose();
+    pen.reset();
+  }
+});
+
+test('a placement before the detailed grass loads still clears the same area', () => {
+  const world = new World(SCENARIOS.sandbox, true);
+  try {
+    const first = world['tufts'][0];
+    const pos = new Vector3().setFromMatrixPosition(first);
+    world.groom([{ kind: 'stone', id: 'stone-1', x: pos.x, y: 0.25, z: pos.z, yaw: 0 }]);
+    world.installKit(kit);
+    const grass = world['detailedGrass']!;
+    const blocked = grass.n;
+    world.groom([]);
+    assert.ok(grass.n > blocked);
+    assert.ok(grass.n <= 85);
+  } finally {
+    world.dispose();
   }
 });

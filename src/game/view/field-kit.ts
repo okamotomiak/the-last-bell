@@ -27,7 +27,26 @@ export function prepareKit(scene: T.Object3D): Retinue {
       : ['ram-log', 'plank', 'merlon', 'post', 'beam', 'brace', 'gate-leaf', 'bridge-leaf'].includes(mat.name)
         ? S.wood
         : S.plain;
-    for (let i = 0; i < n; i++) flags.setXYZW(i, kind, mat.name === 'ram-log' ? 2 : 1, 0, 0);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < n; i++) {
+      // The same per-vertex weights drive the normal and depth passes.
+      const x = pos.getX(i),
+        y = pos.getY(i);
+      const grass = mat.name === 'grass',
+        pine = mat.name === 'pine';
+      const weight = grass
+        ? Math.max(0, y) * 0.42
+        : pine
+          ? Math.max(0, y - 1) * 0.085
+          : mat.name === 'cape'
+            ? Math.max(0, -y) * 0.46
+            : ['standard', 'flag', 'raiderflag'].includes(mat.name)
+              ? Math.max(0, x)
+              : 0;
+      const surface =
+        grass || pine ? S.grass : ['ring', 'stone-crenel', 'rubble'].includes(mat.name) ? S.stone : kind;
+      flags.setXYZW(i, surface, mat.name === 'ram-log' ? 2 : 1, mat.name === 'bandage' ? 1 : 0, weight);
+    }
     geo.setAttribute('aS', flags);
     geo.setAttribute('aCol', new T.BufferAttribute(new Float32Array(n * 3).fill(1.18), 3));
     geo.setAttribute('aOff', new T.BufferAttribute(new Float32Array(n * 3), 3));
