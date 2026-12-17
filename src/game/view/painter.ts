@@ -10,6 +10,7 @@ import { fxSmooth, fxCloth } from './material.ts';
 import { EngineArt, joint } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
 import { PeopleArt, newWalk, type Walk } from './people.ts';
+import { activeWounds } from '../condition.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
 
@@ -177,6 +178,7 @@ export class Painter {
       B.rack.put(M); if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, [0.24, 0.24, 0.62][i], [-0.26, 0.2, -0.05][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); B.log.put(M2.compose(V, Q, S.set(0.19, 2.2, 0.19))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; B.trip.put(joint(M2, M, 0, 0, 1.6)); }
     }
   }
+  private readonly injuries: Wound[] = [];
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
@@ -186,7 +188,7 @@ export class Painter {
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1; const flinch = this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     const lean = s.rec?.scenario.village && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
     if (lean && s.rec) momentum(s.rec,b.slot,frameAt(s.rec,s.tick),lean);
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? this.idx.wounds.get(b.id) : this.scars.get(b.id), s.tick, lean);
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean);
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
   }
   /** Follows a fastening down to whichever part of a broken piece still carries it. */
