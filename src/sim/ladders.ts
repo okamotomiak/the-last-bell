@@ -97,10 +97,10 @@ export class Ladders {
   // ---- the people carrying it ----
   /** A spare raider picks up a ladder that lies about. */
   claim(u: Person): boolean {
-    const half = u.type === 'ladder' && this.list.find(l => l.state === 'held' && l.men.length === 1 && dist(this.sim.pos(l.b), [u.x, u.y, u.z]) < 12 && this.us.war.ground(u.x, u.z) === this.us.war.ground(this.us.find(l.men[0])!.x, this.us.find(l.men[0])!.z)); if (half) { half.men.push(u.id); u.mem.fetch = null; return this.think(u, false); } // two carry better than one
+    const half = u.type === 'ladder' && this.list.find(l => l.state === 'held' && l.men.length === 1 && dist(this.sim.pos(l.b), [u.x, u.y, u.z]) < 12 && this.us.war.at(u) === this.us.war.ground(this.us.find(l.men[0])!.x, this.us.find(l.men[0])!.z)); if (half) { half.men.push(u.id); u.mem.fetch = null; return this.think(u, false); } // two carry better than one
     const S = this.sim, mine = this.list.find(l => l.state === 'loose' && u.mem.fetch === l.id); if (u.mem.fetch && !mine) { u.mem.fetch = null; u.mem.job = ''; return false; }
     const l = mine ?? this.list.find(l => l.state === 'loose' && S.tick - l.since > 100 && l.looked < S.tick && dist(S.pos(l.b), [u.x, u.y, u.z]) < 10 && !this.us.list.some(o => o !== u && o.mem.fetch === l.id && able(o))); if (!l) return false;
-    const p = S.pos(l.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (!mine) { const c = S.nav.cell(p[0], p[2]); if (c < 0 || this.us.war.ground(p[0], p[2]) !== this.us.war.ground(u.x, u.z) || this.us.war.risk(p[0], p[2]) > 1) { l.looked = S.tick + 120; return false; } u.mem.fetch = l.id; }
+    const p = S.pos(l.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (!mine) { const c = S.nav.cell(p[0], p[2]); if (c < 0 || this.us.war.ground(p[0], p[2]) !== this.us.war.at(u) || this.us.war.risk(p[0], p[2]) > 1) { l.looked = S.tick + 120; return false; } u.mem.fetch = l.id; }
     u.face = null; this.us.war.job(u, 'fetch', 'ladder', `Picking up ${label(l.id)}`); this.us.go(u, { x: p[0], z: p[2], r: 0.8, why: 'Picking up a ladder' }, {}); if (d > 1.7) return true;
     u.mem.fetch = null; l.state = 'held'; l.men = [u.id]; l.since = S.tick; l.looked = -999; l.trail = []; l.b.rb.setBodyType(S.R.RigidBodyType.KinematicPositionBased, true); l.b.col.setCollisionGroups(NOTHING); return true;
   }
@@ -123,7 +123,7 @@ export class Ladders {
   outlook(): Plan | null { const l = this.list.find(l => (l.state === 'held' || l.state === 'raising') && l.spot); if (!l) return null; const u = this.us.find(l.men[0]), s = l.spot!; return u ? { kind: 'ladder', x: s.foot[0], z: s.foot[2], id: l.id, eta: this.worth(u, s) * PACE + 3, why: label(l.id) } : null; }
   /** Looks along the ground they can reach for a wall to lean on or water to bridge, with somewhere to get down behind. */
   private seek(u: Person, me: Ladder): Spot | null {
-    const S = this.sim, n = S.nav, W = this.us.war, comp = W.ground(u.x, u.z), B = S.s.bell, wet = !!S.s.moats?.length, out: Spot[] = []; if (!comp) return null;
+    const S = this.sim, n = S.nav, W = this.us.war, comp = W.at(u), B = S.s.bell, wet = !!S.s.moats?.length, out: Spot[] = []; if (!comp) return null;
     const taken = this.list.filter(l => l !== me && l.spot).map(l => l.spot!);
     for (let c = 0; c < n.n; c++) {
       if (W.comp[c] !== comp || (!wet && (W.wall[c] > 2.4 || W.wall[c] < 0.4)) || (((c / n.w) | 0) + c) % 2) continue; const x = n.x(c), z = n.z(c), h0 = n.height[c], bx = B[0] - x, bz = B[2] - z, bl = Math.hypot(bx, bz) || 1;

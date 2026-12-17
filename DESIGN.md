@@ -22,11 +22,12 @@ Frames are sampled every 3 ticks as quantised Int16 (`tune.ts`: STRIDE, QP, QQ, 
 Arrows are not bodies. They are `Shot`s with an analytic path: `p = from + vel t + acc t²/2` until `end`, then stuck for 4 s.
 
 ## Pieces (`SPEC` in model.ts)
-post, beam, brace (tilted log), plank (deck), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), ballista, mangonel, rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll.
+post, beam, brace (tilted log), plank (deck), stone, block (big stone), wedge (arch stone, placed 7 at a time by the Arch tool), gate, bridge (drawbridge), steps (short stairs, 0.8 to 1.6 m), stairs (2 to 2.8 m), ballista, mangonel, rocks (a pile to tip over walls), and traps: caltrops, pit, snare, oil, logroll.
 Fastenings: rope, iron (wood to wood, wood to ground), mortar (stone to stone, stone to ground; stiff, brittle).
+Stairs stand on the ground with the high end against a wall or deck. Both sides walk up them, so a flight outside the wall helps the raiders.
 Traps must be on open ground. Engines and rocks may sit on decks or stone.
 
-## Defenders (`bp.units`, placed before the run, act alone)
+## Defenders (`bp.units`, placed before the run, or ordered at a barracks in the Long Siege; they act alone until you send them somewhere)
 | Unit | Cost | Job |
 |---|---|---|
 | archer | 7 | 24 m range, better from height. Prefers the focus target, then threats: climbers, axemen, engine crews, captains. Needs line of sight and leads moving targets. Fire arrows when ordered or when the target is a wooden engine and the risk to own timber is low. One shot every 2.9 s |
@@ -35,7 +36,7 @@ Traps must be on open ground. Engines and rocks may sit on decks or stone.
 Home engines need one unit within 2.5 m to work (guards and masons will crew them, archers do not). Engines have recoil that loads what they stand on.
 
 ## Commands (recorded with the run)
-`target` (enemy engine or unit id, or null) · `stance` hold | back (fall back to the bell) · `sally` on/off (guards run out and wreck the focus target or nearest engine, then return) · `fire` on/off (fire arrows) · `gate` open/close one or all.
+`target` (enemy engine or unit id, or null) · `stance` hold | back (fall back to the bell) · `sally` on/off (guards run out and wreck the focus target or nearest engine, then return) · `fire` on/off (fire arrows) · `gate` open/close one or all · `move` sends soldiers to a spot, which becomes their new post (Long Siege and Survival only) · `train`, `untrain` and `flag` run a barracks.
 
 ## Raiders
 | Type | hp | Notes |
@@ -82,7 +83,7 @@ Terrain holes with water 0.35 m below ground. Logs float, stones sink. People wh
 - **2 great castles** already built at full size: place only traps and soldiers.
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.
 - **Survival**: 10 waves with a trebuchet and tower finale, then endless. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer.
-- **The Long Siege**: one village, time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Houses make room for people, food brings them, soldiers are taken from the villagers. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood.
+- **The Long Siege**: one village, time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Goods are carried by hand to the nearest stockpile or storehouse and count only once they arrive; what you own is spread over those piles, so a burnt pile loses its share and a raider can run off with an armful. A short walk is a better yield. Houses make room for people, food brings them, soldiers are ordered at a barracks: a villager walks in, puts on gear and comes out as a soldier who walks to the barracks flag. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood.
 - **Sandbox**: everything unlocked, siege set by the player.
 - **Simulator**: sliders for gravity, material strength, friction, crowd traits, wind, rain, fire, with A/B run comparison.
 
@@ -155,6 +156,15 @@ Each one hides a single idea the player has to find. The starter shows the obvio
 - `Nav.great` (more than 45,000 cells) turns on quicker route searches, led by a map of steps to the bell. Smaller yards keep the exact search, so their fights stay the same.
 
 Old ids `timber`, `steps` keep working for saved blueprints. The old `bell` challenge folds into `last`; its saves load as drafts in the sandbox.
+
+## Keys
+`src/game/keys.ts` is the only list of keys. The handler (`Game.tsx`, `view/camera.tsx`), the hints on buttons (`Kbd`, `useKey`), the field guide text (`{turn}`) and the shortcut sheet all read it, so add a key there and nowhere else. Players can change keys, turn one off, or turn off every key that prints a character. `tests/keys.test.ts` fails when one key means two things in one place.
+- **The focused control comes first.** Space and Enter press a focused button. Tab always moves on. A button pressed with the mouse lets go of the keyboard, so the next Space pauses.
+- **Space never starts a siege.** Only the start button does. Enter puts a piece down only while the yard has the keyboard.
+- **Shift is always finer** for moving and height. With R and T it turns the other way.
+- **Esc closes one thing, the top one**, and never leaves a siege or a replay. Q puts away what is in hand (the owner wants it kept).
+- Orders wait while something is in hand. Frame stepping is for replays only.
+- `ui/Choose.tsx` (View menu) lists everything in the yard, so selecting, targeting and sending work without a pointer.
 
 ## Phones and tablets (the owner asked for this from the start)
 Desktop stays the main version. Everything must also be playable by touch, with no hover-only or keyboard-only action.

@@ -32,7 +32,7 @@ export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }
 /** Ladder: local y runs up the ladder. */
 export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 
-export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge' | 'building';
+export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge' | 'stairs' | 'building';
 export type Side = 'raid' | 'home';
 export interface BodyMeta {
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;
@@ -42,10 +42,10 @@ export interface BodyMeta {
   side?: Side; size?: number; mass?: number;
 }
 export type EvType =
-  | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'scar' | 'smoulder' | 'impact' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
+  | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | 'smoulder' | 'impact' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
-  | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'order' | 'dodge';
+  | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge';
 export interface SimEvent { tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
@@ -68,7 +68,8 @@ export interface Result { won: boolean; reason: string; tick: number; frameIntac
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
 export type Command =
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
+  | /** own soldiers to a new post, in the Long Siege and Survival */ { type: 'move'; ids: string[]; x: number; y: number; z: number }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null }
-  | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'hands'; id: string; want: number } | { type: 'call' };
+  | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };

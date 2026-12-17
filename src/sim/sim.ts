@@ -1,7 +1,7 @@
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, isWreck, label, pieceQ, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, isWreck, label, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Nav, type Solid } from './nav.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
@@ -12,7 +12,7 @@ import { Fire } from './fire.ts';
 import { Shots } from './shots.ts';
 import type { Mood, Wound } from './wounds.ts';
 import { Realm } from './realm.ts';
-import { forget, remember } from './defenders.ts';
+import { forget, march, remember } from './defenders.ts';
 import { HOLD, type Ledger } from './village.ts';
 
 export * from './tune.ts';
@@ -44,7 +44,9 @@ export interface MakeOptions {
 /** What is left standing when a run ends, ready for the next survival wave. */
 export interface Survey { pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[] }
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
-export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'ladder' || b.kind === 'building' || (b.kind === 'engine' && b.type !== 'rocks');
+/** Wooden things that stand where they were put until they break. */
+export const isRigid = (b: Body) => b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'stairs';
+export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || isRigid(b) || b.kind === 'ladder' || b.kind === 'building' || (b.kind === 'engine' && b.type !== 'rocks');
 /** The local axis a body breaks across. */
 const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
@@ -80,7 +82,7 @@ export class Simulation {
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     this.nav.setFixed(s.terrain.map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
 
-    for (const p of bp.pieces) if (['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
+    for (const p of bp.pieces) if (['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from }).shifted = true;
     for (const f of bp.fastenings) {
       const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b); if (!a || b === undefined) continue;
@@ -120,12 +122,13 @@ export class Simulation {
     const s: string[] = []; this.w.contactPairsWith(b.col, o => { const t = this.byCol.get(o.handle); if (t && s.length < 6) s.push(t.id); }); return s;
   }
   /** Height to stand at for a point, following the walk grid. */
-  floor(x: number, z: number) { const c = this.nav.cell(x, z); return c < 0 ? 0 : Math.max(this.nav.height[c], this.nav.base[c]); }
+  floor(x: number, z: number, y?: number) { const c = y === undefined ? this.nav.cell(x, z) : this.nav.node(x, z, y); return c < 0 ? 0 : Math.max(this.nav.height[c], this.nav.base[c]); }
   command(cmd: Command) {
     this.out.commands.push({ tick: this.tick, cmd }); const o = this.orders, at = this.pos(this.bell), say = (m: string) => this.emit('order', 'bell', m, at);
     if (cmd.type === 'fire' && cmd.on && this.realm && !this.realm.knows('oil')) return;
     if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
-    else if (cmd.type === 'stance') { o.stance = cmd.stance; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
+    else if (cmd.type === 'move') { if (this.s.village || this.s.id === 'survival') march(this.units, cmd.ids, cmd.x, cmd.y, cmd.z); this.forceFrame = true; }
+    else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
     else if (cmd.type !== 'gate') { this.realm?.command(cmd); this.forceFrame = true; }
@@ -143,6 +146,7 @@ export class Simulation {
       b.aux = open;
       this.movers.push({ b, kind: S.shape, open, want: 0, p: at, q, hinge: add(at, rot(q, [0, 0, -S.size[2] / 2])) }); this.poseMover(this.movers[this.movers.length - 1], true); return b;
     }
+    if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', S.size, at, q, false, { ...o, mode: 'kinematic' });
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
     return this.make(p.id, null, S.shape as BodyKind, S.size, at, q, false, o);
@@ -162,20 +166,21 @@ export class Simulation {
     else if (kind === 'bolt') c = R.ColliderDesc.capsule(dims[1] / 2, dims[0]).setMass(opt.mass ?? 18).setFriction(0.6);
     else if (kind === 'bell') c = R.ColliderDesc.cylinder(dims[1] / 2, dims[0]).setMass(90).setFriction(0.4);
     else if (kind === 'unit') c = R.ColliderDesc.capsule(dims[1], dims[0]).setMass(opt.mass ?? 80).setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min);
+    else if (kind === 'stairs') { const t = treads(dims).pop()!; c = R.ColliderDesc.cuboid(...t.h).setTranslation(...t.c).setFriction(wood); }
     else c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2).setMass(opt.mass ?? 300).setFriction(wood);
     if (opt.friction !== undefined) c.setFriction(opt.friction);
     c.setRestitution(0).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250);
     const col = this.w.createCollider(c, rb);
     const b: Body = { slot: this.bodies.length, id, parent, kind, dims, born: this.tick, died: Infinity, frame, cut: opt.cut ?? [false, false], size: opt.size, type: opt.type, side: opt.side, mass: opt.mass,
       rb, col, home: p, up0: rot(q, [0, 1, 0]), shifted: false, load: 0, crush: 0, rest: new Map(), fresh: null, sustain: 0, gone: false, wear: opt.wear ?? 0, fire: 0, aux: 0, hp: 1 };
-    this.bodies.push(b); this.byCol.set(col.handle, b); this.byId.set(id, b); this.out.bodies.push(this.meta(b)); return b;
+    this.bodies.push(b); this.byCol.set(col.handle, b); if (kind === 'stairs') for (const t of treads(dims).slice(0, -1)) this.byCol.set(this.w.createCollider(R.ColliderDesc.cuboid(...t.h).setTranslation(...t.c).setFriction(wood).setRestitution(0).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250), rb).handle, b); this.byId.set(id, b); this.out.bodies.push(this.meta(b)); return b;
   }
   private meta(b: Body): BodyMeta { return { slot: b.slot, id: b.id, parent: b.parent, kind: b.kind, dims: b.dims, born: b.born, died: b.died, frame: b.frame, cut: b.cut, size: b.size, type: b.type, side: b.side, mass: b.mass }; }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
   remove(b: Body) {
     if (b.gone) return;
     for (const l of this.links.filter(l => l.a === b || l.b === b)) { this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); }
-    b.gone = true; b.died = this.tick; this.byCol.delete(b.col.handle); if (this.byId.get(b.id) === b) this.byId.delete(b.id);
+    b.gone = true; b.died = this.tick; for (let i = 0; i < b.rb.numColliders(); i++) this.byCol.delete(b.rb.collider(i).handle); if (this.byId.get(b.id) === b) this.byId.delete(b.id);
     this.w.removeRigidBody(b.rb); this.out.bodies.push(this.meta(b)); this.forceFrame = true;
   }
 
@@ -275,7 +280,7 @@ export class Simulation {
       if (b.kind === 'engine') { if (f) this.engines.struck(b, f); continue; }
       if (b.kind === 'ladder') { if (f) this.units.ladders.struck(b, f); continue; }
       if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
-      if (b.kind === 'gate' || b.kind === 'bridge') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
+      if (isRigid(b)) { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
       if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
       if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
@@ -316,14 +321,14 @@ export class Simulation {
       if (was < 0.45 && b.wear >= 0.45 && !b.frame && (b.kind !== 'building' || b.wear < 0.55)) this.realm.strain(b, at ?? this.pos(b), b.wear, false);
     } if (b.wear < 1) return false;
     const why = `${how} by ${label(by)}`.replace('Burnt by Fire', 'Burnt through');
-    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why)) this.crumble(b, why, by); } else if (b.kind === 'gate' || b.kind === 'bridge') this.shatter(b, why, by); else if (b.kind === 'building') this.realm?.fall(b, why, by);
+    if (isPiece(b)) { if (!this.split(b, at ?? this.pos(b), by, 0, why)) this.crumble(b, why, by); } else if (isRigid(b)) this.shatter(b, why, by); else if (b.kind === 'building') this.realm?.fall(b, why, by);
     return true;
   }
   /** Too small to split any further: it falls to pieces. */
   private crumble(b: Body, why: string, by: string) { this.emit(b.kind === 'log' || b.kind === 'board' ? 'split' : 'fracture', b.id, `${label(b.id)} fell to pieces`, this.pos(b), { other: by, inferred: why }); this.remove(b); }
   private shatter(b: Body, why: string, by: string) {
-    const p = this.pos(b), q = this.rotation(b), n = 4, w = b.dims[0] / n, flat = b.kind === 'bridge'; this.emit('split', b.id, `${label(b.id)} broke apart`, p, { other: by, contacts: this.touching(b), inferred: why }); const fire = b.fire; this.remove(b);
-    for (let i = 0; i < n; i++) { const o = rot(q, [(i - (n - 1) / 2) * w, 0, 0]), turn: Q4 = qmul(q, axisQ([0, flat ? 1 : 0, flat ? 0 : 1], Math.PI / 2)), k = this.make(b.id + 'abcd'[i], b.id, 'board', [flat ? b.dims[2] : b.dims[1], flat ? b.dims[1] : w * 0.96, flat ? w * 0.96 : b.dims[2]], add(p, o), turn, false, { cut: [true, true], type: 'plank', wear: 0.4 }); k.shifted = true; k.fire = fire; k.rb.setLinvel({ x: (this.rand(this.tick, i) - 0.5) * 1.5, y: 0, z: (this.rand(this.tick, i + 9) - 0.7) * 1.5 }, true); }
+    const p = this.pos(b), q = this.rotation(b), flat = b.kind === 'bridge', rise = b.kind === 'stairs' ? treads(b.dims) : null, n = rise?.length ?? 4, w = b.dims[0] / n; this.emit('split', b.id, `${label(b.id)} broke apart`, p, { other: by, contacts: this.touching(b), inferred: why }); const fire = b.fire; this.remove(b);
+    for (let i = 0; i < n; i++) { const s = rise?.[i], o = rot(q, s ? [0, s.c[1] + s.h[1] - 0.06, s.c[2]] : [(i - (n - 1) / 2) * w, 0, 0]), turn: Q4 = s ? q : qmul(q, axisQ([0, flat ? 1 : 0, flat ? 0 : 1], Math.PI / 2)), k = this.make(b.id + 'abcd'[i], b.id, 'board', s ? [b.dims[0], 0.1, 0.38] : [flat ? b.dims[2] : b.dims[1], flat ? b.dims[1] : w * 0.96, flat ? w * 0.96 : b.dims[2]], add(p, o), turn, false, { cut: [true, true], type: 'plank', wear: 0.4 }); k.shifted = true; k.fire = fire; k.rb.setLinvel({ x: (this.rand(this.tick, i) - 0.5) * 1.5, y: 0, z: (this.rand(this.tick, i + 9) - 0.7) * 1.5 }, true); }
   }
   /** Retire the body, spawn two matching halves, carry motion across and move surviving joints to the correct half. */
   split(b: Body, at: V3, by: string, power: number, why: string): boolean {
@@ -386,7 +391,7 @@ export class Simulation {
   private float() {
     const moats = this.s.moats; if (!moats?.length) return;
     for (const b of this.bodies) {
-      if (b.gone || b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'trap') continue; const p = b.rb.translation(); if (p.y > MOAT.water || !moats.some(m => inRect(m, p.x, p.z))) continue;
+      if (b.gone || isRigid(b) || b.kind === 'trap') continue; const p = b.rb.translation(); if (p.y > MOAT.water || !moats.some(m => inRect(m, p.x, p.z))) continue;
       const lv = b.rb.linvel(), m = b.rb.mass(), wood = isWooden(b), deep = Math.min(1, (MOAT.water - p.y) / 0.25); if (b.fire) b.fire = 0;
       b.rb.applyImpulse({ x: -lv.x * m * 0.04, y: (wood ? m * this.T.gravity * 1.7 * deep : m * this.T.gravity * 0.4) / HZ - lv.y * m * 0.06, z: -lv.z * m * 0.04 }, true);
       if (b.kind === 'unit') this.units.drown(b);
@@ -395,7 +400,7 @@ export class Simulation {
 
   // ---- navigation ----
   private rebuildNav() {
-    const solids: Solid[] = [];
+    const solids: Solid[] = [], n = this.nav;
     for (const b of this.bodies) {
       if (b.gone || b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'trap' || b.kind === 'bolt') continue;
       const p = this.pos(b); if (p[1] > 9 || p[1] < -3) continue;
@@ -403,9 +408,10 @@ export class Simulation {
       if (b.kind === 'building' && b.wear >= 0.55) {
         h[1] = b.col.halfExtents()!.y; p[1] += h[1] - d[1]/2;
       }
+      if (b.kind === 'stairs') { n.tall = true; const T = treads(d), last = T[T.length - 1]; last.c[2] += 0.06; last.h[2] += 0.06; /* over the crack between the top step and the wall */ for (const t of T) solids.push({ c: add(p, rot(q, t.c)), h: t.h, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: false, fixed: false }); continue; }
       solids.push({ c: p, h, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: b.kind !== 'bell' && sp > 0.8, fixed: false });
     }
-    const n = this.nav; n.crowd.fill(0);
+    n.crowd.fill(0);
     for (const r of this.units.list) { if (r.b.gone || r.state === 'down') continue; const p = r.b.rb.translation(), c = n.cell(p.x, p.z); if (c < 0) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = c + dj * n.w + di; if (m >= 0 && m < n.n) n.crowd[m] += 0.35; } }
     const first = !n.giants && this.units.list.some(u => u.type === 'troll'); if (first) n.giants = true;
     if (n.rebuild(solids, this.tick) || first) this.navChangedAt = this.tick;
@@ -433,7 +439,7 @@ export class Simulation {
     const pieces: Piece[] = [], rubble: Rubble[] = [], ok = new Set<string>(), orig = new Map(this.bp.pieces.map(p => [p.id, p])); let n = 0;
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
-      if (o && (b.kind === 'gate' || b.kind === 'bridge' || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
+      if (o && (isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
     }
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);
@@ -449,7 +455,7 @@ export class Simulation {
       const b = this.bodies[i], o = i * STRIDE; if (b.gone) { if (prev && i < prev.n) xf.set(prev.xf.subarray(o, o + STRIDE), o); continue; }
       const p = b.rb.translation(), q = b.rb.rotation(), own = isPiece(b);
       xf[o] = c(p.x * QP); xf[o + 1] = c(p.y * QP); xf[o + 2] = c(p.z * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
-      xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
+      xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
     this.last = { tick: this.tick, n, xf };
     if (this.exchanges) { this.last.exchanges = this.exchanges; this.exchanges = undefined; }

@@ -1,6 +1,6 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
-  ARCH, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, fastenKinds, inRect, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  ARCH, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
   type Blueprint, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
@@ -48,6 +48,14 @@ function lean(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
   for (let t = 2.2; t > 0; t -= 0.02) { const p: Piece = { id: '', kind: 'brace', x: x0 + nx * t, y: 0, z: z0 + nz * t, yaw, roll }; p.y = restY(p, [], sc.terrain); const q = obb(p); if (near.some(o => overlaps(q, o))) break; best = { x: r3(p.x), z: r3(p.z), yaw, roll }; if (near.some(o => touch(q, o))) break; }
   return best;
 }
+/** Stairs slide in from the side you point at until their top step meets the wall or the edge of the deck. */
+function climb(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
+  const o = obb(hit); let n = a.n; if (Math.abs(n[1]) > 0.5) { let most = -1; for (const i of [0, 2] as const) { const k = (a.x - o.c[0]) * o.ax[i][0] + (a.z - o.c[2]) * o.ax[i][2], e = 1 - Math.max(0, o.h[i] - Math.abs(k)); if (e > most) { most = e; n = o.ax[i].map(v => v * (k < 0 ? -1 : 1)) as V3; } } }
+  const L = Math.hypot(n[0], n[2]) || 1, nx = n[0] / L, nz = n[2] / L, yaw = (deg(Math.atan2(-nx, -nz)) + b.yaw) % 360, kind = b.tool as Kind, turn = Math.abs(nx) > 0.9 || Math.abs(nz) > 0.9, x0 = turn && Math.abs(nx) < 0.5 && !b.free ? grid(a.x) : a.x, z0 = turn && Math.abs(nz) < 0.5 && !b.free ? grid(a.z) : a.z;
+  const flat = (p: Piece) => { const q = obb(p); return { ...q, c: [q.c[0], 0, q.c[2]] as V3, h: [q.h[0], 1, q.h[2]] as V3 }; }, near = all.filter(p => !isTrap(p.kind) && p.kind !== 'brace' && Math.hypot(p.x - hit.x, p.z - hit.z) < 5).map(flat); let best = { x: x0, z: z0 };
+  for (let t = 3; t > -1; t -= 0.02) { const p = { x: x0 + nx * t, z: z0 + nz * t }, q = flat({ id: '', kind, ...p, y: 0, yaw }); if (near.some(o => overlaps(q, o))) break; best = p; }
+  return { x: r3(best.x), z: r3(best.z), yaw, roll: 0 };
+}
 /** Where the tool lands for a cursor position, after snapping. */
 export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
   const hit = a.id ? bp.pieces.find(p => p.id === a.id && p.id !== skip) : undefined, side = Math.abs(a.n[1]) < 0.5, roll = b.roll ?? 0;
@@ -55,6 +63,7 @@ export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: st
   if (b.tool === 'arch') { const [x, z] = snapped('stone', b.yaw, a.x, a.z, bp.pieces, sc, undefined, 0, b.free); return { x, z, yaw: b.yaw, roll: 0 }; }
   const kind = b.tool as Kind, wood = kind === 'beam' || kind === 'plank';
   if (kind === 'brace') { if (hit && side && !isTrap(hit.kind)) return lean(b, a, hit, sc, bp.pieces); const r = b.roll ?? 45, [x, z] = snapped(kind, b.yaw, a.x, a.z, bp.pieces, sc, skip, r, b.free); return { x, z, yaw: b.yaw, roll: r }; }
+  if (isStairs(kind) && hit && !isTrap(hit.kind) && !isStairs(hit.kind)) return climb(b, a, hit, sc, bp.pieces);
   if (kind === 'bridge') for (const m of sc.moats ?? []) if (inRect(m, a.x, a.z, 1.2)) {
     const cx = (m.x0 + m.x1) / 2, cz = (m.z0 + m.z1) / 2, over = m.z1 - m.z0 <= m.x1 - m.x0, dx = over ? 0 : Math.sign(sc.bell[0] - cx) || 1, dz = over ? Math.sign(sc.bell[2] - cz) || -1 : 0;
     return { x: r3(over ? grid(a.x) : cx), z: r3(over ? cz : grid(a.z)), yaw: (deg(Math.atan2(-dx, -dz)) + b.yaw) % 360, roll: 0 };
@@ -128,6 +137,13 @@ export function turned(id: string, by: { yaw?: number; roll?: number; lift?: num
   const u = bp.units?.find(v => v.id === id); if (u) return { unit: { ...u, yaw: (u.yaw + (by.yaw ?? 0) + 360) % 360 }, error: null };
   const p = bp.pieces.find(v => v.id === id); if (!p) return null; const q = { ...p, yaw: (p.yaw + (by.yaw ?? 0) + 360) % 360 }; if (by.roll && (p.kind === 'brace' || p.kind === 'wedge')) q.roll = ((p.roll ?? 0) + by.roll) % 360;
   const was = p.y - restY(p, bp.pieces, sc.terrain); q.y = r3(Math.max(aabbHalf(obb(q))[1], by.lift ? p.y + by.lift : Math.abs(was) < 0.05 ? restY(q, bp.pieces, sc.terrain) : p.y)); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
+}
+/** What a piece stands on and how high it hangs above that, in words. */
+export function standing(p: Piece, pieces: Piece[], sc: Scenario): string {
+  if (isTrap(p.kind)) return ''; const me = { ...p, id: p.id || 'hand' }, near = pieces.filter(q => q.id !== me.id && Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5), up = me.y - restY(me, near, sc.terrain);
+  const touch = contacts([...near, me], sc.terrain).filter(c => c.a === me.id || c.b === me.id).map(c => (c.a === me.id ? c.b : c.a)), name = (id?: string) => { const q = near.find(x => x.id === id); return q && SPEC[q.kind].name.toLowerCase(); };
+  if (up > 0.02) return `Raised +${up.toFixed(2)} m · ${touch.length ? `held by ${name(touch[0]) ?? 'the ground'}` : 'no support'}`;
+  const foot = me.y - aabbHalf(obb(me))[1], on = touch.includes('ground') ? undefined : touch.find(id => { const q = near.find(x => x.id === id); return q && Math.abs(q.y + aabbHalf(obb(q))[1] - foot) < 0.04; }); return `${name(on) ? `On top of ${name(on)}` : 'On the ground'} · +0.00 m`;
 }
 /** A small step sideways. It never climbs onto what it bumps into, but comes down when the ground under it ends. */
 export function nudged(id: string, dx: number, dz: number, bp: Blueprint, sc: Scenario): Ghost | null {

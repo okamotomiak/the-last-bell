@@ -3,17 +3,18 @@ import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind } from '../../sim/model.ts';
-import { forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
+import { ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { pickTool } from '../actions.ts';
 import type { Tool } from '../editing.ts';
 import { alive, capLeader, hpAt, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
 import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
+import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
-import { KEYED, useInSight } from './Build.tsx';
-import { B, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
+import { choose, useInSight } from './Build.tsx';
+import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
 import { Picked } from './Review.tsx';
 import { Transport } from './Run.tsx';
@@ -44,7 +45,7 @@ export function LongStatus() {
           <b>{Math.floor(L.stock[g])}/{L.cap}</b>
           <span className={cap(g) ? 'warm' : 'good'}>{cap(g) ? 'Full' : `+${L.income[g].toFixed(1)}/s`}</span>
         </p>)}
-        <small>A storehouse makes room for more. Rates show local supply. Villagers carry extra bundles to the bell. A clear route can earn 6% above the base rate.</small>
+        <small>{Object.keys(L.sites).some(id => id.startsWith('pile') || id.startsWith('store')) ? 'Goods count once they are set down on a stockpile. A short walk earns more. Each stockpile has room for 250 of everything, a storehouse for 150.' : 'You have no stockpile, so goods go to the bell, where little fits. Build one under Village.'}</small>
         <small>{weather.rain > 0 ? 'Rain · reduced grip and range' : weather.until > 0 ? `Rain in ${Math.ceil(weather.until)} s` : 'Clear skies'}</small>
       </Menu>
       <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Houses make room for more.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
@@ -59,10 +60,11 @@ export function LongStatus() {
 }
 
 // ---- dock ----
+const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight'];
 type Cat = 'Village' | 'Walls' | 'Traps' | 'Engines' | 'Soldiers';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
-  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'stone', 'block', 'arch', 'gate'] },
-  { name: 'Traps', icon: 'caltrops', kinds: ['caltrops', 'snare', 'pit', 'oil', 'logroll'] }, { name: 'Engines', icon: 'ballista', kinds: ['rocks', 'ballista', 'mangonel'] }, { name: 'Soldiers', icon: 'guard', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight'] },
+  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'steps', 'stairs', 'stone', 'block', 'arch', 'gate'] },
+  { name: 'Traps', icon: 'caltrops', kinds: ['caltrops', 'snare', 'pit', 'oil', 'logroll'] }, { name: 'Engines', icon: 'ballista', kinds: ['rocks', 'ballista', 'mangonel'] }, { name: 'Soldiers', icon: 'guard', kinds: ['barracks', ...ARMY] },
 ];
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(t === 'arch' ? 'wedge' : t, known));
@@ -70,7 +72,11 @@ const priceOfTool = (t: Tool): Price => (t === 'arch' ? times(PRICE.wedge, 7) : 
 function Tile({ t, L }: { t: Tool; L: Ledger }) {
   const on = useGame(g => g.tool === t), a = about(t)!, lock = lockOf(t === 'arch' ? 'wedge' : t, L.known), p = priceOfTool(t);
   if (lock) return <button type="button" className="tile shut" title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
-  return <button type="button" className="tile" aria-pressed={on} title={`${a.name}, ${priceText(p)}. ${a.line}`} aria-label={`${a.name}, ${priceText(p)}. ${a.line}`} data-dear={!!short(L.stock, p)} onClick={() => pickTool(on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i>{KEYED[t] && <kbd aria-hidden>{KEYED[t]}</kbd>}</button>;
+  if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
+    const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
+    return <button type="button" className="tile" title={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}><Icon n={t} size={24} /><span>{a.name}{n > 0 && <b className="num warm"> {n}</b>}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
+  }
+  return <button type="button" className="tile" aria-pressed={on} title={`${a.name}, ${priceText(p)}. ${a.line}`} aria-label={`${a.name}, ${priceText(p)}. ${a.line}`} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {
@@ -87,7 +93,7 @@ export function LongDock() {
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={24} /><span>{name}</span></button>)}
         {jam && <button type="button" className="tile" data-call="true" title={`${jam.gate} is blocked. Send a villager to move the debris.`} disabled={jam.clearing} onClick={() => order({ type: 'clear', id: jam.gate })}><Icon n="erase" size={22} /><span>{jam.clearing ? 'Clearing' : 'Clear gate'}</span><i>{jam.gate}</i></button>}
         <button type="button" className="tile" disabled={!worn} title={worn ? `Mend everything that is worn, ${priceText(fix)}` : 'Nothing is worn'} onClick={() => order({ type: 'mend', id: null })}><Icon n="repair" size={24} /><span>Repair{Object.keys(L.repairs ?? {}).length ? ` (${Object.keys(L.repairs!).length})` : ''}</span>{worn && <i><Cost p={fix} have={L.stock} size={12} /></i>}</button>
-        <button type="button" className="tile ideas" aria-pressed={ideas} data-call={next} title="Ideas (I)" onClick={() => set({ ideas: !ideas })}><Icon n="research" size={24} /><span>Ideas</span>{L.study ? <Meter v={1 - L.study.left / IDEAS.find(i => i.id === L.study!.id)!.secs} tone="good" label="Being worked out" /> : next ? <i className="warm">choose</i> : null}</button>
+        <button type="button" className="tile ideas" aria-pressed={ideas} data-call={next} title="Ideas" onClick={() => set({ ideas: !ideas })}><Icon n="research" size={24} /><span>Ideas</span><Kbd k="ideas" />{L.study ? <Meter v={1 - L.study.left / IDEAS.find(i => i.id === L.study!.id)!.secs} tone="good" label="Being worked out" /> : next ? <i className="warm">choose</i> : null}</button>
       </div>
       <div className="shelves">
         <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
@@ -116,6 +122,14 @@ export function Ideas() {
 }
 
 // ---- over the yard ----
+/** Ordering soldiers: who comes next, who waits, and where they go. */
+function Hall({ id, L }: { id: string; L: Ledger }) {
+  const site = L.sites[id], q = site.queue ?? [], state = L.arms[id], left = Math.ceil(site.left ?? ARMS[q[0]] ?? 0); return <>
+    <div className="hire">{ARMY.filter(k => !lockOf(k, L.known)).map(k => { const name = about(k)!.name, lack = short(L.stock, PRICE[k]); return <button type="button" key={k} className="btn" disabled={q.length >= LINE} data-dear={!!lack} title={`${name}, ${priceText(PRICE[k])}, ${ARMS[k]} s`} aria-label={`Order: ${name.toLowerCase()}, ${priceText(PRICE[k])}`} onClick={() => train(k)}><Icon n={k} size={20} /><span>{name}</span><Cost p={PRICE[k]} have={L.stock} size={12} /></button>; })}</div>
+    {q.length > 0 && <><small>{site.done < 1 ? 'They start when it is ready' : state === 'inside' ? `${about(q[0])!.name} ready in ${left} s` : state ? 'A villager is on the way' : L.villagers ? 'Waiting to start' : 'Waiting for a villager'}</small>{state === 'inside' && <Meter v={1 - (site.left ?? 0) / ARMS[q[0]]!} tone="good" label="Putting on gear" />}<div className="line-up">{q.map((k, i) => <button type="button" key={i} className="btn" title={`Call off: ${about(k)!.name.toLowerCase()}. You get everything back.`} aria-label={`Call off: ${about(k)!.name.toLowerCase()}`} onClick={() => order({ type: 'untrain', id, at: i })}><Icon n={k} size={18} /><Icon n="close" size={10} /></button>)}</div></>}
+    <small>{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the ground or a wall to move the flag, where new soldiers gather.</small>
+  </>;
+}
 /** Workers, repairs and taking down, for whatever is selected. */
 function Handle({ r, L }: { r: Recording; L: Ledger }) {
   useTick(); const sel = useGame(g => g.sel), b = r.bodies.find(x => x?.id === sel), set = useGame(g => g.set); if (!sel || !b || b.side === 'raid' || b.frame || b.kind === 'bell' || !alive(b, player.cursor) || !b.type) return null;
@@ -124,22 +138,24 @@ function Handle({ r, L }: { r: Recording; L: Ledger }) {
   return <>
     {L.repairs?.[sel] && <small>Repair ordered · {Math.ceil(L.repairs[sel] / 0.14)} s of work left</small>}
     {site && wear >= 0.55 && <small className="bad">Unsafe · repair to reopen</small>}
-    {!!site?.waiting && <small>{site.waiting.toFixed(1)} awaiting pickup</small>}
+    {site && site.done >= 1 && L.ways[sel] !== undefined && <small className={L.ways[sel] > 9 ? 'warm' : ''}>{Object.keys(L.sites).some(id => id.startsWith('pile') || id.startsWith('store')) ? 'Stockpile' : 'No stockpile. The bell is'} {Math.round(L.ways[sel])} m away{L.ways[sel] > 9 ? '. One closer by would bring in more' : ''}</small>}
+    {k === 'pile' && site && site.done >= 1 && <small>Raiders can burn it or carry goods off. Keep soldiers close.</small>}
+    {k === 'barracks' && site && wear < 0.55 && <Hall id={sel} L={L} />}
     {site && site.done < 1 && <><Meter v={site.done} tone="warm" label="Going up" /><small>Ready in {Math.ceil((1 - site.done) * K!.build)} s</small></>}
     {site && site.done >= 1 && K!.hands > 0 && <div className="count"><Icon n="villager" size={20} /><span>{at < site.want ? `${at} assigned, ${site.want - at} missing` : `${at} assigned`}</span><button type="button" className="btn" aria-label="Fewer workers" disabled={site.want <= 0} onClick={() => order({ type: 'hands', id: sel, want: site.want - 1 })}>−</button><output className="num">{site.want}</output><button type="button" className="btn" aria-label="More workers" disabled={site.want >= K!.hands} onClick={() => order({ type: 'hands', id: sel, want: site.want + 1 })}>+</button></div>}
     {wear > 0.03 && b.kind !== 'engine' && !b.parent && <div className="gauge"><span>Condition</span><Meter v={1 - wear} tone={wear > 0.5 ? 'bad' : 'warm'} label="Condition" /></div>}
     <div className="tools">{GOODS.some(g => (fix[g] ?? 0) > 0.2) && <button type="button" className="btn" disabled={!!short(L.stock, fix)} onClick={() => order({ type: 'mend', id: sel })}><Icon n="repair" size={18} /><Cost p={fix} have={L.stock} /></button>}<button type="button" className="btn" title="Take it down. Everything comes back in the first ten seconds, half of it later." onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}><Icon n="erase" size={18} />{GOODS.some(g => (back[g] ?? 0) >= 1) ? <span>+{priceText(Object.fromEntries(GOODS.map(g => [g, Math.floor(back[g] ?? 0)])))}</span> : 'Clear'}</button></div>
   </>;
 }
-const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, jam: 5, wave: 5, learnt: 6, wrecked: 4, hide: 4, born: 2.5 };
+const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, jam: 5, wave: 5, learnt: 6, wrecked: 4, lost: 5, looted: 3.5, recovered: 2.5, hide: 4, born: 2.5 };
 /** The last thing worth knowing, then the thing to watch. */
 function Crier({ r }: { r: Recording }) {
   useTick(); const c = player.cursor, th = threatAt(r, c); let said: ReactNode = null, tone = 'l0';
-  for (let i = since(r.events, c - 6 * HZ); i < r.events.length && r.events[i].tick <= c; i++) { const e = r.events[i], s = TOLD[e.type]; if (!s || c - e.tick > s * HZ || (e.type === 'wrecked' && !isBuilding(e.id.split('-')[0]))) continue; said = e.type === 'learnt' ? <><b>{e.observed}. </b>{e.inferred}</> : e.observed; tone = ['wave', 'wrecked', 'hide'].includes(e.type) ? 'l1' : 'l0'; }
+  for (let i = since(r.events, c - 6 * HZ); i < r.events.length && r.events[i].tick <= c; i++) { const e = r.events[i], s = TOLD[e.type]; if (!s || c - e.tick > s * HZ || (e.type === 'wrecked' && !isBuilding(e.id.split('-')[0]))) continue; said = e.type === 'learnt' ? <><b>{e.observed}. </b>{e.inferred}</> : e.observed; tone = ['wave', 'wrecked', 'hide', 'lost', 'looted'].includes(e.type) ? 'l1' : 'l0'; }
   if (!th.spatial && (th.level === 2 || (!said && th.level))) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{said}</p> : null;
 }
 const STEPS: [text: string, done: (L: Ledger, has: (k: string) => number) => boolean][] = [
-  ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0], ['Build a stone yard', (_, has) => has('quarry') > 0], ['Hire an archer under Soldiers', (_, has) => has('archer') > 0],
+  ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0], ['Build a stone yard', (_, has) => has('quarry') > 0], ['Build a barracks under Soldiers', (_, has) => has('barracks') > 0], ['Order an archer there', (_, has) => has('archer') > 0],
   ['Close a gap between the rocks with posts', (_, has) => has('post') + has('stone') >= 4], ['Build a workshop and choose an idea', L => !!L.study || L.known.length > 0],
 ];
 /** The first ten minutes in five lines. Goes away when they are done or not wanted. */
@@ -180,7 +196,7 @@ export function LongMenu() {
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old ? setAsk(d) : beginLong(d, army))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(START[d])}</small><span className="foot"><span>{longBests[scoreKey(d, army)] ? `Best ${span(longBests[scoreKey(d, army)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
       {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>A new siege replaces the one you held to wave {old?.village.wave}.</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask, army)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
-      <ul className="how"><li><Icon n="villager" size={22} /><span><b>Villagers do the work.</b> Each building needs some, and everyone you hire as a soldier leaves the fields.</span></li><li><Icon n="food" size={22} /><span><b>Food brings people.</b> Spare food and a free bed in a house, and someone new moves in.</span></li><li><Icon n="research" size={22} /><span><b>A workshop finds ideas.</b> They unlock stone, traps, engines and better soldiers.</span></li><li><Icon n="pause" size={22} /><span><b>Pause whenever you like.</b> You can build and choose while time stands still. The siege saves itself.</span></li></ul>
+      <ul className="how"><li><Icon n="villager" size={22} /><span><b>Villagers do the work.</b> Each building needs some, and whoever you send to the barracks leaves the fields as a soldier.</span></li><li><Icon n="food" size={22} /><span><b>Food brings people.</b> Spare food and a free bed in a house, and someone new moves in.</span></li><li><Icon n="research" size={22} /><span><b>A workshop finds ideas.</b> They unlock stone, traps, engines and better soldiers.</span></li><li><Icon n="pause" size={22} /><span><b>Pause whenever you like.</b> You can build and choose while time stands still. The siege saves itself.</span></li></ul>
     </Page>
   );
 }

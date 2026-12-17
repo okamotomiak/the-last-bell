@@ -93,6 +93,9 @@ export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?
     case 'built': case 'raised': return ['hammer', 0.45];
     case 'learnt': return ['bell', 0.45, 1.5];
     case 'born': return ['knock', 0.3, 1.2];
+    case 'lost': return ['collapse', 0.4, 0.8];
+    case 'looted': return ['knock', 0.5, 0.7];
+    case 'recovered': return ['knock', 0.4, 1.4];
     case 'salvage': return ['knock', 0.35, 0.8];
     case 'order': return ['horn', 0.4, 1.3];
     case 'chop': return type === 'ram' ? ['ram', .78] : ['chop', .5];

@@ -1,9 +1,12 @@
 // Use the editor's exact placement, including automatically created joints.
 // Do this on pointer changes only, never in the frame loop.
-import { cost, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
+import { cost, isBuilding, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
 import { spend, type SurvivalState } from '../sim/survival.ts';
-import { priceOf, priceText } from '../sim/village.ts';
+import { SITE, holds, priceOf, priceText, wayTo } from '../sim/village.ts';
 import { applyGhost, ghostCost, place, type Ghost } from './editing.ts';
+
+/** What a short walk is worth, while there is still time to pick another spot. */
+const haul = (p: { kind: string; x: number; z: number }, bp: Blueprint) => !isBuilding(p.kind) || !SITE[p.kind].makes ? '' : `${Math.round(wayTo(bp.pieces, p.x, p.z))} m to ${bp.pieces.some(q => holds(q.kind)) ? 'your stockpile' : 'the bell'}`;
 
 export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenKind, moving: boolean, sv?: SurvivalState | null) {
   if (!list.length) return null;
@@ -18,7 +21,7 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
       units: after.units.filter(u => !oldUnits.has(u.id)),
       fastenings: after.fastenings.slice(bp.fastenings.length),
     };
-    return { n, error, price: prefix + priceText(priceOf(added)), detail: '' };
+    return { n, error, price: prefix + priceText(priceOf(added)), detail: haul(added.pieces[0] ?? valid[0], bp) };
   }
 
   const spent = cost(after), delta = spent - cost(bp), base = ghostCost(valid);

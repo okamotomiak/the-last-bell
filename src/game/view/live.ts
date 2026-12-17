@@ -17,8 +17,8 @@ export const live = {
   busy: false,
   /** the orbit controls, switched off the moment the editor takes a press */
   orbit: null as { enabled: boolean } | null,
-  /** camera keys held down */
-  keys: new Set<string>(),
+  /** camera keys held down, and which way each pulls */
+  keys: new Map<string, [number, number]>(),
   shake: 0,
   /** playback speed set by the replay film, or null */
   film: null as number | null,

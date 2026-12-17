@@ -9,7 +9,7 @@ import { Icon } from './icons.tsx';
 const STEPS: ['build' | 'run' | 'review', string, string, string][] = [
   ['build', 'Place a post', 'Pick Post below, then click beside the wall. It ties itself to the ground.', 'Tap Post below, then drag on the yard. Lift your finger and press Place.'],
   ['build', 'Make a row', 'Drag sideways to set several posts at once. Raiders walk through any gap they fit.', 'Set one more beside it. Raiders walk through any gap they fit.'],
-  ['build', 'Start the siege', 'Press Space or Start siege. This wall may well fail, and that is how you learn.', 'Press Start siege. This wall may well fail, and that is how you learn.'],
+  ['build', 'Start the siege', 'Press Start siege, below on the right. This wall may well fail, and that is how you learn.', 'Press Start siege. This wall may well fail, and that is how you learn.'],
   ['run', 'Watch it happen', 'See where the raiders go and what gives way. Drag the yard to look around.', 'See where the raiders go and what gives way. Drag the yard to look around, pinch to zoom.'],
   ['review', 'See why', 'Every line on the right is a moment. Click one to go there.', 'Every line on the right is a moment. Tap one to go there.'],
   ['build', 'Change one thing', 'Pick Beam and click the top of a post. It ties the posts together, so they hold each other up. Then try the same siege again.', 'Pick Beam, aim at the top of a post and press Place. It ties the posts together, so they hold each other up. Then try again.'],

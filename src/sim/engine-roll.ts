@@ -3,7 +3,7 @@ import { inRect, label, type V3 } from './model.ts';
 import { add, arr, clamp, dist, qo, rot, sub, v, wrap, yawQ } from './math.ts';
 import { HZ, SETTLE } from './tune.ts';
 import { CELL, type NavLink } from './nav.ts';
-import { isWooden, type Body } from './sim.ts';
+import { isRigid, isWooden, type Body } from './sim.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
 
 /** Where it is going. `to` is the spot on the wall face, `land` where people come down behind it. */
@@ -78,7 +78,7 @@ export class Roll {
       const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4;
       const up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]), tall = b.kind === 'log' ? b.dims[1] / 2 * up + b.dims[0] : b.dims[1] / 2;
       if (ram) { if (q[1] - tall > 1.2 || q[1] + tall < 0.8) continue; s += b.kind === 'gate' ? -100 : isWooden(b) ? -b.wear * 4 : 12 - b.wear * 8; }
-      else { const top = q[1] + tall; if (top < 2 || top > 4.6 || b.kind === 'gate' || b.kind === 'bridge') continue; }
+      else { const top = q[1] + tall; if (top < 2 || top > 4.6 || isRigid(b)) continue; }
       out.push({ b, p: q, s });
     }
     out.sort((a, b) => a.s - b.s); let spare: Course | null = null, litter: Course | null = null;
@@ -117,8 +117,8 @@ export class Roll {
     if (!h) { if (this.through(e, c)) return; h = this.ahead(e, yaw, M.gap + 0.3, M.hw, 0.13, M.hi, false); } if (!h?.b) { this.go(e, c, 'idle'); return; }
     const b = h.b, at: V3 = [n[0] + f[0] * h.d, n[1] + 1, n[2] + f[2] * h.d], power = 1300 * e.rate; S.emit('chop', e.id, `${label(e.id)} struck ${label(b.id)}`, at, { other: b.id, power });
     for (const u of S.units.list) if (!u.b.gone && u.side === 'home') { const p = sub(S.units.at(u), at), a = p[0] * f[0] + p[2] * f[2], l = Math.abs(p[0] * f[2] - p[2] * f[0]); if (a > 0 && a < 1 && l < 0.7 && Math.abs(p[1]) < 1.2) S.units.push(u, f, 3.6, e.id); }
-    if (b.kind !== 'gate' && b.kind !== 'bridge') b.rb.applyImpulseAtPoint(v([f[0] * power, 0, f[2] * power].map(x => x * (isWooden(b) ? 0.3 : 1)) as V3), v(at), true);
-    if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (b.kind === 'gate' || b.kind === 'bridge' ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
+    if (!isRigid(b)) b.rb.applyImpulseAtPoint(v([f[0] * power, 0, f[2] * power].map(x => x * (isWooden(b) ? 0.3 : 1)) as V3), v(at), true);
+    if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (isRigid(b) ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
   }
   /** Nothing left in front of the log. Either the way is open and the ram backs off to let people by, or there is more to break. */
   private through(e: Engine, c: Course): boolean {

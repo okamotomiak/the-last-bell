@@ -2,7 +2,7 @@
 import { inRect, isBow, label, type EngineType, type Q4, type V3 } from './model.ts';
 import { add, arr, clamp, dist, len, mul, qo, rot, sub, v, wrap } from './math.ts';
 import { HZ, SETTLE, tickOf } from './tune.ts';
-import { isPiece, isWooden, type Body } from './sim.ts';
+import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Person } from './units.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
 
@@ -222,7 +222,7 @@ export class Throw {
       }
       f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt || !o || o.kind === 'engine') continue;
       const d = mul(f.vel, 1 / (len(f.vel) || 1)), why = `Split by ${from}`;
-      if (o.kind === 'gate' || o.kind === 'bridge') S.damage(o, 0.12 / S.T.woodStrength, f.by, 'Struck', c.at);
+      if (isRigid(o)) S.damage(o, 0.12 / S.T.woodStrength, f.by, 'Struck', c.at);
       else if (isPiece(o) && isWooden(o)) { if (o.frame || S.T.woodStrength > 1.6) S.damage(o, 0.3 / S.T.woodStrength, f.by, 'Struck', c.at); else if (!S.split(o, c.at, f.by, c.J, why)) S.damage(o, 0.6, f.by, 'Struck', c.at); }
       else if (isPiece(o)) o.rb.applyImpulseAtPoint(v(mul(d, 420)), v(c.at), true);
     }

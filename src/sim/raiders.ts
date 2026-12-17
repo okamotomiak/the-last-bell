@@ -4,11 +4,12 @@ import { isBlade, isBow, label, type V3 } from './model.ts';
 import { hash, rot, v } from './math.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { ANIM, ENGINE, HZ, SETTLE, type AgentState } from './tune.ts';
-import { isPiece, type Body, type Simulation } from './sim.ts';
+import { isPiece, isRigid, type Body, type Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { HOT } from './fire.ts';
+import { GOODS } from './village.ts';
 
 /** A walking cell is worth about this many seconds. Turns times into path costs and back. */
 export const PACE = CELL / 2.2;
@@ -21,7 +22,7 @@ interface Place { c: number; x: number; z: number; s: number; seen: number }
 type Seen = { l: Lane; at: number };
 
 /** Seconds of axe work left in a piece. */
-export const chopTime = (b: Body, wear = b.wear) => (b.kind === 'building' ? (b.dims[1] < 1 ? 9 : 15) : b.kind === 'gate' || b.kind === 'bridge' ? 10 : b.kind === 'board' ? 4 : b.dims[0] < 0.18 ? 5 : 6) * (1 - wear);
+export const chopTime = (b: Body, wear = b.wear) => (b.kind === 'building' ? (b.dims[1] < 1 ? 9 : 15) : isRigid(b) ? 10 : b.kind === 'board' ? 4 : b.dims[0] < 0.18 ? 5 : 6) * (1 - wear);
 
 export class War {
   sim: Simulation; us: Units; plan: Plan = { kind: 'open', x: 0, z: 0, id: null, eta: 0, why: '' };
@@ -32,9 +33,9 @@ export class War {
   /** One bit per home archer for every tile of the yard. */
   sight: Uint32Array; eyes: Person[] = []; stones: Stone[] = []; /** Flames, looked up a few times a second. */ private flames: { p: V3; r: number; heat: number }[] = []; /** Where stones came down lately. More may follow. */ private hits = new Map<string, { x: number; z: number; at: number }>();
   private tile: Int32Array; private tw: number; private td: number; private cursor = 0; private lanes = new Map<string, Seen>(); private seenNav = -1; private seenLinks = ''; private planAt = -999; private places = new Map<number, { at: number; list: Place[] }>();
-  private home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array;
+  home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array;
   constructor(sim: Simulation, us: Units) {
-    const n = sim.nav; this.sim = sim; this.us = us; this.open = [0, 1, 2].map(() => new Uint8Array(n.n)); this.comp = new Int32Array(n.n); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
+    const n = sim.nav; this.sim = sim; this.us = us; this.open = [0, 1, 2].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
     this.tw = Math.ceil((n.w * CELL) / TILE); this.td = Math.ceil((n.d * CELL) / TILE); this.sight = new Uint32Array(this.tw * this.td); this.tile = new Int32Array(n.n);
     for (let c = 0; c < n.n; c++) this.tile[c] = Math.floor((((c / n.w) | 0) * CELL) / TILE) * this.tw + Math.floor(((c % n.w) * CELL) / TILE);
   }
@@ -52,20 +53,26 @@ export class War {
   // ---- what they know ----
   /** After the world changed: who can reach what. */
   private survey() {
-    const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2].map(() => new Uint16Array(n.n)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); n.wallDistance(this.wall);
+    const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2].map(() => new Uint16Array(n.n * 2)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); n.wallDistance(this.wall);
     // connected ground for the larger body size
     const C = this.comp, q = this.stack, bl = n.blocked[1], H = n.height, w = n.w; C.fill(0); let k = 0;
-    for (let s = 0; s < n.n; s++) {
+    if (n.tall) for (let s = 0; s < n.n * 2; s++) {
+      if (C[s] || bl[s]) continue; C[s] = ++k; let top = 0; q[top++] = s;
+      while (top) { const c = q[--top], o = c % n.n, i = o % w; for (let e = 0; e < 4; e++) { const b = e === 0 ? o - 1 : e === 1 ? o + 1 : e === 2 ? o - w : o + w; if ((e === 0 && !i) || (e === 1 && i === w - 1) || b < 0 || b >= n.n) continue; const m = n.lift(c, b); if (C[m] || !n.passable(c, m, 1)) continue; C[m] = k; q[top++] = m; } }
+    }
+    else for (let s = 0; s < n.n; s++) {
       if (C[s] || bl[s]) continue; C[s] = ++k; let top = 0; q[top++] = s;
       while (top) { const c = q[--top], i = c % w, h = H[c]; for (let e = 0; e < 4; e++) { const m = e === 0 ? c - 1 : e === 1 ? c + 1 : e === 2 ? c - w : c + w; if ((e === 0 && !i) || (e === 1 && i === w - 1) || m < 0 || m >= n.n || C[m] || bl[m] || Math.abs(H[m] - h) > 0.45) continue; C[m] = k; q[top++] = m; } }
     }
     this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();
   }
   private stackBuf: Int32Array | null = null;
-  private get stack() { return (this.stackBuf ??= new Int32Array(this.sim.nav.n)); }
+  private get stack() { return (this.stackBuf ??= new Int32Array(this.sim.nav.n * 2)); }
   /** The number of the connected ground at a point. */
-  ground(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); if (c < 0) return 0; return this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
-  reach(u: Person) { const n = this.sim.nav, c = n.cell(u.x, u.z), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }
+  ground(x: number, z: number, y?: number) { const n = this.sim.nav, c = y === undefined ? n.cell(x, z) : n.node(x, z, y); if (c < 0) return 0; return this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
+  /** The connected ground somebody is on. */
+  at(u: Person) { return this.ground(u.x, u.z, u.y - u.hh - u.r); }
+  reach(u: Person) { const n = this.sim.nav, c = this.us.cell(u), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }
   /** How many archers can see this cell. */
   seen(c: number) { let b = this.sight[this.tile[c]], k = 0; while (b) { b &= b - 1; k++; } return k; }
   private look(rays: number) {
@@ -119,7 +126,7 @@ export class War {
   /** What an axeman pays, in path cost, to go through a piece. Two on one post is good, more get in each other's way. */
   toll(u: Person | null) {
     const S = this.sim, n = new Map<string, number>(), memo = new Map<string, number>(); for (const o of this.us.list) if (o !== u && o.mem.job === 'chop' && able(o)) n.set(o.mem.piece as string, (n.get(o.mem.piece as string) ?? 0) + 1);
-    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|gate|bridge)/.test(id) || (u?.type === 'troll' && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
+    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|gate|bridge|stairs|steps)/.test(id) || (u?.type === 'troll' && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
   }
   private replan() {
     const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !this.reach(u)), was = this.plan;
@@ -157,7 +164,7 @@ export class War {
   private beyond(comp: number, p: Plan) { const n = this.sim.nav, s = n.cell(p.x, p.z), k = 12; if (s < 0 || p.kind === 'none') return false; for (let dj = -k; dj <= k; dj += 2) for (let di = -k; di <= k; di += 2) { const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj; if (i >= 0 && j >= 0 && i < n.w && j < n.d && this.comp[j * n.w + i] === comp) return true; } return false; }
   /** Sends someone to wait for the breach. */
   muster(u: Person, why = '') {
-    const S = this.sim, t = S.tick, comp = this.ground(u.x, u.z), c0 = u.goal ? S.nav.cell(u.goal.x, u.goal.z) : -1;
+    const S = this.sim, t = S.tick, comp = this.at(u), c0 = u.goal ? S.nav.cell(u.goal.x, u.goal.z) : -1;
     const bad = u.mem.job !== 'muster' || c0 < 0 || this.hot[c0] > 1 || this.wall[c0] < WALL_GAP - 0.3; if (!bad && t < (u.mem.settle as number)) return;
     let p = this.plan; if (p.kind === 'open' || (comp !== this.ground(p.x, p.z) && !this.beyond(comp, p))) { const r = S.nav.path(u.x, u.z, S.s.bell[0], S.s.bell[2], 1.05, u.size, u.seed, { fear: 0 }), c = r.cells[r.cells.length - 1]; p = c === undefined ? p : { ...this.plan, kind: p.kind === 'open' ? 'none' : p.kind, x: S.nav.x(c), z: S.nav.z(c) }; }
     const key = p.kind + p.id; if (!bad && !why && u.mem.plan !== key && c0 >= 0) { u.mem.plan = key; const g = S.nav; this.us.note(u, 'muster', (u.goal!.why = this.because({ c: c0, x: g.x(c0), z: g.z(c0), s: 0, seen: this.eyes.length ? this.seen(c0) : 0 }, p))); }
@@ -182,7 +189,7 @@ export class War {
   }
   /** The nearest walkable cell with no danger on it. */
   private refuge(u: Person, r = 6): number {
-    const n = this.sim.nav, s = n.cell(u.x, u.z), comp = this.ground(u.x, u.z), k = Math.ceil(r / CELL); let best = -1, bd = 1e9; if (s < 0) return -1;
+    const n = this.sim.nav, s = n.cell(u.x, u.z), comp = this.at(u), k = Math.ceil(r / CELL); let best = -1, bd = 1e9; if (s < 0) return -1;
     for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj, c = j * n.w + i; if (i < 0 || j < 0 || i >= n.w || j >= n.d || this.comp[c] !== comp || this.hot[c] > 1) continue; const d = Math.hypot(di, dj) + Math.max(0, WALL_GAP - this.wall[c]) * 6; if (d < bd) { bd = d; best = c; } }
     return best;
   }
@@ -205,7 +212,7 @@ export class War {
     if (!what && !(u.mem.job === 'go' && Math.hypot(u.vx, u.vz) > 0.8)) { const f = this.burning(u.x, u.z, u.y - 0.9); if (f) { x = f.p[0]; z = f.p[2]; r = f.r + 0.3; until = t + 45; what = 'fire'; } }
     if (!what) return false;
     let best = -1, bd = 1e9; const s = n.cell(u.x, u.z), k = Math.ceil((r + 1) / CELL), mine = (u.x - x) * dz - (u.z - z) * dx; if (s < 0) return false; // which side of its path they are on
-    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const c = s + dj * n.w + di; if (c < 0 || c >= n.n || Math.abs((c % n.w) - (s % n.w)) > k || n.blocked[u.size][c]) continue; const cx = n.x(c) - x, cz = n.z(c) - z; const off = cx * dz - cz * dx; if (roll ? Math.abs(off) < 1.3 || (Math.abs(mine) > 0.3 && off * mine < 0) : Math.hypot(cx, cz) < r) continue; const d = Math.hypot(di, dj) + (off * mine < 0 ? 3 : 0) + Math.abs(cx * dx + cz * dz) * 1.5 + (u.side === 'raid' && this.wall[c] < 1.6 ? 4 : 0) + (this.flames.length && this.burning(n.x(c), n.z(c), n.height[c]) ? 12 : 0); if (d < bd && n.clear(s, c, u.size)) { bd = d; best = c; } }
+    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const c = s + dj * n.w + di; if (c < 0 || c >= n.n || Math.abs((c % n.w) - (s % n.w)) > k || n.blocked[u.size][c]) continue; const cx = n.x(c) - x, cz = n.z(c) - z; const off = cx * dz - cz * dx; if (roll ? Math.abs(off) < 1.3 || (Math.abs(mine) > 0.3 && off * mine < 0) : Math.hypot(cx, cz) < r) continue; const d = Math.hypot(di, dj) + (off * mine < 0 ? 3 : 0) + Math.abs(cx * dx + cz * dz) * 1.5 + (u.side === 'raid' && this.wall[c] < 1.6 ? 4 : 0) + (this.flames.length && this.burning(n.x(c), n.z(c), n.height[c]) ? 12 : 0); if (d < bd && n.clear(this.us.cell(u), c, u.size)) { bd = d; best = c; } }
     if (best < 0) return false;
     u.mem.back = u.state === 'dodge' ? u.mem.back : u.state; u.mem.until = until; u.mem.job = 'dodge'; u.hold = 0; if (what === 'fire') u.face = null; this.us.go(u, { x: n.x(best), z: n.z(best), r: 0.2, why: 'Stepping clear' }, { fear: 0 }); this.us.note(u, 'dodge', what === 'fire' ? 'Getting away from the flames' : what.startsWith('boulder') ? 'Stone coming, stepping aside' : `Stepping clear of ${label(what)}'s shot`);
     if (what.startsWith('boulder') && u.mem.dodged !== what && !this.us.list.some(o => o !== u && o.mem.dodged === what)) S.emit('dodge', u.id, `${label(u.id)} jumped clear of ${label(what)}`, [u.x, u.y, u.z], { other: what }); u.mem.dodged = what; return true;
@@ -243,7 +250,7 @@ export class War {
   probe(u: Person): boolean {
     const S = this.sim, t = S.tick, p = this.plan; if (u.mem.job === 'probe') { if (t < (u.mem.until as number)) return true; u.mem.job = ''; return false; }
     if (p.kind !== 'none' || t < this.probed || u.mem.job !== 'muster' || !this.us.arrived(u)) return false; this.probed = t + 200; if (S.rand(t, u.i) < 0.5) return false;
-    const n = S.nav, comp = this.ground(u.x, u.z); let best = -1, bs = 1e9; for (let k = 0; k < 60; k++) { const a = S.rand(t + k, 3) * 6.283, d = S.rand(t + k, 4) * 6, c = n.cell(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); if (c < 0 || this.comp[c] !== comp || this.hot[c] > 1 || this.wall[c] < 2.2 || this.wall[c] > 3.6) continue; const s = this.seen(c) * 3 + Math.hypot(n.x(c) - u.x, n.z(c) - u.z) * 0.1; if (s < bs) { bs = s; best = c; } }
+    const n = S.nav, comp = this.at(u); let best = -1, bs = 1e9; for (let k = 0; k < 60; k++) { const a = S.rand(t + k, 3) * 6.283, d = S.rand(t + k, 4) * 6, c = n.cell(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); if (c < 0 || this.comp[c] !== comp || this.hot[c] > 1 || this.wall[c] < 2.2 || this.wall[c] > 3.6) continue; const s = this.seen(c) * 3 + Math.hypot(n.x(c) - u.x, n.z(c) - u.z) * 0.1; if (s < bs) { bs = s; best = c; } }
     if (best < 0) return false; u.mem.until = t + 420; this.us.go(u, { x: n.x(best), z: n.z(best), r: 0.3, why: 'Looking for a weak spot' }, {}); this.job(u, 'probe', 'muster', 'Looking the wall over for a weak spot'); return true;
   }
   /** True while a friendly shot is about to land on the next few steps of their route. */
@@ -266,7 +273,7 @@ export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.l
 
 export function raiderBrain(us: Units, u: Person) {
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
-  if (u.state === 'retreat') { if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
+  if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
   if (u.sweep) return sweep(us, u);
   if ((S.tick + u.i) % 6 === 0 || u.mem.job === undefined) think(us, W, u); act(us, W, u);
 }
@@ -274,7 +281,7 @@ export function raiderBrain(us: Units, u: Person) {
 function think(us: Units, W: War, u: Person) {
   const S = us.sim; if (W.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'wait'; u.reason = ''; }
   if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
-  if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
+  if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
   const open = W.reach(u); if (us.ladders.think(u, open)) return;
   if (u.type === 'zombie') {
@@ -307,7 +314,7 @@ function advance(us: Units, W: War, u: Person) {
   if (u.mem.turn) {
     let l = S.nav.links.find(k => k.id === u.mem.turn);
     // now and then they look round for a shorter queue, not all at once
-    if (l && (t + u.i * 7) % 60 < 6) { const far = (k: NavLink) => Math.hypot(u.x - S.nav.x(k.a), u.z - S.nav.z(k.a)), q = l.queue ?? 0, d = far(l), mine = W.ground(u.x, u.z); if (S.nav.links.some(k => k !== l && (k.queue ?? 0) + 3 <= q && far(k) < d + 10 && W.comp[k.a] === mine && W.open[u.size][k.b])) l = undefined; }
+    if (l && (t + u.i * 7) % 60 < 6) { const far = (k: NavLink) => Math.hypot(u.x - S.nav.x(k.a), u.z - S.nav.z(k.a)), q = l.queue ?? 0, d = far(l), mine = W.at(u); if (S.nav.links.some(k => k !== l && (k.queue ?? 0) + 3 <= q && far(k) < d + 10 && W.comp[k.a] === mine && W.open[u.size][k.b])) l = undefined; }
     if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z); if (us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length > 2) return W.muster(u, `Waiting for a turn on ${label(l.id)}`); }
     u.mem.turn = null;
   }
@@ -317,12 +324,12 @@ function advance(us: Units, W: War, u: Person) {
 
 /** Whoever is near enough to fight and not already swarmed. */
 export function prey(us: Units, u: Person): Person | null {
-  const S = us.sim, B = S.s.bell, n = S.nav, here = n.cell(u.x, u.z); if (here < 0 || us.perched(u)) return null; const ring = Math.hypot(u.x - B[0], u.z - B[2]) < 3.2, shy = u.type === 'bowman' || u.type === 'captain';
+  const S = us.sim, B = S.s.bell, n = S.nav, here = us.cell(u); if (here < 0 || us.perched(u)) return null; const ring = Math.hypot(u.x - B[0], u.z - B[2]) < 3.2, shy = u.type === 'bowman' || u.type === 'captain';
   // Someone pressed against a post or a wall stands where no route ends: the free ground next to them will do, if nothing is in between.
   // The frame of the bell does not count. It is easy to step round.
   const beside = (o: Person) => {
-    const c = n.cell(o.x, o.z); if (c < 0) return false; if (n.clear(here, c, u.size)) return true; if (!ring && !n.blocked[u.size][c]) return false;
-    const free = n.nearestFree(c, u.size); return (ring ? us.war.ground(n.x(free), n.z(free)) === us.war.ground(u.x, u.z) : n.clear(here, free, u.size)) && S.shots.sees([u.x, u.y + 0.2, u.z], [o.x, o.y + 0.2, o.z], S.bodies.filter(b => b.frame).map(b => b.id));
+    const c = us.cell(o); if (c < 0) return false; if (n.clear(here, c, u.size)) return true; if (!ring && !n.blocked[u.size][c]) return false;
+    const free = n.nearestFree(c, u.size); return (ring ? us.war.comp[free] === us.war.at(u) : n.clear(here, free, u.size)) && S.shots.sees([u.x, u.y + 0.2, u.z], [o.x, o.y + 0.2, o.z], S.bodies.filter(b => b.frame).map(b => b.id));
   };
   return us.foe(u, shy ? 1.5 : ring ? 3.4 : 3, o => { const d = Math.hypot(o.x - u.x, o.z - u.z), mine = u.mem.foe === o.id && u.mem.job === 'fight', on = us.list.filter(k => k !== u && k.mem.job === 'fight' && k.mem.foe === o.id && able(k)).length; return !us.perched(o) && on < (d < 1.4 ? 4 : 3) && (d < 1.5 || mine || (isBlade(o.type) ? ring || on < 2 : true)) && beside(o); });
 }
@@ -344,14 +351,19 @@ function sack(us: Units, W: War, u: Person): boolean {
   if (u.mem.job !== 'sack' || u.mem.piece !== e.id) { u.mem.piece = e.id; const c = W.beside(u, e.b, S.pos(e.b), c => !!W.open[u.size][c]); if (c < 0) return false; us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: 'Going for their engine' }, {}); } W.job(u, 'sack', 'breach', `Wrecking ${label(e.id)}`); u.face = S.pos(e.b); return true;
 }
 
+/** An armful of somebody else's goods, and off home with it. */
+function flee(us: Units, W: War, u: Person) {
+  const S = us.sim, e = S.s.entry, x = (e.x0 + e.x1) / 2 + ((u.seed % 9) - 4), why = `Running off with ${u.mem.load} ${u.mem.good}`; u.mem.job = 'flee'; u.face = null; us.go(u, { x, z: e.z1 - 0.8, r: 0.8, why }, {}); us.note(u, 'seek', why);
+  if (u.z > e.z1 - 2.2) { u.mem.load = 0; S.later(() => S.remove(u.b)); } else if (!u.ok && u.plannedAt > 0 && Math.hypot(u.vx, u.vz) < 0.3 && S.tick - u.since > 240) { S.realm!.dropped(u); u.mem.job = ''; u.mem.look = S.tick + 1200; }
+}
 /** Two thrusts of a torch and it burns. */
 function light(us: Units, u: Person, b: Body) { const S = us.sim; if (b.fire) return; u.mem.lit = u.mem.lit === b.id ? null : b.id; if (u.mem.lit) return; S.fire.ignite(b, u.id); u.mem.retry = S.tick + 60; }
 /** The Long Siege: some come for the village and not for the bell. Torchbearers always do, axemen often, others when they pass close by. */
 function raze(us: Units, W: War, u: Person, open: boolean): boolean {
   const S = us.sim, R = S.realm!, t = S.tick, B = S.s.bell; if (u.type === 'captain' || u.type === 'bowman' || u.type === 'shield' || u.type === 'ladder') return false; const keen = u.type === 'torch' ? 60 : u.type === 'axeman' ? 12 : u.seed % 3 === 0 ? 6 : 0; if (!keen || (u.type !== 'torch' && Math.hypot(u.x - B[0], u.z - B[2]) < 4)) return false;
   const was = u.mem.job === 'raze' ? S.body(u.mem.piece as string) : undefined; if (was && (u.type !== 'torch' || !was.fire) && t - (u.mem.chose as number) < 900) return true; if (u.mem.job === 'raze') { u.mem.job = ''; u.face = null; } if (t < ((u.mem.look as number) ?? 0)) return false; u.mem.look = t + 40 + (u.seed % 30);
-  const mine = W.ground(u.x, u.z), list = [...R.places.values()].map(p => ({ b: p.b, d: Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) })).filter(p => p.d < keen && (u.type !== 'torch' || !p.b.fire) && us.list.filter(o => o !== u && o.mem.job === 'raze' && o.mem.piece === p.b.id && able(o)).length < (u.type === 'torch' ? 1 : 3)).sort((a, b) => a.d - b.d);
-  for (const p of list.slice(0, 3)) { u.mem.piece = p.b.id; const a = p.b.home, k = Math.max(p.b.dims[0], p.b.dims[2]) / 2 + 0.3, c = W.beside(u, p.b, [a[0] + ((u.x - a[0]) / p.d) * k, 0, a[2] + ((u.z - a[2]) / p.d) * k], c => W.comp[c] === mine || (open && !!W.open[u.size][c])); if (c < 0) continue; u.mem.chose = t; u.mem.job = 'raze'; us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: `Going for ${label(p.b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(p.b.id)}`); return true; }
+  const mine = W.at(u), list = [...R.places.values()].map(p => ({ b: p.b, d: Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) })).filter(p => p.d < keen && (u.type !== 'torch' || !p.b.fire) && us.list.filter(o => o !== u && o.mem.job === 'raze' && o.mem.piece === p.b.id && able(o)).length < (u.type === 'torch' ? 1 : 3)).sort((a, b) => a.d - b.d);
+  for (const p of list.slice(0, 3)) { u.mem.piece = p.b.id; const a = p.b.home, k = Math.max(p.b.dims[0], p.b.dims[2]) / 2 + 0.3, c = W.beside(u, p.b, [a[0] + ((u.x - a[0]) / p.d) * k, 0, a[2] + ((u.z - a[2]) / p.d) * k], c => W.comp[c] === mine || (open && !!W.open[u.size][c])); if (c < 0) continue; u.mem.chose = t; u.mem.job = 'raze'; u.mem.loot = +(p.b.type === 'pile' && u.type !== 'torch' && u.type !== 'troll' && us.list.filter(o => o !== u && able(o) && (o.mem.job === 'flee' || (o.mem.job === 'raze' && o.mem.loot))).length < 3 && GOODS.some(g => R.s.stock[g] >= 1) && !us.home.some(o => o.type !== 'villager' && able(o) && Math.hypot(o.x - p.b.home[0], o.z - p.b.home[2]) < 5)); us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: `Going for ${label(p.b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(p.b.id)}`); return true; }
   return false;
 }
 
@@ -366,14 +378,14 @@ function chop(us: Units, W: War, u: Person): boolean {
   if (u.mem.job === 'stand' && t < (u.mem.retry as number)) { us.note(u, 'breach', 'Watching what falls'); return true; }
   if (t < ((u.mem.retry as number) ?? 0)) return u.mem.job === 'chop' && !!b; u.mem.retry = t + 45 + (u.seed % 20);
   const r = n.path(u.x, u.z, B[0], B[2], 1.05, u.size, u.seed, { through: W.toll(u) }); if (!r.ok || !r.breach.length) { u.mem.retry = t + 120; if (u.mem.job === 'chop' || u.mem.job === 'stand') u.mem.job = ''; return false; }
-  b = S.body(r.breach[0]); if (!b) return false; const i = r.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > u.y), c = r.cells[Math.max(0, i - 1)], comp = W.ground(u.x, u.z); if (W.laneAt(n.x(c), n.z(c))) return false;
+  b = S.body(r.breach[0]); if (!b) return false; const i = r.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > u.y), c = r.cells[Math.max(0, i - 1)], comp = W.at(u); if (W.laneAt(n.x(c), n.z(c))) return false;
   const was = u.mem.job; u.mem.job = 'chop'; u.mem.piece = b.id; const s = W.beside(u, b, [n.x(c), 0, n.z(c)], k => W.comp[k] === comp || (u.size === 0 && !W.comp[k])); if (s < 0) { u.mem.job = was; return false; }
   u.mem.chose = t; us.go(u, { x: n.x(s), z: n.z(s), r: 0.15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, the quickest way in`); return true;
 }
 
 /** Shield bearers put themselves between the archers and whoever needs it most. */
 function screen(us: Units, W: War, u: Person): boolean {
-  const S = us.sim, n = S.nav; if (!W.eyes.length) return false; const comp = W.ground(u.x, u.z); let best: Person | null = null, bs = 1e9;
+  const S = us.sim, n = S.nav; if (!W.eyes.length) return false; const comp = W.at(u); let best: Person | null = null, bs = 1e9;
   for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' ? 6 : o.mem.job === 'ladder' ? 5 : o.type === 'bowman' || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
   if (!best || bs > 12) return false; const o = best, c = n.cell(o.x, o.z), k = W.eyes.findIndex((_, i) => W.tileSeenBy(c, i)), e = W.eyes[Math.max(0, k)], d = Math.hypot(e.x - o.x, e.z - o.z) || 1, x = o.x + ((e.x - o.x) / d) * 0.95, z = o.z + ((e.z - o.z) / d) * 0.95, q = n.cell(x, z); if (q < 0 || n.blocked[u.size][q] || W.risk(x, z) > 1) return false;
   u.mem.ward = o.id; u.face = us.eye(e); us.go(u, { x, z, r: 0.25, why: 'Covering a friend' }, {}); W.job(u, 'screen', 'muster', `Holding a shield in front of ${label(o.id)}`); return true;
@@ -389,7 +401,7 @@ function shootFrom(us: Units, W: War, u: Person, open: boolean): boolean {
   if (f && u.mem.job === 'shoot') { u.mem.calm = t; return true; }
   if (f && (open || ((us.arrived(u, 0.6) || !u.goal) && (u.mem.chose !== undefined || !W.eyes.length)))) { u.mem.calm = t; us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Shooting' }, {}); W.job(u, 'shoot', 'shoot', `Shooting at ${label(f.id)}`); return true; }
   if (u.mem.job === 'shoot') u.mem.job = ''; if (open && t - ((u.mem.calm as number) ?? t - 400) > 240) return false; // nobody left to shoot at
-  if (!W.eyes.length) return false; if (u.mem.job === 'stalk' && t - (u.mem.chose as number) < 300) return true; const comp = W.ground(u.x, u.z); let best = -1, bs = 1e9;
+  if (!W.eyes.length) return false; if (u.mem.job === 'stalk' && t - (u.mem.chose as number) < 300) return true; const comp = W.at(u); let best = -1, bs = 1e9;
   for (let j = 2; j < n.d; j += 4) for (let i = 2; i < n.w; i += 4) { const c = j * n.w + i, k = W.seen(c); if (!k || W.comp[c] !== comp || W.risk(n.x(c), n.z(c)) > 1 || W.wall[c] < WALL_GAP) continue; const x = n.x(c), z = n.z(c); let d = 99; W.eyes.forEach((e, q) => { if (W.tileSeenBy(c, q)) d = Math.min(d, Math.hypot(e.x - x, e.z - z)); }); if (d < 7 || d > 17) continue; const hide = [c - 4, c + 4, c - 4 * n.w, c + 4 * n.w].some(m => m >= 0 && m < n.n && !W.seen(m)); const s = k * 1.2 + Math.abs(d - 12) * 0.25 + Math.hypot(x - u.x, z - u.z) * 0.12 - (hide ? 1.5 : 0) + (us.list.some(o => o !== u && o.type === 'bowman' && o.goal && Math.hypot(o.goal.x - x, o.goal.z - z) < 1.2) ? 9 : 0); if (s < bs) { bs = s; best = c; } }
   u.mem.chose = t; if (best < 0) return false; us.go(u, { x: n.x(best), z: n.z(best), r: 0.3, why: 'Looking for a shot' }, {}); W.job(u, 'stalk', 'shoot', 'Moving to where the archers can be hit'); return true;
 }
@@ -430,7 +442,7 @@ function act(us: Units, W: War, u: Person) {
       if (S.damage(b, force / chopTime(b, 0) * S.T.chopRate, u.id, u.type === 'troll' ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
     }); // low on a standing post, high on a hanging one
   } else if (j === 'raze') {
-    const b = S.body(u.mem.piece as string); if (!b) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.25) return; us.root(u); u.face = q; us.note(u, 'breach', `${u.type === 'torch' ? 'Setting fire to' : 'Wrecking'} ${label(b.id)}`);
+    const b = S.body(u.mem.piece as string); if (!b) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.25) return; us.root(u); u.face = q; if (u.mem.loot) { us.note(u, 'breach', `Grabbing what lies on ${label(b.id)}`); us.swing(u, 70, ANIM.repair, () => { u.mem.job = ''; S.realm!.steal(u); }); return; } us.note(u, 'breach', `${u.type === 'torch' ? 'Setting fire to' : 'Wrecking'} ${label(b.id)}`);
     if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (u.type === 'troll' ? 2.5 : u.type === 'axeman' || u.type === 'orc' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });
   } else if (j === 'sack') { const e = S.engines.find(u.mem.piece as string); if (e && e.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.2) { us.root(u); us.swing(u, 60, ANIM.strike, () => S.engines.damage(e, e.maxHp / 12, u.id, 'Wrecked')); } } }
   else if (j === 'shoot') { const f = us.find(u.mem.mark as string); if (f && !f.b.gone && f.state !== 'down') { us.root(u); u.face = [f.x, f.y, f.z]; const d = Math.hypot(f.x - u.x, f.z - u.z), up = Math.max(0, f.y - u.y); us.swing(u, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + 0.15, f.z], [f.vx, 0, f.vz], (0.021 + d * 0.001) * (1 + up * 0.15))); } }

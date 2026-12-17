@@ -71,7 +71,7 @@ test('the storm follows saved time, recovers, and leaves the original scenario u
 
 test('a packed group yields without deadlocking or relying on the collision fallback', () => {
   const s=yard(({village,blueprint})=>{
-    blueprint.units=[];
+    blueprint.units=[]; blueprint.pieces=blueprint.pieces.filter(p=>p.kind!=='pile');
     for(let i=0;i<14;i++) village.raid.push({type:'footman',hp:3,x:(i%4-1.5)*0.57,z:9+Math.floor(i/4)*0.57});
   });
   run(s,5); assert.ok(s.units.list.some(u=>Number(u.mem.squeeze)>0));
@@ -100,12 +100,6 @@ test('someone shoved up onto a farm gets off it again and goes on with their wor
     u.b.rb.setTranslation({ x, y: 0.5 + u.hh + u.r + 0.05, z }, true); run(s, 420);
     assert.ok(u.y < 1.2, `still up on the field at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`); s.free();
   }
-});
-
-test('production is buffered, delivered once, and carried forward in saves', () => {
-  const s=yard(); run(s,1920); const waiting=s.realm!.s.sites['lumber-1'].waiting!;
-  assert.ok(waiting>0); assert.equal(s.drain().events.filter(e=>e.type==='delivered').length,1);
-  const t=reload(s); assert.equal(t.realm!.s.sites['lumber-1'].waiting,waiting); t.free();
 });
 
 test('replaying the same shove produces the same bounded lean in either scrub direction', () => {

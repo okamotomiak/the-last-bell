@@ -4,11 +4,11 @@ import type { Village } from './village.ts';
 import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
 
 export type Kind =
-  | 'post' | 'beam' | 'brace' | 'plank' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge'
+  | 'post' | 'beam' | 'brace' | 'plank' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
   | 'ballista' | 'mangonel' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll'
   | BuildingKind;
 /** Buildings of the Long Siege. Villagers work in them. */
-export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer';
+export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
 export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'orc' | 'troll' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch';
@@ -69,7 +69,7 @@ export interface Scenario {
 }
 
 export type Mat = 'wood' | 'stone' | 'engine' | 'trap' | 'house';
-interface Spec { size: V3; cost: number; name: string; pitch: number; mat: Mat; shape: 'log' | 'board' | 'stone' | 'wedge' | 'gate' | 'bridge' | 'engine' | 'trap' | 'building'; blurb: string }
+interface Spec { size: V3; cost: number; name: string; pitch: number; mat: Mat; shape: 'log' | 'board' | 'stone' | 'wedge' | 'gate' | 'bridge' | 'stairs' | 'engine' | 'trap' | 'building'; blurb: string }
 /** Seven arch stones make a half circle: 1.25 m inside radius, 0.5 m thick. */
 export const ARCH = { n: 7, inner: 1.25, thick: 0.5, outerChord: 0.799, taper: 0.714 };
 export const SPEC: Record<Kind, Spec> = {
@@ -82,6 +82,8 @@ export const SPEC: Record<Kind, Spec> = {
   wedge: { size: [0.57, 0.5, 0.5], cost: 5, name: 'Arch stone', pitch: 1, mat: 'stone', shape: 'wedge', blurb: 'Seven of these make an arch that holds itself up.' },
   gate: { size: [2.4, 2.2, 0.24], cost: 16, name: 'Gate', pitch: 2.42, mat: 'wood', shape: 'gate', blurb: 'Slides up and down on your order.' },
   bridge: { size: [2.4, 0.2, 3], cost: 18, name: 'Drawbridge', pitch: 2.42, mat: 'wood', shape: 'bridge', blurb: 'Crosses a moat. Raise it on your order.' },
+  steps: { size: [1.2, 1.2, 1.2], cost: 5, name: 'Short stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Up to a low wall, 0.8 to 1.6 m. Raiders can use them too.' },
+  stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Up to a deck or a high wall, 2 to 2.8 m. Raiders can use them too.' },
   ballista: { size: [0.9, 0.9, 1.3], cost: 20, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 26, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 7, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
@@ -94,7 +96,9 @@ export const SPEC: Record<Kind, Spec> = {
   lumber: { size: [2.4, 1.9, 2.2], cost: 20, name: 'Woodcutters', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers saw logs here. Brings in wood.' },
   quarry: { size: [2.4, 1.6, 2.4], cost: 26, name: 'Stone yard', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers cut blocks here. Brings in stone.' },
   farm: { size: [3.2, 0.5, 2.8], cost: 18, name: 'Farm', pitch: 3.22, mat: 'house', shape: 'building', blurb: 'Two villagers work the beds. Brings in food for new people and soldiers.' },
-  store: { size: [2.6, 2.2, 2.2], cost: 30, name: 'Storehouse', pitch: 2.62, mat: 'house', shape: 'building', blurb: 'Holds 150 more of everything. What it holds burns with it.' },
+  pile: { size: [2.4, 0.2, 2.4], cost: 10, name: 'Stockpile', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Holds 250 of everything. Goods count once they are set down here, so keep it close to the work.' },
+  barracks: { size: [3.2, 2.4, 2.8], cost: 20, name: 'Barracks', pitch: 3.22, mat: 'house', shape: 'building', blurb: 'Villagers go in and soldiers come out. Order them here, then place the flag where they should gather.' },
+  store: { size: [2.6, 2.2, 2.2], cost: 30, name: 'Storehouse', pitch: 2.62, mat: 'house', shape: 'building', blurb: 'Holds 150 more of everything, and takes deliveries like a stockpile. What it holds burns with it.' },
   study: { size: [2.4, 2.6, 2.2], cost: 30, name: 'Workshop', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Villagers here work out new pieces, traps and soldiers.' },
   healer: { size: [2.4, 2.2, 2.2], cost: 30, name: 'Healer', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'One villager tends the wounded nearby between fights.' },
 };
@@ -130,7 +134,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function label(id: string) {
@@ -153,6 +157,12 @@ export function obb(p: Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'yaw' | 'roll'>): 
   const s = SPEC[p.kind].size, q = pieceQ(p);
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
 }
+/** Stairs climb towards their own +z, in steps of 0.4 m each way. */
+export const isStairs = (k: string | undefined) => k === 'steps' || k === 'stairs';
+/** The solid under each step, as centre and half extents in the piece's own frame. */
+export const treads = (size: V3): { c: V3; h: V3 }[] => Array.from({ length: Math.round(size[1] / 0.4) }, (_, i) => ({ c: [0, (i + 1) * 0.2 - size[1] / 2, (i + 0.5) * 0.4 - size[2] / 2], h: [size[0] / 2, (i + 1) * 0.2, 0.2] }));
+/** The boxes that make up a piece. One, for all but stairs. */
+export const solids = (p: Piece): OBB[] => { const o = obb(p); return isStairs(p.kind) ? treads(SPEC[p.kind].size).map(t => ({ c: add(o.c, rot(pieceQ(p), t.c)), h: t.h, ax: o.ax })) : [o]; };
 export const boxObb = (b: Box): OBB => ({ c: b.c, h: b.h, ax: WORLD });
 export const aabbHalf = (o: OBB): V3 =>
   [0, 1, 2].map(i => Math.abs(o.ax[0][i]) * o.h[0] + Math.abs(o.ax[1][i]) * o.h[1] + Math.abs(o.ax[2][i]) * o.h[2]) as V3;
@@ -219,8 +229,8 @@ export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[])
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    const b = obb(q);
-    if (!isTrap(q.kind) && Math.abs(b.c[0] - x) < 2 && Math.abs(b.c[2] - z) < 2 && overlaps(o, flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
+    if (isTrap(q.kind) || Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2) continue;
+    for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
   }
   return y;
 }
@@ -240,7 +250,7 @@ export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
   }
   return out;
 }
-const LOOSE: Kind[] = ['rocks', 'gate', 'bridge'];
+const LOOSE: Kind[] = ['rocks', 'gate', 'bridge', 'steps', 'stairs'];
 /** Wood ties to wood with rope or iron. Stone beds onto stone with mortar. Gates and drawbridges carry their own frames. */
 export function canFasten(s: ContactSpot, kindOf: (id: string) => Kind | undefined): boolean {
   const a = kindOf(s.a), b = s.b === 'ground' ? undefined : kindOf(s.b);
@@ -264,6 +274,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
   if (base < -0.02) return 'Below the ground';
   if (trap && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
+  if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03) return 'Stairs stand on the ground';
   for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
   for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) {

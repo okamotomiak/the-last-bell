@@ -1,7 +1,9 @@
 'use client';
-import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGame } from '../store.ts';
+import { KEYS, hint } from '../keys.ts';
+import { modeOf } from '../store.ts';
 import { Icon } from './icons.tsx';
 
 type All = ReturnType<typeof useGame.getState>;
@@ -11,20 +13,27 @@ export const usePick = <K extends keyof All>(...keys: K[]) => useGame(useShallow
 export const useTick = () => { const [, f] = useReducer((n: number) => n + 1, 0); useEffect(() => { window.addEventListener('lb-tick', f); return () => window.removeEventListener('lb-tick', f); }, []); };
 export const useScenario = () => { usePick('sid', 'siege', 'dials', 'sv', 'bp'); return useGame.getState().scenario(); };
 
+/** The key for an action as the player has it now. Text that is no action comes back as it is. */
+export const useKey = (k?: string) => { const { own, single } = usePick('own', 'single'); return hint(k, own, single); };
+/** The key on a button, only where that key works: the numbers build in the yard and give orders in a siege. */
+export function Kbd({ k }: { k: string }) {
+  const h = useKey(k), at = useGame(g => (g.phase === 'build' ? 'build' : g.phase === 'review' ? 'replay' : modeOf(g.sid) === 'long' ? 'long' : 'siege')); return h && KEYS.some(x => x.id === k && x.in.includes(at)) ? <kbd aria-hidden>{h}</kbd> : null;
+}
 /** Icon button with a name for screen readers and a tooltip. `text` shows the name as well. */
 export function B({ n, label, text, on, k, go, className = '', disabled }: { n: string; label: string; text?: ReactNode; on?: boolean; k?: string; go: () => void; className?: string; disabled?: boolean }) {
-  return <button type="button" className={`btn ico ${className}`} aria-label={label} title={k ? `${label} (${k})` : label} aria-pressed={on} disabled={disabled} onClick={go}><Icon n={n} size={20} />{text !== undefined && <span>{text}</span>}{text !== undefined && k?.length === 1 && <kbd aria-hidden>{k}</kbd>}</button>;
+  const h = useKey(k);
+  return <button type="button" className={`btn ico ${className}`} aria-label={label} title={h ? `${label} (${h})` : label} aria-pressed={on} disabled={disabled} onClick={go}><Icon n={n} size={20} />{text !== undefined && <span>{text}</span>}{text !== undefined && h?.length === 1 && <kbd aria-hidden>{h}</kbd>}</button>;
 }
 /** A small menu that closes on a press outside, on Escape and after a choice. */
 export function Menu({ n, label, children, face, className = '' }: { n: string; label: string; children: ReactNode; /** shown beside the icon */ face?: ReactNode; className?: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    const shut = (e: Event) => { const d = ref.current; if (!d?.open) return; if (e instanceof KeyboardEvent) { if (e.key !== 'Escape') return; e.stopPropagation(); d.open = false; d.querySelector('summary')?.focus(); } else if (!d.contains(e.target as Node)) d.open = false; };
+    const shut = (e: Event) => { const d = ref.current; if (!d?.open) return; if (e instanceof KeyboardEvent) { if (e.key !== 'Escape') return; e.stopPropagation(); const had = d.contains(document.activeElement); d.open = false; if (had) d.querySelector('summary')?.focus(); } else if (!d.contains(e.target as Node)) d.open = false; };
     window.addEventListener('pointerdown', shut, true); window.addEventListener('keydown', shut, true); return () => { window.removeEventListener('pointerdown', shut, true); window.removeEventListener('keydown', shut, true); };
   }, []);
   return <details ref={ref} className={`menu ${className}`}><summary className="btn ico" aria-label={label} title={label}><Icon n={n} size={20} />{face}</summary><div className="panel drop scroll" onClick={e => { if ((e.target as HTMLElement).closest('[data-shut]')) ref.current!.open = false; }}>{children}</div></details>;
 }
-export const Item = ({ n, children, go, k, disabled }: { n: string; children: ReactNode; go: () => void; k?: string; disabled?: boolean }) => <button type="button" className="item" data-shut onClick={go} disabled={disabled}><Icon n={n} size={18} /><span>{children}</span>{k && <kbd>{k}</kbd>}</button>;
+export const Item = ({ n, children, go, k, disabled }: { n: string; children: ReactNode; go: () => void; k?: string; disabled?: boolean }) => { const h = useKey(k); return <button type="button" className="item" data-shut onClick={go} disabled={disabled}><Icon n={n} size={18} /><span>{children}</span>{h && <kbd>{h}</kbd>}</button>; };
 export const Check = ({ on, children, go }: { on: boolean; children: ReactNode; go: (v: boolean) => void }) => <label className="item"><input type="checkbox" checked={on} onChange={e => go(e.target.checked)} /><span>{children}</span></label>;
 export const Meter = ({ v, tone, label }: { v: number; tone: string; label: string }) => <div className="meter" role="progressbar" aria-label={label} aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100}><i className={tone} style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%` }} /></div>;
 /** One of a few. */
@@ -39,6 +48,6 @@ export function Slide({ label, value, min, max, step, unit = '', help, go }: { l
 }
 export const Count = ({ label, icon, value, max, go }: { label: string; icon: string; value: number; max: number; go: (v: number) => void }) => <div className="count"><Icon n={icon} size={20} /><span>{label}</span><button type="button" className="btn" aria-label={`Fewer: ${label}`} disabled={value <= 0} onClick={() => go(value - 1)}>−</button><output className="num">{value}</output><button type="button" className="btn" aria-label={`More: ${label}`} disabled={value >= max} onClick={() => go(value + 1)}>+</button></div>;
 export function Dialog({ title, close, children, className = '' }: { title: string; close: () => void; children: ReactNode; className?: string }) {
-  const ref = useRef<HTMLDialogElement>(null); useEffect(() => { const d = ref.current; d?.showModal(); return () => d?.close(); }, []);
+  const ref = useRef<HTMLDialogElement>(null); useLayoutEffect(() => { const d = ref.current; d?.showModal(); return () => d?.close(); }, []); // closed while it is still on the page, so the browser gives the keyboard back
   return <dialog ref={ref} className={`panel dialog ${className}`} aria-label={title} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === ref.current) close(); }}><div className="scroll"><header><h2>{title}</h2><B n="close" label="Close" go={close} /></header>{children}</div></dialog>;
 }

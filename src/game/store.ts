@@ -12,6 +12,7 @@ import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootI
 import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { spares } from './editing.ts';
+import { readOwn, type Own } from './keys.ts';
 import { dialWords, isFoe, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
@@ -23,7 +24,7 @@ export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'lon
 const SILENT = -1;
 export const FIXED = 'This castle stays as it is. Place traps and soldiers.';
 /** Playback position. Mutated every frame, so it lives outside React state. */
-export const player = { cursor: 0, focus: null as [number, number, number] | null, jumped: 0 };
+export const player = { cursor: 0, focus: null as [number, number, number] | null, jumped: 0, /** where soldiers were last sent, and what came of it */ sent: null as { p: V3; ok: boolean | null; text: string; at: number } | null };
 export const perf = { simMs: 0, simTicks: 0, worst: 0 };
 
 /** What undo brings back. */
@@ -35,7 +36,7 @@ export interface Line { n: number; won: boolean; reason: string; stars: number; 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
-const PREFS = ['sound', 'music', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'gore'] as const;
+const PREFS = ['sound', 'music', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'gore', 'own', 'single'] as const;
 
 interface State {
   screen: Screen;
@@ -53,6 +54,8 @@ interface State {
   lift: number;
   fastenWith: FastenKind;
   sel: string | null;
+  /** soldiers selected together. Counts only while `sel` is one of them, see squad.ts */
+  squad: string[];
   rec: Recording | null;
   best: Recording | null;
   /** recordings that can be watched again, oldest first */
@@ -102,6 +105,9 @@ interface State {
   home: number;
   calm: boolean;
   big: boolean;
+  /** keys the player changed, and whether keys that print one character work at all */
+  own: Own;
+  single: boolean;
   /** blood on wounds and on the ground, limbs that come off */
   gore: boolean;
   /** replay: fade everything the selection never touched */
@@ -111,6 +117,8 @@ interface State {
   quality: 'low' | 'high';
   /** touch: a ghost is waiting for Place, Turn or Cancel. See view/editor.tsx */
   pending: boolean;
+  /** what the piece in hand would stand on, and how high */
+  stand: string;
   /** the side panel is open */
   panel: boolean;
   dialog: 'settings' | 'drafts' | 'help' | 'keys' | null;
@@ -135,6 +143,9 @@ interface State {
   start: () => void;
   build: () => void;
   leave: (to: 'build' | 'title') => void;
+  /** Not leaving after all: the siege goes on only if it was going. */
+  stay: () => void;
+  resume: boolean;
   review: () => void;
   watch: (r: Recording) => void;
   say: (m: string) => void;
@@ -219,9 +230,9 @@ export const useGame = create<State>((set, get) => {
   const remember = (p: Partial<State>, tag = '') => { const more = tag && tag === row && get().past.length; row = tag; set({ ...p, past: more ? get().past : [...get().past.slice(-99), snap()], future: [] }); store(); };
   const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
   return {
-    screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', sel: null,
-    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, guide: '', isolate: false, cinema: false,
+    screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', sel: null, squad: [],
+    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
+    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
@@ -277,7 +288,8 @@ export const useGame = create<State>((set, get) => {
       row = ''; set({ phase: 'run', skipping: false, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, hint: null, news: null, locked: false });
     },
     /** Back to the yard, or all the way to the title. A survival wave is never left by a slip of the finger. */
-    leave: to => { const s = get(); if (modeOf(s.sid) === 'survival' && s.phase === 'run' && !s.rec?.ended && s.leaving !== to) return set({ leaving: to, playing: false }); s.build(); if (to === 'title') set({ screen: 'title', sel: null, tool: 'select', toast: null }); },
+    stay: () => { const s = get(); if (s.leaving) set({ leaving: null, playing: s.resume }); },
+    leave: to => { const s = get(); if (modeOf(s.sid) === 'survival' && s.phase === 'run' && !s.rec?.ended && s.leaving !== to) return set({ leaving: to, resume: s.leaving ? s.resume : s.playing, playing: false }); s.build(); if (to === 'title') set({ screen: 'title', sel: null, tool: 'select', toast: null }); },
     build: () => {
       if (modeOf(get().sid) === 'long') { // saved on the way out, and there is no yard to go back to
         if (get().phase === 'run' && !get().rec?.result) send({ t: 'save' }); send({ t: 'stop' }); runId++; incoming = null; const l = get().long; return set({ phase: 'build', screen: l ? 'title' : 'long', rec: null, ledger: null, ideas: false, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, sel: null, tool: 'select' });
@@ -322,7 +334,8 @@ const pick = (p: unknown) => {
     const v = x[k];
     if (k === 'music') {
       if (typeof v === 'number' && v >= 0 && v <= 100) out.music = v;
-    } else if (k === 'quality' ? v === 'low' || v === 'high' : typeof v === 'boolean') Object.assign(out, { [k]: v });
+    } else if (k === 'own') out.own = readOwn(v);
+    else if (k === 'quality' ? v === 'low' || v === 'high' : typeof v === 'boolean') Object.assign(out, { [k]: v });
   }
   return out;
 };
@@ -355,7 +368,7 @@ function receive(m: FromWorker) {
   for (const c of m.commands) r.commands.push(c);
   if (m.built.length) { addBuilt(r, m.built); s.set({ rev: s.rev + 1 }); }
   if (m.ledger) { const late = (m.heard ?? 0) < told; if (!late) { for (const [k, n] of Object.entries(m.ledger.used)) used[k] = Math.max(used[k] ?? 0, n); s.set({ ledger: m.ledger, ...(m.live ? { bp: wholeYard({ ...s.bp, ...m.live }) } : {}) }); } }
-  for (const e of m.events) if (e.type === 'refused') s.say(e.observed);
+  for (const e of m.events) if (e.type === 'refused') s.say(e.observed); else if (e.type === 'moved' || e.type === 'noway') player.sent = { p: e.pos, ok: e.type === 'moved', text: e.type === 'noway' ? e.observed : '', at: performance.now() };
   perf.simMs += m.ms;
   perf.simTicks += m.ticks;
   perf.worst = Math.max(perf.worst, m.ms / Math.max(1, m.ticks));

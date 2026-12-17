@@ -24,7 +24,7 @@ export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; n
 };
 /** Collision groups: solid to everything, or to everything but other people. */
 const SOLID = 0x0001ffff, THIN = 0x0002fffe;
-export interface Goal { x: number; z: number; /** stop this close */ r: number; why: string }
+export interface Goal { x: number; z: number; /** height to stand at, where a place has two levels */ y?: number; /** stop this close */ r: number; why: string }
 export interface Person {
   i: number; b: Body; id: string; side: 'raid' | 'home'; type: RaiderType | UnitKind; hp: number; maxHp: number;
   size: number; r: number; hh: number; mass: number; seed: number; state: AgentState; reason: string; since: number;
@@ -66,8 +66,12 @@ export class Units {
   find(id: string) { return this.list.find(u => u.id === id); }
   at(u: Person): V3 { return this.sim.pos(u.b); }
   feet(u: Person) { return u.b.rb.translation().y - u.hh - u.r; }
-  /** Standing well above the walk grid, such as on a deck with a passage under it. */
-  perched(u: Person) { const p = this.at(u); return this.feet(u) > this.sim.floor(p[0], p[2]) + 0.6; }
+  /** Standing well above the ground level of the walk grid, such as on a deck with a passage under it. */
+  high(u: Person) { const p = this.at(u); return this.feet(u) > this.sim.floor(p[0], p[2]) + 0.6; }
+  /** Up there with no stairs, so no route leads anywhere. */
+  perched(u: Person) { return this.high(u) && !(this.sim.nav.tall && this.war.at(u) === this.war.home); }
+  /** The cell they stand on, on the right level. */
+  cell(u: Person) { return this.sim.nav.node(u.x, u.z, u.y - u.hh - u.r); }
 
   // ---- arriving ----
   private person(id: string, side: 'raid' | 'home', type: Person['type'], x: number, y: number, z: number, hp: number, maxHp: number, big: boolean, yaw: number): Person {
@@ -116,7 +120,7 @@ export class Units {
       if (u.b.gone) continue;
       if (u.state === 'down') { if (S.tick - u.since > 300) S.later(() => S.remove(u.b)); this.show(u); continue; }
       if (u.state === 'fallen') {
-        if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z) + .06) {
+        if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
         }
         this.tryRise(u); this.show(u); continue; }
@@ -137,32 +141,32 @@ export class Units {
   }
   /** Sends someone somewhere. Replans at once when the goal moved. */
   go(u: Person, goal: Goal | null, opt: PathOptions = {}) {
-    const g = u.goal, moved = !g !== !goal || (g && goal && Math.hypot(g.x - goal.x, g.z - goal.z) > 0.5); u.goal = goal; u.pathOpt = opt;
+    const g = u.goal, moved = !g !== !goal || (g && goal && (Math.hypot(g.x - goal.x, g.z - goal.z) > 0.5 || Math.abs((g.y ?? 0) - (goal.y ?? 0)) > 0.5)); u.goal = goal; u.pathOpt = opt;
     if (moved) { u.plannedAt = -1; u.next = Math.min(u.next, this.sim.tick + 1); if (!goal && u.side === 'home') { u.path = []; u.ok = false; } }
   }
   /** Stands still for a moment. Never cuts a longer hold short, such as a snare. */
   root(u: Person, ticks = 2) { u.hold = Math.max(u.hold, ticks); }
   arrived(u: Person, slack = 0.4) { const p = this.at(u); return !!u.goal && Math.hypot(p[0] - u.goal.x, p[2] - u.goal.z) < u.goal.r + slack; }
-  private linkStep(u: Person, k: number): NavLink | null { const a = u.path[k], b = u.path[k + 1]; if (b === undefined) return null; const n = this.sim.nav; return Math.abs((a % n.w) - (b % n.w)) > 1 || Math.abs(Math.floor(a / n.w) - Math.floor(b / n.w)) > 1 ? (n.links.find(l => l.a === a && l.b === b) ?? null) : null; }
+  private linkStep(u: Person, k: number): NavLink | null { const a = u.path[k], b = u.path[k + 1]; if (b === undefined) return null; const n = this.sim.nav; return Math.abs((a % n.w) - (b % n.w)) > 1 || Math.abs(Math.floor((a % n.n) / n.w) - Math.floor((b % n.n) / n.w)) > 1 ? (n.links.find(l => l.a === a && l.b === b) ?? null) : null; }
   private broken(u: Person, i: number) { const n = this.sim.nav; return n.blocked[u.size][u.path[i]] || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size) && !this.linkStep(u, i - 1)); }
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
   plan(u: Person) {
     const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = S.s.bell, e = S.s.entry, out = u.state === 'retreat';
     if (u.side === 'home' && !u.goal) return;
-    const g = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: 1.05 }), toBell = !out && !u.goal;
+    const g: { x: number; z: number; r: number; y?: number } = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: 1.05 }), toBell = !out && !u.goal;
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
-    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, u.pathOpt); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, n.tall ? { ...u.pathOpt, y0: p.y - u.hh - u.r, y1: g.y } : u.pathOpt); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     if (had && !blockedBy && res.ok && !first && old.length) {
-      let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + n.danger[old[i]]; }
+      let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + n.danger[old[i] % n.n]; }
       if (res.cost > left * 0.7 || left < 8) { u.via = was; return; } // keep the current route unless the new one is clearly better
     }
     u.path = res.cells; u.pi = 0; u.ok = res.ok;
     if (u.state !== 'seek' && u.state !== 'wait') return; // busy with a job, the route is only for later
     if (first) { this.note(u, res.ok ? 'seek' : 'wait', res.ok ? 'Found a route to the bell' : 'No way through yet, moving up to wait', true); return; }
     if (res.ok) {
-      let via: string | null = null; for (const c of res.cells) if (n.lastBlockTick[c] >= prev - 12 && n.lastBlockTick[c] >= 0 && !n.blocked[u.size][c]) { const w = n.names[n.lastBlocker[c]]; if (w && /^(post|beam|brace|plank|stone|block|wedge|gate|bridge)/.test(w)) { via = w; break; } }
+      let via: string | null = null; for (const c of res.cells) if (n.lastBlockTick[c] >= prev - 12 && n.lastBlockTick[c] >= 0 && !n.blocked[u.size][c]) { const w = n.names[n.lastBlocker[c]]; if (w && /^(post|beam|brace|plank|stone|block|wedge|gate|bridge|stairs|steps)/.test(w)) { via = w; break; } }
       const why = blockedBy ? `${label(blockedBy)} closed the old route` : u.via ? `Following ${label(u.via)} over the top` : via ? `An opening appeared near ${label(via)}` : had ? 'Found a shorter route' : 'A route opened'; this.note(u, 'seek', why, true);
       if (S.tick - u.told > 90) { u.told = S.tick; S.emit('reroute', u.id, `${label(u.id)} changed route`, arr(p), { other: blockedBy ?? via ?? undefined, inferred: why }); }
     } else if (had) {
@@ -176,7 +180,7 @@ export class Units {
     if (u.mem.hidden) return; const S = this.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(); if (u.state === 'fallen' || u.state === 'down') return;
     if (u.state === 'recovering') {
       const k = Math.min(1, (S.tick - u.since) / 42), f = u.from!, s = k * k * (3 - 2 * k), q1 = yawQ(u.yaw); let d = 0; for (let i = 0; i < 4; i++) d += f.q[i] * q1[i];
-      const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = S.floor(p.x, p.z);
+      const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = S.floor(p.x, p.z, f.p[1] - 0.3);
       rb.setTranslation({ x: p.x, y: f.p[1] * (1 - s) + (g + u.hh + u.r + 0.02) * s, z: p.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p)); this.note(u, u.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); this.waver(u); }
       return;
@@ -188,7 +192,7 @@ export class Units {
     // Once launched, the warg has no steering or extra upward impulse.
     if (u.leap) {
       const age = S.tick - u.leap.start;
-      if (age <= u.leap.duration + 4 && (age < 6 || lv.y < -.2 || lv.y > .2 || this.feet(u) > S.floor(p.x, p.z) + .08)) {
+      if (age <= u.leap.duration + 4 && (age < 6 || lv.y < -.2 || lv.y > .2 || this.feet(u) > S.floor(p.x, p.z, this.feet(u)) + .08)) {
         u.poseT = Math.min(.99, age / u.leap.duration);
         return;
       }
@@ -197,7 +201,7 @@ export class Units {
       this.note(u, 'seek', 'Landed');
     }
     if (u.climb) return this.ascend(u);
-    const n = S.nav, here = n.cell(p.x, p.z), feet = p.y - u.hh - u.r; let wx = 0, wz = 0, hop = false; const B = S.s.bell, db = Math.hypot(p.x - B[0], p.z - B[2]);
+    const n = S.nav, feet = p.y - u.hh - u.r, here = n.node(p.x, p.z, feet); let wx = 0, wz = 0, hop = false; const B = S.s.bell, db = Math.hypot(p.x - B[0], p.z - B[2]);
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
     if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
     else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); } }
@@ -226,10 +230,10 @@ export class Units {
       if (d < min) { const f = (min - d) / min; pressure += f; ax += (dx / d) * f * 2.2; az += (dz / d) * f * 2.2; }
       const ahead = -(dx * wx + dz * wz) / d; if (ahead > 0.75 && d < 1) { const lead = o.vx * wx + o.vz * wz, x = dx * wz - dz * wx; sp = Math.min(sp, Math.max(0.5, lead + (d - min) * 2)); if (lead < 0.4) { const s = (Math.abs(x) < 0.06 ? u.lean : Math.sign(x)) * 1.1; ax += wz * s; az -= wx * s; } } // round someone who stands still
     }
-    if (this.perched(u) || (u.side === 'home' && !u.path.length)) { ax = 0; az = 0; } // nobody gets nudged off a wall
+    if (this.high(u) || (u.side === 'home' && !u.path.length)) { ax = 0; az = 0; } // nobody gets nudged off a wall
     if (u.stuck > 0 && !thin) { u.stuck--; const t = wx; wx = wx * 0.4 - wz * u.lean * 0.9; wz = wz * 0.4 + t * u.lean * 0.9; }
     // Give way under pressure. A wet step or a landing takes a moment to regain traction.
-    if (S.realm && !u.seat && !this.perched(u)) {
+    if (S.realm && !u.seat && !this.high(u)) {
       const crowd = Math.min(1, pressure * 1.7);
       sp *= 1 - 0.26 * crowd - 0.1 * S.weather.rain;
       if (hop && crowd > 0.25) u.mem.unsteady = S.tick + 14;
@@ -238,6 +242,7 @@ export class Units {
     }
     let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
+    if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const hs = Math.hypot(lv.x, lv.z), look = u.sweep ? [Math.sin(u.sweep.yaw), 0, Math.cos(u.sweep.yaw)] : u.face && hs < 0.6 ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < 0.15) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
@@ -347,7 +352,7 @@ export class Units {
     }
     u.stress += 0.5 * this.calm(u); this.scare(p, 2.5, 0.15, u);
     if (u.hp > 0) { S.emit('hurt', u.id, `${label(u.id)} was hurt${says ? `: ${says}` : ''}`, p, { other: by, inferred: how }); this.waver(u); return; }
-    if (S.realm && u.side === 'raid') S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
+    if (S.realm && u.side === 'raid') S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); if (u.mem.load) S.realm?.dropped(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
     S.emit('down', u.id, `${label(u.id)} is out of the fight`, p, { other: by, inferred: how }); this.scare(p, 4, 0.5, u); if (u.type === 'captain') this.scare(p, 7, 0.8, u);
   }
   /** How hard a fright hits. A captain close by halves it. */
@@ -376,7 +381,7 @@ export class Units {
     const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
-    const c = S.nav.cell(p[0], p[2]), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c] && !S.nav.aloft(c)) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
+    const c = S.nav.node(p[0], p[2], p[1] - 0.3), g = c < 0 ? 0 : S.nav.height[c]; if ((c >= 0 && S.nav.blocked[u.size][c] && !S.nav.aloft(c)) || Math.abs(p[1] - g) > 1.2) return; const y = g + u.hh + u.r + 0.04; // beyond the grid is plain ground
     if (S.w.intersectionWithShape({ x: p[0], y, z: p[2] }, { x: 0, y: 0, z: 0, w: 1 }, new S.R.Capsule(u.hh, u.r * 0.9), undefined, undefined, u.b.col)) return;
     if (u.mem.flung) { rb.setLinearDamping(0); rb.setAngularDamping(.1); u.mem.flung = 0; }
     u.from = { p, q: qa(rb.rotation()) }; u.since = S.tick; this.note(u, 'recovering', 'Clear ground, standing up');
@@ -404,5 +409,5 @@ export class Units {
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
-  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined })); }
+  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2] } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined })); }
 }

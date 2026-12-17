@@ -44,11 +44,11 @@ export function Ending() {
 }
 /** Asked before a running wave is left. */
 export function Leaving() {
-  const { leaving, set, leave } = usePick('leaving', 'set', 'leave'); if (!leaving) return null;
+  const { leaving, stay, leave, resume } = usePick('leaving', 'stay', 'leave', 'resume'); if (!leaving) return null;
   return (
     <div className="ending"><div className="panel rise" role="dialog" aria-label="Leave this wave?">
       <h2>Leave this wave?</h2><p>It starts over when you come back, with the castle you sent into it. You can build again once it is fought.</p>
-      <div className="row2"><button type="button" className="go" autoFocus onClick={() => set({ leaving: null, playing: true })}>Keep fighting</button><button type="button" className="btn" onClick={() => leave(leaving)}>Leave</button></div>
+      <div className="row2"><button type="button" className="go" autoFocus onClick={stay}>{resume ? 'Keep fighting' : 'Stay here'}</button><button type="button" className="btn" onClick={() => leave(leaving)}>Leave</button></div>
     </div></div>
   );
 }

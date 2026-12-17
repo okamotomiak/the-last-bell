@@ -71,12 +71,12 @@ function wounds(o: Partial<Scenario>) {
 function traps(o: Partial<Scenario>) {
   const g = new Show(o); (['caltrops', 'pit', 'snare', 'oil', 'logroll'] as Kind[]).filter(k => k in SPEC).forEach((k, i) => { g.put(k, -7 + i * 3.4, 3); g.put(k, -7 + i * 3.4, 7, 0, {}, (t, a) => { a[8] = k === 'oil' ? (t < 6 ? 2.95 : 1) : 1; }); }); return g;
 }
-/** The seven buildings: finished with people at work, half built, worn and burning, or 25 of them for the frame rate test. */
+/** The buildings: finished with people at work, half built, worn and burning, or 25 of them for the frame rate test. */
 function village(o: Partial<Scenario>, state: string | null) {
   const g = new Show(o), up = (p: number, busy = 0.8, hp = 1): Anim => (_, a) => { a[7] = busy; a[8] = p; a[9] = hp; };
-  if (state === 'many') { for (let i = 0; i < +(new URLSearchParams(location.search).get('n') ?? 25); i++) g.put(BUILDINGS[i % 7], -8 + (i % 5) * 4, -5 + Math.floor(i / 5) * 3.6, 0, {}, up(1)); return g; }
-  if (state) { BUILDINGS.forEach((k, i) => [0, 1].forEach(j => g.put(k, -11.4 + i * 3.8, 1 + j * 4.4, 0, {}, state === 'build' ? up(j ? 0.75 : 0.35, 0) : j ? up(2.999, 0.4, 0.45) : up(1, 0.4, 0.3)))); return g; }
-  const spots: [number, number, number][] = [[-5.2, 0.4, 20], [-1.6, -0.6, 0], [2.2, -0.4, 0], [6.4, 0.2, -15], [-4.4, 4.8, 15], [0, 4.6, 0], [4.2, 4.8, -15]]; (['house', 'study', 'store', 'healer', 'lumber', 'farm', 'quarry'] as Kind[]).forEach((k, i) => g.put(k, spots[i][0], spots[i][1], spots[i][2], {}, up(1)));
+  if (state === 'many') { for (let i = 0; i < +(new URLSearchParams(location.search).get('n') ?? 25); i++) g.put(BUILDINGS[i % BUILDINGS.length], -8 + (i % 5) * 4, -5 + Math.floor(i / 5) * 3.6, 0, {}, up(1)); return g; }
+  if (state) { BUILDINGS.forEach((k, i) => [0, 1].forEach(j => g.put(k, -15.2 + i * 3.8, 1 + j * 4.4, 0, {}, state === 'build' ? up(j ? 0.75 : 0.35, 0) : j ? up(2.999, 0.4, 0.45) : up(1, 0.4, 0.3)))); return g; }
+  const spots: [number, number, number][] = [[-5.2, 0.4, 20], [-1.6, -0.6, 0], [2.2, -0.4, 0], [6.4, 0.2, -15], [-4.4, 4.8, 15], [0, 4.6, 0], [4.2, 4.8, -15], [8.6, 4.6, 0], [-8.6, 4.6, 10]]; (['house', 'study', 'store', 'healer', 'lumber', 'farm', 'quarry', 'pile', 'barracks'] as Kind[]).forEach((k, i) => g.put(k, spots[i][0], spots[i][1], spots[i][2], {}, up(1, k === 'pile' ? (3 * 25 + 2 * 5 + 4) / 124 : 0.8)));
   const v = (x: number, z: number, yaw: number, f?: Anim) => g.man('villager', 'home', x, z, yaw, f); v(-5.4, 6.5, 170, act(14, 1)); v(-3.1, 6.2, -150, act(14, 1.1, 0.4)); v(-0.5, 4.2, 160, act(14, 1.2, 0.2)); v(0.9, 5.4, -20, act(7, 1)); v(3.1, 6.6, 150, act(14, 1, 0.6)); v(5.5, 6.4, -130, act(7, 0.9, 0.3)); v(-3.4, 2.4, 80, walk(1, 0.1, 6, 0.1, 6)); v(2.2, 2.4, -90, walk(-1, 0, 4, 0.5)); v(6.6, 2.2, 10); return g;
 }
 /** The four people of the Long Siege beside a guard and a footman. Rows are people, columns are poses. */

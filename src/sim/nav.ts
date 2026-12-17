@@ -4,6 +4,8 @@ import type { Rect, V3 } from './model.ts';
 export const CELL = 0.25,
   STEP = 0.45,
   HEADROOM = 1.95;
+/** No second level here. */
+const NONE = -99;
 export const RADII = [0.25, 0.34, 0.34]; // two body sizes, and trolls
 const GIANT = 3.55; // what a troll needs overhead
 /** c centre, ax three unit axes, h half extents */
@@ -26,18 +28,21 @@ export interface PathOptions {
   /** How much danger matters. 1 is normal, 0 ignores it. */
   fear?: number;
   links?: boolean;
+  /** Height of the feet at the start and at the goal, where a place has two levels. */
+  y0?: number; y1?: number;
   /** Danger map to weigh instead of the raiders' one. */
   map?: Float32Array;
 }
 /** What a blocker is made of, read from its id. */
 export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5, HOUSE = 6;
-const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer)-/.test(id) ? HOUSE : OTHER);
+const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {
   w: number; d: number; n: number; yard: Rect;
   /** Walking height per cell, and the ground height under it (negative in a moat). */
   height: Float32Array; base: Float32Array;
+  /** Set once there are stairs or somebody is sent somewhere. From then on every place has two levels: cell c, and c + n for a deck with room to walk under it. Until then the second one is left out. */ tall = false;
   /** Set once a troll has come. Until then the third size is left out. */ giants = false; blocked: Uint8Array[]; owner: Int32Array; lastBlockTick: Int32Array; lastBlocker: Int32Array; names: string[] = [];
   crowd: Float32Array;
   /** Added walking cost per cell. Rebuilt by units.ts from fire lanes, archers, fire and known traps. */
@@ -53,10 +58,10 @@ export class Nav {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
-    const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v);
-    this.height = f(); this.base = f(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f(); this.top = i(-1); this.queue = i();
-    this.blocked = [0, 1, 2].map(() => new Uint8Array(n));
-    this.owner = i(-1); this.lastBlockTick = i(-1); this.lastBlocker = i(-1); this.from = i(); this.stamp = i(); this.closed = i();
+    const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * 2).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * 2).fill(v);
+    this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.queue = i2();
+    this.blocked = [0, 1, 2].map(() => new Uint8Array(n * 2).fill(1, n));
+    this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []);
     for (let c = 0; c < n; c++) if (moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1)) this.base[c] = -depth;
   }
@@ -69,8 +74,12 @@ export class Nav {
     return this.yard.x0 + ((c % this.w) + 0.5) * CELL;
   }
   z(c: number) {
-    return this.yard.z0 + (Math.floor(c / this.w) + 0.5) * CELL;
+    return this.yard.z0 + (Math.floor((c % this.n) / this.w) + 0.5) * CELL;
   }
+  /** The level of a place that someone with their feet at y is on. */
+  node(x: number, z: number, y: number) { const c = this.cell(x, z); return this.tall && c >= 0 && Math.abs(this.height[c + this.n] - y) < Math.abs(this.height[c] - y) ? c + this.n : c; }
+  /** The level of cell m that a step from a leads to. */
+  lift(a: number, m: number) { return this.tall && Math.abs(this.height[m + this.n] - this.height[a]) < Math.abs(this.height[m] - this.height[a]) ? m + this.n : m; }
 
   /** Vertical line through each covered cell, clipped against the box grown sideways by r. */
   private raster(s: Solid, r: number, put: (c: number, lo: number, hi: number) => void) {
@@ -134,6 +143,9 @@ export class Nav {
         if (s.hi > h) { h = s.hi; who = s.id; }
       }
       this.height[c] = h; this.top[c] = who;
+      if (!this.tall) continue;
+      let up = NONE, on = -1; for (const s of sp) { if (s.lo <= h + HEADROOM) continue; if (on >= 0 && s.lo > up + HEADROOM) break; if (s.hi > up) { up = s.hi; on = s.id; } }
+      this.height[c + this.n] = up; this.top[c + this.n] = on;
     }
     let changed = false;
     for (let k = 0; k < (this.giants ? 3 : 2); k++) {
@@ -162,6 +174,10 @@ export class Nav {
           this.lastBlocker[c] = who;
         }
         if (k === 1) this.owner[c] = b ? who : -1;
+        if (!this.tall) continue;
+        const a = c + this.n, y = this.height[a]; let shut = y === NONE || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
+        if (!shut) for (const s of this.spans[c]) if (s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + STEP || s.mv)) { shut = 1; this.lastBlocker[a] = s.id; break; }
+        if (shut !== bl[a]) { changed = true; bl[a] = shut; }
       }
     }
     return changed;
@@ -176,8 +192,8 @@ export class Nav {
   steps: Uint16Array[] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
-    const { through, fear = 1, links = true, map = this.danger } = opt;
-    let s = this.cell(sx, sz);
+    const { through, fear = 1, links = true, map = this.danger, y0, y1 } = opt;
+    let s = y0 === undefined ? this.cell(sx, sz) : this.node(sx, sz, y0);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
     const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || this.lastBlocker[c] < 0 ? Infinity : through(this.names[this.lastBlocker[c]])) : 0);
@@ -225,7 +241,8 @@ export class Nav {
     };
     // in a great castle a near enough route will do: full searches for a hundred people would not keep up
     const great = this.great && !through, lean = great ? 1.5 : 1, home = great && links && !!this.open && Math.hypot(gx - this.bell[0], gz - this.bell[1]) < 1, lost = home && !this.open![size][s], can = home && !lost && this.steps ? this.open![size] : null, steps = this.steps?.[size]; let since = 0;
-    const H = (c: number) => can ? (can[c] ? steps![c] * 1.3 : 5000) : (Math.max(0, Math.hypot(this.x(c) - gx, this.z(c) - gz) - gr) / CELL) * lean;
+    const H = (c: number) => this.tall && y1 !== undefined && Math.abs(this.height[c] - y1) > 1 ? Math.max(0.5, far(c)) : far(c);
+    const far = (c: number) => can ? (can[c] ? steps![c] * 1.3 : 5000) : (Math.max(0, Math.hypot(this.x(c) - gx, this.z(c) - gz) - gr) / CELL) * lean;
     this.g[s] = 0;
     this.from[s] = -1;
     this.stamp[s] = run;
@@ -246,7 +263,7 @@ export class Nav {
         goal = c;
         break;
       }
-      const i = c % this.w, j = (c / this.w) | 0, tc = toll(c);
+      const i = c % this.w, j = ((c % this.n) / this.w) | 0, tc = toll(c);
       const relax = (m: number, w: number) => {
         const g = this.g[c] + w;
         if (this.closed[m] !== run && (this.stamp[m] !== run || g < this.g[m])) {
@@ -258,17 +275,17 @@ export class Nav {
           if (!di && !dj) continue;
           const ni = i + di, nj = j + dj;
           if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
-          const m = nj * this.w + ni;
+          const mb = nj * this.w + ni, m = this.lift(c, mb);
           if (this.closed[m] === run) continue;
           let t = 0;
           if (!this.passable(c, m, size) || tc) {
             if (!through || (di && dj)) continue;
             t = toll(m) || rise(c, m);
             if (t === Infinity || (!t && !tc && this.height[c] <= this.height[m] + STEP)) continue;
-          } else if (di && dj && (!this.passable(c, c + di, size) || !this.passable(c, c + dj * this.w, size))) continue;
+          } else if (di && dj && (!this.passable(c, this.lift(c, j * this.w + ni), size) || !this.passable(c, this.lift(c, nj * this.w + i), size))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
-          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[m] * 0.5 + map[m] * fear + (this.height[m] !== this.height[c] && !t ? 0.6 : 0)) + t);
+          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (this.height[m] !== this.height[c] && !t ? 0.6 : 0)) + t);
         }
       if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost + (l.queue ?? 0) * WAIT);
     }
@@ -284,6 +301,11 @@ export class Nav {
     let far = 0; const put = (c: number) => { if (!out[c]) { out[c] = 1; q[tail++] = c; if (steps) steps[c] = far; } };
     for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % w) + di, j = ((s / w) | 0) + dj, c = j * w + i; if (i >= 0 && j >= 0 && i < w && j < this.d && !b[c] && Math.hypot(this.x(c) - x, this.z(c) - z) <= r) put(c); }
     const ok = (a: number, m: number) => !b[m] && Math.abs(H[a] - H[m]) <= STEP;
+    while (this.tall && head < tail) { // the same on two levels
+      const c = q[head++], i = c % w, o = c % this.n, j = (o / w) | 0; if (steps) far = steps[c] + 1; const at = (di: number, dj: number) => { if (i + di < 0 || i + di >= w || j + dj < 0 || j + dj >= this.d) return -1; const m = this.lift(c, o + dj * w + di); return ok(c, m) ? m : -1; }, l = at(-1, 0), e = at(1, 0), u = at(0, -1), d = at(0, 1);
+      for (const m of [l, e, u, d, l >= 0 && u >= 0 ? at(-1, -1) : -1, e >= 0 && u >= 0 ? at(1, -1) : -1, l >= 0 && d >= 0 ? at(-1, 1) : -1, e >= 0 && d >= 0 ? at(1, 1) : -1]) if (m >= 0) put(m);
+      for (const n of this.links) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
+    }
     while (head < tail) {
       const c = q[head++], i = c % w, j = (c / w) | 0; if (steps) far = steps[c] + 1; const l = i > 0 && ok(c, c - 1), e = i < w - 1 && ok(c, c + 1), u = j > 0 && ok(c, c - w), d = j < this.d - 1 && ok(c, c + w);
       if (l) put(c - 1); if (e) put(c + 1); if (u) put(c - w); if (d) put(c + w);
@@ -314,7 +336,7 @@ export class Nav {
   aloft(c: number) { return c >= 0 && this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE; }
   nearestFree(c: number, size: number) {
     const i = c % this.w,
-      j = (c / this.w) | 0;
+      j = ((c % this.n) / this.w) | 0;
     let best = c,
       bd = 1e9;
     for (let dj = -4; dj <= 4; dj++)
@@ -322,7 +344,7 @@ export class Nav {
         const a = i + di,
           b = j + dj;
         if (a < 0 || b < 0 || a >= this.w || b >= this.d) continue;
-        const m = b * this.w + a,
+        const m = this.lift(c, b * this.w + a),
           dd = di * di + dj * dj;
         if (!this.blocked[size][m] && dd < bd && Math.abs(this.height[m] - this.height[c]) < 1) {
           bd = dd;
@@ -340,10 +362,10 @@ export class Nav {
       n = Math.ceil(Math.hypot(dx, dz) / (CELL * 0.5));
     let p = a;
     for (let i = 1; i <= n; i++) {
-      const c = this.cell(x0 + (dx * i) / n, z0 + (dz * i) / n);
+      let c = this.cell(x0 + (dx * i) / n, z0 + (dz * i) / n); if (c >= 0) c = this.lift(p, c);
       if (c < 0 || (c !== p && (!this.passable(p, c, size) || Math.abs(this.height[c] - this.height[p]) > 0.1))) return false;
       p = c;
     }
-    return true;
+    return !this.tall || p === b;
   }
 }

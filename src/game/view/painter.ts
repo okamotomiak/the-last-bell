@@ -1,6 +1,6 @@
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
-import { SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
@@ -25,6 +25,8 @@ export interface PaintState {
   sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: string | null;
   /** the film camera: people right in front of it fade */
   lens: THREE.Vector3 | null;
+  /** where the selected barracks sends its soldiers */
+  flag?: V3 | null;
 }
 const idHash = new Map<string, number>();
 export const seedOf = (id: string) => { let h = idHash.get(id); if (h === undefined) { let n = 7; for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) | 0; idHash.set(id, (h = hash(n, 11))); } return h; };
@@ -34,7 +36,7 @@ export function pieceThing(p: Piece, tone = 0): Thing {
   const s = SPEC[p.kind], q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
   return { meta: meta(p.id, s.shape, log ? (post ? [0.2, s.size[1], 0.2] : [s.size[1] / 2, s.size[0], s.size[1] / 2]) : s.size, p.kind), pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
-const HALF = 0.87;
+const HALF = 0.87, tilt = new THREE.Quaternion();
 export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
 export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   const b = s.bell, log = (id: string, d: V3, p: V3, q: readonly number[]) => ({ meta: meta(id, 'log', d, undefined, 'home', true), pose: at(p, q) });
@@ -121,6 +123,7 @@ export class Painter {
       for (const t of s.still) if (t.meta.id !== s.hide) this.body(t.meta, t.pose, 0, t.wear, 0);
       for (const t of s.ties) for (const p of t.parts) if (p.host !== s.hide) this.tie(p, null, 0);
     }
+    if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
     for (const b of this.list) b.end();
   }
@@ -175,6 +178,12 @@ export class Painter {
           P.set(0, d[1] / 2, 0).applyQuaternion(Q).add(V);
         }
         B.ladder.put(M.compose(P, Q, S.set(d[0] / 0.55, d[1], 1))); if (lit) this.burnAlong(lit, 1, d[1], 0.1, seed); break;
+      }
+      case 'stairs': { // a board for each step, two sloping strings under them and posts at the high end
+        const T = treads(d as V3), L = Math.hypot(d[1], d[2]) - 0.15, high = d[2] / 2 - 0.1, log = (x: number, y: number, z: number, len: number, w: number, tip: number) => { M.compose(V.set(x, y, z).applyQuaternion(Q).add(P), q2.copy(Q).multiply(tilt.setFromAxisAngle(U.set(1, 0, 0), tip)), S.set(w, len, w)); B.log.put(M); };
+        pen.tint(C.sawn, j); for (const t of T) { M.compose(V.set(0, t.c[1] + t.h[1] - 0.045, t.c[2]).applyQuaternion(Q).add(P), Q, S.set(d[0], 0.09, t.h[2] * 2 + 0.04)); B.slab.put(M); }
+        pen.tint(C.barkB, j); for (const s of [-1, 1]) { log(s * (d[0] / 2 - 0.12), -0.2, -0.05, L, 0.085, Math.atan2(d[2], d[1])); log(s * (d[0] / 2 - 0.12), -0.05, high, d[1] - 0.1, 0.09, 0); if (T.length > 4) log(s * (d[0] / 2 - 0.12), -d[1] / 4 - 0.05, 0, d[1] / 2 - 0.1, 0.08, 0); }
+        if (lit) this.blaze(b.id, lit, d, seed); break;
       }
       case 'gate': this.gate(b, a, lit); break;
       case 'bridge': this.bridge(b, lit); break;

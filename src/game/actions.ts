@@ -1,30 +1,36 @@
 'use client';
 // What buttons and keys do. Both call these, so touch, mouse and keyboard always behave the same.
 import { SAMPLE, type Command } from '../sim/tune.ts';
-import type { V3 } from '../sim/model.ts';
+import { isTrap, type UnitKind, type V3 } from '../sim/model.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
-import { applyGhost, isPlacing, removePiece, turned, type Tool } from './editing.ts';
+import { applyGhost, isPieceTool, isPlacing, removePiece, turned, type Tool } from './editing.ts';
 import { frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
+import { ARMS } from '../sim/village.ts';
+import { train } from './squad.ts';
 import { foesToWatch, isDown, isFoe, marksOf, ordersFor } from './story.ts';
 
-const G = () => useGame.getState();
+const G = () => useGame.getState(), isUnit = (t: string): t is UnitKind => t in ARMS;
 const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
   const g = G(), m = g.phase === 'build' && g.tool === 'select' && g.sel ? turned(g.sel, by, g.bp, g.scenario()) : null; if (!m) return false;
-  if (m.error) g.say(m.error); else g.edit(applyGhost(m, g.scenario())); return true;
+  if (m.error) g.say(m.error); else g.edit(applyGhost(m, g.scenario()), by.lift ? `lift:${g.sel}` : undefined); return true;
 };
-export const turn = (d = G().tool === 'select' ? 90 : 45) => { const g = G(); if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
-export const raise = (d: number) => { const g = G(); if (!change({ lift: d })) g.set({ lift: Math.max(0, +(g.lift + d).toFixed(2)) }); };
+/** The same step before and after a piece is put down. */
+export const turn = (d = 45) => { const g = G(); if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
+/** True when there is something in hand or selected that can hang higher or lower. */
+export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool; return p ? !p.fixed && !isTrap(p.kind) : k === 'arch' || (isPieceTool(k) && !isTrap(k)); };
+export const raise = (d: number) => { const g = G(); if (liftable() && !change({ lift: d })) g.set({ lift: Math.max(0, +(g.lift + d).toFixed(2)) }); };
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
 /** Takes another of this one in hand. */
-export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
 export const duplicate = () => copy(G().sel);
 let last: Tool | null = null; useGame.subscribe(g => { if (isPlacing(g.tool)) last = g.tool; });
 /** The piece or person that was in hand most recently. */
 export const lastUsed = () => last;
 export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
-  const g = G(), closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
+  const g = G(), L = g.phase === 'run' && g.ledger; if (L && isUnit(tool)) return train(tool); // in the Long Siege they come from a barracks
+  const closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
   g.set({ tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
   if (isPlacing(tool)) g.meet(tool);
 };
@@ -38,9 +44,10 @@ export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(
 export const leap = (d: 1 | -1) => { const r = G().rec, at = player.cursor + 30; if (!r) return; const list = marksOf(r), e = d > 0 ? list.find(x => x.tick > at + 1) : list.findLast(x => x.tick < at - 1); if (e) jump(e); };
 export const look = (pos: V3) => { G().set({ cinema: false }); player.focus = pos; };
 /** Selects the next raider or engine that matters and looks at it. */
+let watched = '';
 export const nextThreat = () => {
-  const g = G(), r = g.rec; if (!r) return; const ids = foesToWatch(r, player.cursor), id = ids[(ids.indexOf(g.sel ?? '') + 1) % ids.length]; if (!id) return g.say('No raiders in the yard.');
-  const b = r.bodies.find(x => x?.id === id), p = b && placeAt(r, b.slot, frameAt(r, player.cursor)); g.set({ sel: id, tool: 'select' }); if (p) look(p);
+  const g = G(), r = g.rec; if (!r) return; const ids = foesToWatch(r, player.cursor), id = ids[(ids.indexOf(watched) + 1) % ids.length]; if (!id) return g.say('No raiders in the yard.');
+  const b = r.bodies.find(x => x?.id === id), p = b && placeAt(r, b.slot, frameAt(r, player.cursor)); watched = id; if (g.tool === 'select') g.set({ sel: id }); if (p) look(p); // a piece in hand stays there
 };
 const SPEEDS = [0.25, 1, 2];
 export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(2, (i < 0 ? 1 : i) + d))] }); };

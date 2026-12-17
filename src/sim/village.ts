@@ -4,7 +4,7 @@ import { hash } from './math.ts';
 import { ENGINE } from './tune.ts';
 import {
   BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
-  type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind,
+  type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
 } from './model.ts';
 import { readScars } from './wounds.ts';
 
@@ -14,17 +14,19 @@ export type Price = Partial<Record<Good, number>>;
 export type Stock = Record<Good, number>;
 export type Level = 'easy' | 'normal' | 'hard';
 
-/** People per building, what they bring in each second when all of it runs, and how long it takes to put up. */
+/** People per building, what they make each second while all of them are at it (carrying it away comes on top), and how long it takes to put up. */
 export const SITE: Record<BuildingKind, { hands: number; makes?: Good; rate: number; build: number }> = {
-  house: { hands: 0, rate: 0, build: 8 }, lumber: { hands: 2, makes: 'wood', rate: 0.85, build: 8 }, quarry: { hands: 2, makes: 'stone', rate: 0.8, build: 10 }, farm: { hands: 2, makes: 'food', rate: 0.85, build: 8 },
-  store: { hands: 0, rate: 0, build: 12 }, study: { hands: 2, rate: 0.5, build: 12 }, healer: { hands: 1, rate: 0, build: 12 },
+  house: { hands: 0, rate: 0, build: 8 }, lumber: { hands: 2, makes: 'wood', rate: 1.82, build: 8 }, quarry: { hands: 2, makes: 'stone', rate: 1.7, build: 10 }, farm: { hands: 2, makes: 'food', rate: 1.82, build: 8 },
+  store: { hands: 0, rate: 0, build: 12 }, study: { hands: 2, rate: 0.5, build: 12 }, healer: { hands: 1, rate: 0, build: 12 }, pile: { hands: 0, rate: 0, build: 4 }, barracks: { hands: 0, rate: 0, build: 10 },
 };
-export const BASE = { room: 4, house: 3, cap: 250, store: 150, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
+/** Seconds in a barracks before a villager comes out as a soldier, and how many can wait. */
+export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, guard: 8, crossbow: 10, knight: 16 }, LINE = 8;
+export const BASE = { room: 4, house: 3, /** what a stockpile holds of each, what a storehouse adds, and what fits beside the bell when there is neither */ pile: 250, store: 150, bare: 60, /** what one person carries, and what a raider grabs */ load: 8, grab: 10, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
 const wood = (n: number): Price => ({ wood: n });
 export const PRICE: Record<Kind | UnitKind, Price> = {
-  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18),
+  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
   ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 8 }, caltrops: { stone: 5 }, pit: wood(6), snare: wood(3), oil: { wood: 3, food: 8 }, logroll: wood(14),
-  house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, study: wood(26), healer: { wood: 24, stone: 14 },
+  house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, pile: wood(10), study: wood(26), barracks: wood(20), healer: { wood: 24, stone: 14 },
   archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, villager: {},
 };
 export const TIE: Record<FastenKind, Price> = { rope: {}, iron: { stone: 1 }, mortar: { stone: 1 } };
@@ -69,6 +71,13 @@ export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[
 export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(p => PRICE[p.kind]), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => TIE[f.kind])].reduce<Price>((s, p) => add(s, p), {});
 export const priceText = (p: Price) => GOODS.filter(g => Math.ceil(p[g] ?? 0)).map(g => `${Math.ceil(p[g]!)} ${g}`).join(', ') || 'Free';
 
+/** What one building of a kind can hold of each good. */
+export const holds = (k: string) => (k === 'pile' ? BASE.pile : k === 'store' ? BASE.store : 0);
+/** What a building brings in each second, with the walk to a stockpile `far` metres away and back. Measured, see tests/stock.test.ts. */
+export const yieldOf = (k: BuildingKind, far: number, hands = SITE[k].hands, better = 1) => { const K = SITE[k], each = (K.rate * better) / Math.max(1, K.hands), work = BASE.load / each; return (hands * BASE.load) / (work + far * 0.95 + 2.7); };
+/** The way from a building to the nearest place that takes goods, or to the bell. */
+export const wayTo = (pieces: { kind: string; x: number; z: number }[], x: number, z: number, bell = LONG.bell) => { const d = pieces.filter(p => holds(p.kind)).map(p => Math.hypot(p.x - x, p.z - z)); return Math.max(0, (d.length ? Math.min(...d) : Math.hypot(bell[0] - x, bell[2] - z)) - 2.2); };
+
 // ---- who comes ----
 export interface Wave { n: number; people: Partial<Record<RaiderType, number>>; engines: EngineSpec['type'][]; big: boolean; /** hits more than usual each of them takes, as a share */ tough: number }
 type Pick = { k: RaiderType | EngineSpec['type']; from: number; pts: number; w: number; max: (n: number) => number };
@@ -92,7 +101,7 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
 export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) * (n % 5 === 0 ? 1.45 : 1) * { easy: 1.15, normal: 1, hard: 0.92 }[level];
 
 // ---- the saved state ----
-export interface Site { done: number; want: number; waiting?: number }
+export interface Site { done: number; want: number; waiting?: number; /** a barracks: who is ordered, seconds left for the first, and where they gather */ queue?: UnitKind[]; left?: number; flag?: V3 }
 export type Scar = { x: number; z: number; kind: 'ash' | 'dent' | 'path' };
 export const SCAR_LIMIT = 96;
 export const stageOf = (wear: number) => wear >= 0.8 ? 2 : wear >= 0.55 ? 1 : 0;
@@ -120,6 +129,7 @@ export interface Village {
   repairs?: Record<string, number>;
   blocked?: Record<string, { open: number; clearing: boolean }>;
   scars?: Scar[];
+  /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
   /** who was in the yard when it was saved */
   raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number }[];
   /** highest number used so far for each kind, so names never repeat */
@@ -130,16 +140,17 @@ export interface Ledger extends Village {
   cap: number; room: number; people: number; villagers: number; idle: number; hiding: boolean;
   /** per second, with everyone at work who is at work now */
   jams: { gate: string; debris: string; clearing: boolean }[];
-  income: Stock;
+  /** barracks with a villager on the way, or inside */ arms: Record<string, 'coming' | 'inside'>;
+  income: Stock; /** how far each workplace carries its goods */ ways: Record<string, number>;
   hands: Record<string, number>; coming: Wave; left: number;
 }
-export const START: Record<Level, Stock> = { easy: { wood: 190, stone: 50, food: 80 }, normal: { wood: 150, stone: 35, food: 60 }, hard: { wood: 120, stone: 25, food: 45 } };
+export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
 export const FIRST = 95;
 export function newVillage(level: Level, seed: number, army: Army = 'classic'): { village: Village; blueprint: Blueprint } {
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
   return {
-    village: { v: 1, army, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, sites: { 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1 } },
-    blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0)], fastenings: [], units: [man(1, -2.5, -4.6), man(2, 2.4, -4.4), man(3, -3.4, -5.6), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
+    village: { v: 1, army, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
+    blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0), at('pile', -2.7, -4.4, 0)], fastenings: [], units: [man(1, -1, -3), man(2, 2.4, -4.4), man(3, 1.4, -3.2), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
   };
 }
 const terrain = (): Box[] => [-1, 1].flatMap((s): Box[] => [{ c: [s * 15.2, 2, 6], h: [2.8, 2, 1.7] }, { c: [s * 16.6, 1.4, 9.4], h: [1.4, 1.4, 1.7] }, { c: [s * 6.2, 1.5, 6], h: [1.5, 1.5, 1.3] }]);
@@ -161,9 +172,12 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   const here = <T extends { type: string; x: number; z: number; hp: number }>(l: T[], kinds: object): T[] => (Array.isArray(l) ? l : []).filter(r => r && Object.hasOwn(kinds, r.type) && num(r.x, -40, 40) && num(r.z, -40, 60) && num(r.hp, 0, 1e4));
   const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, LONG)) continue; seen.add(p.id); pieces.push(p); }
   const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } return { ...u, wounds }; });
-  const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 6) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
+  const used = { ...v.used }; if (!v.piles && !pieces.some(p => p.kind === 'pile')) { // a siege from before stockpiles gets one for free, if there is room near the bell
+    const [bx, , bz] = LONG.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, LONG, b.rubble)) continue; pieces.push(p); break; } }
+  const armed = (o?: Site): Partial<Site> => { const queue = (Array.isArray(o?.queue) ? o.queue : []).filter(k => Object.hasOwn(ARMS, k)).slice(0, LINE), flag = Array.isArray(o?.flag) && o.flag.length === 3 && o.flag.every(n => num(n, -60, 60)) ? o.flag : undefined; return { queue, flag, left: queue.length && num(o?.left, 0, 60) ? o.left : undefined }; };
+  const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { ...(p.kind === 'barracks' ? armed(v.sites[p.id]) : {}), waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 99) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
   const blocked = Object.fromEntries(Object.entries(v.blocked ?? {}).filter(([id,j]) => seen.has(id) && j && num(j.open,0,1) && typeof j.clearing === 'boolean'));
   const repairs = Object.fromEntries(Object.entries(v.repairs ?? {}).filter(([id, amount]) => seen.has(id) && num(amount, 0.000001, 1)));
   const scars = Array.isArray(v.scars) ? v.scars.slice(-SCAR_LIMIT).filter(m => m && num(m.x, -60, 60) && num(m.z, -60, 60) && ['ash', 'dent', 'path'].includes(m.kind)) : [];
-  return { village: { ...v, army: readArmy(v.army), repairs, scars, blocked, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, used, piles: true, army: readArmy(v.army), repairs, scars, blocked, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }

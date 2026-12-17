@@ -102,7 +102,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   } else if (m.t === 'command') {
     if (m.run !== run || !sim || sim.ended) return;
     sim.command(m.cmd);
-    if (!sim.realm) return;
+    if (!sim.realm) { if (m.cmd.type === 'move') { sim.flush(); if (!busy) pump(); } return; } // an answer to show, also while paused
     // building goes on while the siege is paused, so it has to show without a step
     heard++;
     told = true;

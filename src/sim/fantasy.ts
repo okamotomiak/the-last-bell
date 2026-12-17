@@ -60,7 +60,7 @@ export function pounce(us: Units, u: Person) {
   if (d < 3.25 || S.T.gravity <= 0) return false;
   const x = dx / d, z = dz / d, ground = us.feet(u);
   const distance = Math.min(4.3, d - (foe ? 1.05 : .35));
-  const cell = (m: number) => n.cell(u.x + x * m, u.z + z * m);
+  const cell = (m: number) => n.node(u.x + x * m, u.z + z * m, ground);
   const landing = cell(distance);
   let front = 0;
   for (let m = .25; m < d; m += .25) {

@@ -1,15 +1,16 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cost, isBow, isTrap, isKind, label, type EngineType } from '../../sim/model.ts';
+import { cost, isBow, isTrap, isKind, label, type EngineType, type UnitKind } from '../../sim/model.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump } from '../actions.ts';
 import { alive, diff, frameAt, noteAt, rootId, deeds, isFailure, hpAt, moodAt, summarize, placeAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
-import { clockAt, keep, modeOf, player, small, useGame } from '../store.ts';
+import { MANY, chooseAll, squadOf } from '../squad.ts';
+import { clockAt, coarse, keep, modeOf, player, small, useGame } from '../store.ts';
 import { about, clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
-import { B, Meter, Seg, usePick, useTick } from './bits.tsx';
+import { B, Kbd, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { engineAt, injuriesAt } from '../condition.ts';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
@@ -31,7 +32,7 @@ function Why({ r }: { r: Recording }) {
       {chain.length > 0 ? <><h3>Why it was lost</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow s={first.moved} lead="Moved first" />}</>}
       {!won && stars && <><h3>Stars</h3>{stars}</>}
       {first.broke && <button type="button" className="btn" aria-pressed={cinema} onClick={() => set({ cinema: !cinema })}><Icon n="film" size={18} /> Film of the biggest collapse</button>}
-      {won && next && <button type="button" className="btn" onClick={again}>Run it again <kbd aria-hidden>N</kbd></button>}
+      {won && next && <button type="button" className="btn" data-again onClick={again}>Run it again <Kbd k="again" /></button>}
     </>
   );
 }
@@ -74,7 +75,9 @@ export function Picked({ children }: { children?: ReactNode }) {
   useEffect(() => expand(null), [r, phase, sel]);
   // on a small screen the card goes where it does not cover who was tapped
   const away = useMemo(() => { const m = small() && r?.bodies.find(x => x?.id === sel), p = m && placeAt(r!, m.slot, frameAt(r!, player.cursor)), at = p && onScreen(p); return !!at && (innerWidth > innerHeight ? at[0] < 0.5 : at[1] > 0.45); }, [sel, r]);
-  if (!sel || !r) return null;
+  if (!sel || !r) return null; const squad = phase === 'run' ? squadOf(useGame.getState()) : [];
+  if (squad.length > 1) { const n = new Map<string, number>(); for (const i of squad) { const k = i.split('-')[0]; n.set(k, (n.get(k) ?? 0) + 1); } return (
+    <aside className="panel inspect picked" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Squad kinds={[...n.keys()]} /></aside>); }
   if (phase === 'review' && panel && expanded !== sel && !isolate) {
     return <button type="button" className="btn panel tab inspect-tab" onClick={() => expand(sel)}>
       <Icon n="eye" size={20} /> Inspect {label(sel)}
@@ -85,17 +88,19 @@ export function Picked({ children }: { children?: ReactNode }) {
   else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
     <aside className="panel inspect picked" data-away={away} aria-label="Selected">
-      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="F" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
+      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b>{label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
       {b?.kind === 'engine' && b.type ? (b.born <= c
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
         : <p>Not in the yard yet</p>) : <p>{line}</p>}
       {why && <p className="dim">{why}</p>}
-      {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
+      {squad.length === 1 && <Squad kinds={[b!.type!]} />}{person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
       {b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{b?.type && (person || b.kind === 'engine' || (isKind(b.type) && isTrap(b.type))) && <Tally r={r} id={b.id} at={phase === 'review' ? Infinity : c} folk={person} />}{children}
-      {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{e.observed}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="F" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
+      {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{e.observed}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="focus" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );
 }
+/** What soldiers can be told, and quick ways to take more of them along. */
+const Squad = ({ kinds }: { kinds: string[] }) => <><p className="dim">{coarse() ? 'Tap' : 'Click'} the ground or a wall to send them there.{!coarse() && ' Shift adds more.'}</p><div className="tools">{kinds.map(k => <button type="button" key={k} className="btn" onClick={() => chooseAll(k)}>All {MANY[k as UnitKind] ?? k}</button>)}<button type="button" className="btn" onClick={() => chooseAll()}>Everyone</button></div></>;
 /** "3 × Shield bearer, 1 × Axeman", or the names when there are only one or two. */
 const roll = (ids: string[]) => { if (ids.length < 3) return ids.map(label).join(', '); const n = new Map<string, number>(); for (const id of ids) { const k = label(id).replace(/ \d+\w*$/, ''); n.set(k, (n.get(k) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} × ${k}`).join(', '); };
 /** What it did to the other side: the whole siege in a review, so far while it runs. */
@@ -126,7 +131,7 @@ export function Review() {
       <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(clockAt(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(clockAt(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
       <Seg<Tab> label="Review" value={tab} of={[['why', 'Why'], ['events', 'Events'], ['minds', 'Raiders'], ['runs', 'Runs']]} go={setTab} />
       <div ref={body} className="scroll body">{tab === 'why' ? <Why r={r} /> : tab === 'events' ? <Events r={r} /> : tab === 'minds' ? <Minds r={r} /> : <Runs r={r} />}</div>
-      <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" title="B" onClick={build}>Rebuild</button></> : <><button type="button" className="go" title="B" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'}</button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" onClick={again}>Try again <kbd aria-hidden>N</kbd></button>}</>}</footer>
+      <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></> : <><button type="button" className="go" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'} <Kbd k="rebuild" /></button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" data-again onClick={again}>Try again <Kbd k="again" /></button>}</>}</footer>
     </aside>
   );
 }

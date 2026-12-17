@@ -4,7 +4,8 @@ import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isSton
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
-import { isPieceTool, isPlacing, isUnitTool, movePiece, type Tool } from '../editing.ts';
+import { isPieceTool, isPlacing, isUnitTool, movePiece, standing, type Tool } from '../editing.ts';
+import { toYard } from '../keys.ts';
 import { GROUPS } from '../siege.ts';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
@@ -12,7 +13,7 @@ import { about, coming, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
-import { B, Meter, Seg, usePick, useScenario } from './bits.tsx';
+import { B, Kbd, Meter, Seg, usePick, useScenario } from './bits.tsx';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
 import { Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
@@ -20,10 +21,7 @@ import { Between } from './Survival.tsx';
 
 export const toolCost = (t: Tool) => (isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
 export const allowed = (t: Tool, s: Scenario) => (isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
-export const KEYED: Partial<Record<Tool, string>> = { select: '1', post: '2', beam: '3', stone: '4', fasten: '5', erase: '6', archer: '7', guard: '8', mason: '9' };
 const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'People', kinds: UNIT_KINDS }];
-/** Everything in the build bar of this yard, left to right. */
-export const onBar = (s: Scenario) => PALETTE.flatMap(g => g.kinds).filter(t => allowed(t, s));
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
@@ -34,20 +32,22 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
 function Tile({ t, over }: { t: Tool; over: boolean }) {
-  const on = useGame(g => g.tool === t), a = about(t)!; return <button type="button" className="tile" aria-pressed={on} title={`${a.name}${KEYED[t] ? ` (${KEYED[t]})` : ''}. ${a.line}`} aria-label={`${a.name}, ${toolCost(t)} credits. ${a.line}`} data-dear={over} onClick={() => pickTool(on ? 'select' : t)}><Icon n={t} size={26} /><span>{a.name}</span><i className="num">{toolCost(t)}</i>{KEYED[t] && <kbd aria-hidden>{KEYED[t]}</kbd>}</button>;
+  const on = useGame(g => g.tool === t), a = about(t)!; return <button type="button" className="tile" aria-pressed={on} title={`${a.name}. ${a.line}`} aria-label={`${a.name}, ${toolCost(t)} credits. ${a.line}`} data-dear={over} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={26} /><span>{a.name}</span><i className="num">{toolCost(t)}</i><Kbd k={t} /></button>;
 }
+/** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
+export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
 export function Dock() {
   const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), [far, setFar] = useState<'next' | 'back' | null>(null);
   useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [s]);
   useInSight(rail, tool); const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
   return (
     <section className="dock" aria-label="Pieces">
-      <div className="fixed-tools" role="toolbar" aria-label="Tools">{([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={`${name} (${KEYED[t]}${t === 'select' ? ' or Q' : ''})`} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span><kbd aria-hidden>{KEYED[t]}</kbd></button>)}</div>
+      <div className="fixed-tools" role="toolbar" aria-label="Tools">{([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}</div>
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
         {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} over={toolCost(t) > left} />)}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
-      <button type="button" className="go start" disabled={!!err} title="Space" onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
+      <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
     </section>
   );
 }
@@ -65,15 +65,15 @@ export function Tip() {
 }
 /** Beside the thumb: what can be done with the piece in hand. */
 export function Adjust() {
-  const { tool, pending, fastenWith, set, lift, snap, pref, ledger } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
+  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
       {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
       {stone && <Seg label="Set new stone" value={fastenWith === 'mortar' ? 'mortar' : 'rope'} of={[['rope', 'Dry'], ['mortar', 'Mortar']]} go={v => set({ fastenWith: v })} />}
-      <div className="cluster">
-        {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} k="G" on={snap} go={() => pref({ snap: !snap })} />}{!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower" k="Z" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
-        {pending ? <><B n="close" label="Cancel" text="Cancel" go={cancelPending} /><B n="turn" label="Turn" text="Turn" go={() => turnPending()} /><button type="button" className="go place" onClick={placePending}>Place</button></> : <B n="turn" label="Turn" text="Turn" k="R" go={() => turn()} />}
-      </div>
+      <div className="hand">{stand && k && !isTrap(k) && <output className="panel stand">{stand}</output>}<div className="cluster">
+        {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} text={snap ? 'Snap on' : 'Snap off'} k="snap" on={snap} go={() => pref({ snap: !snap })} />}{!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
+        {pending ? <><B n="close" label="Cancel" text="Cancel" go={cancelPending} /><B n="turn" label="Turn" text="Turn" go={() => turnPending()} /><button type="button" className="go place" onClick={placePending}>Place</button></> : <B n="turn" label="Turn" text="Turn" k="turn" go={() => turn()} />}
+      </div></div>
     </div>
   );
 }
@@ -98,10 +98,10 @@ function Inspector() {
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
-      {p?.fixed ? <p>Part of the castle. It stays where it is.</p> : <div className="pad" role="group" aria-label="Move a little"><span>Move</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Arrow key, Shift for more" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>}
+      {p?.fixed ? <p>Part of the castle. It stays where it is.</p> : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}
       <div className="tools">
-        {!p?.fixed && <B n="turn" label="Turn" k="R" go={() => turn(90)} />}{p && !p.fixed && !isTrap(p.kind) && <><B n="raise" label="Raise" k="E" go={() => raise(0.25)} /><B n="lower" label="Lower" k="Z" go={() => raise(-0.25)} /></>}{!p?.fixed && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="T" go={() => tilt()} />}
-        {!p?.fixed && <B n="copy" label="Duplicate" k="C" go={duplicate} />}<B n="eye" label="Look closer" k="F" go={focusSelected} />{!p?.fixed && <B n="erase" label="Remove" k="Del" go={remove} />}
+        {!p?.fixed && <B n="turn" label="Turn" k="turn" go={() => turn()} />}{p && !p.fixed && !isTrap(p.kind) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{!p?.fixed && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
+        {!p?.fixed && <B n="copy" label="Copy into your hand" k="copy" go={duplicate} />}<B n="eye" label="Look closer" k="focus" go={focusSelected} />{!p?.fixed && <B n="erase" label="Remove" k="remove" go={remove} />}
       </div>
     </aside>
   );

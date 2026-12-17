@@ -7,6 +7,7 @@ import type { FromWorker, ToWorker } from '../../sim/worker.ts';
 import { headTick, newRecording, type Recording } from '../recording.ts';
 import { coarse, player, useGame } from '../store.ts';
 import { calm } from '../view/live.ts';
+import { meaning, typing } from '../keys.ts';
 import { B, Seg, usePick, useTick } from '../ui/bits.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { DEMOS } from './demos.ts';
@@ -55,7 +56,7 @@ function Picture({ id, name }: { id: string; name: string }) {
       <div className="g-tools">
         <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
         {mode === 'play' && <><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} go={() => (playing ? useGame.setState({ playing: false }) : over() ? start(id, 'play') : useGame.setState({ playing: true }))} /><B n="turn" label="From the start" go={() => start(id, 'play')} /></>}
-        <B n="home" label="Reset the view" k="H" go={reset} />
+        <B n="home" label="Reset the view" k="yard" go={reset} />
       </div>
       {mode === 'play' && <Progress />}
     </section>
@@ -63,13 +64,13 @@ function Picture({ id, name }: { id: string; name: string }) {
 }
 
 export default function FieldGuide() {
-  const id = entryOf(useGame(g => g.guide)).id, e = entryOf(id), at = ENTRIES.indexOf(e), g = GROUPS[e.group as Group], foe = e.group === 'raiders' || e.group === 'siege', [list, setList] = useState(false), page = useRef<HTMLElement>(null), title = useRef<HTMLHeadingElement>(null), nav = useRef<HTMLElement>(null), touch = coarse(), say = (t: string) => words(t, touch);
+  const id = entryOf(useGame(g => g.guide)).id, e = entryOf(id), at = ENTRIES.indexOf(e), g = GROUPS[e.group as Group], foe = e.group === 'raiders' || e.group === 'siege', [list, setList] = useState(false), page = useRef<HTMLElement>(null), title = useRef<HTMLHeadingElement>(null), nav = useRef<HTMLElement>(null), touch = coarse(), own = useGame(q => q.own), say = (t: string) => words(t, touch, own);
   const by = (n: number) => ENTRIES[(at + n + ENTRIES.length) % ENTRIES.length], go = (to: string) => { openGuide(to); setList(false); };
   useEffect(() => { page.current?.scrollTo(0, 0); title.current?.focus({ preventScroll: true }); }, [id]);
   useEffect(() => { const n = nav.current, b = n?.querySelector<HTMLElement>('[aria-current]'); if (n && b && (b.offsetTop < n.scrollTop + 40 || b.offsetTop + b.offsetHeight > n.scrollTop + n.clientHeight)) n.scrollTop = b.offsetTop - n.clientHeight / 2; }, [id, list]);
   useEffect(() => { // heard before the yard's own keys
     const key = (k: KeyboardEvent) => {
-      if (k.metaKey || k.ctrlKey || k.altKey) return; const did = k.key === 'ArrowRight' ? () => go(by(1).id) : k.key === 'ArrowLeft' ? () => go(by(-1).id) : k.key === 'Escape' ? () => (list ? setList(false) : closeGuide()) : k.code === 'KeyH' ? reset : k.code === 'KeyF' || k.key === 'Home' ? () => {} : null;
+      const el = k.target as HTMLElement, g = useGame.getState(); if (k.metaKey || k.ctrlKey || k.altKey || g.dialog || typing(el) || (k.key !== 'Escape' && el.matches('input, [role=slider]'))) return; const id = meaning(k, 'build', g.own, g.single), did = k.key === 'ArrowRight' ? () => go(by(1).id) : k.key === 'ArrowLeft' ? () => go(by(-1).id) : k.key === 'Escape' ? () => (list ? setList(false) : closeGuide()) : id === 'yard' ? reset : id === 'focus' ? () => {} : null;
       if (!did) return; k.stopPropagation(); if (k.key.startsWith('Arrow')) k.preventDefault(); did();
     };
     window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true);

@@ -1,0 +1,32 @@
+// Soldiers under orders while a siege runs: who is selected, sending them somewhere, and ordering new ones at a barracks.
+import type { UnitKind, V3 } from '../sim/model.ts';
+import type { Ledger } from '../sim/village.ts';
+import { play } from './sound.ts';
+import { alive, type Recording } from './recording.ts';
+import { modeOf, order, player, useGame } from './store.ts';
+import { isDown } from './story.ts';
+
+type Game = ReturnType<typeof useGame.getState>;
+const G = () => useGame.getState();
+/** Soldiers can be sent about in the sieges that go on, not in the short challenges. */
+export const canMove = (g: Pick<Game, 'phase' | 'sid' | 'rec'>) => g.phase === 'run' && !!g.rec && !g.rec.result && ['long', 'survival'].includes(modeOf(g.sid));
+/** Everyone who takes orders right now. */
+export const soldiers = (r: Recording) => r.bodies.filter(b => b?.kind === 'unit' && b.side !== 'raid' && b.type !== 'villager' && alive(b, player.cursor) && !isDown(r, b.id, player.cursor));
+/** Who is selected. Selecting anything else lets them go, so nothing has to be cleared. */
+export const squadOf = (g: Pick<Game, 'phase' | 'sid' | 'rec' | 'sel' | 'squad'>): string[] => {
+  if (!g.sel || !canMove(g)) return []; const ok = new Set(soldiers(g.rec!).map(b => b.id)); return g.squad.includes(g.sel) ? g.squad.filter(i => ok.has(i)) : ok.has(g.sel) ? [g.sel] : [];
+};
+export const choose = (ids: string[]) => { if (ids.length) G().set({ squad: ids, sel: ids[0], tool: 'select' }); };
+/** Adds one, or lets them go when they were in already. */
+export const toggleOne = (id: string) => { const was = squadOf(G()), now = was.includes(id) ? was.filter(i => i !== id) : [...was, id]; if (now.length) choose(now); else G().set({ sel: null, squad: [] }); };
+/** Everyone of a kind, or every soldier there is. */
+export const chooseAll = (kind?: string) => { const r = G().rec; if (r) choose(soldiers(r).filter(b => !kind || b.type === kind).map(b => b.id)); };
+export const MANY: Partial<Record<UnitKind, string>> = { archer: 'archers', guard: 'guards', mason: 'masons', crossbow: 'crossbows', knight: 'knights' };
+/** The barracks that is selected, if one is. Its flag goes wherever the next press lands. */
+export const hallOf = (g: Pick<Game, 'sel' | 'ledger' | 'phase'>) => (g.phase === 'run' && g.sel?.startsWith('barracks-') && g.ledger?.sites[g.sel] ? g.sel : null);
+/** Every barracks there is, the one with the shortest line first. */
+export const halls = (L: Ledger) => Object.keys(L.sites).filter(i => i.startsWith('barracks-')).sort((a, b) => Number(L.sites[b].done >= 1) - Number(L.sites[a].done >= 1) || (L.sites[a].queue?.length ?? 0) - (L.sites[b].queue?.length ?? 0));
+/** Orders a soldier at the selected barracks, or at the one with the shortest line. */
+export const train = (kind: UnitKind) => { const g = G(), id = hallOf(g) ?? (g.ledger && halls(g.ledger)[0]); if (!id) return g.say('Build a barracks first'); if (order({ type: 'train', id, kind })) play('knock', 0.3); };
+/** Sends whoever is selected, or moves the flag of the selected barracks. */
+export const march = (p: V3) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p; if (ids.length ? order({ type: 'move', ids, x, y, z }) : hall && order({ type: 'flag', id: hall, x, y, z })) player.sent = { p, ok: null, text: '', at: performance.now() }; };
