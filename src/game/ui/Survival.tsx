@@ -1,4 +1,5 @@
 'use client';
+import { scoreKey } from '../../sim/armies.ts';
 import { heal as healed, healCost, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
@@ -31,7 +32,7 @@ export function Between() {
 }
 /** Ending card over the replay. */
 export function Ending() {
-  const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[sv.difficulty];
+  const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[scoreKey(sv.difficulty, sv.army)];
   return (
     <div className="ending"><div className="panel rise" role="dialog" aria-label={ending === 'won' ? 'You held ten waves' : 'The siege is over'}>
       <ResultBell won={ending === 'won'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>

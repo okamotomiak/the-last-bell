@@ -1,3 +1,4 @@
+import { creatures, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE } from './tune.ts';
@@ -77,8 +78,9 @@ const POOL: Pick[] = [
 ];
 const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, pts: 14, w: 2, max: () => 1 }, { k: 'ballista', from: 11, pts: 10, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, pts: 22, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, pts: 20, w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
-export function waveOf(seed: number, n: number, level: Level): Wave {
+export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic'): Wave {
   let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
+  if (army !== 'classic') return { n, people: creatures(army, n, level, true), big, engines: [], tough: Math.min(2, Math.max(0, n - 12) * .08) };
   let pts = (2.2 + 2 * n + 0.22 * n * n) * k * (big ? 1.45 : 1) * (n > 20 ? 1.06 ** (n - 20) : 1); const people: Wave['people'] = {}, engines: Wave['engines'] = [];
   const draw = (pool: Pick[], left: number, have: (k: string) => number) => { const can = pool.filter(p => p.from <= n && p.pts <= left && have(p.k) + 1 <= Math.max(1, p.max(n))), sum = can.reduce((s, p) => s + p.w, 0); let x = rand() * sum; return can.find(p => (x -= p.w) <= 0) ?? can.at(-1); };
   for (let budget = pts * 0.4; engines.length < 3; ) { const p = n >= 7 && (big || rand() < 0.65) ? draw(ENGINES, budget, k => engines.filter(e => e === k).length) : undefined; if (!p) break; engines.push(p.k as EngineSpec['type']); budget -= p.pts; pts -= p.pts; }
@@ -107,6 +109,7 @@ export interface Raider { type: RaiderType; x: number; z: number; hp: number; /*
 /** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
 export const HOLD = 8;
 export interface Village {
+  army?: Army;
   v: 1; level: Level; seed: number;
   /** the last wave that came, and seconds until the next one */
   wave: number; next: number;
@@ -132,10 +135,10 @@ export interface Ledger extends Village {
 }
 export const START: Record<Level, Stock> = { easy: { wood: 190, stone: 50, food: 80 }, normal: { wood: 150, stone: 35, food: 60 }, hard: { wood: 120, stone: 25, food: 45 } };
 export const FIRST = 95;
-export function newVillage(level: Level, seed: number): { village: Village; blueprint: Blueprint } {
+export function newVillage(level: Level, seed: number, army: Army = 'classic'): { village: Village; blueprint: Blueprint } {
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
   return {
-    village: { v: 1, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, sites: { 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1 } },
+    village: { v: 1, army, level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, sites: { 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1 } },
     blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0)], fastenings: [], units: [man(1, -2.5, -4.6), man(2, 2.4, -4.4), man(3, -3.4, -5.6), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
   };
 }
@@ -151,7 +154,7 @@ LONG.starter = newVillage('normal', 1).blueprint;
 export const longScenario = (v: Village): Scenario => ({ ...LONG, seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
-const RAID: Record<RaiderType, 1> = { footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1 };
+const RAID: Record<RaiderType, 1> = { zombie: 1, orc: 1, troll: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');
@@ -162,5 +165,5 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   const blocked = Object.fromEntries(Object.entries(v.blocked ?? {}).filter(([id,j]) => seen.has(id) && j && num(j.open,0,1) && typeof j.clearing === 'boolean'));
   const repairs = Object.fromEntries(Object.entries(v.repairs ?? {}).filter(([id, amount]) => seen.has(id) && num(amount, 0.000001, 1)));
   const scars = Array.isArray(v.scars) ? v.scars.slice(-SCAR_LIMIT).filter(m => m && num(m.x, -60, 60) && num(m.z, -60, 60) && ['ash', 'dent', 'path'].includes(m.kind)) : [];
-  return { village: { ...v, repairs, scars, blocked, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, army: readArmy(v.army), repairs, scars, blocked, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }

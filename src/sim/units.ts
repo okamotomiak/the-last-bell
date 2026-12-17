@@ -9,11 +9,15 @@ import type { Q4 } from './model.ts';
 import { War, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW } from './shots.ts';
+import { Horde } from './horde.ts';
 import { Ladders } from './ladders.ts';
 import { gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
+  zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
+  orc: { hp: 4, pace: 1.04, big: .65, name: 'Orc' },
+  troll: { hp: 12, pace: .68, big: 1, name: 'Troll' },
   footman: { hp: 3, pace: 1, big: 0.35, name: 'Footman' }, axeman: { hp: 3, pace: 0.96, big: 0.6, name: 'Axeman' }, shield: { hp: 5, pace: 0.82, big: 1, name: 'Shield' },
   ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
 };
@@ -47,6 +51,7 @@ const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
+  horde?: Horde;
   list: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   constructor(sim: Simulation) {
     this.sim = sim; this.ladders = new Ladders(sim, this); this.war = new War(sim, this); this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
@@ -63,7 +68,7 @@ export class Units {
 
   // ---- arriving ----
   private person(id: string, side: 'raid' | 'home', type: Person['type'], x: number, y: number, z: number, hp: number, maxHp: number, big: boolean, yaw: number): Person {
-    const S = this.sim, i = this.born++, h = (n: number) => hash(S.bp.seed + i * 17, n), size = big ? 1 : 0, r = RADII[size], hh = big ? 0.62 : 0.6, mass = big ? 112 : 78;
+    const S = this.sim, i = this.born++, h = (n: number) => hash(S.bp.seed + i * 17, n), size = big ? 1 : 0, r = RADII[size], hh = type === 'troll' ? .98 : big ? .62 : .6, mass = type === 'troll' ? 215 : big ? 112 : 78;
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size, type, side });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
@@ -79,7 +84,10 @@ export class Units {
   /** Brings a raider in. Used by waves, siege engines and their crews. */
   recruit(type: RaiderType, x: number, z: number): Person {
     const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${(this.named[type] = (this.named[type] ?? 0) + 1)}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI);
-    u.pace = F.pace; this.sim.emit('spawn', u.id, `${label(u.id)} entered the yard`, [x, 0, z]); raiderInit(this, u); return u;
+    u.pace = F.pace;
+    if (type === 'zombie') { u.nerve = Infinity; this.horde ??= new Horde(this); }
+    if (type === 'troll') u.nerve *= 2.5;
+    this.sim.emit('spawn', u.id, `${label(u.id)} entered the yard`, [x, 0, z]); raiderInit(this, u); return u;
   }
   private arrive() {
     const S = this.sim, e = S.s.entry;
@@ -93,7 +101,7 @@ export class Units {
   roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
 
   // ---- the two halves of a tick ----
-  before() { this.arrive(); this.feel(); this.ladders.before(); this.war.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
+  before() { this.arrive(); this.feel(); this.ladders.before(); this.war.before(); this.horde?.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
   private feel() { for (const u of this.list) if (!u.b.gone) { const p = u.b.rb.translation(), q = u.b.rb.linvel(); u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
   after() {
     const S = this.sim; this.feel();
@@ -162,6 +170,10 @@ export class Units {
       if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p)); this.note(u, u.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); this.waver(u); }
       return;
     }
+    if (u.type === 'zombie' && this.horde?.brace(u)) {
+      u.b.col.setCollisionGroups(THIN);
+      return;
+    }
     if (u.climb) return this.ascend(u);
     const n = S.nav, here = n.cell(p.x, p.z), feet = p.y - u.hh - u.r; let wx = 0, wz = 0, hop = false; const B = S.s.bell, db = Math.hypot(p.x - B[0], p.z - B[2]);
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
@@ -219,11 +231,23 @@ export class Units {
   }
   /** Follows a ladder or ramp. Anything that takes the ladder away drops the climber. */
   private ascend(u: Person) {
-    const c = u.climb!, S = this.sim, rb = u.b.rb, via = c.link.via; if (!S.nav.links.some(l => l.id === c.link.id)) { u.climb = null; return this.topple(u, `${label(c.link.id)} went down under them`, c.link.id); }
+    const c = u.climb!, S = this.sim, rb = u.b.rb, via = c.link.via;
+    const pile = this.horde?.owns(c.link);
+    if (pile) u.b.col.setCollisionGroups(THIN);
+    if (!pile && !S.nav.links.some(l => l.id === c.link.id)) { u.climb = null; return this.topple(u, `${label(c.link.id)} went down under them`, c.link.id); }
     c.d += (c.link.rate * u.limp) / HZ; let d = c.d, k = 0; while (k < via.length - 2 && d > dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
     const a = via[k], b = via[k + 1], L = Math.max(0.01, dist(a, b)), t = Math.min(1, d / L), q = add(a, [(b[0] - a[0]) * t, (b[1] - a[1]) * t, (b[2] - a[2]) * t]), dir = sub(b, a), on = Math.max(0, 1 - c.d / 0.4); q[0] += (c.x - via[0][0]) * on; q[2] += (c.z - via[0][2]) * on; // the first step is a step, not a jump
     rb.setTranslation({ x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.pose = ANIM.climb; u.poseT = (c.d * 0.8) % 1; if (Math.hypot(dir[0], dir[2]) > 0.1) u.yaw = Math.atan2(dir[0], dir[2]); rb.setRotation(qo(yawQ(u.yaw)), true);
-    if (k === via.length - 2 && t >= 1) { u.climb = null; u.pose = 0; u.plannedAt = -1; u.next = S.tick + 1; u.path = []; this.note(u, (u.mem.was as AgentState) === 'climb' ? 'seek' : ((u.mem.was as AgentState) ?? 'seek'), 'Over the top'); }
+    // The last segment of a pile is a drop, not a ladder on the far
+    // side. Release over clear ground and let gravity and fall damage act.
+    if (pile && k >= via.length - 3) u.pose = ANIM.move;
+    if (k === via.length - 2 && (pile || t >= 1)) {
+      if (pile) {
+        u.b.col.setCollisionGroups(SOLID);
+        u.mem.thin = 0;
+        rb.setLinvel({ x: 0, y: 0, z: -1.4 }, true);
+      }
+      u.climb = null; u.pose = 0; u.plannedAt = -1; u.next = S.tick + 1; u.path = []; this.note(u, (u.mem.was as AgentState) === 'climb' ? 'seek' : ((u.mem.was as AgentState) ?? 'seek'), 'Over the top'); }
   }
 
   // ---- harm ----
@@ -258,7 +282,7 @@ export class Units {
     const dx = u.x - foe.x, dz = u.z - foe.z;
     const facing = dx * Math.sin(foe.yaw) + dz * Math.cos(foe.yaw) > .15;
     const block = foe.type === 'guard' || foe.type === 'footman' || foe.type === 'shield';
-    const parry = foe.type === 'knight' || foe.type === 'axeman' || foe.type === 'captain';
+    const parry = foe.type === 'knight' || foe.type === 'orc' || foe.type === 'axeman' || foe.type === 'captain';
     if (contact) hit();
     const result = !contact ? 'windup' : hp > foe.hp ? 'hit' : !facing ? 'evade' :
       block ? 'block' : parry ? 'parry' : 'evade';

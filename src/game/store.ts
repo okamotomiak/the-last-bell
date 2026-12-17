@@ -1,3 +1,4 @@
+import { scoreKey, type Army } from '../sim/armies.ts';
 import { create } from 'zustand';
 import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
 import { SPEC, cost, isStone, label, pairKey, runError, used, type Blueprint, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
@@ -68,7 +69,7 @@ interface State {
   long: Long | null;
   /** stores, people and ideas of the Long Siege right now */
   ledger: Ledger | null;
-  longBests: Partial<Record<Level, { minutes: number; wave: number }>>;
+  longBests: Partial<Record<string, { minutes: number; wave: number }>>;
   /** goes up when something is built or untied while the siege runs */
   rev: number;
   /** the ideas are open */
@@ -85,7 +86,7 @@ interface State {
   locked: boolean;
   /** survival: the player wants to leave a running wave and has to confirm */
   leaving: 'build' | 'title' | null;
-  bests: Partial<Record<Difficulty, { score: number; wave: number }>>;
+  bests: Partial<Record<string, { score: number; wave: number }>>;
   progress: Record<string, Done>;
   drafts: Draft[];
   note: string;
@@ -140,8 +141,8 @@ interface State {
   /** says what something is, the first time only */
   meet: (id: string) => void;
   setSiege: (p: Partial<Siege>) => void;
-  begin: (d: Difficulty) => void;
-  beginLong: (d: Level) => void;
+  begin: (d: Difficulty, army?: Army) => void;
+  beginLong: (d: Level, army?: Army) => void;
   mend: (id?: string) => void;
   heal: (id?: string) => void;
   clear: (id?: string) => void;
@@ -296,8 +297,8 @@ export const useGame = create<State>((set, get) => {
       const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = p.shape !== undefined || p.moat !== undefined || p.large !== undefined ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
       remember({ siege, bp: lost || bp.units.length < s.bp.units.length ? bp : s.bp }); keep(`siege:${s.sid}`, siege); if (lost) s.say(`${lost} ${lost === 1 ? 'piece does' : 'pieces do'} not fit the new yard. Undo brings them back.`);
     },
-    begin: d => { const sv = newSurvival(d, (Date.now() % 1e6) + 1); void (async () => { await save('survival', sv); await forget('survival:run'); await forget('log:survival'); await forget('last:survival'); await get().open('survival'); if (!storage.usable) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); })(); },
-    beginLong: level => { const long = newVillage(level, (Date.now() % 1e6) + 1); void (async () => { send({ t: 'stop' }); runId++; set({ long }); await save('long', long); await forget('log:long'); await get().open('long'); if (!storage.usable && get().phase !== 'run') { set({ sid: 'long', long, bp: wholeYard(long.blueprint), screen: 'play', phase: 'build', tool: 'select', sel: null }); get().start(); } })(); },
+    begin: (d, army) => { const sv = newSurvival(d, (Date.now() % 1e6) + 1, army); void (async () => { await save('survival', sv); await forget('survival:run'); await forget('log:survival'); await forget('last:survival'); await get().open('survival'); if (!storage.usable) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); })(); },
+    beginLong: (level, army) => { const long = newVillage(level, (Date.now() % 1e6) + 1, army); void (async () => { send({ t: 'stop' }); runId++; set({ long }); await save('long', long); await forget('log:long'); await get().open('long'); if (!storage.usable && get().phase !== 'run') { set({ sid: 'long', long, bp: wholeYard(long.blueprint), screen: 'play', phase: 'build', tool: 'select', sel: null }); get().start(); } })(); },
     heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
     mend: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = repair(s.sv, id); if (sv === s.sv) return s.say('Not enough credits for that repair'); remember({ sv, bp: sv.blueprint }); },
     clear: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(salvage(s.sv, id)); remember({ sv, bp: sv.blueprint }); if (id) set({ sel: null }); },
@@ -371,7 +372,7 @@ export function turnOver(tick: number) { const n = incoming, first = n?.frames[0
 function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey']) {
   const s = useGame.getState(), m = modeOf(s.sid), res = r.result, best = m === 'challenge' && better(r, s.best) ? r : s.best, p: Partial<State> = { best }, wave = m === 'survival' ? s.sv?.wave : undefined;
   const line: Line = { n: (s.log.at(-1)?.n ?? 0) + 1, won: !!res?.won, reason: res?.reason ?? 'Stopped early', stars: res?.stars ?? 0, cost: cost(r.blueprint), seconds: +timeOf(res?.tick ?? headTick(r)).toFixed(1), wave };
-  if (m === 'long') { const v = s.ledger, old = v && s.longBests[v.level]; if (v) { line.wave = v.wave; line.seconds = Math.round(v.time); if (!old || v.time / 60 > old.minutes) { p.longBests = { ...s.longBests, [v.level]: { minutes: +(v.time / 60).toFixed(1), wave: v.wave } }; keep('longBests', p.longBests); } } p.long = null; p.ending = 'lost'; void forget('long'); r.n = line.n; p.log = [...s.log, line].slice(-30); keep('log:long', p.log); useGame.setState(p); return; }
+  if (m === 'long') { const v = s.ledger, old = v && s.longBests[scoreKey(v.level, v.army)]; if (v) { line.wave = v.wave; line.seconds = Math.round(v.time); if (!old || v.time / 60 > old.minutes) { p.longBests = { ...s.longBests, [scoreKey(v.level, v.army)]: { minutes: +(v.time / 60).toFixed(1), wave: v.wave } }; keep('longBests', p.longBests); } } p.long = null; p.ending = 'lost'; void forget('long'); r.n = line.n; p.log = [...s.log, line].slice(-30); keep('log:long', p.log); useGame.setState(p); return; }
   r.n = line.n; p.log = [...s.log, line].slice(-30); keep(`log:${s.sid}`, p.log); keep(`last:${s.sid}`, r);
   // ponytail: six recordings in memory, the summary lines go back further
   p.runs = [...s.runs, r].filter((x, i, a) => x === best || i >= a.length - (small() ? 3 : 6));
@@ -381,8 +382,8 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   }
   if (m === 'simulator') p.lab = { ...s.lab, [s.slot]: { rec: r, dials: s.dials } };
   if (m === 'survival' && s.sv && res && survey) {
-    const first = !s.sv.won, sv = settle(applyResult(s.sv, { ...res, events: r.events, survey })), old = s.bests[sv.difficulty], done = sv.history.filter(h => h.won).length; Object.assign(p, { sv, bp: sv.blueprint, past: [], future: [], ending: sv.over ? 'lost' : sv.won && first ? 'won' : null });
-    if (!old || sv.best > old.score || done > old.wave) { p.bests = { ...s.bests, [sv.difficulty]: { score: Math.round(Math.max(sv.best, old?.score ?? 0)), wave: Math.max(done, old?.wave ?? 0) } }; keep('bests', p.bests); } keep('survival', sv); keep('survival:run', null);
+    const first = !s.sv.won, sv = settle(applyResult(s.sv, { ...res, events: r.events, survey })), old = s.bests[scoreKey(sv.difficulty, sv.army)], done = sv.history.filter(h => h.won).length; Object.assign(p, { sv, bp: sv.blueprint, past: [], future: [], ending: sv.over ? 'lost' : sv.won && first ? 'won' : null });
+    if (!old || sv.best > old.score || done > old.wave) { p.bests = { ...s.bests, [scoreKey(sv.difficulty, sv.army)]: { score: Math.round(Math.max(sv.best, old?.score ?? 0)), wave: Math.max(done, old?.wave ?? 0) } }; keep('bests', p.bests); } keep('survival', sv); keep('survival:run', null);
   }
   useGame.setState(p);
 }

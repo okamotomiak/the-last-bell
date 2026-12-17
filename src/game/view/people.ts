@@ -20,7 +20,61 @@ function shieldGrip(k: Kit, depth = GRIP_DEPTH) {
   k.bar([0, -0.1, -depth], [0, 0.1, -depth], 0.019, { c: COL.dark });
   for (const y of [-0.1, 0.1]) k.bar([0, y, -depth], [0, y, 0], 0.017, { c: COL.iron, s: 'iron' });
 }
+// Creature heads use their own silhouettes, jaws and skin instead of a
+// human face underneath a helmet. Forward is local +Z.
+const brute = (troll: boolean) => kit(k => {
+  const skin = troll ? '#889082' : '#73844b', jaw = troll ? '#6c776b' : '#586636';
+  const w = troll ? .18 : .137;
+  k.geo(new THREE.IcosahedronGeometry(w, 1).scale(1, 1.05, 1), { c: skin, at: [0, .126, .04] });
+  k.box(w * 1.67, .124, .19, { c: jaw, at: [0, .06, w + .01] }, .035);
+  k.box(w * 1.16, .027, .025, { c: COL.soot, at: [0, .081, w + .102] }, .005);
+  k.box(.093, .068, .08, { c: skin, at: [0, .125, w + .051] }, .016);
+  for (const s of [-1, 1]) {
+    k.box(.056, .022, .039, { c: '#ffc159', at: [s * w * .45, .157, w + .018] }, .004);
+    k.box(w * .84, .044, .08, { c: jaw, at: [s * w * .47, .189, w + .006], r: [0, s * .2, s * .23] }, .012);
+    k.geo(new THREE.ConeGeometry(.022, troll ? .14 : .084, 5), { c: '#f2dfab', at: [s * w * .61, .108, w + .097], r: [.16, 0, -s * .18] });
+    if (!troll) k.geo(new THREE.ConeGeometry(.057, .185, 5), { c: skin, at: [s * .155, .164, -.006], r: [-.35, 0, -s * 1.12] });
+  }
+  if (!troll) {
+    k.pole(.084, .153, .09, 8, { c: COL.iron, at: [0, .265, .03] });
+    k.pole(.159, .159, .036, 8, { c: COL.ironL, at: [0, .223, .03] });
+    k.box(.043, .093, .24, { c: COL.emberD, at: [0, .321, .016] }, .017);
+  }
+});
 const shapes = {
+  orcHead: () => brute(false),
+  trollHead: () => brute(true),
+  deadHead: () => kit(k => {
+    k.geo(new THREE.IcosahedronGeometry(.137, 1).scale(.94, 1.08, 1), { c: '#a8b190', at: [0, .146, .014] });
+    k.box(.163, .076, .114, { c: '#75836c', at: [0, .032, .067], r: [.16, 0, .08] }, .02);
+    k.box(.129, .043, .032, { c: '#31252a', at: [0, .076, .123], r: [0, 0, -.13] }, .007);
+    for (const s of [-1, 1]) {
+      k.box(.076, .057, .05, { c: '#414a45', at: [s * .054, .154, .12], r: [0, s * .27, -.11] }, .014);
+      k.ball(.016, { c: '#efda99', at: [s * .049, .151, .145] });
+      k.box(.026, .019, .016, { c: COL.chalk, at: [s * .033, .089, .14] });
+    }
+    k.box(.10, .035, .145, { c: '#454a3f', at: [.036, .276, -.015], r: [-.24, 0, -.31] }, .009);
+  }),
+  claws: () => kit(k => {
+    k.pole(.068, .049, .24, 7, { c: '#99a783', at: [0, -.117, 0] });
+    k.box(.103, .105, .059, { c: '#99a783', at: [0, -.254, 0] }, .018);
+    for (const x of [-.036, 0, .036]) k.bar([x, -.28, 0], [x * 1.29, -.37 + Math.abs(x), .015], .013, { c: '#b4b79a' }, 4);
+  }),
+  hideSleeve: () => kit(k => {
+    k.pole(.089, .065, .23, 7, { c: COL.hideB, at: [0, -.102, 0] });
+    for (const y of [-.04, -.19]) k.pole(.091, .089, .042, 7, { c: COL.iron, at: [0, y, 0] });
+    k.ball(.078, { c: '#717747', at: [0, -.255, 0] });
+  }),
+  mantle: () => kit(k => {
+    k.geo(new THREE.DodecahedronGeometry(.34, 0).scale(1.06, .86, .85), { c: '#717c70', at: [0, .38, -.025] });
+    k.box(.26, .19, .39, { c: COL.hide, at: [-.24, .51, -.01], r: [0, 0, .34] }, .046);
+    for (const z of [-.12, 0, .12]) k.geo(new THREE.ConeGeometry(.046, .15, 5), { c: COL.chalk, at: [-.267, .64, z], r: [0, 0, .39] });
+  }),
+  club: () => kit(k => {
+    k.bar([0, 0, -.23], [0, 0, .78], .047, { s: 'wood', c: COL.barkB });
+    k.pole(.15, .085, .38, 7, { c: COL.bark, s: 'wood', at: [0, 0, .59], r: [PI / 2, 0, 0] });
+    for (const z of [.46, .71]) k.pole(z * .223, z * .223, .059, 7, { c: COL.iron, at: [0, 0, z], r: [PI / 2, 0, 0] });
+  }),
   torso: () => kit(k => { k.geo(lathe([[0.275, -0.26], [0.23, -0.04], [0.19, 0.06], [0.215, 0.3], [0.235, 0.46], [0.15, 0.56], [0.07, 0.6]], 9, 0.74), { c: '#ffffff', tint: true }).geo(lathe([[0.2, 0.0], [0.212, 0.01], [0.212, 0.075], [0.2, 0.085]], 9, 0.78), { c: COL.dark, s: 'skin' }).box(0.07, 0.065, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0.042, 0.165] }, 0.008).pole(0.06, 0.075, 0.1, 6, { c: COL.skin, s: 'skin', at: [0, 0.6, 0] }); }),
   head: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.132, 1).scale(0.92, 1.1, 1), { c: COL.skin, s: 'skin', at: [0, 0.13, 0.01] }).box(0.035, 0.05, 0.045, { c: '#c9906a', s: 'skin', at: [0, 0.115, 0.14] }, 0.01).box(0.035, 0.022, 0.02, { c: COL.soot, at: [-0.05, 0.15, 0.125] }, 0.003).box(0.035, 0.022, 0.02, { c: COL.soot, at: [0.05, 0.15, 0.125] }, 0.003)),
   thigh: () => kit(k => k.pole(0.098, 0.075, 0.46, 7, { c: '#ffffff', tint: true, at: [0, -0.2, 0] })),
@@ -103,6 +157,9 @@ const shapes = {
 type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
 const LOOK: Record<RaiderType | UnitKind, Look> = {
+  zombie: { tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
+  orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
+  troll: { tunic: '#6d503c', sleeve: '#727f73', leg: '#564533', head: 'trollHead', extra: [['mantle']], right: 'club', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
   footman: { tunic: '#b5452f', sleeve: '#8f3526', leg: '#3b3230', head: 'helm', extra: [], right: 'sword', shield: 'round', shieldC: '#a23a26' },
   axeman: { tunic: '#3a322e', sleeve: '#5a4030', leg: '#4d2a22', head: 'beard', extra: [['fur']], right: 'axe', k: 1.06 },
   shield: { tunic: '#7c2a20', sleeve: '#59605f', leg: '#2b2727', head: 'kettle', extra: [['pauldron']], right: 'sword', shield: 'tower', shieldC: '#b8452e', k: 1.04 },
@@ -124,6 +181,7 @@ const FOLK: Look[] = ([
   ['#5f7f86', '#e0d8c2', '#6b5a45', 'hair', '#a2672f', '#a2672f', 'w'], ['#c98f45', '#efe7d3', '', 'scarf', '#4f9c82', '#4a3022', '#6f5b48'], ['#a8a17c', '#e6dcc4', '#5b4636', 'straw', '#8a5a3a', '#2f2420', ''], ['#7d5f52', '#e6dcc4', '', 'hair', '#c58f48', '#c58f48', '#4f8f7c'],
 ] as const).map(([tunic, sleeve, leg, head, headC, hair, x]) => ({ tunic, sleeve, leg: leg || '#5d4c3a', head, headC, hair, under: [...(head === 'straw' || head === 'cap' ? ['hair' as const] : []), ...(leg ? (x ? ['whiskers' as const] : []) : ['braid' as const])], extra: leg ? [['smock']] : [], bare: true, skirt: leg ? undefined : x, k: leg ? 1 : 0.95 }));
 const look = Object.fromEntries([...Object.entries(LOOK), ...FOLK.map((l, i) => [`folk${i}`, l] as const)].map(([k, l]) => [k, { ...l, T: new THREE.Color(l.tunic), S: new THREE.Color(l.sleeve), L: new THREE.Color(l.leg), H: new THREE.Color(l.headC ?? '#fff'), D: new THREE.Color(l.shieldC ?? '#fff'), C: new THREE.Color(l.cape ?? '#fff'), R: new THREE.Color(l.hair ?? '#fff'), K: new THREE.Color(l.skirt ?? '#fff'), X: l.extra.map(([s, c]) => ({ s, c: new THREE.Color(c ?? '#fff') })) }])) as unknown as Record<string, Look & Record<'T' | 'S' | 'L' | 'H' | 'D' | 'C' | 'R' | 'K', THREE.Color> & { X: { s: Shape; c: THREE.Color }[] }>;
+const RAGS = ['#80674f', '#666f6a', '#8e8463', '#6e4d3e', '#554b4f'].map(c => new THREE.Color(c));
 const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), FLESH = new THREE.Color(COL.skin);
 
 // pose slots
@@ -136,6 +194,7 @@ export const newWalk = (): Walk => ({ d: 0, tick: -1, x: 0, z: 0, pose: new Floa
 
 const grip = (x: number, y: number, z: number, pitch: number, yaw = 0, roll = 0, r = 1, l = 1) => { J[GX] = x; J[GY] = y; J[GZ] = z; J[GP] = pitch; J[GW] = yaw; J[GO] = roll; J[GR] = r; J[GL] = l; }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The people who lead with what is in their hands. The arms follow, see reach. */
+const usesShaft = (type: string) => type === 'axeman' || type === 'orc' || type === 'troll';
 function setGrip(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number) {
   const bob = J[HY] + Math.sin(time * 1.7 + seed * 20) * 0.006, st = Math.sin(gait) * amp;
   if (type === 'knight') {
@@ -154,7 +213,7 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
       grip(mix(mix(-0.1, -0.12, a), 0, s), mix(mix(1.08, 1.35, a), 0.6, s) + 0.03 * kick, mix(mix(0.3, 0.26, a) - 0.05 * kick, 0.3, s), mix(mix(0.1, 0, a) - 0.1 * kick, PI / 2, s), mix(mix(0.45, 0.02, a), 0, s), PI * s);
       J[GS] = p < 0.55 ? 1 : pull; J[GB] = low * (p < 0.5 ? seg(p, 0, 0.03) * (1 - seg(p, 0.05, 0.1)) : 0) + (p < 0.1 && lay ? 0.001 : 0);
     } else if (code !== ANIM.down) grip(-0.12, 0.92 + J[HY] * 0.6, 0.3, 0.3, 0.6);
-  } else if (type === 'axeman') {
+  } else if (usesShaft(type)) {
     if (code === ANIM.move) {
       grip(-.045, 1.11 + bob, .34 + .025 * st, -.68 + .06 * st, .64);
     } else if (code === ANIM.strike) {
@@ -226,7 +285,7 @@ function heave(p: number, lift: Lift, feet: THREE.Matrix4, scale: number) {
 }
 
 function setPose(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
-  J.fill(0); const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = type === 'axeman';
+  J.fill(0); const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = usesShaft(type);
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
   J[RX] = s * 0.45 * amp - 0.12; J[LX] = -s * 0.45 * amp - 0.12; J[RE] = -0.5 - 0.3 * amp + br * 0.03; J[LE] = -0.5 - 0.3 * amp; J[RZ] = -0.14; J[LZ] = 0.14;
   J[SX] = 0.4; J[SYY] = 0.255; J[SZ] = 0.35; J[SR] = 0.75; // shield at the side
@@ -296,6 +355,27 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
     stepLeg(false, (phase + .5) % 1, stance, stride, loaded ? .085 : .12, weight);
   }
   setGrip(type, code, p, gait, amp, time, seed);
+  if (type === 'troll' && code === ANIM.move) {
+    J[TP] += .19; J[HP] -= .14; J[TR] += s * amp * .115;
+    J[GY] -= .12; J[GP] += .35;
+  }
+  if (type === 'zombie') {
+    const sway = Math.sin(time * 3.3 + seed * 51);
+    if (code === ANIM.move || code === ANIM.strike) {
+      const snatch = code === ANIM.strike ? seg(p, .28, .55) * (1 - seg(p, .61, .93)) : 0;
+      J[TP] = .27 + .1 * amp + .14 * snatch;
+      J[TR] += .14 * s + .05 * sway;
+      J[HP] = -.18 + .13 * sway; J[HW] *= .4;
+      J[RX] = -1.25 - .21 * sway - .32 * snatch; J[RE] = -.34;
+      J[LX] = -.71 - .38 * seed + .23 * s - .52 * snatch; J[LE] = -.47;
+      J[RZ] = -.23; J[LZ] = .27;
+    } else if (code === ANIM.cower) {
+      // Brace on bent knees with a flat back under the next rank.
+      J[RH] = J[LH] = -1.1; J[RK] = J[LK] = 1.96;
+      J[TP] = 1.03 + .05 * sway; J[HP] = -.26;
+      J[RX] = J[LX] = .71; J[RE] = J[LE] = -.28;
+    }
+  }
   if (code === ANIM.down || flop > 0.01) { const f = code === ANIM.down ? Math.max(flop, 0.6) : flop, k = (i: number, v: number) => { J[i] += (v - J[i]) * f; }; k(HY, 0); k(TP, 0.1); k(TR, 0.12); k(RX, -0.5 - seed); k(LX, 0.2 - seed * 0.8); k(RZ, -0.95); k(LZ, 0.7); k(RE, -0.5); k(LE, -0.25); k(RH, -0.15); k(LH, 0.12 - seed * 0.4); k(RK, 0.5); k(LK, 0.25 + seed * 0.5); k(HP, 0.15); k(HW, 0.5); k(WR, 0.9); k(SX, 0.52); k(SYY, 0.2); k(SZ, 0.29); k(SR, 0.92); k(GR, 0); k(GL, 0); }
 }
 function bootReach(hip: number, knee: number) {
@@ -382,7 +462,7 @@ function strain(type: string, code: number, p: number, right: boolean, left: boo
       J[WR] = type === 'guard' ? 0.54 : 0.81;
     }
     if (left && !LOOK[type as UnitKind]?.shield) { J[LX] = -0.08; J[LE] = -0.34; J[LZ] = 0.07; }
-    if (type === 'axeman') {
+    if (usesShaft(type)) {
       J[GY] -= .13; J[GP] += .39; J[GW] += .12 * side;
     }
     if (type === 'crossbow' || type === 'knight') {
@@ -392,7 +472,7 @@ function strain(type: string, code: number, p: number, right: boolean, left: boo
     return;
   }
   if (code === ANIM.shield) return;
-  const shared = type === 'axeman' || type === 'knight' || type === 'villager';
+  const shared = usesShaft(type) || type === 'knight' || type === 'villager';
   const effort = right || shared ? strength : 0.35;
   const lift = seg(p, 0, 0.22) * (1 - seg(p, 0.29, 0.49));
   const recover = seg(p, 0.61, 0.82) * (1 - seg(p, 0.89, 1));
@@ -523,7 +603,7 @@ function fight(type: string, p: number, d: Duel, scale: number) {
     grip(-.37 - .06 * wind, 1.04 + .085 * thrust, tip - (1.44 - handle) * Math.cos(pitch),
       pitch, yaw, 0, 1, 0);
     J[GS] = handle;
-  } else if (weapon === 'sword' || weapon === 'longsword' || weapon === 'axe') {
+  } else if (weapon === 'sword' || weapon === 'longsword' || weapon === 'axe' || weapon === 'club') {
     if (attack || parry) {
       const two = weapon !== 'sword';
       const base = two ? -.12 : -.31;
@@ -593,7 +673,7 @@ export class PeopleArt {
     if (type === 'crossbow') T.set(mix(0, -s * 0.07, haul), mix(-0.045, 0.06, haul), mix(r ? -0.02 : 0.25, mix(0.335, 0.075, clamp(P[GS], 0, 1)), haul)); else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
     else if (type === 'guard') T.set(0, 0, P[GS]);
     else if (LOOK[type as UnitKind]?.right === 'sword') T.set(0, 0, 0);
-    else if (type === 'axeman') T.set(0, 0, r ? -.12 : .13);
+    else if (usesShaft(type)) T.set(0, 0, r ? -.12 : .13);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
     else if (code === ANIM.shoot) T.set(r ? -.052 : 0, r ? .13 + P[SX] * .37 : -.07, r ? .065 : 0); else T.set(0, 0, r ? 0.12 : -0.28);
@@ -636,8 +716,8 @@ export class PeopleArt {
       : Math.max(bootReach(P[RH], P[RK]), bootReach(P[LH], P[LK])) - .01;
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
-    this.torch = null; this.put(L.torso ?? 'torso', PV, L.T, j); this.marks('body', -1, PV, 0.12, 0.44, 0.17); for (const x of L.X) this.put(x.s, PV, x.c, j); if (L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
-    joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); } if (type !== 'knight') this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); } if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
+    this.torch = null; this.put(L.torso ?? 'torso', PV, type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T, j); this.marks('body', -1, PV, 0.12, 0.44, 0.17); for (const x of L.X) this.put(x.s, PV, x.c, j); if (L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
+    joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0); if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); } if (type !== 'knight' && type !== 'orc' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null); this.put(L.head, M1, L.H, j); if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); } if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13); if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
     const free = code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
     const stowed = free || code === ANIM.crank || code === ANIM.repair;
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
@@ -669,7 +749,7 @@ export class PeopleArt {
       INV.copy(PV).invert();
     } else if (led) { joint(GM, R0, P[GX], P[GY], P[GZ], 0, P[GW], 0); joint(M3, GM, 0, 0, 0, P[GP]); joint(GM, M3, 0, 0, 0, 0, 0, P[GO]); INV.copy(PV).invert(); }
     if (led && P[GL] > .4) {
-      if (type === 'axeman') fitShaft(-.12, .13, K);
+      if (usesShaft(type)) fitShaft(-.12, .13, K);
       else if (type === 'villager' && (code === ANIM.work || code === ANIM.strike)) fitShaft(.12, -.28, K);
       else if (type === 'knight' && !lift) fitShaft(0, -.14, K);
     }

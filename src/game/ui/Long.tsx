@@ -1,4 +1,6 @@
 'use client';
+import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
+import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind } from '../../sim/model.ts';
@@ -158,7 +160,7 @@ export function LongRun() {
 
 // ---- before and after ----
 export function LongEnding() {
-  const { ending, ledger: L, longBests, set, build, phase } = usePick('ending', 'ledger', 'longBests', 'set', 'build', 'phase'); if (!ending || !L || phase !== 'review') return null; const best = longBests[L.level];
+  const { ending, ledger: L, longBests, set, build, phase } = usePick('ending', 'ledger', 'longBests', 'set', 'build', 'phase'); if (!ending || !L || phase !== 'review') return null; const best = longBests[scoreKey(L.level, L.army)];
   return (
     <div className="ending"><div className="panel rise" role="dialog" aria-label="The siege is over">
       <ResultBell won={false} /><h2>The bell is lost</h2><p>Your village held for {span(L.time)}{L.wave ? `, through ${named(Math.max(0, L.wave - 1), 'wave')}` : ''}.</p>
@@ -169,13 +171,15 @@ export function LongEnding() {
 }
 const LEVELS: [Level, string, string][] = [['easy', 'Easy', 'Smaller waves, further apart'], ['normal', 'Normal', 'The siege as it was meant'], ['hard', 'Hard', 'Bigger waves and bare stores']];
 export function LongMenu() {
+  const [army, setArmy] = useState<Army>('classic');
   const { long, longBests, beginLong, open } = usePick('long', 'longBests', 'beginLong', 'open'), [ask, setAsk] = useState<Level | null>(null), [old, setOld] = useState<Long | null>(long);
   useEffect(() => { if (long) setOld(long); else void import('../storage.ts').then(s => s.load<Long>('long')).then(l => setOld(l?.village ? l : null)); }, [long]);
   return (
     <Page title="The Long Siege" note="Waves never stop. Your farms, saw pits and stone yards pay for everything, so guard them as well as the bell.">
-      {old && <button type="button" className="go wide" onClick={() => void open('long')}>Continue at wave {old.village.wave}<small>{LEVELS.find(l => l[0] === old.village.level)?.[1]}, held for {span(old.village.time)}</small></button>}
-      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old ? setAsk(d) : beginLong(d))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(START[d])}</small><span className="foot"><span>{longBests[d] ? `Best ${span(longBests[d]!.minutes * 60)}, wave ${longBests[d]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
-      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>A new siege replaces the one you held to wave {old?.village.wave}.</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
+      {old && <button type="button" className="go wide" onClick={() => void open('long')}>Continue {armyName[old.village.army ?? 'classic']} at wave {old.village.wave}<small>{LEVELS.find(l => l[0] === old.village.level)?.[1]}, held for {span(old.village.time)}</small></button>}
+      <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
+      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old ? setAsk(d) : beginLong(d, army))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(START[d])}</small><span className="foot"><span>{longBests[scoreKey(d, army)] ? `Best ${span(longBests[scoreKey(d, army)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
+      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>A new siege replaces the one you held to wave {old?.village.wave}.</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask, army)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
       <ul className="how"><li><Icon n="villager" size={22} /><span><b>Villagers do the work.</b> Each building needs some, and everyone you hire as a soldier leaves the fields.</span></li><li><Icon n="food" size={22} /><span><b>Food brings people.</b> Spare food and a free bed in a house, and someone new moves in.</span></li><li><Icon n="research" size={22} /><span><b>A workshop finds ideas.</b> They unlock stone, traps, engines and better soldiers.</span></li><li><Icon n="pause" size={22} /><span><b>Pause whenever you like.</b> You can build and choose while time stands still. The siege saves itself.</span></li></ul>
     </Page>
   );

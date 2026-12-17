@@ -27,7 +27,7 @@ export class Realm {
   private tasks = new Map<Person, { kind: 'clear' | 'repair' | 'haul'; b: Body; progress: number }>();
   private wet = -1;
   constructor(sim: Simulation, s: Village) {
-    this.sim = sim; this.s = structuredClone(s); this.s.repairs ??= {}; this.s.scars ??= []; this.coming = waveOf(s.seed, s.wave + 1, s.level);
+    this.sim = sim; this.s = structuredClone(s); this.s.repairs ??= {}; this.s.scars ??= []; this.coming = waveOf(s.seed, s.wave + 1, s.level, s.army);
     for (const p of sim.bp.pieces) if (isBuilding(p.kind)) this.found(p, this.s.sites[p.id]?.done ?? 1);
   }
   /** People who were in the yard when it was saved come back where they stood. Runs once everything else exists. */
@@ -252,7 +252,7 @@ export class Realm {
 
   // ---- waves ----
   private wave() {
-    const S = this.sim, s = this.s, w = this.coming; s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level); if (!this.since) this.since = S.tick;
+    const S = this.sim, s = this.s, w = this.coming; s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army); if (!this.since) this.since = S.tick;
     const folk = Object.entries(w.people) as [RaiderType, number][], line: RaiderType[] = []; for (let left = true; left; ) { left = false; for (const e of folk) if (e[1] > 0) { e[1]--; line.push(e[0]); left = true; } } // all kinds mixed, shields and ladders in step with the rest
     for (const type of line) this.queue.push({ type, tough: w.tough }); w.engines.forEach((type, i) => { if (S.engines.list.filter(e => e.side === 'raid' && e.alive).length < 5) S.engines.bring(type, (i - (w.engines.length - 1) / 2) * 5.5 + (hash(s.seed + w.n, i) - 0.5) * 5, type === 'trebuchet' ? 28 : type === 'ram' || type === 'tower' ? 21 : 18.2, true); });
     S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}`, [0, 0, S.s.entry.z0], { power: line.length });

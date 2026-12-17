@@ -125,7 +125,7 @@ export class War {
     // the captain decides. Without one it is whoever stands in the thick of the crowd.
     let who = this.captain(); if (!who || !out.includes(who)) { const mx = out.reduce((s, u) => s + u.x, 0) / out.length, mz = out.reduce((s, u) => s + u.z, 0) / out.length; who = out.reduce((a, b) => (Math.hypot(a.x - mx, a.z - mz) <= Math.hypot(b.x - mx, b.z - mz) ? a : b)); }
     const ways: Plan[] = [];
-    if (out.some(u => u.type === 'axeman')) {
+    if (out.some(u => u.type === 'axeman' || u.type === 'orc' || u.type === 'troll')) {
       const r = n.path(who.x, who.z, B[0], B[2], 1.05, 1, 7, { through: this.toll(null) }); if (r.ok && r.breach.length) { const i = r.cells.findIndex(c => n.blocked[1][c]), c = r.cells[Math.max(0, i - 1)]; ways.push({ kind: 'chop', x: n.x(c), z: n.z(c), id: r.breach[0], eta: r.cost * PACE, why: label(r.breach[0]) }); }
     }
     const l = this.us.ladders.outlook(); if (l) ways.push(l);
@@ -273,10 +273,16 @@ function think(us: Units, W: War, u: Person) {
   if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
   const open = W.reach(u); if (us.ladders.think(u, open)) return;
+  if (u.type === 'zombie') {
+    if (us.horde?.gather(u)) return;
+    if (open) return advance(us, W, u);
+    W.muster(u, 'Pressing against the walls');
+    return;
+  }
   if (S.realm && raze(us, W, u, open)) return;
   if (u.type === 'bowman' && shootFrom(us, W, u, open)) return;
   if (open) return advance(us, W, u);
-  if ((u.type === 'axeman' || u.type === 'torch') && chop(us, W, u)) return;
+  if ((u.type === 'axeman' || u.type === 'orc' || u.type === 'troll' || u.type === 'torch') && chop(us, W, u)) return;
   if (u.type === 'shield' && screen(us, W, u)) return;
   if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.5) return W.join(u, e); } }
   if (u.type !== 'shield' && u.type !== 'bowman' && u.type !== 'captain' && (us.ladders.claim(u) || (u.type !== 'ladder' && W.probe(u)))) return;
@@ -364,20 +370,31 @@ function topple(S: Simulation, b: Body, u: Person) { const a = S.body(b.id + 'a'
 
 function act(us: Units, W: War, u: Person) {
   const S = us.sim, t = S.tick, j = u.mem.job;
-  if (j === 'fight') { const f = us.find(u.mem.foe as string); if (f && !f.b.gone && f.state !== 'down' && Math.hypot(f.x - u.x, f.z - u.z) < 1.35) { u.face = [f.x, f.y, f.z]; us.swing(u, 72, ANIM.strike, () => { if (S.rand(t, u.i) < (isBlade(f.type) && able(f) ? (u.type === 'axeman' ? 0.42 : 0.34) : 0.6)) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`, u.type === 'crew' || u.type === 'ladder' ? 'blow' : 'cut'); us.push(f, [f.x - u.x, 0, f.z - u.z], 0.7, u.id); }, f); } }
-  else if (j === 'chop') {
+  if (j === 'fight') {
+    const f = us.find(u.mem.foe as string);
+    if (!f || f.b.gone || f.state === 'down' || Math.hypot(f.x - u.x, f.z - u.z) >= 1.35) return;
+    u.face = [f.x, f.y, f.z];
+    const heavy = u.type === 'troll';
+    const blunt = heavy || u.type === 'zombie' || u.type === 'crew' || u.type === 'ladder';
+    us.swing(u, heavy ? 96 : u.type === 'orc' ? 62 : 72, ANIM.strike, () => {
+      const vsBlade = u.type === 'axeman' || u.type === 'orc' || heavy ? .42 : .34;
+      const hit = S.rand(t, u.i) < (isBlade(f.type) && able(f) ? vsBlade : .6);
+      if (hit) us.hurt(f, heavy ? 2 : 1, u.id, `Struck by ${label(u.id)}`, blunt ? 'blow' : 'cut');
+      us.push(f, [f.x - u.x, 0, f.z - u.z], heavy && hit ? 3.5 : .7, u.id);
+    }, f);
+  } else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > 1.2 || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
     us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is chopping ${label(b.id)}`, q, { other: b.id }); } us.note(u, 'breach', `Chopping ${label(b.id)}`);
     if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
-    us.swing(u, 54, ANIM.strike, () => {
+    us.swing(u, u.type === 'troll' ? 92 : 54, ANIM.strike, () => {
       const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0, y = base > 0.2 ? 2.1 : 0.3;
       const pos = nearest(S, b, [u.x, y, u.z]);
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos });
-      if (S.damage(b, (0.9 / chopTime(b, 0)) * S.T.chopRate, u.id, 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
+      if (S.damage(b, ((u.type === 'troll' ? 3.8 : .9) / chopTime(b, 0)) * S.T.chopRate, u.id, 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
     }); // low on a standing post, high on a hanging one
   } else if (j === 'raze') {
     const b = S.body(u.mem.piece as string); if (!b) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.25) return; us.root(u); u.face = q; us.note(u, 'breach', `${u.type === 'torch' ? 'Setting fire to' : 'Wrecking'} ${label(b.id)}`);
-    if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (u.type === 'axeman' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });
+    if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (u.type === 'troll' ? 2.5 : u.type === 'axeman' || u.type === 'orc' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });
   } else if (j === 'sack') { const e = S.engines.find(u.mem.piece as string); if (e && e.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.2) { us.root(u); us.swing(u, 60, ANIM.strike, () => S.engines.damage(e, e.maxHp / 12, u.id, 'Wrecked')); } } }
   else if (j === 'shoot') { const f = us.find(u.mem.mark as string); if (f && !f.b.gone && f.state !== 'down') { us.root(u); u.face = [f.x, f.y, f.z]; const d = Math.hypot(f.x - u.x, f.z - u.z), up = Math.max(0, f.y - u.y); us.swing(u, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(u, [f.x, f.y + 0.15, f.z], [f.vx, 0, f.vz], (0.021 + d * 0.001) * (1 + up * 0.15))); } }
   else if (j === 'screen') { if (Math.hypot(u.vx, u.vz) < 0.6) { u.pose = ANIM.shield; u.poseT = 0.5; } }

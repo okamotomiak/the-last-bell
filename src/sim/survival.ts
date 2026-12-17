@@ -1,3 +1,4 @@
+import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
 import { FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type Weather } from './model.ts';
@@ -7,6 +8,7 @@ import { timeOf, type SimEvent } from './tune.ts';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface SurvivalState {
+  army?: Army;
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; stones: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
   history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
@@ -18,14 +20,14 @@ export interface SurvivalState {
 /** Pay for holding a wave. Parsing a save checks against the same sum. */
 const pay = (d: Difficulty, wave: number, down: number, wrecked: number) => Math.round((58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
 const purse = { easy: 260, normal: 200, hard: 150 };
-export function newSurvival(difficulty: Difficulty, seed: number): SurvivalState {
+export function newSurvival(difficulty: Difficulty, seed: number, army: Army = 'classic'): SurvivalState {
   const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
-  return { version: 1, seed, difficulty, blueprint, wave: 1, credits: purse[difficulty], stones: 60, score: 0, best: 0,
+  return { version: 1, army, seed, difficulty, blueprint, wave: 1, credits: purse[difficulty], stones: 60, score: 0, best: 0,
     over: false, won: false, history: [], carried: [], loose: [] };
 }
 
 type Engine = EngineSpec['type'];
-type Troop = Exclude<RaiderType, 'crew' | 'torch'>;
+type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'troll'>;
 interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
 const waves: Wave[] = [
   { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },
@@ -120,9 +122,17 @@ export const shelter = (s: SurvivalState) => lodging(s).room;
 export function survivalScenario(s: SurvivalState): Scenario {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
   // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
-  const engines = deployment(s.difficulty === 'easy' && w.engines.length > 2 ? w.engines.filter((_, i) => i !== last) : w.engines, s);
-  const groups = groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
-  return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: w.warning, seed: s.seed,
+  const army = s.army ?? 'classic';
+  const horde = army === 'classic' ? null : creatures(army, s.wave, s.difficulty, false);
+  const engines = horde ? [] : deployment(s.difficulty === 'easy' && w.engines.length > 2 ? w.engines.filter((_, i) => i !== last) : w.engines, s);
+  // Give the slower trolls a head start. Stagger the ranks so they
+  // converge at the defence instead of arriving as separate waves.
+  const groups: Group[] = horde ? Object.entries(horde)
+    .sort(([a], [b]) => Number(b === 'troll') - Number(a === 'troll'))
+    .map(([type, count], i) => ({ type: type as RaiderType, count, t: i * .65 }))
+    : groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
+  return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? 'The dead climb over each other. Break the crowd at the foot of your wall.' :
+      army === 'fantasy' ? horde?.troll ? 'Trolls batter walls and knock guards down. Keep your archers high.' : 'Footmen and orcs advance together. Cover any exposed timber.' : w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },
@@ -327,6 +337,6 @@ export function parseSurvival(raw: unknown): SurvivalState {
   const carried = s.carried === undefined ? [] : s.carried, pieces = new Set(blueprint.pieces.map(p => p.id));
   if (!Array.isArray(carried) || carried.length > pieces.size || new Set(carried).size !== carried.length || carried.some(id => !pieces.has(id)))
     throw new Error('Invalid list of surviving pieces.');
-  return { version: 1, difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
+  return { version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing };
 }

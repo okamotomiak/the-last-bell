@@ -367,6 +367,30 @@ unit('villager', [], {
 });
 
 // ---- raiders ----
+raider('zombie', [['Army', 'Zombie horde'], ['Morale', 'Never retreats']], {
+  what: 'Watch the ones that crouch. They give the next rank a step up.',
+  how: ['Choose Zombie horde in Survival or The Long Siege. Every wave comes on foot, without ladders or engines.', 'Zombies can climb an intact wall as long as the ones underneath hold steady.'],
+  steps: ['The first few bunch up at the wall.', 'They brace on bent knees and pile up in tiers.', 'The rest scramble over their backs and drop into the yard.'],
+  good: ['A crowd at the foot of the wall', 'An empty landing behind it'],
+  bad: ['Bring down one of the supports to drop the climbers', 'Leave a guard inside to catch the ones that get over'], also: ['rocks', 'archer', 'guard'],
+  know: { text: 'The zombie has roots in Haitian folklore. Here in the bell yard the dead share a curious talent for climbing.', source: 'University of Arizona, Haitian Origins', url: 'https://experts.arizona.edu/en/publications/haitian-origins/' },
+});
+raider('orc', [['Army', 'Fantasy']], {
+  what: 'A quick fighter with tusks and an axe. Human soldiers follow close behind.',
+  how: ['Orcs fight alongside footmen from the first Fantasy wave. If they find a way in, they take it.', 'Close every path and they turn their axes on your timber.'],
+  steps: ['Look for the crest on the helmet.', 'Watch the axe bite into the post.', 'Once a gap opens, the whole band can use it.'],
+  good: ['A single row of posts', 'An isolated guard'],
+  bad: ['Slow the front rank with caltrops', 'Cover the gap with archers'], also: ['footman', 'troll', 'caltrops'],
+  know: { text: 'The Old English poem Beowulf lists creatures called orcneas in the same line as elves and giants.', source: 'Beowulf, line 112', url: 'https://faculty.gordonstate.edu/cperkowski/1501/Beowulf.pdf#page=20' },
+});
+raider('troll', [['Army', 'Fantasy'], ['Club', '2 hits']], {
+  what: 'A towering fighter with a heavy club. A single blow can knock a guard off his feet.',
+  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. Once they reach your posts, they can break through faster than orcs.'],
+  steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
+  good: ['Timber walls without a second line', 'Guards caught alone'],
+  bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot'], also: ['orc', 'snare', 'archer'],
+  know: { text: 'In Norwegian tales the first sunlight can turn a troll to stone. The trolls in this yard walk in broad daylight.', source: 'Visit Norway, Mythical Norway', url: 'https://www.visitnorway.com/typically-norwegian/mythical-norway/' },
+});
 raider('footman', [], {
   what: 'The ordinary raider. He is quick, he has no special tool, and he wants the bell.',
   how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege. In the Long Siege it takes ${HOLD}.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
@@ -494,7 +518,7 @@ add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad
 });
 add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within 6 m'], ['Your people', 'never run']], {
   what: 'Raiders are people too. Frighten them enough and they turn and run.',
-  how: ['Being hurt, being knocked over, fire close by and seeing a friend fall all add to the fear. It fades when things are quiet.', 'Each raider has a limit of his own. Past it he runs for the way out, and he does not come back.'],
+  how: ['Being hurt, being knocked over, fire close by and seeing a friend fall all add to the fear. It fades when things are quiet.', 'Every raider except a zombie has a limit of his own. Past it he runs for the way out, and he does not come back.'],
   steps: ['The first raiders turn round while others still come on.', 'Fear spreads. A group that loses several at once can break all together.', 'A captain nearby keeps them in the fight.'],
   good: ['Let many things happen at once: a log roll, then arrows', 'Take out the captain first', 'Light the oil when they are close together'],
   bad: ['You do not have to kill everyone. In most yards driving them off wins as well', 'One frightening moment does more than a slow trickle'], also: ['captain', 'logroll', 'oil'],

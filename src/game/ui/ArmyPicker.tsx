@@ -1,0 +1,18 @@
+import { ARMIES, armyName, type Army } from '../../sim/armies.ts';
+import { Icon } from './icons.tsx';
+
+const descriptions = {
+  classic: 'Human raiders bring ladders, bows and siege engines.',
+  zombies: 'Only the dead attack. Thin their ranks before they climb over each other.',
+  fantasy: 'Human soldiers and orcs attack together. Trolls join the later waves.',
+};
+
+export function ArmyPicker({ army, choose }: { army: Army; choose: (value: Army) => void }) {
+  return <fieldset className="army-picker">
+    <legend>Attacking army</legend>
+    <div>{ARMIES.map(a => <button key={a} type="button" aria-pressed={army === a} onClick={() => choose(a)}>
+      <Icon n={{ classic: 'footman', zombies: 'fall', fantasy: 'axeman' }[a]} size={26} />{armyName[a]}
+    </button>)}</div>
+    <p aria-live="polite">{descriptions[army]}</p>
+  </fieldset>;
+}

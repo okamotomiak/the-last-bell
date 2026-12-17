@@ -278,3 +278,18 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
   html[data-big='true'] .g-list { overflow-wrap: anywhere; }
   html[data-big='true'] .branches { grid-template-columns: repeat(auto-fit,minmax(13rem,1fr)); }
 }
+
+.army-picker { min-width: 0; border: none; padding: 0; margin: 1rem 0 .65rem; }
+.army-picker legend { color: var(--color-ochre); font-weight: bold; padding-bottom: .35rem; }
+.army-picker > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.army-picker button {
+  display: flex; align-items: center; gap: .45rem; padding: .52rem .85rem;
+  background: #192521; border-bottom: 3px solid #807052; color: #efe3c5; font-weight: bold;
+}
+.army-picker button:hover { background: #493c2b; }
+.army-picker button[aria-pressed="true"] { color: #fff0c6; background: #674026; border-color: #eab965; }
+.army-picker p { margin: .55rem 0; line-height: 1.35; color: #e6d8b8; }
+@media (max-width: 550px) {
+  .army-picker button { flex: 1; justify-content: center; padding: .4rem; line-height: 1.1; }
+  .army-picker button .icon { display: none; }
+}
