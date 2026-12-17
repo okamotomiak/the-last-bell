@@ -3,9 +3,9 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { priceOf, priceText } from '../../sim/village.ts';
+import { preview } from '../preview.ts';
 import { SPEC, canFasten, contacts, isStone, pairKey, type Scenario } from '../../sim/model.ts';
-import { applyGhost, cycleFastening, dragged, ghostCost, ghosts, isPlacing, nudged, place, removePiece, spotFor, type Aim, type Brush, type Spot } from '../editing.ts';
+import { applyGhost, cycleFastening, dragged, ghosts, isPlacing, nudged, place, removePiece, spotFor, type Aim, type Brush, type Spot } from '../editing.ts';
 import { alive, frameAt, placeAt, type Recording } from '../recording.ts';
 import { play } from '../sound.ts';
 import { open4work, order, player, useGame } from '../store.ts';
@@ -33,10 +33,14 @@ export const cancelPending = () => act?.cancel();
 
 type Down = { x: number; y: number; id: string | null; moved: boolean; /** from the finger to the foot of what it holds, in pixels */ grab?: [number, number] };
 export function Pointer({ s }: { s: Scenario }) {
-  const { camera, gl } = useThree(), tool = useGame(q => q.tool), yaw = useGame(q => q.yaw), roll = useGame(q => q.roll), lift = useGame(q => q.lift), snap = useGame(q => q.snap), bp = useGame(q => q.bp), phase = useGame(q => q.phase), aim = useRef<Aim | null>(null), from = useRef<Spot | null>(null), down = useRef<Down | null>(null), over = useRef(false), again = useRef<() => void>(() => {});
+  const { camera, gl } = useThree(), tool = useGame(q => q.tool), yaw = useGame(q => q.yaw), roll = useGame(q => q.roll), lift = useGame(q => q.lift), snap = useGame(q => q.snap), fastening = useGame(q => q.fastenWith), bp = useGame(q => q.bp), phase = useGame(q => q.phase), aim = useRef<Aim | null>(null), from = useRef<Spot | null>(null), down = useRef<Down | null>(null), over = useRef(false), again = useRef<() => void>(() => {});
   useEffect(() => {
     const el = gl.domElement, G = () => useGame.getState(), building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: g.fastenWith, free: !g.snap }; };
-    const show = (list: typeof live.ghosts) => { live.ghosts = list; const g = G(), ok = list.filter(x => !x.error).length, tag = list.length ? { n: ok, cost: ghostCost(list), error: list.find(x => x.error)?.error ?? null, price: g.ledger ? priceText(priceOf({ pieces: list.flatMap(x => (x.piece && !x.error ? [x.piece] : [])), units: list.flatMap(x => (x.unit && !x.error ? [x.unit] : [])) })) : undefined } : null, t = g.tag; if (t?.n !== tag?.n || t?.cost !== tag?.cost || t?.error !== tag?.error) g.set({ tag }); };
+    const show = (list: typeof live.ghosts) => {
+      live.ghosts = list;
+      const g = G(), t = g.tag, tag = preview(list, g.bp, s, g.fastenWith, !!live.hide, g.sv);
+      if (t?.n !== tag?.n || t?.price !== tag?.price || t?.detail !== tag?.detail || t?.error !== tag?.error) g.set({ tag });
+    };
     const wait = (on: boolean) => { live.pending = on; if (G().pending !== on) G().set({ pending: on }); };
     const refresh = () => { const g = G(), a = aim.current; if (!building() || !isPlacing(g.tool)) { wait(false); if (!live.hide) show([]); return; } if (!a || (!over.current && !from.current && !live.pending)) { if (!live.hide) show([]); return; } const b = brush(), to = spotFor(b, a, g.bp, s); show(ghosts(b, from.current ?? to, to, g.bp, s)); }; again.current = refresh;
     const joint = (e: PointerEvent) => { const g = G(), r = el.getBoundingClientRect(), kinds = new Map(g.bp.pieces.map(p => [p.id, p.kind])); let best: { a: string; b: string } | null = null, d = e.pointerType === 'touch' ? 40 : 26, z = 9; for (const c of contacts(g.bp.pieces, s.terrain)) { if (!canFasten(c, i => kinds.get(i))) continue; P.set(c.p[0], c.p[1] + (c.b === 'ground' ? 0.12 : 0), c.p[2]).project(camera); const q = Math.hypot(((P.x + 1) / 2) * r.width + r.left - e.clientX, ((1 - P.y) / 2) * r.height + r.top - e.clientY); if (q < d - 4 || (q < d + 4 && P.z < z)) { d = q; z = P.z; best = c; } } return best; };
@@ -102,6 +106,6 @@ export function Pointer({ s }: { s: Scenario }) {
     el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave);
     return () => { el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
   }, [camera, gl, s]);
-  useEffect(() => { gl.domElement.style.cursor = phase !== 'review' && tool !== 'select' && tool !== 'fasten' ? 'crosshair' : ''; live.joint = null; again.current(); }, [tool, yaw, roll, lift, snap, bp, phase, gl]);
+  useEffect(() => { gl.domElement.style.cursor = phase !== 'review' && tool !== 'select' && tool !== 'fasten' ? 'crosshair' : ''; live.joint = null; again.current(); }, [tool, yaw, roll, lift, snap, fastening, bp, phase, gl]);
   return null;
 }

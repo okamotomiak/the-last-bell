@@ -22,34 +22,76 @@ export function Sway() {
   useFrame(({ clock }) => { if (controls && screen !== 'play' && screen !== 'guide') { controls.autoRotate = !calm(); controls.autoRotateSpeed = 0.35 * Math.cos(clock.elapsedTime * 0.08); } }, -3);
   return null;
 }
-const Mode = ({ n, name, text, go }: { n: string; name: string; text: string; go: () => void }) => <button type="button" className="mode" onClick={go}><Icon n={n} size={30} /><span><b>{name}</b><small>{text}</small></span></button>;
+type ModeEmblem = 'challenges' | 'survival' | 'long-siege' | 'sandbox' | 'simulator';
+const Mode = ({ emblem, name, text, go }: { emblem: ModeEmblem; name: string; text: string; go: () => void }) => (
+  <button type="button" className="mode" onClick={go}>
+    <img className="emblem" src={`/woodcuts/${emblem}.webp`} width={56} height={56} alt="" draggable={false} />
+    <span><b>{name}</b><small>{text}</small></span>
+  </button>
+);
 function TitleMenu() {
   const { sid, coach, open, set } = usePick('sid', 'coach', 'open', 'set'), name = modeOf(sid) === 'challenge' ? SCENARIOS[sid].name : MODE[modeOf(sid)];
   return (
     <div className="title rise">
-      <h1>The Last Bell</h1><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
+      <div className="masthead">
+        <img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} />
+        <h1>The Last Bell</h1>
+      </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
       {coach >= 0 && sid !== 'long' ? <button type="button" className="go" autoFocus onClick={() => void open('timber')}>Start building</button> : <button type="button" className="go" autoFocus onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
       <div className="modes">
-        <Mode n="bell" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
-        <Mode n="hold" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
-        <Mode n="house" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
-        <Mode n="stone" name="Sandbox" text="Every piece, any siege you like" go={() => void open('sandbox')} />
-        <Mode n="dial" name="Simulator" text="Change the rules and compare" go={() => void open('simulator')} />
+        <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards, one idea each`} go={() => set({ screen: 'challenges' })} />
+        <Mode emblem="survival" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
+        <Mode emblem="long-siege" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
+        <Mode emblem="sandbox" name="Sandbox" text="Every piece, any siege" go={() => void open('sandbox')} />
+        <Mode emblem="simulator" name="Simulator" text="Compare rule changes" go={() => void open('simulator')} />
       </div>
-      <div className="flex flex-wrap gap-2"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
+      <div className="title-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
     </div>
   );
 }
 export const Page = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => <div className="page scroll rise"><header><B n="back" label="Back to the title" go={() => useGame.getState().set({ screen: 'title' })} /><div><h2>{title}</h2><p>{note}</p></div></header>{children}</div>;
 function Challenges() {
   const { progress, open, sid } = usePick('progress', 'open', 'sid'), got = CHALLENGES.reduce((n, id) => n + (progress[id]?.stars ?? 0), 0);
+  const [preview, show] = useState(CHALLENGES.includes(sid) ? sid : CHALLENGES[0]);
+  const yard = SCENARIOS[preview], best = progress[preview];
   return (
     <Page title="Challenges" note={`${got} of ${CHALLENGES.length * 3} stars. Open them in any order.`}>
-      <ol className="cards">{CHALLENGES.map((id, i) => { const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version; return (
-        <li key={id}><button type="button" className="card" data-here={id === sid} onClick={() => void open(id)}>
-          <Icon n={MARK[id]} size={34} /><span className="num">{i + 1}</span><b>{s.name}</b><small>{s.lesson}</small>
-          <span className="foot"><Stars n={p?.stars ?? 0} size={17} /><span>{p?.cost ? `Best ${p.cost} credits` : 'Not held yet'}</span></span>{old && <small>The yard has changed since</small>}
-        </button></li>); })}</ol>
+      <div className="atlas">
+        <ol className="yards">{CHALLENGES.map((id, i) => {
+          const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version;
+          return <li key={id}>
+            <button type="button" data-current={id === preview} data-here={id === sid}
+              onFocus={() => show(id)}
+              // Scrolling to a focused row can move another row under a stationary mouse.
+              onPointerMove={e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) show(id); }}
+              onClick={() => void open(id)}>
+              <span className="num">{i + 1}</span><Icon n={MARK[id]} size={26} />
+              <picture>
+                <source media="(max-width: 900px), (max-height: 545px)" srcSet={`/yards/${id}.jpg`} />
+                <img loading="lazy" alt="" width="78" height="48" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" />
+              </picture>
+              <span><b>{s.name}</b><small>{s.lesson}</small>
+                {old && <small>The yard has changed since</small>}
+                {p && <small className="best">Best {p.cost} credits</small>}
+              </span>
+              <Stars n={p?.stars ?? 0} size={19} />
+            </button>
+          </li>;
+        })}</ol>
+        <article className="prospect">
+          <figure><img src={`/yards/${preview}.jpg`} width="960" height="570" alt={`${yard.name} before building`} /></figure>
+          <div className="folio">
+            <h3>{yard.name}</h3>
+            <p>{yard.brief}</p>
+            <div className="terms">
+              <span><Icon n="clock" />Hold for {yard.duration} s</span>
+              <span><Icon n="coin" />{yard.budget} credits</span>
+              <span><Icon n="bell" />{best ? `Best ${best.cost} credits` : 'Not held yet'}</span>
+            </div>
+            <button type="button" className="go" onClick={() => void open(preview)}>Enter yard <Icon n="next" /></button>
+          </div>
+        </article>
+      </div>
     </Page>
   );
 }

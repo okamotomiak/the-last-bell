@@ -67,10 +67,18 @@ function Runs({ r }: { r: Recording }) {
 }
 /** The story of one piece or person, up to where the replay stands. */
 export function Picked({ children }: { children?: ReactNode }) {
-  useTick(); const { sel, rec: r, set, phase, isolate } = usePick('sel', 'rec', 'set', 'phase', 'isolate');
+  useTick(); const { sel, rec: r, set, phase, isolate, panel } = usePick('sel', 'rec', 'set', 'phase', 'isolate', 'panel');
+  const [expanded, expand] = useState<string | null>(null);
+  useEffect(() => expand(null), [r, phase, sel]);
   // on a small screen the card goes where it does not cover who was tapped
   const away = useMemo(() => { const m = small() && r?.bodies.find(x => x?.id === sel), p = m && placeAt(r!, m.slot, frameAt(r!, player.cursor)), at = p && onScreen(p); return !!at && (innerWidth > innerHeight ? at[0] < 0.5 : at[1] > 0.45); }, [sel, r]);
-  if (!sel || !r) return null; const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
+  if (!sel || !r) return null;
+  if (phase === 'review' && panel && expanded !== sel && !isolate) {
+    return <button type="button" className="btn panel tab inspect-tab" onClick={() => expand(sel)}>
+      <Icon n="eye" size={20} /> Inspect {label(sel)}
+    </button>;
+  }
+  const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
   if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
   else { const broke = past.find(e => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked'), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `Likely cause: ${e.inferred}`; }
   return (

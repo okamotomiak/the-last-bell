@@ -66,7 +66,7 @@ export function raidersLeft(r: Recording, tick: number) {
   const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.type !== 'crew' && b.born <= tick).length;
   return raidersAt(r, tick).length + Math.max(0, r.scenario.groups.reduce((n, g) => n + g.count, 0) - came);
 }
-export interface Threat { text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
+export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {
   breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`], 'ladder-up': [6, 2, () => 'A ladder is up against your wall'], climb: [3, 2, e => `${label(e.id)} is climbing in`],
   'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|gate|bridge)-/.test(e.id) ? `${label(e.id)} is on fire` : null)],
@@ -81,7 +81,7 @@ export function threatAt(r: Recording, tick: number): Threat {
   for (const b of raid) { const p = placeAt(r, b.slot, fi); if (p && Math.hypot(p[0] - bx, p[2] - bz) < r.scenario.ring + 1.2) return { text: `${label(b.id)} is close to the bell`, level: 2, id: b.id, pos: p }; }
   if (best) return best;
   for (const b of r.bodies) if (b?.kind === 'engine' && b.type === 'ram' && alive(b, tick)) { const p = placeAt(r, b.slot, fi), g = p && r.blueprint.pieces.find(q => q.kind === 'gate' && Math.hypot(q.x - p[0], q.z - p[2]) < 3.6); if (g) return { text: 'Ram is at the gate', level: 1, id: b.id, pos: p! }; }
-  for (let i = r.aims.length - 1; i >= 0 && tick - r.aims[i].tick < 1200; i--) { const a = r.aims[i], at = a.fireAt + a.flight * HZ; if (a.tick <= tick && a.side === 'raid' && at > tick && at - tick < 3 * HZ) return { text: `A stone lands in ${Math.ceil((at - tick) / HZ)} s`, level: 1, id: a.id, pos: a.target }; }
+  for (let i = r.aims.length - 1; i >= 0 && tick - r.aims[i].tick < 1200; i--) { const a = r.aims[i], at = a.fireAt + a.flight * HZ; if (a.tick <= tick && a.side === 'raid' && at > tick && at - tick < 3 * HZ) return { spatial: true, text: `A stone lands in ${Math.ceil((at - tick) / HZ)} s`, level: 1, id: a.id, pos: a.target }; }
   const how: Record<string, number> = {}; for (const b of raid) { const s = noteAt(r, b.id, tick)?.state ?? 'seek'; how[s] = (how[s] ?? 0) + 1; }
   if (tick < SETTLE) return { text: 'Everything is settling', level: 0 };
   if (raid.length && (how.retreat ?? 0) === raid.length) return { text: 'The raiders are running', level: 0 };

@@ -18,7 +18,11 @@ export const raise = (d: number) => { const g = G(); if (!change({ lift: d })) g
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
 export const duplicate = () => { const g = G(), p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
-export const pickTool = (tool: ReturnType<typeof G>['tool']) => { const g = G(); g.set({ tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null }); if (isPlacing(tool)) g.meet(tool); };
+export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
+  const g = G(), closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
+  g.set({ tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
+  if (isPlacing(tool)) g.meet(tool);
+};
 export const reset = () => { const g = G(), m = modeOf(g.sid), to = SCENARIOS[m === 'simulator' ? 'sandbox' : g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
 export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: [], units: [], fastenings: [] })); g.set({ sel: null }); };
 
