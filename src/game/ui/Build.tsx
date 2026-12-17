@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
@@ -12,7 +12,8 @@ import { about, coming, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
-import { B, Meter, Seg, usePick, useScenario, Wounds } from './bits.tsx';
+import { B, Meter, Seg, usePick, useScenario } from './bits.tsx';
+import { EngineCondition, PersonCondition } from './Condition.tsx';
 import { Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
@@ -90,9 +91,11 @@ function Inspector() {
       {p && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
       {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
-      {p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
-      {u?.hp !== undefined && <div className="gauge"><span>Health</span><Meter v={u.hp / UNIT_SPEC[u.kind].hp} tone={u.hp / UNIT_SPEC[u.kind].hp > 0.34 ? 'warm' : 'bad'} label="Health" /></div>}
-      {u && <Wounds list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
+      {p && SPEC[p.kind].shape === 'engine'
+        ? <EngineCondition key={p.id} type={p.kind as EngineType} hp={1 - (p.wear ?? 0)} />
+        : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
+      {u && <PersonCondition key={u.id} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
+        list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
       {p?.fixed ? <p>Part of the castle. It stays where it is.</p> : <div className="pad" role="group" aria-label="Move a little"><span>Move</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Arrow key, Shift for more" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>}

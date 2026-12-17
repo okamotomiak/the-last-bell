@@ -2,7 +2,7 @@
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind } from '../../sim/model.ts';
-import { BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { pickTool } from '../actions.ts';
 import type { Tool } from '../editing.ts';
@@ -28,7 +28,7 @@ export function Cost({ p, have, size = 14 }: { p: Price; have?: Ledger['stock'];
 // ---- top bar ----
 const comers = (w: Wave) => [...Object.entries(w.people).filter(([, n]) => n).map(([k, n]) => ({ k, text: named(n!, RAIDERS[k as 'footman'].name.toLowerCase(), RAIDERS[k as 'footman'].many) })), ...[...new Set(w.engines)].map(k => ({ k: k as string, text: named(w.engines.filter(e => e === k).length, ENEMIES[k].name.toLowerCase(), ENEMIES[k].many) }))];
 export function LongStatus() {
-  useTick(); const { ledger: L, rec: r } = usePick('ledger', 'rec'); if (!L || !r) return <div className="status" />; const c = capLeader(r, player.cursor), full = L.people >= L.room, cap = (g: Good) => L.stock[g] >= L.cap - 1;
+  useTick(); const { ledger: L, rec: r } = usePick('ledger', 'rec'); if (!L || !r) return <div className="status" />; const weather = forecast(L.seed, L.time), c = capLeader(r, player.cursor), full = L.people >= L.room, cap = (g: Good) => L.stock[g] >= L.cap - 1;
   return (
     <div className="status long">
       <Menu n="store" className="stores" label="Stores and production" face={<>
@@ -42,7 +42,8 @@ export function LongStatus() {
           <b>{Math.floor(L.stock[g])}/{L.cap}</b>
           <span className={cap(g) ? 'warm' : 'good'}>{cap(g) ? 'Full' : `+${L.income[g].toFixed(1)}/s`}</span>
         </p>)}
-        <small>A storehouse makes room for more.</small>
+        <small>A storehouse makes room for more. Rates show local supply. Villagers carry extra bundles to the bell. A clear route can earn 6% above the base rate.</small>
+        <small>{weather.rain > 0 ? 'Rain · reduced grip and range' : weather.until > 0 ? `Rain in ${Math.ceil(weather.until)} s` : 'Clear skies'}</small>
       </Menu>
       <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Houses make room for more.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
       <Menu n="timer" label={`Wave ${L.coming.n} in ${span(L.next)}`} className="next" face={<><span className="dim">Wave {L.coming.n}</span><b className={`num ${L.next < 10 ? 'bad' : ''}`}>{span(L.next)}</b></>}>
@@ -70,18 +71,20 @@ function Tile({ t, L }: { t: Tool; L: Ledger }) {
   return <button type="button" className="tile" aria-pressed={on} title={`${a.name}, ${priceText(p)}. ${a.line}`} aria-label={`${a.name}, ${priceText(p)}. ${a.line}`} data-dear={!!short(L.stock, p)} onClick={() => pickTool(on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i>{KEYED[t] && <kbd aria-hidden>{KEYED[t]}</kbd>}</button>;
 }
 /** What it costs to mend everything that is worn, read off the recording. */
-function mending(r: Recording, only?: string): Price {
-  let p: Price = {}; for (const b of r.bodies) { if (!b || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) p = add(p, PRICE[b.type], wear * 0.6); } return p;
+function mending(r: Recording, L: Ledger, only?: string): Price {
+  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) p = add(p, PRICE[b.type], wear * 0.6); } return p;
 }
 export function LongDock() {
   useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); useEffect(() => { const k = CATS.find(x => x.kinds.includes(tool)); if (k) setCat(k.name); }, [tool]); useInSight(rail, tool); if (!L || !r) return <section className="dock long" />;
-  const fix = mending(r), worn = !!GOODS.find(g => (fix[g] ?? 0) >= 0.5), next = IDEAS.some(i => openTo(i, L.known)) && !L.study && Object.entries(L.sites).some(([id, s]) => id.startsWith('study') && s.done >= 1), all = small();
+  const jam = L.jams?.find(j => !j.clearing) ?? L.jams?.[0];
+  const fix = mending(r, L), worn = !!GOODS.find(g => (fix[g] ?? 0) >= 0.5), next = IDEAS.some(i => openTo(i, L.known)) && !L.study && Object.entries(L.sites).some(([id, s]) => id.startsWith('study') && s.done >= 1), all = small();
   return (
     <section className="dock long" aria-label="Build">
       <Transport />
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={24} /><span>{name}</span></button>)}
-        <button type="button" className="tile" disabled={!worn} title={worn ? `Mend everything that is worn, ${priceText(fix)}` : 'Nothing is worn'} onClick={() => order({ type: 'mend', id: null })}><Icon n="repair" size={24} /><span>Repair</span>{worn && <i><Cost p={fix} have={L.stock} size={12} /></i>}</button>
+        {jam && <button type="button" className="tile" data-call="true" title={`${jam.gate} is blocked. Send a villager to move the debris.`} disabled={jam.clearing} onClick={() => order({ type: 'clear', id: jam.gate })}><Icon n="erase" size={22} /><span>{jam.clearing ? 'Clearing' : 'Clear gate'}</span><i>{jam.gate}</i></button>}
+        <button type="button" className="tile" disabled={!worn} title={worn ? `Mend everything that is worn, ${priceText(fix)}` : 'Nothing is worn'} onClick={() => order({ type: 'mend', id: null })}><Icon n="repair" size={24} /><span>Repair{Object.keys(L.repairs ?? {}).length ? ` (${Object.keys(L.repairs!).length})` : ''}</span>{worn && <i><Cost p={fix} have={L.stock} size={12} /></i>}</button>
         <button type="button" className="tile ideas" aria-pressed={ideas} data-call={next} title="Ideas (I)" onClick={() => set({ ideas: !ideas })}><Icon n="research" size={24} /><span>Ideas</span>{L.study ? <Meter v={1 - L.study.left / IDEAS.find(i => i.id === L.study!.id)!.secs} tone="good" label="Being worked out" /> : next ? <i className="warm">choose</i> : null}</button>
       </div>
       <div className="shelves">
@@ -115,15 +118,18 @@ export function Ideas() {
 function Handle({ r, L }: { r: Recording; L: Ledger }) {
   useTick(); const sel = useGame(g => g.sel), b = r.bodies.find(x => x?.id === sel), set = useGame(g => g.set); if (!sel || !b || b.side === 'raid' || b.frame || b.kind === 'bell' || !alive(b, player.cursor) || !b.type) return null;
   if (b.kind === 'unit') return b.type === 'villager' || isDown(r, b.id, player.cursor) ? null : <div className="tools"><button type="button" className="btn" onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}>Back to village work</button></div>;
-  if (!isKind(b.type)) return null; const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, sel), back = isWreck(b.id) ? {} : times(PRICE[k], b.parent ? 0.2 : 0.5 * (1 - wear));
+  if (!isKind(b.type)) return null; const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(PRICE[k], b.parent ? 0.2 : 0.5 * (1 - wear));
   return <>
+    {L.repairs?.[sel] && <small>Repair ordered · {Math.ceil(L.repairs[sel] / 0.14)} s of work left</small>}
+    {site && wear >= 0.55 && <small className="bad">Unsafe · repair to reopen</small>}
+    {!!site?.waiting && <small>{site.waiting.toFixed(1)} awaiting pickup</small>}
     {site && site.done < 1 && <><Meter v={site.done} tone="warm" label="Going up" /><small>Ready in {Math.ceil((1 - site.done) * K!.build)} s</small></>}
-    {site && site.done >= 1 && K!.hands > 0 && <div className="count"><Icon n="villager" size={20} /><span>{at < site.want ? `${at} at work, ${site.want - at} missing` : `${at} at work`}</span><button type="button" className="btn" aria-label="Fewer workers" disabled={site.want <= 0} onClick={() => order({ type: 'hands', id: sel, want: site.want - 1 })}>−</button><output className="num">{site.want}</output><button type="button" className="btn" aria-label="More workers" disabled={site.want >= K!.hands} onClick={() => order({ type: 'hands', id: sel, want: site.want + 1 })}>+</button></div>}
-    {wear > 0.03 && !b.parent && <div className="gauge"><span>Condition</span><Meter v={1 - wear} tone={wear > 0.5 ? 'bad' : 'warm'} label="Condition" /></div>}
+    {site && site.done >= 1 && K!.hands > 0 && <div className="count"><Icon n="villager" size={20} /><span>{at < site.want ? `${at} assigned, ${site.want - at} missing` : `${at} assigned`}</span><button type="button" className="btn" aria-label="Fewer workers" disabled={site.want <= 0} onClick={() => order({ type: 'hands', id: sel, want: site.want - 1 })}>−</button><output className="num">{site.want}</output><button type="button" className="btn" aria-label="More workers" disabled={site.want >= K!.hands} onClick={() => order({ type: 'hands', id: sel, want: site.want + 1 })}>+</button></div>}
+    {wear > 0.03 && b.kind !== 'engine' && !b.parent && <div className="gauge"><span>Condition</span><Meter v={1 - wear} tone={wear > 0.5 ? 'bad' : 'warm'} label="Condition" /></div>}
     <div className="tools">{GOODS.some(g => (fix[g] ?? 0) > 0.2) && <button type="button" className="btn" disabled={!!short(L.stock, fix)} onClick={() => order({ type: 'mend', id: sel })}><Icon n="repair" size={18} /><Cost p={fix} have={L.stock} /></button>}<button type="button" className="btn" title="Take it down. Everything comes back in the first ten seconds, half of it later." onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}><Icon n="erase" size={18} />{GOODS.some(g => (back[g] ?? 0) >= 1) ? <span>+{priceText(Object.fromEntries(GOODS.map(g => [g, Math.floor(back[g] ?? 0)])))}</span> : 'Clear'}</button></div>
   </>;
 }
-const TOLD: Partial<Record<EvType, number>> = { wave: 5, learnt: 6, wrecked: 4, hide: 4, born: 2.5 };
+const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, jam: 5, wave: 5, learnt: 6, wrecked: 4, hide: 4, born: 2.5 };
 /** The last thing worth knowing, then the thing to watch. */
 function Crier({ r }: { r: Recording }) {
   useTick(); const c = player.cursor, th = threatAt(r, c); let said: ReactNode = null, tone = 'l0';

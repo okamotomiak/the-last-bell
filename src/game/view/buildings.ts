@@ -1,5 +1,6 @@
 // The village of the Long Siege. Each building is one mesh whose parts know when they are put up and when they fall off, plus a few things that move.
 // Origin on the ground in the middle, door side at +z. k.on(stage, loss) sets both, see RISE in material.ts.
+import { stageOf } from '../../sim/village.ts';
 import * as THREE from 'three';
 import { SPEC, type BuildingKind, type V3 } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
@@ -226,7 +227,7 @@ export class BuildingArt {
   get all() { return [...Object.values(this.b), ...Object.values(this.l)]; }
   /** base: on the ground, door at +z. p is how far it is built, busy how hard people work in it, t the clock of the recording. */
   draw(kind: BuildingKind, base: THREE.Matrix4, p: number, busy: number, t: number, seed: number, lit: number, ghost: boolean, fire: Spot, smoke: Spot) {
-    const { m, n, v, l } = this, hue = TRIM[Math.floor(seed * 97) % (kind === 'healer' ? 1 : TRIM.length)], done = p > 0.995; pen.tint(hue, 0.92 + 0.16 * ((seed * 13) % 1)); pen.bite = Math.min(1, p) - 200; this.b[kind].put(base);
+    const { m, n, v, l } = this, hue = TRIM[Math.floor(seed * 97) % (kind === 'healer' ? 1 : TRIM.length)], done = p > 0.995; pen.tint(hue, 0.92 + 0.16 * ((seed * 13) % 1)); pen.bite = Math.min([1, 0.6, 0.32][stageOf(pen.wear)], p) - 200; this.b[kind].put(base);
     if (!done && kind !== 'farm') { const d = SPEC[kind].size; l.scaffold.put(joint(n, base, 0, 0, 0).scale(v.set(d[0] / 2.4, Math.max(0.86, d[1] / 2.2), d[2] / 2.2))); }
     pen.r = pen.g = pen.b = 1; pen.bite = -99; const w = busy > 0.02 ? 0.35 + busy : 0, s = seed * 40;
     if (kind === 'farm') { const g = p < 0.6 ? 0 : Math.min(1, (p - 0.6) / 0.38); if (g > 0.02) { const k = (0.25 + 0.75 * g) * (1 - 0.55 * Math.max(0, pen.wear - 0.3)); if (pen.wear < 0.97) l.crops.put(joint(n, base, 0, 0.1 * (1 - k), 0).scale(v.set(1, k, 1))); } }

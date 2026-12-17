@@ -2,14 +2,16 @@
 import { useState } from 'react';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
-import { B, Check, Dialog, Seg, usePick } from './bits.tsx';
+import { B, Check, Dialog, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
 
 function Settings({ close }: { close: () => void }) {
-  const { sound, shake, quality, calm, big, gore, pref, wipe, storageOk, set } = usePick('sound', 'shake', 'quality', 'calm', 'big', 'gore', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, music, shake, quality, calm, big, gore, pref, wipe, storageOk, set } = usePick('sound', 'music', 'shake', 'quality', 'calm', 'big', 'gore', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
-      <Check on={sound} go={v => pref({ sound: v })}>Sound</Check><Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
+      <Check on={sound} go={v => pref({ sound: v })}>Sound</Check>
+      <Slide label="Music volume" value={music} min={0} max={100} step={5} unit="%" go={music => pref({ music })} help={sound ? 'Music by RandomMind · CC0' : 'Turn on Sound to hear music'} />
+      <Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
       <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
       <Check on={gore} go={v => pref({ gore: v })}>Blood and gore<small>Bleeding wounds, blood on the ground, severed limbs</small></Check>
       <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>

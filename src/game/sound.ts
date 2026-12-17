@@ -25,6 +25,14 @@ const audio = () => {
   if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
   return ctx;
 };
+/** Route streaming music through the same limiter as the yard sounds. */
+export function connectMusic(song: HTMLAudioElement) {
+  const context = audio(), source = context.createMediaElementSource(song), gain = context.createGain();
+  gain.gain.value = 0;
+  source.connect(gain).connect(out!);
+  return { context, source, gain };
+}
+
 const load = (file: string) => {
   let p = files.get(file);
   if (!p) { p = fetch(new URL(`sfx/${file}.mp3`, document.baseURI)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then(b => audio().decodeAudioData(b)).catch(() => null); files.set(file, p); }
@@ -71,6 +79,8 @@ export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?
     case 'split': return ['snap', 0.8];
     case 'fracture': return ['crack', 0.8];
     case 'release': return type === 'stone' || type === 'block' ? ['crack', 0.4, 0.8] : ['snap', 0.45, 1.25];
+    case 'ruin': return ['creak', 0.95];
+    case 'strain': return ['creak', 0.74];
     case 'shift': return ['creak', 0.4];
     case 'bell-detached': return ['snap', 0.9];
     case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];

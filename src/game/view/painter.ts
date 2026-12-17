@@ -4,7 +4,7 @@ import { SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Bluepr
 import { ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
-import { POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
+import { momentum, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { EngineArt, joint } from './engines.ts';
@@ -88,6 +88,7 @@ export class Painter {
     caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
+  private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   get batches(): Batch[] { return [...Object.values(this.b), ...this.engines.all, ...this.people.all, ...this.buildings.all]; }
@@ -183,7 +184,9 @@ export class Painter {
     const code = Math.floor(a[8] + 1e-3), tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
     if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1; const flinch = this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? this.idx.wounds.get(b.id) : this.scars.get(b.id), s.tick);
+    const lean = s.rec?.scenario.village && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
+    if (lean && s.rec) momentum(s.rec,b.slot,frameAt(s.rec,s.tick),lean);
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, a[8] - code, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? this.idx.wounds.get(b.id) : this.scars.get(b.id), s.tick, lean);
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
   }
   /** Follows a fastening down to whichever part of a broken piece still carries it. */
@@ -195,6 +198,14 @@ export class Painter {
       if (!pose(r, slot, s.tick, fi, this.buf)) return; id = b.id; const a = this.buf; M.compose(P.set(a[0], a[1], a[2]), Q.set(a[3], a[4], a[5], a[6]), S.set(1, 1, 1));
     } else { const h = this.at.get(t.host); if (!h) return; M.compose(P.set(h[0], h[1], h[2]), Q.set(h[3], h[4], h[5], h[6]), S.set(1, 1, 1)); }
     pen.reset(); const root = rootId(id); pen.seed = seedOf(root); pen.ghost = s.only && !s.only.has(root) ? 0.84 : 0; pen.scorch = this.idx?.fires.size ? this.idx.scorch(id, s.tick) : 0; pen.sel = s.sel === root || s.sel === id ? 0.6 : 0;
+    if (s.rec?.scenario.village && (t.shape === 'rope' || t.shape === 'footRope' || t.shape === 'loopRope')) {
+      const stress = this.buf[7];
+      if (stress > 0.52) {
+        const pull = Math.min(1,(stress - 0.52) * 3);
+        pen.wear = Math.max(pen.wear, pull);
+        pen.tint(C.cutWood, 0.78 + pull * 0.35);
+      }
+    }
     M2.copy(t.local); if (shift) M2.elements[12 + ax] -= shift; this.b[t.shape].put(M3.multiplyMatrices(M, M2));
   }
   /** Poses of the pieces in the blueprint being edited, by id. */

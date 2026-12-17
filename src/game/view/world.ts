@@ -1,4 +1,6 @@
 // The yard around the fight: light, sky, land, water, weather and scenery. Built once per challenge, animated by uniforms.
+import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
+import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
@@ -100,6 +102,9 @@ const camp = (k: Kit, x: number, z: number, i: number) => {
 
 export class World {
   group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; p: V3 }[] = []; private w: Weather; s: Scenario;
+  private scars?: THREE.InstancedMesh;
+  private lastMark?: SimEvent;
+  private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean) {
     this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), K = (this.sky = SKY[w.sky]), y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
@@ -109,7 +114,16 @@ export class World {
     uniforms.uLamp.value = K.lamp; uniforms.uWet.value = Math.min(1, w.rain * 1.1); uniforms.uWind.value.set(w.wind[0], 0, w.wind[1]).multiplyScalar(1 / 9); if (uniforms.uWind.value.length() < 0.16) uniforms.uWind.value.set(0.15, 0, 0.06); air.uLight.value.set(K.light).lerp(C('#ffffff'), 0.55).multiplyScalar(K.power * 0.1).add(C(K.fill).multiplyScalar(K.amb * 0.16));
     const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); const ms = masonry(s); if (ms) add(Batch.still(ms, { cast: high, receive: true })); const r = rocks(s.terrain.filter(t => !t.as)); if (r) add(Batch.still(r));
     this.scatter(add, high); this.peaks(); for (const m of s.moats ?? []) this.water(m); if (s.land === 'sea') this.water({ x0: -260, x1: 260, z0: -260, z1: 110 }); this.cloth = this.scene(add);
-    if (w.rain > 0) { const n = Math.round((high ? 2600 : 1100) * Math.min(1, 0.35 + w.rain)), q = new Float32Array(n * 6), p = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { for (let e = 0; e < 3; e++) q[(i * 2 + j) * 3 + e] = hash(i, e + 40); p[(i * 2 + j) * 3 + 1] = j; } const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(p, 3)); rg.setAttribute('seed', new THREE.BufferAttribute(q, 3)); const rm = new THREE.ShaderMaterial({ vertexShader: RAIN_V, fragmentShader: 'varying float vA; uniform vec3 tint; void main() { gl_FragColor = vec4(tint, vA * 0.4); }', transparent: true, depthWrite: false, uniforms: { uTime: uniforms.uTime, uWind: uniforms.uWind, at: { value: new THREE.Vector3() }, tint: { value: C(K.low).lerp(C('#ffffff'), 0.3) } } }); this.rain = new THREE.LineSegments(rg, rm); this.rain.frustumCulled = false; this.rain.renderOrder = 8; this.rain.raycast = () => {}; g.add(this.rain); this.junk.push(rg, rm); }
+    if (s.id === 'long') {
+      const geo = new THREE.CircleGeometry(1, 13), pos = geo.attributes.position;
+      for (let i = 1; i < pos.count; i++) { const k = 0.76 + hash(i % 13, 31) * 0.38; pos.setXY(i, pos.getX(i)*k, pos.getY(i)*k); }
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshStandardMaterial({ transparent:true, opacity:0.66, depthWrite:false, roughness:1 });
+      this.scars = new THREE.InstancedMesh(geo, mat, SCAR_LIMIT * 3);
+      this.scars.frustumCulled = false; this.scars.count = 0; this.scars.receiveShadow = true; this.scars.raycast = () => {};
+      g.add(this.scars); this.junk.push(this.scars, geo, mat);
+    }
+    if (w.rain > 0 || s.id === 'long') { const n = Math.round((high ? 2600 : 1100) * (s.id === 'long' ? 1 : Math.min(1, 0.35 + w.rain))), q = new Float32Array(n * 6), p = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { for (let e = 0; e < 3; e++) q[(i * 2 + j) * 3 + e] = hash(i, e + 40); p[(i * 2 + j) * 3 + 1] = j; } const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(p, 3)); rg.setAttribute('seed', new THREE.BufferAttribute(q, 3)); const rm = new THREE.ShaderMaterial({ vertexShader: RAIN_V, fragmentShader: 'varying float vA; uniform vec3 tint; void main() { gl_FragColor = vec4(tint, vA * 0.4); }', transparent: true, depthWrite: false, uniforms: { uTime: uniforms.uTime, uWind: uniforms.uWind, at: { value: new THREE.Vector3() }, tint: { value: C(K.low).lerp(C('#ffffff'), 0.3) } } }); this.rain = new THREE.LineSegments(rg, rm); this.rain.frustumCulled = false; this.rain.renderOrder = 8; this.rain.raycast = () => {}; g.add(this.rain); this.junk.push(rg, rm); }
   }
   /** A tiny copy of the sky that metal can mirror. */
   bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
@@ -151,6 +165,44 @@ export class World {
     add(Batch.still(k.done(), { mat: fx })); const cl = new Kit(); cl.cloth(1, 0.72, { c: '#ffffff', tint: true }, 'tail'); const f = add(new Batch(cl.done(), { cap: 16, mat: fxCloth })); return f;
   }
   /** t is the view clock in seconds. Reduced motion keeps the sky from flashing. */
+  /** The same forecast drives wind, wet surfaces, lighting and the simulation. */
+  season(seed: number, seconds: number) {
+    const { rain, wind, dusk } = forecast(seed, seconds), D = SKY.day, K = rain ? SKY.storm : SKY.dusk, mix = rain + dusk;
+    const sky = (this.dome.material as THREE.ShaderMaterial).uniforms;
+    for (const key of ['top','mid','low','disc'] as const) sky[key].value.set(D[key]).lerp(this.palette.set(K[key]),mix);
+    sky.cloud.value = rain; sky.stars.value = dusk * 0.25;
+    this.sun.color.set(D.light).lerp(this.palette.set(K.light),mix);
+    this.sun.intensity = D.power + (K.power-D.power)*mix;
+    this.hemi.color.set(D.fill).lerp(this.palette.set(K.fill),mix);
+    this.fog.color.copy(sky.low.value).lerp(sky.mid.value,0.45);
+    this.fog.near = D.near - rain*26; this.fog.far = D.far - rain*158;
+    uniforms.uWet.value = rain; uniforms.uWind.value.set(wind[0]/9,0,wind[1]/9);
+    uniforms.uLamp.value = D.lamp + mix*(K.lamp-D.lamp);
+    if (this.rain) {
+      this.rain.visible = rain > 0;
+      this.rain.geometry.setDrawRange(0, 2 * Math.floor(this.rain.geometry.attributes.position.count * rain / 2));
+    }
+    return rain;
+  }
+  tracks(marks: SimEvent[], tick: number) {
+    const mesh = this.scars; if (!mesh) return;
+    let end = marks.length; while (end && marks[end-1].tick > tick) end--;
+    if (this.lastMark === marks[end-1]) return;
+    this.lastMark = marks[end-1]; mesh.count = 0;
+    const m = new THREE.Matrix4();
+    for (let i = Math.max(0,end-SCAR_LIMIT); i < end; i++) {
+      const { pos:[x,,z], observed } = marks[i], path = observed === 'path', ash = observed === 'ash';
+      const radius = path ? 0.36 : ash ? 1.3 : 0.94;
+      for (let k = 0; k < 3; k++) {
+        const angle = hash(x*17 + k,z*19)*6.28, size = radius * [1, 0.68, 0.33][k];
+        m.makeScale(size, 1, size*0.77).premultiply(new THREE.Matrix4().makeRotationY(angle));
+        m.setPosition(x+radius*k*0.34*Math.cos(angle),0.019+k*0.002,z+radius*k*0.34*Math.sin(angle));
+        mesh.setMatrixAt(mesh.count, m);
+        mesh.setColorAt(mesh.count++, this.palette.set(ash ? '#312a21' : path ? '#94724d' : k === 0 ? '#69492e' : '#48362a'));
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean) {
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);
     this.cloth.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); this.cloth.put(c.m); } this.cloth.end();

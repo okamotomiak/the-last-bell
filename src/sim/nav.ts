@@ -27,8 +27,8 @@ export interface PathOptions {
   map?: Float32Array;
 }
 /** What a blocker is made of, read from its id. */
-export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5;
-const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : OTHER);
+export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5, HOUSE = 6;
+const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer)-/.test(id) ? HOUSE : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {
@@ -141,7 +141,7 @@ export class Nav {
         // deep water stops everyone until something fills it or spans it
         let b = h < -0.3 ? 1 : 0,
           who = -1;
-        if (this.top[c] >= 0 && this.stuff[this.top[c]] === ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine
+        if (this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine or a building
         for (const s of this.spans[c]) {
           if (s.lo > h + HEADROOM || s.hi < h + 0.05) continue;
           if (s.hi > h + STEP || s.mv) {
@@ -307,6 +307,8 @@ export class Nav {
   }
   /** On top of an engine, where no route starts. */
   onEngine(c: number) { return c >= 0 && this.top[c] >= 0 && this.stuff[this.top[c]] === ENGINE; }
+  /** On top of something no route leads to or from: an engine, or a building such as a farm with its raised edge. */
+  aloft(c: number) { return c >= 0 && this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE; }
   nearestFree(c: number, size: number) {
     const i = c % this.w,
       j = (c / this.w) | 0;

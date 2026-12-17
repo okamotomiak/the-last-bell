@@ -120,12 +120,14 @@ export class Index {
   thumps: Thump[] = [];
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
+  marks: SimEvent[] = [];
   notes = new Map<string, AgentNote[]>();
   aims = new Map<string, AimNote[]>();
   /** where a piece was last chopped */
   chops = new Map<string, V3>();
   hurts = new Map<string, number[]>();
   wounds = new Map<string, Wound[]>();
+  heals = new Map<string, number[]>();
   moods = new Map<string, Mood[]>();
   private nw = 0;
   private nm = 0;
@@ -157,6 +159,9 @@ export class Index {
       }
       if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
       if (e.type === 'hurt') this.hurts.set(e.id, [...(this.hurts.get(e.id) ?? []), e.tick]);
+      // A worker repairing equipment names it as 'other'. Healing only names the patient.
+      if (e.type === 'repair' && !e.other && r.scenario.village) this.heals.set(e.id, [...(this.heals.get(e.id) ?? []), e.tick]);
+      if (e.type === 'scar') this.marks.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
     }
     for (; this.ns < r.shots.length; this.ns++) {
@@ -227,7 +232,7 @@ export class Index {
     return null;
   }
 }
-const LOUD = new Set<EvType>(['split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired']);
+const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired']);
 const indexes = new WeakMap<Recording, Index>();
 export const indexOf = (r: Recording) => {
   let i = indexes.get(r);
@@ -358,3 +363,18 @@ export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf
 export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
 /** Share of health left. */
 export const hpAt = (r: Recording, slot: number, tick: number) => { const f = r.frames[frameAt(r, tick)]; return f && slot < f.n ? (f.xf[slot * STRIDE + 9] % LOST) / QS : 1; };
+
+/** Body-space lean from two short spans of recorded travel. No dependence on render FPS or seek direction. */
+export function momentum(r: Recording, slot: number, fi: number, out: Float32Array) {
+  out.fill(0);
+  const a = r.frames[fi-4], b = r.frames[fi-2], c = r.frames[fi], o = slot * STRIDE;
+  if (!a || !b || !c || a.n <= slot || a.tick >= b.tick || b.tick >= c.tick) return;
+  const v0 = HZ / (QP * (b.tick-a.tick)), v1 = HZ / (QP * (c.tick-b.tick));
+  const vx = (c.xf[o]-b.xf[o])*v1, vz = (c.xf[o+2]-b.xf[o+2])*v1;
+  const x = vx-(b.xf[o]-a.xf[o])*v0, z = vz-(b.xf[o+2]-a.xf[o+2])*v0;
+  if (Math.hypot(vx,vz) > 9 || Math.hypot(x,z) > 10) return;
+  const y = c.xf[o+4]/QQ, sin = 2*y*c.xf[o+6]/QQ, cos = 1-2*y*y;
+  out[0] = Math.max(-0.18,Math.min(0.24,(vx*sin+vz*cos)*0.042 + (x*sin+z*cos)*0.076));
+  out[1] = Math.max(-0.2,Math.min(0.2,(z*sin-x*cos)*0.11));
+  out[2] = Math.min(0.095, Math.max(0, (a.xf[o+1]-b.xf[o+1])*v0 + (c.xf[o+1]-b.xf[o+1])*v1)*0.032);
+}

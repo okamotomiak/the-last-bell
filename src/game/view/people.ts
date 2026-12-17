@@ -54,6 +54,11 @@ const shapes = {
   mattock: () => kit(k => { k.pole(0.02, 0.026, 0.96, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.06], r: [PI / 2, 0, 0] }).box(0.065, 0.1, 0.085, { c: COL.iron, s: 'iron', at: [0, 0, 0.5] }, 0.012).geo(new THREE.ConeGeometry(0.034, 0.27, 4), { c: COL.ironL, s: 'iron', at: [0, 0.17, 0.485], r: [-0.14, 0, 0] }).box(0.1, 0.17, 0.022, { c: COL.ironL, s: 'iron', at: [0, -0.12, 0.49], r: [-0.14, 0, 0] }, 0.006).box(0.112, 0.045, 0.014, { c: '#b9c6cd', s: 'iron', at: [0, -0.215, 0.476], r: [-0.14, 0, 0] }, 0.004); }),
   mallet: () => kit(k => k.pole(0.018, 0.02, 0.4, 6, { c: COL.cutWood, s: 'wood', ax: 2, at: [0, 0, 0.12], r: [PI / 2, 0, 0] }).pole(0.06, 0.06, 0.18, 8, { c: COL.sawnB, s: 'wood', at: [0, 0, 0.32] }).pole(0.064, 0.064, 0.025, 8, { c: COL.iron, s: 'iron', at: [0, -0.06, 0.32] }).pole(0.064, 0.064, 0.025, 8, { c: COL.iron, s: 'iron', at: [0, 0.06, 0.32] })),
   load: () => kit(k => k.pole(0.1, 0.11, 1.1, 8, { c: COL.bark, s: 'wood', ax: 2, r: [PI / 2, 0, 0] }).pole(0.086, 0.086, 1.11, 8, { c: COL.cutWood, s: 'wood', ax: 2, r: [PI / 2, 0, 0] }).pole(0.014, 0.022, 0.12, 5, { c: COL.bark, s: 'wood', at: [0.06, 0.12, 0.24], r: [0, 0, -0.4] })),
+  bucket: () => kit(k => {
+    k.pole(0.16,0.13,0.26,10,{ c:COL.sawn, s:'wood' });
+    for (const h of [-0.09, 0.09]) k.pole(0.155 + h*0.1,0.155 + h*0.1,0.022,10,{at:[0,h,0],s:'iron',c:COL.iron});
+    k.pole(0.145,0.145,0.012,10,{at:[0,0.133,0],s:'plain',c:'#83afbf'});
+  }),
   bag: () => kit(k => k.geo(lathe([[0, -0.3], [0.15, -0.27], [0.19, -0.1], [0.17, 0.12], [0.07, 0.24], [0.045, 0.26], [0.09, 0.33], [0, 0.31]], 8, 0.8), { c: '#d3bd8c', s: 'skin', r: [1.35, 0, 0] }).pole(0.06, 0.06, 0.03, 6, { c: COL.rope, s: 'rope', at: [0, 0.055, 0.245], r: [1.35, 0, 0] })),
   quilt: () => kit(k => { const n = 22, p: [number, number][] = [[0.305, -0.38], [0.285, -0.22], [0.232, -0.03], [0.21, 0.06], [0.235, 0.3], [0.248, 0.46], [0.15, 0.57], [0.085, 0.63]]; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2, v = (t: number, j: number, q: number) => [Math.sin(t) * p[j][0] * q, p[j][1], Math.cos(t) * p[j][0] * q * 0.76]; for (let j = 0; j < p.length - 1; j++) for (const [t0, t1, q0, q1] of [[a, (a + b) / 2, 0.955, 1.03], [(a + b) / 2, b, 1.03, 0.955]]) k.raw([v(t0, j, q0), v(t1, j, q1), v(t1, j + 1, q1), v(t0, j, q0), v(t1, j + 1, q1), v(t0, j + 1, q0)], { c: '#ffffff', tint: true }); } k.geo(lathe([[0.243, -0.005], [0.24, 0.075]], 11, 0.79), { c: COL.dark, s: 'skin' }).box(0.075, 0.075, 0.03, { c: COL.bronze, s: 'bronze', at: [0, 0.038, 0.192] }, 0.008).geo(lathe([[0.118, 0.56], [0.1, 0.65]], 9), { c: COL.verdD }); for (let i = 0; i < 3; i++) k.box(0.09, 0.02, 0.02, { c: COL.dark, s: 'skin', at: [0, 0.18 + i * 0.12, 0.176 + i * 0.006] }, 0.005); }),
   boltCase: () => kit(k => { k.box(0.13, 0.27, 0.085, { c: COL.hide, s: 'skin', at: [-0.245, -0.12, 0.03], r: [0.12, 0.25, -0.12] }, 0.02).box(0.14, 0.04, 0.095, { c: COL.verdD, at: [-0.232, -0.01, 0.018], r: [0.12, 0.25, -0.12] }, 0.01); for (let i = 0; i < 5; i++) k.box(0.02, 0.1, 0.02, { c: i % 2 ? COL.chalk : COL.ochre, at: [-0.27 + i * 0.022, 0.04 + 0.012 * (i % 2), 0.012], r: [0.12, 0.25, -0.12] }, 0.003); }),
@@ -139,7 +144,9 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
       J[GS] = p < 0.55 ? 1 : pull; J[GB] = low * (p < 0.5 ? seg(p, 0, 0.03) * (1 - seg(p, 0.05, 0.1)) : 0) + (p < 0.1 && lay ? 0.001 : 0);
     } else if (code !== ANIM.down) grip(-0.12, 0.92 + J[HY] * 0.6, 0.3, 0.3, 0.6);
   } else if (type === 'villager') {
-    if (code === ANIM.work || code === ANIM.strike) {
+    if (code === ANIM.water) {
+      J[RX] = -0.63; J[RE] = -1.08; J[TP] = 0.09;
+    } else if (code === ANIM.work || code === ANIM.strike) {
       const up = seg(p, 0.04, 0.46) * (1 - seg(p, 0.5, 0.6)), hit = seg(p, 0.5, 0.6) * (1 - seg(p, 0.7, 0.98));
       J[TP] = 0.28 - 0.36 * up + 0.22 * hit; J[TY] = 0.12 - 0.3 * up; J[HY] = -0.07 + 0.05 * up - 0.06 * hit; J[RH] = 0.2; J[RK] = 0.22; J[LH] = -0.42; J[LK] = 0.5; J[HP] = 0.1 + 0.12 * up; J[HW] = 0;
       grip(-0.05 - 0.07 * up, 0.96 + 0.5 * up - 0.14 * hit, 0.42 - 0.28 * up + 0.06 * hit, 0.42 - 2.45 * up + 0.42 * hit, -0.1 * up);
@@ -228,8 +235,12 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-0.27, 0.1, 0.08); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array) {
     this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined; setPose(type, code, prog, w.d * 4.6, clamp(speed / 1.6, 0, 1), time, seed, hurt, flop); if (ws.length && flop < 0.3) ail(code, ws, tick, w.d * 4.6, clamp(speed / 1.6, 0, 1));
+    if (lean) {
+      J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
+      J[RK] += lean[2]*3; J[LK] += lean[2]*3;
+    }
     if (L.skirt && flop < 0.3) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     const P = w.pose, k = w.fresh ? 1 : 1 - Math.exp(-dt * (code === ANIM.strike || code === ANIM.throw || code === ANIM.work || (type === 'crossbow' && code === ANIM.shoot) ? 26 : 13)); for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k; w.fresh = false;
     const j = 0.88 + seed * 0.24, K = (L.k ?? 1) * scale; joint(R0, feet, 0, 0, 0, 0, 0, 0, K); joint(PV, R0, 0, HIP + P[HY], 0, P[TP], P[TY], P[TR]);
@@ -242,7 +253,10 @@ export class PeopleArt {
       this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j); this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); } this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j); if (L.bare && gone !== arm) this.put('cuff', M2, L.S, j); if (gone !== arm) this.marks(arm, 1, M2, -0.04, -0.18, 0.06); joint(r ? HR : HL, M2, 0, -0.255, 0, r ? P[WR] : P[WL]);
     }
     const free = code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
-    if (type === 'villager') { if (code === ANIM.repair) this.put('mallet', HR, null); else if (led && P[GL] > 0.4) this.put('mattock', GM, null); else if (code === ANIM.carry) { joint(M3, PV, -0.2, 0.69, -0.04, 0.02 - P[TP], 0.06, 0); this.put(seed * 31 % 1 < 0.5 ? 'load' : 'bag', M3, null); } }
+    if (type === 'villager') { if (code === ANIM.water || code === ANIM.throw) {
+      const toss = code === ANIM.throw ? Math.sin(prog * PI) : 0;
+      joint(M3, PV, -0.23, 0.06 + toss * 0.4, 0.43, toss * 1.8, 0, 0); this.put('bucket', M3, null);
+    } else if (code === ANIM.repair) this.put('mallet', HR, null); else if (led && P[GL] > 0.4) this.put('mattock', GM, null); else if (code === ANIM.carry) { joint(M3, PV, -0.2, 0.69, -0.04, 0.02 - P[TP], 0.06, 0); this.put(seed * 31 % 1 < 0.5 ? 'load' : 'bag', M3, null); } }
     const inGrip = led && P[GR] > 0.4 && !free;
     if (L.right && !(code === ANIM.crank)) { if (!free) this.put(L.right, inGrip ? GM : HR, null); else if (L.right !== 'hammer') { joint(M3, PV, -0.12, 0.5, -0.2, 2.3, 0, 0.5); this.put(L.right, M3, null); } }
     if (type === 'torch' && code !== ANIM.crank) { if (free) this.tv.set(0, 0, 0.5).applyMatrix4(M3); else this.tv.set(0, 0, 0.5).applyMatrix4(HR); this.torch = this.tv; }

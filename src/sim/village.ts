@@ -90,7 +90,19 @@ export function waveOf(seed: number, n: number, level: Level): Wave {
 export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) * (n % 5 === 0 ? 1.45 : 1) * { easy: 1.15, normal: 1, hard: 0.92 }[level];
 
 // ---- the saved state ----
-export interface Site { done: number; want: number }
+export interface Site { done: number; want: number; waiting?: number }
+export type Scar = { x: number; z: number; kind: 'ash' | 'dent' | 'path' };
+export const SCAR_LIMIT = 96;
+export const stageOf = (wear: number) => wear >= 0.8 ? 2 : wear >= 0.55 ? 1 : 0;
+
+/** Continuous, shared clock for live physics, saves and replay. Clear daylight for the first minute. */
+export function forecast(seed: number, seconds: number) {
+  const cycle = Math.floor(seconds / 240), at = seconds % 240, start = 65 + Math.floor(hash(seed, cycle + 27) * 36);
+  const ramp = (x: number) => Math.max(0, Math.min(1, x / 12));
+  const rain = ramp(at - start) * ramp(start + 60 - at), dusk = ramp(at - 166) * ramp(232 - at);
+  const gust = (hash(seed, cycle + 58) > 0.5 ? 1 : -1) * rain;
+  return { rain, dusk, wind: [1.5 + gust * 6, -1 - rain * 2] as [number, number], until: start - at };
+}
 export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** seconds at the bell so far */ cap?: number }
 /** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
 export const HOLD = 8;
@@ -102,6 +114,9 @@ export interface Village {
   time: number; downed: number; peak: number;
   stock: Stock; known: string[]; study: { id: string; left: number } | null; grow: number;
   sites: Record<string, Site>;
+  repairs?: Record<string, number>;
+  blocked?: Record<string, { open: number; clearing: boolean }>;
+  scars?: Scar[];
   /** who was in the yard when it was saved */
   raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number }[];
   /** highest number used so far for each kind, so names never repeat */
@@ -111,6 +126,7 @@ export interface Village {
 export interface Ledger extends Village {
   cap: number; room: number; people: number; villagers: number; idle: number; hiding: boolean;
   /** per second, with everyone at work who is at work now */
+  jams: { gate: string; debris: string; clearing: boolean }[];
   income: Stock;
   hands: Record<string, number>; coming: Wave; left: number;
 }
@@ -142,6 +158,9 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   const here = <T extends { type: string; x: number; z: number; hp: number }>(l: T[], kinds: object): T[] => (Array.isArray(l) ? l : []).filter(r => r && Object.hasOwn(kinds, r.type) && num(r.x, -40, 40) && num(r.z, -40, 60) && num(r.hp, 0, 1e4));
   const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, LONG)) continue; seen.add(p.id); pieces.push(p); }
   const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } return { ...u, wounds }; });
-  const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
-  return { village: { ...v, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 6) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
+  const blocked = Object.fromEntries(Object.entries(v.blocked ?? {}).filter(([id,j]) => seen.has(id) && j && num(j.open,0,1) && typeof j.clearing === 'boolean'));
+  const repairs = Object.fromEntries(Object.entries(v.repairs ?? {}).filter(([id, amount]) => seen.has(id) && num(amount, 0.000001, 1)));
+  const scars = Array.isArray(v.scars) ? v.scars.slice(-SCAR_LIMIT).filter(m => m && num(m.x, -60, 60) && num(m.z, -60, 60) && ['ash', 'dent', 'path'].includes(m.kind)) : [];
+  return { village: { ...v, repairs, scars, blocked, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }

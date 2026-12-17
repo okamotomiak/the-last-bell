@@ -6,12 +6,14 @@ import { ANIM, HZ, type Command } from './tune.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, FOLK, type Person } from './units.ts';
 import { limpOf, gripOf } from './wounds.ts';
-import { BASE, GOODS, PRICE, SITE, TIE, gapAfter, lockOf, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Ledger, type Price, type Village, type Wave } from './village.ts';
+import { forecast, stageOf, SCAR_LIMIT, type Scar, BASE, GOODS, PRICE, SITE, TIE, gapAfter, lockOf, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[] }
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
 /** Most raiders on their feet at once. The rest of a wave waits its turn. */
 const CROWD = 40;
+// A clear delivery route earns 6% above the base rate. A blocked route costs at most 6%.
+const LOCAL_SHARE = 0.94, HAULED_SHARE = 0.12;
 
 export class Realm {
   sim: Simulation; s: Village; places = new Map<string, Place>(); hiding = false;
@@ -19,21 +21,28 @@ export class Realm {
   private bought = new Map<string, number>(); private danger = -9999; private still = new Map<Body, number>(); private queue: { type: RaiderType; tough: number }[] = []; private coming: Wave; private since = 0;
   /** What changed in the yard since the last survey went out. */
   dirty = true; private sent = -99; private free: Person[] = [];
+  jams = new Map<string, { debris: string; clearing: boolean }>();
+  private warned = new WeakMap<Body, number>();
+  private traffic = new Map<number, number>();
+  private tasks = new Map<Person, { kind: 'clear' | 'repair' | 'haul'; b: Body; progress: number }>();
+  private wet = -1;
   constructor(sim: Simulation, s: Village) {
-    this.sim = sim; this.s = structuredClone(s); this.coming = waveOf(s.seed, s.wave + 1, s.level);
+    this.sim = sim; this.s = structuredClone(s); this.s.repairs ??= {}; this.s.scars ??= []; this.coming = waveOf(s.seed, s.wave + 1, s.level);
     for (const p of sim.bp.pieces) if (isBuilding(p.kind)) this.found(p, this.s.sites[p.id]?.done ?? 1);
   }
   /** People who were in the yard when it was saved come back where they stood. Runs once everything else exists. */
   wake() {
-    const S = this.sim; for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z); u.hp = Math.max(1, Math.min(u.maxHp * 2, r.hp)); u.maxHp = Math.max(u.maxHp, u.hp); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
-    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
+    const S = this.sim; this.repeatScars();
+    for (const p of this.places.values()) this.resize(p.b);
+    for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z); u.hp = Math.max(1, Math.min(u.maxHp * 2, r.hp)); u.maxHp = Math.max(u.maxHp, u.hp); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
+    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
     for (const u of S.units.home) if (u.type !== 'villager' && this.knows('armour')) { const hp = u.hp; this.pad(u); u.hp = hp; } // what was saved already counts the coat
   }
   knows(id: string) { return this.s.known.includes(id); }
   private pad(u: Person) { if (u.mem.padded) return; u.mem.padded = 1; u.maxHp++; u.hp++; }
   get villagers() { return this.sim.units.list.filter(u => u.type === 'villager' && !u.b.gone && u.state !== 'down'); }
   get people() { return this.sim.units.list.filter(u => u.side === 'home' && !u.b.gone && u.state !== 'down').length; }
-  private whole(kind: BuildingKind) { let n = 0; for (const p of this.places.values()) if (p.kind === kind && this.s.sites[p.b.id].done >= 1) n++; return n; }
+  private whole(kind: BuildingKind) { let n = 0; for (const p of this.places.values()) if (p.kind === kind && this.usable(p)) n++; return n; }
   get room() { return BASE.room + this.whole('house') * (BASE.house + (this.knows('lofts') ? 1 : 0)); }
   get cap() { return BASE.cap + this.whole('store') * BASE.store; }
 
@@ -47,6 +56,10 @@ export class Realm {
     const S = this.sim, s = this.s; this.dirty = true;
     if (c.type === 'build') this.build(c.pieces, c.fastenings, c.units);
     else if (c.type === 'sell') this.sell(c.id);
+    else if (c.type === 'clear') {
+      const jam = this.jams.get(c.id);
+      if (jam) { jam.clearing = true; this.dispatch(); }
+    }
     else if (c.type === 'mend') this.mend(c.id);
     else if (c.type === 'hands') { const p = this.places.get(c.id); if (p) s.sites[c.id].want = Math.max(0, Math.min(SITE[p.kind].hands, Math.round(c.want))); this.assign(); }
     else if (c.type === 'call') { if (s.next > 5) { s.next = 5; S.emit('order', 'bell', 'Order: let them come', S.s.bell); } }
@@ -83,12 +96,79 @@ export class Realm {
   }
   /** How much of a whole piece a broken part is. */
   private share(b: Body) { const d = SPEC[b.type as Kind]?.size, ax = b.kind === 'log' ? 1 : 0; return d ? Math.min(1, b.dims[ax] / Math.max(...d)) : 0.3; }
-  private drop(b: Body) { const p = this.places.get(b.id); if (p) this.close(p); this.sim.discard(b); }
+  private drop(b: Body) { const p = this.places.get(b.id); if (p) this.close(p); delete this.s.repairs![b.id]; this.jams.delete(b.id); this.sim.discard(b); }
   costToMend(b: Body): Price { const k = b.type as Kind; return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6) : {}; }
   private mend(id: string | null) {
-    const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'trap' && !b.parent && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
-    for (const b of list) { const p = this.costToMend(b); if (short(this.s.stock, p)) { if (!n) this.no(`Not enough ${short(this.s.stock, p)}`); break; } this.pay(p); b.wear = 0; const e = S.engines.find(b.id); if (e) { e.hp = e.maxHp; b.hp = 1; } n++; }
-    if (n) S.emit('repair', id ?? 'bell', n > 1 ? `${n} pieces were mended` : `${label(list[0].id)} was mended`, S.pos(list[0]));
+    const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'trap' && !b.parent && !isWreck(b.id) && !this.s.repairs![b.id] && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
+    for (const b of list) { const p = this.costToMend(b); if (short(this.s.stock, p)) { if (!n) this.no(`Not enough ${short(this.s.stock, p)}`); break; } this.pay(p); this.s.repairs![b.id] = b.wear; n++; }
+    if (n) { this.dispatch(); S.emit('repair', id ?? 'bell', `${n} repair${n > 1 ? 's' : ''} ordered`, S.pos(list[0])); }
+  }
+
+  // Only loose debris can be assigned to a crew. A standing wall is never sold by a gate order.
+  block(gate: Body, b: Body) {
+    if (b.frame || !(b.kind === 'boulder' || b.kind === 'bolt' || (isPiece(b) && b.shifted))) return;
+    if (this.jams.get(gate.id)?.debris === b.id) return;
+    const resume = this.s.blocked?.[gate.id];
+    this.jams.set(gate.id, { debris: b.id, clearing: resume?.clearing ?? false });
+    if (resume) delete this.s.blocked![gate.id];
+    this.dirty = true;
+    this.sim.emit('jam', gate.id, `${label(gate.id)} jammed by debris`, this.sim.pos(b), { other: b.id });
+  }
+  private supporting(b: Body) {
+    const S = this.sim, y = S.pos(b)[1];
+    return S.touching(b).some(id => {
+      const top = S.body(id);
+      return top && !top.gone && isPiece(top) && S.pos(top)[1] > y + 0.1;
+    });
+  }
+  strain(b: Body, at: V3, load: number, fatigue = true) {
+    const S = this.sim;
+    if (S.tick - (this.warned.get(b) ?? -999) < 3 * HZ) return;
+    this.warned.set(b, S.tick);
+    if (fatigue && b.wear < 0.85) b.wear += 0.025;
+    S.emit('strain', b.id, `${label(b.id)} is giving way`, at, { power: load });
+  }
+  private usable(p: Place) { return this.s.sites[p.b.id].done >= 1 && !stageOf(p.b.wear); }
+  private resize(b: Body) {
+    const [w,h,d] = b.dims, height = h * [1, 0.64, 0.32][stageOf(b.wear)];
+    b.col.setHalfExtents(v([w / 2, height / 2, d / 2]));
+    b.col.setTranslationWrtParent(v([0, (height - h) / 2, 0]));
+  }
+  stage(b: Body, was: number) {
+    const S = this.sim, stage = stageOf(b.wear);
+    if (stage === stageOf(was)) return;
+    this.resize(b); this.dirty = true;
+    if (stage < stageOf(was)) return;
+    const pos = S.pos(b), q = S.rotation(b);
+    S.emit('ruin', b.id, `${label(b.id)} lost ${stage === 1 ? 'its upper section' : 'a wall'}. Repairs needed`, pos);
+    for (const u of S.units.home) if (u.mem.hidden === b.id) this.comeOut(u);
+    for (const sign of [-1, 1]) {
+      const offset = rot(q, [sign * b.dims[0] * 0.42, b.dims[1] * (stage === 1 ? 0.42 : 0.12), 0]);
+      const piece = S.make(`wreck-${b.id}-${S.tick}-${sign}`, b.id, 'board', [0.54, 0.12, 1.55], plus(pos, offset), q, false, { type: 'plank', cut: [true, true] });
+      piece.shifted = true; piece.rb.setLinvel(v(rot(q, [sign * 1.4, 0.25, 0])), true);
+      piece.rb.setAngvel(v([0.6, sign * 0.3, sign * 1.6]), true);
+    }
+    if (b.fire) this.mark(pos, 'ash');
+  }
+  mark(at: V3, kind: Scar['kind']) {
+    const [x,,z] = at, marks = this.s.scars!;
+    if (marks.some(m => m.kind === kind && Math.hypot(m.x - x, m.z - z) < (kind === 'path' ? 0.54 : 0.85))) return;
+    const mark = { x, z, kind }; marks.push(mark);
+    if (marks.length > SCAR_LIMIT) marks.shift();
+    this.showMark(mark);
+  }
+  private showMark(m: Scar) { this.sim.emit('scar', 'ground', m.kind, [m.x, 0, m.z]); }
+  repeatScars() { for (const m of this.s.scars!) this.showMark(m); }
+  private weather() {
+    const S = this.sim, f = forecast(this.s.seed, this.s.time);
+    S.weather.rain = f.rain; S.weather.wind = f.wind;
+    if (f.until > 10 - 1 / HZ && f.until <= 10) S.emit('front', 'bell', 'Rain in 10 seconds · Expect gusts and slippery ground', S.s.bell);
+    // Avoid walking every collider on every tick during the transition.
+    const wet = Math.round(f.rain * 12);
+    if (this.wet === wet) return;
+    this.wet = wet;
+    S.wetGround();
+    for (const b of S.bodies) if (!b.gone && isPiece(b)) b.col.setFriction(S.grip(isWooden(b) ? S.T.woodFriction : S.T.stoneFriction));
   }
 
   // ---- buildings ----
@@ -111,12 +191,22 @@ export class Realm {
 
   // ---- every tick ----
   before() {
-    const S = this.sim, s = this.s; if (S.result) return; s.time += 1 / HZ; s.next -= 1 / HZ;
+    const S = this.sim, s = this.s; if (S.result) return; s.time += 1 / HZ; s.next -= 1 / HZ; this.weather();
     if (s.next <= 0) this.wave(); if (S.tick % 12 === 5 && this.queue.length) this.admit();
   }
   after() {
     const S = this.sim, t = S.tick, s = this.s; if (S.result) return;
-    if (t % 15 === 3) this.watch(); if (t % 30 === 9) this.earn(0.5); if (t % 60 === 21) { this.assign(); this.tidy(); this.tend(); } if (t % 60 === 41) s.peak = Math.max(s.peak, this.people);
+    if (t % 15 === 3) this.watch();
+    if (t % 30 === 4) {
+      this.dispatch();
+      for (const u of S.units.list) if (able(u) && !u.mem.hidden && u.y < 1.2 && Math.hypot(u.vx,u.vz) > 0.7) {
+        const cell = S.nav.cell(u.x, u.z); if (cell < 0) continue;
+        const count = (this.traffic.get(cell) ?? 0) + 1;
+        this.traffic.set(cell, count);
+        if (count === 4) this.mark([u.x,0,u.z], 'path');
+      }
+    }
+    if (t % 30 === 9) this.earn(0.5); if (t % 60 === 21) { this.assign(); this.tidy(); this.tend(); } if (t % 60 === 41) s.peak = Math.max(s.peak, this.people);
     if (this.since && t - this.since > 45 * HZ && (s.next > 25 || t - this.since > 240 * HZ) && (!this.hiding || t - this.since > 240 * HZ) && !S.units.list.some(u => u.cap > 0)) { this.since = t; S.restart(); }
   }
   /** Is anyone in who could hurt the villagers? */
@@ -125,16 +215,21 @@ export class Realm {
     const now = S.tick - this.danger < ALARM; if (now !== this.hiding) { this.hiding = now; S.emit('hide', 'bell', now ? 'Raiders are in, the villagers run for cover' : 'The villagers go back to work', B); }
   }
   private better(kind: BuildingKind) { return this.knows({ lumber: 'saws', quarry: 'picks', farm: 'crops' }[kind as 'farm'] ?? '-') ? 4 / 3 : 1; }
-  private busy(p: Place) { return p.staff.filter(u => u.mem.at === p.b.id && u.state === 'work').length; }
+  private busy(p: Place) { if (p.b.fire > 0.06 || stageOf(p.b.wear)) return 0; return p.staff.filter(u => u.mem.at === p.b.id && u.state === 'work').length; }
   private earn(dt: number) {
     const S = this.sim, s = this.s; let up = false;
     for (const p of this.places.values()) {
       const site = s.sites[p.b.id], K = SITE[p.kind]; if (site.done < 1) { site.done = Math.min(1, site.done + dt / K.build); p.b.aux = site.done; if (site.done >= 1) { up = true; S.emit('raised', p.b.id, `${label(p.b.id)} is ready`, S.pos(p.b)); } continue; }
-      p.b.aux = 1; const n = this.busy(p); p.b.busy = K.hands ? n / K.hands : 0; if (!n) continue; if (K.makes) this.gain({ [K.makes]: (K.rate * this.better(p.kind) * n * dt) / K.hands }); else if (p.kind === 'study' && s.study) s.study.left -= K.rate * n * dt;
+      p.b.aux = 1; const n = this.busy(p); p.b.busy = K.hands ? n / K.hands : 0; if (!n) continue; if (K.makes) {
+        const made = K.rate * this.better(p.kind) * n * dt / K.hands;
+        // Local supply keeps a small or isolated village playable. The rest travels in bundles.
+        this.gain({ [K.makes]: made * LOCAL_SHARE });
+        site.waiting = Math.min(6, (site.waiting ?? 0) + made * HAULED_SHARE);
+      } else if (p.kind === 'study' && s.study) s.study.left -= K.rate * n * dt;
     }
     if (s.study && s.study.left <= 0) { const i = IDEAS.find(x => x.id === s.study!.id)!; s.known.push(i.id); s.study = null; this.dirty = true; S.emit('learnt', 'bell', `${i.name} worked out`, S.s.bell, { inferred: i.line, other: i.id }); if (i.id === 'armour') for (const u of S.units.home) if (u.type !== 'villager' && u.state !== 'down') this.pad(u); if (i.id === 'iron') S.orders.fire = S.orders.fire && this.knows('oil'); }
     if (up) this.assign(); if (this.hiding || this.people >= this.room || s.stock.food < BASE.grow) { s.grow = Math.max(s.grow, 2); return; }
-    s.grow -= dt; if (s.grow > 0) return; s.grow = BASE.every; s.stock.food -= BASE.grow; const home = [...this.places.values()].filter(p => p.kind === 'house' && s.sites[p.b.id].done >= 1), p = home[Math.floor(S.rand(S.tick, 77) * home.length)], at = p ? this.door(p.b) : S.s.bell, u = this.arrive(at[0], at[2] + (p ? 0 : 2)); S.emit('born', u.id, 'A new villager moved in', [u.x, 0, u.z]);
+    s.grow -= dt; if (s.grow > 0) return; s.grow = BASE.every; s.stock.food -= BASE.grow; const home = [...this.places.values()].filter(p => p.kind === 'house' && this.usable(p)), p = home[Math.floor(S.rand(S.tick, 77) * home.length)], at = p ? this.door(p.b) : S.s.bell, u = this.arrive(at[0], at[2] + (p ? 0 : 2)); S.emit('born', u.id, 'A new villager moved in', [u.x, 0, u.z]);
   }
   /** Wounds close when nobody is fighting nearby. A healer speeds it up a lot. */
   private tend() {
@@ -146,9 +241,11 @@ export class Realm {
   /** What has fallen and lies still is carried off for what it is worth. */
   private tidy() {
     const S = this.sim, t = S.tick; for (const b of S.bodies) {
-      if (b.gone || b.frame) continue; const stone = b.kind === 'boulder' || b.kind === 'bolt'; if (!stone && !(isPiece(b) && b.shifted)) { if (b.kind === 'ladder' && S.units.ladders.loose(b, 25 * HZ)) S.later(() => S.units.ladders.scrap(b)); continue; }
+      if (b.gone || b.frame) { this.still.delete(b); continue; } const stone = b.kind === 'boulder' || b.kind === 'bolt'; if (!stone && !(isPiece(b) && b.shifted)) { if (b.kind === 'ladder' && S.units.ladders.loose(b, 25 * HZ)) S.later(() => S.units.ladders.scrap(b)); continue; }
       const p = b.rb.translation(), q = b.rb.linvel(); if (p.y < -0.5) { S.later(() => S.discard(b)); continue; } if (b.fire > 0.02 || Math.hypot(q.x, q.y, q.z) > 0.15 || p.y > 1.1 || (!stone && S.links.some(l => l.a === b || l.b === b))) { this.still.delete(b); continue; }
-      const from = this.still.get(b) ?? t; this.still.set(b, from); if (t - from < (stone ? 12 : 22) * HZ || (!stone && this.hiding)) continue; this.still.delete(b); this.dirty = true;
+      const from = this.still.get(b) ?? t; this.still.set(b, from); if (t - from < (stone ? 12 : 22) * HZ || (!stone && this.hiding)) continue;
+      if (this.supporting(b) || [...this.jams.values()].some(j => j.debris === b.id)) continue;
+      this.still.delete(b); this.dirty = true;
       S.later(() => { if (b.gone) return; if (!stone && !isWreck(b.id) && b.type && PRICE[b.type as Kind]) this.gain(times(PRICE[b.type as Kind], 0.3 * this.share(b))); S.discard(b); });
     }
   }
@@ -175,23 +272,110 @@ export class Realm {
   }
   private goIn(u: Person, b: Body) { u.mem.hidden = b.id; u.b.col.setEnabled(false); u.b.rb.setGravityScale(0, true); u.b.rb.setTranslation({ x: b.home[0], y: u.hh + u.r, z: b.home[2] }, true); u.b.rb.setLinvel(v([0, 0, 0]), true); this.sim.units.go(u, null); this.sim.units.note(u, 'hide', `Hiding in ${label(b.id)}`); }
   comeOut(u: Person) { const b = this.sim.body(u.mem.hidden as string), at = b ? this.door(b, u.i) : [u.x, 0, u.z]; u.mem.hidden = null; u.mem.job = ''; u.b.col.setEnabled(true); u.b.rb.setGravityScale(1, true); this.put(u, at[0], at[2]); this.sim.units.note(u, 'guard', 'Coming out again'); }
+  /** Reserve one worker per target. Goods stay at their source until a carrier arrives,
+   * so an interrupted trip or reload can never duplicate or lose a bundle. */
+  private dispatch() {
+    const S = this.sim, sites = this.s.sites, repairs = this.s.repairs!;
+    for (const [gate,j] of this.jams) if (!S.body(gate) || !S.body(j.debris)) this.jams.delete(gate);
+    const jobs = new Map<Body, 'clear' | 'repair' | 'haul'>();
+    for (const j of this.jams.values()) if (j.clearing) jobs.set(S.body(j.debris)!, 'clear');
+    for (const id of Object.keys(repairs)) {
+      const b = S.body(id);
+      if (!b || b.gone || b.wear <= 0) delete repairs[id];
+      else if (!jobs.has(b) && b.fire < 0.05) jobs.set(b, 'repair');
+    }
+    for (const p of this.places.values()) {
+      const s = sites[p.b.id];
+      if (s.want && (s.waiting ?? 0) >= 2 && this.usable(p) && SITE[p.kind].makes && !jobs.has(p.b)) jobs.set(p.b, 'haul');
+    }
+    const pool = this.villagers.filter(u => able(u));
+    for (const [u, task] of this.tasks) {
+      if (!pool.includes(u) || jobs.get(task.b) !== task.kind) this.tasks.delete(u);
+      else jobs.delete(task.b);
+    }
+    for (const [b, kind] of jobs) {
+      const p = S.pos(b), score = (u: Person) => (u.mem.site ? 18 : 0) + Math.hypot(u.x-p[0], u.z-p[2]);
+      const u = pool.filter(u => !this.tasks.has(u) && (kind !== 'haul' || !u.mem.site || (u.mem.site === b.id && (sites[b.id].waiting ?? 0) >= 5))).sort((a,b) => score(a)-score(b))[0];
+      if (u) this.tasks.set(u, { kind, b, progress: 0 });
+    }
+  }
+  private serve(u: Person) {
+    const task = this.tasks.get(u);
+    if (!task) return false;
+    const { b, kind } = task, S = this.sim, U = S.units;
+    if (b.gone || b.fire > 0.05 || (kind === 'haul' && !this.s.sites[b.id]?.want)) return false;
+    if (kind === 'clear' && ![...this.jams.values()].some(j => j.clearing && j.debris === b.id)) return false;
+    const carrying = kind === 'haul' && task.progress > 0;
+    const p = S.pos(b), dest: V3 = carrying ? [S.s.bell[0], 0, S.s.bell[2] + 1.4] : b.kind === 'building' ? this.door(b, u.i) : p;
+    const why = carrying ? 'Carrying supplies to the bell' : kind === 'haul' ? 'Collecting supplies' : kind === 'clear' ? 'Clearing the gate' : `Mending ${label(b.id)}`;
+    u.mem.at = null; u.mem.job = ''; u.face = null;
+    if (carrying) { u.pose = ANIM.carry; u.slow = 0.86; }
+    const reach = carrying ? 1.4 : b.kind === 'building' ? 0.78 : b.kind === 'engine' ? Math.max(b.dims[0], b.dims[2])/2 + 0.85 : 1.25;
+    if (Math.hypot(u.x - dest[0], u.z - dest[2]) > reach) {
+      U.go(u, { x: dest[0], z: dest[2], r: reach * 0.7, why }, { map: S.nav.homeDanger, fear: 1 });
+      U.note(u, 'return', why); return true;
+    }
+    U.go(u,null); U.root(u); u.face = p;
+    if (kind === 'haul') {
+      if (!carrying) { task.progress = Math.floor(this.s.sites[b.id].waiting ?? 0); return true; }
+      const site = this.s.sites[b.id], good = SITE[this.places.get(b.id)!.kind].makes!;
+      const amount = Math.min(task.progress, site.waiting ?? 0);
+      this.gain({ [good]: amount }); site.waiting = (site.waiting ?? 0) - amount;
+      S.emit('delivered', u.id, `Delivered ${amount} ${good}`, dest, { other: b.id, power: amount });
+    } else {
+      u.pose = ANIM.repair; u.poseT = (S.tick % HZ) / HZ; U.note(u, 'repair', why);
+      if (kind === 'clear') {
+        if (++task.progress < HZ) return true;
+        S.emit('salvage', b.id, 'Gate cleared', p); S.later(() => { if (!b.gone) S.discard(b); });
+      } else {
+        const paid = this.s.repairs!, was = b.wear, amount = Math.min(paid[b.id] ?? 0, was, 0.14 / HZ);
+        b.wear = Math.max(0, was - amount); paid[b.id] -= amount;
+        if (b.kind === 'building') this.stage(b, was);
+        const e = S.engines.find(b.id); if (e) { b.hp = 1 - b.wear; e.hp = b.hp * e.maxHp; }
+        if (b.wear > 0 && paid[b.id] > 1e-6) return true;
+        if (e && b.wear < 0.02) S.engines.mended(b);
+        delete paid[b.id]; S.emit('repair', b.id, `Finished work on ${label(b.id)}`, p);
+      }
+    }
+    this.tasks.delete(u); this.dirty = true; return true;
+  }
   think(u: Person) {
     const S = this.sim, U = S.units, t = S.tick; u.pose = 0; u.poseT = 0; if (u.mem.hidden) { if (!this.hiding || (S.body(u.mem.hidden as string)?.fire ?? 1) > 0.25) this.comeOut(u); else { u.pose = ANIM.hide; const p = u.b.rb; p.setLinvel(v([0, 0, 0]), false); return; } }
     const due = (t + u.i) % 10 === 0; if (due && U.war.dodge(u)) return; if (u.state === 'dodge') { if (!due) return; u.mem.job = ''; u.state = 'guard'; u.reason = ''; }
     const walk = (p: V3, why: string, state: 'return' | 'hide' | 'work' = 'return', r = 0.25) => { U.go(u, { x: p[0], z: p[2], r, why }, { map: S.nav.homeDanger, fear: 1 }); U.note(u, state, why); };
     if (this.hiding) {
-      u.mem.at = null; u.face = null; let b = u.mem.shelter ? S.body(u.mem.shelter as string) : undefined; if (!b || b.fire > 0.1 || due) { const all = [...this.places.values()].filter(p => p.b.dims[1] > 1 && p.b.fire < 0.1 && this.s.sites[p.b.id].done >= 1), far = (p: Place) => Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) - (p.kind === 'house' ? 3 : 0); b = all.sort((x, y) => far(x) - far(y))[0]?.b; u.mem.shelter = b?.id ?? null; }
+      u.mem.at = null; u.face = null; let b = u.mem.shelter ? S.body(u.mem.shelter as string) : undefined; if (!b || stageOf(b.wear) || b.fire > 0.1 || due) { const all = [...this.places.values()].filter(p => p.b.dims[1] > 1 && p.b.fire < 0.1 && this.usable(p)), far = (p: Place) => Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) - (p.kind === 'house' ? 3 : 0); b = all.sort((x, y) => far(x) - far(y))[0]?.b; u.mem.shelter = b?.id ?? null; }
       if (!b) { const B = S.s.bell, d = Math.hypot(u.x - B[0], u.z - B[2]); if (d > 3) walk([B[0] + (u.i % 2 ? 1.6 : -1.6), 0, B[2] - 2], 'Running to the bell', 'hide', 0.8); else { u.pose = ANIM.cower; u.poseT = 0.5; U.root(u); U.note(u, 'hide', 'Nowhere to hide'); } return; }
       const at = this.door(b, u.i); if (Math.hypot(at[0] - u.x, at[2] - u.z) < 0.8 || Math.hypot(b.home[0] - u.x, b.home[2] - u.z) < Math.max(b.dims[0], b.dims[2]) / 2 + 0.75) { const to = b; S.later(() => { if (!to.gone && !u.b.gone && u.state !== 'down') this.goIn(u, to); }); } else walk(at, `Running to ${label(b.id)}`, 'hide'); return;
     }
     // a fire close to home comes before everything else
     if (due) { const f = this.blaze(u); u.mem.fire = f?.id ?? null; } const f = u.mem.fire ? S.body(u.mem.fire as string) : undefined;
     if (f && f.fire > 0.03) {
-      const p = S.pos(f), r = Math.max(f.dims[0], f.dims[2]) / 2 + 1.5, d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < r + 0.4) { U.root(u); u.face = p; u.pose = ANIM.throw; u.poseT = (t % 60) / 60; U.note(u, 'repair', `Throwing water on ${label(f.id)}`); if (t % 60 === 30) S.fire.douse(f, 0.16, u.id); } else { const n = S.nav, c = n.nearestFree(Math.max(0, n.cell(p[0] + ((u.x - p[0]) / d) * r, p[2] + ((u.z - p[2]) / d) * r)), 1); walk([n.x(c), 0, n.z(c)], `Running with water for ${label(f.id)}`, 'return', 0.3); } return;
+      u.pose = ANIM.water;
+      u.mem.at = null; u.mem.job = '';
+      if (u.mem.empty) {
+        const B = S.s.bell, well: V3 = [B[0],0,B[2]+1.4];
+        if (Math.hypot(u.x-well[0],u.z-well[2]) > 1.1) { walk(well, 'Refilling water at the bell', 'return', 0.7); return; }
+        u.mem.empty = 0;
+      }
+      const p = S.pos(f), r = Math.max(f.dims[0], f.dims[2]) / 2 + 1.5, d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < r + 0.4) { U.root(u); u.face = p; u.pose = ANIM.throw; u.poseT = ((t + u.i * 7) % HZ) / HZ; U.note(u, 'repair', `Throwing water on ${label(f.id)}`); if ((t + u.i * 7) % HZ === 30) { S.fire.douse(f, 0.42, u.id); u.mem.empty = 1; } } else { const n = S.nav, c = n.nearestFree(Math.max(0, n.cell(p[0] + ((u.x - p[0]) / d) * r, p[2] + ((u.z - p[2]) / d) * r)), 1); walk([n.x(c), 0, n.z(c)], `Running with water for ${label(f.id)}`, 'return', 0.3); } return;
     }
-    const b = u.mem.site ? S.body(u.mem.site as string) : undefined; if (b) {
+    if (due && !u.mem.fire) {
+      // A worker downwind of a blaze steps out of its plume. The bucket crew can approach.
+      const [x,z] = S.weather.wind, speed = Math.hypot(x,z) || 1;
+      for (const p of this.places.values()) if (p.b.fire > 0.55) {
+        const dx = u.x - p.b.home[0], dz = u.z - p.b.home[2], along = (dx*x + dz*z) / speed;
+        if (along > 0 && along < 4 && Math.abs(dx*z-dz*x) < 1.55*speed) {
+          u.mem.smoke = t + HZ; u.mem.job = ''; u.mem.at = null;
+          walk([u.x-z*2/speed,0,u.z+x*2/speed], 'Moving out of smoke'); break;
+        }
+      }
+    }
+    if (t < Number(u.mem.smoke ?? 0)) return;
+    if (this.serve(u)) return;
+    const b = u.mem.site ? S.body(u.mem.site as string) : undefined; if (b && !stageOf(b.wear) && b.fire < 0.06) {
       const k = this.places.get(b.id)?.staff.indexOf(u) ?? 0; if (u.mem.job !== 'work' || (due && t % 300 < 10)) { const p = this.door(b, k * 3 + (b.slot % 2)); u.mem.job = 'work'; u.mem.wx = p[0]; u.mem.wz = p[2]; } const x = u.mem.wx as number, z = u.mem.wz as number;
-      if (Math.hypot(x - u.x, z - u.z) < 0.5) { if (u.goal) U.go(u, null); u.mem.at = b.id; u.face = S.pos(b); const trip = (t + u.seed) % 900; if (trip > 780 && SITE[this.places.get(b.id)!.kind].makes) { u.pose = ANIM.carry; u.poseT = 0.5; } else { u.pose = ANIM.work; u.poseT = ((t + (u.seed % 50)) % 66) / 66; } U.note(u, 'work', `Working at ${label(b.id)}`); } else { u.mem.at = null; walk([x, 0, z], `Going to work at ${label(b.id)}`); } return;
+      if (Math.hypot(x - u.x, z - u.z) < 0.5) { if (u.goal) U.go(u, null); u.mem.at = b.id; u.face = S.pos(b); u.pose = ANIM.work; u.poseT = ((t + (u.seed % 50)) % 66) / 66; U.note(u, 'work', `Working at ${label(b.id)}`); } else { u.mem.at = null; walk([x, 0, z], `Going to work at ${label(b.id)}`); } return;
     }
     u.mem.at = null; if (!due) return; // nothing to do: a stroll near the bell
     if (u.mem.job !== 'idle' || t > (u.mem.until as number)) { u.mem.job = 'idle'; u.mem.until = t + 400 + (u.seed % 400); const B = S.s.bell, a = S.rand(t, u.i) * 6.283, d = 2.4 + S.rand(t, u.i + 99) * 2.4, n = S.nav, c = n.nearestFree(Math.max(0, n.cell(B[0] + Math.cos(a) * d, B[2] + Math.sin(a) * d)), 1); if (U.war.comp[c] === U.war.ground(u.x, u.z)) U.go(u, { x: n.x(c), z: n.z(c), r: 0.3, why: 'Looking for something to do' }, { map: n.homeDanger, fear: 1 }); }
@@ -206,12 +390,12 @@ export class Realm {
     const S = this.sim, t = S.tick; if (!force && t - this.sent < 30 && !(this.dirty && t - this.sent >= 10)) return null; this.sent = t; const survey = this.dirty; this.dirty = false; return { ledger: this.ledger(), survey };
   }
   private ledger(): Ledger {
-    const S = this.sim, s = this.s, income = { wood: 0, stone: 0, food: 0 }, hands: Record<string, number> = {}; for (const p of this.places.values()) { const K = SITE[p.kind], n = this.busy(p); hands[p.b.id] = p.staff.length; if (K.makes) income[K.makes] += (K.rate * this.better(p.kind) * n) / K.hands; }
-    const V = this.villagers; return { ...structuredClone(s), cap: this.cap, room: this.room, people: this.people, villagers: V.length, idle: V.filter(u => !u.mem.site).length, hiding: this.hiding, income, hands, coming: this.coming, left: this.queue.length + S.units.list.filter(u => u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat').length };
+    const S = this.sim, s = this.s, income = { wood: 0, stone: 0, food: 0 }, hands: Record<string, number> = {}; for (const p of this.places.values()) { const K = SITE[p.kind], n = this.busy(p); hands[p.b.id] = p.staff.length; if (K.makes) income[K.makes] += (K.rate * this.better(p.kind) * n * LOCAL_SHARE) / K.hands; }
+    const V = this.villagers; return { ...structuredClone(s), jams: [...this.jams].map(([gate,j]) => ({gate,...j})), cap: this.cap, room: this.room, people: this.people, villagers: V.length, idle: V.filter(u => !u.mem.site && !this.tasks.has(u) && !u.mem.fire).length, hiding: this.hiding, income, hands, coming: this.coming, left: this.queue.length + S.units.list.filter(u => u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat').length };
   }
   /** Everything needed to carry on later. */
   save(): Village {
-    const S = this.sim, s = structuredClone(this.s); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined })); for (const q of this.queue) s.raid.push({ type: q.type, x: (hash(s.raid.length, 5) - 0.5) * 20, z: S.s.entry.z0 + 1 + hash(s.raid.length, 6) * 2, hp: FOLK[q.type].hp * (1 + q.tough) });
+    const S = this.sim, s = structuredClone(this.s); s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined })); for (const q of this.queue) s.raid.push({ type: q.type, x: (hash(s.raid.length, 5) - 0.5) * 20, z: S.s.entry.z0 + 1 + hash(s.raid.length, 6) * 2, hp: FOLK[q.type].hp * (1 + q.tough) });
     s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, crew: e.came ? e.crew.length : e.need }; }); return s;
   }
 }
