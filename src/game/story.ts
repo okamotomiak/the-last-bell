@@ -1,7 +1,7 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
-import { HZ, QP, SETTLE, STRIDE, timeOf, type SimEvent } from '../sim/tune.ts';
+import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
 
 export interface Who { name: string; many: string; line: string }
@@ -89,6 +89,22 @@ export function threatAt(r: Recording, tick: number): Threat {
   return raid.length ? { text: 'Raiders are on their way', level: 0 } : { text: raidersLeft(r, tick) ? 'Quiet, but more are coming' : 'Quiet for now', level: 0 };
 }
 
+/** Who to watch, most pressing first: at the bell, on your wall, then the engines. With none of those, whoever is nearest to the bell. */
+export function foesToWatch(r: Recording, tick: number): string[] {
+  const fi = frameAt(r, tick), [bx, , bz] = r.scenario.bell, cap = capLeader(r, tick)?.id, list: { id: string; rank: number; d: number }[] = [];
+  for (const b of r.bodies) {
+    if (b?.side !== 'raid' || (b.kind !== 'unit' && b.kind !== 'engine') || b.type === 'crew' || !alive(b, tick) || isDown(r, b.id, tick)) continue;
+    const p = placeAt(r, b.slot, fi); if (!p) continue; const d = Math.hypot(p[0] - bx, p[2] - bz), state = noteAt(r, b.id, tick)?.state; if (state === 'retreat') continue;
+    list.push({ id: b.id, d, rank: b.id === cap ? 0 : b.kind === 'unit' && d < r.scenario.ring + 1.2 ? 1 : state === 'climb' ? 2 : b.type === 'tower' || b.type === 'ram' ? 3 : b.kind === 'engine' ? 4 : 5 });
+  }
+  list.sort((a, b) => a.rank - b.rank || a.d - b.d); const real = list.filter(x => x.rank < 5); return (real.length ? real : list.slice(0, 1)).map(x => x.id);
+}
+const MARKED: EvType[] = ['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'captured', 'win', 'lose', 'breach', 'docked', 'wrecked', 'part', 'climb', 'order'], WEIGHT: Partial<Record<EvType, number>> = { lose: 9, captured: 9, win: 9, 'bell-fell': 8, 'bell-detached': 8, breach: 7, docked: 6, wrecked: 6, split: 5, fracture: 5, burnt: 5, climb: 4, release: 4, order: 3 };
+/** The big events on the timeline. Marks closer than a finger share one place, and the weightiest shows. */
+export function marksOf(r: Recording) {
+  const span = ((r.ended ? headTick(r) : tickOf(r.scenario.duration)) - (r.frames[0]?.tick ?? 0)) / 45, out: SimEvent[] = [];
+  for (const e of r.events) { if (!MARKED.includes(e.type)) continue; const p = out.at(-1); if (p && e.tick - p.tick < span) { if ((WEIGHT[e.type] ?? 0) > (WEIGHT[p.type] ?? 0)) out[out.length - 1] = e; } else out.push(e); } return out;
+}
 const DULL = new Set<SimEvent['type']>(['muster', 'reroute', 'blocked', 'shift', 'dodge', 'spawn', 'recover', 'fall']), STUCK = new Set(['muster', 'wait', 'down', 'fallen']);
 /** True when nobody can get in and nobody is doing anything about it: no shots, no blows, no orders for a while, nor in what is already worked out ahead.
  * After ten seconds of that, archers picking off people who only wait do not count as something happening either. */

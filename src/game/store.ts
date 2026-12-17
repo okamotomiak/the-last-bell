@@ -111,7 +111,7 @@ interface State {
   pending: boolean;
   /** the side panel is open */
   panel: boolean;
-  dialog: 'settings' | 'drafts' | 'help' | null;
+  dialog: 'settings' | 'drafts' | 'help' | 'keys' | null;
   /** tutorial step, -1 when it is over */
   coach: number;
   seen: string[];

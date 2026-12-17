@@ -10,6 +10,7 @@ import { alive, capLeader, hpAt, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
 import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
 import { calm } from '../view/live.ts';
+import { KEYED, useInSight } from './Build.tsx';
 import { B, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
 import { Picked } from './Review.tsx';
@@ -60,18 +61,20 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
   { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'stone', 'block', 'arch', 'gate'] },
   { name: 'Traps', icon: 'caltrops', kinds: ['caltrops', 'snare', 'pit', 'oil', 'logroll'] }, { name: 'Engines', icon: 'ballista', kinds: ['rocks', 'ballista', 'mangonel'] }, { name: 'Soldiers', icon: 'guard', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight'] },
 ];
+/** Everything that can be built by now, in the order of the dock. */
+export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(t === 'arch' ? 'wedge' : t, known));
 const priceOfTool = (t: Tool): Price => (t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
 function Tile({ t, L }: { t: Tool; L: Ledger }) {
   const on = useGame(g => g.tool === t), a = about(t)!, lock = lockOf(t === 'arch' ? 'wedge' : t, L.known), p = priceOfTool(t);
   if (lock) return <button type="button" className="tile shut" title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
-  return <button type="button" className="tile" aria-pressed={on} title={`${a.name}, ${priceText(p)}. ${a.line}`} aria-label={`${a.name}, ${priceText(p)}. ${a.line}`} data-dear={!!short(L.stock, p)} onClick={() => pickTool(on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i></button>;
+  return <button type="button" className="tile" aria-pressed={on} title={`${a.name}, ${priceText(p)}. ${a.line}`} aria-label={`${a.name}, ${priceText(p)}. ${a.line}`} data-dear={!!short(L.stock, p)} onClick={() => pickTool(on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i>{KEYED[t] && <kbd aria-hidden>{KEYED[t]}</kbd>}</button>;
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, only?: string): Price {
   let p: Price = {}; for (const b of r.bodies) { if (!b || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) p = add(p, PRICE[b.type], wear * 0.6); } return p;
 }
 export function LongDock() {
-  useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); if (!L || !r) return <section className="dock long" />;
+  useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); useEffect(() => { const k = CATS.find(x => x.kinds.includes(tool)); if (k) setCat(k.name); }, [tool]); useInSight(rail, tool); if (!L || !r) return <section className="dock long" />;
   const fix = mending(r), worn = !!GOODS.find(g => (fix[g] ?? 0) >= 0.5), next = IDEAS.some(i => openTo(i, L.known)) && !L.study && Object.entries(L.sites).some(([id, s]) => id.startsWith('study') && s.done >= 1), all = small();
   return (
     <section className="dock long" aria-label="Build">

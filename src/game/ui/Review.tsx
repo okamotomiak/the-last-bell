@@ -29,7 +29,7 @@ function Why({ r }: { r: Recording }) {
       {chain.length > 0 ? <><h3>Why it was lost</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow s={first.moved} lead="Moved first" />}</>}
       {!won && stars && <><h3>Stars</h3>{stars}</>}
       {first.broke && <button type="button" className="btn" aria-pressed={cinema} onClick={() => set({ cinema: !cinema })}><Icon n="film" size={18} /> Film of the biggest collapse</button>}
-      {won && next && <button type="button" className="btn" onClick={again}>Run it again</button>}
+      {won && next && <button type="button" className="btn" onClick={again}>Run it again <kbd aria-hidden>N</kbd></button>}
     </>
   );
 }
@@ -112,7 +112,7 @@ export function Review() {
       <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(clockAt(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(clockAt(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
       <Seg<Tab> label="Review" value={tab} of={[['why', 'Why'], ['events', 'Events'], ['minds', 'Raiders'], ['runs', 'Runs']]} go={setTab} />
       <div ref={body} className="scroll body">{tab === 'why' ? <Why r={r} /> : tab === 'events' ? <Events r={r} /> : tab === 'minds' ? <Minds r={r} /> : <Runs r={r} />}</div>
-      <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" title="B" onClick={build}>Rebuild</button></> : <><button type="button" className="go" title="B" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'}</button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" onClick={again}>Try again</button>}</>}</footer>
+      <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" title="B" onClick={build}>Rebuild</button></> : <><button type="button" className="go" title="B" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'}</button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" onClick={again}>Try again <kbd aria-hidden>N</kbd></button>}</>}</footer>
     </aside>
   );
 }

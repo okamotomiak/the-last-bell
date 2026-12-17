@@ -207,7 +207,7 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
   .status .num { font-size: 1.5rem; }
   .top .purse { flex-wrap: wrap; gap: 3px 6px; }
   .tile, .dock.long .tile { width: auto; min-width: 4.7rem; height: 4.05rem; padding-inline: 9px; white-space: nowrap; }
-  .dock:not(.long) .tile:has(i) > .icon { margin-right: 18px; }
+  .dock:not(.long) .tile:has(i) > .icon { margin-right: 18px; } @media (hover: hover) and (pointer: fine) { .dock:not(.long) .tile:has(i):has(kbd) > .icon { margin: 0 14px 0 18px; } }
   .dock.long .tile.shut i { max-width: none; }
   .dock.long .fixed-tools .tile { width: auto; }
   .dock.long { min-height: 122px; }

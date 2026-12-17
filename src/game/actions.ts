@@ -3,10 +3,10 @@
 import { SAMPLE, type Command } from '../sim/tune.ts';
 import type { V3 } from '../sim/model.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
-import { applyGhost, isPlacing, removePiece, turned } from './editing.ts';
-import { headTick } from './recording.ts';
+import { applyGhost, isPlacing, removePiece, turned, type Tool } from './editing.ts';
+import { frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
-import { isDown, isFoe, ordersFor } from './story.ts';
+import { foesToWatch, isDown, isFoe, marksOf, ordersFor } from './story.ts';
 
 const G = () => useGame.getState();
 const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
@@ -17,7 +17,12 @@ export const turn = (d = G().tool === 'select' ? 90 : 45) => { const g = G(); if
 export const raise = (d: number) => { const g = G(); if (!change({ lift: d })) g.set({ lift: Math.max(0, +(g.lift + d).toFixed(2)) }); };
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
-export const duplicate = () => { const g = G(), p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+/** Takes another of this one in hand. */
+export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+export const duplicate = () => copy(G().sel);
+let last: Tool | null = null; useGame.subscribe(g => { if (isPlacing(g.tool)) last = g.tool; });
+/** The piece or person that was in hand most recently. */
+export const lastUsed = () => last;
 export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
   const g = G(), closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
   g.set({ tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
@@ -29,6 +34,16 @@ export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.p
 export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; if (focus) player.focus = focus; window.dispatchEvent(new Event('lb-tick')); };
 /** Half a second before something happened, with the camera on it. */
 export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, ...(g.coach === 4 ? { coach: 5 } : {}) }); seek(e.tick - 30, e.pos); };
+/** To the next or the previous big event of a replay. */
+export const leap = (d: 1 | -1) => { const r = G().rec, at = player.cursor + 30; if (!r) return; const list = marksOf(r), e = d > 0 ? list.find(x => x.tick > at + 1) : list.findLast(x => x.tick < at - 1); if (e) jump(e); };
+export const look = (pos: V3) => { G().set({ cinema: false }); player.focus = pos; };
+/** Selects the next raider or engine that matters and looks at it. */
+export const nextThreat = () => {
+  const g = G(), r = g.rec; if (!r) return; const ids = foesToWatch(r, player.cursor), id = ids[(ids.indexOf(g.sel ?? '') + 1) % ids.length]; if (!id) return g.say('No raiders in the yard.');
+  const b = r.bodies.find(x => x?.id === id), p = b && placeAt(r, b.slot, frameAt(r, player.cursor)); g.set({ sel: id, tool: 'select' }); if (p) look(p);
+};
+const SPEEDS = [0.25, 1, 2];
+export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(2, (i < 0 ? 1 : i) + d))] }); };
 export const toggle = () => { const g = G(), r = g.rec; if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
 export const step = (d: number) => { G().set({ playing: false }); seek(Math.round(player.cursor / SAMPLE) * SAMPLE + d * SAMPLE); };
 export const again = () => { G().build(); G().start(); };

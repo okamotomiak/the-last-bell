@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newRecording, isFailure, hpAt, moodAt, readable, woundsAt, deeds, tally } from '../src/game/recording.ts';
 import { LIMIT, SIEGE0, headcount, readDesign, readSiege, siegeScenario } from '../src/game/siege.ts';
-import { about, coming, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
+import { about, coming, foesToWatch, marksOf, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
 import { KINDS, UNIT_KINDS, type Blueprint, type Scenario } from '../src/sim/model.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
@@ -17,6 +17,11 @@ function record(bp: Blueprint, s: Scenario, until = Infinity) {
   r.result = sim.result; r.ended = true; return r;
 }
 const s = SCENARIOS.timber, rec = record(s.starter!, s);
+test('the keys for the next threat and the next big event find something, in order', () => {
+  const end = rec.result!.tick, foes = foesToWatch(rec, end); assert.equal(foes[0], threatAt(rec, end).id, 'whoever is at the bell comes first'); assert.equal(new Set(foes).size, foes.length);
+  assert(foes.every(id => rec.bodies.some(b => b?.id === id && b.side === 'raid'))); assert(foesToWatch(rec, 1).every(id => rec.bodies.find(b => b?.id === id)!.kind === 'engine'), 'only what stands there from the start');
+  const marks = marksOf(rec); assert(marks.length >= 2 && marks.length <= 46); for (let i = 1; i < marks.length; i++) assert(marks[i].tick > marks[i - 1].tick); assert(marks.some(m => ['lose', 'captured'].includes(m.type)), 'the end is one of them');
+});
 test('the starter wall falls and the reason runs from the first break to the bell', () => {
   assert.equal(rec.result!.won, false); const why = whyFell(rec); assert(why.length >= 2 && why.length <= 6, `${why.length} steps`);
   for (let i = 1; i < why.length; i++) assert(why[i].tick >= why[i - 1].tick, 'in order'); assert(isFailure({ type: why[0].icon } as never), 'starts with a failure'); assert(why.at(-1)!.tick <= rec.result!.tick + 1);

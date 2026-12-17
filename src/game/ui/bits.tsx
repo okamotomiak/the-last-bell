@@ -14,7 +14,7 @@ export const useScenario = () => { usePick('sid', 'siege', 'dials', 'sv', 'bp');
 
 /** Icon button with a name for screen readers and a tooltip. `text` shows the name as well. */
 export function B({ n, label, text, on, k, go, className = '', disabled }: { n: string; label: string; text?: ReactNode; on?: boolean; k?: string; go: () => void; className?: string; disabled?: boolean }) {
-  return <button type="button" className={`btn ico ${className}`} aria-label={label} title={k ? `${label} (${k})` : label} aria-pressed={on} disabled={disabled} onClick={go}><Icon n={n} size={20} />{text !== undefined && <span>{text}</span>}</button>;
+  return <button type="button" className={`btn ico ${className}`} aria-label={label} title={k ? `${label} (${k})` : label} aria-pressed={on} disabled={disabled} onClick={go}><Icon n={n} size={20} />{text !== undefined && <span>{text}</span>}{text !== undefined && k?.length === 1 && <kbd aria-hidden>{k}</kbd>}</button>;
 }
 /** A small menu that closes on a press outside, on Escape and after a choice. */
 export function Menu({ n, label, children, face, className = '' }: { n: string; label: string; children: ReactNode; /** shown beside the icon */ face?: ReactNode; className?: string }) {
