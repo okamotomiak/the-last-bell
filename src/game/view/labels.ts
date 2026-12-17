@@ -13,7 +13,7 @@ export class Labels {
   private n = 0;
   constructor(host: HTMLElement) { this.host = host; }
   begin() { this.n = 0; }
-  put(x: number, y: number, z: number, text: string, tone: Tone, cam: Camera, w: number, h: number) {
+  put(x: number, y: number, z: number, text: string, tone: Tone, cam: Camera, w: number, h: number, above = false) {
     if (!text || this.n >= 24 || w < 1 || h < 1) return;
     const v = project.set(x, y, z).project(cam);
     const behind = v.z > 1, off = behind || Math.max(Math.abs(v.x), Math.abs(v.y)) > 1;
@@ -43,6 +43,8 @@ export class Labels {
       box.h = node.offsetHeight;
     }
     const half = box.w / 2, height = box.h / 2;
+    // Hold the price clear of the soldier even at the widest zoom.
+    const centerY = above ? ay - height - 10 : ay;
     box.x = clamp(ax, half + 4, w - half - 4);
     // On a landscape phone, keep the approach marker clear of the tutorial.
     if (tone === 'danger' && ay > h * 0.55 && h < 500 && this.host.closest('.stage')?.querySelector('.coach')) {
@@ -50,7 +52,7 @@ export class Labels {
     }
     for (let j = 0; j <= 2 * i; j++) {
       const row = Math.ceil(j / 2) * (j % 2 ? -1 : 1);
-      box.y = clamp(ay + row * (box.h + 6), height + 4, h - height - 4);
+      box.y = clamp(centerY + row * (box.h + 6), height + 4, h - height - 4);
       let busy = false;
       for (let k = 0; k < i; k++) {
         const b = this.items[k].bounds;
