@@ -1,3 +1,4 @@
+import { fitKit } from './field-kit.ts';
 // The village of the Long Siege. Each building is one mesh whose parts know when they are put up and when they fall off, plus a few things that move.
 // Origin on the ground in the middle, door side at +z. k.on(stage, loss) sets both, see RISE in material.ts.
 import { stageOf } from '../../sim/village.ts';
@@ -238,12 +239,24 @@ const TRIM = ['#4f9c82', '#d6943c', '#e2d8bf', '#3d7f93', '#a8593a'].map(c => ne
 type Spot = (x: number, y: number, z: number, k: number, r: number, seed: number) => void;
 
 export class BuildingArt {
+  // Intact skins are optional. Construction and structural loss always use
+  // the existing staged geometry, including its per-piece damage thresholds.
+  private finished = { house: new Batch(new THREE.BufferGeometry()), healer: new Batch(new THREE.BufferGeometry()) };
+  private detailed = false;
   group = new THREE.Group(); private b = {} as Record<BuildingKind, Batch>; private l = {} as Record<Live, Batch>; private m = new THREE.Matrix4(); private n = new THREE.Matrix4(); private v = new THREE.Vector3();
   constructor() { for (const k in BUILD) this.b[k as BuildingKind] = new Batch(kit(BUILD[k as BuildingKind]), { cap: 4 }); for (const k in live) this.l[k as Live] = new Batch(live[k as Live](), { cap: 4, mat: k === 'crops' ? fxCloth : undefined, cast: k !== 'rope' }); this.group.add(...this.all.map(b => b.mesh)); }
-  get all() { return [...Object.values(this.b), ...Object.values(this.l)]; }
+  installKit(kit: import('./retinue.ts').Retinue) {
+    fitKit(kit, 'live', this.l);
+    fitKit(kit, 'town', this.finished);
+    this.detailed = kit.has('town_house') && kit.has('town_healer');
+  }
+  get all() { return [...Object.values(this.b), ...Object.values(this.l), ...Object.values(this.finished)]; }
   /** base: on the ground, door at +z. p is how far it is built, busy how hard people work in it, t the clock of the recording. */
   draw(kind: BuildingKind, base: THREE.Matrix4, p: number, busy: number, t: number, seed: number, lit: number, ghost: boolean, fire: Spot, smoke: Spot) {
-    const { m, n, v, l } = this, hue = TRIM[Math.floor(seed * 97) % (kind === 'healer' ? 1 : TRIM.length)], done = p > 0.995; pen.tint(hue, 0.92 + 0.16 * ((seed * 13) % 1)); pen.bite = Math.min([1, 0.6, 0.32][stageOf(pen.wear)], p) - 200; this.b[kind].put(base);
+    const { m, n, v, l } = this, hue = TRIM[Math.floor(seed * 97) % (kind === 'healer' ? 1 : TRIM.length)], done = p > 0.995; pen.tint(hue, 0.92 + 0.16 * ((seed * 13) % 1)); pen.bite = Math.min([1, 0.6, 0.32][stageOf(pen.wear)], p) - 200;
+    const intact = this.detailed && done && !lit && stageOf(pen.wear) === 0;
+    if (intact && (kind === 'house' || kind === 'healer')) this.finished[kind].put(base);
+    else this.b[kind].put(base);
     if (!done && kind !== 'farm') { const d = SPEC[kind].size; l.scaffold.put(joint(n, base, 0, 0, 0).scale(v.set(d[0] / 2.4, Math.max(0.86, d[1] / 2.2), d[2] / 2.2))); }
     pen.r = pen.g = pen.b = 1; pen.bite = -99; const w = busy > 0.02 ? 0.35 + busy : 0, s = seed * 40;
     if (kind === 'farm') { const g = p < 0.6 ? 0 : Math.min(1, (p - 0.6) / 0.38); if (g > 0.02) { const k = (0.25 + 0.75 * g) * (1 - 0.55 * Math.max(0, pen.wear - 0.3)); if (pen.wear < 0.97) l.crops.put(joint(n, base, 0, 0.1 * (1 - k), 0).scale(v.set(1, k, 1))); } }

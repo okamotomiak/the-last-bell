@@ -1,3 +1,4 @@
+import { fitKit } from './field-kit.ts';
 // Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
 import * as THREE from 'three';
 import type { EngineType, Kind } from '../../sim/model.ts';
@@ -193,6 +194,10 @@ export class EngineArt {
   group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
   constructor() {
     for (const k in frames) this.f[k] = new Batch(frames[k](), { cap: 6 }); for (const k in parts) this.p[k as Part] = new Batch(parts[k as Part](), { cap: 16, mat: k === 'flag' || k === 'pouch' ? fxCloth : undefined }); this.group.add(...this.all.map(b => b.mesh));
+  }
+  installKit(kit: import('./retinue.ts').Retinue) {
+    fitKit(kit, 'engine', this.f);
+    fitKit(kit, 'part', this.p);
   }
   install(models: import('./retinue.ts').Retinue) {
     for (const name of ['ramWheels', 'towerWheels', 'catapultWheels']) {

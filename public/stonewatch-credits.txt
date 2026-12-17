@@ -1,7 +1,6 @@
 The Last Bell • Stonewatch playtest
 
-Parapets, stone blocks, round tower wedges, gates and the bell use a single
-rendering pack. The simulation still owns the dimensions and movement.
+The base rendering pack covers parapets, blocks, wedges, gates and the bell. The simulation still owns the dimensions and movement.
 The original four Blender models were adapted for this game. The two posts,
 lintel, bell and clapper are individual meshes. The gate travels as a whole.
 The ashlar and wedge use 108 triangles each and share their texture maps.
@@ -10,9 +9,13 @@ The Retinue pack contains 68 original Blender parts for characters,
 creatures, equipment and siege engines. The game reuses these meshes
 across animated units and applies team colors at runtime.
 
-The character pack uses 17 new Tripo Studio models and the earlier zombie
-and warg. Each unit uses one textured mesh with custom joint weights.
-The original equipment, combat poses and physics still drive the action.
+The field kit uses 49 reference-based Tripo Studio models, fitted to
+the existing animations and individual physics bodies. The house and
+healer use staged geometry during construction, fire and structural loss.
+
+The character pack uses 16 reference-based Tripo Studio models plus
+the earlier guard, zombie and warg. Each unit uses one textured mesh with custom joint weights.
+The original attachment points, combat poses and physics drive the action.
 The modular figures remain available during loading and for detached limbs.
 
 Texture sources from Poly Haven (CC0)

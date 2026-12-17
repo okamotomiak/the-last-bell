@@ -1,3 +1,4 @@
+import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
 import { RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
@@ -93,7 +94,11 @@ function vibration(age: number, frequency = .31, decay = 14) {
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private detailed = false;
+  private fitted = new Set<string>();
   private b = {
+    post: new Batch(new THREE.BufferGeometry()), beam: new Batch(new THREE.BufferGeometry()),
+    brace: new Batch(new THREE.BufferGeometry()), roller: new Batch(new THREE.BufferGeometry()),
+    ashlar: new Batch(new THREE.BufferGeometry()), great: new Batch(new THREE.BufferGeometry()),
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
@@ -110,6 +115,13 @@ export class Painter {
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  installKit(kit: import('./retinue.ts').Retinue) {
+    fitKit(kit, 'body', this.b);
+    this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
+    this.people.installKit(kit);
+    this.engines.installKit(kit);
+    this.buildings.installKit(kit);
+  }
   install(models: Stonewatch) {
     const b = this.b;
     b.bell.install(models.Bell);
@@ -196,7 +208,10 @@ export class Painter {
           b.id === 'frame-post-1' ? B.west : b.id === 'frame-post-2' ? B.east : b.id === 'frame-beam-1' ? B.lintel : null
         );
         if (fitted) fitted.put(M.compose(P, Q, S.set(1, 1, 1)));
-        else (b.frame ? B.frame : B.log).put(M);
+        else if (b.frame) B.frame.put(M);
+        else if (b.parent && this.map.get(b.parent)?.kind === 'logroll' && this.fitted.has('roller')) B.roller.put(M);
+        else if ((b.type === 'post' || b.type === 'beam' || b.type === 'brace') && this.fitted.has(b.type)) B[b.type].put(M);
+        else B.log.put(M);
         pen.bite = -99;
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? 0.5 : -0.5) * d[1], 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX); B.splinter.put(M2.compose(V, q2, S.set(d[0], d[0] * 1.25, d[0]))); }
         this.burnAlong(lit, 1, d[1], d[0], seed); break;
@@ -210,7 +225,9 @@ export class Painter {
           (b.ring ? B.ringStone : B.stone).put(M.compose(P,Q,S.set(...d)));
           break;
         }
-        pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3))); B.stone.put(M.compose(P, Q, S.set(d[0], d[1], d[2])));
+        pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
+        const fitted = d[1] > .6 ? 'great' : 'ashlar';
+        (this.fitted.has(fitted) ? B[fitted] : B.stone).put(M.compose(P, Q, S.set(d[0], d[1], d[2])));
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * d[0], 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
       }
       case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(1, 1, 1))); break;
@@ -394,7 +411,7 @@ export class Painter {
         B.cord.put(joint(M2, M, 0, .55, -RACK.cord).scale(S.set(1, drop, 1)));
         B.toggle.put(joint(M2, M, 0, .55 - drop, -RACK.cord, 0, 0, up ? .52 : 0));
       }
-      if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, i === 2 ? .62 : .225, [.23, -.23, 0][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); B.log.put(M2.compose(V, Q, S.set(0.22, 2.3, 0.22))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; if (b.cord === undefined) B.trip.put(joint(M2, M, 0, 0, 1.6)); }
+      if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, i === 2 ? .62 : .225, [.23, -.23, 0][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); (this.fitted.has('roller') ? B.roller : B.log).put(M2.compose(V, Q, S.set(0.22, 2.3, 0.22))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; if (b.cord === undefined) B.trip.put(joint(M2, M, 0, 0, 1.6)); }
     }
   }
   private readonly injuries: Wound[] = [];

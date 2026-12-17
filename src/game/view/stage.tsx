@@ -13,6 +13,7 @@ import { advance, open4work, player, small, turnOver, useGame } from '../store.t
 import { stalemate } from '../story.ts';
 import { calm, live } from './live.ts';
 import { Marks, TONE } from './marks.ts';
+import { loadKit } from './field-kit.ts';
 import { loadRetinue } from './retinue.ts';
 import { loadField } from './field.ts';
 import { loadStonewatch } from './stonewatch.ts';
@@ -37,17 +38,22 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), world = useMemo(() => new World(s, high), [s, high]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
-    loadRetinue().then(models => {
+    const people = loadRetinue().then(models => {
       if (!current) return;
       painter.people.install(models);
       painter.engines.install(models);
     }).catch(error => console.warn('Using built-in figures and equipment', error));
     loadField().catch(error => console.warn('Using built-in surface colours', error));
-    loadStonewatch().then(models => {
+    const castle = loadStonewatch().then(models => {
       if (!current) return;
       painter.install(models);
       world.castle?.install(models);
     }).catch(error => console.warn('Using the built-in castle meshes', error));
+    // Start all three downloads together. Apply the detailed equipment last,
+    // even when a cached GLB finishes before its fallback.
+    Promise.all([loadKit(), people, castle]).then(([kit]) => {
+      if (current) painter.installKit(kit);
+    }).catch(error => console.warn('Using standard equipment', error));
     return () => { current = false; };
   }, [painter, world]);
   useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);

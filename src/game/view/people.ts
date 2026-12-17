@@ -1,3 +1,4 @@
+import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
@@ -702,6 +703,9 @@ export class PeopleArt {
   private actors = Object.fromEntries([...Object.keys(LOOK), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
+  installKit(kit: import('./retinue.ts').Retinue) {
+    fitKit(kit, 'person', this.b);
+  }
   install(models: import('./retinue.ts').Retinue) {
     for (const name of Object.keys(this.b) as Shape[]) {
       const model = models.get(name);
@@ -796,7 +800,7 @@ export class PeopleArt {
     const name = type === 'villager' && L.skirt ? 'goodwife' : type;
     const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
     const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
-    // The narrow T-pose needs the same shoulder pivot for free swings,
+    // The narrower villager rig needs the same shoulder pivot for free swings,
     // hand constraints and two-handed tool placement.
     const fittedWorker = actor && name === 'goodwife';
     const shoulder = fittedWorker ? .178 : .25;

@@ -2,12 +2,14 @@
 // From the game root: node art/actors.mjs <source-folder> [archer warg ...]
 // Supply <unit>.glb originals from Tripo, plus LastBell-Zombie.glb and
 // LastBell-Warg-4K.glb. Omit names to rebuild every installed skin.
+// For the reference batch, map farmer.glb to villager.glb and the source
+// villager.glb to goodwife.glb in the input folder.
 // Landmark fitting is specific to these exports (Y up, arms apart). Inspect
 // poses before substituting another mesh. Raw art stays outside the game.
 import path from 'node:path';
 import sharp from 'sharp';
 import { MeshoptSimplifier as simplify } from 'three/addons/libs/meshopt_simplifier.module.js';
-import { MeshoptDecoder as d } from 'three/addons/libs/meshopt_decoder.module.js';
+import { read } from './tripo-source.mjs';
 import fs from 'fs';
 import * as T from 'three';
 const folder = process.argv[2];
@@ -21,67 +23,6 @@ if (!names.length)
       .filter((n) => n.endsWith('.glb'))
       .map((n) => n.slice(0, -4)),
   );
-await d.ready;
-// Decode the source GLBs offline. Meshopt may interleave their attributes.
-function read(path) {
-  const buf = fs.readFileSync(path),
-    len = buf.readUInt32LE(12),
-    j = JSON.parse(buf.toString('utf8', 20, len + 20));
-  const views = j.bufferViews.map((v) => {
-    const x = v.extensions?.EXT_meshopt_compression || v,
-      start = len + 28 + (x.byteOffset || 0),
-      b = buf.subarray(start, start + x.byteLength);
-    if (x === v) return b;
-    const out = Buffer.alloc(v.byteLength);
-    d.decodeGltfBuffer(out, x.count, x.byteStride, b, x.mode, x.filter);
-    return out;
-  });
-  function access(i) {
-    let a = j.accessors[i],
-      v = j.bufferViews[a.bufferView],
-      b = views[a.bufferView],
-      K = {
-        5120: Int8Array,
-        5121: Uint8Array,
-        5122: Int16Array,
-        5123: Uint16Array,
-        5125: Uint32Array,
-        5126: Float32Array,
-      }[a.componentType],
-      n = { VEC2: 2, VEC3: 3, VEC4: 4, SCALAR: 1 }[a.type],
-      stride = (v.byteStride || n * K.BYTES_PER_ELEMENT) / K.BYTES_PER_ELEMENT;
-    if (stride === n) return new K(b.buffer, b.byteOffset + (a.byteOffset || 0), n * a.count);
-    const r = new K(b.buffer, b.byteOffset + (a.byteOffset || 0), stride * a.count);
-    return K.from({ length: a.count * n }, (_, k) => r[Math.floor(k / n) * stride + (k % n)]);
-  }
-  const meshes = [];
-  function walk(i, parent = new T.Matrix4()) {
-    const o = j.nodes[i],
-      m = o.matrix
-        ? new T.Matrix4().fromArray(o.matrix)
-        : new T.Matrix4().compose(
-            new T.Vector3(...(o.translation || [0, 0, 0])),
-            new T.Quaternion(...(o.rotation || [0, 0, 0, 1])),
-            new T.Vector3(...(o.scale || [1, 1, 1])),
-          );
-    m.premultiply(parent);
-    if (o.mesh !== undefined)
-      for (let prim of j.meshes[o.mesh].primitives) {
-        const a = prim.attributes,
-          p = access(a.POSITION),
-          uv = access(a.TEXCOORD_0),
-          idx = access(prim.indices),
-          mat = j.materials[prim.material],
-          im = j.images[j.textures[mat.pbrMetallicRoughness.baseColorTexture.index].source];
-        new T.BufferAttribute(p, 3).applyMatrix4(m);
-        meshes.push({ name: o.name, p, uv, idx, tex: views[im.bufferView] });
-      }
-    for (let c of o.children || []) walk(c, m);
-  }
-  j.scenes[j.scene || 0].nodes.forEach((i) => walk(i));
-  return meshes;
-}
-
 function raw(name) {
   let [{ p, idx, uv, tex }] = read(path.join(folder, name === 'zombie' ? 'LastBell-Zombie.glb' : name + '.glb'));
   let points = [];
@@ -260,7 +201,8 @@ function man(name) {
   let { points, idx, uv, tex } = raw(name);
   const troll = name === 'troll',
     dead = name === 'zombie',
-    worker = name === 'goodwife',
+    apron = name === 'goodwife',
+    worker = apron && points.some(([x]) => Math.abs(x) > .38),
     broad = troll || name === 'orc';
   const sample = (f, which) => {
     let a = points.filter(f);
@@ -278,29 +220,33 @@ function man(name) {
     }
   }
   const tip = Math.max(...points.map((p) => Math.abs(p[0])));
-  const arm = (x) => sample((p) => Math.abs(Math.abs(p[0]) - x) < 0.015 && p[1] > (x < 0.205 ? 0.691 : 0.46), x);
-  const shoulder = worker
+  // The new cast rests in a low A-pose. The old shoulder-height cutoff
+  // sampled only the outer edge of a bent sleeve when it crossed the elbow.
+  const arm = (x, low = 0.46) => sample((p) => Math.abs(Math.abs(p[0]) - x) < 0.015 && p[1] > low, x);
+  // The troll's arms hang nearly vertically. The farthest point on X
+  // is its forearm, and its fingers extend below the knees.
+  const shoulder = troll ? V(.185,.745,-.024) : apron && !worker ? V(.101,.775,.001) : worker
     ? V(0.103, 0.794, -0.021)
     : dead
       ? V(0.114, 0.779, -0.027)
-      : arm(troll ? 0.19 : broad ? 0.152 : 0.133);
+      : arm(broad ? 0.152 : 0.133, .691);
   // The socket belongs in the palm. A dropped arm projects a shorter
   // finger length on X than a T-pose does.
   const reach = arm(tip - 0.038).sub(shoulder).normalize();
-  const hand = worker
+  const hand = troll ? V(.282,.322,.135) : worker
     ? V(0.407, 0.789, -0.004)
     : dead
       ? V(0.276, 0.531, 0.052)
       : arm(tip - reach.x * (broad ? 0.069 : 0.061));
-  let elbow = worker
+  let elbow = troll ? V(.26,.523,.025) : apron && !worker ? V(.186,.647,.014) : worker
     ? V(0.258, 0.798, -0.025)
     : dead
       ? V(0.201, 0.647, -0.004)
-      : arm(lerp(shoulder.x, hand.x, 0.49));
+      : arm(lerp(shoulder.x, hand.x, 0.49), lerp(shoulder.y, hand.y, .49) - .078);
   let hip = sample((p) => Math.abs(p[1] - 0.47) < 0.022 && Math.abs(p[0]) < 0.149, 'hip');
   hip.y = 0.497;
   hip.x = Math.max(0.058, hip.x);
-  const knee = sample((p) => Math.abs(p[1] - 0.264) < 0.022, 'knee'),
+  const knee = sample((p) => Math.abs(p[1] - 0.264) < 0.022 && (!troll || Math.abs(p[0]) < .19), 'knee'),
     foot = sample((p) => p[1] < 0.084 && p[1] > 0.046, 'boot');
   foot.y = 0.004;
   foot.z -= 0.019;
@@ -339,7 +285,7 @@ function man(name) {
   // Keep the open fingers proportional after retargeting short forearms.
   if (!dead) {
     // On steep A-poses the boots also project past the elbow plane.
-    const extent = (p) => Math.abs(p[0]) > elbow.x && p[1] > 0.36
+    const extent = (p) => (troll ? Math.abs(p[0]) > .204 && p[1] > .18 : Math.abs(p[0]) > elbow.x && p[1] > 0.36)
       ? V(Math.abs(p[0]), p[1], p[2]).sub(hand).dot(b) : 0;
     const length = Math.max(...points.map(extent));
     const shrink = Math.min(1, (broad ? 0.106 : 0.091) / (length * foreScale));
@@ -367,6 +313,16 @@ function man(name) {
       // top of the sleeve, and rotate the entire cuff with the upper arm.
       const top = s(y, 0.747, 0.837);
       sleeve = s(x, 0.075 + 0.011 * top, 0.116 + 0.028 * top) * s(y, 0.699, 0.753);
+    }
+    if (troll) {
+      const inside = .191 - .055 * s(y,.56,.76);
+      sleeve = s(x,inside-.022,inside+.022) * s(y,.175,.22) * (1-s(y,.72,.823)) * s(z,-.16,-.075);
+    }
+    if(apron && !worker) {
+      // Follow the sloped sleeve rather than raising the bodice with the arm.
+      const edge = .094 + .022 * s(y,.70,.80);
+      sleeve = s(x,edge-.025,edge+.03) * s(y,.54,.67);
+      if (x > .176 && y > .39) sleeve = 1;
     }
     if (dead)
       sleeve =
