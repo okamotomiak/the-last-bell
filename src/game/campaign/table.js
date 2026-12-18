@@ -79,7 +79,8 @@ export function wineStream(node, tip, surface, seconds) {
     const u = lerp(start, end, j / 16);
     const x = tip.x + 0.02 * u - 0.05 * u * (1 - u),
       y = lerp(tip.y, surface - 0.004, u);
-    const r = (0.009 - 0.003 * u) * (1 + 0.045 * Math.sin(seconds * 17 - 15 * u)) * Math.min(1, 2 * end, 2 * (1 - start));
+    const r =
+      (0.009 - 0.003 * u) * (1 + 0.045 * Math.sin(seconds * 17 - 15 * u)) * Math.min(1, 2 * end, 2 * (1 - start));
     for (let k = 0; k <= 10; k++) {
       const a = (k * Math.PI) / 5;
       p.setXYZ(j * 11 + k, x + r * Math.sin(a), y, tip.z + r * Math.cos(a));
@@ -89,8 +90,31 @@ export function wineStream(node, tip, surface, seconds) {
   node.geometry.computeVertexNormals();
 }
 
-export function highTable(scene, high) {
-  const shapes = regalia(high);
+// Model templates and maps live with the campaign kit. Per-set materials
+// own the reflection, so closing a set cannot invalidate a later replay.
+function service(source) {
+  if (!source) return null;
+  const parts = Object.fromEntries(source.children.map((node) => [node.name, node]));
+  if (!['cup', 'jug', 'fruit', 'loaf', 'platter', 'knife', 'wax'].every((name) => parts[name])) return null;
+  const profile = parts.cup.userData.profile;
+  if (
+    !Array.isArray(profile) ||
+    profile.length !== 61 ||
+    !profile.every(
+      (pair, i) =>
+        Array.isArray(pair) && Math.abs(pair[0] - (159 + i) / 1000) < 0.00001 && pair[1] > 0 && pair[1] < 0.09,
+    )
+  )
+    return null;
+  return parts;
+}
+
+/** @param {T.Group} [source] */
+export function highTable(scene, high, source) {
+  const setPieces = service(source);
+  const profile = setPieces?.cup.userData.profile;
+  const settings = new Map();
+  const shapes = regalia(high, { accentsOnly: !!setPieces });
   const env = high ? reflection() : null,
     marks = high ? turning() : null;
   const metals = {};
@@ -115,7 +139,10 @@ export function highTable(scene, high) {
   const values = new Uint8Array(64 * 64 * 4);
   for (let i = 0; i < 4096; i++) {
     const r = Math.hypot((i % 64) - 31.5, Math.floor(i / 64) - 31.5) / 32;
-    values.set([255, 255, 255, 255 * (1 - smoothstep(r, 0.29, 0.53)) * 0.53 + 87 * (1 - smoothstep(r, 0.39, 0.96))], 4 * i);
+    values.set(
+      [255, 255, 255, 255 * (1 - smoothstep(r, 0.29, 0.53)) * 0.53 + 87 * (1 - smoothstep(r, 0.39, 0.96))],
+      4 * i,
+    );
   }
   const mask = new T.DataTexture(values, 64, 64);
   mask.magFilter = T.LinearFilter;
@@ -128,10 +155,29 @@ export function highTable(scene, high) {
     group.name = name;
     group.position.set(x, y, z);
     group.rotation.y = angle;
-    for (const [key, geometry] of Object.entries(shapes[name])) {
-      const m = new T.Mesh(geometry, metals[key]);
-      m.castShadow = m.receiveShadow = true;
-      group.add(m);
+    if (setPieces?.[name]) {
+      const model = setPieces[name].clone();
+      model.traverse((part) => {
+        if (!part.isMesh) return;
+        part.castShadow = part.receiveShadow = true;
+        const original = part.material;
+        if (!settings.has(original)) {
+          const m = original.clone();
+          if (m.metalness) {
+            m.envMap = env;
+            m.envMapIntensity = 0.74;
+          }
+          settings.set(original, m);
+        }
+        part.material = settings.get(original);
+      });
+      group.add(model);
+    } else {
+      for (const [key, geometry] of Object.entries(shapes[name])) {
+        const m = new T.Mesh(geometry, metals[key]);
+        m.castShadow = m.receiveShadow = true;
+        group.add(m);
+      }
     }
     const r = { cup: 0.07, jug: 0.084, platter: 0.154, candle: 0.081, crown: 0.132 }[name];
     if (r) {
@@ -164,7 +210,7 @@ export function highTable(scene, high) {
     const group = place('cup', x, 0, z);
     const surface = new T.Mesh(liquid, wine);
     surface.position.y = 0.218;
-    surface.scale.setScalar(wineRadius(0.218) + 0.0006);
+    surface.scale.setScalar(wineRadius(0.218, profile) + 0.0006);
     group.add(surface);
     return { group, surface };
   }
@@ -185,12 +231,18 @@ export function highTable(scene, high) {
     [-0.65, 0.49, 'loaf', 0.34],
   ]) {
     place('platter', x, 0, z, feast);
-    place(dish, x, 0.011, z, feast, a);
-    place('knife', x + 0.28, 0, z - 0.01, feast, 0.04 + x * 0.06);
+    place(dish, x, setPieces ? 0.0035 : 0.011, z, feast, a);
+    place('knife', x + (setPieces ? 0.262 : 0.28), 0, z - 0.01, feast, 0.04 + x * 0.06);
   }
   place('crown', -0.04, 0.009, 0.074, feast, -0.16);
   return {
-    candle: (x, z) => place('candle', x, 0, z),
+    candle(x, z, h) {
+      place('candle', x, 0, z);
+      if (!setPieces) return false;
+      const taper = place('wax', x, 0.098, z, scene, 37 * x);
+      taper.scale.y = (h - 0.098) / 0.93;
+      return true;
+    },
     stage(cue, seconds, grip, hand) {
       set(cue, seconds, grip, hand);
       for (const { group, shade, r } of contacts) {
@@ -207,6 +259,7 @@ export function highTable(scene, high) {
     dispose() {
       for (const parts of Object.values(shapes)) for (const g of Object.values(parts)) g.dispose();
       for (const m of Object.values(metals)) m.dispose();
+      for (const m of settings.values()) m.dispose();
       for (const { shade } of contacts) shade.material.dispose();
       mask.dispose();
       occlusion.dispose();
@@ -224,7 +277,8 @@ export function highTable(scene, high) {
     const pouring = cue.id === '1b2-0' || cue.id === '3e2-2';
     third.group.visible = feast.visible = family;
     goblet.group.visible = family || throne;
-    goblet.group.position.y = cue.id === '1b1-0' ? 0.17 : cue.id === '1b1-1' ? 0.17 * (1 - smoothstep(seconds, 0.12, 0.82)) : 0;
+    goblet.group.position.y =
+      cue.id === '1b1-0' ? 0.17 : cue.id === '1b1-1' ? 0.17 * (1 - smoothstep(seconds, 0.12, 0.82)) : 0;
     grip.copy(goblet.group.position);
     grip.x += 0.008;
     grip.y += 0.076;
@@ -232,7 +286,7 @@ export function highTable(scene, high) {
     kingCup.group.visible = family || cue.shot === 'wine' || throne;
     const level = pouring ? lerp(0.159, 0.218, smoothstep(seconds, 0.38, 2.57)) : 0.218;
     kingCup.surface.position.y = level;
-    kingCup.surface.scale.setScalar(wineRadius(level) + 0.0006);
+    kingCup.surface.scale.setScalar(wineRadius(level, profile) + 0.0006);
     jug.visible = family || cue.shot === 'wine' || throne;
     if (!pouring) {
       if (family) {

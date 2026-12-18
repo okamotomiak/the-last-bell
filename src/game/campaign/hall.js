@@ -238,7 +238,7 @@ export function hall(kit, high = true) {
   }
   rail(band, gilt, 0, 0.696, -1.975, 0.165, 0.165, 0.165);
   rail(flame, gilt, 0, 0.696, -1.97, 0.094, 0.128, 0.046);
-  const table = highTable(scene, high);
+  const table = highTable(scene, high, kit.tableware);
   const drip = shape(new T.SphereGeometry(1, 12, 8));
   const cloth = runner(high);
   add(shape(cloth.g), mat(0xffffff, cloth.map), 0, 0, 0);
@@ -282,10 +282,10 @@ export function hall(kit, high = true) {
     [-1.13, 1.06, 0.24],
     [1.29, 0.95, 0.34],
   ]) {
-    table.candle(x, z);
-    add(cylinder, mat(0xffdab1), x, (h + 0.098) / 2, z, 0.047, h - 0.098, 0.047);
+    const tapered = table.candle(x, z, h);
+    if (!tapered) add(cylinder, mat(0xffdab1), x, (h + 0.098) / 2, z, 0.047, h - 0.098, 0.047);
     add(cylinder, mat(0x402017), x, h + 0.009, z, 0.004, 0.029, 0.004);
-    if (high)
+    if (high && !tapered)
       for (let i = 0; i < 5; i++) {
         const a = 1.257 * i + h * 17,
           extent = 0.018 + 0.012 * (1 + Math.sin(a * 3));

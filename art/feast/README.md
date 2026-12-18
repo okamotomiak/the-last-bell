@@ -35,9 +35,11 @@ Keep the intermediate frames until the face animation, blinks, gauntlet contact 
 
 ## Kingsbell tableware
 
-[[regalia.js]] builds the eight shared pieces in metres. [[table.js]] places them in live dialogue and drives both pours. [[prepare.mjs]] also runs [[table.mjs]] to make a Z-up copy for the film, reusing indexed meshes, split normals and material names. To refresh only those meshes in a prepared render folder, run `node "$GAME/art/feast/table.mjs"`. [[hall.py]] instances the pieces and assigns Cycles finishes. The film retains its original tall candlesticks. The live hall uses the shorter cast stands to keep the speaking actors clear.
+The film and live hall share [[tableware.glb]]. [[TABLEWARE-CREDITS.txt]] lists the four Sketchfab works, artists, licences and modifications. The pack includes the fitted gold chalice, the ewer with its matching frieze and foot, a plate, cutlery, bread, fruit and wax. [[regalia.js]] still supplies the crown, live candlesticks and the complete fallback for a missing pack. [[table.js]] drives both pours and uses the inner bowl profile stored on the cup. [[hall.py]] instances the same geometry in Cycles.
 
-Keep the lip and handle landmarks aligned with the actual rim and handle when editing the profile. Both versions use the same 250 mm goblet. Check the high table, the cup release (frames 459–515), the first pour and the later throne-room pour in both orientations. The static setting and the articulated cup share one model. The props are original geometry and require no downloads.
+Normal builds use the checked-in pack offline. To change the meshes, place the original four downloaded GLBs in a directory named by the TABLEWARE variable, with each file named after its 32-character Sketchfab model ID plus the .glb extension. From the checkout root run `node art/feast/tableware.mjs "$TABLEWARE"`. The importer uses the original UVs, adjusts the grip and measures the wine surface at one-millimetre intervals. Keep the artist credits with any exports.
+
+Run `node "$GAME/art/feast/table.mjs"` in the prepared render folder to refresh the crown. After changing the service, render again before encoding. Check Varen’s glove on the 250 mm cup, the release in frames 459–515, both pours and the moment the pitcher touches down. The spout and handle positions in [[regalia.js]] also drive the liquid and arm poses.
 
 ## Editing the scene
 

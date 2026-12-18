@@ -37,16 +37,17 @@ export const cupInside = [
   [0.234, 0.074],
   [0.248, 0.081],
 ];
-export function wineRadius(y) {
-  for (let k = 1; k < cupInside.length; k++) {
-    const [lo, a] = cupInside[k - 1],
-      [hi, b] = cupInside[k];
+export function wineRadius(y, profile = cupInside) {
+  for (let k = 1; k < profile.length; k++) {
+    const [lo, a] = profile[k - 1],
+      [hi, b] = profile[k];
     if (y <= hi) return T.MathUtils.lerp(a, b, T.MathUtils.clamp((y - lo) / (hi - lo), 0, 1));
   }
-  return cupInside.at(-1)[1];
+  return profile.at(-1)[1];
 }
 
-export function regalia(high = true) {
+/** @returns {Record<string, Record<string, T.BufferGeometry>>} */
+export function regalia(high = true, { fitChalice = false, accentsOnly = false } = {}) {
   const parts = new Map();
   const n = high ? 64 : 32;
   function add(key, g) {
@@ -117,6 +118,77 @@ export function regalia(high = true) {
     }
   }
 
+  // Cast candlestick with a flared drip pan and a baluster stem.
+  turned('bronze', [
+    [0, 0],
+    [0, 0.076],
+    [0.005, 0.081],
+    [0.013, 0.077],
+    [0.019, 0.052],
+    [0.033, 0.032],
+    [0.038, 0.019],
+    [0.044, 0.027],
+    [0.063, 0.015],
+    [0.09, 0.021],
+    [0.095, 0.051],
+    [0.108, 0.069],
+    [0.112, 0.067],
+    [0.104, 0.051],
+    [0.098, 0.04],
+    [0.098, 0],
+  ]);
+  for (const [y, r] of [
+    [0.008, 0.08],
+    [0.045, 0.026],
+    [0.087, 0.021],
+    [0.11, 0.068],
+  ])
+    ring('gilt', y, r, 0.0026);
+  const candle = finish();
+
+  // An open circlet awaiting Teodor. Flared points grow out of the band.
+  turned('bronze', [
+    [0, 0.12],
+    [0.004, 0.125],
+    [0.063, 0.131],
+    [0.064, 0.126],
+    [0, 0.12],
+  ]);
+  ring('gilt', 0.005, 0.126, 0.004);
+  ring('gilt', 0.064, 0.13, 0.004);
+  arcade(0.034, 0.129, 0.024, 10, 0.095);
+  const tines = turned(
+    'gilt',
+    [
+      [0.062, 0.131],
+      [0.068, 0.133],
+      [0.068, 0.128],
+      [0.062, 0.127],
+    ],
+    120,
+  );
+  const pts = tines.attributes.position;
+  for (let i = 0; i < pts.count; i++) {
+    if (i % 4 === 0 || i % 4 === 3) continue;
+    const a = (Math.floor(i / 4) * tau) / 120;
+    const h = (0.065 + 0.014 * cos(a * 5)) * Math.pow(0.5 + 0.5 * cos(a * 10), 3);
+    pts.setXYZ(
+      i,
+      sin(a) * (0.133 + h * 0.22 - (i % 4 === 2 ? 0.005 : 0)),
+      0.068 + h,
+      cos(a) * (0.133 + h * 0.22 - (i % 4 === 2 ? 0.005 : 0)),
+    );
+  }
+  tines.computeVertexNormals();
+  for (let i = 0; i < 10; i++) {
+    const a = (tau * i) / 10,
+      h = i % 2 ? 0.051 : 0.079;
+    bead('gilt', radial(a, 0.13 + h * 0.22, 0.066 + h), 0.007);
+    bead('enamel', radial(a, 0.137, 0.085), 0.009, 0.017, 0.004, a);
+  }
+  const crown = finish();
+  if (accentsOnly) return { candle, crown };
+
   // A narrow waist leaves the articulated glove a clear 68 mm of stem.
   turned('bronze', [
     [0, 0],
@@ -172,10 +244,10 @@ export function regalia(high = true) {
   // to a beak. The animation rotates about this actual vertex of the rim.
   const rows = [
     [0, 0],
-    [0, 0.079],
-    [0.006, 0.084],
-    [0.015, 0.08],
-    [0.024, 0.057],
+    [0, fitChalice ? 0.043 : 0.079],
+    [0.006, fitChalice ? 0.045 : 0.084],
+    [0.015, fitChalice ? 0.047 : 0.08],
+    [0.024, fitChalice ? 0.05 : 0.057],
     [0.04, 0.052],
     [0.052, 0.065],
     [0.079, 0.094],
@@ -224,7 +296,7 @@ export function regalia(high = true) {
     8,
   );
   for (const [y, r, w] of [
-    [0.007, 0.082, 0.004],
+    ...(fitChalice ? [] : [[0.007, 0.082, 0.004]]),
     [0.032, 0.054, 0.003],
     [0.053, 0.066, 0.003],
     [0.148, 0.119, 0.003],
@@ -233,7 +305,8 @@ export function regalia(high = true) {
     [0.343, 0.042, 0.003],
   ])
     ring('gilt', y, r, w);
-  arcade(0.182, 0.12, 0.024, 14, -0.08);
+  // Leave the belly clear for the imported emerald frieze during packing.
+  if (!fitChalice) arcade(0.182, 0.12, 0.024, 14, -0.08);
   rope(0.315, 0.046, 0.003, 20);
   for (let i = 0; i < 18; i++) {
     const a = (i * tau) / 18;
@@ -274,7 +347,7 @@ export function regalia(high = true) {
     [0.045, 0.339],
   ];
   const path = ear.map(([r, y]) => radial(side, r, y));
-  wire('bronze', path, 0.014, high ? 48 : 24, false, 12);
+  wire(fitChalice ? 'gilt' : 'bronze', path, 0.014, high ? 48 : 24, false, 12);
   for (const j of [-1, 1])
     wire(
       'gilt',
@@ -380,34 +453,6 @@ export function regalia(high = true) {
     bead('berry', radial(a, inner ? 0.076 : 0.138, inner ? 0.021 : 0.024 + 0.007 * sin(17 * a)), 0.022, 0.025, 0.022);
   }
   const fruit = finish();
-  // Cast candlestick with a flared drip pan and a baluster stem.
-  turned('bronze', [
-    [0, 0],
-    [0, 0.076],
-    [0.005, 0.081],
-    [0.013, 0.077],
-    [0.019, 0.052],
-    [0.033, 0.032],
-    [0.038, 0.019],
-    [0.044, 0.027],
-    [0.063, 0.015],
-    [0.09, 0.021],
-    [0.095, 0.051],
-    [0.108, 0.069],
-    [0.112, 0.067],
-    [0.104, 0.051],
-    [0.098, 0.04],
-    [0.098, 0],
-  ]);
-  for (const [y, r] of [
-    [0.008, 0.08],
-    [0.045, 0.026],
-    [0.087, 0.021],
-    [0.11, 0.068],
-  ])
-    ring('gilt', y, r, 0.0026);
-  const candle = finish();
-
   // Table knife, tang and three brass pins. Blade is wider at the heel.
   const blade = add('pewter', new T.BoxGeometry(0.034, 0.004, 0.178, 1, 1, 10));
   const edge = blade.attributes.position;
@@ -427,46 +472,5 @@ export function regalia(high = true) {
   add('gilt', new T.BoxGeometry(0.032, 0.018, 0.011).translate(0, 0.009, 0.029));
   for (let z of [0.05, 0.092, 0.132]) bead('gilt', new V(0, 0.017, z), 0.0027);
   const knife = finish();
-  // An open circlet awaiting Teodor. Flared points grow out of the band.
-  turned('bronze', [
-    [0, 0.12],
-    [0.004, 0.125],
-    [0.063, 0.131],
-    [0.064, 0.126],
-    [0, 0.12],
-  ]);
-  ring('gilt', 0.005, 0.126, 0.004);
-  ring('gilt', 0.064, 0.13, 0.004);
-  arcade(0.034, 0.129, 0.024, 10, 0.095);
-  const tines = turned(
-    'gilt',
-    [
-      [0.062, 0.131],
-      [0.068, 0.133],
-      [0.068, 0.128],
-      [0.062, 0.127],
-    ],
-    120,
-  );
-  const pts = tines.attributes.position;
-  for (let i = 0; i < pts.count; i++) {
-    if (i % 4 === 0 || i % 4 === 3) continue;
-    const a = (Math.floor(i / 4) * tau) / 120;
-    const h = (0.065 + 0.014 * cos(a * 5)) * Math.pow(0.5 + 0.5 * cos(a * 10), 3);
-    pts.setXYZ(
-      i,
-      sin(a) * (0.133 + h * 0.22 - (i % 4 === 2 ? 0.005 : 0)),
-      0.068 + h,
-      cos(a) * (0.133 + h * 0.22 - (i % 4 === 2 ? 0.005 : 0)),
-    );
-  }
-  tines.computeVertexNormals();
-  for (let i = 0; i < 10; i++) {
-    const a = (tau * i) / 10,
-      h = i % 2 ? 0.051 : 0.079;
-    bead('gilt', radial(a, 0.13 + h * 0.22, 0.066 + h), 0.007);
-    bead('enamel', radial(a, 0.137, 0.085), 0.009, 0.017, 0.004, a);
-  }
-  const crown = finish();
   return { cup, jug, crown, platter, loaf: loafSet, fruit, candle, knife };
 }

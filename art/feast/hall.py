@@ -2,6 +2,8 @@
 
 from math import cos, pi, sin, tau
 import json
+from pathlib import Path
+import bpy
 import numpy as np
 from workshop import (
     black,
@@ -27,7 +29,6 @@ from workshop import (
 oak = material("Oak", (0.147, 0.054, 0.019), 0.47, 0, 43)
 oakdark = material("Bog oak", (0.048, 0.017, 0.008), 0.55, 0, 11)
 stone = [material("Limestone", (g, g * 0.86, g * 0.7), 0.82, 0, 24) for g in [0.22, 0.27, 0.19, 0.25, 0.24]]
-wax = material("Beeswax", (0.88, 0.63, 0.35), 0.6)
 flame = material("Flame", (1, 0.43, 0.079), 0.48, 0, 13, 21)
 heart = material("Flame centre", (1, 0.85, 0.57), 0.4, 0, 0, 43)
 burnished = material("Old gold thread", (0.75, 0.405, 0.107), 0.52, 0.35, 130)
@@ -60,20 +61,14 @@ def candle(x, y, z, h, fire=False):
         n=24,
     )
     z += 0.168
-    lathe(
-        (x, y, z),
-        [(0, 0.024), (0.003, 0.031), (h - 0.012, 0.029), (h, 0.027), (h - 0.009, 0.01), (h - 0.007, 0)],
-        wax,
-        n=20,
-    )
-    for k in range(3):
-        a = rng.random() * tau
-        orb(
-            (x + 0.029 * cos(a), y + 0.029 * sin(a), z + h - 0.024),
-            (0.004, 0.004, rng.uniform(0.013, 0.03)),
-            wax,
-            n=8,
-        )
+    # The source has a recessed wick and a raised, uneven wax rim.
+    taper = prop("wax", (x, y, z))
+    taper.scale = (0.8, 0.8, h / 0.93)
+    taper.rotation_euler.z = 37 * x
+    lathe((x, y, z + h), [(-0.012, 0.002), (0.01, 0.002)], black, n=8)
+    # Preserve the seeded light and flame sequence used in the other cuts.
+    for _ in range(6):
+        rng.random()
     stem = obj("Light", None, (x, y, z + h))
     lathe((0, 0, 0), [(0.003, 0.001), (0.016, 0.011), (0.033, 0.008), (0.073, 0.0006)], flame, stem, 12)
     orb((0, -0.004, 0.019), (0.008, 0.009, 0.018), heart, stem, n=10)
@@ -84,6 +79,16 @@ def candle(x, y, z, h, fire=False):
 # Share both the moving props and their smaller table companions with the
 # browser. Create Blender data once per finish, then instance it at each place.
 def table_meshes():
+    archive = Path(__file__).resolve().parents[2] / "public" / "campaign" / "tableware.glb"
+    original = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(archive))
+    result = {}
+    for part in set(bpy.data.objects) - original:
+        if part.type == "MESH":
+            part.hide_render = True
+            result[part.name] = [part.data]
+    if not {"cup", "platter", "jug", "fruit", "loaf", "knife", "wax"} <= result.keys():
+        raise RuntimeError(f"Incomplete Kingsbell service: {list(result)}")
     finishes = {
         "bronze": brass,
         "gilt": gold,
@@ -91,18 +96,12 @@ def table_meshes():
         "enamel": material("Peacock enamel", (0.008, 0.086, 0.098), 0.19, 0.34),
         "garnet": material("Bohemian garnet", (0.43, 0.008, 0.022), 0.16, 0.21),
         "ivory": material("Seed pearl", (0.89, 0.72, 0.46), 0.22, 0.19),
-        "pewter": material("Pewter", (0.38, 0.33, 0.27), 0.35, 0.73, 210),
-        "walnut": oakdark,
-        "crust": material("Baked crust", (0.51, 0.15, 0.025), 0.81, 0, 82),
-        "crumb": material("Bread", (0.88, 0.46, 0.11), 0.77, 0, 97),
-        "leaf": material("Leaf", (0.11, 0.14, 0.02), 0.78, 0, 58),
-        "fruit": material("Apple", (0.45, 0.038, 0.008), 0.35, 0, 68),
-        "berry": material("Grape", (0.085, 0.009, 0.033), 0.36, 0, 46),
     }
     with open("data/table.json") as f:
         shapes = json.load(f)
-    result = {}
     for name, parts in shapes.items():
+        if name in result or name == "candle":
+            continue
         result[name] = []
         for finish, data in parts.items():
             points = np.asarray(data["points"]).reshape((-1, 3))
@@ -127,7 +126,7 @@ def prop(name, pos, turn=0):
 
 def goblet(pos):
     cup = prop("cup", pos)
-    lathe((0, 0, 0.218), [(0, 0.072), (0, 0)], drink, cup)
+    lathe((0, 0, 0.218), [(0, 0.0756), (0, 0)], drink, cup)
     return cup
 
 
@@ -344,11 +343,12 @@ def hall():
     shell([front(j, k) for k in range(9) for j in range(129)], 129, wine, closed=False)
     for k in (7, 7.72):
         tube([front(j, k) for j in range(129)], 0.008, burnished)
-    for i, x in enumerate([-2.54, -1.33, -0.037, 1.26, 2.52]):
-        prop("platter", (x, -0.956, 1.007))
-        prop("fruit" if i % 2 else "loaf", (x, -0.956, 1.018), i * 0.43)
+    for i, x in enumerate([-2.54, -1.33, -0.137, 1.26, 2.52]):
+        y = -0.874 if i == 2 else -0.956
+        prop("platter", (x, y, 1.007))
+        prop("fruit" if i % 2 else "loaf", (x, y, 1.0105), i * 0.43)
         if i in (1, 3):
-            prop("knife", (x + 0.285, -0.974, 1.007), -0.061)
+            prop("knife", (x + 0.262, -0.912, 1.007), -0.061)
     prop("jug", (0.708, -0.93, 1.007), -0.65)
     prop("crown", (-0.472, -0.979, 1.007), -0.19)
     for X in [-2.17, -1.51, -0.36, 0.391, 2.26]:

@@ -93,6 +93,11 @@ async function loadMapModels() {
   };
   await Promise.all([
     get('field-kit'),
+    // The pack is independent of the map and cast. A missing or older
+    // export keeps the original table on screen for the whole sequence.
+    loader.loadAsync('/campaign/tableware.glb').then(({ scene }) => {
+      kit.tableware = scene;
+    }).catch(() => {}),
     ...actors.map(get),
     ...['goodwife', 'footman', 'guard'].map((name) => get(name).catch(() => {})),
     loadLeads(loader).then(async (leads) => {
