@@ -18,7 +18,8 @@ import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
 import type { Duel } from './duels.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
-import { fxCloth } from './material.ts';
+import { fx, fxCloth } from './material.ts';
+import { GUARDS, SHIELDS, guardGear, paintShield } from './variety.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, HIP = 0.84;
 const lathe = (pts: [number, number][], n = 9, z = 1) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).scale(1, 1, z);
@@ -920,10 +921,18 @@ const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear'])
 export class PeopleArt {
   private wheat = false;
   private actors = Object.fromEntries([...Object.keys(LOOK), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
+  /** Which of the twelve approved looks the next person drawn wears (variety.ts). Set before draw(). */
+  look = 0;
+  /** The guard's beards and plumes, one batch per look, built the first time that look is drawn. */
+  private gear = GUARDS.map(() => new Batch(new THREE.BufferGeometry(), { cap: 8 }));
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'person', this.b);
+    for (const s of ['heater', 'round', 'tower'] as const) {
+      const m = (this.b[s].mesh.material as THREE.Material[])[0];
+      if (m?.name in SHIELDS && !m.userData.lbLooks) { m.userData.lbLooks = true; paintShield(m, SHIELDS[m.name]); }
+    }
     this.wheat = kit.has('person_sheaf');
   }
   install(models: import('./retinue.ts').Retinue) {
@@ -932,7 +941,7 @@ export class PeopleArt {
       if (model) this.b[name].install(model);
     }
   }
-  get all() { return [...Object.values(this.b), this.cord, ...Object.values(this.actors)]; }
+  get all() { return [...Object.values(this.b), this.cord, ...Object.values(this.actors), ...this.gear]; }
   private put(s: Shape, m: THREE.Matrix4, c: THREE.Color | null, j = 1) { if (c) pen.tint(c, j); else pen.r = pen.g = pen.b = 1; this.b[s].put(m); }
   /** Everything that sticks in or is tied round one stretch of a limb. m is the limb, y0 to y1 the stretch, r its thickness. */
   private marks(part: string, seg: number, m: THREE.Matrix4, y0: number, y1: number, r: number) {
@@ -970,7 +979,7 @@ export class PeopleArt {
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3) {
     this.torch = null;
     if (type === 'warg') {
-      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type, undefined, this.look));
       return;
     }
     this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;
@@ -1039,7 +1048,7 @@ export class PeopleArt {
     w.fresh = false;
     const name = actorName(type, seed);
     const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
-    const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
+    const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined, this.look);
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
     const pelvis = (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01 ? HIP + P[HY]
@@ -1078,8 +1087,14 @@ export class PeopleArt {
     }
     if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
     joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0);
-    if (actor) actor.bone(1, M1);
-    else {
+    if (actor) {
+      actor.bone(1, M1);
+      const gear = type === 'guard' && this.look ? this.gear[this.look] : undefined;
+      if (gear) {
+        if (!gear.mesh.geometry.index) { const g = guardGear(this.look); if (g) gear.install({ geometry: g, materials: [fx] }); }
+        pen.r = pen.g = pen.b = 1; gear.put(actor.joint(1, M2));
+      }
+    } else {
       if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); }
       if (type !== 'knight' && type !== 'orc' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null);
       this.put(L.head, M1, L.H, j);
@@ -1308,7 +1323,9 @@ export class PeopleArt {
         O.setFromMatrixPosition(HL).sub(T.set(0, 0, -depth).applyMatrix4(SH));
         SH.setPosition(O.add(T.setFromMatrixPosition(SH)));
       }
-      this.put(L.shield, SH, L.D, j);
+      // A painted board reads its look from the instance colour (variety.ts); kit colour is not dyed.
+      if (this.look && (this.b[L.shield].mesh.material as THREE.Material[])[0]?.userData.lbLooks) { pen.tint(L.D!, j); pen.r = 10 + this.look; this.b[L.shield].put(SH); }
+      else this.put(L.shield, SH, L.D, j);
       if (this.ws.length) this.caught(SH, tower ? 0.5 : 0.32, tower ? 1 : 0.36);
     }
     if (L.bow) {

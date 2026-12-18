@@ -3,6 +3,7 @@ import { Footfalls } from './footfalls.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
+import { lookOf } from './variety.ts';
 import * as THREE from 'three';
 import { RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
@@ -614,6 +615,7 @@ export class Painter {
       Q.copy(job.facing);
       this.buildings.work(job, M.compose(V, Q, S.setScalar(tall / 1.74 * (actorName('villager', seed) === 'goodwife' ? .95 : 1))));
     }
+    this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
     this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,

@@ -10,19 +10,30 @@ import { hash } from '../../sim/math.ts';
 import { player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import Scene from '../Scene.tsx';
+import { keepLook, plainLooks } from './variety.ts';
 import { Show, act, walk, tip } from './gallery.tsx';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
-const N = Math.max(1, +(Q.get('bench') || 100)), ARMY = Q.get('army') ?? 'mixed', CLOSE = Q.get('cam') === 'close';
+// ?bench&role=guard lines up one role in its twelve looks (cam=faces&half=0|1 for heads).
+const ROLE = Q.get('role'), FACES = Q.get('cam') === 'faces', HALF = +(Q.get('half') ?? 0);
+const N = ROLE ? 12 : Math.max(1, +(Q.get('bench') || 100)), ARMY = ROLE ?? Q.get('army') ?? 'mixed', CLOSE = Q.get('cam') === 'close';
 const WIFE = 'goodwife' as 'villager';
 type T = Parameters<Show['man']>[0];
 const HOME: T[] = ['guard', 'archer', 'mason', 'knight', 'crossbow', 'villager', WIFE];
 const RAID: T[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'orc', 'troll', 'warg', 'zombie'];
 const FANTASY: T[] = ['orc', 'orc', 'troll', 'warg', 'zombie', 'zombie'];
 const START = 90;
+plainLooks(Q.has('plain'));
 
 function stage() {
   const g = new Show({ ...SCENARIOS.sandbox, weather: { sky: 'day', rain: 0, wind: [1, 1] } });
+  if (ROLE) {
+    // act=strike|walk|down|work|shoot|climb|carry poses the whole line.
+    const a = Q.get('act'), code = { strike: 1, shoot: 2, climb: 3, carry: 6, shield: 8, work: 14 }[a ?? ''];
+    const f = a === 'walk' ? walk(0, 1, 1.2) : a === 'down' ? (time: number, p: number[]) => { const u = Math.min(1, Math.max(0, (time + .5) * 1.5)); tip(p, [1, 0, 0], -1.5 * u); p[1] -= .6 * u; p[8] = 9; } : code !== undefined ? act(code, 1.2) : undefined;
+    for (let i = 0; i < 12; i++) { const id = keepLook(g.man(ROLE as T, 'home', (i - 5.5) * (ROLE === 'troll' ? 1.6 : ROLE === 'warg' ? 1.5 : .95), 2, 0, f), i); if (Q.has('hurt')) { g.wound(-1, id, 'armL', 'arrow'); g.wound(-1, id, 'head', 'cut'); } }
+    return g.make();
+  }
   const list = ARMY === 'zombies' ? ['zombie' as T] : ARMY === 'fantasy' ? FANTASY : [...HOME, ...RAID];
   const cols = Math.ceil(Math.sqrt(N * 1.6)), gap = 1.25;
   for (let i = 0; i < N; i++) {
@@ -52,7 +63,9 @@ function Meter({ done }: { done: (r: Record<string, number>) => void }) {
   }, [gl]);
   useFrame(() => {
     const o = live.orbit as unknown as { enabled: boolean; target: THREE.Vector3 } | null;
-    const eye = CLOSE ? new THREE.Vector3(0, 1.9, 1.2) : new THREE.Vector3(0, 11 + N / 25, 10 + N / 18), look = CLOSE ? new THREE.Vector3(0, 1.2, -3.2) : new THREE.Vector3(0, 0, -1 + N / 60);
+    const fx = (HALF ? 1 : -1) * 2.85 * (ROLE === 'troll' ? 1.68 : ROLE === 'warg' ? 1.26 : 1), big = ROLE === 'troll' ? 1.9 : 1;
+    const eye = ROLE ? (FACES ? new THREE.Vector3(fx, 1.5 * big, 6.2 * big) : new THREE.Vector3(0, 1.2 * big, 10.5 * big)) : CLOSE ? new THREE.Vector3(0, 1.9, 1.2) : new THREE.Vector3(0, 11 + N / 25, 10 + N / 18);
+    const look = ROLE ? (FACES ? new THREE.Vector3(fx, 1.45 * big, 2) : new THREE.Vector3(0, .85 * big, 2)) : CLOSE ? new THREE.Vector3(0, 1.2, -3.2) : new THREE.Vector3(0, 0, -1 + N / 60);
     camera.position.copy(eye); camera.lookAt(look); if (o) { o.enabled = false; o.target.copy(look); }
     const now = performance.now(), age = now - t0.current;
     if (age > 3000 && last.current) dts.current.push(now - last.current);

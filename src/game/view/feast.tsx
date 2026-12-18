@@ -9,6 +9,7 @@ import type { V3 } from '../../sim/model.ts';
 import { player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import Scene from '../Scene.tsx';
+import { keepLook } from './variety.ts';
 import { Show, act, burn } from './gallery.tsx';
 
 const LINES = [
@@ -34,10 +35,11 @@ function stage() {
   const g = new Show({ ...SCENARIOS.sandbox, weather: { sky: 'dusk', rain: 0, wind: [1, 1] } });
   // the high table: boards on stones, the king behind it
   for (const x of [-2.6, 0, 2.6]) { g.put('stone', x - 1.05, -3.7, 90); g.put('stone', x + 1.05, -3.7, 90); g.put('plank', x, -3.7); }
-  g.man('captain', 'home', 0, -4.6, 0);                // Aldwyn
-  g.man('knight', 'home', -1.3, -4.5, 12);             // Teodor
-  g.man('guard', 'home', 1.4, -4.5, -12);              // Varen
-  g.man(WIFE, 'home', -2.5, -4.4, 20);           // Ilse
+  // The family keeps the looks they were designed in; the hall gets the twelve approved variations.
+  keepLook(g.man('captain', 'home', 0, -4.6, 0));      // Aldwyn
+  keepLook(g.man('knight', 'home', -1.3, -4.5, 12));   // Teodor
+  keepLook(g.man('guard', 'home', 1.4, -4.5, -12));    // Varen
+  keepLook(g.man(WIFE, 'home', -2.5, -4.4, 20));       // Ilse
   // the hall: folk down both sides facing the aisle, a fire at its foot
   [-0.4, -1.6, -2.8].forEach((z, i) => [-1, 1].forEach(sx => g.man((i + sx) % 2 ? 'villager' : WIFE, 'home', sx * 3, z, sx * -90 + 25 * sx)));
   [-5, 5].forEach((x, i) => g.man('guard', 'home', x, -5.2, i ? -30 : 30, act(8, 4)));

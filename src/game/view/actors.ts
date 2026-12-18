@@ -4,10 +4,12 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Batch, pen } from './batch.ts';
 import { depth, modelMaterial } from './material.ts';
+import { LOOKS, ROLES, vary, type Role } from './variety.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
 const ankle = .333;
-const joints = 18, stride = joints * 16;
+// 0..13 bones, 14-15 ankles, 16-17 elbows, 18 the look (x of its first texel).
+const joints = 19, stride = joints * 16, LOOK = 18;
 function palette(rows: number) {
   return new T.DataTexture(new Float32Array(rows * stride), joints * 4, rows, T.RGBAFormat, T.FloatType);
 }
@@ -219,6 +221,7 @@ export class ActorBatch extends Batch {
       animate(modelMaterial(this.surface), this.poses, false);
       this.shadow.onBeforeCompile = depth.onBeforeCompile;
       animate(this.shadow, this.poses, true);
+      if (ROLES.includes(name as Role)) { vary(this.surface, name as Role, LOOK * 4, false); vary(this.shadow, name as Role, LOOK * 4, true); }
       this.mesh.customDepthMaterial = this.shadow;
       this.binds = inverse.map(m => new T.Matrix4().fromArray(m));
       if (name !== 'warg') this.soles = [5, 9].map(i => sole(g, i, this.binds[i]));
@@ -248,7 +251,8 @@ export class ActorBatch extends Batch {
     }
   }
 
-  start(name: string, dye?: T.Color) {
+  /** look 0 is the model as made; 1..11 are the approved variations. */
+  start(name: string, dye?: T.Color, look = 0) {
     if (!this.started && typeof window !== 'undefined') void this.load(name);
     if (!this.binds.length) return;
     const old = this.poses.value;
@@ -261,6 +265,7 @@ export class ActorBatch extends Batch {
     if (dye) pen.tint(dye, 1.68);
     else pen.r = pen.g = pen.b = 1;
     this.put(identity);
+    (this.poses.value.image.data as Float32Array)[(this.n - 1) * stride + LOOK * 16] = look % LOOKS;
     return this;
   }
 
@@ -268,6 +273,8 @@ export class ActorBatch extends Batch {
     scratch.multiplyMatrices(pose, this.binds[index])
       .toArray(this.poses.value.image.data as Float32Array, (this.n - 1) * stride + index * 16);
   }
+  /** The skinning matrix last written for a joint of the current instance. */
+  joint(index: number, out: T.Matrix4) { return out.fromArray(this.poses.value.image.data as Float32Array, (this.n - 1) * stride + index * 16); }
   override end() {
     super.end();
     if (this.n) this.poses.value.needsUpdate = true;
