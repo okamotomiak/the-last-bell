@@ -21,7 +21,7 @@ export interface Solid {
 /** A way across that is not walking: a ladder, a siege tower ramp. From cell a to cell b, one way. */
 /** What waiting for one person ahead is worth in path cost: a second, at the pace they walk. */
 export const WAIT = 2.2 / CELL;
-export interface NavLink { id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
+export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
 export interface PathOptions {
   /** Extra seconds-like cost to go through a blocker by name, or Infinity. Lets axemen plan a breach. */
   through?: (blocker: string) => number;

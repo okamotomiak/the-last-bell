@@ -75,7 +75,9 @@ export function raidersLeft(r: Recording, tick: number) {
 export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {
   fracture: [4, 2, e => e.masonry ? e.observed : null],
-  breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`], 'ladder-up': [6, 2, () => 'A ladder is up against your wall'], climb: [3, 2, e => `${label(e.id)} is climbing in`],
+  breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`],
+  'ladder-up': [6, 2, e => e.crossing ? 'A ladder spans the moat' : 'A ladder is up against your wall'],
+  climb: [3, 2, e => e.crossing ? `${label(e.id)} is crossing the moat` : `${label(e.id)} is climbing in`],
   'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)-/.test(e.id) ? `${label(e.id)} is on fire` : null)],
   chop: [4, 1, e => (e.id.startsWith('ram') ? `${label(e.id)} is striking ${label(e.other ?? 'your wall')}` : e.observed)],
 };

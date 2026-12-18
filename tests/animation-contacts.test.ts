@@ -1,18 +1,22 @@
+import { threatAt } from '../src/game/story.ts';
+import { banksOf } from '../src/game/view/water.ts';
+import { LADDER_RUNGS } from '../src/game/view/shapes.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { D, RAPIER, Simulation, man, stones, yard } from './people.lab.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
-import type { Scenario, Blueprint } from '../src/sim/model.ts';
+import { MOAT, type Scenario, type Blueprint } from '../src/sim/model.ts';
 import { frameAt, indexOf, newRecording, pose, POSE, type Recording } from '../src/game/recording.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { TowerCrossing } from '../src/game/view/engines.ts';
 import type { Batch } from '../src/game/view/batch.ts';
 
-function record(bp: Blueprint, sc: Scenario, ticks: number) {
+function record(bp: Blueprint, sc: Scenario, ticks: number, setup?: (sim: Simulation) => void) {
   const sim = new Simulation(RAPIER, bp, sc, {});
   try {
+    setup?.(sim);
     for (let i = 0; i < ticks && !sim.ended; i++) sim.step();
     const r = newRecording(1, bp, sc), out = sim.drain();
     for (const b of out.bodies) r.bodies[b.slot] = b;
@@ -106,4 +110,89 @@ test('docked ramp meets the recorded parapet and crossing feet follow its gradie
       assert.ok(Math.abs(feet.y - target.y - .04) < .02);
     }
   } finally { p.dispose(); }
+});
+
+test('moat ladder slides down onto both banks and feet follow the rungs on replay', () => {
+  const sc = yard([{ type: 'ladder', t: 0, count: 2 }, { t: 0, count: 5 }], {
+    build: { x0: -10, x1: 10, z0: -4.3, z1: 4 },
+    moats: [{ x0: -10, x1: 10, z0: 0, z1: 2.6 }],
+  });
+  const r = record(D('timber', []), sc, 800);
+  const planted = r.events.find(e => e.type === 'ladder-up')!;
+  const trips = r.events.filter(e => e.type === 'climb' && e.other === planted.id);
+  assert.ok(trips.length >= 3);
+  assert.ok(planted.crossing && trips.every(e => e.crossing));
+  assert.match(threatAt(r, trips[0].tick).text, /crossing the moat/);
+  const p = new Painter(), idx = indexOf(r);
+  try {
+    const ladder = (t: number) => { draw(p, r, t); return matrix(p['b'].ladder); };
+    let prev = ladder(planted.tick - 165);
+    for (let t = planted.tick - 164; t <= planted.tick + 2; t++) {
+      const current = ladder(t);
+      for (const end of [-.5, .5]) {
+        const tip = new Vector3(0, end, 0);
+        assert.ok(tip.clone().applyMatrix4(prev).distanceTo(tip.applyMatrix4(current)) < .23, 'tip jumped at ' + t);
+      }
+      prev = current;
+    }
+    assert.ok(Math.abs(prev.elements[5]) < .001 && Math.abs(prev.elements[13] - .04) < .002);
+    const sample = new Float32Array(POSE);
+    const at = (id: string, t: number) => {
+      draw(p, r, t);
+      const slot = idx.slot.get(id)!;
+      assert.ok(pose(r, slot, t, frameAt(r,t), sample));
+      const feet = new Vector3().fromArray(sample);
+      const crossing = p['rails'].across(idx, id, t, feet, new Quaternion());
+      assert.ok(crossing);
+      assert.ok(Math.abs(feet.y - .064) < .003);
+      const joints = p['walks'].get(slot)!.pose;
+      assert.ok(Math.abs(joints[5]) < 1 && Math.abs(joints[9]) < 1, 'reached overhead');
+      const scale = (r.bodies[slot].dims[0] + r.bodies[slot].dims[1]) * 2 / 1.74;
+      const pitch = crossing.length / LADDER_RUNGS;
+      const misses = [13, 15].map(i => {
+        const z = -.41 * Math.sin(joints[i]) - .333 * Math.sin(joints[i] + joints[i+1]) + .035;
+        const rung = (crossing.distance + z * scale) / pitch - .5;
+        return Math.abs(rung - Math.round(rung)) * pitch;
+      });
+      assert.ok(Math.min(...misses) < .004, 'neither boot planted at ' + t);
+      return Array.from(joints);
+    };
+    for (const trip of trips.slice(0, 3)) {
+      const start = trip.tick + 36, first = at(trip.id, start);
+      for (let t = start; t < start + 80; t += 2.5) at(trip.id, t);
+      assert.deepEqual(at(trip.id, start), first);
+    }
+    // Old replays use the physical orientation. Explicit knockdowns must
+    // still release the visible ladder immediately, including after rewind.
+    const slot = idx.slot.get(planted.id)!;
+    delete planted.crossing;
+    const end = r.frames.at(-1)!.tick;
+    r.events.push({ ...planted, tick: end, type: 'ladder-down' });
+    for (const t of [end - 2, end, end - 2]) {
+      draw(p, r, t);
+      assert.equal(!!p['rails'].display(slot), t < end);
+    }
+  } finally { p.dispose(); }
+});
+
+test('adjoining pools have banks and foam only on their exposed edges', () => {
+  const banks = banksOf(SCENARIOS.moat.moats!);
+  const seams = banks.filter(b => !b.horizontal && b.line === 1.5);
+  assert.deepEqual(seams.map(b => [b.start, b.end]), [[2.6, 4.6]]);
+  const middle = banks.filter(b => !b.horizontal && b.line === -5);
+  assert.deepEqual(middle.map(b => [b.start, b.end]), [[0, .6], [3, 4.6]]);
+});
+
+test('a stone splashes once at the waterline and never throws up dry dust underwater', () => {
+  const sc = yard([{ t: 0, count: 1 }], { moats: [{ x0: -10, x1: 10, z0: 0, z1: 2.6 }] });
+  const slots: number[] = [];
+  const r = record(D('timber', []), sc, 170, sim => {
+    for (const z of [1.3, -2]) slots.push(sim.boulder([-3, 2.7, z], [0, 0, 0], 200, 'raid').slot);
+  });
+  const idx = indexOf(r);
+  const wet = idx.thumps.filter(t => t.slot === slots[0]);
+  assert.equal(wet.length, 1);
+  assert.ok(wet[0].water && wet[0].p[1] === MOAT.water);
+  const dry = idx.thumps.filter(t => t.slot === slots[1]);
+  assert.ok(dry.length && dry.every(t => !t.water));
 });

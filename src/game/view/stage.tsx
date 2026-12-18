@@ -110,7 +110,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   }
   // arrows are many and are not events: one launch entry each, then one for the landing
   for (let i = r.shots.length - 1, n = 0; i >= 0 && n < 120; i--, n++) { const x = r.shots[i], land = x.hit !== null && x.end > a && x.end <= b; if (!land && !(x.born > a && x.born <= b)) continue; const t = land ? (x.end - x.born) / HZ : 0; V.set(x.from[0] + x.vel[0] * t + x.acc[0] * t * t / 2, x.from[1], x.from[2] + x.vel[2] * t + x.acc[2] * t * t / 2); const near = Math.max(0.1, 1 - cam.position.distanceTo(V) / 45); V.project(cam); play(land ? 'stick' : 'arrow', (land ? 0.22 : 0.3) * near, V.x * 0.7); }
-  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
+  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
 }
 const put = { c: [0, 0, 0] as V3, h: [0, 0, 0] as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as OBB;
 function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t: number) {

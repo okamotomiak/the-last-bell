@@ -286,13 +286,13 @@ export class Painter {
         break;
       }
       case 'ladder': {
-        const held = s.rec && this.rails.carried(b.slot);
+        const held = s.rec && this.rails.display(b.slot);
         if (held) {
           P.setFromMatrixPosition(held);
           Q.setFromRotationMatrix(held);
         }
         const placed = !held && this.idx?.impact(b.id, s.tick);
-        if (placed) {
+        if (placed && placed.type === 'ladder-up') {
           // Keep the foot planted when the head meets the parapet.
           V.set(0, -d[1] / 2, 0).applyQuaternion(Q).add(P);
           Q.multiply(q2.setFromAxisAngle(U.set(1, 0, 0), .025 * vibration(s.tick - placed.tick, .39, 10)));
@@ -533,8 +533,9 @@ export class Painter {
       const handle=this.engines.haul(s.rec,this.idx,s.tick,V,Q);
       if(handle){bar=handle;code=ANIM.crank;}
     }
-    if (code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
-    if (s.rec && (code === ANIM.carry || code === ANIM.climb)) {
+    const span = code === ANIM.climb && this.idx ? this.rails.across(this.idx, b.id, s.tick, V, Q) : undefined;
+    if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
+    if (!span && s.rec && (code === ANIM.carry || code === ANIM.climb)) {
       bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }
     const duel = this.idx && flop < .05 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield) ? this.duels.get(b.slot) : undefined;
@@ -562,7 +563,7 @@ export class Painter {
       Q.copy(job.facing);
       this.buildings.work(job, M.compose(V, Q, S.setScalar(tall / 1.74 * (actorName('villager', seed) === 'goodwife' ? .95 : 1))));
     }
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job);
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
   }

@@ -212,7 +212,15 @@ export class Units {
       let near = 1e9, stopAt = u.path.length - 1; for (let k = u.pi; k < Math.min(u.path.length - 1, u.pi + 24); k++) if (this.linkStep(u, k)) { stopAt = k; break; }
       for (let k = u.pi, e = Math.min(stopAt, u.pi + 24); k <= e; k++) { const d = Math.hypot(n.x(u.path[k]) - p.x, n.z(u.path[k]) - p.z); if (d < near - 1e-6) { near = d; u.pi = k; } }
       const link = u.pi === stopAt ? this.linkStep(u, u.pi) : null;
-      if (link) { if (near < 0.35 && !this.list.some(o => o.climb && o.climb.link.id === link.id && o.climb.d < 1.1)) { u.climb = { link, d: 0, x: p.x, z: p.z }; u.mem.was = u.state; this.note(u, 'climb', 'Climbing'); S.emit('climb', u.id, `${label(u.id)} started up ${label(link.id)}`, arr(p), { other: link.id }); return this.ascend(u); } }
+      if (link) {
+        if (near < 0.35 && !this.list.some(o => o.climb && o.climb.link.id === link.id && o.climb.d < 1.1)) {
+          u.climb = { link, d: 0, x: p.x, z: p.z }; u.mem.was = u.state;
+          this.note(u, 'climb', link.crossing ? 'Crossing the moat' : 'Climbing');
+          S.emit('climb', u.id, link.crossing ? `${label(u.id)} started across the moat on ${label(link.id)}` : `${label(u.id)} started up ${label(link.id)}`,
+            arr(p), { other: link.id, crossing: link.crossing });
+          return this.ascend(u);
+        }
+      }
       else if (near < CELL * 1.3 && u.pi < stopAt) u.pi++;
       let look = u.pi; for (let k = u.pi + 1; k <= Math.min(stopAt, u.pi + 14); k += 2) { if (n.clear(here, u.path[k], u.size)) look = k; else break; }
       const c = u.path[look], dx = n.x(c) - p.x, dz = n.z(c) - p.z, d = Math.hypot(dx, dz), last = look === u.path.length - 1, toBell = !u.goal && u.side === 'raid' && u.state !== 'retreat';
@@ -275,7 +283,7 @@ export class Units {
         u.mem.thin = 0;
         rb.setLinvel({ x: 0, y: 0, z: -1.4 }, true);
       }
-      u.climb = null; u.pose = 0; u.plannedAt = -1; u.next = S.tick + 1; u.path = []; this.note(u, (u.mem.was as AgentState) === 'climb' ? 'seek' : ((u.mem.was as AgentState) ?? 'seek'), 'Over the top'); }
+      u.climb = null; u.pose = 0; u.plannedAt = -1; u.next = S.tick + 1; u.path = []; this.note(u, (u.mem.was as AgentState) === 'climb' ? 'seek' : ((u.mem.was as AgentState) ?? 'seek'), c.link.crossing ? 'Across the moat' : 'Over the top'); }
   }
 
   // ---- harm ----

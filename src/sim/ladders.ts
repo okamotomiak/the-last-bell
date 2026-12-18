@@ -55,9 +55,9 @@ export class Ladders {
   private stand(l: Ladder, men: Person[]) {
     const S = this.sim, s = l.spot!; l.state = 'up'; l.since = S.tick; l.shoved = 0;
     this.join(l); l.men = []; for (const u of men) { u.mem.job = ''; u.pace = 0.95; u.seat = null; }
-    S.emit('ladder-up', l.id, s.flat ? `${label(l.id)} was laid across the water` : `${label(l.id)} went up against the wall`, s.via[1], { other: men[0]?.id });
+    S.emit('ladder-up', l.id, s.flat ? `${label(l.id)} was laid across the water` : `${label(l.id)} went up against the wall`, s.via[1], { other: men[0]?.id, crossing: s.flat });
   }
-  private join(l: Ladder) { const s = l.spot!; let len = 0; for (let i = 1; i < s.via.length; i++) len += dist(s.via[i - 1], s.via[i]); l.link = { id: l.id, a: s.a, b: s.b, cost: (len / RATE / PACE) * 0.6 + 6, via: s.via, rate: RATE }; this.sim.nav.links.push(l.link); }
+  private join(l: Ladder) { const s = l.spot!; let len = 0; for (let i = 1; i < s.via.length; i++) len += dist(s.via[i - 1], s.via[i]); l.link = { id: l.id, a: s.a, b: s.b, cost: (len / RATE / PACE) * 0.6 + 6, via: s.via, rate: RATE, crossing: s.flat }; this.sim.nav.links.push(l.link); }
   private unlink(l: Ladder) { if (l.link) { const i = this.sim.nav.links.indexOf(l.link); if (i >= 0) this.sim.nav.links.splice(i, 1); l.link = null; } }
   /** A standing ladder needs its wall, its landing and no stone coming through it. */
   private mind(l: Ladder, t: number) {
@@ -106,7 +106,7 @@ export class Ladders {
   }
   think(u: Person, open: boolean): boolean {
     const l = this.of(u), S = this.sim, W = this.us.war, t = S.tick; if (!l) return false; u.pose = ANIM.carry;
-    if (l.state === 'raising') { W.job(u, 'ladder', 'ladder', `Raising ${label(l.id)}`); return true; }
+    if (l.state === 'raising') { W.job(u, 'ladder', 'ladder', l.spot?.flat ? `Laying ${label(l.id)} across the water` : `Raising ${label(l.id)}`); return true; }
     const lead = l.men[0] === u.id;
     // the only way in may be one narrow ladder: a second is still worth raising when they are nearly there
     const near = l.spot && S.nav.links.length && Math.hypot(u.x - l.spot.foot[0], u.z - l.spot.foot[2]) < 9; if (open && !near) { if (lead) { this.us.note(u, 'wait', 'No need for the ladder now'); this.drop(l); } u.mem.job = 'x'; return false; }

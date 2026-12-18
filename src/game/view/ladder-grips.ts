@@ -2,7 +2,7 @@
 // the carriers' heads, using the same transform for the ladder and palms.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { ANIM, QP, STRIDE } from '../../sim/tune.ts';
-import { alive, pose, POSE, type Index, type Recording } from '../recording.ts';
+import { alive, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 const sample = new Float32Array(POSE), point = new Vector3(), rotation = new Quaternion();
 const up = new Vector3(0, 1, 0), along = new Vector3(), right = new Vector3(), normal = new Vector3();
@@ -11,7 +11,9 @@ function ease(value: number) {
   const t = Math.min(1, Math.max(0, value));
   return t * t * (3 - 2 * t);
 }
+export interface Crossing { distance: number; length: number; }
 class Rails {
+  bridge = false;
   frame = new Matrix4();
   length = 0;
   first = 0;
@@ -26,16 +28,51 @@ export class LadderGrips {
   private active = new Map<number, Rails>();
   private hands = new Map<number, Rails>();
   private grip = new Matrix4();
+  private crossing: Crossing = { distance: 0, length: 0 };
+
+  // The simulation stands a water ladder almost upright in one sample.
+  // Instead, slide it over the shoulders, set the far end down first, then
+  // lower the near end. Read progress from the recorded pivot, so a lone
+  // bearer's slower deployment and a replay seek need no timing state.
+  private lower(r: Recording, slot: number, rails: Rails, tick: number, i: number) {
+    const a = r.frames[i - 1], b = r.frames[i], half = rails.length / 2;
+    pose(r, slot, b.tick, i, sample);
+    normal.set(0, 1, 0).applyQuaternion(rotation.fromArray(sample, 3));
+    if (normal.y < .96) return;
+    right.set(1, 0, 0).applyQuaternion(rotation);
+    facing.crossVectors(right, up).normalize();
+    foot.fromArray(sample).addScaledVector(normal, -half);
+    const bed = foot.y - .01;
+    along.setFromMatrixColumn(rails.frame, 1);
+    const angle = Math.atan2(along.y, along.dot(facing));
+    const u = tick < b.tick ? 0 : (1.75 - angle) / (1.75 - .02);
+    pose(r, slot, a.tick, i - 1, sample);
+    center.fromArray(sample); center.y += .56;
+    along.set(0, 1, 0).applyQuaternion(rotation.fromArray(sample, 3));
+    const slide = ease(u / .54), drop = ease((u - .49) / .49);
+    const heel = center.y + (bed - center.y) * drop;
+    const tip = center.y + (bed - center.y) * ease((u - .36) / .46);
+    const tilt = (tip - heel) / rails.length;
+    along.lerp(facing, slide).setY(0).normalize().multiplyScalar(Math.sqrt(1 - tilt * tilt)).setY(tilt);
+    foot.addScaledVector(facing, .28 * (1 - drop));
+    center.lerp(foot.addScaledVector(along, half), slide).setY((heel + tip) / 2);
+    right.crossVectors(up, along).normalize();
+    normal.crossVectors(right, along);
+    rails.frame.makeBasis(right, along, normal).setPosition(center);
+    rails.raising = true;
+  }
 
   // The collision ladder goes straight from chest height to its ground
   // pivot. Follow a carrier's shoulder through that handoff instead. Find
   // the last horizontal sample so replay seeks use the same arc.
   private raise(r: Recording, slot: number, rails: Rails, tick: number, fi: number) {
     const o = slot * STRIDE, frames = r.frames;
-    for (let i = Math.min(fi + 1, frames.length - 1); i > 0 && tick - frames[i].tick < 120; i--) {
+    for (let i = Math.min(fi + 1, frames.length - 1); i > 0 && tick - frames[i].tick < (r.scenario.moats?.length ? 250 : 120); i--) {
       const a = frames[i - 1], b = frames[i];
       if (slot >= a.n || slot >= b.n) return;
-      if (a.xf[o + 1] - b.xf[o + 1] < .8 * QP) continue;
+      const change = b.xf[o + 1] - a.xf[o + 1];
+      if (change > .8 * QP && r.scenario.moats?.length) return this.lower(r, slot, rails, tick, i);
+      if (change > -.8 * QP) continue;
       // A dropped ladder stays flat or tumbles. The planted pivot starts
       // tilted, with the head still pointing away from the wall.
       pose(r, slot, b.tick, i, sample);
@@ -87,7 +124,21 @@ export class LadderGrips {
       rails.carried = false;
       rails.slope = 0;
       rails.raising = false;
-      if (!b.parent && !idx.impact(b.id, tick)) this.raise(r, b.slot, rails, tick, fi);
+      const planted = idx.impact(b.id, tick);
+      if (!b.parent && !planted) this.raise(r, b.slot, rails, tick, fi);
+      // The collision box keeps a slight pitch even over level water. Rest
+      // both ends on the banks and use this same frame for the soles below.
+      along.setFromMatrixColumn(rails.frame, 1);
+      // Older recordings predate the crossing flag.
+      rails.bridge = planted?.type === 'ladder-up' && (planted.crossing ??
+        (Math.abs(along.y) < .08 && !!r.scenario.moats?.some(m =>
+          point.x >= m.x0 && point.x <= m.x1 && point.z >= m.z0 && point.z <= m.z1)));
+      if (rails.bridge && planted) {
+        along.setY(0).normalize();
+        right.crossVectors(up, along);
+        normal.crossVectors(right, along);
+        rails.frame.makeBasis(right, along, normal).setPosition(point.setY(planted.pos[1] - .12 + .04));
+      }
       this.active.set(b.slot, rails);
     }
     if (!this.active.size) return;
@@ -101,6 +152,7 @@ export class LadderGrips {
       if (!carry && code !== ANIM.climb) continue;
       let best = Infinity, match: Rails | undefined, station = 0;
       for (const rails of this.active.values()) {
+        if (rails.bridge) continue;
         along.setFromMatrixColumn(rails.frame, 1);
         if (carry ? !rails.raising && Math.abs(along.y) > .04 : along.y < .55) continue;
         point.fromArray(sample).sub(center.setFromMatrixPosition(rails.frame));
@@ -134,6 +186,35 @@ export class LadderGrips {
       normal.crossVectors(right, along);
       m.makeBasis(right, along, normal).setPosition(center);
     }
+  }
+
+  // Resolve the recorded link, not the closest ladder. A tower or a wall
+  // climb can run immediately alongside a crossing, even in the same frame.
+  across(idx: Index, id: string, tick: number, feet: Vector3, turn: Quaternion) {
+    const trips = idx.climbs.get(id);
+    const ladder = trips?.[since(trips, Math.floor(tick) + 1) - 1]?.other;
+    if (!ladder) return;
+    const rails = this.active.get(idx.slot.get(ladder) ?? -1);
+    if (!rails?.bridge) return;
+    along.setFromMatrixColumn(rails.frame, 1);
+    center.setFromMatrixPosition(rails.frame);
+    const offset = point.subVectors(feet, center).dot(along);
+    const distance = offset + rails.length / 2;
+    if (distance < -.25 || distance > rails.length + .25) return;
+    center.addScaledVector(along, offset);
+    const weight = ease(distance / .38);
+    feet.x += (center.x - feet.x) * weight;
+    feet.z += (center.z - feet.z) * weight;
+    feet.y = center.y + .024;
+    turn.setFromAxisAngle(up, Math.atan2(along.x, along.z));
+    this.crossing.distance = distance;
+    this.crossing.length = rails.length;
+    return this.crossing;
+  }
+
+  display(slot: number) {
+    const rails = this.active.get(slot);
+    return rails?.bridge ? rails.frame : this.carried(slot);
   }
 
   carried(slot: number) {

@@ -2,7 +2,7 @@ import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, typ
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
-import { cost, isBlade, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { MOAT, cost, inRect, isBlade, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -107,7 +107,7 @@ export const placeAt = (r: Recording, slot: number, fi: number): V3 | null => {
 };
 
 /** A hard landing read from the motion itself, for dust and shake. */
-export interface Thump { tick: number; p: V3; v: V3; power: number; slot: number; stone: boolean }
+export interface Thump { water?: boolean; tick: number; p: V3; v: V3; power: number; slot: number; stone: boolean }
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
@@ -150,6 +150,7 @@ export class Index {
     const list = this.impacts.get(id);
     return list?.[since(list, Math.floor(tick) + 1) - 1];
   }
+  climbs = new Map<string, SimEvent[]>();
   ladders: BodyMeta[] = [];
   raiders: BodyMeta[] = [];
   carts: BodyMeta[] = [];
@@ -205,6 +206,11 @@ export class Index {
       }
       if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
       if (e.type === 'down') this.down.set(e.id, e.tick);
+      if (e.type === 'climb' && e.other && r.scenario.moats?.length) {
+        const trips = this.climbs.get(e.id);
+        if (trips) trips.push(e);
+        else this.climbs.set(e.id, [e]);
+      }
       if (e.type === 'hurt') this.hurts.set(e.id, [...(this.hurts.get(e.id) ?? []), e.tick]);
       // A worker repairing equipment names it as 'other'. Healing only names the patient.
       if (e.type === 'repair' && !e.other && r.scenario.village) this.heals.set(e.id, [...(this.heals.get(e.id) ?? []), e.tick]);
@@ -217,7 +223,7 @@ export class Index {
         else this.ramBlows.set(e.id, [e]);
       }
       const affected = e.type === 'chop' && e.power ? e.other
-        : e.type === 'trap' || e.type === 'impact' || e.type === 'docked' || e.type === 'fired' || e.type === 'part' || e.type === 'ladder-up' || e.type === 'jam' ? e.id : undefined;
+        : e.type === 'trap' || e.type === 'impact' || e.type === 'docked' || e.type === 'fired' || e.type === 'part' || e.type === 'ladder-up' || e.type === 'ladder-down' || e.type === 'jam' ? e.id : undefined;
       if (affected) {
         const list = this.impacts.get(affected);
         if (list) list.push(e);
@@ -273,6 +279,19 @@ export class Index {
         vz = (b.xf[o + 2] - a.xf[o + 2]) / QP / d1,
         sp = Math.hypot(vx, vy, vz);
       if (sp < 2.2) continue;
+      // First fast crossing of the surface, even when water slows the
+      // stone gradually. A submerged impact must not kick up dry dust.
+      const waterline = (MOAT.water + (m.kind === 'boulder' ? m.dims[0] : 0)) * QP;
+      if (r.scenario.moats?.length && b.xf[o + 1] <= waterline) {
+        const x = b.xf[o] / QP, z = b.xf[o + 2] / QP;
+        if (r.scenario.moats.some(rect => inRect(rect, x, z))) {
+          if (vy < -1 && a.xf[o + 1] > waterline) {
+            this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [vx, vy, vz],
+              power: Math.min(1.25, .35 - vy * .12), slot: s, stone: false, water: true });
+          }
+          continue;
+        }
+      }
       const jump = Math.hypot((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });

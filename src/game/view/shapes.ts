@@ -229,13 +229,14 @@ export const toggleGeo = () => kit(k => {
 });
 /** Pegs and trip line in front of a log rack. */
 export const tripGeo = () => kit(k => { for (const x of [-1.1, 1.1]) k.bar([x, 0, 0], [x, 0.26, 0], 0.025, { s: 'wood', c: COL.sawnB }); k.bar([-1.1, 0.2, 0], [1.1, 0.2, 0], 0.009, { s: 'rope', c: COL.chalk }, 4); for (const x of [-0.5, 0.1, 0.6]) k.raw([[x, 0.2, 0.004], [x + 0.05, 0.1, 0.004], [x + 0.1, 0.2, 0.004], [x, 0.2, -0.004], [x + 0.1, 0.2, -0.004], [x + 0.05, 0.1, -0.004]], { c: COL.ember }); });
+export const LADDER_RUNGS = 13;
 export const ladderGeo = () => kit(k => {
   for (const x of [-.24, .24]) k.pole(.036, .042, 1, 8, { s: 'wood', c: COL.sawn, at: [x, 0, 0] });
   // Only the spacing changes as the ladder extends. Keep the rungs and bindings at full thickness.
   const rung = new THREE.CylinderGeometry(.024, .024, .55, 7).rotateZ(PI / 2).toNonIndexed().getAttribute('position');
   const loop = new THREE.TorusGeometry(.046, .011, 4, 8).rotateX(PI / 2).rotateZ(.48).toNonIndexed().getAttribute('position');
-  for (let i = 0; i < 13; i++) {
-    const y = (i + .5) / 13 - .5;
+  for (let i = 0; i < LADDER_RUNGS; i++) {
+    const y = (i + .5) / LADDER_RUNGS - .5;
     k.raw(Array.from({ length: rung.count }, (_, j) => [rung.getX(j), y, 0, 0, rung.getY(j), rung.getZ(j)]),
       { s: 'wood', c: COL.cutWood, ax: 0 });
     for (const x of [-.24, .24]) k.raw(Array.from({ length: loop.count }, (_, j) =>

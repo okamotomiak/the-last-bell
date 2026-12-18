@@ -4,6 +4,7 @@ import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
+import { banksOf, waterSurface } from './water.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
@@ -36,22 +37,6 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-const WATER_V = `varying vec3 vW; varying vec2 vE; varying float vFogDepth; attribute vec2 edge; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vE = edge; vec4 m = viewMatrix * w; vFogDepth = -m.z; gl_Position = projectionMatrix * m; }`;
-const WATER_F = /* glsl */ `
-uniform float uTime, uWet; uniform vec3 deep, sky, sunC, sunD, fogColor; uniform float fogNear, fogFar; varying vec3 vW; varying vec2 vE; varying float vFogDepth;
-float w(vec2 p) { float t = uTime; return sin(p.x * 2.1 + t * 0.9) * 0.4 + sin(p.y * 2.7 - t * 1.1 + p.x) * 0.35 + sin((p.x + p.y) * 5.3 + t * 1.7) * 0.18 + sin((p.x - p.y * 1.4) * 9.0 - t * 2.3) * 0.1; }
-void main() {
-  vec2 p = vW.xz; float e = 0.06; vec3 n = normalize(vec3(-(w(p + vec2(e, 0)) - w(p - vec2(e, 0))) * 0.5, 1.0, -(w(p + vec2(0, e)) - w(p - vec2(0, e))) * 0.5) * vec3(0.5, 1.0, 0.5) * vec3(smoothstep(120.0, 25.0, vFogDepth), 1.0, smoothstep(120.0, 25.0, vFogDepth)));
-  vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 c = mix(deep * (1.0 + 0.3 * w(p)), sky, 0.03 + 0.7 * f);
-  c += sunC * pow(max(dot(reflect(-normalize(sunD), n), v), 0.0), 90.0) * 1.4; float chop = w(p * 3.4);
-  float d = min(vE.x, vE.y) + w(p * 1.6) * 0.035;
-  c += sky * .1 * smoothstep(.68,1.2,chop) * smoothstep(.05,.8,f);
-  c = mix(c, c * vec3(.54,.73,.68), .65 * (1. - smoothstep(.1,.64,d))); c = mix(c, sky * 0.9 + 0.12, smoothstep(0.17, 0.1, d) * 0.55);
-  vec2 q = p * 2.2, i = floor(q); float h = fract(sin(dot(i, vec2(12.9, 78.2))) * 43758.5), r = fract(uTime * 1.4 + h); c += uWet * 0.22 * smoothstep(0.05, 0.0, abs(length(fract(q) - 0.5) - r * 0.45)) * (1.0 - r);
-  c = mix(c, fogColor, smoothstep(fogNear, fogFar, vFogDepth)); gl_FragColor = vec4(c, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
 const RAIN_V = /* glsl */ `
 attribute vec3 seed; uniform float uTime; uniform vec3 uWind, at; varying float vA;
 void main() { vec3 B = vec3(34.0, 18.0, 34.0), vel = vec3(uWind.x * 5.0, -17.0, uWind.z * 5.0); vec3 o = at - B * 0.5; vec3 p = mod(seed * B + vel * uTime - o, B) + o; p -= normalize(vel) * position.y * 0.55; vA = 1.0 - position.y; vec4 m = viewMatrix * vec4(p, 1.0); vA *= smoothstep(1.0, 4.0, -m.z) * step(-0.4, p.y); gl_Position = projectionMatrix * m; }`;
@@ -79,9 +64,20 @@ function land(s: Scenario) {
   // rock or grass is decided for the whole square, so the edge runs along the grid instead of in teeth
   const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : tone(v); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < 0.74; if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
-  for (const m of moats) { const w = m.x1 - m.x0, d = m.z1 - m.z0, cx = (m.x0 + m.x1) / 2, cz = (m.z0 + m.z1) / 2, D = MOAT.depth, box = (a: number, e: number, x: number, z: number, i: number) => k.box(a, D, e, { s: 'stone', c: ['#8f8876', '#9b937f', '#857e6d'][i % 3], at: [x, -D / 2 - 0.005, z] }, 0.04); const run = (L: number) => Math.max(1, Math.round(L / 0.9)); for (let i = 0, n = run(w); i < n; i++) for (const s2 of [-1, 1]) box(w / n - 0.02, 0.3, m.x0 + ((i + 0.5) * w) / n, cz + s2 * (d / 2 + 0.14), i + (s2 > 0 ? 1 : 0)); for (let i = 0, n = run(d); i < n; i++) for (const s2 of [-1, 1]) box(0.3, d / n - 0.02, cx + s2 * (w / 2 + 0.14), m.z0 + ((i + 0.5) * d) / n, i + (s2 > 0 ? 1 : 0)); k.box(w, 0.1, d, { c: '#3a3226', at: [cx, -D, cz] }, 0.01); }
+  const banks = banksOf(moats), D = MOAT.depth;
+  for (const { horizontal, start, end, line, side } of banks) {
+    const n = Math.max(1, Math.round((end - start) / .9)), size = (end - start) / n;
+    for (let i = 0; i < n; i++) {
+      const at = start + (i + .5) * size, edge = line + side * .14;
+      const c = ['#8f8876', '#9b937f', '#857e6d'][(i + (side > 0 ? 1 : 0)) % 3];
+      k.box(horizontal ? size - .02 : .3, D, horizontal ? .3 : size - .02,
+        { s: 'stone', c, at: [horizontal ? at : edge, -D / 2 - .005, horizontal ? edge : at] }, .04);
+    }
+  }
+  for (const m of moats) k.box(m.x1 - m.x0, .1, m.z1 - m.z0,
+    { c: '#3a3226', at: [(m.x0 + m.x1) / 2, -D, (m.z0 + m.z1) / 2] }, .01);
   const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(pos, 3)); g.setAttribute('aCol', f(col, 3)); g.setAttribute('aS', f(surf, 4)); g.setAttribute('aOff', f(pos.map(() => 0), 3)); g.computeVertexNormals();
-  return { ground: g, banks: moats.length ? k.done() : null };
+  return { ground: g, edges: banks, banks: moats.length ? k.done() : null };
 }
 /** Tall boxes become crags, low ones cut stone steps. Both keep the true outline people bump into. */
 function rocks(boxes: Box[]) {
@@ -204,7 +200,13 @@ export class World {
           this.place('coast', x + side * 1.22, -1.22, z, side * 0.06, 3.4, 2.39, 5.75);
         }
       }
-    this.scatter(add, high, l.ground); this.peaks(); for (const m of s.moats ?? []) this.water(m); if (s.land === 'sea') this.water({ x0: -260, x1: 260, z0: -260, z1: 110 }); this.cloth = this.scene(add);
+    this.scatter(add, high, l.ground); this.peaks();
+    if (s.moats?.length || s.land === 'sea') {
+      const water = waterSurface(s, l.edges, K, high);
+      g.add(water.mesh);
+      this.junk.push(water);
+    }
+    this.cloth = this.scene(add);
     if (s.id === 'long') {
       const geo = new THREE.CircleGeometry(1, 13), pos = geo.attributes.position;
       for (let i = 1; i < pos.count; i++) { const k = 0.76 + hash(i % 13, 31) * 0.38; pos.setXY(i, pos.getX(i)*k, pos.getY(i)*k); }
@@ -264,10 +266,6 @@ export class World {
     for (let ring = 1; ring >= 0; ring--) { const n = 72, R = ring ? 330 : 235, H = (i: number) => { const u = i % n, f = 1 - 0.45 * Math.max(0, Math.sin((i / n) * 6.283)); return (ring ? 52 : 26) * (0.5 + 1.1 * Math.abs(vn(u * 0.31 + ring * 9, 2, 3) - 0.5) * 2 + 0.5 * hash(u, ring)) * f; }, P = (i: number, h: number, r: number): V3 => { const t = (i / n) * 6.283; return [Math.cos(t) * r, h - 14, Math.sin(t) * r]; };
       for (let i = 0; i < n; i++) { const h0 = H(i), h1 = H(i + 1), push = (p: V3, q: V3, r: V3, sh: number, hi: boolean) => { for (const v of [p, q, r]) { pos.push(...v); c.copy(hi ? sn : a).multiplyScalar(sh).lerp(fg, (ring ? 0.5 : 0.26) + 0.45 * clamp(1 - v[1] / 26, 0, 1)); col.push(c.r, c.g, c.b); } }; const b0 = P(i, 0, R - 34), b1 = P(i + 1, 0, R - 34), t0 = P(i, h0, R), t1 = P(i + 1, h1, R), L = ring ? 0.56 : 0.66, m0 = b0.map((v, k) => v + (t0[k] - v) * (L + 0.14 * hash(i % n, 5))) as V3, m1 = b1.map((v, k) => v + (t1[k] - v) * (L + 0.14 * hash((i + 1) % n, 5))) as V3, s1 = 0.86 + 0.2 * hash(i, 8), s2 = 0.95 + 0.2 * hash(i, 9); push(b0, m0, m1, s1, false); push(b0, m1, b1, s2, false); push(m0, t0, t1, s1, true); push(m0, t1, m1, s2, true); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), o = new THREE.Mesh(g, m); o.raycast = () => {}; o.frustumCulled = false; o.renderOrder = -9; this.group.add(o); this.junk.push(g, m);
-  }
-  private water(m: { x0: number; x1: number; z0: number; z1: number }) {
-    const w = m.x1 - m.x0, d = m.z1 - m.z0, g = new THREE.PlaneGeometry(w, d, 2, 2).rotateX(-Math.PI / 2).translate((m.x0 + m.x1) / 2, MOAT.water, (m.z0 + m.z1) / 2), p = g.getAttribute('position'), e = new Float32Array(p.count * 2), K = this.sky; for (let i = 0; i < p.count; i++) { e[i * 2] = Math.min(p.getX(i) - m.x0, m.x1 - p.getX(i)); e[i * 2 + 1] = Math.min(p.getZ(i) - m.z0, m.z1 - p.getZ(i)); } g.setAttribute('edge', new THREE.BufferAttribute(e, 2));
-    const mat = new THREE.ShaderMaterial({ vertexShader: WATER_V, fragmentShader: WATER_F, fog: true, uniforms: { uTime: uniforms.uTime, uWet: uniforms.uWet, deep: { value: C('#0e404a').multiplyScalar(this.w.sky === 'night' ? 0.35 : 0.9) }, sky: { value: C(K.mid).lerp(C(K.low), 0.4) }, sunC: { value: C(K.light) }, sunD: { value: new THREE.Vector3(...K.sun) }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 1 } } }), o = new THREE.Mesh(g, mat); o.raycast = () => {}; this.group.add(o); this.junk.push(g, mat);
   }
   private scene(add: (b: Batch) => Batch) {
     const s = this.s, y = s.yard, b = s.bell, k = new Kit(), fixed = new Kit(), W = (y.x1 - y.x0) / 2, cx = (y.x0 + y.x1) / 2, home = C(COL.verd), raid = C(COL.ember), chalk = C(COL.chalk);

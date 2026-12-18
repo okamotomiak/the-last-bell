@@ -11,7 +11,8 @@ import type { Wound } from '../../sim/wounds.ts';
 import { wargShapes, drawWarg } from './warg.ts';
 import { ActorBatch } from './actors.ts';
 import { Batch, pen } from './batch.ts';
-import { Kit, COL, arrowGeo, cordGeo } from './shapes.ts';
+import type { Crossing } from './ladder-grips.ts';
+import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
 import type { Duel } from './duels.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
@@ -533,6 +534,44 @@ function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: numb
   upper.premultiply(M3.makeRotationFromQuaternion(QW)).setPosition(O);
 }
 
+// Opposite feet take alternate rungs. During the support part of each
+// step the boot stays over one fixed point in ladder space, even on rewind.
+function balance(span: Crossing, scale: number, seed: number) {
+  const pitch = span.length / LADDER_RUNGS, stance = .57;
+  const cycle = (span.distance / pitch - .5) / 2 + stance / 2;
+  const phase = cycle - Math.floor(cycle);
+  const load = Math.cos((phase - stance / 2) * 2 * PI);
+  const turn = Math.sin((phase - stance / 2) * 2 * PI);
+  const sway = Math.sin(3.7 * span.distance + seed * 31);
+  J[TP] = .21 + .04 * turn * turn;
+  J[TY] = -.12 * turn;
+  J[TR] = .086 * load + .026 * sway;
+  J[HP] = .21 + .048 * Math.sin(phase * 4 * PI);
+  J[HW] = .055 * sway;
+  J[RX] = -.28 + .34 * turn; J[LX] = -.22 - .34 * turn;
+  J[RZ] = -1.02 + .15 * load + .11 * sway;
+  J[LZ] =  1.02 + .15 * load - .11 * sway;
+  J[RE] = -.35 - .12 * turn; J[LE] = -.35 + .12 * turn;
+  J[RY] = J[LY] = J[GR] = J[GL] = 0;
+  J[WR] = .19; J[WL] = .04;
+  J[SX] = .64 + .035 * sway; J[SYY] = .28 + .072 * load;
+  J[SZ] = .24 + .055 * turn; J[SR] = 1.18 - .12 * turn;
+  const down = .69 - .025 * turn * turn;
+  for (let side = 0; side < 2; side++) {
+    const t = (phase + .5 * side) % 1, swing = clamp((t - stance) / (1 - stance), 0, 1);
+    const lift = Math.sin(PI * swing);
+    const z = (stance / 2 - t + ease(swing)) * 2 * pitch / scale - .035;
+    // Match the knee and ankle pivots in the textured rig. Keep the sole
+    // level under load, roll through toe-off, then clear the next rung.
+    const y = down - .114 * lift;
+    const knee = Math.acos(clamp((y*y + z*z - .41**2 - .333**2) / (2 * .41 * .333), -1, 1));
+    const hip = -Math.atan2(z, y) - Math.atan2(.333 * Math.sin(knee), .41 + .333 * Math.cos(knee));
+    J[side ? LH : RH] = hip;
+    J[side ? LK : RK] = knee;
+    J[side ? LA : RA] = -hip - knee + lift * (.16 - .25 * swing);
+  }
+}
+
 function bootReach(hip: number, knee: number) {
   const pitch = hip + knee, toe = Math.sin(pitch);
   // Lowest point of the bevelled boot under the two leg segments.
@@ -868,7 +907,7 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing) {
     this.torch = null;
     if (type === 'warg') {
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));
@@ -881,6 +920,13 @@ export class PeopleArt {
     const landed = down ? collapse(type, prog, feet, seed) : 0;
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     if (!down) setPose(type, job ? ANIM.move : code, prog, w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    if (crossing) balance(crossing, K, seed);
+    if (bar && code === ANIM.carry && type === 'ladder') {
+      const lower = 1 - seg((bar.elements[13] - feet.elements[13]) / K, .86, 1.62);
+      J[TP] += .34 * lower; J[HP] += .1 * lower;
+      J[RH] -= .58 * lower; J[LH] -= .42 * lower;
+      J[RK] += .92 * lower; J[LK] += .95 * lower;
+    }
     if (job) {
       J[TP] = job.lean;
       J[TY] = job.twist;
@@ -914,7 +960,10 @@ export class PeopleArt {
     }
     const quick = code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot;
     const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
-    const k = down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
+    // Ease out of the approach on the bank. Beyond the first rung,
+    // distance drives the pose directly so faster playback cannot slide a boot.
+    const k = crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
+      : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     w.fresh = false;
     const name = actorName(type, seed);
@@ -922,7 +971,7 @@ export class PeopleArt {
     const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
-    const pelvis = code === ANIM.climb || code === ANIM.down || flop > .01 ? HIP + P[HY]
+    const pelvis = (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01 ? HIP + P[HY]
       : Math.max(
           actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
@@ -967,7 +1016,7 @@ export class PeopleArt {
     }
     if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13);
     if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
-    const free = code === ANIM.pull || code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
+    const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
     const stowed = free || code === ANIM.crank || code === ANIM.repair;
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
     const holding = L.shield && !stowed && off?.part !== 'armL';

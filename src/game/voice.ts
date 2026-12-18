@@ -65,7 +65,7 @@ export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type'> & { side?:
   switch (e.type) {
     case 'wave': return e.observed.includes('large') ? 'big' : 'wave';
     case 'spawn': return long ? null : 'wave'; // the other sieges have no wave call, the first raider is the start
-    case 'ladder-up': return 'ladder';
+    case 'ladder-up': return e.crossing ? null : 'ladder';
     case 'climb': return 'climb';
     case 'docked': return 'tower';
     case 'chop': return b?.type === 'ram' ? 'ram' : null;
@@ -112,12 +112,14 @@ const level = () => { const g = useGame.getState(); return g.sound ? g.voice / 1
 const next = (key: string, lines: number) => { const n = (turn[key] = (turn[key] ?? -1) + 1); return [n % lines, ((n / lines) | 0) % 2] as const; };
 const show = (text: string, secs: number) => { clearTimeout(said); useGame.setState({ said: text }); said = setTimeout(() => useGame.setState({ said: null }), (secs + 1.5) * 1000); };
 
-export function call(c: Cue) {
+export function call(c: Cue, crossing = false) {
   const v = level(), t = now(), r = rank(c); if (!v) return;
   if (t - (last[c] ?? -99) < (QUIET[c] ?? 25)) return;
   if (t < busy && r <= busyRank) return; // something as urgent is being said
   last[c] = t; stop?.(); busy = t + 3; busyRank = r;
-  const [i, k] = next(c, CAPTAIN[c].length), text = CAPTAIN[c][i];
+  // Only the second take pair describes both climbing and crossing.
+  const [line, k] = next(c, CAPTAIN[c].length);
+  const i = crossing && c === 'climb' ? 1 : line, text = CAPTAIN[c][i];
   void speak(`c-${c}-${i + 1}-${k + 1}`, v).then(p => { if (!p) return; stop = p.stop; busy = now() + p.secs + (r >= 8 ? 0.3 : 1.2); show(text, p.secs); });
 }
 /** A soldier answers. Each soldier keeps the same one of three voices. Being sent somewhere cuts in over being picked. */
@@ -131,5 +133,5 @@ export function answer(a: Reply, id: string | null) {
 export function heard(e: SimEvent, b: Parameters<typeof cueOf>[1]) {
   const g = useGame.getState(); if (g.phase !== 'run') return;
   if (e.type === 'noway') return answer('no', g.sel);
-  const c = cueOf(e, b, modeOf(g.sid) === 'long'); if (c) call(c);
+  const c = cueOf(e, b, modeOf(g.sid) === 'long'); if (c) call(c, e.crossing);
 }

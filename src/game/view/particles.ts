@@ -1,5 +1,6 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import * as THREE from 'three';
+import { MOAT } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { POSE, alive, frameAt, indexOf, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -45,7 +46,11 @@ void main() {
     glow *= .71;
   } else if (vT.x < 2.5) a = step(max(abs(vUv.x), abs(vUv.y) * (1.0 + vT.w)), 0.95);
   else if (vT.x < 3.5) { a = smoothstep(1.0, 0.0, abs(vUv.x)) * smoothstep(1.0, 0.2, abs(vUv.y)); a *= a; }
-  else if (vT.x < 4.5) a = smoothstep(0.72, 0.86, r) * smoothstep(1.0, 0.9, r);
+  else if (vT.x < 4.5) {
+    float eddy = texture2D(uTex, vUv * .78 + vT.w).r;
+    float crest = abs(r - .89 + (eddy - .5) * .072);
+    a = (1. - smoothstep(.008, .055, crest)) * (.18 + .82 * eddy);
+  }
   else if (vT.x > 7.5) { a = max(0.0, 1.0 - r); a *= a; }
   else if (vT.x > 6.5) {
     vec2 uv = clamp(vec2(vUv.x, -vUv.y) * 0.5 + 0.5, 0.01, 0.99); vec2 n = vec2(8.0, 64.0), k = vec2(1.0 / 32.0, 1.0 / 16.0);
@@ -107,6 +112,34 @@ export class Particles {
   sparks(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, life = 0.6, g = 6) {
     for (let i = 0; i < n; i++) { const L = life * (0.5 + hash(key, i * 4)), u = s / L; if (u > 1) continue; const a = hash(key, i * 4 + 1) * 6.283, k = v * (0.4 + hash(key, i * 4 + 2)), vy = v * (0.2 + hash(key, i * 4 + 3)), vx = Math.cos(a) * k * 0.7, vz = Math.sin(a) * k * 0.7; this.put(SPARK, p[0] + vx * s, Math.max(GROUND, p[1] + vy * s - (g / 2) * s * s), p[2] + vz * s, 0.028, cols[i % cols.length], 1 - u, 1, 0, 0, vx, vy - g * s, vz, 0.025); }
   }
+  // A falling drop disappears into the surface. Ground debris would
+  // instead come to rest on an invisible shelf above the moat.
+  private splash(p: readonly number[], age: number, key: number, power: number) {
+    if (age > 1.6) return;
+    const water = MOAT.water + .009;
+    for (let i = 0; i < 3; i++) {
+      const t = age - i * .135;
+      if (t < 0) break;
+      const fade = Math.max(0, 1 - t / 1.3);
+      this.put(RING, p[0], water, p[2], (.14 + 1.65 * t) * power, cWATER[i % 2], .34 * fade * fade, 0, 0, i * .33);
+    }
+    if (age > 1) return;
+    for (let i = 0; i < 32 * power * this.density; i++) {
+      const angle = hash(key, i * 3) * 2 * Math.PI;
+      const speed = (1.4 + hash(key, i * 3 + 1) * 2.5) * power;
+      const flight = speed / 4.9, t = Math.min(age, flight);
+      const outward = .45 + hash(key, i * 3 + 2) * 1.3, radius = .08 + t * outward;
+      const x = p[0] + Math.cos(angle) * radius, z = p[2] + Math.sin(angle) * radius;
+      if (age < flight) {
+        const size = (.012 + .017 * hash(key + 1, i)) * power;
+        this.put(SPARK, x, water + (speed - 4.9 * t) * t, z, size, cWATER[i % 2], .75,
+          0, 0, 0, outward * Math.cos(angle), speed - 9.8 * t, outward * Math.sin(angle), .013);
+      } else if (i % 4 === 0 && age - flight < .25) {
+        const u = (age - flight) * 4;
+        this.put(RING, x, water, z, .035 + .19 * u, cWATER[0], .22 * (1 - u));
+      }
+    }
+  }
   private event(e: SimEvent, s: number, k: number) {
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
@@ -134,7 +167,7 @@ export class Particles {
           this.dust(p, s, k, 7, cDUST, .48, .4, .42, .68, .65);
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
-      case 'splash': for (let i = 0; i < 3; i++) this.put(RING, p[0], -0.3, p[2], 0.2 + s * (1.5 - i * 0.35), cWATER[1], Math.max(0, 0.6 - s * 0.45)); this.chips(p, s, k, 26, cWATER, 4.4, 0.05); this.dust(p, s, k, 6, cWATER, 0.7, 0.5, 0.5, 1.4, 0.8); break;
+      case 'splash': this.splash(p, s, k, 1); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
       case 'part': this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
@@ -148,6 +181,7 @@ export class Particles {
     }
   }
   private thump(t: Thump, s: number, k: number) {
+    if (t.water) return this.splash(t.p, s, k, t.power);
     const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p; this.dust(p, s, k, 5 + t.power * 6, t.stone ? cSTONE : cDUST, 0.5 + t.power * 0.8, 0.4 + t.power * 0.35, 0.2 + t.power * 0.16, 0.4 + t.power * 0.3, 1.1 + t.power * 0.5);
     if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 7, t.p[1] < 0.8 ? cDUST : cSTONE, 2.4 + t.power, 0.055); this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); }
   }
