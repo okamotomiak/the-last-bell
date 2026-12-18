@@ -8,7 +8,7 @@ import { useGame } from '../src/game/store.ts';
 import { onControl, typing } from '../src/game/keys.ts';
 import { cutInset, strainPulse } from '../src/game/view/response.ts';
 import { indexOf, newRecording } from '../src/game/recording.ts';
-import { treatment } from '../src/game/trials.ts';
+import { defaults, treatment } from '../src/game/trials.ts';
 
 const yard = SCENARIOS.timber, bp = yard.starter, end = bp.pieces[4];
 
@@ -63,5 +63,6 @@ test('the replay clock alone controls fracture, strain and old char after rewind
   assert.equal(at(40)[2], 0);
   assert.deepEqual(at(111), sample);
   assert.ok(at(121)[1] < .3 / 2);
+  assert.equal(defaults, 'BBABBB');
   assert.ok([0,1,2,3,4,5].every(i => !treatment(i)));
 });

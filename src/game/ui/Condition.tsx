@@ -38,7 +38,7 @@ function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: 
   const plate = portrait ?? kind, src = `/condition/${plate}.webp`;
   const label = person ? 'Health' : 'Integrity', percent = Math.max(0, Math.min(100, Math.round(hp * 100)));
   const tone = hp > .67 ? 'good' : hp > .34 ? 'warm' : 'bad';
-  const style = { '--cell': `${100 / (count + 1)}%`, '--plate': `url("${src}")`, '--sheet-width': `${100 * (count + 1)}%` } as CSSProperties;
+  const style = { '--plate': `url("${src}")`, '--sheet-width': `${100 * (count + 1)}%` } as CSSProperties;
   const [points, measure] = useState<ReturnType<typeof centers>>([]);
   const shown = !person && inactive ? rows.filter(r => r.state === 'hurt') : rows;
   const affected = shown.filter(r => r.state !== 'sound');
@@ -59,7 +59,7 @@ function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: 
     <section className="condition" aria-label={person ? 'Body condition' : 'Engine condition'} data-kind={kind} data-plate={plate} style={style}>
       <div className="engraving" data-out={inactive} data-fire={fire && !inactive}>
         {failed ? <Icon n={person ? 'people' : kind} size={48} /> : <>
-          <img key={src + treatment(3)} src={src} alt="" onLoad={e => { if (treatment(3)) measure(centers(e.currentTarget, count)); }} onError={() => setFailed(true)} />
+          <span className="plate-cell"><img key={src + treatment(3)} src={src} alt="" onLoad={e => { if (treatment(3)) measure(centers(e.currentTarget, count)); }} onError={() => setFailed(true)} /></span>
           {shown.map(row => <i key={row.slot} data-state={row.state} data-lit={selected === row.slot}
             style={{ maskPosition: `${100 * row.slot / count}% 0` }} />)}
           {badges && affected.map((r, i) => <button type="button" key={r.slot} className="injury-mark" style={points[r.slot-1]}
@@ -84,14 +84,16 @@ function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: 
   );
 }
 
-export function PersonCondition({ hp, list, bow, out = false, id, type }: { id: string; type: BodyMeta['type']; hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
+export function PersonCondition({ hp, list, bow, out = false, describesLeg = false, id, type }: { describesLeg?: boolean; id: string; type: BodyMeta['type']; hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
   const kind = bodyKind(type);
   const { rows, blocked, penalties } = bodyChart(list, bow, kind);
+  // The movement effect comes first when a leg is injured. Keep any arm effect visible.
+  const remaining = describesLeg ? penalties.slice(1) : penalties;
   const status = out ? 'Fallen' : hp <= .34 ? 'Critical' : rows.some(r => r.state === 'hurt') ? 'Wounded' : rows.length ? 'Bandaged' : hp < 1 ? 'Hurt' : 'Unhurt';
   return <>
     <Diagram kind={kind} portrait={portraitFor(type, id)} inactive={out} hp={out ? 0 : hp} rows={rows} status={status} warning={out || hp <= .34} />
     {blocked > 0 && <p className="dim">Shield caught {blocked === 1 ? 'one arrow' : `${blocked} arrows`}</p>}
-    {!out && penalties.length > 0 && <p className="warm">{penalties.join(', ').replace(/^./, c => c.toUpperCase())}</p>}
+    {!out && remaining.length > 0 && <p className="warm">{remaining.join(', ').replace(/^./, c => c.toUpperCase())}</p>}
   </>;
 }
 

@@ -1,4 +1,5 @@
 'use client';
+import { namesIn } from '../names.ts';
 import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
@@ -168,7 +169,7 @@ const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, ja
 function Crier({ r }: { r: Recording }) {
   useTick(); const c = player.cursor, th = threatAt(r, c); let said: ReactNode = null, tone = 'l0';
   for (let i = since(r.events, c - 6 * HZ); i < r.events.length && r.events[i].tick <= c; i++) { const e = r.events[i], s = TOLD[e.type]; if (!s || c - e.tick > s * HZ || (e.type === 'wrecked' && !isBuilding(e.id.split('-')[0]))) continue; said = e.type === 'learnt' ? <><b>{e.observed}. </b>{e.inferred}</> : e.observed; tone = ['wave', 'wrecked', 'hide', 'lost', 'looted'].includes(e.type) ? 'l1' : 'l0'; }
-  if (!th.spatial && (th.level === 2 || (!said && th.level))) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{said}</p> : null;
+  if (!th.spatial && (th.level === 2 || (!said && th.level))) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{typeof said === 'string' ? namesIn(said, r, true) : said}</p> : null;
 }
 const STEPS: [text: string, done: (L: Ledger, has: (k: string) => number) => boolean][] = [
   ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0], ['Build a stone yard', (_, has) => has('quarry') > 0], ['Build a barracks under Units', (_, has) => has('barracks') > 0], ['Order an archer there', (_, has) => has('archer') > 0],

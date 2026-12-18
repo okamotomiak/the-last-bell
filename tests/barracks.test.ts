@@ -15,8 +15,15 @@ const order = (s: Simulation, kind: 'archer' | 'guard' | 'knight' = 'archer') =>
 test('a villager goes in, a soldier comes out and walks to the flag', () => {
   const s = yard(), n = s.realm!.people, v = s.realm!.villagers.length; s.command({ type: 'flag', id: 'barracks-1', x: -4, y: 0, z: 1 }); order(s); order(s);
   assert.equal(s.realm!.s.stock.food, 200 - 2 * PRICE.archer.food!, 'paid at once'); run(s, 1); assert.equal(s.realm!.villagers.filter(u => u.mem.arms).length, 1, 'one at a time');
+  const recruit = s.realm!.villagers.find(u => u.mem.arms)!.id;
   let inside = 0; for (let i = 0; i < 40 * HZ && army(s).length < 2; i++) { s.step(); inside = Math.max(inside, s.realm!.villagers.filter(u => u.mem.hidden === 'barracks-1').length); } assert.equal(inside, 1); assert.equal(s.realm!.people, n); assert.equal(s.realm!.villagers.length, v - 1);
-  run(s, 30); const two = army(s).filter(u => u.type === 'archer'); assert.equal(two.length, 2); for (const u of two) { assert.ok(Math.hypot(u.x + 4, u.z - 1) < 1.8, `${u.x} ${u.z}`); assert.equal(u.maxHp, s.units.home.find(o => o.id === two[0].id)!.maxHp); } assert.ok(Math.hypot(two[0].x - two[1].x, two[0].z - two[1].z) > 0.7, 'not in one spot'); s.free();
+  assert.equal(army(s).find(u => u.type === 'archer')!.b.nameId, recruit);
+  const saved = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } })));
+  assert.equal(saved.blueprint.units.find(u => u.kind === 'archer')!.nameId, recruit);
+  run(s, 30); const two = army(s).filter(u => u.type === 'archer'); assert.equal(two.length, 2); for (const u of two) { assert.ok(Math.hypot(u.x + 4, u.z - 1) < 1.8, `${u.x} ${u.z}`); assert.equal(u.maxHp, s.units.home.find(o => o.id === two[0].id)!.maxHp); } assert.ok(Math.hypot(two[0].x - two[1].x, two[0].z - two[1].z) > 0.7, 'not in one spot');
+  s.command({ type: 'sell', id: two[0].id });
+  assert.ok(s.realm!.villagers.some(u => u.b.nameId === recruit), 'the veteran returns under the same name');
+  s.free();
 });
 test('calling an order off pays it back, the first one too', () => {
   const s = yard(); order(s); order(s, 'guard'); run(s, 5); assert.ok(site(s).left! < ARMS.archer!, 'the first has begun'); s.command({ type: 'untrain', id: 'barracks-1', at: 0 }); s.command({ type: 'untrain', id: 'barracks-1', at: 0 }); assert.deepEqual(s.realm!.s.stock, { wood: 200, stone: 200, food: 200 }); run(s, 3); assert.equal(army(s).length, 1); assert.ok(s.realm!.villagers.every(u => !u.mem.arms && !u.mem.hidden)); s.free();

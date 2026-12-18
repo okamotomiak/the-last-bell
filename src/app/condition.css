@@ -146,3 +146,30 @@
     left: calc(var(--gap) + var(--l));
   }
 }
+
+/* A name and a few illustrated thoughts share the existing inspection sheet. */
+.inspect header .folk-name {
+  font: 600 1.16rem/1.08 var(--font-display), serif;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inspect header .folk-name small {
+  display: block;
+  font: 500 1rem/1.2 var(--font-ui), sans-serif;
+  color: var(--color-dim);
+}
+.moodlets {
+  display: grid;
+  gap: .38rem;
+  padding-top: .45rem;
+  border-top: 1px solid var(--rule);
+}
+.moodlets li {
+  display: flex;
+  gap: .48rem;
+  align-items: flex-start;
+  line-height: 1.22;
+  text-wrap: pretty;
+}
+.moodlets strong { margin-right: .16rem; }
+.moodlets strong::after { content: ' ·'; }

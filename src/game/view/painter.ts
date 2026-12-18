@@ -1,6 +1,6 @@
 import { Stations } from './work.ts';
 import { Footfalls } from './footfalls.ts';
-import { actorName, seedOf } from './cast.ts';
+import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
@@ -13,7 +13,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, heaveAt } from './response.ts';
-import { capLeader, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
+import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
@@ -232,7 +232,7 @@ export class Painter {
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
   private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
-    const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), burn = b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge', aux = a[8], lit = burn ? aux : b.kind !== 'unit' && aux >= 2 ? (b.kind === 'engine' ? Math.floor(aux / 2) / 4 : 0.9) : 0;
+    const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
     pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
     const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
@@ -404,7 +404,7 @@ export class Painter {
           s.rec && this.idx && b.slot>=0 ? {body:b,r:s.rec,idx:this.idx,tick:s.tick}:undefined);
         if (lit) this.blaze(b.id, lit, d, seed); break;
       }
-      case 'unit': this.person(b, a, speed, seed); break;
+      case 'unit': this.person(b, a, speed, b.type === 'villager' && b.nameId ? villagerSeed(b.nameId) : seed); break;
     }
   }
   /** Flames on an engine start where it was hit and take the rest of it step by step, nearest first. */

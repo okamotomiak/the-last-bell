@@ -39,6 +39,7 @@ export interface Body extends BodyMeta {
 export interface Link { id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
+  nameId?: string;
   cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -225,6 +226,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
+      nameId: opt.nameId,
       mass: opt.mass,
       rb,
       col,
@@ -264,6 +266,7 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
+      nameId: b.nameId,
       mass: b.mass,
     };
   }

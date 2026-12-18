@@ -579,7 +579,7 @@ add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad
   know: { text: 'In 1403 the future Henry V, aged sixteen, was hit in the face by an arrow that went in about 15 centimetres. The surgeon John Bradmore designed a special tool to draw out the head, and the prince lived.', source: 'Folger Shakespeare Library', url: 'https://www.folger.edu/blogs/shakespeare-and-beyond/saving-prince-henry/' },
 });
 add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within 6 m'], ['Your people', 'never run']], {
-  what: 'Raiders are people too. Frighten them enough and they turn and run.',
+  what: 'Select someone to see their moodlets. A wound, a close call or a nearby fire can change how they feel. Frighten raiders enough and they turn and run.',
   how: ['Being hurt, being knocked over, fire close by and seeing a friend fall all add to the fear. It fades when things are quiet.', 'Every raider except a zombie has a limit of his own. Past it he runs for the way out, and he does not come back.'],
   steps: ['The first raiders turn round while others still come on.', 'Fear spreads. A group that loses several at once can break all together.', 'A captain nearby keeps them in the fight.'],
   good: ['Let many things happen at once: a log roll, then arrows', 'Take out the captain first', 'Light the oil when they are close together'],
