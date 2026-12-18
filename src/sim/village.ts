@@ -1,4 +1,4 @@
-import { creatures, readArmy, type Army } from './armies.ts';
+import { horde, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE } from './tune.ts';
@@ -93,13 +93,16 @@ const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + 
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic'): Wave {
   let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
-  if (army !== 'classic') return { n, people: creatures(army, n, level, true), big, engines: [], tough: Math.min(2, Math.max(0, n - 12) * .08) };
+  if (army !== 'classic') { const h = horde(army, n, level, true); return { n, people: h.people, big, engines: [], tough: Math.min(2, army === 'zombies' ? Math.max(0, h.left - 10) / 35 : h.left / 15) }; }
   let pts = (2.2 + 2 * n + 0.22 * n * n) * k * (big ? 1.45 : 1) * (n > 20 ? 1.06 ** (n - 20) : 1); const people: Wave['people'] = {}, engines: Wave['engines'] = [];
   const draw = (pool: Pick[], left: number, have: (k: string) => number) => { const can = pool.filter(p => p.from <= n && p.pts <= left && have(p.k) + 1 <= Math.max(1, p.max(n))), sum = can.reduce((s, p) => s + p.w, 0); let x = rand() * sum; return can.find(p => (x -= p.w) <= 0) ?? can.at(-1); };
   for (let budget = pts * 0.4; engines.length < 3; ) { const p = n >= 7 && (big || rand() < 0.65) ? draw(ENGINES, budget, k => engines.filter(e => e === k).length) : undefined; if (!p) break; engines.push(p.k as EngineSpec['type']); budget -= p.pts; pts -= p.pts; }
   let heads = 0; while (heads < 30) { const p = draw(POOL, pts, k => people[k as RaiderType] ?? 0); if (!p) break; people[p.k as RaiderType] = (people[p.k as RaiderType] ?? 0) + 1; pts -= p.pts; heads++; }
-  // thirty at a time is what the yard can hold. What is left over makes them harder to bring down
-  return { n, people, engines, big, tough: Math.min(2, Math.max(0, pts - 2) / 90) };
+  // thirty at a time is what the yard can hold. What is left over trades footmen for better troops, then brings a fourth engine, and only then makes them harder to bring down
+  const UP = POOL.filter(p => ['axeman', 'bowman', 'shield', 'captain'].includes(p.k)), most = (k: string) => (k === 'captain' ? 3 : 9);
+  while (heads >= 30 && (people.footman ?? 0) > 3) { const can = UP.filter(p => (people[p.k as RaiderType] ?? 0) < most(p.k) && p.pts - 2 <= pts), sum = can.reduce((s, p) => s + p.w, 0); if (!can.length) break; let x = rand() * sum; const p = can.find(q => (x -= q.w) <= 0) ?? can.at(-1)!; people.footman!--; people[p.k as RaiderType] = (people[p.k as RaiderType] ?? 0) + 1; pts -= p.pts - 2; }
+  if (n >= 20 && pts >= 14) { engines.push('catapult'); pts -= 14; }
+  return { n, people, engines, big, tough: Math.min(2, Math.max(0, pts - 60) / 300) }; // the first 60 points over are forgiven, so the better mix lands before anyone gets tougher
 }
 /** Seconds from one wave to the next. A large one is followed by a longer rest. */
 export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) * (n % 5 === 0 ? 1.45 : 1) * { easy: 1.15, normal: 1, hard: 0.92 }[level];

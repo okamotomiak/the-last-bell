@@ -14,12 +14,14 @@ export function scoreKey(level: string, army: Army = 'classic') {
 
 // Keep the existing population limits. A large wave buys tougher creatures
 // once the yard is full. The village starts with only one guard.
-export function creatures(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) {
+export function creatures(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) { return horde(army, n, level, village).people; }
+/** A wave of creatures, and in a Long Siege the strength left over once the yard is full. */
+export function horde(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) {
   const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
   const size = village ? (3 + n * 1.65) * (n % 5 === 0 ? 1.45 : 1) : 7 + n * 2.7;
   const budget = size * scale, limit = village ? 30 : 45;
-  const people: Partial<Record<RaiderType, number>> = {};
-  if (army === 'zombies') people.zombie = Math.min(limit, Math.max(5, Math.round(budget * 1.48)));
+  const people: Partial<Record<RaiderType, number>> = {}; let left = 0;
+  if (army === 'zombies') { people.zombie = Math.min(limit, Math.max(5, Math.round(budget * 1.48))); left = Math.max(0, budget * 1.48 - limit) / 1.48; }
   else {
     const trolls = n < (village ? 3 : 2) ? 0 : Math.min(5, 1 + Math.floor(n / 5), Math.floor(budget / 5));
     const troops = Math.min(limit - trolls, Math.max(n >= 3 ? 5 : n >= 2 ? 4 : 3, Math.round(budget - trolls * 3)));
@@ -31,6 +33,9 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: 'eas
     if (bows) people.bowman = bows;
     if (shields) people.shield = shields;
     if (trolls) people.troll = trolls;
+    // a full Long Siege yard trades footmen for orcs, then orcs for trolls, before anyone gets tougher
+    left = Math.max(0, budget - trolls * 3 - troops);
+    if (village) { while (left >= 1 && people.footman! > 2) { people.footman!--; people.orc!++; left--; } while (left >= 3 && people.orc! > 2 && (people.troll ?? 0) < 10) { people.orc!--; people.troll = (people.troll ?? 0) + 1; left -= 3; } }
   }
-  return people;
+  return { people, left };
 }
