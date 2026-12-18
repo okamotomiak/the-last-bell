@@ -14,7 +14,11 @@ const LESSON: Record<string, (ev: SimEvent[]) => boolean> = {
   moat: ev => first(ev, 'ladder-up', /./, /across the water/) < first(ev, 'capture-start') && first(ev, 'captured') < Infinity, // they made their own road
   fire: ev => first(ev, 'trap', /^oil/) < first(ev, 'captured') && first(ev, 'ignite', /^oil/) === Infinity && first(ev, 'captured') < Infinity, // the oil only ever tripped them
   duel: ev => { const shot = first(ev, 'fired', /^mangonel/), tip = first(ev, 'wrecked', /^mangonel/, /footing/); return shot < tip && tip - shot < 120 && tip < first(ev, 'impact') && first(ev, 'wrecked', /^(trebuchet|catapult)/) === Infinity && Math.min(first(ev, 'bell-fell'), first(ev, 'bell-detached')) < Infinity; }, // its own kick threw it down
-  last: ev => first(ev, 'impact', /^trebuchet/) < first(ev, 'bell-fell') && first(ev, 'bell-fell') < Infinity && first(ev, 'captured') === Infinity && first(ev, 'wrecked', /^trebuchet/) === Infinity, // the road held, the stones came anyway
+  last: ev => {
+    // The road held. A stone over the wall can drop the frame or knock the bell off its hook.
+    const loss = Math.min(first(ev, 'bell-fell'), first(ev, 'bell-detached', /^bell$/, /Boulder/));
+    return first(ev, 'impact', /^trebuchet/) < loss && loss < Infinity && first(ev, 'captured') === Infinity && first(ev, 'wrecked', /^trebuchet/) === Infinity;
+  },
 };
 
 for (const [id, s] of Object.entries(LATE)) test(`${id}: one good answer, a second one, and the tempting ones fail`, () => {

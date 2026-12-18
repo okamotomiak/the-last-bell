@@ -6,8 +6,8 @@ import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Person } from './units.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
 
-/** A chosen shot. `off` is how far wide of `to` it will go. */
-export interface Pick { who: string | null; to: V3; off: V3; T: number; noted: V3 }
+/** A chosen shot. The crew can still change its aim until release. */
+export interface Pick { who: string | null; to: V3; T: number; noted: V3 }
 interface Flying { b: Body; by: string; acc: V3; vel: V3; people: number; hit: number }
 interface Kit { cad: number; mass: number; /** ticks between choosing and loosing */ lead: number; /** steepness of the throw, best first, or a flat speed */ pitch: number[]; speed: number; min: number; max: number; arc: number; wide: number; up: number; r: number }
 const rad = Math.PI / 180;
@@ -17,13 +17,20 @@ export const KIT: Partial<Record<EngineType, Kit>> = {
   ballista: { cad: 6, mass: 18, lead: 100, pitch: [], speed: 38, min: 2, max: 40, arc: 180, wide: 0.4, up: 0.15, r: 0.7 },
   mangonel: { cad: 9, mass: 60, lead: 45, pitch: [50, 60, 42, 68], speed: 0, min: 9, max: 24, arc: 45, wide: 0.55, up: 1, r: 1.3 },
 };
-export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.15 };
+export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50, wide: 0.28 };
 /** Shots without effect before a crew tries something else. */
 const FUTILE = 3;
 /** Wind pushes stones far less than arrows. Crews learn to allow for it. */
 const WIND = 0.03;
-/** How wide a shot may go, in metres at 15 m, for the first, second, third and later shots at one spot. */
-const WIDE = [1.7, 1, 0.55, 0.28];
+/** Maximum scatter on each horizontal axis, in metres. Even a veteran crew
+ * can't remove release variation or the extra drift of a long shot. */
+export function shotSpread(kit: Kit, distance: number, corrections: number) {
+  const drift = kit.wide * distance / 15;
+  const release = kit.speed ? 0.32 : 0.4 + 0.1 * kit.wide;
+  const floor = release + 0.3 * drift;
+  const first = Math.max(1.7 * drift, 1.25 * floor);
+  return floor + (first - floor) / (1 + 1.5 * corrections);
+}
 const KICK = { mangonel: 420, ballista: 120 } as Partial<Record<EngineType, number>>;
 const gauge = (s: string) => s === 'down' || s === 'retreat';
 
@@ -102,9 +109,7 @@ export class Throw {
       if (e.avoid && dist(e.avoid, t.p) < 2.5) continue; const D = Math.hypot(t.p[0] - from0[0], t.p[2] - from0[2]); const reach = 'target' in t ? 72 : K.max;
       if (D < K.min || D > reach) continue;
       const T = this.arc(e, K, t.p, t.b); if (!T) { blocked = true; continue; }
-      const d = e.near ? dist(e.near, t.p) : 99; e.ranged = d < 1.6 ? Math.min(3, e.ranged + 1) : d < 4 ? Math.max(0, e.ranged - 1) : 0; e.near = t.p; e.last = t.b?.id ?? null; e.mark = t.b ? { p: this.S.pos(t.b), wear: t.b.wear, shots: e.shots } : null;
-      const w = WIDE[e.ranged] * K.wide * Math.max(0.5, D / 15), r = (k: number) => this.S.rand(e.i * 101 + 7, e.shots * 8 + k), side = (a: number) => r(a) + r(a + 1) - 1;
-      return { who: t.b?.id ?? null, to: t.p, off: [side(0) * w, side(2) * w * 0.35, side(4) * w], T, noted: t.p };
+      return { who: t.b?.id ?? null, to: t.p, T, noted: t.p };
     }
     if (blocked && e.side === 'home' && this.S.tick - e.told > 1200) { e.told = this.S.tick; this.S.emit('blocked', e.id, `${label(e.id)} has no clear shot`, from0, { inferred: 'Something stands in the way of every target in reach' }); }
     return null;
@@ -195,7 +200,18 @@ export class Throw {
       const again = e.side === 'home' ? this.homeTargets(e, K).find(t => t.b === b) ?? this.homeTargets(e, K)[0] : b ? { b, p: S.pos(b) } : null; if (!again) { e.next = S.tick + 20; return; }
       to = again.p; T = this.arc(e, K, to, again.b); if (!T) { e.next = S.tick + 20; return; } if (dist(to, k.noted) > 0.5) this.tell(e, { ...k, to, T }, S.tick); k = { ...k, who: again.b.id };
     }
-    const goal = add(to, k.off), from = this.muzzle(e, goal), n = Math.max(1, Math.round(T * HZ)), w = this.wind(), know = Math.min(0.95, 0.55 + 0.13 * e.ranged);
+    // Held or abandoned shots teach nothing. Range in on the final aim point
+    // after the last check for a moving or replacement target.
+    const shift = e.near ? dist(e.near, to) : Infinity;
+    e.ranged = shift < 1.6 ? e.ranged + 1 : shift < 4 ? Math.max(0, e.ranged - 1) : 0;
+    e.near = to;
+    e.last = k.who;
+    const target = k.who ? S.body(k.who) : undefined;
+    e.mark = target ? { p: S.pos(target), wear: target.wear, shots: e.shots } : null;
+    const at = S.pos(e.b), spread = shotSpread(K, Math.hypot(to[0] - at[0], to[2] - at[2]), e.ranged);
+    const r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 8 + k);
+    const side = (a: number) => (r(a) + r(a + 1) - 1) * spread;
+    const goal = add(to, [side(0), side(2) * 0.35, side(4)]), from = this.muzzle(e, goal), n = Math.max(1, Math.round(T * HZ)), w = this.wind(), know = Math.min(0.95, 0.55 + 0.13 * e.ranged);
     this.release(e, K, from, this.velocity(from, goal, n / HZ, mul(w, know)), e.spec?.mass && !K.speed ? e.spec.mass : K.mass, to, n / HZ, true, k.who); e.work = 0; e.b.aux = 0;
   }
   private release(e: Engine, K: Kit, from: V3, vel: V3, mass: number, to: V3, T: number, lane: boolean, who: string | null = null) {

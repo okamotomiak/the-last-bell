@@ -522,7 +522,7 @@ raider('torch', [['Found in', 'The Long Siege']], {
 const thrown = (k: 'catapult' | 'trebuchet' | 'ballista'): Fact[] => [['Range', reach(KIT[k]!)], ['Shoots every', sec(KIT[k]!.cad)], [k === 'ballista' ? 'Bolt' : 'Stone', kg(KIT[k]!.mass)]];
 siege('catapult', 'catapult', thrown('catapult'), {
   what: 'The common stone thrower. It stands back and wears your wall down, one stone after another.',
-  how: ['The first stone lands wide. The crew corrects, and from the fourth on they land close together. If nothing gives way after a few good hits, it looks for something weaker.', 'A ring on the ground shows where the next stone will land, and how soon.'],
+  how: ['Each throw at the same spot improves the crew’s aim. Stones can still stray, especially from far away. If nothing gives way, the crew looks for something weaker.', 'The ring shows where the crew is aiming and how soon the stone will arrive.'],
   steps: ['The crew walks up and starts to wind.', 'It aims at what stands between the raiders and the bell.', 'It throws, corrects, and throws again.'],
   good: ['Tall posts with nothing behind them', 'The same spot being hit twice'],
   bad: ['Archers at the crew', 'Your ballista or mangonel', 'A sally by two guards', 'Braces and great stones where it aims'], also: ['crew', 'ballista', 'brace'],

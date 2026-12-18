@@ -6,6 +6,7 @@ import { D, row } from './designs.ts';
 import { SCENARIOS } from './yards.ts';
 import { KINDS, autoFasten, restY, type Blueprint, type EngineSpec, type Kind, type Piece, type Scenario, type V3 } from '../src/sim/model.ts';
 import { Simulation, isPiece, tickOf, timeOf, type SimEvent } from '../src/sim/sim.ts';
+import { HOME_BALLISTA, KIT, shotSpread } from '../src/sim/engine-throw.ts';
 import { rot } from '../src/sim/math.ts';
 import type { Person } from '../src/sim/units.ts';
 
@@ -18,6 +19,53 @@ const stones = (n: number, z = -2.4) => Array.from({ length: n }, (_, j) => row(
 /** Narrower every course, so no end stone hangs over. */
 const heap = (n: number, z = 0) => Array.from({ length: n }, (_, j) => row('stone', 7 - j, -2.76 + j * 0.46, 0.92, z)).flat();
 const engine = (sim: Simulation, id: string) => sim.engines.find(id)!;
+
+test('each correction narrows free aim, with persistent scatter that grows with distance', () => {
+  for (const kit of [HOME_BALLISTA, KIT.ballista!, KIT.mangonel!, KIT.catapult!, KIT.trebuchet!]) {
+    for (const distance of [kit.min, 10, 20, kit.max]) {
+      let previous = shotSpread(kit, distance, 0);
+      for (let shot = 1; shot <= 20; shot++) {
+        const spread = shotSpread(kit, distance, shot);
+        assert.ok(spread < previous);
+        assert.ok(spread > shotSpread(kit, distance - 1, shot));
+        previous = spread;
+      }
+    }
+    // Even settled aim can send a projectile wide of an ordinary infantry body.
+    const radius = kit.speed ? 0.05 : Math.cbrt(kit.mass / 200) * 0.32;
+    assert.ok(shotSpread(kit, kit.min, 1000) > 0.25 + radius);
+  }
+});
+test('crews learn only from released shots and lose their correction on a distant switch', () => {
+  const sim = new Simulation(RAPIER, armed('ballista'), { ...box, engines: [
+    spec('catapult', -4, 14), spec('trebuchet', 4, 14),
+  ] });
+  try {
+    const e = engine(sim, 'ballista-1'), throwing = sim.engines.throwing;
+    sim.tick = tickOf(1);
+    sim.command({ type: 'target', id: 'catapult-1' });
+    e.rate = 1;
+    for (let i = 0; i < 6; i++) {
+      e.work = 0.98;
+      throwing.work(e);
+      assert.equal(e.pick?.who, 'catapult-1');
+      e.pick = null; // cancel before release
+      e.work = 1;
+      throwing.work(e);
+      assert.equal(e.shots, i + 1);
+      assert.equal(e.ranged, i);
+      sim.remove(sim.bodies.at(-1)!);
+      throwing.land();
+    }
+    e.work = 0.98;
+    throwing.work(e);
+    engine(sim, 'catapult-1').alive = false;
+    e.work = 1;
+    throwing.work(e);
+    assert.equal(e.last, 'trebuchet-1');
+    assert.equal(e.ranged, 0);
+  } finally { sim.free(); }
+});
 
 test('scripted shots arrive on the tick, on the spot, in any wind', () => {
   for (const [type, z, flight] of [['catapult', 14, 1.8], ['trebuchet', 26, 3.2], ['ballista', 14, 0.5]] as const) for (const wind of [0, 12]) {
@@ -47,8 +95,19 @@ test('free aim opens a log wall in a few shots, and catapult and ballista need m
   for (const [t, z] of [['catapult', 13], ['trebuchet', 24], ['ballista', 13]] as const) { const a = first(t, logs, z), b = first(t, wall, z); console.log(`# ${t}: logs ${a.at} shots, stone ${b.at} shots, ${a.ms.toFixed(3)} ms a tick`); assert.ok(a.at >= 1 && a.at <= 5, `${t} logs ${a.at}`); assert.ok(b.at >= 1 && b.at <= 14, `${t} stone ${b.at}`); if (t === 'trebuchet') assert.ok(b.at >= a.at, `${t}: stone ${b.at}, logs ${a.at}`); else assert.ok(b.at > a.at, `${t}: stone ${b.at}, logs ${a.at}`); } // a trebuchet stone is too heavy for either
 });
 test('a home mangonel wrecks engines in about 3, 5 and 2 hits, and leaves burnable rubble', () => {
+  // Let the durability test run until the wreck, even if losing an arm has
+  // already sent the raiders away and would normally end the battle.
   for (const [type, lo, hi] of [['catapult', 3, 4], ['trebuchet', 4, 6], ['ballista', 2, 3]] as const) {
-    let wreckedAt = 0, bits: [string, V3][] = []; const r = run(armed('mangonel'), { ...box, duration: 70, engines: [spec(type, 1, 14, { aim: 'bell' })] }, {}, s => { if (!wreckedAt && !engine(s, `${type}-1`).alive) wreckedAt = s.tick; if (wreckedAt && s.tick === wreckedAt + 180) bits = s.bodies.filter(b => b.parent === `${type}-1` && isPiece(b) && !b.gone).map(b => [b.id, s.pos(b)]); }), hits = of(r.events, 'hurt', `${type}-1`).length + 1, w = of(r.events, 'wrecked')[0]; assert.ok(w, `${type} still stands`); assert.ok(hits >= lo && hits <= hi, `${type} took ${hits}`); assert.match(w.inferred!, /Mangonel 01/);
+    const bp = armed('mangonel'), id = `${type}-1`;
+    // Keep the loader working when the dismounted crew counterattacks.
+    bp.units.push({ id: 'guard-2', kind: 'guard', x: 1, y: 0, z: 2, yaw: 0 });
+    let wreckedAt = 0, bits: [string, V3][] = [];
+    const r = run(bp, { ...box, repel: false, duration: 70, engines: [spec(type, 1, 14, { aim: 'bell' })] }, {}, s => {
+      if (!wreckedAt && !engine(s, id).alive) wreckedAt = s.tick;
+      if (wreckedAt && s.tick === wreckedAt + 180) bits = s.bodies.filter(b => b.parent === id && isPiece(b) && !b.gone).map(b => [b.id, s.pos(b)]);
+    });
+    const hits = of(r.events, 'hurt', id).length + 1, w = of(r.events, 'wrecked', id)[0];
+    assert.ok(w, `${type} still stands`); assert.ok(hits >= lo && hits <= hi, `${type} took ${hits}`); assert.match(w.inferred!, /Mangonel 01/);
     assert.ok(bits.length >= 4 && bits.length <= 7, `${bits.length}`); for (const [id, p] of bits) { assert.ok(Math.hypot(p[0] - 1, p[2] - 14) < 6 && p[1] < 1.5, `${id} at ${p}`); }
     assert.ok(r.sim.units.raiders.every(u => u.engine === null && u.seat === null), 'crew let go'); assert.ok(of(r.events, 'fired').length >= hits);
   }
