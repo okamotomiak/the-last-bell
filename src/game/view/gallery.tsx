@@ -17,7 +17,7 @@ import { stillThings } from './painter.ts';
 
 type Anim = (t: number, a: number[]) => void; // a is px py pz qx qy qz qw load aux hp
 const LENGTH = 14, RAID = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew'] as const;
-class Show {
+export class Show {
   pieces: Piece[] = []; ties: Blueprint['fastenings'] = []; extra: { b: BodyMeta; a: number[]; f?: Anim }[] = []; anim = new Map<string, Anim>(); events: SimEvent[] = []; shots: Shot[] = []; aims: Recording['aims'] = []; s: Scenario; n = 0;
   constructor(over: Partial<Scenario>) { this.s = { ...SCENARIOS.sandbox, id: 'gallery', terrain: [], groups: [], impacts: [], ...over }; }
   put(kind: Kind, x: number, z: number, yaw = 0, o: Partial<Piece> = {}, f?: Anim) { const p: Piece = { id: `${kind}-${++this.n}`, kind, x, y: 0, z, yaw, ...o }; if (o.y === undefined) p.y = restY(p, this.pieces, this.s.terrain); this.pieces.push(p); if (f) this.anim.set(p.id, f); return p; }
@@ -38,9 +38,9 @@ class Show {
   }
 }
 const cyc = (T: number, o = 0): Anim => (t, a) => { const u = ((t / T + o) % 1 + 1) % 1; a[8] = Math.max(0, u < 0.78 ? Math.min(1, u / 0.7) : u < 0.83 ? 1 - (u - 0.78) / 0.05 : 0); };
-const act = (code: number, T = 1.1, o = 0): Anim => (t, a) => { a[8] = code + Math.min(0.999, (((t / T + o) % 1) + 1) % 1) * 0.999; };
+export const act = (code: number, T = 1.1, o = 0): Anim => (t, a) => { a[8] = code + Math.min(0.999, (((t / T + o) % 1) + 1) % 1) * 0.999; };
 const walk = (dx: number, dz: number, len: number, o = 0, code = 0): Anim => (t, a) => { const L = Math.hypot(dx, dz), s = (((t * 2.1 + o * len) % len) + len) % len; a[0] += (dx / L) * s; a[2] += (dz / L) * s; a[8] = code; };
-const burn = (k = 0.9): Anim => (t, a) => { a[8] = Math.min(k, Math.max(0, (t + 1.5) * 0.5)); };
+export const burn = (k = 0.9): Anim => (t, a) => { a[8] = Math.min(k, Math.max(0, (t + 1.5) * 0.5)); };
 const tip = (a: number[], ax: V3, ang: number) => { const s = Math.sin(ang / 2), [x, y, z, w] = [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(ang / 2)], [X, Y, Z, W] = a.slice(3, 7); a[3] = w * X + x * W + y * Z - z * Y; a[4] = w * Y - x * Z + y * W + z * X; a[5] = w * Z + x * Y - y * X + z * W; a[6] = w * W - x * X - y * Y - z * Z; };
 
 function pieces(o: Partial<Scenario>) {
