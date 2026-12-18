@@ -79,7 +79,7 @@ function post(us: Units, u: Person, why: string): boolean {
 /** Blows with a rhythm. A guard's shield blows put people on the ground. */
 function strike(us: Units, u: Person, f: Person) {
   const S = us.sim, g = isBlade(u.type), big = u.type === 'knight'; u.face = [f.x, f.y, f.z];
-  us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => { const n = (u.mem.blows = ((u.mem.blows as number) ?? 0) + 1), hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3); if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut'); if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (n % 4 === 0 ? 3.4 : 1.5) : 0.6, u.id); }, f);
+  us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => { const n = (u.mem.blows = ((u.mem.blows as number) ?? 0) + 1), hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * us.combat(u).hit; if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut'); if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (n % 4 === 0 ? 3.4 : 1.5) : 0.6, u.id); }, f);
 }
 /** Raiders who could be walked up to: near their own level and not behind a wall. */
 const close = (us: Units, u: Person, r: number) => { const n = us.sim.nav, c = us.cell(u); return us.foe(u, r, o => o.state !== 'retreat' && (gap(o, u) < 1 || (c >= 0 && (n.clear(c, us.cell(o), u.size) || (o.mem.job === 'sack' && us.war.at(o) === us.war.at(u)))))); };

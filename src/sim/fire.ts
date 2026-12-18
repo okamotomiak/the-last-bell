@@ -2,6 +2,7 @@
 import { label, type V3 } from './model.ts';
 import { clamp, rot, sub } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
+import { closeToFire } from './morale.ts';
 import { HZ } from './tune.ts';
 
 /** An engine is thick green timber and hides: a fire arrow takes hold one time in ten, the flames need half a minute to spread, and below HOT its crew keep working. */
@@ -19,11 +20,26 @@ export class Fire {
 
   constructor(sim: Simulation) { this.sim = sim; }
 
+  // Gather burning bodies during the existing fire pass, including oil.
+  // Only request transforms if a fighter needs to check for nearby flames.
+  private burning: Body[] = [];
+  frightens(x: number, y: number, z: number) {
+    for (const b of this.burning) {
+      if (b.gone || b.fire <= .03) continue;
+      const p = this.sim.pos(b);
+      if (closeToFire([x - p[0], y - p[1], z - p[2]], this.sim.rotation(b), b.dims)) return true;
+    }
+    return false;
+  }
+
   step() {
+    this.burning.length = 0;
     const S = this.sim, rain = S.weather.rain, rate = S.T.fireRate;
     const growth = (0.17 * rate * (1 - 0.85 * rain) - 0.13 * rain) / HZ;
     for (const b of S.bodies) {
-      if (!b.fire || b.gone || !isWooden(b)) continue;
+      if (!b.fire || b.gone) continue;
+      if (b.fire > .03) this.burning.push(b);
+      if (!isWooden(b)) continue;
       const engine = b.kind === 'engine', hot = engine ? HOT : 0.4;
       b.fire = Math.min(1, b.fire + (engine && growth > 0 ? growth * SLOW : growth));
       const e = engine ? S.engines.find(b.id) : undefined, by = e && S.engines.beater(e);

@@ -6,6 +6,7 @@ import { DEMOS } from '../src/game/guide/demos.ts';
 import { ENTRIES, GROUPS, weight, words } from '../src/game/guide/entries.ts';
 import { FASTEN_COST, SPEC, UNIT_SPEC, isTrap, type Kind } from '../src/sim/model.ts';
 import { ENGINE, HZ } from '../src/sim/tune.ts';
+import { CAPTAIN_RADIUS } from '../src/sim/morale.ts';
 import { FOLK } from '../src/sim/units.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 
@@ -68,6 +69,7 @@ test('oil trips people again and again until it is lit, then burns for 14 second
 // Numbers that live inside the simulation's code and have no name to import.
 test('numbers written by hand still match the simulation', () => {
   const src = (f: string) => readFileSync(new URL(`../src/sim/${f}.ts`, import.meta.url), 'utf8'), has = (f: string, s: string) => assert.ok(src(f).includes(s), `${f}.ts no longer has "${s}". Update the page that quotes it`);
+  for (const key of ['captain', 'morale']) assert.ok(ENTRIES.find(e => e.id === key)!.facts.some(([, value]) => value.endsWith(CAPTAIN_RADIUS + ' m')));
   has('traps', 'u.hold = 8 * HZ'); has('traps', 't.crossed.size / 10'); has('traps', 'u.slow = 0.4'); has('traps', '1.2 * HZ'); has('traps', 'k = (1.6 -');
-  has('sim', "m.kind === 'gate' ? 2.2 : 2.8"); has('raiders', 'k.z - u.z) < 6'); has('raiders', 'd < 7 || d > 17'); has('engine-roll', 'top < 2 || top > 4.6'); has('defenders', '[u.x, u.y, u.z], 2.5)');
+  has('sim', "m.kind === 'gate' ? 2.2 : 2.8"); has('raiders', 'd < 7 || d > 17'); has('engine-roll', 'top < 2 || top > 4.6'); has('defenders', '[u.x, u.y, u.z], 2.5)');
 });

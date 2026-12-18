@@ -108,8 +108,7 @@ export class War {
   }
   /** Captains settle nerves around them. Everyone calms down slowly by themselves. */
   private steady() {
-    const caps = this.us.list.filter(u => u.type === 'captain' && able(u) && u.state !== 'retreat');
-    for (const u of this.us.list) { if (u.b.gone) continue; if (u.side === 'home') { u.stress = Math.max(0, u.stress - 0.01); continue; } const led = caps.some(k => k !== u && Math.hypot(k.x - u.x, k.z - u.z) < 6); if (led) u.mem.led = this.sim.tick; u.stress = Math.max(0, u.stress - (led ? 0.12 : 0.007)); }
+    for (const u of this.us.list) { if (u.b.gone) continue; if (u.side === 'home') { u.stress = Math.max(0, u.stress - 0.01); continue; } const led = this.us.led(u); if (led) u.mem.led = this.sim.tick; u.stress = Math.max(0, u.stress - (led ? 0.12 : 0.007)); }
   }
 
   // ---- the breach ----
@@ -321,7 +320,8 @@ export function prey(us: Units, u: Person): Person | null {
     const c = us.cell(o); if (c < 0) return false; if (n.clear(here, c, u.size)) return true; if (!ring && !n.blocked[u.size][c]) return false;
     const free = n.nearestFree(c, u.size); return (ring ? us.war.comp[free] === us.war.at(u) : n.clear(here, free, u.size)) && S.shots.sees([u.x, u.y + 0.2, u.z], [o.x, o.y + 0.2, o.z], S.bodies.filter(b => b.frame).map(b => b.id));
   };
-  return us.foe(u, shy ? 1.5 : ring ? 3.4 : 3, o => { const d = Math.hypot(o.x - u.x, o.z - u.z), mine = u.mem.foe === o.id && u.mem.job === 'fight', on = us.list.filter(k => k !== u && k.mem.job === 'fight' && k.mem.foe === o.id && able(k)).length; return !us.perched(o) && on < (d < 1.4 ? 4 : 3) && (d < 1.5 || mine || (isBlade(o.type) ? ring || on < 2 : true)) && beside(o); });
+  // A raider holding the bell may remember a foe, but cannot fight them.
+  return us.foe(u, shy ? 1.5 : ring ? 3.4 : 3, o => { const d = Math.hypot(o.x - u.x, o.z - u.z), mine = u.mem.foe === o.id && u.mem.job === 'fight', on = us.list.filter(k => k !== u && k.state !== 'capture' && k.mem.job === 'fight' && k.mem.foe === o.id && able(k)).length; return !us.perched(o) && on < (d < 1.4 ? 4 : 3) && (d < 1.5 || mine || (isBlade(o.type) ? ring || on < 2 : true)) && beside(o); });
 }
 /** Hits whoever is in the way. The rest of the crowd keeps moving. */
 function melee(us: Units, W: War, u: Person): boolean {
@@ -416,7 +416,7 @@ function act(us: Units, W: War, u: Person) {
     const blunt = u.type === 'zombie' || u.type === 'crew' || u.type === 'ladder';
     us.swing(u, u.type === 'warg' ? 49 : u.type === 'orc' ? 62 : 72, ANIM.strike, () => {
       const vsBlade = u.type === 'axeman' || u.type === 'orc' ? .42 : .34;
-      const hit = S.rand(t, u.i) < (isBlade(f.type) && able(f) ? vsBlade : .6);
+      const hit = S.rand(t, u.i) < (isBlade(f.type) && able(f) ? vsBlade : .6) * us.combat(u).hit;
       if (hit) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`, blunt ? 'blow' : 'cut');
       us.push(f, [f.x - u.x, 0, f.z - u.z], .7, u.id);
     }, f);

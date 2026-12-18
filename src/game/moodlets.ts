@@ -1,5 +1,5 @@
 import { isBow } from '../sim/model.ts';
-import { rot } from '../sim/math.ts';
+import { CAPTAIN_RADIUS, closeToFire, combatMood } from '../sim/morale.ts';
 import { HZ, QQ, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { partName, type Wound } from '../sim/wounds.ts';
 import { alive, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, type Recording } from './recording.ts';
@@ -13,7 +13,7 @@ export const signs = {
   happy:      [1, 0, 'Happy', 'good'],
   focused:    [2, 0, 'Focused', 'good'],
   determined: [3, 0, 'Determined', 'good'],
-  encouraged: [4, 0, 'Encouraged', 'good'],
+  inspired:   [4, 0, 'Inspired', 'good'],
 
   worried:    [0, 1, 'Worried', 'warm'],
   scared:     [1, 1, 'Scared', 'bad'],
@@ -51,18 +51,18 @@ function surroundings(r: Recording, b: BodyMeta, tick: number) {
     const other = r.bodies[s];
     if (!other || s === b.slot || !alive(other, tick)) continue;
     if (other.kind === 'unit') {
-      if (b.side !== 'raid' || other.type !== 'captain' || captain || (indexOf(r).down.get(other.id) ?? Infinity) <= tick) continue;
+      if (b.side !== 'raid' || other.side !== 'raid' || other.type !== 'captain' || captain || (indexOf(r).down.get(other.id) ?? Infinity) <= tick) continue;
       const q = placeAt(r, s, fi)!;
       const state = noteAt(r, other.id, tick)?.state;
-      captain = !['fallen', 'recovering', 'climb', 'retreat', 'down'].includes(state ?? '') && Math.hypot(p[0] - q[0], p[2] - q[2]) < 6;
+      captain = !['fallen', 'recovering', 'climb', 'retreat', 'down'].includes(state ?? '') && Math.hypot(p[0] - q[0], p[2] - q[2]) < CAPTAIN_RADIUS;
       continue;
     }
     const o = s * STRIDE, a = f.xf;
     if (fire || fireLevel(other.kind, a[o + 8] / QS) <= .03) continue;
     // Distance to the nearest face, not the middle of a long beam.
     const q = placeAt(r, s, fi)!;
-    const d = rot([-a[o+3]/QQ, -a[o+4]/QQ, -a[o+5]/QQ, a[o+6]/QQ], [p[0]-q[0], p[1]-q[1], p[2]-q[2]]);
-    fire = Math.hypot(...d.map((v, i) => Math.max(0, Math.abs(v) - other.dims[i] / 2))) < 3.5;
+    fire = closeToFire([p[0]-q[0], p[1]-q[1], p[2]-q[2]],
+      [a[o+3]/QQ, a[o+4]/QQ, a[o+5]/QQ, a[o+6]/QQ], other.dims);
   }
   return { fire, captain };
 }
@@ -98,8 +98,7 @@ function aches(wounds: Wound[], who: string, type: BodyMeta['type']) {
   return thought(hit.part === 'head' ? 'head' : 'chest', who + ' has ' + cause(hit) + '.');
 }
 
-/** Current feelings, not new attack or movement modifiers. Nothing here draws
- * randomness or reads the wall clock. Healing and old wounds use the chart's list. */
+/** Read the same morale thresholds as combat, using only the selected replay tick. */
 export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = injuriesAt(r, b.id, tick)): Moodlet[] {
   if (b.kind !== 'unit' || !alive(b, tick) || (indexOf(r).down.get(b.id) ?? Infinity) <= tick) return [];
   const note = noteAt(r, b.id, tick), state = note?.state;
@@ -111,12 +110,16 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   const bucket = fire && note?.reason.startsWith('Throwing water');
   // Fire explains ordinary fear. Keep an impending or actual retreat visible alongside it.
   const afraidOfFire = fire && !bucket;
+  const mood = combatMood(nerve, raid, afraidOfFire, captain);
   if (raid && state === 'retreat') list.push(thought('fleeing', who + ' has had enough and is heading for the exit.'));
-  else if (nerve <= .25 && raid) list.push(thought('terrified', who + ' is looking for a way out.'));
-  else if (!afraidOfFire && nerve <= .5) list.push(thought('scared', who + (raid ? ' is losing courage.' : ' is shaking but will stand fast.')));
-  else if (!afraidOfFire && nerve <= .75) list.push(thought('worried', who + ' keeps looking over one shoulder.'));
+  else if (mood === 'terrified') list.push(thought('terrified', who + ' hesitates and looks for a way out.'));
+  else if (!afraidOfFire && mood === 'scared') list.push(thought('scared', who + (raid ? ' hesitates and misses more often.' : ' hesitates but will stand fast.')));
+  else if (mood === 'worried') list.push(thought('worried', who + ' is a little slower to attack.'));
+  else if (mood === 'inspired' && state !== 'fallen' && state !== 'recovering') {
+    list.push(thought('inspired', who + ' attacks faster and more accurately near the captain.'));
+  }
   if (bucket) list.push(thought('bucket', who + ' is putting out the flames, one bucket at a time.'));
-  else if (afraidOfFire) list.push(thought('fire', who + ' would like that fire a little farther away.'));
+  else if (afraidOfFire) list.push(thought('fire', who + (state === 'retreat' ? ' wants to get away from the flames.' : ' struggles to fight near the flames.')));
   else if (state === 'hide') list.push(thought('hiding', who + ' wants four walls between here and the raiders.'));
   else if (state === 'fallen' || state === 'recovering') list.push(thought('dizzy', who + ' is seeing stars after that fall.'));
   const hurt = name && aches(wounds, who, b.type);
@@ -124,7 +127,7 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   if (nerve > .5 && state !== 'retreat' && !fire && !hurt && state !== 'hide' && state !== 'fallen' && state !== 'recovering') {
     if (wounds.some(w => w.part === 'shield' && tick - w.tick < 4 * HZ)) {
       list.push(thought('relieved', who + ' owes that shield a pint. It caught an arrow.'));
-    } else if (captain) list.push(thought('encouraged', who + ' feels braver with the captain nearby.'));
+    }
   }
   if (!list.length && r.moods) {
     if (note?.reason === 'Waiting for work') list.push(thought('calm', who + ' is perfecting the art of looking busy.'));

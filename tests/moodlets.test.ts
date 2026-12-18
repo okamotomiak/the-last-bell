@@ -154,7 +154,7 @@ test('head and chest injuries use their own symbols, including old wounds', () =
   }
 });
 
-test('only a nearby captain still in the fight gives encouragement', () => {
+test('only a nearby captain still in the fight inspires raiders', () => {
   const { r, b, at } = scene();
   b.side = 'raid';
   const captain = { ...unit('captain-1', 1, 'captain'), side: 'raid' as const };
@@ -163,6 +163,7 @@ test('only a nearby captain still in the fight gives encouragement', () => {
   xf[STRIDE] = QP * 3;
   r.frames.push({ tick: 0, n: 2, xf });
   r.notes.push({ tick: 5, id: captain.id, state: 'retreat', reason: 'Retreat', route: null });
-  assert.equal(at(0)[0].icon, 'encouraged');
+  assert.equal(at(0)[0].icon, 'inspired');
+  assert.equal(at(0)[0].title, 'Inspired');
   assert.equal(at(5)[0].icon, 'calm');
 });

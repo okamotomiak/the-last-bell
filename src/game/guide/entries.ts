@@ -10,6 +10,7 @@ import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
 import { isStairs, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
+import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
@@ -493,9 +494,9 @@ raider('bowman', [], {
   bad: ['Your own archers, from higher up', 'Posts or stone in front of your people', 'Guards, whose shields stop his arrows'], also: ['archer', 'guard', 'shield'],
   know: { text: 'Richard the Lionheart was killed by one shot. In 1199 he was walking outside the small castle of Châlus without his mail when a crossbow bolt hit his shoulder. The wound went bad and he died days later.', source: 'History Hit', url: 'https://www.historyhit.com/how-did-richard-the-lionheart-die/' },
 });
-raider('captain', [['Steadies', 'everyone within 6 m']], {
+raider('captain', [['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
   what: 'The leader. He keeps the others brave and decides where they break in.',
-  how: ['Raiders close to him are only half as easily frightened, and they calm down faster. While he lives, the attack holds together.', 'When he falls, everyone around him takes a fright at once. That is often enough to send them running.'],
+  how: ['Raiders close to him are only half as easily frightened, and they calm down faster. Once steady, they feel Inspired and attack a little faster and more accurately.', 'When he falls, everyone around him takes a fright at once. That is often enough to send them running.'],
   steps: ['He stays behind the front line.', 'He picks the spot where the wall should be opened.', 'The others gather there and go in as soon as it opens.'],
   good: ['A raid that does not run when it should', 'Many raiders who all go to one place'],
   bad: ['Focus on him with every archer', 'A ballista bolt', 'A pit or a snare on his way'], also: ['morale', 'archer', 'snare'],
@@ -578,10 +579,10 @@ add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad
   bad: ['In Survival your people keep their wounds until you pay to heal them', 'In the Long Siege wounds heal slowly, and faster near a healer. In all other yards everyone starts fresh'], also: ['caltrops', 'archer', 'morale'],
   know: { text: 'In 1403 the future Henry V, aged sixteen, was hit in the face by an arrow that went in about 15 centimetres. The surgeon John Bradmore designed a special tool to draw out the head, and the prince lived.', source: 'Folger Shakespeare Library', url: 'https://www.folger.edu/blogs/shakespeare-and-beyond/saving-prince-henry/' },
 });
-add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within 6 m'], ['Your people', 'never run']], {
+add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAPTAIN_RADIUS + ' m'], ['Your people', 'never run']], {
   what: 'Select someone to see their moodlets. A wound, a close call or a nearby fire can change how they feel. Frighten raiders enough and they turn and run.',
-  how: ['Being hurt, being knocked over, fire close by and seeing a friend fall all add to the fear. It fades when things are quiet.', 'Every raider except a zombie has a limit of his own. Past it he runs for the way out, and he does not come back.'],
-  steps: ['The first raiders turn round while others still come on.', 'Fear spreads. A group that loses several at once can break all together.', 'A captain nearby keeps them in the fight.'],
+  how: ['Wounds, falls and close calls shake a fighter’s nerve. Worried fighters attack a little slower and miss more often. Scared fighters also hesitate before attacking. Nearby flames can scare them too.', 'Every raider except a zombie has a limit of his own. Past it he runs for the way out, and he does not come back.'],
+  steps: ['The first raiders turn round while others still come on.', 'Fear spreads. A group that loses several at once can break all together.', 'A nearby captain helps raiders recover. Once Inspired, they attack faster and aim better. Fear takes away that bonus.'],
   good: ['Let many things happen at once: a log roll, then arrows', 'Take out the captain first', 'Light the oil when they are close together'],
   bad: ['You do not have to kill everyone. In most yards driving them off wins as well', 'One frightening moment does more than a slow trickle'], also: ['captain', 'logroll', 'oil'],
   know: { text: 'At Hastings in 1066 a rumour went round that Duke William was dead, and his men began to run. He pushed back his helmet to show his face, and they turned and fought on.', source: 'English Heritage', url: 'https://www.english-heritage.org.uk/learn/1066-and-the-norman-conquest/what-happened-battle-hastings/' },

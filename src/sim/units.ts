@@ -9,6 +9,7 @@ import type { Q4 } from './model.ts';
 import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW } from './shots.ts';
+import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft } from './morale.ts';
 import { Horde } from './horde.ts';
 import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
@@ -55,6 +56,7 @@ export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 
 export class Units {
   horde?: Horde;
+  private captains: Person[] = [];
   list: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   constructor(sim: Simulation) {
     this.sim = sim; this.ladders = new Ladders(sim, this); this.war = new War(sim, this); this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
@@ -84,10 +86,11 @@ export class Units {
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
       cap: 0, stress: 0, nerve: (2.6 + h(4) * 2.4) * S.T.nerve, stamina: 1, stuck: 0, px: x, pz: z, lean: i % 2 ? 1 : -1, air: 0, told: -999, lost: -999, seat: null, engine: null, slow: 1, wounds: [], limp: 1, grip: 1, mood: 1, from: null, climb: null, home: [x, y, z], hold: 0, x, y: y + hh + r, z, vx: 0, vz: 0, via: null, mem: {} };
+    if (type === 'captain') this.captains.push(u);
     this.list.push(u); this.byBody.set(b, u); return u;
   }
   /** A new recording needs to know how everyone is and what they are doing. */
-  again() { const S = this.sim, tick = S.tick; this.list = this.list.filter(u => !u.b.gone); for (const u of this.list) { S.note({ tick, id: u.id, state: u.state, reason: u.reason, route: null }); for (const w of u.wounds) S.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); if (u.mood < 1) S.mood({ tick, id: u.id, v: u.mood }); } }
+  again() { const S = this.sim, tick = S.tick; this.list = this.list.filter(u => !u.b.gone); this.captains = this.captains.filter(u => !u.b.gone); for (const u of this.list) { S.note({ tick, id: u.id, state: u.state, reason: u.reason, route: null }); for (const w of u.wounds) S.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); if (u.mood < 1) S.mood({ tick, id: u.id, v: u.mood }); } }
   /** Takes someone on while the siege runs. */
   enlist(d: Unit): Person { this.sim.bp.units.push(d); return this.join(d); }
   private join(d: Unit): Person { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, isBlade(d.kind), (d.yaw * Math.PI) / 180, d.nameId); u.nerve = 9; for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); return u; }
@@ -131,7 +134,7 @@ export class Units {
       this.show(u);
     }
   }
-  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); u.b.aux = u.pose + clamp(u.poseT, 0, 0.99); const m = Math.round(clamp(1 - u.stress / (u.side === 'raid' ? u.nerve : 5), 0, 1) * 20) / 20; if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m) }); }
+  private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); u.b.aux = u.pose + clamp(u.poseT, 0, 0.99); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m) }); }
 
   // ---- routes ----
   note(u: Person, state: AgentState, reason: string, route = false) {
@@ -303,12 +306,44 @@ export class Units {
     this.hurt(u, 1, by, how, 'arrow', undefined, dir);
   }
   // ---- fighting ----
+  private nerve(u: Person) { return nerveLeft(u.stress, u.side === 'raid' ? u.nerve : 5); }
+
+  led(u: Person) {
+    return u.side === 'raid' && this.captains.some(k => k !== u && able(k) && k.state !== 'retreat' &&
+      Math.hypot(k.x - u.x, k.z - u.z) < CAPTAIN_RADIUS);
+  }
+
+  combat(u: Person) {
+    if (u.type === 'zombie') return COMBAT.steady;
+    return COMBAT[combatMood(this.nerve(u), u.side === 'raid', this.sim.fire.frightens(u.x, u.y, u.z), this.led(u))];
+  }
+
+  // Only between attacks. Reacquiring a target cannot keep restarting a flinch.
+  hesitates(u: Person, ticks: number) {
+    if (!ticks) return false;
+    const t = this.sim.tick;
+    if (t - Number(u.mem.flinch ?? -Infinity) >= 3 * HZ) u.mem.flinch = t;
+    return t - Number(u.mem.flinch) < ticks;
+  }
+
   /** One swing after another. `hit` runs once per swing, at the moment it lands. */
   swing(u: Person, every: number, pose: number, hit: () => void, foe?: Person) {
-    every = Math.round(every * u.grip); const t = this.sim.tick; if (u.mem.swung !== t - 1) u.mem.swing = t; u.mem.swung = t; 
-    // a wound taken in mid swing stretches what is left of it, so it never lands twice and never gets lost
-    const was = u.mem.every as number; if (u.mem.swing !== t && was !== every) { const k = (t - (u.mem.swing as number)) % was, hit = (n: number) => Math.round(n * 0.55); u.mem.swing = t - (k > hit(was) ? Math.max(hit(every) + 1, Math.round(k / was * every)) : Math.min(hit(every), Math.round(k / was * every))); } u.mem.every = every;
-    const k = (t - (u.mem.swing as number)) % every; u.pose = pose; u.poseT = k / every;
+    const t = this.sim.tick, effect = pose === ANIM.repair ? COMBAT.steady : this.combat(u);
+    every = Math.round(every * u.grip * effect.time);
+    const was = u.mem.every as number;
+    let k = u.mem.swung === t - 1 ? (t - (u.mem.swing as number)) % was : 0;
+    if (k === 0) {
+      if (this.hesitates(u, effect.hesitate)) return;
+      u.mem.swing = t;
+    } else if (was !== every) {
+      // Preserve the side of contact when a wound or morale changes the pace.
+      // A faster recovery must not wrap straight into the next wind-up.
+      const at = Math.round(every * .55), phase = Math.round(k / was * every);
+      k = k > Math.round(was * .55) ? clamp(phase, at + 1, every - 1) : clamp(phase, 1, at);
+      u.mem.swing = t - k;
+    }
+    u.mem.swung = t; u.mem.every = every;
+    u.pose = pose; u.poseT = k / every;
     const contact = k === Math.round(every * .55);
     if (!foe || (!contact && k !== 0)) { if (contact) hit(); return; }
 
@@ -341,6 +376,7 @@ export class Units {
   loose(u: Person, to: V3, vel: V3, spread: number, fire = false): boolean {
     const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
     for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }
+    spread *= this.combat(u).spread;
     const h = Math.hypot(vel0![0], vel0![2]), a = g(1) * spread, b = g(5) * spread, c = vel0!, out: V3 = [c[0] * Math.cos(a) - c[2] * Math.sin(a), c[1] + h * b, c[2] * Math.cos(a) + c[0] * Math.sin(a)];
     S.shots.loose(u.id, u.side, from, mul(out, ARROW.speed / len(out)), fire); return true;
   }
