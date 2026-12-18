@@ -1,18 +1,12 @@
 # Act 3: The Return
 
 Snapshot of the "Act 3" tab of the story workspace
-(https://claude.ai/artifact/YAzVjt2Lf4HM8iErpxeQ77), taken 2026-12-18. First draft. The doc
+(https://claude.ai/artifact/YAzVjt2Lf4HM8iErpxeQ77), updated 2026-12-18 with the latest revisions. The doc
 is the source of truth. See [[campaign-story]] and [[campaign-world]].
 
-About 85 lines across 11 voices, plus 12 battle lines. New voices: Lene (a widow in Ashen
-Village) and Osk (the bellfounder). Returning: Varen, Ilse, Mardek (dies in Mission 10) and
-Kael (Mission 11). The enemy is the Hollow Choir, the restless dead.
+About 85 lines across 11 voices, plus 12 battle lines. New voices: Lene (a widow in Ashen Village) and Osk (the bellfounder). Returning: Varen, Ilse, Mardek (dies in Mission 10) and Kael (Mission 11). The enemy is the Hollow Choir, the restless dead.
 
-**How this act works.** Act 2 asked who the monsters are. Act 3 answers that the dead
-walking over Edrun are both brothers' doing: Varen gave their father the cup, and Teodor
-carried off the bell that should have rung him to his grave. Teodor cannot fix that by
-winning. The Old Bell takes two ringers, so he has to win Varen back. Every mission puts
-Teodor's walls around someone who was his enemy.
+**How this act works.** Act 2 asked who the monsters are. Act 3 answers that the dead walking over Edrun are both brothers' doing: Varen gave their father the cup, and Teodor carried off the bell that should have rung him to his grave. Teodor cannot fix that by winning. The Old Bell takes two ringers, so he has to win Varen back. Every mission puts Teodor's walls around someone who was his enemy.
 
 ## Mission 9: Ashen Village
 
@@ -44,11 +38,11 @@ Teodor's walls around someone who was his enemy.
 
 *The villagers sit close to the fire in the yard. The singing has stopped. Lene stares at the bell.*
 
-**Lene:** The old king was never rung to his grave. That's what they say. He can't rest, so nobody can.
+**Lene:** The old king was never rung to his grave. As the old story goes. He can't rest, so nobody can.
 
-**Teodor:** Because the bell was gone.
+**Teodor:** So the curse. It's true!?
 
-**Lene:** Because you took it.
+**Lene:** Yes it's true! And it's your fault!
 
 *Teodor touches the bell's ropes. For a while he says nothing.*
 
@@ -56,7 +50,7 @@ Teodor's walls around someone who was his enemy.
 
 **Lene:** Aric.
 
-**Teodor:** When this bell rings for my father, it rings for Aric too.
+**Teodor:** I know there is nothing I can do to bring him back, or to deserve forgiveness. But when this bell rings for my father, it rings for Aric too.
 
 **Brannoc:** *(quietly)* Still think God chose our side, Highness?
 
@@ -74,9 +68,9 @@ Teodor's walls around someone who was his enemy.
 
 **Osk:** My family cast her. Two ropes. Always two.
 
-**Teodor:** And if one man pulls both?
+**Teodor:** Why two?
 
-**Osk:** Then you get a noise, not a ring. She doesn't care who's king, boy. She cares who's holding the other rope.
+**Osk:** It is said that this bell was created by a magical smith. He said that power should not rest in the hands of one, but be shared. When one tries to ring it alone, you get a noise, not a ring. She doesn't care who's king, boy. She cares who's holding the other rope.
 
 *Osk hums a few notes. Old words that nobody speaks any more.*
 
@@ -98,9 +92,9 @@ Teodor's walls around someone who was his enemy.
 
 **Brannoc:** Till dark. Maybe.
 
-**Hedda:** He chased us all the way to the river.
+**Hedda:** Ha! Let them be devoured by the dead. This was all their fault.
 
-**Tam:** Those are farmers' sons in there, Hedda. Same as mine.
+**Teodor:** Are we sinless, Hedda?
 
 **Teodor:** Bring the carts. We go in.
 
@@ -108,7 +102,7 @@ Teodor's walls around someone who was his enemy.
 
 **Mardek:** Majesty. The bell is inside our walls. Say the word.
 
-**Varen:** Hold the north wall, Mardek.
+**Varen:** We are surrounded by the dead, Mardek. Forget the bell. If the wall falls, we all die. Hold the north wall, Mardek.
 
 **Mardek:** We will never get a better chance.
 
@@ -122,21 +116,23 @@ Teodor's walls around someone who was his enemy.
 
 *Dawn. The dead are gone. The north wall is broken, and Mardek's cloak lies in the mud outside it.*
 
-**Brannoc:** He went for the bell and left his wall. The dead didn't care whose man he was.
+**Brannoc:** Mardek you fool. So many dead...
+
+**Hedda:** I said let them be devoured. I didn't mean like this.
 
 *Varen walks to the bell. Teodor stands beside it. Soldiers on both sides keep their hands on their swords.*
 
-**Varen:** Why did you come?
+**Varen:** Why did you come? You could have let us die.
 
 **Teodor:** Your people were dying.
 
-**Varen:** My people.
+**Varen:** My people?
 
 **Teodor:** ... Ours.
 
 *Silence.*
 
-**Teodor:** At the feast. "Father chose the son who listens." I wanted you to hear it. I'm sorry.
+**Teodor:** Brother, our kingdom needs us. We've both made mistakes, but this is not the time to be fighting each other.
 
 *Varen looks at him a long time. His hands are shaking. He turns away.*
 
@@ -144,15 +140,11 @@ Teodor's walls around someone who was his enemy.
 
 *He rides south. His soldiers follow slowly. Some of them look back at the bell.*
 
-**Brannoc:** He didn't say no.
-
-**Teodor:** He didn't say anything.
-
-**Brannoc:** That's not no.
+**Brannoc:** We broke one horde, but the dead will be back. We should go.
 
 ## Varen, at the tomb (between Missions 10 and 11)
 
-> **Context.** Kingsbell. The dead fill the lower city and the tomb door stands wide open. Varen comes down alone and nearly says it to his father's coffin; Ilse arrives before he can. This sets up the finale: Varen knows Teodor is coming, and he cannot stop thinking about the other rope.
+> **Context.** Kingsbell. The dead fill the lower city and the tomb door stands wide open. Varen comes down alone and nearly says it to his father's coffin; Ilse arrives before he can. This sets up the finale: Varen is sure Teodor has come back for the throne, but he goes to hold the east gate anyway, out of guilt more than love.
 
 *The tomb. Singing from somewhere below. Varen stands over his father's coffin with a cup of wine. He doesn't drink it.*
 
@@ -160,15 +152,19 @@ Teodor's walls around someone who was his enemy.
 
 *Footsteps on the stairs. Ilse, with a lamp.*
 
-**Ilse:** Varen. Come up. Your brother is at the gates.
+**Ilse:** Varen! Come up. Your brother is at the gates.
 
-**Varen:** He came back. For the Reach. For me. Why does he always...
+**Varen:** He came back. He's going to save the city and then claim the throne.
 
-**Ilse:** Because he is your brother. Come up.
+**Ilse:** Varen, he is your brother. Come up.
+
+*Varen sets the cup down on the coffin, still full.*
+
+**Varen:** Then I'll hold the east gate. Not for him. I owe Father that much.
 
 ## Mission 11: The Two Gates
 
-> **Context.** Both of Kingsbell's gates are under attack by the Hollow Choir. Teodor holds the west gate with the Old Bell; Varen's soldiers hold the east gate with the city's watch bell. If either bell falls, the city falls, so the player has to split their defenders. Halfway through, Kael brings the wargs down the East Road, because the dead do not stop at rivers and the clans owe Teodor a son. Afterwards Ilse meets Teodor at the postern gate, where Act 1 began, and tells him why she really sent the bell away. Gameplay: two bells, split defenders.
+> **Context.** Both of Kingsbell's gates are under attack by the Hollow Choir. Teodor holds the west gate with the Old Bell; Varen's soldiers hold the east gate with the city's watch bell. If either bell falls, the city falls, so the player has to split their defenders. Halfway through, Kael brings the wargs down the East Road, because the dead do not stop at rivers. Afterwards Ilse meets Teodor at the postern gate, where Act 1 began, and tells him why she really sent the bell away. Gameplay: two bells, split defenders.
 
 **Saying:** "No son of mine is beyond my reach. Remember that, both of you."
 
@@ -186,9 +182,9 @@ Teodor's walls around someone who was his enemy.
 
 *Midway through the battle, clan horns sound in the north. Wargs pour down the East Road.*
 
-**Hedda:** Wolves! ... Wait. They're not coming for us.
+**Hedda:** Wargs! ... Wait. Why would they be here in Kingsbell?
 
-**Kael:** My father says your dead don't stop at rivers. And we owe you a son.
+**Kael:** My father says your dead will not stop at rivers. For today we fight together.
 
 **Brannoc:** Well. Now I've seen everything.
 
@@ -198,23 +194,27 @@ Teodor's walls around someone who was his enemy.
 
 **Ilse:** You came back by the door you left by.
 
-**Teodor:** You sent me away with the bell, Mother. You never told me why.
+**Teodor:** Mother, I've returned. You sent me away with the bell. I know that Varen had the king's guard, but we could have fought them.
 
-**Ilse:** The guards were sworn to Varen. That was true. It wasn't the reason.
+**Ilse:** I am your mother, but I am also Varen's mother. If you had fought, one of my sons would have died. He has done some terrible things, but he has lived in your shadow since the day you were born.
 
-**Ilse:** If he had rung that bell alone, with what he carries, he would never have come back from it. I didn't send it away to beat him. I sent it away to keep him.
+**Ilse:** Your father chose you to be king because you have a heart for the people. But we must find him a way back from what he's done.
 
-**Teodor:** With what he carries.
+**Teodor:** From what he's done?
 
 *Ilse says nothing.*
 
 **Teodor:** ... Father didn't die of a fever.
 
-**Ilse:** He's in the tower. He's waiting for you, and he doesn't know it.
+**Teodor:** You knew. And you said nothing?
+
+**Ilse:** I had already lost a husband. I would not lose a son too.
+
+**Ilse:** He's in the tower. He's waiting for you.
 
 ## Mission 12: The Last Bell
 
-> **Context.** The bell tower and the tomb beneath it, with the whole Hollow Choir rising. Teodor carries the Old Bell up to the tower where it belongs, and Varen fights beside him for the first time, holding the stairs. At the top Varen cannot take the rope, and he admits he gave their father the cup. Teodor asks for no confession and gives no speech: he puts the king's rope in Varen's hands, takes the other, and says their father's words. They ring, and the dead lie down. Gameplay: the finale. Defend the stairs and the tomb door while the bell is raised; Varen fights as a second hero.
+> **Context.** The bell tower and the tomb beneath it, with the whole Hollow Choir rising. Teodor carries the Old Bell up to the tower where it belongs, and Varen fights beside him for the first time, holding the stairs. At the top Varen cannot take the rope, and he admits he gave their father the cup. Teodor admits that part of him hates Varen for it, then puts the king's rope in Varen's hands, takes the other, and says their father's words. They ring, and the dead lie down. Gameplay: the finale. Defend the stairs and the tomb door while the bell is raised; Varen fights as a second hero.
 
 **Saying:** "When brothers ring together, even the dead can rest."
 
@@ -244,13 +244,13 @@ Teodor's walls around someone who was his enemy.
 
 **Teodor:** Varen.
 
-**Varen:** I poured his wine that night. I gave him the cup, Teodor. And then I let them call it a fever.
+**Varen:** I poured his wine that night. I gave him the cup, Teodor. I killed our father. And then I hid it.
 
 *Silence. Below, the singing.*
 
 *Teodor does not answer. He puts the king's rope in Varen's hands and takes the other.*
 
-**Teodor:** There is a place for you in this kingdom too.
+**Teodor:** I know. And a part of me hates you for it. But as Father always said, there is a place for you in this kingdom too.
 
 *Varen's hands shake. He pulls. Teodor pulls with him. The Old Bell rings.*
 
@@ -260,7 +260,7 @@ Teodor's walls around someone who was his enemy.
 
 *The great hall. Ilse sets the crown on Teodor. Varen kneels with the lords. Teodor steps down, takes his brother by the hands, and raises him.*
 
-**Teodor:** Not down there. Beside me.
+**Teodor:** Rise, brother. Your place is beside me.
 
 ## Epilogue (still images, no voices but the last two)
 
@@ -278,8 +278,7 @@ Teodor's walls around someone who was his enemy.
 
 ## Battle lines (reused across Act 3)
 
-Rally, Mend and Toll keep their Act 1 lines. In Missions 10 and 12, Varen adds "With me!"
-when you use Rally near him.
+Rally, Mend and Toll keep their Act 1 lines. In Missions 10 and 12, Varen adds "With me!" when you use Rally near him.
 
 | When | Who | Line |
 | --- | --- | --- |
