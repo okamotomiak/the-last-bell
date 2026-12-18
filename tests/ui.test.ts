@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newRecording, isFailure, hpAt, moodAt, readable, woundsAt, deeds, tally } from '../src/game/recording.ts';
 import { LIMIT, SIEGE0, headcount, readDesign, readSiege, siegeScenario } from '../src/game/siege.ts';
-import { about, coming, foesToWatch, marksOf, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
+import { about, coming, raidCount, foesToWatch, marksOf, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
 import { KINDS, UNIT_KINDS, type Blueprint, type Scenario } from '../src/sim/model.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
@@ -17,6 +17,19 @@ function record(bp: Blueprint, s: Scenario, until = Infinity) {
   r.result = sim.result; r.ended = true; return r;
 }
 const s = SCENARIOS.timber, rec = record(s.starter!, s);
+test('crew are counted once from the briefing through their arrival', () => {
+  const push = SCENARIOS.lean;
+  assert.deepEqual(raidCount(s), { troops: 8, crew: 2, total: 10 });
+  assert.deepEqual(raidCount(push), { troops: 6, crew: 7, total: 13 });
+  assert.equal(raidCount({ ...s, engines: s.engines!.map(e => ({ ...e, crew: 0 })) }).crew, 0);
+  assert.ok(coming(push).some(c => c.icon === 'ram' && c.t === 2.5 && c.text.includes('crew of 4')));
+  assert.ok(coming(push).some(c => c.icon === 'trebuchet' && c.text.includes('crew of 3')));
+  for (const r of [rec, record(push.starter, push, 350)]) {
+    const { total, crew } = raidCount(r.scenario);
+    assert.equal(r.bodies.filter(b => b?.type === 'crew' && b.side === 'raid').length, crew);
+    for (const tick of [0, 1, 89, 90, 91, 245, 300]) assert.equal(raidersLeft(r, tick), total);
+  }
+});
 test('the keys for the next threat and the next big event find something, in order', () => {
   const end = rec.result!.tick, foes = foesToWatch(rec, end); assert.equal(foes[0], threatAt(rec, end).id, 'whoever is at the bell comes first'); assert.equal(new Set(foes).size, foes.length);
   assert(foes.every(id => rec.bodies.some(b => b?.id === id && b.side === 'raid'))); assert(foesToWatch(rec, 1).every(id => rec.bodies.find(b => b?.id === id)!.kind === 'engine'), 'only what stands there from the start');

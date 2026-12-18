@@ -24,7 +24,7 @@ export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'lon
 const SILENT = -1;
 export const FIXED = 'The castle is already built. Place traps and soldiers.';
 /** Playback position. Mutated every frame, so it lives outside React state. */
-export const player = { cursor: 0, focus: null as [number, number, number] | null, jumped: 0, /** where soldiers were last sent, and what came of it */ sent: null as { p: V3; ok: boolean | null; text: string; at: number } | null };
+export const player = { cursor: 0, focus: null as V3 | { id: string; slot: number } | null, jumped: 0, /** where soldiers were last sent, and what came of it */ sent: null as { p: V3; ok: boolean | null; text: string; at: number } | null };
 export const perf = { simMs: 0, simTicks: 0, worst: 0 };
 
 /** What undo brings back. */
@@ -289,7 +289,7 @@ export const useGame = create<State>((set, get) => {
         worker.onerror = () => { get().say('The siege stopped unexpectedly. Your castle is safe.'); broken(); worker?.terminate(); worker = null; };
       }
       const rec = newRecording(++runId, structuredClone(long?.blueprint ?? s.bp), sc), sim = modeOf(s.sid) === 'simulator'; if (sim) rec.rules = dialWords(s.dials); const other = s.lab[s.slot === 'a' ? 'b' : 'a'];
-      asked = told = 0; incoming = null; built = []; player.cursor = 0; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
+      asked = told = 0; incoming = null; built = []; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
       // the second run gets the orders of the first, so only the dials differ
       const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
       send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
@@ -299,6 +299,7 @@ export const useGame = create<State>((set, get) => {
     stay: () => { const s = get(); if (s.leaving) set({ leaving: null, playing: s.resume }); },
     leave: to => { const s = get(); if (modeOf(s.sid) === 'survival' && s.phase === 'run' && !s.rec?.ended && s.leaving !== to) return set({ leaving: to, resume: s.leaving ? s.resume : s.playing, playing: false }); s.build(); if (to === 'title') set({ screen: 'title', sel: null, tool: 'select', toast: null }); },
     build: () => {
+      player.focus = null;
       if (modeOf(get().sid) === 'long') { // saved on the way out, and there is no yard to go back to
         if (get().phase === 'run' && !get().rec?.result) send({ t: 'save' }); send({ t: 'stop' }); runId++; incoming = null; const l = get().long; return set({ phase: 'build', screen: l ? 'title' : 'long', rec: null, ledger: null, ideas: false, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, sel: null, tool: 'select' });
       }
@@ -307,7 +308,7 @@ export const useGame = create<State>((set, get) => {
       set({ phase: 'build', locked: left, leaving: null, rec: null, cinema: false, isolate: false, aiming: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
     },
     review: () => {
-      const s = get(), r = s.rec; if (!r) return; const f = modeOf(s.sid) === 'long' ? whyFell(r)[0] : firstFailure(r), t0 = r.frames[0]?.tick ?? 0; player.cursor = Math.max(t0, f ? f.tick - HZ / 2 : SETTLE); player.jumped++; if (f) player.focus = f.pos;
+      const s = get(), r = s.rec; if (!r) return; const f = modeOf(s.sid) === 'long' ? whyFell(r)[0] : firstFailure(r), t0 = r.frames[0]?.tick ?? 0; player.cursor = Math.max(t0, f ? f.tick - HZ / 2 : SETTLE); player.jumped++; player.focus = f?.pos ?? null;
       set({ phase: 'review', playing: false, speed: 1, sel: f?.id ?? null, aiming: false, hint: null, news: null, panel: true });
     },
     watch: r => { set({ rec: r }); get().review(); },

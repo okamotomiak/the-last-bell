@@ -1,8 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { CAPTAIN, SOLDIER, cueOf, cueOfOrder } from '../src/game/voice.ts';
+import { CAPTAIN, SOLDIER, clearSpeech, cueOf, cueOfOrder } from '../src/game/voice.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
+import { useGame } from '../src/game/store.ts';
+
+test('win and loss captions clear on replay, seek and rebuild', () => {
+  const original = useGame.getState();
+  try {
+    for (const said of [CAPTAIN.win[0], CAPTAIN.lose[0]]) {
+      useGame.setState({ phase: 'run' });
+      useGame.setState({ said });
+      useGame.setState({ phase: 'review' });
+      assert.equal(useGame.getState().said, null);
+      useGame.setState({ said });
+      clearSpeech();
+      assert.equal(useGame.getState().said, null);
+      useGame.setState({ said });
+      useGame.setState({ phase: 'build' });
+      assert.equal(useGame.getState().said, null);
+    }
+  } finally { useGame.setState(original); }
+});
 
 const ev = (type: SimEvent['type'], observed = ''): SimEvent => ({ tick: 1, type, id: 'x', contacts: [], observed, pos: [0, 0, 0] });
 

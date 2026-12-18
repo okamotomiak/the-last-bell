@@ -28,7 +28,9 @@ export function frame(s: Scenario, aspect: number, side: boolean, cam = new THRE
 export const onScreen = (p: V3): [number, number] | null => { const cam = (live.orbit as Orbit | null)?.object; if (!cam) return null; P.set(...p).project(cam); return [(P.x + 1) / 2, (1 - P.y) / 2]; };
 const WAY: Record<string, [number, number]> = { ahead: [0, 1], back: [0, -1], left: [-1, 0], right: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 export function CameraRig({ s }: { s: Scenario }) {
-  const side = useGame(q => q.side), cinema = useGame(q => q.cinema), home0 = useGame(q => q.home), playing = useGame(q => q.screen === 'play'), ctl = useRef<Orbit>(null), { camera, size } = useThree(), aspect = size.width / Math.max(1, size.height), home = useRef(30), off = useRef(new THREE.Vector3()), film = useRef<{ c: Cinema; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null), out = useMemo(() => ({ eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: FOV }), []), shape = aspect < 0.9 ? 0 : aspect < 1.35 ? 1 : 2;
+  const side = useGame(q => q.side), cinema = useGame(q => q.cinema), home0 = useGame(q => q.home), playing = useGame(q => q.screen === 'play'), ctl = useRef<Orbit>(null), { camera, size, gl } = useThree(), aspect = size.width / Math.max(1, size.height), home = useRef(30), off = useRef(new THREE.Vector3()), film = useRef<{ c: Cinema; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null), out = useMemo(() => ({ eye: [0, 0, 0] as V3, look: [0, 0, 0] as V3, fov: FOV }), []), shape = aspect < 0.9 ? 0 : aspect < 1.35 ? 1 : 2;
+  const framing = useRef({ panel: null as HTMLElement | null, width: 0, height: 0, inset: 0, away: false, big: false });
+  useEffect(() => { player.focus = null; }, [home0, side]);
   useEffect(() => { const f = frame(s, aspect, side), o = ctl.current; home.current = f.d; camera.position.set(...f.eye); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o?.target.set(...f.look); o?.update(); }, [side, s.id, shape, home0, playing]); // eslint-disable-line
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -51,17 +53,49 @@ export function CameraRig({ s }: { s: Scenario }) {
       const z2 = live.pinch; if (z2.x || z2.y || z2.k !== 1) { // two fingers: the ground stays under them
         P.copy(camera.position).sub(o.target); const d = P.length(), n = clamp(d * z2.k, o.minDistance, home.current * 1.7), px = (2 * d * Math.tan((FOV * Math.PI) / 360)) / size.height; camera.getWorldDirection(F); const steep = Math.max(0.35, -F.y); F.y = 0; F.normalize(); R.crossVectors(F, UP); camera.position.copy(o.target).addScaledVector(P, n / d); P.set(0, 0, 0).addScaledVector(R, -z2.x * px).addScaledVector(F, (z2.y * px) / steep); camera.position.add(P); o.target.add(P); z2.x = z2.y = 0; z2.k = 1; player.focus = null;
       }
-      if (player.focus) { P.set(...player.focus).sub(o.target); const done = P.length() < 0.05; P.multiplyScalar(done || calm() ? 1 : 1 - Math.exp(-dt * 7)); o.target.add(P); camera.position.add(P); if (done) player.focus = null; }
+      // A deliberate focus follows the soldier. Replay events stay at
+      // the point of impact even if the selected soldier has moved on.
+      const focus = player.focus, follow = focus && !Array.isArray(focus) ? focus : null;
+      const body = follow && g.rec?.bodies[follow.slot];
+      const point = Array.isArray(focus) ? focus
+        : follow && g.rec && g.sel === follow.id && body?.id === follow.id && alive(body, player.cursor)
+          ? placeAt(g.rec, body.slot, frameAt(g.rec, player.cursor)) : null;
+      if (!point) player.focus = null;
+      else {
+        P.set(...point);
+        // Aim at the centre of the visible yard. The inspector changes
+        // sides on short screens and the review column is outside the canvas.
+        const panel = gl.domElement.closest('.stage')?.querySelector<HTMLElement>('.inspect');
+        const last = framing.current;
+        if (panel && (last.panel !== panel || last.away !== (panel.dataset.away === 'true') || last.big !== g.big || size.width !== last.width || size.height !== last.height)) {
+          const box = panel.getBoundingClientRect(), canvas = gl.domElement.getBoundingClientRect();
+          const left = box.left + box.width / 2 < canvas.left + canvas.width / 2;
+          const inset = left ? box.right - canvas.left : box.left - canvas.right;
+          framing.current = { panel, width: size.width, height: size.height, inset, away: panel.dataset.away === 'true', big: g.big };
+        }
+        if (panel) {
+          const scale = camera.position.distanceTo(o.target) * Math.tan(FOV * Math.PI / 360);
+          R.set(1, 0, 0).applyQuaternion(camera.quaternion);
+          P.addScaledVector(R, -framing.current.inset * scale / Math.max(1, size.height));
+        }
+        P.sub(o.target);
+        const done = P.length() < .05;
+        P.multiplyScalar(done || calm() ? 1 : 1 - Math.exp(-dt * 7));
+        o.target.add(P); camera.position.add(P);
+        if (done && !follow) player.focus = null;
+      }
       const y = s.yard, t = o.target, tx = clamp(t.x, y.x0, y.x1), ty = clamp(t.y, 0, 6), tz = clamp(t.z, y.z0, y.z1 + 3); camera.position.x += tx - t.x; camera.position.y += ty - t.y; camera.position.z += tz - t.z; t.set(tx, ty, tz); o.maxDistance = home.current * 1.7; o.update();
       let low = landHeight(s, camera.position.x, camera.position.z) + 0.5; for (const b of g.rec && s.fixed && g.phase !== 'build' ? terrainAt(g.rec, player.cursor) : s.terrain) if (Math.abs(camera.position.x - b.c[0]) < b.h[0] + 0.5 && Math.abs(camera.position.z - b.c[2]) < b.h[2] + 0.5) low = Math.max(low, b.c[1] + b.h[1] + 0.5); if (camera.position.y < low) { camera.position.y = low; camera.lookAt(t); }
     }
     if (live.shake > 0) { live.shake = Math.max(0, live.shake - dt); if (g.shake && g.playing && !calm()) { const k = live.shake * live.shake * 1.6, a = performance.now() / 1000; off.current.set(Math.sin(a * 61) * k, Math.sin(a * 73 + 1) * k, Math.sin(a * 57 + 2) * k); camera.position.add(off.current); } }
     live.eye[0] = camera.position.x; live.eye[1] = camera.position.y; live.eye[2] = camera.position.z;
   }, -2);
-  return <OrbitControls ref={ctl} makeDefault maxPolarAngle={Math.PI / 2 - 0.03} minDistance={2.5} enableDamping={false} zoomSpeed={0.8} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} touches={{ ONE: THREE.TOUCH.ROTATE }} />;
+  return <OrbitControls ref={ctl} makeDefault maxPolarAngle={Math.PI / 2 - 0.03} minDistance={2.5} enableDamping={false}
+    rotateSpeed={Math.min(.72, size.height / 1320)} onStart={() => { player.focus = null; }}
+    zoomSpeed={0.8} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} touches={{ ONE: THREE.TOUCH.ROTATE }} />;
 }
 /** Glides the camera to whatever is selected. */
 export function focusSelected() {
   const g = useGame.getState(), id = g.sel; if (!id) return; const p = g.bp.pieces.find(x => x.id === id) ?? g.bp.units?.find(x => x.id === id); if (g.phase === 'build') { if (p) player.focus = [p.x, p.y, p.z]; return; }
-  const r = g.rec; if (!r) return; const b = r.bodies.find(x => x && (x.id === id || rootId(x.id) === id) && alive(x, player.cursor)); if (b) player.focus = placeAt(r, b.slot, frameAt(r, player.cursor));
+  const r = g.rec; if (!r) return; const b = r.bodies.find(x => x && (x.id === id || rootId(x.id) === id) && alive(x, player.cursor)); if (b) player.focus = b.kind === 'unit' ? { id, slot: b.slot } : placeAt(r, b.slot, frameAt(r, player.cursor));
 }

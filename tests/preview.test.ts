@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cost, type Blueprint, type FastenKind } from '../src/sim/model.ts';
+import { plan, row } from '../src/sim/layout.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { place, type Ghost } from '../src/game/editing.ts';
 import { preview } from '../src/game/preview.ts';
@@ -19,7 +20,10 @@ test('the placement preview includes the same joints and remaining credits as a 
       assert.ok(actual.fastenings.length);
       assert.ok(tag.price.endsWith(cost(actual) + ' credits · ' + (yard.budget! - cost(actual)) + ' left'));
       assert.equal(tag.n, actual.pieces.length);
-      assert.match(tag.detail, /for joints/);
+      const base = cost({ ...actual, fastenings: [] });
+      const count = tag.n > 1 ? `${tag.n} pieces · ` : '';
+      assert.equal(tag.breakdown, `${count}${base} + ${cost(actual) - base} for ties = `);
+      assert.match(tag.detail, new RegExp(`${actual.fastenings.length} ${kind} tie`));
     }
   }
 });
@@ -29,6 +33,15 @@ test('cost of the same post changes with the fastening, including village resour
   assert.match(preview(row, empty, yard, 'iron', false)!.price, /^6 credits/);
   const village = { ...yard, village: {} as NonNullable<typeof yard.village> };
   assert.equal(preview(row, empty, village, 'iron', false)!.price, priceText(priceOf(place(row, village, 'iron')(empty))));
+});
+test('one beam on three posts quotes all three new joints without billing the posts again', () => {
+  const posts = row('post', 3, -.8, .8, -2.4);
+  const bp = plan(yard, posts);
+  const beam = plan(yard, [...posts, ['beam', 0, -2.4]]).pieces.at(-1)!;
+  const tag = preview([{ piece: beam, error: null }], bp, yard, 'rope', false)!;
+  assert.equal(tag.breakdown, '3 + 3 for ties = ');
+  assert.equal(tag.price, '6 credits · 69 left');
+  assert.match(tag.detail, /3 rope ties/);
 });
 test('invalid and cancelled previews never offer a purchase', () => {
   assert.equal(preview([], empty, yard, 'rope', false), null);

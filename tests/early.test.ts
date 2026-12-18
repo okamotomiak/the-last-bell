@@ -24,6 +24,9 @@ for (const [id, s] of Object.entries(EARLY)) test(`${id}: one good answer, a sec
     assert.equal(runError(bp, s), null); const r = run(bp, s); r.sim.free(); assert.ok(r.result); return { ...r.result, events: r.events };
   };
   const starter = end(s.starter); assert.ok(!starter.won, 'the starter should lose'); assert.ok(LESSON[id](starter.events), `the starter lost for another reason\n${show(starter.events)}`); assert.ok(!end({ ...s.starter, pieces: [], fastenings: [], units: [] }).won, 'an empty yard should lose');
+  if (id === 'lean') {
+    assert.equal(first(starter.events, 'hurt', /^ram-1$/, /Trebuchet/), Infinity, 'the opening shot should clear the ram on the starter wall');
+  }
   const best = end(a.best); assert.ok(best.won && best.stars === 3, `best: ${best.reason}, ${best.stars} stars`); assert.ok(cost(a.best) <= s.thrift); assert.ok(a.best.pieces.length + a.best.units.length <= 35);
   assert.ok(end(build(id, DESIGNS[id].best, s.seed + 7)).won, 'best, another seed'); assert.ok(end(a.other).won, 'other');
   assert.ok(a.wrong.length >= 2); for (const w of a.wrong) assert.ok(!end(w.bp).won, w.why);

@@ -32,6 +32,8 @@ export interface Impact { t: number; from: V3; target: V3; mass: number; flight:
 export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch'; roof?: string }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group { t: number; count: number; type?: RaiderType }
+/** Default raider crews, shared by the simulation, briefing and headcount. */
+export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
 export interface EngineSpec {
   id: string; type: Exclude<EngineType, 'rocks' | 'mangonel'>; x: number; z: number; yaw?: number;
   /** second at which crew arrive or a ram or tower starts to roll */
@@ -257,7 +259,7 @@ export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
   }
   return out;
 }
-const LOOSE: Kind[] = ['rocks', 'gate', 'bridge', 'steps', 'stairs'];
+export const LOOSE: readonly Kind[] = ['rocks', 'gate', 'bridge', 'steps', 'stairs'];
 /** Wood ties to wood with rope or iron. Stone beds onto stone with mortar. Gates and drawbridges carry their own frames. */
 export function canFasten(s: ContactSpot, kindOf: (id: string) => Kind | undefined): boolean {
   const a = kindOf(s.a), b = s.b === 'ground' ? undefined : kindOf(s.b);

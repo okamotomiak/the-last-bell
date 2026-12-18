@@ -1,7 +1,7 @@
 // Siege engines on both sides: their bodies, hands, harm and wreckage.
 // Aiming and throwing live in engine-throw.ts, rams and towers in engine-roll.ts.
 import { HOT } from './fire.ts';
-import { boxObb, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
+import { HANDS, boxObb, groundUnder, isBow, label, type EngineSpec, type EngineType, type Q4, type V3 } from './model.ts';
 import { ZUP, add, axisQ, dist, qmul, rot, sub, v, yawQ } from './math.ts';
 import { ENGINE, HZ, SETTLE, tickOf, timeOf } from './tune.ts';
 import { able, type Person } from './units.ts';
@@ -43,7 +43,7 @@ export interface Engine {
 }
 /** Hits from a 60 kg stone it stands, roughly. Also how many posts' worth of chopping it takes. */
 export const TOUGH: Record<EngineType, number> = { catapult: 2.6, trebuchet: 4.5, ballista: 1.6, mangonel: 2.2, rocks: 1.5, ram: 3.5, tower: 5.5 };
-export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
+export { HANDS };
 /** What can break off, one bit each: 1, 2, 4. A part goes when hits on it add up to BREAK of the engine's strength. */
 export const PARTS: Record<EngineType, string[]> = { tower: ['its top floor and ramp', 'the hides on its front', 'two wheels'], ram: ['its roof', 'its beam', 'two wheels'], catapult: ['its arm'], trebuchet: ['its arm'], ballista: ['its bow'], mangonel: ['its arm'], rocks: [] };
 const BREAK = 0.5, /** an arm is all an engine has, so it holds longer */ ARM = 0.7;

@@ -1,6 +1,6 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
-import { SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
@@ -40,10 +40,18 @@ export const clock = (s: number) => s >= 180 ? `${Math.floor(s / 60)}:${String(M
 
 // ---- before ----
 export interface Coming { t: number; icon: string; text: string; many?: number }
+export function raidCount(s: Scenario) {
+  const troops = s.groups.reduce((n, g) => n + g.count, 0);
+  const crew = (s.engines ?? []).reduce((n, e) => n + (e.crew ?? HANDS[e.type]), 0);
+  return { troops, crew, total: troops + crew };
+}
+
 export function coming(s: Scenario): Coming[] {
   const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) }));
   for (const e of s.engines ?? []) {
-    const w = ENEMIES[e.type], crew = e.crew ? `, crew of ${e.crew}` : ''; if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
+    const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = hands ? `, crew of ${hands}` : '';
+    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
+    if (hands) out.push({ t: 0, icon: e.type, text: w.name + crew });
     for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${w.name} stone, ${k.mass} kg` });
   }
   for (const m of s.impacts) out.push({ t: m.t, icon: 'stone', text: `Boulder lands, ${m.mass} kg` });
@@ -69,8 +77,8 @@ export const isDown = (r: Recording, id: string, tick: number) => (downs(r).get(
 export const raidersAt = (r: Recording, tick: number) => r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && alive(b, tick) && !isDown(r, b.id, tick));
 /** Raiders in the yard plus those still to come. */
 export function raidersLeft(r: Recording, tick: number) {
-  const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.type !== 'crew' && b.born <= tick).length;
-  return raidersAt(r, tick).length + Math.max(0, r.scenario.groups.reduce((n, g) => n + g.count, 0) - came);
+  const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.born <= tick).length;
+  return raidersAt(r, tick).length + Math.max(0, raidCount(r.scenario).total - came);
 }
 export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {

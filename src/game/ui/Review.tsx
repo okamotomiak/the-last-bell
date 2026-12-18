@@ -14,7 +14,7 @@ import { B, Kbd, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { engineAt, injuriesAt } from '../condition.ts';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
-import { About } from './Build.tsx';
+import { About, Budget } from './Build.tsx';
 import { Versus } from './Lab.tsx';
 import { EV, toneOf } from './Run.tsx';
 
@@ -26,6 +26,7 @@ function Why({ r }: { r: Recording }) {
   const stars = m === 'challenge' ? <ul className="wants">{starsOf(r).map((x, i) => <li key={i} data-got={x.got}><Star on={x.got} size={18} /> {x.text}</li>)}</ul> : null;
   return (
     <>
+      {m === 'challenge' && <Budget s={r.scenario} bp={r.blueprint} />}
       {won && stars}
       {h?.won && <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits. {h.down} down, {h.wrecked} wrecked, {h.lost} {h.lost === 1 ? 'piece' : 'pieces'} lost.</p>}
       {m === 'simulator' && <Versus />}

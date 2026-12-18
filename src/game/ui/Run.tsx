@@ -26,7 +26,7 @@ export function Status() {
   return (
     <div className="status">
       <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
-      <p><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
+      <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
       {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
       <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : th.spatial ? th.text : last.current.text}</p>
     </div>
