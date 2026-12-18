@@ -5,6 +5,7 @@ import { ENGINE } from './tune.ts';
 import {
   BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
+  riseShare,
 } from './model.ts';
 import { readScars } from './wounds.ts';
 
@@ -68,7 +69,7 @@ export const open = (i: Idea, known: readonly string[]) => !known.includes(i.id)
 export const add = (a: Price, b: Price, k = 1): Price => { const o: Price = { ...a }; for (const g of GOODS) if (b[g]) o[g] = (o[g] ?? 0) + b[g]! * k; return o; };
 export const times = (a: Price, k: number): Price => add({}, a, k);
 export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
-export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(p => PRICE[p.kind]), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => TIE[f.kind])].reduce<Price>((s, p) => add(s, p), {});
+export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(p => times(PRICE[p.kind], riseShare(p))), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => TIE[f.kind])].reduce<Price>((s, p) => add(s, p), {});
 export const priceText = (p: Price) => GOODS.filter(g => Math.ceil(p[g] ?? 0)).map(g => `${Math.ceil(p[g]!)} ${g}`).join(', ') || 'Free';
 
 /** What one building of a kind can hold of each good. */
@@ -127,6 +128,8 @@ export interface Village {
   stock: Stock; known: string[]; study: { id: string; left: number } | null; grow: number;
   sites: Record<string, Site>;
   repairs?: Record<string, number>;
+  /** the castle as it stood when the last wave came, to put back what broke */
+  castle?: { pieces: Piece[]; ties: Fastening[] };
   blocked?: Record<string, { open: number; clearing: boolean }>;
   scars?: Scar[];
   /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
@@ -143,6 +146,8 @@ export interface Ledger extends Village {
   /** barracks with a villager on the way, or inside */ arms: Record<string, 'coming' | 'inside'>;
   income: Stock; /** how far each workplace carries its goods */ ways: Record<string, number>;
   hands: Record<string, number>; coming: Wave; left: number;
+  /** pieces of the castle the last wave broke, and what putting them back costs */
+  broke: number; again: Price;
 }
 export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
 export const FIRST = 95;
@@ -178,6 +183,7 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { ...(p.kind === 'barracks' ? armed(v.sites[p.id]) : {}), waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 99) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
   const blocked = Object.fromEntries(Object.entries(v.blocked ?? {}).filter(([id,j]) => seen.has(id) && j && num(j.open,0,1) && typeof j.clearing === 'boolean'));
   const repairs = Object.fromEntries(Object.entries(v.repairs ?? {}).filter(([id, amount]) => seen.has(id) && num(amount, 0.000001, 1)));
+  const castle = v.castle && Array.isArray(v.castle.pieces) && Array.isArray(v.castle.ties) ? { pieces: v.castle.pieces.filter(p => p && Object.hasOwn(SPEC, p.kind) && typeof p.id === 'string' && [p.x, p.y, p.z, p.yaw].every(Number.isFinite)).slice(0, 1200), ties: v.castle.ties.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind) && typeof f.a === 'string' && typeof f.b === 'string').slice(0, 3000) } : undefined; // only a guide: every piece is checked again when it goes back
   const scars = Array.isArray(v.scars) ? v.scars.slice(-SCAR_LIMIT).filter(m => m && num(m.x, -60, 60) && num(m.z, -60, 60) && ['ash', 'dent', 'path'].includes(m.kind)) : [];
-  return { village: { ...v, used, piles: true, army: readArmy(v.army), repairs, scars, blocked, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }

@@ -1,7 +1,7 @@
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, isWreck, label, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, sizeOf, cost, inRect, isTrap, isWreck, label, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -150,7 +150,7 @@ export class Simulation {
       b.aux = open;
       this.movers.push({ b, kind: S.shape, open, want: 0, p: at, q, hinge: add(at, rot(q, [0, 0, -S.size[2] / 2])) }); this.poseMover(this.movers[this.movers.length - 1], true); return b;
     }
-    if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', S.size, at, q, false, { ...o, mode: 'kinematic' });
+    if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', sizeOf(p), at, q, false, { ...o, mode: 'kinematic' });
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
     return this.make(p.id, null, S.shape as BodyKind, S.size, at, q, false, o);

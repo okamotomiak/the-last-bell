@@ -1,7 +1,7 @@
 // Editing helpers and the collapse finder, without a browser. Run: npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ghosts, place, removePiece, spotFor, type Aim, type Brush, type Tool } from '../src/game/editing.ts';
+import { WALL, ghosts, place, removePiece, spotFor, type Aim, type Brush, type Tool } from '../src/game/editing.ts';
 import { indexOf, newRecording } from '../src/game/recording.ts';
 import { findCollapse, shotAt } from '../src/game/view/cinema.ts';
 import { KINDS, type Blueprint, type Scenario, type V3 } from '../src/sim/model.ts';
@@ -35,4 +35,13 @@ test('lowering a post below the deck puts it under, on the ground', () => {
   const onTop = ghosts(brush('post'), at, at, bp, s)[0]!.piece, under = ghosts({ ...brush('post'), lift: -1 }, at, at, bp, s)[0]!.piece;
   assert.ok(onTop!.y > deck.y, 'by default it stands on the deck');
   assert.ok(under!.y < deck.y, 'lowered, it goes under the deck');
+});
+
+test('stairs fit the wall they are aimed at, or take the steps that were set', () => {
+  const wall = (h: number) => ({ ...empty, pieces: [{ id: 'block-1', kind: 'block' as const, x: 0, z: 0, yaw: 0, y: h - 0.35 }] });
+  const stairs = (bp: Blueprint, steps = 0) => { const b = { ...brush('stairs'), wall: { ...WALL, steps } }, a = aim(0, 0.2, 0.35, [0, 0, 1], 'block-1'), at = spotFor(b, a, bp, s); return ghosts(b, at, at, bp, s)[0]!.piece!; };
+  assert.equal(stairs(wall(1.2)).rise, 3, 'a 1.2 m wall takes 3 steps');
+  assert.equal(stairs(wall(3.6)).rise, 9, 'a 3.6 m wall takes 9');
+  assert.equal(stairs(wall(2.4)).rise, undefined, 'a standard flight needs no count');
+  assert.equal(stairs(wall(1.2), 8).rise, 8, 'a count that was set wins');
 });

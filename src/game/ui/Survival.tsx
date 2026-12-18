@@ -1,6 +1,6 @@
 'use client';
 import { scoreKey } from '../../sim/armies.ts';
-import { heal as healed, healCost, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
+import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
@@ -9,15 +9,17 @@ import { Coming } from './Build.tsx';
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Between two waves: what happened, what it paid, what is broken, what comes next. */
 export function Between() {
-  const { sv, mend, heal, clear, locked } = usePick('sv', 'mend', 'heal', 'clear', 'locked'), s = useScenario(); if (!sv) return null;
+  const { sv, mend, heal, clear, restore, locked } = usePick('sv', 'mend', 'heal', 'clear', 'restore', 'locked'), s = useScenario(); if (!sv) return null;
   const h = sv.history.at(-1), next = preview(sv), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
+  const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
       {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}
-      {(fix > 0 || care > 0 || rubble.length > 0) && <div className="chores">
+      {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">
+        {lost > 0 && <button type="button" className="go" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{redo >= 0 ? `−${redo}` : `+${-redo}`}</b></button>}
         {fix > 0 && <button type="button" className="btn" disabled={!mends.paid} onClick={() => mend()}><Icon n="repair" size={18} /><span>{mends.all || !mends.paid ? 'Repair' : 'Repair some of'} {worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">−{mends.paid || fix}</b></button>}
         {care > 0 && <button type="button" className="btn" disabled={!cures.paid} onClick={() => heal()}><Icon n="people" size={18} /><span>{cures.all || !cures.paid ? 'Heal' : 'Heal some of'} {s1(ill, 'wounded defender')}</span><b className="num">−{cures.paid || care}</b></button>}
         {rubble.length > 0 && <button type="button" className="btn" onClick={() => clear()}><Icon n="erase" size={18} /><span>Clear {s1(rubble.length, 'broken part')}</span><b className="num">+{Math.round(back)}</b></button>}

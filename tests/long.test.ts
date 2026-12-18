@@ -77,3 +77,12 @@ test('waves grow, and every idea can be reached and opens something real', () =>
   const size = (n: number) => { const w = waveOf(4, n, 'normal'); return Object.values(w.people).reduce((a, b) => a + b!, 0) + w.engines.length * 4; }; assert.ok(size(1) <= 3 && size(6) > size(1) && size(16) > size(6));
   const known = new Set<string>(); for (let i = 0; i < IDEAS.length; i++) for (const x of IDEAS) if (x.needs.every(n => known.has(n))) known.add(x.id); assert.equal(known.size, IDEAS.length); for (const x of IDEAS) for (const g of x.gives ?? []) assert.ok(LONG.allowed.includes(g as Kind) || LONG.units!.includes(g as UnitKind), g);
 });
+test('rebuild puts back what the last wave broke and clears what fell', () => {
+  const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; s.realm!.s.stock.wood = 200;
+  put(s, [piece('post-1', -0.8, 3), piece('post-2', 0, 3), piece('post-3', 0.8, 3)]); run(s, 1);
+  (s.realm as unknown as { wave(): void }).wave(); // the castle is noted as the wave comes
+  s.discard(s.body('post-2')!); run(s, 1); assert.equal(s.realm!.report(true)!.ledger.broke, 1);
+  const w = s.realm!.s.stock.wood; s.command({ type: 'rebuild' });
+  assert.ok(s.body('post-2') && !s.body('post-2')!.gone, 'it is back'); assert.ok(s.realm!.s.stock.wood < w); assert.equal(s.realm!.report(true)!.ledger.broke, 0);
+  s.command({ type: 'sell', id: 'post-3' }); s.step(); assert.equal(s.realm!.report(true)!.ledger.broke, 0, 'taken down on purpose is not broken'); s.free();
+});

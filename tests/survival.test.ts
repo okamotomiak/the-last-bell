@@ -5,7 +5,7 @@ import { plan, row } from '../src/sim/layout.ts';
 import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { ENGINE, TUNE, tickOf, timeOf, type SimEvent } from '../src/sim/tune.ts';
-import { applyResult, buy, canAfford, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
+import { applyResult, buy, canAfford, rebuild, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
   lodging, spend, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
 import { DIALS, PRESETS, compareRuns, dialsToOptions, summarizeEvents } from '../src/sim/simulator.ts';
 
@@ -278,4 +278,17 @@ test('a save with every place filled loads again, and so does one from before th
     const units = Array.from({ length: n }, (_, i) => ({ id: `guard-${i + 1}`, kind: 'guard' as const, x: -5 + (i % 12) * 0.9, y: 0, z: i < 12 ? -0.5 : 0.5, yaw: 0 }));
     assert.equal(parseSurvival(JSON.stringify({ ...s, history: [won(1), won(2)], blueprint: { ...s.blueprint, units } })).blueprint.units.length, n);
   }
+});
+
+test('rebuild puts back what a wave broke, with its ties, and pays for it', () => {
+  const pieces = [post(1, -0.775), post(2, 0), post(3, 0.775)], fastenings = pieces.map((p, i) => ({ id: 'f-' + (i + 1), a: p.id, b: 'ground', kind: 'rope' as const }));
+  const s = parseSurvival(purchased(start, { ...start.blueprint, pieces, fastenings }));
+  const hit = applyResult(s, { won: true, reason: 'The bell still stands', tick: tickOf(75), events: [], survey: { ...s.blueprint, pieces: s.blueprint.pieces.filter(p => p.id !== 'post-2'), fastenings: s.blueprint.fastenings.filter(f => f.a !== 'post-2') } });
+  assert.deepEqual(hit.broken?.pieces.map(p => p.id), ['post-2']);
+  assert.deepEqual(parseSurvival(JSON.parse(JSON.stringify(hit))).broken?.pieces.map(p => p.id), ['post-2'], 'it survives a save');
+  const back = rebuild(hit);
+  assert.ok(back.blueprint.pieces.some(p => p.id === 'post-2') && back.blueprint.fastenings.some(f => f.a === 'post-2'));
+  assert.equal(back.broken, undefined);
+  assert.ok(back.credits < hit.credits);
+  assert.equal(rebuild({ ...hit, credits: 0 }).broken?.pieces.length, 1, 'without credits it stays on the list');
 });

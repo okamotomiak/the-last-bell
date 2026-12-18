@@ -1,6 +1,6 @@
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
-import { FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, pruneFastenings,
+import { FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import type { Survey } from './sim.ts';
@@ -15,6 +15,8 @@ export interface SurvivalState {
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
   loose?: Fastening[];
+  /** what the last wave broke beyond repair, as it stood before, so it can be put back */
+  broken?: { pieces: Piece[]; fastenings: Fastening[] };
 }
 
 /** Pay for holding a wave. Parsing a save checks against the same sum. */
@@ -184,9 +186,27 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length };
   const next = balance({ ...s, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
     over: !won, won: s.won || (won && s.wave === 10), stones: s.stones + (won ? 14 : 0),
-    carried: survey.pieces.map(p => p.id), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, s.credits + earned);
+    carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, s.credits + earned);
   return { ...next, best: Math.max(s.best, next.score) };
 }
+
+function brokenBy(bp: Blueprint, loose: Fastening[], survey: Survey) {
+  const left = new Set(survey.pieces.map(p => p.id)), pieces = bp.pieces.filter(p => !left.has(p.id)).map(({ wear: _, ...p }) => p), gone = new Set(pieces.map(p => p.id));
+  return { pieces, fastenings: [...bp.fastenings, ...loose].filter(f => gone.has(f.a) || gone.has(f.b)) };
+}
+/** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits and stone go. */
+export function rebuild(s: SurvivalState): SurvivalState {
+  if (s.over) return s;
+  let cur = repair(salvage(s)); const sc = survivalScenario(s), todo = [...(s.broken?.pieces ?? [])].sort((a, b) => a.y - b.y), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
+  for (const p of todo) {
+    const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)); if (have.has(p.id) || placementError(p, bp.pieces, sc, bp.rubble)) { left.push(p); continue; }
+    have.add(p.id); const tied = new Set(bp.fastenings.map(f => pairKey(f.a, f.b))), on = (id: string) => id === 'ground' || have.has(id), add = ties.filter(f => on(f.a) && on(f.b) && (f.a === p.id || f.b === p.id) && !tied.has(pairKey(f.a, f.b)));
+    const r = buy(cur, { ...bp, pieces: [...bp.pieces, p], fastenings: [...bp.fastenings, ...add] }); if (typeof r === 'string') left.push(p); else cur = r;
+  }
+  const gone = new Set(left.map(p => p.id));
+  return { ...cur, broken: left.length ? { pieces: left, fastenings: ties.filter(f => gone.has(f.a) || gone.has(f.b)) } : undefined };
+}
+export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 
 function quote(s: SurvivalState, after: Blueprint) {
   if (s.over) return 'The siege is over.';
@@ -254,6 +274,11 @@ export function heal(s: SurvivalState, id?: string | null): SurvivalState {
   return balance({ ...s, blueprint: { ...s.blueprint, units: s.blueprint.units.map(u => (well.has(u.id) ? { ...u, hp: UNIT_SPEC[u.kind].hp, wounds: undefined } : u)) } }, credits);
 }
 
+/** A convenience, not a record: a bad list is dropped rather than failing the save. */
+function readBroken(b: unknown, bp: Blueprint, scenario: Scenario): { broken?: SurvivalState['broken'] } {
+  const x = b as SurvivalState['broken']; if (!x || !Array.isArray(x.pieces) || !Array.isArray(x.fastenings) || x.pieces.length > 1200) return {};
+  try { const all = parseBlueprint({ ...bp, pieces: [...bp.pieces, ...x.pieces], fastenings: x.fastenings, units: [], rubble: [] }, { survival: scenario }); return { broken: { pieces: all.pieces.slice(bp.pieces.length), fastenings: all.fastenings } }; } catch { return {}; }
+}
 export function salvageValue(r: Rubble) {
   const spec = SPEC[r.from], length = spec.size[r.from === 'post' ? 1 : 0];
   const left = r.dims[r.kind === 'log' ? 1 : 0];
@@ -338,5 +363,5 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!Array.isArray(carried) || carried.length > pieces.size || new Set(carried).size !== carried.length || carried.some(id => !pieces.has(id)))
     throw new Error('Invalid list of surviving pieces.');
   return { version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
-    best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing };
+    best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
 }

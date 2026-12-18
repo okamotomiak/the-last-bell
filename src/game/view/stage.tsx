@@ -3,7 +3,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, sizeOf, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { ballistic } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { Labels, type Tone } from './labels.ts';
@@ -119,7 +119,7 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   if (s.objective) { m.dashes([[b[0] - 1.3, b[1] + s.markY, b[2]], [b[0] + 1.3, b[1] + s.markY, b[2]]], 0.03, TONE.chalk, 0.12, 0.08); }
   for (const [i, l] of threat.entries()) { m.dashes(l.pts.slice(8), 0.028, TONE.ember, 0.35, 0.25); m.ring(l.to[0], l.to[1], l.to[2], 0.34, 0.04, TONE.ember, 0.35, 12, t * 0.4); m.cross(l.to[0], l.to[1], l.to[2], 0.17, 0.04, TONE.ember); if (threat.length < 9) tag(l.to[0], l.to[1] + 1.7 + (i % 3) * 0.42, l.to[2], small() ? l.text.split(', ')[1] : l.text, 'danger'); }
   for (const x of s.engines ?? []) { if (x.shots?.length) continue; const dx = b[0] - x.x, dz = b[2] - x.z, L = Math.hypot(dx, dz) || 1; if (x.type === 'ram' || x.type === 'tower') for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, x.z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } tag(x.x, x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, x.z, label(x.id), 'danger'); }
-  const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p && !live.hide) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + SPEC[p.kind].size[1] / 2 + 0.5, p.z, label(p.id)); if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
+  const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p && !live.hide) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, label(p.id)); if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
   if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
   handMarks(m, tag, s, q);
 }

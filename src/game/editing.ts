@@ -1,6 +1,6 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
-  ARCH, RACK, boxObb, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  ARCH, RACK, RISE, boxObb, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
   type Blueprint, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
@@ -15,11 +15,13 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean }
-export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false };
+export interface Wall { wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
+export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false, steps: 0 };
+/** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
+const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
 export interface Brush { tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
-export interface Spot { mounted?: true; x: number; z: number; yaw: number; roll: number; y?: number }
+export interface Spot { mounted?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number }
 export interface Ghost { piece?: Piece; unit?: Unit; error: string | null }
 
 const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.round(v / s) * s, rad = (d: number) => (d * Math.PI) / 180, deg = (a: number) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
@@ -56,9 +58,10 @@ function lean(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
 function climb(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
   const o = obb(hit); let n = a.n; if (Math.abs(n[1]) > 0.5) { let most = -1; for (const i of [0, 2] as const) { const k = (a.x - o.c[0]) * o.ax[i][0] + (a.z - o.c[2]) * o.ax[i][2], e = 1 - Math.max(0, o.h[i] - Math.abs(k)); if (e > most) { most = e; n = o.ax[i].map(v => v * (k < 0 ? -1 : 1)) as V3; } } }
   const L = Math.hypot(n[0], n[2]) || 1, nx = n[0] / L, nz = n[2] / L, yaw = (deg(Math.atan2(-nx, -nz)) + b.yaw) % 360, kind = b.tool as Kind, turn = Math.abs(nx) > 0.9 || Math.abs(nz) > 0.9, x0 = turn && Math.abs(nx) < 0.5 && !b.free ? grid(a.x) : a.x, z0 = turn && Math.abs(nz) < 0.5 && !b.free ? grid(a.z) : a.z;
+  const rise = kind === 'stairs' ? stepsFor(b, o.c[1] + aabbHalf(o)[1] - surfaceAt(x0, z0, [], sc.terrain)) : undefined;
   const flat = (p: Piece) => { const q = obb(p); return { ...q, c: [q.c[0], 0, q.c[2]] as V3, h: [q.h[0], 1, q.h[2]] as V3 }; }, near = all.filter(p => !isTrap(p.kind) && p.kind !== 'brace' && Math.hypot(p.x - hit.x, p.z - hit.z) < 5).map(flat); let best = { x: x0, z: z0 };
-  for (let t = 3; t > -1; t -= 0.02) { const p = { x: x0 + nx * t, z: z0 + nz * t }, q = flat({ id: '', kind, ...p, y: 0, yaw }); if (near.some(o => overlaps(q, o))) break; best = p; }
-  return { x: r3(best.x), z: r3(best.z), yaw, roll: 0 };
+  for (let t = 3; t > -1; t -= 0.02) { const p = { x: x0 + nx * t, z: z0 + nz * t }, q = flat({ id: '', kind, ...p, y: 0, yaw, rise }); if (near.some(o => overlaps(q, o))) break; best = p; }
+  return { x: r3(best.x), z: r3(best.z), yaw, roll: 0, rise };
 }
 
 function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, yaw: number): Spot | null {
@@ -143,7 +146,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   else { const along = Math.abs(dx) >= Math.abs(dz), p = kind === 'post' ? 0.775 : along ? px : pz, n = Math.min(40, Math.floor(L / p + 0.3)), u = kind === 'post' && L > 0 ? [dx / L, dz / L] : along ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; for (let i = 0; i <= n; i++) spots.push([from.x + u[0] * i * p, from.z + u[1] * i * p]); }
   const all = [...bp.pieces]; let n = +nextId(kind, all).split('-')[1];
   for (const [x, z] of spots) {
-    const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw }; if (from.roll) piece.roll = from.roll; piece.y = r3(under && !isTrap(kind) ? restUnder(piece, all, sc.terrain) : restY(piece, all, sc.terrain) + (isTrap(kind) ? 0 : b.lift));
+    const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw }; if (from.roll) piece.roll = from.roll; if (kind === 'stairs') { const r = from.rise ?? stepsFor(b); if (r !== 6) piece.rise = r; } piece.y = r3(under && !isTrap(kind) ? restUnder(piece, all, sc.terrain) : restY(piece, all, sc.terrain) + (isTrap(kind) ? 0 : b.lift));
     const error = placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
   }
   return out;

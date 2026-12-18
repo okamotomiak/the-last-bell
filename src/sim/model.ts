@@ -17,7 +17,7 @@ export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
-export interface Piece { mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+export interface Piece { mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 export interface Fastening { id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
@@ -84,7 +84,7 @@ export const SPEC: Record<Kind, Spec> = {
   gate: { size: [2.4, 2.2, 0.24], cost: 16, name: 'Gate', pitch: 2.42, mat: 'wood', shape: 'gate', blurb: 'Slides up and down on your order.' },
   bridge: { size: [2.4, 0.2, 3], cost: 18, name: 'Drawbridge', pitch: 2.42, mat: 'wood', shape: 'bridge', blurb: 'Crosses a moat. Raise it on your order.' },
   steps: { size: [1.2, 1.2, 1.2], cost: 5, name: 'Short stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Up to a low wall, 0.8 to 1.6 m. Raiders can use them too.' },
-  stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Up to a deck or a high wall, 2 to 2.8 m. Raiders can use them too.' },
+  stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck they are aimed at, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
   ballista: { size: [0.9, 0.9, 1.3], cost: 20, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 26, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 7, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
@@ -131,7 +131,7 @@ export const MOAT = { depth: 1.5, water: -0.35 };
 export const CALM: Weather = { rain: 0, wind: [0, 0], sky: 'day' };
 
 export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Unit[] }) =>
-  b.pieces.reduce((s, p) => s + (p.fixed ? 0 : SPEC[p.kind].cost), 0) +
+  b.pieces.reduce((s, p) => s + (p.fixed ? 0 : Math.ceil(SPEC[p.kind].cost * riseShare(p))), 0) +
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
@@ -155,8 +155,13 @@ export const pieceQ = (p: Pick<Piece, 'yaw' | 'roll'>): Q4 => {
   const q = yawQ((p.yaw * Math.PI) / 180);
   return p.roll ? qmul(q, axisQ([0, 0, 1], (p.roll * Math.PI) / 180)) : q;
 };
-export function obb(p: Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'yaw' | 'roll'>): OBB {
-  const s = SPEC[p.kind].size, q = pieceQ(p);
+/** Stairs come in any number of 0.4 m steps; everything else is the size its kind says. */
+export const RISE = { min: 2, max: 10, step: 0.4 } as const;
+/** Stairs are priced by their steps, against the six of a standard flight. */
+export const riseShare = (p: Pick<Piece, 'kind' | 'rise'>) => (p.kind === 'stairs' && p.rise ? p.rise / 6 : 1);
+export const sizeOf = (p: Pick<Piece, 'kind' | 'rise'>): V3 => p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size;
+export function obb(p: Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'yaw' | 'roll' | 'rise'>): OBB {
+  const s = sizeOf(p), q = pieceQ(p);
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
 }
 /** Stairs climb towards their own +z, in steps of 0.4 m each way. */
@@ -164,7 +169,7 @@ export const isStairs = (k: string | undefined) => k === 'steps' || k === 'stair
 /** The solid under each step, as centre and half extents in the piece's own frame. */
 export const treads = (size: V3): { c: V3; h: V3 }[] => Array.from({ length: Math.round(size[1] / 0.4) }, (_, i) => ({ c: [0, (i + 1) * 0.2 - size[1] / 2, (i + 0.5) * 0.4 - size[2] / 2], h: [size[0] / 2, (i + 1) * 0.2, 0.2] }));
 /** The boxes that make up a piece. One, for all but stairs. */
-export const solids = (p: Piece): OBB[] => { const o = obb(p); return isStairs(p.kind) ? treads(SPEC[p.kind].size).map(t => ({ c: add(o.c, rot(pieceQ(p), t.c)), h: t.h, ax: o.ax })) : [o]; };
+export const solids = (p: Piece): OBB[] => { const o = obb(p); return isStairs(p.kind) ? treads(sizeOf(p)).map(t => ({ c: add(o.c, rot(pieceQ(p), t.c)), h: t.h, ax: o.ax })) : [o]; };
 export const boxObb = (b: Box): OBB => ({ c: b.c, h: b.h, ax: WORLD });
 export const aabbHalf = (o: OBB): V3 =>
   [0, 1, 2].map(i => Math.abs(o.ax[0][i]) * o.h[0] + Math.abs(o.ax[1][i]) * o.h[1] + Math.abs(o.ax[2][i]) * o.h[2]) as V3;
@@ -343,6 +348,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     if (p.mounted === true) q.mounted = true;
     if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge') fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
+    if (p.rise !== undefined) { if (p.kind !== 'stairs' || !Number.isInteger(p.rise) || p.rise < RISE.min || p.rise > RISE.max) fail(`Bad step count for ${p.id}`); q.rise = p.rise; }
     if (p.wear) q.wear = Math.min(0.95, Math.max(0, p.wear));
     const err = placementError(q, pieces, s);
     if (err) fail(`${label(p.id)}: ${err}`);
