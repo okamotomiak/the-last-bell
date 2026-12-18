@@ -142,8 +142,6 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
 .three .card .foot { margin: 0; padding-top: 0; justify-self: end; }
 .three .card .icon { margin: 0; }
 @media (max-width: 900px), (max-height: 545px) {
-  .atlas { display: block; }
-  .prospect { display: none; }
   .yards .best { display: block; }
   .yards button { grid-template-columns: 2ch 25px 1fr auto; gap: 7px; padding-inline: 4px; }
   .three .card { grid-template-columns: 34px minmax(0,1fr) auto; column-gap: 10px; padding: 12px 6px; }
@@ -293,3 +291,70 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
   .army-picker button { flex: 1; justify-content: center; padding: .4rem; line-height: 1.1; }
   .army-picker button .icon { display: none; }
 }
+
+/* Keep the selected yard and its entry button together as the list scrolls. */
+@media (max-width: 900px), (max-height: 660px) {
+  .atlas { grid-template-columns: 46% minmax(0,1fr); gap: 3vw; }
+  .atlas .prospect img { max-height: 25dvh; }
+  .atlas .folio { padding: 9px 0; }
+  .atlas .folio h3 { font-size: 1.55rem; }
+  .atlas .folio p { margin: 6px 0; }
+  .atlas .terms { gap: 4px 14px; margin: 7px 0; padding-block: 6px; }
+  .atlas .folio .go { min-height: 42px; }
+}
+@media (max-width: 699px), (max-height: 440px) {
+  .page:has(.atlas) { padding-bottom: 0; }
+  .atlas { display: block; }
+  .atlas .prospect { top: auto; bottom: 0; background: var(--color-pitch); border-top: 2px solid var(--rule); }
+  .atlas .prospect figure, .atlas .folio p, .atlas .terms, .top .budget-spent { display: none; }
+  .atlas .folio { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline: 8px; }
+  .atlas .folio h3 { font-size: 1.2rem; }
+  .atlas .folio button { flex: none; padding-inline: 10px; }
+}
+.budget { padding-block: 7px; border-block: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.budget p { margin: 0; }
+.budget b { color: var(--color-ochre); }
+
+/* Sites places its Share control over the lower right of the game. */
+.shell[data-hosted='true'] .dock:has(.start) { padding-right: calc(132px + var(--r)); }
+.shell[data-hosted='true'] .review { padding-bottom: calc(64px + var(--b)); }
+@media (max-width: 699px), (max-height: 440px) {
+  .shell[data-hosted='true'] .atlas .prospect { padding-right: calc(124px + var(--r)); }
+}
+@media (max-width: 480px) {
+  .shell[data-hosted='true'] .atlas .folio { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 600px) {
+  .shell[data-hosted='true'] .dock:has(.start) { padding-right: calc(8px + var(--r)); padding-bottom: calc(60px + var(--b)); }
+}
+
+/* Yard signals. Keep the sightline between the tool and the wall clear. */
+.tag.schedule { background:#202825f5; color:#ffe4af; border-left:3px solid #ef9450; }
+.stage .above .tip.blocked { display:block; color:#ffb899; border-left:4px solid #eb744c; width:fit-content; padding:6px 10px; }
+:is(.num,.inspect,.review,.status,.purse,.tag,.line,.tip) { font-feature-settings: "tnum" 1,"lnum" 1; font-variant-numeric: lining-nums tabular-nums; }
+.status .num { display:inline-block; min-width:2ch; text-align:right; }
+.status .time .num, .purse > p > .num { display:inline-block; min-width:3ch; text-align:right; }
+.inspect header b { color:#ffcf87; }
+.coach ~ .above .tip.blocked, .news ~ .above .tip.blocked { position:absolute; bottom:5.5rem; left:0; }
+.stage:has(.coach,.news) .above:has(.tip.blocked) { justify-content:flex-end; }
+.panel.inspect { background:#182321f7; border-top:2px solid #d69d58; color:#f9eed6; }
+.inspect :is(h2,h3,dt,.num) { color:#ffcf87; }
+.inspect .dim { color:#c3ccc0; }
+.orders .cmd[aria-pressed=true] {
+  background:#25483c; color:#fff4cf; border-color:#efbc68;
+  box-shadow:inset 0 3px #ffd27b,inset 0 0 0 1px #c08b48,0 2px #101914;
+}
+.orders .cmd[aria-pressed=true] kbd { color:#302013; background:#ffd27b; border-color:#ffd27b; }
+.orders .cmd[aria-pressed=true] > :first-child { filter:brightness(1.25); }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-calm=true]) .cmd { transition:transform 105ms ease-out; }
+  html:not([data-calm=true]) .cmd:active { transform:translateY(2px) scale(.96,.91); }
+}
+.line .mark[data-lit=true] { background:#78401b; outline:2px solid #ffdc81; z-index:3; }
+.signal,.event-key { position:absolute; pointer-events:none; z-index:4; }
+.signal { bottom:calc(50% + 16px); height:min(28vh,210px); width:3px; margin-left:-1px; background:linear-gradient(transparent,#ffc156 65%,#fff1b7); }
+.event-key { bottom:calc(100% + 20px); width:min(18rem,76vw,calc(100% + 11rem)); padding:7px 10px; border-block:1px solid #dfac67; background:#17221ff7; font-size:.94rem; line-height:1.18; color:#fff2dc; }
+.event-key b { color:#ffc56c; white-space:nowrap; }
+.event-key :is(img,svg) { display:inline-block; vertical-align:middle; }
+.event-key div { display:flex; gap:5px; align-items:center; margin-top:6px; color:#ddd3bd; border-top:1px solid #5a5b47; padding-top:5px; }
+.event-key div > :not(:first-child) { margin-left:6px; }

@@ -1,8 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { CAPTAIN, SOLDIER, cueOf, cueOfOrder } from '../src/game/voice.ts';
+import { CAPTAIN, SOLDIER, clearSpeech, cueOf, cueOfOrder } from '../src/game/voice.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
+import { useGame } from '../src/game/store.ts';
+
+test('win and loss captions clear on replay, seek and rebuild', () => {
+  const original = useGame.getState();
+  try {
+    for (const said of [CAPTAIN.win[0], CAPTAIN.lose[0]]) {
+      useGame.setState({ phase: 'run' });
+      useGame.setState({ said });
+      useGame.setState({ phase: 'review' });
+      assert.equal(useGame.getState().said, null);
+      useGame.setState({ said });
+      clearSpeech();
+      assert.equal(useGame.getState().said, null);
+      useGame.setState({ said });
+      useGame.setState({ phase: 'build' });
+      assert.equal(useGame.getState().said, null);
+    }
+  } finally { useGame.setState(original); }
+});
 
 const ev = (type: SimEvent['type'], observed = ''): SimEvent => ({ tick: 1, type, id: 'x', contacts: [], observed, pos: [0, 0, 0] });
 
@@ -18,6 +37,9 @@ test('the captain calls the moments that matter, and only those', () => {
   assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'captain', side: 'raid' }, false), 'captain');
   assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'guard', side: 'home' }, false), 'loss');
   assert.equal(cueOf(ev('down'), { kind: 'unit', type: 'villager', side: 'home' }, false), null);
+  assert.equal(cueOf(ev('ladder-up'), undefined, false), 'ladder');
+  assert.equal(cueOf({ ...ev('ladder-up'), crossing: true }, undefined, false), null);
+  assert.equal(cueOf({ ...ev('climb'), crossing: true }, undefined, false), 'climb');
   assert.equal(cueOf(ev('fall'), undefined, false), null);
   assert.equal(cueOf(ev('ignite'), { kind: 'engine', type: 'ram', side: 'raid' }, false), 'burning');
   assert.equal(cueOf({ ...ev('learnt'), other: 'oil' }, undefined, true), 'arrows');

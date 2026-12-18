@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { FASTEN_COST, LOOSE, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
@@ -10,7 +10,7 @@ import { toYard } from '../keys.ts';
 import { GROUPS } from '../siege.ts';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
-import { about, coming, weatherWords } from '../story.ts';
+import { about, coming, raidCount, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
@@ -33,7 +33,10 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
 function Tile({ t, over }: { t: Tool; over: boolean }) {
-  const on = useGame(g => g.tool === t), a = about(t)!; return <button type="button" className="tile" aria-pressed={on} title={`${a.name}. ${a.line}`} aria-label={`${a.name}, ${toolCost(t)} credits. ${a.line}`} data-dear={over} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={26} /><span>{a.name}</span><i className="num">{toolCost(t)}</i><Kbd k={t} /></button>;
+  const on = useGame(g => g.tool === t), a = about(t)!;
+  const extra = isBuild(t) || t === 'arch' || (isPieceTool(t) && !isTrap(t) && !LOOSE.includes(t) && (isWood(t) || isStone(t)));
+  const price = `${a.name}, ${toolCost(t)} credits${extra ? ' plus automatic ties where needed' : ''}. ${a.line}`;
+  return <button type="button" className="tile" aria-pressed={on} title={price} aria-label={price} data-dear={over} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={26} /><span>{a.name}</span><i className="num">{toolCost(t)}{extra && '+'}</i><Kbd k={t} /></button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
@@ -57,12 +60,12 @@ export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ?
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 export function Tip() {
   const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
-  if (tag && (tag.detail || (tag.error && tag.n > 0))) return <p className="tip panel" role="status">
-    <span className="sr-only">{tag.error || tag.price}</span>
-    {tag.detail && <b>{tag.detail}</b>}
-    {tag.error && tag.n > 0 ? <span className="bad"> {tag.price}</span> : null}
+  if (tag?.error) return <p className="tip panel blocked" role="status"><b>{tag.error}</b>{tag.n > 0 && <> · {tag.price}</>}</p>;
+  if (tag?.detail) return <p className="tip panel" role="status">
+    <span className="sr-only">{tag.error || (tag.breakdown ?? '') + tag.price}</span>
+    <b>{tag.detail}</b>
   </p>;
-  return <p className="tip panel" role="status">{tag && <span className="sr-only">{tag.error || tag.price}</span>}{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></p>;
+  return <p className="tip panel" role="status">{tag && <span className="sr-only">{tag.error || (tag.breakdown ?? '') + tag.price}</span>}{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></p>;
 }
 const Count = ({ label, n, min, max, go }: { label: string; n: number; min: number; max: number; go: (n: number) => void }) => <div className="count" role="group" aria-label={label}><span>{label}</span><button type="button" className="btn" aria-label={`${label}: fewer`} disabled={n <= min} onClick={() => go(n - 1)}>−</button><output>{n}</output><button type="button" className="btn" aria-label={`${label}: more`} disabled={n >= max} onClick={() => go(n + 1)}>+</button></div>;
 /** Beside the thumb: what can be done with the piece in hand. */
@@ -114,11 +117,23 @@ function Inspector() {
   );
 }
 export function Coming({ s }: { s: Scenario }) {
-  const list = coming(s), sky = weatherWords(s); return <><h3>What is coming</h3>{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Math.round(c.t)} s</span><Icon n={c.icon} size={20} /><span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
+  const list = coming(s), sky = weatherWords(s), { troops, crew, total } = raidCount(s);
+  return <><h3>What is coming</h3>{crew > 0 && <p><b>{total} raiders</b> · {troops} troops + {crew} crew</p>}{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Number(c.t.toFixed(1))} s</span><Icon n={c.icon} size={20} /><span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
+}
+/** Use the starting layout as the baseline, so removing starter pieces
+ * also shows a credit and a fixed castle still costs nothing. */
+export function Budget({ s, bp }: { s: Scenario; bp: Blueprint }) {
+  if (s.budget === null) return null;
+  const start = s.starter ? cost(s.starter) : 0, spent = cost(bp), change = spent - start;
+  const ties = spent - cost({ ...bp, fastenings: [] });
+  return <div className="budget">
+    <p>Starting yard <b>{start}</b> · Your changes <b>{change > 0 ? '+' : ''}{change}</b></p>
+    <p><b>{spent} of {s.budget}</b> credits spent{ties > 0 && `, including ${ties} for ties`}</p>
+  </div>;
 }
 function Brief({ s }: { s: Scenario }) {
   const bp = useGame(g => g.bp), not = PALETTE.filter(g => !g.kinds.some(k => allowed(k, s))).map(g => g.name.toLowerCase());
-  return <><h2>{s.lesson}</h2><p>{s.brief}</p><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> Keep the bell frame whole</li></ul>{not.length > 0 && !s.fixed && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
+  return <><h2>{s.lesson}</h2><p>{s.brief}</p><Budget s={s} bp={bp} /><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> Keep the bell frame whole</li></ul>{not.length > 0 && !s.fixed && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
 }
 /** The panel on the left while building. It slides away. */
 function Yard() {
@@ -132,6 +147,6 @@ export function Purse() {
   const { bp, sv, sid } = usePick('bp', 'sv', 'sid'), s = useScenario(), spent = cost(bp), n = stones(bp); if (modeOf(sid) === 'survival') return <p className="purse"><Icon n="coin" size={18} /><b className="num">{Math.floor(sv?.credits ?? 0)}</b> credits<span className="dim"> {sv?.stones ?? 0} stones left</span><span className={bp.units.length >= (s.crew ?? 99) ? 'warm' : 'dim'}> {bp.units.length} of {s.crew} defenders</span></p>;
   if (s.budget === null) return <p className="purse"><b className="num">{bp.pieces.length}</b> pieces<span className="dim"> worth {spent} credits</span></p>;
   const left = s.budget - spent, over = left < 0, rock = Number.isFinite(s.stoneSupply) && s.allowed.some(isStone);
-  return <div className="purse" title={`Spent ${spent} of ${s.budget}. The second star needs ${s.thrift} or less.`}><p className={over ? 'bad' : ''}><b className="num">{Math.abs(left)}</b> {over ? 'credits over' : 'credits left'}{rock && <span className={n > s.stoneSupply ? 'bad' : 'dim'}> {Math.max(0, s.stoneSupply - n)} stones</span>}{s.crew !== undefined && <span className={bp.units.length > s.crew ? 'bad' : 'dim'}> {bp.units.length} of {s.crew} defenders</span>}</p><div className="bar"><i className={over ? 'bad' : spent <= s.thrift ? 'good' : 'warm'} style={{ width: `${Math.min(100, (spent / s.budget) * 100)}%` }} /><u style={{ left: `${(s.thrift / s.budget) * 100}%` }} /></div></div>;
+  return <div className="purse" title={`Spent ${spent} of ${s.budget}. The second star needs ${s.thrift} or less.`}><p className={over ? 'bad' : ''}><b className="num">{Math.abs(left)}</b> {over ? 'credits over' : 'credits left'}<span className="dim budget-spent"> · {spent}/{s.budget} spent</span>{rock && <span className={n > s.stoneSupply ? 'bad' : 'dim'}> {Math.max(0, s.stoneSupply - n)} stones</span>}{s.crew !== undefined && <span className={bp.units.length > s.crew ? 'bad' : 'dim'}> {bp.units.length} of {s.crew} defenders</span>}</p><div className="bar"><i className={over ? 'bad' : spent <= s.thrift ? 'good' : 'warm'} style={{ width: `${Math.min(100, (spent / s.budget) * 100)}%` }} /><u style={{ left: `${(s.thrift / s.budget) * 100}%` }} /></div></div>;
 }
 export function Build() { return <><Yard /><Inspector /><div className="above"><Tip /><Adjust /></div></>; }

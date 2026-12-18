@@ -1,6 +1,6 @@
 import { Vector3, type Camera } from 'three';
 
-export type Tone = '' | 'good' | 'danger' | 'danger impact';
+export type Tone = '' | 'good' | 'danger' | 'danger impact' | 'schedule';
 type Box = { x: number; y: number; w: number; h: number };
 const project = new Vector3();
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -46,6 +46,10 @@ export class Labels {
     // Hold the price clear of the soldier even at the widest zoom.
     const centerY = above ? ay - height - 10 : ay;
     box.x = clamp(ax, half + 4, w - half - 4);
+    // Keep the timer to the side of the impact lane, with a leader back
+    // to its first target. Tight screens stack vertically as a fallback.
+    const side = tone === 'schedule' && Math.max(ax,w-ax) > box.w + 82 ? (ax < w/2 ? 1 : -1) : 0;
+    if (side) box.x = ax + side * (half + 72);
     // On a landscape phone, keep the approach marker clear of the tutorial.
     if (tone === 'danger' && ay > h * 0.55 && h < 500 && this.host.closest('.stage')?.querySelector('.coach')) {
       box.x = clamp(box.x, 262 + half, w - half - 4);
@@ -62,6 +66,13 @@ export class Labels {
     }
     node.style.transform = `translate(${Math.round(box.x - half)}px,${Math.round(box.y - height)}px)`;
     const shift = ay - box.y;
+    if (side) {
+      const dx = ax - box.x + side * half;
+      lead.hidden = false;
+      lead.style.cssText = `left:${side > 0 ? 0 : 100}%;top:50%;width:${Math.hypot(dx,shift)}px;height:1px;transform:rotate(${Math.atan2(shift,dx)}rad)`;
+      return;
+    }
+    if (lead.style.width) lead.style.cssText = '';
     lead.hidden = !!edge || Math.abs(shift) < height + 4;
     if (!lead.hidden) {
       lead.style.height = `${Math.abs(shift) - height}px`;

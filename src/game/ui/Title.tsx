@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
 import { CHALLENGES, SCENARIOS } from '../../sim/scenarios.ts';
 import type { Difficulty, SurvivalState } from '../../sim/survival.ts';
+import { raidCount } from '../story.ts';
 import { load } from '../storage.ts';
 import { modeOf, useGame } from '../store.ts';
 import { openGuide } from '../guide/open.tsx';
@@ -55,18 +56,17 @@ export const Page = ({ title, note, children }: { title: string; note: string; c
 function Challenges() {
   const { progress, open, sid } = usePick('progress', 'open', 'sid'), got = CHALLENGES.reduce((n, id) => n + (progress[id]?.stars ?? 0), 0);
   const [preview, show] = useState(CHALLENGES.includes(sid) ? sid : CHALLENGES[0]);
-  const yard = SCENARIOS[preview], best = progress[preview];
+  const yard = SCENARIOS[preview], best = progress[preview], { crew, total } = raidCount(yard);
   return (
-    <Page title="Challenges" note={`${got} of ${CHALLENGES.length * 3} stars. Open them in any order.`}>
+    <Page title="Challenges" note={`${got} of ${CHALLENGES.length * 3} stars. Select a yard, then enter. Double-click to play immediately.`}>
       <div className="atlas">
         <ol className="yards">{CHALLENGES.map((id, i) => {
           const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version;
           return <li key={id}>
             <button type="button" data-current={id === preview} data-here={id === sid}
-              onFocus={() => show(id)}
-              // Scrolling to a focused row can move another row under a stationary mouse.
-              onPointerMove={e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) show(id); }}
-              onClick={() => void open(id)}>
+              aria-pressed={id === preview}
+              onClick={() => show(id)}
+              onDoubleClick={() => void open(id)}>
               <span className="num">{i + 1}</span><Icon n={MARK[id]} size={26} />
               <picture>
                 <source media="(max-width: 900px), (max-height: 545px)" srcSet={`/yards/${id}.jpg`} />
@@ -86,6 +86,7 @@ function Challenges() {
             <h3>{yard.name}</h3>
             <p>{yard.brief}</p>
             <div className="terms">
+              {crew > 0 && <span><Icon n="people" />{total} raiders incl. {crew} crew</span>}
               <span><Icon n="clock" />Hold for {yard.duration} s</span>
               <span><Icon n="coin" />{yard.budget} credits</span>
               <span><Icon n="bell" />{best ? `Best ${best.cost} credits` : 'Not held yet'}</span>

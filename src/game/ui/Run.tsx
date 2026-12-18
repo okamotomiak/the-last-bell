@@ -1,6 +1,6 @@
 'use client';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as THREE from 'three';
 import { label } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
@@ -10,6 +10,7 @@ import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { clock, coming, isDown, isFoe, marksOf, raidersLeft, threatAt } from '../story.ts';
 import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
+import { live } from '../view/live.ts';
 import { Icon, ResultBell } from './icons.tsx';
 
 export const EV: Partial<Record<EvType, string>> = {
@@ -26,7 +27,7 @@ export function Status() {
   return (
     <div className="status">
       <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
-      <p><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
+      <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
       {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
       <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : th.spatial ? th.text : last.current.text}</p>
     </div>
@@ -59,6 +60,14 @@ export function Transport({ frames }: { frames?: boolean }) {
 export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
   useTick(); const bar = useRef<HTMLDivElement>(null), drag = useRef(false), set = useGame(g => g.set), s = r.scenario, start = timeOf(r.frames[0]?.tick ?? 0), end = r.ended ? timeOf(headTick(r)) : s.duration, at = (t: number) => `${Math.max(0, Math.min(1, (t - start) / (end - start))) * 100}%`, n = r.events.length;
   const marks = useMemo(() => marksOf(r), [r, n, end]), waves = useMemo(() => { const m = new Map<number, string[]>(); for (const c of coming(s)) if (c.t <= end) m.set(c.t, [...(m.get(c.t) ?? []), c.text]); return [...m]; }, [s, end]);
+  type Mark = typeof marks[number];
+  const [hover, hoverMark] = useState<Mark | null>(null), [picked, pick] = useState<Mark | null>(null);
+  const active = scrub && (hover ?? (picked && Math.abs(player.cursor - picked.tick) <= HZ ? picked : null));
+  useEffect(() => { hoverMark(null); pick(null); }, [r, scrub]);
+  useEffect(() => {
+    live.replayMark = active ? active.pos : null;
+    return () => { live.replayMark = null; };
+  }, [active]);
   const go = (x: number) => { const b = bar.current!.getBoundingClientRect(); seek(tickOf(start + Math.max(0, Math.min(1, (x - b.left) / b.width)) * (end - start))); }, now = timeOf(player.cursor);
   /** The bar has the keyboard: a second at a time, ten with Page Up and Down or Shift, and either end. */
   const key = (e: KeyboardEvent) => {
@@ -69,7 +78,14 @@ export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
     <div ref={bar} onKeyDown={scrub ? key : undefined} className="line" data-scrub={scrub} {...(scrub ? { role: 'slider', tabIndex: 0, 'aria-label': 'Replay position', 'aria-valuemin': Math.round(start), 'aria-valuemax': Math.round(end), 'aria-valuenow': Math.round(now), 'aria-valuetext': clock(clockAt(player.cursor)) } : { 'aria-hidden': true })}
       onPointerDown={e => { if (!scrub || (e.target as HTMLElement).closest('button')) return; drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); set({ playing: false, cinema: false }); go(e.clientX); }} onPointerMove={e => { if (drag.current) go(e.clientX); }} onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}>
       <div className="track"><i style={{ width: at(now) }} /></div>{waves.map(([t, text]) => <u key={t} style={{ left: at(t) }} title={`${Math.round(t)} s: ${text.join(', ')}`} />)}
-      {marks.filter(e => scrub || e.tick <= player.cursor).map((e, i) => <button type="button" key={i} tabIndex={-1} className={`mark ${toneOf(e)}`} style={{ left: at(timeOf(e.tick)) }} title={`${e.observed}, ${clock(clockAt(e.tick))}`} aria-label={`${e.observed} at ${clock(clockAt(e.tick))}`} disabled={!scrub} onClick={() => jump(e)}><Icon n={EV[e.type] ?? 'dot'} size={18} /></button>)}
+      {marks.filter(e => scrub || e.tick <= player.cursor).map((e, i) => <button type="button" key={i} tabIndex={scrub ? 0 : -1} className={`mark ${toneOf(e)}`} data-lit={active === e} onPointerEnter={() => hoverMark(e)} onPointerLeave={() => hoverMark(null)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) hoverMark(e); }} onBlur={() => hoverMark(null)} style={{ left: at(timeOf(e.tick)) }} aria-label={`${e.observed} at ${clock(clockAt(e.tick))}`} disabled={!scrub} onClick={() => { pick(e); jump(e); }}><Icon n={EV[e.type] ?? 'dot'} size={18} /></button>)}
+      {active && <>
+        <span className="signal" style={{ left: at(timeOf(active.tick)) }} />
+        <div className="event-key" style={{ right: `clamp(0px, calc(100% - ${at(timeOf(active.tick))} - 9rem), max(0px, 100% - 18rem))` }}>
+          <b><Icon n={EV[active.type] ?? 'dot'} size={18} /> {clock(clockAt(active.tick))}</b> {active.observed}
+          <div><Icon n="fire" size={16} /> Fire <Icon n="fasten" size={16} /> Joint <Icon n="bell" size={16} /> Capture</div>
+        </div>
+      </>}
       <b className="head" style={{ left: at(now) }} />{scrub && <output className="num now" style={{ left: at(now) }}>{clock(clockAt(player.cursor))}</output>}
     </div>
   );

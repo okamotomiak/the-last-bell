@@ -1,9 +1,9 @@
 // Use the editor's exact placement, including automatically created joints.
 // Do this on pointer changes only, never in the frame loop.
-import { cost, isBuilding, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
+import { FASTEN_COST, cost, isBuilding, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
 import { spend, type SurvivalState } from '../sim/survival.ts';
 import { SITE, holds, priceOf, priceText, wayTo } from '../sim/village.ts';
-import { applyGhost, ghostCost, place, type Ghost } from './editing.ts';
+import { applyGhost, place, type Ghost } from './editing.ts';
 
 /** What a short walk is worth, while there is still time to pick another spot. */
 const haul = (p: { kind: string; x: number; z: number }, bp: Blueprint) => !isBuilding(p.kind) || !SITE[p.kind].makes ? '' : `${Math.round(wayTo(bp.pieces, p.x, p.z))} m to ${bp.pieces.some(q => holds(q.kind)) ? 'your stockpile' : 'the bell'}`;
@@ -25,12 +25,18 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
     return { n, error, price: prefix + priceText(priceOf(added)), detail: rack || haul(added.pieces[0] ?? valid[0], bp) };
   }
 
-  const spent = cost(after), delta = spent - cost(bp), base = ghostCost(valid);
+  const spent = cost(after), delta = spent - cost(bp);
+  // Count only the ties this placement adds. Stairs can have a variable
+  // base price, and existing fixed castle ties are free.
+  const tied = moving || bp.pieces.some(p => p.fixed) ? [] : after.fastenings.slice(bp.fastenings.length);
+  const fees = tied.reduce((sum, tie) => sum + FASTEN_COST[tie.kind], 0);
+  const material = [...new Set(tied.map(f => f.kind))].join(' + ');
+  const breakdown = fees ? `${n > 1 ? n + ' pieces · ' : ''}${delta - fees} + ${fees} for ties = ` : '';
   const left = sv ? spend(sv, after) : s.budget === null ? null : s.budget - spent;
   const change = delta < 0 ? `Refund ${-delta}` : delta === 0 && moving ? 'No charge' : `${delta} credits`;
   const balance = typeof left !== 'number' ? '' : left < 0 ? ` · ${-left} over` : ` · ${Math.floor(left)} left`;
-  const joints = !moving && delta > base ? `${base} + ${delta - base} for joints` : '';
+  const joints = fees ? `${tied.length} ${material} ${tied.length === 1 ? 'tie' : 'ties'} added automatically` : '';
   const star = !sv && s.budget !== null && spent > s.thrift ? `★ ${spent - s.thrift} over target` : '';
   const detail = [rack, joints, star].filter(Boolean).join(' · ');
-  return { n, error: typeof left === 'string' ? left : error, price: prefix + change + balance, detail };
+  return { n, error: typeof left === 'string' ? left : error, price: (fees ? '' : prefix) + change + balance, breakdown, detail };
 }

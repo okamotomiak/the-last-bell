@@ -15,7 +15,7 @@ export const EARLY: Record<string, Scenario> = {
     name: 'Timber Yard',
     lesson: 'Wood and joints',
     seed: 11,
-    brief: 'Eight raiders, one catapult, and nothing to build with but logs. Watch what gives way first: the wood, or the rope that holds it.',
+    brief: 'Eight footmen and a two-person catapult crew are coming. Build with logs and watch whether the wood or the rope gives way first.',
     budget: 90,
     thrift: 66,
     stoneSupply: 0,
@@ -106,7 +106,9 @@ export const EARLY: Record<string, Scenario> = {
         { t: 8, target: [0.8, 2.1, -1], mass: 260, flight: 1.6 },
         { t: 20, target: [-1, 2.1, -1], mass: 260, flight: 1.6 },
       ] },
-      { id: 'ram-1', type: 'ram', x: 1, z: 7.5, t: 0 },
+      // Stagger the roll and offset the approach slightly so the opening
+      // volley clears the ram without making the crew immune to stones.
+      { id: 'ram-1', type: 'ram', x: 1.05, z: 7.5, t: 2.5 },
     ],
     weather: { rain: 0, wind: [0, 0], sky: 'dusk' },
     starter: null!,

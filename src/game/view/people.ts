@@ -1,3 +1,5 @@
+import { bowShock, heaveAt, rungOffset } from './response.ts';
+import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
 import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
@@ -11,7 +13,8 @@ import type { Wound } from '../../sim/wounds.ts';
 import { wargShapes, drawWarg } from './warg.ts';
 import { ActorBatch } from './actors.ts';
 import { Batch, pen } from './batch.ts';
-import { Kit, COL, arrowGeo, cordGeo } from './shapes.ts';
+import type { Crossing } from './ladder-grips.ts';
+import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
 import type { Duel } from './duels.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
@@ -378,6 +381,11 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     if (type === 'guard') { J[TY] = 0.35 * up - 0.45 * hit; J[RX] = -0.5 + 0.9 * up - 1.0 * hit; J[RE] = -1.2 * (1 - hit); J[WR] = .15 + .87 * hit; J[TP] = 0.1 + 0.25 * hit; J[RH] = 0.35 * hit; J[LH] = -0.5 * hit; J[LK] = 0.4 * hit; }
     else if (type === 'torch') { J[RX] = -0.75 + 0.5 * up - 0.75 * hit; J[RE] = -1.15 - 0.5 * up + 0.95 * hit; J[WR] = 0.2 + 0.1 * up + 0.95 * hit; J[TP] = -0.06 * up + 0.4 * hit; J[TY] = -0.35 * up + 0.4 * hit; J[RH] = 0.4 * hit; J[LH] = -0.55 * hit; J[LK] = 0.6 * hit; J[HY] = -0.07 * hit; J[LX] = 0.3 * hit; }
     else { J[RX] = -0.7 - 2.0 * up - 0.35 * hit; J[RE] = -0.9 * up - 0.35; J[WR] = -0.4 * up + 0.65 * hit; J[TP] = -0.16 * up + 0.42 * hit; J[TY] = 0.3 * up - 0.25 * hit; J[RH] = 0.22; J[LH] = -0.32; J[LK] = 0.3; J[RK] = 0.15; J[HY] = -0.05 - 0.05 * hit; if (two) { J[LX] = J[RX] - 0.1; J[LE] = J[RE] - 0.1; J[LZ] = -0.42; J[RZ] = 0.1; } }
+    // Load the rear leg before committing to a swing. Leave the contact
+    // frame untouched so the blade still meets the opponent's guard.
+    const load = seg(p, .01, .28) * (1 - seg(p, .3, .48));
+    J[TP] -= .16 * load; J[TY] += .18 * load; J[HP] += .13 * load;
+    J[RH] -= .32 * load; J[RK] += .5 * load;
   } else if (code === ANIM.shoot) {
     J[RH] = 0.16; J[LH] = -0.24;
   } else if (code === ANIM.climb) {
@@ -507,6 +515,17 @@ function collapse(type: string, t: number, feet: THREE.Matrix4, seed: number) {
     J[right ? RZ : LZ] = s * (.17 + (lead ? .68 : .43) * catchArm + (lead ? .74 : .39) * flat);
     J[right ? RE : LE] = -.79 + .53 * catchArm + (lead ? .48 : .16) * rest;
   }
+  // A late shoulder roll and loose limbs absorb the impact. Rapier owns
+  // the root, while landBoot and the palm constraints own floor contact.
+  const catchWeight = seg(age, .11, .37) * (1 - seg(age, .42, .78));
+  const bounce = Math.sin(PI * seg(age, .54, 1.03)) * flat;
+  J[TY] += roll * (.32 * catchWeight - .16 * bounce);
+  J[TR] += roll * (.22 * catchWeight - .12 * bounce);
+  J[HP] += .21 * catchWeight - .16 * bounce;
+  J[roll > 0 ? LE : RE] -= .53 * catchWeight;
+  J[roll > 0 ? RX : LX] -= .58 * catchWeight + .23 * bounce;
+  J[roll > 0 ? LK : RK] += .48 * catchWeight + .29 * bounce;
+  J[roll > 0 ? LH : RH] -= .31 * catchWeight + .16 * bounce;
   J[WR] = -.38 + 1.26 * seg(age, .14, .69);
   J[WL] = .4 + .62 * rest;
   J[SX] = .32 + .19 * catchArm + .28 * flat;
@@ -531,6 +550,70 @@ function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: numb
   V1.set(T.x * k, y, T.z * k);
   QW.setFromUnitVectors(T.normalize(), V1.normalize());
   upper.premultiply(M3.makeRotationFromQuaternion(QW)).setPosition(O);
+}
+
+// Opposite feet take alternate rungs. During the support part of each
+// step the boot stays over one fixed point in ladder space, even on rewind.
+function balance(span: Crossing, scale: number, seed: number) {
+  const pitch = span.length / LADDER_RUNGS, stance = .57;
+  const cycle = (span.distance / pitch - .5) / 2 + stance / 2;
+  const phase = cycle - Math.floor(cycle);
+  const load = Math.cos((phase - stance / 2) * 2 * PI);
+  const turn = Math.sin((phase - stance / 2) * 2 * PI);
+  const sway = Math.sin(3.7 * span.distance + seed * 31);
+  J[TP] = .21 + .04 * turn * turn;
+  J[TY] = -.12 * turn;
+  J[TR] = .086 * load + .026 * sway;
+  J[HP] = .21 + .048 * Math.sin(phase * 4 * PI);
+  J[HW] = .055 * sway;
+  J[RX] = -.28 + .34 * turn; J[LX] = -.22 - .34 * turn;
+  J[RZ] = -1.02 + .15 * load + .11 * sway;
+  J[LZ] =  1.02 + .15 * load - .11 * sway;
+  J[RE] = -.35 - .12 * turn; J[LE] = -.35 + .12 * turn;
+  J[RY] = J[LY] = J[GR] = J[GL] = 0;
+  J[WR] = .19; J[WL] = .04;
+  J[SX] = .64 + .035 * sway; J[SYY] = .28 + .072 * load;
+  J[SZ] = .24 + .055 * turn; J[SR] = 1.18 - .12 * turn;
+  const down = .69 - .025 * turn * turn;
+  for (let side = 0; side < 2; side++) {
+    const t = (phase + .5 * side) % 1, swing = clamp((t - stance) / (1 - stance), 0, 1);
+    const lift = Math.sin(PI * swing);
+    const z = (stance / 2 - t + ease(swing)) * 2 * pitch / scale - .035;
+    // Match the knee and ankle pivots in the textured rig. Keep the sole
+    // level under load, roll through toe-off, then clear the next rung.
+    const y = down - .114 * lift;
+    const knee = Math.acos(clamp((y*y + z*z - .41**2 - .333**2) / (2 * .41 * .333), -1, 1));
+    const hip = -Math.atan2(z, y) - Math.atan2(.333 * Math.sin(knee), .41 + .333 * Math.cos(knee));
+    J[side ? LH : RH] = hip;
+    J[side ? LK : RK] = knee;
+    J[side ? LA : RA] = -hip - knee + lift * (.16 - .25 * swing);
+  }
+}
+
+const tugGrip = new THREE.Matrix4(), toBoot = new THREE.Matrix4();
+function gripStep(a: Ascent, right: boolean) {
+  const pitch = a.length / LADDER_RUNGS;
+  return clamp(a.grip + rungOffset(a.grip, pitch, right), pitch / 2, a.length - pitch / 2) - a.grip;
+}
+
+function plantBoots(a: Ascent, feet: THREE.Matrix4, scale: number) {
+  const pitch = a.length / LADDER_RUNGS;
+  toBoot.copy(feet).invert().multiply(a.frame);
+  // Pitch the shoulders into a sloping ladder, especially near the lip.
+  J[TP] += .38 * Math.abs(toBoot.elements[6]);
+  J[HP] -= .17;
+  const distance = a.distance + .21 * scale;
+  for (const left of [false, true]) {
+    const target = clamp(distance + rungOffset(distance, pitch, left), pitch / 2, a.length - pitch / 2);
+    V1.set(0, target - a.length / 2, 0).applyMatrix4(toBoot);
+    const y = HIP - V1.y / scale - .09, z = V1.z / scale - .11;
+    const knee = Math.acos(clamp((y*y + z*z - .41**2 - .333**2) / (2 * .41 * .333), -.83, .99));
+    const hip = -Math.atan2(z, y) - Math.atan2(.333 * Math.sin(knee), .41 + .333 * Math.cos(knee));
+    const weight = 1 - seg(Math.abs(target - distance), .22, .46);
+    const h = left ? LH : RH, k = left ? LK : RK;
+    J[h] = mix(J[h], hip, weight); J[k] = mix(J[k], knee, weight);
+    J[left ? LA : RA] = (-hip - knee) * weight;
+  }
 }
 
 function bootReach(hip: number, knee: number) {
@@ -646,11 +729,20 @@ function strain(type: string, code: number, p: number, right: boolean, left: boo
   }
 }
 
+const healthy = new Float32Array(N);
 function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: number, distance: number, amp: number) {
   if (code === ANIM.down) return;
+  let legs = 0, first = Infinity;
   let legR = false, legL = false, armR = false, armL = false, chest = false, head = false;
   for (const w of ws) {
     if (w.tick > tick) continue;
+    if (w.part === 'legR' || w.part === 'legL') { first = Math.min(first, w.tick); legs++; }
+    if (w.part === 'shield' && w.how === 'arrow') {
+      const shock = bowShock(tick - w.tick);
+      J[TP] -= .24 * shock; J[TR] += .14 * shock; J[HP] += .2 * shock;
+      J[RK] += .34 * shock; J[RH] -= .16 * shock;
+      J[SYY] += .08 * shock; J[SR] -= .16 * shock;
+    }
     switch (w.part) {
       case 'armR': armR = true; break;
       case 'armL': armL = true; break;
@@ -668,7 +760,12 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
   if (legR || legL) J[RA] = J[LA] = 0;
   if ((legR || legL) && (code === ANIM.move || code === ANIM.carry || code === ANIM.water ||
       code === ANIM.strike || code === ANIM.shoot || (code === ANIM.push && amp > 0.2))) {
+    healthy.set(J);
     limp(legR, legR && legL, distance, amp, code);
+    const load = (.84 + .16 * Math.min(1, legs - 1)) * seg(tick - first, 0, 14);
+    // The sore foot must plant before the slower weight shift through the torso.
+    const plant = seg(tick - first, 0, 8);
+    for (let i = 0; i < N; i++) J[i] = mix(healthy[i], J[i], i === LH || i === RH || i === LK || i === RK ? plant : load);
   }
   if (armR || armL) strain(type, code, p, armR, armL, distance * 4.6, amp);
 
@@ -761,7 +858,9 @@ function fight(type: string, p: number, d: Duel, scale: number) {
     J[RK] = .22 + .46 * wind;
     J[LH] = -.44 - .29 * contact;
     J[LK] = .43 + .54 * contact;
-    J[TP] = .07 - .15 * wind + .17 * contact;
+    J[TP] = .07 - .31 * wind + .17 * contact;
+    J[TR] -= .14 * wind * reverse;
+    J[RK] += .24 * wind;
     J[TY] = (.32 * wind - .27 * contact) * (bash ? -1 : 1);
     J[HW] = -J[TY] * .87;
     J[HP] = -.07 * contact;
@@ -868,7 +967,7 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3) {
     this.torch = null;
     if (type === 'warg') {
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));
@@ -881,6 +980,24 @@ export class PeopleArt {
     const landed = down ? collapse(type, prog, feet, seed) : 0;
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     if (!down) setPose(type, job ? ANIM.move : code, prog, w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    if (crossing) balance(crossing, K, seed);
+    if (ascent) plantBoots(ascent, feet, K);
+    if (code === ANIM.capture && bell) {
+      const pull = heaveAt(tick, seed);
+      // The capture ring is wider than arm reach. Pull a shared line rather
+      // than stretch the skeleton or move the recorded unit.
+      J[TP] = .28 - .54 * pull; J[TR] = .075 * Math.sin(seed * 28);
+      J[HP] = -.29 + .31 * pull; J[TY] = -.08 + .12 * pull;
+      J[RH] = -.06 - .23 * pull; J[RK] = .26 + .62 * pull;
+      J[LH] = -.36 - .32 * pull; J[LK] = .38 + .58 * pull;
+      bar = joint(tugGrip, feet, 0, K * (1.58 - .48 * pull), K * (.54 - .24 * pull));
+    }
+    if (bar && code === ANIM.carry && type === 'ladder') {
+      const lower = 1 - seg((bar.elements[13] - feet.elements[13]) / K, .86, 1.62);
+      J[TP] += .34 * lower; J[HP] += .1 * lower;
+      J[RH] -= .58 * lower; J[LH] -= .42 * lower;
+      J[RK] += .92 * lower; J[LK] += .95 * lower;
+    }
     if (job) {
       J[TP] = job.lean;
       J[TY] = job.twist;
@@ -914,7 +1031,10 @@ export class PeopleArt {
     }
     const quick = code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot;
     const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
-    const k = down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
+    // Ease out of the approach on the bank. Beyond the first rung,
+    // distance drives the pose directly so faster playback cannot slide a boot.
+    const k = crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
+      : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     w.fresh = false;
     const name = actorName(type, seed);
@@ -922,7 +1042,7 @@ export class PeopleArt {
     const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
-    const pelvis = code === ANIM.climb || code === ANIM.down || flop > .01 ? HIP + P[HY]
+    const pelvis = (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01 ? HIP + P[HY]
       : Math.max(
           actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
@@ -967,7 +1087,7 @@ export class PeopleArt {
     }
     if (off?.part !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13);
     if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
-    const free = code === ANIM.pull || code === ANIM.climb || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
+    const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
     const stowed = free || code === ANIM.crank || code === ANIM.repair;
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
     const holding = L.shield && !stowed && off?.part !== 'armL';
@@ -1066,8 +1186,8 @@ export class PeopleArt {
       } else if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
         if (bar) {
           const rail = code === ANIM.carry || code === ANIM.climb;
-          const step = code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
-          T.set(s * (rail ? .24 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM).applyMatrix4(INV);
+          const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
+          T.set(s * (ascent ? .165 : rail ? .24 : code === ANIM.capture ? .058 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM).applyMatrix4(INV);
         }
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P, slide);
@@ -1173,6 +1293,12 @@ export class PeopleArt {
         else if (type === 'torch') joint(M3, PV, -.22, .28, -.185, -1.24, -PI / 2);
         else joint(M3, PV, -.12, .48, -.215, 1.05, PI / 2, .5);
         this.put(L.right, M3, null); } }
+    if (code === ANIM.capture && bell) {
+      V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);
+      pen.tint(CORD);
+      span(this.cord, V1, V2, .014);
+      span(this.cord, V1.lerp(V2, .5), bell, .014);
+    }
     if (type === 'torch' && code !== ANIM.crank) { if (free) this.tv.set(0, 0, 0.5).applyMatrix4(M3); else this.tv.set(0, 0, 0.5).applyMatrix4(HR); this.torch = this.tv; }
     if (type === 'crossbow') { const B = free ? M3 : inGrip ? GM : HR, d = code === ANIM.shoot ? clamp(P[GS], 0, 1) : code === ANIM.move ? 1 : 0; V1.set(0.37, 0.034, 0.345).applyMatrix4(B); V2.set(-0.37, 0.034, 0.345).applyMatrix4(B); V3.set(0, 0.045, mix(0.335, 0.075, d)).applyMatrix4(B); pen.tint(CORD); span(this.cord, V1, V3, 0.0065); span(this.cord, V3, V2, 0.0065); if (d > 0.9 && (code === ANIM.move || (prog > 0.09 && prog < 0.55))) { joint(M3, B, 0, 0.048, 0.085); this.put('quarrel', M3, null); } }
     if (L.shield) {
@@ -1209,6 +1335,7 @@ export class PeopleArt {
         DV.set(-.052, -.07, .065).applyMatrix4(B).sub(V3).normalize();
         QW.setFromUnitVectors(YUP, DV);
         PW.copy(V3).addScaledVector(DV, .8 * K);
+        if (fireArrow && prog > .34) this.torch = this.tv.copy(PW);
         this.put('arrow', M3.compose(PW, QW, SV.setScalar(K)), L.T);
       }
     }

@@ -5,6 +5,7 @@ import type { V3 } from '../../sim/model.ts';
 
 export const live = {
   ghosts: [] as Ghost[],
+  replayMark: null as V3 | null,
   /** piece or defender being dragged, hidden while its ghost moves */
   hide: null as string | null,
   /** joint under the cursor with the fastening tool, as a pair key */

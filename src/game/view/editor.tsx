@@ -44,7 +44,7 @@ export function Pointer({ s }: { s: Scenario }) {
     const show = (list: typeof live.ghosts) => {
       live.ghosts = list;
       const g = G(), t = g.tag, tag = preview(list, g.bp, s, g.fastenWith, !!live.hide, g.sv);
-      if (t?.n !== tag?.n || t?.price !== tag?.price || t?.detail !== tag?.detail || t?.error !== tag?.error) g.set({ tag });
+      if (t?.n !== tag?.n || t?.price !== tag?.price || t?.breakdown !== tag?.breakdown || t?.detail !== tag?.detail || t?.error !== tag?.error) g.set({ tag });
       const p = list[0]?.piece; let stand = p && list.length === 1 ? standing(p, g.bp.pieces, s) : ''; if (stand.startsWith('On top of') && !g.lift) stand += ' · Lower to go under'; else if (g.lift < 0) stand = 'Under · ' + stand; if (g.stand !== stand) g.set({ stand });
     };
     const wait = (on: boolean) => { live.pending = on; if (G().pending !== on) G().set({ pending: on }); };

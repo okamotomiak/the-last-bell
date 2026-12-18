@@ -7,7 +7,7 @@ import { SCENARIOS } from '../sim/scenarios.ts';
 import { applyGhost, isPieceTool, isPlacing, removePiece, turned, type Tool } from './editing.ts';
 import { frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
-import { call, cueOfOrder } from './voice.ts';
+import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS } from '../sim/village.ts';
 import { train } from './squad.ts';
 import { foesToWatch, isDown, isFoe, marksOf, ordersFor } from './story.ts';
@@ -39,7 +39,7 @@ export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
 export const reset = () => { const g = G(), m = modeOf(g.sid), to = SCENARIOS[m === 'simulator' ? 'sandbox' : g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
 export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.pieces.filter(p => p.fixed), units: [], fastenings: b.pieces.some(p => p.fixed) ? b.fastenings : [] })); g.set({ sel: null }); };
 
-export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; if (focus) player.focus = focus; window.dispatchEvent(new Event('lb-tick')); };
+export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; clearSpeech(); player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; player.focus = focus ?? null; window.dispatchEvent(new Event('lb-tick')); };
 /** Half a second before something happened, with the camera on it. */
 export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, ...(g.coach === 4 ? { coach: 5 } : {}) }); seek(e.tick - 30, e.pos); };
 /** To the next or the previous big event of a replay. */
@@ -49,7 +49,12 @@ export const look = (pos: V3) => { G().set({ cinema: false }); player.focus = po
 let watched = '';
 export const nextThreat = () => {
   const g = G(), r = g.rec; if (!r) return; const ids = foesToWatch(r, player.cursor), id = ids[(ids.indexOf(watched) + 1) % ids.length]; if (!id) return g.say('No raiders in the yard.');
-  const b = r.bodies.find(x => x?.id === id), p = b && placeAt(r, b.slot, frameAt(r, player.cursor)); watched = id; if (g.tool === 'select') g.set({ sel: id }); if (p) look(p); // a piece in hand stays there
+  const b = r.bodies.find(x => x?.id === id), p = b && placeAt(r, b.slot, frameAt(r, player.cursor)); watched = id;
+  if (g.tool === 'select') g.set({ sel: id });
+  if (p) {
+    look(p);
+    if (g.tool === 'select' && b.kind === 'unit') player.focus = { id, slot: b.slot };
+  }
 };
 const SPEEDS = [0.25, 1, 2];
 export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(2, (i < 0 ? 1 : i) + d))] }); };

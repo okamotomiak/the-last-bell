@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18 } as const;
 export type Surf = keyof typeof S;
 
 function noiseTexture() {
@@ -107,6 +107,17 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     c = mix(c, vec3(0.2, 0.23, 0.13), 0.4 * smoothstep(0.62, 0.8, n) * smoothstep(0.3, 0.9, vWN.y));
     float k = texture(uN, P * 0.085 + seed + 0.5).r + (b - 0.5) * 0.05;
     c *= 1.0 - 0.85 * smoothstep(0.06, 0.4, wear) * (1.0 - smoothstep(0.0, 0.006 + 0.028 * wear, abs(k - 0.5)));
+    #ifdef LB_SHOT
+      // Fracture planes and exposed grains rotate with the projectile.
+      vec3 bed = vec3(P.x, P.y + .34 * P.x - .2 * P.z, P.z);
+      float seam = texture(uN, bed * vec3(.14, .53, .14)).r;
+      float grit = texture(uN, bed * 3.3).r;
+      float chip = abs(seam + .11 * (b - .5) + .05 * (grit - .5) - .36);
+      float fissure = (1. - smoothstep(.004, .039, chip)) * smoothstep(.35, .65, n);
+      c *= .75 + .48 * smoothstep(.24, .75, seam) + .43 * (b - .5) + .53 * (grit - .5);
+      c *= 1. - .56 * fissure;
+      c = mix(c, vec3(.49,.44,.35), .42 * smoothstep(.65,.89,grit));
+    #endif
     fRough = 0.95;
   } else if (s > 2.5 && s < 3.5) { float b = texture(uN, P * 0.9 + seed).r; c *= 0.7 + 0.6 * b; fRough = 0.42 + 0.3 * n; fMetal = 0.55; }
   else if (s > 4.5 && s < 5.5) { float b = texture(uN, P * 0.5).r; float pat = smoothstep(0.5, 0.75, n) * smoothstep(0.2, -0.6, vLN.y); c = mix(c * (0.85 + 0.3 * b), vec3(0.16, 0.36, 0.27), pat * 0.55); fRough = 0.3 + pat * 0.4; fMetal = 0.85 - pat * 0.6; }
@@ -129,14 +140,45 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   ${FIELD_COLOR}
   #endif
   c *= 0.74 + 0.26 * smoothstep(-0.05, 0.5, vWY);
-  float ch = clamp(vA.y * 1.5 - (1.0 - n) * 0.6, 0.0, 1.0); c = mix(c, vec3(0.012, 0.01, 0.009), ch * 0.93);
+  if (s == 18. || s == 7.) {
+    float ledge = smoothstep(.04,.78, vWN.y);
+    float seam = texture(uN, P * vec3(.54,.62,.54)).r;
+    float lichen = texture(uN, P * 2.61).r;
+    float toe = 1. - smoothstep(.0, .51 + seam * .61, vWY);
+    float patchy = smoothstep(.37,.78, .57 * seam + .43 * lichen + .13 * ledge);
+    float moss = patchy * (.21 + .56 * ledge + .48 * toe);
+    float value = dot(c,vec3(.23,.59,.18));
+    c = mix(c, vec3(.48,.59,.24) * (value + .055), min(.81,moss));
+    c *= (1. - .34 * toe) * (.93 + .22 * lichen);
+  }
+  if (vB.z < -109. && vB.z > -112.) {
+    float rim = 1. - smoothstep(.003, .038, abs(P.y + .342));
+    float cord = (1. - smoothstep(.023, .049, length(P.xz))) * step(P.y, -.36);
+    fGlow += vec3(1., .33, .052) * (-110. - vB.z) * (rim * .74 + cord * .5);
+  } else if (vB.z <= -101. && vB.z >= -102.) {
+    float fracture = -101. - vB.z;
+    // Splinter lines in the frame's local coordinates follow rotating posts.
+    vec2 uv = vec2(P.x + P.z, P.y);
+    float jag = texture(uN, vec3(uv * vec2(.75, 2.7), seed)).r - .5;
+    float fissure = abs(fract(uv.x * 5. + jag * .55 + seed) - .5);
+    float cut = (1. - smoothstep(.01,.018 + .09 * fracture, fissure)) * smoothstep(.06,.55,fracture + jag);
+    c *= 1. - .92 * cut;
+  }
+  if (vA.y > .001) {
+    float ash = texture(uN, P * vec3(2.8,.46,2.8) + seed).r;
+    float ch = smoothstep(.0, .92, vA.y * 1.38 - (1. - n) * .52 + (ash - .5) * .47);
+    c = mix(c, vec3(.014,.011,.01) * (.42 + 1.45 * ash), ch * .95);
+    fRough = mix(fRough, .98, ch);
+  }
   if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }
   float ht = abs(vB.w);
   if (ht > 0.001) {
     vec3 tone = vB.w > 0.0 ? vec3(0.76, 0.06, 0.025) : vec3(0.13, 0.5, 0.34);
     // stripes back the colour up: the closer together, the nearer to breaking
     float stripe = vB.w > 0.0 ? step(0.62, fract((gl_FragCoord.x + gl_FragCoord.y) / 11.0)) * smoothstep(0.55, 0.8, ht) : 0.0;
-    c = mix(c, tone, min(1.0, ht) * 0.85); c *= 1.0 - 0.45 * stripe; fGlow += tone * ht * 0.12;
+    c = mix(c, tone, min(1.0, ht) * 0.85); c *= 1.0 - 0.45 * stripe;
+    // Retain contrast on valid placement ghosts in deep shade and at dusk.
+    fGlow += tone * ht * (vB.x > 0. && vB.x < .4 ? (vB.w > 0. ? .78 : .56) : .12);
   }
   if (vA.w > 0.001) { c = mix(c, vec3(0.95, 0.62, 0.16), vA.w * 0.42); fGlow += vec3(0.9, 0.55, 0.12) * vA.w * 0.16; }
   c *= 1.0 - 0.28 * uWet; fRough = mix(fRough, fRough * 0.55, uWet);
@@ -170,7 +212,14 @@ roughnessFactor *= 1.0-uWet*.39;
 export function modelMaterial(m: THREE.MeshStandardMaterial) {
   const masonry = m.name === 'Weathered limestone';
   m.defines = { ...m.defines, LB_MODEL: 1 };
-  m.customProgramCacheKey = () => masonry ? 'lb-stonewatch-stone' : 'lb-stonewatch';
+  const shot = m.name === 'boulder' || m.name === 'throw-stone';
+  if (shot) {
+    m.defines.LB_SHOT = 1;
+    m.flatShading = true;
+    m.roughness = .98;
+    m.metalness = 0;
+  }
+  m.customProgramCacheKey = () => shot ? 'lb-shot' : masonry ? 'lb-stonewatch-stone' : 'lb-stonewatch';
   // The game uses lower sky fill than the asset viewer, especially in rain.
   // Lift the albedo before the wear and selection passes, never the whole scene.
   if (m.name === 'Smoked oak' || m.name === 'Heartwood') m.color.multiplyScalar(3.15);

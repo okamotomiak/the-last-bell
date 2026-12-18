@@ -1,6 +1,6 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
-import { SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
@@ -40,10 +40,18 @@ export const clock = (s: number) => s >= 180 ? `${Math.floor(s / 60)}:${String(M
 
 // ---- before ----
 export interface Coming { t: number; icon: string; text: string; many?: number }
+export function raidCount(s: Scenario) {
+  const troops = s.groups.reduce((n, g) => n + g.count, 0);
+  const crew = (s.engines ?? []).reduce((n, e) => n + (e.crew ?? HANDS[e.type]), 0);
+  return { troops, crew, total: troops + crew };
+}
+
 export function coming(s: Scenario): Coming[] {
   const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) }));
   for (const e of s.engines ?? []) {
-    const w = ENEMIES[e.type], crew = e.crew ? `, crew of ${e.crew}` : ''; if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
+    const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = hands ? `, crew of ${hands}` : '';
+    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
+    if (hands) out.push({ t: 0, icon: e.type, text: w.name + crew });
     for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${w.name} stone, ${k.mass} kg` });
   }
   for (const m of s.impacts) out.push({ t: m.t, icon: 'stone', text: `Boulder lands, ${m.mass} kg` });
@@ -69,13 +77,15 @@ export const isDown = (r: Recording, id: string, tick: number) => (downs(r).get(
 export const raidersAt = (r: Recording, tick: number) => r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && alive(b, tick) && !isDown(r, b.id, tick));
 /** Raiders in the yard plus those still to come. */
 export function raidersLeft(r: Recording, tick: number) {
-  const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.type !== 'crew' && b.born <= tick).length;
-  return raidersAt(r, tick).length + Math.max(0, r.scenario.groups.reduce((n, g) => n + g.count, 0) - came);
+  const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.born <= tick).length;
+  return raidersAt(r, tick).length + Math.max(0, raidCount(r.scenario).total - came);
 }
 export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {
   fracture: [4, 2, e => e.masonry ? e.observed : null],
-  breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`], 'ladder-up': [6, 2, () => 'A ladder is up against your wall'], climb: [3, 2, e => `${label(e.id)} is climbing in`],
+  breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`],
+  'ladder-up': [6, 2, e => e.crossing ? 'A ladder spans the moat' : 'A ladder is up against your wall'],
+  climb: [3, 2, e => e.crossing ? `${label(e.id)} is crossing the moat` : `${label(e.id)} is climbing in`],
   'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)-/.test(e.id) ? `${label(e.id)} is on fire` : null)],
   chop: [4, 1, e => (e.id.startsWith('ram') ? `${label(e.id)} is striking ${label(e.other ?? 'your wall')}` : e.observed)],
 };
@@ -106,7 +116,7 @@ export function foesToWatch(r: Recording, tick: number): string[] {
   }
   list.sort((a, b) => a.rank - b.rank || a.d - b.d); const real = list.filter(x => x.rank < 5); return (real.length ? real : list.slice(0, 1)).map(x => x.id);
 }
-const MARKED: EvType[] = ['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'captured', 'win', 'lose', 'breach', 'docked', 'wrecked', 'part', 'climb', 'order'], WEIGHT: Partial<Record<EvType, number>> = { lose: 9, captured: 9, win: 9, 'bell-fell': 8, 'bell-detached': 8, breach: 7, docked: 6, wrecked: 6, split: 5, fracture: 5, burnt: 5, climb: 4, release: 4, order: 3 };
+const MARKED: EvType[] = ['ignite', 'capture-start', 'split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'captured', 'win', 'lose', 'breach', 'docked', 'wrecked', 'part', 'climb', 'order'], WEIGHT: Partial<Record<EvType, number>> = { lose: 9, captured: 9, win: 9, 'bell-fell': 8, 'bell-detached': 8, breach: 7, docked: 6, wrecked: 6, split: 5, fracture: 5, burnt: 5, climb: 4, release: 4, order: 3 };
 /** The big events on the timeline. Marks closer than a finger share one place, and the weightiest shows. */
 export function marksOf(r: Recording) {
   const span = ((r.ended ? headTick(r) : tickOf(r.scenario.duration)) - (r.frames[0]?.tick ?? 0)) / 45, out: SimEvent[] = [];

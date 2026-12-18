@@ -3,14 +3,14 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, sizeOf, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, aabbHalf, sizeOf, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { ballistic } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { Labels, type Tone } from './labels.ts';
 import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf } from '../sound.ts';
 import { heard } from '../voice.ts';
-import { advance, open4work, player, small, turnOver, useGame } from '../store.ts';
+import { advance, open4work, player, turnOver, useGame } from '../store.ts';
 import { hallOf, squadOf } from '../squad.ts';
 import { stalemate } from '../story.ts';
 import { calm, live } from './live.ts';
@@ -32,7 +32,12 @@ interface Lane { pts: V3[]; to: V3; text: string }
 /** Paths of the stones the player knows about before a run. */
 function lanes(s: Scenario): Lane[] {
   const path = (from: V3, to: V3, T: number) => { const v = ballistic(from, to, T); return Array.from({ length: 25 }, (_, i): V3 => { const t = (i / 24) * T; return [from[0] + v[0] * t, from[1] + v[1] * t - 4.905 * t * t, from[2] + v[2] * t]; }); };
-  return [...s.impacts.map((m, i) => ({ pts: path(m.from, m.target, m.flight), to: m.target, text: `Boulder ${i + 1}, ${m.t} s` })), ...(s.engines ?? []).flatMap(e => (e.shots ?? []).map(k => ({ pts: path([e.x, e.type === 'trebuchet' ? 5 : 2.2, e.z], k.target, k.flight), to: k.target, text: `${label(e.id)}, ${k.t} s` })))];
+  return [...s.impacts.map((m, i) => ({ pts: path(m.from, m.target, m.flight), to: m.target, text: `Boulder ${i + 1}, ${m.t} s` })), ...(s.engines ?? []).flatMap(e => {
+    const shots = [...(e.shots ?? [])].sort((a, b) => a.t - b.t);
+    const times = shots.slice(0, 5).map(k => k.t).join(' / ');
+    const badge = `${label(e.id)} · ${times} s${shots.length > 5 ? ' +' + (shots.length - 5) : ''}`;
+    return shots.map((k, i) => ({ pts: path([e.x, e.type === 'trebuchet' ? 5 : 2.2, e.z], k.target, k.flight), to: k.target, text: i ? '' : badge }));
+  })];
 }
 export interface Still { bp: Blueprint; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
@@ -61,7 +66,9 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
-  const still = useMemo<Still>(() => ({ bp, things: building ? stillThings(bp, s) : [], spots: look ? contacts(bp.pieces, s.terrain) : [], ties: building ? makeTies(bp, s.terrain) : [] }), [bp, s, building, look]), runTies = useMemo(() => (rec ? makeTies(rec.blueprint, rec.scenario.terrain) : []), [rec, rev]), threat = useMemo(() => lanes(s), [s]);
+  // Retain the complete build while the worker prepares its first frame.
+  const waiting = building || !rec?.frames.length;
+  const still = useMemo<Still>(() => ({ bp, things: waiting ? stillThings(bp, s) : [], spots: look ? contacts(bp.pieces, s.terrain) : [], ties: waiting ? makeTies(bp, s.terrain) : [] }), [bp, s, waiting, look]), runTies = useMemo(() => (rec ? makeTies(rec.blueprint, rec.scenario.terrain) : []), [rec, rev]), threat = useMemo(() => lanes(s), [s]);
   const only = useMemo(() => (isolate && sel && rec && phase === 'review' ? touched(rec, sel) : null), [isolate, sel, rec, phase]);
   useEffect(() => painter.setStill(still.things), [painter, still]);
   useEffect(() => world.groom((rec ? rec.blueprint : bp).pieces), [world, rec, bp, rev]);
@@ -110,15 +117,15 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   }
   // arrows are many and are not events: one launch entry each, then one for the landing
   for (let i = r.shots.length - 1, n = 0; i >= 0 && n < 120; i--, n++) { const x = r.shots[i], land = x.hit !== null && x.end > a && x.end <= b; if (!land && !(x.born > a && x.born <= b)) continue; const t = land ? (x.end - x.born) / HZ : 0; V.set(x.from[0] + x.vel[0] * t + x.acc[0] * t * t / 2, x.from[1], x.from[2] + x.vel[2] * t + x.acc[2] * t * t / 2); const near = Math.max(0.1, 1 - cam.position.distanceTo(V) / 45); V.project(cam); play(land ? 'stick' : 'arrow', (land ? 0.22 : 0.3) * near, V.x * 0.7); }
-  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
+  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
 }
 const put = { c: [0, 0, 0] as V3, h: [0, 0, 0] as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as OBB;
 function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t: number) {
   const g = useGame.getState(), b = s.bell, e = s.entry; m.dashes(rectOf(s.build), 0.035, TONE.chalk); m.dashes(rectOf(e), 0.035, TONE.ember, 0.5, 0.25); m.ring(b[0], b[1] + 0.035, b[2], s.ring, 0.045, TONE.chalk, 0, 48);
   const ex = (e.x0 + e.x1) / 2; for (let i = 0; i < 3; i++) m.chevron(ex, 0.05, e.z0 - 0.5 - i * 0.6 - ((t * 0.5) % 0.6), 0, -1, 0.4, 0.07, TONE.ember); if (live.ghosts.length === 0) tag(ex, 0.2, e.z0 + 0.4, 'Raiders come this way', 'danger');
   if (s.objective) { m.dashes([[b[0] - 1.3, b[1] + s.markY, b[2]], [b[0] + 1.3, b[1] + s.markY, b[2]]], 0.03, TONE.chalk, 0.12, 0.08); }
-  for (const [i, l] of threat.entries()) { m.dashes(l.pts.slice(8), 0.028, TONE.ember, 0.35, 0.25); m.ring(l.to[0], l.to[1], l.to[2], 0.34, 0.04, TONE.ember, 0.35, 12, t * 0.4); m.cross(l.to[0], l.to[1], l.to[2], 0.17, 0.04, TONE.ember); if (threat.length < 9) tag(l.to[0], l.to[1] + 1.7 + (i % 3) * 0.42, l.to[2], small() ? l.text.split(', ')[1] : l.text, 'danger'); }
-  for (const x of s.engines ?? []) { if (x.shots?.length) continue; const dx = b[0] - x.x, dz = b[2] - x.z, L = Math.hypot(dx, dz) || 1; if (x.type === 'ram' || x.type === 'tower') for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, x.z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } tag(x.x, x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, x.z, label(x.id), 'danger'); }
+  for (const l of threat) { m.dashes(l.pts.slice(8), 0.028, TONE.ember, 0.35, 0.25); m.ring(l.to[0], l.to[1], l.to[2], 0.34, 0.04, TONE.ember, 0.35, 12, t * 0.4); m.cross(l.to[0], l.to[1], l.to[2], 0.17, 0.04, TONE.ember); if (!live.ghosts.length && l.text) tag(l.to[0], l.to[1] + 1.9, l.to[2], l.text, 'schedule', true); }
+  for (const x of s.engines ?? []) { if (x.shots?.length) continue; const dx = b[0] - x.x, dz = b[2] - x.z, L = Math.hypot(dx, dz) || 1; if (x.type === 'ram' || x.type === 'tower') for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, x.z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } if (!live.ghosts.length) tag(x.x, x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, x.z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p && !live.hide) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, label(p.id)); if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
   if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
   handMarks(m, tag, s, q);
@@ -128,14 +135,17 @@ const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista
 function handMarks(m: Marks, tag: Tag, s: Scenario, q: Still) {
   const g = useGame.getState(), gh = live.ghosts; if (gh.length) guides(m, gh.length === 1 ? gh[0].piece : undefined, g.bp.pieces, s, g.snap); if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!;
     const quote = g.tag, error = quote?.error ?? bad?.error;
-    const text = error ? `✕ ${error}` : quote?.price ?? '';
+    const text = (quote?.breakdown ?? '') + (quote?.price ?? '');
     for (const { unit, error: blocked } of gh) {
       if (!unit) continue;
       const { x, y, z } = unit;
       m.ring(x, y + 0.045, z, 0.37, 0.065, blocked ? TONE.ember : TONE.verd, 0, 20);
       if (blocked) m.cross(x, y + 0.05, z, 0.21, 0.07, TONE.ember);
     }
-    tag(o.x, o.y + (a.unit ? 1.95 : 1.5), o.z, text, error ? 'danger' : 'good', !!a.unit);
+    const top = a.piece ? obb(a.piece) : null;
+    const y = top ? top.c[1] + aabbHalf(top)[1] : o.y + 1.95;
+    if (!error) tag(o.x, y, o.z, text, 'good', true);
+    else if (top) m.brackets(top, .05, .045, TONE.ember);
     if ((a.unit?.kind === 'archer' || a.unit?.kind === 'crossbow') && !bad) reach(m, tag, o.x, o.y, o.z, 0, (24 + Math.min(4, Math.max(0, o.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); const R = RANGE[o.kind]; if (R && !bad) reach(m, tag, o.x, o.y, o.z, R[0], R[1], o.yaw, R[2]); }
   const tool = g.tool === 'fasten'; if (!tool && !g.sel) return; const fast = new Map(g.bp.fastenings.map(f => [pairKey(f.a, f.b), f.kind])), kinds = new Map(g.bp.pieces.map(x => [x.id, x.kind])), kindOf = (id: string) => kinds.get(id);
   // shape tells the kind: square rope, cross iron, bar mortar, hollow ring nothing yet
@@ -153,6 +163,12 @@ function reach(m: Marks, tag: Tag, x: number, y: number, z: number, lo: number, 
 }
 const R0: V3[] = [];
 function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | null) {
+  if (live.replayMark) {
+    const [x,y,z] = live.replayMark;
+    m.ring(x, y + .06, z, .52, .055, TONE.ochre, 0, 24);
+    m.bar(x, y + .09, z, x, y + 5.2, z, .085, TONE.ochre);
+    m.ring(x, y + 5.2, z, .26, .075, TONE.chalk, 0, 12);
+  }
   const s = r.scenario, b = s.bell, ix = indexOf(r), fi = frameAt(r, tick); if (s.objective) { m.ring(b[0], b[1] + 0.035, b[2], s.ring, 0.04, TONE.chalk, 0, 48); const c = capLeader(r, tick); if (c) { const n = Math.ceil(c.p * 48); for (let i = 0; i < n; i++) { const u = (i / 48) * 6.2832 - 1.57, v = ((i + 1) / 48) * 6.2832 - 1.57, q = s.ring - 0.16; m.bar(b[0] + Math.cos(u) * q, b[1] + 0.05, b[2] + Math.sin(u) * q, b[0] + Math.cos(v) * q, b[1] + 0.05, b[2] + Math.sin(v) * q, 0.2, TONE.ember); } tag(b[0], b[1] + 3.2, b[2], `Taking the bell ${Math.round(c.p * 100)}%`, 'danger'); } }
   const village = useGame.getState().ledger;
   if (s.village && village && village.next <= 10 && village.next > 0) {

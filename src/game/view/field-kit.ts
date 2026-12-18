@@ -55,6 +55,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
               ? Math.max(0, x)
               : 0;
       const surface =
+        mesh.name === 'land_crag' || mesh.name === 'land_coast' ? S.cliff :
         grass || pine ? S.grass : ['ring', 'stone-crenel', 'rubble'].includes(mat.name) ? S.stone : kind;
       if (building && box) {
         const height = (y - box.min.y) / (box.max.y - box.min.y);
