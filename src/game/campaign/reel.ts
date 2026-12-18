@@ -61,3 +61,21 @@ export function holdTime(cue: Cue) {
   }
   return Math.max(2.5, 1.25 + cue.words.split(/\s+/).length * 0.37);
 }
+
+// The render is silent. Keep its cuts on whole frames even when the voice
+// track is muted or missing, and retain the live scene for script revisions.
+function shot(take: string, first: number, end: number, still: number) {
+  return { take, start: first / 24, duration: (end - first) / 24, still: still / 24 };
+}
+const feast: Record<string, ReturnType<typeof shot>> = {
+  '1b0-1': shot('aldwyn-1mekys9', 0, 156, 106),
+  '1b0-2': shot('aldwyn-1mc4d81', 156, 334, 264),
+  '1b1-0': shot('teodor-1291wrn', 334, 459, 382),
+  '1b1-1': shot('Laughter. Varen sets down his cup.', 459, 516, 510),
+  '1b1-2': shot('aldwyn-im13d1', 516, 568, 541),
+};
+
+export function feastShot(cue?: Cue) {
+  const cut = cue && feast[cue.id];
+  return cut && cut.take === (cue.voice || cue.words) ? cut : undefined;
+}

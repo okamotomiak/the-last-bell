@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { reading, play } from '../sound.ts';
 import { useGame } from '../store.ts';
-import { holdTime, type Cue } from './reel.ts';
+import { feastShot, holdTime, type Cue } from './reel.ts';
 
-export type Frame = { cue?: Cue; time: number; progress: number; mouth: number; paused: boolean };
+export type Frame = { cue?: Cue; time: number; progress: number; mouth: number; paused: boolean; screening?: boolean };
 type Take = NonNullable<Awaited<ReturnType<typeof reading>>>;
 const blank = (cue?: Cue): Frame => ({ cue, time: 0, progress: 0, mouth: 0, paused: false });
 
@@ -35,8 +35,8 @@ export function usePlayback(cue: Cue | undefined, ready: boolean, onFinish: () =
   }, [cue]);
   useEffect(() => {
     const f = frame.current;
-    f.paused = paused || hidden || !ready;
-    if (!cue || f.paused) return;
+    f.paused = !!cue;
+    if (!cue || paused || hidden || !ready) return;
     let closed = false,
       raf = 0,
       timeout = 0,
@@ -52,18 +52,25 @@ export function usePlayback(cue: Cue | undefined, ready: boolean, onFinish: () =
             ])
           : null;
       if (closed) return;
+      f.paused = false;
       const lead = cue.id === '1b5-0' ? 0.9 : cue.saying ? 0.72 : 0.26;
-      const duration = take
-        ? Math.max(take.duration + lead + (cue.id === '3e2-2' ? 1.65 : 0.68), holdTime(cue) * 0.86)
-        : holdTime(cue);
-      const start = performance.now() - 1000 * f.time;
+      const film = feastShot(cue);
+      const duration =
+        film?.duration ??
+        (take ? Math.max(take.duration + lead + (cue.id === '3e2-2' ? 1.65 : 0.68), holdTime(cue) * 0.86) : holdTime(cue));
+      let start = performance.now() - 1000 * f.time;
       const tick = (now: number) => {
         if (closed) return;
         const prev = f.time;
         f.time = Math.max(prev, (now - start) / 1000);
         if (take && f.time >= lead && f.time < lead + take.duration && !voiceSource)
           voiceSource = take.start(Math.max(0, prev - lead), volume);
-        if (voiceSource && take && voiceSource.elapsed() < take.duration) f.time = lead + voiceSource.elapsed();
+        if (voiceSource && take && voiceSource.elapsed() < take.duration) {
+          f.time = lead + voiceSource.elapsed();
+          // Carry the audio clock into the tail of the shot. A slow first
+          // draw must not skip the reaction frames when the line ends.
+          if (film) start = now - 1000 * f.time;
+        }
         f.progress = Math.min(1, f.time / duration);
         f.mouth += ((voiceSource?.level() ?? 0) - f.mouth) * 0.49;
         if (bar.current) bar.current.style.transform = 'scaleX(' + f.progress + ')';

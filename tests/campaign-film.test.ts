@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { routes } from '../src/sim/campaign.ts';
 import { firstJourney, readJourney, victory } from '../src/game/campaign/journey.ts';
 import { before, after } from '../src/game/campaign/script.ts';
-import { holdTime, sequence, voiceFile, yardLines } from '../src/game/campaign/reel.ts';
+import { feastShot, holdTime, sequence, voiceFile, yardLines } from '../src/game/campaign/reel.ts';
 
 test('all story turns, silent beats and sayings retain the script and original save coordinates', () => {
   const ids = new Set<string>();
@@ -29,6 +29,31 @@ test('all story turns, silent beats and sayings retain the script and original s
     }
   }
   assert.equal(sequence(1, false).at(-1)?.speaker, 'Brannoc');
+});
+
+test('only the five banquet cues use the silent movie and each jump lands inside its shot', () => {
+  const lines = routes.flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)]);
+  const film = lines.filter((cue) => feastShot(cue));
+  assert.deepEqual(
+    film.map((cue) => cue.id),
+    ['1b0-1', '1b0-2', '1b1-0', '1b1-1', '1b1-2'],
+  );
+  let next = 0;
+  for (const cue of film) {
+    const shot = feastShot(cue)!;
+    assert.equal(shot.start * 24, next);
+    assert.ok(shot.still >= shot.start && shot.still < shot.start + shot.duration);
+    next += shot.duration * 24;
+    const words = 'Revised scene';
+    assert.equal(feastShot({ ...cue, words, voice: voiceFile(cue.speaker, words) }), undefined);
+  }
+  assert.equal(next, 568);
+  const movie = readFileSync(new URL('../public/campaign/kingsbell-feast.mp4', import.meta.url));
+  assert.equal(movie.toString('ascii', 4, 8), 'ftyp');
+  const header = movie.indexOf('mvhd');
+  assert.ok(header > 0 && header < movie.indexOf('mdat'));
+  const seconds = movie.readUInt32BE(header + 20) / movie.readUInt32BE(header + 16);
+  assert.ok(Math.abs(seconds - next / 24) < 1 / 24);
 });
 
 test('every spoken line has an exported recording and script edits invalidate stale takes', () => {

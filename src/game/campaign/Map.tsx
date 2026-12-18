@@ -5,6 +5,7 @@ import { stops, routes, ford } from './land.js';
 import { prepare, world, update, feast, playerModels } from './world.js';
 import { lens } from './lens.js';
 import { director } from './director.js';
+import { feastShot } from './reel.ts';
 import type { Frame } from './playback.ts';
 import type { V3 } from '../../sim/model.ts';
 import { frontier } from './frontier.ts';
@@ -289,7 +290,7 @@ export default function MapView({ shot, reset, wins, advance, frame: clock, onRe
         dirty = true;
       });
       cameraCommand.current = view;
-      let previous: Frame | undefined;
+      let previous: Frame | undefined, observed: Frame | undefined;
       const render = (now: number) => {
         if (closed) return;
         const calm = calmMode();
@@ -307,7 +308,14 @@ export default function MapView({ shot, reset, wins, advance, frame: clock, onRe
         }
         const f = clock.current;
         const cut = f.cue;
-        if (!document.hidden && (dirty || f !== previous || (!calm && !f.paused && now - last >= (cut ? 27 : 45)))) {
+        // Give the preloaded clip one animation tick to take over before
+        // compiling and drawing a live hall behind its first frame.
+        const enteringFilm = observed !== f && feastShot(cut);
+        observed = f;
+        if (
+          !enteringFilm && !f.screening && !document.hidden &&
+          (dirty || f !== previous || (!calm && !f.paused && now - last >= (cut ? 27 : 45)))
+        ) {
           if (previous !== f && cut && !calm && ['1b0-0', '1b2-0', '1b5-0', '1b7-0', '3e1-0'].includes(cut.id)) {
             el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: cut.id === '1b0-0' ? 710 : 370, easing: 'ease-out' });
           }

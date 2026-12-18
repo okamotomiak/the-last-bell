@@ -619,6 +619,16 @@
   grid-area: 1/1;
   pointer-events: none;
 }
+.feast-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #080908;
+  opacity: 0;
+  pointer-events: none;
+}
 .edrun[data-film='true'] .landscape:after {
   background:
     linear-gradient(180deg, #080b0ee8, transparent 17%, transparent 60%, #0809076e 77%, #050709f5 99%),

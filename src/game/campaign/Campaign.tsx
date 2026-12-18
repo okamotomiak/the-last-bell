@@ -4,7 +4,8 @@ import { CAMPAIGN, routes } from '../../sim/campaign.ts';
 import { useGame } from '../store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { usePick } from '../ui/bits.tsx';
-import { sequence } from './reel.ts';
+import Feast from './Feast.tsx';
+import { feastShot, sequence } from './reel.ts';
 import { usePlayback } from './playback.ts';
 import { bonus, held, nextStop, reached } from './journey.ts';
 import MapView from './Map.tsx';
@@ -125,6 +126,7 @@ export default function Campaign() {
       )}
       <div className="landscape" data-view={playingShot}>
         <MapView advance={advance} shot={playingShot} reset={reset} wins={j.wins} frame={frame} onReady={loaded} />
+        {(cue?.id === '1b0-0' || feastShot(cue)) && <Feast frame={frame} />}
         <div className="road-pins" hidden={!map || view === 'near'}>
           {routes.map((id, i) => {
             const n = i + 1,
