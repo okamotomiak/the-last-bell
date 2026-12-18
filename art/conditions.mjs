@@ -1,0 +1,284 @@
+// Offline, from the game root: node --experimental-strip-types art/conditions.mjs
+// Render the installed meshes, never the source downloads. One orthographic
+// pass writes colour and region together, so a near limb hides a far one.
+import { readdir, readFile } from 'node:fs/promises';
+import sharp from 'sharp';
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EngineArt } from '../src/game/view/engines.ts';
+import { prepareKit } from '../src/game/view/field-kit.ts';
+import { prepareRetinue } from '../src/game/view/retinue.ts';
+import { pen } from '../src/game/view/batch.ts';
+import { PARTS } from '../src/sim/wounds.ts';
+import { engineChart } from '../src/game/condition.ts';
+
+globalThis.self = globalThis;
+globalThis.createImageBitmap = async (blob) => {
+  const { data, info } = await sharp(Buffer.from(await blob.arrayBuffer()))
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+};
+async function load(name) {
+  const bytes = await readFile('public/' + name + '.glb');
+  return (await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
+}
+
+// Slots are anatomical, not screen left and right. Include jaw, fingers and paws.
+const human = [2, 1, 4, 4, 6, 6, 3, 3, 5, 5, 4, 3, 4, 3];
+const wolf = [2, 1, 2, 1, 4, 4, 4, 3, 3, 3, 6, 6, 6, 5, 5, 5];
+function figure(mesh, name) {
+  const { position, _bones, _blend } = mesh.geometry.attributes;
+  const slots = name === 'warg' ? wolf : human;
+  const regions = [];
+  // Bring the guard's outstretched arms down to the rest of the cast's low A pose.
+  const shoulders = [2, 6].map((i) =>
+    new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(mesh.userData.inverseBind[i]).invert()),
+  );
+  const v = new T.Vector3(),
+    z = new T.Vector3(0, 0, 1);
+  for (let i = 0; i < position.count; i++) {
+    const weights = Array(7).fill(0);
+    for (let k = 0; k < 4; k++) weights[slots[_bones.getComponent(i, k)]] += _blend.getComponent(i, k);
+    regions.push(weights.indexOf(Math.max(...weights)));
+    if (name === 'guard') {
+      v.fromBufferAttribute(position, i);
+      const s = v.x < 0 ? -1 : 1,
+        pivot = shoulders[(s + 1) / 2];
+      v.sub(pivot)
+        .applyAxisAngle(z, -s * 0.79 * (weights[3] + weights[4]))
+        .add(pivot);
+      position.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+  if (name === 'guard') mesh.geometry.computeVertexNormals();
+  return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
+}
+
+// Group the same moving subassemblies that EngineArt hides at each lost bit.
+const components = {
+  ram: [['ramRoof'], ['ramLog'], ['ramWheels']],
+  tower: [['towerTop', 'ramp'], ['towerFront'], ['towerWheels']],
+  mangonel: [['arm']],
+  catapult: [['arm']],
+  trebuchet: [['tArm', 'weight', 'pouch']],
+  ballista: [['limb']],
+  rocks: [],
+};
+function machine(art, name, wind) {
+  for (const b of art.all) b.begin();
+  pen.reset();
+  art.draw(name, ['ballista', 'mangonel', 'rocks'].includes(name), new T.Matrix4(), wind, 0, 0.35);
+  const meshes = [];
+  for (const [key, b] of Object.entries({ ...art.f, ...art.p, cord: art.cord })) {
+    // The floating pennants have no anchor on the fitted artillery frames.
+    if (['catapult', 'mangonel', 'trebuchet'].includes(name) && key === 'flag') continue;
+    const slot = 1 + components[name].findIndex((group) => group.includes(key));
+    for (let i = 0; i < b.n; i++) {
+      if (key === 'cord' && ['catapult', 'mangonel', 'trebuchet'].includes(name) && i === b.n - 1) continue;
+      const transform = new T.Matrix4(),
+        m = b.mesh;
+      m.getMatrixAt(i, transform);
+      meshes.push({
+        geo: m.geometry,
+        mat: Array.isArray(m.material) ? m.material[0] : m.material,
+        transform,
+        slot,
+        tint: new T.Color().fromBufferAttribute(m.geometry.attributes.iCol, i),
+      });
+    }
+  }
+  return meshes;
+}
+
+// An orthographic z-buffer also works on headless machines without WebGL.
+// Calculate key, sky fill and rim per vertex, sample the original UVs per pixel.
+function project({ geo, transform, mat, regions, slot, tint }, view, bounds) {
+  const mv = view.clone().multiply(transform),
+    normal = new T.Matrix3().getNormalMatrix(mv);
+  const { position, uv, aCol, aS } = geo.attributes;
+  const tex = mat.map?.image,
+    vertices = [];
+  for (let i = 0; i < position.count; i++) {
+    const p = new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(mv);
+    const n = new T.Vector3().fromBufferAttribute(geo.attributes.normal, i).applyMatrix3(normal).normalize();
+    bounds.expandByPoint(p);
+    const light = Math.max(0, -0.48 * n.x + 0.66 * n.y + 0.58 * n.z);
+    const rim = (1 - Math.abs(n.z)) ** 3;
+    const c = aCol ? new T.Color().fromBufferAttribute(aCol, i) : new T.Color(1, 1, 1);
+    if (aS?.getZ(i) && tint) c.multiply(tint);
+    c.convertLinearToSRGB();
+    if (!tex) c.multiplyScalar(0.84);
+    vertices.push({
+      x: p.x,
+      y: -p.y,
+      z: p.z,
+      u: uv?.getX(i),
+      v: uv?.getY(i),
+      slot: regions?.[i] ?? slot,
+      r: c.r * (0.7 + 0.83 * light),
+      g: c.g * (0.73 + 0.72 * light),
+      b: c.b * (0.81 + 0.58 * light),
+      rim: rim * 54,
+    });
+  }
+  return { vertices, tex, index: geo.index?.array };
+}
+
+function paint({ vertices: v, tex, index }, width, depth, rgba, labels) {
+  const length = index?.length ?? v.length;
+  for (let i = 0; i < length; i += 3) {
+    const a = v[index?.[i] ?? i],
+      b = v[index?.[i + 1] ?? i + 1],
+      c = v[index?.[i + 2] ?? i + 2];
+    const bx = b.x - a.x,
+      by = b.y - a.y,
+      cx = c.x - a.x,
+      cy = c.y - a.y,
+      det = bx * cy - cx * by;
+    if (Math.abs(det) < 1e-8) continue;
+    const left = Math.ceil(Math.min(a.x, b.x, c.x)),
+      right = Math.max(a.x, b.x, c.x);
+    const top = Math.ceil(Math.min(a.y, b.y, c.y)),
+      bottom = Math.max(a.y, b.y, c.y);
+    for (let y = top; y <= bottom; y++)
+      for (let x = left; x <= right; x++) {
+        const B = ((x - a.x) * cy - (y - a.y) * cx) / det,
+          C = ((y - a.y) * bx - (x - a.x) * by) / det,
+          A = 1 - B - C;
+        if (A < 0 || B < 0 || C < 0) continue;
+        const z = A * a.z + B * b.z + C * c.z,
+          k = y * width + x;
+        if (z <= depth[k]) continue;
+        depth[k] = z;
+        // Majority label at blended seams, with a crisp boundary between bones.
+        labels[k] =
+          a.slot === b.slot
+            ? C > 0.5
+              ? c.slot
+              : a.slot
+            : a.slot === c.slot
+              ? B > 0.5
+                ? b.slot
+                : a.slot
+              : b.slot === c.slot
+                ? A > 0.5
+                  ? a.slot
+                  : b.slot
+                : A > B && A > C
+                  ? a.slot
+                  : B > C
+                    ? b.slot
+                    : c.slot;
+        let j = 0;
+        if (tex) {
+          const u = A * a.u + B * b.u + C * c.u,
+            t = A * a.v + B * b.v + C * c.v;
+          j =
+            3 *
+            (Math.floor((u - Math.floor(u)) * tex.width) +
+              tex.width * Math.floor((t - Math.floor(t)) * tex.height));
+        }
+        const rim = A * a.rim + B * b.rim + C * c.rim;
+        rgba[4 * k] = (tex?.data[j] ?? 255) * (A * a.r + B * b.r + C * c.r) + rim + 5;
+        rgba[4 * k + 1] = (tex?.data[j + 1] ?? 255) * (A * a.g + B * b.g + C * c.g) + rim * 0.94 + 4;
+        rgba[4 * k + 2] = (tex?.data[j + 2] ?? 255) * (A * a.b + B * b.b + C * c.b) + rim * 0.84 + 4;
+        rgba[4 * k + 3] = 255;
+      }
+  }
+}
+
+async function plate(name, meshes, count, w, h, yaw = 0, pitch = 0) {
+  const bounds = new T.Box3(),
+    aa = 3,
+    width = w * aa,
+    height = h * aa;
+  const view = new T.Matrix4().makeRotationX(pitch).multiply(new T.Matrix4().makeRotationY(yaw));
+  const parts = meshes.map((m) => project(m, view, bounds));
+  const center = bounds.getCenter(new T.Vector3()),
+    size = bounds.getSize(new T.Vector3());
+  const scale = 0.95 * Math.min(width / size.x, height / size.y);
+  const depth = new Float32Array(width * height).fill(-Infinity),
+    labels = new Uint8Array(depth.length);
+  const rgba = new Uint8ClampedArray(depth.length * 4);
+  for (const part of parts) {
+    for (const p of part.vertices) {
+      p.x = width / 2 + scale * (p.x - center.x);
+      p.y = height / 2 + scale * (p.y + center.y);
+    }
+    paint(part, width, depth, rgba, labels);
+  }
+  // A fine parchment keyline separates leather, dark hair and iron from the HUD.
+  for (let i = 0; i < depth.length; i++) {
+    if (depth[i] !== -Infinity) continue;
+    const d = aa * 2;
+    if (
+      depth[i - d] > -Infinity ||
+      depth[i + d] > -Infinity ||
+      depth[i - width * d] > -Infinity ||
+      depth[i + width * d] > -Infinity
+    )
+      rgba.set([254, 220, 151, 199], i * 4);
+  }
+  const layers = [];
+  for (let slot = 0; slot <= count; slot++) {
+    if (slot) {
+      if (!labels.includes(slot)) throw Error(name + ' missing region ' + slot);
+      for (let k = 0; k < labels.length; k++) {
+        rgba[4 * k] = rgba[4 * k + 1] = rgba[4 * k + 2] = 255;
+        if (labels[k] !== slot) {
+          rgba[4 * k + 3] = 0;
+          continue;
+        }
+        // Separate adjacent injuries even when every limb is marked.
+        const edge =
+          labels[k - aa] !== slot ||
+          labels[k + aa] !== slot ||
+          labels[k - width * aa] !== slot ||
+          labels[k + width * aa] !== slot;
+        rgba[4 * k + 3] = edge ? 75 : 255;
+      }
+    }
+    const input = await sharp(rgba, { raw: { width, height, channels: 4 } })
+      .resize(w, h)
+      .png()
+      .toBuffer();
+    layers.push({ input, left: slot * w, top: 0 });
+  }
+  await sharp({ create: { width: w * (count + 1), height: h, channels: 4, background: '#0000' } })
+    .composite(layers)
+    .webp({ quality: 90, alphaQuality: 100 })
+    .toFile('public/condition/' + name + '.webp');
+}
+for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.glb'))) {
+  const name = file.slice(0, -4),
+    mesh = (await load('actors/' + name)).children[0];
+  await plate(
+    name,
+    figure(mesh, name),
+    PARTS.length,
+    ...(name === 'warg' ? [384, 240, -0.96, 0.24] : [name === 'troll' ? 304 : 240, 384]),
+  );
+}
+const art = new EngineArt();
+art.install(prepareRetinue(await load('retinue')));
+art.installKit(prepareKit(await load('field-kit')));
+for (const [name, yaw, pitch, wind] of [
+  ['catapult', 1.04, 0.34, 0.56],
+  ['mangonel', 1.04, 0.34, 0.55],
+  ['trebuchet', 1.14, 0.24, 0.4],
+  ['ram', 1.03, 0.23, 0],
+  ['tower', 0.59, 0.28, 0.38],
+  ['ballista', 0.26, 0.94, 0.32],
+  ['rocks', 0.56, 0.56, 0],
+]) {
+  await plate(
+    name,
+    machine(art, name, wind),
+    engineChart(name, 0).rows.length,
+    ...(name === 'tower' ? [288, 368] : [320, 256]),
+    yaw,
+    pitch,
+  );
+}

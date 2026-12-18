@@ -1,3 +1,4 @@
+import { seedOf } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
@@ -35,8 +36,6 @@ export interface PaintState {
   flag?: V3 | null;
 }
 const blockTint = new THREE.Color();
-const idHash = new Map<string, number>();
-export const seedOf = (id: string) => { let h = idHash.get(id); if (h === undefined) { let n = 7; for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) | 0; idHash.set(id, (h = hash(n, 11))); } return h; };
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {

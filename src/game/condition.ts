@@ -1,7 +1,17 @@
-import type { EngineType } from '../sim/model.ts';
+import { UNIT_SPEC, type UnitKind, type RaiderType, type EngineType } from '../sim/model.ts';
 import { LOST, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { PARTS, effects, partName, wearsHelmet, type BodyKind, type Part, type Wound } from '../sim/wounds.ts';
-import { frameAt, hpAt, indexOf, type Index, type Recording } from './recording.ts';
+import { actorName, seedOf } from './view/cast.ts';
+import { frameAt, hpAt, indexOf, rootId, type Index, type Recording } from './recording.ts';
+
+// Recording metadata also names structures. Never build an image URL from an arbitrary save value.
+const people = new Set<string>([...Object.keys(UNIT_SPEC), 'footman', 'axeman', 'shield', 'ladder', 'bowman',
+  'captain', 'crew', 'torch', 'zombie', 'orc', 'troll', 'warg']);
+const isPerson = (type: string): type is UnitKind | RaiderType => people.has(type);
+export function portraitFor(type: BodyMeta['type'], id: string) {
+  if (!type || !isPerson(type)) return 'guard';
+  return type === 'villager' ? actorName(type, seedOf(rootId(id))) : type;
+}
 
 export type Injury = Pick<Wound, 'how' | 'part' | 'old'>;
 export type Region = { slot: number; name: string; detail: string; state: 'hurt' | 'bound' | 'sound' };
