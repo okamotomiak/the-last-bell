@@ -32,3 +32,10 @@ test('the score does not give away outcomes ahead of the playhead', () => {
     assert.equal(scoreFor({ ...siege, rec: { scenario: { objective: false }, result } }, 91), 'battle');
   }
 });
+
+test('late Survival waves fight to the last stand', () => {
+  const late = { ...siege, sid: 'survival', sv: { wave: 8 } };
+  assert.equal(scoreFor(late, 5), 'last-stand');
+  assert.equal(scoreFor({ ...late, sv: { wave: 7 } }, 5), 'battle');
+  assert.equal(scoreFor({ ...late, phase: 'build' }, 0), 'the-bards-tale');
+});

@@ -9,7 +9,15 @@ const levels = {
   'siege-choir': 0.39,
   'victory-theme': 0.42,
   'defeat-theme': 0.6,
+  'title-choir': 0.69,
+  'build-choir': 0.52,
+  'triumph-theme': 0.52,
+  'last-stand': 0.5,
 };
+/** Each old song takes turns with a newer one, the newer one first. */
+const TURNS: Partial<Record<Track, Track>> = { 'the-old-tower-inn': 'title-choir', 'the-bards-tale': 'build-choir', battle: 'siege-choir', 'victory-theme': 'triumph-theme' };
+/** Survival waves from here on fight to the last-stand song. */
+export const LAST_STAND = 8;
 type Track = keyof typeof levels;
 type Scene = {
   screen: Screen;
@@ -18,6 +26,7 @@ type Scene = {
   playing: boolean;
   ledger: { left: number } | null;
   rec: { scenario: { objective: boolean }; result: { tick: number; won: boolean } | null } | null;
+  sv?: { wave: number } | null;
 };
 
 export function scoreFor(s: Scene, cursor: number): Track | null {
@@ -31,7 +40,7 @@ export function scoreFor(s: Scene, cursor: number): Track | null {
   if (s.phase === 'review') return 'the-bards-tale';
   if (!s.playing) return null;
   if (s.sid === 'long' && !s.ledger?.left) return 'the-bards-tale';
-  return 'battle';
+  return s.sid === 'survival' && (s.sv?.wave ?? 0) >= LAST_STAND ? 'last-stand' : 'battle';
 }
 
 /** Stream one song at a time. Keep the same media element across user gestures and scene changes. */
@@ -42,7 +51,8 @@ export function mountMusic() {
   let volume = 0;
   let change: number | undefined;
   // Sieges take turns between the two battle songs, the player's own first.
-  let fights = 0, was: Phase | null = null;
+  // How often each song's place has come up. A pause or new orders do not count, only arriving there from another song.
+  const visits: Partial<Record<Track, number>> = {}; let last: Track | null = null;
 
   function start() {
     if (!wanted || !bus) return;
@@ -61,9 +71,8 @@ export function mountMusic() {
     if (!bus) return;
     const s = useGame.getState();
     let next = s.sound && s.music && !document.hidden ? scoreFor(s, player.cursor) : null;
-    if (s.phase === 'run' && was !== 'run') fights++; // a new siege, not a pause or new orders
-    was = s.phase;
-    if (next === 'battle' && fights % 2) next = 'siege-choir';
+    if (next && next !== last) { visits[next] = (visits[next] ?? 0) + 1; last = next; }
+    const alt = next && TURNS[next]; if (alt && visits[next!]! % 2) next = alt;
     if (next === wanted && volume === s.music / 100) return;
     wanted = next;
     volume = s.music / 100;
