@@ -114,7 +114,14 @@ export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: st
   const [sx, sz] = snapped(kind, b.yaw, x, z, bp.pieces, sc, skip, roll, b.free); return { x: sx, z: sz, yaw: b.yaw, roll: kind === 'wedge' ? roll : 0 };
 }
 /** One thing for a click, a row for a drag, a course for a dragged rectangle of stones. */
+/** Lift below zero means under: the piece goes beneath what it would rest on, onto whatever is under that. */
+export function restUnder(p: Piece, all: Piece[], terrain: Scenario['terrain']): number {
+  const top = restY(p, all, terrain), foot = top - aabbHalf(obb(p))[1], half = (q: Piece) => aabbHalf(obb(q))[1];
+  const roof = all.filter(q => !isTrap(q.kind) && Math.abs(q.y + half(q) - foot) < 0.04); if (!roof.length) return top;
+  const low = Math.min(...roof.map(q => q.y - half(q))); return restY(p, all.filter(q => q.y + half(q) < low - 0.04), terrain);
+}
 export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
+  const under = b.lift < 0; if (under) b = { ...b, lift: 0 };
   let dx = to.x - from.x, dz = to.z - from.z; if (!b.free) { if (Math.abs(dz) < Math.abs(dx) * 0.2) dz = 0; else if (Math.abs(dx) < Math.abs(dz) * 0.2) dx = 0; } /* a nearly straight row is meant to be straight */ const L = Math.hypot(dx, dz), out: Ghost[] = [];
   if (b.tool === 'logroll' && from.mounted) {
     const piece: Piece = { id: nextId('logroll', bp.pieces), kind: 'logroll', mounted: true, yaw: from.yaw, x: from.x, z: from.z, y: from.y! };
@@ -136,7 +143,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   else { const along = Math.abs(dx) >= Math.abs(dz), p = kind === 'post' ? 0.775 : along ? px : pz, n = Math.min(40, Math.floor(L / p + 0.3)), u = kind === 'post' && L > 0 ? [dx / L, dz / L] : along ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; for (let i = 0; i <= n; i++) spots.push([from.x + u[0] * i * p, from.z + u[1] * i * p]); }
   const all = [...bp.pieces]; let n = +nextId(kind, all).split('-')[1];
   for (const [x, z] of spots) {
-    const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw }; if (from.roll) piece.roll = from.roll; piece.y = r3(restY(piece, all, sc.terrain) + (isTrap(kind) ? 0 : b.lift));
+    const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw }; if (from.roll) piece.roll = from.roll; piece.y = r3(under && !isTrap(kind) ? restUnder(piece, all, sc.terrain) : restY(piece, all, sc.terrain) + (isTrap(kind) ? 0 : b.lift));
     const error = placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
   }
   return out;

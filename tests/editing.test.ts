@@ -29,3 +29,10 @@ test('an engine turns to its target and back through time', () => {
   const r = newRecording(2, empty, s), aim = (tick: number, target: V3) => ({ tick, id: 'catapult-1', fireAt: tick + 60, from: [0, 1, 10] as V3, target, flight: 1, side: 'raid' as const }); r.aims = [aim(100, [10, 0, 10]), aim(400, [-10, 0, 0])];
   const ix = indexOf(r), at = (t: number) => ix.turn('catapult-1', t, 0, 10, Math.PI); assert.equal(at(50), 0); assert(Math.abs(Math.abs(at(200)) - Math.PI / 2) < 1e-6); assert(Math.abs(at(500) - Math.PI / 4) < 1e-6); assert(Math.abs(at(120)) < Math.PI / 2); assert.equal(ix.turn('ram-1', 200, 0, 0, 0), 0);
 });
+
+test('lowering a post below the deck puts it under, on the ground', () => {
+  const deck = { id: 'plank-1', kind: 'plank' as const, x: 0, z: 0, yaw: 0, y: 2.5 }, bp = { ...empty, pieces: [deck] }, at = { x: 0, z: 0, yaw: 0, roll: 0 };
+  const onTop = ghosts(brush('post'), at, at, bp, s)[0]!.piece, under = ghosts({ ...brush('post'), lift: -1 }, at, at, bp, s)[0]!.piece;
+  assert.ok(onTop!.y > deck.y, 'by default it stands on the deck');
+  assert.ok(under!.y < deck.y, 'lowered, it goes under the deck');
+});
