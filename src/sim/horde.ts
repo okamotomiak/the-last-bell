@@ -14,7 +14,7 @@ interface Pile {
 const live = (u: Person) => u.type === 'zombie' && !u.b.gone && u.hp > 0 &&
   u.state !== 'fallen' && u.state !== 'recovering' && u.state !== 'retreat' && u.state !== 'capture';
 const near = (u: Person, p: V3) => Math.hypot(u.x - p[0], u.z - p[2]);
-const rise = 1.03, step = .72;
+const rise = 1.03, step = .72, WALK_IN = .45;
 
 export class Horde {
   private us: Units;
@@ -198,6 +198,17 @@ export class Horde {
     const i = p.base.indexOf(u);
     const goal = p.levels[i], here = this.us.at(u);
     here[1] -= u.hh + u.r + .02;
+    // Walk to the spot like anyone else. Only the last step lifts and
+    // crouches, or the support glides through the crowd already bent over.
+    const gx = goal[0] - u.x, gz = goal[2] - u.z, far = Math.hypot(gx, gz);
+    if (far > WALK_IN) {
+      const v = Math.min(this.us.sim.T.raiderSpeed * u.pace, far * HZ / 4), lv = u.b.rb.linvel();
+      u.b.rb.setLinvel({ x: gx / far * v, y: lv.y, z: gz / far * v }, true);
+      u.yaw = Math.atan2(gx, gz);
+      u.b.rb.setRotation(qo(yawQ(u.yaw)), true);
+      u.pose = ANIM.move;
+      return true;
+    }
     const f = Math.min(1, 2.85 / HZ / Math.max(.001, dist(goal, here)));
     const rb = u.b.rb;
     rb.setTranslation({ x: u.x + (goal[0] - u.x) * f, y: u.y + (goal[1] - here[1]) * f, z: u.z + (goal[2] - u.z) * f }, true);

@@ -7,6 +7,7 @@ import { plan } from '../src/sim/layout.ts';
 import { SPEC } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
 import { scoreKey } from '../src/sim/armies.ts';
+import { ANIM } from '../src/sim/tune.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
   const old = newSurvival('normal', 8), long = newVillage('normal', 8);
@@ -53,6 +54,24 @@ function wall() {
   Object.assign(sv.blueprint, { pieces: timber.pieces, fastenings: timber.fastenings });
   return new Simulation(RAPIER, sv.blueprint, survivalScenario(sv), {});
 }
+
+test('a pile support walks to its spot and only crouches once it is there', () => {
+  const s = wall();
+  try {
+    let walked = 0;
+    for (let i = 0; i < 780; i++) {
+      s.step();
+      for (const p of (s.units as unknown as { horde?: { piles: { base: typeof s.units.raiders; levels: number[][] }[] } }).horde?.piles ?? []) {
+        p.base.forEach((u, k) => {
+          const far = Math.hypot(u.x - p.levels[k][0], u.z - p.levels[k][2]);
+          if (u.pose === ANIM.cower) assert.ok(far < .55, `${u.id} braced ${far.toFixed(2)} m from its spot`);
+          if (far > .6 && u.pose === ANIM.move) walked++;
+        });
+      }
+    }
+    assert.ok(walked > 0, 'no support ever had to walk to the pile');
+  } finally { s.free(); }
+});
 
 test('the horde crosses intact posts on living supports without creating a ladder', () => {
   const s = wall();
