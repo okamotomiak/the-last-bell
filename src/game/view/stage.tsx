@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { SPEC, aabbHalf, sizeOf, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { ballistic } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
+import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
 import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf } from '../sound.ts';
@@ -93,6 +94,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     world.castle?.update(r ? indexOf(r).masonry : [], player.cursor);
     if (s.id === 'long') world.tracks(r ? indexOf(r).marks : [], player.cursor);
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
+    painter.reduced = fx.reduced = g.reducedFX;
     painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = g.sel; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null ? null : camera.position; st.hide = live.hide; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st);
     const ft = r ? player.cursor / HZ : t; fx.begin(); if (r) fx.play(r, player.cursor, only ? 0.84 : 0); if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm()); ambience({ fire: Math.min(1, painter.nFlames / 24), rain, wind: Math.min(1, w.length() * 0.8) });
@@ -135,17 +137,33 @@ const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista
 function handMarks(m: Marks, tag: Tag, s: Scenario, q: Still) {
   const g = useGame.getState(), gh = live.ghosts; if (gh.length) guides(m, gh.length === 1 ? gh[0].piece : undefined, g.bp.pieces, s, g.snap); if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!;
     const quote = g.tag, error = quote?.error ?? bad?.error;
-    const text = (quote?.breakdown ?? '') + (quote?.price ?? '');
-    for (const { unit, error: blocked } of gh) {
-      if (!unit) continue;
-      const { x, y, z } = unit;
-      m.ring(x, y + 0.045, z, 0.37, 0.065, blocked ? TONE.ember : TONE.verd, 0, 20);
-      if (blocked) m.cross(x, y + 0.05, z, 0.21, 0.07, TONE.ember);
+    const extra = treatment(0);
+    const total = extra ? (quote?.breakdown ?? '') + (quote?.total ?? quote?.price ?? '') : quote?.total ?? quote?.price;
+    const bottom = a.piece ? a.piece.y - aabbHalf(obb(a.piece))[1] : o.y;
+    const text = [error ? '×' : '✓', total, Number(bottom.toFixed(2)) + ' m', extra && quote?.compare].filter(Boolean).join(' · ');
+    for (const item of gh) {
+      const thing = item.piece ?? item.unit!;
+      const invalid = !!item.error || (!!error && !bad);
+      const { x, z, yaw } = thing, angle = yaw * Math.PI / 180;
+      const dx = Math.sin(angle), dz = Math.cos(angle);
+      const shape = item.piece && obb(item.piece);
+      const y = thing.y - (shape ? aabbHalf(shape)[1] : 0) + .055;
+      const color = invalid ? TONE.ember : TONE.verd;
+      let reach = .39;
+      if (shape) {
+        const radius = (x: number, z: number) => shape.ax.reduce((r, axis, i) => r + Math.abs(axis[0]*x + axis[2]*z) * shape.h[i], .055);
+        const across = radius(dz, -dx); reach = radius(dx, dz);
+        const corner = (u: number, v: number): V3 => [x + dz*across*u + dx*reach*v, y, z - dx*across*u + dz*reach*v];
+        const edge = [corner(-1,-1), corner(1,-1), corner(1,1), corner(-1,1), corner(-1,-1)];
+        for (let i = 1; i < edge.length; i++) m.bar(...edge[i-1], ...edge[i], .063, color);
+      } else m.ring(x, y, z, reach, .065, color, invalid ? .4 : 0, 16);
+      if (invalid) m.cross(x, y+.015, z, .31, .095, color);
+      else if (item === a) m.chevron(x+dx*(reach+.46), y, z+dz*(reach+.46), dx, dz, .32, .105, TONE.verd);
     }
     const top = a.piece ? obb(a.piece) : null;
     const y = top ? top.c[1] + aabbHalf(top)[1] : o.y + 1.95;
-    if (!error) tag(o.x, y, o.z, text, 'good', true);
-    else if (top) m.brackets(top, .05, .045, TONE.ember);
+    if (quote?.n) tag(o.x, y, o.z, text, error ? 'danger' : 'good', true);
+    if (error && top) m.brackets(top, .05, .045, TONE.ember);
     if ((a.unit?.kind === 'archer' || a.unit?.kind === 'crossbow') && !bad) reach(m, tag, o.x, o.y, o.z, 0, (24 + Math.min(4, Math.max(0, o.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); const R = RANGE[o.kind]; if (R && !bad) reach(m, tag, o.x, o.y, o.z, R[0], R[1], o.yaw, R[2]); }
   const tool = g.tool === 'fasten'; if (!tool && !g.sel) return; const fast = new Map(g.bp.fastenings.map(f => [pairKey(f.a, f.b), f.kind])), kinds = new Map(g.bp.pieces.map(x => [x.id, x.kind])), kindOf = (id: string) => kinds.get(id);
   // shape tells the kind: square rope, cross iron, bar mortar, hollow ring nothing yet

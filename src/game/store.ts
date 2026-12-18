@@ -36,7 +36,7 @@ export interface Line { n: number; won: boolean; reason: string; stars: number; 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
-const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'gore', 'own', 'single'] as const;
+const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single'] as const;
 
 interface State {
   screen: Screen;
@@ -114,6 +114,7 @@ interface State {
   /** keys the player changed, and whether keys that print one character work at all */
   own: Own;
   single: boolean;
+  reducedFX: boolean;
   /** blood on wounds and on the ground, limbs that come off */
   gore: boolean;
   /** replay: fade everything the selection never touched */
@@ -240,7 +241,7 @@ export const useGame = create<State>((set, get) => {
   return {
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [],
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
+    orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },

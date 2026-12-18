@@ -23,10 +23,10 @@ const ORDER = ['Raiders', 'Your soldiers', 'Your people', 'Castle', 'Rubble'];
 /** Filled each time its menu opens. Moving through the list looks at things, Enter selects one. */
 export function Choose() {
   const box = useRef<HTMLDivElement>(null), [list, setList] = useState<Row[]>([]), [at, setAt] = useState(''), go = useGame(g => canMove(g) && (squadOf(g).length > 0 || !!hallOf(g))), row = list.find(x => x.id === at);
-  useEffect(() => { const d = box.current?.closest('details'); if (!d) return; const fill = () => { if (d.open) { setList(rows()); setAt(''); } }; d.addEventListener('toggle', fill); return () => d.removeEventListener('toggle', fill); }, []);
-  const shut = () => { const d = box.current?.closest('details'); if (d) d.open = false; toYard(); };
+  useEffect(() => { const d = box.current?.closest('details'); if (!d) return; const fill = () => { if (d.open) setList(rows()); else { setList([]); setAt(''); } }; d.addEventListener('toggle', fill); return () => d.removeEventListener('toggle', fill); }, []);
+  const shut = () => { const d = box.current?.closest('details'); if (d) d.open = false; setList([]); setAt(''); toYard(); };
   const pick = () => { if (!row) return; const g = useGame.getState(); if (row.group === 'Your soldiers' && canMove(g)) choose([row.id]); else g.set({ sel: row.id, squad: [], tool: 'select' }); shut(); }, send = () => { if (row) { march(row.p); shut(); } };
   return <div ref={box} className="choose"><label>In the yard
     <select size={5} value={at} onChange={e => { const x = list.find(q => q.id === e.target.value); setAt(e.target.value); if (x) look(x.p); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); pick(); } }} onDoubleClick={pick}>{ORDER.map(k => [k, list.filter(x => x.group === k)] as const).filter(([, l]) => l.length).map(([k, l]) => <optgroup key={k} label={k}>{l.map(x => <option key={x.id} value={x.id}>{label(x.id)}</option>)}</optgroup>)}</select></label>
-    <div className="row2"><button type="button" className="btn" disabled={!row} onClick={pick}>Select</button>{go && <button type="button" className="btn" disabled={!row} onClick={send}>Send there</button>}</div></div>;
+    <div className="row2"><button type="button" className="btn" disabled={!row} onClick={pick}>Select</button>{go && <button type="button" className="btn" disabled={!row} onClick={send}>{row ? 'Send there' : 'Pick a destination'}</button>}</div></div>;
 }

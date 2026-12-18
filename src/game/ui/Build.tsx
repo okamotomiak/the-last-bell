@@ -7,7 +7,9 @@ import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
 import { isPieceTool, isPlacing, isUnitTool, movePiece, standing, type Tool } from '../editing.ts';
 import { toYard } from '../keys.ts';
+import { treatment } from '../trials.ts';
 import { GROUPS } from '../siege.ts';
+import { Extend } from './Extend.tsx';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
 import { about, coming, raidCount, weatherWords } from '../story.ts';
@@ -22,7 +24,7 @@ import { Between } from './Survival.tsx';
 
 export const toolCost = (t: Tool) => (isBuild(t) ? buildCost(t) : isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
 export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.every(([kind]) => s.allowed.includes(kind)) : isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
-const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'People', kinds: UNIT_KINDS }];
+const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: UNIT_KINDS }];
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
@@ -43,10 +45,22 @@ export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.
 export function Dock() {
   const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), [far, setFar] = useState<'next' | 'back' | null>(null);
   useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [s]);
+  const [recent, remember] = useState<Tool[]>([]);
+  useEffect(() => useGame.subscribe((next, prev) => {
+    if (prev.sid !== next.sid) return remember([]);
+    if (next.bp === prev.bp || next.future.length || prev.future.length > next.future.length || !isPlacing(prev.tool)) return;
+    if (next.bp.pieces.length + next.bp.units.length > prev.bp.pieces.length + prev.bp.units.length)
+      remember(old => [prev.tool, ...old.filter(t => t !== prev.tool)].slice(0, 3));
+  }), []);
   useInSight(rail, tool); const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
   return (
     <section className="dock" aria-label="Pieces">
-      <div className="fixed-tools" role="toolbar" aria-label="Tools">{([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}</div>
+      <div className="fixed-tools" role="toolbar" aria-label="Tools">
+        {recent.length > 0 && <div className="recent" role="group" aria-label="Recently used"><span>Recent</span>
+          {recent.map(t => <button type="button" key={t} aria-label={'Use ' + about(t)!.name} title={about(t)!.name}
+            onClick={e => choose(e, t)}><Icon n={t} size={20} /></button>)}
+        </div>}
+        {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}</div>
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
         {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} over={toolCost(t) > left} />)}</div></div>)}
       </div>
@@ -59,8 +73,16 @@ export function Dock() {
 export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 export function Tip() {
-  const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
-  if (tag?.error) return <p className="tip panel blocked" role="status"><b>{tag.error}</b>{tag.n > 0 && <> · {tag.price}</>}</p>;
+  const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall', 'dialog'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
+  if (tag?.error) return <p className="tip panel blocked" role="status"><b>× {tag.error}</b>{tag.n > 0 && <span> · {tag.n} valid</span>}</p>;
+  if (tag && tag.base !== undefined) return <aside className="tip panel quote" aria-label="Placement details" role="status">
+    <header><b>{a?.name}{tag.n > 1 ? ' × ' + tag.n : ''}</b>
+      {tag.left !== null && <strong className={tag.left < 0 ? 'bad' : ''}>{Math.abs(tag.left)} {tag.left < 0 ? 'over' : 'left'}</strong>}
+    </header>
+    {!treatment(0) && <p>{tag.base} base{tag.fees > 0 && <> + {tag.fees} for ties</>}{tag.compare && <em>{tag.compare}</em>}</p>}
+    {tag.detail && <small>{tag.detail.replace(' added automatically', ' · automatic')}</small>}
+    <span className="sr-only">{tag.total}</span>
+  </aside>;
   if (tag?.detail) return <p className="tip panel" role="status">
     <span className="sr-only">{tag.error || (tag.breakdown ?? '') + tag.price}</span>
     <b>{tag.detail}</b>
@@ -80,7 +102,7 @@ export function Adjust() {
       {tool === 'timberWall' && <div className="wall-size"><Count label="Posts" n={wall.posts} min={2} max={8} go={posts => size({ posts })} /><Seg label="Braces" value={wall.braces} of={[[true, 'Braces behind'], [false, 'No braces']]} go={braces => size({ braces })} />{s.allowed.includes('plank') && <Seg label="Walkway" value={wall.deck} of={[[false, 'No walkway'], [true, 'Walkway on top']]} go={deck => size({ deck })} />}</div>}
       {tool === 'stairs' && <div className="wall-size"><Seg label="Height" value={wall.steps > 0} of={[[false, 'Fit the wall'], [true, 'Set steps']]} go={set => size({ steps: set ? 6 : 0 })} />{wall.steps > 0 && <Count label={`Steps, ${(wall.steps * 0.4).toFixed(1)} m`} n={wall.steps} min={2} max={10} go={steps => size({ steps })} />}</div>}
       {stone && <Seg label="Set new stone" value={fastenWith === 'mortar' ? 'mortar' : 'rope'} of={[['rope', 'Dry'], ['mortar', 'Mortar']]} go={v => set({ fastenWith: v })} />}
-      <div className="hand">{stand && k && !isTrap(k) && <output className="panel stand">{stand}</output>}<div className="cluster">
+      <div className="hand">{stand && k && !isTrap(k) && <output className="panel stand">{stand.replace(' · +0.00 m', '').replace(/^Raised [^·]+ · /,'')}</output>}<div className="cluster">
         {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} text={snap ? 'Snap on' : 'Snap off'} k="snap" on={snap} go={() => pref({ snap: !snap })} />}{!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
         {pending ? <><B n="close" label="Cancel" text="Cancel" go={cancelPending} /><B n="turn" label="Turn" text="Turn" go={() => turnPending()} /><button type="button" className="go place" onClick={placePending}>Place</button></> : <B n="turn" label="Turn" text="Turn" k="turn" go={() => turn()} />}
       </div></div>
@@ -111,7 +133,7 @@ function Inspector() {
       {p?.fixed ? <p>Built into the castle. It can break in battle.</p> : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}
       <div className="tools">
         {!p?.fixed && <B n="turn" label="Turn" k="turn" go={() => turn()} />}{p && !p.fixed && !isTrap(p.kind) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{!p?.fixed && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
-        {!p?.fixed && <B n="copy" label="Copy into your hand" k="copy" go={duplicate} />}<B n="eye" label="Look closer" k="focus" go={focusSelected} />{!p?.fixed && <B n="erase" label="Remove" k="remove" go={remove} />}
+        {!p?.fixed && <B n="copy" label="Copy piece" text="Copy piece" k="copy" className="copy-piece" go={duplicate} />}<B n="eye" label="Look closer" k="focus" go={focusSelected} />{!p?.fixed && <B n="erase" label="Remove" k="remove" go={remove} />}
       </div>
     </aside>
   );
@@ -149,4 +171,4 @@ export function Purse() {
   const left = s.budget - spent, over = left < 0, rock = Number.isFinite(s.stoneSupply) && s.allowed.some(isStone);
   return <div className="purse" title={`Spent ${spent} of ${s.budget}. The second star needs ${s.thrift} or less.`}><p className={over ? 'bad' : ''}><b className="num">{Math.abs(left)}</b> {over ? 'credits over' : 'credits left'}<span className="dim budget-spent"> · {spent}/{s.budget} spent</span>{rock && <span className={n > s.stoneSupply ? 'bad' : 'dim'}> {Math.max(0, s.stoneSupply - n)} stones</span>}{s.crew !== undefined && <span className={bp.units.length > s.crew ? 'bad' : 'dim'}> {bp.units.length} of {s.crew} defenders</span>}</p><div className="bar"><i className={over ? 'bad' : spent <= s.thrift ? 'good' : 'warm'} style={{ width: `${Math.min(100, (spent / s.budget) * 100)}%` }} /><u style={{ left: `${(s.thrift / s.budget) * 100}%` }} /></div></div>;
 }
-export function Build() { return <><Yard /><Inspector /><div className="above"><Tip /><Adjust /></div></>; }
+export function Build() { return <><Yard /><Inspector />{process.env.NODE_ENV === 'development' && <Extend />}<div className="above"><Tip /><Adjust /></div></>; }

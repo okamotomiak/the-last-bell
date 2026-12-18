@@ -54,7 +54,7 @@ export function clash(id: string, n: string, own: Own): string | null {
 /** Only what makes sense, from a saved file. */
 export const readOwn = (x: unknown): Own => Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter(([id, n]) => typeof n === 'string' && n.length < 20 && !KEPT.has(n) && KEYS.some(k => k.id === id)));
 
-export const typing = (el: Element) => el.matches('input:not([type=range],[type=checkbox]),select,textarea');
+export const typing = (el: Element) => !!el.closest('input,select,textarea,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=slider]');
 /** True when a button or a slider has the keyboard, so Enter and Space are its own. */
 export const onControl = (el: Element) => !!el.closest('button, summary, a, input, select, textarea, [role=slider]');
 /** Gives the keyboard to the yard, so arrows and Enter go on with the piece that was just chosen. */

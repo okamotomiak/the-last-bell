@@ -1,6 +1,6 @@
 // Use the editor's exact placement, including automatically created joints.
 // Do this on pointer changes only, never in the frame loop.
-import { FASTEN_COST, cost, isBuilding, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
+import { FASTEN_COST, cost, isBuilding, isStone, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
 import { spend, type SurvivalState } from '../sim/survival.ts';
 import { SITE, holds, priceOf, priceText, wayTo } from '../sim/village.ts';
 import { applyGhost, place, type Ghost } from './editing.ts';
@@ -38,5 +38,12 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   const joints = fees ? `${tied.length} ${material} ${tied.length === 1 ? 'tie' : 'ties'} added automatically` : '';
   const star = !sv && s.budget !== null && spent > s.thrift ? `★ ${spent - s.thrift} over target` : '';
   const detail = [rack, joints, star].filter(Boolean).join(' · ');
-  return { n, error: typeof left === 'string' ? left : error, price: (fees ? '' : prefix) + change + balance, breakdown, detail };
+  const supply = !moving && valid.some(g => isStone(g.piece?.kind)) &&
+    after.pieces.filter(p => isStone(p.kind)).length > s.stoneSupply;
+  const rope = tied.filter(t => t.kind === 'rope' || t.kind === 'iron');
+  const diff = rope.length * (FASTEN_COST.iron - FASTEN_COST.rope);
+  const compare = diff ? kind === 'iron' ? `Rope −${diff}` : `Iron +${diff}` : '';
+  return { n, error: typeof left === 'string' ? left : error || (supply ? 'Stone limit' : null),
+    price: (fees ? '' : prefix) + change + balance, breakdown, detail, total: change,
+    left: typeof left === 'number' ? left : null, compare, fees, base: delta - fees };
 }

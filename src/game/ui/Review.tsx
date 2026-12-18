@@ -6,7 +6,8 @@ import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts
 import { again, jump } from '../actions.ts';
 import { alive, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, moodAt, summarize, placeAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
-import { MANY, chooseAll, squadOf } from '../squad.ts';
+import { treatment } from '../trials.ts';
+import { MANY, squadOf } from '../squad.ts';
 import { clockAt, coarse, keep, modeOf, order, player, small, useGame } from '../store.ts';
 import { about, clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
@@ -16,7 +17,7 @@ import { engineAt, injuriesAt } from '../condition.ts';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
 import { About, Budget } from './Build.tsx';
 import { Versus } from './Lab.tsx';
-import { EV, toneOf } from './Run.tsx';
+import { EV, toneOf, SquadControls } from './Run.tsx';
 
 const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start' : t >= 180 ? clock(t) : t.toFixed(1); };
 const StepRow = ({ s, lead }: { s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{s.text}{s.why && <small>Likely cause: {s.why}</small>}</span><i className="num">{when(s.tick)}</i></button>;
@@ -110,7 +111,10 @@ export function Picked({ children }: { children?: ReactNode }) {
   );
 }
 /** What soldiers can be told, and quick ways to take more of them along. */
-const Squad = ({ kinds }: { kinds: string[] }) => <><p className="dim">{coarse() ? 'Tap' : 'Click'} the ground or a wall to send them there.{!coarse() && ' Shift adds more.'}</p><div className="tools">{kinds.map(k => <button type="button" key={k} className="btn" onClick={() => chooseAll(k)}>All {MANY[k as UnitKind] ?? k}</button>)}<button type="button" className="btn" onClick={() => chooseAll()}>Everyone</button></div></>;
+function Squad({ kinds }: { kinds: string[] }) {
+  return <><p className="dim">{coarse() ? 'Tap' : 'Click'} ground or a wall to move.{!coarse() && ' Shift adds more.'}</p>
+    {treatment(2) && <SquadControls kinds={kinds} />}</>;
+}
 /** "3 × Shield bearer, 1 × Axeman", or the names when there are only one or two. */
 const roll = (ids: string[]) => { if (ids.length < 3) return ids.map(label).join(', '); const n = new Map<string, number>(); for (const id of ids) { const k = label(id).replace(/ \d+\w*$/, ''); n.set(k, (n.get(k) ?? 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} × ${k}`).join(', '); };
 /** What it did to the other side: the whole siege in a review, so far while it runs. */

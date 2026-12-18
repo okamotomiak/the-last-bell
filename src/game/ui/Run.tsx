@@ -2,9 +2,11 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as THREE from 'three';
-import { label } from '../../sim/model.ts';
+import { treatment } from '../trials.ts';
+import { chooseAll, MANY, squadOf } from '../squad.ts';
+import { label, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
-import { canOrder, command, jump, leap, seek, step, toggle } from '../actions.ts';
+import { canOrder, command, jump, leap, orderLimits, seek, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { clock, coming, isDown, isFoe, marksOf, raidersLeft, threatAt } from '../story.ts';
@@ -33,21 +35,43 @@ export function Status() {
     </div>
   );
 }
-const Cmd = ({ i, n, text, on, title }: { i: number; n: string; text: string; on?: boolean; title: string }) => <button type="button" className="cmd" aria-pressed={on} title={title} onClick={() => command(i)}><Icon n={n} size={24} /><span>{text}</span><Kbd k={`order${i}`} /></button>;
+export function SquadControls({ kinds }: { kinds: string[] }) {
+  // The same destination list can be used with Tab, by touch, or by mouse.
+  const send = () => {
+    const menu = document.querySelector<HTMLDetailsElement>('.top details:has(.choose)');
+    if (menu) { menu.open = true; menu.querySelector('select')?.focus(); }
+  };
+  return (
+    <div role="group" aria-label="Selected squad" className={treatment(2) ? 'squad-wheel' : 'squad-strip'}>
+      <button type="button" className="btn" onClick={send}><Icon n="target" size={18} /> Move to…</button>
+      <button type="button" className="btn" onClick={() => chooseAll()}>Everyone</button>
+      <button type="button" className="btn" onClick={() => useGame.getState().set({ sel: null, squad: [] })}>Deselect</button>
+      <div>{kinds.map(k => <button type="button" key={k} className="btn" onClick={() => chooseAll(k)}>All {MANY[k as UnitKind] ?? k}</button>)}</div>
+      {treatment(2) && <i aria-hidden><Icon n={kinds.length === 1 ? kinds[0] : 'people'} size={34} /></i>}
+    </div>);
+}
+const Cmd = ({ i, n, text, on, title, reason, state }: { i: number; n: string; text: string; on?: boolean; title: string; reason?: string; state?: string }) =>
+  <button type="button" className="cmd" aria-pressed={on} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
+    <Icon n={n} size={23} /><span>{text}</span><Kbd k={`order${i}`} />
+    {(reason || state) && <small>{reason || state}</small>}
+  </button>;
 /** Orders under the right thumb. Only the ones that can do something. */
 export function Orders() {
   useTick(); const { rec: r, orders: o, aiming, sel } = usePick('rec', 'orders', 'aiming', 'sel'), bp = useGame(g => g.bp), known = useGame(g => g.ledger?.known), can = useMemo(() => (r ? canOrder() : null), [r, bp, known]); // eslint-disable-line
   if (!r || !can || r.result) return null; const c = player.cursor;
+  const squad = squadOf(useGame.getState());
+  const limits = orderLimits();
   const marks = aiming ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.type === 'captain') && !isDown(r, b.id, c)).slice(0, 5) : [], gone = o.target && (isDown(r, o.target, c) || !r.bodies.some(b => b?.id === o.target && alive(b, c))), mine = sel && isFoe(r, sel) && sel !== o.target ? sel : null, all = o.open.length >= can.gates.length;
   return (
     <div className="orders" role="toolbar" aria-label="Orders">
       {aiming && <div className="panel aim" role="status"><p>Tap a raider or an engine</p>{marks.map(b => <button type="button" key={b.id} className="btn" onClick={() => order({ type: 'target', id: b.id })}>{label(b.id)}</button>)}</div>}
       {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{label(id)} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
-      <div className="cmds">
+      {squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
+      <div className="cmds" aria-label="Whole army">
         {can.target && <Cmd i={1} n="target" text={aiming ? 'Cancel' : o.target && !gone ? `On ${label(o.target)}` : mine ? `Focus ${label(mine)}` : 'Focus'} on={aiming || (!!o.target && !gone)} title="Everyone who can shoots at one target" />}
-        {can.stance && <Cmd i={2} n={o.stance === 'hold' ? 'fall' : 'hold'} text={o.stance === 'hold' ? 'Fall back' : 'Hold'} on={o.stance === 'back'} title={o.stance === 'hold' ? 'Bring everyone in around the bell' : 'Send everyone back to their posts'} />}
-        {can.sally && <Cmd i={3} n="sally" text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call the guards back' : 'Guards run out to wreck engines'} />}
-        {can.fire && <Cmd i={4} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
+        {can.stance && <Cmd i={2} reason={limits[2]} state={o.stance === 'hold' ? 'Holding' : 'Falling back'} n={o.stance === 'hold' ? 'fall' : 'hold'} text={o.stance === 'hold' ? 'Fall back' : 'Hold'} on={o.stance === 'back'} title={o.stance === 'hold' ? 'Bring everyone in around the bell' : 'Send everyone back to their posts'} />}
+        {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call the guards back' : 'Guards run out to wreck engines'} />}
+        {can.fire && <Cmd i={4} reason={limits[4]} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
         {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={o.open.length > 0} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
       </div>
     </div>

@@ -104,7 +104,9 @@ export function readDesign(raw: unknown, siege: Siege): Design {
   if (all && lost === all) throw new Error('Nothing in it fits this yard any more');
   return { sid: home, bp, siege: own, note: `${gone ? `${RETIRED[b.scenario]} is now part of The Last Bell, so this castle opened in the sandbox.` : 'This castle was made for an earlier version of the yard.'}${lost ? ` ${lost} ${lost === 1 ? 'piece' : 'pieces'} no longer fit and stayed behind.` : ''}` };
 }
-export const GROUPS: { name: string; kinds: (Kind | Build | 'arch')[] }[] = [
-  { name: 'Wood', kinds: ['post', 'beam', 'brace', 'plank', 'timberWall', 'woodCrenels'] }, { name: 'Stone', kinds: ['stone', 'block', 'arch', 'wedge', 'stoneCrenels', 'watchtower'] }, { name: 'Gates', kinds: ['gate', 'bridge'] }, { name: 'Stairs', kinds: ['steps', 'stairs'] },
-  { name: 'Engines', kinds: ['ballista', 'mangonel', 'rocks'] }, { name: 'Traps', kinds: ['caltrops', 'pit', 'snare', 'oil', 'logroll'] },
+export const GROUPS: { name: 'Structure' | 'Bracing' | 'Access' | 'Defenses'; icon: string; kinds: (Kind | Build | 'arch')[] }[] = [
+  { name: 'Structure', icon: 'stone', kinds: ['post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'watchtower'] },
+  { name: 'Bracing', icon: 'brace', kinds: ['brace'] },
+  { name: 'Access', icon: 'gate', kinds: ['plank', 'steps', 'stairs', 'gate', 'bridge'] },
+  { name: 'Defenses', icon: 'ballista', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll'] },
 ];

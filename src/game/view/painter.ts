@@ -12,7 +12,7 @@ import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
-import { fireStage, heaveAt } from './response.ts';
+import { cutInset, fireStage, heaveAt } from './response.ts';
 import { capLeader, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
@@ -30,7 +30,7 @@ import * as G from './shapes.ts';
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
 export interface Thing { meta: BodyMeta; pose: Float32Array; wear?: number; tone?: number }
 /** tone: 0 normal, 1 allowed, 2 not allowed */
-export interface Flame { stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
+export interface Flame { source?: string; stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
 export interface PaintState {
   time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
   sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: string | null;
@@ -154,7 +154,7 @@ export class Painter {
   private list = this.batches;
 
   paint(s: PaintState) {
-    this.s = s; this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
+    this.s = s; this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
       this.crowns.clear();
@@ -206,6 +206,9 @@ export class Painter {
         const dt = Math.max(0, age - lift * 0.017 - 0.06 * hash(id, 1)), hit = Math.sqrt(lift / 4.905);
         const fade = Math.min(1, (hit + 0.28 - dt) * 5);
         if (fade <= 0) continue;
+        if (this.facingCount >= (this.reduced ? 32 : 176)) break;
+        if (this.reduced && (id & 3) !== 0) continue;
+        this.facingCount++;
         const time = Math.min(dt, hit), scatter = (0.2 + 1.25 * hash(id, 2)) * time;
         const dx = round ? Math.sin(yaw) * (radius + scatter) : (i + 0.5 - count / 2) * width + time * spin;
         const dz = round ? Math.cos(yaw) * (radius + scatter) : (roof ? radius : d) - 0.14 + scatter;
@@ -219,9 +222,12 @@ export class Painter {
   }
 
   private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
-  private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; }
+  private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; f.source = this.source; }
   private bellCord = new THREE.Vector3();
   private stage = 1;
+  private source?: string;
+  reduced = false;
+  private facingCount = 0;
   private flame = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.flames, this.nFlames++, x, y, z, k, r, seed);
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
@@ -230,11 +236,12 @@ export class Painter {
     pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
     const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
+    this.source = ignition ? root : undefined;
     this.stage = ignition ? fireStage(s.tick - ignition[0]) : 1;
-    pen.fire *= .08 + .92 * this.stage;
+    pen.fire *= .05 + .5 * this.stage;
     if (lit || fires) {
       const burnTime = this.idx?.scorch(b.id, s.tick) ?? 0;
-      pen.scorch = Math.max(lit * this.stage * .5, Math.min(1, burnTime * 2.1));
+      pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
     }
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
     switch (b.kind) {
@@ -244,7 +251,11 @@ export class Painter {
           if(parent!==undefined && this.idx.engineDamage.get(b.parent)?.some(e=>e.type==='part' && e.tick===b.born)
             && this.engines.replacesArm(s.rec.bodies[parent].type)) break;
         }
-        M.compose(P, Q, S.set(d[0], d[1], d[0])); pen.tint(b.frame ? C.frame : d[0] < 0.18 ? C.barkB : C.bark, j * (b.frame ? 1.15 : 1));
+        const inset = cutInset(d[1], d[0], s.rec ? s.tick - b.born : Infinity);
+        const lo = b.cut[0] ? inset : 0, hi = b.cut[1] ? inset : 0;
+        const length = d[1] - lo - hi;
+        if (lo !== hi) P.add(V.set(0, (lo-hi)/2, 0).applyQuaternion(Q));
+        M.compose(P, Q, S.set(d[0], length, d[0])); pen.tint(b.frame ? C.frame : d[0] < 0.18 ? C.barkB : C.bark, j * (b.frame ? 1.15 : 1));
         const c = this.idx?.chops.get(b.id); if (c && pen.wear > 0.04) { V.set(c[0], c[1], c[2]).sub(P).applyQuaternion(q2.copy(Q).invert()); pen.bite = THREE.MathUtils.clamp(V.y, -d[1] / 2, d[1] / 2); }
         // Negative values below the unused -99 sentinel carry the bell's
         // presentation masks without allocating another instance attribute.
@@ -269,8 +280,10 @@ export class Painter {
         else if ((b.type === 'post' || b.type === 'beam' || b.type === 'brace') && this.fitted.has(b.type)) B[b.type].put(M);
         else B.log.put(M);
         pen.bite = -99;
-        for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? 0.5 : -0.5) * d[1], 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX); B.splinter.put(M2.compose(V, q2, S.set(d[0], d[0] * 1.25, d[0]))); }
-        this.burnAlong(lit, 1, d[1], d[0], seed); break;
+        for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? .5 : -.5) * length, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX);
+          pen.tint(C.cutWood, 1.24);
+          B.splinter.put(M2.compose(V, q2, S.set(d[0], Math.min(inset * .73, d[0] * .42), d[0]))); }
+        this.burnAlong(lit, 1, length, d[0], seed); break;
       }
       case 'board': { M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j); (b.type === 'merlon' && !b.parent ? B.merlon : d[2] > 0.7 ? B.deck : B.slab).put(M); this.burnAlong(lit, 0, d[0], 0.2, seed); break; }
       case 'stone': {
@@ -283,8 +296,12 @@ export class Painter {
         }
         pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
         const fitted = d[1] > .6 ? 'great' : 'ashlar';
-        (this.fitted.has(fitted) ? B[fitted] : B.stone).put(M.compose(P, Q, S.set(d[0], d[1], d[2])));
-        for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * d[0], 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
+        const inset = cutInset(d[0], d[1], s.rec ? s.tick - b.born : Infinity);
+        const lo = b.cut[0] ? inset : 0, hi = b.cut[1] ? inset : 0;
+        if (lo !== hi) P.add(V.set((lo-hi)/2,0,0).applyQuaternion(Q));
+        const length = d[0] - lo - hi;
+        (this.fitted.has(fitted) ? B[fitted] : B.stone).put(M.compose(P, Q, S.set(length, d[1], d[2])));
+        for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * length, 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
       }
       case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(1, 1, 1))); break;
       case 'boulder':

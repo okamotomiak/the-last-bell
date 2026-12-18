@@ -4,10 +4,21 @@ import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
 import { B, Check, Dialog, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
+import { choices, defaults, switchTrial, trialCode } from '../trials.ts';
 import { Shortcuts } from './Shortcuts.tsx';
 
+function Trials() {
+  const [code, update] = useState(trialCode);
+  return <details><summary>Compare treatments · {code}</summary>
+    {choices.map((name, i) => <div className="row" key={name}><span>{name}</span>
+      <Seg label={name} of={['A','B'].map(letter => [letter, letter + (defaults[i] === letter ? ' ★' : '')])}
+        value={code[i]} go={v => { switchTrial(i, v); update(trialCode()); }} />
+    </div>)}
+  </details>;
+}
+
 function Settings({ close }: { close: () => void }) {
-  const { sound, music, voice, shake, quality, calm, big, gore, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
       <Check on={sound} go={v => pref({ sound: v })}>Sound</Check>
@@ -15,6 +26,8 @@ function Settings({ close }: { close: () => void }) {
       <Slide label="Voices" value={voice} min={0} max={100} step={5} unit="%" go={voice => pref({ voice })} help={sound ? 'The captain and your soldiers. Lines also show as text.' : 'Turn on Sound to hear voices'} />
       <Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
       <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
+      <Check on={reducedFX} go={v => pref({ reducedFX: v })}>Reduced effects<small>Less smoke and debris. Burning pieces stay marked.</small></Check>
+      {process.env.NODE_ENV === 'development' && <Trials />}
       <Check on={gore} go={v => pref({ gore: v })}>Blood and gore<small>Bleeding wounds, blood on the ground, severed limbs</small></Check>
       <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
       <button type="button" className="item" onClick={() => { set({ coach: 0, dialog: null }); void useGame.getState().open('timber'); }}><Icon n="scroll" size={18} /><span>Show the tutorial again</span></button>

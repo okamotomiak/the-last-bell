@@ -1,5 +1,7 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import * as THREE from 'three';
+import { strainPulse } from './response.ts';
+import { treatment } from '../trials.ts';
 import { MOAT } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { POSE, alive, frameAt, indexOf, pose, since, type Recording, type Thump } from '../recording.ts';
@@ -50,7 +52,12 @@ void main() {
     c = mix(vec3(.82, .087, .009), c, heat);
     c = mix(c, vec3(1., .65, .19), (1. - smoothstep(.02, .54, d)) * (1. - smoothstep(.24, .76, t)));
     glow *= .71;
-  } else if (vT.x < 2.5) a = step(max(abs(vUv.x), abs(vUv.y) * (1.0 + vT.w)), 0.95);
+  } else if (vT.x < 2.5) {
+    // Taper the ends of flying splinters instead of scattering square confetti.
+    float edge = abs(vUv.y + vUv.x * .09) * (1.85 + vT.w) + abs(vUv.x) * .58;
+    a = 1. - smoothstep(.85, .97, max(abs(vUv.x), edge));
+    c *= .72 + .23 * step(.0, vUv.y);
+  }
   else if (vT.x < 3.5) { a = smoothstep(1.0, 0.0, abs(vUv.x)) * smoothstep(1.0, 0.2, abs(vUv.y)); a *= a; }
   else if (vT.x < 4.5) {
     float eddy = texture2D(uTex, vUv * .78 + vT.w).r;
@@ -90,7 +97,7 @@ const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cST
 type Cols = THREE.Color[];
 
 export class Particles {
-  mesh: THREE.InstancedMesh; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
+  mesh: THREE.InstancedMesh; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
@@ -102,19 +109,21 @@ export class Particles {
     if (this.n >= this.cap || alpha <= 0.004 || size <= 0) return; const o = this.n++ * 4, [P, V, C, T] = this.a;
     P.array[o] = x; P.array[o + 1] = y; P.array[o + 2] = z; P.array[o + 3] = size; V.array[o] = vx; V.array[o + 1] = vy; V.array[o + 2] = vz; V.array[o + 3] = stretch; C.array[o] = c.r; C.array[o + 1] = c.g; C.array[o + 2] = c.b; C.array[o + 3] = alpha; T.array[o] = type; T.array[o + 1] = rot; T.array[o + 2] = glow; T.array[o + 3] = seed;
   }
-  begin() { this.n = 0; this.arrows.begin(); }
+  begin() { this.fragments = this.n = 0; this.arrows.begin(); }
   end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) for (const a of this.a) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
   // ---- bursts: s is seconds since the burst ----
   chips(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, size: number, dx = 0, dy = 0, dz = 0) {
-    n = Math.ceil(n * this.density); for (let i = 0; i < n; i++) {
+    n = Math.ceil(n * this.density * (this.reduced ? .2 : 1)); for (let i = 0; i < n; i++) {
       const life = 0.7 + hash(key, i * 5) * 1.3; if (s > life) continue; const a = hash(key, i * 5 + 1) * 6.283, k = v * (0.3 + hash(key, i * 5 + 2) * 0.9), vy = v * (0.25 + hash(key, i * 5 + 3) * 0.85) + dy, vx = Math.cos(a) * k * 0.6 + dx, vz = Math.sin(a) * k * 0.6 + dz;
       let t = s, y = p[1] + vy * s - 4.9 * s * s; if (y < GROUND) { t = (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, p[1] - GROUND))) / 9.8; y = GROUND; }
+      if (this.fragments >= (this.reduced ? 12 : 96)) return;
+      this.fragments++;
       this.put(CHIP, p[0] + vx * t, y, p[2] + vz * t, size * (0.5 + hash(key, i * 5 + 4)), cols[i % cols.length], Math.min(1, (life - s) * 4), 0, i + (t < s ? 0 : s * 9 * (i % 2 ? 1 : -1)), i % 3);
     }
   }
   dust(p: readonly number[], s: number, key: number, n: number, cols: Cols, spread: number, size: number, alpha = 0.5, rise = 0.5, life = 1.6) {
-    n = Math.ceil(n * this.density); for (let i = 0; i < n; i++) {
+    n = Math.ceil(n * this.density * (this.reduced ? .25 : 1)); for (let i = 0; i < n; i++) {
       const L = life * (0.6 + hash(key, i * 4) * 0.7), u = s / L; if (u > 1) continue; const a = hash(key, i * 4 + 1) * 6.283, k = spread * (0.35 + hash(key, i * 4 + 2) * 0.8) * (1 - (1 - u) ** 3), h = hash(key, i * 4 + 3);
       this.put(PUFF, p[0] + Math.cos(a) * k, Math.max(0.08, p[1] + rise * u * (0.3 + h) + 0.1), p[2] + Math.sin(a) * k, size * (0.45 + u * 1.2) * (0.7 + h * 0.6), cols[i % cols.length], alpha * Math.min(1, s * 14) * (1 - u) ** 1.6, 0, a + u * (h - 0.5), h);
     }
@@ -155,11 +164,20 @@ export class Particles {
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
       case 'strain':
+        // Strain is independently recorded. An impact alone never earns a warning.
+        if (treatment(4) && !this.reduced) {
+          const pulse = strainPulse(s * HZ);
+          this.put(RING, p[0], p[1], p[2], .19 + .18 * pulse, cGLOW[0], .88 * pulse, .58);
+          this.put(HALO, p[0], p[1], p[2], .38, cGLOW[0], .52 * pulse, .82);
+        }
         if (e.masonry) { this.dust(p, s, k, 11, cSTONE, 0.85, 0.8); this.chips(p, s, k, 15, cSTONE, 2.8, 0.07); break; }
         this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
       case 'smoulder': this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
-      case 'split': this.dust(p, s, k, 6, cDUST, 0.9, 0.5, 0.35); this.chips(p, s, k, 26 * w, cWOOD, 4.2, 0.06); break;
+      case 'split':
+        this.dust(p, s, k, 4, cDUST, .42, .32, .3, .21, .58);
+        this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.4, .05, 0, -.7);
+        break;
       case 'fracture':
         if (e.masonry?.fallen) {
           const { c, h } = e.masonry.fallen;
@@ -170,8 +188,8 @@ export class Particles {
             if (age > 0) this.dust([c[0], y, c[2]], age, k + 77 * j, 15, cDUST, span, 2.6, 0.64, 1.3, 1.8);
           }
         }
-        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 24 * w, cSTONE, 3.4, 0.07); this.sparks(p, s, k, 8, cMORTAR, 3); break;
-      case 'release': if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, 8, cROPE, 2.4, 0.035); break;
+        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 9 * w, cSTONE, 2.3, .057, 0, -.75); this.sparks(p, s, k, 8, cMORTAR, 3); break;
+      case 'release': if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, treatment(4) ? 5 : 2, cROPE, 1.9, .035, 0, -.5); break;
       case 'chop':
         if (e.power) {
           this.chips(p, s, k, 13, cWOOD, 3, .055);
@@ -193,8 +211,11 @@ export class Particles {
   }
   private thump(t: Thump, s: number, k: number) {
     if (t.water) return this.splash(t.p, s, k, t.power);
-    const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p; this.dust(p, s, k, 5 + t.power * 6, t.stone ? cSTONE : cDUST, 0.5 + t.power * 0.8, 0.4 + t.power * 0.35, 0.2 + t.power * 0.16, 0.4 + t.power * 0.3, 1.1 + t.power * 0.5);
-    if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 7, t.p[1] < 0.8 ? cDUST : cSTONE, 2.4 + t.power, 0.055); this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); }
+    const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p;
+    const scale = t.p[1] > .8 ? .46 : .78;
+    this.dust(p, s, k, 3 + t.power * 3, t.stone ? cSTONE : cDUST, .32 + t.power * .42,
+      (.4 + t.power * .35) * scale, .13 + t.power * .08, .3, .54 + t.power * .14);
+    if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 3, t.p[1] < .8 ? cDUST : cSTONE, 1.6 + t.power, .038); this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); }
   }
   /** One filmed flame standing on x, y, z. w is half its width, look picks the sheet and which way round, u runs through the loop. */
   private flame(x: number, y: number, z: number, w: number, alpha: number, look: number, u: number, wx: number, wz: number) {
@@ -208,15 +229,25 @@ export class Particles {
   fires(list: Flame[], n: number, time: number, wx: number, wz: number) {
     const few = n > 40 ? 0.6 : 1;
     for (let i = 0; i < n; i++) {
-      const f = list[i], k = Math.sqrt(f.k), N = Math.ceil(4 * this.density * few); if (f.k < 0.15) continue;
-      for (let j = 0; j < N; j++) { const L = 2.6, c = time / L + j / N + f.seed, id = Math.floor(c), u = c - id, h = hash(id * 13 + j, Math.floor(f.seed * 9973)), y = u * 3.4; this.put(SMOKE, f.x + wx * u * u * 4 + (h - 0.5) * 0.5, f.y + 0.6 + y, f.z + wz * u * u * 4 + (hash(id, j + 7) - 0.5) * 0.5, (0.45 + u * 1.5) * (0.6 + k * 0.5), cSMOKE[j % 2], 0.95 * k * Math.min(1, u * 5) * (1 - u) ** 1.3, 0, (h - 0.5) * 2 + u * (h - 0.5), h + u * 0.7); }
+      const f = list[i], k = Math.sqrt(f.k), N = this.reduced ? 1 : Math.ceil(3 * this.density * few); if (f.k < 0.15) continue;
+      for (let j = 0; j < N; j++) { const L = 2.6, c = time / L + j / N + f.seed, id = Math.floor(c), u = c - id, h = hash(id * 13 + j, Math.floor(f.seed * 9973)), y = u * 3.4; this.put(SMOKE, f.x + wx * u * u * 4 + (h - 0.5) * 0.5, f.y + .68 + y, f.z + wz * u * u * 4 + (hash(id, j + 7) - 0.5) * 0.5, (.28 + u * 1.08) * (.6 + k * .5), cSMOKE[j % 2], (this.reduced ? .28 : .74) * k * Math.min(1, u * 5) * (1 - u) ** 1.3, 0, (h - 0.5) * 2 + u * (h - 0.5), h + u * 0.7); }
     }
     for (let i = 0; i < n; i++) {
-      const f = list[i], k = Math.sqrt(f.k), N = this.density * few < 0.6 ? 2 : 3, sc = Math.max(0.16, f.r) * 0.8 + 0.1;
-      const stage = f.stage ?? 1;
+      const f = list[i], k = Math.sqrt(f.k), N = this.reduced || this.density * few < .6 ? 1 : 2, sc = Math.max(.16, f.r) * .75 + .08;
+      let stage = f.stage ?? 1;
+      // Only shade pockets that already exist on two distinct burning pieces.
+      // Near the older fire, the newly lit face catches first. Never add a source.
+      if (treatment(5) && f.source && stage < 1 && stage > 0) {
+        for (let j = 0; j < n; j++) {
+          const other = list[j];
+          if (!other.source || other.source === f.source || (other.stage ?? 0) <= (f.stage ?? 0)) continue;
+          const d = Math.hypot(f.x-other.x, f.y-other.y, f.z-other.z);
+          if (d < 1.6) stage = Math.max(stage, Math.min(1, (f.stage ?? 0) * (1 + (1.6 - d)*2.4)));
+        }
+      }
       if (stage < 1) {
         // A low, churning column marks the ignition point before flame sheets appear.
-        for (let j = 0; j < 4; j++) {
+        for (let j = 0; j < (this.reduced ? 1 : 3); j++) {
           const u = (time * .91 + j * .25 + f.seed) % 1;
           this.put(PUFF, f.x + wx * u * .35, f.y + .12 + .95 * u, f.z + wz * u * .35, .13 + .36 * u,
             cSMOKE[j % 2], .58 * (1 - stage) * (1 - u), 0, u * 2, f.seed);
@@ -234,12 +265,12 @@ export class Particles {
         this.flame(f.x, f.y - 0.04, f.z, 0.13, 1, 2, time * 1.1 + f.seed * 7, wx * 0.3, wz * 0.3); this.flame(f.x, f.y - 0.04, f.z, 0.1, 0.8, 1, time * 0.9 + f.seed * 3, wx * 0.3, wz * 0.3);
         const c = time / 0.9 + f.seed * 5, id = Math.floor(c), u = c - id; if (hash(id, 9) < 0.6) this.put(SPARK, f.x + Math.sin(u * 8 + id) * 0.05 + wx * u * 0.4, f.y + 0.1 + u * 0.8, f.z + wz * u * 0.4, 0.016, cGLOW[id & 1], 1 - u, 1, 0, 0, wx, 2, wz, 0.02); continue;
       }
-      this.put(HALO, f.x, f.y + 0.35 * k, f.z, (.82 + sc * 1.35) * k * stage, cGLOW[1], (0.15 + 0.03 * Math.sin(time * 11 + f.seed * 50)) * k, 1);
+      this.put(HALO, f.x, f.y + 0.35 * k, f.z, (.42 + sc * .8) * k * stage, cGLOW[1], (.095 + .022 * Math.sin(time * 11 + f.seed * 50)) * k, 1);
       for (let j = 0; j < N; j++) {
-        const h = hash(j, Math.floor(f.seed * 9973)), g = hash(j + 5, Math.floor(f.seed * 997)), w = (.21 + sc * .52) * (.45 + .6 * k) * (.23 + .77 * stage) * (1.15 - 0.3 * g);
+        const h = hash(j, Math.floor(f.seed * 9973)), g = hash(j + 5, Math.floor(f.seed * 997)), w = (.145 + sc * .31) * (.48 + .58 * k) * (.23 + .77 * stage) * (1.15 - 0.3 * g);
         this.flame(f.x + (h - 0.5) * sc * 1.3, f.y - 0.035 - w * 0.15, f.z + (g - 0.5) * sc * 1.3, w, 0.95, (j + Math.floor(h * 2) * 2) % 4, time * (0.65 + 0.2 * h) + g * 5 + f.seed * 7, wx * 0.35, wz * 0.35);
       }
-      for (let j = 0; j < 2 * this.density; j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
+      for (let j = 0; j < (this.reduced ? 0 : 2 * this.density); j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
     }
   }
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
