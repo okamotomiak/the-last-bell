@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation, type Command, type Out, type SimOptions, type Survey } from './sim.ts';
+import { AFTERMATH } from './tune.ts';
 import type { Blueprint, Scenario } from './model.ts';
 import type { Ledger, Village } from './village.ts';
 
@@ -44,6 +45,10 @@ function pump() {
     const t0 = performance.now(),
       from = sim.tick;
     while (!sim.ended && sim.tick < target && performance.now() - t0 < 12) sim.step();
+    // Review stops requesting ticks. Finish the post-battle physics in normal
+    // time slices and deliver the verdict together with the surviving yard.
+    const settling = sim.s.id === 'survival' && !sim.ended ? sim.result : null;
+    if (settling) target = Math.max(target, settling.tick + AFTERMATH);
     const all = sim.drains(),
       news = sim.realm?.report(told || !!sim.result),
       ticks = sim.tick - from;
@@ -57,7 +62,7 @@ function pump() {
           t: 'batch',
           run,
           tick: sim.tick,
-          result: last ? sim.result : null,
+          result: last && !settling ? sim.result : null,
           ended: last && sim.ended,
           ms: performance.now() - t0,
           ticks: last ? ticks : 0,

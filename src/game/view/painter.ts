@@ -9,6 +9,7 @@ import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
+import { sole } from './contact.ts';
 import { momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
@@ -452,6 +453,7 @@ export class Painter {
   }
 
   private launch = new Launch();
+  private fallStart = new Float32Array(POSE);
   private rackPose = new Float32Array(POSE);
   private handle = new THREE.Matrix4();
   private pullGrip(id: string, r: Recording, idx: Index, tick: number) {
@@ -482,7 +484,23 @@ export class Painter {
     if (recorded === ANIM.pull && s.rec && this.idx) bar = this.pullGrip(b.id, s.rec, this.idx, s.tick);
     const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
     if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
-    V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1;
+    const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
+    const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
+    const floor = sole(a, b.dims);
+    V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
+    if (down && b.type === 'warg') {
+      // The collider tips along its vertical axis. A four-legged animal's
+      // spine runs forward, so keep its heading and roll about the spine.
+      const start = this.fallStart;
+      if (s.rec && onset !== undefined && pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start))
+        Q.set(start[3], start[4], start[5], start[6]);
+      U.set(0, 0, 1).applyQuaternion(Q);
+      Q.setFromAxisAngle(Z.set(0, 1, 0), Math.atan2(U.x, U.z));
+      V.set(P.x, floor, P.z);
+    } else if (down) {
+      // Match the chest thickness rather than the radius of the upright capsule.
+      V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy));
+    } else V.y -= flop * .1;
     if (code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
     if (s.rec && (code === ANIM.carry || code === ANIM.climb)) {
       bar = this.rails.at(b.slot, V, Q, code === ANIM.carry);
@@ -491,13 +509,13 @@ export class Painter {
     if (duel) faceOpponent(duel, Q, V);
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    const flinch = code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
-    const lean = b.slot >= 0 && s.rec?.scenario.village && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
+    const lean = !down && b.slot >= 0 && s.rec?.scenario.village && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
     if (lean && s.rec) momentum(s.rec,b.slot,frameAt(s.rec,s.tick),lean);
     const lift = this.idx && code === ANIM.throw ? this.rocks.get(b.slot) : undefined;
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel);
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
   }
