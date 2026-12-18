@@ -1,81 +1,66 @@
-# The Last Bell: Campaign Story Bible (draft 1)
+# The Last Bell: Campaign Story Bible
 
-Status: story decided, nothing built yet.
+Snapshot of the "Story bible" and "Characters" tabs of the story workspace
+(https://claude.ai/artifact/YAzVjt2Lf4HM8iErpxeQ77), taken 2026-12-18. The doc is the
+source of truth; re-export when it changes. See [[campaign-world]],
+[[campaign-act1-script]], [[campaign-act2-script]], [[campaign-act3-script]].
 
-Writing rule: the faith themes are cultural, never preached. No scripture quotes, no
-named doctrine. They live in what characters choose and in the old king's sayings.
-No em or en dashes in any in-game text.
+Status: story decided, all three acts drafted, nothing built in the game yet.
 
-## The idea in one breath
+**In one breath.** The good king of Edrun dies the night before he crowns his younger son.
+The elder son takes the throne. The younger flees with the coronation bell and everyone who
+will follow him, holding the road behind them crossing by crossing. In the end he does not
+win by beating his brother. He wins by going back for him.
 
-The good king of Edrun dies the night before he crowns his younger son. The elder son
-takes the throne. The younger flees with the coronation bell and everyone who will follow
-him, and holds the road behind them, crossing by crossing. In the end he does not win by
-beating his brother. He wins by going back for him.
+**Writing rule.** The faith themes are cultural, never preached: no scripture quotes, no
+named doctrine. They live in what characters choose and in the old king's sayings. No em
+or en dashes in any in-game text.
 
-## Why the bell matters (ties story to the core game)
+## The Old Bell (why the game is about a bell)
 
-- By old custom no king of Edrun is truly crowned until the **Old Bell** rings for him.
-- The bell has **two ropes**: one for the king, one for the heir. They ring it together.
-- Varen needs the bell to be crowned. So he chases the bell, not just his brother.
-- Every mission: the refugees set the bell up in the yard and you defend it. That is the
-  game we already have. Lose the bell, lose the mission.
-- The cost nobody talks about: a king's burial bell must toll before he rests. Teodor took
-  the bell, so their father was never laid to rest. Both brothers share the blame for
-  what rises in Act 3.
+- No king of Edrun is truly crowned until the Old Bell rings for him.
+- The bell has **two ropes**, one for the king and one for the heir. They ring it together.
+- Varen needs the bell to be crowned, so he chases the bell, not just his brother.
+- Every mission the refugees set the bell up in the yard and you defend it. Lose the bell,
+  lose the mission.
+- The hidden cost: a king's burial bell must toll before he can rest. Teodor took the bell,
+  so their father was never laid to rest. Both brothers share the blame for the dead rising
+  in Act 3.
 
-## Cast
+## Themes
 
-**King Aldwyn (the father).** Dead before the story begins. Present through his sayings,
-which open each mission. He loved both sons. He chose Teodor not because Teodor was
-perfect, but because Teodor kept turning back toward what is right.
+- **Abel is not perfect, just more on Heaven's side.** Teodor's flaw is that he knows he is
+  "the good one" and lets it show.
+- **Cain is not evil to the bone.** Varen is jealous of his father's love, does something
+  terrible, believes there is no way back, and goes all the way while his conscience eats at
+  him.
+- **Win the heart, not the war.** The ending comes from love for the enemy, not victory over
+  him.
 
-**Prince Teodor (the younger, the Abel).** The player's commander.
-- Kind, fair, loved by common folk.
-- Flaw: knows he is "the good one" and once let it show. At the feast before the
-  coronation he joked, loudly, "Father chose the son who listens." Varen heard it.
-- Arc: from being right to being humble. Learns that winning the argument loses the
-  brother. Ends by risking everything for the man who wronged him.
+## Structure
 
-**Prince Varen (the elder, the Cain).** The rival king.
-- Brave, capable, a better soldier than Teodor. Has always felt second in his father's
-  heart. The crown was never the real wound; the love was.
-- The night of the death: he was the last to leave the king's chamber. A cup, a fever,
-  shaking hands. Never stated. The player can guess.
-- Believes there is no way back from what he did, so he must go all the way.
-- Conscience-stricken: does not sleep, hears the bell that is not ringing, orders his
-  men to "bring back the bell, not my brother's head", then lets worse things happen.
+| Act | Name | Enemy | Movement |
+| --- | --- | --- | --- |
+| 1 | The Night of the Bell | Varen's soldiers | Flight north from the capital |
+| 2 | The Wild Country | Clans: wargs, orcs, trolls | Strangers' land; Teodor learns humility |
+| 3 | The Return | The dead | Turning back to save his brother's people |
 
-**Queen Ilse (the mother).** Loves both sons. She is the one who gives Teodor the bell
-and sends him away, saying: "Keep it from him. Not to beat him. To save him from ringing
-it with those hands." She stays in the capital, beside Varen, holding the family together
-from the inside. She is the bridge at the end.
-In the Act 1 script she gives Teodor only the practical reason (the guards have sworn to
-Varen). Her deeper reason, keeping the bell from Varen to save him, not to beat him, she
-tells Teodor in Act 3.
+## Ending (decided)
 
-**Brannoc (Teodor's captain).** Old soldier who once served Varen. Loyal, harsh, thinks
-Teodor is soft. A small Cain-and-Abel story inside the camp: Teodor must win Brannoc too.
-
-**Lord Mardek (Varen's general).** The hard hand. Burns fields, pushes past what Varen
-ordered. Some of the cruelty is his. Varen allows it, which is its own guilt.
-
-**Ungar (chief of the wild clans).** Act 2. Sees the refugees as invaders on clan land.
-Not evil, frightened for his people. Teodor wins him, not by killing him.
-
-**The Hollow Choir.** Act 3. The restless dead, singing in the silence where the burial
-bell should have rung.
+At the bell, Varen cannot take the rope. Here, and only here, he admits it: he gave their
+father the cup. Teodor asks for no confession and gives no speech. He hands Varen the king's
+rope and takes the heir's, and as they ring he says the words their father said to Varen the
+night he died: "There is a place for you in this kingdom too." The dead lie down. Ilse is
+there, alive. Teodor is crowned, and his first act is to raise Varen from his knees.
 
 ## The king's sayings (one opens each mission)
-
-Original wording, culturally flavoured. Short enough to read in a loading screen.
 
 1. "Being right is not the same as standing on Heaven's side."
 2. "A crown is a debt you pay your people for the rest of your life."
 3. "The one who strikes first loses what he struck for."
 4. "Do not ring the bell for yourself."
-5. "A wall keeps men out. Only a heart lets them in."
-6. "Go the long way. The short way always costs someone else."
+5. "A cold wall keeps men out. A warm heart lets them in."
+6. "Live for others, and every door will open to you."
 7. "Heaven does not choose the perfect. It chooses the one who keeps turning back."
 8. "Win his heart and you will never need to win the war."
 9. "Tears for an enemy are never wasted."
@@ -83,73 +68,88 @@ Original wording, culturally flavoured. Short enough to read in a loading screen
 11. "No son of mine is beyond my reach. Remember that, both of you."
 12. "When brothers ring together, even the dead can rest."
 
-## Structure: 3 acts, 12 missions
+Saying 5 is the wording in the Act 2 script (the bible tab still has the older "A wall keeps
+men out. Only a heart lets them in."). Saying 6 is adapted from Rev. Sun Myung Moon's
+teaching on living for the sake of others (Pyeong Hwa Gyeong, Book 1, Sep 16, 2004).
 
-Act armies map to what the game already has: Act 1 classic raiders, Act 2 fantasy,
-Act 3 zombies. Each mission teaches one thing (tag in brackets).
+# Characters
 
-### Act 1: The Night of the Bell (Varen's soldiers)
+Portraits (Codex): `art/campaign/` (full size) and `art/campaign/web/` (JPG).
 
-1. **The Postern Gate.** Night escape from the capital. Hold the small gate while carts
-   get out. [walls and gates] Ilse gives Teodor the bell.
-2. **Millford Bridge.** Hold the bridge while the column crosses. [towers and archers]
-3. **The Burning Fields.** Mardek burns the farms to drive the refugees out of cover.
-   [fire and oil] Teodor sees farmers who lost everything because of him, too.
-4. **Greywater Ford.** First catapult. Teodor wins, and boasts to the camp that Heaven is
-   with them. Brannoc answers: "Your brother's men pray too." Teodor goes quiet.
-   [catapults, river]
+## Prince Teodor (the younger, the Abel)
 
-### Act 2: The Wild Country (clans: wargs, orcs, trolls)
+![Prince Teodor](../art/campaign/web/teodor.jpg)
 
-The column leaves the kingdom into the borderlands. Varen's men stop at the border. The
-danger changes, and so does Teodor.
+Age 24. The player's commander. Kind, fair, loved by common folk. **Flaw:** he knows he is
+"the good one" and once let it show: at the feast he joked, "Father chose the son who
+listens." Varen heard it. **Arc:** from being right to being humble. He ends by risking
+everything for the man who wronged him.
 
-5. **The Wolf Road.** Wargs in the dark. [night and fog, torches on posts]
-6. **Stair Village.** A cliffside hamlet that has no reason to trust them. [stairs and
-   decks for height]
-7. **The Long Rain.** Days of rain, fire is useless for both sides, the camp is
-   exhausted. Brannoc nearly leaves. Teodor serves him first at the fire. [rebuild]
-8. **The Troll Gate.** Boss: Ungar. Teodor captures the chief's son, and returns him
-   unharmed. Ungar lets them pass and, later, sends word south of what is rising.
-   [act boss]
+*Voice:* warm, earnest, quick to speak; a little too sure of himself early on.
 
-### Act 3: The Return (the dead)
+## Prince Varen (the elder, the Cain)
 
-News comes from the south: the dead are rising around the capital, and Varen's army is
-being overrun. Teodor could keep going and be safe. He turns the column around.
+![Prince Varen](../art/campaign/web/varen.jpg)
 
-9. **Ashen Village.** First of the dead. Get villagers to the keep before night.
-   [escort]
-10. **Varen's Camp.** Defend the enemy's own soldiers. Mardek falls here; Varen sees his
-   brother holding the line for his men. [defend someone else's camp]
-11. **The Two Gates.** The brothers' armies hold two gates of the capital at once. They do
-   not speak. [two bells, split defenders]
-12. **The Last Bell.** The coronation hall and the king's tomb. Boss: the Hollow Choir.
-    The bell must ring, and it needs two ropes. [finale]
+Age 29. The rival king. Brave, capable, a better soldier than Teodor. He has always felt
+second in his father's heart; the crown was never the real wound, the love was. He was the
+last to leave the king's chamber, with a cup of wine and shaking hands. He believes there is
+no way back, so he goes all the way. He cannot sleep and hears a bell that is not ringing.
+He orders his men to bring back the bell, not his brother's head, then lets worse happen.
+Admits the murder once, at the bell.
 
-## Ending (decided: the embrace)
+*Voice:* low, measured, controlled; the control slips when he is alone.
 
-Varen stands at the bell and cannot take the rope. He says the thing he never said. He
-expects to be killed. Here, and only here, he admits it: he gave their father the cup.
-Teodor does not ask for a confession and does not give a speech.
-He hands Varen the king's rope and takes the heir's. As they ring, Teodor says the words their father said to Varen the
-night he died: "There is a place for you in this kingdom too." They ring it together. The dead lie
-down. Ilse is there, alive; she has held the capital through the siege.
+## Queen Ilse (the mother)
 
-Afterwards: Teodor is crowned. His first act is to raise Varen from his knees. Whether
-Varen stays at court or rides off to make amends is left quiet.
+![Queen Ilse](../art/campaign/web/ilse.jpg)
 
-## Story delivery (cheap)
+Age 54. Loves both sons. Sends Teodor away with the bell; in Act 1 she gives only the
+practical reason (the guards have sworn to Varen). Her deeper reason, keeping the bell from
+Varen to save him, not to beat him, she tells Teodor in Act 3. She stays in the capital
+beside Varen, holding the family together from the inside, and is there, alive, at the end.
 
-- The king's saying on the loading screen.
-- 2 to 3 voiced lines before and after each mission (existing voice pipeline).
-- One still illustration per act, low-poly style.
-- Varen gets one short scene alone per act (letter he never sends, a sleepless night,
-  standing at the tomb), so the player sees his conscience.
+*Voice:* calm, steady, never raises her voice.
 
-## Decisions
+## King Aldwyn (the father)
 
-- Ending: the brothers ring the bell together.
-- The murder: hinted through Acts 1 to 3; Varen admits it once, at the bell.
-- Ilse survives and is present at the end.
-- Names: realm Edrun, King Aldwyn, Prince Teodor (younger), Prince Varen (elder), Queen Ilse.
+![King Aldwyn](../art/campaign/web/aldwyn.jpg)
+
+Age 70. Dies in the prologue. Lives on through his sayings, which open each mission. He
+loved both sons and chose Teodor for what kind of ruler the kingdom needs, not for loving
+him more. His last words to Varen: "There is a place for you in this kingdom too."
+
+*Voice:* old, warm, a hint of humour.
+
+## Brannoc (Teodor's captain)
+
+![Brannoc](../art/campaign/web/brannoc.jpg)
+
+Age 60. Old soldier who once served Varen. Loyal, harsh, thinks Teodor is soft. A small Cain
+and Abel story inside the camp: Teodor must win Brannoc too.
+
+*Voice:* gravel; few words; dry.
+
+## Lord Mardek (Varen's general)
+
+![Lord Mardek](../art/campaign/web/mardek.jpg)
+
+Age 50. The hard hand. Burns fields, pushes past what Varen ordered. Some of the cruelty is
+his; Varen allows it, which is its own guilt. Falls in Act 3 at Varen's camp.
+
+*Voice:* smooth and cold; polite in a way that frightens.
+
+## Smaller parts
+
+- **Hedda** (65): a brisk miller who joins the column at Millford Bridge.
+- **Tam** (40): a farmer whose barley Mardek burned. Teodor gives him his horse.
+- **Mary** (8): Tam's daughter.
+- **Fenn**: an old carter, killed by wargs on the Wolf Road (Act 2).
+- **Wenna**: headwoman of Stair Village (Act 2).
+- **Ungar**: chief of the wild clans in Act 2. Frightened for his people, not evil. Teodor
+  wins him by returning his captured son unharmed.
+- **Kael**: Ungar's son. Led the wargs on the Wolf Road; brings them south to help in Act 3.
+- **Lene**: a widow in Ashen Village whose husband Aric died at Greywater Ford (Act 3).
+- **Osk**: the blind bellfounder whose family cast the Old Bell (Act 3, optional).
+- **The Hollow Choir**: the restless dead of Act 3, singing where the burial bell should
+  have rung.
