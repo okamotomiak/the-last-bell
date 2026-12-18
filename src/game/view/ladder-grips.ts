@@ -12,7 +12,9 @@ function ease(value: number) {
   return t * t * (3 - 2 * t);
 }
 export interface Crossing { distance: number; length: number; }
+export interface Ascent { frame: Matrix4; length: number; distance: number; grip: number; }
 class Rails {
+  loaded = false;
   bridge = false;
   frame = new Matrix4();
   length = 0;
@@ -121,6 +123,7 @@ export class LadderGrips {
       const rails = this.pool[this.active.size] ??= new Rails();
       rails.length = b.dims[1];
       rails.frame.makeRotationFromQuaternion(rotation.fromArray(sample, 3)).setPosition(point.fromArray(sample));
+      rails.loaded = false;
       rails.carried = false;
       rails.slope = 0;
       rails.raising = false;
@@ -166,6 +169,14 @@ export class LadderGrips {
       }
       if (!match) continue;
       this.hands.set(b.slot, match);
+      if (!carry && !match.raising && !match.loaded) {
+        // Shake about the planted foot. The palms and boots use this frame too.
+        match.loaded = true;
+        const tilt = Math.sin(tick * .32) * .004;
+        match.frame.multiply(this.grip.makeTranslation(0, -match.length / 2, 0))
+          .multiply(this.grip.makeRotationZ(tilt))
+          .multiply(this.grip.makeTranslation(0, match.length / 2, 0));
+      }
       if (!carry || match.raising) continue;
       const height = sample[1] + (b.dims[0] + b.dims[1]) * 1.04;
       if (!match.carried) {
@@ -214,7 +225,7 @@ export class LadderGrips {
 
   display(slot: number) {
     const rails = this.active.get(slot);
-    return rails?.bridge ? rails.frame : this.carried(slot);
+    return rails?.bridge || rails?.loaded ? rails.frame : this.carried(slot);
   }
 
   carried(slot: number) {
@@ -226,6 +237,20 @@ export class LadderGrips {
     return this.hands.has(slot);
   }
 
+  private climb: Ascent = { frame: new Matrix4(), length: 0, distance: 0, grip: 0 };
+  ascent(slot: number, feet: Vector3) {
+    const rails = this.hands.get(slot);
+    if (!rails?.loaded) return;
+    const a = this.climb;
+    a.frame = rails.frame;
+    a.length = rails.length;
+    center.setFromMatrixPosition(a.frame);
+    along.setFromMatrixColumn(a.frame, 1);
+    a.distance = point.copy(feet).sub(center).dot(along) + a.length / 2;
+    a.grip = point.setFromMatrixPosition(this.grip).sub(center).dot(along) + a.length / 2;
+    return a;
+  }
+
   at(slot: number, feet: Vector3, turn: Quaternion, carry: boolean) {
     const rails = this.hands.get(slot);
     if (!rails) return;
@@ -235,7 +260,7 @@ export class LadderGrips {
     center.setFromMatrixPosition(m);
     facing.set(1, 0, 0).applyQuaternion(turn);
     if (right.dot(facing) < 0) right.negate();
-    point.copy(feet).sub(center).addScaledVector(up, carry ? 1.73 : 1.52);
+    point.copy(feet).sub(center).addScaledVector(up, carry ? 1.73 : 1.32);
     const end = rails.length / 2 - .05;
     center.addScaledVector(along, Math.max(-end, Math.min(end, point.dot(along) + (carry ? .1 : 0))));
     normal.crossVectors(right, along);

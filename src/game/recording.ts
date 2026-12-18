@@ -135,6 +135,7 @@ export class Index {
   exchanges: Exchange[] = [];
   private cueFrame = 0;
   ringing: SimEvent[] = [];
+  bellHits: SimEvent[] = [];
   ramBlows = new Map<string, SimEvent[]>();
   // A recorded stop keeps the iron cap on the near side of the timber.
   // Look ahead during the release and back during the rebound.
@@ -216,6 +217,8 @@ export class Index {
       if (e.type === 'repair' && !e.other && r.scenario.village) this.heals.set(e.id, [...(this.heals.get(e.id) ?? []), e.tick]);
       // The ram is e.id and the struck structure is e.other. A trap or
       // docking tower is itself the moving object.
+      if ((e.type === 'impact' || e.type === 'chop' || e.type === 'split' || e.type === 'bell-detached') &&
+          [e.id, e.other].some(id => id === 'bell' || id?.startsWith('frame-'))) this.bellHits.push(e);
       if (e.type === 'capture-start' || e.type === 'capture-lost' || e.type === 'captured') this.ringing.push(e);
       if (e.type === 'chop' && e.power) {
         const blows = this.ramBlows.get(e.id);

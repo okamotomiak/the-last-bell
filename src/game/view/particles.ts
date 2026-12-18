@@ -17,7 +17,13 @@ varying vec2 vUv; varying vec4 vC; varying vec4 vT; varying float vFog;
 void main() {
   vUv = uv * 2.0 - 1.0; vC = iC; vT = iT;
   vec4 c = viewMatrix * vec4(iP.xyz, 1.0); vec2 q = position.xy * 2.0;
-  if (iT.x > 3.5 && iT.x < 5.5) { vec4 w = viewMatrix * vec4(iP.xyz + vec3(q.x, 0.0, q.y) * iP.w, 1.0); gl_Position = projectionMatrix * w; vFog = -w.z; return; }
+  if (iT.x > 3.5 && iT.x < 5.5) {
+    if (iT.x > 4.5) {
+      float cs = cos(iT.y), sn = sin(iT.y);
+      q = mat2(cs, sn, -sn, cs) * (q * vec2(1., iV.x > 0. ? iV.x : .65 + .34 * iT.w));
+    }
+    vec4 w = viewMatrix * vec4(iP.xyz + vec3(q.x, 0.0, q.y) * iP.w, 1.0); gl_Position = projectionMatrix * w; vFog = -w.z; return;
+  }
   if (iV.w > 0.0) {
     vec3 a = (viewMatrix * vec4(iV.xyz, 0.0)).xyz; float L = max(length(a.xy), 0.001); vec2 d = a.xy / L;
     c.xy += (d * q.y * (iP.w + iV.w * L) + vec2(d.y, -d.x) * q.x * iP.w);
@@ -60,7 +66,11 @@ void main() {
     float h = vT.y < 1.5 ? film(vec2(0.0), vec2(1.0 / 16.0, 0.25), vec2(8.0, 32.0), vT.w, uv) : film(vec2(0.5, 0.0), vec2(1.0 / 32.0, 1.0 / 8.0), vec2(16.0, 64.0), vT.w, uv);
     h *= smoothstep(0.0, 0.34, 1.0 - uv.y - 2.6 * (uv.x - 0.5) * (uv.x - 0.5)); // round off the burner the film was shot on
     a = smoothstep(0.04, 0.6, h); c = vC.rgb * vec3(0.3 + 1.25 * h, 1.2 * h * h, 0.65 * h * h * h * h);
-  } else { float n = texture2D(uTex, vUv * 0.3 + vT.w).r; a = smoothstep(0.86, 0.74, r + (n - 0.5) * 0.7); c *= 0.75 + 0.5 * smoothstep(0.3, 0.8, r); }
+  } else { float n = texture2D(uTex, vUv * .47 + vT.w).r;
+    float grain = texture2D(uTex, vUv * 2.6 - vT.w).r;
+    float edge = r + .53 * (n - .5) + .24 * (grain - .5);
+    a = (1. - smoothstep(.48, .99, edge)) * (.54 + .46 * grain);
+    c *= .64 + .51 * smoothstep(.18, .86, edge) + .24 * n; }
   a *= vC.a; if (a < 0.004) discard;
   c *= mix(uLight, vec3(1.0), glow); float f = smoothstep(fogNear, fogFar, vFog); c = mix(c, fogColor, f * (1.0 - glow)); a *= 1.0 - f * 0.4;
   gl_FragColor = vec4(c * a, a * (1.0 - glow * 0.85));
@@ -121,7 +131,8 @@ export class Particles {
       const t = age - i * .135;
       if (t < 0) break;
       const fade = Math.max(0, 1 - t / 1.3);
-      this.put(RING, p[0], water, p[2], (.14 + 1.65 * t) * power, cWATER[i % 2], .34 * fade * fade, 0, 0, i * .33);
+      this.put(RING, p[0], water, p[2], (.14 + 1.65 * t) * power, cWATER[i % 2], .48 * fade * fade, 0, 0, i * .33);
+      if (i === 0) this.put(RING, p[0], water, p[2], (.22 + 1.55 * t) * power, cWATER[1], .34 * fade ** 3, 0, 0, .76);
     }
     if (age > 1) return;
     for (let i = 0; i < 32 * power * this.density; i++) {
@@ -202,15 +213,31 @@ export class Particles {
     }
     for (let i = 0; i < n; i++) {
       const f = list[i], k = Math.sqrt(f.k), N = this.density * few < 0.6 ? 2 : 3, sc = Math.max(0.16, f.r) * 0.8 + 0.1;
+      const stage = f.stage ?? 1;
+      if (stage < 1) {
+        // A low, churning column marks the ignition point before flame sheets appear.
+        for (let j = 0; j < 4; j++) {
+          const u = (time * .91 + j * .25 + f.seed) % 1;
+          this.put(PUFF, f.x + wx * u * .35, f.y + .12 + .95 * u, f.z + wz * u * .35, .13 + .36 * u,
+            cSMOKE[j % 2], .58 * (1 - stage) * (1 - u), 0, u * 2, f.seed);
+        }
+        this.put(HALO, f.x, f.y, f.z, .28, cGLOW[0], .51 + .14 * Math.sin(time * 16 + i), 1);
+        if (stage < .04) continue;
+      }
+      if (!f.r && f.k < .08) {
+        this.put(HALO, f.x, f.y, f.z, .21, cGLOW[0], .56, 1);
+        this.put(FLAME, f.x, f.y + .025, f.z, .069, cFIRE[0], .95, 1, 0, time * .33);
+        continue;
+      }
       if (!f.r) { // a torch in someone's hand
         this.put(HALO, f.x, f.y + 0.15, f.z, 0.55, cGLOW[1], 0.2 + 0.04 * Math.sin(time * 13 + f.seed * 40), 1);
         this.flame(f.x, f.y - 0.04, f.z, 0.13, 1, 2, time * 1.1 + f.seed * 7, wx * 0.3, wz * 0.3); this.flame(f.x, f.y - 0.04, f.z, 0.1, 0.8, 1, time * 0.9 + f.seed * 3, wx * 0.3, wz * 0.3);
         const c = time / 0.9 + f.seed * 5, id = Math.floor(c), u = c - id; if (hash(id, 9) < 0.6) this.put(SPARK, f.x + Math.sin(u * 8 + id) * 0.05 + wx * u * 0.4, f.y + 0.1 + u * 0.8, f.z + wz * u * 0.4, 0.016, cGLOW[id & 1], 1 - u, 1, 0, 0, wx, 2, wz, 0.02); continue;
       }
-      this.put(HALO, f.x, f.y + 0.35 * k, f.z, (1.1 + sc * 1.6) * k, cGLOW[1], (0.15 + 0.03 * Math.sin(time * 11 + f.seed * 50)) * k, 1);
+      this.put(HALO, f.x, f.y + 0.35 * k, f.z, (.82 + sc * 1.35) * k * stage, cGLOW[1], (0.15 + 0.03 * Math.sin(time * 11 + f.seed * 50)) * k, 1);
       for (let j = 0; j < N; j++) {
-        const h = hash(j, Math.floor(f.seed * 9973)), g = hash(j + 5, Math.floor(f.seed * 997)), w = (0.26 + sc * 0.56) * (0.45 + 0.6 * k) * (1.15 - 0.3 * g);
-        this.flame(f.x + (h - 0.5) * sc * 1.3, f.y - 0.1 - w * 0.15, f.z + (g - 0.5) * sc * 1.3, w, 0.95, (j + Math.floor(h * 2) * 2) % 4, time * (0.65 + 0.2 * h) + g * 5 + f.seed * 7, wx * 0.35, wz * 0.35);
+        const h = hash(j, Math.floor(f.seed * 9973)), g = hash(j + 5, Math.floor(f.seed * 997)), w = (.21 + sc * .52) * (.45 + .6 * k) * (.23 + .77 * stage) * (1.15 - 0.3 * g);
+        this.flame(f.x + (h - 0.5) * sc * 1.3, f.y - 0.035 - w * 0.15, f.z + (g - 0.5) * sc * 1.3, w, 0.95, (j + Math.floor(h * 2) * 2) % 4, time * (0.65 + 0.2 * h) + g * 5 + f.seed * 7, wx * 0.35, wz * 0.35);
       }
       for (let j = 0; j < 2 * this.density; j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
     }
@@ -219,8 +246,9 @@ export class Particles {
   private blood(r: Recording, tick: number) {
     const ix = indexOf(r), fi = frameAt(r, tick);
     const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number) => {
+      radius *= .78 + .32 * seed;
       const y = stainHeight(r, tick, fi, x, base, z, radius);
-      if (y !== null) this.put(POOL, x, y + .012, z, radius, this.tone, alpha, 0, 0, seed);
+      if (y !== null) this.put(POOL, x, y + .012, z, radius, this.tone, alpha, 0, seed * 6.283, seed);
     };
     for (const w of r.wounds ?? []) {
       if (w.tick > tick) break;
@@ -261,7 +289,36 @@ export class Particles {
     }
   }
   private tone = new THREE.Color();
+  private rut = lin('#46331f');
+  private soot = lin('#201b16');
+  private tracks(r: Recording, tick: number) {
+    const ix = indexOf(r), start = frameAt(r, tick - 720), end = frameAt(r, tick);
+    for (const b of ix.carts) {
+      if (tick < b.born || tick > b.died + 720) continue;
+      let lastX = Infinity, lastZ = Infinity;
+      // Sample on a fixed frame grid, independent of scrub direction or FPS.
+      for (let i = start + (3 - start % 3) % 3; i <= end; i += 3) {
+        const f = r.frames[i];
+        if (!alive(b, f.tick) || b.slot >= f.n) continue;
+        const o = b.slot * STRIDE, x = f.xf[o] / QP, z = f.xf[o + 2] / QP;
+        if (Math.abs(f.xf[o+1] / QP - b.dims[1] / 2) > .15 || Math.hypot(x-lastX, z-lastZ) < .075) continue;
+        const yaw = Math.atan2(x-lastX, z-lastZ), fade = 1 - (tick - f.tick) / 720;
+        const moved = Number.isFinite(lastX);
+        lastX = x; lastZ = z;
+        if (!moved || fade <= 0) continue;
+        const burnt = (ix.scorch(b.id, f.tick) > .035);
+        for (const side of [-1, 1]) {
+          const offset = side * b.dims[0] * .45;
+          const px = x + offset * Math.cos(yaw), pz = z - offset * Math.sin(yaw);
+          if (r.scenario.moats?.some(m => px > m.x0 - .28 && px < m.x1 + .28 && pz > m.z0 - .28 && pz < m.z1 + .28)) continue;
+          this.put(POOL, px, .009, pz, .27, burnt ? this.soot : this.rut, (burnt ? .43 : .24) * fade, 0,
+            Math.PI / 2 - yaw, hash(i, b.slot + side), .23 + .085 * hash(i, side));
+        }
+      }
+    }
+  }
   play(r: Recording, tick: number, ghost = 0) {
+    this.tracks(r, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
     for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
     for (i = since(ix.exchanges, tick - 33); i < ix.exchanges.length; i++) {
@@ -283,11 +340,30 @@ export class Particles {
       this.put(SPARK, x, y, z, b.dims[0] * 0.9 * (1 - j / 10), cDUST[2], 0.13 * (1 - j / 9), 0, 0, 0, vx, vy, vz, 0.6);
     }
     pen.reset(); for (const s of ix.shotList) {
-      const end = s.end, age = tick - s.born; if (age < 0 || tick > end + 240) continue; const stuck = tick > end, t = (Math.min(tick, end) - s.born) / HZ; if (stuck && s.hit && r.bodies[ix.slot.get(s.hit) ?? -1]?.kind === 'unit') continue; if (age > 900) continue;
+      const end = s.end, age = tick - s.born; if (age < 0 || tick > end + 240) continue; const stuck = tick > end, t = (Math.min(tick, end) - s.born) / HZ; const target = s.hit ? r.bodies[ix.slot.get(s.hit) ?? -1] : undefined; if (age > 900) continue;
       const x = s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, y = s.from[1] + s.vel[1] * t + (s.acc[1] * t * t) / 2, z = s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2; this.d.set(s.vel[0] + s.acc[0] * t, s.vel[1] + s.acc[1] * t, s.vel[2] + s.acc[2] * t); const sp = this.d.length() || 1; this.d.divideScalar(sp);
+      if (target && tick >= end && tick < end + 22) {
+        const u = (tick - end) / HZ;
+        const shield = target.kind === 'unit' && ix.wounds.get(target.id)?.some(w => w.part === 'shield' && w.tick === end);
+        if (s.fire || shield) this.sparks([x,y,z], u, s.id, 7, cGLOW, 2.45, .24, 10);
+        if (shield || ['board','log','engine','gate','bridge'].includes(target.kind)) this.chips([x,y,z], u, s.id, 5, cWOOD, 1.4, .016);
+      }
+      if (stuck && target?.kind === 'unit') continue;
       if (stuck) this.d.x += Math.sin((tick - end) * 1.3) * 0.12 * Math.exp((end - tick) / 9); this.q.setFromUnitVectors(this.up, this.d); pen.ghost = Math.max(ghost, stuck ? Math.max(0, (tick - end - 180) / 60) : 0); pen.seed = hash(s.id, 1); P.put(this.m.compose(this.v.set(x, y, z), this.q, this.one));
       if (!stuck) for (let j = 1; j < 4; j++) this.put(SPARK, x - this.d.x * j * 0.45, y - this.d.y * j * 0.45, z - this.d.z * j * 0.45, 0.02, s.side === 'home' ? cWATER[1] : cGLOW[1], 0.28 * (1 - j / 4), 0.6, 0, 0, this.d.x, this.d.y, this.d.z, 0.3);
-      if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.022, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = s.from[1] + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.15 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
+      if (s.fire && !stuck) {
+        this.put(HALO, x,y,z, .23, cGLOW[1], .6, 1);
+        for (let j = 1; j <= 10; j++) {
+          const delta = j * .009, a = t - delta;
+          if (a < 0) break;
+          const sx = s.from[0] + s.vel[0]*a + .5*s.acc[0]*a*a;
+          const sy = s.from[1] + s.vel[1]*a + .5*s.acc[1]*a*a;
+          const sz = s.from[2] + s.vel[2]*a + .5*s.acc[2]*a*a;
+          this.put(SPARK, sx,sy,sz, .025, cGLOW[1], .9 - .08*j, 1, 0, 0, this.d.x,this.d.y,this.d.z,.27);
+          this.put(PUFF, sx,sy + .008*j,sz, .05 + .009*j, cSMOKE[1], .38 - .028*j, 0, j, hash(s.id,j));
+        }
+      }
+      if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.009, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = s.from[1] + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.095 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
     }
   }
   dispose() { this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }

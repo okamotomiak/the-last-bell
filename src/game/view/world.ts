@@ -61,8 +61,15 @@ function land(s: Scenario) {
   const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - sm(0.7, 2.2, d)); for (const r of moats) { const e = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1); c.lerp(mud, (1 - sm(0.1, 1.2, e)) * 0.7); } return c; };
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), n3 = new THREE.Vector3();
   const steep = (p: V3, q: V3, r: V3) => { a3.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); b3.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); return n3.crossVectors(a3, b3).normalize().y; };
-  // rock or grass is decided for the whole square, so the edge runs along the grid instead of in teeth
-  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : tone(v); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
+  const ledges = s.terrain.filter(t => t.h[1] >= 1.1 && !t.as && t.c[1] - t.h[1] < .1);
+  function toeShadow(p: V3, color: THREE.Color) {
+    let gap = 2;
+    for (const {c,h} of ledges) gap = Math.min(gap, Math.max(0, Math.abs(p[0]-c[0])-h[0], Math.abs(p[2]-c[2])-h[2]));
+    const soil = (1 - sm(.06, 1.05, gap)) * (.76 + .24 * vn(p[0]*2, p[2]*2, 24));
+    return color.lerp(dirt, soil * .62).multiplyScalar(1 - soil * .54);
+  }
+  // Rock or grass is decided for the whole square to avoid a sawtooth edge.
+  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : toeShadow(v, tone(v)); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < 0.74; if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
   const banks = banksOf(moats), D = MOAT.depth;
   for (const { horizontal, start, end, line, side } of banks) {
@@ -224,7 +231,7 @@ export class World {
   private scatter(add: (b: Batch) => Batch, high: boolean, ground: THREE.BufferGeometry) {
     const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = high ? 3400 : 900;
     for (let i = 0; M.length < n && i < n * 5; i++) { const x = y.x0 - 7 + hash(i, 1) * (y.x1 - y.x0 + 14), z = y.z0 - 5 + hash(i, 2) * (y.z1 - y.z0 + 20), inside = inRect(y, x, z), h = landHeight(s, x, z), tuft = vn(x * 0.5, z * 0.5, 9); if (!this.clear(x, z, 0.15) || Math.abs(x - pathX(s, z)) < 1.1 + hash(i, 5) || tuft < (inRect(s.build, x, z, 0.4) ? 0.68 : inside ? 0.46 : 0.3)) continue; const hh = landHeight(s, x + 0.4, z), hz = landHeight(s, x, z + 0.4); if (Math.abs(hh - h) + Math.abs(hz - h) > 0.4) continue; const sc = 0.6 + hash(i, 3) * 0.8; M.push(new THREE.Matrix4().compose(v.set(x, h - 0.01, z), q.setFromEuler(e.set(0, hash(i, 4) * 6.28, 0)), k.set(sc, sc * (inside ? 0.75 : 1.15), sc))); }
-    this.tufts = M; this.grassB = add(new Batch(grassGeo(), { cap: Math.max(1, M.length), cast: false, mat: fxCloth })); this.groom([]);
+
     // Sample the triangulated hillside once at placement. Its jittered vertices
     // can be well below the continuous height function on a steep slope.
     const hill = new THREE.Mesh(ground, new THREE.MeshBasicMaterial()), ray = new THREE.Raycaster();
@@ -237,6 +244,27 @@ export class World {
         q.setFromEuler(e.set(hash(i, 1) * 6, hash(i, 2) * 6, hash(i, 3) * 6)),
         k.set(r, r * (0.7 + hash(i, 4) * 0.5), r * (0.8 + hash(i, 5) * 0.4))));
     };
+    // Small clusters along the foot of a ledge. Both kit and fallback
+    // grass are groomed under player pieces. Pebbles stay out of the grid.
+    for (const [j, {c,h,as}] of s.terrain.entries()) {
+      if (as || h[1] < 1.1 || c[1] - h[1] > .1) continue;
+      const count = Math.min(56, Math.ceil((h[0]+h[2]) * (high ? 6 : 3)));
+      for (let i=0; i<count; i++) {
+        const id = i + j * 73, side = i % 2 ? 1 : -1;
+        const offset = .12 + .56 * hash(id, 32), along = 2 * hash(id, 33) - 1;
+        const x = c[0] + (i % 4 < 2 ? side * (h[0] + offset) : h[0] * along);
+        const z = c[2] + (i % 4 < 2 ? h[2] * along : side * (h[2] + offset));
+        if (!inRect(y, x, z) || !this.clear(x,z,.09)) continue;
+        const size = .54 + hash(id, 37) * .73;
+        if (hash(id,43) > .2)
+          M.push(new THREE.Matrix4().compose(v.set(x, landHeight(s,x,z) - .018, z),
+            q.setFromEuler(e.set(0, id * 2.4, 0)), k.set(size, size * .88, size)));
+        if (!inRect(s.build, x, z, .23)) put(x,z,.08 + .21 * hash(id, 41),id,.47);
+      }
+    }
+    this.tufts = M;
+    this.grassB = add(new Batch(grassGeo(), { cap: Math.max(1, M.length), cast: false, mat: fxCloth }));
+    this.groom([]);
     // Both the kit and the fallback crag have bevelled lips. Keep the whole
     // footprint on the plateau and leave player-built positions unobstructed.
     for (const [j, t] of s.terrain.entries()) if (t.h[1] > 1.1 && !t.as) {

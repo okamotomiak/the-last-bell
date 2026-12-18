@@ -126,8 +126,11 @@ const fragmentShader = /* glsl */ `
       amp *= 1.45;
     #endif
     vec2 ripple = vec2(a + .5*b - .75, b + .45*swell - .725) + (c - .5) * .65 * closeUp;
+    // Counter-running wavelets break up the reflected silhouette.
+    vec2 crests = vec2(dot(p,vec2(4.3,11.4)), dot(p,vec2(-9.1,5.7)));
+    ripple += .14 * closeUp * cos(crests + vec2(-3.1, 2.4)*t + vec2(a,b)*4.5);
     ripple *= .14 + .86 * (1. - smoothstep(22., 88., vFogDepth));
-    vec3 n = normalize(vec3(ripple.x * .19 * amp, 1., ripple.y * .28 * amp));
+    vec3 n = normalize(vec3(ripple.x * .31 * amp, 1., ripple.y * .39 * amp));
     float grazing = pow(1. - clamp(dot(view, n), 0., 1.), 3.);
     vec3 reflected = mix(sky, horizon, .24 + .76 * grazing);
     #ifdef MIRROR
@@ -141,8 +144,8 @@ const fragmentShader = /* glsl */ `
     #endif
     float sun = max(dot(reflect(-normalize(sunD), n), view), 0.);
     float shade = getShadowMask();
-    float depth = smoothstep(.03, 1.25, dist + .16 * (swell - .5));
-    vec3 bed = mix(shallow, deep, depth) * (.78 + .33 * swell + .15 * a);
+    float depth = smoothstep(.035, .98, dist + .25 * (swell - .5));
+    vec3 bed = mix(shallow * vec3(1.18,1.15,.95), deep * vec3(.72,.85,.91), depth) * (.78 + .33 * swell + .15 * a);
     bed *= mix(.46, 1., shade) * mix(.48, 1., smoothstep(.0, .24, dist));
     vec3 water = mix(bed, reflected, .145 + .61 * grazing);
     water += sunC * (pow(sun, 68.) * .16 + pow(sun, 550.) * 2.3) * shade;
@@ -152,7 +155,11 @@ const fragmentShader = /* glsl */ `
       wash += .38 * sin(2.*dist - t + swell) - .43;
     #endif
     float foam = (1. - smoothstep(.008,.095,abs(wash - .045))) * smoothstep(.35,.78,.6*c+.4*a);
-    water += (horizon + .16) * (.25 * foam + .051 * closeUp * smoothstep(.72, .95, b*.6+c*.4)) * (.5+.5*shade);
+    float froth = noise2(p * 13. + vec2(.4*t, -.6*t) + ripple);
+    float breakLine = abs(wash - .105 - .10 * sin(2.1*t + 9.*a));
+    foam += (1. - smoothstep(.015, .145, breakLine)) * smoothstep(.32,.73,froth + .21*(a-b));
+    foam += (1. - smoothstep(.01, .36, dist)) * smoothstep(.65,.9, froth) * .48;
+    water += (horizon + .16) * (.56 * foam + .051 * closeUp * smoothstep(.72, .95, b*.6+c*.4)) * (.5+.5*shade);
     if (uWet > 0.) {
       vec2 cell = p * 2.3;
       float key = rand2(floor(cell)), age = fract(uTime * 1.65 + key);

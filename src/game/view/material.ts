@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18 } as const;
 export type Surf = keyof typeof S;
 
 function noiseTexture() {
@@ -140,7 +140,36 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   ${FIELD_COLOR}
   #endif
   c *= 0.74 + 0.26 * smoothstep(-0.05, 0.5, vWY);
-  float ch = clamp(vA.y * 1.5 - (1.0 - n) * 0.6, 0.0, 1.0); c = mix(c, vec3(0.012, 0.01, 0.009), ch * 0.93);
+  if (s == 18. || s == 7.) {
+    float ledge = smoothstep(.04,.78, vWN.y);
+    float seam = texture(uN, P * vec3(.54,.62,.54)).r;
+    float lichen = texture(uN, P * 2.61).r;
+    float toe = 1. - smoothstep(.0, .51 + seam * .61, vWY);
+    float patchy = smoothstep(.37,.78, .57 * seam + .43 * lichen + .13 * ledge);
+    float moss = patchy * (.21 + .56 * ledge + .48 * toe);
+    float value = dot(c,vec3(.23,.59,.18));
+    c = mix(c, vec3(.48,.59,.24) * (value + .055), min(.81,moss));
+    c *= (1. - .34 * toe) * (.93 + .22 * lichen);
+  }
+  if (vB.z < -109. && vB.z > -112.) {
+    float rim = 1. - smoothstep(.003, .038, abs(P.y + .342));
+    float cord = (1. - smoothstep(.023, .049, length(P.xz))) * step(P.y, -.36);
+    fGlow += vec3(1., .33, .052) * (-110. - vB.z) * (rim * .74 + cord * .5);
+  } else if (vB.z <= -101. && vB.z >= -102.) {
+    float fracture = -101. - vB.z;
+    // Splinter lines in the frame's local coordinates follow rotating posts.
+    vec2 uv = vec2(P.x + P.z, P.y);
+    float jag = texture(uN, vec3(uv * vec2(.75, 2.7), seed)).r - .5;
+    float fissure = abs(fract(uv.x * 5. + jag * .55 + seed) - .5);
+    float cut = (1. - smoothstep(.01,.018 + .09 * fracture, fissure)) * smoothstep(.06,.55,fracture + jag);
+    c *= 1. - .92 * cut;
+  }
+  if (vA.y > .001) {
+    float ash = texture(uN, P * vec3(2.8,.46,2.8) + seed).r;
+    float ch = smoothstep(.0, .92, vA.y * 1.38 - (1. - n) * .52 + (ash - .5) * .47);
+    c = mix(c, vec3(.014,.011,.01) * (.42 + 1.45 * ash), ch * .95);
+    fRough = mix(fRough, .98, ch);
+  }
   if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }
   float ht = abs(vB.w);
   if (ht > 0.001) {
@@ -149,7 +178,7 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     float stripe = vB.w > 0.0 ? step(0.62, fract((gl_FragCoord.x + gl_FragCoord.y) / 11.0)) * smoothstep(0.55, 0.8, ht) : 0.0;
     c = mix(c, tone, min(1.0, ht) * 0.85); c *= 1.0 - 0.45 * stripe;
     // Retain contrast on valid placement ghosts in deep shade and at dusk.
-    fGlow += tone * ht * (vB.w < 0. && vB.x > 0. ? .56 : .12);
+    fGlow += tone * ht * (vB.x > 0. && vB.x < .4 ? (vB.w > 0. ? .78 : .56) : .12);
   }
   if (vA.w > 0.001) { c = mix(c, vec3(0.95, 0.62, 0.16), vA.w * 0.42); fGlow += vec3(0.9, 0.55, 0.12) * vA.w * 0.16; }
   c *= 1.0 - 0.28 * uWet; fRough = mix(fRough, fRough * 0.55, uWet);

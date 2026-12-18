@@ -116,7 +116,7 @@ export function foesToWatch(r: Recording, tick: number): string[] {
   }
   list.sort((a, b) => a.rank - b.rank || a.d - b.d); const real = list.filter(x => x.rank < 5); return (real.length ? real : list.slice(0, 1)).map(x => x.id);
 }
-const MARKED: EvType[] = ['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'captured', 'win', 'lose', 'breach', 'docked', 'wrecked', 'part', 'climb', 'order'], WEIGHT: Partial<Record<EvType, number>> = { lose: 9, captured: 9, win: 9, 'bell-fell': 8, 'bell-detached': 8, breach: 7, docked: 6, wrecked: 6, split: 5, fracture: 5, burnt: 5, climb: 4, release: 4, order: 3 };
+const MARKED: EvType[] = ['ignite', 'capture-start', 'split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'captured', 'win', 'lose', 'breach', 'docked', 'wrecked', 'part', 'climb', 'order'], WEIGHT: Partial<Record<EvType, number>> = { lose: 9, captured: 9, win: 9, 'bell-fell': 8, 'bell-detached': 8, breach: 7, docked: 6, wrecked: 6, split: 5, fracture: 5, burnt: 5, climb: 4, release: 4, order: 3 };
 /** The big events on the timeline. Marks closer than a finger share one place, and the weightiest shows. */
 export function marksOf(r: Recording) {
   const span = ((r.ended ? headTick(r) : tickOf(r.scenario.duration)) - (r.frames[0]?.tick ?? 0)) / 45, out: SimEvent[] = [];

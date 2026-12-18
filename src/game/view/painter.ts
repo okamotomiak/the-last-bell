@@ -12,7 +12,8 @@ import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
-import { momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
+import { fireStage, heaveAt } from './response.ts';
+import { capLeader, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
@@ -29,7 +30,7 @@ import * as G from './shapes.ts';
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
 export interface Thing { meta: BodyMeta; pose: Float32Array; wear?: number; tone?: number }
 /** tone: 0 normal, 1 allowed, 2 not allowed */
-export interface Flame { x: number; y: number; z: number; k: number; r: number; seed: number }
+export interface Flame { stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
 export interface PaintState {
   time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
   sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: string | null;
@@ -170,6 +171,7 @@ export class Painter {
         const fallen = e.masonry!.fallen;
         if (fallen && s.tick - e.tick < HZ * 3) this.facing(fallen, (s.tick - e.tick) / HZ, e.tick + e.masonry!.index);
       }
+      this.bellCord.set(Infinity, 0, 0);
       this.rails.prepare(r, this.idx!, s.tick, fi);
       this.rocks.prepare(r, this.idx!, s.tick, fi);
       this.stations.prepare(r, this.idx!, s.tick, fi);
@@ -217,14 +219,23 @@ export class Painter {
   }
 
   private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
-  private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; }
+  private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; }
+  private bellCord = new THREE.Vector3();
+  private stage = 1;
   private flame = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.flames, this.nFlames++, x, y, z, k, r, seed);
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
   private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), burn = b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge', aux = a[8], lit = burn ? aux : b.kind !== 'unit' && aux >= 2 ? (b.kind === 'engine' ? Math.floor(aux / 2) / 4 : 0.9) : 0;
     pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
-    if (lit > 0 || this.idx?.fires.size) pen.scorch = Math.max(lit * 0.5, this.idx?.scorch(b.id, s.tick) ?? 0);
+    const fires = this.idx?.fires.get(root);
+    const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
+    this.stage = ignition ? fireStage(s.tick - ignition[0]) : 1;
+    pen.fire *= .08 + .92 * this.stage;
+    if (lit || fires) {
+      const burnTime = this.idx?.scorch(b.id, s.tick) ?? 0;
+      pen.scorch = Math.max(lit * this.stage * .5, Math.min(1, burnTime * 2.1));
+    }
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
     switch (b.kind) {
       case 'log': {
@@ -235,6 +246,18 @@ export class Painter {
         }
         M.compose(P, Q, S.set(d[0], d[1], d[0])); pen.tint(b.frame ? C.frame : d[0] < 0.18 ? C.barkB : C.bark, j * (b.frame ? 1.15 : 1));
         const c = this.idx?.chops.get(b.id); if (c && pen.wear > 0.04) { V.set(c[0], c[1], c[2]).sub(P).applyQuaternion(q2.copy(Q).invert()); pen.bite = THREE.MathUtils.clamp(V.y, -d[1] / 2, d[1] / 2); }
+        // Negative values below the unused -99 sentinel carry the bell's
+        // presentation masks without allocating another instance attribute.
+        if (b.frame && pen.bite === -99) {
+          // A split creates fresh, full-health fragments. Carry the fracture
+          // onto those pieces and onto the beam when its fastening gives way.
+          const cut = b.cut[0] || b.cut[1];
+          const loose = b.id === 'frame-beam-1' && this.idx &&
+            (s.tick >= (this.idx.released.get('frame-beam-1|frame-post-1') ?? Infinity) ||
+             s.tick >= (this.idx.released.get('frame-beam-1|frame-post-2') ?? Infinity));
+          const fracture = Math.max(pen.wear, cut ? .78 : loose ? .45 : 0);
+          if (fracture > .03) pen.bite = -101 - fracture;
+        }
         // Split frame fragments have their own lengths and cut ends. Only
         // the three original supports carry the complete fittings.
         const fitted = this.detailed && b.frame && (
@@ -272,7 +295,11 @@ export class Painter {
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
         B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
       case 'bell': {
-        B.bell.put(M.compose(P, Q, S.set(1.08, 1.08, 1.08)));
+        const pressure = s.rec ? capLeader(s.rec, s.tick)?.p ?? 0 : 0;
+        const tug = pressure ? heaveAt(s.tick) : 0;
+        const impact = this.idx?.bellHits;
+        const hit = impact?.[since(impact, Math.floor(s.tick) + 1) - 1];
+        const knock = hit ? vibration(s.tick - hit.tick, .116, 42) : 0;
         const cues = this.idx?.ringing;
         const i = cues ? since(cues, Math.floor(s.tick) + 1) - 1 : -1;
         const cue = cues?.[i], ringing = cue?.type === 'capture-start';
@@ -281,8 +308,15 @@ export class Painter {
         // decay even when there is no matching release in the recording.
         const fade = cue && !ringing ? Math.exp((cue.tick - s.tick) / 27) : 1;
         const ring = start ? vibration(s.tick - start.tick, .15, 99) * .38 * fade : 0;
-        joint(M2, M, 0, .2, 0, ring, 0, ring * .45);
+        const swing = ring * .78 + .17 * knock + .083 * tug;
+        M.compose(P, Q, S.setScalar(1.08));
+        M.multiply(M2.makeTranslation(0, .4, 0)).multiply(M2.makeRotationX(swing))
+          .multiply(M2.makeRotationZ(-.31 * swing)).multiply(M2.makeTranslation(0, -.4, 0));
+        if (pressure) pen.bite = -110 - (.25 + .75 * tug) * (.65 + .6 * pressure);
+        B.bell.put(M);
+        joint(M2, M, 0, .2, 0, ring + .16 * knock - .31 * tug, 0, ring * .45);
         B.clapper.put(joint(M3, M2, 0, -.2, 0));
+        this.bellCord.set(0, -.39, 0).applyMatrix4(M3);
         break;
       }
       case 'ladder': {
@@ -563,9 +597,12 @@ export class Painter {
       Q.copy(job.facing);
       this.buildings.work(job, M.compose(V, Q, S.setScalar(tall / 1.74 * (actorName('villager', seed) === 'goodwife' ? .95 : 1))));
     }
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span);
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
+      code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
+      code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
+      code === ANIM.capture && V.distanceToSquared(this.bellCord) < 12 ? this.bellCord : undefined);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
-    const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
+    const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
   }
   /** Follows a fastening down to whichever part of a broken piece still carries it. */
   private tie(t: TiePart, r: Recording | null, fi: number) {
