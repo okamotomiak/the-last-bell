@@ -1,8 +1,8 @@
 # Act 1: The Night of the Bell
 
 Snapshot of the "Act 1" tab of the story workspace
-(https://claude.ai/artifact/YAzVjt2Lf4HM8iErpxeQ77), taken 2026-12-18. The doc is the
-source of truth. See [[campaign-story]] and [[campaign-world]].
+(https://claude.ai/artifact/YAzVjt2Lf4HM8iErpxeQ77), updated 2026-12-18 with the latest revisions. The doc
+is the source of truth. See [[campaign-story]] and [[campaign-world]].
 
 Every line is meant to be voiced, so keep it short. Stage notes in *italics* are for us, not
 shown in game. No em or en dashes in game text.
@@ -197,7 +197,7 @@ About 45 lines across 8 voices, plus 10 battle lines.
 | Wall breached | Brannoc | "Breach! Fill it!" |
 | Rally (ability) | Teodor | "With me!" |
 | Mend (ability) | Teodor | "Patch it, quickly!" |
-| Toll (ability) | (bell sound only) | |
+| Toll (ability) | (bell sound only) |  |
 | Wave held | Brannoc | "That is one." |
 | Mission won | Teodor | "Move the carts. We go on." |
 | Mission lost | Brannoc | "The bell is taken. Back to the last crossing." |

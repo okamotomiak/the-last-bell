@@ -1,19 +1,13 @@
 # Act 2: The Wild Country
 
 Snapshot of the "Act 2" tab of the story workspace
-(https://claude.ai/artifact/YAzVjt2Lf4HM8iErpxeQ77), taken 2026-12-18. The doc is the
-source of truth. Seven suggested edits were still open in the doc at snapshot time and are
-not applied here. See [[campaign-story]] and [[campaign-world]].
+(https://claude.ai/artifact/YAzVjt2Lf4HM8iErpxeQ77), updated 2026-12-18 with the latest revisions. The doc
+is the source of truth. Six suggested edits are still open in the doc and are not applied
+here. See [[campaign-story]] and [[campaign-world]].
 
-About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's daughter),
-Wenna (Stair Village headwoman), Ungar, and Kael (Ungar's son). Fenn, an old carter, has two
-lines before he dies on the Wolf Road. New places: Harrow Hollow (a clan village) and Harl's
-Ford (an old battle of the king's).
+About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's daughter), Wenna (Stair Village headwoman), Ungar, and Kael (Ungar's son). Fenn, an old carter, has two lines before he dies on the Wolf Road. New places: Harrow Hollow (a clan village) and Harl's Ford (an old battle of the king's).
 
-**How this act works.** Everything up to the Troll Bridge is shown the way the column sees
-it: the clans are monsters, and the player is clearly the good guy. The Troll Bridge shows
-the other side. To the clans, the column are invaders who dug up their dead. Neither side is
-innocent.
+**How this act works.** Everything up to the Troll Bridge is shown the way the column sees it: the clans are monsters, and the player is clearly the good guy. The Troll Bridge shows the other side. To the clans, the column are invaders who dug up their dead. Neither side is innocent.
 
 ## Mission 5: The Wolf Road
 
