@@ -13,7 +13,7 @@ About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's d
 
 > **Context.** The first night past the Greywater, on a forest road through the Thornwild. From here on, the act is told the way the column sees it: the clans are the monsters from Brannoc's stories, the wargs kill a carter, and pulling the carved stones off the road to build walls feels like plain good sense. The player should feel completely in the right. Nobody in the column knows those stones are clan graves until the Troll Bridge. Gameplay: night and fog, torches on posts.
 
-**Saying:** "A cold wall keeps men out. A warm heart lets them in."
+**Saying:** "Love sees what the eye cannot."
 
 **Before**
 
@@ -59,7 +59,7 @@ About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's d
 
 > **Context.** A hamlet of hill folk built up a cliff face, reached only by wooden stairs they can pull up. They distrust the column, but they fear the clans more: bone poles on the ridge, raids every winter, Wenna's husband taken. Teodor still takes the long way and earns the village's trust by defending it, so the player leaves sure that the clans are raiders and the column are the good guys. That is only half true. Gameplay: stairs and decks, building for height once the village lowers its stairs.
 
-**Saying:** "Live for others, and every door will open to you."
+**Saying:** "Live for yourself and every door will close. Live for others and every door will open."
 
 **Before**
 
@@ -157,9 +157,9 @@ About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's d
 
 ## Mission 7: Sodden Moor
 
-> **Context.** Open moorland after days of rain. Fire is useless for both sides, carts sink, walls slump, and the camp is close to breaking. Brannoc had the watch the night Fenn died on the Wolf Road, and he sent Fenn for the firewood; he has decided he is a liability and packs up to go. Teodor does not argue or give an order. He serves Brannoc first at the fire, before himself, which answers Brannoc's guilt without a word and is the humility the saying is about. Gameplay: rain, no fire, constant rebuilding.
+> **Context.** Open moorland after days of rain. Fire is useless for both sides, carts sink, walls slump, and the camp is close to breaking. Brannoc had the watch the night Fenn died on the Wolf Road, and he sent Fenn for the firewood; he has decided he is a liability and packs up to go. Teodor does not argue or give an order. He serves Brannoc first at the fire, before himself, which answers Brannoc's guilt without a word and is the giving the saying is about. Gameplay: rain, no fire, constant rebuilding.
 
-**Saying:** "Heaven does not choose the perfect. It chooses the one who keeps turning back."
+**Saying:** "Give, forget what you gave, and give again."
 
 **Before**
 
@@ -195,7 +195,7 @@ About 70 lines across 12 voices, plus 10 battle lines. New voices: Mary (Tam's d
 
 > **Context.** The only bridge over the Thornwild gorge, held by Ungar, chief of the clans, with trolls beneath it. This is where the act turns around. To Ungar, the column are invaders who tore up clan graves for their walls, and southern soldiers (Mardek's fifty) have just burned Harrow Hollow. The clans are not innocent either: Kael led the wargs that killed Fenn, and Ungar says plainly that they raid and kill. Teodor owns his side's part, then frees Kael anyway, so the mercy costs something. Act boss.
 
-**Saying:** "Win his heart and you will never need to win the war."
+**Saying:** "Judge your enemy and he fights on. Love him and he sees himself."
 
 **Before**
 

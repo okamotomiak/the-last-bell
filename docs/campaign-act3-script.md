@@ -12,7 +12,7 @@ About 85 lines across 11 voices, plus 12 battle lines. New voices: Lene (a widow
 
 > **Context.** The East Road brings the column home through the Ashen Reach: the same farmland as the Bellmarch, now grey and silent. At dusk the dead come out of the fields, singing. The villagers are Varen's people and know Teodor only as the rebel who stole the bell; Lene lost her husband at Greywater Ford, to Teodor's archers. Teodor gets them out anyway, and learns from her why the dead are walking. Gameplay: escort villagers from their houses to the yard while the dead close in.
 
-**Saying:** "Tears for an enemy are never wasted."
+**Saying:** "Weep for your own and you weep alone. Weep for all and Heaven weeps with you."
 
 **Before**
 
@@ -80,7 +80,7 @@ About 85 lines across 11 voices, plus 12 battle lines. New voices: Lene (a widow
 
 > **Context.** Varen has ridden out of Kingsbell to protect the Reach, and the dead have him trapped in a walled camp on a hill. For the first time the player builds onto someone else's walls and guards someone else's banner. Mardek wants to use the chaos to take the bell; when Varen will not give the order, Mardek leaves his wall to do it himself, and the dead take him. Then the brothers speak for the first time since the feast. Gameplay: defend Varen's walls and soldiers with your bell inside his camp.
 
-**Saying:** "Love the one who hates you as a father loves a son who has lost his way."
+**Saying:** "If the father shuts the door, where can the lost son go?"
 
 **Before**
 
@@ -166,7 +166,7 @@ About 85 lines across 11 voices, plus 12 battle lines. New voices: Lene (a widow
 
 > **Context.** Both of Kingsbell's gates are under attack by the Hollow Choir. Teodor holds the west gate with the Old Bell; Varen's soldiers hold the east gate with the city's watch bell. If either bell falls, the city falls, so the player has to split their defenders. Halfway through, Kael brings the wargs down the East Road, because the dead do not stop at rivers. Afterwards Ilse meets Teodor at the postern gate, where Act 1 began, and tells him why she really sent the bell away. Gameplay: two bells, split defenders.
 
-**Saying:** "No son of mine is beyond my reach. Remember that, both of you."
+**Saying:** "Two sons who fight can never find the way home to their father."
 
 **Before**
 

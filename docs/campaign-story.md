@@ -55,22 +55,34 @@ there, alive. Teodor is crowned, and his first act is to raise Varen from his kn
 
 ## The king's sayings (one opens each mission)
 
-1. "Being right is not the same as standing on Heaven's side."
-2. "A crown is a debt you pay your people for the rest of your life."
-3. "The one who strikes first loses what he struck for."
-4. "Do not ring the bell for yourself."
-5. "A cold wall keeps men out. A warm heart lets them in."
-6. "Live for others, and every door will open to you."
-7. "Heaven does not choose the perfect. It chooses the one who keeps turning back."
-8. "Win his heart and you will never need to win the war."
-9. "Tears for an enemy are never wasted."
-10. "Love the one who hates you as a father loves a son who has lost his way."
-11. "No son of mine is beyond my reach. Remember that, both of you."
+1. "Plant both feet on Heaven's side. A man with one foot on each side falls."
+2. "The one who serves the most becomes the one all others follow."
+3. "Those who strike first always lose. Those who endure will rise."
+4. "Before you weep or ring, ask: for Heaven, for the land, or for yourself?"
+5. "Love sees what the eye cannot."
+6. "Live for yourself and every door will close. Live for others and every door will open."
+7. "Give, forget what you gave, and give again."
+8. "Judge your enemy and he fights on. Love him and he sees himself."
+9. "Weep for your own and you weep alone. Weep for all and Heaven weeps with you."
+10. "If the father shuts the door, where can the lost son go?"
+11. "Two sons who fight can never find the way home to their father."
 12. "When brothers ring together, even the dead can rest."
 
-Saying 5 is the wording in the Act 2 script (the bible tab still has the older "A wall keeps
-men out. Only a heart lets them in."). Saying 6 is adapted from Rev. Sun Myung Moon's
-teaching on living for the sake of others (Pyeong Hwa Gyeong, Book 1, Sep 16, 2004).
+Each saying is the old king's wording, adapted from a teaching of Rev. Sun Myung Moon (never
+a quotation of it):
+
+1. Archival Speeches, Jan 15, 1984; Feb 1, 2003
+2. Pyeong Hwa Gyeong, Book 2, Feb 17, 2002
+3. Archival Speeches, Sep 13, 1959; Jan 10, 1993
+4. Archival Speeches, Jun 30, 1947
+5. Archival Speeches, Jun 21, 1982
+6. Cheon Seong Gyeong, Book 4, Jul 1, 1984
+7. Cheon Seong Gyeong, Book 3, Oct 28, 1990
+8. Archival Speeches, Feb 26, 1989; Pyeong Hwa Gyeong, Book 4, Feb 2, 2006
+9. Archival Speeches, Jun 30, 1947
+10. Archival Speeches, Jan 27, 2002
+11. Archival Speeches, May 7, 1972
+12. Archival Speeches, Dec 31, 1971
 
 # Characters
 

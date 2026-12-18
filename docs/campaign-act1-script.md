@@ -61,7 +61,7 @@ About 45 lines across 8 voices, plus 10 battle lines.
 
 > **Context.** A small gate in the west wall of Kingsbell, minutes after Ilse's warning. Gameplay is the tutorial: only walls and a gate, carts slipping out while Varen's guards come along the wall road. Brannoc is blunt because Teodor's instinct is to stand still and be right; the old soldier makes him act, and Teodor's silence afterwards shows he has no answer yet for his brother.
 
-**Saying:** "Being right is not the same as standing on Heaven's side."
+**Saying:** "Plant both feet on Heaven's side. A man with one foot on each side falls."
 
 **Before**
 
@@ -83,9 +83,9 @@ About 45 lines across 8 voices, plus 10 battle lines.
 
 ## Mission 2: Millford Bridge
 
-> **Context.** A stone bridge over the Mill river, the first morning, half a day north of the capital. Word has spread that Teodor carries the bell, and ordinary people join him without being asked; Hedda speaks for them. It plays out the saying (a crown is a debt): Teodor can promise nothing, they come anyway, and when Brannoc counts mouths Teodor calls them people, the first small sign of the king he could be.
+> **Context.** A stone bridge over the Mill river, the first morning, half a day north of the capital. Word has spread that Teodor carries the bell, and ordinary people join him without being asked; Hedda speaks for them. It plays out the saying (the one who serves is the one followed): Teodor can promise nothing, they come anyway, and when Brannoc counts mouths Teodor calls them people, the first small sign of the king he could be.
 
-**Saying:** "A crown is a debt you pay your people for the rest of your life."
+**Saying:** "The one who serves the most becomes the one all others follow."
 
 **Before**
 
@@ -111,7 +111,7 @@ About 45 lines across 8 voices, plus 10 battle lines.
 
 > **Context.** Wheat country further north, where Mardek has set the fields alight to drive the refugees out of cover. Tam is there so the player feels that Teodor's flight costs innocent people too; "this is not my war" is true and still the wrong thing to say. Giving Tam his horse and choosing to walk is Teodor's first humble act, a quiet answer to his joke at the feast.
 
-**Saying:** "The one who strikes first loses what he struck for."
+**Saying:** "Those who strike first always lose. Those who endure will rise."
 
 **Before**
 
@@ -161,7 +161,7 @@ About 45 lines across 8 voices, plus 10 battle lines.
 
 > **Context.** The Greywater, the river on the kingdom's northern border, where Varen's army brings up its first catapult. Brannoc reveals he once served Varen, which makes him useful and quietly torn. After the win Teodor slips back into being "the good one" in front of the crowd, Brannoc punctures it, and Teodor's words to his dead father close the act on what he has learned: being chosen was never about being better.
 
-**Saying:** "Do not ring the bell for yourself."
+**Saying:** "Before you weep or ring, ask: for Heaven, for the land, or for yourself?"
 
 **Before**
 
