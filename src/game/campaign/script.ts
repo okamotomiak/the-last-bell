@@ -12,10 +12,8 @@ export const before: Record<number, Page[]> = {
       'The feast at Kingsbell',
       'feast',
       ['', 'The night before Teodor’s coronation.'],
-      [
-        'Aldwyn',
-        'Tomorrow the Old Bell rings for Teodor. Both my sons will hold its ropes. One to be crowned, one to stand beside him. That is how Edrun has always been kept.',
-      ],
+      ['Aldwyn', 'Tomorrow the Old Bell rings for Teodor. Both my sons will hold its ropes.'],
+      ['Aldwyn', 'One to be crowned, one to stand beside him. That is how Edrun has always been kept.'],
     ),
     scene(
       'The feast at Kingsbell',
@@ -36,7 +34,8 @@ export const before: Record<number, Page[]> = {
       'The king’s chamber',
       'wine',
       ['Varen', 'Then why, Father? Why did you choose Teodor?'],
-      ['Aldwyn', "Varen. Who inherits the throne is not about who I love more. It's about what kind of ruler the kingdom needs."],
+      ['Aldwyn', 'Varen. Who inherits the throne is not about who I love more.'],
+      ['Aldwyn', "It's about what kind of ruler the kingdom needs."],
     ),
     scene(
       'The king’s chamber',
@@ -61,10 +60,8 @@ export const before: Record<number, Page[]> = {
     scene(
       'The Postern Gate',
       'gate',
-      [
-        'Brannoc',
-        'Carts through the postern, the bell first. They will come up the wall road. We hold this gate until the last cart is out.',
-      ],
+      ['Brannoc', 'Carts through the postern, the bell first. They will come up the wall road.'],
+      ['Brannoc', 'We hold this gate until the last cart is out.'],
       ['Teodor', 'How can we fight our own men, Brannoc?'],
       ['Brannoc', 'Tonight they are his. Pick up a sword or push a cart, Highness. But pick something.'],
     ),
@@ -156,7 +153,8 @@ export const after: Record<number, Page[]> = {
       'throne',
       ['Mardek', 'That bell belongs to us... to you, Majesty. You want the bell? I will get you the bell.'],
       ['Mardek', 'And the people are saying the old king died of a fever. Best it stays that way, Majesty.'],
-      ['Varen', 'Yes, it was a fever. My father died from a fever...'],
+      ['Varen', 'Yes, it was a fever.'],
+      ['Varen', 'My father died from a fever...'],
     ),
   ],
   4: [

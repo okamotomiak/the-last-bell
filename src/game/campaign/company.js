@@ -1,0 +1,249 @@
+import * as T from 'three';
+
+// Hero scale, with a measured lip line for the small jaw blend. None of
+// these modifications are applied to the battle rigs or map miniatures.
+const roles = {
+  Aldwyn: ['axeman', 1.91, 0.891],
+  Teodor: ['archer', 1.81, 0.887],
+  Varen: ['ladder', 1.88, 0.892],
+  Brannoc: ['captain', 1.88, 0.851],
+  Ilse: ['goodwife', 1.71, 0.891],
+  Guard: ['footman', 1.82, 0.876],
+  Mardek: ['guard', 1.93, 0.887],
+  Hedda: ['goodwife', 1.7, 0.891],
+  Tam: ['villager', 1.76, 0.881],
+};
+const parent = [-1, 0, 0, 2, -1, 4, 0, 6, -1, 8, 3, 7, 10, 11];
+const point = (m) => new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(m).invert());
+const { sin, cos } = Math;
+function costume(source, name, mouth) {
+  const geometry = source.geometry.clone();
+  const { position: p, normal, _bones, _blend } = geometry.attributes;
+  // Battle LODs duplicate vertices at UV seams. In a close-up their split
+  // normals draw a line down the nose and chin. Share just the lighting,
+  // keeping the texture islands, jaw weights and hard helmet rims intact.
+  if (['Aldwyn', 'Varen', 'Teodor', 'Ilse', 'Hedda', 'Tam'].includes(name)) {
+    const face = new Map();
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) < mouth - 0.058 || p.getZ(i) < 0.009 || Math.abs(p.getX(i)) > 0.055) continue;
+      const key = [p.getX(i), p.getY(i), p.getZ(i)].join(',');
+      if (!face.has(key)) face.set(key, []);
+      face.get(key).push(i);
+    }
+    const n = new T.Vector3(),
+      sum = new T.Vector3();
+    for (const group of face.values()) {
+      if (group.length < 2) continue;
+      sum.setScalar(0);
+      for (const i of group) sum.add(n.fromBufferAttribute(normal, i));
+      if (sum.length() < group.length * 0.48) continue;
+      sum.normalize();
+      for (const i of group) normal.setXYZ(i, sum.x, sum.y, sum.z);
+    }
+  }
+  geometry.setAttribute('skinIndex', _bones);
+  geometry.setAttribute('skinWeight', _blend);
+  const jaw = new Float32Array(p.count * 3);
+  const falloff = (x) => T.MathUtils.smoothstep(x, 0, 1);
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.abs(p.getX(i)),
+      y = p.getY(i) - mouth,
+      z = p.getZ(i);
+    const weight =
+      falloff((0.042 - x) / 0.028) * falloff((z - 0.003) / 0.035) * falloff((0.008 - y) / 0.014) * falloff((y + 0.06) / 0.042);
+    jaw[i * 3 + 1] = -0.0065 * weight;
+    jaw[i * 3 + 2] = -0.002 * weight;
+  }
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes.position = [new T.BufferAttribute(jaw, 3)];
+  const material = source.material.clone();
+  material.roughness = 0.76;
+  // Age Aldwyn's hair and give Ilse a blue mantle. Work in bind space so
+  // these details stay on the same parts as the actors turn.
+  if (name === 'Aldwyn' || name === 'Ilse') {
+    material.customProgramCacheKey = () => name;
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec3 rest;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrest=position;');
+      shader.fragmentShader =
+        'varying vec3 rest;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          '#include <map_fragment>\n' +
+            (name === 'Aldwyn'
+              ? `
+        vec3 c=diffuseColor.rgb;
+        float hair=max(smoothstep(.947,.974,rest.y),(1.-smoothstep(.883,.904,rest.y))*smoothstep(.79,.86,rest.y));
+        hair=max(hair,smoothstep(.042,.049,abs(rest.x))*smoothstep(.88,.92,rest.y));
+        float mask=(1.-smoothstep(.055,.092,abs(rest.x)))*(1.-smoothstep(.19,.32,c.r));
+        diffuseColor.rgb=mix(c,vec3(.92,.86,.75)*pow(max(c.r,.006),.49),hair*mask*.89);
+      `
+              : `
+        vec3 c=diffuseColor.rgb;
+        if((rest.y<.797 || rest.y>.928 || rest.z<-.002) && c.b>c.r*.45)
+        diffuseColor.rgb=mix(c,vec3(.22,.49,.84)*c.g,.9);
+      `),
+        );
+    };
+  }
+  const mesh = new T.SkinnedMesh(geometry, material);
+  const joints = source.userData.inverseBind.map(point);
+  const bones = joints.map(() => new T.Bone());
+  bones.forEach((bone, i) => {
+    const above = parent[i];
+    (above < 0 ? mesh : bones[above]).add(bone);
+    bone.position.copy(joints[i]);
+    if (above >= 0) bone.position.sub(joints[above]);
+  });
+  mesh.bind(new T.Skeleton(bones));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  const root = new T.Group();
+  root.add(mesh);
+  const trim = [];
+  function circlet(y, radius, z, peaks) {
+    const gold = new T.MeshStandardMaterial({ color: 0xeab454, metalness: 0.5, roughness: 0.32 });
+    const jewel = new T.MeshStandardMaterial({ color: 0x148080, metalness: 0.28, roughness: 0.25 });
+    const mount = (geom, m, x, dy, dz) => {
+      const obj = new T.Mesh(geom, m);
+      obj.position.set(x, y + dy, z + dz).sub(joints[1]);
+      bones[1].add(obj);
+      trim.push(obj);
+      return obj;
+    };
+    const band = new T.CylinderGeometry(radius, radius * 0.99, 0.018, 40, 1, true);
+    gold.side = T.DoubleSide;
+    mount(band, gold, 0, 0, 0);
+    for (const dy of [-0.009, 0.009])
+      mount(new T.TorusGeometry(radius, 0.0026, 6, 40), gold, 0, dy, 0).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5;
+      const x = radius * sin(a),
+        z = radius * cos(a);
+      if (peaks) mount(new T.CylinderGeometry(0.001, 0.012, i % 2 ? 0.027 : 0.037, 5), gold, x, 0.018, z);
+      mount(new T.OctahedronGeometry(i % 2 ? 0.004 : 0.007), i % 2 ? gold : jewel, x, 0, z);
+    }
+  }
+  if (name === 'Aldwyn') circlet(0.962, 0.057, 0.02, true);
+  if (name === 'Ilse') circlet(0.962, 0.061, -0.003, false);
+  const ao = new T.Mesh(
+    new T.PlaneGeometry(0.57, 0.33),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -2,
+      vertexShader: 'varying vec2 xy;void main(){xy=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 xy;void main(){gl_FragColor=vec4(.052,.031,.015,.64*(1.-smoothstep(.08,1.,length(xy))));}',
+    }),
+  );
+  ao.position.y = 0.012;
+  ao.rotation.x = -Math.PI / 2;
+  root.add(ao);
+  trim.push(ao);
+  // The guard starts with arms almost horizontal, the princes in a loose A.
+  // Measure each bind angle before layering gestures or walking.
+  const rest = joints.map((p, i) => {
+    const towards = joints[i + 1];
+    return towards ? Math.atan2(towards.x - p.x, p.y - towards.y) : 0;
+  });
+  return {
+    root,
+    mesh,
+    bones,
+    rest,
+    dispose() {
+      mesh.skeleton.dispose();
+      geometry.dispose();
+      material.dispose();
+      for (const t of trim) {
+        t.geometry.dispose();
+        t.material.dispose();
+      }
+    },
+  };
+}
+
+export function company(models) {
+  const cast = new Map();
+  function place(name, x, z, yaw, t, action = {}) {
+    const [model, height, lip] = roles[name];
+    if (!cast.has(name)) cast.set(name, costume(models[model] || models.villager, name, lip));
+    const { root, mesh, bones: b, rest } = cast.get(name);
+    root.visible = true;
+    root.position.set(x, 0, z);
+    root.rotation.y = yaw;
+    root.scale.setScalar(height);
+    const { talk = false, look = 0, down = 0, mouth = 0, walk = 0, gesture = 0, lean = 0 } = action;
+    const phase = name.charCodeAt(1) * 1.28;
+    const breath = sin(t * 2.28 + phase);
+    const nod = talk ? 0.047 * sin(t * 4.2) + 0.026 * sin(t * 6.7) : 0.013 * sin(t * 2.37 + phase);
+    b[0].rotation.set(
+      0.014 * breath + 0.036 * gesture + lean,
+      0.017 * sin(t + phase) + gesture * 0.085,
+      0.012 * sin(t * 1.36 + phase),
+    );
+    b[1].rotation.set(
+      down + nod - 0.012 * breath,
+      look + 0.031 * cos(1.32 * t + phase),
+      -0.025 * cos(t + phase) + gesture * 0.045,
+    );
+    mesh.morphTargetInfluences[0] = talk ? mouth : 0;
+    for (const side of [-1, 1]) {
+      const arm = side < 0 ? 2 : 6,
+        leg = arm + 2;
+      const sweep = gesture * (side < 0 ? 1 : 0.24);
+      const step = walk * side;
+      b[arm].rotation.set(
+        0.08 - sweep * 0.55 + step * 0.29,
+        side * 0.034,
+        -rest[arm] + side * (0.139 + 0.16 * sweep + 0.018 * breath),
+      );
+      b[arm + 1].rotation.set(-0.13 - sweep * 0.87, side * 0.14, -side * (0.15 + sweep * 0.34));
+      b[leg].rotation.x = -step * 0.46;
+      b[leg + 1].rotation.x = Math.max(0, -step) * 0.42;
+    }
+    return root;
+  }
+  // Bring the palm to the stem, solving the elbow on a downward pole.
+  // The forearm eases out of the constraint only after the cup lands.
+  function grasp(name, grip, weight) {
+    if (weight <= 0) return;
+    const { bones: b } = cast.get(name);
+    const start = b[6].position.clone();
+    const wrist = b[11].position.clone().addScaledVector(b[13].position, 0.55);
+    const a = b[7].position.length(),
+      d = wrist.length();
+    const axis = b[0].worldToLocal(grip.clone()).sub(start);
+    const length = T.MathUtils.clamp(axis.length(), Math.abs(a - d) + 0.0001, a + d - 0.0001);
+    axis.normalize();
+    const pole = new T.Vector3(0.75, -1, -0.42);
+    pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+    const h = (a * a - d * d + length * length) / (2 * length);
+    const elbow = axis
+      .clone()
+      .multiplyScalar(h)
+      .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - h * h)));
+    const arm = new T.Quaternion().setFromUnitVectors(b[7].position.clone().normalize(), elbow.clone().normalize());
+    const aim = axis.multiplyScalar(length).sub(elbow).normalize().applyQuaternion(arm.clone().invert());
+    const fore = new T.Quaternion().setFromUnitVectors(wrist.normalize(), aim);
+    b[6].quaternion.slerp(arm, weight);
+    b[7].quaternion.slerp(fore, weight);
+  }
+  return {
+    place,
+    grasp,
+    hide() {
+      for (const actor of cast.values()) actor.root.visible = false;
+    },
+    dispose() {
+      for (const actor of cast.values()) {
+        actor.root.removeFromParent();
+        actor.dispose();
+      }
+    },
+  };
+}

@@ -93,8 +93,7 @@
   align-items: center;
 }
 .road-top h1,
-.edrun h2,
-.edrun blockquote {
+.edrun h2 {
   font:
     600 clamp(29px, 2.35vw, 44px)/1.05 var(--font-display),
     serif;
@@ -253,7 +252,6 @@
   overflow: auto;
 }
 .destination,
-.dialogue,
 .ending > div:first-child {
   flex: 1;
   min-width: 0;
@@ -312,30 +310,15 @@
 .tale .story-kicker {
   margin-bottom: 9px;
 }
-.dialogue {
-  overflow-y: auto;
-  max-height: 38dvh;
-  padding-right: 10px;
+.edrun .film-caption p {
+  font-size: inherit;
 }
-.dialogue p {
-  max-width: 84ch;
-  font-size: clamp(19px, 1.5vw, 29px);
-  text-wrap: pretty;
-}
-.dialogue p ~ p {
-  margin-top: 5px;
-}
-.dialogue p b {
-  color: #f4c47a;
-  margin-right: 9px;
-}
-.edrun blockquote {
-  font-size: clamp(1.45rem, 2.26vw, 3.5rem);
-  max-width: 48ch;
-}
-.stage-note {
-  color: #d5d2c1;
-  font-style: italic;
+.edrun[data-film='true']:has(.edrun-map p[role='status']) .film-caption .sr-only {
+  position: static;
+  clip: auto;
+  width: auto;
+  height: auto;
+  white-space: normal;
 }
 @media (max-width: 1020px) {
   .edrun {
@@ -618,5 +601,235 @@
   }
   .atlas-key > span:last-child:not(:first-child) {
     display: none;
+  }
+}
+
+/* A clear centre for the performance. Transport stays reachable at both
+   edges of the scene even when the OS requests larger type. */
+.edrun[data-film='true'] {
+  position: relative;
+  grid-template-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  isolation: isolate;
+  color: var(--color-chalk);
+  --skip: clamp(40px, 6vh, 60px);
+  --trim: clamp(10px, 2.7vw, 54px);
+}
+.edrun[data-film='true'] .landscape {
+  grid-area: 1/1;
+  pointer-events: none;
+}
+.edrun[data-film='true'] .landscape:after {
+  background:
+    linear-gradient(180deg, #080b0ee8, transparent 17%, transparent 60%, #0809076e 77%, #050709f5 99%),
+    radial-gradient(ellipse at 50% 44%, transparent 53%, #090a0c64);
+}
+.film-bar,
+.film-controls,
+.film-caption {
+  grid-area: 1/1;
+  position: relative;
+  pointer-events: none;
+}
+.film-bar,
+.film-controls {
+  display: flex;
+  align-items: center;
+  padding: 0 calc(var(--trim) + var(--r)) 0 calc(var(--trim) + var(--l));
+  font: 600 clamp(16px, 1.05rem, 22px)/1.15 var(--font-ui);
+  gap: clamp(8px, 1.4vw, 22px);
+  text-shadow: 0 1px 4px #060908;
+}
+.film-bar {
+  align-self: start;
+  margin-top: calc(6px + var(--t));
+}
+.film-controls {
+  align-self: end;
+  margin-bottom: calc(5px + var(--b));
+}
+.film-bar button,
+.film-controls button {
+  color: #f3e7d2;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32em;
+  text-shadow: inherit;
+  min-height: var(--skip);
+  padding: 3px 0.37em;
+}
+.film-bar button:is(:hover, :focus-visible),
+.film-controls button:is(:hover, :focus-visible) {
+  color: #ffc660;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.film-bar button:last-child {
+  border-left: 1px solid #c597555e;
+  padding-left: var(--trim);
+}
+.film-place {
+  color: #f6cf87;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  flex: 1;
+  font-size: 0.88em;
+}
+.film-length {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+  color: #e2ceb0;
+}
+.film-length i {
+  flex: 1;
+  background: #ede1cc36;
+  height: 2px;
+}
+.film-length div {
+  height: 100%;
+  background: #ebb665;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.film-controls .film-next {
+  color: #ffd88f;
+  font: 600 clamp(20px, 1.5rem, 28px)/1.1 var(--font-display);
+}
+.film-caption {
+  text-align: center;
+  align-self: end;
+  justify-self: center;
+  width: min(86%, 43em);
+  margin-bottom: calc(var(--skip) + var(--b) + 3vh);
+  min-height: 4.2em;
+  color: #fff9e9;
+  font: 500 clamp(20px, 1.54vw, 31px)/1.26 var(--font-ui);
+  text-shadow:
+    0 2px 3px #080602,
+    0 0 8px #080602,
+    0 0 19px #080602,
+    1px 1px 2px #100b03,
+    -1px -1px 2px #100b03;
+  text-wrap: balance;
+}
+.film-caption b {
+  display: block;
+  color: #ffcf79;
+  font: 600 1.32em/1.12 var(--font-display);
+  margin-bottom: 0.16em;
+}
+.film-caption[data-saying='true'] p {
+  font: 500 1.29em/1.16 var(--font-display);
+}
+.film-caption[data-title='true'] {
+  text-align: left;
+  justify-self: start;
+  margin-left: 7%;
+  min-height: 5.6em;
+}
+.film-caption[data-title='true'] b {
+  font-size: 2.28em;
+}
+.film-caption[data-title='true'] p {
+  color: #fff1d2;
+}
+@media (max-height: 600px), (max-width: 650px) {
+  .film-caption {
+    font-size: clamp(17px, 2.4vw, 21px);
+    width: 93%;
+    margin-bottom: calc(var(--skip) + var(--b) + 9px);
+    min-height: 3.8em;
+  }
+  .film-caption b {
+    font-size: 1.2em;
+  }
+  .film-bar,
+  .film-controls {
+    gap: 5px;
+  }
+}
+@media (max-width: 630px) {
+  .film-place {
+    font-size: 0.74em;
+    letter-spacing: 0.06em;
+  }
+  .film-length i {
+    display: none;
+  }
+  .film-length {
+    justify-content: center;
+  }
+  .film-bar button,
+  .film-controls button {
+    padding-inline: 3px;
+  }
+  .film-caption {
+    margin-bottom: calc(var(--skip) + var(--b) + 4vh);
+    min-height: 6em;
+  }
+}
+@media (max-width: 420px) {
+  .film-controls button .icon,
+  .film-bar button .icon {
+    display: none;
+  }
+  .film-bar button:last-child {
+    padding-left: 5px;
+  }
+}
+
+.edrun-order {
+  position: absolute;
+  bottom: 5%;
+  left: var(--gap);
+  right: var(--gap);
+  z-index: 1;
+  pointer-events: none;
+  text-align: center;
+  text-wrap: balance;
+  font: 500 clamp(18px, 1.4vw, 26px)/1.28 var(--font-ui);
+  color: #fff8e8;
+  text-shadow:
+    0 2px 4px #100903,
+    0 1px 2px #100903,
+    0 0 12px #100903;
+  padding: 12px 5%;
+  background: linear-gradient(90deg, transparent, #0a100fa6 30% 70%, transparent);
+}
+.edrun-order b {
+  display: block;
+  color: #ffcd75;
+  font: 600 1.23em/1.3 var(--font-display);
+}
+.edrun-order strong {
+  color: #ffda96;
+  margin-right: 0.3em;
+}
+@media (min-width: 900px) {
+  .shell[data-panel='true'] .edrun-order {
+    left: min(370px, 36vw);
+  }
+}
+.road-brief h2 .icon {
+  vertical-align: -0.13em;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html:not([data-calm='true'])
+    .edrun[data-film='true'][data-show-controls='false']
+    :is(.film-controls, .film-bar):not(:hover, :focus-within) {
+    animation: rest-transport 0.65s 2.65s ease both;
+  }
+}
+@keyframes rest-transport {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.17;
   }
 }

@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { stops, routes, ford } from './land.js';
-import { prepare, world, update, feast } from './world.js';
+import { prepare, world, update, feast, playerModels } from './world.js';
+import { lens } from './lens.js';
+import { director } from './director.js';
+import type { Frame } from './playback.ts';
 import type { V3 } from '../../sim/model.ts';
 import { frontier } from './frontier.ts';
 import { useGame } from '../store.ts';
@@ -47,10 +50,7 @@ const cameras: Record<string, [V3, V3, number?]> = {
     [-4, 20.9, 13],
     [2.6, 8.58, -28],
   ],
-  feast: [[1.64, 1.25, 3.38], [-0.25, 1.03, -1.47], 37],
-  brothers: [[-0.91, 0.66, 2.36], [0.06, 0.35, 0.14], 36],
-  wine: [[1.2, 0.64, 1.63], [0.31, 0.21, 0.62], 34],
-  throne: [[0.31, 1.81, 1.6], [0, 1.5, -2.68], 38],
+  arrival: [[-13, 10.8, 36], [-1, 4.4, 16], 34],
 };
 const regions = [
   ['The Bellmarch', -34, 24],
@@ -67,7 +67,11 @@ function route(scene: T.Scene, sample: (x: number, z: number) => number, wins: n
   const points = routes[0].slice(0, [0, 6, 9, 11, 12][wins]);
   const road = new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)));
   const beads = road.getSpacedPoints(Math.ceil(road.getLength() / 1.05));
-  const mesh = new T.InstancedMesh(new T.SphereGeometry(0.123, 7, 5), new T.MeshBasicMaterial({ color: 0xffdc90 }), beads.length);
+  const mesh = new T.InstancedMesh(
+    new T.SphereGeometry(0.123, 7, 5),
+    new T.MeshBasicMaterial({ color: 0xffdc90 }),
+    beads.length,
+  );
   beads.forEach(({ x, z }, i) => {
     const surface = Math.abs(z - 15) < 1.1 && Math.abs(x + 22) < 3.1 ? 2.39 : sample(x, z);
     mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(x, Math.max(0, surface) + 0.115, z));
@@ -77,8 +81,15 @@ function route(scene: T.Scene, sample: (x: number, z: number) => number, wins: n
   scene.add(mesh);
   return mesh;
 }
-type Props = { shot: string; reset: number; wins: number; advance: boolean };
-export default function MapView({ shot, reset, wins, advance }: Props) {
+type Props = {
+  onReady: (on: boolean) => void;
+  frame: React.RefObject<Frame>;
+  shot: string;
+  reset: number;
+  wins: number;
+  advance: boolean;
+};
+export default function MapView({ shot, reset, wins, advance, frame: clock, onReady }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null),
     cameraCommand = useRef<((shot: string) => void) | null>(null),
@@ -105,6 +116,8 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
       const r = new T.WebGLRenderer({ canvas: canvas.current!, antialias: true, powerPreference: 'high-performance' });
       const map = world(quality === 'low', wins),
         hall = feast();
+      const glass = lens(r, quality === 'low');
+      const film = director(playerModels(), map, hall);
       const trail = route(map.scene, map.hm.h, wins);
       const veil = frontier(map.hm.h, wins);
       map.scene.add(veil);
@@ -214,19 +227,21 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
       function view(key: string, immediate = false) {
         if (key === 'road' && name !== 'road' && moving.current && leg && !calmMode()) departure = performance.now() + 600;
         if (key !== 'road') departure = 0;
-        const journey = !immediate && name !== '' && name !== key && !indoor && !rooms.includes(key) && !calmMode();
+        const journey =
+          !clock.current.cue && !immediate && name !== '' && name !== key && !indoor && !rooms.includes(key) && !calmMode();
         const eye0 = camera.position.clone(),
           focus0 = ctl.target.clone(),
           from = camera.fov;
         flight = null;
         name = key;
-        const [eye, focus, fov = 41] = cameras[key];
+        const [eye, focus, fov = 41] = cameras[key] ?? cameras.road;
+        camera.near = 0.07;
         indoor = rooms.includes(key);
         const atlas = key === 'kingdom' || key === 'road';
         if (trail) trail.visible = atlas;
         veil.visible = atlas;
         const aspect = w / h;
-        ctl.enabled = !indoor;
+        ctl.enabled = !indoor && !clock.current.cue;
         ctl.enablePan = !indoor;
         ctl.maxDistance = atlas ? 235 : 103;
         camera.position.set(...eye);
@@ -256,7 +271,6 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
           camera.position.copy(eye0);
           ctl.target.copy(focus0);
         }
-        r.toneMappingExposure = indoor ? 1.03 : 1.18;
       }
       const resize = () => {
         w = Math.max(1, host.clientWidth);
@@ -275,6 +289,7 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
         dirty = true;
       });
       cameraCommand.current = view;
+      let previous: Frame | undefined;
       const render = (now: number) => {
         if (closed) return;
         const calm = calmMode();
@@ -290,11 +305,33 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
           dirty = true;
           if (k === 1) flight = null;
         }
-        if (!document.hidden && (dirty || (!calm && now - last >= 45))) {
-          if (!calm) time += Math.min(0.12, (now - last) / 1000);
+        const f = clock.current;
+        const cut = f.cue;
+        if (!document.hidden && (dirty || f !== previous || (!calm && !f.paused && now - last >= (cut ? 27 : 45)))) {
+          if (previous !== f && cut && !calm && ['1b0-0', '1b2-0', '1b5-0', '1b7-0', '3e1-0'].includes(cut.id)) {
+            el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: cut.id === '1b0-0' ? 710 : 370, easing: 'ease-out' });
+          }
+          previous = f;
+          if (!calm && !f.paused) time += Math.min(0.12, (now - last) / 1000);
           last = now;
-          if (indoor) hall.animate(time);
-          else {
+          const take = cut ? film.film(camera, f, calm, time) : null;
+          if (take) {
+            if (take.scene === hall.scene) hall.animate(time);
+            else update(map, time, camera);
+          } else if (cut) {
+            const [at, focus, fov = 41] = cameras[cut.id === '1b5-0' ? 'arrival' : cut.shot] ?? cameras.city;
+            const u = calm ? 0.5 : T.MathUtils.smoothstep(f.progress, 0, cut.id === '1b0-0' ? 0.51 : 1);
+            camera.position.set(...at);
+            camera.position.x += (u - 0.5) * (cut.id === '1b0-0' ? 6 : 1.2);
+            v.set(...focus);
+            camera.position.lerp(v, u * (cut.id === '1b0-0' ? 0.36 : 0.135));
+            camera.lookAt(v);
+            camera.fov = fov * (camera.aspect < 1 ? 1.28 : 1);
+            camera.near = 0.07;
+            camera.updateProjectionMatrix();
+            update(map, time, camera);
+          } else {
+            film.clear();
             const p = camera.position;
             v.copy(ctl.target).clamp(low, high).sub(ctl.target);
             ctl.target.add(v);
@@ -305,7 +342,15 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
             veil.material.uniforms.opacity.value = T.MathUtils.smoothstep(p.y, 13, 37);
             update(map, time, camera);
           }
-          r.render(indoor ? hall.scene : map.scene, camera);
+          r.toneMappingExposure = cut?.id === '1b0-0' && !glass ? 0.57 : take?.scene === hall.scene ? 1.03 : 1.18;
+          if (cut && glass)
+            glass.shoot(
+              take?.scene ?? map.scene,
+              camera,
+              take?.distance ?? camera.position.distanceTo(v),
+              cut.id === '1b0-0' ? (take ? 0.65 : 0.94) : 0,
+            );
+          else r.render(take?.scene ?? map.scene, camera);
           place();
           dirty = false;
         }
@@ -316,6 +361,8 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
         ctl.dispose();
         trail?.geometry.dispose();
         trail?.material.dispose();
+        glass?.dispose();
+        film.dispose();
         map.dispose();
         hall.dispose();
         r.dispose();
@@ -324,20 +371,23 @@ export default function MapView({ shot, reset, wins, advance }: Props) {
       render(performance.now());
       host.dataset.ready = 'true';
       setState('');
+      onReady(true);
     }
     void start().catch((e) => {
       if (!closed) {
+        onReady(true);
         console.warn('Campaign landscape unavailable', e);
         setState('The landscape could not load. Choose a stop from the list to keep playing.');
       }
     });
     return () => {
+      onReady(false);
       closed = true;
       cancelAnimationFrame(frame);
       cameraCommand.current = null;
       clean?.();
     };
-  }, [quality, wins]);
+  }, [quality, wins, clock, onReady]);
   return (
     <div className="edrun-map" ref={box} aria-label="3D landscape of Edrun">
       <canvas ref={canvas} />

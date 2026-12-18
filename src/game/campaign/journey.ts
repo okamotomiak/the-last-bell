@@ -10,6 +10,9 @@ export interface Journey {
   stop: number;
   screen: Checkpoint;
   page: number;
+  line?: number;
+  muted?: boolean;
+  journal?: boolean;
   begun: number[];
 }
 export const firstJourney = (): Journey => ({ version: 1, wins: 0, abbey: false, stop: 1, screen: 'map', page: 0, begun: [] });
@@ -33,13 +36,25 @@ export function readJourney(data: unknown): Journey {
   )
     j.screen = raw.screen;
   if (Number.isSafeInteger(raw.page) && raw.page! >= 0) j.page = raw.page!;
+  if (Number.isSafeInteger(raw.line) && raw.line! >= 0) j.line = raw.line;
+  if (typeof raw.muted === 'boolean') j.muted = raw.muted;
+  if (raw.journal && (j.screen === 'before' || j.screen === 'after')) j.journal = true;
   return j;
 }
 // Replaying, skipping a line and winning the same defense twice never grant progress.
 export function victory(j: Journey, id: string): Journey {
   const n = chapter(id);
   if (!reached(j, n) || held(j, n)) return j;
-  return { ...j, stop: n, wins: id === ABBEY ? j.wins : n, abbey: j.abbey || id === ABBEY, screen: 'after', page: 0 };
+  const { journal: _, ...progress } = j;
+  return {
+    ...progress,
+    stop: n,
+    wins: id === ABBEY ? j.wins : n,
+    abbey: j.abbey || id === ABBEY,
+    screen: 'after',
+    page: 0,
+    line: 0,
+  };
 }
 export const bonus = UNIT_SPEC.archer.cost;
 const blessed = new Map<string, Scenario>();

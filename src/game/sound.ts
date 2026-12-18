@@ -69,6 +69,44 @@ export function speak(file: string, vol: number): Promise<{ stop: () => void; se
   } catch { return Promise.resolve(null); }
 }
 
+/** Cutscenes share the sound limiter, but need a seekable source and the
+ * actual recording length. Measure the voice alone for jaw animation. */
+export async function reading(file: string) {
+  try {
+    const context = audio();
+    const buffer = await load('voice/edrun/' + file);
+    if (!buffer || context.state !== 'running') return null;
+    return {
+      duration: buffer.duration,
+      start(offset: number, volume: number) {
+        const source = context.createBufferSource(), gain = context.createGain(), meter = context.createAnalyser();
+        const samples = new Float32Array(512);
+        meter.fftSize = samples.length;
+        gain.gain.value = volume;
+        source.buffer = buffer;
+        source.connect(meter).connect(gain).connect(out!);
+        const at = context.currentTime;
+        source.start(at, offset);
+        return {
+          elapsed: () => offset + context.currentTime - at,
+          level: () => {
+            meter.getFloatTimeDomainData(samples);
+            let energy = 0;
+            for (const x of samples) energy += x * x;
+            return Math.min(1, Math.sqrt(energy / samples.length) * 6);
+          },
+          stop() {
+            source.stop();
+            source.disconnect();
+            meter.disconnect();
+            gain.disconnect();
+          },
+        };
+      },
+    };
+  } catch { return null; }
+}
+
 /** Background level 0..1 per loop. Call as often as you like; it only acts on a change. */
 export function ambience(levels: Partial<Record<LoopName, number>>) {
   const on = useGame.getState().sound; if (!ctx && !on) return;

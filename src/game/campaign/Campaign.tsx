@@ -1,10 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CAMPAIGN, routes } from '../../sim/campaign.ts';
 import { useGame } from '../store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { usePick } from '../ui/bits.tsx';
-import { before, after } from './script.ts';
+import { sequence } from './reel.ts';
+import { usePlayback } from './playback.ts';
 import { bonus, held, nextStop, reached } from './journey.ts';
 import MapView from './Map.tsx';
 
@@ -22,7 +23,7 @@ export default function Campaign() {
   const [reset, recenter] = useState(0),
     [entering, enter] = useState(false);
   const [peek, select] = useState(j.stop);
-  const [journal, read] = useState(false);
+  const journal = !!j.journal;
   const [advance, march] = useState(false);
   const storytelling = j.screen === 'before' || j.screen === 'after';
   const complete = j.screen === 'complete';
@@ -30,25 +31,29 @@ export default function Campaign() {
   const available = reached(j, stop),
     done = held(j, stop),
     end = j.screen === 'after';
-  const pages = (end ? after : before)[j.stop],
-    index = Math.min(j.page, pages.length - 1),
-    page = pages[index];
+  const [ready, loaded] = useState(false);
+  const reel = useMemo(() => sequence(j.stop, end), [j.stop, end]);
+  const index = Math.max(
+    0,
+    reel.findIndex((c) => c.page === j.page && c.line === (j.line ?? 0)),
+  );
+  const cue = storytelling ? reel[index] : undefined;
+  const last = index === reel.length - 1;
+
   const [shot, region, text] = sites[stop - 1];
-  const heading = storytelling ? page.location : complete ? 'Beyond the Greywater' : title(stop);
-  const playingShot = storytelling ? page.shot : complete ? 'north' : view === 'near' ? shot : view;
+  const heading = cue ? cue.location : complete ? 'Beyond the Greywater' : title(stop);
+  const playingShot = cue ? (cue.id === '1b0-0' ? 'arrival' : cue.shot) : complete ? 'north' : view === 'near' ? shot : view;
   const goMap = (n = stop) => {
     march(!journal && end && j.stop === j.wins && n === nextStop(j));
     select(n);
-    read(false);
     setView('road');
     recenter((v) => v + 1);
-    checkpoint({ stop: n, screen: 'map', page: 0 });
+    checkpoint({ stop: n, screen: 'map', page: 0, journal: undefined });
   };
   const start = (isAfter = false, review = false) => {
     if (!available || (isAfter && !done)) return;
     march(false);
-    read(review);
-    checkpoint({ stop, screen: isAfter ? 'after' : 'before', page: 0 });
+    checkpoint({ stop, screen: isAfter ? 'after' : 'before', page: 0, journal: review || undefined });
   };
   const build = () => {
     if (entering || !available) return;
@@ -61,13 +66,17 @@ export default function Campaign() {
     if (j.stop === 4) return checkpoint({ screen: 'complete', page: 0 });
     goMap(nextStop(j));
   };
-  const next = () => (index === pages.length - 1 ? proceed() : checkpoint({ page: index + 1 }));
-  const prev = () => (index ? checkpoint({ page: index - 1 }) : goMap());
+  const seek = (i: number) => checkpoint({ page: reel[i].page, line: reel[i].line });
+  const next = () => (last ? proceed() : seek(index + 1));
+  const prev = () => (index ? seek(index - 1) : goMap());
   const home = () => set({ screen: 'title' });
-  const buttons = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (buttons.current) buttons.current.scrollTop = 0;
-  }, [index, storytelling, stop]);
+  const { frame, bar, paused, pause } = usePlayback(cue, ready && !entering, () => {
+    // Endings and journal reads wait for explicit confirmation.
+    if (last && (journal || end)) return;
+    next();
+  });
+  const silentAction = cue && ['1b1-1', '1b2-0', '1b4-2', '1e0-2'].includes(cue.id);
+  const jump = journal ? 'Back to map' : end ? (stop === 4 ? 'Finish Act I' : 'Onward') : 'Build defenses';
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || useGame.getState().dialog || e.defaultPrevented || entering) return;
@@ -91,29 +100,31 @@ export default function Campaign() {
   const again = done || j.begun.includes(stop);
   const saved = routes.reduce((sum, id, i) => sum + (held(j, i + 1) ? CAMPAIGN[id].convoy! : 0), 0);
   return (
-    <section className="edrun" data-reading={!map}>
-      <header className="road-top">
-        <button className="btn" onClick={() => (map ? home() : goMap())} disabled={entering}>
-          <Icon n="back" /> {map ? 'Title' : 'Map'}
-        </button>
-        <div>
-          <span className="story-kicker">Act I</span>
-          <h1>The Night of the Bell</h1>
-        </div>
-        <div className="road-score">
-          {!storageOk && <span className="bad">Not saving</span>}
-          {j.abbey && (
-            <span className="good" title="Seven extra credits at the fields and ford">
-              +1 hero point
+    <section className="edrun" data-reading={!map} data-film={storytelling} data-show-controls={paused || last}>
+      {!storytelling && (
+        <header className="road-top">
+          <button className="btn" onClick={() => (map ? home() : goMap())} disabled={entering}>
+            <Icon n="back" /> {map ? 'Title' : 'Map'}
+          </button>
+          <div>
+            <span className="story-kicker">Act I</span>
+            <h1>The Night of the Bell</h1>
+          </div>
+          <div className="road-score">
+            {!storageOk && <span className="bad">Not saving</span>}
+            {j.abbey && (
+              <span className="good" title="Seven extra credits at the fields and ford">
+                +1 hero point
+              </span>
+            )}
+            <span className="num">
+              {j.wins} / 4 <span>held</span>
             </span>
-          )}
-          <span className="num">
-            {j.wins} / 4 <span>held</span>
-          </span>
-        </div>
-      </header>
+          </div>
+        </header>
+      )}
       <div className="landscape" data-view={playingShot}>
-        <MapView advance={advance} shot={playingShot} reset={reset} wins={j.wins} />
+        <MapView advance={advance} shot={playingShot} reset={reset} wins={j.wins} frame={frame} onReady={loaded} />
         <div className="road-pins" hidden={!map || view === 'near'}>
           {routes.map((id, i) => {
             const n = i + 1,
@@ -203,12 +214,16 @@ export default function Campaign() {
             <div className="story-kicker">
               {stop === 5 ? 'Optional' : `Mission ${stop}`} · {region} {done ? ' · Held' : ''}
             </div>
-            <h2>{heading}</h2>
+            <h2>
+              {stop === 1 && available && !again && <Icon n="bell" size={34} />} {heading}
+            </h2>
             <p>
               {available
                 ? stop === 5 && done
                   ? 'The brothers’ supplies add ' + bonus + ' credits at the fields and the ford.'
-                  : text
+                  : stop === 1 && !again
+                    ? 'On the eve of a coronation, a king asks his sons to ring the Old Bell together.'
+                    : text
                 : `Hold ${title(stop === 5 ? 2 : stop - 1)} to open this route.`}
             </p>
           </div>
@@ -230,8 +245,8 @@ export default function Campaign() {
             </select>
             {again && available && (
               <div className="road-reread">
-                <button onClick={() => start(false, true)}>Read opening</button>
-                {done && <button onClick={() => start(true, true)}>Read ending</button>}
+                <button onClick={() => start(false, true)}>Replay opening</button>
+                {done && <button onClick={() => start(true, true)}>Replay ending</button>}
               </div>
             )}
           </div>
@@ -295,49 +310,60 @@ export default function Campaign() {
           </div>
         </footer>
       ) : (
-        <footer className="tale">
-          <div className="dialogue" ref={buttons} aria-live="polite">
-            <div className="story-kicker">
-              {heading} · {index + 1} / {pages.length}
-            </div>
-            {page.lines.map(([speaker, line], i) =>
-              speaker ? (
-                <p key={i}>
-                  <b>{speaker}</b> {line}
-                </p>
-              ) : page.location === 'Aldwyn’s words' ? (
-                <blockquote key={i}>“{line}”</blockquote>
-              ) : (
-                <p className="stage-note" key={i}>
-                  {line}
-                </p>
-              ),
-            )}
-          </div>
-          <div className="road-go">
-            <button type="button" className="go" disabled={entering} onClick={next}>
-              {index + 1 < pages.length
-                ? 'Next'
-                : journal
-                  ? 'Back to map'
-                  : end
-                    ? j.stop === 4
-                      ? 'Finish Act I'
-                      : 'Onward'
-                    : 'Build defenses'}
+        <>
+          <header className="film-bar">
+            <button onClick={() => goMap()} disabled={entering}>
+              <Icon n="back" size={17} /> Map
             </button>
-            <div className="road-reread">
-              <button disabled={entering} onClick={prev}>
-                {index ? 'Back' : 'Map'}
-              </button>
-              {index + 1 < pages.length && (
-                <button disabled={entering} onClick={proceed}>
-                  {journal ? 'Close' : end ? 'Skip scene' : 'Skip to build'}
-                </button>
+            <span className="film-place">{heading}</span>
+            {!storageOk && <span className="bad">Not saving</span>}
+            <button onClick={() => checkpoint({ muted: !j.muted })} aria-pressed={!!j.muted}>
+              {j.muted ? 'Unmute voices' : 'Mute voices'}
+            </button>
+            <button onClick={proceed} disabled={entering}>
+              {journal ? 'Close' : end ? 'Skip scene' : 'Skip to build'}
+            </button>
+          </header>
+          {ready && (
+            <div
+              className="film-caption"
+              aria-live="polite"
+              key={cue!.id}
+              data-saying={cue!.saying}
+              data-title={cue!.id === '1b0-0'}
+            >
+              {silentAction ? (
+                <span className="sr-only">{cue!.words}</span>
+              ) : (
+                <>
+                  <b>{cue!.id === '1b0-0' ? 'Kingsbell' : cue!.speaker}</b>
+                  <p>{cue!.saying ? '“' + cue!.words + '”' : cue!.words}</p>
+                </>
               )}
             </div>
-          </div>
-        </footer>
+          )}
+          <footer className="film-controls">
+            <button disabled={entering} onClick={prev} aria-label={index ? 'Back' : 'Return to map'}>
+              <Icon n="back" size={18} />
+              {index ? 'Back' : 'Map'}
+            </button>
+            <button onClick={() => pause(!paused)} disabled={entering}>
+              <Icon n={paused ? 'play' : 'pause'} size={17} />
+              {paused ? 'Play' : 'Pause'}
+            </button>
+            <div className="film-length" aria-hidden>
+              <span>
+                {index + 1} / {reel.length}
+              </span>
+              <i>
+                <div ref={bar} />
+              </i>
+            </div>
+            <button className="film-next" disabled={entering} onClick={next}>
+              {entering ? 'Opening…' : last ? jump : 'Next'} <Icon n="next" size={18} />
+            </button>
+          </footer>
+        </>
       )}
     </section>
   );

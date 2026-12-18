@@ -5,6 +5,7 @@ import { V, C, clamp, lerp, ss, rng, noise, road, ford, waterWidth, heights, lan
 const { sin, cos, PI, abs, hypot, sqrt, floor, min, max } = Math,
   TAU = PI * 2;
 const kit = {},
+  cast = {},
   actors = ['warg', 'troll', 'captain', 'villager', 'archer', 'orc'],
   loader = new GLTFLoader();
 const ticks = { value: 0 };
@@ -45,6 +46,8 @@ function calmArms(part) {
   g.computeVertexNormals();
   g.computeBoundingSphere();
 }
+// Keep the unposed meshes apart from the flattened miniatures on the map.
+export function playerModels(){ return cast; }
 let loading;
 export function prepare() {
   if (!loading)
@@ -59,13 +62,16 @@ async function loadMapModels() {
   data['field-kit'] = '/campaign/edrun.glb';
   data.sheet = '/field-colors.jpg';
   const get = async (name) => {
-    const url = data[name];
+    const url = data[name] ?? '/actors/' + name + '.glb';
     const file = await fetch(url);
     if (!file.ok) throw Error('Missing ' + name);
     const raw = await file.arrayBuffer();
     const gltf = await loader.parseAsync(raw, '');
     for (const m of gltf.scene.children) {
-      if (name !== 'field-kit' && !['troll', 'warg'].includes(name)) calmArms(m);
+      if (name !== 'field-kit' && !['troll', 'warg'].includes(name)) {
+        cast[name]=m.clone();
+        if(actors.includes(name)){m.geometry=m.geometry.clone();calmArms(m)}
+      }
       m.material.map.anisotropy = 4;
       m.material.roughness = 0.94;
       m.material.metalness = 0;
@@ -87,6 +93,7 @@ async function loadMapModels() {
   await Promise.all([
     get('field-kit'),
     ...actors.map(get),
+    ...['ladder','axeman','goodwife','guard','footman'].map(name=>get(name).catch(()=>{})),
     new Promise((resolve, reject) => {
       const im = new Image();
       im.onload = () => {
@@ -382,7 +389,7 @@ export function world(low, wins = 0) {
   capital();
   // Varen's pursuit halts on the near bank of the Greywater.
   if (wins) {
-    const [x, z] = [[], [-6.65, 23.9], [-25.27, 15.2], [-32.86, 6.25], [-34.3, ford(-35) + 3.5]][wins];
+    const [x, z] = [[], [-6.65, 23.9], [-25.27, 15.2], [-32.86, 6.25], [-33.26, ford(-35) + 6.72]][wins];
     flags(x, h(x, z), z, 1.8, true);
     for (const side of [-1, 1]) actor('captain', x + side * 0.59, h(x + side * 0.59, z + 0.3), z + 0.3, 0.72, Math.PI);
   }
