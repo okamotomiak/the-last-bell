@@ -76,7 +76,10 @@ Off the main road, never required. Each gives one reward.
 - The king's saying for a mission shows when you hover or tap its node.
 - One painted still per act sits behind the map as you enter it.
 
+## Decisions
+
+- Mission order is fixed in every act, including Act 2.
+
 ## Open questions
 
-- Should Act 2 let the player choose the order of Stair Village and Sodden Moor?
-- Stars per mission (bell health, time, losses) or just won / not won?
+- Stars per mission (bell health, time, losses) or just won / not won? Leaning won / not won.
