@@ -1,6 +1,6 @@
 # The Last Bell: Campaign Story Bible (draft 1)
 
-Status: draft for discussion. Nothing built yet. Names are placeholders.
+Status: story decided, nothing built yet.
 
 Writing rule: the faith themes are cultural, never preached. No scripture quotes, no
 named doctrine. They live in what characters choose and in the old king's sayings.
@@ -46,7 +46,7 @@ perfect, but because Teodor kept turning back toward what is right.
 - Conscience-stricken: does not sleep, hears the bell that is not ringing, orders his
   men to "bring back the bell, not my brother's head", then lets worse things happen.
 
-**Queen Maren (the mother).** Loves both sons. She is the one who gives Teodor the bell
+**Queen Ilse (the mother).** Loves both sons. She is the one who gives Teodor the bell
 and sends him away, saying: "Keep it from him. Not to beat him. To save him from ringing
 it with those hands." She stays in the capital, beside Varen, holding the family together
 from the inside. She is the bridge at the end.
@@ -88,7 +88,7 @@ Act 3 zombies. Each mission teaches one thing (tag in brackets).
 ### Act 1: The Night of the Bell (Varen's soldiers)
 
 1. **The Postern Gate.** Night escape from the capital. Hold the small gate while carts
-   get out. [walls and gates] Maren gives Teodor the bell.
+   get out. [walls and gates] Ilse gives Teodor the bell.
 2. **Millford Bridge.** Hold the bridge while the column crosses. [towers and archers]
 3. **The Burning Fields.** Mardek burns the farms to drive the refugees out of cover.
    [fire and oil] Teodor sees farmers who lost everything because of him, too.
@@ -130,7 +130,7 @@ Varen stands at the bell and cannot take the rope. He says the thing he never sa
 expects to be killed. Here, and only here, he admits it: he gave their father the cup.
 Teodor does not ask for a confession and does not give a speech.
 He hands Varen the king's rope and takes the heir's. They ring it together. The dead lie
-down. Maren is there, alive; she has held the capital through the siege.
+down. Ilse is there, alive; she has held the capital through the siege.
 
 Afterwards: Teodor is crowned. His first act is to raise Varen from his knees. Whether
 Varen stays at court or rides off to make amends is left quiet.
@@ -147,5 +147,5 @@ Varen stays at court or rides off to make amends is left quiet.
 
 - Ending: the brothers ring the bell together.
 - The murder: hinted through Acts 1 to 3; Varen admits it once, at the bell.
-- Maren survives and is present at the end.
-- Names: still open.
+- Ilse survives and is present at the end.
+- Names: realm Edrun, King Aldwyn, Prince Teodor (younger), Prince Varen (elder), Queen Ilse.
