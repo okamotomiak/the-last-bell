@@ -1,0 +1,354 @@
+import { useEffect, useRef, useState } from 'react';
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { stops, routes, ford } from './land.js';
+import { prepare, world, update, feast } from './world.js';
+import type { V3 } from '../../sim/model.ts';
+import { frontier } from './frontier.ts';
+import { useGame } from '../store.ts';
+
+const cameras: Record<string, [V3, V3, number?]> = {
+  road: [[-17, 39, 49], [-18, 2.1, 6], 42],
+  kingdom: [[0, 72, 43], [0, 2, -2], 49],
+  city: [
+    [10, 19, 46],
+    [0, 4.2, 4],
+  ],
+  valley: [
+    [-51, 17, 33],
+    [-19, 2, 9],
+  ],
+  gate: [
+    [-11, 8.2, 32],
+    [-5, 5, 20],
+  ],
+  mill: [
+    [-32, 7.2, 19.8],
+    [-21.6, 2.2, 14],
+  ],
+  fields: [
+    [-39, 9, 16],
+    [-31, 2, 8],
+  ],
+  ford: [
+    [-38, 8, ford(-35) + 10],
+    [-35, 0.8, ford(-35)],
+  ],
+  cart: [
+    [-35, 3, 11],
+    [-31, 1.98, 8],
+  ],
+  abbey: [
+    [-35, 5.97, 27],
+    [-39, 3.57, 19],
+  ],
+  bell: [[0.78, 5.11, 20.109], [-0.07, 4.42, 18.13], 69],
+  north: [
+    [-4, 20.9, 13],
+    [2.6, 8.58, -28],
+  ],
+  feast: [[1.64, 1.25, 3.38], [-0.25, 1.03, -1.47], 37],
+  brothers: [[-0.91, 0.66, 2.36], [0.06, 0.35, 0.14], 36],
+  wine: [[1.2, 0.64, 1.63], [0.31, 0.21, 0.62], 34],
+  throne: [[0.31, 1.81, 1.6], [0, 1.5, -2.68], 38],
+};
+const regions = [
+  ['The Bellmarch', -34, 24],
+  ['Kingsbell', 4, 9],
+  ['The Greywater', -11, -4],
+  ['The Thornwild', -6, -23],
+  ['The Ashen Reach', 31, 9],
+] as const;
+const rooms = ['feast', 'wine', 'brothers', 'throne'];
+const stopsInAct = [0, 1, 2, 3, 12];
+
+function route(scene: T.Scene, sample: (x: number, z: number) => number, wins: number) {
+  if (!wins) return;
+  const points = routes[0].slice(0, [0, 6, 9, 11, 12][wins]);
+  const road = new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)));
+  const beads = road.getSpacedPoints(Math.ceil(road.getLength() / 1.05));
+  const mesh = new T.InstancedMesh(new T.SphereGeometry(0.123, 7, 5), new T.MeshBasicMaterial({ color: 0xffdc90 }), beads.length);
+  beads.forEach(({ x, z }, i) => {
+    const surface = Math.abs(z - 15) < 1.1 && Math.abs(x + 22) < 3.1 ? 2.39 : sample(x, z);
+    mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(x, Math.max(0, surface) + 0.115, z));
+  });
+  mesh.renderOrder = 10;
+  mesh.material.depthWrite = false;
+  scene.add(mesh);
+  return mesh;
+}
+type Props = { shot: string; reset: number; wins: number; advance: boolean };
+export default function MapView({ shot, reset, wins, advance }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const box = useRef<HTMLDivElement>(null),
+    cameraCommand = useRef<((shot: string) => void) | null>(null),
+    desired = useRef(shot);
+  const [state, setState] = useState('Making the road through Edrun…');
+  const quality = useGame((g) => g.quality);
+  const moving = useRef(false);
+  useEffect(() => {
+    moving.current = advance;
+  }, [advance]);
+  useEffect(() => {
+    desired.current = shot;
+    cameraCommand.current?.(shot);
+  }, [shot, reset]);
+  useEffect(() => {
+    let closed = false,
+      frame = 0,
+      clean: (() => void) | undefined;
+    const host = box.current!;
+    const labels = host.parentElement!.querySelectorAll<HTMLElement>('[data-stop]');
+    async function start() {
+      await prepare();
+      if (closed) return;
+      const r = new T.WebGLRenderer({ canvas: canvas.current!, antialias: true, powerPreference: 'high-performance' });
+      const map = world(quality === 'low', wins),
+        hall = feast();
+      const trail = route(map.scene, map.hm.h, wins);
+      const veil = frontier(map.hm.h, wins);
+      map.scene.add(veil);
+      const names = host.querySelectorAll<HTMLElement>('.province');
+      const anchors = regions.map(([, x, z]) => new T.Vector3(x, Math.max(1, map.hm.h(x, z)), z));
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = T.PCFShadowMap;
+      r.toneMapping = T.ACESFilmicToneMapping;
+      const camera = new T.PerspectiveCamera(41, 1, 0.07, 340);
+      const el = r.domElement;
+
+      const ctl = new OrbitControls(camera, el);
+      ctl.minDistance = 2;
+      ctl.maxDistance = 120;
+      ctl.maxPolarAngle = 1.36;
+      ctl.rotateSpeed = 0.5;
+      ctl.screenSpacePanning = false;
+      let w = 1,
+        h = 1,
+        last = 0,
+        time = 0,
+        indoor = false,
+        dirty = true,
+        name = '';
+      const pts = stopsInAct.map((i) => {
+        const [x, z] = stops[i];
+        return new T.Vector3(x, map.hm.h(x, z) + 1, z);
+      });
+      // A crossing from the previous chapter. The bell travels the bends
+      // in the same spline as the painted road, stopping on the next site.
+      const leg =
+        wins > 0 && wins < 4
+          ? new T.CatmullRomCurve3(
+              routes[0].slice([0, 0, 5, 8][wins], [0, 6, 9, 11][wins]).map(([x, z]) => new T.Vector3(x, 0, z)),
+            )
+          : null;
+      const v = new T.Vector3();
+      let departure = 0;
+      const still = matchMedia('(prefers-reduced-motion: reduce)');
+      const calmMode = () => useGame.getState().calm || still.matches;
+      const low = new T.Vector3(-49, 0, -41),
+        high = new T.Vector3(49, 15, 33);
+      let flight: {
+        start: number;
+        eye: T.Vector3;
+        end: T.Vector3;
+        target: T.Vector3;
+        focus: T.Vector3;
+        from: number;
+        to: number;
+      } | null = null;
+      const reveal = () => {
+        flight = null;
+      };
+      ctl.addEventListener('start', reveal);
+      function place() {
+        if (!['road', 'kingdom'].includes(name)) return;
+        const occupied: { x: number; y: number; width: number }[] = [];
+        const travel =
+          departure && moving.current && !calmMode() ? Math.min(1, Math.max(0, (performance.now() - departure) / 1530)) : 1;
+        if (travel >= 1) departure = 0;
+        labels.forEach((label, i) => {
+          const marching = leg && i === wins && travel < 1;
+          if (leg && marching) {
+            leg.getPointAt(travel * travel * (3 - 2 * travel), v);
+            v.y = Math.max(0, map.hm.h(v.x, v.z)) + 1.05;
+          } else v.copy(pts[i]);
+          v.project(camera);
+          const x = ((v.x + 1) * w) / 2,
+            y = ((1 - v.y) * h) / 2;
+          label.hidden = v.z > 1 || x < 14 || x > w - 14 || y < 16 || y > h - 9;
+          // Keep a selected site's caption within the map while panning.
+          label.style.setProperty('--shift', Math.max(0, 88 - x) - Math.max(0, x + 88 - w) + 'px');
+          label.style.left = x + 'px';
+          label.style.top = y + 'px';
+          label.classList.toggle('marching', !!marching);
+          if (!label.hidden) {
+            occupied.push({ x, y: y - 22, width: 23 });
+            if (
+              label.getAttribute('aria-pressed') === 'true' ||
+              (label.dataset.locked === 'false' && label.dataset.held === 'false')
+            ) {
+              occupied.push({ x, y: y - (h < 420 ? 56 : 66), width: 78 });
+            }
+          }
+        });
+        names.forEach((label, i) => {
+          v.copy(anchors[i]).project(camera);
+          const x = ((v.x + 1) * w) / 2,
+            y = ((1 - v.y) * h) / 2;
+          const radius = label.textContent!.length * (h < 420 ? 4.5 : 6.5);
+          label.hidden =
+            v.z > 1 ||
+            x < radius ||
+            x > w - radius ||
+            y < 25 ||
+            y > h - 60 ||
+            camera.position.y < 22 ||
+            occupied.some((pt) => Math.abs(x - pt.x) < radius + pt.width && Math.abs(y - pt.y) < 32);
+          if (!label.hidden) {
+            label.style.left = x + 'px';
+            label.style.top = y + 'px';
+            occupied.push({ x, y, width: radius });
+          }
+        });
+      }
+      function view(key: string, immediate = false) {
+        if (key === 'road' && name !== 'road' && moving.current && leg && !calmMode()) departure = performance.now() + 600;
+        if (key !== 'road') departure = 0;
+        const journey = !immediate && name !== '' && name !== key && !indoor && !rooms.includes(key) && !calmMode();
+        const eye0 = camera.position.clone(),
+          focus0 = ctl.target.clone(),
+          from = camera.fov;
+        flight = null;
+        name = key;
+        const [eye, focus, fov = 41] = cameras[key];
+        indoor = rooms.includes(key);
+        const atlas = key === 'kingdom' || key === 'road';
+        if (trail) trail.visible = atlas;
+        veil.visible = atlas;
+        const aspect = w / h;
+        ctl.enabled = !indoor;
+        ctl.enablePan = !indoor;
+        ctl.maxDistance = atlas ? 235 : 103;
+        camera.position.set(...eye);
+        ctl.target.set(...focus);
+        const scalar = atlas ? Math.min(2.3, Math.max(1, (key === 'road' ? 1.53 : 1.47) / aspect)) : 1;
+        camera.position.sub(ctl.target).multiplyScalar(scalar).add(ctl.target);
+        camera.fov =
+          (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.max(1, (atlas ? 1.45 : 1.08) / (aspect * scalar))) * 180) /
+          Math.PI;
+        camera.fov = Math.min(86, camera.fov);
+        camera.updateProjectionMatrix();
+        // The close still lifes use a shorter lens than the outdoor orbit.
+        ctl.minDistance = indoor ? 0.25 : 2;
+        ctl.maxPolarAngle = indoor ? Math.PI : 1.36;
+        ctl.update();
+        dirty = true;
+        if (journey) {
+          flight = {
+            start: performance.now(),
+            eye: eye0,
+            end: camera.position.clone(),
+            target: focus0,
+            focus: ctl.target.clone(),
+            from,
+            to: camera.fov,
+          };
+          camera.position.copy(eye0);
+          ctl.target.copy(focus0);
+        }
+        r.toneMappingExposure = indoor ? 1.03 : 1.18;
+      }
+      const resize = () => {
+        w = Math.max(1, host.clientWidth);
+        h = Math.max(1, host.clientHeight);
+        r.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1 : 1.65));
+        const traveling = flight;
+        r.setSize(w, h, false);
+        camera.aspect = w / h;
+        view(desired.current, true);
+        if (traveling) flight = traveling;
+      };
+      const ob = new ResizeObserver(resize);
+      ob.observe(host);
+      resize();
+      ctl.addEventListener('change', () => {
+        dirty = true;
+      });
+      cameraCommand.current = view;
+      const render = (now: number) => {
+        if (closed) return;
+        const calm = calmMode();
+        if (flight) {
+          const f = flight,
+            k = calm ? 1 : Math.min(1, Math.max(0, (now - f.start) / 980)),
+            a = k * k * (3 - 2 * k);
+          camera.position.lerpVectors(f.eye, f.end, a);
+          camera.position.y += Math.sin(Math.PI * a) * Math.min(7, f.eye.distanceTo(f.end) * 0.19);
+          ctl.target.lerpVectors(f.target, f.focus, a);
+          camera.fov = f.from + (f.to - f.from) * a;
+          camera.updateProjectionMatrix();
+          dirty = true;
+          if (k === 1) flight = null;
+        }
+        if (!document.hidden && (dirty || (!calm && now - last >= 45))) {
+          if (!calm) time += Math.min(0.12, (now - last) / 1000);
+          last = now;
+          if (indoor) hall.animate(time);
+          else {
+            const p = camera.position;
+            v.copy(ctl.target).clamp(low, high).sub(ctl.target);
+            ctl.target.add(v);
+            p.add(v);
+            p.y = Math.max(p.y, map.hm.h(p.x, p.z) + 0.78, 0.8);
+            ctl.update();
+            veil.material.uniforms.seconds.value = time;
+            veil.material.uniforms.opacity.value = T.MathUtils.smoothstep(p.y, 13, 37);
+            update(map, time, camera);
+          }
+          r.render(indoor ? hall.scene : map.scene, camera);
+          place();
+          dirty = false;
+        }
+        frame = requestAnimationFrame(render);
+      };
+      clean = () => {
+        ob.disconnect();
+        ctl.dispose();
+        trail?.geometry.dispose();
+        trail?.material.dispose();
+        map.dispose();
+        hall.dispose();
+        r.dispose();
+        r.forceContextLoss();
+      };
+      render(performance.now());
+      host.dataset.ready = 'true';
+      setState('');
+    }
+    void start().catch((e) => {
+      if (!closed) {
+        console.warn('Campaign landscape unavailable', e);
+        setState('The landscape could not load. Choose a stop from the list to keep playing.');
+      }
+    });
+    return () => {
+      closed = true;
+      cancelAnimationFrame(frame);
+      cameraCommand.current = null;
+      clean?.();
+    };
+  }, [quality, wins]);
+  return (
+    <div className="edrun-map" ref={box} aria-label="3D landscape of Edrun">
+      <canvas ref={canvas} />
+      <div className="province-names" aria-hidden>
+        {regions.map(([name]) => (
+          <span key={name} className="province">
+            {name}
+          </span>
+        ))}
+      </div>
+      {state && <p role="status">{state}</p>}
+    </div>
+  );
+}

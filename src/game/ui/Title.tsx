@@ -1,5 +1,6 @@
 'use client';
 import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
+import { toRoad } from '../campaign/navigation.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -33,15 +34,16 @@ const Mode = ({ emblem, name, text, go }: { emblem: ModeEmblem; name: string; te
   </button>
 );
 function TitleMenu() {
-  const { sid, coach, open, set } = usePick('sid', 'coach', 'open', 'set'), name = modeOf(sid) === 'challenge' ? SCENARIOS[sid].name : MODE[modeOf(sid)];
+  const { sid, coach, open, set, journey } = usePick('sid', 'coach', 'open', 'set','journey'), name = modeOf(sid) === 'challenge' ? SCENARIOS[sid].name : MODE[modeOf(sid)];
   return (
     <div className="title rise">
       <div className="masthead">
         <img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} />
         <h1>The Last Bell</h1>
       </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
-      {coach >= 0 && sid !== 'long' ? <button type="button" className="go" autoFocus onClick={() => void open('timber')}>Start building</button> : <button type="button" className="go" autoFocus onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
-      <div className="modes">
+      <button type="button" className="go campaign-entry" autoFocus onClick={()=>toRoad()}>Campaign<small>{journey.wins===4?'Act I complete':journey.begun.length?'Act I · '+journey.wins+' of 4 held':'Act I · The Night of the Bell'}</small></button>
+      <div className="resume-line">{coach >= 0 && sid !== 'long' || SCENARIOS[sid]?.convoy ? <button type="button" className="btn" onClick={() => void open('timber')}>Start building</button> : <button type="button" className="btn" onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
+      </div><div className="modes">
         <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards to hold, ${CHALLENGES.filter(id => SCENARIOS[id].fixed).length} with a castle already built`} go={() => set({ screen: 'challenges' })} />
         <Mode emblem="survival" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
         <Mode emblem="long-siege" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />

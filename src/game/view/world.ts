@@ -9,6 +9,7 @@ import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
+import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
 
@@ -133,6 +134,7 @@ function fir(high: boolean) {
 }
 
 export class World {
+  column?: Column;
   castle?: CastleView;
   group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; p: V3 }[] = []; private w: Weather; s: Scenario;
   // Fitted scenery reuses the exact placement transforms of its fallback.
@@ -155,6 +157,7 @@ export class World {
   installKit(kit: import('./retinue.ts').Retinue) {
     if (this.sceneryReady) return;
     this.castle?.installKit(kit);
+    this.column?.installKit(kit);
     for (const [key, b] of this.groundCover) {
       const model = kit.get('land_' + key);
       if (model) b.install(model);
@@ -187,6 +190,7 @@ export class World {
   private lastMark?: SimEvent;
   private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean) {
+    if (s.convoy) { this.column = new Column(s); this.group.add(this.column.group); this.junk.push(this.column); }
     this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), K = (this.sky = SKY[w.sky]), y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), dm); this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.raycast = () => {}; g.add(this.dome); this.junk.push(dm, this.dome.geometry);
@@ -198,7 +202,7 @@ export class World {
     if(low) add(Batch.still(low));
     const r=rocks(ledges);
     if(r) this.fallback.push(add(Batch.still(r)));
-    for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
+    if (!this.column?.millTowers) for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
     // Coastal shelves sit below the court and outside the playable bounds.
     if (s.land === 'sea')
       for (const side of [-1, 1]) {
@@ -302,7 +306,7 @@ export class World {
     for (const [r, n, h] of [[s.ring * 0.36, 6, 0.016], [s.ring * 0.74, 12, 0.012], [s.ring + 0.14, 18, 0.008]] as const) { const r0 = r === s.ring * 0.36 ? 0 : r === s.ring * 0.74 ? s.ring * 0.37 : s.ring * 0.75; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + 0.02 / r, e = ((i + 1) / n) * 6.283 - 0.02 / r, q = (t: number, u: number) => [b[0] + Math.cos(t) * u, b[1] + h, b[2] + Math.sin(t) * u], m = (a + e) / 2, c = ['#cbbf9f', '#bcb092', '#d4c9aa', '#b5aa90'][(i * 3 + n) % 4]; k.raw(r0 ? [q(a, r0), q(m, r), q(a, r), q(a, r0), q(m, r0), q(m, r), q(m, r0), q(e, r), q(m, r), q(m, r0), q(e, r0), q(e, r)] : [q(a, 0.01), q(e, r), q(m, r), q(a, 0.01), q(m, r), q(a, r)], { s: 'stone', c }); } }
     const torch = (x: number, z: number, h: number, floor: number) => { this.place('brazier',x,floor,z,0,1,h+.17,1); k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).pole(0.11, 0.06, 0.2, 7, { s: 'iron', c: COL.iron, at: [x, floor + h + 0.06, z] }).ball(0.075, { s: 'lamp', c: '#ff9a3c', at: [x, floor + h + 0.17, z] }, 0); this.torches.push({ x, y: floor + h + 0.2, z, k: 0.4, r: 0.04, seed: hash(this.torches.length, 3) }); };
     const pole = (x: number, z: number, h: number, w: number, d: number, c: THREE.Color, floor = 0) => { fixed.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).ball(0.07, { s: 'bronze', c: COL.ochre, at: [x, floor + h + 0.04, z] }, 0); this.clothAt.push({ m: new THREE.Matrix4(), c, turn: c===raid, k: w, p: [x, floor + h - d / 2 - 0.08, z] }); };
-    const lit = this.w.sky !== 'day'; for (const sx of [-1, 1]) { if (lit) torch(b[0] + sx * (s.ring + 0.35), b[2] - s.ring * 0.62, 1.7, b[1]); pole(b[0] + sx * (s.ring + 0.55), b[2] - s.ring - 0.1, 3.6, 0.95, 0.7, home, b[1]); }
+    const lit = this.w.sky !== 'day'; for (const sx of [-1, 1]) { if (lit) torch(b[0] + sx * (s.ring + 0.35), b[2] - s.ring * 0.62, 1.7, b[1]); pole(b[0] + sx * (s.ring + 0.55), s.convoy ? -7.48 : b[2] - s.ring - 0.1, 3.6, 0.95, 0.7, home, b[1]); }
     const back = y.z0 - 0.05; for (const x of [-2.9, 2.9]) { fixed.timber([b[0] + x - 0.62, b[1] + 3.3, back + 0.1], [b[0] + x + 0.62, b[1] + 3.3, back + 0.1], 0.09, { c: COL.dark }); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const X = (u: number) => b[0] + x + (u - 2) * 0.26, Y = (v: number) => b[1] + 3.26 - v * 0.46, Z = (u: number) => back + 0.14 + (u % 2) * 0.07, tail = (u: number, v: number) => (v === 5 ? (Math.abs(u - 2) === 2 ? 0 : Math.abs(u - 2) === 1 ? 0.16 : 0.34) : 0), P = (u: number, v: number) => [X(u), Y(v) + tail(u, v), Z(u)]; fixed.raw([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i + 1, j)], { c: j === 0 || (j === 2 && (i === 1 || i === 2)) ? COL.chalk : i === 0 || i === 3 ? COL.verdD : COL.verd }); } }
     for (const [i, x, z] of [[0, -W * 0.82, 2.3], [1, W * 0.86, 3.2], [2, -W * 1.12, 5.9], [3, W * 1.2, 7.2], [4, -W * 0.62, 8.4]] as const) { camp(k, cx + x, y.z1 + z, i); this.place('camp',cx+x,0,y.z1+z,hash(i,4)*.8-.4); }
     for (const sx of [-1, 1]) { pole(cx + sx * W * 0.62, y.z1 + 0.5, 3.4, 1.15, 0.75, raid); pole(cx + sx * W * 0.95, y.z1 - 1.2, 2.9, 0.95, 0.65, sx > 0 ? raid : chalk); if (lit) { torch(cx + sx * W * 0.74, y.z1 - 0.1, 1.5, 0); torch(cx + sx * (W - 0.6), (y.z0 + y.z1) / 2 + 2.2, 1.6, 0); } }

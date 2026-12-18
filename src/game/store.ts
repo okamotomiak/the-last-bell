@@ -1,4 +1,6 @@
 import { scoreKey, type Army } from '../sim/armies.ts';
+import { chapter } from '../sim/campaign.ts';
+import { JOURNEY_KEY, campaignYard, firstJourney, readJourney, reached, victory, type Journey } from './campaign/journey.ts';
 import { create } from 'zustand';
 import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
 import { SPEC, cost, isStone, label, pairKey, runError, used, type Blueprint, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
@@ -16,7 +18,7 @@ import { readOwn, type Own } from './keys.ts';
 import { dialWords, isFoe, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
-export type Screen = 'title' | 'challenges' | 'survival' | 'long' | 'guide' | 'play';
+export type Screen = 'campaign' | 'title' | 'challenges' | 'survival' | 'long' | 'guide' | 'play';
 export type Mode = 'challenge' | 'survival' | 'long' | 'sandbox' | 'simulator';
 export type Slot = 'a' | 'b';
 export type { Tool };
@@ -40,6 +42,8 @@ const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm',
 
 interface State {
   screen: Screen;
+  journey: Journey;
+  checkpoint: (changes:Partial<Journey>)=>void;
   /** page the field guide is open at */
   guide: string;
   phase: Phase;
@@ -239,6 +243,8 @@ export const useGame = create<State>((set, get) => {
   const remember = (p: Partial<State>, tag = '') => { const more = tag && tag === row && get().past.length; row = tag; set({ ...p, past: more ? get().past : [...get().past.slice(-99), snap()], future: [] }); store(); };
   const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
   return {
+    journey:firstJourney(),
+    checkpoint: changes=>{const journey={...get().journey,...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [],
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
@@ -246,18 +252,18 @@ export const useGame = create<State>((set, get) => {
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
-      const s = get(), m = modeOf(s.sid); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? LONG;
+      const s = get(), m = modeOf(s.sid); if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? LONG;
       const x = m === 'simulator' ? { ...s.siege, weather: labWeather(s.dials, s.siege) } : s.siege; return steady(siegeScenario(x, s.bp.pieces.filter(p => p.kind === 'ballista').map(p => p.id)));
     },
     boot: async () => {
-      const [sid, prefs, coached, seen, bests, done, bell, longBests] = await Promise.all([load<string>('sid'), load<object>('prefs'), load<boolean>('coached'), load<string[]>('seen'), load<State['bests']>('bests'), load<State['progress']>('progress'), load<Blueprint>('bp:bell'), load<State['longBests']>('longBests')]);
+      const [sid, prefs, coached, seen, bests, done, bell, longBests, campaign] = await Promise.all([load<string>('sid'), load<object>('prefs'), load<boolean>('coached'), load<string[]>('seen'), load<State['bests']>('bests'), load<State['progress']>('progress'), load<Blueprint>('bp:bell'), load<State['longBests']>('longBests'),load(JOURNEY_KEY)]);
       const progress: State['progress'] = done && typeof done === 'object' ? done : {};
       if (!done) { for (const id of CHALLENGES) { const r = await load<Recording>(`best:${id}`); if (r?.result?.won) progress[id] = { stars: r.result.stars, cost: cost(r.blueprint), v: r.scenario?.version ?? 1 }; } if (Object.keys(progress).length) keep('progress', progress); }
       if (bell) try { // the old sixth yard is gone, its castle waits in the sandbox
         const d = readDesign(bell, SIEGE0), old = (await load<Draft[]>('drafts:sandbox')) ?? []; await save('drafts:sandbox', [...old, { name: RETIRED.bell, at: Date.now(), bp: d.bp }]); await forget('bp:bell');
       } catch { /* not readable, leave it alone */ }
-      set({ ...pick(prefs), seen: Array.isArray(seen) ? seen : [], bests: bests ?? {}, longBests: longBests ?? {}, progress, coach: coached ? SILENT : 0 });
-      const sure = sid && (modeOf(sid) !== 'challenge' || Object.hasOwn(SCENARIOS, sid)) ? sid : 'timber'; await get().open(sure, has('bench')); set({ storageOk: storage.usable, loaded: true }); if (!storage.usable) get().say('This browser is not saving your castles. Export from the menu to keep one.');
+      const journey=readJourney(campaign); set({ journey, ...pick(prefs), seen: Array.isArray(seen) ? seen : [], bests: bests ?? {}, longBests: longBests ?? {}, progress, coach: coached ? SILENT : 0 });
+      const sure = sid && (!chapter(sid)||reached(journey,chapter(sid))) && (modeOf(sid) !== 'challenge' || Object.hasOwn(SCENARIOS, sid)) ? sid : 'timber'; await get().open(sure, has('bench')); set({ storageOk: storage.usable, loaded: true }); if (!storage.usable) get().say('This browser is not saving your castles. Export from the menu to keep one.');
     },
     edit: (f, tag) => {
       const s = get(), bp = f(s.bp); if (bp === s.bp) return; const m = modeOf(s.sid);
@@ -270,6 +276,8 @@ export const useGame = create<State>((set, get) => {
     undo: () => { const s = get(), b = s.past.at(-1); if (modeOf(s.sid) === 'long') { const l = built.pop(); if (!l || player.cursor - l.at > 9.5 * HZ) { built = []; return s.say('Too late to take that back. Remove it for half its price.'); } for (const id of l.ids) order({ type: 'sell', id }); return; } if (b && !s.locked) restore(b, { past: s.past.slice(0, -1), future: [snap(), ...s.future] }); },
     redo: () => { const s = get(), b = s.future[0]; if (b && !s.locked) restore(b, { future: s.future.slice(1), past: [...s.past, snap()] }); },
     open: async (id, show = true) => {
+      const n=chapter(id)
+      if(n&&!reached(get().journey,n))return get().say('Finish the preceding mission first.')
       const mine = ++opening, m = modeOf(id), home = m === 'simulator' ? 'sandbox' : id; send({ t: 'stop' }); runId++;
       const [raw, last, best, log, drafts, note, siege, box, dials] = await Promise.all([load<unknown>(m === 'survival' || m === 'long' ? id : `bp:${id}`), load<Recording>(`last:${id}`), load<Recording>(`best:${id}`), load<Line[]>(`log:${id}`), load<Draft[]>(`drafts:${id}`), load<string>(`note:${id}`), load<unknown>(`siege:${id}`), id === 'sandbox' ? load<unknown>('sandbox') : undefined, load<Record<string, number>>('dials')]);
       if (mine !== opening) return; const own = readSiege(siege ?? box); let bp = SCENARIOS[home]?.starter, sv: SurvivalState | null = null, long: Long | null = null, said: string | undefined, locked = false; for (const k in used) delete used[k];
@@ -280,6 +288,10 @@ export const useGame = create<State>((set, get) => {
       } else if (raw) try { const d = readDesign(raw, own); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
       const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
       row = ''; set({ sid: id, bp, sv, long, ledger: null, ideas: false, locked, leaving: null, siege: own, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
+      if(show&&n){
+        const {journey,checkpoint}=get()
+        checkpoint({stop:n,screen:'yard',page:0,begun:journey.begun.includes(n)?journey.begun:[...journey.begun,n]})
+      }
       if (show) { keep('sid', id); if (said) get().say(said); if (long) { get().start(); if (long.village.time > 1) get().set({ playing: false }); } }
     },
     start: () => {
@@ -333,7 +345,7 @@ export const useGame = create<State>((set, get) => {
       try {
         const raw = JSON.parse(text) as { difficulty?: string; scenario?: string };
         if (raw?.difficulty) { const sv = parseSurvival(raw), on = await load<SurvivalState>('survival'), at = await load<number>('survival:run'); if (on && !on.over && at === on.wave && sv.seed === on.seed && sv.wave === at) return get().say(LOCKED); await save('survival', sv); await forget('survival:run'); await get().open('survival'); if (get().sv?.seed !== sv.seed) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); return get().say(`Siege loaded at wave ${sv.wave}`); }
-        const d = readDesign(raw, get().siege); if (d.sid !== get().sid) await get().open(d.sid); remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? 'Castle loaded');
+        const d = readDesign(raw, get().siege); if(chapter(d.sid)&&!reached(get().journey,chapter(d.sid)))return get().say('Finish the preceding mission first.'); if (d.sid !== get().sid) await get().open(d.sid); remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? 'Castle loaded');
       } catch (e) { no(e instanceof SyntaxError ? 'It is not a design file' : (e as Error).message.replace(/\.$/, '')); }
     },
     wipe: async () => { await forgetAll(); location.reload(); },
@@ -383,6 +395,12 @@ function receive(m: FromWorker) {
   perf.simMs += m.ms;
   perf.simTicks += m.ticks;
   perf.worst = Math.max(perf.worst, m.ms / Math.max(1, m.ticks));
+  // Results can arrive several seconds before the aftermath has finished.
+  // Save the unlock here, even if the player immediately leaves for the map.
+  if(m.result?.won&&!r.result&&r.scenario.convoy&&!has('bench')){
+    const journey=victory(s.journey,r.scenario.id);
+    if(journey!==s.journey)s.checkpoint(journey);
+  }
   r.result = m.result;
   if (m.ended && !r.ended) {
     r.ended = true;
@@ -400,7 +418,7 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   r.n = line.n; p.log = [...s.log, line].slice(-30); keep(`log:${s.sid}`, p.log); keep(`last:${s.sid}`, r);
   // ponytail: six recordings in memory, the summary lines go back further
   p.runs = [...s.runs, r].filter((x, i, a) => x === best || i >= a.length - (small() ? 3 : 6));
-  if (m === 'challenge' && res?.won) {
+  if (m === 'challenge' && !r.scenario.convoy && res?.won) {
     if (best === r) keep(`best:${s.sid}`, r); const was = s.progress[s.sid], v = r.scenario.version, fresh = !was || was.v !== v;
     if (fresh || res.stars > was.stars || (res.stars === was.stars && line.cost < was.cost)) { p.progress = { ...s.progress, [s.sid]: { stars: Math.max(res.stars, was?.stars ?? 0), cost: line.cost, v } }; keep('progress', p.progress); }
   }
