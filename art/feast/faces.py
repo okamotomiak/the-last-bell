@@ -60,7 +60,8 @@ class Face:
         left, right = marks["left"], marks["right"]
         self.eyez, self.x, self.z, self.width = marks["eyes"], marks["mouthX"], marks["lip"], marks["halfMouth"]
         self.centre = (left + right) / 2
-        self.mouth = grid("Lip", 45, 19, root, 0.54)
+        self.res = (95, 57) if kind in ("aldwyn", "teodor") else (45, 19)
+        self.mouth = grid("Lip", *self.res, root, 0.54)
         self.mdepth = profile(tree, self.x, self.z, self.width * 1.26)
         self.eyes = []
         hair = material("Brow", (0.165, 0.101, 0.063) if kind == "aldwyn" else (0.051, 0.024, 0.015), 0.81)
@@ -86,18 +87,25 @@ class Face:
             -(((abs(X) - 0.016) / 0.016) ** 2) - ((Z - self.eyez - 0.0065) / 0.006) ** 2
         ) * np.clip(-Y / 0.024, 0, 1)
 
-    def pose(self, points, eye, raise_brow, smile, blink, op, rounded, wide):
+    def pose(self, points, eye, raise_brow, smile, blink, op, rounded, wide, dental=None):
         points[:, 2] += (
             -self.mandible * op * 0.007 + self.cheek * smile * 0.0036 + self.forehead * raise_brow * 0.0021
         )
         points[:, 1] += self.mandible * (0.0016 * op - 0.0011 * rounded)
-        u, v = uvgrid(45, 19)
+        u, v = uvgrid(*self.res)
         roundness = np.clip(1 - u * u, 0.003, 1) ** 0.69
         spread = 1 - 0.24 * rounded + 0.071 * wide + 0.108 * smile
+        if dental is not None:
+            spread += .10*wide - .14*rounded
+            points[:,2] -= self.mandible * op * .0017
+            points[:,1] -= self.mandible * rounded * .0009
         x = self.x + self.width * spread * u
         depth = np.interp((x - self.x) / self.width / 1.26, np.linspace(-1, 1, 49), self.mdepth)
         gap = (0.00048 + 0.0079 * op + 0.00051 * max(0, smile)) * roundness
         lip = 0.00192 * roundness
+        if dental is not None:
+            gap=(.00028+.0101*op+.00044*max(0,smile))*roundness**(1+.50*rounded)
+            lip *= 1+.38*rounded-.10*wide
         t = self.z + 0.0037 * smile * u * u - 0.001 * u * u + 0.00117 * op * roundness
         z = t - gap - lip + (gap + 2 * lip) * v
         y = depth - 0.00055 - roundness * (0.0014 + 0.001 * rounded) + 0.00046 * op * (1 - v)
@@ -109,6 +117,20 @@ class Face:
         rgb[inside] = [0.022, 0.003, 0.0025]
         teeth = inside & (z > t - np.minimum(0.0016, gap * 0.255)) & (gap > 0.0022) & (abs(u) < 0.76)
         rgb[teeth] = [0.46, 0.34, 0.245]
+        if dental is not None:
+            y -= .0017 * roundness * rounded
+            tooth, tongue = dental
+            rgb[inside] = [0.018,0.003,0.0028]
+            # Soft falloff into the cheeks. The tooth line is narrower and
+            # dimmer when the lips round forward.
+            height=np.minimum(.00062+.0017*tooth,gap*(.13+.53*tooth))
+            falloff=np.clip((height-(t-z))/.00030+.5,0,1)*np.clip((.83-.14*rounded-abs(u))/.16,0,1)
+            falloff*=np.clip((gap-.00064)/.00084,0,1)*inside
+            ivory=np.array([.47,.36,.27])*(1-.65*u**2-.24*rounded)[:,None]
+            rgb=blend(rgb,ivory,falloff)
+            tip=np.clip((t-gap+(.00042+.00199*tongue)*roundness-(z-.00026))/.00056,0,1)
+            tip*=inside*(1-falloff)*np.clip((.66-abs(u))/.23,0,1)*np.clip((gap-.0011)/.0014,0,1)
+            rgb=blend(rgb,np.array([.19,.044,.031])*(.38+.62*tongue),tip)
         paint(self.mouth, x, y, z, rgb)
         u, v = uvgrid(49, 21)
         aperture = np.maximum(0.007, 1 - u * u) ** 0.83

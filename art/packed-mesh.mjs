@@ -35,8 +35,10 @@ export async function pack(output, name, g, norm, uv, bones, blend, idx, tex, wi
     _BONES: attr(new Uint8Array(bones), 'VEC4', 5121, 4),
     _BLEND: attr(new Uint8Array(blend), 'VEC4', 5121, 4, { normalized: true }),
   };
-  let indices = attr(new Uint16Array(idx), 'SCALAR', 5123, 1);
-  let image = add(await sharp(tex).resize(width).jpeg({ quality: 87 }).toBuffer());
+  const wide = g.attributes.position.count > 65535;
+  const indices = attr(wide ? new Uint32Array(idx) : new Uint16Array(idx), 'SCALAR', wide ? 5125 : 5123, 1);
+  // Keep the source JPEG byte for byte for full-resolution dialogue exports.
+  const image = add(width === 'source' ? tex : await sharp(tex).resize(width).jpeg({ quality: 87 }).toBuffer());
   let j = {
     asset: { version: '2.0', generator: 'The Last Bell • Tripo Studio' },
     scene: 0,

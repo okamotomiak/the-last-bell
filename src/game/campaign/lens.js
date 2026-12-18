@@ -33,6 +33,9 @@ export function lens(renderer, low) {
       float z=texture2D(depth,v).x;
       float d=focal.x*focal.y/(focal.y-z*(focal.y-focal.x));
       float blur=smoothstep(.075,.68,abs(1.-focal.z/d));
+      // On the approach, keep the full castle in focus. The bell then
+      // takes over the focal plane as the camera drops to the square.
+      blur*=1.-.82*smoothstep(.70,.90,dusk);
       vec3 c=texture2D(image,v).rgb;
       if(blur>.015){
         vec2 unit=vec2(1.,0.);
@@ -45,7 +48,16 @@ export function lens(renderer, low) {
       }
       // Warm lamplight and blue stone stay distinct even in the shadows.
       c=mix(c,c*vec3(.28,.385,.66)+vec3(.001,.002,.006),dusk);
-      if(z>.99985)c*=mix(vec3(1.),vec3(.025,.055,.16),min(1.,dusk*1.47));
+      if (dusk>.0) {
+        float horizon = smoothstep(19.,75.,d);
+        c = mix(c, vec3(.026,.058,.106) + c*vec3(.14,.19,.24), horizon*dusk);
+        if(z>.99985) c = mix(c,vec3(.009,.023,.053),min(1.,dusk*1.52));
+      }
+      vec2 edge = v*2.-1.;
+      float luma = dot(c,vec3(.2126,.7152,.0722));
+      c += vec3(.0015,.003,.005)*(1.-smoothstep(.0,.11,luma));
+      c *= mix(vec3(1.),vec3(1.035,1.009,.972),smoothstep(.16,.85,luma));
+      c *= 1.-.12*smoothstep(.22,1.77,dot(edge,edge));
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

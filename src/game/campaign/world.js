@@ -185,12 +185,13 @@ function sky() {
   sky.renderOrder = -10;
   return sky;
 }
-export const feast = () => hall(kit);
+export const feast = (high = true) => hall(kit, high);
 export function world(low, wins = 0) {
   const scene = new T.Scene(),
     random = rng(47281),
     hm = heights(),
-    ground = landscape(hm, surface);
+    groundDetail = {value:0},
+    ground = landscape(hm, surface, groundDetail);
   const h = hm.h,
     B = {},
     marks = [],
@@ -769,6 +770,7 @@ export function world(low, wins = 0) {
   return {
     scene,
     sun,
+    groundDetail,
     hm,
     vault,
     wheels,

@@ -125,7 +125,7 @@ export default function Campaign() {
         </header>
       )}
       <div className="landscape" data-view={playingShot}>
-        <MapView advance={advance} shot={playingShot} reset={reset} wins={j.wins} frame={frame} onReady={loaded} />
+        <MapView destination={available ? stop : 0} advance={advance} shot={playingShot} reset={reset} wins={j.wins} frame={frame} onReady={loaded} />
         {(cue?.id === '1b0-0' || feastShot(cue)) && <Feast frame={frame} />}
         <div className="road-pins" hidden={!map || view === 'near'}>
           {routes.map((id, i) => {

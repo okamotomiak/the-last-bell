@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { speechPose } from './speech.js';
 import { fitFace } from './face.js';
 
 // Hero scale, with a measured lip line for the small jaw blend. None of
@@ -15,10 +16,21 @@ const roles = {
   Hedda: ['goodwife', 1.7, 0.891],
   Tam: ['villager', 1.76, 0.881],
 };
+// Measured from the four full, unit-height supporting models, before posing.
+// The archival guard and the helmeted sentry have different eye lines.
+const supporting = {
+  Hedda: { left: -0.0177, right: 0.0193, eyes: 0.9291, lip: 0.8959, mouthX: 0.0008, halfMouth: 0.0165 },
+  Tam: { left: -0.0146, right: 0.0187, eyes: 0.9328, lip: 0.8974, mouthX: 0.0031, halfMouth: 0.0141 },
+  Guard: { left: -0.0154, right: 0.0181, eyes: 0.9264, lip: 0.8919, mouthX: 0.0016, halfMouth: 0.0151 },
+  Sentry: { left: -0.0193, right: 0.0138, eyes: 0.9066, lip: 0.8716, mouthX: -0.0002, halfMouth: 0.0162 },
+};
 const parent = [-1, 0, 0, 2, -1, 4, 0, 6, -1, 8, 3, 7, 10, 11];
 const point = (m) => new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(m).invert());
 const { sin, cos } = Math;
-function costume(source, name, mouth, tailored) {
+function costume(source, name, lip, measured) {
+  const marks = measured ?? source.userData;
+  const mouth = marks.lip ?? lip;
+  const tailored = !!measured || !!marks.role;
   const geometry = source.geometry.clone();
   const { position: p, normal, _bones, _blend } = geometry.attributes;
   // Battle LODs duplicate vertices at UV seams. In a close-up their split
@@ -48,11 +60,14 @@ function costume(source, name, mouth, tailored) {
   const jaw = new Float32Array(p.count * 3);
   const falloff = (x) => T.MathUtils.smoothstep(x, 0, 1);
   for (let i = 0; i < p.count; i++) {
-    const x = Math.abs(p.getX(i) - (source.userData.mouthX ?? 0)),
+    const x = Math.abs(p.getX(i) - (marks.mouthX ?? 0)),
       y = p.getY(i) - mouth,
       z = p.getZ(i);
     const weight =
-      falloff((0.042 - x) / 0.028) * falloff((z - 0.003) / 0.035) * falloff((0.008 - y) / 0.014) * falloff((y + 0.06) / 0.042);
+      falloff((0.042 - x) / 0.028) *
+      falloff((z - 0.003) / 0.035) *
+      falloff((0.008 - y) / 0.014) *
+      falloff((y + 0.06) / 0.042);
     jaw[i * 3 + 1] = -0.0065 * weight;
     jaw[i * 3 + 2] = -0.002 * weight;
   }
@@ -60,7 +75,7 @@ function costume(source, name, mouth, tailored) {
   geometry.morphAttributes.position = [new T.BufferAttribute(jaw, 3)];
   const material = source.material.clone();
   material.roughness = 0.76;
-  const expression = tailored ? fitFace(material, source.userData) : null;
+  const expression = tailored ? fitFace(material, marks) : null;
   // Age Aldwyn's hair and give Ilse a blue mantle. Work in bind space so
   // these details stay on the same parts as the actors turn.
   if (!tailored && (name === 'Aldwyn' || name === 'Ilse')) {
@@ -119,7 +134,8 @@ function costume(source, name, mouth, tailored) {
     const band = new T.CylinderGeometry(radius, radius * 0.99, 0.018, 40, 1, true);
     gold.side = T.DoubleSide;
     mount(band, gold, 0, 0, 0);
-    for (const dy of [-0.009, 0.009]) mount(new T.TorusGeometry(radius, 0.0026, 6, 40), gold, 0, dy, 0).rotation.x = Math.PI / 2;
+    for (const dy of [-0.009, 0.009])
+      mount(new T.TorusGeometry(radius, 0.0026, 6, 40), gold, 0, dy, 0).rotation.x = Math.PI / 2;
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5;
       const x = radius * sin(a),
@@ -138,8 +154,10 @@ function costume(source, name, mouth, tailored) {
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -2,
-      vertexShader: 'varying vec2 xy;void main(){xy=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying vec2 xy;void main(){gl_FragColor=vec4(.052,.031,.015,.64*(1.-smoothstep(.08,1.,length(xy))));}',
+      vertexShader:
+        'varying vec2 xy;void main(){xy=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:
+        'varying vec2 xy;void main(){gl_FragColor=vec4(.052,.031,.015,.64*(1.-smoothstep(.08,1.,length(xy))));}',
     }),
   );
   ao.position.y = 0.012;
@@ -170,16 +188,16 @@ function costume(source, name, mouth, tailored) {
   };
 }
 
-export function company(models) {
+export function company(models, detail = {}) {
   const cast = new Map();
   function place(name, x, z, yaw, t, action = {}) {
     const [model, height, lip] = roles[name];
     if (!cast.has(name)) {
-      const lead = models[name];
-      cast.set(name, costume(lead || models[model] || models.villager, name, lead?.userData.lip ?? lip, !!lead));
+      const source = detail[name] || models[name] || models[model] || models.villager;
+      cast.set(name, costume(source, name, lip, detail[name] ? supporting[name] : null));
     }
     const { root, mesh, bones: b, rest, expression } = cast.get(name);
-    root.userData.eyeHeight = models[name]?.userData.eyes;
+    root.userData.eyeHeight = (detail[name] || models[name])?.userData.eyes ?? (detail[name] && supporting[name]?.eyes);
     root.visible = true;
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
@@ -198,12 +216,16 @@ export function company(models) {
       look * (name === 'Aldwyn' && expression ? 0.7 : 1) + 0.031 * cos(1.32 * t + phase),
       -0.025 * cos(t + phase) + gesture * 0.045,
     );
-    mesh.morphTargetInfluences[0] = talk ? mouth : 0;
+    const pose = talk && !action.calm && action.cue ? speechPose(action.cue, action.elapsed) : null;
+    mesh.morphTargetInfluences[0] = talk && !action.calm ? (pose?.[0] ?? mouth) : 0;
     if (expression) {
       // Pausing freezes the same clock as the jaw. Keep still frames open-eyed.
       const cycle = (t + phase) % 3.89;
       const blink = action.calm ? 0 : 1 - T.MathUtils.smoothstep(Math.abs(cycle - 1.8), 0.013, 0.11);
-      expression.set(look * 0.32, blink, mesh.morphTargetInfluences[0]);
+      const glance = action.calm ? 0 : 0.043 * Math.tanh(5 * sin(t * 1.4 + phase));
+      expression.set(look * 0.4 + glance, blink, mesh.morphTargetInfluences[0]);
+      expression.articulation.set(pose?.[1] ?? 0, pose?.[2] ?? 0, pose?.[3] ?? 0.34, pose?.[4] ?? 0);
+      expression.brow.value = gesture * 0.75 + nod * 2.5 - 0.38 * down;
     }
     for (const side of [-1, 1]) {
       const arm = side < 0 ? 2 : 6,
@@ -216,6 +238,9 @@ export function company(models) {
         -rest[arm] + side * (0.139 + 0.16 * sweep + 0.018 * breath),
       );
       b[arm + 1].rotation.set(-0.13 - sweep * 0.87, side * 0.14, -side * (0.15 + sweep * 0.34));
+      const hand = side < 0 ? 10 : 11;
+      b[hand].rotation.set(action.tremble ?? 0, 0, side * 0.04 * sweep);
+      b[hand + 2].rotation.set(0, 0, -side * (0.11 + 0.12 * sweep));
       b[leg].rotation.x = -step * 0.46;
       b[leg + 1].rotation.x = Math.max(0, -step) * 0.42;
     }
@@ -245,6 +270,8 @@ export function company(models) {
     const fore = new T.Quaternion().setFromUnitVectors(wrist.normalize(), aim);
     b[6].quaternion.slerp(arm, weight);
     b[7].quaternion.slerp(fore, weight);
+    b[13].rotation.z -= 0.78 * weight;
+    b[11].rotation.y = 0.16 * weight;
   }
   return {
     place,

@@ -6,7 +6,7 @@ The five Great Hall shots run for 568 frames at 24 fps. The approach to Kingsbel
 
 Use a separate scratch folder. Set RAW to the unpacked 125-model archive for the cathedral bell and the background footman. Set ORIGINALS to the Originals directory from the Edrun cast archive for aldwyn, teodor, varen, ilse, brannoc and mardek. Keep the high-resolution GLBs, reference art and intermediate files outside the game. The supplied manifest identifies the exact source meshes. A rebuild uses the existing recordings and needs no service calls.
 
-The changing shots at the high table use five of the six full meshes. Mardek speaks later in Act I. The six live versions use the same faces and costumes with roughly 31,000 triangles each. [[landmarks.json]] contains measured joint centres and facial features in unit-height coordinates, with Y up and Z forward. [[principals.mjs]] fits the fourteen joints, blends sleeves into mantles, reconciles normals at UV seams, packs the live GLBs and converts the dense meshes into Blender coordinates.
+The changing shots at the high table use five of the six full meshes. Mardek speaks later in Act I. Richer detail uses the full-resolution campaign models. The six standard live versions keep roughly 31,000 triangles each. Both sets use the same measurements. [[landmarks.json]] contains measured joint centres and facial features in unit-height coordinates, with Y up and Z forward. [[principals.mjs]] fits the fourteen joints, blends sleeves into mantles, reconciles normals at UV seams, packs the live GLBs and converts the dense meshes into Blender coordinates.
 
 The production render used Blender 5.2.3 with Cycles on Metal, FFmpeg with libx264 and the local heavy queue. Install the game's dependencies first. Run these commands from the checkout root with both source paths set to absolute paths.
 
@@ -17,8 +17,11 @@ mkdir -p "$HOME/kingsbell-work"
 cd "$HOME/kingsbell-work"
 node "$GAME/art/feast/prepare.mjs" "$RAW"
 node "$GAME/art/feast/principals.mjs" "$ORIGINALS" "$GAME/public/campaign/cast"
+node "$GAME/art/feast/principals.mjs" "$ORIGINALS" "$GAME/public/campaign/detail" --cinematic
 bash "$GAME/art/feast/render.sh"
 ```
+
+For the four supporting roles, put the full-resolution footman, guard and two villagers in a staging directory. Use the original guard from the first archive. Name the female villager goodwife.glb and the farmer villager.glb. From the game root run `node art/actors.mjs "$EXTRAS" --cinematic`. This writes only the four supporting models under the campaign detail directory. The dialogue exports keep the source JPEG and all its triangles. The new index width is selected per mesh.
 
 For a quick lighting or animation check, render a selection from the prepared directory. Frame ranges exclude their upper bound.
 
@@ -34,7 +37,25 @@ Keep the intermediate frames until the face animation, blinks, gauntlet contact 
 
 - [[workshop.py]] contains the mesh, material and light helpers. [[hall.py]] builds the hall, feast and lit props.
 - [[cast.py]] fits the arm motion and articulated glove to the cup. [[faces.py]] fits the eyes, brows, lips and jaw to the original meshes.
-- [[performance.py]] combines the dialogue envelope with hand-timed mouth closures, glances, head movement and poses. [[render.py]] contains the camera moves.
+- [[performance.py]] directs glances, head movement and poses. [[viseme.py]] applies the same speech tracks as [[speech.js]] to the four filmed lines. [[render.py]] contains the camera moves.
 - After changing a recording, update its key in [[prepare.mjs]] and [[reel.ts]], retime the acting and shots, then recheck the forced keyframes in [[encode.sh]]. Run the campaign film tests before exporting the game.
 
 For live scenes, [[leads.js]] checks the models before use. [[company.js]] poses each character, [[face.js]] lights the eyes and follows the dialogue, and [[director.js]] aims at the measured eye line. If one file fails, only its character uses the older costume. Run `node --experimental-strip-types --test tests/campaign-cast.test.ts tests/campaign-film.test.ts` in the checkout after rebuilding.
+
+
+## Voice and lip timing
+
+The 52 spoken story takes are local files. [[voices.json]] lists their ElevenLabs voice and generation IDs, PCM digests and reviewed word boundaries in seconds. The bake reuses these boundaries only if the prepared audio still matches the digest. A new recording uses local alignment. Keep the same text keys as [[reel.ts]]. The four banquet takes fit the existing cuts. Loudness was matched at −17 LUFS. Gameplay arrival files are separate and remain unchanged.
+
+To recreate [[speech.json]], use a fresh directory and an isolated copy of Blender 4.5 LTS with CG Poly Lip Sync 2.3.2 enabled, a default cube, and the existing English Vosk small 0.15 model on disk. The production film uses Blender 5.2 separately and reads the exported weights without an add-on. No service, model download or synthesis is needed for either build. With GAME, BLENDER45 and VOSK_MODEL set to absolute paths, run the following on this Mac.
+
+```sh
+export VOSK_MODEL DIALOGUE_DIR="$PWD"
+heavy node --experimental-strip-types "$GAME/art/feast/dialogue.mjs" prepare
+heavy /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' "$BLENDER45" -b --python-exit-code 1 -P "$GAME/art/feast/bake.py"
+node --experimental-strip-types "$GAME/art/feast/dialogue.mjs" pack
+```
+
+[[bake.py]] aligns the local recognizer to the script and samples the add-on's viseme curves. [[dialogue.mjs]] packs jaw opening, rounding, width, teeth and tongue in hundredths, including the 260 ms lead used for on-camera dialogue. The guard’s city warning and Aldwyn’s four sayings play off camera. Check the hand-corrected name in the short “Teodor…” cue if changing the audio. Review blinks and closures, then rebuild the film. The player always takes its time from [[playback.ts]].
+
+[[detail.js]] starts up to two optional requests on entering an unlocked destination. Data Saver, slow connections, constrained devices and Faster detail keep the standard cast. [[director.js]] takes a snapshot when a set opens, so late models cannot interrupt a conversation. Changing the destination releases unneeded textures and geometries. Neither the map actors nor the playable yards use these models.

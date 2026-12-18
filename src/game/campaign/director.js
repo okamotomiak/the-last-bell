@@ -20,9 +20,15 @@ const chambers = {
 };
 // Directors use metres relative to the conversational pair. X is the
 // eye-line. Stay on the positive Z side, including the over-shoulders.
-export function director(models, map, hall) {
-  const troupe = company(models),
-    stage = new T.Group();
+export function director(models, map, hall, detail = {}) {
+  const stage = new T.Group();
+  let troupe, location;
+  // A late decode may be used at the next change of set, never halfway
+  // through a conversation. Extras do not replace their map miniatures.
+  function wrap() {
+    troupe?.dispose();
+    troupe = location = undefined;
+  }
   const subject = new T.Vector3(),
     focus = new T.Vector3(),
     eye = new T.Vector3();
@@ -33,13 +39,18 @@ export function director(models, map, hall) {
   texture.width = texture.height = 64;
   const ctx = texture.getContext('2d');
   const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, '#ffffdc');
-  gradient.addColorStop(0.1, '#ffde69');
-  gradient.addColorStop(0.21, '#ff9e32ac');
-  gradient.addColorStop(0.49, '#ff71192f');
+  gradient.addColorStop(0, '#ffc9658c');
+  gradient.addColorStop(0.1, '#ffb3595a');
+  gradient.addColorStop(0.21, '#ff9e322e');
+  gradient.addColorStop(0.49, '#ff711910');
   gradient.addColorStop(1, '#ff6a0000');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 64, 64);
+  // Keep a recognisable lit slit inside a much dimmer halo.
+  ctx.fillStyle = '#ffe18d';
+  ctx.fillRect(28, 20, 8, 24);
+  ctx.fillStyle = '#fff4c2';
+  ctx.fillRect(30, 22, 4, 19);
   const flame = new T.SpriteMaterial({
     map: new T.CanvasTexture(texture),
     transparent: true,
@@ -66,11 +77,41 @@ export function director(models, map, hall) {
   }
   lights.visible = false;
   map.scene.add(lights);
+  // Centre the existing sun map on the actors during dialogue. The atlas
+  // normally reuses a single static shadow covering 108 metres.
+  const sun = map.sun;
+  const oblique = new T.DirectionalLight(0xffe8cb, 0.79);
+  oblique.position.set(1, 1.1, 2);
+  const daylight = sun && {
+    origin: sun.position.clone(),
+    target: sun.target.position.clone(),
+    bias: sun.shadow.normalBias,
+    extent: sun.shadow.camera.right,
+  };
+  let exterior;
+  function light(room) {
+    if (!sun || exterior === room) return;
+    exterior = room;
+    const target = room ? new T.Vector3(...chambers[room][0]) : daylight.target;
+    sun.target.position.copy(target);
+    sun.position.copy(daylight.origin).sub(daylight.target).add(target);
+    const extent = room ? 9 : daylight.extent;
+    Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = room ? 0.007 : daylight.bias;
+    sun.shadow.autoUpdate = !!room;
+    sun.shadow.needsUpdate = true;
+    if (room) map.scene.add(oblique);
+    else oblique.removeFromParent();
+    map.groundDetail.value = room ? 1 : 0;
+  }
   let active = false;
   function clear() {
     if (!active) return;
+    light(null);
     lights.visible = false;
     stage.removeFromParent();
+    wrap();
     active = false;
   }
   function film(camera, frame, calm, time) {
@@ -87,9 +128,19 @@ export function director(models, map, hall) {
     else if (id.startsWith('2')) room = 'mill';
     else if (id.startsWith('3')) room = 'fields';
     else room = id.startsWith('4e') ? 'bank' : 'ford';
+    light(!inside && room !== 'square' ? room : null);
     active = true;
-    lights.visible = id === '1b0-0' || id.startsWith('1e');
-    if (lights.visible) lights.children.forEach((node, i) => node.scale.setScalar(0.91 + 0.09 * sin(time * 6 + i * 17)));
+    lights.visible = id === '1b0-0';
+    if (lights.visible) {
+      const size = room === 'square' ? 0.51 : 0.94;
+      lights.children.forEach((node, i) => node.scale.setScalar(size * (1 + 0.031 * sin(time * 6 + i * 17))));
+    }
+    const setId = id.slice(0, 2) + room;
+    if (setId !== location) {
+      wrap();
+      troupe = company(models, { ...detail });
+      location = setId;
+    }
     troupe.hide();
     if (!room) {
       stage.removeFromParent();
@@ -112,6 +163,8 @@ export function director(models, map, hall) {
       const talk = name === speaker;
       const actor = troupe.place(name, x, z, yaw, time, {
         talk,
+        cue,
+        elapsed,
         calm,
         look,
         mouth: calm ? 0 : frame.mouth,
@@ -151,15 +204,33 @@ export function director(models, map, hall) {
       const leave = exit ? ease(t, 0.44, 1.62) : 0;
       const distance = exit ? Math.max(0, t - 1.19) : 0;
       if (!throne) add('Aldwyn', -0.77, -1.09, 0.91, 0.42, { down: id === '1b4-1' ? 0.065 : 0 });
-      else if (cue.page === 1 || cue.line < 2) add('Mardek', -1.31, -1.25, 0.84, 0.5, { lean: id === '3e2-1' ? 0.12 * u : 0 });
-      add('Varen', 0.78 + 0.86 * distance, -1.09 - 0.2 * distance, -0.93 + leave * 2.68, -0.41 + 0.32 * leave, {
-        walk: distance ? sin(distance * 6.5) : 0,
-        down: exit || pour ? 0.31 : throne && cue.line === 3 ? 0.32 : id === '1b4-0' ? 0.28 * u : 0.035,
-        gesture: speaker === 'Varen' && !pour ? accent * 0.63 : 0,
-      });
+      else if (cue.page === 1 || cue.line < 2)
+        add('Mardek', -1.31, -1.25, 0.84, 0.5, { lean: id === '3e2-1' ? 0.12 * u : 0 });
+      // Insert shot. Varen is at the table, his palm around the ewer.
+      const draw = pour ? ease(t, 2.6, 3.62) : 0;
+      add(
+        'Varen',
+        pour ? 0.034 + 0.18 * draw : 0.78 + 0.86 * distance,
+        pour ? -0.943 : -1.09 - 0.2 * distance,
+        pour ? -0.7 : -0.93 + leave * 2.68,
+        pour ? 0.17 : -0.41 + 0.32 * leave,
+        {
+          lean: pour ? 0.08 * (1 - draw) : 0,
+          tremble: exit && !calm ? Math.sin(t * 24) * 0.036 : 0,
+          walk: distance ? sin(distance * 6.5) : 0,
+          down: exit || pour ? 0.31 : throne && cue.line === 3 ? 0.32 : id === '1b4-0' ? 0.28 * u : 0.035,
+          gesture: speaker === 'Varen' && !pour ? accent * 0.63 : 0,
+        },
+      );
     } else {
       const first =
-        room === 'mill' && id.startsWith('2b1') ? 'Hedda' : room === 'fields' ? 'Tam' : room === 'court' ? 'Ilse' : 'Brannoc';
+        room === 'mill' && id.startsWith('2b1')
+          ? 'Hedda'
+          : room === 'fields'
+            ? 'Tam'
+            : room === 'court'
+              ? 'Ilse'
+              : 'Brannoc';
       const right = id.startsWith('3b1') ? 'Brannoc' : 'Teodor';
       const lineZ = room === 'court' ? -1.12 : 0.03;
       add(first, -0.84, lineZ, 0.88, 0.46, { lean: room === 'court' ? 0.08 : 0 });
@@ -171,8 +242,9 @@ export function director(models, map, hall) {
       if (room === 'mill' && first === 'Hedda') add('Brannoc', 1.76, 0.2, -1.4, -0.08);
     }
     stage.updateMatrixWorld(true);
-    if (reaction) {
-      const release = 1 - ease(t, 0.89, 1.54);
+    if (pour) troupe.grasp('Varen', hall.handle, 1);
+    if (reaction || id === '1b1-0') {
+      const release = reaction ? 1 - ease(t, 0.89, 1.54) : 1;
       troupe.grasp('Varen', hall.grip, release);
     }
     const named = cast[speaker] || cast.Varen || cast.Teodor || cast.Guard;
@@ -180,10 +252,16 @@ export function director(models, map, hall) {
     const target = cast[subjectName] || named;
     const [x, , z] = target.position.toArray();
     const sign = x > 0 ? -1 : 1;
-    const face = target.position.y + target.scale.y * (target.userData.eyeHeight ?? (subjectName === 'Brannoc' ? 0.864 : 0.907));
+    const face =
+      target.position.y + target.scale.y * (target.userData.eyeHeight ?? (subjectName === 'Brannoc' ? 0.864 : 0.907));
     const portrait = camera.aspect < 1.02;
     const wide =
-      id === '1b0-1' || id === '1b8-0' || (id === '1b8-3' && u > 0.62) || id === '2b2-0' || id === '4e0-0' || id === '3e1-0';
+      id === '1b0-1' ||
+      id === '1b8-0' ||
+      (id === '1b8-3' && u > 0.62) ||
+      id === '2b2-0' ||
+      id === '4e0-0' ||
+      id === '3e1-0';
     const set = (a, b, c, d, e, f, fov) => {
       eye.set(a, b, c);
       focus.set(d, e, f);
@@ -193,7 +271,7 @@ export function director(models, map, hall) {
       const k = ease(progress, 0.51, 1);
       set(-2.6 + 2.46 * k, 1.07 + 1.6 * k, 2.56 - 0.42 * k, 0, 2.35 + 0.72 * k, -2.3, portrait ? 71 : 59);
     } else if (pour) {
-      set(0.24 - 0.27 * u, 1.47, 0.46, -0.45, 1.22, -0.29, 37);
+      set(0.13 - 0.19 * u, 1.63, 0.65, -0.32, 1.36, -0.29, 44);
     } else if (exit) {
       set(-1.8, 1.58, 0.52, 1.06 + 1.35 * u, 1.31, -1.34, 34);
     } else if (wide && !portrait) {
@@ -212,11 +290,11 @@ export function director(models, map, hall) {
     } else if (id === '1b0-2' || id === '1b1-2') {
       set(0.41 - 0.63 * u, 1.66, 1.04 - 0.24 * u, -0.025, 1.57, -1.12, 30);
     } else if (reaction) {
-      set(0.22 + 0.33 * u, 1.29 + 0.48 * u, 0.86 - 0.23 * u, 1.45, 1.22 + 0.32 * u, -0.93, 36);
+      set(1.9 - 0.68 * u, 1.32 + 0.41 * u, 1.12 - 0.2 * u, 1.41, 1.27 + 0.25 * ease(u, 0.53, 1), -0.93, 38);
     } else if (close.has(id) && !portrait) {
       set(x + sign * (2.67 - 0.18 * u), 1.73, z + 0.81 - 0.18 * u, x + sign * 0.34, face - 0.196, z, 27);
     } else {
-      const distance = id === '1b2-3' || reaction || id === '3e2-3' ? 1.5 : 1.91;
+      const distance = id === '1b2-3' || reaction || id === '3e2-3' ? 1.43 : 1.82;
       const dx = portrait ? 0.94 : 1.27;
       set(
         x + sign * (dx + 0.2 * u),
@@ -234,7 +312,10 @@ export function director(models, map, hall) {
     camera.near = 0.032 * scale;
     camera.updateProjectionMatrix();
     subject.set(x, face, z);
-    return { scene, distance: camera.position.distanceTo(pour || room === 'square' ? focus : stage.localToWorld(subject)) };
+    return {
+      scene,
+      distance: camera.position.distanceTo(pour || room === 'square' ? focus : stage.localToWorld(subject)),
+    };
   }
   return {
     film,
@@ -242,9 +323,10 @@ export function director(models, map, hall) {
     dispose() {
       clear();
       lights.removeFromParent();
+      oblique.dispose();
       flame.map.dispose();
       flame.dispose();
-      troupe.dispose();
+      wrap();
     },
   };
 }

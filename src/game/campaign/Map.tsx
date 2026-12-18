@@ -3,6 +3,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { stops, routes, ford } from './land.js';
 import { prepare, world, update, feast, playerModels } from './world.js';
+import { capable, detailLibrary } from './detail.js';
 import { lens } from './lens.js';
 import { director } from './director.js';
 import { feastShot } from './reel.ts';
@@ -83,6 +84,7 @@ function route(scene: T.Scene, sample: (x: number, z: number) => number, wins: n
   return mesh;
 }
 type Props = {
+  destination: number;
   onReady: (on: boolean) => void;
   frame: React.RefObject<Frame>;
   shot: string;
@@ -90,7 +92,7 @@ type Props = {
   wins: number;
   advance: boolean;
 };
-export default function MapView({ shot, reset, wins, advance, frame: clock, onReady }: Props) {
+export default function MapView({ destination, shot, reset, wins, advance, frame: clock, onReady }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null),
     cameraCommand = useRef<((shot: string) => void) | null>(null),
@@ -98,6 +100,12 @@ export default function MapView({ shot, reset, wins, advance, frame: clock, onRe
   const [state, setState] = useState('Making the road through Edrun…');
   const quality = useGame((g) => g.quality);
   const moving = useRef(false);
+  const chapter = useRef(destination);
+  const changeCast = useRef<((stop: number) => void) | null>(null);
+  useEffect(() => {
+    chapter.current = destination;
+    changeCast.current?.(destination);
+  }, [destination]);
   useEffect(() => {
     moving.current = advance;
   }, [advance]);
@@ -111,14 +119,17 @@ export default function MapView({ shot, reset, wins, advance, frame: clock, onRe
       clean: (() => void) | undefined;
     const host = box.current!;
     const labels = host.parentElement!.querySelectorAll<HTMLElement>('[data-stop]');
+    const library = detailLibrary(capable(quality, navigator));
+    changeCast.current = library.preload;
+    void library.preload(chapter.current);
     async function start() {
       await prepare();
       if (closed) return;
       const r = new T.WebGLRenderer({ canvas: canvas.current!, antialias: true, powerPreference: 'high-performance' });
       const map = world(quality === 'low', wins),
-        hall = feast();
+        hall = feast(quality !== 'low');
       const glass = lens(r, quality === 'low');
-      const film = director(playerModels(), map, hall);
+      const film = director(playerModels(), map, hall, library.ready);
       const trail = route(map.scene, map.hm.h, wins);
       const veil = frontier(map.hm.h, wins);
       map.scene.add(veil);
@@ -393,7 +404,9 @@ export default function MapView({ shot, reset, wins, advance, frame: clock, onRe
       closed = true;
       cancelAnimationFrame(frame);
       cameraCommand.current = null;
+      changeCast.current = null;
       clean?.();
+      library.dispose();
     };
   }, [quality, wins, clock, onReady]);
   return (

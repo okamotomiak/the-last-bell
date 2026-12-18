@@ -1,6 +1,7 @@
 """Campaign cast fitted to the five high-table shots. Blender Z is up."""
 from math import sin, sqrt
 import numpy as np
+from viseme import controls
 from performance import act, drop, pulse, timing
 from workshop import V, black, brass, ease, lathe, leather, model, obj, orb, ring, rot, steel, tube
 from faces import Face, landmarks
@@ -115,7 +116,12 @@ class Actor:
         self.body.location = (0, lean * 0.61, 0)
         points = self.rest.copy()
         if self.face:
-            self.face.pose(points, gaze, brow, smile, blink, op, rounding, wide)
+            dental = None
+            # Drive only the lips with shot-local time.
+            if (self.kind == "aldwyn" and c in (0, 1, 4)) or (self.kind == "teodor" and c == 2):
+                op, rounding, wide, teeth, tongue = controls(c, elapsed)
+                dental = (teeth, tongue)
+            self.face.pose(points, gaze, brow, smile, blink, op, rounding, wide, dental)
         R = rot(pitch, roll, yaw)
         move = self.neck - R @ self.neck
         self.head.location = move

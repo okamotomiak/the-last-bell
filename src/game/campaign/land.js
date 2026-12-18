@@ -306,7 +306,7 @@ export function heights() {
     }
   return { values, h: (x, z) => sample(values, x, z) };
 }
-export function landscape(hm, tex) {
+export function landscape(hm, tex, detail = {value:0}) {
   const { values } = hm;
   const g = new T.PlaneGeometry(span, span, N, N).rotateX(-Math.PI * 0.5);
   const pos = g.attributes.position;
@@ -371,12 +371,13 @@ export function landscape(hm, tex) {
   g.setAttribute('layer', new T.BufferAttribute(mats, 3));
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
   mat.onBeforeCompile = (s) => {
+    s.uniforms.detail = detail;
     s.uniforms.surf = { value: tex };
     s.vertexShader =
       'attribute vec3 layer; varying vec3 layers, wpt;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n layers=layer;wpt=position;');
     s.fragmentShader =
-      'uniform highp sampler2DArray surf; varying vec3 layers, wpt;\n' +
+      'uniform float detail; uniform highp sampler2DArray surf; varying vec3 layers, wpt;\n' +
       s.fragmentShader.replace(
         '#include <color_fragment>',
         `
@@ -390,6 +391,11 @@ export function landscape(hm, tex) {
      vec3 dirt=texture(surf,vec3(p/3.25,7.)).rgb;
      vec3 finish=mix(mix(grass,rock,layers.y),dirt,max(layers.x,layers.z));
      diffuseColor.rgb*=clamp(.06+finish*1.86,.19,1.6);
+     if (detail > .5) {
+       float nearLens = 1.-smoothstep(2.,6.,distance(wpt,cameraPosition));
+       vec3 grain = mix(texture(surf,vec3(p/.82,6.)).rgb, texture(surf,vec3(c/.63,7.)).rgb, max(layers.x,layers.z));
+       diffuseColor.rgb *= mix(vec3(1.), clamp(grain*1.95,.55,1.37),.57*nearLens);
+     }
      diffuseColor.rgb*=1.+.7*(texture(surf,vec3(p/13.,6.)).r-.5);
    `,
       );

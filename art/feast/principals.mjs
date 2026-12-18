@@ -61,6 +61,8 @@ const measurements = JSON.parse(fs.readFileSync(new URL('./landmarks.json', impo
 fs.mkdirSync('data', { recursive: true });
 fs.mkdirSync(dest, { recursive: true });
 const selected = process.argv.slice(4);
+const full = selected[0] === '--cinematic';
+if (full) selected.shift();
 for (const name of selected.length ? selected : Object.keys(measurements)) {
   const [{ p, idx, uv, tex }] = read(path.join(source, name + '.glb'));
   const marks = measurements[name];
@@ -79,7 +81,7 @@ for (const name of selected.length ? selected : Object.keys(measurements)) {
   }
   const { inverseBind, weight } = fit(marks);
   const pos = Float32Array.from(points.flat());
-  const [tris] = simplify.simplifyWithAttributes(idx, pos, 3, uv, 2, [0.032, 0.032], null, 3 * 31000, 0.025, ['Prune']);
+  const [tris] = full ? [idx] : simplify.simplifyWithAttributes(idx, pos, 3, uv, 2, [0.032, 0.032], null, 3 * 31000, 0.025, ['Prune']);
   const ids = new Map(),
     verts = [],
     uvs = [],
@@ -105,7 +107,7 @@ for (const name of selected.length ? selected : Object.keys(measurements)) {
     }
     index.push(ids.get(k));
   }
-  if (verts.length > 65535) throw Error('Too dense');
+  if (!full && verts.length > 65535) throw Error('Too dense');
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(verts.flat(), 3));
   g.setIndex(index);
@@ -125,7 +127,7 @@ for (const name of selected.length ? selected : Object.keys(measurements)) {
       norm.setXYZ(i, n.x, n.y, n.z);
     }
   }
-  await pack(dest, name, g, norm.array, uvs, bones, blend, index, tex, 1536, {
+  await pack(dest, name, g, norm.array, uvs, bones, blend, index, tex, full ? 'source' : 1536, {
     inverseBind,
     lip: marks.lip,
     eyes: marks.eyes,
@@ -135,6 +137,10 @@ for (const name of selected.length ? selected : Object.keys(measurements)) {
     mouthX: marks.mouthX,
     halfMouth: marks.halfMouth,
   });
+  if (full) {
+    console.log(name, index.length / 3, 'source triangles');
+    continue;
+  }
   fs.writeFileSync('data/' + name + '.json', JSON.stringify([xyz, Array.from(uv), Array.from(idx)]));
   await sharp(tex)
     .jpeg({ quality: 96 })

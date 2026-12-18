@@ -1,0 +1,470 @@
+[
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-1mekys9",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "GioypLN6U0NAk8SM9lpo",
+    "pcmSha256": "a2493f11f346466b7910fa45ead0bd2eab859a55063f681c1fd278ab156cb46d",
+    "bounds": [0.27, 0.9, 0.93, 1.11, 1.11, 1.5, 1.5, 1.86, 1.86, 2.34, 2.34, 2.46, 2.76, 3.18, 3.69, 4.17, 4.17, 4.38, 4.38, 4.86, 4.86, 5.01, 5.01, 5.37, 5.37, 5.55, 5.55, 6.18]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-1mc4d81",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "cyoID85PjwG8k7KDj2VN",
+    "pcmSha256": "d68a234d7c026011960626da4fc7195ae8a34011f635e6e37231175f4c18a934",
+    "bounds": [0.3, 0.63, 0.63, 0.75, 0.75, 0.87, 0.87, 1.56, 1.86, 2.31, 2.34, 2.46, 2.46, 2.88, 2.88, 3.33, 3.33, 3.66, 4.23, 4.71, 4.77, 4.95, 4.95, 5.19, 5.19, 5.64, 5.64, 5.85, 5.85, 6.39, 6.39, 6.54, 6.54, 7.05]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-1291wrn",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "HufKOaGDvumvooTtkeLB",
+    "pcmSha256": "46ddaf10140f03f8f5c39b9780fa129066433bac95055d56acafca2a35e0b6a7",
+    "bounds": [0.27, 0.69, 0.69, 1.05, 1.05, 1.17, 1.17, 1.53, 1.53, 1.68, 1.68, 2.37, 2.79, 3.36, 3.42, 3.69, 3.69, 4.08, 4.08, 4.23, 4.23, 4.38, 4.38, 4.89]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-im13d1",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "FHjEjxT5j7ViJSIZqC0L",
+    "pcmSha256": "5ac1f9b3a372f27ecadf4886f88a2f6beb9a098bea220d6f5fa17334ee10df4d",
+    "bounds": [0.6, 0.93]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-uokoc9",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "F9ZfgHxyCSrC17odLptM",
+    "pcmSha256": "7dec12dd8804477007c81c1442d326a155d1be77b97b9edd9afb4ee2ced7d6ef",
+    "bounds": [0.27, 0.57, 0.57, 0.75, 0.75, 0.93, 0.93, 1.74, 2.25, 2.43, 2.43, 2.52, 2.52, 2.7, 2.7, 2.85, 2.85, 3.03, 3.03, 3.63]
+  },
+  {
+    "role": "Varen",
+    "name": "Valerius - Arrogant Prince",
+    "voice": "varen-fqp5km",
+    "voice_id": "Vpystn6DH6JceRJWbGhF",
+    "generation_id": "p4OU6ze03fS5WQ4P0mkk",
+    "pcmSha256": "07c2859e274daeca912dadfe05dafa7f7abcd8523dd4c43e67c6b65b4a47aedc",
+    "bounds": [0.3, 0.57, 0.6, 0.87, 0.87, 1.199608, 1.199608, 1.92, 2.43, 2.61, 2.61, 2.7, 2.7, 2.88, 2.88, 3.27, 3.27, 3.9]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-ksfjf3",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "59SLdBm1BLD8MuYNfiLt",
+    "pcmSha256": "f9b64b23a9b02e545aa06a1c9540d7bdeb1caab689ed911b3ad78c0c6ae8b440",
+    "bounds": [0.27, 0.78, 1.2, 1.41, 1.41, 1.98, 2.07, 2.25, 2.25, 2.49, 2.49, 2.91, 2.91, 3.12, 3.12, 3.24, 3.24, 4.05]
+  },
+  {
+    "role": "Varen",
+    "name": "Valerius - Arrogant Prince",
+    "voice": "varen-pkwgl9",
+    "voice_id": "Vpystn6DH6JceRJWbGhF",
+    "generation_id": "VlPrTcdkZJOhV2dCoJXO",
+    "pcmSha256": "976d91075be9ce7137ca6b928de5eb4b2a787aa69d4dcd62b08768875b39b4b4",
+    "bounds": [0.27, 0.6, 0.63, 1.17, 1.23, 1.77, 2.31, 2.61, 2.61, 2.79, 2.79, 2.91, 2.91, 3.27, 3.27, 3.93]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-1vzuab9",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "CNlgqrgkg4QEC1UYgmJm",
+    "pcmSha256": "f32bca2ea7fd8710b00d32290a46f50ce48ef1a69a385e7d50201b94f4f37123",
+    "bounds": [0.27, 0.72, 1.38, 1.56, 1.56, 2.07, 2.07, 2.19, 2.19, 2.85, 2.88, 3.12, 3.12, 3.39, 3.39, 3.75, 3.75, 4.02, 4.02, 4.17, 4.17, 4.53, 4.56, 5.1]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-1vueml8",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "9WaLHUFavJ7wcWmiRxwX",
+    "pcmSha256": "93e20e3d8a06525fc94a18d012ac106ddc6d93d75d8ac20ed47196911900c7d7",
+    "bounds": [0.33, 0.54, 0.54, 0.87, 0.9, 1.17, 1.17, 1.5, 1.5, 1.65, 1.65, 2.25, 2.28, 2.4, 2.4, 2.88, 2.88, 3.45]
+  },
+  {
+    "role": "Varen",
+    "name": "Valerius - Arrogant Prince",
+    "voice": "varen-1wypetg",
+    "voice_id": "Vpystn6DH6JceRJWbGhF",
+    "generation_id": "C05QMn8vJbHFsyxCzBiF",
+    "pcmSha256": "0894bf2e740cd13805c3179a26e6c3f010beb833422842dc3012f08921dbb3a6",
+    "bounds": [0.27, 0.9, 1.2, 1.32, 1.32, 1.53, 1.53, 1.8, 1.8, 1.95, 1.95, 2.07, 2.07, 2.55, 2.64, 2.94, 2.94, 3.15, 3.15, 3.75, 4.2, 4.35, 4.35, 4.65, 4.71, 5.01, 5.01, 5.88]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-uf6unf",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "tgTYzmAWakMH0J29W4h3",
+    "pcmSha256": "e8eaf250186adc43addff9b47bd4a30d402b3e62b45435c255119c275931c9b6",
+    "bounds": [0.27, 0.54, 0.54, 0.87, 0.87, 1.05, 1.05, 1.5, 2.07, 2.25, 2.25, 2.37, 2.37, 2.43, 2.43, 2.82, 2.82, 3.0, 3.0, 3.39, 3.39, 3.51, 3.51, 3.69, 3.69, 4.14, 4.14, 4.56]
+  },
+  {
+    "role": "Guard",
+    "name": "Jase - Rough Intense British Cinematic",
+    "voice": "guard-2vhvvl",
+    "voice_id": "kTSNDDkx34wKsrujmdm1",
+    "generation_id": "329JF0jCPKabQEyGjDip",
+    "pcmSha256": "710b69533dc28e03369980960e277b93576ecb7d192542da0a485684dfa132b8",
+    "bounds": [0.33, 0.48, 0.48, 0.99, 1.02, 1.26, 1.26, 1.89]
+  },
+  {
+    "role": "Ilse",
+    "name": "Aurora - British female resonant, wise.",
+    "voice": "ilse-jatap3",
+    "voice_id": "36vXZVpHB6kztsgZIQYZ",
+    "generation_id": "dGjYc7pClraOGyFXwEbi",
+    "pcmSha256": "d685f88881ba73b14d4ea42731c6c70d06e48652af858cfeb5611ee291104a33",
+    "bounds": [0.27, 0.48, 0.48, 0.93, 0.93, 1.08, 1.08, 1.62, 1.92, 2.34, 2.43, 2.73, 2.73, 2.79, 2.79, 3.27, 3.45, 3.84, 4.02, 4.29, 4.29, 4.38, 4.38, 4.8]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-8gd8l",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "J9IbYskpCX6HTuYiNVZQ",
+    "pcmSha256": "e93d737cb20e44f82ed4a840ea7dcc4d2fe829667ef2f6ceb7329b25164210a4",
+    "bounds": [0.27, 0.42, 0.42, 0.6, 0.6, 1.02, 1.02, 1.41, 1.44, 1.62, 1.62, 1.74, 1.74, 2.22]
+  },
+  {
+    "role": "Ilse",
+    "name": "Aurora - British female resonant, wise.",
+    "voice": "ilse-gvjl6p",
+    "voice_id": "36vXZVpHB6kztsgZIQYZ",
+    "generation_id": "Y2MIqVgibRem3BB4gp6P",
+    "pcmSha256": "fef64304d916f0f2fe2e8f8e805755011c479a3cd5b8d57796b32158dc129619",
+    "bounds": [0.3, 0.42, 0.42, 0.81, 0.81, 1.2000000000000002, 1.2, 1.35, 1.35, 1.98, 1.98, 2.37, 2.37, 2.85, 2.85, 3.06, 3.06, 3.36, 3.66, 3.84, 3.84, 4.26, 4.26, 4.65, 4.95, 5.28, 5.28, 5.82, 5.82, 6.0, 6.0, 6.36, 6.36, 6.66]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-n6vv70",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "M5jErCfjoJV63wtQ42eU",
+    "pcmSha256": "db2ce69cd2ee7e63fa6b9f93e8c2213a640826f7e943e902b8c437885c49a678",
+    "bounds": [0.27, 0.66, 0.66, 1.23, 1.35, 1.56, 1.56, 1.86, 1.86, 1.98, 1.98, 2.46, 2.46, 2.61, 2.61, 3.12, 3.12, 3.27, 3.27, 3.78, 3.78, 4.41]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-1fs9ty0",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "m4LisNrNJI4WnccywBa3",
+    "pcmSha256": "10e70a1b410e988a54a33ebc8b19506bd6046d44400da91516a7f3f85946f2d8",
+    "bounds": [0.3, 0.69, 0.69, 0.87, 0.87, 0.979057, 0.99, 1.59, 1.71, 1.83, 1.83, 2.1, 2.1, 2.7, 3.06, 3.18, 3.190496, 3.33, 3.33, 3.51, 3.51, 3.63, 3.63, 3.75, 3.75, 4.02, 4.02, 4.5]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-code0d",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "hRYde7nYn4bGSbcyP2Cx",
+    "pcmSha256": "762e9b666e4d8e816d8a308100778ab3350917088761679dae73054275741b09",
+    "bounds": [0.24, 0.45, 0.45, 0.72, 0.72, 0.93, 0.93, 1.35, 1.41, 1.65, 1.65, 1.77, 1.77, 2.19, 2.19, 2.55, 2.55, 2.67, 2.67, 3.09]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-1kqjst0",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "3E0jneJZ2KSxZeByIhon",
+    "pcmSha256": "da8fb21effcb519c05a8a4a5d5a661354840b0f7d3fb3eaa60d4e0ee7d439d40",
+    "bounds": [0.3, 0.54, 0.54, 0.69, 0.69, 0.81, 0.81, 1.17, 1.17, 1.35, 1.38, 1.65, 1.65, 2.1, 2.1, 2.64]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-1l14rcy",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "1W5CU1wfr6WQHIKVmy2K",
+    "pcmSha256": "6bc0ca74d3f91ce7c1e6f4117c21cdc18486693674712ca3700cf54bde0f39c7",
+    "bounds": [0.27, 0.87, 0.96, 1.11, 1.11, 1.26, 1.26, 1.86, 2.34, 2.55, 2.55, 2.67, 2.67, 2.73, 2.73, 3.24, 3.24, 3.48, 3.48, 3.75, 3.75, 3.78, 3.795386, 4.26, 4.26, 4.83, 5.04, 5.25, 5.25, 5.58, 5.58, 6.33]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-10nwz3c",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "K274OT3QoUSDx5G7J3Jc",
+    "pcmSha256": "d6f6544481d62eb2e8b7604665428cceeb41b544a629a3856189ca320b4995a4",
+    "bounds": [0.3, 0.48, 0.491934, 0.78, 0.78, 0.9, 0.9, 1.17, 1.17, 1.32, 1.32, 1.68]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-1qgzkzx",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "6oUhZObUCWeGo3NwMKx1",
+    "pcmSha256": "721f07096cf2b6b800144477fa9e6a621329b91959e0fc3bdd4e13bc08fb454e",
+    "bounds": [0.3, 0.6, 0.6, 0.96, 0.99, 1.59]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-71gayt",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "rVOwDwl5631cpzVjNUsB",
+    "pcmSha256": "f5b036107a0c0d72223b80ba6427f6932cd9bb1d261f26facba626aadb1efc1c",
+    "bounds": [0.27, 0.39, 0.39, 1.08, 1.17, 1.32, 1.32, 1.41, 1.41, 1.83, 1.83, 2.01, 2.01, 2.28, 2.28, 2.46, 2.46, 3.06, 3.12, 3.27, 3.27, 3.39, 3.39, 3.93, 3.93, 4.05, 4.05, 4.26, 4.26, 4.83]
+  },
+  {
+    "role": "Hedda",
+    "name": "Tess - Direct and Grounded",
+    "voice": "hedda-15upg75",
+    "voice_id": "4BAlflaQyhIcCfHiEI7x",
+    "generation_id": "ETj4jN2vrxJlOCG7vYbY",
+    "pcmSha256": "1069f91a09c8fe075a3c8b98792890750b6bf1ef666d31802ac861d2c02ed3a8",
+    "bounds": [0.33, 0.48, 0.48, 0.6, 0.6, 1.05, 1.41, 1.59, 1.59, 1.77, 1.77, 1.86, 1.86, 2.25, 2.67, 2.876385, 2.876385, 3.06, 3.06, 3.12, 3.12, 3.51, 3.51, 3.75, 3.75, 4.05]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-sdkfsw",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "hVPMl0eszSPQNuCImpt2",
+    "pcmSha256": "415defb25470cf07f81a3de91e0a3af0db528aa1c26144cb78556d71b1e96f1c",
+    "bounds": [0.27, 0.39, 0.39, 0.87, 0.87, 1.29, 1.29, 1.47, 1.53, 2.25]
+  },
+  {
+    "role": "Hedda",
+    "name": "Tess - Direct and Grounded",
+    "voice": "hedda-1samzn1",
+    "voice_id": "4BAlflaQyhIcCfHiEI7x",
+    "generation_id": "kNoZcMEEp0b5jPJiERrd",
+    "pcmSha256": "97f279ec8590c445af966f8335dd5e6f01690feda5778bfe3b1957a63bf297ba",
+    "bounds": [0.3, 0.75, 0.75, 1.14, 1.14, 1.26, 1.26, 1.68]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-dshh88",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "151mTDU6aLaNFoX7B0iT",
+    "pcmSha256": "9751514fa237ec44bac343379ba6af9927de8d78fba0877d159232cfcebac7ca",
+    "bounds": [0.27, 0.87, 0.9, 1.11, 1.11, 1.23, 1.23, 1.32, 1.32, 1.56, 1.56, 2.25, 2.67, 3.06, 3.06, 3.33, 3.33, 3.45, 3.45, 3.96, 4.05, 4.44, 4.44, 4.56, 4.56, 5.13]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-1wk9usj",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "gXZTyhPAMg70vDUiCAD4",
+    "pcmSha256": "932ecbbf0568d767dc1bfb30edc66fdd1ec9a592b8d6f571f7292020c9ffeb71",
+    "bounds": [0.24, 0.57, 0.57, 1.11, 1.11, 1.5, 1.5, 1.95]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-91jiv0",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "PDN3lYl37p6QURAU9wuQ",
+    "pcmSha256": "64bd2e8609077d5083f65833798b9c2f7a1d3c2c8d2a1e6e1d0a58e322e89b68",
+    "bounds": [0.27, 0.66, 0.66, 1.23, 1.23, 2.04]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-6p4kz6",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "S1tHWksxf9oOGyR0unBn",
+    "pcmSha256": "62f77bedc0661a38d1916a5215b889bc9e30e9c3addf4e913025e51076e9589e",
+    "bounds": [0.24, 0.6, 0.6, 1.14, 1.14, 1.8, 1.92, 2.49]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-k0g2ra",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "dWGqMjSK93tshztUXRP9",
+    "pcmSha256": "0eb643922b9392d7473fb18837b961dc779f6cd400012557ab6b2160bab1a90f",
+    "bounds": [0.3, 0.48, 0.48, 0.75, 0.75, 0.87, 0.883036, 1.38, 1.38, 2.1, 2.25, 2.76, 2.94, 3.15, 3.15, 3.24, 3.24, 3.69, 3.69, 4.17]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-1a298sb",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "wrIKKFDKoH5nCbFJDwgV",
+    "pcmSha256": "24640eaa53fe99393b101793bd336b6a69b97039f1b3ec785127005b38ecd1fe",
+    "bounds": [0.3, 0.72, 0.72, 0.87, 0.87, 1.29, 1.29, 1.38, 1.38, 1.83, 1.83, 1.95, 1.95, 2.27, 2.27, 2.43, 2.43, 2.55, 2.58, 2.67, 2.67, 3.18, 3.54, 3.78, 3.78, 3.93, 3.93, 4.23, 4.23, 4.53, 4.53, 4.77, 4.77, 4.95, 4.95, 5.04, 5.04, 5.64]
+  },
+  {
+    "role": "Tam",
+    "name": "Peasant, Villager, Unit, Farmer, Town Crier - Character",
+    "voice": "tam-k52sdu",
+    "voice_id": "chcMmmtY1cmQh2ye1oXi",
+    "generation_id": "OUDcljsMh5YlbDT1g6lY",
+    "pcmSha256": "bf3a3e28670f51162cc662440a58f016def6a310111cab5b0a90b7e7eaffe83d",
+    "bounds": [0.27, 0.51, 0.51, 0.69, 0.69, 0.93, 0.99, 1.71, 2.22, 2.46, 2.46, 2.61, 2.61, 2.73, 2.73, 2.94, 2.94, 3.15, 3.15, 3.27, 3.27, 3.87, 4.35, 4.65, 4.65, 5.13, 5.13, 5.37, 5.37, 5.97, 6.3, 6.51, 6.51, 6.99, 6.99, 7.86]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-1rwoe96",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "8YlG1EpAKccUbpQcfM2l",
+    "pcmSha256": "0e759ef328416ce4df93b182c5a8790a097546d85a38492e7d3b17721b6fc0fb",
+    "bounds": [0.27, 0.54, 0.54, 0.69, 0.69, 1.26, 1.26, 1.65, 1.92, 2.22, 2.22, 2.7]
+  },
+  {
+    "role": "Tam",
+    "name": "Peasant, Villager, Unit, Farmer, Town Crier - Character",
+    "voice": "tam-1awdmfu",
+    "voice_id": "chcMmmtY1cmQh2ye1oXi",
+    "generation_id": "0RxImzDBwm67Ik2bVYtb",
+    "pcmSha256": "a10f6f7989a125f6b2d3a028c87905c5b6a061019d0eb4237604a7b4df5cec80",
+    "bounds": [0.27, 0.75, 0.9, 1.11, 1.11, 1.23, 1.23, 1.92, 1.92, 2.1, 2.1, 2.16, 2.182907, 2.73, 2.73, 2.85, 2.85, 3.15]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-1ff464i",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "h9ehN1ALt2VebFPsyZf5",
+    "pcmSha256": "69eac0f966cae4e56c0130981ac038a6663325373743813952aec1799815ef9e",
+    "bounds": [0.27, 0.51, 0.51, 0.63, 0.63, 1.23, 1.71, 1.89, 1.89, 2.07, 2.07997, 2.76]
+  },
+  {
+    "role": "Tam",
+    "name": "Peasant, Villager, Unit, Farmer, Town Crier - Character",
+    "voice": "tam-1wo2qrx",
+    "voice_id": "chcMmmtY1cmQh2ye1oXi",
+    "generation_id": "Cpe8nDYZpVfVMJf70KKf",
+    "pcmSha256": "15e050e203a5031449a12e9aebc3918eb617fee712d3cb16081caa589f005c57",
+    "bounds": [0.33, 0.57, 0.6, 0.87, 0.87, 1.02, 1.02, 1.35, 1.35, 1.77, 1.77, 1.92, 1.92, 2.55]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-13dif3i",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "ZYZJV3yWRD0lg7Fqq9bG",
+    "pcmSha256": "fb43d028f76f92028abc986a7763988dcbb691aca0d5bad81b07ce5a2dd3e42e",
+    "bounds": [0.27, 0.45, 0.45, 0.63, 0.63, 1.23]
+  },
+  {
+    "role": "Mardek",
+    "name": "Severin - Powerful & Commanding",
+    "voice": "mardek-1f2sovd",
+    "voice_id": "ib8aaABAPZQpTo6hx8Jr",
+    "generation_id": "38MKAI8HP2sLY2eZzilw",
+    "pcmSha256": "dba1decd178cd996f82dd4bb1d7c383033aaf9ba3f86e4672428f7c3a7d48c66",
+    "bounds": [0.27, 0.42, 0.42, 1.08, 1.14, 1.29, 1.29, 2.04, 2.13, 2.88, 3.36, 3.63, 3.63, 4.08, 4.08, 4.23, 4.23, 4.65, 4.65, 4.92, 4.92, 5.52, 5.52, 5.67, 5.67, 6.21, 6.69, 6.84, 6.84, 7.26, 7.26, 7.44, 7.44, 7.62, 7.62, 8.16, 8.16, 8.43, 8.43, 8.49, 8.49, 9.3]
+  },
+  {
+    "role": "Varen",
+    "name": "Valerius - Arrogant Prince",
+    "voice": "varen-kqza6e",
+    "voice_id": "Vpystn6DH6JceRJWbGhF",
+    "generation_id": "l4gMFRUVJ8tKECGSjKN6",
+    "pcmSha256": "bae088b323f388982530af33b1efe1e86c9a38bb9a1a9dfdb32569a24d0e8362",
+    "bounds": [0.27, 0.96, 1.14, 1.41, 1.41, 1.44, 1.44, 1.59, 1.59, 2.22, 2.55, 2.7, 2.7, 3.09, 3.09, 3.33, 3.33, 3.45, 3.45, 3.75, 3.756891, 3.99, 3.99, 4.08, 4.08, 4.83]
+  },
+  {
+    "role": "Mardek",
+    "name": "Severin - Powerful & Commanding",
+    "voice": "mardek-1gdcnf8",
+    "voice_id": "ib8aaABAPZQpTo6hx8Jr",
+    "generation_id": "FNzKVqs01W6mm9eAEoUb",
+    "pcmSha256": "57693535f8a6ddee9cc2bce189b58a34eeaf60d4e6edf01c51d3e3b790ef6abb",
+    "bounds": [0.27, 0.63, 0.63, 1.02, 1.08, 1.56, 1.56, 1.77, 1.77, 2.28, 2.79, 2.94, 2.94, 3.51, 3.6, 4.32, 4.86, 5.04, 5.04, 5.28, 5.28, 5.37, 5.37, 5.79, 6.27, 6.48, 6.48, 6.66, 6.66, 6.99, 6.99, 7.17, 7.17, 7.29, 7.29, 7.74]
+  },
+  {
+    "role": "Mardek",
+    "name": "Severin - Powerful & Commanding",
+    "voice": "mardek-1g0a863",
+    "voice_id": "ib8aaABAPZQpTo6hx8Jr",
+    "generation_id": "8QQmNnGhh9dsItsoYuuN",
+    "pcmSha256": "28ae689513f5145d2f671c8c031540e4a67a565e5760e9fb8e5146bdcc2edc2f",
+    "bounds": [0.3, 0.48, 0.48, 0.57, 0.57, 0.96, 0.96, 1.02, 1.02, 1.74, 1.83, 2.01, 2.01, 2.31, 2.31, 2.7, 2.73, 3.06, 3.06, 3.18, 3.18, 3.24, 3.24, 3.93, 4.59, 5.04, 5.04, 5.16, 5.16, 5.67, 5.67, 5.88, 5.88, 6.3, 6.33, 7.11]
+  },
+  {
+    "role": "Varen",
+    "name": "Valerius - Arrogant Prince",
+    "voice": "varen-1y7eska",
+    "voice_id": "Vpystn6DH6JceRJWbGhF",
+    "generation_id": "nMA3nbmmFqHjEedKwNvj",
+    "pcmSha256": "683d569fa54afcd38e653b388c133b1bd956501ffc7e7939f69db876f137f0f2",
+    "bounds": [0.27, 0.81, 1.14, 1.29, 1.29, 1.47, 1.47, 1.53, 1.53, 2.16]
+  },
+  {
+    "role": "Varen",
+    "name": "Valerius - Arrogant Prince",
+    "voice": "varen-ockt2r",
+    "voice_id": "Vpystn6DH6JceRJWbGhF",
+    "generation_id": "rUmyQkYr1DX3fKxsZeBi",
+    "pcmSha256": "955b7e02aa0d3aadf76c4b8a0cb8a537948d823c6d8f89a05bb660ac02839316",
+    "bounds": [0.27, 0.45, 0.45, 0.9, 0.9, 1.41, 1.44, 1.62, 1.62, 1.71, 1.71, 2.28]
+  },
+  {
+    "role": "Aldwyn",
+    "name": "Elderon - Dramatic and Intimidating",
+    "voice": "aldwyn-103tyoo",
+    "voice_id": "NwyAvGnfbFoNNEi4UuTq",
+    "generation_id": "8NsCkMiTEr0iubDQb74h",
+    "pcmSha256": "69944877c7cc54cb1a060c469df488b2214eae3a97e2af64d303f0190deb3b9a",
+    "bounds": [0.27, 0.51, 0.51, 0.96, 0.96, 1.2, 1.2, 1.32, 1.32, 1.74, 1.74, 1.92, 1.92, 2.7]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-12ir7x6",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "iNjsrmFzDcIIRwBNQgda",
+    "pcmSha256": "155712870a8672312d40d33769cb82ae6f2b167e0f52c1d2427a947dcb0a6b8f",
+    "bounds": [0.3, 0.51, 0.51, 0.69, 0.69, 1.02, 1.02, 1.05, 1.05, 1.89, 2.22, 2.4, 2.4, 2.7, 2.7, 2.82, 2.82, 3.12, 3.12, 3.21, 3.21, 3.63, 3.99, 4.11, 4.11, 4.32, 4.32, 4.44, 4.44, 4.62, 4.62, 4.77, 4.77, 5.28]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-1o0aelq",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "s2LKKl9EqnQ586M0kOL9",
+    "pcmSha256": "c5732986dce0fb8981f3e99d2ca8b56dedd0dc0f56ddaec06182bbebc4788679",
+    "bounds": [0.3, 0.57, 0.57, 0.66, 0.66, 0.81, 0.81, 1.23]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-17at0vb",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "CPiWxFvTNCIXfLL7AoXB",
+    "pcmSha256": "13462f0dbf9f013f0c79bd3d16e13d117e62abcdabea4b25dd6e007e7f286474",
+    "bounds": [0.33, 0.51, 0.51, 1.11, 1.11, 1.35, 1.35, 2.04, 2.31, 2.49, 2.49, 2.64, 2.64, 3.15]
+  },
+  {
+    "role": "Teodor",
+    "name": "Cassian - British, Noble, Handsome, Dark",
+    "voice": "teodor-12arfk",
+    "voice_id": "Veg2qijYoJAS8VPKOOmi",
+    "generation_id": "t7nVp7Cga82Z9Yrye5Ms",
+    "pcmSha256": "1ddfa2bc46b48a2fbb9571fa5e4c7d34a3f484db6cbd0a03c85431cfb76d43f9",
+    "bounds": [0.24, 0.42, 0.42, 0.72, 0.72, 0.81, 0.81, 1.35, 1.56, 1.98, 2.01, 2.19, 2.19, 2.52, 2.52, 2.88, 3.12, 3.45, 3.45, 3.93, 3.93, 4.14, 4.14, 4.8]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-6dmglk",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "lipOt56fvgy83ZM9YpTf",
+    "pcmSha256": "5034de3c044cffd4ae0f783c5134ad47b6bb9e0ce35722e29309c983f9f5d607",
+    "bounds": [0.3, 0.51, 0.51, 0.93, 0.93, 1.26, 1.26, 1.56, 1.56, 2.04, 2.07, 2.73]
+  },
+  {
+    "role": "Brannoc",
+    "name": "Gideon – Rugged, Gravelly and Northern",
+    "voice": "brannoc-lp6itf",
+    "voice_id": "q1h5HGdnfVxp4TXTJRNN",
+    "generation_id": "WL7U797bocIyrrI8mzMq",
+    "pcmSha256": "4a042bd9ea2ee892ef6b0bb86b68d8623781daa1e2c464a6256f7c4af2474c87",
+    "bounds": [0.27, 0.42, 0.42, 0.6, 0.6, 0.75, 0.75, 1.17, 1.17, 1.56, 1.56, 1.89, 1.89, 2.04, 2.04, 2.13, 2.13, 2.4, 2.4, 2.7, 3.27, 3.45, 3.45, 3.51, 3.51, 3.78, 3.78, 3.9, 3.9, 4.23, 4.23, 4.5, 4.5, 4.8, 4.8, 5.16, 5.46, 5.61, 5.61, 5.7, 5.7, 5.79, 5.79, 5.94, 5.94, 6.3, 6.3, 6.42, 6.42, 6.66]
+  }
+]

@@ -37,9 +37,9 @@ The bell, two ropes, family rivalry and civilian escape are the visual through-l
 
 ### Voices and assets
 
-The playtest uses local Kokoro v1.0 ONNX readings of the original script. Aldwyn uses bm_george, Teodor bm_fable, Varen bm_daniel, Brannoc bm_lewis, Ilse bf_isabella, Hedda bf_emma, Tam am_michael, Mardek am_onyx and the guard am_fenrir. These are stock voices. The game plays the exported MP3 files locally. There is no synthesis service at runtime. A script change gives a line a new filename. Run `node --experimental-strip-types --test tests/campaign-film.test.ts` to check the voice set after editing.
+All 52 spoken Act I cues play pre-generated ElevenLabs MP3s. Aldwyn uses Elderon, Teodor uses Cassian, Varen uses Valerius, Brannoc uses Gideon, Ilse uses Aurora, Hedda uses Tess, Tam uses Peasant, Mardek uses Severin and the guard uses Jase. [[voices.json]] records each take. Five arrival cues over playable yards retain the original local Kokoro recordings. The game never calls a speech service. A script change gives a line a new filename. Run `node --experimental-strip-types --test tests/campaign-film.test.ts tests/campaign-detail.test.ts` after editing.
 
-Aldwyn, Ilse, Teodor, Varen, Brannoc and Mardek have their own campaign models. The feast uses a prerendered performance with fitted eyes, timed lip closures and hand animation. Live dialogue uses lighter copies with measured eye lines, blinks and voice-driven jaws. Hedda, Tam and the background guard retain the original rigs. The map miniatures and battle units are unchanged. The horse in Tam’s scene is described in the caption. The camera cuts from the story set to the playable battlefield.
+The six leads, Hedda, Tam, the guard and the sentry use full source meshes and 2K textures when available on Richer detail. Each set keeps its cast until the cut to another set. Faster detail uses the smaller models. [[speech.json]] contains the 24 Hz lip controls for both live and filmed dialogue. The map miniatures, arrival lines and battle units keep their own rendering and sound. The horse in Tam’s scene is described in the caption. The camera cuts from the story set to the playable battlefield.
 
 ### Review coverage
 
