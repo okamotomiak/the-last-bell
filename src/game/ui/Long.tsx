@@ -4,12 +4,12 @@ import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
-import { ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { pickTool } from '../actions.ts';
 import { BUILDS, isBuild } from '../../sim/fortifications.ts';
 import type { Tool } from '../editing.ts';
-import { alive, capLeader, hpAt, since, type Recording } from '../recording.ts';
+import { alive, capLeader, hpAt, indexOf, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
 import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
 import { halls, train } from '../squad.ts';
@@ -49,7 +49,7 @@ export function LongStatus() {
         <small>{Object.keys(L.sites).some(id => id.startsWith('pile') || id.startsWith('store')) ? 'Goods count once they are set down on a stockpile. A short walk earns more. Each stockpile has room for 250 of everything, a storehouse for 150.' : 'You have no stockpile, so goods go to the bell, where little fits. Build one under Village.'}</small>
         <small>{weather.rain > 0 ? 'Rain · reduced grip and range' : weather.until > 0 ? `Rain in ${Math.ceil(weather.until)} s` : 'Clear skies'}</small>
       </Menu>
-      <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Houses make room for more.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
+      <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Build or upgrade houses to make room.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
       <Menu n="timer" label={`Wave ${L.coming.n} in ${span(L.next)}`} className="next" face={<><span className="dim">Wave {L.coming.n}</span><b className={`num ${L.next < 10 ? 'bad' : ''}`}>{span(L.next)}</b></>}>
         <h3>Wave {L.coming.n}{L.coming.big ? ', a large one' : ''}</h3><ul className="coming two-col">{comers(L.coming).map(x => <li key={x.k}><Icon n={x.k} size={20} /><span>{x.text}</span></li>)}</ul>
         <button type="button" className="btn" data-shut disabled={L.next <= 5} onClick={() => order({ type: 'call' })}>Let them come now</button>
@@ -136,11 +136,22 @@ function Hall({ id, L }: { id: string; L: Ledger }) {
 function Handle({ r, L }: { r: Recording; L: Ledger }) {
   useTick(); const sel = useGame(g => g.sel), b = r.bodies.find(x => x?.id === sel), set = useGame(g => g.set); if (!sel || !b || b.side === 'raid' || b.frame || b.kind === 'bell' || !alive(b, player.cursor) || !b.type) return null;
   if (b.kind === 'unit') return b.type === 'villager' || isDown(r, b.id, player.cursor) ? null : <div className="tools"><button type="button" className="btn" onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}>Back to village work</button></div>;
-  if (!isKind(b.type)) return null; const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(PRICE[k], b.parent ? 0.2 : 0.5 * (1 - wear));
+  if (!isKind(b.type)) return null; const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price) : PRICE[k], b.parent ? 0.2 : 0.5 * (1 - wear));
+  const burning = k === 'house' && indexOf(r).fires.get(sel)?.some(([from, to]) => from <= player.cursor && player.cursor < to);
   return <>
     {L.repairs?.[sel] && <small>Repair ordered · {Math.ceil(L.repairs[sel] / 0.14)} s of work left</small>}
     {site && wear >= 0.55 && <small className="bad">Unsafe · repair to reopen</small>}
     {site && site.done >= 1 && L.ways[sel] !== undefined && <small className={L.ways[sel] > 9 ? 'warm' : ''}>{Object.keys(L.sites).some(id => id.startsWith('pile') || id.startsWith('store')) ? 'Stockpile' : 'No stockpile. The bell is'} {Math.round(L.ways[sel])} m away{L.ways[sel] > 9 ? '. One closer by would bring in more' : ''}</small>}
+    {k === 'house' && site && site.done >= 1 && <>
+      <small>{site.expanded ? 'Upgraded · ' : ''}{wear >= .55 ? 'When repaired, room for ' : 'Room for '}{houseRoom(site, L.known.includes('lofts'))} people</small>
+      {!site.expanded && <div className="tools">
+        <button type="button" className="btn" disabled={burning || wear >= .55 || !!short(L.stock, HOUSE_UPGRADE.price)}
+          aria-label={`Upgrade +${HOUSE_UPGRADE.places} places for ${priceText(HOUSE_UPGRADE.price)}`}
+          title={burning ? 'Put out the fire first' : 'Upgrade this house once'} onClick={() => order({ type: 'expand', id: sel })}>
+          Upgrade +{HOUSE_UPGRADE.places} <Icon n="people" size={18} /> <Cost p={HOUSE_UPGRADE.price} have={L.stock} />
+        </button>
+      </div>}
+    </>}
     {k === 'pile' && site && site.done >= 1 && <small>Raiders can burn it or carry goods off. Keep soldiers close.</small>}
     {k === 'barracks' && site && wear < 0.55 && <Hall id={sel} L={L} />}
     {site && site.done < 1 && <><Meter v={site.done} tone="warm" label="Going up" /><small>Ready in {Math.ceil((1 - site.done) * K!.build)} s</small></>}

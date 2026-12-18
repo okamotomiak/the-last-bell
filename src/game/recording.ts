@@ -144,6 +144,7 @@ export class Index {
     const e = blows[since(blows, tick - 32)];
     if (e && e.tick <= tick + 32) return e;
   }
+  engineDamage = new Map<string, SimEvent[]>();
   impacts = new Map<string, SimEvent[]>();
   impact(id: string, tick: number) {
     const list = this.impacts.get(id);
@@ -152,6 +153,7 @@ export class Index {
   ladders: BodyMeta[] = [];
   raiders: BodyMeta[] = [];
   carts: BodyMeta[] = [];
+  throwers: BodyMeta[] = [];
   rockPiles: BodyMeta[] = [];
   guards: BodyMeta[] = [];
   rockDrops: SimEvent[] = [];
@@ -178,6 +180,7 @@ export class Index {
       this.slot.set(b.id, b.slot);
       if (b.kind === 'ladder') this.ladders.push(b);
       if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg') this.raiders.push(b);
+      if (b.kind === 'engine' && (b.type === 'catapult' || b.type === 'trebuchet')) this.throwers.push(b);
       if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
       if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);
@@ -185,6 +188,15 @@ export class Index {
     }
     for (; this.ne < r.events.length; this.ne++) {
       const e = r.events[this.ne];
+      if(e.type==='part'||e.type==='wrecked'||e.type==='repair'){
+        const id = e.type==='repair' ? e.other ?? e.id : e.id;
+        const k = this.slot.get(id);
+        if(k!==undefined && r.bodies[k].kind==='engine') {
+          const events=this.engineDamage.get(id);
+          if(events)events.push(e);
+          else this.engineDamage.set(id,[e]);
+        }
+      }
       if (e.type === 'release' && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
       else if (e.type === 'ignite') this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]);
       else if (e.type === 'doused' || e.type === 'burnt') {

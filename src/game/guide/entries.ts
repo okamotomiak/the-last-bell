@@ -14,7 +14,7 @@ import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { FOLK } from '../../sim/units.ts';
-import { ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
+import { HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
 import { ENEMIES, RAIDERS } from '../story.ts';
 
@@ -246,10 +246,10 @@ house('quarry', [], {
   bad: ['Raiders with torches', 'Starting too late. Trebuchets do not wait for your stone'], also: ['stone', 'study', 'store'],
   know: { text: 'The Hills and Holes at Barnack are what a medieval quarry leaves behind. Stone from these pits built Peterborough and Ely cathedrals. The dips are now a nature reserve full of wild flowers.', source: 'Historic England, Mines and Quarries', url: 'https://historicengland.org.uk/images-books/publications/iha-preindustrial-mines-quarries/heag223-pre-industrial-mines-and-quarries' },
 });
-house('house', [['Room for', `${BASE.house} people`]], {
+house('house', [['Room for', `${BASE.house} people`], ['Upgrade', `+${HOUSE_UPGRADE.places} for ${priceText(HOUSE_UPGRADE.price)}`]], {
   what: 'A small timber house with a thatched roof. More houses mean more people.',
   how: [`The bell yard has room for ${BASE.room} people, and each house adds ${BASE.house}. Soldiers count too.`, `When there is a free place and ${BASE.grow} food to spare, someone new moves in every ${BASE.every} seconds. They stop coming while raiders are inside.`],
-  steps: ['Watch the people count at the top. When it turns orange the village is full.', 'Pick House under Village and set it well behind the wall.', 'Make sure there is food, or the beds stay empty.'],
+  steps: ['Watch the people count at the top. When it turns orange the village is full.', 'Set a house on open ground behind the wall.', 'Select a finished house and choose Upgrade once. Lofts adds another place even after the upgrade.', 'Make sure there is food, or the beds stay empty.'],
   good: ['More hands for farms and yards', 'More soldiers, since each one starts as a villager', 'Lofts, an idea that adds a place to every house'],
   bad: ['Fire. Thatch burns fast', 'Houses without farms. People will not come to an empty table'], also: ['villager', 'farm', 'torch'],
   know: { text: 'At Wharram Percy in Yorkshire people lived in the same village for about 600 years. Then sheep took the place of the fields and the houses were left. You can still walk over their outlines in the grass.', source: 'English Heritage, Wharram Percy', url: 'https://www.english-heritage.org.uk/visit/places/wharram-percy-deserted-medieval-village/history' },

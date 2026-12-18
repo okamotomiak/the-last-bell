@@ -60,7 +60,7 @@ test('poses stay independent across palette growth, including a turned warg and 
       const data = actor['poses'].value.image.data as Float32Array;
       for (let i = 0; i < n; i++) {
         for (let j = 0; j < count; j++) {
-          const m = new Matrix4().fromArray(data, 16 * (16*i + j));
+          const m = new Matrix4().fromArray(data, actor['poses'].value.image.width * 4*i + j*16);
           assert.ok(m.elements.every(Number.isFinite) && m.determinant() > .001, name);
           assert.ok(Math.abs(m.elements[12] - i*3) < 2, name);
         }
