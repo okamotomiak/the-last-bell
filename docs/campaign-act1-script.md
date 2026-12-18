@@ -21,6 +21,13 @@ Stage notes in *italics* are for us, not shown in game.
 
 ## Prologue: The Feast
 
+> **Context.** The great hall of Kingsbell, the night before Teodor is crowned. It is the
+> only time the player sees the family whole, so each line plants something that pays off
+> later: Teodor's careless joke (his flaw), Aldwyn's gentle rebuke (he will not shame either
+> son in public), and the private talk where Varen's real wound shows. Aldwyn's promise,
+> "there is a place for you in this kingdom too", is repeated by Teodor at the very end.
+> The cup of wine is the only hint of what Varen does. Plays as stills and voice, no gameplay.
+
 *Still image: the great hall of Kingsbell, the Old Bell hung above, its two ropes.*
 
 **Aldwyn:** Tomorrow the Old Bell rings for Teodor. Both my sons will hold its ropes. One to
@@ -32,7 +39,7 @@ be crowned, one to stand beside him. That is how Edrun has always been kept.
 
 *Laughter. Varen sets down his cup.*
 
-**Aldwyn:** Teodor.
+**Aldwyn:** Teodor...
 
 *That is all he says. The hall goes quiet.*
 
@@ -46,24 +53,39 @@ be crowned, one to stand beside him. That is how Edrun has always been kept.
 
 **Aldwyn:** No. It means I have loved you the longest.
 
+**Varen:** Then why, Father? Why did you choose Teodor?
+
+**Aldwyn:** Varen. Who inherits the throne is not about who I love more. It’s about what kind of ruler the kingdom needs.
+
+**Varen:** Father, I have been by your side all my life. I just don’t understand.
+
+**Aldwyn:** Don’t worry, my son. There is a place for you in this kingdom too.
+
 *Varen does not answer. He leaves. His hands are shaking.*
 
-*Narration (text only):* Before dawn, the king was dead.
+*Narration (text only):* The next morning.
+
+**Guard:** The king is dead!
 
 ---
 
-*Teodor's room, before dawn. Ilse wakes him.*
+*Teodor's room, moments later. Ilse comes in fast.*
 
-**Ilse:** Your father is gone. Varen's men are on the stair. Take the bell.
+**Ilse:** Your father is gone. Varen's men are coming. Quick, take the bell.
 
 **Teodor:** I will not run from my brother.
 
-**Ilse:** You are not running from him. You are keeping something from him that he cannot
-carry yet. Go. Take whoever will follow you.
+**Ilse:** The king's guards have already pledged loyalty to him. You must go. Take whoever will follow you.
 
 ---
 
 ## Mission 1: The Postern Gate
+
+> **Context.** A small gate in the west wall of Kingsbell, minutes after Ilse's warning.
+> Gameplay is the tutorial: only walls and a gate, carts slipping out while Varen's guards
+> come along the wall road. Brannoc is blunt because Teodor's instinct is to stand still and
+> be right; the old soldier makes him act, and Teodor's silence afterwards shows he has no
+> answer yet for his brother.
 
 **Saying:** "Being right is not the same as standing on Heaven's side."
 
@@ -72,7 +94,7 @@ carry yet. Go. Take whoever will follow you.
 **Brannoc:** Carts through the postern, the bell first. They will come up the wall road.
 We hold this gate until the last cart is out.
 
-**Teodor:** They are our own men, Brannoc.
+**Teodor:** How can we fight our own men, Brannoc?
 
 **Brannoc:** Tonight they are his. Pick up a sword or push a cart, Highness. But pick
 something.
@@ -85,11 +107,17 @@ something.
 
 **Brannoc:** And said what?
 
-**Teodor:** ...I do not know.
+**Teodor:** ...
 
 ---
 
 ## Mission 2: Millford Bridge
+
+> **Context.** A stone bridge over the Mill river, the first morning, half a day north of
+> the capital. Word has spread that Teodor carries the bell, and ordinary people join him
+> without being asked; Hedda speaks for them. It plays out the saying (a crown is a debt):
+> Teodor can promise nothing, they come anyway, and when Brannoc counts mouths Teodor calls
+> them people, the first small sign of the king he could be.
 
 **Saying:** "A crown is a debt you pay your people for the rest of your life."
 
@@ -116,6 +144,12 @@ something.
 ---
 
 ## Mission 3: The Burning Fields
+
+> **Context.** Wheat country further north, where Mardek has set the fields alight to drive
+> the refugees out of cover. Tam is there so the player feels that Teodor's flight costs
+> innocent people too; "this is not my war" is true and still the wrong thing to say.
+> Giving Tam his horse and choosing to walk is Teodor's first humble act, a quiet answer to
+> his joke at the feast.
 
 **Saying:** "The one who strikes first loses what he struck for."
 
@@ -146,6 +180,11 @@ from the carts.
 
 ## Varen, alone (between Missions 3 and 4)
 
+> **Context.** The throne hall in Kingsbell at night, after the fields burned. It shows
+> Varen is not a monster: he ordered the bell brought back, not farms burned, but he does
+> not stop Mardek, and that silence is its own guilt. "Let them say it" is the closest he
+> comes to a confession in Act 1; the bell nobody is ringing is his conscience.
+
 *The throne hall at night. Mardek stands at a distance.*
 
 **Mardek:** The fields are burning, Majesty. They will have nowhere to hide by the river.
@@ -165,6 +204,12 @@ from the carts.
 ---
 
 ## Mission 4: Greywater Ford
+
+> **Context.** The Greywater, the river on the kingdom's northern border, where Varen's
+> army brings up its first catapult. Brannoc reveals he once served Varen, which makes him
+> useful and quietly torn. After the win Teodor slips back into being "the good one" in
+> front of the crowd, Brannoc punctures it, and Teodor's words to his dead father close the
+> act on what he has learned: being chosen was never about being better.
 
 **Saying:** "Do not ring the bell for yourself."
 

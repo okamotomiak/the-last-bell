@@ -50,6 +50,9 @@ perfect, but because Teodor kept turning back toward what is right.
 and sends him away, saying: "Keep it from him. Not to beat him. To save him from ringing
 it with those hands." She stays in the capital, beside Varen, holding the family together
 from the inside. She is the bridge at the end.
+In the Act 1 script she gives Teodor only the practical reason (the guards have sworn to
+Varen). Her deeper reason, keeping the bell from Varen to save him, not to beat him, she
+tells Teodor in Act 3.
 
 **Brannoc (Teodor's captain).** Old soldier who once served Varen. Loyal, harsh, thinks
 Teodor is soft. A small Cain-and-Abel story inside the camp: Teodor must win Brannoc too.
@@ -129,7 +132,8 @@ being overrun. Teodor could keep going and be safe. He turns the column around.
 Varen stands at the bell and cannot take the rope. He says the thing he never said. He
 expects to be killed. Here, and only here, he admits it: he gave their father the cup.
 Teodor does not ask for a confession and does not give a speech.
-He hands Varen the king's rope and takes the heir's. They ring it together. The dead lie
+He hands Varen the king's rope and takes the heir's. As they ring, Teodor says the words their father said to Varen the
+night he died: "There is a place for you in this kingdom too." They ring it together. The dead lie
 down. Ilse is there, alive; she has held the capital through the siege.
 
 Afterwards: Teodor is crowned. His first act is to raise Varen from his knees. Whether
