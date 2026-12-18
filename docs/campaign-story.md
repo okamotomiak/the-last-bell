@@ -124,19 +124,16 @@ being overrun. Teodor could keep going and be safe. He turns the column around.
 12. **The Last Bell.** The coronation hall and the king's tomb. Boss: the Hollow Choir.
     The bell must ring, and it needs two ropes. [finale]
 
-## Ending (recommended: the embrace)
+## Ending (decided: the embrace)
 
 Varen stands at the bell and cannot take the rope. He says the thing he never said. He
-expects to be killed. Teodor does not ask for a confession and does not give a speech.
+expects to be killed. Here, and only here, he admits it: he gave their father the cup.
+Teodor does not ask for a confession and does not give a speech.
 He hands Varen the king's rope and takes the heir's. They ring it together. The dead lie
-down. Maren is there.
+down. Maren is there, alive; she has held the capital through the siege.
 
 Afterwards: Teodor is crowned. His first act is to raise Varen from his knees. Whether
 Varen stays at court or rides off to make amends is left quiet.
-
-Alternative endings to consider:
-- **B. Varen dies saving Teodor.** Strong and sad, but redemption only through death.
-- **C. Varen refuses and walks away.** Bitter, open door for a sequel.
 
 ## Story delivery (cheap)
 
@@ -146,9 +143,9 @@ Alternative endings to consider:
 - Varen gets one short scene alone per act (letter he never sends, a sleepless night,
   standing at the tomb), so the player sees his conscience.
 
-## Open questions
+## Decisions
 
-- Names (realm, brothers, queen).
-- How visible is the murder? (hint only, or one late admission)
-- Ending A, B or C.
-- Does Maren survive?
+- Ending: the brothers ring the bell together.
+- The murder: hinted through Acts 1 to 3; Varen admits it once, at the bell.
+- Maren survives and is present at the end.
+- Names: still open.
