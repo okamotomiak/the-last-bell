@@ -6,6 +6,7 @@ import { Batch, pen } from './batch.ts';
 import { depth, modelMaterial } from './material.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
+const ankle = .333;
 const joints = 16, stride = joints * 16;
 function palette(rows: number) {
   return new T.DataTexture(new Float32Array(rows * stride), joints * 4, rows, T.RGBAFormat, T.FloatType);
@@ -28,7 +29,7 @@ void main() {
   if (_blend.z > 0.) worldPose += pose(_bones.z) * _blend.z;
   if (_blend.w > 0.) worldPose += pose(_bones.w) * _blend.w;
 `;
-function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boolean) {
+export function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boolean) {
   const previous = mat.onBeforeCompile;
   mat.customProgramCacheKey = () => shadow ? 'lb-actor-depth' : 'lb-actor';
   mat.onBeforeCompile = function (shader, renderer) {
@@ -65,7 +66,7 @@ export class ActorBatch extends Batch {
   private soles: T.Vector3[][] = [];
 
   // Same rotations and origins as the thigh and shin joints in PeopleArt.
-  support(side: -1 | 1, hip: number, knee: number) {
+  support(side: -1 | 1, hip: number, knee: number, rollFoot = 0) {
     const points = this.soles[side < 0 ? 0 : 1];
     if (!points?.length) return;
     const c = Math.cos(hip), s = Math.sin(hip), roll = side * .05;
@@ -73,8 +74,21 @@ export class ActorBatch extends Batch {
     const y = upper * Math.cos(knee) - s * Math.sin(knee);
     const z = -upper * Math.sin(knee) - s * Math.cos(knee);
     let min = Infinity;
-    for (const p of points) min = Math.min(min, x * p.x + y * p.y + z * p.z);
+    const ca = Math.cos(rollFoot), sa = Math.sin(rollFoot);
+    const dy = y * ca + z * sa, dz = z * ca - y * sa;
+    for (const p of points) min = Math.min(min, x * p.x + dy * (p.y + ankle) + dz * p.z - ankle * y);
     return .41 * upper - min - .01;
+  }
+
+  private foot = new T.Matrix4();
+  shin(right: boolean, shin: T.Matrix4, roll: number) {
+    const bone = right ? 5 : 9;
+    this.bone(bone, shin);
+    if (!this.soles.length) return;
+    const ca = Math.cos(roll), sa = Math.sin(roll);
+    this.foot.makeRotationX(roll).setPosition(0, ankle*(ca-1), ankle*sa).premultiply(shin);
+    scratch.multiplyMatrices(this.foot, this.binds[bone])
+      .toArray(this.poses.value.image.data as Float32Array, (this.n-1)*stride + (right ? 14 : 15)*16);
   }
 
   private binds: T.Matrix4[] = [];
@@ -118,6 +132,19 @@ export class ActorBatch extends Batch {
           if (y > .43 && y < .81 && Math.abs(pos.getX(i)) < .135) flags.setZ(i, .79);
         }
       }
+      // Mark plausible regions in bind space, then reject coloured pixels
+      // in the fragment shader. Do not turn the white cross into steel.
+      const plate = ['knight','captain','guard','shield','footman'].includes(name);
+      const mail = ['axeman','crossbow','orc','troll','ladder'].includes(name);
+      const pos = g.attributes.position;
+      for (let i=0;i<n;i++) {
+        const y=pos.getY(i), x=Math.abs(pos.getX(i));
+        const helmet = plate && y > .88 && name !== 'captain';
+        const armour = (plate || mail) && (x > .128 && y > .54 && y < .84 || y > .13 && y < .32);
+        const boot = y < .235 && name !== 'warg' && name !== 'zombie';
+        const belt = y > .465 && y < .55 && x < .14 && name !== 'warg';
+        flags.setY(i,helmet || armour ? (plate ? -1 : -.7) : boot || belt ? .85 : 0);
+      }
       g.setAttribute('aS', flags);
       g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
       g.addGroup(0, g.index!.count, 0);
@@ -129,9 +156,24 @@ export class ActorBatch extends Batch {
       this.shadow.onBeforeCompile = depth.onBeforeCompile;
       animate(this.shadow, this.poses, true);
       this.mesh.customDepthMaterial = this.shadow;
-      this.install({ geometry: g, materials: [this.surface] });
       this.binds = inverse.map(m => new T.Matrix4().fromArray(m));
       if (name !== 'warg') this.soles = [5, 9].map(i => sole(g, i, this.binds[i]));
+      // Two unused palette slots become ankle pivots. Derive the cuff in
+      // shin space so the transition follows each model's proportions.
+      if (name !== 'warg') {
+        const {position,_bones,_blend} = g.attributes, v = new T.Vector3();
+        for(let i=0;i<n;i++){
+          const j = _bones.getX(i);
+          if ((j !== 5 && j !== 9) || _blend.getX(i) < .98) continue;
+          const y = v.fromBufferAttribute(position,i).applyMatrix4(this.binds[j]).y;
+          const f = T.MathUtils.smoothstep(-y, ankle-.07, ankle+.035);
+          if (f > 0) {
+            _bones.setXY(i,j,j===5?14:15);
+            _blend.setXYZW(i,1-f,f,0,0);
+          }
+        }
+      }
+      this.install({ geometry:g, materials:[this.surface] });
       g.dispose();
     } catch (error) {
       console.warn('Using modular rig for ' + name, error);

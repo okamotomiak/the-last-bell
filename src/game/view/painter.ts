@@ -1,3 +1,4 @@
+import { Footfalls } from './footfalls.ts';
 import { seedOf } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
@@ -120,6 +121,7 @@ export class Painter {
   private readonly rocks = new RockTransfers();
   private readonly rails = new LadderGrips();
   private readonly grips = new CrewGrips();
+  private readonly steps = new Map<number,Footfalls>();
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
@@ -156,7 +158,7 @@ export class Painter {
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
         for(const o of stones(b)) if(o.role==='merlon') this.crowns.add('ashlar-'+b.index+'-'+o.key);
       }
-      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); }
+      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (r && r.frames.length) {
       const fi = frameAt(r, s.tick);
@@ -169,6 +171,11 @@ export class Painter {
       this.rocks.prepare(r, this.idx!, s.tick, fi);
       this.duels.prepare(r, this.idx!, s.tick, fi);
       for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
+      for(const [id,events] of this.idx!.engineDamage){
+        const slot=this.idx!.slot.get(id), body=slot===undefined?null:r.bodies[slot];
+        if(body && s.tick>=body.died && events.some(e=>e.type==='wrecked'&&e.tick<=s.tick))
+          this.engines.wreck({body,r,idx:this.idx!,tick:s.tick});
+      }
       for (const t of s.ties) if (!((this.idx!.released.get(t.key) ?? Infinity) <= s.tick)) for (const p of t.parts) this.tie(p, r, fi);
     } else {
       for (const t of s.still) if (t.meta.id !== s.hide) this.body(t.meta, t.pose, 0, t.wear, 0);
@@ -217,6 +224,11 @@ export class Painter {
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
     switch (b.kind) {
       case 'log': {
+        if(b.parent && b.id.endsWith('h') && !pen.sel && !s.overlay && this.idx && s.rec) {
+          const parent=this.idx.slot.get(b.parent);
+          if(parent!==undefined && this.idx.engineDamage.get(b.parent)?.some(e=>e.type==='part' && e.tick===b.born)
+            && this.engines.replacesArm(s.rec.bodies[parent].type)) break;
+        }
         M.compose(P, Q, S.set(d[0], d[1], d[0])); pen.tint(b.frame ? C.frame : d[0] < 0.18 ? C.barkB : C.bark, j * (b.frame ? 1.15 : 1));
         const c = this.idx?.chops.get(b.id); if (c && pen.wear > 0.04) { V.set(c[0], c[1], c[2]).sub(P).applyQuaternion(q2.copy(Q).invert()); pen.bite = THREE.MathUtils.clamp(V.y, -d[1] / 2, d[1] / 2); }
         // Split frame fragments have their own lengths and cut ends. Only
@@ -333,7 +345,8 @@ export class Painter {
         this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, launch?.progress ?? aux % 2, s.time, s.wind,
           rolling || b.type === 'rocks' ? 0 : turn, a[10] || 0,
           this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop, launch?.loaded,
-          this.idx && b.type === 'tower' ? landingAt(this.idx, b.id, M.elements[13], s.tick) : undefined);
+          this.idx && b.type === 'tower' ? landingAt(this.idx, b.id, M.elements[13], s.tick) : undefined,
+          s.rec && this.idx && b.slot>=0 ? {body:b,r:s.rec,idx:this.idx,tick:s.tick}:undefined);
         if (lit) this.blaze(b.id, lit, d, seed); break;
       }
       case 'unit': this.person(b, a, speed, seed); break;
@@ -474,7 +487,17 @@ export class Painter {
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
-    const step = Math.hypot(a[0] - w.x, a[2] - w.z), dtick = s.tick - w.tick; if (w.tick >= 0 && step < 0.6) w.d += dtick < 0 ? -step : step; if (Math.abs(dtick) > 30) w.fresh = true; w.x = a[0]; w.z = a[2]; w.tick = s.tick;
+    const dtick = s.tick-w.tick;
+    if (s.rec && b.slot>=0 && b.type!=='warg') {
+      let feet=this.steps.get(b.slot);
+      if(!feet)this.steps.set(b.slot,feet=new Footfalls());
+      w.d=feet.at(s.rec.frames,b.slot,frameAt(s.rec,s.tick),s.tick);
+    } else {
+      const step=Math.hypot(a[0]-w.x,a[2]-w.z);
+      if(w.tick>=0 && step<.6) w.d+=dtick<0?-step:step;
+    }
+    if(dtick<0 || dtick>30)w.fresh=true;
+    w.x=a[0];w.z=a[2];w.tick=s.tick;
     const recorded = Math.floor(a[8] + 1e-3);
     // A crew member can have a walking frame between decisions while still
     // assigned to push. Never replace a dodge, attack or fall.
@@ -501,9 +524,14 @@ export class Painter {
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy));
     } else V.y -= flop * .1;
+    if(b.type==='crew' && s.rec && this.idx && !flop &&
+        (code===ANIM.crank || (code===ANIM.move && speed<.18 && this.idx.note(b.id,s.tick)?.state==='crew'))) {
+      const handle=this.engines.haul(s.rec,this.idx,s.tick,V,Q);
+      if(handle){bar=handle;code=ANIM.crank;}
+    }
     if (code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
     if (s.rec && (code === ANIM.carry || code === ANIM.climb)) {
-      bar = this.rails.at(b.slot, V, Q, code === ANIM.carry);
+      bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }
     const duel = this.idx && flop < .05 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield) ? this.duels.get(b.slot) : undefined;
     if (duel) faceOpponent(duel, Q, V);
@@ -512,10 +540,19 @@ export class Painter {
     const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
-    const lean = !down && b.slot >= 0 && s.rec?.scenario.village && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
-    if (lean && s.rec) momentum(s.rec,b.slot,frameAt(s.rec,s.tick),lean);
+    const lean = !down && b.slot >= 0 && s.rec && b.type !== 'warg' && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
+    if (lean && s.rec) {
+      const i = frameAt(s.rec,s.tick);
+      momentum(s.rec,b.slot,i,lean);
+      const older = s.rec.frames[i-2], o = b.slot * STRIDE;
+      if (older && older.n > b.slot) {
+        const yaw = 2*Math.atan2(older.xf[o+4], older.xf[o+6]);
+        const turn = 2*Math.atan2(Q.y,Q.w) - yaw;
+        lean[1] -= .092 * Math.sin(turn);
+      }
+    }
     const lift = this.idx && code === ANIM.throw ? this.rocks.get(b.slot) : undefined;
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined);
+    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, 0.14, 0, seed);
   }

@@ -1,0 +1,326 @@
+import { suspension, WheelTrack } from './axles.ts';
+// The skin palette also works for rigid machinery, one weight per vertex.
+// All parts of one type share one instanced draw, even after disassembly.
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Batch } from './batch.ts';
+import { animate } from './actors.ts';
+import { depth, modelMaterial } from './material.ts';
+import { Breakaway, loadPhysics, type Segment, type Fragment } from './wreck.ts';
+import { frameAt, pose, POSE, type Recording, type Index } from '../recording.ts';
+import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
+import { hash } from '../../sim/math.ts';
+
+export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram';
+type Motion = { distance: number; yaw: number };
+type Rig = Map<string, T.Matrix4>;
+export type Playhead = { r: Recording; idx: Index; tick: number; body: BodyMeta };
+const V = () => new T.Vector3(),
+  M = () => new T.Matrix4();
+const point = V(),
+  axis = V(),
+  rotation = new T.Quaternion(),
+  base = M(),
+  local = M(),
+  identity = M();
+const none = new T.Matrix4().makeScale(0, 0, 0);
+const track = new Float32Array(POSE),
+  prior = new Float32Array(POSE);
+const smooth = T.MathUtils.smoothstep;
+const size = 32;
+function palette(rows: number) {
+  return new T.DataTexture(new Float32Array(size * 16 * rows), size * 4, rows, T.RGBAFormat, T.FloatType);
+}
+export function ramArc(w: number, stop: number) {
+  const pull = w < 0.72 ? smooth(w, 0, 0.72) : Math.cos((((w - 0.72) / 0.28) * Math.PI) / 2);
+  const z = stop - (stop + 0.67) * pull;
+  return [1.8 - Math.sqrt(0.98 ** 2 - z * z), z];
+}
+export function bridgePitch(w: number, landing?: number) {
+  const angle =
+    landing === undefined ? Math.PI / 2 + 0.08 : Math.acos(T.MathUtils.clamp((landing - 3.62) / 2.05, -0.9, 0.9));
+  return angle * smooth(w, 0, 1);
+}
+function mount(m: T.Matrix4, root: T.Matrix4, x: number, y: number, z: number, pitch = 0) {
+  return m.multiplyMatrices(root, local.makeRotationX(pitch).setPosition(x, y, z));
+}
+// Moving parts are in joint-local space. The static pieces and wheels are
+// in chassis space, so each wheel spins about its own hub, including in a turn.
+export function articulate(
+  type: SiegeKind,
+  rig: Rig,
+  root: T.Matrix4,
+  w: number,
+  travel?: Motion,
+  stop = 0.28,
+  landing?: number,
+) {
+  for (const [name, m] of rig) {
+    if (name.startsWith('wheel')) {
+      const tower = type === 'tower',
+        ram = type === 'ram';
+      const x = (name[5] === 'L' ? -1 : 1) * (tower ? 1.08 : ram ? 0.708 : 0.762),
+        y = tower ? 0.4 : ram ? 0.36 : 0.37;
+      const z = (name[6] === 'F' ? 1 : -1) * (tower ? 0.792 : ram ? 1.2 : 0.85);
+      const a = travel ? (travel.distance - x * travel.yaw) / y : 0;
+      mount(m, root, x, y, z, a);
+      m.setPosition(point.set(-x, -y, -z).applyMatrix4(m));
+    } else if (name === 'arm') mount(m, root, 0, 0.56, -0.02, 0.14 - 1.52 * w);
+    else if (name === 'drum') {
+      if (type === 'catapult') mount(m, root, 0, 0.591, -1.223, -5.1 * w);
+      else mount(m, root, 0, 0.64, -1.36, -7.35 * w);
+    } else if (name === 'bridge') mount(m, root, 0, 3.62, 1.2, bridgePitch(w, landing));
+    else if (name === 'log') {
+      const [y, z] = ramArc(w, stop);
+      mount(m, root, 0, y, z);
+    } else if (name === 'tip' || name === 'spar') mount(m, root, 0, 3.02, 0, 0.16 - 2.62 * w);
+    else if (name.startsWith('box') || name.startsWith('stone')) {
+      const a = 0.16 - 2.62 * w;
+      mount(m, root, 0, 3.02 - 1.02 * Math.cos(a), -1.02 * Math.sin(a), 0.21 * Math.sin(a * 2.3));
+    } else m.copy(root);
+  }
+}
+
+// Keep the extreme point in each of 26 directions. This retains the long
+// diagonals of the frame without asking Rapier to collide the display mesh.
+export function fitHulls(geometry: T.BufferGeometry, groups: { label: string; bit: number }[]): Segment[] {
+  const { position, _bones } = geometry.attributes;
+  const points = groups.map(() => [] as T.Vector3[]);
+  for (let i = 0; i < position.count; i++) points[_bones.getX(i)].push(V().fromBufferAttribute(position, i));
+  return groups.map((g, i) => {
+    const list = points[i],
+      b = new T.Box3().setFromPoints(list),
+      center = b.getCenter(V()),
+      size = b.getSize(V());
+    if (!list.length) throw Error('Empty segment ' + g.label);
+    const hull = new Set<T.Vector3>();
+    for (let x = -1; x <= 1; x++)
+      for (let y = -1; y <= 1; y++)
+        for (let z = -1; z <= 1; z++) {
+          axis.set(x, y, z);
+          if (x || y || z) hull.add(list.reduce((a, b) => (a.dot(axis) > b.dot(axis) ? a : b)));
+        }
+    return {
+      ...g,
+      center,
+      size,
+      hull: Float32Array.from([...hull].flatMap((p) => p.sub(center).multiplyScalar(0.95).toArray())),
+    };
+  });
+}
+
+type Fall = { motion: Breakaway; tick: number; bit: number };
+export class SiegeBatch extends Batch {
+  private matrices = new Map<string, T.Matrix4>();
+  private texture = { value: palette(4) };
+  private shadow = new T.MeshDepthMaterial();
+  private surface = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.8 });
+  private R?: Awaited<ReturnType<typeof loadPhysics>>;
+  private segments: Segment[] = [];
+  private requested = false;
+  private generation = 0;
+  private record?: Recording;
+  private falls = new Map<SimEvent, Fall>();
+  type: SiegeKind;
+  constructor(type: SiegeKind) {
+    super(new T.BufferGeometry(), { cap: 4 });
+    this.type = type;
+  }
+  ready() {
+    if (!this.requested && typeof window !== 'undefined') void this.load();
+    return this.segments.length > 0;
+  }
+  private async load() {
+    this.requested = true;
+    const id = this.generation;
+    try {
+      const [asset, R] = await Promise.all([new GLTFLoader().loadAsync('/siege/' + this.type + '.glb'), loadPhysics()]);
+      const part = asset.scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+      const g = part.geometry,
+        map = part.material.map;
+      part.material.dispose();
+      if (id !== this.generation) {
+        g.dispose();
+        map?.dispose();
+        return;
+      }
+      const groups = fitHulls(g, part.userData.groups);
+      if (!map || !groups.length || groups.length > size || !g.index) throw Error('Invalid siege pack');
+      const n = g.attributes.position.count,
+        flags = new T.BufferAttribute(new Float32Array(n * 4), 4);
+      for (let i = 0; i < n; i++) {
+        const label = groups[g.attributes._bones.getX(i)].label;
+        flags.setY(
+          i,
+          label.startsWith('stone')
+            ? 0
+            : label.startsWith('roof')
+              ? 0.9
+              : label === 'log' && g.attributes.position.getZ(i) > 1.43
+                ? -1
+                : 2,
+        );
+      }
+      g.setAttribute('aS', flags);
+      g.setAttribute('aCol', new T.BufferAttribute(new Float32Array(3 * n).fill(1.29), 3));
+      g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
+      g.addGroup(0, g.index.count, 0);
+      this.surface.map = map;
+      animate(modelMaterial(this.surface), this.texture, false);
+      this.shadow.onBeforeCompile = depth.onBeforeCompile;
+      animate(this.shadow, this.texture, true);
+      this.mesh.customDepthMaterial = this.shadow;
+      this.install({ geometry: g, materials: [this.surface] });
+      g.dispose();
+      for (const g of groups) this.matrices.set(g.label, M());
+      this.R = R;
+      this.segments = groups;
+    } catch (error) {
+      console.warn('Using modular ' + this.type, error);
+    }
+  }
+  private release(head: Playhead, event: SimEvent, previous: number, landing?: number): Fall | undefined {
+    const { r, idx, body: b } = head,
+      t = event.tick,
+      fi = frameAt(r, t);
+    if (!pose(r, b.slot, t, fi, track) || !this.R) return;
+    const gone = event.type === 'wrecked';
+    if (gone && fi > 0 && pose(r, b.slot, t - 1, frameAt(r, t - 1), prior)) previous |= prior[10];
+    // Read the recorded bitfield, never the translated event description.
+    let bit = 0;
+    if (!gone) {
+      for (let i = fi; i < r.frames.length && r.frames[i].tick <= t + 6; i++) {
+        if (r.frames[i].tick < t) continue;
+        pose(r, b.slot, r.frames[i].tick, i, prior);
+        bit = prior[10] & ~previous;
+        if (bit) break;
+      }
+      if (!bit) return;
+    }
+    rotation.fromArray(track, 3);
+    point
+      .set(0, -b.dims[1] / 2, 0)
+      .applyQuaternion(rotation)
+      .add(axis.fromArray(track));
+    base.makeRotationFromQuaternion(rotation).setPosition(point);
+    if (this.type === 'catapult' || this.type === 'trebuchet') {
+      axis.set(0, 0, 1).applyQuaternion(rotation);
+      base.multiply(local.makeRotationY(idx.turn(b.id, t, track[0], track[2], Math.atan2(axis.x, axis.z))));
+    }
+    const earlier = Math.max(b.born, t - 6),
+      velocity = V();
+    if (earlier < t && pose(r, b.slot, earlier, frameAt(r, earlier), prior))
+      velocity
+        .fromArray(track)
+        .sub(axis.fromArray(prior))
+        .multiplyScalar(HZ / (t - earlier))
+        .clampLength(0, 3);
+    const initial = new Map(this.segments.map((s) => [s.label, M()]));
+    // A break can be the first frame rendered after a seek. Recover the
+    // wheel angle and support pose at the event, never the last screen frame.
+    if (previous & 4) base.multiply(suspension(this.type === 'tower', r, b.slot, t));
+    const roll = this.type === 'trebuchet' ? undefined : new WheelTrack().at(r, b.slot, t);
+    articulate(this.type, initial, base, track[8] % 2, roll, b.dims[2] / 2 + 0.35 - 2.18, landing);
+    const falling: Fragment[] = [];
+    for (const [i, part] of this.segments.entries()) {
+      if (gone ? !!(part.bit & previous) : !(part.bit & bit)) continue;
+      const primary = ['arm', 'log', 'bridge', 'tip'].includes(part.label);
+      const delay = primary
+        ? 0
+        : part.label.startsWith('stone')
+          ? 12
+          : Math.floor(hash(i + 11, t) * (gone ? 14 : 8)) + (gone ? 1 : 3);
+      falling.push({ part, initial: initial.get(part.label)!, delay });
+    }
+    const motion = new Breakaway(
+      this.R,
+      falling,
+      b.slot * 101 + t,
+      velocity,
+      V().fromArray(event.pos),
+      this.type === 'ram' && bit === 2 ? base : undefined,
+    );
+    return { motion, tick: t, bit };
+  }
+  draw(
+    root: T.Matrix4,
+    w: number,
+    lost: number,
+    travel?: Motion,
+    stop?: number,
+    landing?: number,
+    head?: Playhead,
+    dead = false,
+  ) {
+    const rig = this.matrices;
+    articulate(this.type, rig, root, w, travel, stop, landing);
+    for (const s of this.segments) if (dead || s.bit & lost) rig.get(s.label)!.copy(none);
+    if (head) {
+      const { r, idx, body, tick } = head;
+      if (this.record !== r) {
+        this.clearFalls();
+        this.record = r;
+      }
+      const events = idx.engineDamage.get(body.id);
+      if (events) {
+        let previous = 0;
+        const active: Fall[] = [];
+        for (const e of events) {
+          if (e.tick > tick) break;
+          if (e.type === 'repair') {
+            if (
+              pose(r, body.slot, Math.min(tick, e.tick + 3), frameAt(r, Math.min(tick, e.tick + 3)), prior) &&
+              !prior[10]
+            ) {
+              previous = 0;
+              active.length = 0;
+            }
+            continue;
+          }
+          let fall = this.falls.get(e);
+          if (!fall) {
+            fall = this.release(head, e, previous, landing);
+            if (!fall) continue;
+            this.falls.set(e, fall);
+          }
+          if (e.type === 'wrecked') for (const f of active) f.motion.removeSupport(e.tick - f.tick);
+          previous |= fall.bit;
+          active.push(fall);
+        }
+        for (const f of active) if (dead || f.bit & lost || tick - f.tick < 3) f.motion.pose(tick - f.tick, rig);
+      }
+    }
+    const old = this.texture.value;
+    if (this.n >= old.image.height) {
+      const next = palette(old.image.height * 2);
+      next.image.data!.set(old.image.data!);
+      this.texture.value = next;
+      old.dispose();
+    }
+    const buf = this.texture.value.image.data as Float32Array;
+    this.segments.forEach(({ label }, i) => rig.get(label)!.toArray(buf, (this.n * size + i) * 16));
+    this.put(identity);
+    return rig;
+  }
+  private clearFalls() {
+    for (const f of this.falls.values()) f.motion.dispose();
+    this.falls.clear();
+  }
+  override end() {
+    super.end();
+    if (this.n) this.texture.value.needsUpdate = true;
+  }
+  override dispose() {
+    this.clearFalls();
+    this.record = undefined;
+    this.generation++;
+    this.requested = false;
+    this.segments = [];
+    this.matrices.clear();
+    this.texture.value.dispose();
+    this.surface.map?.dispose();
+    this.surface.dispose();
+    this.shadow.dispose();
+    super.dispose();
+  }
+}

@@ -27,6 +27,9 @@ export function prepareKit(scene: T.Object3D): Retinue {
       : ['ram-log', 'plank', 'merlon', 'post', 'beam', 'brace', 'gate-leaf', 'bridge-leaf'].includes(mat.name)
         ? S.wood
         : S.plain;
+    const metal = ['sword','longsword','spear','axe','hammer','mattock','chain','gear','caltrops','saw','heater','round','pavise','bolt','arrow','quarrel'].includes(mat.name);
+    const leather = ['strap','quiver','boltcase','bag','flask','sling'].includes(mat.name);
+    const timber = ['wheel','ramp','ladder-long','load','crate','barrel','winch','bow','mallet','club','arm','pulley','logroll','scaffold'].includes(mat.name);
     const pos = geo.attributes.position;
     // Fitted buildings have continuous walls. Store their local height for
     // the shared construction and break line in both render passes.
@@ -58,7 +61,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
         flags.setXYZW(i, S.plain, 1, 0, -32 - height);
         continue;
       }
-      flags.setXYZW(i, surface, mat.name === 'ram-log' ? 2 : 1, mat.name === 'bandage' ? 1 : 0, weight);
+      flags.setXYZW(i, surface, mat.name === 'ram-log' ? 2 : surface !== S.plain ? 1 : metal ? -1 : leather ? .9 : timber ? 2 : 0, mat.name === 'bandage' ? 1 : 0, weight);
     }
     geo.setAttribute('aS', flags);
     geo.setAttribute('aCol', new T.BufferAttribute(new Float32Array(n * 3).fill(1.18), 3));

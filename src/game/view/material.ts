@@ -142,6 +142,29 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   c *= 1.0 - 0.28 * uWet; fRough = mix(fRough, fRough * 0.55, uWet);
   diffuseColor.rgb = c;
 }`;
+// The y channel of *plain* painted meshes is a finish mask. Negative
+// values permit metal, positive values mark leather or sawn wood. Native
+// PBR assets keep their supplied maps. No replacement albedo or extra fetch.
+const FINISH = /* glsl */ `
+if (vS.x < .5) {
+  vec3 pigment = diffuseColor.rgb;
+  float high = max(pigment.r,max(pigment.g,pigment.b));
+  float low = min(pigment.r,min(pigment.g,pigment.b));
+  float neutral = 1.-smoothstep(.22,.49,(high-low)/max(.02,high));
+  float steel = max(0.,-vS.y)*neutral*smoothstep(.021,.12,high);
+  float leather = clamp(vS.y,0.,1.)*(1.-step(1.5,vS.y))*smoothstep(.009,.07,pigment.r-pigment.b);
+  float wood = step(1.5,vS.y);
+  metalnessFactor = mix(metalnessFactor,.78,steel);
+  roughnessFactor = mix(roughnessFactor,.42+.11*low,steel);
+  roughnessFactor = mix(roughnessFactor,.59+.08*low,leather);
+  if (wood>.5) {
+    float grain = texture(uN,vLocal*vec3(.64,.045,.64)).r;
+    diffuseColor.rgb *= .94 + .12*grain;
+    roughnessFactor = .71+.12*grain;
+  }
+} else if (abs(vS.x-1.) < .5) roughnessFactor = min(roughnessFactor,.81);
+roughnessFactor *= 1.0-uWet*.39;
+`;
 // Textured meshes use the same shader effects as procedural pieces. Keep the
 // PBR maps and apply damage, wetness and placement feedback over the albedo.
 export function modelMaterial(m: THREE.MeshStandardMaterial) {
@@ -171,8 +194,8 @@ function patch(m: THREE.MeshStandardMaterial, textured = false) {
       .replace('#include <common>', (textured ? '' : FIELD_HEAD) + FRAG_HEAD)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? '' : FIELD_NORMAL))
       .replace('#include <color_fragment>', FRAG)
-      .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - uWet * 0.45;' : 'float roughnessFactor = fRough;')
-      .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>' : 'float metalnessFactor = fMetal;')
+      .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>' : 'float roughnessFactor = fRough;')
+      .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>\n' + FINISH : 'float metalnessFactor = fMetal;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
   };
   return m;

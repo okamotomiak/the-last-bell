@@ -1,3 +1,4 @@
+import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
@@ -208,7 +209,7 @@ const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), FLESH
 // pose slots
 const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY = 8, LX = 9, LZ = 10, LE = 11, LY = 12, RH = 13, RK = 14, LH = 15, LK = 16, WR = 17, WL = 18, SX = 19, SYY = 20, SZ = 21, SR = 22, HW = 23,
   /** what both hands hold: where it is above the soles, how it is turned, how firmly each hand has it, and two more for the crossbow */
-  GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, N = 34;
+  GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, N = 36;
 const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
 export interface Walk { d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number }
 export const newWalk = (): Walk => ({ d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1 });
@@ -305,7 +306,61 @@ function heave(p: number, lift: Lift, feet: THREE.Matrix4, scale: number) {
     mix(mix(0.41, reach, scoop) - load * 0.08, RELEASE_Z, push), 0, 0, 0, hands, hands);
 }
 
-function setPose(type: string, code: number, p: number, gait: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
+// The original takes travel through world space. Retarget in character space
+// and advance by measured distance. Stance stays under the IK solver. A
+// wounded gait replaces those steps downstream, including its shorter reach.
+function sampleTrack(track: number[][], phase: number, loop: boolean) {
+  const n = track.length, x = (loop ? n : n - 1) * clamp(phase, 0, 1);
+  const i = Math.floor(x), a = track[i % n], b = track[(i + 1) % n];
+  for (let j = 0; j < a.length; j++) take[j] = mix(a[j], b[j], x - i) * .001;
+}
+const take = new Float32Array(14);
+function stridePose(type: string, phase: number, stance: number, weight: number, free: boolean, amp: number) {
+  const civilian = type === 'villager' || type === 'crew' || type === 'mason';
+  const heavy = type === 'troll' || type === 'orc' || type === 'shield';
+  const style = type === 'zombie' ? .36 : heavy ? .64 : civilian ? 1 : .87;
+  const blend = weight * style, body = free ? blend : blend * .38;
+  sampleTrack(civilian ? clips.villager : clips.knight, phase, true);
+  J[TP] = mix(J[TP], take[0] + .07 * amp + (heavy ? .056 : 0), body);
+  J[TY] = mix(J[TY], take[1] - .035, body);
+  J[TR] += take[2] * body;
+  J[HP] += (.037 - take[0]) * body;
+  J[HY] += (take[3] - (civilian ? .579 : .547)) * blend;
+  for (let i = 0; i < 2; i++) {
+    const t = (phase + i * .5) % 1, k = 4 + i * 5;
+    const swing = seg(t, stance, stance + .12) * (1 - seg(t, .87, 1));
+    const hip = i ? LH : RH, knee = hip + 1;
+    J[hip] = mix(J[hip], take[k+2], swing * blend * .64);
+    J[knee] = mix(J[knee], take[k+3], swing * blend * .64);
+    // Roll from heel to toe, leaving the ankle free during recovery.
+    J[i ? LA : RA] = clamp(-J[hip]-J[knee] + .24 * seg(t,.33,stance), -.85,.58)
+      * weight * (1 - swing) * (1 - seg(t, stance, stance+.1) + seg(t,.87,1));
+    if (!free || usesShaft(type) || type === 'zombie' || type === 'ladder' ||
+        (i ? LOOK[type as UnitKind]?.shield || LOOK[type as UnitKind]?.bow : type === 'guard' || type === 'torch')) continue;
+    const arm = i ? LX : RX;
+    J[arm] = mix(J[arm], take[k] - .055, blend);
+    J[arm+2] = mix(J[arm+2], take[k+1], blend * (civilian ? .96 : .42));
+  }
+}
+
+// Sample the torso and support leg of the active take. Keep the authored
+// weapon path and solve the hands against it, especially through contact.
+function actionPose(type: string, code: number, p: number) {
+  const work = type === 'villager' && (code === ANIM.work || code === ANIM.strike);
+  if (!work && !(code === ANIM.strike && ['knight','captain','footman','axeman','orc'].includes(type))) return;
+  const weight = seg(p,0,.18) * (1-seg(p,.75,1)) * (1-.83*seg(p,.42,.54)*(1-seg(p,.57,.7)));
+  sampleTrack(work ? clips.chop : clips.slash, p, false);
+  J[TP] = mix(J[TP], clamp(take[0] - .15, -.21,.72), weight*.48);
+  J[TR] += take[2]*weight*.41;
+  J[TY] = mix(J[TY], clamp(take[1],-.7,.7), weight*.36);
+  J[HP] -= take[0]*weight*.14;
+  J[RH] = mix(J[RH], take[6], weight*.42);
+  J[RK] = mix(J[RK], take[7], weight*.48);
+  J[LH] = mix(J[LH], take[11], weight*.45);
+  J[LK] = mix(J[LK], take[12], weight*.48);
+}
+
+function setPose(type: string, code: number, p: number, gait: number, stride: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
   J.fill(0); const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = usesShaft(type);
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
   J[RX] = s * 0.45 * amp - 0.12; J[LX] = -s * 0.45 * amp - 0.12; J[RE] = -0.5 - 0.3 * amp + br * 0.03; J[LE] = -0.5 - 0.3 * amp; J[RZ] = -0.14; J[LZ] = 0.14;
@@ -377,13 +432,15 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
     // before lifting the opposite heel. Spend longer on both feet under a load.
     const cycle = gait / (2 * PI) - 0.25, phase = cycle - Math.floor(cycle);
     const loaded = code !== ANIM.move, weight = seg(amp, .04, .45);
-    const stride = 2 * PI / 4.6, stance = loaded ? .56 : .51;
+    const stance = loaded ? .56 : .51;
     J[HY] -= (loaded ? .038 : .027) * weight;
     J[TR] += .043 * Math.sin(2 * PI * phase) * weight;
     stepLeg(true, phase, stance, stride, loaded ? .085 : .12, weight);
     stepLeg(false, (phase + .5) % 1, stance, stride, loaded ? .085 : .12, weight);
+    stridePose(type, phase, stance, weight, !loaded, amp);
   }
   setGrip(type, code, p, gait, amp, time, seed);
+  actionPose(type, code, p);
   if (code === ANIM.sweep) {
     // Plant, load the back leg, then drive the club across chest height.
     // Centre contact is at 55% of the recorded swing, including slow swings.
@@ -607,6 +664,7 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
     if (chest) J[TP] += 0.21;
     if (head) J[HP] += 0.26;
   }
+  if (legR || legL) J[RA] = J[LA] = 0;
   if ((legR || legL) && (code === ANIM.move || code === ANIM.carry || code === ANIM.water ||
       code === ANIM.strike || code === ANIM.shoot || (code === ANIM.push && amp > 0.2))) {
     limp(legR, legR && legL, distance, amp, code);
@@ -820,7 +878,8 @@ export class PeopleArt {
     if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
     const down = code === ANIM.down;
     const landed = down ? collapse(type, prog, feet, seed) : 0;
-    if (!down) setPose(type, code, prog, w.d * 4.6 / (type === 'troll' ? scale : 1), amp, time, seed, hurt, flop);
+    const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
+    if (!down) setPose(type, code, prog, w.d * 2 * PI / (stride * K), stride, amp, time, seed, hurt, flop);
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     const bracing = duel ? fight(type, prog, duel, K) : 0;
@@ -829,7 +888,7 @@ export class PeopleArt {
       J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
     }
-    if (!down && L.skirt && flop < 0.3) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
+    if (!down && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
@@ -854,8 +913,8 @@ export class PeopleArt {
     // Keep the original root on ladders and on bodies driven by physics.
     const pelvis = code === ANIM.climb || code === ANIM.down || flop > .01 ? HIP + P[HY]
       : Math.max(
-          actor?.support(-1, P[RH], P[RK]) ?? bootReach(P[RH], P[RK]),
-          actor?.support(1, P[LH], P[LK]) ?? bootReach(P[LH], P[LK]),
+          actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
+          actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
@@ -986,7 +1045,7 @@ export class PeopleArt {
       if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
       const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
-      if (actor) actor.bone(r ? 5 : 9, M2);
+      if (actor) actor.shin(r, M2, r ? P[RA] : P[LA]);
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
       joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);

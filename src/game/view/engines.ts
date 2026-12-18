@@ -1,8 +1,12 @@
+import { suspension, WheelTrack } from './axles.ts';
+export { WheelTrack } from './axles.ts';
+import { slingAngle } from './launch.ts';
+import { SiegeBatch, type Playhead, type SiegeKind } from './siege.ts';
 import { fitKit } from './field-kit.ts';
 // Siege engines: a still frame plus moving parts posed from how far the arm is wound (0 at rest, 1 fully drawn).
 import * as THREE from 'three';
 import type { EngineType, Kind } from '../../sim/model.ts';
-import { clamp, hash, wrap } from '../../sim/math.ts';
+import { clamp, hash } from '../../sim/math.ts';
 import { alive, frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { Kit, COL, cordGeo } from './shapes.ts';
@@ -123,40 +127,7 @@ type Part = keyof typeof parts;
 export const ROCKS: [number, number, number, number][] = [[-0.2, 0.2, -0.2, 0.17], [0.19, 0.2, -0.17, 0.18], [-0.17, 0.2, 0.2, 0.18], [0.2, 0.19, 0.2, 0.16], [0, 0.22, 0.02, 0.17], [-0.09, 0.44, -0.07, 0.16], [0.11, 0.44, 0.07, 0.16], [0.01, 0.61, 0, 0.13]];
 const ember = new THREE.Color(COL.ember), verd = new THREE.Color(COL.verd), stone = new THREE.Color(COL.boulder), rope = new THREE.Color(COL.rope), white = new THREE.Color('#fff'), grey = new THREE.Color('#8d8a82');
 
-// Integrate forward travel and heading once per sampled frame. Rewind,
-// pause and slow motion then give the same wheel angle as uninterrupted play.
 const sample = new Float32Array(POSE);
-export class WheelTrack {
-  private forward: number[] = [];
-  private turns: number[] = [];
-  private start = -1;
-  private x = 0;
-  private z = 0;
-  private heading = 0;
-  distance = 0;
-  yaw = 0;
-
-  at(r: Recording, slot: number, tick: number) {
-    const frames = r.frames, i = frameAt(r, tick), j = Math.min(frames.length - 1, i + 1);
-    if (this.start < 0) this.start = frameAt(r, r.bodies[slot].born);
-    for (let n = this.forward.length; n <= j - this.start; n++) {
-      const fi = n + this.start;
-      pose(r, slot, frames[fi].tick, fi, sample);
-      const [, , , x, y, z, w] = sample;
-      const angle = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
-      const turn = wrap(angle - this.heading), mid = this.heading + turn * .5;
-      const step = (sample[0] - this.x) * Math.sin(mid) + (sample[2] - this.z) * Math.cos(mid);
-      this.forward.push(n ? this.forward[n - 1] + step : 0);
-      this.turns.push(n ? this.turns[n - 1] + turn : 0);
-      this.x = sample[0]; this.z = sample[2]; this.heading = angle;
-    }
-    const a = i - this.start, b = j - this.start;
-    const t = i === j ? 0 : clamp((tick - frames[i].tick) / (frames[j].tick - frames[i].tick), 0, 1);
-    this.distance = this.forward[a] + (this.forward[b] - this.forward[a]) * t;
-    this.yaw = this.turns[a] + (this.turns[b] - this.turns[a]) * t;
-    return this;
-  }
-}
 
 // Find the handle in the same recorded pose as the cart. The two crew
 // slots along each side of a ram are separated by just over a metre.
@@ -183,6 +154,11 @@ export class CrewGrips {
         if (Math.abs(q.x) > .83 || q.z > -1.3 || q.z < -2.04) continue;
         q.set(q.x, height, -1.13);
       }
+      if (sample[10] & 4) {
+        q.y += cart.dims[1] / 2;
+        q.applyMatrix4(suspension(cart.type === 'tower', r, cart.slot, tick));
+        q.y -= cart.dims[1] / 2;
+      }
       this.rotation.invert();
       q.applyQuaternion(this.rotation).add(this.center);
       return this.bar.makeRotationFromQuaternion(this.rotation).setPosition(q);
@@ -190,7 +166,170 @@ export class CrewGrips {
   }
 }
 
+const identity=new THREE.Matrix4();
 export class EngineArt {
+  private packs = {
+    catapult:new SiegeBatch('catapult'),trebuchet:new SiegeBatch('trebuchet'),
+    ram:new SiegeBatch('ram'),tower:new SiegeBatch('tower'),
+  };
+  private links = new Batch(kit(k=>k.geo(new THREE.TorusGeometry(.034,.008,4,8),{s:'iron',c:COL.iron})),{cap:96});
+  private fittings = new Batch(kit(k=>k.pole(1,1,1,8,{s:'wood',c:COL.dark})),{cap:64});
+  private from=new THREE.Vector3(); private to=new THREE.Vector3(); private bend=new THREE.Vector3();
+  private curved(a:THREE.Vector3,b:THREE.Vector3,sag:number,r=.016){
+    const {from,to,bend}=this;
+    from.copy(a);to.copy(b);bend.copy(a);
+    for(let i=1;i<=5;i++){
+      const t=i/5;
+      C.lerpVectors(from,to,t); C.y-=4*t*(1-t)*sag;
+      this.line(bend,C,r);bend.copy(C);
+    }
+  }
+  private chain(a:THREE.Vector3,b:THREE.Vector3) {
+    const {from,to}=this;
+    from.copy(a); to.copy(b);
+    const length=a.distanceTo(b), count=Math.max(1,Math.round(length/.053));
+    Q.setFromUnitVectors(UP,D.subVectors(to,from).normalize());
+    for(let i=0;i<count;i++){
+      const t=(i+.5)/count;
+      this.m.compose(C.lerpVectors(from,to,t),Q,SC.set(.74,length/count/.053,1));
+      if(i%2)this.m.multiply(L.makeRotationY(PI/2));
+      this.links.put(this.m);
+    }
+  }
+  private handwheel = new THREE.Matrix4();
+  private anchor = new THREE.Vector3();
+  // A winding handle oscillates on a short hauling rope. Use its world
+  // matrix for both palms. Never infer a grip for ordinary passing troops.
+  haul(r: Recording, idx: Index, tick: number, feet: THREE.Vector3, facing: THREE.Quaternion) {
+    let nearest=2.55;
+    const fi=frameAt(r,tick);
+    for(const b of idx.throwers){
+      if(!alive(b,tick)||!pose(r,b.slot,tick,fi,sample)||sample[10]&1) continue;
+      const distance=feet.distanceTo(A.fromArray(sample));
+      if(distance>=nearest)continue;
+      const cat=b.type==='catapult';
+      if(!this.packs[cat?'catapult':'trebuchet'].ready())continue;
+      nearest=distance;
+      Q.fromArray(sample,3);
+      C.copy(feet).sub(A).applyQuaternion(Q.invert());
+      this.anchor.set(Math.sign(C.x)*(cat?.42:.72),(cat?.591:.64)-b.dims[1]/2,cat?-1.223:-1.36)
+        .applyQuaternion(Q.invert()).add(A);
+    }
+    if(nearest===2.55)return;
+    const a=tick*PI/40, m=this.handwheel;
+    m.makeRotationFromQuaternion(facing);
+    C.set(0,1.08+.095*Math.cos(a),.51+.086*Math.sin(a)).applyQuaternion(facing).add(feet);
+    m.setPosition(C);
+    span(this.fittings,at(A,m,-.223,0,0),at(B,m,.223,0,0),.025);
+    this.line(this.anchor,C,.018);
+    return m;
+  }
+  /** The inserted segmented arm is the visual replacement for this one
+   * loose timber. Keep the original physics body and selection overlay. */
+  replacesArm(type:string|undefined) {
+    return (type==='catapult'||type==='trebuchet')&&this.packs[type].ready();
+  }
+  view?:THREE.Vector3;
+  private near(m:THREE.Matrix4) {
+    return !this.view || this.view.distanceToSquared(this.bend.setFromMatrixPosition(m))<28*28;
+  }
+  private sling(tip:THREE.Matrix4,base:THREE.Matrix4,w:number,loaded:boolean,fall?:number){
+    const s=slingAngle(w), length=1.5, {p,m,n}=this;
+    at(A,tip,0,3.46,0);
+    const loose=fall!==undefined, drop=loose?Math.min(1,fall/42):0;
+    joint(n,base,0,0,0);
+    // Pass slightly outside the spar during the backswing, then return
+    // to the plane of travel well before release.
+    const side = .4*(1-THREE.MathUtils.smoothstep(Math.abs(w-.418),.02,.21));
+    B.set(side,-Math.cos(s),Math.sin(s)).transformDirection(n).multiplyScalar(length).add(A);
+    B.y=Math.max(loose?.08:base.elements[13]+.42,B.y);
+    if(loose){
+      B.y=Math.max(.08,B.y-drop*drop*2);
+      B.x+=drop*.43; B.z+=drop*.63;
+    }
+    const bx=B.x,by=B.y,bz=B.z;
+    n.setPosition(bx,by+.10,bz);
+    pen.tint(white);p.pouch.put(n);
+    if(loaded){pen.tint(stone);p.rock.put(joint(m,n,0,-.1,0,0,0,0,.33));}
+    for(const x of [-.1,.1]){
+      at(A,tip,0,3.46,0);
+      B.set(x,0,0).transformDirection(n).multiplyScalar(.1);
+      B.x+=bx;B.y+=by;B.z+=bz;
+      const slack=Math.sqrt(Math.max(0,length**2-A.distanceToSquared(B)));
+      this.curved(A,B,Math.min(Math.max(0,Math.min(A.y,B.y)-.04),slack*.45+(loaded?.012:.066)));
+    }
+  }
+  // Read back the same rigid palette for flexible details. Rig coordinates
+  // are metres above the chassis, in the recorded direction of travel.
+  private mechanism(pack:SiegeBatch,base:THREE.Matrix4,w:number,lost:number,travel:WheelTrack|undefined,
+    stop:number,landing:number|undefined,loaded:boolean|undefined,head?:Playhead,dead=false){
+    const type=pack.type, tower=type==='tower',ram=type==='ram',cat=type==='catapult';
+    const rig=pack.draw(base,w,lost,travel,stop,landing,head,dead);
+    if(type==='trebuchet'&&(dead||lost&1)&&head){
+      const e=head.idx.engineDamage.get(head.body.id)?.findLast(e=>e.tick<=head.tick&&e.type==='part')
+        ??head.idx.engineDamage.get(head.body.id)?.find(e=>e.type==='wrecked');
+      if(e)this.sling(rig.get('tip')!,identity,0,false,head.tick-e.tick);
+    }
+    if(dead)return;
+    const timber=(x:number,y:number,z:number,X:number,Y:number,Z:number,r=.052)=>{
+      span(this.fittings,at(A,base,x,y,z),at(B,base,X,Y,Z),r);
+    };
+    if(tower||ram||cat){
+      const spread=tower?1.08:ram?.708:.762, offset=tower?.792:ram?1.2:.85, h=tower?.4:ram?.36:.37;
+      for(const z of [-offset,offset])timber(-spread,h,z,spread,h,z,.079);
+    }
+    if(cat){
+      timber(-.66,.56,-.02,.66,.56,-.02,.11);
+      timber(-.65,.591,-1.223,.38,.591,-1.223,.055);
+      for(const x of [-.32,.32])timber(x,.32,-.98,x,.591,-1.223);
+      if(lost&1)return;
+      const arm=rig.get('arm')!;
+      if(loaded??w>.45){ pen.tint(stone);this.p.rock.put(joint(this.n,arm,0,1.84,.16,0,0,0,.24)); }
+      if(w>.03)this.curved(at(A,arm,0,1.45,-.053),at(B,base,0,.591,-1.223),.018+.14*(1-w));
+    } else if(type==='trebuchet'){
+      timber(-.82,3.02,0,.82,3.02,0,.105);
+      timber(-.83,.64,-1.36,.98,.64,-1.36,.064);
+      for(const x of [-.67,.67])timber(x,.15,-1.36,x,.64,-1.36,.07);
+      if(lost&1)return;
+      const arm=rig.get('tip')!,chest=rig.get('box2')!;
+      for(const side of [-.29,.29]){
+        this.line(at(A,arm,0,-1.02,0),at(B,chest,side,-.63,0),.037);
+      }
+      this.sling(arm,base,w,loaded??w>.35);
+      if(w>.14)this.curved(at(A,arm,0,2.55,0),at(B,base,0,.64,-1.36),.09*(1-w));
+    } else if(ram){
+      for(const x of [-1,1])for(const z of RAM_BARS){
+        timber(x*.58,.49,z,x*.58,BAR_HEIGHT,z);
+        timber(x*.58,BAR_HEIGHT,z,x*1.44,BAR_HEIGHT,z,.04);
+      }
+      timber(0,1.88,-1.57,0,1.88,1.57,.082);
+      for(const z of [-1.1,1.2])for(const x of [-.16,.16]){
+        at(A,base,x*.3,1.88,z);
+        if(lost&2)at(B,base,x*.3,1.61,z);
+        else at(B,rig.get('log')!,x*1.2,.08,z);
+        if(this.near(base)) this.chain(A,B);
+        else this.line(A,B,.021);
+      }
+    } else {
+      timber(-1,BAR_HEIGHT,-1.13,1,BAR_HEIGHT,-1.13,.04);
+      for(const x of [-.24,.24])timber(x,.27,-1.29,x,lost&1?3.52:4.64,-1.29,.042);
+      for(let i=0;i<11;i++) timber(-.24,.34+i*.32,-1.29,.24,.34+i*.32,-1.29,.028);
+      if(lost&1)return;
+      for(const side of [-1,1]){
+        timber(side*.94,3.58,-1.02,side*.94,6.18,-1.02,.034);
+        timber(side*.9,3.55,1.04,side*.9,5,1.04,.048);
+        this.curved(at(A,base,side*.9,5,1.04),at(B,rig.get('bridge')!,side*.9,1.8,0),.028+.08*(1-w));
+      }
+    }
+  }
+  wreck(head:Playhead){
+    const {body:b}=head,pack=this.packs[b.type as SiegeKind];
+    if(!pack?.ready())return;
+    pen.reset();pen.wear=.65;pen.scorch=head.idx.scorch(b.id,head.tick);
+    this.mechanism(pack,identity,0,7,undefined,.28,
+      b.type==='tower'?landingAt(head.idx,b.id,0,head.tick):undefined,false,head,true);
+  }
+
   bolt?: Batch;
   private fittedWeight = false;
   group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
@@ -210,13 +349,29 @@ export class EngineArt {
     const log = models.get('ramLog');
     if (log) this.p.ramLog.install(log);
   }
-  get all() { return [...Object.values(this.f), ...Object.values(this.p), this.cord]; }
+  get all() { return [...Object.values(this.f), ...Object.values(this.p), ...Object.values(this.packs), this.fittings, this.links, this.cord]; }
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
-  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28, loaded?: boolean, landing?: number): boolean {
-    const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn); if (lost & 4) joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025); if (this.f[type]) this.f[type].put(base);
+  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28, loaded?: boolean, landing?: number, head?: Playhead): boolean {
+    const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn);
+    const pack=this.packs[type as SiegeKind],fitted=pack?.ready();
+    if (lost & 4) {
+      if (fitted) base.multiply(suspension(type === 'tower', head?.r, head?.body.slot, head?.tick));
+      else joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025);
+    }
+    if (!fitted && this.f[type]) this.f[type].put(base);
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
+    if (fitted) {
+      this.mechanism(pack,base,w,lost,travel,ramStop,landing,loaded,head);
+      if(type==='tower' && !(lost&1))for(const x of [-.94,.94])flag(x,6,-1.02,1.5);
+      if(type==='ram' || type==='trebuchet'){
+        const ram=type==='ram',x=ram?0:.7,z=ram?-1.46:0;
+        this.line(at(A,base,x,ram?1.86:3.02,z),at(B,base,x,ram?2.74:4.24,z),.022);
+        flag(x,ram?2.56:4,z,ram?1:1.3);
+      }
+      return true;
+    }
     if ((type === 'ram' || type === 'tower' || type === 'catapult') && !(lost & 4)) {
       const tower = type === 'tower', ram = type === 'ram';
       const wheels = tower ? f.towerWheels : ram ? f.ramWheels : f.catapultWheels;
@@ -240,7 +395,7 @@ export class EngineArt {
       if (this.fittedWeight) for (const side of [-.27, .27]) {
         this.line(at(A,n,side,0,0),at(B,n,side,-.57,0),.037);
       }
-      at(A, m, 0, 3.46, 0); const s = -0.1 + 1.45 * w, lx = Math.sin(s) * 1.5, ly = -Math.cos(s) * 1.5; joint(n, base, 0, 0, 0); B.set(0, ly, lx).transformDirection(n).multiplyScalar(1.5).add(A); B.y = Math.max(B.y, base.elements[13] + 0.42); const bx = B.x, by = B.y, bz = B.z;
+      at(A, m, 0, 3.46, 0); const s = slingAngle(w), lx = Math.sin(s) * 1.5, ly = -Math.cos(s) * 1.5; joint(n, base, 0, 0, 0); B.set(0, ly, lx).transformDirection(n).multiplyScalar(1.5).add(A); B.y = Math.max(B.y, base.elements[13] + 0.42); const bx = B.x, by = B.y, bz = B.z;
       n.setPosition(B.x, B.y + 0.1, B.z); pen.tint(white); p.pouch.put(n); if (loaded ?? (w > 0.35)) { pen.tint(stone); joint(n, n, 0, -0.1, 0, 0, 0, 0, 0.33); p.rock.put(n); } for (const o of [-0.1, 0.1]) {
         B.set(o, 0, 0).applyMatrix4(base).sub(D.setFromMatrixPosition(base));
         B.x += bx; B.y += by; B.z += bz;
@@ -293,12 +448,16 @@ export function landingAt(idx: Index, id: string, floor: number, tick: number) {
 }
 
 export class TowerCrossing {
+  private grip = new THREE.Matrix4();
+  private anchor = new THREE.Vector3();
+  rail?: THREE.Matrix4;
   private a = new Float32Array(POSE);
   private local = new THREE.Vector3();
   private rotation = new THREE.Quaternion();
 
   // Return true only when the climber has reached walking height.
   step(r: Recording, idx: Index, feet: THREE.Vector3, tick: number) {
+    this.rail = undefined;
     const { a, local, rotation } = this;
     for (const cart of idx.carts) {
       if (cart.type !== 'tower' || !alive(cart, tick) || !pose(r, cart.slot, tick, frameAt(r, tick), a)) continue;
@@ -308,9 +467,28 @@ export class TowerCrossing {
       if (landing === undefined) continue;
       local.set(feet.x - a[0], feet.y - floor, feet.z - a[2]).applyQuaternion(rotation.fromArray(a, 3).invert());
       if (Math.abs(local.x) > 1.05 || local.z < -1.25 || local.z > TOWER_HINGE[1] + RAMP_LENGTH) continue;
+      // The navigation link cuts diagonally through the solid floor.
+      // Follow its height on the rear ladder and ease onto the deck only
+      // once the feet clear the lip. Keep the ramp landing at its nav point.
+      if (local.z < 1.04) {
+        const grab = THREE.MathUtils.smoothstep(local.y, .015, .32);
+        const crest = THREE.MathUtils.smoothstep(local.y, landing - .36, landing + .04);
+        const leave = THREE.MathUtils.smoothstep(local.z, -.52, 1.04);
+        const z = THREE.MathUtils.lerp(local.z, -1.66 + .36*crest, grab*(1-leave));
+        rotation.invert();
+        feet.add(this.anchor.set(0,0,z - local.z).applyQuaternion(rotation));
+        if (grab > .65 && local.y < landing - .28) {
+          this.anchor.set(-local.x, 0, -1.29-z).applyQuaternion(rotation).add(feet);
+          this.rail = this.grip.makeRotationFromQuaternion(rotation).setPosition(this.anchor);
+        }
+      }
       const stride = THREE.MathUtils.clamp((local.z - TOWER_HINGE[1]) / (RAMP_LENGTH * Math.sin(rampAngle(landing))), 0, 1);
       const rise = THREE.MathUtils.smoothstep(local.y, .3, landing + .04);
       feet.y += (TOWER_HINGE[0] - landing) * rise * (1 - stride);
+      if (this.rail) {
+        this.anchor.y = Math.min(floor + 4.47, feet.y + 1.51);
+        this.rail.setPosition(this.anchor);
+      }
       return local.y >= landing - .015;
     }
     return false;

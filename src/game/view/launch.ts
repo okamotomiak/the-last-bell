@@ -7,6 +7,10 @@ import { frameAt, pose, POSE, since, type Index, type Recording } from '../recor
 const release = (type: BodyMeta['type']) => type === 'ballista' ? 0 : type === 'trebuchet' ? .064 : .15;
 const duration = (type: BodyMeta['type']) => type === 'ballista' ? 5 : type === 'trebuchet' ? 15 : 12;
 
+// At release the pouch has passed the beam, leaving room for the stone.
+// Both the last attached frame and the first projectile use this socket.
+export function slingAngle(w: number) { return .61 + .78 * w; }
+
 export class Launch {
   private sample = new Float32Array(POSE);
   private pivot = new Matrix4();
@@ -53,7 +57,7 @@ export class Launch {
     pivot.makeRotationFromQuaternion(q).setPosition(axis.fromArray(a)).multiply(this.turn.makeRotationY(turn));
     const w = release(type);
     if (type === 'trebuchet') {
-      const angle = .16 - 2.62 * w, sling = -.1 + 1.45 * w;
+      const angle = .16 - 2.62 * w, sling = slingAngle(w);
       socket.set(0, 3.02 + 3.46 * Math.cos(angle) - 1.5 * Math.cos(sling), 3.46 * Math.sin(angle) + 1.5 * Math.sin(sling));
     } else if (type === 'ballista') {
       socket.set(0, 1, .87);
