@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { fitFace } from './face.js';
 
 // Hero scale, with a measured lip line for the small jaw blend. None of
 // these modifications are applied to the battle rigs or map miniatures.
@@ -9,6 +10,7 @@ const roles = {
   Brannoc: ['captain', 1.88, 0.851],
   Ilse: ['goodwife', 1.71, 0.891],
   Guard: ['footman', 1.82, 0.876],
+  Sentry: ['guard', 1.93, 0.887],
   Mardek: ['guard', 1.93, 0.887],
   Hedda: ['goodwife', 1.7, 0.891],
   Tam: ['villager', 1.76, 0.881],
@@ -16,13 +18,13 @@ const roles = {
 const parent = [-1, 0, 0, 2, -1, 4, 0, 6, -1, 8, 3, 7, 10, 11];
 const point = (m) => new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(m).invert());
 const { sin, cos } = Math;
-function costume(source, name, mouth) {
+function costume(source, name, mouth, tailored) {
   const geometry = source.geometry.clone();
   const { position: p, normal, _bones, _blend } = geometry.attributes;
   // Battle LODs duplicate vertices at UV seams. In a close-up their split
   // normals draw a line down the nose and chin. Share just the lighting,
   // keeping the texture islands, jaw weights and hard helmet rims intact.
-  if (['Aldwyn', 'Varen', 'Teodor', 'Ilse', 'Hedda', 'Tam'].includes(name)) {
+  if (!tailored && ['Aldwyn', 'Varen', 'Teodor', 'Ilse', 'Hedda', 'Tam'].includes(name)) {
     const face = new Map();
     for (let i = 0; i < p.count; i++) {
       if (p.getY(i) < mouth - 0.058 || p.getZ(i) < 0.009 || Math.abs(p.getX(i)) > 0.055) continue;
@@ -46,7 +48,7 @@ function costume(source, name, mouth) {
   const jaw = new Float32Array(p.count * 3);
   const falloff = (x) => T.MathUtils.smoothstep(x, 0, 1);
   for (let i = 0; i < p.count; i++) {
-    const x = Math.abs(p.getX(i)),
+    const x = Math.abs(p.getX(i) - (source.userData.mouthX ?? 0)),
       y = p.getY(i) - mouth,
       z = p.getZ(i);
     const weight =
@@ -58,9 +60,10 @@ function costume(source, name, mouth) {
   geometry.morphAttributes.position = [new T.BufferAttribute(jaw, 3)];
   const material = source.material.clone();
   material.roughness = 0.76;
+  const expression = tailored ? fitFace(material, source.userData) : null;
   // Age Aldwyn's hair and give Ilse a blue mantle. Work in bind space so
   // these details stay on the same parts as the actors turn.
-  if (name === 'Aldwyn' || name === 'Ilse') {
+  if (!tailored && (name === 'Aldwyn' || name === 'Ilse')) {
     material.customProgramCacheKey = () => name;
     material.onBeforeCompile = (shader) => {
       shader.vertexShader =
@@ -116,8 +119,7 @@ function costume(source, name, mouth) {
     const band = new T.CylinderGeometry(radius, radius * 0.99, 0.018, 40, 1, true);
     gold.side = T.DoubleSide;
     mount(band, gold, 0, 0, 0);
-    for (const dy of [-0.009, 0.009])
-      mount(new T.TorusGeometry(radius, 0.0026, 6, 40), gold, 0, dy, 0).rotation.x = Math.PI / 2;
+    for (const dy of [-0.009, 0.009]) mount(new T.TorusGeometry(radius, 0.0026, 6, 40), gold, 0, dy, 0).rotation.x = Math.PI / 2;
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5;
       const x = radius * sin(a),
@@ -126,8 +128,8 @@ function costume(source, name, mouth) {
       mount(new T.OctahedronGeometry(i % 2 ? 0.004 : 0.007), i % 2 ? gold : jewel, x, 0, z);
     }
   }
-  if (name === 'Aldwyn') circlet(0.962, 0.057, 0.02, true);
-  if (name === 'Ilse') circlet(0.962, 0.061, -0.003, false);
+  if (!tailored && name === 'Aldwyn') circlet(0.962, 0.057, 0.02, true);
+  if (!tailored && name === 'Ilse') circlet(0.962, 0.061, -0.003, false);
   const ao = new T.Mesh(
     new T.PlaneGeometry(0.57, 0.33),
     new T.ShaderMaterial({
@@ -152,6 +154,7 @@ function costume(source, name, mouth) {
   });
   return {
     root,
+    expression,
     mesh,
     bones,
     rest,
@@ -171,8 +174,12 @@ export function company(models) {
   const cast = new Map();
   function place(name, x, z, yaw, t, action = {}) {
     const [model, height, lip] = roles[name];
-    if (!cast.has(name)) cast.set(name, costume(models[model] || models.villager, name, lip));
-    const { root, mesh, bones: b, rest } = cast.get(name);
+    if (!cast.has(name)) {
+      const lead = models[name];
+      cast.set(name, costume(lead || models[model] || models.villager, name, lead?.userData.lip ?? lip, !!lead));
+    }
+    const { root, mesh, bones: b, rest, expression } = cast.get(name);
+    root.userData.eyeHeight = models[name]?.userData.eyes;
     root.visible = true;
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
@@ -183,15 +190,21 @@ export function company(models) {
     const nod = talk ? 0.047 * sin(t * 4.2) + 0.026 * sin(t * 6.7) : 0.013 * sin(t * 2.37 + phase);
     b[0].rotation.set(
       0.014 * breath + 0.036 * gesture + lean,
-      0.017 * sin(t + phase) + gesture * 0.085,
+      0.017 * sin(t + phase) + gesture * 0.085 + (name === 'Aldwyn' && expression ? 0.3 * look : 0),
       0.012 * sin(t * 1.36 + phase),
     );
     b[1].rotation.set(
       down + nod - 0.012 * breath,
-      look + 0.031 * cos(1.32 * t + phase),
+      look * (name === 'Aldwyn' && expression ? 0.7 : 1) + 0.031 * cos(1.32 * t + phase),
       -0.025 * cos(t + phase) + gesture * 0.045,
     );
     mesh.morphTargetInfluences[0] = talk ? mouth : 0;
+    if (expression) {
+      // Pausing freezes the same clock as the jaw. Keep still frames open-eyed.
+      const cycle = (t + phase) % 3.89;
+      const blink = action.calm ? 0 : 1 - T.MathUtils.smoothstep(Math.abs(cycle - 1.8), 0.013, 0.11);
+      expression.set(look * 0.32, blink, mesh.morphTargetInfluences[0]);
+    }
     for (const side of [-1, 1]) {
       const arm = side < 0 ? 2 : 6,
         leg = arm + 2;

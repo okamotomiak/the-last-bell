@@ -39,7 +39,7 @@ The bell, two ropes, family rivalry and civilian escape are the visual through-l
 
 The playtest uses local Kokoro v1.0 ONNX readings of the original script. Aldwyn uses bm_george, Teodor bm_fable, Varen bm_daniel, Brannoc bm_lewis, Ilse bf_isabella, Hedda bf_emma, Tam am_michael, Mardek am_onyx and the guard am_fenrir. These are stock voices. The game plays the exported MP3 files locally. There is no synthesis service at runtime. A script change gives a line a new filename. Run `node --experimental-strip-types --test tests/campaign-film.test.ts` to check the voice set after editing.
 
-The actors use the existing battle models with separate poses and costume changes. Ilse and Hedda share a base model. Mouth movement follows voice volume and does not form individual syllables. The horse in Tam’s scene is described in the caption. The camera cuts from the story set to the playable battlefield.
+Aldwyn, Ilse, Teodor, Varen, Brannoc and Mardek have their own campaign models. The feast uses a prerendered performance with fitted eyes, timed lip closures and hand animation. Live dialogue uses lighter copies with measured eye lines, blinks and voice-driven jaws. Hedda, Tam and the background guard retain the original rigs. The map miniatures and battle units are unchanged. The horse in Tam’s scene is described in the caption. The camera cuts from the story set to the playable battlefield.
 
 ### Review coverage
 

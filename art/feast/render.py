@@ -12,11 +12,11 @@ from hall import hall, animate_flames
 
 hall()
 cast = [
-    Actor("axeman", 0, 0.14, 1.934, -0.03),
-    Actor("archer", -1.35, -0.033, 1.81, 0.50),
-    Actor("ladder", 1.41, -0.09, 1.903, -0.50),
-    Actor("villager", -2.099, 0.185, 1.718, 0.79),
-    Actor("captain", 2.38, 0.565, 1.92, -0.84, False),
+    Actor("aldwyn", 0, 0.14, 1.934, -0.03),
+    Actor("teodor", -1.35, -0.033, 1.81, 0.50),
+    Actor("varen", 1.41, -0.09, 1.903, -0.50),
+    Actor("ilse", -2.099, 0.185, 1.718, 0.79),
+    Actor("brannoc", 2.38, 0.565, 1.92, -0.84, False),
     Actor("footman", -2.68, 0.92, 1.81, 0.54, False),
 ]
 cam = obj("Feast", bpy.data.cameras.new("Lens"))

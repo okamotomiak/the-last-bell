@@ -4,9 +4,11 @@ The five Great Hall shots run for 568 frames at 24 fps. The approach to Kingsbel
 
 ## Rebuilding
 
-Use a separate scratch folder. Start with the original unpacked Tripo GLBs from the project's 125-model archive and the campaign voice files in the checkout. No service calls or additional generations are needed. The camera, set, clothes, facial landmarks and grip all depend on these precise models. Keep intermediate mesh data and frames out of the game.
+Use a separate scratch folder. Set RAW to the unpacked 125-model archive for the cathedral bell and the background footman. Set ORIGINALS to the Originals directory from the Edrun cast archive for aldwyn, teodor, varen, ilse, brannoc and mardek. Keep the high-resolution GLBs, reference art and intermediate files outside the game. The supplied manifest identifies the exact source meshes. A rebuild uses the existing recordings and needs no service calls.
 
-The production render used Blender 5.2.3 with Cycles on Metal, FFmpeg with libx264 and the local heavy queue. Install the game's dependencies first. Run these commands from the checkout root after setting RAW to the absolute path of the unpacked models.
+The changing shots at the high table use five of the six full meshes. Mardek speaks later in Act I. The six live versions use the same faces and costumes with roughly 31,000 triangles each. [[landmarks.json]] contains measured joint centres and facial features in unit-height coordinates, with Y up and Z forward. [[principals.mjs]] fits the fourteen joints, blends sleeves into mantles, reconciles normals at UV seams, packs the live GLBs and converts the dense meshes into Blender coordinates.
+
+The production render used Blender 5.2.3 with Cycles on Metal, FFmpeg with libx264 and the local heavy queue. Install the game's dependencies first. Run these commands from the checkout root with both source paths set to absolute paths.
 
 ```sh
 GAME=$PWD
@@ -14,6 +16,7 @@ export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 mkdir -p "$HOME/kingsbell-work"
 cd "$HOME/kingsbell-work"
 node "$GAME/art/feast/prepare.mjs" "$RAW"
+node "$GAME/art/feast/principals.mjs" "$ORIGINALS" "$GAME/public/campaign/cast"
 bash "$GAME/art/feast/render.sh"
 ```
 
@@ -30,6 +33,8 @@ Keep the intermediate frames until the face animation, blinks, gauntlet contact 
 ## Editing the scene
 
 - [[workshop.py]] contains the mesh, material and light helpers. [[hall.py]] builds the hall, feast and lit props.
-- [[cast.py]] fits the wardrobe, gauntlet and arm motion. [[faces.py]] fits the eyes, brows, lips and jaw to the original meshes.
+- [[cast.py]] fits the arm motion and articulated glove to the cup. [[faces.py]] fits the eyes, brows, lips and jaw to the original meshes.
 - [[performance.py]] combines the dialogue envelope with hand-timed mouth closures, glances, head movement and poses. [[render.py]] contains the camera moves.
 - After changing a recording, update its key in [[prepare.mjs]] and [[reel.ts]], retime the acting and shots, then recheck the forced keyframes in [[encode.sh]]. Run the campaign film tests before exporting the game.
+
+For live scenes, [[leads.js]] checks the models before use. [[company.js]] poses each character, [[face.js]] lights the eyes and follows the dialogue, and [[director.js]] aims at the measured eye line. If one file fails, only its character uses the older costume. Run `node --experimental-strip-types --test tests/campaign-cast.test.ts tests/campaign-film.test.ts` in the checkout after rebuilding.

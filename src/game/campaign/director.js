@@ -112,6 +112,7 @@ export function director(models, map, hall) {
       const talk = name === speaker;
       const actor = troupe.place(name, x, z, yaw, time, {
         talk,
+        calm,
         look,
         mouth: calm ? 0 : frame.mouth,
         gesture: talk ? accent : 0,
@@ -143,7 +144,7 @@ export function director(models, map, hall) {
       });
       add('Ilse', -2.19, -1.06, 1.05, 0.32);
       add('Guard', 2.04, -2.21, -0.66, 0.22);
-      add('Mardek', -2.04, -2.21, 0.62, -0.23);
+      add('Sentry', -2.04, -2.21, 0.62, -0.23);
       add('Brannoc', 2.51, -1.58, -1.07, -0.12);
     } else if (chamber) {
       const throne = room === 'throne';
@@ -165,7 +166,7 @@ export function director(models, map, hall) {
       if (first !== right) add(right, 0.84, lineZ, -0.92, -0.36, { down: id === '1e0-2' ? 0.12 + u * 0.32 : 0.025 });
       if (room === 'gate') {
         add('Guard', -2.42, -1.19, 0.39, 0.32);
-        add('Mardek', 2.37, -1.26, -0.57, -0.32);
+        add('Sentry', 2.37, -1.26, -0.57, -0.32);
       }
       if (room === 'mill' && first === 'Hedda') add('Brannoc', 1.76, 0.2, -1.4, -0.08);
     }
@@ -179,7 +180,7 @@ export function director(models, map, hall) {
     const target = cast[subjectName] || named;
     const [x, , z] = target.position.toArray();
     const sign = x > 0 ? -1 : 1;
-    const face = target.position.y + target.scale.y * (subjectName === 'Brannoc' ? 0.864 : 0.907);
+    const face = target.position.y + target.scale.y * (target.userData.eyeHeight ?? (subjectName === 'Brannoc' ? 0.864 : 0.907));
     const portrait = camera.aspect < 1.02;
     const wide =
       id === '1b0-1' || id === '1b8-0' || (id === '1b8-3' && u > 0.62) || id === '2b2-0' || id === '4e0-0' || id === '3e1-0';

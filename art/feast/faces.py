@@ -8,13 +8,10 @@ from mathutils.bvhtree import BVHTree
 import numpy as np
 from workshop import material, shell, tube
 
-landmarks = {
-    # eye centres, eye height, commissure centre, lip height, half-width
-    "axeman": (-0.0161, 0.0181, 0.939, 0.001, 0.9035, 0.0158),
-    "archer": (-0.0155, 0.0197, 0.9216, 0.002, 0.8864, 0.0141),
-    "ladder": (-0.0205, 0.0147, 0.9289, -0.002, 0.893, 0.0152),
-    "villager": (-0.018, 0.019, 0.929, 0, 0.8958, 0.016),
-}
+import json
+from pathlib import Path
+
+landmarks = json.loads(Path(__file__).with_name("landmarks.json").read_text())
 
 
 def grid(name, cols, rows, parent, rough):
@@ -59,16 +56,18 @@ class Face:
         tree = BVHTree.FromPolygons(
             points.tolist(), [p.vertices[:] for p in body.data.polygons], all_triangles=True
         )
-        left, right, self.eyez, self.x, self.z, self.width = landmarks[kind]
+        marks = landmarks[kind]
+        left, right = marks["left"], marks["right"]
+        self.eyez, self.x, self.z, self.width = marks["eyes"], marks["mouthX"], marks["lip"], marks["halfMouth"]
         self.centre = (left + right) / 2
         self.mouth = grid("Lip", 45, 19, root, 0.54)
         self.mdepth = profile(tree, self.x, self.z, self.width * 1.26)
         self.eyes = []
-        hair = material("Brow", (0.165, 0.101, 0.063) if kind == "axeman" else (0.051, 0.024, 0.015), 0.81)
+        hair = material("Brow", (0.165, 0.101, 0.063) if kind == "aldwyn" else (0.051, 0.024, 0.015), 0.81)
         for i, cx in enumerate([left, right]):
             direction = i * 2 - 1
             eye = grid("Lid", 49, 21, root, 0.31)
-            half = 0.0082 if kind == "axeman" else 0.0087
+            half = (right - left) * 0.255
             dep = profile(tree, cx, self.eyez, half)
             eyebrow = profile(tree, cx, self.eyez + 0.00665, 0.011)
             brow = tube([(0, 0, 0)] * 25, 0.00153, hair, root)
@@ -103,7 +102,7 @@ class Face:
         z = t - gap - lip + (gap + 2 * lip) * v
         y = depth - 0.00055 - roundness * (0.0014 + 0.001 * rounded) + 0.00046 * op * (1 - v)
         base = np.array([0.183, 0.05, 0.036])
-        if self.kind in ["archer", "villager"]:
+        if self.kind in ["teodor", "ilse"]:
             base = np.array([0.33, 0.113, 0.087])
         rgb = np.broadcast_to(base, (len(u), 3)) * (1.27 - 0.6 * v)[:, None]
         inside = (z < t) & (z > t - gap)
@@ -113,7 +112,7 @@ class Face:
         paint(self.mouth, x, y, z, rgb)
         u, v = uvgrid(49, 21)
         aperture = np.maximum(0.007, 1 - u * u) ** 0.83
-        iris = np.array([0.052, 0.089, 0.088] if self.kind in ["axeman", "archer"] else [0.085, 0.041, 0.017])
+        iris = np.array([0.052, 0.089, 0.088] if self.kind in ["aldwyn", "teodor"] else [0.085, 0.041, 0.017])
         for lid, brow, cx, side, half, depths, bdepth in self.eyes:
             x = cx + u * half
             mid = self.eyez + 0.00042 * u * side
@@ -128,7 +127,7 @@ class Face:
             rgb *= np.clip(0.99 - v * 0.59, 0.21, 1)[:, None]
             rgb[(ax + 0.27) ** 2 + (az - 0.26) ** 2 < 0.026] = [1.9, 1.75, 1.43]
             upper = 0.85 - 0.81 * blink + 0.035 * raise_brow
-            skin = np.array([0.43, 0.225, 0.14]) if self.kind == "archer" else np.array([0.315, 0.144, 0.084])
+            skin = np.array([0.43, 0.225, 0.14]) if self.kind == "teodor" else np.array([0.315, 0.144, 0.084])
             rgb = blend(rgb, skin, np.maximum((v - upper) * 16, (0.107 - v) * 13))
             rgb[abs(v - upper) < 0.045] = [0.042, 0.014, 0.008]
             rgb = blend(rgb, skin, blink * np.maximum((v - 0.15) * 11, 0))

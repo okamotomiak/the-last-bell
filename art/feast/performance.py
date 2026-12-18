@@ -59,12 +59,12 @@ def pulse(t, when, width):
 def act(kind, f):
     c, t, u = timing(f)
     T = f / 24
-    phase = {"axeman": 1, "archer": 5, "ladder": 8, "villager": 2, "captain": 6, "footman": 4}[kind]
+    phase = {"aldwyn": 1, "teodor": 5, "varen": 8, "ilse": 2, "brannoc": 6, "footman": 4}[kind]
     breath = sin(phase + 2.14 * T)
-    speak = kind == "axeman" and c in [0, 1, 4] or kind == "archer" and c == 2
+    speak = kind == "aldwyn" and c in [0, 1, 4] or kind == "teodor" and c == 2
     op, rou, wide = lips(c, t) if speak else (0, 0, 0)
     yaw, pitch, roll, eye, brow, smile, lean = 0, 0, 0, 0, 0, 0, 0
-    if kind == "axeman":
+    if kind == "aldwyn":
         if c == 0:
             yaw = track(t, (0, 0.01), (1.4, -0.1), (2.4, 0.47), (3.32, 0.51), (4.9, -0.35), (6.5, -0.18))
             pitch = 0.048 * cos(t * 2.6) + 0.09 * pulse(t, 4, 1)
@@ -105,7 +105,7 @@ def act(kind, f):
             roll = 0.061
         else:
             yaw = 0.14 - 0.69 * pulse(T, 16, 3)
-    elif kind == "archer":
+    elif kind == "teodor":
         yaw = 0.3 + 0.083 * cos(T)
         if c == 2:
             yaw = track(t, (0, -0.15), (0.74, 0.065), (1.85, 0.08), (2.39, 0.46), (4.29, 0.57), (5.22, 0.28))
@@ -126,7 +126,7 @@ def act(kind, f):
             roll = -0.088 * sin(t * 2.38)
             eye = track(t, (0, -0.56), (1.59, -0.33), (1.93, 0.87), (3, 0.42), (4.4, 0.63), (5.18, -0.42))
             lean = 0.05 * sin(t * 1.54)
-    elif kind == "ladder":
+    elif kind == "varen":
         yaw = -0.24 - 0.077 * cos(T)
         if c == 3:
             yaw = -0.38 + 0.32 * ease(t, 0.07, 0.76) - 0.26 * ease(t, 1.09, 2.24)
@@ -140,7 +140,7 @@ def act(kind, f):
         pitch = 0.065 * sin(T * 1.82 + phase) + (
             0.158 * sin(14 * T) * pulse(T, 18.8, 0.92) if kind == "footman" else 0
         )
-        if kind == "villager" and c == 2:
+        if kind == "ilse" and c == 2:
             smile = 0.82 * pulse(t, 1.78, 1.5) - 0.25 * ease(t, 3, 4)
     beat = 1 if speak else 0.35
     pitch += 0.013 * sin(T * 5 + phase) * beat

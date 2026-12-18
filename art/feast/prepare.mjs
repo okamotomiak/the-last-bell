@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const source = process.argv[2];
 const voices = fileURLToPath(new URL('../../public/voice/edrun/', import.meta.url));
 mkdirSync('data', { recursive: true });
-for (const name of ['axeman', 'ladder', 'archer', 'villager', 'footman', 'captain', 'cathedral-bell']) {
+for (const name of ['footman', 'cathedral-bell']) {
   const [{ p, uv, idx, tex }] = read(path.join(source, name + '.glb'));
   const xyz = [];
   for (let i = 0; i < p.length; i += 3) xyz.push([-p[i + 2], -p[i], p[i + 1] + 0.5]);

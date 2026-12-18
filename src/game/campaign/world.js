@@ -1,3 +1,4 @@
+import { loadLeads } from './leads.js';
 import { hall } from './hall.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -93,7 +94,13 @@ async function loadMapModels() {
   await Promise.all([
     get('field-kit'),
     ...actors.map(get),
-    ...['ladder','axeman','goodwife','guard','footman'].map(name=>get(name).catch(()=>{})),
+    ...['goodwife', 'footman', 'guard'].map((name) => get(name).catch(() => {})),
+    loadLeads(loader).then(async (leads) => {
+      Object.assign(cast, leads);
+      // All other fallback models are already needed by extras or the map.
+      const backups = { Varen: 'ladder', Aldwyn: 'axeman' };
+      await Promise.all(Object.entries(backups).filter(([role]) => !leads[role]).map(([, name]) => get(name).catch(() => {})));
+    }),
     new Promise((resolve, reject) => {
       const im = new Image();
       im.onload = () => {
