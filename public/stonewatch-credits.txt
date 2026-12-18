@@ -1,0 +1,58 @@
+The Last Bell • Stonewatch playtest
+
+The base rendering pack covers parapets, blocks, wedges, gates and the bell. The simulation still owns the dimensions and movement.
+The original four Blender models were adapted for this game. The two posts,
+lintel, bell and clapper are individual meshes. The gate travels as a whole.
+The ashlar and wedge use 108 triangles each and share their texture maps.
+
+The Retinue pack contains 68 original Blender parts for characters,
+creatures, equipment and siege engines. The game reuses these meshes
+across animated units and applies team colors at runtime.
+
+The field kit uses 109 reference-based Tripo Studio models. Individual
+pieces are fitted to the existing animations and physics bodies. The
+castle retains its separate courses, steps and breakable roof supports.
+Village buildings use staged geometry during construction, fire and
+structural loss. Dense vegetation mixes fitted and lightweight meshes.
+
+The character pack uses 16 reference-based Tripo Studio models plus
+the earlier guard, zombie and warg. Each unit uses one textured mesh with custom joint weights.
+The original attachment points, combat poses and physics drive the action.
+The modular figures remain available during loading and for detached limbs.
+
+Texture sources from Poly Haven (CC0)
+https://polyhaven.com/license
+Rock Boulder Dry — Dimitrios Savva and Rico Cilliers
+https://polyhaven.com/a/rock_boulder_dry
+Rough Wood — Rob Tuytel
+https://polyhaven.com/a/rough_wood
+Rusty Metal 04 — Amal Kumar
+https://polyhaven.com/a/rusty_metal_04
+
+Field materials • Poly Haven CC0, 1K Diffuse, nor_gl and Rough JPG maps
+Repacked into field-colors.jpg and field-detail.jpg for the in-game shader.
+
+Rough Wood — Rob Tuytel
+https://polyhaven.com/a/rough_wood
+Rock Boulder Dry — Dimitrios Savva, Rico Cilliers
+https://polyhaven.com/a/rock_boulder_dry
+Rusty Metal 04 — Amal Kumar
+https://polyhaven.com/a/rusty_metal_04
+Brown Leather — Rob Tuytel
+https://polyhaven.com/a/brown_leather
+Rough Linen — colormass, Rico Cilliers
+https://polyhaven.com/a/rough_linen
+Rock Boulder Cracked — Dario Barresi, Dimitrios Savva
+https://polyhaven.com/a/rock_boulder_cracked
+Sparse Grass — Amal Kumar
+https://polyhaven.com/a/sparse_grass
+Stony Dirt Path — eye-candy.xyz
+https://polyhaven.com/a/stony_dirt_path
+Reed Roof 03 — Rob Tuytel
+https://polyhaven.com/a/reed_roof_03
+White Plaster Rough 01 — Rob Tuytel
+https://polyhaven.com/a/white_plaster_rough_01
+Pine Bark — Dimitrios Savva
+https://polyhaven.com/a/pine_bark
+Poly Wool Herringbone — colormass, Rico Cilliers
+https://polyhaven.com/a/poly_wool_herringbone

@@ -4,7 +4,7 @@ import type { Village } from './village.ts';
 import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
 
 export type Kind =
-  | 'post' | 'beam' | 'brace' | 'plank' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
+  | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
   | 'ballista' | 'mangonel' | 'rocks' | 'caltrops' | 'pit' | 'snare' | 'oil' | 'logroll'
   | BuildingKind;
 /** Buildings of the Long Siege. Villagers work in them. */
@@ -17,7 +17,7 @@ export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
-export interface Piece { id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+export interface Piece { mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 export interface Fastening { id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
@@ -57,9 +57,9 @@ export interface Scenario {
   repel?: boolean;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
-  /** the castle in the starter stays as it is: only traps and people can be placed */
+  /** prebuilt castle, locked in the editor but destructible in battle */
   fixed?: true;
-  /** solids nobody can touch, only drawn: what stands behind and above the yard */
+  /** structures outside the build grid, including arches over the gates */
   scenery?: Box[];
   /** the country around it: cliffs on both sides, or sea */
   land?: 'gorge' | 'sea';
@@ -76,6 +76,7 @@ export const SPEC: Record<Kind, Spec> = {
   post: { size: [0.4, 2.4, 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
   beam: { size: [2.5, 0.3, 0.3], cost: 3, name: 'Beam', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Lies across posts and ties them together.' },
   brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log that stops a wall from leaning. It leans on the side you click, so look from behind too.' },
+  merlon: { size: [0.76, 1.12, 0.34], cost: 3, name: 'Timber shield', pitch: 0.78, mat: 'wood', shape: 'board', blurb: 'Upright cover for a wall walk. Tie it down and leave a gap to shoot through.' },
   plank: { size: [2.5, 0.14, 0.9], cost: 4, name: 'Deck', pitch: 2.52, mat: 'wood', shape: 'board', blurb: 'Flat boards for people and engines to stand on.' },
   stone: { size: [0.9, 0.5, 0.5], cost: 6, name: 'Stone', pitch: 0.92, mat: 'stone', shape: 'stone', blurb: 'Cut block. Holds by weight, or with mortar.' },
   block: { size: [1.4, 0.7, 0.7], cost: 14, name: 'Great stone', pitch: 1.42, mat: 'stone', shape: 'stone', blurb: 'Over a tonne. Hard to move and hard to crack.' },
@@ -91,7 +92,7 @@ export const SPEC: Record<Kind, Spec> = {
   pit: { size: [1.2, 0.06, 1.2], cost: 8, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
   snare: { size: [0.6, 0.06, 0.6], cost: 3, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
   oil: { size: [1.8, 0.06, 1.8], cost: 7, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
-  logroll: { size: [2.4, 1.1, 1], cost: 12, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Three logs roll downrange when someone trips the line in front.' },
+  logroll: { size: [2.4, 1.1, 1], cost: 12, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Aim at a wall edge for a manual release by a guard or mason. On the ground, raiders trip the line.' },
   house: { size: [2.4, 2.4, 2.2], cost: 24, name: 'House', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Room for three more people. Villagers hide inside when raiders get in.' },
   lumber: { size: [2.4, 1.9, 2.2], cost: 20, name: 'Woodcutters', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers saw logs here. Brings in wood.' },
   quarry: { size: [2.4, 1.6, 2.4], cost: 26, name: 'Stone yard', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers cut blocks here. Brings in stone.' },
@@ -134,11 +135,12 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
+  if (/^(ashlar|chip)-/.test(id)) return 'Loose stone';
   if (id === 'bell') return 'Bell';
   const m = /^(frame-)?([a-z]+)-(\d+)([a-z]*)$/.exec(id);
   if (!m) return id;
@@ -262,26 +264,43 @@ export const fastenKinds = (a: Kind | undefined, b: Kind | undefined): FastenKin
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 const ringClear = (s: Scenario, o: OBB) => closest(o, { c: [s.bell[0], o.c[1], s.bell[2]], h: [0, 0, 0], ax: WORLD }, 0).d < s.ring;
+// The rack hangs just outside the wall. Its two hooks must rest on the
+// same course. The crossbar carries a pull cord down the defended side.
+export const RACK = { front: 0.52, hooks: [-0.78, 0.78], depth: 0.69, cord: 1.55 };
+export const rackSupport = (kind: Kind) => ['stone', 'block', 'post', 'beam', 'plank', 'merlon'].includes(kind);
+export const rampart = (t: Box) => t.as === 'parapet' || t.as === 'wall' || (t.as === 'tower' && !t.roof);
+export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
+  const o = obb(p), lip = p.y - o.h[1];
+  if (lip < 0.48 || p.roll) return false;
+  return RACK.hooks.every(x => {
+    const foot = add(o.c, rot(pieceQ(p), [x, -o.h[1], -RACK.depth]));
+    const bears = (b: OBB) => Math.abs(b.c[1] + b.h[1] - lip) < 0.04 &&
+      [0, 2].every(i => Math.abs(dot(sub(foot, b.c), b.ax[i])) < b.h[i] + 0.005);
+    return terrain.some(t => rampart(t) && bears(boxObb(t))) ||
+      pieces.some(q => rackSupport(q.kind) && !q.roll && bears(obb(q)));
+  });
+}
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = []): string | null {
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
   const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
   if (p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01)
     return trap ? 'Outside the yard' : 'Outside the build area';
-  if (p.y + h[1] > 8) return 'Too high';
+  if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
+  if (p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';
   const base = p.y - h[1];
   if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
   if (base < -0.02) return 'Below the ground';
-  if (trap && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
+  if (trap && !p.mounted && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
   if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03) return 'Stairs stand on the ground';
-  for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
+  for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && !p.mounted && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';
   for (const t of s.terrain) if (overlaps(o, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) {
     if (q.id === p.id) continue;
     const b = obb(q), t = trap ? p : isTrap(q.kind) ? q : null;
     if (Math.abs(b.c[0] - o.c[0]) > 4 || Math.abs(b.c[2] - o.c[2]) > 4) continue;
-    if (t ? (t === p ? q.y - aabbHalf(b)[1] : base) < t.y + 1.8 && overlaps(flat(o), flat(b)) : overlaps(o, b)) return `Overlaps ${label(q.id)}`;
+    if (t && !t.mounted ? (t === p ? q.y - aabbHalf(b)[1] : base) < t.y + 1.8 && overlaps(flat(o), flat(b)) : overlaps(o, b)) return `Overlaps ${label(q.id)}`;
   }
   for (const r of rubble) if (overlaps(o, rubbleObb(r))) return 'Rubble is in the way';
   return null;
@@ -322,6 +341,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!s.allowed.includes(p.kind)) fail(`${SPEC[p.kind].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+    if (p.mounted === true) q.mounted = true;
     if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge') fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
     if (p.wear) q.wear = Math.min(0.95, Math.max(0, p.wear));
     const err = placementError(q, pieces, s);
@@ -353,6 +373,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
 }
 /** Reasons a blueprint may be saved but not run. */
 export function runError(b: Blueprint, s: Scenario): string | null {
+  if (b.pieces.some(p => p.mounted && !hooked(p, b.pieces, s.terrain))) return 'Reattach or remove the unsupported log roll';
   if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
   if (b.pieces.filter(p => isStone(p.kind) && !p.fixed).length > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
   return null;

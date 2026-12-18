@@ -2,6 +2,7 @@
 // What buttons and keys do. Both call these, so touch, mouse and keyboard always behave the same.
 import { SAMPLE, type Command } from '../sim/tune.ts';
 import { isTrap, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { applyGhost, isPieceTool, isPlacing, removePiece, turned, type Tool } from './editing.ts';
 import { frameAt, headTick, placeAt } from './recording.ts';
@@ -19,7 +20,7 @@ const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
 /** The same step before and after a piece is put down. */
 export const turn = (d = 45) => { const g = G(); if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
 /** True when there is something in hand or selected that can hang higher or lower. */
-export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool; return p ? !p.fixed && !isTrap(p.kind) : k === 'arch' || (isPieceTool(k) && !isTrap(k)); };
+export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool; return p ? !p.fixed && !isTrap(p.kind) : k === 'arch' || isBuild(k) || (isPieceTool(k) && !isTrap(k)); };
 export const raise = (d: number) => { const g = G(); if (liftable() && !change({ lift: d })) g.set({ lift: Math.max(0, +(g.lift + d).toFixed(2)) }); };
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };

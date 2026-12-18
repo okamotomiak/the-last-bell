@@ -7,6 +7,7 @@ import { SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type U
 import { ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { pickTool } from '../actions.ts';
+import { BUILDS, isBuild } from '../../sim/fortifications.ts';
 import type { Tool } from '../editing.ts';
 import { alive, capLeader, hpAt, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
@@ -63,14 +64,14 @@ export function LongStatus() {
 const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight'];
 type Cat = 'Village' | 'Walls' | 'Traps' | 'Engines' | 'Soldiers';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
-  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'steps', 'stairs', 'stone', 'block', 'arch', 'gate'] },
+  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'woodCrenels', 'steps', 'stairs', 'stone', 'block', 'arch', 'gate', 'stoneCrenels', 'watchtower'] },
   { name: 'Traps', icon: 'caltrops', kinds: ['caltrops', 'snare', 'pit', 'oil', 'logroll'] }, { name: 'Engines', icon: 'ballista', kinds: ['rocks', 'ballista', 'mangonel'] }, { name: 'Soldiers', icon: 'guard', kinds: ['barracks', ...ARMY] },
 ];
 /** Everything that can be built by now, in the order of the dock. */
-export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(t === 'arch' ? 'wedge' : t, known));
-const priceOfTool = (t: Tool): Price => (t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
+export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
+const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, [kind]) => add(sum, PRICE[kind]), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
 function Tile({ t, L }: { t: Tool; L: Ledger }) {
-  const on = useGame(g => g.tool === t), a = about(t)!, lock = lockOf(t === 'arch' ? 'wedge' : t, L.known), p = priceOfTool(t);
+  const on = useGame(g => g.tool === t), a = about(t)!, lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known), p = priceOfTool(t);
   if (lock) return <button type="button" className="tile shut" title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
     const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;

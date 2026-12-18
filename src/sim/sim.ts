@@ -3,6 +3,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ARCH, CALM, MOAT, SPEC, cost, inRect, isTrap, isWreck, label, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
+import { Fortress } from './fortress.ts';
+import { permanent } from './masonry.ts';
 import { Nav, type Solid } from './nav.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { Units } from './units.ts';
@@ -37,7 +39,7 @@ export interface Body extends BodyMeta {
 export interface Link { id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
-  cut?: [boolean, boolean]; mass?: number; size?: number; type?: BodyMeta['type']; side?: BodyMeta['side']; friction?: number;
+  cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
 }
@@ -51,7 +53,7 @@ export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || i
 const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
 export class Simulation {
-  tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; result: Result | null = null; ended = false;
+  tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; bellLost: string | null = null;
   units: Units; engines: Engines; traps: Traps; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
@@ -80,8 +82,9 @@ export class Simulation {
     for (const [c, h] of [[[y.x0 - 0.5, 3, cz], [0.5, 4, hz + 1]], [[y.x1 + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [hx + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth);
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    this.nav.setFixed(s.terrain.map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
+    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
 
+    if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from }).shifted = true;
     for (const f of bp.fastenings) {
@@ -126,7 +129,8 @@ export class Simulation {
   command(cmd: Command) {
     this.out.commands.push({ tick: this.tick, cmd }); const o = this.orders, at = this.pos(this.bell), say = (m: string) => this.emit('order', 'bell', m, at);
     if (cmd.type === 'fire' && cmd.on && this.realm && !this.realm.knows('oil')) return;
-    if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
+    if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
+    else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
     else if (cmd.type === 'move') { if (this.s.village || this.s.id === 'survival') march(this.units, cmd.ids, cmd.x, cmd.y, cmd.z); this.forceFrame = true; }
     else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
@@ -171,11 +175,98 @@ export class Simulation {
     if (opt.friction !== undefined) c.setFriction(opt.friction);
     c.setRestitution(0).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250);
     const col = this.w.createCollider(c, rb);
-    const b: Body = { slot: this.bodies.length, id, parent, kind, dims, born: this.tick, died: Infinity, frame, cut: opt.cut ?? [false, false], size: opt.size, type: opt.type, side: opt.side, mass: opt.mass,
-      rb, col, home: p, up0: rot(q, [0, 1, 0]), shifted: false, load: 0, crush: 0, rest: new Map(), fresh: null, sustain: 0, gone: false, wear: opt.wear ?? 0, fire: 0, aux: 0, hp: 1 };
-    this.bodies.push(b); this.byCol.set(col.handle, b); if (kind === 'stairs') for (const t of treads(dims).slice(0, -1)) this.byCol.set(this.w.createCollider(R.ColliderDesc.cuboid(...t.h).setTranslation(...t.c).setFriction(wood).setRestitution(0).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250), rb).handle, b); this.byId.set(id, b); this.out.bodies.push(this.meta(b)); return b;
+    const b = this.register(rb, col, id, parent, kind, dims, p, q, frame, opt);
+    // The last tread owns the primary collider. Every other tread must
+    // resolve back to this same body for contact, damage and navigation.
+    if (kind === 'stairs') for (const t of treads(dims).slice(0, -1)) {
+      const tread = R.ColliderDesc.cuboid(...t.h).setTranslation(...t.c).setFriction(wood).setRestitution(0)
+        .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250);
+      this.byCol.set(this.w.createCollider(tread, rb).handle, b);
+    }
+    return b;
   }
-  private meta(b: Body): BodyMeta { return { slot: b.slot, id: b.id, parent: b.parent, kind: b.kind, dims: b.dims, born: b.born, died: b.died, frame: b.frame, cut: b.cut, size: b.size, type: b.type, side: b.side, mass: b.mass }; }
+  // Bonded stones already own a Rapier body. Start recording it only once it moves.
+  freeStone(rb: RB, col: RAPIER.Collider, id: string, parent: string, dims: V3, wear: number, ring: boolean) {
+    rb.setBodyType(this.R.RigidBodyType.Dynamic, true);
+    col.setActiveEvents(this.R.ActiveEvents.CONTACT_FORCE_EVENTS);
+    col.setContactForceEventThreshold(250);
+    const b = this.register(rb, col, id, parent, 'stone', dims, arr(rb.translation()), qa(rb.rotation()), false, {
+      wear,
+      ring: ring || undefined,
+    });
+    b.shifted = true;
+    this.forceFrame = true;
+    return b;
+  }
+  private register(
+    rb: RB,
+    col: RAPIER.Collider,
+    id: string,
+    parent: string | null,
+    kind: BodyKind,
+    dims: V3,
+    p: V3,
+    q: Q4,
+    frame: boolean,
+    opt: MakeOptions,
+  ) {
+    const b: Body = {
+      slot: this.bodies.length,
+      id,
+      parent,
+      kind,
+      dims,
+      born: this.tick,
+      died: Infinity,
+      frame,
+      cut: opt.cut ?? [false, false],
+      size: opt.size,
+      ring: opt.ring,
+      cord: opt.cord,
+      type: opt.type,
+      side: opt.side,
+      mass: opt.mass,
+      rb,
+      col,
+      home: p,
+      up0: rot(q, [0, 1, 0]),
+      shifted: false,
+      load: 0,
+      crush: 0,
+      rest: new Map(),
+      fresh: null,
+      sustain: 0,
+      gone: false,
+      wear: opt.wear ?? 0,
+      fire: 0,
+      aux: 0,
+      hp: 1,
+    };
+    this.bodies.push(b);
+    this.byCol.set(col.handle, b);
+    this.byId.set(id, b);
+    this.out.bodies.push(this.meta(b));
+    return b;
+  }
+  private meta(b: Body): BodyMeta {
+    return {
+      slot: b.slot,
+      id: b.id,
+      parent: b.parent,
+      kind: b.kind,
+      dims: b.dims,
+      born: b.born,
+      died: b.died,
+      frame: b.frame,
+      cut: b.cut,
+      size: b.size,
+      ring: b.ring,
+      cord: b.cord,
+      type: b.type,
+      side: b.side,
+      mass: b.mass,
+    };
+  }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
   remove(b: Body) {
     if (b.gone) return;
@@ -198,7 +289,7 @@ export class Simulation {
   restart() {
     Object.assign(this.bp, this.survey()); this.frame(); this.past.push(this.out); this.out = this.blank(); this.out.fresh = structuredClone(this.bp);
     this.bodies = this.bodies.filter(b => !b.gone); this.bodies.forEach((b, i) => { b.slot = i; b.rest.clear(); this.out.bodies.push(this.meta(b)); }); this.last = null;
-    this.units.again(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
+    this.units.again(); this.traps.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
   }
 
   // ---- fastenings ----
@@ -266,6 +357,7 @@ export class Simulation {
       const hit = (x: Body | undefined, y: Body | undefined, oc: number) => {
         if (!x || x.gone) return;
         const r0 = x.rest.get(oc), was = r0 && this.tick - r0.t < 4 ? r0.F : 0, J = Math.max(0, F - was) * dt; x.rest.set(oc, { F: was + (F - was) * 0.25, t: this.tick });
+        if (!y && this.fortress && J > 380) this.fortress.hit(oc, x, J);
         const axis = rot(this.rotation(x), x.kind === 'stone' ? [1, 0, 0] : [0, 1, 0]), along = Math.abs(dir[0] * axis[0] + dir[1] * axis[1] + dir[2] * axis[2]), perp = x.kind === 'log' ? Math.sqrt(Math.max(0, 1 - along * along)) * 0.95 + 0.05 : 1;
         if (y) x.crush += was * perp;
         if (!x.fresh || J * perp > x.fresh.J * x.fresh.perp) x.fresh = { J, perp, at: this.contactAt(x, y), by: y ? y.id : 'ground' };
@@ -282,6 +374,13 @@ export class Simulation {
       if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
       if (isRigid(b)) { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
       if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
+      if (b.parent?.startsWith('masonry-')) {
+        if (f && f.J > 780 * this.T.stoneStrength && f.by.startsWith('boulder-'))
+          this.later(() => {
+            if (!b.gone) this.crumble(b, 'Shattered by another impact', f.by);
+          });
+        continue;
+      }
       if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const lim = (wood ? T.splitLog * T.woodStrength * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength : T.crushStone * T.stoneStrength) * weak;
@@ -439,7 +538,7 @@ export class Simulation {
     const pieces: Piece[] = [], rubble: Rubble[] = [], ok = new Set<string>(), orig = new Map(this.bp.pieces.map(p => [p.id, p])); let n = 0;
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
-      if (o && (isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
+      if (o && !(b.type === 'logroll' && b.aux) && (isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
     }
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);

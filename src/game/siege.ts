@@ -3,6 +3,7 @@ import {
   fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
   type Blueprint, type Box, type EngineSpec, type Kind, type Piece, type Scenario, type Unit, type Weather,
 } from '../sim/model.ts';
+import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
@@ -76,7 +77,7 @@ export function readSiege(raw: unknown): Siege {
 /** Keeps whatever still fits a yard and drops the rest. */
 export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
   const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: s.seed }, pieces: Piece[] = s.fixed ? s.starter.pieces.filter(p => p.fixed) : [], units: Unit[] = [], map = { [s.id]: s };
-  const alone = (p: unknown, u?: unknown) => { try { return parseBlueprint({ ...head, pieces: p ? [p] : [], fastenings: [], units: u ? [{ ...(u as Unit) }] : [] }, map); } catch { return null; } };
+  const alone = (p: Piece | null, u?: unknown) => { try { return parseBlueprint({ ...head, pieces: p ? (p.mounted ? [...pieces, p] : [p]) : [], fastenings: [], units: u ? [{ ...(u as Unit) }] : [] }, map); } catch { return null; } };
   for (const p of (Array.isArray(raw.pieces) ? raw.pieces : []).slice(0, 1200)) { const q = p?.fixed ? null : alone(p)?.pieces.at(-1); if (q && !pieces.some(o => o.id === q.id) && !placementError(q, pieces, s)) pieces.push(q); }
   for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, 40)) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
   const kind = new Map(pieces.map(p => [p.id, p.kind])), seen = new Set<string>();
@@ -103,7 +104,7 @@ export function readDesign(raw: unknown, siege: Siege): Design {
   if (all && lost === all) throw new Error('Nothing in it fits this yard any more');
   return { sid: home, bp, siege: own, note: `${gone ? `${RETIRED[b.scenario]} is now part of The Last Bell, so this castle opened in the sandbox.` : 'This castle was made for an earlier version of the yard.'}${lost ? ` ${lost} ${lost === 1 ? 'piece' : 'pieces'} no longer fit and stayed behind.` : ''}` };
 }
-export const GROUPS: { name: string; kinds: (Kind | 'arch')[] }[] = [
-  { name: 'Wood', kinds: ['post', 'beam', 'brace', 'plank'] }, { name: 'Stone', kinds: ['stone', 'block', 'arch', 'wedge'] }, { name: 'Gates', kinds: ['gate', 'bridge'] }, { name: 'Stairs', kinds: ['steps', 'stairs'] },
+export const GROUPS: { name: string; kinds: (Kind | Build | 'arch')[] }[] = [
+  { name: 'Wood', kinds: ['post', 'beam', 'brace', 'plank', 'woodCrenels'] }, { name: 'Stone', kinds: ['stone', 'block', 'arch', 'wedge', 'stoneCrenels', 'watchtower'] }, { name: 'Gates', kinds: ['gate', 'bridge'] }, { name: 'Stairs', kinds: ['steps', 'stairs'] },
   { name: 'Engines', kinds: ['ballista', 'mangonel', 'rocks'] }, { name: 'Traps', kinds: ['caltrops', 'pit', 'snare', 'oil', 'logroll'] },
 ];

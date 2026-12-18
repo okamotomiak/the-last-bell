@@ -1,6 +1,8 @@
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
+import { stoneBox, stones } from '../sim/ashlar.ts';
+import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
-import { cost, isBlade, isWreck, label, type Blueprint, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { cost, isBlade, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -121,6 +123,7 @@ export class Index {
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
   marks: SimEvent[] = [];
+  masonry: SimEvent[] = [];
   notes = new Map<string, AgentNote[]>();
   aims = new Map<string, AimNote[]>();
   /** where a piece was last chopped */
@@ -145,6 +148,8 @@ export class Index {
     const list = this.impacts.get(id);
     return list?.[since(list, Math.floor(tick) + 1) - 1];
   }
+  ladders: BodyMeta[] = [];
+  raiders: BodyMeta[] = [];
   carts: BodyMeta[] = [];
   rockPiles: BodyMeta[] = [];
   guards: BodyMeta[] = [];
@@ -170,6 +175,8 @@ export class Index {
       const b = r.bodies[this.nb],
         p = b.parent === null ? undefined : this.slot.get(b.parent);
       this.slot.set(b.id, b.slot);
+      if (b.kind === 'ladder') this.ladders.push(b);
+      if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg') this.raiders.push(b);
       if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
       if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);
@@ -210,6 +217,7 @@ export class Index {
         else this.dropsByGuard.set(e.id, [e]);
       }
       if (e.type === 'scar') this.marks.push(e);
+      if (e.masonry) this.masonry.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
     }
     for (; this.ns < r.shots.length; this.ns++) {
@@ -291,6 +299,29 @@ export const indexOf = (r: Recording) => {
   if (!i) indexes.set(r, (i = new Index(r)));
   return i.update();
 };
+// A camera can fly through a breach once the wall has fallen, including
+// when scrubbing backwards. Rebuild only when crossing a masonry event.
+const surfaces = new WeakMap<Recording, { count: number; boxes: Box[] }>();
+export function terrainAt(r: Recording, tick: number): Box[] {
+  const s = r.scenario;
+  if (!s.fixed) return s.terrain;
+  const events = indexOf(r).masonry, count = since(events, Math.floor(tick) + 1);
+  const cached = surfaces.get(r);
+  if (cached?.count === count) return cached.boxes;
+  const states = new Map<number, NonNullable<SimEvent['masonry']>>();
+  for (let i = 0; i < count; i++) {
+    const m = events[i].masonry!;
+    states.set(m.index, m);
+  }
+  const boxes = s.terrain.filter(permanent).concat(bays(s).flatMap(b => {
+    const m = states.get(b.index);
+    if (!m?.loose?.length) return remaining(b, m?.height ?? b.crown);
+    const loose = new Set(m.loose);
+    return stones(b).filter(o => !loose.has(o.key)).map(stoneBox);
+  }));
+  surfaces.set(r, { count, boxes });
+  return boxes;
+}
 /** First entry at or after a tick in a list sorted by tick. */
 export function since(list: { tick: number }[], tick: number) {
   let lo = 0,
@@ -414,6 +445,11 @@ export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf
 /** 1 is calm, 0 is about to run. */
 export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
 /** Share of health left. */
+/** A long siege can start a fresh recording with an already empty rack. */
+export function logsSpent(r: Recording, slot: number, tick: number) {
+  const frame = r.frames[frameAt(r, tick)];
+  return !!frame && slot < frame.n && frame.xf[slot * STRIDE + 8] >= QS;
+}
 export const hpAt = (r: Recording, slot: number, tick: number) => { const f = r.frames[frameAt(r, tick)]; return f && slot < f.n ? (f.xf[slot * STRIDE + 9] % LOST) / QS : 1; };
 
 /** Body-space lean from two short spans of recorded travel. No dependence on render FPS or seek direction. */

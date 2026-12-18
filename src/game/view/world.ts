@@ -8,7 +8,7 @@ import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
-import { masonry } from './castle.ts';
+import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
 
 interface Sky { top: string; mid: string; low: string; sun: V3; light: string; power: number; fill: string; under: string; amb: number; near: number; far: number; lamp: number; exp: number; peak: string; snow: string; disc: string }
@@ -43,7 +43,10 @@ float w(vec2 p) { float t = uTime; return sin(p.x * 2.1 + t * 0.9) * 0.4 + sin(p
 void main() {
   vec2 p = vW.xz; float e = 0.06; vec3 n = normalize(vec3(-(w(p + vec2(e, 0)) - w(p - vec2(e, 0))) * 0.5, 1.0, -(w(p + vec2(0, e)) - w(p - vec2(0, e))) * 0.5) * vec3(0.5, 1.0, 0.5) * vec3(smoothstep(120.0, 25.0, vFogDepth), 1.0, smoothstep(120.0, 25.0, vFogDepth)));
   vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 c = mix(deep * (1.0 + 0.3 * w(p)), sky, 0.03 + 0.7 * f);
-  c += sunC * pow(max(dot(reflect(-normalize(sunD), n), v), 0.0), 90.0) * 1.4; float d = min(vE.x, vE.y) + w(p * 1.6) * 0.035; c = mix(c, sky * 0.9 + 0.12, smoothstep(0.17, 0.1, d) * 0.55);
+  c += sunC * pow(max(dot(reflect(-normalize(sunD), n), v), 0.0), 90.0) * 1.4; float chop = w(p * 3.4);
+  float d = min(vE.x, vE.y) + w(p * 1.6) * 0.035;
+  c += sky * .1 * smoothstep(.68,1.2,chop) * smoothstep(.05,.8,f);
+  c = mix(c, c * vec3(.54,.73,.68), .65 * (1. - smoothstep(.1,.64,d))); c = mix(c, sky * 0.9 + 0.12, smoothstep(0.17, 0.1, d) * 0.55);
   vec2 q = p * 2.2, i = floor(q); float h = fract(sin(dot(i, vec2(12.9, 78.2))) * 43758.5), r = fract(uTime * 1.4 + h); c += uWet * 0.22 * smoothstep(0.05, 0.0, abs(length(fract(q) - 0.5) - r * 0.45)) * (1.0 - r);
   c = mix(c, fogColor, smoothstep(fogNear, fogFar, vFogDepth)); gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
@@ -68,13 +71,13 @@ const pathX = (s: Scenario, z: number) => s.bell[0] + Math.sin((z - s.bell[2]) *
 function land(s: Scenario) {
   const y = s.yard, moats = s.moats ?? [], lines = (a: number, b: number, extra: number[]) => { const o = new Set<number>(extra); for (let v = a; v <= b + 0.01; v += 1) o.add(v); for (let v = a, d = 1; v > a - 130; v -= d, d *= 1.13) o.add(v); for (let v = b, d = 1; v < b + 130; v += d, d *= 1.13) o.add(v); const l = [...o].sort((p, q) => p - q); return l.filter((v, i) => extra.includes(v) || !((i && v - l[i - 1] < 0.25 && extra.includes(l[i - 1])) || (l[i + 1] - v < 0.25 && extra.includes(l[i + 1])))); };
   const cliff = [0.5, 0.95, 1.4, 1.85, 2.3, 2.8, 3.4], X = lines(y.x0 - 2, y.x1 + 2, [...moats.flatMap(m => [m.x0, m.x1]), ...cliff.flatMap(d => [y.x0 - d - 0.2, y.x1 + d + 0.2])]), Z = lines(y.z0 - 2, y.z1 + 6, [...moats.flatMap(m => [m.z0, m.z1]), ...cliff.map(d => y.z0 - d)]), k = new Kit(), pos: number[] = [], col: number[] = [], surf: number[] = [];
-  const sea = s.land === 'sea', grass = C(sea ? '#b09a70' : '#75824a'), dry = C(sea ? '#c2ae84' : '#99935a'), dirt = C('#a08962'), path = C('#b39a72'), rock = C('#7f7d76'), warm = C('#96897a'), mud = C('#5d4c38'), c = new THREE.Color(), b = s.build;
+  const sea = s.land === 'sea', grass = C(sea ? '#aa966c' : '#657b4b'), dry = C(sea ? '#b69b73' : '#858451'), dirt = C('#a08962'), path = C('#b39a72'), rock = C('#7f7d76'), warm = C('#96897a'), mud = C('#5d4c38'), c = new THREE.Color(), b = s.build;
   const jit = (x: number, z: number): V3 => { const inY = x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, landHeight(s, x + jx, z + jz), z + jz]; };
   const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - sm(0.7, 2.2, d)); for (const r of moats) { const e = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1); c.lerp(mud, (1 - sm(0.1, 1.2, e)) * 0.7); } return c; };
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), n3 = new THREE.Vector3();
   const steep = (p: V3, q: V3, r: V3) => { a3.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); b3.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); return n3.crossVectors(a3, b3).normalize().y; };
   // rock or grass is decided for the whole square, so the edge runs along the grid instead of in teeth
-  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.82 + 0.36 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : tone(v); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
+  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : tone(v); col.push(t.r, t.g, t.b); surf.push(cliff ? 7 : 10, 1, 0, 0); } };
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < 0.74; if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
   for (const m of moats) { const w = m.x1 - m.x0, d = m.z1 - m.z0, cx = (m.x0 + m.x1) / 2, cz = (m.z0 + m.z1) / 2, D = MOAT.depth, box = (a: number, e: number, x: number, z: number, i: number) => k.box(a, D, e, { s: 'stone', c: ['#8f8876', '#9b937f', '#857e6d'][i % 3], at: [x, -D / 2 - 0.005, z] }, 0.04); const run = (L: number) => Math.max(1, Math.round(L / 0.9)); for (let i = 0, n = run(w); i < n; i++) for (const s2 of [-1, 1]) box(w / n - 0.02, 0.3, m.x0 + ((i + 0.5) * w) / n, cz + s2 * (d / 2 + 0.14), i + (s2 > 0 ? 1 : 0)); for (let i = 0, n = run(d); i < n; i++) for (const s2 of [-1, 1]) box(0.3, d / n - 0.02, cx + s2 * (w / 2 + 0.14), m.z0 + ((i + 0.5) * d) / n, i + (s2 > 0 ? 1 : 0)); k.box(w, 0.1, d, { c: '#3a3226', at: [cx, -D, cz] }, 0.01); }
   const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n); g.setAttribute('position', f(pos, 3)); g.setAttribute('aCol', f(col, 3)); g.setAttribute('aS', f(surf, 4)); g.setAttribute('aOff', f(pos.map(() => 0), 3)); g.computeVertexNormals();
@@ -85,10 +88,10 @@ function rocks(boxes: Box[]) {
   const k = new Kit(); for (const [bi, t] of boxes.entries()) {
     const [cx, cy, cz] = t.c, [hx, hy, hz] = t.h, top = cy + hy;
     if (hy < 1.1) { const n = Math.max(1, Math.round((hx * 2) / 1.25)), m = Math.max(1, Math.round((hz * 2) / 1.1)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { if (j < m - 2 && boxes.some(o => o !== t && o.h[1] < 1.1 && o.c[1] + o.h[1] > top && Math.abs(o.c[2] - (cz - hz + ((j + 0.5) * hz * 2) / m)) < o.h[2] - 0.6)) continue; k.box((hx * 2) / n - 0.012, hy * 2, (hz * 2) / m - 0.012, { s: 'stone', c: ['#b0a892', '#a39b86', '#bab19a', '#aaa28f'][Math.floor(hash(i + bi * 9, j) * 4)], at: [cx - hx + ((i + 0.5) * hx * 2) / n, cy - 0.001 * ((i + j) % 2), cz - hz + ((j + 0.5) * hz * 2) / m] }, 0.03); } continue; }
-    const cell = 0.85, R = (a: number, b: number) => hash(Math.round(a * 40) + bi * 7, Math.round(b * 40)), P = (x: number, y: number, z: number): V3 => { // x y z in -1..1
+    const cell = 0.62, R = (a: number, b: number) => hash(Math.round(a * 40) + bi * 7, Math.round(b * 40)), P = (x: number, y: number, z: number): V3 => { // x y z in -1..1
       const wx = cx + x * hx, wy = cy + y * hy, wz = cz + z * hz, up = (y + 1) / 2, e = Math.max(Math.abs(x), Math.abs(z)), r = R(wx + wy * 3.1, wz - wy * 2.3), s = R(wz * 1.7 + wy, wx - wy); const lip = y > 0.99 ? (e > 0.98 ? -0.16 - r * 0.3 : -0.02 + (e < 0.8 ? r * 0.05 : -r * 0.1)) : 0, out = Math.abs(x) > 0.99 || Math.abs(z) > 0.99 ? 0.02 + (1 - up) * 0.16 + (r - 0.4) * 0.26 : 0, strata = Math.sin(wy * 5.5 + r) * 0.05;
       return [wx + (Math.abs(x) > 0.99 ? Math.sign(x) * (out + strata) : (s - 0.5) * 0.3), wy + lip + (Math.abs(y) < 0.99 ? (s - 0.5) * 0.3 : 0), wz + (Math.abs(z) > 0.99 ? Math.sign(z) * (out + strata) : (r - 0.5) * 0.3)]; };
-    const face = (u: number, v: number, f: (a: number, b: number) => V3, flip: boolean) => { for (let i = 0; i < u; i++) for (let j = 0; j < v; j++) { const q = (a: number, b: number) => f((a / u) * 2 - 1, (b / v) * 2 - 1), p = [q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)], c = ['#8b887d', '#817e75', '#95917f', '#8a8372'][Math.floor(R(p[0][0] + p[0][1], p[0][2] + 3) * 4)]; const t1 = [p[0], p[1], p[2]], t2 = [p[0], p[2], p[3]]; k.raw((flip ? [...t1.reverse(), ...t2.reverse()] : [...t1, ...t2]) as number[][], { s: 'rock', c }); } };
+    const face = (u: number, v: number, f: (a: number, b: number) => V3, flip: boolean) => { for (let i = 0; i < u; i++) for (let j = 0; j < v; j++) { const q = (a: number, b: number) => f((a / u) * 2 - 1, (b / v) * 2 - 1), p = [q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)], c = ['#797873', '#727371', '#858477', '#817c72'][Math.floor(R(p[0][0] + p[0][1], p[0][2] + 3) * 4)]; const t1 = [p[0], p[1], p[2]], t2 = [p[0], p[2], p[3]]; k.raw((flip ? [...t1.reverse(), ...t2.reverse()] : [...t1, ...t2]) as number[][], { s: 'rock', c }); } };
     const nx = Math.max(2, Math.round((hx * 2) / cell)), ny = Math.max(2, Math.round((hy * 2) / cell)), nz = Math.max(2, Math.round((hz * 2) / cell));
     face(nx, ny, (a, b) => P(a, b, 1), false); face(nx, ny, (a, b) => P(a, b, -1), true); face(nz, ny, (a, b) => P(1, b, a), true); face(nz, ny, (a, b) => P(-1, b, a), false); face(nx, nz, (a, b) => P(a, 1, b), true);
   }
@@ -100,8 +103,83 @@ const camp = (k: Kit, x: number, z: number, i: number) => {
   for (const e of [-1, 1]) { const t = [[0, H, e * L], [-W, 0.1, e * L], [-0.3 * (e > 0 ? 1 : 0), 0.05, e * L]].map(R), u = [[0, H, e * L], [0.3 * (e > 0 ? 1 : 0), 0.05, e * L], [W, 0.1, e * L]].map(R); k.raw(e > 0 ? [...t, ...u] : [...t, ...u].reverse(), { c: cols[0] }); const pt = R([0, 0, e * (L + 0.05)]); k.pole(0.04, 0.05, 2.5, 6, { c: COL.dark, s: 'wood', at: [pt[0], 1.2, pt[2]] }); }
 };
 
+// Staggered fans of boughs with a heavier, shaded underside. Thin outer
+// tips take the gusts while inner branches stay anchored to the trunk.
+function fir(high: boolean) {
+  const k = new Kit(), rows = high ? 11 : 8;
+  k.pole(.036, .153, 4.35, 9, { s: 'bark', c: '#674734', at: [0, 2, 0] });
+  for (let j = 0; j < rows; j++) {
+    const t = j / rows, n = Math.round(9 - 4*t), y = 1.18 + t*3.31;
+    for (let i = 0; i < n; i++) {
+      const a = i*2*Math.PI/n + j*2.4, c = Math.cos(a), s = Math.sin(a);
+      const l = (1.32 - t*1.1)*(.72 + hash(i,j+41)*.42);
+      const point = (r: number, w: number, up: number) =>
+        [l*(c*r - s*w), y + up + .24*t*r, l*(s*r + c*w), 0, 0, 0, r*.25];
+      const base = point(0,0,.18), left = point(.49,-.27,-.15), right = point(.49,.27,-.15);
+      const spine = point(.53,0,.033), tip = point(1,0,-.23-.19*hash(i,j));
+      const color = ['#243a31','#304735','#394f38','#415b40','#596c42'][Math.floor(t*3.6+hash(j,i))];
+      k.raw([base,left,spine, base,spine,right, left,tip,spine, spine,tip,right], { s: 'grass', c: color });
+      if (high) for (const e of [-1,1]) {
+        const out = point(.78,e*.31,-.34), side = e < 0 ? left : right;
+        k.raw([spine,side,out, spine,out,point(.89,e*.12,-.25)], { s: 'grass', c: color });
+      }
+    }
+  }
+  k.pole(.008,.159,.57,7,{ c:'#53663f', at:[0,4.32,0] });
+  return k.done();
+}
+
 export class World {
+  castle?: CastleView;
   group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; p: V3 }[] = []; private w: Weather; s: Scenario;
+  // Fitted scenery reuses the exact placement transforms of its fallback.
+  private scenery = new Map<string, THREE.Matrix4[]>();
+  private fallback: Batch[] = [];
+  private groundCover = new Map<string, Batch>();
+  private raiderCloth?: Batch;
+  private sceneryReady = false;
+  private detailedGrass?: Batch;
+  private occupied: Piece[] = [];
+  private place(name: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1) {
+    if (!this.scenery.has(name)) this.scenery.set(name, []);
+    this.scenery.get(name)!.push(
+      new THREE.Matrix4()
+        .makeRotationY(yaw)
+        .scale(new THREE.Vector3(sx, sy, sz))
+        .setPosition(x, y, z),
+    );
+  }
+  installKit(kit: import('./retinue.ts').Retinue) {
+    if (this.sceneryReady) return;
+    this.castle?.installKit(kit);
+    for (const [key, b] of this.groundCover) {
+      const model = kit.get('land_' + key);
+      if (model) b.install(model);
+    }
+    // The objective and camps share one fallback draw. Replace it atomically.
+    if (![...this.scenery.keys(), 'flag', 'raider'].every((key) => kit.has('land_' + key))) return;
+    const add = (b: Batch) => {
+      this.group.add(b.mesh);
+      this.junk.push(b);
+      return b;
+    };
+    for (const [key, at] of this.scenery) {
+      const b = add(Batch.still(new THREE.BufferGeometry(), { cast: key !== 'dais' }, at));
+      b.install(kit.get('land_' + key)!);
+    }
+    if (kit.has('land_grass')) {
+      // Preserve the thin blades between rich clumps. Use the same grooming
+      // pass for both so late loads never grow through already placed pieces.
+      this.detailedGrass = add(new Batch(new THREE.BufferGeometry(), { cap: 96, cast: false }));
+      this.detailedGrass.install(kit.get('land_grass')!);
+      this.groom(this.occupied);
+    }
+    this.cloth.install(kit.get('land_flag')!);
+    this.raiderCloth = add(new Batch(new THREE.BufferGeometry()));
+    this.raiderCloth.install(kit.get('land_raider')!);
+    for (const b of this.fallback) b.mesh.visible = false;
+    this.sceneryReady = true;
+  }
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
   private palette = new THREE.Color();
@@ -112,7 +190,20 @@ export class World {
     const span = Math.max(y.x1 - y.x0, y.z1 - y.z0) / 2 + 3.5; this.sun.position.set(cx + K.sun[0] * (s.view ? 3.6 : 1.5), K.sun[1] * (s.view ? 3.6 : 1.5), cz + K.sun[2] * (s.view ? 3.6 : 1.5)); this.sun.target.position.set(cx, 0, cz); this.sun.color.set(K.light); this.sun.intensity = K.power; this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.setScalar(high ? 2048 : 1024); Object.assign(sc.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: s.view ? 170 : 80 }); sc.camera.updateProjectionMatrix(); sc.bias = -0.0005; sc.normalBias = 0.035; sc.radius = 2.2; g.add(this.sun, this.sun.target);
     this.hemi.color.set(K.fill); this.hemi.groundColor.set(K.under); this.hemi.intensity = K.amb; g.add(this.hemi); for (let i = 0; i < 4; i++) { const p = new THREE.PointLight('#ff9a4a', 0, 11, 1.7); this.points.push(p); g.add(p); }
     uniforms.uLamp.value = K.lamp; uniforms.uWet.value = Math.min(1, w.rain * 1.1); uniforms.uWind.value.set(w.wind[0], 0, w.wind[1]).multiplyScalar(1 / 9); if (uniforms.uWind.value.length() < 0.16) uniforms.uWind.value.set(0.15, 0, 0.06); air.uLight.value.set(K.light).lerp(C('#ffffff'), 0.55).multiplyScalar(K.power * 0.1).add(C(K.fill).multiplyScalar(K.amb * 0.16));
-    const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); const ms = masonry(s); if (ms) add(Batch.still(ms, { cast: high, receive: true })); const r = rocks(s.terrain.filter(t => !t.as)); if (r) add(Batch.still(r));
+    const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); if (s.fixed) { this.castle = new CastleView(s, high); g.add(this.castle.group); this.junk.push(this.castle); } const stone = s.terrain.filter(t=>!t.as);
+    const low = rocks(stone.filter(t=>t.h[1]<1.1)), ledges = stone.filter(t=>t.h[1]>=1.1);
+    if(low) add(Batch.still(low));
+    const r=rocks(ledges);
+    if(r) this.fallback.push(add(Batch.still(r)));
+    for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
+    // Coastal shelves sit below the court and outside the playable bounds.
+    if (s.land === 'sea')
+      for (const side of [-1, 1]) {
+        for (let z = y.z0; z < y.z1; z += 5.4) {
+          const x = side < 0 ? y.x0 : y.x1;
+          this.place('coast', x + side * 1.22, -1.22, z, side * 0.06, 3.4, 2.39, 5.75);
+        }
+      }
     this.scatter(add, high); this.peaks(); for (const m of s.moats ?? []) this.water(m); if (s.land === 'sea') this.water({ x0: -260, x1: 260, z0: -260, z1: 110 }); this.cloth = this.scene(add);
     if (s.id === 'long') {
       const geo = new THREE.CircleGeometry(1, 13), pos = geo.attributes.position;
@@ -135,10 +226,14 @@ export class World {
     const R: THREE.Matrix4[] = [], put = (x: number, z: number, r: number, i: number, sink = 0.35) => R.push(new THREE.Matrix4().compose(v.set(x, landHeight(s, x, z) + r * (0.5 - sink), z), q.setFromEuler(e.set(hash(i, 1) * 6, hash(i, 2) * 6, hash(i, 3) * 6)), k.set(r, r * (0.7 + hash(i, 4) * 0.5), r * (0.8 + hash(i, 5) * 0.4))));
     for (const [j, t] of s.terrain.entries()) if (t.h[1] > 1.1 && !t.as) for (let i = 0; i < 9; i++) { const a = hash(i, j + 20), out = Math.sign(t.c[0]) || 1, x = t.c[0] + out * t.h[0] * (0.2 + a), z = t.c[2] + (i % 3 ? -1 : 1) * t.h[2] * hash(i, j + 30); if (!this.clear(x, z, 0.6)) { const rr = 0.5 + hash(i, j + 9) * 0.8; if (Math.abs(x - t.c[0]) > t.h[0] - rr - 0.6 && !inRect(s.build, x, z, rr)) { R.push(new THREE.Matrix4().compose(v.set(x, t.c[1] + t.h[1] + rr * 0.2, z), q.setFromEuler(e.set(i, i * 2, j)), k.set(rr, rr * 0.9, rr))); } } else put(x, z, 0.4 + a * 0.5, i + j * 11); }
     for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(landHeight(s, x + 0.5, z) - landHeight(s, x - 0.5, z)) + Math.abs(landHeight(s, x, z + 0.5) - landHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
-    const rb = new Batch(rockGeo(), { cap: R.length }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); add(rb);
+    const rb = new Batch(rockGeo(), { cap: R.length }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); this.groundCover.set('rock',add(rb));
     // pines on the slopes
     const T: THREE.Matrix4[] = []; for (let i = 0; i < 420 && T.length < (high ? 150 : 60); i++) { const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42, x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r), z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r); if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue; const h = landHeight(s, x, z); if (s.land === 'sea') continue; const sl = Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h); if (sl > 1.5) continue; const sc = 0.7 + hash(i, 83) * 0.9; T.push(new THREE.Matrix4().compose(v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc))); }
-    const tree = new Kit(); tree.pole(0.09, 0.15, 1.2, 6, { s: 'wood', c: COL.barkB, at: [0, 0.5, 0] }); for (let i = 0; i < 4; i++) tree.geo(new THREE.ConeGeometry(1.15 - i * 0.24, 1.5 - i * 0.13, 7), { c: ['#3d5238', '#46603f', '#50693f', '#5b7546'][i], at: [0, 1.5 + i * 0.82, 0], r: [0, i * 1.1, 0] }); const pine = tree.done(); if (T.length) add(Batch.still(pine, { cast: high }, T)); else pine.dispose();
+    if(T.length){
+      const near=T.filter((_,i)=>i%4===0), far=T.filter((_,i)=>i%4!==0);
+      if(far.length)add(Batch.still(fir(high),{cast:high,mat:fxCloth},far));
+      this.groundCover.set('pine',add(Batch.still(fir(high), { cast: high, mat: fxCloth }, near)));
+    }
   }
   private peaks() {
     const K = this.sky, pos: number[] = [], col: number[] = [], a = C(K.peak), sn = C(K.snow), fg = this.fog.color, c = new THREE.Color();
@@ -151,18 +246,19 @@ export class World {
     const mat = new THREE.ShaderMaterial({ vertexShader: WATER_V, fragmentShader: WATER_F, fog: true, uniforms: { uTime: uniforms.uTime, uWet: uniforms.uWet, deep: { value: C('#0e404a').multiplyScalar(this.w.sky === 'night' ? 0.35 : 0.9) }, sky: { value: C(K.mid).lerp(C(K.low), 0.4) }, sunC: { value: C(K.light) }, sunD: { value: new THREE.Vector3(...K.sun) }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 1 } } }), o = new THREE.Mesh(g, mat); o.raycast = () => {}; this.group.add(o); this.junk.push(g, mat);
   }
   private scene(add: (b: Batch) => Batch) {
-    const s = this.s, y = s.yard, b = s.bell, k = new Kit(), W = (y.x1 - y.x0) / 2, cx = (y.x0 + y.x1) / 2, home = C(COL.verd), raid = C(COL.ember), chalk = C(COL.chalk);
+    const s = this.s, y = s.yard, b = s.bell, k = new Kit(), fixed = new Kit(), W = (y.x1 - y.x0) / 2, cx = (y.x0 + y.x1) / 2, home = C(COL.verd), raid = C(COL.ember), chalk = C(COL.chalk);
+    this.place('dais', ...b, 0, s.ring+.14, 1, s.ring+.14);
     // a round dais so the bell has a floor of its own
     for (const [r, n, h] of [[s.ring * 0.36, 6, 0.016], [s.ring * 0.74, 12, 0.012], [s.ring + 0.14, 18, 0.008]] as const) { const r0 = r === s.ring * 0.36 ? 0 : r === s.ring * 0.74 ? s.ring * 0.37 : s.ring * 0.75; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + 0.02 / r, e = ((i + 1) / n) * 6.283 - 0.02 / r, q = (t: number, u: number) => [b[0] + Math.cos(t) * u, b[1] + h, b[2] + Math.sin(t) * u], m = (a + e) / 2, c = ['#cbbf9f', '#bcb092', '#d4c9aa', '#b5aa90'][(i * 3 + n) % 4]; k.raw(r0 ? [q(a, r0), q(m, r), q(a, r), q(a, r0), q(m, r0), q(m, r), q(m, r0), q(e, r), q(m, r), q(m, r0), q(e, r0), q(e, r)] : [q(a, 0.01), q(e, r), q(m, r), q(a, 0.01), q(m, r), q(a, r)], { s: 'stone', c }); } }
-    const torch = (x: number, z: number, h: number, floor: number) => { k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).pole(0.11, 0.06, 0.2, 7, { s: 'iron', c: COL.iron, at: [x, floor + h + 0.06, z] }).ball(0.075, { s: 'lamp', c: '#ff9a3c', at: [x, floor + h + 0.17, z] }, 0); this.torches.push({ x, y: floor + h + 0.2, z, k: 0.4, r: 0.04, seed: hash(this.torches.length, 3) }); };
-    const pole = (x: number, z: number, h: number, w: number, d: number, c: THREE.Color, floor = 0) => { k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).ball(0.07, { s: 'bronze', c: COL.ochre, at: [x, floor + h + 0.04, z] }, 0); this.clothAt.push({ m: new THREE.Matrix4(), c, turn: true, k: w, p: [x, floor + h - d / 2 - 0.08, z] }); };
+    const torch = (x: number, z: number, h: number, floor: number) => { this.place('brazier',x,floor,z,0,1,h+.17,1); k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).pole(0.11, 0.06, 0.2, 7, { s: 'iron', c: COL.iron, at: [x, floor + h + 0.06, z] }).ball(0.075, { s: 'lamp', c: '#ff9a3c', at: [x, floor + h + 0.17, z] }, 0); this.torches.push({ x, y: floor + h + 0.2, z, k: 0.4, r: 0.04, seed: hash(this.torches.length, 3) }); };
+    const pole = (x: number, z: number, h: number, w: number, d: number, c: THREE.Color, floor = 0) => { fixed.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).ball(0.07, { s: 'bronze', c: COL.ochre, at: [x, floor + h + 0.04, z] }, 0); this.clothAt.push({ m: new THREE.Matrix4(), c, turn: c===raid, k: w, p: [x, floor + h - d / 2 - 0.08, z] }); };
     const lit = this.w.sky !== 'day'; for (const sx of [-1, 1]) { if (lit) torch(b[0] + sx * (s.ring + 0.35), b[2] - s.ring * 0.62, 1.7, b[1]); pole(b[0] + sx * (s.ring + 0.55), b[2] - s.ring - 0.1, 3.6, 0.95, 0.7, home, b[1]); }
-    const back = y.z0 - 0.05; for (const x of [-2.9, 2.9]) { k.timber([b[0] + x - 0.62, b[1] + 3.3, back + 0.1], [b[0] + x + 0.62, b[1] + 3.3, back + 0.1], 0.09, { c: COL.dark }); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const X = (u: number) => b[0] + x + (u - 2) * 0.26, Y = (v: number) => b[1] + 3.26 - v * 0.46, Z = (u: number) => back + 0.14 + (u % 2) * 0.07, tail = (u: number, v: number) => (v === 5 ? (Math.abs(u - 2) === 2 ? 0 : Math.abs(u - 2) === 1 ? 0.16 : 0.34) : 0), P = (u: number, v: number) => [X(u), Y(v) + tail(u, v), Z(u)]; k.raw([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i + 1, j)], { c: j === 0 || (j === 2 && (i === 1 || i === 2)) ? COL.chalk : i === 0 || i === 3 ? COL.verdD : COL.verd }); } }
-    for (const [i, x, z] of [[0, -W * 0.82, 2.3], [1, W * 0.86, 3.2], [2, -W * 1.12, 5.9], [3, W * 1.2, 7.2], [4, -W * 0.62, 8.4]] as const) camp(k, cx + x, y.z1 + z, i);
+    const back = y.z0 - 0.05; for (const x of [-2.9, 2.9]) { fixed.timber([b[0] + x - 0.62, b[1] + 3.3, back + 0.1], [b[0] + x + 0.62, b[1] + 3.3, back + 0.1], 0.09, { c: COL.dark }); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const X = (u: number) => b[0] + x + (u - 2) * 0.26, Y = (v: number) => b[1] + 3.26 - v * 0.46, Z = (u: number) => back + 0.14 + (u % 2) * 0.07, tail = (u: number, v: number) => (v === 5 ? (Math.abs(u - 2) === 2 ? 0 : Math.abs(u - 2) === 1 ? 0.16 : 0.34) : 0), P = (u: number, v: number) => [X(u), Y(v) + tail(u, v), Z(u)]; fixed.raw([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i + 1, j)], { c: j === 0 || (j === 2 && (i === 1 || i === 2)) ? COL.chalk : i === 0 || i === 3 ? COL.verdD : COL.verd }); } }
+    for (const [i, x, z] of [[0, -W * 0.82, 2.3], [1, W * 0.86, 3.2], [2, -W * 1.12, 5.9], [3, W * 1.2, 7.2], [4, -W * 0.62, 8.4]] as const) { camp(k, cx + x, y.z1 + z, i); this.place('camp',cx+x,0,y.z1+z,hash(i,4)*.8-.4); }
     for (const sx of [-1, 1]) { pole(cx + sx * W * 0.62, y.z1 + 0.5, 3.4, 1.15, 0.75, raid); pole(cx + sx * W * 0.95, y.z1 - 1.2, 2.9, 0.95, 0.65, sx > 0 ? raid : chalk); if (lit) { torch(cx + sx * W * 0.74, y.z1 - 0.1, 1.5, 0); torch(cx + sx * (W - 0.6), (y.z0 + y.z1) / 2 + 2.2, 1.6, 0); } }
-    const fx0 = cx - W * 0.5, fz = y.z1 + 4.6; for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.ball(0.13, { s: 'stone', c: COL.boulder, at: [fx0 + Math.cos(a) * 0.5, 0.06, fz + Math.sin(a) * 0.5] }, 0, 0.3, i).bar([fx0 + Math.cos(a) * 0.4, 0.05, fz + Math.sin(a) * 0.4], [fx0, 0.34, fz], 0.05, { s: 'wood', c: COL.soot }); } this.torches.push({ x: fx0, y: 0.2, z: fz, k: 0.9, r: 0.4, seed: 0.4 });
-    for (const [x, z] of [[W * 0.5, 2.2], [-W * 0.4, 2.0]]) { for (let i = 0; i < 5; i++) k.bar([cx + x - 0.5 + i * 0.25, 0, y.z1 + z + 0.25], [cx + x - 0.45 + i * 0.23, 1.9, y.z1 + z - 0.12], 0.02, { s: 'wood', c: COL.sawn }).geo(new THREE.ConeGeometry(0.045, 0.2, 4), { s: 'iron', c: COL.ironL, at: [cx + x - 0.45 + i * 0.23, 1.98, y.z1 + z - 0.14] }); k.timber([cx + x - 0.7, 1.1, y.z1 + z + 0.05], [cx + x + 0.7, 1.1, y.z1 + z + 0.05], 0.06, { c: COL.dark }); }
-    add(Batch.still(k.done(), { mat: fx })); const cl = new Kit(); cl.cloth(1, 0.72, { c: '#ffffff', tint: true }, 'tail'); const f = add(new Batch(cl.done(), { cap: 16, mat: fxCloth })); return f;
+    const fx0 = cx - W * 0.5, fz = y.z1 + 4.6; this.place('firepit',fx0,0,fz); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.ball(0.13, { s: 'stone', c: COL.boulder, at: [fx0 + Math.cos(a) * 0.5, 0.06, fz + Math.sin(a) * 0.5] }, 0, 0.3, i).bar([fx0 + Math.cos(a) * 0.4, 0.05, fz + Math.sin(a) * 0.4], [fx0, 0.34, fz], 0.05, { s: 'wood', c: COL.soot }); } this.torches.push({ x: fx0, y: 0.2, z: fz, k: 0.9, r: 0.4, seed: 0.4 });
+    for (const [x, z] of [[W * 0.5, 2.2], [-W * 0.4, 2.0]]) { this.place('rack',cx+x,0,y.z1+z); for (let i = 0; i < 5; i++) k.bar([cx + x - 0.5 + i * 0.25, 0, y.z1 + z + 0.25], [cx + x - 0.45 + i * 0.23, 1.9, y.z1 + z - 0.12], 0.02, { s: 'wood', c: COL.sawn }).geo(new THREE.ConeGeometry(0.045, 0.2, 4), { s: 'iron', c: COL.ironL, at: [cx + x - 0.45 + i * 0.23, 1.98, y.z1 + z - 0.14] }); k.timber([cx + x - 0.7, 1.1, y.z1 + z + 0.05], [cx + x + 0.7, 1.1, y.z1 + z + 0.05], 0.06, { c: COL.dark }); }
+    add(Batch.still(fixed.done(), { mat: fx })); this.fallback.push(add(Batch.still(k.done(), { mat: fx }))); const cl = new Kit(); cl.cloth(1, 0.72, { c: '#ffffff', tint: true }, 'tail'); const f = add(new Batch(cl.done(), { cap: 16, mat: fxCloth })); return f;
   }
   /** t is the view clock in seconds. Reduced motion keeps the sky from flashing. */
   /** The same forecast drives wind, wet surfaces, lighting and the simulation. */
@@ -205,16 +301,32 @@ export class World {
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean) {
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);
-    this.cloth.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); this.cloth.put(c.m); } this.cloth.end();
+    this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();
     if (this.w.sky === 'storm') { const k = Math.floor(t / 7), a = t - k * 7 - hash(k, 2) * 5; this.flash = !calm && hash(k, 1) > 0.45 && a > 0 && a < 0.5 ? Math.max(0, Math.sin(a * 24)) * (1 - a * 2) : 0; this.hemi.intensity = K.amb + this.flash * 3.5; }
     // four lamps follow whatever burns brightest: live fires first, then torches
     for (let i = 0; i < 4; i++) { const p = this.points[i], live = n > 0 && i < Math.min(3, n), f = live ? fires[Math.floor((i * n) / Math.min(3, n))] : this.torches[i - Math.min(3, n)]; if (!f) { p.intensity = 0; continue; } p.position.set(f.x, f.y + 0.5, f.z); p.intensity = (live ? 9 + K.lamp * 5 : K.lamp * 5.5) * f.k * (0.86 + 0.14 * Math.sin(t * 11 + i * 2) * Math.sin(t * 7.3 + i)); }
   }
   /** Redraws the grass without the tufts under anything that stands on the ground. */
   groom(pieces: Piece[]) {
-    const g = this.grassB; if (!g) return; const low = pieces.map(p => ({ p, h: aabbHalf(obb(p)) })).filter(x => x.p.y - x.h[1] < 0.15); pen.reset(); g.begin();
-    this.tufts.forEach((m, i) => { const x = m.elements[12], z = m.elements[14]; for (const { p, h } of low) if (Math.abs(x - p.x) < h[0] + 0.12 && Math.abs(z - p.z) < h[2] + 0.12) return; pen.tint(TONES[Math.floor(hash(i, 8) * 4)], 0.8 + hash(i, 9) * 0.4); pen.seed = hash(i, 6); g.put(m); }); g.end();
+    this.occupied = pieces;
+    this.detailedGrass?.begin();
+    const g = this.grassB;
+    if (!g) return;
+    const low = pieces.map((p) => ({ p, h: aabbHalf(obb(p)) })).filter((x) => x.p.y - x.h[1] < 0.15);
+    pen.reset();
+    g.begin();
+    this.tufts.forEach((m, i) => {
+      const x = m.elements[12],
+        z = m.elements[14];
+      for (const { p, h } of low) if (Math.abs(x - p.x) < h[0] + 0.12 && Math.abs(z - p.z) < h[2] + 0.12) return;
+      pen.tint(TONES[Math.floor(hash(i, 8) * 4)], 0.8 + hash(i, 9) * 0.4);
+      pen.seed = hash(i, 6);
+      if (this.detailedGrass && i % 40 === 0) this.detailedGrass.put(m);
+      else g.put(m);
+    });
+    g.end();
+    this.detailedGrass?.end();
   }
   dispose() { for (const j of this.junk) j.dispose(); this.sun.dispose(); }
 }
-const V = new THREE.Vector3(), TONES = ['#8c9a52', '#a5a25c', '#73863f', '#b7a768'].map(C);
+const V = new THREE.Vector3(), TONES = ['#748443', '#898745', '#667939', '#988453'].map(C);

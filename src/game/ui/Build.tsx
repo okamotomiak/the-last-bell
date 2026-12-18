@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
 import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { tieLock } from '../../sim/village.ts';
@@ -19,8 +20,8 @@ import { Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
 
-export const toolCost = (t: Tool) => (isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
-export const allowed = (t: Tool, s: Scenario) => (isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
+export const toolCost = (t: Tool) => (isBuild(t) ? buildCost(t) : isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
+export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.every(([kind]) => s.allowed.includes(kind)) : isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
 const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'People', kinds: UNIT_KINDS }];
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
@@ -65,7 +66,7 @@ export function Tip() {
 }
 /** Beside the thumb: what can be done with the piece in hand. */
 export function Adjust() {
-  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand'); if (!isPlacing(tool)) return null; const k = isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
+  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand'); if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
       {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
@@ -86,7 +87,7 @@ function Inspector() {
   return (
     <aside className="panel inspect" aria-label="Selected">
       <header><Icon n={kind} /><b>{label(sel)}</b>{!p?.fixed && <span className="num">{toolCost(kind)}</span>}<B n="close" label="Close" go={() => set({ sel: null })} /></header>
-      <p className="dim">{a.line}</p>
+      <p className="dim">{p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : a.line}</p>
       <About id={kind} />
       {p && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
@@ -98,7 +99,7 @@ function Inspector() {
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
-      {p?.fixed ? <p>Part of the castle. It stays where it is.</p> : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}
+      {p?.fixed ? <p>Built into the castle. It can break in battle.</p> : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}
       <div className="tools">
         {!p?.fixed && <B n="turn" label="Turn" k="turn" go={() => turn()} />}{p && !p.fixed && !isTrap(p.kind) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{!p?.fixed && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
         {!p?.fixed && <B n="copy" label="Copy into your hand" k="copy" go={duplicate} />}<B n="eye" label="Look closer" k="focus" go={focusSelected} />{!p?.fixed && <B n="erase" label="Remove" k="remove" go={remove} />}

@@ -179,3 +179,18 @@ test('a caught arrow follows the shield through recoil and settling', () => {
   assert.deepEqual(start.board, end.board);
   assert.ok(start.local.elements.every((v, i) => Math.abs(v - recoil.local.elements[i]) < .00001));
 });
+
+test('the warg favors the paw named in the injury diagram, including on rewind', () => {
+  const height = (i: number) => {
+    const m = new Matrix4();
+    art['b'].paw.mesh.getMatrixAt(i, m);
+    return m.elements[13];
+  };
+  const limbs = ['armR', 'armL', 'legR', 'legL'] as const;
+  for (const [index, limb] of limbs.entries()) {
+    draw('warg', [limb], ANIM.move, .2, 9);
+    const before = limbs.map((_, i) => height(i));
+    draw('warg', [limb], ANIM.move, .2, 10);
+    for (let i = 0; i < 4; i++) assert.ok(Math.abs(height(i) - before[i] - (index === i ? .11 : 0)) < .001);
+  }
+});

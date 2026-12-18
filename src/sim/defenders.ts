@@ -25,6 +25,7 @@ export function defendersBefore(us: Units) {
 
 export function defenderBrain(us: Units, u: Person) {
   if (u.type === 'villager') return us.sim.realm?.think(u); const S = us.sim; u.pose = 0; u.poseT = 0; const due = (S.tick + u.i) % 6 === 0;
+  if (S.traps.operate(u)) return;
   if (ledge(us, u, due)) return;
   if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
   if (isBow(u.type)) archer(us, u, due); else if (isBlade(u.type)) guard(us, u, due); else mason(us, u, due);

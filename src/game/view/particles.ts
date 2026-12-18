@@ -33,8 +33,15 @@ void main() {
   float r = length(vUv), a = 0.0, glow = vT.z; vec3 c = vC.rgb;
   if (vT.x < 0.5) { float n = texture2D(uTex, vUv * 0.22 + vT.w).r; a = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.9); c *= 0.8 + 0.35 * n + 0.18 * vUv.y; }
   else if (vT.x < 1.5) {
-    float n = texture2D(uTex, vec2(vUv.x * 0.2, vUv.y * 0.16) + vT.w).r, w = mix(0.85, 0.12, clamp(vUv.y * 0.5 + 0.5, 0.0, 1.0));
-    float d = abs(vUv.x + (n - 0.5) * 0.5) / w; a = smoothstep(1.0, 0.45, d) * smoothstep(1.0, 0.5, abs(vUv.y)); c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.6, 0.0, d) * smoothstep(0.5, -0.8, vUv.y) * 0.9);
+    float t = vUv.y * .5 + .5;
+    float n = texture2D(uTex, vec2(vUv.x * .31, vUv.y * .19) + vT.w).r - .5;
+    float eddy = texture2D(uTex, vec2(vUv.x * .93, vUv.y * .43) - vT.w).r - .5;
+    float d = abs(vUv.x + n * .72 + eddy * .23) / mix(.58, .04, t);
+    float heat = 1. - smoothstep(.32, 1.06, d + eddy * .75);
+    a = heat * smoothstep(0., .2, t) * (1. - smoothstep(.64, 1., t + n * .16));
+    c = mix(vec3(.82, .087, .009), c, heat);
+    c = mix(c, vec3(1., .65, .19), (1. - smoothstep(.02, .54, d)) * (1. - smoothstep(.24, .76, t)));
+    glow *= .71;
   } else if (vT.x < 2.5) a = step(max(abs(vUv.x), abs(vUv.y) * (1.0 + vT.w)), 0.95);
   else if (vT.x < 3.5) { a = smoothstep(1.0, 0.0, abs(vUv.x)) * smoothstep(1.0, 0.2, abs(vUv.y)); a *= a; }
   else if (vT.x < 4.5) a = smoothstep(0.72, 0.86, r) * smoothstep(1.0, 0.9, r);
@@ -102,11 +109,23 @@ export class Particles {
   private event(e: SimEvent, s: number, k: number) {
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
-      case 'strain': this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
+      case 'strain':
+        if (e.masonry) { this.dust(p, s, k, 11, cSTONE, 0.85, 0.8); this.chips(p, s, k, 15, cSTONE, 2.8, 0.07); break; }
+        this.dust(p, s, k, 9, cDUST, 0.32, 0.38, 0.55, 0.34); this.chips(p, s, k, 6, cROPE, 1.3, 0.024); break;
       case 'smoulder': this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
       case 'split': this.dust(p, s, k, 6, cDUST, 0.9, 0.5, 0.35); this.chips(p, s, k, 26 * w, cWOOD, 4.2, 0.06); break;
-      case 'fracture': this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 24 * w, cSTONE, 3.4, 0.07); this.sparks(p, s, k, 8, cMORTAR, 3); break;
+      case 'fracture':
+        if (e.masonry?.fallen) {
+          const { c, h } = e.masonry.fallen;
+          const y = c[1] - h[1], span = Math.min(3.6, h[0] + 1);
+          this.dust(c, s, k, 24, cSTONE, span, 2.2, 0.58, 0.8, 1.9);
+          for (let j = 0; j < 3; j++) {
+            const age = s - Math.sqrt((0.2 + 0.6 * j) * h[1] / 4.905);
+            if (age > 0) this.dust([c[0], y, c[2]], age, k + 77 * j, 15, cDUST, span, 2.6, 0.64, 1.3, 1.8);
+          }
+        }
+        this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 24 * w, cSTONE, 3.4, 0.07); this.sparks(p, s, k, 8, cMORTAR, 3); break;
       case 'release': if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, 8, cROPE, 2.4, 0.035); break;
       case 'chop':
         if (e.power) {

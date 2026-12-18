@@ -24,7 +24,7 @@ export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, gu
 export const BASE = { room: 4, house: 3, /** what a stockpile holds of each, what a storehouse adds, and what fits beside the bell when there is neither */ pile: 250, store: 150, bare: 60, /** what one person carries, and what a raider grabs */ load: 8, grab: 10, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
 const wood = (n: number): Price => ({ wood: n });
 export const PRICE: Record<Kind | UnitKind, Price> = {
-  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
+  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
   ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 8 }, caltrops: { stone: 5 }, pit: wood(6), snare: wood(3), oil: { wood: 3, food: 8 }, logroll: wood(14),
   house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, pile: wood(10), study: wood(26), barracks: wood(20), healer: { wood: 24, stone: 14 },
   archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, villager: {},
@@ -42,7 +42,7 @@ export const IDEAS: Idea[] = [
   { id: 'spikes', name: 'Spikes and snares', branch: 'Traps', needs: [], price: { wood: 15, stone: 15 }, secs: 20, gives: ['caltrops', 'snare'], line: 'Cheap ways to slow a rush or hold one raider fast.' },
   { id: 'pits', name: 'Covered pits', branch: 'Traps', needs: ['spikes'], price: wood(45), secs: 30, gives: ['pit'], line: 'Swallow whoever steps on them.' },
   { id: 'oil', name: 'Oil and fire', branch: 'Traps', needs: ['pits'], price: { wood: 30, food: 50 }, secs: 40, gives: ['oil'], line: 'Oil for the ground, and fire arrows to light it.' },
-  { id: 'logs', name: 'Log rolls', branch: 'Traps', needs: ['pits'], price: wood(90), secs: 45, gives: ['logroll'], line: 'Three logs behind a trip line.' },
+  { id: 'logs', name: 'Log rolls', branch: 'Traps', needs: ['pits'], price: wood(90), secs: 45, gives: ['logroll'], line: 'Three logs on a trip line or a wall rack with a pull cord.' },
   { id: 'rocks', name: 'Rock piles', branch: 'Engines', needs: [], price: { stone: 30 }, secs: 20, gives: ['rocks'], line: 'Guards tip rocks on whoever stands below.' },
   { id: 'ballista', name: 'Ballista', branch: 'Engines', needs: ['rocks'], price: { wood: 80, stone: 40 }, secs: 50, gives: ['ballista'], line: 'Flat bolts for engines and crowds.' },
   { id: 'mangonel', name: 'Mangonel', branch: 'Engines', needs: ['ballista'], price: { wood: 120, stone: 90 }, secs: 60, gives: ['mangonel'], line: 'Throws stones back at their engines.' },

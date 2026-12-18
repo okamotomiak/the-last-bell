@@ -22,7 +22,7 @@ export type Slot = 'a' | 'b';
 export type { Tool };
 export const modeOf = (sid: string): Mode => (sid === 'survival' || sid === 'long' || sid === 'sandbox' || sid === 'simulator' ? sid : 'challenge');
 const SILENT = -1;
-export const FIXED = 'This castle stays as it is. Place traps and soldiers.';
+export const FIXED = 'The castle is already built. Place traps and soldiers.';
 /** Playback position. Mutated every frame, so it lives outside React state. */
 export const player = { cursor: 0, focus: null as [number, number, number] | null, jumped: 0, /** where soldiers were last sent, and what came of it */ sent: null as { p: V3; ok: boolean | null; text: string; at: number } | null };
 export const perf = { simMs: 0, simTicks: 0, worst: 0 };

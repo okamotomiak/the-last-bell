@@ -99,7 +99,8 @@ export class Throw {
     if (e.side === 'raid' && last && isPiece(last) && e.mark) this.learn(e, last); e.last = null;
     const list = e.side === 'home' ? this.homeTargets(e, K) : this.raidTargets(e), from0 = this.S.pos(e.b); let blocked = false;
     for (const t of list.slice(0, 8)) {
-      if (e.avoid && dist(e.avoid, t.p) < 2.5) continue; const D = Math.hypot(t.p[0] - from0[0], t.p[2] - from0[2]); if (D < K.min || D > K.max) continue;
+      if (e.avoid && dist(e.avoid, t.p) < 2.5) continue; const D = Math.hypot(t.p[0] - from0[0], t.p[2] - from0[2]); const reach = 'target' in t ? 72 : K.max;
+      if (D < K.min || D > reach) continue;
       const T = this.arc(e, K, t.p, t.b); if (!T) { blocked = true; continue; }
       const d = e.near ? dist(e.near, t.p) : 99; e.ranged = d < 1.6 ? Math.min(3, e.ranged + 1) : d < 4 ? Math.max(0, e.ranged - 1) : 0; e.near = t.p; e.last = t.b?.id ?? null; e.mark = t.b ? { p: this.S.pos(t.b), wear: t.b.wear, shots: e.shots } : null;
       const w = WIDE[e.ranged] * K.wide * Math.max(0.5, D / 15), r = (k: number) => this.S.rand(e.i * 101 + 7, e.shots * 8 + k), side = (a: number) => r(a) + r(a + 1) - 1;
@@ -141,9 +142,15 @@ export class Throw {
   /** Thickest knots of people first. */
   private knots(L: Person[]) { const U = this.S.units, P = L.map(u => U.at(u)); return L.map((u, i) => ({ b: u.b as Body | null, p: P[i], n: P.filter(q => dist(q, P[i]) < 1.8).length + (u.type === 'captain' ? 1 : 0) })).sort((a, b) => b.n - a.n); }
   /** Pieces still doing their job, with how much rests above them. */
-  standing() { const S = this.S; return S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && ((isPiece(b) && (!b.shifted || b.rb.translation().y > 0.75) && !(b.parent && this.E.find(b.parent))) || b.kind === 'gate' || (b.kind === 'bridge' && b.aux < 0.5))); }
+  standing() { const S = this.S; return S.bodies.filter(b => !b.gone && !b.frame && !b.parent?.startsWith('masonry-') && b.side !== 'raid' && ((isPiece(b) && (!b.shifted || b.rb.translation().y > 0.75) && !(b.parent && this.E.find(b.parent))) || b.kind === 'gate' || (b.kind === 'bridge' && b.aux < 0.5))); }
   private raidTargets(e: Engine): { b: Body | null; p: V3 }[] {
     const S = this.S, at = S.pos(e.b), want = e.spec?.aim ?? 'wall', out: { b: Body | null; p: V3 }[] = [], home = () => this.people('home');
+    // Crews range in on a stretch of wall, then alternate with shots at the
+    // defenders and the inner stronghold. Every throw still flies through Rapier.
+    if (S.fortress && e.type === 'catapult' && e.shots % 5 !== 2) {
+      const targets = S.fortress.targets(at, e.shots % 5 >= 3);
+      out.push(...targets.slice(0, 3));
+    }
     const walls = () => {
       const all = this.standing().map(b => ({ b, p: S.pos(b) })).filter(a => (this.duds.get(a.b.id) ?? 0) < FUTILE); if (!all.length) return []; const B = S.s.bell, L = Math.hypot(B[0] - at[0], B[2] - at[2]) || 1, f: V3 = [(B[0] - at[0]) / L, 0, (B[2] - at[2]) / L], deep = (p: V3) => (p[0] - at[0]) * f[0] + (p[2] - at[2]) * f[2], front = Math.min(...all.map(a => deep(a.p))) + 1.3;
       return all.filter(a => deep(a.p) < front).map(a => {

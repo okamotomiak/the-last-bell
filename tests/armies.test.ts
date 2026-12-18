@@ -3,6 +3,7 @@ import test from 'node:test';
 import { RAPIER, D, row, yard, posts, stones, man, Simulation } from './people.lab.ts';
 import { newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
+import { plan } from '../src/sim/layout.ts';
 import { SPEC } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
 import { scoreKey } from '../src/sim/armies.ts';
@@ -203,5 +204,126 @@ test('a troll fractures stone on a sealed route', () => {
     const troll = s.units.recruit('troll', 0, 6);
     for (let i = 0; i < 850; i++) s.step();
     assert.ok(s.drain().events.some(e => e.type === 'fracture' && e.id.startsWith('stone') && e.other === troll.id));
+  } finally { s.free(); }
+});
+
+test('Survival splits the wave across separate piles and only drops climbers on the broken one', () => {
+  const s = wall();
+  try {
+    for (let i = 0; i < 780; i++) {
+      s.step();
+      const climbing = s.units.raiders.filter(u => u.climb);
+      const first = climbing[0];
+      if (!first) continue;
+      const x = first.climb!.link.via[0][0];
+      const other = climbing.find(u => Math.abs(u.climb!.link.via[0][0] - x) >= 3.5);
+      if (!other) continue;
+      const link = other.climb!.link;
+      const base = s.units.raiders.find(u => u.state === 'climb' && !u.climb && Math.abs(u.x - x) < .3);
+      assert.ok(base);
+      s.units.hurt(base, 99, 'guard-1', 'Hit at the base');
+      s.step();
+      assert.equal(first.state, 'fallen');
+      assert.equal(first.climb, null);
+      assert.equal(other.climb?.link, link);
+      for (let j = 0; j < 200 && other.climb; j++) s.step();
+      assert.ok(other.z < 1 && !other.climb);
+      return;
+    }
+    assert.fail('two different climbs never overlapped');
+  } finally { s.free(); }
+});
+
+test('Long Siege keeps a small wave together and spreads a large one along the palisade', () => {
+  for (const wave of [1, 5]) {
+    const { village, blueprint } = newVillage('normal', 29, 'zombies');
+    village.wave = wave - 1;
+    village.next = .1;
+    const posts = D('timber', [
+      ...row('post', 12, -4.26, .775, 6), ...row('post', 6, -12, .775, 6), ...row('post', 6, 8.125, .775, 6),
+    ]);
+    blueprint.pieces.push(...posts.pieces);
+    blueprint.fastenings.push(...posts.fastenings);
+    const s = new Simulation(RAPIER, blueprint, longScenario(village));
+    try {
+      let simultaneous = 0;
+      const climbed = new Map<string, number>(), crossed = new Set<number>();
+      for (let i = 0; i < 860; i++) {
+        s.step();
+        const active = new Set<number>();
+        for (const u of s.units.raiders) {
+          if (u.climb) {
+            const x = u.climb.link.via[0][0];
+            climbed.set(u.id, x);
+            active.add(x);
+          } else if (climbed.has(u.id) && u.z < 5.5) crossed.add(climbed.get(u.id)!);
+        }
+        simultaneous = Math.max(simultaneous, active.size);
+      }
+      assert.equal(simultaneous, wave === 1 ? 1 : 4);
+      assert.equal(crossed.size, simultaneous);
+      assert.equal(s.nav.links.length, 0);
+    } finally { s.free(); }
+  }
+});
+
+function doubleWall(spacing: number) {
+  const { village, blueprint } = newVillage('normal', 29, 'zombies');
+  village.wave = 16;
+  village.next = 100;
+  const sc = longScenario(village);
+  const z = 5.25;
+  const walls = plan(sc, [
+    ...row('post', 12, -4.26, .775, z), ...row('post', 6, -12, .775, z), ...row('post', 6, 8.125, .775, z),
+    ...Array.from({ length: 3 }, () => row('stone', 10, -4.14, .92, z + spacing)).flat(),
+  ], 'rope', [], true);
+  blueprint.pieces.push(...walls.pieces);
+  blueprint.fastenings.push(...walls.fastenings);
+  const s = new Simulation(RAPIER, blueprint, sc);
+  for (let i = 0; i < 100; i++) s.step();
+  return s;
+}
+
+test('a crowd trapped in a one-cell lane builds sideways and turns over the inner posts', () => {
+  const s = doubleWall(1.25);
+  try {
+    for (let i = 0; i < 10; i++) s.units.recruit('zombie', -.37 * 9 + .74 * i, 5.875);
+    const climbed = new Set<string>();
+    for (let i = 0; i < 900; i++) {
+      s.step();
+      for (const u of s.units.raiders) {
+        if (u.climb) {
+          const { via, a, b } = u.climb.link;
+          assert.equal(via[0][2], via[1][2]);
+          assert.ok(Math.abs(via[1][0] - via[0][0]) > .6);
+          assert.ok(s.nav.z(a) > 5.25 && s.nav.z(a) < 6.5 && s.nav.z(b) < 5.25);
+          assert.equal(s.nav.blocked[0][a] + s.nav.blocked[0][b], 0);
+          climbed.add(u.id);
+        } else if (climbed.has(u.id) && u.z < 4.75) {
+          assert.equal(s.nav.links.length, 0);
+          return;
+        }
+      }
+    }
+    assert.fail('no climber escaped the lane');
+  } finally { s.free(); }
+});
+
+test('zombies can recover in the crowd and climb both walls in one wave', () => {
+  const s = doubleWall(2.25);
+  try {
+    for (let i = 0; i < 13; i++) s.units.recruit('zombie', -4.44 + .74 * i, 9.5);
+    const outer = new Set<string>(), inner = new Set<string>();
+    for (let i = 0; i < 1250; i++) {
+      s.step();
+      for (const u of s.units.raiders) {
+        if (u.climb) {
+          const z = s.nav.z(u.climb.link.a);
+          if (z > 7.5) outer.add(u.id);
+          else if (outer.has(u.id)) inner.add(u.id);
+        } else if (inner.has(u.id) && u.z < 4.75) return;
+      }
+    }
+    assert.fail('no zombie completed both climbs');
   } finally { s.free(); }
 });

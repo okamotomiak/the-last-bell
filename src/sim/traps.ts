@@ -1,11 +1,13 @@
 // Traps the defender lays before a siege.
-import { SPEC, isTrap, label, pieceQ, type Piece, type Q4, type V3 } from './model.ts';
+import { RACK, rackSupport, surfaceAt, type Kind, SPEC, isTrap, label, pieceQ, type Piece, type Q4, type V3 } from './model.ts';
 import { ZUP, add, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
-import { HZ } from './tune.ts';
+import { ANIM, HZ } from './tune.ts';
 import { able, type Person } from './units.ts';
 
+interface Task { tried: Set<Person>; u: Person; latch: V3; pull: number; deadline: number }
 interface Trap {
+  task?: Task;
   b: Body; q: Q4; front: V3; ground: number; seen: boolean; until: number;
   crossed: Set<number>;
 }
@@ -18,6 +20,7 @@ export class Traps {
   private scorch = new Map<Person, number>();
   private previous = new Map<Person, V3>();
   private lines = 0;
+  private operators = new Map<Person, Trap>();
 
   constructor(sim: Simulation) {
     this.sim = sim;
@@ -25,11 +28,125 @@ export class Traps {
   }
   lay(p: Piece) {
       const sim = this.sim, d = SPEC[p.kind].size, q = pieceQ(p), shape = sim.R.ColliderDesc.cuboid(d[0] / 2, d[1] / 2, d[2] / 2).setSensor(true);
-      const b = sim.make(p.id, null, 'trap', d, [p.x, p.y, p.z], q, false, { type: p.kind, side: 'home', mode: 'kinematic', shape });
-      if (p.kind === 'logroll') this.lines++;
+      const handle = add([p.x, p.y, p.z], rot(q, [0, 0, -RACK.cord]));
+      const floor = p.mounted ? surfaceAt(handle[0], handle[2], sim.bp.pieces, sim.s.terrain) : 0;
+      const cord = p.mounted ? Math.max(0.16, p.y - floor - 0.95) : undefined;
+      const b = sim.make(p.id, null, 'trap', d, [p.x, p.y, p.z], q, false, { type: p.kind, side: 'home', mode: 'kinematic', shape, cord });
+      if (p.kind === 'logroll' && !p.mounted) this.lines++;
       this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: false, until: 0, crossed: new Set() });
   }
-  lift(id: string) { const t = this.traps.get(id); if (t?.b.type === 'logroll') this.lines--; this.traps.delete(id); }
+  lift(id: string) {
+    const t = this.traps.get(id);
+    if (!t) return;
+    this.clear(t);
+    if (t.b.type === 'logroll' && t.b.cord === undefined && !t.b.aux) this.lines--;
+    this.traps.delete(id);
+  }
+
+  private clear(t: Trap) {
+    if (!t.task) return;
+    const { u } = t.task;
+    this.operators.delete(u); t.task = undefined; t.b.load = 0;
+    u.mem.job = ''; u.face = null;
+    this.sim.units.go(u, null);
+    if (able(u)) { u.pose = ANIM.move; this.sim.units.note(u, 'guard', 'Back on watch'); }
+  }
+
+  /** Both the assignment and the eventual release are recorded. A command
+   * reserves a person, never a timer that fires without them. */
+  order(id: string, cancel = false, tried = new Set<Person>()) {
+    const t = this.traps.get(id), S = this.sim;
+    if (!t || t.b.type !== 'logroll' || t.b.gone || t.b.aux || S.result) return;
+    const b = t.b;
+    if (cancel) {
+      if (!t.task) return;
+      this.clear(t); S.emit('order', id, 'Release cancelled', b.home, { rack: 'ready' });
+      return;
+    }
+    if (t.task) return;
+    const point = (back: number, down: number) => add(b.home, rot(t.q, [0, -down, -back]));
+    // A defender on the wall can reach the catch directly. A ground crew
+    // can use the hanging cord only if it actually reaches their side.
+    const handles = b.cord === undefined ? [point(0.55, -0.3)] : [point(RACK.cord, b.cord), point(0.88, -0.35)];
+    const people = S.units.home.filter(u => !tried.has(u) && (u.type === 'guard' || u.type === 'mason') && able(u) &&
+      !this.operators.has(u) && !u.engine && !u.seat && !u.climb && u.state !== 'fight' && u.state !== 'dodge');
+    let best = Infinity, task: Task | undefined;
+    const opt = { links: false, fear: 0 };
+    for (const u of people) for (const latch of handles) {
+      const [x, y, z] = latch, d = Math.hypot(x - u.x, z - u.z);
+      if (d > best + 1) continue;
+      const close = this.reaches(u, latch, t);
+      if (!close && S.units.perched(u)) continue;
+      const path = close ? null : S.nav.path(u.x, u.z, x, z, 0.42, u.size, u.seed, opt);
+      if (path && (!path.ok || Math.abs(S.nav.height[path.cells.at(-1)!] + 1.05 - y) > 0.67)) continue;
+      let length = 0, px = u.x, pz = u.z;
+      if (path) for (const c of path.cells) {
+        const nx = S.nav.x(c), nz = S.nav.z(c);
+        length += Math.hypot(nx - px, nz - pz); px = nx; pz = nz;
+      }
+      length += Math.hypot(x - px, z - pz);
+      if (length >= best) continue;
+      best = length;
+      task = { tried, u, latch, pull: 0, deadline: S.tick + Math.ceil((5 + length * 1.5) * HZ) };
+    }
+    if (!task) {
+      S.emit('refused', id, people.length ? 'No route to the pull cord. Station a guard or mason behind the rack.' : 'No guard or mason is free to release the logs.', b.home, { rack: 'ready' });
+      return;
+    }
+    tried.add(task.u); t.task = task;
+    const { u, latch } = task;
+    this.operators.set(u, t); u.mem.job = 'logs'; u.face = null;
+    S.units.go(u, null);
+    S.units.go(u, { x: latch[0], z: latch[2], r: 0.42, why: 'Going to the pull cord' }, opt);
+    S.units.note(u, 'return', 'Going to release ' + label(id));
+    S.emit('order', id, label(u.id) + ' is going to the pull cord', b.home, { other: u.id, rack: 'walking' });
+  }
+
+  private reaches(u: Person, latch: V3, t: Trap) {
+    const dx = u.x - latch[0], dz = u.z - latch[2];
+    return Math.hypot(dx, dz) < 0.74 && dx * t.front[0] + dz * t.front[2] < 0.36 &&
+      Math.abs(this.sim.units.feet(u) + 1.05 - latch[1]) < 0.68;
+  }
+
+  operate(u: Person): boolean {
+    const t = this.operators.get(u);
+    if (!t?.task) return false;
+    const task = t.task, S = this.sim, b = t.b;
+    if (!this.reaches(u, task.latch, t)) {
+      if (task.pull || S.tick > task.deadline || (u.plannedAt >= 0 && !u.ok)) {
+        this.clear(t); this.order(b.id, false, task.tried); return false;
+      }
+      return true;
+    }
+    if (!task.pull) {
+      S.units.go(u, null);
+      S.units.note(u, 'work', 'Pulling the cord on ' + label(b.id));
+      S.emit('order', b.id, label(u.id) + ' is pulling the cord', b.home, { other: u.id, rack: 'pulling' });
+    }
+    u.face = task.latch; S.units.root(u); u.pose = ANIM.pull;
+    task.pull += u.grip / (0.65 * HZ);
+    b.load = u.poseT = Math.min(0.99, task.pull);
+    if (task.pull >= 1) this.release(t, u, true);
+    return true;
+  }
+
+  // Continue showing the assigned operator when a long recording rolls over.
+  resume() {
+    for (const [u, t] of this.operators) {
+      const pulling = !!t.task?.pull;
+      this.sim.emit('order', t.b.id, label(u.id) + (pulling ? ' is pulling the cord' : ' is going to the pull cord'),
+        t.b.home, { other: u.id, rack: pulling ? 'pulling' : 'walking' });
+    }
+  }
+
+  private supported(t: Trap) {
+    const S = this.sim;
+    return RACK.hooks.every(x => {
+      const p = add(t.b.home, rot(t.q, [x, -0.35, -RACK.depth]));
+      return !!S.w.castRay(new S.R.Ray(v(p), v([0, -1, 0])), 0.37, true, undefined, undefined, undefined, undefined,
+        c => { const b = S.bodyOf(c); return !b || (!b.parent && rackSupport(b.type as Kind)); });
+    });
+  }
 
   before() {
     if (!this.lines) return;
@@ -47,7 +164,15 @@ export class Traps {
       b.rb.setBodyType(S.R.RigidBodyType.Fixed, true);
       this.falling.delete(b);
     }
-    for (const t of this.traps.values()) if (t.b.type === 'oil' && t.until) this.burnOil(t);
+    for (const t of this.traps.values()) {
+      if (t.b.type === 'oil' && t.until) this.burnOil(t);
+      if (t.b.cord !== undefined && S.tick % 6 === 0 && !this.supported(t)) {
+        if (!t.b.aux) this.release(t);
+        this.lift(t.b.id); S.remove(t.b);
+      } else if (t.task && !able(t.task.u)) {
+        const { tried } = t.task; this.clear(t); this.order(t.b.id, false, tried);
+      }
+    }
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down') continue;
       const p = S.pos(u.b), feet = p[1] - u.hh - u.r, walking = u.side === 'raid' && able(u);
@@ -56,7 +181,7 @@ export class Traps {
         if (b.aux === 1) continue;
         if (u.state === 'fallen' ? Math.abs(p[1] - t.ground) >= 1 : Math.abs(feet - t.ground) > 0.32) continue;
         if (b.type === 'logroll') {
-          if (walking && this.tripped(t, u, p)) this.release(t, u);
+          if (b.cord === undefined && walking && this.tripped(t, u, p)) this.release(t, u);
           continue;
         }
         if (!this.inside(t, p)) continue;
@@ -119,15 +244,18 @@ export class Traps {
     return k >= 0 && k <= 1 && Math.abs((x + k * dx) * f[2] - (z + k * dz) * f[0]) <= b.dims[0] / 2;
   }
 
-  private release(t: Trap, u: Person) {
+  private release(t: Trap, u?: Person, manual = false) {
     const S = this.sim, { b, q } = t;
-    b.aux = 1; this.lines--;
-    S.emit('trap', b.id, `${label(u.id)} tripped the line and released three logs`, b.home, { other: u.id });
+    this.clear(t); b.aux = 1;
+    if (b.cord === undefined) this.lines--;
+    const text = u ? label(u.id) + (manual ? ' pulled the cord and released three logs' : ' tripped the line and released three logs') : 'The rack lost its support and the logs fell';
+    S.emit('trap', b.id, text, b.home, { other: u?.id, rack: u ? 'spent' : 'lost' });
+    const speed = !u ? 0.2 : b.cord === undefined ? 5 : 2.6;
     for (let i = 0; i < 3; i++) {
       const p = add(b.home, rot(q, [0, (i === 2 ? 0.62 : 0.225) - b.dims[1] / 2, [0.23, -0.23, 0][i]]));
       const log = S.make(b.id + 'abc'[i], b.id, 'log', [0.22, 2.3, 0.22], p, qmul(q, ZUP), false);
-      log.rb.setLinvel(v(rot(q, [0, 0, 5])), true);
-      log.rb.setAngvel(v(rot(q, [5 / 0.22, 0, 0])), true);
+      log.rb.setLinvel(v(rot(q, [0, 0, speed])), true);
+      log.rb.setAngvel(v(rot(q, [speed / 0.22, 0, 0])), true);
     }
   }
 

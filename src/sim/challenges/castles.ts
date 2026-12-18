@@ -1,4 +1,4 @@
-// Castles that are already built, at full size. The walls stay as they are: the player only places traps and people.
+// Castles that are already built, at full size. The walls are locked in the editor: the player only places traps and people.
 // Shapes come from photographs of real fortresses: Krak des Chevaliers for the ringed walls, Mont-Saint-Michel for the town on the rock.
 import { plan, row, type Put, type PutUnit } from '../layout.ts';
 import type { Box, Kind, Scenario, UnitKind } from '../model.ts';
@@ -21,7 +21,7 @@ const line = (kind: UnitKind, xs: number[], z: number): PutUnit[] => xs.map(x =>
 export const CASTLES: Record<string, Scenario> = {
   narrows: {
     id: 'narrows', version: 1, name: 'The Old Narrows', lesson: 'A great wall with one poor patch', seed: 211,
-    brief: 'One wall shuts the whole gorge. Long ago a piece of it fell, and somebody filled the hole with timber. The stone will hold. The gate may hold. The castle is built, so all you can add is traps and soldiers.',
+    brief: 'One wall shuts the whole gorge. Long ago a piece of it fell, and somebody filled the hole with timber. Heavy stones can bring down a tower or open a fresh breach. Keep soldiers in reserve. The castle is built, so all you can add is traps and soldiers.',
     budget: 220, thrift: 180, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
     duration: 170, objective: true,
     terrain: [
@@ -41,12 +41,12 @@ export const CASTLES: Record<string, Scenario> = {
       { t: 50, count: 17, type: 'shield' }, { t: 50, count: 8, type: 'axeman' }, { t: 50, count: 1, type: 'captain' }, { t: 50, count: 7, type: 'ladder' },
       { t: 90, count: 26 }, { t: 90, count: 12, type: 'shield' }, { t: 90, count: 10, type: 'bowman' }, { t: 90, count: 7, type: 'ladder' }, { t: 90, count: 1, type: 'captain' },
     ],
-    impacts: [], engines: [{ id: 'ram-1', type: 'ram', x: 7.4, z: 30, yaw: 180, t: 16 }, { id: 'catapult-1', type: 'catapult', x: -14, z: 27, t: 8, aim: 'high' }, { id: 'catapult-2', type: 'catapult', x: 14, z: 27, t: 30, aim: 'high' }],
+    impacts: [], engines: [{ id: 'ram-1', type: 'ram', x: 7.4, z: 30, yaw: 180, t: 16 }, { id: 'catapult-1', type: 'catapult', x: -14, z: 27, t: 20, aim: 'high' }, { id: 'catapult-2', type: 'catapult', x: 14, z: 27, t: 42, aim: 'high' }],
     weather: { rain: 0.35, wind: [2, -2], sky: 'storm' }, starter: null!,
   },
   lantern: {
     id: 'lantern', version: 1, name: 'Lantern Hill', lesson: 'Three streets, three stands', seed: 223,
-    brief: 'A town on a rock in the sea, three streets high, with the bell under its spire. They will get through the great gate. What matters is how many of them are left at the top of the stairs.',
+    brief: 'A town on a rock in the sea, three streets high, with the bell under its spire. The gate, walls and even the abbey can fall under bombardment. What matters is how many of them are left at the top of the stairs.',
     budget: 260, thrift: 215, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
     duration: 190, objective: true,
     terrain: [

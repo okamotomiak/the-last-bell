@@ -35,7 +35,7 @@ export interface PathOptions {
 }
 /** What a blocker is made of, read from its id. */
 export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5, HOUSE = 6;
-const matter = (id: string) => (/^(post|beam|brace|plank|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
+const matter = (id: string) => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {
@@ -294,6 +294,31 @@ export class Nav {
     cells.reverse();
     if (through) for (const c of cells) if (this.blocked[size][c] || (this.top[c] >= 0 && this.height[c] > this.base[c] + 1)) { const w = this.names[this.blocked[size][c] ? this.lastBlocker[c] : this.top[c]]; if (w && !breach.includes(w)) breach.push(w); }
     return { cells, ok: goal >= 0, cost: this.g[end], breach };
+  }
+  /** Connected walking ground, ignoring ladders. A narrow lane may fit only small bodies. */
+  regions(out: Int32Array, size: number) {
+    const q = this.queue, blocked = this.blocked[size], w = this.w;
+    const count = this.tall ? this.n * 2 : this.n;
+    out.fill(0);
+    let id = 0;
+    for (let start = 0; start < count; start++) {
+      if (out[start] || blocked[start]) continue;
+      out[start] = ++id;
+      let top = 0;
+      q[top++] = start;
+      while (top) {
+        const c = q[--top], base = this.tall ? c % this.n : c, x = base % w;
+        for (let e = 0; e < 4; e++) {
+          if ((e === 0 && !x) || (e === 1 && x === w - 1)) continue;
+          const neighbor = e === 0 ? base - 1 : e === 1 ? base + 1 : e === 2 ? base - w : base + w;
+          if (neighbor < 0 || neighbor >= this.n) continue;
+          const m = this.lift(c, neighbor);
+          if (out[m] || !this.passable(c, m, size)) continue;
+          out[m] = id;
+          q[top++] = m;
+        }
+      }
+    }
   }
   /** Marks every cell someone of this size can walk or climb from to get within r of (x, z). With `from` it marks the cells they can get to from there. */
   flood(out: Uint8Array, x: number, z: number, r: number, size: number, from = false, steps?: Uint16Array) {

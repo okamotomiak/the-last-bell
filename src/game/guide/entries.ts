@@ -3,6 +3,7 @@
 // [click|tap] in the text shows the first word with a mouse and the second on a touch screen.
 // Numbers that could change belong in `facts`, where they are read from the game's own tables.
 import { hint, type Own } from '../keys.ts';
+import { BUILDS, buildCost, type Build } from '../../sim/fortifications.ts';
 import { REACH, REPAIR } from '../../sim/defenders.ts';
 import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
@@ -130,6 +131,25 @@ piece('build', 'wedge', [strong(TUNE.splitBlock)], {
   bad: ['A heavy blow from the side', 'A foot that slides outward'], also: ['arch', 'mortar'],
   know: { text: 'The Roman builders of the Pont du Gard in France cut marks into the arch stones for their level and position. The blocks are not interchangeable, which may be why. The arches have no mortar.', source: 'Electrum Magazine', url: 'https://www.electrummagazine.com/2018/12/pont-du-gard-why-did-roman-engineers-number-the-stones/' },
 });
+piece('build', 'merlon', [], {
+  what: SPEC.merlon.blurb, how: ['Each timber shield is one side of a firing gap. A broken tie can leave it loose.'],
+  steps: ['Pick Wood crenels to place a matched pair on a deck.', 'Select either shield to move it or change its ties.'],
+  good: ['Cover on a narrow walk'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
+  know: all.find(e => e.id === 'plank')!.know,
+});
+for (const id of Object.keys(BUILDS) as Build[]) {
+  const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels', tower = id === 'watchtower';
+  const title = tower ? 'Stone tower' : wood ? 'Wooden crenellations' : 'Stone crenellations';
+  add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, [kind]) => sum + weight(kind), 0))]], {
+    what: line,
+    how: [tower ? 'Great stones lie across the joints below. Smaller stones make a wider walk at the top.' : 'The raised ends are called merlons. The opening between them is a crenel.',
+      'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
+    steps: ['Aim at a level surface. Turn the preview until the opening faces the raiders.', wood ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
+      tower ? 'Set an archer on the flat platform between the raised sides.' : 'Leave room for a soldier on the walk behind the opening.'],
+    good: ['Sheltering archers', 'Covering a narrow approach'], bad: wood ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
+    also: [base, wood ? 'merlon' : 'mortar', 'archer'], know: all.find(e => e.id === base)!.know,
+  });
+}
 add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
   what: 'Seven arch stones in a half circle. It makes an opening in a stone wall and carries what is built on top.',
   how: ['Weight on an arch does not bend it. Each stone passes the push to the next, round the curve and down into the two feet.', 'In the demo the arch carries a great stone, then a 120 kg boulder lands on that. Nothing moves. A hard hit from the side is another matter.'],
@@ -343,9 +363,9 @@ piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
   know: { text: 'Hot sand was a weapon too. When Alexander the Great attacked Tyre in 332 BC, the defenders heated sand in bronze and iron shields until it glowed and tipped it on his men. It slid under their armour.', source: 'Diodorus Siculus, book 17, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/17C*.html' },
 });
 piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
-  what: 'Three logs on a rack, held back by a trip line. One foot on the line and they all come.',
+  what: 'Mount the rack on a wall edge for manual release. Ground racks also have a trip line.',
   how: ['The logs roll straight ahead at running speed and sweep legs from under everyone in the lane. Knocked down, people are helpless for a moment, and frightened.', 'They keep rolling until something stops them. That can be a raider, a wall or one of your own guards.'],
-  steps: [lay('Log roll'), 'Turn it [with {turn}|] so the trip line faces the raiders.', 'Leave the lane in front of it empty, and keep your own people out of it.'],
+  steps: ['Aim Log roll at a wall face or the edge of a deck. Rest both hooks on level timber or stone.', 'Leave a path behind the rack. Select it during battle and choose Release. The nearest available guard or mason walks over and pulls the cord.', 'Cancel release to call them back. If the wall falls, the logs fall too.', 'On open ground, turn the trip line [with {turn}|] toward the raiders. Keep your people clear.'],
   good: ['A tight group in a narrow way', 'A first shock, with archers ready behind it', 'Breaking their nerve early'],
   bad: ['Anyone who comes from the side', 'Your own wall in front of it'],
   uses: { label: 'Used once', note: 'All three logs go together.', own: 'The logs knock down anyone in the way, your own people as well.', safe: false }, also: ['morale', 'archer', 'oil'],

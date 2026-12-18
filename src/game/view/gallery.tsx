@@ -1,6 +1,6 @@
 'use client';
 // ?gallery shows every body and state from a made-up recording, without the simulator.
-// Options: row=0..4 (folk: one kind through one swing), scene=pieces|engines|people|folk|village|traps|castle|load, state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
+// Options: row=0..10 (folk: one kind through one swing), scene=pieces|engines|people|folk|beasts|village|traps|castle|load, state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -59,6 +59,15 @@ function engines(o: Partial<Scenario>) {
   // what is left when parts have broken off
   const bits = (n: number): Anim => (_, a) => { a[9] = 1 + (n * LOST) / QS; }; ([['tower', 1], ['tower', 6], ['ram', 1], ['ram', 6], ['catapult', 1]] as const).forEach(([t, n], i) => g.engine(t, 'raid', -8 + i * 3.6, -3.5, 0, bits(n))); return g;
 }
+function beasts(o: Partial<Scenario>) {
+  const g = new Show(o);
+  // Display the same articulated rigs at battle scale, clear of the crowds.
+  for (const [i, type] of (['zombie','orc','troll','warg'] as const).entries()) {
+    const r = type === 'troll' ? .34 : .25, h = type === 'troll' ? 1.4 : type === 'warg' ? .32 : .6;
+    g.body('unit', type, 'raid', [r,h,r], [[-2.52,-1.17,.46,2.06][i], r+h, i === 3 ? 3.1 : 2.6], [16,11,-14,-43][i]);
+  }
+  return g;
+}
 function people(o: Partial<Scenario>) {
   const g = new Show(o), types = [...RAID.map(t => [t, 'raid'] as const), ...UNIT_KINDS.map(t => [t, 'home'] as const)]; types.forEach(([t, s], i) => { for (let c = 0; c < 13; c++) { const x = -8.4 + c * 1.4, z = -0.4 + i * 1.15; g.man(t, s, x, z, 0, c === 0 ? walk(0, 1, 0.8, i * 0.1) : c === 9 ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : c === 5 ? (time, a) => { act(5, 3)(time, a); a[7] = ((time / 3) % 1 + 1) % 1; } : act(c, 1.1 + c * 0.05, i * 0.13)); } }); return g;
 }
@@ -81,9 +90,9 @@ function village(o: Partial<Scenario>, state: string | null) {
 }
 /** The four people of the Long Siege beside a guard and a footman. Rows are people, columns are poses. */
 function folk(o: Partial<Scenario>) {
-  const g = new Show(o), rows = [['villager', 'home'], ['villager', 'home'], ['crossbow', 'home'], ['knight', 'home'], ['torch', 'raid'], ['guard', 'home'], ['footman', 'raid']] as const, row = new URLSearchParams(location.search).get('row');
+  const g = new Show(o), rows = [['villager', 'home'], ['villager', 'home'], ['crossbow', 'home'], ['knight', 'home'], ['torch', 'raid'], ['guard', 'home'], ['footman', 'raid'], ['archer','home'], ['mason','home'], ['shield','raid'], ['axeman','raid']] as const, row = new URLSearchParams(location.search).get('row');
   if (row) { const [t, s] = rows[+row], n = 8; for (let j = 0; j < n; j++) g.man(t, s, -5.6 + j * 1.6, 3, 0, undefined); for (let j = 0; j < n; j++) g.man(t, s, -5.6 + j * 1.6, 0.6, 0, (_, a) => { a[8] = (t === 'crossbow' ? 2 : t === 'villager' ? 14 : 1) + j / n; }); return g; }
-  rows.forEach(([t, s], i) => ['stand', 'walk', 1, 2, 14, 7, 6, 12, 4, 'hurt', 'down', 13].forEach((c, j) => { const id = g.man(t, s, -7.7 + j * 1.4, -0.4 + i * 1.5, 0, c === 'walk' ? walk(0, 1, 0.9, i * 0.1) : c === 'down' ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : typeof c === 'number' ? act(c, c === 2 ? 3.2 : 1.1, i * 0.13) : undefined); if (c === 'hurt') { g.wound(-1, id, 'armL', 'arrow'); g.wound(-1, id, 'body', 'arrow'); g.wound(-1, id, 'legR', 'cut'); g.wound(-1, id, 'head', 'cut'); } })); return g;
+  rows.slice(0, 7).forEach(([t, s], i) => ['stand', 'walk', 1, 2, 14, 7, 6, 12, 4, 'hurt', 'down', 13].forEach((c, j) => { const id = g.man(t, s, -7.7 + j * 1.4, -0.4 + i * 1.5, 0, c === 'walk' ? walk(0, 1, 0.9, i * 0.1) : c === 'down' ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : typeof c === 'number' ? act(c, c === 2 ? 3.2 : 1.1, i * 0.13) : undefined); if (c === 'hurt') { g.wound(-1, id, 'armL', 'arrow'); g.wound(-1, id, 'body', 'arrow'); g.wound(-1, id, 'legR', 'cut'); g.wound(-1, id, 'head', 'cut'); } })); return g;
 }
 /** A finished castle under attack from everything at once. n grows it for the frame rate test. */
 function castle(o: Partial<Scenario>, load = false) {
@@ -100,9 +109,9 @@ function castle(o: Partial<Scenario>, load = false) {
 function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); return <OrbitControls makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
 /** Frame times over the last 240 frames, on window.lbFps. */
 function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
-const VIEWS: Record<string, number[]> = { pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
+const VIEWS: Record<string, number[]> = { beasts: [.15, 1.92, 9.3, 0, 1.54, 2.56], pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
 export default function Gallery() {
-  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
+  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'beasts' ? beasts(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
   useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load'), gore: q.has('gore') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
   const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
 }

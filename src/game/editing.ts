@@ -1,21 +1,22 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
-  ARCH, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  ARCH, RACK, boxObb, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
   type Blueprint, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
-export type Tool = 'select' | Kind | UnitKind | 'arch' | 'fasten' | 'erase';
+import { BUILDS, isBuild, type Build } from '../sim/fortifications.ts';
+export type Tool = Build | 'select' | Kind | UnitKind | 'arch' | 'fasten' | 'erase';
 export const isPieceTool = (t: Tool): t is Kind => Object.hasOwn(SPEC, t);
 export const isUnitTool = (t: Tool): t is UnitKind => Object.hasOwn(UNIT_SPEC, t);
 /** Tools that put something down under the cursor. */
-export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === 'arch';
+export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === 'arch' || isBuild(t);
 
 /** What the cursor is over. n is the face normal, id the piece or defender, or null for land. */
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 export interface Brush { tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean }
 /** A snapped place for a tool. */
-export interface Spot { x: number; z: number; yaw: number; roll: number; y?: number }
+export interface Spot { mounted?: true; x: number; z: number; yaw: number; roll: number; y?: number }
 export interface Ghost { piece?: Piece; unit?: Unit; error: string | null }
 
 const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.round(v / s) * s, rad = (d: number) => (d * Math.PI) / 180, deg = (a: number) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
@@ -56,10 +57,40 @@ function climb(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
   for (let t = 3; t > -1; t -= 0.02) { const p = { x: x0 + nx * t, z: z0 + nz * t }, q = flat({ id: '', kind, ...p, y: 0, yaw }); if (near.some(o => overlaps(q, o))) break; best = p; }
   return { x: r3(best.x), z: r3(best.z), yaw, roll: 0 };
 }
+
+function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, yaw: number): Spot | null {
+  const terrain = !hit && sc.terrain.find(t => rampart(t) && [a.x, a.y, a.z].every((v, i) => Math.abs(v - t.c[i]) <= t.h[i] + 0.002));
+  const wall = hit && rackSupport(hit.kind) ? obb(hit) : terrain ? boxObb(terrain) : null;
+  if (!wall || wall.c[1] + wall.h[1] < 0.48) return null;
+  // A side click chooses that face. On top, R chooses a face in wall space.
+  const angle = Math.abs(a.n[1]) < 0.5 ? Math.atan2(a.n[0], a.n[2]) : rad(yaw);
+  const axis = Math.abs(Math.sin(angle - rad(hit?.yaw ?? 0))) > 0.70711 ? 0 : 2;
+  const f = wall.ax[axis], sign = Math.sign(f[0] * Math.sin(angle) + f[2] * Math.cos(angle)) || 1;
+  const fx = f[0] * sign, fz = f[2] * sign, out = wall.h[axis] + RACK.front;
+  const along = (a.x - wall.c[0]) * fz - (a.z - wall.c[2]) * fx;
+  const make = (d: number): Spot => ({ mounted: true, roll: 0, yaw: deg(Math.atan2(fx, fz)),
+    x: r3(wall.c[0] + out * fx + d * fz), z: r3(wall.c[2] + out * fz - d * fx),
+    y: r3(wall.c[1] + wall.h[1] + SPEC.logroll.size[1] / 2) });
+  // Let a row of posts support both hooks. Pull towards the centre near an end.
+  const margin = Math.max(0, wall.h[2 - axis] - 1.21);
+  for (const d of [along, Math.max(-margin, Math.min(margin, along)), 0]) {
+    const s = make(d);
+    if (hooked({ ...s, y: s.y!, kind: 'logroll', id: '' }, bp.pieces, sc.terrain)) return s;
+  }
+  return make(along);
+}
 /** Where the tool lands for a cursor position, after snapping. */
 export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
   const hit = a.id ? bp.pieces.find(p => p.id === a.id && p.id !== skip) : undefined, side = Math.abs(a.n[1]) < 0.5, roll = b.roll ?? 0;
   if (isUnitTool(b.tool)) return { x: r3(grid(a.x + (side ? a.n[0] * 0.35 : 0))), z: r3(grid(a.z + (side ? a.n[2] * 0.35 : 0))), yaw: b.yaw, roll: 0, y: side ? undefined : r3(a.y) };
+  if (b.tool === 'logroll') {
+    const rack = rackSpot(a, hit, bp, sc, b.yaw);
+    if (rack) return rack;
+  }
+  if (isBuild(b.tool)) {
+    const [x, z] = snapped(BUILDS[b.tool].base, b.yaw, a.x, a.z, bp.pieces, sc, undefined, 0, b.free);
+    return { x, z, yaw: b.yaw, roll: 0 };
+  }
   if (b.tool === 'arch') { const [x, z] = snapped('stone', b.yaw, a.x, a.z, bp.pieces, sc, undefined, 0, b.free); return { x, z, yaw: b.yaw, roll: 0 }; }
   const kind = b.tool as Kind, wood = kind === 'beam' || kind === 'plank';
   if (kind === 'brace') { if (hit && side && !isTrap(hit.kind)) return lean(b, a, hit, sc, bp.pieces); const r = b.roll ?? 45, [x, z] = snapped(kind, b.yaw, a.x, a.z, bp.pieces, sc, skip, r, b.free); return { x, z, yaw: b.yaw, roll: r }; }
@@ -82,6 +113,11 @@ export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: st
 /** One thing for a click, a row for a drag, a course for a dragged rectangle of stones. */
 export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
   let dx = to.x - from.x, dz = to.z - from.z; if (!b.free) { if (Math.abs(dz) < Math.abs(dx) * 0.2) dz = 0; else if (Math.abs(dx) < Math.abs(dz) * 0.2) dx = 0; } /* a nearly straight row is meant to be straight */ const L = Math.hypot(dx, dz), out: Ghost[] = [];
+  if (b.tool === 'logroll' && from.mounted) {
+    const piece: Piece = { id: nextId('logroll', bp.pieces), kind: 'logroll', mounted: true, yaw: from.yaw, x: from.x, z: from.z, y: from.y! };
+    return [{ piece, error: placementError(piece, bp.pieces, sc, bp.rubble) }];
+  }
+  if (isBuild(b.tool)) return fortification(b.tool, from, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift);
   if (isUnitTool(b.tool)) {
     const units = [...(bp.units ?? [])], n = Math.min(12, Math.floor(L / 0.8 + 0.3));
@@ -100,6 +136,26 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   }
   return out;
 }
+// Validate the entire assembly before offering even one piece. Use the same
+// footing and overlap checks as single placements, including rubble and moats.
+function fortification(id: Build, at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
+  const { parts, feet } = BUILDS[id], all = [...bp.pieces], list: Piece[] = [];
+  const a = rad(at.yaw), ca = Math.cos(a), sa = Math.sin(a);
+  let error: string | null = null;
+  for (const [kind, x, z, yaw = 0] of parts) {
+    const piece: Piece = { kind, id: nextId(kind, all), x: r3(at.x + ca * x + sa * z), z: r3(at.z - sa * x + ca * z), yaw: (at.yaw + yaw) % 360, y: 0 };
+    // Only the foundation follows the terrain. Projecting an upper course
+    // onto a neighbouring wall would leave a gap in the tower.
+    const foot = list.length < feet;
+    piece.y = r3(foot ? restY(piece, bp.pieces, sc.terrain) + lift : restY(piece, list, []));
+    if (foot && list.length && Math.abs(list[0].y - piece.y) > 0.04) error ??= 'The base needs level ground or a flat wall';
+    error ??= placementError(piece, all, sc, bp.rubble);
+    all.push(piece); list.push(piece);
+  }
+  if (!error && list.filter(p => isStone(p.kind)).length + bp.pieces.filter(p => isStone(p.kind) && !p.fixed).length > sc.stoneSupply) error = 'Not enough stones in supply';
+  return list.map(piece => ({ piece, error }));
+}
+
 /** A whole arch or nothing. Both feet have to stand at one height. */
 function arch(at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
   const r = ARCH.inner + ARCH.thick / 2, a = rad(at.yaw), foot = (s: number) => surfaceAt(at.x + s * r * Math.cos(a), at.z - s * r * Math.sin(a), bp.pieces, sc.terrain), l = foot(-1), h = foot(1), list = archPieces(at.x, Math.max(l, h) + lift, at.z, at.yaw, +nextId('wedge', bp.pieces).split('-')[1]);
@@ -148,12 +204,18 @@ export function standing(p: Piece, pieces: Piece[], sc: Scenario): string {
 /** A small step sideways. It never climbs onto what it bumps into, but comes down when the ground under it ends. */
 export function nudged(id: string, dx: number, dz: number, bp: Blueprint, sc: Scenario): Ghost | null {
   const u = bp.units?.find(v => v.id === id); if (u) { const x = r3(u.x + dx), z = r3(u.z + dz), v = { ...u, x, z, y: r3(surfaceAt(x, z, bp.pieces, sc.terrain)) }; return { unit: v, error: unitError(v, bp.pieces, bp.units, sc) }; }
-  const p = bp.pieces.find(v => v.id === id); if (!p) return null; const q = { ...p, x: r3(p.x + dx), z: r3(p.z + dz) }, held = Math.abs(p.y - restY(p, bp.pieces, sc.terrain)) < 0.05; if (held) q.y = r3(Math.min(p.y, restY(q, bp.pieces, sc.terrain))); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
+  const p = bp.pieces.find(v => v.id === id); if (!p) return null; const q = { ...p, x: r3(p.x + dx), z: r3(p.z + dz) }, held = Math.abs(p.y - restY(p, bp.pieces, sc.terrain)) < 0.05; if (held && !p.mounted) q.y = r3(Math.min(p.y, restY(q, bp.pieces, sc.terrain))); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
 }
 /** Where a dragged piece or defender would go. */
 export function dragged(id: string, a: Aim, bp: Blueprint, sc: Scenario, free = false): Ghost | null {
   const u = bp.units?.find(v => v.id === id); if (u) { const s = spotFor({ tool: u.kind, yaw: u.yaw, roll: null, lift: 0, fastenWith: 'rope' }, a, bp, sc, id), v = { ...u, x: s.x, z: s.z, y: s.y ?? r3(surfaceAt(s.x, s.z, bp.pieces, sc.terrain)) }; return { unit: v, error: unitError(v, bp.pieces, bp.units, sc) }; }
-  const p = bp.pieces.find(v => v.id === id); if (!p) return null; const [x, z] = snapped(p.kind, p.yaw, a.x, a.z, bp.pieces, sc, id, p.roll, free), q = { ...p, x, z }; q.y = r3(restY(q, bp.pieces, sc.terrain)); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
+  const p = bp.pieces.find(v => v.id === id); if (!p) return null; if (p.kind === 'logroll') {
+    const s = spotFor({ tool: p.kind, yaw: p.yaw, roll: null, lift: 0, fastenWith: 'rope', free }, a, bp, sc, id);
+    const q: Piece = { ...p, x: s.x, z: s.z, yaw: s.yaw, mounted: s.mounted };
+    q.y = s.y ?? r3(restY(q, bp.pieces, sc.terrain));
+    return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
+  }
+  const [x, z] = snapped(p.kind, p.yaw, a.x, a.z, bp.pieces, sc, id, p.roll, free), q = { ...p, x, z }; q.y = r3(restY(q, bp.pieces, sc.terrain)); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
 }
 export const applyGhost = (g: Ghost, sc: Scenario): Edit => (g.piece ? movePiece(g.piece, sc) : g.unit ? moveUnit(g.unit) : b => b);
 /** Steps a joint through none and each kind that suits the pair. */

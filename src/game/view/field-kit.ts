@@ -1,0 +1,88 @@
+// Individual Tripo meshes replace only the geometry of existing draw batches.
+// All transforms, damage state, selection, animation and physics remain live.
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelMaterial, S } from './material.ts';
+import type { Retinue } from './retinue.ts';
+import type { Batch } from './batch.ts';
+
+export function prepareKit(scene: T.Object3D): Retinue {
+  const kit: Retinue = new Map();
+  const patched = new Set<T.MeshStandardMaterial>();
+  for (const mesh of scene.children) {
+    if (!(mesh instanceof T.Mesh) || !(mesh.material instanceof T.MeshStandardMaterial))
+      throw Error('Invalid equipment mesh');
+    const geo: T.BufferGeometry = mesh.geometry,
+      mat = mesh.material;
+    if (!geo.index || !mat.map || !geo.attributes.uv || kit.has(mesh.name))
+      throw Error('Invalid equipment slot ' + mesh.name);
+    if (!patched.has(mat)) {
+      modelMaterial(mat);
+      patched.add(mat);
+    }
+    const n = geo.attributes.position.count;
+    const flags = new T.BufferAttribute(new Float32Array(n * 4), 4);
+    const kind = ['boulder', 'throw-stone', 'stone', 'block', 'wedge'].includes(mat.name)
+      ? S.stone
+      : ['ram-log', 'plank', 'merlon', 'post', 'beam', 'brace', 'gate-leaf', 'bridge-leaf'].includes(mat.name)
+        ? S.wood
+        : S.plain;
+    const pos = geo.attributes.position;
+    // Fitted buildings have continuous walls. Store their local height for
+    // the shared construction and break line in both render passes.
+    const building = mesh.name.startsWith('town_');
+    if (building) {
+      geo.computeBoundingBox();
+      mat.side = T.DoubleSide;
+    }
+    const box = geo.boundingBox;
+    for (let i = 0; i < n; i++) {
+      // The same per-vertex weights drive the normal and depth passes.
+      const x = pos.getX(i),
+        y = pos.getY(i);
+      const grass = mat.name === 'grass',
+        pine = mat.name === 'pine';
+      const weight = grass
+        ? Math.max(0, y) * 0.42
+        : pine
+          ? Math.max(0, y - 1) * 0.085
+          : mat.name === 'cape'
+            ? Math.max(0, -y) * 0.46
+            : ['standard', 'flag', 'raiderflag'].includes(mat.name)
+              ? Math.max(0, x)
+              : 0;
+      const surface =
+        grass || pine ? S.grass : ['ring', 'stone-crenel', 'rubble'].includes(mat.name) ? S.stone : kind;
+      if (building && box) {
+        const height = (y - box.min.y) / (box.max.y - box.min.y);
+        flags.setXYZW(i, S.plain, 1, 0, -32 - height);
+        continue;
+      }
+      flags.setXYZW(i, surface, mat.name === 'ram-log' ? 2 : 1, mat.name === 'bandage' ? 1 : 0, weight);
+    }
+    geo.setAttribute('aS', flags);
+    geo.setAttribute('aCol', new T.BufferAttribute(new Float32Array(n * 3).fill(1.18), 3));
+    geo.setAttribute('aOff', new T.BufferAttribute(new Float32Array(n * 3), 3));
+    geo.addGroup(0, geo.index.count, 0);
+    kit.set(mesh.name, { geometry: geo, materials: [mat] });
+  }
+  return kit;
+}
+
+export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Batch>) {
+  for (const [key, batch] of Object.entries(batches)) {
+    const model = kit.get(prefix + '_' + key);
+    if (model) batch.install(model);
+  }
+}
+
+let pending: Promise<Retinue> | undefined;
+export function loadKit() {
+  return (pending ??= new GLTFLoader()
+    .loadAsync('/field-kit.glb')
+    .then((gltf) => prepareKit(gltf.scene))
+    .catch((error) => {
+      pending = undefined;
+      throw error;
+    }));
+}

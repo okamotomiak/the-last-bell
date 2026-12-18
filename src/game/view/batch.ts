@@ -1,5 +1,6 @@
 // Instanced drawing without allocation: set the pen, then stamp a shape wherever it belongs.
 import * as THREE from 'three';
+import type { Model } from './stonewatch.ts';
 import { depth, fx } from './material.ts';
 
 /** State shared by every stamp until it is changed. */
@@ -21,6 +22,18 @@ export class Batch {
     const [M, C, A, B] = this.at; this.cap = cap; this.mesh.dispose();
     this.at = [mk(16, M), mk(3, C), mk(4, A), mk(4, B)]; this.mesh.instanceMatrix = this.at[0];
     g.setAttribute('iCol', this.at[1]); g.setAttribute('iA', this.at[2]); g.setAttribute('iB', this.at[3]);
+  }
+  // The pack owns the shared model. Each batch owns its instance buffers,
+  // including stamps made before the asynchronous load completed.
+  install(model: Model) {
+    if (this.mesh.material === model.materials) return;
+    const geo = model.geometry.clone();
+    geo.setAttribute('iCol', this.at[1]);
+    geo.setAttribute('iA', this.at[2]);
+    geo.setAttribute('iB', this.at[3]);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geo;
+    this.mesh.material = model.materials;
   }
   begin() { this.n = 0; }
   put(m: THREE.Matrix4) {

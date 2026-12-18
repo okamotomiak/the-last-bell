@@ -55,19 +55,9 @@ export class War {
   private survey() {
     const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2].map(() => new Uint16Array(n.n * 2)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); n.wallDistance(this.wall);
     // connected ground for the larger body size
-    const C = this.comp, q = this.stack, bl = n.blocked[1], H = n.height, w = n.w; C.fill(0); let k = 0;
-    if (n.tall) for (let s = 0; s < n.n * 2; s++) {
-      if (C[s] || bl[s]) continue; C[s] = ++k; let top = 0; q[top++] = s;
-      while (top) { const c = q[--top], o = c % n.n, i = o % w; for (let e = 0; e < 4; e++) { const b = e === 0 ? o - 1 : e === 1 ? o + 1 : e === 2 ? o - w : o + w; if ((e === 0 && !i) || (e === 1 && i === w - 1) || b < 0 || b >= n.n) continue; const m = n.lift(c, b); if (C[m] || !n.passable(c, m, 1)) continue; C[m] = k; q[top++] = m; } }
-    }
-    else for (let s = 0; s < n.n; s++) {
-      if (C[s] || bl[s]) continue; C[s] = ++k; let top = 0; q[top++] = s;
-      while (top) { const c = q[--top], i = c % w, h = H[c]; for (let e = 0; e < 4; e++) { const m = e === 0 ? c - 1 : e === 1 ? c + 1 : e === 2 ? c - w : c + w; if ((e === 0 && !i) || (e === 1 && i === w - 1) || m < 0 || m >= n.n || C[m] || bl[m] || Math.abs(H[m] - h) > 0.45) continue; C[m] = k; q[top++] = m; } }
-    }
+    n.regions(this.comp, 1);
     this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();
   }
-  private stackBuf: Int32Array | null = null;
-  private get stack() { return (this.stackBuf ??= new Int32Array(this.sim.nav.n * 2)); }
   /** The number of the connected ground at a point. */
   ground(x: number, z: number, y?: number) { const n = this.sim.nav, c = y === undefined ? n.cell(x, z) : n.node(x, z, y); if (c < 0) return 0; return this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
   /** The connected ground somebody is on. */
@@ -126,7 +116,7 @@ export class War {
   /** What an axeman pays, in path cost, to go through a piece. Two on one post is good, more get in each other's way. */
   toll(u: Person | null) {
     const S = this.sim, n = new Map<string, number>(), memo = new Map<string, number>(); for (const o of this.us.list) if (o !== u && o.mem.job === 'chop' && able(o)) n.set(o.mem.piece as string, (n.get(o.mem.piece as string) ?? 0) + 1);
-    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|gate|bridge|stairs|steps)/.test(id) || (u?.type === 'troll' && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
+    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) || (u?.type === 'troll' && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
   }
   private replan() {
     const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !this.reach(u)), was = this.plan;
