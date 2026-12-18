@@ -265,7 +265,7 @@ house('pile', [['Room for', `${BASE.pile} of each`], ['One armful', `${BASE.load
 house('barracks', [['Archer, mason', sec(ARMS.archer!)], ['Guard', sec(ARMS.guard!)], ['Crossbow', sec(ARMS.crossbow!)], ['Knight', sec(ARMS.knight!)], ['Can wait', `${LINE} orders`]], {
   what: 'A squat stone hall where villagers put on gear and come out as soldiers.',
   how: ['You pay when you order. The villager with the least to do walks over, goes in, and comes out armed. They are gone from the fields for good, unless you send them back to work.', 'One person at a time gets ready here. A second barracks gets two ready at once.', 'Orders go on while raiders are in the yard. If the villager on the way falls, the next one goes.', 'Call an order off and you get everything back. If the barracks falls, you get back whatever was still waiting.'],
-  steps: ['Pick Barracks under Soldiers and set it inside your wall.', 'Select it and order someone, or press a soldier under Soldiers.', '[Click|Tap] the ground or a wall top while it is selected to plant the flag. New soldiers gather there.'],
+  steps: ['Pick Barracks under Units and set it inside your wall.', 'Select it and order someone, or press a soldier under Units.', '[Click|Tap] the ground or a wall top while it is selected to plant the flag. New soldiers gather there.'],
   good: ['Filling a gap in the middle of a wave', 'Archers who walk straight up to the wall', 'Sending people from a safe corner'],
   bad: ['An empty village. Every soldier is one pair of hands fewer', 'Raiders at the door. It can be pulled down like any house'], also: ['villager', 'stairs', 'archer'],
   know: { text: 'In a Roman fortress eight soldiers shared two small rooms. They slept in one, and kept their kit and cooked in the other.', source: 'English Heritage, Roman legionary', url: 'https://www.english-heritage.org.uk/members-area/kids/roman-england/roman-legionary/' },
@@ -579,7 +579,7 @@ add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad
   know: { text: 'In 1403 the future Henry V, aged sixteen, was hit in the face by an arrow that went in about 15 centimetres. The surgeon John Bradmore designed a special tool to draw out the head, and the prince lived.', source: 'Folger Shakespeare Library', url: 'https://www.folger.edu/blogs/shakespeare-and-beyond/saving-prince-henry/' },
 });
 add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within 6 m'], ['Your people', 'never run']], {
-  what: 'Raiders are people too. Frighten them enough and they turn and run.',
+  what: 'Select someone to see their moodlets. A wound, a close call or a nearby fire can change how they feel. Frighten raiders enough and they turn and run.',
   how: ['Being hurt, being knocked over, fire close by and seeing a friend fall all add to the fear. It fades when things are quiet.', 'Every raider except a zombie has a limit of his own. Past it he runs for the way out, and he does not come back.'],
   steps: ['The first raiders turn round while others still come on.', 'Fear spreads. A group that loses several at once can break all together.', 'A captain nearby keeps them in the fight.'],
   good: ['Let many things happen at once: a log roll, then arrows', 'Take out the captain first', 'Light the oil when they are close together'],

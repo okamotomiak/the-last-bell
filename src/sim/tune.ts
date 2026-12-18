@@ -35,6 +35,8 @@ export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge' | 'stairs' | 'building';
 export type Side = 'raid' | 'home';
 export interface BodyMeta {
+  /** Stable identity for the inspector when a villager changes roles. */
+  nameId?: string;
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;
   frame: boolean; cut: [boolean, boolean];
   /** raider or defender type, engine type, trap kind, or the piece kind for pieces */

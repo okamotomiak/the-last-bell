@@ -29,7 +29,7 @@ function Top() {
       {phase === 'build' || (m === 'long' && phase === 'run') ? <B n="home" label="Back to the menu" go={() => (m === 'long' ? leave('title') : toMenu(m === 'challenge' ? 'challenges' : 'title'))} /> : <B n="back" label={m === 'long' ? 'Leave this siege' : 'Back to building'} text={m === 'long' ? 'Leave' : 'Build'} k="rebuild" go={() => leave('build')} />}
       {phase !== 'run' && <h1>{name}</h1>}{phase === 'build' ? <Purse /> : phase === 'run' ? (m === 'long' ? <LongStatus /> : <Status />) : null}
       <div className="right">
-        {phase === 'build' && <><B n="undo" label="Undo" k="Ctrl Z" disabled={!past.length} go={undo} /><B n="redo" label="Redo" k="Ctrl Shift Z" disabled={!future.length} go={redo} /></>}
+        {phase === 'build' && <><B n="undo" label="Undo" text="Undo" className="history" k="Ctrl Z" disabled={!past.length} go={undo} /><B n="redo" label="Redo" text="Redo" className="history" k="Ctrl Shift Z" disabled={!future.length} go={redo} /></>}
         {m === 'long' && phase === 'run' && <B n="undo" label="Take back what you just built" k="Ctrl Z" go={undo} />}
         <Menu n="eye" label="View"><Item n="home" k="yard" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check>{phase !== 'build' && <Check on={overlay} go={v => pref({ overlay: v })}>Show the load on each piece</Check>}{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
         <button type="button" className="btn help" aria-label="Keys and help" title="Keys and help (?)" onClick={() => set({ dialog: 'keys', ...(phase === 'run' ? { playing: false } : {}) })}>?</button>
@@ -72,6 +72,7 @@ for (const t of ['select', 'post', 'beam', 'stone', 'fasten', 'erase', 'archer',
 const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext']);
 function keys(e: KeyboardEvent) {
   const el = e.target as HTMLElement, g = useGame.getState(), alt = e.altKey && !e.getModifierState('AltGraph'), mod = (e.metaKey || e.ctrlKey) && !e.getModifierState('AltGraph'), k = e.key.toLowerCase();
+  if (e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
   if (k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
   if (g.screen !== 'play' || g.dialog || typing(el) || alt) return;
   if (mod) { if (g.leaving || g.ending || !open4work(g) || !(k === 'z' || (k === 'y' && e.ctrlKey))) return; e.preventDefault(); if (k === 'y' || e.shiftKey) g.redo(); else g.undo(); return; }

@@ -1,4 +1,5 @@
 'use client';
+import { namesIn } from '../names.ts';
 import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
@@ -14,6 +15,7 @@ import { order, player, small, useGame, type Long } from '../store.ts';
 import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
 import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
+import { GROUPS } from '../siege.ts';
 import { choose, useInSight } from './Build.tsx';
 import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
@@ -62,10 +64,12 @@ export function LongStatus() {
 
 // ---- dock ----
 const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight'];
-type Cat = 'Village' | 'Walls' | 'Traps' | 'Engines' | 'Soldiers';
+type Cat = 'Village' | (typeof GROUPS)[number]['name'] | 'Units';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
-  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'timberWall', 'woodCrenels', 'steps', 'stairs', 'stone', 'block', 'arch', 'gate', 'stoneCrenels', 'watchtower'] },
-  { name: 'Traps', icon: 'caltrops', kinds: ['caltrops', 'snare', 'pit', 'oil', 'logroll'] }, { name: 'Engines', icon: 'ballista', kinds: ['rocks', 'ballista', 'mangonel'] }, { name: 'Soldiers', icon: 'guard', kinds: ['barracks', ...ARMY] },
+  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] },
+  // Village construction offers full arches and battlements, never loose parts or a drawbridge.
+  ...GROUPS.map(g => ({ ...g, kinds: g.kinds.filter(k => k !== 'wedge' && k !== 'merlon' && k !== 'bridge') })),
+  { name: 'Units', icon: 'guard', kinds: ['barracks', ...ARMY] },
 ];
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
@@ -99,7 +103,7 @@ export function LongDock() {
       </div>
       <div className="shelves">
         <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
-        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}><div>{k.kinds.map(t => <Tile key={t} t={t} L={L} />)}</div></div>)}</div>
+        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => <Tile key={t} t={t} L={L} />)}</div></div>)}</div>
       </div>
     </section>
   );
@@ -165,10 +169,10 @@ const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, ja
 function Crier({ r }: { r: Recording }) {
   useTick(); const c = player.cursor, th = threatAt(r, c); let said: ReactNode = null, tone = 'l0';
   for (let i = since(r.events, c - 6 * HZ); i < r.events.length && r.events[i].tick <= c; i++) { const e = r.events[i], s = TOLD[e.type]; if (!s || c - e.tick > s * HZ || (e.type === 'wrecked' && !isBuilding(e.id.split('-')[0]))) continue; said = e.type === 'learnt' ? <><b>{e.observed}. </b>{e.inferred}</> : e.observed; tone = ['wave', 'wrecked', 'hide', 'lost', 'looted'].includes(e.type) ? 'l1' : 'l0'; }
-  if (!th.spatial && (th.level === 2 || (!said && th.level))) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{said}</p> : null;
+  if (!th.spatial && (th.level === 2 || (!said && th.level))) { said = th.text; tone = `l${th.level}`; } return said ? <p className={`panel crier threat ${tone}`} role="status">{typeof said === 'string' ? namesIn(said, r, true) : said}</p> : null;
 }
 const STEPS: [text: string, done: (L: Ledger, has: (k: string) => number) => boolean][] = [
-  ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0], ['Build a stone yard', (_, has) => has('quarry') > 0], ['Build a barracks under Soldiers', (_, has) => has('barracks') > 0], ['Order an archer there', (_, has) => has('archer') > 0],
+  ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0], ['Build a stone yard', (_, has) => has('quarry') > 0], ['Build a barracks under Units', (_, has) => has('barracks') > 0], ['Order an archer there', (_, has) => has('archer') > 0],
   ['Close a gap between the rocks with posts', (_, has) => has('post') + has('stone') >= 4], ['Build a workshop and choose an idea', L => !!L.study || L.known.length > 0],
 ];
 /** The first ten minutes in five lines. Goes away when they are done or not wanted. */

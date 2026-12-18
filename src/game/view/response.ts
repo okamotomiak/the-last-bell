@@ -28,3 +28,12 @@ export function rungOffset(distance: number, pitch: number, left: boolean) {
 export function heaveAt(tick: number, seed = .5) {
   return .5 - .5 * Math.cos(tick / HZ * 5.8 + (seed - .5) * .65);
 }
+
+/** Recess only the newly exposed ends. Fixed ends still meet their joints. */
+export function cutInset(length: number, width: number, age: number) {
+  const burst = 1 - rise((age / HZ - .13) / .58);
+  return Math.min(length * .19, (.055 + .13 * burst) * Math.min(1, width / .26));
+}
+
+/** A simulation notification, never a look ahead in the replay. */
+export const strainPulse = (age: number) => age < 0 || age > .44 * HZ ? 0 : Math.sin(Math.PI * age / (.44 * HZ)) ** 2;

@@ -99,6 +99,13 @@ export function pose(r: Recording, slot: number, tick: number, fi: number, out: 
   out[10] = Math.floor(A[o + 9] / LOST);
   return true;
 }
+/** Decode fire exactly as painted, including burning fragments, oil and engines.
+ * On people this channel holds the animation pose instead. */
+export function fireLevel(kind: BodyMeta['kind'], aux: number) {
+  if (kind === 'log' || kind === 'board' || kind === 'stone' || kind === 'wedge') return aux;
+  return kind !== 'unit' && aux >= 2 ? (kind === 'engine' ? Math.floor(aux / 2) / 4 : .9) : 0;
+}
+
 /** Copies one body's position at a frame. */
 export const placeAt = (r: Recording, slot: number, fi: number): V3 | null => {
   const f = r.frames[fi],

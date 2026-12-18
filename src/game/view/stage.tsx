@@ -1,4 +1,5 @@
 'use client';
+import { humanName } from '../names.ts';
 // The one frame loop: playback, then painter, particles, marks, labels and weather.
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
@@ -6,6 +7,7 @@ import * as THREE from 'three';
 import { SPEC, aabbHalf, sizeOf, canFasten, contacts, label, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { ballistic } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
+import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
 import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf } from '../sound.ts';
@@ -93,6 +95,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     world.castle?.update(r ? indexOf(r).masonry : [], player.cursor);
     if (s.id === 'long') world.tracks(r ? indexOf(r).marks : [], player.cursor);
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
+    painter.reduced = fx.reduced = g.reducedFX;
     painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = g.sel; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null ? null : camera.position; st.hide = live.hide; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st);
     const ft = r ? player.cursor / HZ : t; fx.begin(); if (r) fx.play(r, player.cursor, only ? 0.84 : 0); if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm()); ambience({ fire: Math.min(1, painter.nFlames / 24), rain, wind: Math.min(1, w.length() * 0.8) });
@@ -127,7 +130,7 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   for (const l of threat) { m.dashes(l.pts.slice(8), 0.028, TONE.ember, 0.35, 0.25); m.ring(l.to[0], l.to[1], l.to[2], 0.34, 0.04, TONE.ember, 0.35, 12, t * 0.4); m.cross(l.to[0], l.to[1], l.to[2], 0.17, 0.04, TONE.ember); if (!live.ghosts.length && l.text) tag(l.to[0], l.to[1] + 1.9, l.to[2], l.text, 'schedule', true); }
   for (const x of s.engines ?? []) { if (x.shots?.length) continue; const dx = b[0] - x.x, dz = b[2] - x.z, L = Math.hypot(dx, dz) || 1; if (x.type === 'ram' || x.type === 'tower') for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, x.z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } if (!live.ghosts.length) tag(x.x, x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, x.z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); if (p && !live.hide) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, label(p.id)); if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
-  if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
+  if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
   handMarks(m, tag, s, q);
 }
 const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista: [2, 26, 50], mangonel: [9, 24, 45] };
@@ -135,17 +138,33 @@ const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista
 function handMarks(m: Marks, tag: Tag, s: Scenario, q: Still) {
   const g = useGame.getState(), gh = live.ghosts; if (gh.length) guides(m, gh.length === 1 ? gh[0].piece : undefined, g.bp.pieces, s, g.snap); if (gh.length) { const bad = gh.find(x => x.error), a = bad ?? gh[gh.length - 1], o = a.piece ?? a.unit!;
     const quote = g.tag, error = quote?.error ?? bad?.error;
-    const text = (quote?.breakdown ?? '') + (quote?.price ?? '');
-    for (const { unit, error: blocked } of gh) {
-      if (!unit) continue;
-      const { x, y, z } = unit;
-      m.ring(x, y + 0.045, z, 0.37, 0.065, blocked ? TONE.ember : TONE.verd, 0, 20);
-      if (blocked) m.cross(x, y + 0.05, z, 0.21, 0.07, TONE.ember);
+    const extra = treatment(0);
+    const total = extra ? (quote?.breakdown ?? '') + (quote?.total ?? quote?.price ?? '') : quote?.total ?? quote?.price;
+    const bottom = a.piece ? a.piece.y - aabbHalf(obb(a.piece))[1] : o.y;
+    const text = [error ? '×' : '✓', total, Number(bottom.toFixed(2)) + ' m', extra && quote?.compare].filter(Boolean).join(' · ');
+    for (const item of gh) {
+      const thing = item.piece ?? item.unit!;
+      const invalid = !!item.error || (!!error && !bad);
+      const { x, z, yaw } = thing, angle = yaw * Math.PI / 180;
+      const dx = Math.sin(angle), dz = Math.cos(angle);
+      const shape = item.piece && obb(item.piece);
+      const y = thing.y - (shape ? aabbHalf(shape)[1] : 0) + .055;
+      const color = invalid ? TONE.ember : TONE.verd;
+      let reach = .39;
+      if (shape) {
+        const radius = (x: number, z: number) => shape.ax.reduce((r, axis, i) => r + Math.abs(axis[0]*x + axis[2]*z) * shape.h[i], .055);
+        const across = radius(dz, -dx); reach = radius(dx, dz);
+        const corner = (u: number, v: number): V3 => [x + dz*across*u + dx*reach*v, y, z - dx*across*u + dz*reach*v];
+        const edge = [corner(-1,-1), corner(1,-1), corner(1,1), corner(-1,1), corner(-1,-1)];
+        for (let i = 1; i < edge.length; i++) m.bar(...edge[i-1], ...edge[i], .063, color);
+      } else m.ring(x, y, z, reach, .065, color, invalid ? .4 : 0, 16);
+      if (invalid) m.cross(x, y+.015, z, .31, .095, color);
+      else if (item === a) m.chevron(x+dx*(reach+.46), y, z+dz*(reach+.46), dx, dz, .32, .105, TONE.verd);
     }
     const top = a.piece ? obb(a.piece) : null;
     const y = top ? top.c[1] + aabbHalf(top)[1] : o.y + 1.95;
-    if (!error) tag(o.x, y, o.z, text, 'good', true);
-    else if (top) m.brackets(top, .05, .045, TONE.ember);
+    if (quote?.n) tag(o.x, y, o.z, text, error ? 'danger' : 'good', true);
+    if (error && top) m.brackets(top, .05, .045, TONE.ember);
     if ((a.unit?.kind === 'archer' || a.unit?.kind === 'crossbow') && !bad) reach(m, tag, o.x, o.y, o.z, 0, (24 + Math.min(4, Math.max(0, o.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); const R = RANGE[o.kind]; if (R && !bad) reach(m, tag, o.x, o.y, o.z, R[0], R[1], o.yaw, R[2]); }
   const tool = g.tool === 'fasten'; if (!tool && !g.sel) return; const fast = new Map(g.bp.fastenings.map(f => [pairKey(f.a, f.b), f.kind])), kinds = new Map(g.bp.pieces.map(x => [x.id, x.kind])), kindOf = (id: string) => kinds.get(id);
   // shape tells the kind: square rope, cross iron, bar mortar, hollow ring nothing yet
@@ -177,11 +196,11 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
   const land = (x: number, y: number, z: number, left: number, all: number, home: boolean, text: string) => { const c = home ? TONE.verd : TONE.ember, k = Math.max(0, Math.min(1, left / all)), R = 0.4 + k * 1.9; m.ring(x, y, z, R, home ? 0.04 : 0.07, c, 0.3, 24, tick * 0.01); m.ring(x, y, z, 0.4, 0.05, c, 0, 16); m.cross(x, y, z, 0.26, 0.05, c); if (!home) for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.2832 + 0.785; m.chevron(x + Math.cos(a) * (R + 0.12), y, z + Math.sin(a) * (R + 0.12), -Math.cos(a), -Math.sin(a), 0.2, 0.06, c); } if (!home) tag(x, y + 1.5, z, `${text} ${(left / HZ).toFixed(1)} s`, 'danger impact'); };
   for (let i = r.aims.length - 1, seen = ''; i >= 0; i--) { const a = r.aims[i]; if (a.tick > tick) continue; if (tick - a.tick > 1500) break; if (seen.includes(`|${a.id}|`)) continue; seen += `|${a.id}|`; const at = a.fireAt + a.flight * HZ; if (at < tick) continue; land(a.target[0], Math.max(0.06, a.target[1]), a.target[2], at - tick, Math.max(60, at - a.tick), a.side === 'home', 'Stone lands in'); }
   for (const x of s.impacts) { const at = tickOf(x.t), left = at - tick; if (left > 0 && left < 180) land(x.target[0], x.target[1], x.target[2], left, 180, false, 'Boulder lands in'); }
-  const tg = targetAt(r, tick), ts = tg ? ix.slot.get(tg) : undefined; if (ts !== undefined && alive(r.bodies[ts], tick) && pose(r, ts, tick, fi, buf)) { const d = r.bodies[ts].dims, y = buf[1] - d[1] / 2 + 0.06, q = Math.max(d[0], d[2]) * 0.75; m.ring(buf[0], y, buf[2], q, 0.08, TONE.verd, 0.5, 8, tick * 0.012); for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.2832; m.bar(buf[0] + Math.cos(a) * (q + 0.1), y, buf[2] + Math.sin(a) * (q + 0.1), buf[0] + Math.cos(a) * (q + 0.5), y, buf[2] + Math.sin(a) * (q + 0.5), 0.08, TONE.verd); } tag(buf[0], buf[1] + d[1] / 2 + 0.9, buf[2], `Focus: ${label(tg!)}`, 'good'); }
+  const tg = targetAt(r, tick), ts = tg ? ix.slot.get(tg) : undefined; if (ts !== undefined && alive(r.bodies[ts], tick) && pose(r, ts, tick, fi, buf)) { const d = r.bodies[ts].dims, y = buf[1] - d[1] / 2 + 0.06, q = Math.max(d[0], d[2]) * 0.75; m.ring(buf[0], y, buf[2], q, 0.08, TONE.verd, 0.5, 8, tick * 0.012); for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.2832; m.bar(buf[0] + Math.cos(a) * (q + 0.1), y, buf[2] + Math.sin(a) * (q + 0.1), buf[0] + Math.cos(a) * (q + 0.5), y, buf[2] + Math.sin(a) * (q + 0.5), 0.08, TONE.verd); } tag(buf[0], buf[1] + d[1] / 2 + 0.9, buf[2], `Focus: ${humanName(r.bodies[ts]) ?? label(tg!)}`, 'good'); }
   const at = player.sent, age = at ? (performance.now() - at.at) / 1000 : 9; if (at && age < (at.ok === false ? 3 : 1.6)) { const [x, y, z] = at.p, c = at.ok === false ? TONE.ember : at.ok ? TONE.verd : TONE.chalk; if (at.ok === false) { m.cross(x, y + 0.08, z, 0.35, 0.09, c); tag(x, y + 1.2, z, at.text, 'danger'); } else { m.ring(x, y + 0.08, z, 0.75 - Math.min(0.4, age * 0.5), 0.07, c, 0, 24); m.ring(x, y + 0.08, z, 0.12, 0.06, c, 0, 10); } }
   for (const id of squadOf(useGame.getState())) { const k = ix.slot.get(id); if (k !== undefined && pose(r, k, tick, fi, buf)) m.ring(buf[0], buf[1] - 0.8, buf[2], 0.42, 0.05, TONE.verd, 0, 20); }
   if (!sel) return; let o: (typeof r.bodies)[number] | undefined; for (const x of r.bodies) if (x && alive(x, tick) && (x.id === sel || (!o && rootId(x.id) === sel))) { o = x; if (x.id === sel) break; } if (!o || !pose(r, o.slot, tick, fi, buf)) return;
-  const unit = o.kind === 'unit', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (unit ? 1.35 : 0.75), buf[2], label(o.id));
+  const unit = o.kind === 'unit', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (unit ? 1.35 : 0.75), buf[2], unit ? humanName(o) ?? label(o.id) : label(o.id));
   if (!unit) return; const note = ix.note(o.id, tick, true), now = ix.note(o.id, tick); if (!note?.route || !now || ['fallen', 'recovering', 'down'].includes(now.state)) return; const R = note.route; let k = 0, best = 1e9; for (let i = 0; i < R.length; i += 3) { const e = Math.hypot(R[i] - buf[0], R[i + 2] - buf[2], (R[i + 1] - buf[1] + 0.87) * 0.5); if (e < best) { best = e; k = i; } }
   R0.length = 0; R0.push([buf[0], buf[1] - 0.8, buf[2]]); for (let i = k + 3; i < R.length; i += 3) R0.push([R[i], R[i + 1] + 0.09, R[i + 2]]); m.dashes(R0, 0.07, TONE.ochre, 0.3, 0.22); const z = R0.length; if (z > 2) { const a = R0[z - 2], e = R0[z - 1], L = Math.hypot(e[0] - a[0], e[2] - a[2]) || 1; m.chevron(e[0], e[1], e[2], (e[0] - a[0]) / L, (e[2] - a[2]) / L, 0.3, 0.08, TONE.ochre); }
 }

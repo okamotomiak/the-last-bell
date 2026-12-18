@@ -5,7 +5,7 @@ import { isTrap, type UnitKind, type V3 } from '../sim/model.ts';
 import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { applyGhost, isPieceTool, isPlacing, removePiece, turned, type Tool } from './editing.ts';
-import { frameAt, headTick, placeAt } from './recording.ts';
+import { alive, frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS } from '../sim/village.ts';
@@ -25,7 +25,8 @@ export const raise = (d: number) => { const g = G(); if (liftable() && !change({
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
 /** Takes another of this one in hand. */
-export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
+    wall: { ...g.wall, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
 export const duplicate = () => copy(G().sel);
 let last: Tool | null = null; useGame.subscribe(g => { if (isPlacing(g.tool)) last = g.tool; });
 /** The piece or person that was in hand most recently. */
@@ -64,9 +65,21 @@ export const again = () => { G().build(); G().start(); };
 
 /** Which orders make sense right now. */
 export const canOrder = () => { const g = G(), L = g.ledger, o = ordersFor(L ? g.bp : g.rec!.blueprint); return { ...o, fire: o.fire && (!L || L.known.includes('oil')) }; };
+/** Keep hotkeys and buttons in sync when the last eligible soldier falls. */
+export function orderLimits() {
+  const { rec, orders } = G(), c = player.cursor;
+  if (!rec || c <= 0) return {};
+  const able = rec.bodies.filter(b => b?.kind === 'unit' && b.side !== 'raid' && b.type !== 'villager' && alive(b, c) && !isDown(rec, b.id, c));
+  return {
+    2: !able.length ? 'No soldiers' : '',
+    3: !orders.sally && !able.some(b => b.type === 'guard' || b.type === 'knight') ? 'No guards' : '',
+    4: !orders.fire && !able.some(b => b.type === 'archer' || b.type === 'crossbow') ? 'No bows' : '',
+  };
+}
 /** Order buttons by number, as shown on them. */
 export const command = (n: number) => {
   const g = G(), r = g.rec, o = g.orders; if (g.phase !== 'run' || !r || r.result) return; const can = canOrder(), go = (c: Command) => { const say = order(c) && cueOfOrder(c); if (say) call(say); };
+  if ((n === 2 || n === 3 || n === 4) && orderLimits()[n]) return;
   if (n === 1 && can.target) { if (o.target && o.target !== g.sel && isFoe(r, g.sel)) go({ type: 'target', id: g.sel }); else if (o.target && !isDown(r, o.target, player.cursor)) go({ type: 'target', id: null }); else if (!g.aiming && isFoe(r, g.sel)) go({ type: 'target', id: g.sel }); else g.set({ aiming: !g.aiming, sel: null, tool: 'select' }); }
   if (n === 2 && can.stance) go({ type: 'stance', stance: o.stance === 'hold' ? 'back' : 'hold' });
   if (n === 3 && can.sally) go({ type: 'sally', on: !o.sally });

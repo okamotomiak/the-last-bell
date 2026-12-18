@@ -3,6 +3,7 @@ import { useState, type CSSProperties } from 'react';
 import type { EngineType } from '../../sim/model.ts';
 import { bodyKind, PARTS, type BodyKind } from '../../sim/wounds.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
+import { treatment } from '../trials.ts';
 import { Icon } from './icons.tsx';
 import { bodyChart, engineChart, portraitFor, type Injury, type Region } from '../condition.ts';
 
@@ -11,6 +12,25 @@ type DiagramProps = {
 };
 
 /** The first cell is the textured model. The following cells mask its visible parts. */
+// The badge follows the opaque pixels of the exact model's wound mask.
+// Sample a small copy once on load, never read back the game canvas.
+function centers(img: HTMLImageElement, count: number) {
+  const plate = document.createElement('canvas'), side = 48;
+  plate.width = plate.height = side;
+  const ctx = plate.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return [];
+  const w = img.naturalWidth / (count + 1);
+  return Array.from({length: count}, (_, i) => {
+    ctx.clearRect(0, 0, side, side);
+    ctx.drawImage(img, (i+1)*w, 0, w, img.naturalHeight, 0, 0, side, side);
+    const data = ctx.getImageData(0, 0, side, side).data;
+    let x = 0, y = 0, n = 0;
+    for (let p = 0; p < side*side; p++) if (data[p*4+3] > 64) {
+      x += p % side; y += Math.floor(p/side); n++;
+    }
+    return n ? { left: x/n/side*100 + '%', top: y/n/side*100 + '%' } : undefined;
+  });
+}
 function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: DiagramProps) {
   const [pin, setPin] = useState(0), [hover, setHover] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -19,15 +39,34 @@ function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: 
   const label = person ? 'Health' : 'Integrity', percent = Math.max(0, Math.min(100, Math.round(hp * 100)));
   const tone = hp > .67 ? 'good' : hp > .34 ? 'warm' : 'bad';
   const style = { '--plate': `url("${src}")`, '--sheet-width': `${100 * (count + 1)}%` } as CSSProperties;
-  const selected = hover || pin, shown = !person && inactive ? rows.filter(r => r.state === 'hurt') : rows;
+  const [points, measure] = useState<ReturnType<typeof centers>>([]);
+  const shown = !person && inactive ? rows.filter(r => r.state === 'hurt') : rows;
+  const affected = shown.filter(r => r.state !== 'sound');
+  const badges = treatment(3) && !failed && affected.length > 0 && affected.every(r => points[r.slot - 1]);
+  const urgent = shown.filter(r => r.state === 'hurt' && (!person || r.slot !== 2 || hp <= .34 || affected.length === 1));
+  const rest = shown.filter(r => !urgent.includes(r));
+  const target = shown.find(r => r.slot === (hover || pin)) ?? urgent[0] ?? affected[0];
+  const selected = target?.slot;
+  const active = shown.find(r => r.slot === selected && r.state !== 'sound');
+  const rowButton = ({ slot, name, state, detail }: Region) =>
+    <button type="button" key={slot} data-state={state} data-lit={selected === slot} aria-pressed={pin === slot}
+      onPointerEnter={e => { if (e.pointerType !== 'touch') setHover(slot); }} onPointerLeave={() => setHover(0)}
+      onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setHover(slot); }} onBlur={() => setHover(0)}
+      onClick={() => { setHover(0); setPin(pin === slot ? 0 : slot); }}>
+      <b>{name}</b><span>{detail}</span>
+    </button>;
   return (
     <section className="condition" aria-label={person ? 'Body condition' : 'Engine condition'} data-kind={kind} data-plate={plate} style={style}>
-      <div className="engraving" aria-hidden="true" data-out={inactive} data-fire={fire && !inactive}>
+      <div className="engraving" data-out={inactive} data-fire={fire && !inactive}>
         {failed ? <Icon n={person ? 'people' : kind} size={48} /> : <>
-          <img src={src} alt="" onError={() => setFailed(true)} />
+          <span className="plate-cell"><img key={src + treatment(3)} src={src} alt="" onLoad={e => { if (treatment(3)) measure(centers(e.currentTarget, count)); }} onError={() => setFailed(true)} /></span>
           {shown.map(row => <i key={row.slot} data-state={row.state} data-lit={selected === row.slot}
             style={{ maskPosition: `${100 * row.slot / count}% 0` }} />)}
+          {badges && affected.map((r, i) => <button type="button" key={r.slot} className="injury-mark" style={points[r.slot-1]}
+            aria-label={r.name + ', ' + r.detail} aria-pressed={selected === r.slot}
+            onClick={() => setPin(r.slot)}>{i+1}</button>)}
         </>}
+        {active && <strong className="injury-label">{active.name}</strong>}
       </div>
       <div className={`vital ${tone}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <i style={{ height: `${percent}%` }} />
@@ -35,27 +74,26 @@ function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: 
       <div className="condition-list">
         <div className="reading">{label} <b className={tone}>{percent}%</b></div>
         <strong className={warning ? 'bad' : hp < 1 ? 'warm' : 'good'}>{status}</strong>
-        {shown.map(({ slot, name, state, detail }) => (
-          <button type="button" key={slot} data-state={state} data-lit={selected === slot} aria-pressed={pin === slot}
-            onPointerEnter={e => { if (e.pointerType !== 'touch') setHover(slot); }} onPointerLeave={() => setHover(0)}
-            onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setHover(slot); }} onBlur={() => setHover(0)}
-            onClick={() => { setHover(0); setPin(pin === slot ? 0 : slot); }}>
-            <b>{name}</b><span>{detail}</span>
-          </button>
-        ))}
+        {badges && active ? <p className="badge-note"><b>{affected.indexOf(active) + 1} · {active.name}</b><br/>{active.detail}</p> : urgent.map(rowButton)}
+        {rest.length > 0 && !badges && <details>
+          <summary>{rest.length} {person ? (rest.every(r => r.state === 'bound') ? 'bandaged' : rest.length === 1 ? 'other injury' : 'other injuries') : 'intact'}</summary>
+          {rest.map(rowButton)}
+        </details>}
       </div>
     </section>
   );
 }
 
-export function PersonCondition({ hp, list, bow, out = false, id, type }: { id: string; type: BodyMeta['type']; hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
+export function PersonCondition({ hp, list, bow, out = false, describesLeg = false, id, type }: { describesLeg?: boolean; id: string; type: BodyMeta['type']; hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
   const kind = bodyKind(type);
   const { rows, blocked, penalties } = bodyChart(list, bow, kind);
+  // The movement effect comes first when a leg is injured. Keep any arm effect visible.
+  const remaining = describesLeg ? penalties.slice(1) : penalties;
   const status = out ? 'Fallen' : hp <= .34 ? 'Critical' : rows.some(r => r.state === 'hurt') ? 'Wounded' : rows.length ? 'Bandaged' : hp < 1 ? 'Hurt' : 'Unhurt';
   return <>
     <Diagram kind={kind} portrait={portraitFor(type, id)} inactive={out} hp={out ? 0 : hp} rows={rows} status={status} warning={out || hp <= .34} />
     {blocked > 0 && <p className="dim">Shield caught {blocked === 1 ? 'one arrow' : `${blocked} arrows`}</p>}
-    {!out && penalties.length > 0 && <p className="warm">{penalties.join(', ').replace(/^./, c => c.toUpperCase())}</p>}
+    {!out && remaining.length > 0 && <p className="warm">{remaining.join(', ').replace(/^./, c => c.toUpperCase())}</p>}
   </>;
 }
 

@@ -4,10 +4,21 @@ import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
 import { B, Check, Dialog, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
+import { choices, defaults, switchTrial, trialCode } from '../trials.ts';
 import { Shortcuts } from './Shortcuts.tsx';
 
+function Trials() {
+  const [code, update] = useState(trialCode);
+  return <details><summary>Compare treatments · {code}</summary>
+    {choices.map((name, i) => <div className="row" key={name}><span>{name}</span>
+      <Seg label={name} of={['A','B'].map(letter => [letter, letter + (defaults[i] === letter ? ' ★' : '')])}
+        value={code[i]} go={v => { switchTrial(i, v); update(trialCode()); }} />
+    </div>)}
+  </details>;
+}
+
 function Settings({ close }: { close: () => void }) {
-  const { sound, music, voice, shake, quality, calm, big, gore, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
       <Check on={sound} go={v => pref({ sound: v })}>Sound</Check>
@@ -15,6 +26,8 @@ function Settings({ close }: { close: () => void }) {
       <Slide label="Voices" value={voice} min={0} max={100} step={5} unit="%" go={voice => pref({ voice })} help={sound ? 'The captain and your soldiers. Lines also show as text.' : 'Turn on Sound to hear voices'} />
       <Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
       <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
+      <Check on={reducedFX} go={v => pref({ reducedFX: v })}>Reduced effects<small>Less smoke and debris. Burning pieces stay marked.</small></Check>
+      {process.env.NODE_ENV === 'development' && <Trials />}
       <Check on={gore} go={v => pref({ gore: v })}>Blood and gore<small>Bleeding wounds, blood on the ground, severed limbs</small></Check>
       <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
       <button type="button" className="item" onClick={() => { set({ coach: 0, dialog: null }); void useGame.getState().open('timber'); }}><Icon n="scroll" size={18} /><span>Show the tutorial again</span></button>
@@ -42,7 +55,7 @@ function Help({ close }: { close: () => void }) {
       <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
       <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
       {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it, with Shift for small steps. Shift and scroll, or Page Up and Page Down, raise and lower it.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
-      <p>{touch ? 'Tap' : 'Click'} anyone during a siege to see their wounds and morale. A bad leg slows them down, and a bad arm slows their blows. In Survival your people keep their wounds until you pay to heal them.</p>
+      <p>{touch ? 'Tap' : 'Click'} someone during a siege to see their wounds and moodlets. A bad leg slows them down, and a bad arm slows their blows. In Survival your people keep their wounds until you pay to heal them.</p>
       <p>In <b>the Long Siege</b> you run a village while the waves keep coming. Villagers work your farms, woodcutters and stone yards, food and houses bring more people, a barracks turns them into soldiers, and a workshop finds ideas that unlock new pieces, traps and soldiers. Raiders burn and wreck what they reach. Pause to think, and leave whenever you like: it saves itself.</p>
       {canRead() && <button type="button" className="btn" onClick={() => openGuide()}><Icon n="eye" size={18} /> Field guide: every piece, trap and raider</button>}
       <details open={!touch}><summary>Keyboard</summary><Shortcuts /></details>

@@ -146,3 +146,46 @@
     left: calc(var(--gap) + var(--l));
   }
 }
+
+/* A name and a few illustrated thoughts share the existing inspection sheet. */
+.inspect header .folk-name {
+  font: 600 1.16rem/1.08 var(--font-display), serif;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inspect header .folk-name small {
+  display: block;
+  font: 500 1rem/1.2 var(--font-ui), sans-serif;
+  color: var(--color-dim);
+}
+.moodlets {
+  display: grid;
+  gap: .38rem;
+  padding-top: .45rem;
+  border-top: 1px solid var(--rule);
+}
+.moodlets li {
+  display: flex;
+  gap: .55rem;
+  align-items: center;
+  line-height: 1.19;
+  text-wrap: pretty;
+}
+.mood-symbol {
+  flex: none;
+  width: clamp(38px, 2.7rem, 50px);
+  aspect-ratio: 1;
+  background: url('/woodcuts/moodlets.webp') no-repeat;
+  background-size: 500% 400%;
+}
+.moodlets strong {
+  display: block;
+  font: 600 1.12rem/1.08 var(--font-display), serif;
+  margin-bottom: .09rem;
+}
+@media (max-height: 559px), (max-width: 699px) {
+  .moodlets li { gap: .4rem; }
+  .mood-symbol { width: 36px; }
+  .moodlets strong { display: inline; font: inherit; font-weight: 700; }
+  .moodlets strong::after { content: ' ·'; }
+}

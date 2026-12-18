@@ -130,7 +130,7 @@ export class Realm {
   }
   private sell(id: string, quiet = false) {
     if (!quiet && this.s.castle) this.s.castle.pieces = this.s.castle.pieces.filter(p => p.id !== id); // taken down on purpose, so not put back
-    const S = this.sim, u = S.units.find(id); if (u) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
+    const S = this.sim, u = S.units.find(id); if (u) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z, u.b.nameId ?? u.id); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
     const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || b.kind === 'unit' || b.side === 'raid') return; const kind = b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
     const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) : PRICE[kind];
     if (fresh) this.refund(cost); else if (!isWreck(b.id)) this.gain(times(cost, REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
@@ -230,7 +230,7 @@ export class Realm {
   private leave(u: Person) { for (const p of this.places.values()) p.staff = p.staff.filter(x => x !== u); if (u.mem.hidden) this.comeOut(u); this.putBack(u); this.sim.remove(u.b); }
   /** An armful that will not get there goes back to where it was made. */
   private putBack(u: Person) { const site = this.s.sites[u.mem.from as string]; if (u.mem.load && site) site.waiting = (site.waiting ?? 0) + Number(u.mem.load); u.mem.load = 0; }
-  private arrive(x: number, z: number) { const S = this.sim, n = (this.s.used.villager = (this.s.used.villager ?? 0) + 1), c = S.nav.nearestFree(Math.max(0, S.nav.cell(x, z)), 1), u = S.units.enlist({ id: `villager-${n}`, kind: 'villager', x: S.nav.x(c), y: Math.max(0, S.nav.height[c]), z: S.nav.z(c), yaw: 0 }); this.dirty = true; return u; }
+  private arrive(x: number, z: number, nameId?: string) { const S = this.sim, n = (this.s.used.villager = (this.s.used.villager ?? 0) + 1), c = S.nav.nearestFree(Math.max(0, S.nav.cell(x, z)), 1), u = S.units.enlist({ id: `villager-${n}`, nameId, kind: 'villager', x: S.nav.x(c), y: Math.max(0, S.nav.height[c]), z: S.nav.z(c), yaw: 0 }); this.dirty = true; return u; }
 
   /** A barracks at work: one villager at a time goes in, puts on the gear and marches to the flag. */
   private muster(p: Place, dt: number) {
@@ -245,7 +245,7 @@ export class Realm {
     }
     if (u.mem.hidden !== id) return; site.left = (site.left ?? ARMS[q[0]]!) - dt; if (site.left > 0) return;
     const kind = q.shift()!, n = (s.used[kind] = (s.used[kind] ?? 0) + 1), at = this.door(p.b); delete site.left; p.recruit = null; this.leave(u); this.dirty = true;
-    const c = S.nav.nearestFree(Math.max(0, S.nav.cell(at[0], at[2])), 1), o = S.units.enlist({ id: `${kind}-${n}`, kind, x: S.nav.x(c), y: Math.max(0, S.nav.height[c]), z: S.nav.z(c), yaw: 0 }); if (this.knows('armour')) this.pad(o); this.bought.set(o.id, S.tick); S.emit('built', o.id, `${label(o.id)} is ready to fight`, [o.x, o.y, o.z]);
+    const c = S.nav.nearestFree(Math.max(0, S.nav.cell(at[0], at[2])), 1), o = S.units.enlist({ id: `${kind}-${n}`, nameId: u.b.nameId ?? u.id, kind, x: S.nav.x(c), y: Math.max(0, S.nav.height[c]), z: S.nav.z(c), yaw: 0 }); if (this.knows('armour')) this.pad(o); this.bought.set(o.id, S.tick); S.emit('built', o.id, `${label(o.id)} is ready to fight`, [o.x, o.y, o.z]);
     const f = site.flag ?? plus(p.b.home, rot(S.rotation(p.b), [0, -p.b.home[1], p.b.dims[2] / 2 + 2])); march(S.units, [o.id], f[0], f[1], f[2], true); o.mem.sent = 0;
   }
 

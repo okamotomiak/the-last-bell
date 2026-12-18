@@ -26,6 +26,12 @@ export const outfits = [
 ] as const;
 
 export const villagerIndex = (seed: number) => Math.floor(seed * 997) % outfits.length;
+// A standing guard can rejoin village life without a prior civilian outfit.
+// Use the first workman's outfit if that soldier's seed would switch models.
+export function villagerSeed(id: string) {
+  const seed = seedOf(id);
+  return id.startsWith('villager-') || outfits[villagerIndex(seed)][2] ? seed : 0;
+}
 // Outfits with a skirt have no trouser colour (third entry).
 export const actorName = (type: UnitKind | RaiderType, seed: number) =>
   type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type;
