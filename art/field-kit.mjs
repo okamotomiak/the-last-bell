@@ -290,19 +290,29 @@ await part(
   1100,
 );
 await part('part_limb', 'ballista-limb', [0.63, 0.11, 0.1], [0.295, 0, 0], rotate(X, q));
+// Align the hub with the local axle before scaling its thickness. Leaving
+// the source's three-quarter view baked in makes every revolution wobble.
+const axle = new T.Quaternion().setFromUnitVectors(V(-.331, .069, .941).normalize(), X);
 for (const [kind, r, d] of [
   ['catapult', 0.379, 0.276],
   ['tower', 0.409, 0.345],
   ['ram', 0.369, 0.276],
 ])
-  await part('engine_' + kind + 'Wheels', 'wheel', [d, 2 * r, 2 * r], undefined, rotate(Y, q), 1100);
+  await part('engine_' + kind + 'Wheels', 'wheel', [d, 2 * r, 2 * r], undefined, (pts) => {
+    for (const p of pts) p.applyQuaternion(axle);
+  }, 1100);
 await part('live_saw', 'saw', [0.031, 0.267, 0.836], [0, 0.067, 0], rotate(Y, q));
 await part('live_gear', 'gear', [2.14, 2.076, 0.16], undefined, null, 1050);
 await part('body_merlon', 'merlon', [0.99, 1, 1], [0, 0, 0], null, 470);
 await part('body_deck', 'plank', [1, 1, 1], undefined, null, 450);
 await part('body_gate', 'gate-leaf', [2.26, 2.25, 0.26], [0, 0.015, 0], null, 1350, 512);
 await part('body_bridge', 'bridge-leaf', [2.42, 0.3, 3], [0, 0.05, 0], rotate(Y, q), 1000, 512);
-await part('body_ladder', 'ladder-long', [0.58, 1, 0.084], undefined, rotate(Y, q), 900);
+await part('body_ladder', 'ladder-long', [0.58, 1, 0.084], undefined, (pts) => {
+  // The photographed rails run diagonally in the YZ plane. Square them
+  // before normalising the length or the entire ladder collapses edge-on.
+  rotate(X, .738)(pts);
+  rotate(Z, .013)(pts);
+}, 1200);
 await part('body_rack', 'logroll', [2, 0.18, 1.05], [0, 0.005, 0], rotate(Y, Math.PI), 950);
 // Retain the jointed wall hooks and pull cord. A fixed rack would obscure the release.
 await part('person_arrow', 'arrow', [0.064, 0.885, 0.059], [0, -0.3575, 0], rotate(Z, -1.85), 250, 256);
@@ -325,7 +335,10 @@ await part('town_healer', 'healer', [2.52, 2.67, 2.51], [0, 1.335, -0.17], null,
 await part('body_post', 'post', [2, 1, 2], undefined, null, 240, 256);
 await part('body_beam', 'beam', [2, 1, 2], undefined, rotate(Z, q), 240, 256);
 await part('body_brace', 'brace', [2, 1, 2], undefined, rotate(Z, 1.002), 250, 256);
-await part('body_roller', 'roller', [2, 1, 2], undefined, rotate(Z, q), 360, 256);
+await part('body_roller', 'roller', [2, 1, 2], undefined, (pts) => {
+  rotate(Y, -.175)(pts);
+  rotate(Z, q)(pts);
+}, 500, 256);
 await part('body_ashlar', 'stone', [1, 1, 1], undefined, null, 270, 384);
 await part('body_great', 'block', [1, 1, 1], undefined, null, 300, 384);
 await part('body_wedge', 'wedge', [0.799, 0.5, 0.5], undefined, null, 360, 384);

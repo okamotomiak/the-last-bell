@@ -21,7 +21,16 @@ export const uniforms = {
 /** Parts of a building carry -(stage + 2 * loss) in aS.w, and the building says how far along it is as bite = progress - 200.
  * A part drops into place at its stage. Loss 1 to 9 means it falls off past that many tenths of wear, 10 means it only stands while work goes on. */
 const RISE = /* glsl */ `
-if (aS.w < 0.0) {
+vBuild = 1.;
+if (aS.w <= -32.) {
+  // Cut the actual building into courses. Keep its profile through fire,
+  // losing the upper courses on the same two structural damage thresholds.
+  float h = -aS.w - 32.;
+  float p = iB.z + 200.;
+  float edge = sin(position.x * 5. + iA.z * 13.) * cos(position.z * 4.2 - position.x * 2.);
+  float rough = iA.x >= .55 ? .13 : .018;
+  vBuild = p >= .995 ? 1. : max(.035, p) - h + edge * rough;
+} else if (aS.w < 0.0) {
   float q = -aS.w, loss = floor(q * 0.5), from = q - loss * 2.0, p = iB.z < -100.0 ? iB.z + 200.0 : 1.0;
   transformed.y += 0.3 * (1.0 - smoothstep(0.0, 0.02, p - from));
   if (p < from || (loss > 0.5 && loss < 9.5 && iA.x > loss * 0.1) || (loss > 9.5 && p > 0.995)) transformed = vec3(0.0);
@@ -35,17 +44,7 @@ if (aS.y == 3. && position.y < 0. && iB.z > 0.) {
   transformed.z += sign(position.z) * sin(angle) * -position.y * fold;
   transformed.y *= mix(1., cos(angle), fold);
 }`;
-const VERT_HEAD = /* glsl */ `
-attribute vec3 aCol; attribute vec4 aS; attribute vec3 aOff; attribute vec3 iCol; attribute vec4 iA; attribute vec4 iB;
-uniform float uTime; uniform vec3 uWind;
-varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
-#include <common>`;
-// aOff is in metres and ignores the instance scale, so bevels, knots and rope keep their size on a piece of any length.
-const VERT = /* glsl */ `
-#include <begin_vertex>
-vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-transformed += aOff / iSc;
-vLocal = position * iSc + aOff;${RISE}${HEM}
+const WIND = /* glsl */ `
 if (aS.w > 0.0) {
   float w = aS.w, gust = length(uWind), ph = iA.z * 40.0 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5;
   if (aS.x > 8.5) {
@@ -58,16 +57,30 @@ if (aS.w > 0.0) {
     transformed.y += sin(w * 4.0 - uTime * 3.1 + ph) * w * 0.05 - w * w * (1.0 - fly) * 0.35;
   }
 }
+`;
+const VERT_HEAD = /* glsl */ `
+attribute vec3 aCol; attribute vec4 aS; attribute vec3 aOff; attribute vec3 iCol; attribute vec4 iA; attribute vec4 iB;
+uniform float uTime; uniform vec3 uWind;
+varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+#include <common>`;
+// aOff is in metres and ignores the instance scale, so bevels, knots and rope keep their size on a piece of any length.
+const VERT = /* glsl */ `
+#include <begin_vertex>
+vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+transformed += aOff / iSc;
+vLocal = position * iSc + aOff;${RISE}${HEM}
+${WIND}
 vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = normal;
 vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
 vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
 const FRAG_HEAD = /* glsl */ `
 uniform highp sampler3D uN; uniform float uTime, uWet, uLamp;
-varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
 float fRough, fMetal; vec3 fGlow;
 float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
 #include <common>`;
 const FRAG = /* glsl */ `
+if (vBuild < 0.) discard;
 if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
 {
   vec3 c = vCol;
@@ -172,6 +185,9 @@ for (const [i, m] of [fx, fxSmooth, fxCloth].entries()) m.customProgramCacheKey 
 /** Shadows skip anything faded out, so a ghost casts nothing. */
 export const depth = new THREE.MeshDepthMaterial();
 depth.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 aS; attribute vec4 iA; attribute vec4 iB; varying float vG;\n#include <common>').replace('#include <begin_vertex>', `#include <begin_vertex>\nvG = iB.x;${RISE}${HEM}`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying float vG;\n#include <common>').replace('#include <clipping_planes_fragment>', 'if (vG > 0.3) discard;\n#include <clipping_planes_fragment>');
+  Object.assign(s.uniforms, { uTime: uniforms.uTime, uWind: uniforms.uWind });
+  s.vertexShader = s.vertexShader.replace('#include <common>', 'attribute vec4 aS; attribute vec4 iA; attribute vec4 iB; uniform float uTime; uniform vec3 uWind; varying float vBuild; varying float vG;\n#include <common>').replace('#include <begin_vertex>', `#include <begin_vertex>\nvG = iB.x;
+    vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    ${RISE}${HEM}${WIND}`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying float vBuild; varying float vG;\n#include <common>').replace('#include <clipping_planes_fragment>', 'if (vG > 0.3 || vBuild < 0.) discard;\n#include <clipping_planes_fragment>');
 };

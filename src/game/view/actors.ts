@@ -41,7 +41,42 @@ function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boole
   };
 }
 
+// Cache the support points for each boot once at load time. Different
+// greaves and the troll's long toes cannot use the modular boot's dimensions.
+function sole(g: T.BufferGeometry, bone: number, inverse: T.Matrix4) {
+  const { position, _bones, _blend } = g.attributes;
+  const points: T.Vector3[] = [];
+  for (let i = 0; i < position.count; i++) {
+    if (_bones.getX(i) !== bone || _blend.getX(i) < .98) continue;
+    points.push(new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(inverse));
+  }
+  const rim = new Set<T.Vector3>();
+  for (let i = -14; i <= 14 && points.length; i++) {
+    const y = Math.cos(i / 10), z = -Math.sin(i / 10);
+    const down = new T.Vector3(bone === 5 ? -.05 : .05, y, z);
+    let low = points[0];
+    for (const p of points) if (p.dot(down) < low.dot(down)) low = p;
+    rim.add(low);
+  }
+  return [...rim];
+}
+
 export class ActorBatch extends Batch {
+  private soles: T.Vector3[][] = [];
+
+  // Same rotations and origins as the thigh and shin joints in PeopleArt.
+  support(side: -1 | 1, hip: number, knee: number) {
+    const points = this.soles[side < 0 ? 0 : 1];
+    if (!points?.length) return;
+    const c = Math.cos(hip), s = Math.sin(hip), roll = side * .05;
+    const upper = c * Math.cos(roll), x = c * Math.sin(roll);
+    const y = upper * Math.cos(knee) - s * Math.sin(knee);
+    const z = -upper * Math.sin(knee) - s * Math.cos(knee);
+    let min = Infinity;
+    for (const p of points) min = Math.min(min, x * p.x + y * p.y + z * p.z);
+    return .41 * upper - min - .01;
+  }
+
   private binds: T.Matrix4[] = [];
   private poses = { value: palette(16) };
   private started = false;
@@ -95,8 +130,9 @@ export class ActorBatch extends Batch {
       animate(this.shadow, this.poses, true);
       this.mesh.customDepthMaterial = this.shadow;
       this.install({ geometry: g, materials: [this.surface] });
-      g.dispose();
       this.binds = inverse.map(m => new T.Matrix4().fromArray(m));
+      if (name !== 'warg') this.soles = [5, 9].map(i => sole(g, i, this.binds[i]));
+      g.dispose();
     } catch (error) {
       console.warn('Using modular rig for ' + name, error);
     }
@@ -130,6 +166,7 @@ export class ActorBatch extends Batch {
     this.generation++;
     this.started = false;
     this.binds = [];
+    this.soles = [];
     this.surface.map?.dispose();
     this.surface.dispose();
     this.shadow.dispose();

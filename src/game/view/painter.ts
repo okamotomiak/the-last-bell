@@ -11,8 +11,9 @@ import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
+import { Launch } from './launch.ts';
 import { LadderGrips } from './ladder-grips.ts';
-import { CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
+import { TowerCrossing, landingAt, CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
@@ -120,7 +121,8 @@ export class Painter {
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
-  constructor() { this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  private crossing = new TowerCrossing();
+  constructor() { this.engines.bolt = this.b.bolt; this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -244,9 +246,12 @@ export class Painter {
       }
       case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(1, 1, 1))); break;
       case 'boulder':
+        if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
         if (s.rec && this.idx && b.parent) this.rocks.release(s.rec, this.idx, b, s.tick, P);
         pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
-      case 'bolt': B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
+      case 'bolt':
+        if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
+        B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
       case 'bell': {
         B.bell.put(M.compose(P, Q, S.set(1.08, 1.08, 1.08)));
         const cues = this.idx?.ringing;
@@ -315,9 +320,11 @@ export class Painter {
           }
         }
         pen.fire *= lit * .5;
-        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, aux % 2, s.time, s.wind,
+        const launch = this.idx && s.rec && !rolling && b.type !== 'rocks' ? this.launch.at(b, s.rec, this.idx, s.tick, aux % 2) : undefined;
+        this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, launch?.progress ?? aux % 2, s.time, s.wind,
           rolling || b.type === 'rocks' ? 0 : turn, a[10] || 0,
-          this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop);
+          this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop, launch?.loaded,
+          this.idx && b.type === 'tower' ? landingAt(this.idx, b.id, M.elements[13], s.tick) : undefined);
         if (lit) this.blaze(b.id, lit, d, seed); break;
       }
       case 'unit': this.person(b, a, speed, seed); break;
@@ -425,11 +432,32 @@ export class Painter {
       if (b.cord !== undefined) {
         B.hooks.put(M);
         if (this.fitted.has('mount')) B.mount.put(M);
-        const drop = b.cord + (up ? -.08 : .36 * THREE.MathUtils.smoothstep(pull, .4, .95));
+        const drop = this.cordDrop(b.cord, up, pull);
         B.cord.put(joint(M2, M, 0, .55, -RACK.cord).scale(S.set(1, drop, 1)));
         B.toggle.put(joint(M2, M, 0, .55 - drop, -RACK.cord, 0, 0, up ? .52 : 0));
       }
       if (!up) { pen.tint(C.bark); for (let i = 0; i < 3; i++) { V.set(0, i === 2 ? .62 : .225, [.23, -.23, 0][i]).applyMatrix4(M); q2.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); Q.multiply(q2); (this.fitted.has('roller') ? B.roller : B.log).put(M2.compose(V, Q, S.set(0.22, 2.3, 0.22))); Q.multiply(q2.invert()); } pen.r = pen.g = pen.b = 1; if (b.cord === undefined) B.trip.put(joint(M2, M, 0, 0, 1.6)); }
+    }
+  }
+  private cordDrop(length: number, up: boolean, pull: number) {
+    return length + (up ? -.08 : .36 * THREE.MathUtils.smoothstep(pull, .4, .95));
+  }
+
+  private launch = new Launch();
+  private rackPose = new Float32Array(POSE);
+  private handle = new THREE.Matrix4();
+  private pullGrip(id: string, r: Recording, idx: Index, tick: number) {
+    // Use the recorded order, including resumed orders, rather than guessing
+    // which of two adjacent racks the worker has been sent to.
+    for (let i = since(r.events, Math.floor(tick) + 1) - 1; i >= 0; i--) {
+      const e = r.events[i];
+      if (e.other !== id || e.rack !== 'pulling') continue;
+      const slot = idx.slot.get(e.id), a = this.rackPose;
+      if (slot === undefined || !pose(r, slot, tick, frameAt(r, tick), a)) return;
+      const rack = r.bodies[slot];
+      if (rack.cord === undefined || a[8] % 2 > .5 || !alive(rack, tick)) return;
+      this.handle.makeRotationFromQuaternion(q2.fromArray(a, 3)).setPosition(U.fromArray(a));
+      return joint(this.handle, this.handle, 0, .55 - rack.dims[1] / 2 - this.cordDrop(rack.cord, false, a[7]), -RACK.cord);
     }
   }
   private readonly injuries: Wound[] = [];
@@ -441,11 +469,13 @@ export class Painter {
     // A crew member can have a walking frame between decisions while still
     // assigned to push. Never replace a dodge, attack or fall.
     const pushing = recorded === ANIM.push || (recorded === ANIM.move && b.type === 'crew' && this.idx?.note(b.id, s.tick)?.state === 'push');
-    const code = pushing ? ANIM.push : recorded;
+    let code = pushing ? ANIM.push : recorded === ANIM.move && b.slot >= 0 && s.rec && this.rails.holding(b.slot) ? ANIM.carry : recorded;
     let bar = pushing && b.side !== 'home' && s.rec && this.idx ? this.grips.at(s.rec, this.idx, a, s.tick) : undefined;
+    if (recorded === ANIM.pull && s.rec && this.idx) bar = this.pullGrip(b.id, s.rec, this.idx, s.tick);
     const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
     if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P); V.y -= flop * 0.1;
+    if (code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
     if (s.rec && (code === ANIM.carry || code === ANIM.climb)) {
       bar = this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }

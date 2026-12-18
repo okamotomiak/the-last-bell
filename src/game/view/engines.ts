@@ -191,6 +191,7 @@ export class CrewGrips {
 }
 
 export class EngineArt {
+  bolt?: Batch;
   private fittedWeight = false;
   group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
   constructor() {
@@ -213,7 +214,7 @@ export class EngineArt {
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
-  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28): boolean {
+  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28, loaded?: boolean, landing?: number): boolean {
     const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn); if (lost & 4) joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025); if (this.f[type]) this.f[type].put(base);
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
     if ((type === 'ram' || type === 'tower' || type === 'catapult') && !(lost & 4)) {
@@ -232,7 +233,7 @@ export class EngineArt {
     else if (lost & 1) return true;
     if (type === 'catapult' || type === 'mangonel') {
       const big = type === 'catapult', k = big ? 1 : 0.68, px = big ? 0.56 : 0.28, pz = big ? -0.02 : -0.05, a = 0.14 - 1.52 * w; pen.tint(white); p.arm.put(joint(m, base, 0, px, pz, a, 0, 0, k));
-      if (w > 0.45) { pen.tint(stone); p.rock.put(joint(n, m, 0, 1.84, 0.16, 0, 0, 0, 0.24)); } if (w > 0.03) this.line(at(A, m, 0, 1.45, -0.05), at(B, base, 0, big ? 0.62 : 0.2, big ? -1.02 : -0.7), 0.018);
+      if (loaded ?? (w > 0.45)) { pen.tint(stone); p.rock.put(joint(n, m, 0, 1.84, 0.16, 0, 0, 0, 0.24)); } if (w > 0.03) this.line(at(A, m, 0, 1.45, -0.05), at(B, base, 0, big ? 0.62 : 0.2, big ? -1.02 : -0.7), 0.018);
       if (big) flag(0.6, 1.95, 0.3); else flag(-0.46, 1.55, 0.22, 0.8); this.line(at(A, base, big ? 0.6 : -0.46, big ? 1.5 : 1.0, big ? 0.3 : 0.22), at(B, base, big ? 0.6 : -0.46, big ? 2.14 : 1.72, big ? 0.3 : 0.22), 0.016);
     } else if (type === 'trebuchet') {
       const a = 0.16 - 2.62 * w; pen.tint(white); p.tArm.put(joint(m, base, 0, 3.02, 0, a, 0, 0)); at(A, m, 0, -1.02, 0); joint(n, base, 0, 0, 0); n.setPosition(A); p.weight.put(n);
@@ -240,11 +241,20 @@ export class EngineArt {
         this.line(at(A,n,side,0,0),at(B,n,side,-.57,0),.037);
       }
       at(A, m, 0, 3.46, 0); const s = -0.1 + 1.45 * w, lx = Math.sin(s) * 1.5, ly = -Math.cos(s) * 1.5; joint(n, base, 0, 0, 0); B.set(0, ly, lx).transformDirection(n).multiplyScalar(1.5).add(A); B.y = Math.max(B.y, base.elements[13] + 0.42); const bx = B.x, by = B.y, bz = B.z;
-      n.setPosition(B.x, B.y + 0.1, B.z); pen.tint(white); p.pouch.put(n); if (w > 0.35) { pen.tint(stone); joint(n, n, 0, -0.1, 0, 0, 0, 0, 0.33); p.rock.put(n); } for (const o of [-0.1, 0.1]) { B.set(bx + o, by, bz); this.line(A, B, 0.016); }
+      n.setPosition(B.x, B.y + 0.1, B.z); pen.tint(white); p.pouch.put(n); if (loaded ?? (w > 0.35)) { pen.tint(stone); joint(n, n, 0, -0.1, 0, 0, 0, 0, 0.33); p.rock.put(n); } for (const o of [-0.1, 0.1]) {
+        B.set(o, 0, 0).applyMatrix4(base).sub(D.setFromMatrixPosition(base));
+        B.x += bx; B.y += by; B.z += bz;
+        this.line(A, B, 0.016);
+      }
       flag(0.7, 4.0, 0, 1.3); this.line(at(A, base, 0.7, 3.1, 0), at(B, base, 0.7, 4.24, 0), 0.02);
     } else if (type === 'ballista') {
       const a = 0.12 + 0.95 * w; pen.tint(white); for (const s of [-1, 1]) { joint(m, base, s * 0.31, 0.95, 0.45, 0, s > 0 ? a : PI - a, 0); p.limb.put(m); at(s > 0 ? A : B, m, 0.58, 0, 0); } at(C, base, 0, 0.98, 0.22 - 0.72 * w); this.line(A, C, 0.011); this.line(B, C, 0.011);
-      if (w > 0.6) { pen.tint(white); at(A, base, 0, 1.0, 0.2 - 0.72 * w); at(B, base, 0, 1.0, 1.25 - 0.72 * w); span(this.cord, A, B, 0.032); } if (home) { flag(0.45, 1.75, 0.45, 0.75); this.line(at(A, base, 0.45, 1.2, 0.45), at(B, base, 0.45, 1.9, 0.45), 0.013); }
+      if (loaded ?? (w > 0.6)) {
+        pen.tint(white);
+        joint(m, base, 0, 1, .87 - .72 * w, PI / 2);
+        if (this.bolt) this.bolt.put(m.scale(SC.set(.05, 1.3, .05)));
+        else this.line(at(A, m, 0, -.65, 0), at(B, m, 0, .65, 0), .032);
+      } if (home) { flag(0.45, 1.75, 0.45, 0.75); this.line(at(A, base, 0.45, 1.2, 0.45), at(B, base, 0.45, 1.9, 0.45), 0.013); }
     } else if (type === 'ram') {
       // The crew pulls slowly and releases into the impact at phase zero.
       // Follow the arc of the suspension so the ropes keep their length.
@@ -252,7 +262,7 @@ export class EngineArt {
       const z = ramStop - (ramStop + .67) * pull, y = 1.8 - Math.sqrt(.98 ** 2 - z * z);
       pen.tint(white); joint(m, base, 0, y, z); if (!(lost & 2)) p.ramLog.put(m); if (!(lost & 2)) for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
     } else if (type === 'tower') {
-      if (lost & 1) return true; pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], (PI / 2 + 0.08) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
+      if (lost & 1) return true; pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], rampAngle(landing) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
     } else if (type === 'rocks') {
       pen.tint(white); p.tray.put(base); const left = available ?? Math.round(ROCKS.length * (1 - w)); for (let i = 0; i < left; i++) { const r = ROCKS[i]; pen.tint(i % 3 ? stone : grey); p.rock.put(joint(m, base, r[0], r[1], r[2], i, i * 2, 0, r[3])); }
     } else return false;
@@ -261,3 +271,48 @@ export class EngineArt {
 }
 /** Height and forward offset of the ramp's hinge. The ramp is 2.05 m long. */
 export const TOWER_HINGE: [number, number] = [3.62, 1.2];
+
+const RAMP_LENGTH = 2.05;
+function rampAngle(landing?: number) {
+  return landing === undefined ? PI / 2 + .08 : Math.acos(clamp((landing - TOWER_HINGE[0]) / RAMP_LENGTH, -.9, .9));
+}
+
+// A nav link crosses at one constant wall height. The timber deck stays
+// at a fixed height on the wagon, so its last planks slope to the landing.
+export function landingAt(idx: Index, id: string, floor: number, tick: number) {
+  const events = idx.impacts.get(id);
+  if (!events) return;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type !== 'docked' || e.tick > tick + 15) continue;
+    // Live play normally queues 18 ticks. Blend the landing angle
+    // only inside that window so replay and a growing stream agree.
+    const neutral = TOWER_HINGE[0] + RAMP_LENGTH * Math.cos(PI / 2 + .08);
+    return THREE.MathUtils.lerp(neutral, e.pos[1] - floor, THREE.MathUtils.smoothstep(tick, e.tick - 15, e.tick));
+  }
+}
+
+export class TowerCrossing {
+  private a = new Float32Array(POSE);
+  private local = new THREE.Vector3();
+  private rotation = new THREE.Quaternion();
+
+  // Return true only when the climber has reached walking height.
+  step(r: Recording, idx: Index, feet: THREE.Vector3, tick: number) {
+    const { a, local, rotation } = this;
+    for (const cart of idx.carts) {
+      if (cart.type !== 'tower' || !alive(cart, tick) || !pose(r, cart.slot, tick, frameAt(r, tick), a)) continue;
+      if (a[8] % 2 < .99 || a[10] & 1) continue;
+      const floor = a[1] - cart.dims[1] / 2;
+      const landing = landingAt(idx, cart.id, floor, tick);
+      if (landing === undefined) continue;
+      local.set(feet.x - a[0], feet.y - floor, feet.z - a[2]).applyQuaternion(rotation.fromArray(a, 3).invert());
+      if (Math.abs(local.x) > 1.05 || local.z < -1.25 || local.z > TOWER_HINGE[1] + RAMP_LENGTH) continue;
+      const stride = THREE.MathUtils.clamp((local.z - TOWER_HINGE[1]) / (RAMP_LENGTH * Math.sin(rampAngle(landing))), 0, 1);
+      const rise = THREE.MathUtils.smoothstep(local.y, .3, landing + .04);
+      feet.y += (TOWER_HINGE[0] - landing) * rise * (1 - stride);
+      return local.y >= landing - .015;
+    }
+    return false;
+  }
+}

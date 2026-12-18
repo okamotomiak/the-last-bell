@@ -785,10 +785,16 @@ export class PeopleArt {
     const k = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     w.fresh = false;
+    const name = type === 'villager' && L.skirt ? 'goodwife' : type;
+    const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
+    const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
     const pelvis = code === ANIM.climb || code === ANIM.down || flop > .01 ? HIP + P[HY]
-      : Math.max(bootReach(P[RH], P[RK]), bootReach(P[LH], P[LK])) - .01;
+      : Math.max(
+          actor?.support(-1, P[RH], P[RK]) ?? bootReach(P[RH], P[RK]),
+          actor?.support(1, P[LH], P[LK]) ?? bootReach(P[LH], P[LK]),
+        ) - .01;
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
     this.torch = null;
@@ -800,9 +806,6 @@ export class PeopleArt {
     const hem = Math.round(front * 100) + Math.round(back * 100) * 256;
     // Detached limbs need the original separable parts. Otherwise the same
     // solved poses drive the textured body and the independent held items.
-    const name = type === 'villager' && L.skirt ? 'goodwife' : type;
-    const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
-    const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     // The narrower villager rig needs the same shoulder pivot for free swings,
     // hand constraints and two-handed tool placement.
     const fittedWorker = actor && name === 'goodwife';
@@ -907,11 +910,11 @@ export class PeopleArt {
       if (actor) actor.bone(r ? 5 : 9, M2);
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
-      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? 1 : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
+      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
         if (bar) {
           const rail = code === ANIM.carry || code === ANIM.climb;
           const step = code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
-          T.set(s * (rail ? .24 : .17), step, 0).applyMatrix4(GM).applyMatrix4(INV);
+          T.set(s * (rail ? .24 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM).applyMatrix4(INV);
         }
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P, slide);

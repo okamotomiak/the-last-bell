@@ -28,6 +28,14 @@ export function prepareKit(scene: T.Object3D): Retinue {
         ? S.wood
         : S.plain;
     const pos = geo.attributes.position;
+    // Fitted buildings have continuous walls. Store their local height for
+    // the shared construction and break line in both render passes.
+    const building = mesh.name.startsWith('town_');
+    if (building) {
+      geo.computeBoundingBox();
+      mat.side = T.DoubleSide;
+    }
+    const box = geo.boundingBox;
     for (let i = 0; i < n; i++) {
       // The same per-vertex weights drive the normal and depth passes.
       const x = pos.getX(i),
@@ -45,6 +53,11 @@ export function prepareKit(scene: T.Object3D): Retinue {
               : 0;
       const surface =
         grass || pine ? S.grass : ['ring', 'stone-crenel', 'rubble'].includes(mat.name) ? S.stone : kind;
+      if (building && box) {
+        const height = (y - box.min.y) / (box.max.y - box.min.y);
+        flags.setXYZW(i, S.plain, 1, 0, -32 - height);
+        continue;
+      }
       flags.setXYZW(i, surface, mat.name === 'ram-log' ? 2 : 1, mat.name === 'bandage' ? 1 : 0, weight);
     }
     geo.setAttribute('aS', flags);

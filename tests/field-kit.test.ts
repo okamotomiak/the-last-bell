@@ -113,16 +113,17 @@ test('normalized kit preserves block joins, timber lengths and hinge extents', (
   }
 });
 
-test('intact village skins give way to the existing staged building during construction or damage', () => {
+test('village skins preserve their staged height through construction, damage, fire and repair', () => {
   const p = new Painter();
   try {
     p.installKit(kit);
     for (const kind of BUILDINGS)
       for (const [built, wear, lit, expected] of [
-        [0.4, 0, 0, false],
-        [1, 0, 0, true],
-        [1, 0.7, 0, false],
-        [1, 0.1, 1, false],
+        [0.4, 0, 0, .4],
+        [1, 0, 0, 1],
+        [1, 0.7, 0, .6],
+        [1, .85, 1, .32],
+        [1, 0.1, 1, 1],
       ] as const) {
         pen.reset();
         pen.wear = wear;
@@ -140,8 +141,11 @@ test('intact village skins give way to the existing staged building during const
           () => {},
           () => {},
         );
-        assert.equal(buildings['finished'][kind].n, Number(expected));
-        assert.equal(buildings['b'][kind].n, Number(!expected));
+        const skin = buildings['finished'][kind];
+        assert.equal(skin.n, 1);
+        assert.equal(buildings['b'][kind].n, 0);
+        assert.ok(Math.abs(skin.mesh.geometry.getAttribute('iB').getZ(0) + 200 - expected) < .0001, kind);
+        assert.equal(buildings['l'].scaffold.n, Number(built < 1 && kind !== 'farm'));
       }
   } finally {
     p.dispose();
