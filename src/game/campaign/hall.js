@@ -1,5 +1,97 @@
 // The family table in Kingsbell. The bare yoke returns after the flight.
 import * as T from 'three';
+import { highTable } from './table.js';
+// Fold a single continuous strip over the table edge. The pattern follows
+// the warp across the turn and the folds start below the crown's footprint.
+function runner(high) {
+  const fabric = document.createElement('canvas');
+  fabric.width = 384;
+  fabric.height = 1792;
+  const ctx = fabric.getContext('2d');
+  ctx.fillStyle = '#711f27';
+  ctx.fillRect(0, 0, 384, 1792);
+  for (const x of [31, 353]) {
+    ctx.strokeStyle = '#d6a865';
+    ctx.fillStyle = '#b28852';
+    for (const t of [-16, 16]) ctx.fillRect(x + t, 0, 2, 1792);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let y = 0; y < 1792; y += 14) ctx.lineTo(x + 10 * Math.sin((y * Math.PI) / 28), y);
+    ctx.stroke();
+    for (let y = 0; y < 1792; y += 28) {
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#d6a865';
+      ctx.fill();
+    }
+  }
+  ctx.strokeStyle = '#9a4540';
+  ctx.lineWidth = 2.4;
+  for (let i = 0; i < 12; i++) {
+    const y = i * 140;
+    ctx.beginPath();
+    ctx.moveTo(98, y);
+    ctx.lineTo(192, y + 70);
+    ctx.lineTo(286, y);
+    ctx.lineTo(192, y - 70);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(192, y, 14, 36, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#d6a865';
+  ctx.beginPath();
+  ctx.moveTo(121, 1646);
+  ctx.bezierCurveTo(159, 1610, 132, 1542, 192, 1542);
+  ctx.bezierCurveTo(252, 1542, 225, 1610, 263, 1646);
+  ctx.closePath();
+  ctx.stroke();
+  for (const [y, r] of [
+    [1660, 11],
+    [1531, 9],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(192, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (const y of [1730, 1742]) ctx.fillRect(34, y, 316, 4);
+  if (high) {
+    ctx.fillStyle = '#ffdfab0d';
+    for (let y = 0; y < 1792; y += 4) ctx.fillRect(0, y, 384, 1);
+    ctx.fillStyle = '#310d1850';
+    for (let x = 0; x < 384; x += 3) ctx.fillRect(x, 0, 1, 1792);
+  }
+  const map = new T.CanvasTexture(fabric);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = high ? 8 : 2;
+  const rows = [
+    [-0.636, 0.009],
+    [1.241, 0.009],
+    [1.264, 0.003],
+    [1.28, -0.021],
+    [1.283, -0.184],
+    [1.285, -0.38],
+    [1.284, -0.608],
+  ];
+  const g = new T.PlaneGeometry(1, 1, 32, rows.length - 1);
+  for (const [i, [z, y]] of rows.entries())
+    for (let j = 0; j <= 32; j++) {
+      const u = j / 32;
+      const fold = Math.max(0, -y);
+      g.attributes.position.setXYZ(
+        33 * i + j,
+        -0.03 + 0.52 * (u - 0.5),
+        y + fold * 0.021 * Math.cos(u * 13),
+        z + fold * 0.039 * Math.sin(u * 34),
+      );
+      g.attributes.uv.setXY(33 * i + j, u, 1 - (z + 0.636 + fold) / 2.528);
+    }
+  g.computeVertexNormals();
+  return { map, g };
+}
+
 export function hall(kit, high = true) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x151a21);
@@ -27,10 +119,7 @@ export function hall(kit, high = true) {
   }
   const boards = mat(0xb48762, woodMap),
     brass = mat(0xd2964e, null, 0.64),
-    wine = mat(0x560719),
-    gilt = mat(0xf2be65, null, 0.53),
-    verdigris = mat(0x206567, null, 0.4);
-  wine.roughness = 0.29;
+    gilt = mat(0xf2be65, null, 0.53);
   brass.roughness = 0.39;
   function add(g, m, x, y, z, w = 1, h = 1, d = 1) {
     const node = new T.Mesh(g, m);
@@ -51,16 +140,6 @@ export function hall(kit, high = true) {
   const cylinder = shape(new T.CylinderGeometry(1, 1, 1, 24)),
     band = shape(new T.TorusGeometry(1, 0.065, 6, 32)),
     flame = shape(new T.OctahedronGeometry(1, 1));
-  const ring = (x, y, z, r) => {
-    const o = add(band, brass, x, y, z, r, r, r);
-    o.rotation.x = Math.PI / 2;
-  };
-  const edging = shape(new T.TorusGeometry(1, 0.025, 8, 56));
-  function fillet(x, y, z, r, finish = gilt) {
-    const trim = add(edging, finish, x, y, z, r, r, r);
-    trim.rotation.x = Math.PI / 2;
-    return trim;
-  }
   // Raised mouldings, drawbored timber and the runner hanging past the table.
   for (const x of [-2.16, 2.16])
     for (const z of [-0.33, 0.97]) {
@@ -80,8 +159,7 @@ export function hall(kit, high = true) {
       const z = -1 + j * 2.52;
       part('body_ashlar', s * 4.28, 1.57, z, 0.45, 6.6, 2.6);
       add(block, blue, s * 3.99, 1.58, z, 0.08, 3.04, 1.21);
-      for (let i = -2; i <= 2; i++)
-        add(block, lead, s * 3.926, 1.58, z + i * 0.299, 0.079, 3.25, i % 2 ? 0.024 : 0.068);
+      for (let i = -2; i <= 2; i++) add(block, lead, s * 3.926, 1.58, z + i * 0.299, 0.079, 3.25, i % 2 ? 0.024 : 0.068);
       for (let y of [0.08, 0.85, 1.61, 2.38, 3.07]) add(block, lead, s * 3.927, y, z, 0.083, 0.042, 1.31);
       for (let i of [-1, 1]) add(block, beam, s * 3.85, 2.63, z + i * 0.48, 0.3, 1.98, 0.22).rotation.x = i * 0.45;
       add(block, beam, s * 3.92, 0.01, z, 0.39, 0.13, 1.56);
@@ -133,9 +211,9 @@ export function hall(kit, high = true) {
       }
     for (let j = 0; j < 3; j++) part('body_crenel', side * 2.41, j * 0.25 - 0.59, -3.42, 1.67, 0.29, 1.18);
   }
-  add(block, boards, 0, 2.80, -2.73, 2.32, 0.2, 0.25);
+  add(block, boards, 0, 2.8, -2.73, 2.32, 0.2, 0.25);
   const bell = part('body_bell', 0, 2.08, -2.73, 1.51, 1.51, 1.51);
-  const clapper = part('body_clapper', 0, 1.80, -2.73, 1.01, 1.01, 1.01);
+  const clapper = part('body_clapper', 0, 1.8, -2.73, 1.01, 1.01, 1.01);
   // The usurper takes the empty seat beneath the yoke.
   const chair = new T.Group();
   scene.add(chair);
@@ -160,139 +238,23 @@ export function hall(kit, high = true) {
   }
   rail(band, gilt, 0, 0.696, -1.975, 0.165, 0.165, 0.165);
   rail(flame, gilt, 0, 0.696, -1.97, 0.094, 0.128, 0.046);
-  const bowl = shape(
+  const table = highTable(scene, high);
+  const drip = shape(new T.SphereGeometry(1, 12, 8));
+  const cloth = runner(high);
+  add(shape(cloth.g), mat(0xffffff, cloth.map), 0, 0, 0);
+  const fire = shape(
     new T.LatheGeometry(
       [
-        [0.01, 0.12],
-        [0.077, 0.142],
-        [0.125, 0.21],
-        [0.138, 0.34],
-        [0.127, 0.34],
-        [0.115, 0.219],
-        [0.066, 0.158],
-        [0.01, 0.14],
-      ].map((p) => new T.Vector2(...p)),
-      32,
+        [0, -0.87],
+        [0.61, -0.76],
+        [0.84, -0.43],
+        [0.7, -0.07],
+        [0.35, 0.48],
+        [0, 1.07],
+      ].map(([r, y]) => new T.Vector2(r, y)),
+      14,
     ),
   );
-  function cup(x, z) {
-    const start = scene.children.length;
-    add(cylinder, brass, x, 0.011, z, 0.093, 0.021, 0.093);
-    add(cylinder, brass, x, 0.088, z, 0.017, 0.156, 0.017);
-    add(bowl, brass, x, 0, z);
-    ring(x, 0.336, z, 0.136);
-    ring(x, 0.261, z, 0.13);
-    ring(x, 0.112, z, 0.034);
-    fillet(x, 0.288, z, 0.134);
-    fillet(x, 0.021, z, 0.088);
-    fillet(x, 0.194, z, 0.116);
-    add(cylinder, gilt, x, 0.102, z, 0.035, 0.032, 0.035);
-    if (high)
-      for (let i = 0; i < 12; i++) {
-        const a = (i * Math.PI) / 6;
-        add(
-          flame,
-          i % 3 ? gilt : verdigris,
-          x + 0.124 * Math.sin(a),
-          0.232,
-          z + 0.124 * Math.cos(a),
-          0.015,
-          0.027,
-          0.015,
-        );
-      }
-    const surface = add(cylinder, wine, x, 0.31, z, 0.122, 0.004, 0.122);
-    const group = new T.Group();
-    group.position.set(x, 0, z);
-    const parts = scene.children.slice(start);
-    for (const m of parts) {
-      m.position.sub(group.position);
-      group.add(m);
-    }
-    group.scale.setScalar(0.73);
-    scene.add(group);
-    return { group, surface };
-  }
-  const goblet = cup(1.525, -0.527),
-    kingCup = cup(-0.45, -0.29),
-    third = cup(-1.42, -0.35);
-  const stream = add(cylinder, wine, -0.45, 0.55, -0.29, 0.008, 0.66, 0.008);
-  const jug = new T.Group();
-  const spout = add(cylinder, brass, 0, 0.119, 0, 0.038, 0.24, 0.038);
-  const belly = add(shape(new T.SphereGeometry(1, 28, 16)), brass, 0, 0.31, 0, 0.129, 0.184, 0.129);
-  const lip = add(band, brass, 0, 0, 0, 0.049, 0.049, 0.049);
-  lip.rotation.x = Math.PI / 2;
-  jug.add(spout, belly, lip);
-  const handle = add(shape(new T.TorusGeometry(0.12, 0.016, 10, 42)), gilt, -0.117, 0.306, -0.057);
-  handle.rotation.y = -0.45;
-  handle.scale.y = 1.09;
-  jug.add(handle);
-  for (const [y, r] of [
-    [0.018, 0.044],
-    [0.119, 0.041],
-    [0.251, 0.123],
-    [0.277, 0.129],
-    [0.408, 0.11],
-  ])
-    jug.add(fillet(0, y, 0, r));
-  jug.scale.setScalar(0.81);
-  scene.add(jug);
-  // A little bread and hammered plates, only present at the feast.
-  const feast = new T.Group();
-  scene.add(feast);
-  const crust = mat(0xab5924, woodMap),
-    rimPlate = mat(0xa39579, null, 0.44);
-  for (let i of [-1, 1]) {
-    const x = i * 1.32,
-      z = 0.23;
-    feast.add(add(cylinder, rimPlate, x, 0.02, z, 0.248, 0.024, 0.248));
-    const edge = add(band, brass, x, 0.039, z, 0.235, 0.235, 0.235);
-    edge.rotation.x = Math.PI / 2;
-    feast.add(edge);
-    for (let j of [-1, 1]) feast.add(add(belly.geometry, crust, x + 0.075 * j, 0.082, z, 0.08, 0.07, 0.166));
-  }
-  if (high) {
-    const grapes = [mat(0x481a35), mat(0x582138), mat(0x7b3343)];
-    for (const sign of [-1, 1])
-      for (let j = 0; j < 23; j++) {
-        const a = j * 2.4,
-          r = Math.sqrt(j / 22) * 0.11;
-        feast.add(
-          add(
-            belly.geometry,
-            grapes[j % 3],
-            sign * (0.74 + r * Math.sin(a)),
-            0.094 - (0.062 * j) / 22,
-            0.24 + 1.38 * r * Math.cos(a),
-            0.032,
-            0.034,
-            0.032,
-          ),
-        );
-      }
-  }
-  const linen = mat(0x693030);
-  add(block, linen, -0.03, 0.004, 0.31, 0.52, 0.01, 1.91);
-  for (const dx of [-0.243, 0.18]) add(block, brass, dx, 0.012, 0.31, 0.018, 0.004, 1.91);
-  add(block, linen, -0.03, -0.29, 1.28, 0.52, 0.607, 0.024);
-  for (const dx of [-0.243, 0.18]) add(block, brass, dx, -0.29, 1.294, 0.018, 0.607, 0.006);
-  const crownStart = scene.children.length;
-  const crown = shape(new T.CylinderGeometry(0.235, 0.215, 0.123, 24, 1, true));
-  add(crown, brass, -0.06, 0.08, -0.56);
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI) / 5,
-      x = -0.06 + 0.225 * Math.cos(a),
-      z = -0.56 + 0.225 * Math.sin(a);
-    add(flame, i % 2 ? verdigris : mat(0x841f25, null, 0.34), x, 0.082, z, 0.029, 0.047, 0.029);
-    add(flame, brass, x, 0.151, z, 0.045, 0.125, 0.046).rotation.y = -a + Math.PI / 2;
-  }
-  ring(-0.06, 0.023, -0.56, 0.214);
-  for (const part of scene.children.slice(crownStart)) {
-    part.scale.multiplyScalar(0.63);
-    part.position.multiplyScalar(0.63);
-    part.position.z += 0.42;
-    feast.add(part);
-  }
   const candles = [];
   const halo = new T.SpriteMaterial({
     transparent: true,
@@ -320,26 +282,16 @@ export function hall(kit, high = true) {
     [-1.13, 1.06, 0.24],
     [1.29, 0.95, 0.34],
   ]) {
-    add(cylinder, brass, x, 0.015, z, 0.095, 0.03, 0.095);
-    add(cylinder, mat(0xffdab1), x, h / 2, z, 0.047, h, 0.047);
-    fillet(x, 0.041, z, 0.074);
+    table.candle(x, z);
+    add(cylinder, mat(0xffdab1), x, (h + 0.098) / 2, z, 0.047, h - 0.098, 0.047);
     add(cylinder, mat(0x402017), x, h + 0.009, z, 0.004, 0.029, 0.004);
     if (high)
       for (let i = 0; i < 5; i++) {
         const a = 1.257 * i + h * 17,
           extent = 0.018 + 0.012 * (1 + Math.sin(a * 3));
-        add(
-          belly.geometry,
-          mat(0xffe6bf),
-          x + 0.043 * Math.cos(a),
-          h - extent,
-          z + 0.043 * Math.sin(a),
-          0.008,
-          extent + 0.003,
-          0.008,
-        );
+        add(drip, mat(0xffe6bf), x + 0.043 * Math.cos(a), h - extent, z + 0.043 * Math.sin(a), 0.008, extent + 0.003, 0.008);
       }
-    const wick = add(flame, mat(0xffba51, null, 0, true), x, h + 0.047, z, 0.021, 0.061, 0.021);
+    const wick = add(fire, mat(0xffba51, null, 0, true), x, h + 0.047, z, 0.021, 0.061, 0.021);
     const light = new T.PointLight(0xffac58, 1.07, 3);
     light.position.set(x, h + 0.107, z);
     scene.add(light);
@@ -372,28 +324,7 @@ export function hall(kit, high = true) {
       const family = cue.shot === 'feast' || cue.shot === 'brothers';
       chair.visible = throne;
       bell.visible = clapper.visible = family;
-      third.group.visible = feast.visible = family;
-      goblet.group.visible = family || throne;
-      goblet.group.position.y =
-        cue.id === '1b1-0' ? 0.17 : cue.id === '1b1-1' ? 0.17 * (1 - T.MathUtils.smoothstep(seconds, 0.12, 0.82)) : 0;
-      this.grip.copy(goblet.group.position).add(new T.Vector3(0.04, 0.06, 0.009));
-      const pouring = cue.id === '1b2-0' || cue.id === '3e2-2';
-      const pour = T.MathUtils.smoothstep(seconds, 0.24, 2.58);
-      kingCup.group.visible = family || cue.shot === 'wine' || throne;
-      kingCup.surface.position.y = pouring ? 0.199 + 0.11 * pour : 0.31;
-      kingCup.surface.scale.x = kingCup.surface.scale.z = pouring ? 0.098 + 0.024 * pour : 0.122;
-      jug.visible = pouring;
-      jug.position.set(-0.45, 0.47 + 0.09 * T.MathUtils.smoothstep(seconds, 2.42, 3.38), -0.29);
-      jug.rotation.z = -1.55 + 0.37 * Math.sin(Math.PI * pour);
-      const withdraw = T.MathUtils.smoothstep(seconds, 2.58, 3.62);
-      jug.position.x += 0.44 * withdraw;
-      jug.position.y += 0.068 * withdraw;
-      jug.rotation.z -= 1.49 * withdraw;
-      this.handle.set(-0.225, 0.307, -0.109).multiplyScalar(0.81).applyQuaternion(jug.quaternion).add(jug.position);
-      stream.visible = pouring && seconds > 0.23 && seconds < 2.58;
-      stream.position.y = (jug.position.y + kingCup.surface.position.y * 0.73) / 2;
-      stream.scale.y = jug.position.y - kingCup.surface.position.y * 0.73;
-      stream.scale.x = stream.scale.z = 0.009 * Math.min(1, Math.sin(Math.PI * pour) * 3);
+      table.stage(cue, seconds, this.grip, this.handle);
     },
     animate(t) {
       candles.forEach(({ light, wick, glint }, i) => {
@@ -405,6 +336,8 @@ export function hall(kit, high = true) {
       });
     },
     dispose() {
+      cloth.map.dispose();
+      table.dispose();
       geometry.add(block);
       geometry.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

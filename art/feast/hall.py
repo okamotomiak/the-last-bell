@@ -1,6 +1,8 @@
 """Great hall at Kingsbell. Coordinates in metres."""
 
-from math import cos, pi, sin, sqrt, tau
+from math import cos, pi, sin, tau
+import json
+import numpy as np
 from workshop import (
     black,
     block,
@@ -32,9 +34,6 @@ burnished = material("Old gold thread", (0.75, 0.405, 0.107), 0.52, 0.35, 130)
 window = material("Moonlight", (0.09, 0.24, 0.53), 0.56, 0, 0, 1.62)
 pane = material("Azure glass", (0.021, 0.087, 0.29), 0.5, 0, 0, 1.8)
 lead = material("Lead cames", (0.035, 0.042, 0.052), 0.63, 0.64)
-bread = material("Oat crust", (0.56, 0.203, 0.038), 0.74, 0, 73)
-grapes = [material("Grape", c, 0.28) for c in [(0.079, 0.012, 0.04), (0.144, 0.019, 0.038), (0.084, 0.009, 0.013)]]
-apples = [material("Apple", c, 0.31, 0, 65) for c in [(0.45, 0.031, 0.011), (0.69, 0.26, 0.019)]]
 drink = material("Wine", (0.078, 0.0018, 0.004), 0.116, 0.4)
 flicker = []
 
@@ -82,56 +81,53 @@ def candle(x, y, z, h, fire=False):
     flicker.append((stem, lamp, rng.uniform(0, 7)))
 
 
+# Share both the moving props and their smaller table companions with the
+# browser. Create Blender data once per finish, then instance it at each place.
+def table_meshes():
+    finishes = {
+        "bronze": brass,
+        "gilt": gold,
+        "chased": oakdark,
+        "enamel": material("Peacock enamel", (0.008, 0.086, 0.098), 0.19, 0.34),
+        "garnet": material("Bohemian garnet", (0.43, 0.008, 0.022), 0.16, 0.21),
+        "ivory": material("Seed pearl", (0.89, 0.72, 0.46), 0.22, 0.19),
+        "pewter": material("Pewter", (0.38, 0.33, 0.27), 0.35, 0.73, 210),
+        "walnut": oakdark,
+        "crust": material("Baked crust", (0.51, 0.15, 0.025), 0.81, 0, 82),
+        "crumb": material("Bread", (0.88, 0.46, 0.11), 0.77, 0, 97),
+        "leaf": material("Leaf", (0.11, 0.14, 0.02), 0.78, 0, 58),
+        "fruit": material("Apple", (0.45, 0.038, 0.008), 0.35, 0, 68),
+        "berry": material("Grape", (0.085, 0.009, 0.033), 0.36, 0, 46),
+    }
+    with open("data/table.json") as f:
+        shapes = json.load(f)
+    result = {}
+    for name, parts in shapes.items():
+        result[name] = []
+        for finish, data in parts.items():
+            points = np.asarray(data["points"]).reshape((-1, 3))
+            faces = np.asarray(data["faces"]).reshape((-1, 3))
+            part = mesh(name, points.tolist(), faces.tolist(), finishes[finish])
+            part.data.normals_split_custom_set_from_vertices(np.asarray(data["normals"]).reshape((-1, 3)).tolist())
+            part.hide_render = True
+            result[name].append(part.data)
+    return result
+
+
+table = table_meshes()
+
+
+def prop(name, pos, turn=0):
+    root = obj(name, None, pos)
+    root.rotation_euler.z = turn
+    for part in table[name]:
+        obj(name, part, parent=root)
+    return root
+
+
 def goblet(pos):
-    cup = obj("Chased goblet", None, pos)
-    lathe(
-        (0, 0, 0),
-        [
-            (0, 0.001),
-            (0, 0.067),
-            (0.006, 0.071),
-            (0.013, 0.052),
-            (0.024, 0.033),
-            (0.042, 0.014),
-            (0.107, 0.013),
-            (0.116, 0.027),
-            (0.131, 0.036),
-            (0.159, 0.063),
-            (0.203, 0.078),
-            (0.24, 0.079),
-            (0.247, 0.084),
-            (0.25, 0.08),
-            (0.248, 0.076),
-            (0.205, 0.071),
-            (0.156, 0.039),
-            (0.15, 0),
-        ],
-        brass,
-        cup,
-    )
-    for z, r in [
-        (0.009, 0.064),
-        (0.05, 0.016),
-        (0.104, 0.016),
-        (0.121, 0.029),
-        (0.212, 0.078),
-        (0.235, 0.08),
-        (0.248, 0.082),
-    ]:
-        ring((0, 0, z), r, 0.0026, gold, cup)
-    orb((0, 0, 0.076), (0.023, 0.023, 0.031), gold, cup)
-    for i in range(18):
-        a = tau * i / 18
-        tube(
-            [
-                (cos(a) * r, sin(a) * r, z)
-                for z, r in [(0.137, 0.043), (0.159, 0.063), (0.189, 0.075), (0.206, 0.078)]
-            ],
-            0.0022,
-            gold,
-            cup,
-        )
-    lathe((0, 0, 0.216), [(0, 0.073), (0, 0.001)], drink, cup)
+    cup = prop("cup", pos)
+    lathe((0, 0, 0.218), [(0, 0.072), (0, 0)], drink, cup)
     return cup
 
 
@@ -349,37 +345,12 @@ def hall():
     for k in (7, 7.72):
         tube([front(j, k) for j in range(129)], 0.008, burnished)
     for i, x in enumerate([-2.54, -1.33, -0.037, 1.26, 2.52]):
-        lathe(
-            (x, -0.956, 1.009), [(0, 0.004), (0.008, 0.199), (0.039, 0.233), (0.037, 0.19), (0.023, 0.001)], brass
-        )
-        ring((x, -0.956, 1.047), 0.227, 0.006, gold)
-        if i % 2:
-            for k in range(19):
-                a = tau * k / 19
-                orb(
-                    (x + 0.128 * cos(a), -0.96 + 0.111 * sin(a), 1.087 + 0.041 * abs(cos(a * 2))),
-                    0.041,
-                    grapes[k % 3],
-                )
-            for j in [-1, 1]:
-                orb((x + j * 0.06, -0.955, 1.159), (0.063, 0.057, 0.061), apples[i % 2])
-        else:
-            orb((x, -0.96, 1.072), (0.185, 0.14, 0.107), bread, n=36)
-            for k in (-1, 0, 1):
-                tube(
-                    [
-                        (
-                            x + 0.064 * k + 0.0018 * j,
-                            -0.96 + j * 0.009,
-                            1.073
-                            + 0.107
-                            * sqrt(max(0, 1 - ((0.064 * k + 0.0018 * j) / 0.185) ** 2 - (0.009 * j / 0.14) ** 2)),
-                        )
-                        for j in range(-9, 10)
-                    ],
-                    0.007,
-                    cream,
-                )
+        prop("platter", (x, -0.956, 1.007))
+        prop("fruit" if i % 2 else "loaf", (x, -0.956, 1.018), i * 0.43)
+        if i in (1, 3):
+            prop("knife", (x + 0.285, -0.974, 1.007), -0.061)
+    prop("jug", (0.708, -0.93, 1.007), -0.65)
+    prop("crown", (-0.472, -0.979, 1.007), -0.19)
     for X in [-2.17, -1.51, -0.36, 0.391, 2.26]:
         goblet((X, -0.555, 1.001))
     light((-1.1, -1.96, 2.86), 82, (1, 0.66, 0.37), 1.46, (0, 0, 1.57))

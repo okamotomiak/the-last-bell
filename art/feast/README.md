@@ -33,6 +33,12 @@ DEST=preview SCALE=50 SPP=4 heavy "$BLENDER" -b -t 7 --factory-startup \
 
 Keep the intermediate frames until the face animation, blinks, gauntlet contact and all four cuts have passed review. Leave Cycles persistent data off for final frames. On this Mac, long cached runs sometimes rendered a black eye surface. After any partial rerenders use `bash "$GAME/art/feast/encode.sh"` from the working folder.
 
+## Kingsbell tableware
+
+[[regalia.js]] builds the eight shared pieces in metres. [[table.js]] places them in live dialogue and drives both pours. [[prepare.mjs]] also runs [[table.mjs]] to make a Z-up copy for the film, reusing indexed meshes, split normals and material names. To refresh only those meshes in a prepared render folder, run `node "$GAME/art/feast/table.mjs"`. [[hall.py]] instances the pieces and assigns Cycles finishes. The film retains its original tall candlesticks. The live hall uses the shorter cast stands to keep the speaking actors clear.
+
+Keep the lip and handle landmarks aligned with the actual rim and handle when editing the profile. Both versions use the same 250 mm goblet. Check the high table, the cup release (frames 459–515), the first pour and the later throne-room pour in both orientations. The static setting and the articulated cup share one model. The props are original geometry and require no downloads.
+
 ## Editing the scene
 
 - [[workshop.py]] contains the mesh, material and light helpers. [[hall.py]] builds the hall, feast and lit props.

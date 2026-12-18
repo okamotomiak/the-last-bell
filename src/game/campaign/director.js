@@ -207,7 +207,7 @@ export function director(models, map, hall, detail = {}) {
       else if (cue.page === 1 || cue.line < 2)
         add('Mardek', -1.31, -1.25, 0.84, 0.5, { lean: id === '3e2-1' ? 0.12 * u : 0 });
       // Insert shot. Varen is at the table, his palm around the ewer.
-      const draw = pour ? ease(t, 2.6, 3.62) : 0;
+      const draw = pour ? ease(t, 2.56, 3.28) : 0;
       add(
         'Varen',
         pour ? 0.034 + 0.18 * draw : 0.78 + 0.86 * distance,
@@ -242,7 +242,7 @@ export function director(models, map, hall, detail = {}) {
       if (room === 'mill' && first === 'Hedda') add('Brannoc', 1.76, 0.2, -1.4, -0.08);
     }
     stage.updateMatrixWorld(true);
-    if (pour) troupe.grasp('Varen', hall.handle, 1);
+    if (pour) troupe.grasp('Varen', hall.handle, 1 - ease(t, 3.37, 3.89));
     if (reaction || id === '1b1-0') {
       const release = reaction ? 1 - ease(t, 0.89, 1.54) : 1;
       troupe.grasp('Varen', hall.grip, release);
@@ -271,7 +271,11 @@ export function director(models, map, hall, detail = {}) {
       const k = ease(progress, 0.51, 1);
       set(-2.6 + 2.46 * k, 1.07 + 1.6 * k, 2.56 - 0.42 * k, 0, 2.35 + 0.72 * k, -2.3, portrait ? 71 : 59);
     } else if (pour) {
-      set(0.13 - 0.19 * u, 1.63, 0.65, -0.32, 1.36, -0.29, 44);
+      // Keep the hand and the lip in profile. Leave space on the right as
+      // the pitcher returns upright, particularly on a narrow phone.
+      const follow = ease(t, portrait ? 1.9 : 2.36, 3.32);
+      if (portrait) set(-0.13 + 0.16 * follow, 1.71, 1.03 + 1.26 * follow, -0.274 + 0.285 * follow, 1.33, -0.29, 56);
+      else set(-0.07 - 0.13 * u, 1.6, 0.69 + 0.076 * follow, -0.3 + 0.16 * follow, 1.345, -0.29, 47);
     } else if (exit) {
       set(-1.8, 1.58, 0.52, 1.06 + 1.35 * u, 1.31, -1.34, 34);
     } else if (wide && !portrait) {
@@ -306,7 +310,6 @@ export function director(models, map, hall, detail = {}) {
         portrait ? 36 : 29,
       );
     }
-    if (portrait && pour) camera.fov = 52;
     camera.position.copy(stage.localToWorld(eye));
     camera.lookAt(stage.localToWorld(focus));
     camera.near = 0.032 * scale;

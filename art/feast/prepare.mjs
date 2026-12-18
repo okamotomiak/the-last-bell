@@ -1,4 +1,5 @@
 // Run from an empty render directory. The GLBs are the archived 125-model exports.
+import './table.mjs';
 import { read } from '../tripo-source.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
