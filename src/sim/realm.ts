@@ -7,7 +7,7 @@ import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, FOLK, type Person } from './units.ts';
 import { march, standing } from './defenders.ts';
 import { limpOf, gripOf } from './wounds.ts';
-import { forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, lockOf, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
+import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, lockOf, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
@@ -42,7 +42,13 @@ export class Realm {
   get villagers() { return this.sim.units.list.filter(u => u.type === 'villager' && !u.b.gone && u.state !== 'down'); }
   get people() { return this.sim.units.list.filter(u => u.side === 'home' && !u.b.gone && u.state !== 'down').length; }
   private whole(kind: BuildingKind) { let n = 0; for (const p of this.places.values()) if (p.kind === kind && this.usable(p)) n++; return n; }
-  get room() { return BASE.room + this.whole('house') * (BASE.house + (this.knows('lofts') ? 1 : 0)); }
+  get room() {
+    let n = BASE.room;
+    const lofts = this.knows('lofts');
+    for (const p of this.places.values()) if (p.kind === 'house' && this.usable(p))
+      n += houseRoom(this.s.sites[p.b.id], lofts);
+    return n;
+  }
   get cap() { let n = 0; for (const p of this.places.values()) if (this.usable(p)) n += holds(p.kind); return n || BASE.bare; }
   /** What part of all goods lies here. They are spread over the stockpiles by size. */
   private part(p: Place) { let n = 0; for (const o of this.places.values()) if (this.s.sites[o.b.id].done >= 1) n += holds(o.kind); return holds(p.kind) / Math.max(1, n); }
@@ -67,6 +73,17 @@ export class Realm {
       if (jam) { jam.clearing = true; this.dispatch(); }
     }
     else if (c.type === 'mend') this.mend(c.id);
+    else if (c.type === 'expand') {
+      const p = this.places.get(c.id), site = s.sites[c.id];
+      if (S.result || !p || p.kind !== 'house' || p.b.gone || !site) return;
+      if (site.expanded) return this.no('This house is already upgraded');
+      if (site.done < 1) return this.no('Finish the house first');
+      if (!this.usable(p) || p.b.fire > .02) return this.no('Make the house safe first');
+      if (!this.pay(HOUSE_UPGRADE.price)) return;
+      site.expanded = true;
+      p.b.busy = 1; // The unused house activity channel carries the extra window in replays.
+      S.emit('raised', c.id, `${label(c.id)} now has room for ${houseRoom(site, this.knows('lofts'))}`, S.pos(p.b));
+    }
     else if (c.type === 'hands') { const p = this.places.get(c.id); if (p) s.sites[c.id].want = Math.max(0, Math.min(SITE[p.kind].hands, Math.round(c.want))); this.assign(); }
     else if (c.type === 'train') {
       const p = this.places.get(c.id), q = p && (s.sites[c.id].queue ??= []), lock = lockOf(c.kind, s.known); if (S.result) return; if (!q || p.kind !== 'barracks' || !ARMS[c.kind]) return this.no('Build a barracks first'); if (lock) return this.no(`${lock.name} has to be worked out first`);
@@ -99,7 +116,8 @@ export class Realm {
   private sell(id: string) {
     const S = this.sim, u = S.units.find(id); if (u) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
     const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || b.kind === 'unit' || b.side === 'raid') return; const kind = b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
-    if (fresh) this.refund(PRICE[kind]); else if (!isWreck(b.id)) this.gain(times(PRICE[kind], REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
+    const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) : PRICE[kind];
+    if (fresh) this.refund(cost); else if (!isWreck(b.id)) this.gain(times(cost, REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
   }
   /** How much of a whole piece a broken part is. */
   private share(b: Body) { const d = SPEC[b.type as Kind]?.size, ax = b.kind === 'log' ? 1 : 0; return d ? Math.min(1, b.dims[ax] / Math.max(...d)) : 0.3; }
@@ -179,7 +197,7 @@ export class Realm {
   }
 
   // ---- buildings ----
-  private found(p: Piece, done: number) { const b = this.sim.body(p.id)!; this.s.sites[p.id] ??= { done, want: SITE[p.kind as BuildingKind].hands }; b.aux = done; this.places.set(p.id, { b, kind: p.kind as BuildingKind, staff: [], was: b.wear }); }
+  private found(p: Piece, done: number) { const b = this.sim.body(p.id)!; this.s.sites[p.id] ??= { done, want: SITE[p.kind as BuildingKind].hands }; b.aux = done; if (p.kind === 'house') b.busy = this.s.sites[p.id].expanded ? 1 : 0; this.places.set(p.id, { b, kind: p.kind as BuildingKind, staff: [], was: b.wear }); }
   private close(p: Place) { for (const k of this.s.sites[p.b.id].queue ?? []) this.refund(PRICE[k]); if (p.recruit) p.recruit.mem.arms = null; for (const u of p.staff) { u.mem.site = null; u.mem.job = ''; } for (const u of this.sim.units.list) if (u.mem.hidden === p.b.id) this.comeOut(u); this.places.delete(p.b.id); delete this.s.sites[p.b.id]; this.dirty = true; }
   /** A building gives way: what it held is lost and what is left falls into the yard. */
   fall(b: Body, why: string, by: string) {
@@ -250,7 +268,7 @@ export class Realm {
     const S = this.sim, s = this.s; let up = false;
     for (const p of this.places.values()) {
       this.spoil(p, p.b.wear); const site = s.sites[p.b.id], K = SITE[p.kind]; if (site.done < 1) { site.done = Math.min(1, site.done + dt / K.build); p.b.aux = site.done; if (site.done >= 1) { up = true; S.emit('raised', p.b.id, `${label(p.b.id)} is ready`, S.pos(p.b)); } continue; }
-      p.b.aux = 1; const n = this.busy(p); p.b.busy = K.hands ? n / K.hands : p.kind === 'pile' ? GOODS.reduce((a, g) => a * 5 + Math.min(4, Math.ceil((s.stock[g] / Math.max(1, this.cap)) * 4 - 0.02)), 0) / 124 : 0; if (!n) continue; if (K.makes) {
+      p.b.aux = 1; const n = this.busy(p); p.b.busy = p.kind === 'house' ? (site.expanded ? 1 : 0) : K.hands ? n / K.hands : p.kind === 'pile' ? GOODS.reduce((a, g) => a * 5 + Math.min(4, Math.ceil((s.stock[g] / Math.max(1, this.cap)) * 4 - 0.02)), 0) / 124 : 0; if (!n) continue; if (K.makes) {
         site.waiting = Math.max(site.waiting ?? 0, Math.min(BASE.load * 2, (site.waiting ?? 0) + K.rate * this.better(p.kind) * n * dt / K.hands)); // nothing counts until it is set down
       } else if (p.kind === 'study' && s.study) s.study.left -= K.rate * n * dt;
     }

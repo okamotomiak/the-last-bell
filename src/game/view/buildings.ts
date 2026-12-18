@@ -1,3 +1,4 @@
+import type { WorkPose } from './work.ts';
 import { fitKit } from './field-kit.ts';
 // The village of the Long Siege. Each building is one mesh whose parts know when they are put up and when they fall off, plus a few things that move.
 // Origin on the ground in the middle, door side at +z. k.on(stage, loss) sets both, see RISE in material.ts.
@@ -111,8 +112,6 @@ const BUILD: Record<BuildingKind, (k: Kit) => void> = {
     // stacked logs, end on, and sawn boards with air between them
     for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) { k.on(0.8 + (r * 4 + i) * 0.008, r === 2 ? 5 : 0); logAt(k, 0.135 - 0.02 * hash(i, r), 1.02 + 0.1 * hash(i, r + 3), -0.83 + (i + r * 0.5) * 0.27, 0.15 + r * 0.228, -0.42 + 0.06 * hash(r, i), 2, 8); } for (const x of [-1, 0.14]) rod(k, [x, 0, 0.02], [x, 0.55, 0.02], 0.03, COL.sawnB);
     for (let r = 0; r < 6; r++) { k.on(0.82 + r * 0.01, r > 4 ? 4 : 0); for (let i = 0; i < 3; i++) bx(k, 0.19, 0.045, 1.0 + 0.1 * hash(i, r), 0.53 + i * 0.205, 0.1 + r * 0.085, -0.42 + 0.05 * hash(r, i + 2), { c: i % 2 ? COL.cutWood : '#d1a468', ax: 2 }); if (r) for (const z of [-0.75, 0]) bx(k, 0.6, 0.03, 0.05, 0.73, 0.06 + r * 0.085, z - 0.05, { c: COL.sawnB }); } bx(k, 0.66, 0.06, 0.09, 0.73, 0.04, -0.8, { c: C.oak }); bx(k, 0.66, 0.06, 0.09, 0.73, 0.04, -0.05, { c: C.oak });
-    // sawhorse with a log half cut through
-    k.on(0.9); for (const x of [0.12, 0.86]) { for (const s of SIDES) tb(k, [x, 0, 0.68 + s * 0.26], [x, 0.78, 0.68 - s * 0.17], 0.065, COL.sawn); tb(k, [x, 0.22, 0.5], [x, 0.22, 0.86], 0.045, COL.sawnB); } tb(k, [0.12, 0.3, 0.68], [0.86, 0.3, 0.68], 0.05, COL.sawnB); logAt(k, 0.125, 1.28, 0.5, 0.67, 0.68, 0, 9); cone(k, 0.2, 0.1, 8, { s: 'plain', c: COL.cutWood, at: [0.56, 0.04, 0.72] }); cone(k, 0.11, 0.09, 7, { s: 'plain', c: '#d1a468', at: [0.45, 0.04, 0.86] });
     // chopping block, axe and split billets
     k.on(0.91); k.pole(0.19, 0.23, 0.4, 9, { s: 'wood', c: COL.bark, at: [-0.66, 0.2, 0.66] }).pole(0.165, 0.165, 0.012, 9, { s: 'wood', c: COL.cutWood, at: [-0.66, 0.402, 0.66] }); tb(k, [-0.7, 0.43, 0.67], [-0.3, 0.83, 0.79], 0.034, COL.cutWood); k.box(0.05, 0.19, 0.11, { s: 'iron', c: COL.ironL, at: [-0.71, 0.45, 0.66], r: [0, 0.3, 0.6] }, 0.012);
     for (let i = 0; i < 9; i++) { const a = hash(i, 1) * 6.3, r = 0.3 + 0.2 * hash(i, 2); k.geo(new THREE.CylinderGeometry(0.075, 0.075, 0.32, 5, 1, false, 0, PI), { s: 'wood', c: i % 2 ? COL.cutWood : '#c99a62', at: [-0.66 + Math.cos(a) * r, 0.04 + 0.03 * (i % 3), 0.7 + Math.sin(a) * r * 0.75], r: [PI / 2, a * 3, i % 2 ? 1.2 : 0.2] }); } for (let i = 0; i < 16; i++) bx(k, 0.05, 0.012, 0.028, -0.9 + hash(i, 5) * 2, 0.03, 0.44 + hash(i, 6) * 0.6, { c: COL.cutWood, r: [0.2 * hash(i, 3), hash(i, 7) * 3, 0] });
@@ -243,6 +242,70 @@ const crops = () => kit(k => {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const key = i * 9 + j + 70, x = 0.82 + ((i + 0.5) / 4 - 0.5) * 1.18, z = 0.63 + ((j + 0.5) / 5 - 0.5) * 0.82; cone(k, 0.03, 0.08, 5, { c: '#d8742f', at: [x, 0.145, z], r: [PI, 0, 0] }); for (let b = 0; b < 6; b++) blade(k, x, z, b * 1.05 + hash(key, 1), 0.17 + 0.09 * hash(key, b), 0.45, 0.022, b % 2 ? '#5f8a3d' : '#78a04b', 0.16); }
 });
 const live = {
+  upperWindow: () => kit(k => {
+    // A small shuttered opening under the existing gable. The house keeps
+    // its original footprint, door and collision shape.
+    bb(k, .47, .42, .19, 0, 2.08, .98, {c: C.oak});
+    pane(k, 0, 2.08, 1.081, .335, .302);
+    for (const sign of SIDES) {
+      bb(k, .148, .325, .05, sign*.294, 2.08, 1.094, {c: C.copperD});
+      for (const y of [1.98, 2.185]) bx(k,.142,.029,.018,sign*.294,y,1.122,{c:C.oak});
+    }
+  }),
+  sawGrip: () => kit(k => {
+    rod(k, [-.145,.146,-.4], [.145,.146,-.4], .021, COL.cutWood, 9);
+    for (const x of [-.135, 0, .135])
+      rod(k, [x-.008,.146,-.4], [x+.008,.146,-.4], .026, COL.iron, 8, 'iron');
+  }),
+  dressingBlock: () => kit(k => {
+    for (const x of [-.21, .21]) for (const z of [.33,.58])
+      tb(k, [x,0,z], [x*.87,.594,z], .081);
+    bb(k,.54,.095,.38,0,.618,.455);
+    bb(k,.454,.213,.31,0,.771,.455,{s:'stone',c:CUT[2]},.027);
+    rod(k,[.066,.863,.38],[.066,1.073,.38],.018,COL.iron,6,'iron');
+    rod(k,[.066,1.058,.38],[.066,1.082,.38],.03,COL.ironL,7,'iron');
+    for (let i=0; i<8; i++) k.ball(.018 + .014*hash(i,3),{s:'stone',c:ROUGH[i%3],at:[.45*hash(i,4)-.2,.02,.18+.09*hash(i,8)]},0,.4,i);
+  }),
+  chasingHammer: () => kit(k => {
+    rod(k,[-.08,0,0],[.234,0,0],.021,COL.sawn,8);
+    bb(k,.078,.108,.069,.21,0,0,{s:'iron',c:COL.iron},.009);
+    bb(k,.07,.017,.065,.21,-.046,0,{s:'iron',c:COL.ironL},.004);
+  }),
+  hoe: () => kit(k => {
+    rod(k,[0,0,0],[0,1.34,0],.021,COL.sawn,9);
+    rod(k,[0,.01,0],[0,.128,0],.03,COL.iron,8,'iron');
+    bb(k,.187,.025,.127,0,-.019,-.04,{s:'iron',c:COL.iron,r:[-.56,0,0]},.008);
+    bx(k,.19,.024,.02,0,-.053,-.095,{s:'iron',c:COL.ironL});
+  }),
+  crank: () => kit(k => {
+    bb(k,.143,.027,.04,.06,0,-.056,{s:'iron',c:COL.iron},.006);
+    rod(k,[.123,0,-.062],[.123,0,-.201],.02,COL.cutWood,8);
+    rod(k,[.123,0,-.195],[.123,0,-.213],.023,COL.bronze,8,'bronze');
+  }),
+  brace: () => kit(k => {
+    for (const x of [-.186,.167]) tb(k,[x,0,.51],[x,.853,.51],.08,C.oak);
+    bb(k,.524,.083,.175,0,.817,.517,{c:COL.sawnB});
+    bb(k,.113,.31,.091,-.094,.997,.589);
+    rod(k,[-.094,1.054,.62],[-.094,1.054,.44],.03,COL.iron,8,'iron');
+    rod(k,[.187,.834,.484],[.187,1.003,.484],.029);
+    rod(k,[.187,1.003,.492],[.187,1.003,.326],.026,COL.cutWood,8);
+  }),
+  mortar: () => kit(k => {
+    k.pole(.11,.063,.122,12,{s:'stone',c:CUT[1],at:[.024,.984,.347]});
+    k.pole(.085,.078,.025,12,{s:'stone',c:ROUGH[1],at:[.024,.93,.347]});
+    k.geo(new THREE.TorusGeometry(.101,.014,5,14),{s:'stone',c:CUT[2],at:[.024,1.045,.347],r:[PI/2,0,0]});
+    k.pole(.094,.097,.01,12,{c:C.leafD,at:[.024,1.047,.347]});
+    for(let i=0;i<5;i++) {
+      const a = i*2.53;
+      k.geo(new THREE.OctahedronGeometry(1).scale(.024,.051,.012),
+        {c:i%2?C.leaf:'#abc25d',at:[.024+.076*Math.cos(a),1.062,.347+.076*Math.sin(a)],r:[.48,a,.47]});
+    }
+  }),
+  pestle: () => kit(k => {
+    rod(k,[0,.024,0],[0,.255,0],.022,COL.sawn,8);
+    k.ball(.041,{s:'stone',c:ROUGH[1],at:[0,.044,0]},1);
+    k.ball(.03,{s:'wood',c:COL.cutWood,at:[0,.25,0]},1);
+  }),
   pulley: () => new THREE.BufferGeometry(), coil: () => new THREE.BufferGeometry(),
   barrel: () => new THREE.BufferGeometry(), crate: () => new THREE.BufferGeometry(),
   crops,
@@ -298,8 +361,34 @@ export class BuildingArt {
   }
   get all() { return [...Object.values(this.b), ...Object.values(this.l), ...Object.values(this.finished)]; }
   flag(p: V3) { pen.reset(); this.l.flag.put(this.m.makeTranslation(...p)); }
+  work(job: WorkPose, base: THREE.Matrix4) {
+    const { l, m, n, v } = this;
+    m.multiplyMatrices(base, job.tool);
+    switch (job.kind) {
+      case 'lumber':
+        // The same crosscut saw and trestle used by the idle building.
+        l.sawbuck.put(joint(n, base, .47, 0, -.08).scale(v.set(1, 1.31, 1)));
+        l.saw.put(m);
+        l.sawGrip.put(m);
+        break;
+      case 'quarry':
+        l.dressingBlock.put(base);
+        l.chasingHammer.put(m);
+        break;
+      case 'study':
+        l.brace.put(base);
+        l.gear.put(n.copy(m).scale(v.setScalar(.152)));
+        l.crank.put(m);
+        break;
+      case 'farm': l.hoe.put(m); break;
+      case 'healer':
+        l.mortar.put(base);
+        l.pestle.put(m);
+        break;
+    }
+  }
   /** base: on the ground, door at +z. p is how far it is built, busy how hard people work in it, t the clock of the recording. */
-  draw(kind: BuildingKind, base: THREE.Matrix4, p: number, busy: number, t: number, seed: number, lit: number, ghost: boolean, fire: Spot, smoke: Spot) {
+  draw(kind: BuildingKind, base: THREE.Matrix4, p: number, busy: number, t: number, seed: number, lit: number, ghost: boolean, fire: Spot, smoke: Spot, staffed = false) {
     const { m, n, v, l } = this, hue = TRIM[Math.floor(seed * 97) % (kind === 'healer' ? 1 : TRIM.length)], done = p > 0.995; pen.tint(hue, 0.92 + 0.16 * ((seed * 13) % 1));
     const standing = Math.min([1, 0.6, 0.32][stageOf(pen.wear)], p);
     pen.bite = standing - 200;
@@ -309,17 +398,17 @@ export class BuildingArt {
     else this.b[kind].put(base);
     if (!done && kind !== 'farm') { const d = SPEC[kind].size; l.scaffold.put(joint(n, base, 0, 0, 0).scale(v.set(d[0] / 2.4, Math.max(0.86, d[1] / 2.2), d[2] / 2.2))); }
     pen.r = pen.g = pen.b = 1; pen.bite = -99; const w = busy > 0.02 ? 0.35 + busy : 0, s = seed * 40;
+    if (equipped && kind === 'house' && busy > .5) l.upperWindow.put(base);
     if (equipped && fitted && kind === 'store') {
       l.barrel.put(joint(n,base,-.91,0,.83));
       l.crate.put(joint(n,base,.89,0,.82));
       l.coil.put(joint(n,base,.89,.42,.82));
     }
     if (kind === 'farm') { const g = p < 0.6 ? 0 : Math.min(1, (p - 0.6) / 0.38); if (g > 0.02) { const k = (0.25 + 0.75 * g) * (1 - 0.55 * Math.max(0, pen.wear - 0.3)); if (pen.wear < 0.97) l.crops.put(joint(n, base, 0, 0.1 * (1 - k), 0).scale(v.set(1, k, 1))); } }
-    else if (equipped && kind === 'lumber') {
-      if (fitted) l.sawbuck.put(base);
-      const motion = t * 4.2 + s;
-      l.saw.put(joint(n, base, fitted ? -.47 : .5, .7,
-        (fitted ? .84 : .68) + (w ? Math.sin(motion) * .16 : .12), w ? Math.sin(motion + 1) * .04 : .05));
+    else if (equipped && kind === 'lumber' && !staffed) {
+      const x = fitted ? -.47 : .5, z = fitted ? .84 : .68;
+      l.sawbuck.put(joint(n, base, x+.47, 0, z-.84));
+      l.saw.put(joint(n, base, x, .703, z, .05));
     }
     else if (equipped && kind === 'quarry') { const L = 0.95 + (w ? 0.38 * Math.sin(t * 0.55 + s) : 0.42); joint(m, base, 0.5, 2.17, fitted ? .88 : .42, Math.sin(t * 1.7 + s) * (0.02 + 0.04 * w), 0, Math.cos(t * 1.3 + s) * (0.015 + 0.03 * w)); if (fitted) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.block.put(joint(n, m, 0, -L, 0, 0, 0.4 + Math.sin(t * 0.5 + s) * 0.5 * (w ? 1 : 0.3))); }
     else if (equipped && kind === 'store') { const L = 0.5 + (w ? 0.34 * (1 + Math.sin(t * 0.7 + s)) : 0.2); joint(m, base, 0, 2.12, fitted ? 1.22 : 1.11, Math.sin(t * 1.5 + s) * 0.03, 0, Math.cos(t * 1.2 + s) * (0.02 + 0.03 * w)); if (fitted) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.sacks.put(joint(n, m, 0, -L, 0, 0, t * 0.2 + s)); }
@@ -327,7 +416,7 @@ export class BuildingArt {
       const f = Math.round(busy * 124); let i = 0; for (const [key, full, x, z, up] of [['logs', Math.floor(f / 25), -0.54, -0.5, 0.19], ['blocks', Math.floor(f / 5) % 5, 0.58, -0.46, 0.22], ['bags', f % 5, 0, 0.5, 0]] as const) for (let j = 0; j < full; j++, i++) {
         if (key === 'bags') l.bags.put(joint(n, base, j % 2 ? 0.5 : -0.5, 0.14, j < 2 ? 0.3 : 0.78, 0, j * 1.7)); else l[key].put(joint(n, base, x, 0.14 + j * up, z, 0, key === 'blocks' && j % 2 ? PI / 2 : (hash(j, 9) - 0.5) * 0.06)); }
     }
-    else if (equipped && kind === 'study') {
+    else if (equipped && kind === 'study' && !staffed) {
       const a = w * t * .9 + s;
       if (fitted) l.gearMount.put(base);
       l.gear.put(joint(n, base, fitted ? -.88 : -.46, fitted ? .86 : 1.21, fitted ? 1.065 : .53, 0, 0, a, .15));

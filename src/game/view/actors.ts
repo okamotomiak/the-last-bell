@@ -7,7 +7,7 @@ import { depth, modelMaterial } from './material.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
 const ankle = .333;
-const joints = 16, stride = joints * 16;
+const joints = 18, stride = joints * 16;
 function palette(rows: number) {
   return new T.DataTexture(new Float32Array(rows * stride), joints * 4, rows, T.RGBAFormat, T.FloatType);
 }
@@ -91,6 +91,70 @@ export class ActorBatch extends Batch {
       .toArray(this.poses.value.image.data as Float32Array, (this.n-1)*stride + (right ? 14 : 15)*16);
   }
 
+  // The scanned upper arm and forearm can have very different lengths.
+  // Blending their stretched bind matrices flattens the sleeve during a
+  // turn. Give the elbow its own unstretched frame, centred on the hinge.
+  private hinges: T.Matrix4[] = [];
+  private sleeve(g: T.BufferGeometry, upper: number, slot: number) {
+    const { position, _bones: ids, _blend: weights } = g.attributes;
+    const arm = this.binds[upper].clone().invert();
+    const fore = this.binds[upper + 1].clone().invert();
+    // On steep A-poses the fitted elbow can sit almost at the shoulder.
+    // Redistribute the length between the two links, keeping both sockets.
+    const shoulder = new T.Vector3().setFromMatrixPosition(arm);
+    const wrist = new T.Vector3(0, -.255, 0).applyMatrix4(fore);
+    const pivot = new T.Vector3().setFromMatrixPosition(fore);
+    const ratio = shoulder.distanceTo(pivot) / wrist.distanceTo(pivot);
+    if (ratio < .975 || ratio > 1.12) {
+      const delta = wrist.clone().sub(shoulder);
+      const shift = .27 / .525 - pivot.clone().sub(shoulder).dot(delta) / delta.lengthSq();
+      pivot.addScaledVector(delta, shift);
+      for (const m of [arm, fore]) {
+        const start = m === arm ? shoulder : pivot, end = m === arm ? pivot : wrist;
+        const dir = end.clone().sub(start), unit = new T.Vector3(0, -1, 0);
+        const axial = dir.length() / (m === arm ? .27 : .255);
+        m.compose(start, new T.Quaternion().setFromUnitVectors(unit,dir.normalize()), new T.Vector3(1/1.72, axial, 1/1.72));
+        this.binds[m === arm ? upper : upper+1].copy(m).invert();
+      }
+    }
+    const p = new T.Vector3(), scale = new T.Vector3(), rotation = new T.Quaternion();
+    arm.decompose(p, rotation, scale);
+    const origin = new T.Vector3().setFromMatrixPosition(fore);
+    const armLength = p.distanceTo(origin);
+    const rotation2 = new T.Quaternion();
+    fore.decompose(p, rotation2, scale);
+    rotation.slerp(rotation2, .5);
+    const frame = new T.Matrix4().compose(origin, rotation, scale.setScalar(scale.x)).invert();
+    this.hinges[slot] = frame;
+    for (let i = 0; i < position.count; i++) {
+      const main = ids.getX(i);
+      if ((main !== upper && main !== upper + 1) || weights.getW(i)) continue;
+      const y = p.fromBufferAttribute(position, i).applyMatrix4(frame).y;
+      const reach = y > 0 ? Math.min(.185, armLength * 1.45) : .19;
+      const f = 1 - T.MathUtils.smoothstep(Math.abs(y), .042, reach);
+      if (!f) continue;
+      // Keep the four byte weights summing to precisely 255, including
+      // vertices shared with the torso or glove.
+      let left = 255;
+      for (let j = 0; j < 3; j++) {
+        const id = ids.getComponent(i, j);
+        const w = weights.getComponent(i, j);
+        const next = Math.round(255 * (id === upper || id === upper + 1 ? w * (1 - f) : w));
+        weights.setComponent(i, j, next / 255);
+        left -= next;
+      }
+      ids.setW(i, 16 + slot);
+      weights.setW(i, left / 255);
+    }
+  }
+  elbow(right: boolean, forearm: T.Matrix4, bend: number) {
+    this.bone(right ? 3 : 7, forearm);
+    const i = right ? 0 : 1;
+    if (!this.hinges[i]) return;
+    scratch.makeRotationX(-bend * .5).premultiply(forearm).multiply(this.hinges[i])
+      .toArray(this.poses.value.image.data as Float32Array, (this.n-1)*stride + (16+i)*16);
+  }
+
   private binds: T.Matrix4[] = [];
   private poses = { value: palette(16) };
   private started = false;
@@ -158,6 +222,10 @@ export class ActorBatch extends Batch {
       this.mesh.customDepthMaterial = this.shadow;
       this.binds = inverse.map(m => new T.Matrix4().fromArray(m));
       if (name !== 'warg') this.soles = [5, 9].map(i => sole(g, i, this.binds[i]));
+      if (!['warg', 'goodwife', 'captain', 'zombie'].includes(name)) {
+        this.sleeve(g, 2, 0);
+        this.sleeve(g, 6, 1);
+      }
       // Two unused palette slots become ankle pivots. Derive the cuff in
       // shin space so the transition follows each model's proportions.
       if (name !== 'warg') {
@@ -209,6 +277,7 @@ export class ActorBatch extends Batch {
     this.started = false;
     this.binds = [];
     this.soles = [];
+    this.hinges = [];
     this.surface.map?.dispose();
     this.surface.dispose();
     this.shadow.dispose();

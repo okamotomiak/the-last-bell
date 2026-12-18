@@ -1,10 +1,11 @@
+import { ghosts } from '../src/game/editing.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation } from '../src/sim/sim.ts';
 import { SPEC, type Kind, type Piece, type Unit, type UnitKind } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
-import { BASE, GOODS, IDEAS, LONG, PRICE, SITE, longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
+import { HOUSE_UPGRADE, BASE, GOODS, IDEAS, LONG, PRICE, SITE, longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 
 await RAPIER.init();
 const fresh = (level: 'easy' | 'normal' | 'hard' = 'normal', seed = 5) => { const n = newVillage(level, seed); return new Simulation(RAPIER, n.blueprint, longScenario(n.village)); };
@@ -76,4 +77,53 @@ test('the same seed and orders give the same siege', () => {
 test('waves grow, and every idea can be reached and opens something real', () => {
   const size = (n: number) => { const w = waveOf(4, n, 'normal'); return Object.values(w.people).reduce((a, b) => a + b!, 0) + w.engines.length * 4; }; assert.ok(size(1) <= 3 && size(6) > size(1) && size(16) > size(6));
   const known = new Set<string>(); for (let i = 0; i < IDEAS.length; i++) for (const x of IDEAS) if (x.needs.every(n => known.has(n))) known.add(x.id); assert.equal(known.size, IDEAS.length); for (const x of IDEAS) for (const g of x.gives ?? []) assert.ok(LONG.allowed.includes(g as Kind) || LONG.units!.includes(g as UnitKind), g);
+});
+
+test('house stacking fails in the preview and the simulation without losing wood or existing saves', () => {
+  const saved = newVillage('normal', 5), at = { x: -5, z: -8, yaw: 0, roll: 0 };
+  const brush = { tool: 'house', yaw: 0, roll: null, lift: 0, fastenWith: 'rope' } as const;
+  const [ghost] = ghosts(brush, at, at, saved.blueprint, longScenario(saved.village));
+  assert.match(ghost.error ?? '', /ground/);
+  const s = fresh(), stock = s.realm!.s.stock.wood;
+  const lifted = { ...piece('house-2', -5, -8), y: SPEC.house.size[1] * 1.5 };
+  put(s, [lifted]);
+  assert.ok(!s.body('house-2'));
+  assert.equal(s.realm!.s.stock.wood, stock);
+  put(s, [piece('house-2', -8, -3)]);
+  assert.ok(s.body('house-2'));
+  s.command({ type: 'expand', id: 'house-2' });
+  assert.equal(s.realm!.s.stock.wood, stock - PRICE.house.wood!);
+  assert.ok(!s.realm!.s.sites['house-2'].expanded);
+  s.free();
+  saved.blueprint.pieces.push(lifted);
+  assert.ok(readLong(saved).blueprint.pieces.some(p => p.id === lifted.id));
+});
+
+test('one expansion per house, paid once, survives a save and stacks with Lofts', () => {
+  const s = fresh(), realm = s.realm!, cost = HOUSE_UPGRADE.price.wood!;
+  const order = { type: 'expand', id: 'house-1' } as const;
+  realm.s.stock.wood = cost - 1;
+  s.command(order);
+  assert.equal(realm.room, BASE.room + BASE.house);
+  realm.s.stock.wood = cost * 2;
+  s.command({ ...order, id: 'farm-1' });
+  s.command({ ...order, id: 'lumber-1' });
+  s.command(order);
+  s.command(order);
+  assert.equal(realm.s.stock.wood, cost);
+  assert.equal(realm.room, BASE.room + BASE.house + HOUSE_UPGRADE.places);
+  realm.s.known.push('lofts');
+  const next = again(s);
+  assert.equal(next.realm!.room, BASE.room + BASE.house + HOUSE_UPGRADE.places + 1);
+  const before = next.realm!.s.stock.wood;
+  next.command(order);
+  assert.equal(next.realm!.s.stock.wood, before);
+  const b = next.body(order.id)!;
+  assert.equal(b.busy, 1);
+  next.damage(b, .58, 'storm', 'Damage');
+  assert.equal(next.realm!.room, BASE.room);
+  next.command({type: 'sell', id: order.id});
+  assert.ok(!next.realm!.s.sites[order.id]);
+  next.free();
+  s.free();
 });

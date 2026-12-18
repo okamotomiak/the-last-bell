@@ -1,3 +1,4 @@
+import type { WorkPose } from './work.ts';
 import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { fitKit } from './field-kit.ts';
@@ -867,7 +868,7 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose) {
     this.torch = null;
     if (type === 'warg') {
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));
@@ -879,7 +880,17 @@ export class PeopleArt {
     const down = code === ANIM.down;
     const landed = down ? collapse(type, prog, feet, seed) : 0;
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
-    if (!down) setPose(type, code, prog, w.d * 2 * PI / (stride * K), stride, amp, time, seed, hurt, flop);
+    if (!down) setPose(type, job ? ANIM.move : code, prog, w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    if (job) {
+      J[TP] = job.lean;
+      J[TY] = job.twist;
+      J[HP] = job.look;
+      J[RK] = job.knee;
+      J[LK] = job.knee * .84;
+      J[RH] = -.56 * J[RK];
+      J[LH] = -.46 * J[LK];
+      J[WR] = J[WL] = -.22;
+    }
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     const bracing = duel ? fight(type, prog, duel, K) : 0;
@@ -888,7 +899,7 @@ export class PeopleArt {
       J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
     }
-    if (!down && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
+    if (!down && !job && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
@@ -997,7 +1008,7 @@ export class PeopleArt {
         INV.copy(PV).invert();
       }
     }
-    const led = !!bar || P[GR] > 0.01 || P[GL] > 0.01;
+    const led = !job && (!!bar || P[GR] > 0.01 || P[GL] > 0.01);
     if (bar) {
       GM.copy(bar);
       INV.copy(PV).invert();
@@ -1048,7 +1059,11 @@ export class PeopleArt {
       if (actor) actor.shin(r, M2, r ? P[RA] : P[LA]);
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
-      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL]; if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
+      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = job ? 1 : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL];
+      if (job) {
+        T.copy(r ? job.right : job.left).applyMatrix4(R0).applyMatrix4(INV.copy(PV).invert());
+        bend = reach(M1, PV, s, T, shoulder);
+      } else if (led && hold > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
         if (bar) {
           const rail = code === ANIM.carry || code === ANIM.climb;
           const step = code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
@@ -1072,7 +1087,7 @@ export class PeopleArt {
       if (actor) actor.bone(r ? 2 : 6, M1);
       else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);
       this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
-      if (actor) actor.bone(r ? 3 : 7, M2);
+      if (actor) actor.elbow(r, M2, bend);
       else this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j);
       if (!actor && L.bare && gone !== arm) this.put('cuff', M2, L.S, j);
       if (gone !== arm) this.marks(arm, 1, M2, -0.04, -0.18, 0.06);

@@ -93,7 +93,7 @@ export const SPEC: Record<Kind, Spec> = {
   snare: { size: [0.6, 0.06, 0.6], cost: 3, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
   oil: { size: [1.8, 0.06, 1.8], cost: 7, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'Slippery. A fire arrow sets it alight.' },
   logroll: { size: [2.4, 1.1, 1], cost: 12, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Aim at a wall edge for a manual release by a guard or mason. On the ground, raiders trip the line.' },
-  house: { size: [2.4, 2.4, 2.2], cost: 24, name: 'House', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Room for three more people. Villagers hide inside when raiders get in.' },
+  house: { size: [2.4, 2.4, 2.2], cost: 24, name: 'House', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Shelters villagers during raids. Each house can be upgraded once.' },
   lumber: { size: [2.4, 1.9, 2.2], cost: 20, name: 'Woodcutters', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers saw logs here. Brings in wood.' },
   quarry: { size: [2.4, 1.6, 2.4], cost: 26, name: 'Stone yard', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'Two villagers cut blocks here. Brings in stone.' },
   farm: { size: [3.2, 0.5, 2.8], cost: 18, name: 'Farm', pitch: 3.22, mat: 'house', shape: 'building', blurb: 'Two villagers work the beds. Brings in food for new people and soldiers.' },
@@ -281,7 +281,7 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
   });
 }
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
-export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = []): string | null {
+export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
   const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
   if (p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01)
@@ -292,6 +292,10 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
   if (base < -0.02) return 'Below the ground';
+  // Existing saves may contain elevated houses. Preserve them on load,
+  // but require a real foundation for every new placement and drag.
+  if (mode === 'place' && p.kind === 'house' && base > groundUnder(o, s.terrain) + .03)
+    return 'Houses need ground. Select a house to upgrade it.';
   if (trap && !p.mounted && (base > groundUnder(o, s.terrain) + 0.03 || (base > 0.5 && !s.fixed))) return 'Traps go on open ground';
   if (isStairs(p.kind) && base > groundUnder(o, s.terrain) + 0.03) return 'Stairs stand on the ground';
   for (const m of s.moats ?? []) if (overRect(m, o.c, h, 0.03) && !p.mounted && (trap || !['beam', 'plank', 'bridge'].includes(p.kind)) && base < 1) return 'That would fall in the moat';

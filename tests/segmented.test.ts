@@ -7,7 +7,7 @@ import { Matrix4, Mesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { articulate, fitHulls, SiegeBatch, type SiegeKind } from '../src/game/view/siege.ts';
 import { Footfalls } from '../src/game/view/footfalls.ts';
-import { loadPhysics } from '../src/game/view/wreck.ts';
+import { Breakaway, loadPhysics, type Fragment } from '../src/game/view/wreck.ts';
 import { indexOf, newRecording } from '../src/game/recording.ts';
 import { QP, QQ, QS, LOST, ENGINE, STRIDE } from '../src/sim/tune.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -226,4 +226,80 @@ test('crew climb outside the rear deck, grip the rails, then step onto the platf
   assert.equal(crossing.step(r, idx, feet.set(0, 2.54, 1.1), 30), true);
   assert.equal(crossing.rail, undefined);
   assert.ok(Math.abs(feet.y - 3.66) < 0.001);
+});
+
+test('a detached wheel lands on recorded masonry, falls when it breaks and stays above the floor on seeks', () => {
+  const r = newRecording(2, D('sandbox', []), SCENARIOS.sandbox);
+  const source = {
+    id: 'ram-1', kind: 'engine' as const, type: 'ram' as const, side: 'raid' as const,
+    slot: 0, born: 0, died: 0, parent: null, dims: ENGINE.ram.dims,
+    cut: [false, false] as [boolean, boolean], frame: false,
+  };
+  r.bodies.push(source, {...source, slot: 1, id: 'stone-1', kind:'stone', type:'stone', dims:[4, 1, 4], died: 97});
+  for (let tick = 0; tick <= 300; tick += 3) {
+    const xf = new Int16Array(2*STRIDE);
+    for (const i of [0,1]) xf.set([0, QP/2, 0, 0,0,0, QQ, 0,0, QS], i*STRIDE);
+    r.frames.push({ tick, xf, n: 2 });
+  }
+  const original = JSON.stringify(r);
+  const hull = Float32Array.from([-1,1].flatMap(x => [-1,1].flatMap(y => [-1,1].flatMap(z => [.1*x,.1*y,.1*z]))));
+  const part = {label: 'wheel', bit: 4, size: new Vector3(.2,.2,.2), center: new Vector3(), hull};
+  const fall = new Breakaway(R, [{part, initial: new Matrix4().makeTranslation(0,1.45,0), delay:0,
+    velocity:new Vector3(), spin:new Vector3()}], 5, new Vector3(), new Vector3(), undefined, 0, {r, source, tick:0});
+  const m = new Matrix4(), matrices = new Map([['wheel', m]]);
+  const sample = (age: number) => {
+    fall.pose(age, matrices);
+    const point = new Vector3();
+    let lowest = Infinity;
+    for (let i=0; i<hull.length; i+=3) lowest = Math.min(lowest, point.fromArray(hull,i).applyMatrix4(m).y);
+    return lowest;
+  };
+  try {
+    const above = sample(83.5);
+    assert.ok(above >= .995 && above < 1.04);
+    assert.ok(sample(250) < .04);
+    for (let i=0; i<210; i+=.75) assert.ok(sample(i) > -1e-6);
+    assert.equal(sample(83.5), above);
+    const resumed: Fragment[] = [];
+    fall.resume(108, resumed);
+    assert.ok(resumed[0].velocity!.y < 0);
+    sample(108);
+    assert.deepEqual(resumed[0].initial, m);
+    assert.equal(JSON.stringify(r), original);
+  } finally { fall.dispose(); }
+});
+
+test('the actual mason and troll sleeves rotate about an unstretched hinge with normalized weights', async () => {
+  const {ActorBatch} = await import('../src/game/view/actors.ts');
+  for (const name of ['mason', 'troll']) {
+    const actor = new ActorBatch(), mesh = await asset('actors/'+name);
+    try {
+      actor['binds'] = mesh.userData.inverseBind.map((a: number[]) => new Matrix4().fromArray(a));
+      for (const j of [0, 1]) {
+        const fore = 3 + j*4;
+        const bind = () => actor['binds'][fore].clone().invert();
+        const wrist = new Vector3(0,-.255,0).applyMatrix4(bind());
+        actor['sleeve'](mesh.geometry, fore-1, j);
+        assert.ok(wrist.distanceTo(new Vector3(0,-.255,0).applyMatrix4(bind())) < 1e-5);
+        const { _bones, _blend } = mesh.geometry.attributes;
+        let supported = 0;
+        for (let i=0; i<_bones.count; i++) {
+          if (_bones.getW(i) !== 16+j) continue;
+          assert.ok(Math.abs(_blend.getX(i)+_blend.getY(i)+_blend.getZ(i)+_blend.getW(i)-1) < 1e-5);
+          if (_blend.getW(i) > .95) supported++;
+        }
+        assert.ok(supported > 3);
+        const pivot = new Vector3().setFromMatrixPosition(bind());
+        actor.begin();
+        actor.start(name);
+        for (const bend of [-2.5,-1.5,-.1]) {
+          actor.elbow(!j, new Matrix4().makeRotationX(bend), bend);
+          const m = new Matrix4().fromArray(actor['poses'].value.image.data as Float32Array, (16+j)*16);
+          assert.ok(pivot.clone().applyMatrix4(m).length() < 1e-5);
+          const axes = new Vector3().setFromMatrixScale(m);
+          assert.ok(Math.abs(axes.x-axes.y)+Math.abs(axes.y-axes.z) < 1e-5);
+        }
+      }
+    } finally {actor.dispose(); mesh.geometry.dispose();}
+  }
 });

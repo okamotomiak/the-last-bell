@@ -81,30 +81,35 @@ export function articulate(
   }
 }
 
-// Keep the extreme point in each of 26 directions. This retains the long
+// Keep the extreme point in each of 98 directions. This retains the long
 // diagonals of the frame without asking Rapier to collide the display mesh.
 export function fitHulls(geometry: T.BufferGeometry, groups: { label: string; bit: number }[]): Segment[] {
   const { position, _bones } = geometry.attributes;
-  const points = groups.map(() => [] as T.Vector3[]);
-  for (let i = 0; i < position.count; i++) points[_bones.getX(i)].push(V().fromBufferAttribute(position, i));
+  const vertices = groups.map(() => [] as T.Vector3[]);
+  for (let i = 0; i < position.count; i++) vertices[_bones.getX(i)].push(V().fromBufferAttribute(position, i));
   return groups.map((g, i) => {
-    const list = points[i],
+    const list = vertices[i],
       b = new T.Box3().setFromPoints(list),
       center = b.getCenter(V()),
       size = b.getSize(V());
     if (!list.length) throw Error('Empty segment ' + g.label);
     const hull = new Set<T.Vector3>();
-    for (let x = -1; x <= 1; x++)
-      for (let y = -1; y <= 1; y++)
-        for (let z = -1; z <= 1; z++) {
+    for (let x = -2; x <= 2; x++)
+      for (let y = -2; y <= 2; y++)
+        for (let z = -2; z <= 2; z++) {
           axis.set(x, y, z);
-          if (x || y || z) hull.add(list.reduce((a, b) => (a.dot(axis) > b.dot(axis) ? a : b)));
+          if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) === 2) hull.add(list.reduce((a, b) => (a.dot(axis) > b.dot(axis) ? a : b)));
         }
+    // The hull references members of the same list. Recentre once, then
+    // retain the full positions for exact ground support after interpolation.
+    const points = new Float32Array(list.length * 3);
+    list.forEach((p, j) => p.sub(center).toArray(points, 3*j));
     return {
       ...g,
       center,
       size,
-      hull: Float32Array.from([...hull].flatMap((p) => p.sub(center).multiplyScalar(0.95).toArray())),
+      points,
+      hull: Float32Array.from([...hull].flatMap(p => p.toArray())),
     };
   });
 }
@@ -179,7 +184,7 @@ export class SiegeBatch extends Batch {
       console.warn('Using modular ' + this.type, error);
     }
   }
-  private release(head: Playhead, event: SimEvent, previous: number, landing?: number): Fall | undefined {
+  private release(head: Playhead, event: SimEvent, previous: number, active: Fall[], landing?: number): Fall | undefined {
     const { r, idx, body: b } = head,
       t = event.tick,
       fi = frameAt(r, t);
@@ -232,6 +237,7 @@ export class SiegeBatch extends Batch {
           : Math.floor(hash(i + 11, t) * (gone ? 14 : 8)) + (gone ? 1 : 3);
       falling.push({ part, initial: initial.get(part.label)!, delay });
     }
+    if (gone) for (const f of active) f.motion.resume(t - f.tick, falling);
     const motion = new Breakaway(
       this.R,
       falling,
@@ -239,6 +245,7 @@ export class SiegeBatch extends Batch {
       velocity,
       V().fromArray(event.pos),
       this.type === 'ram' && bit === 2 ? base : undefined,
+      0, { r, source: b, tick: t },
     );
     return { motion, tick: t, bit };
   }
@@ -279,11 +286,11 @@ export class SiegeBatch extends Batch {
           }
           let fall = this.falls.get(e);
           if (!fall) {
-            fall = this.release(head, e, previous, landing);
+            fall = this.release(head, e, previous, active, landing);
             if (!fall) continue;
             this.falls.set(e, fall);
           }
-          if (e.type === 'wrecked') for (const f of active) f.motion.removeSupport(e.tick - f.tick);
+          if (e.type === 'wrecked') active.length = 0;
           previous |= fall.bit;
           active.push(fall);
         }

@@ -3,6 +3,7 @@
 // handles are shared with it. Seek by tick, including past a second impact.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Matrix4, Vector3, Quaternion, MathUtils } from 'three';
+import { WreckScene, type ImpactScene } from './wreck-scene.ts';
 import { hash } from '../../sim/math.ts';
 
 type Physics = typeof RAPIER;
@@ -39,11 +40,14 @@ export interface Segment {
   center: Vector3;
   size: Vector3;
   hull: Float32Array;
+  points?: Float32Array;
 }
 export interface Fragment {
   part: Segment;
   initial: Matrix4;
   delay: number;
+  velocity?: Vector3;
+  spin?: Vector3;
 }
 const v = new Vector3(),
   q = new Quaternion(),
@@ -54,13 +58,16 @@ interface Falling extends Fragment {
   // Seven numbers at each sample. There are no allocations during rewind.
   samples: Float32Array;
   end: number;
+  settled?: Matrix4;
 }
 export class Breakaway {
   private world?: RAPIER.World;
   private elapsed = -1;
   private pieces: Falling[];
-  private platform?: RAPIER.Collider;
-  private until = Infinity;
+  private context?: ImpactScene;
+  private scene?: WreckScene;
+  private floor: number;
+  private substeps: number;
   private R: Physics;
   private seed: number;
   private velocity: Vector3;
@@ -73,42 +80,54 @@ export class Breakaway {
     strike: Vector3,
     carriage?: Matrix4,
     floor = 0,
+    context?: ImpactScene,
   ) {
+    this.floor = floor;
     this.R = R;
     this.seed = seed;
     this.velocity = velocity;
     this.strike = strike;
     this.pieces = fragments.map((f) => ({ ...f, samples: new Float32Array(7 * (last + 1)), end: -1 }));
     const w = (this.world = new R.World({ x: 0, y: -9.81, z: 0 }));
-    w.timestep = 1 / 60;
-    w.numSolverIterations = 5;
+    // Towers can land on crews in a narrow strip between gate and wall.
+    // Use two shorter steps there with the same total solver iterations.
+    this.substeps = context?.source.type === 'tower' ? 2 : 1;
+    w.timestep = 1 / (60 * this.substeps);
+    w.numSolverIterations = 6 / this.substeps;
     w.createCollider(
-      R.ColliderDesc.cuboid(60, 0.1, 60)
-        .setTranslation(0, floor - 0.1, 0)
+      R.ColliderDesc.cuboid(60, 3, 60)
+        .setTranslation(0, floor - 3, 0)
         .setFriction(0.88),
     );
+    if (context) {
+      this.context = context;
+      this.scene = new WreckScene(R, w, context);
+    }
     if (carriage) {
       v.set(0, 0.39, 0).applyMatrix4(carriage);
-      this.platform = w.createCollider(
+      w.createCollider(
         R.ColliderDesc.cuboid(0.52, 0.075, 1.46)
           .setTranslation(v.x, v.y, v.z)
           .setRotation(q.setFromRotationMatrix(carriage)),
       );
     }
   }
-  private drop?: Breakaway;
-  removeSupport(tick: number) {
-    if (this.until === tick) return;
-    this.until = tick;
-    // The log can rest on an intact carriage for minutes. Restart gravity
-    // from its cached resting transform if the carriage fails much later.
-    if (tick > last && this.pieces.some((p) => p.part.label === 'log')) {
-      const pose = new Map(this.pieces.map((p) => [p.part.label, new Matrix4()]));
-      this.pose(last, pose);
-      const log = this.pieces
-        .filter((p) => p.part.label === 'log')
-        .map((p) => ({ part: p.part, initial: pose.get(p.part.label)!, delay: 0 }));
-      this.drop = new Breakaway(this.R, log, this.seed, new Vector3(), this.strike);
+  // A second failure must land on the first one's timbers. Hand their
+  // sampled poses and momentum to the new world. The old samples stay
+  // intact for seeks back across the impact, even after a long pause.
+  resume(age: number, into: Fragment[]) {
+    const matrices = new Map(this.pieces.map(f => [f.part.label, new Matrix4()]));
+    this.pose(age, matrices);
+    for (const f of this.pieces) {
+      const initial = matrices.get(f.part.label)!;
+      const velocity = new Vector3(), spin = new Vector3();
+      if (age > f.delay && age <= f.end) {
+        const k = age * 7, a = f.samples;
+        velocity.fromArray(a, k).sub(v.fromArray(a, k-7)).multiplyScalar(60).clampLength(0, 8);
+        q.fromArray(a, k+3).multiply(other.fromArray(a, k-4).invert());
+        spin.set(q.x, q.y, q.z).multiplyScalar(q.w < 0 ? -120 : 120).clampLength(0, 12);
+      }
+      into.push({ part: f.part, initial, velocity, spin, delay: Math.max(0, f.delay - age) });
     }
   }
   private release(f: Falling, i: number) {
@@ -129,19 +148,20 @@ export class Breakaway {
       ((beam ? 0.055 : wheel ? 1.45 : stone ? 1.1 : 0.72) * (1 + hash(i, this.seed))) / Math.pow(mass, 0.21);
     dir.multiplyScalar(impulse).add(this.velocity);
     const spin = beam ? 0.08 : Math.min(4, 2.35 / Math.sqrt(size.length()));
+    if (f.velocity) dir.copy(f.velocity);
     const body = (f.body = w.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(origin.x, origin.y, origin.z)
         .setRotation(q.setFromRotationMatrix(f.initial))
-        .setLinvel(dir.x, dir.y + 0.22 * impulse, dir.z)
-        .setAngvel({
+        .setLinvel(dir.x, f.velocity ? dir.y : dir.y + 0.22 * impulse, dir.z)
+        .setAngvel(f.spin ?? {
           x: (hash(i + 121, this.seed) - 0.5) * spin,
           y: (hash(i + 203, this.seed) - 0.5) * spin,
           z: (hash(i + 307, this.seed) - 0.5) * spin * 1.8,
         })
         .setLinearDamping(wheel ? 0.48 : 0.76)
         .setAngularDamping(wheel ? 0.69 : 1.6)
-        .setCcdEnabled(size.length() > 1.6)
+        .setCcdEnabled(true)
         .setCanSleep(true),
     ));
     const col =
@@ -152,14 +172,13 @@ export class Breakaway {
         Math.max(0.02, size.z * 0.43),
       );
     // Adjacent meshes start nested. Never let that overlap supply energy.
-    // Separate cohorts collide with each other after leaving their mount.
-    const cohort = 1 << (1 + (i % 4));
+    // Let each piece clear its own mounting before enabling mutual contacts.
     w.createCollider(
       col
-        .setMass(mass)
+        .setMass(mass).setContactSkin(.007)
         .setFriction(wheel ? 0.57 : 0.87)
         .setRestitution(stone ? 0.28 : 0.115)
-        .setCollisionGroups((cohort << 16) | 1),
+        .setCollisionGroups(0x00020001),
       body,
     );
   }
@@ -168,22 +187,28 @@ export class Breakaway {
     if (!w) return;
     while (this.elapsed < stop) {
       const t = ++this.elapsed;
-      if (t === this.until && this.platform) {
-        w.removeCollider(this.platform, true);
-        this.platform = undefined;
+      if (t > 0) for (let j = 1; j <= this.substeps; j++) {
+        if (this.context) this.scene?.step(this.R, w, this.context.r, this.context.tick + t-1 + j/this.substeps);
+        w.step();
       }
-
-      if (t > 0) w.step();
       for (let i = 0; i < this.pieces.length; i++) {
         const f = this.pieces[i];
         if (t === f.delay) this.release(f, i);
         const body = f.body;
         if (!body) continue;
-        if (t === f.delay + 15) body.collider(0).setCollisionGroups(((1 << (1 + (i % 4))) << 16) | 31);
+        if (t === f.delay + 11) body.collider(0).setCollisionGroups(0x00020003);
         const a = f.samples,
           k = t * 7,
           p = body.translation(),
           rot = body.rotation();
+        // Kinematic scenery cannot yield. Bound the upward rebound when a
+        // crew capsule and a wall briefly squeeze a loose timber between them.
+        const speed = body.linvel();
+        if (speed.y > 2.2 || speed.x*speed.x + speed.z*speed.z > 16) {
+          v.set(speed.x, 0, speed.z).clampLength(0, 4);
+          v.y = Math.min(2.2, speed.y);
+          body.setLinvel(v, false);
+        }
         a[k] = p.x;
         a[k + 1] = p.y;
         a[k + 2] = p.z;
@@ -193,7 +218,7 @@ export class Breakaway {
         a[k + 6] = rot.w;
         f.end = t;
       }
-      if (t === last || (t > 75 && !this.platform && this.pieces.every((f) => f.body?.isSleeping()))) {
+      if (t === last || (!this.scene && t > 75 && this.pieces.every((f) => f.body?.isSleeping()))) {
         this.dispose();
         break;
       }
@@ -204,8 +229,13 @@ export class Breakaway {
     this.advance(Math.min(last, Math.ceil(age)));
     for (const f of this.pieces) {
       const m = output.get(f.part.label)!;
+      if (f.settled && age >= f.end) {
+        m.copy(f.settled);
+        continue;
+      }
       if (age < f.delay || f.end < 0) {
         m.copy(f.initial);
+        this.support(f.part, m);
         continue;
       }
       const t = Math.min(f.end, age),
@@ -219,15 +249,27 @@ export class Breakaway {
       }
       v.sub(next.copy(f.part.center).applyQuaternion(q));
       m.compose(v, q, unit);
+      this.support(f.part, m);
+      if (!this.world && age >= f.end) f.settled = m.clone();
     }
-    if (this.drop && age >= this.until) this.drop.pose(age - this.until, output);
+  }
+  // Under load a thin plank can sink past the solver tolerance. Check
+  // its actual lowest vertex after interpolation, including fractional
+  // replay frames. A sphere rejects pieces still high in the air.
+  private support(part: Segment, m: Matrix4) {
+    const { center, size, points = part.hull } = part, e = m.elements;
+    const y = e[13] + e[1]*center.x + e[5]*center.y + e[9]*center.z;
+    if (y - this.floor > size.length() * .5) return;
+    let low = 0;
+    for (let i = 0; i < points.length; i += 3)
+      low = Math.min(low, e[1]*points[i] + e[5]*points[i+1] + e[9]*points[i+2]);
+    e[13] += Math.max(0, this.floor - y - low);
   }
   dispose() {
-    this.drop?.dispose();
     this.world?.free();
     this.world = undefined;
+    this.scene = undefined;
     for (const f of this.pieces) f.body = undefined;
-    this.platform = undefined;
   }
 }
 const next = new Vector3(),
