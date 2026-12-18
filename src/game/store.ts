@@ -7,7 +7,7 @@ import { dialsToOptions } from '../sim/simulator.ts';
 import { applyResult, buy, newSurvival, parseSurvival, heal, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
-import { seat, type Tool } from './editing.ts';
+import { WALL, seat, type Tool, type Wall } from './editing.ts';
 import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
 import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
@@ -53,6 +53,8 @@ interface State {
   roll: number | null;
   lift: number;
   fastenWith: FastenKind;
+  /** sizes for the stone wall and timber wall tools */
+  wall: Wall;
   sel: string | null;
   /** soldiers selected together. Counts only while `sel` is one of them, see squad.ts */
   squad: string[];
@@ -234,7 +236,7 @@ export const useGame = create<State>((set, get) => {
   const remember = (p: Partial<State>, tag = '') => { const more = tag && tag === row && get().past.length; row = tag; set({ ...p, past: more ? get().past : [...get().past.slice(-99), snap()], future: [] }); store(); };
   const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
   return {
-    screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', sel: null, squad: [],
+    screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [],
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,

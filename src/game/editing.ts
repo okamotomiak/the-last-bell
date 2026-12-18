@@ -4,7 +4,7 @@ import {
   type Blueprint, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
-import { BUILDS, isBuild, type Build } from '../sim/fortifications.ts';
+import { BUILDS, isBuild, timber, type Build, type Part } from '../sim/fortifications.ts';
 export type Tool = Build | 'select' | Kind | UnitKind | 'arch' | 'fasten' | 'erase';
 export const isPieceTool = (t: Tool): t is Kind => Object.hasOwn(SPEC, t);
 export const isUnitTool = (t: Tool): t is UnitKind => Object.hasOwn(UNIT_SPEC, t);
@@ -14,7 +14,10 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 /** What the cursor is over. n is the face normal, id the piece or defender, or null for land. */
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
-export interface Brush { tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean }
+/** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
+export interface Wall { wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean }
+export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false };
+export interface Brush { tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
 export interface Spot { mounted?: true; x: number; z: number; yaw: number; roll: number; y?: number }
 export interface Ghost { piece?: Piece; unit?: Unit; error: string | null }
@@ -117,7 +120,9 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
     const piece: Piece = { id: nextId('logroll', bp.pieces), kind: 'logroll', mounted: true, yaw: from.yaw, x: from.x, z: from.z, y: from.y! };
     return [{ piece, error: placementError(piece, bp.pieces, sc, bp.rubble) }];
   }
-  if (isBuild(b.tool)) return fortification(b.tool, from, bp, sc, b.lift);
+  if (b.tool === 'timberWall') { const w = b.wall ?? WALL, t = timber(w.posts, w.braces, w.deck); return fortification(t.parts, t.feet, from, bp, sc, b.lift); }
+  if (isBuild(b.tool)) return fortification(BUILDS[b.tool].parts, BUILDS[b.tool].feet, from, bp, sc, b.lift);
+  if ((b.tool === 'stone' || b.tool === 'block') && b.wall && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift);
   if (isUnitTool(b.tool)) {
     const units = [...(bp.units ?? [])], n = Math.min(12, Math.floor(L / 0.8 + 0.3));
@@ -138,17 +143,17 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
 }
 // Validate the entire assembly before offering even one piece. Use the same
 // footing and overlap checks as single placements, including rubble and moats.
-function fortification(id: Build, at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
-  const { parts, feet } = BUILDS[id], all = [...bp.pieces], list: Piece[] = [];
+function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
+  const all = [...bp.pieces], list: Piece[] = [];
   const a = rad(at.yaw), ca = Math.cos(a), sa = Math.sin(a);
   let error: string | null = null;
-  for (const [kind, x, z, yaw = 0] of parts) {
-    const piece: Piece = { kind, id: nextId(kind, all), x: r3(at.x + ca * x + sa * z), z: r3(at.z - sa * x + ca * z), yaw: (at.yaw + yaw) % 360, y: 0 };
+  for (const [kind, x, z, yaw = 0, roll] of parts) {
+    const piece: Piece = { kind, id: nextId(kind, all), x: r3(at.x + ca * x + sa * z), z: r3(at.z - sa * x + ca * z), yaw: (at.yaw + yaw) % 360, y: 0 }; if (roll) piece.roll = roll;
     // Only the foundation follows the terrain. Projecting an upper course
     // onto a neighbouring wall would leave a gap in the tower.
     const foot = list.length < feet;
     piece.y = r3(foot ? restY(piece, bp.pieces, sc.terrain) + lift : restY(piece, list, []));
-    if (foot && list.length && Math.abs(list[0].y - piece.y) > 0.04) error ??= 'The base needs level ground or a flat wall';
+    if (foot && list.length && list[0].kind === kind && Math.abs(list[0].y - piece.y) > 0.04) error ??= 'The base needs level ground or a flat wall';
     error ??= placementError(piece, all, sc, bp.rubble);
     all.push(piece); list.push(piece);
   }
@@ -156,6 +161,17 @@ function fortification(id: Build, at: Spot, bp: Blueprint, sc: Scenario, lift: n
   return list.map(piece => ({ piece, error }));
 }
 
+/** Stones in courses: so many wide along the stone's length, so many high, each other course one shorter and set over the joints. A click centres it on the cursor; a drag sets the width. */
+function stoneWall(kind: 'stone' | 'block', w: Wall, from: Spot, to: Spot, free: boolean | undefined, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
+  const p = SPEC[kind].pitch, a = rad(from.yaw); let dx = to.x - from.x, dz = to.z - from.z; if (!free) { if (Math.abs(dz) < Math.abs(dx) * 0.2) dz = 0; else if (Math.abs(dx) < Math.abs(dz) * 0.2) dx = 0; }
+  const L = Math.hypot(dx, dz), drag = L > p * 0.6, u = drag ? [dx / L, dz / L] : [Math.cos(a), -Math.sin(a)], wide = drag ? Math.min(12, Math.floor(L / p + 0.35) + 1) : w.wide, start = drag ? 0 : -(wide - 1) / 2, yaw = drag ? deg(Math.atan2(-u[1], u[0])) : from.yaw;
+  const all = [...bp.pieces], out: Ghost[] = []; let n = +nextId(kind, all).split('-')[1];
+  for (let r = 0; r < w.high; r++) { const half = w.stagger && r % 2 && wide > 1; for (let i = 0; i < wide - (half ? 1 : 0); i++) {
+    const s = (start + i + (half ? 0.5 : 0)) * p, piece: Piece = { id: `${kind}-${n}`, kind, x: r3(from.x + u[0] * s), y: 0, z: r3(from.z + u[1] * s), yaw };
+    piece.y = r3(restY(piece, all, sc.terrain) + (r ? 0 : lift)); const error = placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
+  } }
+  return out;
+}
 /** A whole arch or nothing. Both feet have to stand at one height. */
 function arch(at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
   const r = ARCH.inner + ARCH.thick / 2, a = rad(at.yaw), foot = (s: number) => surfaceAt(at.x + s * r * Math.cos(a), at.z - s * r * Math.sin(a), bp.pieces, sc.terrain), l = foot(-1), h = foot(1), list = archPieces(at.x, Math.max(l, h) + lift, at.z, at.yaw, +nextId('wedge', bp.pieces).split('-')[1]);

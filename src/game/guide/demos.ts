@@ -74,6 +74,7 @@ const make: Record<string, Make> = {
   wedge: { puts: [['arch', 0, 0]], mortar: true, hits: [hit(1.5, -0.6, 1.5, 240)], end: 6, eye: [2.8, 2.4, 5], at: [0, 0.9, 0], key: { type: 'shift', id: /^wedge/ }, falls: /^wedge-4/ },
   arch: { puts: [['arch', 0, 0], ['block', 0, 0]], hits: [{ t: 2, from: [0, 8, 0.01], target: [0, 2.6, 0], mass: 120, flight: 0.9 }], mortar: true, end: 6, eye: [3.5, 2.6, 5.5], at: [0, 1.2, 0], key: { type: 'impact' }, stands: /^wedge/ },
   merlon: { puts: [['plank', 0, 0], ['merlon', -0.85, 0.23]], hits: [hit(1.5, -0.85, 0.8, 42)], end: 5, eye: [3, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
+  timberWall: { puts: BUILDS.timberWall.parts, hits: [hit(1.5, 0.35, 1.6, 110)], end: 5, eye: [4, 2.6, 6], at: [0, 1.2, 0], key: { type: 'impact' }, stands: /^post/ },
   woodCrenels: { puts: BUILDS.woodCrenels.parts, hits: [hit(1.5, 0.85, 0.8, 70)], end: 5, eye: [2.8, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
   stoneCrenels: { puts: BUILDS.stoneCrenels.parts, hits: [hit(1.5, 0.91, 1.25, 120)], end: 5, eye: [2.8, 2, 4], at: [0, 0.8, 0], key: { type: 'impact' } },
   watchtower: { puts: BUILDS.watchtower.parts, units: [['archer', 0, -0.35]], hits: [hit(2, 0.64, 3.8, 220)], end: 6, eye: [5, 4.5, 7], at: [0, 2.6, 0], key: { type: 'impact' } },

@@ -13,7 +13,7 @@ import { newVillage, longScenario, priceOf } from '../src/sim/village.ts';
 import { newSurvival, survivalScenario, spend } from '../src/sim/survival.ts';
 import { raise } from '../src/game/actions.ts';
 import { useGame } from '../src/game/store.ts';
-import { ghosts, place } from '../src/game/editing.ts';
+import { WALL, ghosts, place } from '../src/game/editing.ts';
 import { CastleView } from '../src/game/view/castle.ts';
 
 function advance(sim: Simulation, frames: number) {
@@ -235,7 +235,7 @@ for (const tool of tools) {
       const built = place(parts, s)(blueprint);
       const order = { type: 'build' as const, pieces: built.pieces.slice(blueprint.pieces.length), fastenings: built.fastenings.slice(blueprint.fastenings.length), units: [] };
       assert.equal(order.pieces.length, BUILDS[tool].parts.length);
-      const stock = sim.realm!.s.stock, good = tool === 'woodCrenels' ? 'wood' : 'stone', bill = priceOf(order)[good]!;
+      const stock = sim.realm!.s.stock, good = BUILDS[tool].base === 'block' || BUILDS[tool].base === 'stone' ? 'stone' : 'wood', bill = priceOf(order)[good]!;
       stock[good] = bill - 1; sim.command(order);
       assert.ok(order.pieces.every(p => !sim.body(p.id))); assert.equal(stock[good], bill - 1);
       stock[good] = bill; sim.command(order);
@@ -243,3 +243,20 @@ for (const tool of tools) {
     } finally { sim.free(); }
   });
 }
+
+test('a sized stone wall goes down in staggered courses and stands; a timber wall follows its post count', () => {
+  const s = SCENARIOS.sandbox, bp = { ...s.starter, pieces: [], fastenings: [], units: [] }, at = { x: 0, z: 0, yaw: 0, roll: 0 };
+  const wall = ghosts({ tool: 'stone', yaw: 0, roll: null, lift: 0, fastenWith: 'mortar', wall: { ...WALL, wide: 4, high: 3 } }, at, at, bp, s);
+  assert.equal(wall.length, 4 + 3 + 4); assert.ok(wall.every(g => !g.error));
+  assert.deepEqual([...new Set(wall.map(g => g.piece!.y))].length, 3);
+  const after = place(wall, s, 'mortar')(bp), sim = new Simulation(RAPIER, after, { ...s, groups: [], impacts: [] });
+  try { advance(sim, 210); for (const p of after.pieces) { const b = sim.body(p.id)!; assert.ok(!b.shifted && Math.abs(sim.pos(b)[1] - p.y) < 0.05, p.id); } } finally { sim.free(); }
+  const dragged = ghosts({ tool: 'stone', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, wide: 2, high: 2 } }, at, { ...at, z: 2.76 }, bp, s);
+  assert.equal(dragged.filter(g => !g.piece!.y || g.piece!.y < 0.3).length, 4, 'a drag sets the width');
+  for (const [posts, n] of [[2, 2 + 2 + 1], [6, 6 + 4 + 2], [8, 8 + 4 + 2]] as const) {
+    const t = ghosts({ tool: 'timberWall', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, posts } }, at, at, bp, s);
+    assert.equal(t.length, n); assert.ok(t.every(g => !g.error), String(posts));
+  }
+  const decked = ghosts({ tool: 'timberWall', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, braces: false, deck: true } }, at, at, bp, s);
+  assert.deepEqual(decked.map(g => g.piece!.kind).sort(), ['beam', 'plank', 'post', 'post', 'post', 'post']);
+});

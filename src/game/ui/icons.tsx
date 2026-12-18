@@ -19,7 +19,7 @@ cuts.forEach((row, y) => row.forEach((name, x) => {
   positions.set(name, `${100 * x / (row.length - 1)}% ${100 * y / (cuts.length - 1)}%`);
 }));
 
-for (const [key, source] of [['merlon', 'post'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['zombie', 'people'], ['troll', 'hammer']]) {
+for (const [key, source] of [['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['zombie', 'people'], ['troll', 'hammer']]) {
   positions.set(key, positions.get(source) ?? positions.get('footman')!);
 }
 

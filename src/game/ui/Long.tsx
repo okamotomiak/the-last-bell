@@ -64,7 +64,7 @@ export function LongStatus() {
 const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight'];
 type Cat = 'Village' | 'Walls' | 'Traps' | 'Engines' | 'Soldiers';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
-  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'woodCrenels', 'steps', 'stairs', 'stone', 'block', 'arch', 'gate', 'stoneCrenels', 'watchtower'] },
+  { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] }, { name: 'Walls', icon: 'stone', kinds: ['post', 'beam', 'brace', 'plank', 'timberWall', 'woodCrenels', 'steps', 'stairs', 'stone', 'block', 'arch', 'gate', 'stoneCrenels', 'watchtower'] },
   { name: 'Traps', icon: 'caltrops', kinds: ['caltrops', 'snare', 'pit', 'oil', 'logroll'] }, { name: 'Engines', icon: 'ballista', kinds: ['rocks', 'ballista', 'mangonel'] }, { name: 'Soldiers', icon: 'guard', kinds: ['barracks', ...ARMY] },
 ];
 /** Everything that can be built by now, in the order of the dock. */

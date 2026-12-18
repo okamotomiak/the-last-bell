@@ -138,16 +138,16 @@ piece('build', 'merlon', [], {
   know: all.find(e => e.id === 'plank')!.know,
 });
 for (const id of Object.keys(BUILDS) as Build[]) {
-  const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels', tower = id === 'watchtower';
-  const title = tower ? 'Stone tower' : wood ? 'Wooden crenellations' : 'Stone crenellations';
+  const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels' || id === 'timberWall', tower = id === 'watchtower', frame = id === 'timberWall';
+  const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
   add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, [kind]) => sum + weight(kind), 0))]], {
     what: line,
-    how: [tower ? 'Great stones lie across the joints below. Smaller stones make a wider walk at the top.' : 'The raised ends are called merlons. The opening between them is a crenel.',
+    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Great stones lie across the joints below. Smaller stones make a wider walk at the top.' : 'The raised ends are called merlons. The opening between them is a crenel.',
       'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
-    steps: ['Aim at a level surface. Turn the preview until the opening faces the raiders.', wood ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
-      tower ? 'Set an archer on the flat platform between the raised sides.' : 'Leave room for a soldier on the walk behind the opening.'],
-    good: ['Sheltering archers', 'Covering a narrow approach'], bad: wood ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
-    also: [base, wood ? 'merlon' : 'mortar', 'archer'], know: all.find(e => e.id === base)!.know,
+    steps: [frame ? 'Set how many posts, then aim at level ground. Turn it so the braces face your side.' : 'Aim at a level surface. Turn the preview until the opening faces the raiders.', wood ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
+      frame ? 'Add a walkway on top to give archers a place to stand.' : tower ? 'Set an archer on the flat platform between the raised sides.' : 'Leave room for a soldier on the walk behind the opening.'],
+    good: frame ? ['Building a long wall fast', 'Holding back a crowd'] : ['Sheltering archers', 'Covering a narrow approach'], bad: wood ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
+    also: [base, frame ? 'brace' : wood ? 'merlon' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
   });
 }
 add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
