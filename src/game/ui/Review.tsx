@@ -1,6 +1,6 @@
 'use client';
 import { humanName, namesIn } from '../names.ts';
-import { moodletsAt } from '../moodlets.ts';
+import { moodletsAt, signs, type MoodIcon } from '../moodlets.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cost, isBow, isTrap, isKind, label, type EngineType, type UnitKind } from '../../sim/model.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
@@ -127,17 +127,23 @@ function Tally({ r, id, at, folk }: { r: Recording; id: string; at: number; folk
   if (!got.length && !d.shots) return null;
   return <section className="tally"><h3>What {folk ? 'they' : 'it'} did</h3><dl>{d.shots > 0 && <div><dt>Shots</dt><dd>{d.shots}</dd></div>}{got.map(([k, n, who]) => <div key={k}><dt>{k}</dt><dd>{n}</dd><dd className="dim">{namesIn(who, r)}</dd></div>)}</dl>{!got.length && <p className="dim">{at === Infinity ? 'Nothing hit.' : 'Nothing hit yet.'}</p>}</section>;
 }
+function MoodSymbol({ icon }: { icon: MoodIcon }) {
+  const [column, row] = signs[icon];
+  return <span className="mood-symbol" aria-hidden="true" data-mood={icon}
+    style={{ backgroundPosition: `${column * 100 / 4}% ${row * 100 / 3}%` }} />;
+}
+
 /** Current thoughts share the diagram's wounds and the replay cursor. */
 function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
   const c = player.cursor, out = isDown(r, b.id, c), hp = out ? 0 : hpAt(r, b.slot, c);
   const list = injuriesAt(r, b.id, c), thoughts = moodletsAt(r, b, c, list);
   return <>
     {thoughts.length > 0 && <ul className="moodlets" aria-label="Moodlets">
-      {thoughts.map(m => <li key={m.title}><Icon n={m.icon} size={24} />
+      {thoughts.map(m => <li key={m.icon}><MoodSymbol icon={m.icon} />
         <span><strong className={m.tone}>{m.title}</strong> {m.text}</span></li>)}
     </ul>}
     <PersonCondition type={b.type} id={b.nameId ?? b.id} hp={hp} out={out} list={list} bow={isBow(b.type)}
-      describesLeg={thoughts.some(t => t.icon === 'healer') && list.some(w => w.part.startsWith('leg'))} />
+      describesLeg={thoughts.some(t => t.icon === 'limp' || t.icon === 'legs')} />
   </>;
 }
 type Tab = 'why' | 'events' | 'minds' | 'runs';
