@@ -129,6 +129,7 @@ export class Index {
   /** where a piece was last chopped */
   chops = new Map<string, V3>();
   hurts = new Map<string, number[]>();
+  down = new Map<string, number>();
   wounds = new Map<string, Wound[]>();
   heals = new Map<string, number[]>();
   exchanges: Exchange[] = [];
@@ -191,6 +192,7 @@ export class Index {
         if (f && f[1] === Infinity && e.type === 'doused') f[1] = e.tick;
       }
       if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
+      if (e.type === 'down') this.down.set(e.id, e.tick);
       if (e.type === 'hurt') this.hurts.set(e.id, [...(this.hurts.get(e.id) ?? []), e.tick]);
       // A worker repairing equipment names it as 'other'. Healing only names the patient.
       if (e.type === 'repair' && !e.other && r.scenario.village) this.heals.set(e.id, [...(this.heals.get(e.id) ?? []), e.tick]);

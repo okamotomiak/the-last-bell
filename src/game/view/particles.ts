@@ -1,9 +1,10 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import * as THREE from 'three';
 import { hash } from '../../sim/math.ts';
-import { POSE, alive, frameAt, indexOf, placeAt, pose, since, type Recording, type Thump } from '../recording.ts';
+import { POSE, alive, frameAt, indexOf, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
+import { sole, stainHeight } from './contact.ts';
 import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
 import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
@@ -182,13 +183,43 @@ export class Particles {
   }
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
   private blood(r: Recording, tick: number) {
-    const ix = indexOf(r);
+    const ix = indexOf(r), fi = frameAt(r, tick);
+    const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number) => {
+      const y = stainHeight(r, tick, fi, x, base, z, radius);
+      if (y !== null) this.put(POOL, x, y + .012, z, radius, this.tone, alpha, 0, 0, seed);
+    };
     for (const w of r.wounds ?? []) {
-      if (w.tick > tick) break; const age = tick - w.tick, slot = ix.slot.get(w.id); if (w.part === 'shield' || w.how === 'burn' || w.old || slot === undefined || age > 3000) continue; const b = r.bodies[slot], k = w.tick * 31 + slot; let t = this.trails.get(w); if (!t) this.trails.set(w, (t = { fi: frameAt(r, w.tick), at: [] }));
-      for (; t.fi < r.frames.length && t.at.length < 14 && r.frames[t.fi].tick < Math.min(b.died, w.tick + 600); t.fi += 4) { const p = placeAt(r, slot, t.fi), l = t.at[t.at.length - 1]; if (p && (!l || Math.hypot(p[0] - l[0], p[2] - l[2]) > 0.45)) t.at.push([p[0], p[1] - 0.84, p[2], r.frames[t.fi].tick]); }
-      const fade = Math.min(1, (3000 - age) / 600), dry = Math.min(1, age / 1500), c = this.tone.copy(cBLOOD[0]).lerp(DRIED, dry);
-      if (!w.last) for (let i = 0; i < t.at.length; i++) { const d = t.at[i]; if (d[3] > tick) break; this.put(POOL, d[0] + (hash(k, i) - 0.5) * 0.25, d[1], d[2] + (hash(k, i + 40) - 0.5) * 0.25, 0.07 + 0.1 * hash(k, i + 80), c, 0.85 * fade, 0, 0, hash(k, i)); }
-      else if (age > 25) { const p = placeAt(r, slot, frameAt(r, Math.min(tick, b.died - 1, w.tick + 280))); if (p) { const u = Math.min(1, (age - 25) / 260), R = (0.3 + 0.5 * hash(k, 2)) * (1 - (1 - u) ** 3); this.put(POOL, p[0], p[1] - (b.dims?.[0] ?? 0.27) + 0.02, p[2], R, c, 0.92 * fade, 0, 0, hash(k, 3)); for (let i = 0; i < 5; i++) { const a = hash(k, i + 10) * 6.283, q = 0.5 + hash(k, i + 20) * 0.6; this.put(POOL, p[0] + Math.cos(a) * q, p[1] - (b.dims?.[0] ?? 0.27) + 0.02, p[2] + Math.sin(a) * q, 0.05 + 0.1 * hash(k, i + 30), c, 0.85 * fade * Math.min(1, u * 5), 0, 0, hash(k, i)); } } }
+      if (w.tick > tick) break;
+      const age = tick - w.tick, slot = ix.slot.get(w.id);
+      if (w.part === 'shield' || w.how === 'burn' || w.old || slot === undefined || age > 3000) continue;
+      const b = r.bodies[slot], k = w.tick * 31 + slot, fade = Math.min(1, (3000 - age) / 600);
+      this.tone.copy(cBLOOD[0]).lerp(DRIED, Math.min(1, age / 1500));
+      if (!w.last) {
+        let t = this.trails.get(w);
+        if (!t) this.trails.set(w, t = { fi: frameAt(r, w.tick), at: [] });
+        const stop = Math.min(b.died, w.tick + 600, ix.down.get(b.id) ?? Infinity);
+        for (; t.fi <= fi && t.at.length < 14 && r.frames[t.fi].tick < stop; t.fi += 4) {
+          const at = r.frames[t.fi].tick, p = this.buf, l = t.at.at(-1);
+          if (pose(r, slot, at, t.fi, p) && (!l || Math.hypot(p[0] - l[0], p[2] - l[2]) > .45))
+            t.at.push([p[0], sole(p, b.dims), p[2], at]);
+        }
+        for (let i = 0; i < t.at.length; i++) {
+          const [x, base, z, at] = t.at[i]; if (at > tick) break;
+          mark(x + (hash(k, i) - .5) * .25, base, z + (hash(k, i + 40) - .5) * .25,
+            .07 + .1 * hash(k, i + 80), .85 * fade, hash(k, i));
+        }
+      } else if (age > 25) {
+        const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
+        if (pose(r, slot, at, frameAt(r, at), p)) {
+          const base = sole(p, b.dims), u = Math.min(1, (age - 25) / 260);
+          mark(p[0], base, p[2], (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3));
+          for (let i = 0; i < 5; i++) {
+            const a = hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * .6;
+            mark(p[0] + Math.cos(a) * q, base, p[2] + Math.sin(a) * q,
+              .05 + .1 * hash(k, i + 30), .85 * fade * Math.min(1, u * 5), hash(k, i));
+          }
+        }
+      }
       if (age < 130 && pose(r, slot, w.tick, frameAt(r, w.tick), this.buf)) {
         const q = this.buf, yaw = Math.atan2(2 * (q[4] * q[6] + q[3] * q[5]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])) + w.yaw, big = w.last && w.how !== 'arrow', s = age / HZ, y = q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
         this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cBLOOD, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);

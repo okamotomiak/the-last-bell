@@ -51,7 +51,7 @@ export const wargShapes = {
   paw: shape(k => k.box(.124, .1, .206, { c: nose, at: [0, 0, .036] }, .031)),
 };
 
-const body = new THREE.Matrix4(), head = new THREE.Matrix4(), limb = new THREE.Matrix4();
+const body = new THREE.Matrix4(), head = new THREE.Matrix4(), limb = new THREE.Matrix4(), rolled = new THREE.Matrix4();
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vector3();
 type Parts = Record<keyof typeof wargShapes, Batch>;
 const downAxis = new THREE.Vector3(0, -1, 0), axis = new THREE.Vector3(), stretch = new THREE.Vector3();
@@ -69,6 +69,19 @@ const paws = ['armR', 'armL', 'legR', 'legL'] as const;
 // forelegs, fold them towards the belly in flight and reach before landing.
 export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: number,
   distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number, actor?: ActorBatch) {
+  const fallen = code === ANIM.down;
+  const fold = fallen ? THREE.MathUtils.smoothstep(p, 0, .42) : 0;
+  const roll = fallen ? THREE.MathUtils.smoothstep(p, .19, .79) : 0;
+  const rest = fallen ? THREE.MathUtils.smoothstep(p, .43, 1.06) : 0;
+  const direction = seed < .5 ? -1 : 1;
+  const centre = .727 - .31 * fold - .17 * roll;
+  if (fallen) {
+    // Roll around the ribcage, keeping its underside on the recorded floor.
+    const angle = direction * (1.56 * roll + .1 * Math.sin(Math.PI * rest));
+    joint(rolled, feet, 0, centre, 0, 0, 0, angle);
+    joint(rolled, rolled, 0, -centre, 0);
+    feet = rolled;
+  }
   pen.r = pen.g = pen.b = 1;
   if (actor) {
     baseTurn.setFromRotationMatrix(feet);
@@ -84,17 +97,17 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     }
   }
   const run = leap || down ? 0 : clamp(speed / 3.5, 0, 1);
-  const phase = distance / 2.14 + seed, beat = phase * tau;
+  const phase = (fallen ? 0 : distance / 2.14) + seed, beat = phase * tau;
   const spring = leap ? Math.sin(p * Math.PI) : 0;
   const bite = code === ANIM.strike ? Math.pow(Math.sin(p * Math.PI), 6) : 0;
-  const breath = Math.sin(time * 3.6 + seed * 9);
-  const h = .727 + run * .052 * Math.cos(beat) + .012 * breath - .064 * bite - .09 * flop;
-  const pitch = leap ? -.41 * Math.cos(p * Math.PI) : .108 * run * Math.sin(beat) + .09 * bite;
+  const breath = fallen ? 0 : Math.sin(time * 3.6 + seed * 9);
+  const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .064 * bite - .09 * flop;
+  const pitch = fallen ? .22 * Math.sin(fold * Math.PI) : leap ? -.41 * Math.cos(p * Math.PI) : .108 * run * Math.sin(beat) + .09 * bite;
   joint(body, feet, 0, h, 0, pitch, .04 * run * Math.sin(beat), injured < 0 ? 0 : injured % 2 ? .08 : -.08);
   if (actor) actor.bone(0, body); else parts.barrel.put(body);
-  joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat), .2 * breath);
+  joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat) + .31 * rest, .2 * breath + direction * .38 * rest);
   if (actor) actor.bone(2, limb); else parts.brush.put(limb);
-  joint(head, body, 0, .191 - .07 * bite, .548 + .146 * bite, .055 + .08 * breath - pitch * .45, .048 * breath);
+  joint(head, body, 0, .191 - .07 * bite, .548 + .146 * bite, .055 + .08 * breath - pitch * .45 + .58 * fold - .22 * rest, .048 * breath - direction * .14 * rest);
   if (actor) actor.bone(1, head); else parts.wolf.put(head);
   const gape = code === ANIM.strike ? Math.sin(Math.min(1, p * 1.9) * Math.PI) : 0;
   if (actor) {
@@ -116,8 +129,9 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     const stretch = front ? .34 - .37 * spring : -.41 + .45 * p;
     const dz = leap ? stretch : step * .76 * run;
     const z = front ? .319 : -.367, y = h - Math.sin(pitch) * z;
-    const footY = down ? .38 : leap ? .06 + .31 * spring + (front ? 1 - p : p) * .09 : .052 + lift;
-    const footZ = z + (leap ? dz - .12 * sign * spring : dz + sign * .06);
+    const tuck = fallen ? THREE.MathUtils.smoothstep(p, front ? 0 : .14, front ? .4 : .58) : 0;
+    const footY = fallen ? .052 + .09 * tuck - (.32 + side * .06) * rest : down ? .38 : leap ? .06 + .31 * spring + (front ? 1 - p : p) * .09 : .052 + lift;
+    const footZ = z + (leap ? dz - .12 * sign * spring : dz + sign * .06) + sign * (.32 * tuck - .16 * rest) + .095 * side * rest;
     const dy = y - footY, stride = footZ - z, len = Math.max(.001, Math.hypot(dy, stride));
     // Limit the elbow fold to leave room for the textured chest and
     // haunches when all four paws tuck under the body in flight.

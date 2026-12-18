@@ -1,3 +1,4 @@
+import { actorName, outfits, villagerIndex } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
@@ -199,11 +200,7 @@ const LOOK: Record<Exclude<RaiderType, 'warg'> | UnitKind, Look> = {
   villager: { tunic: '#c9b184', sleeve: '#e0d8c2', leg: '#6b5a45', head: 'straw', extra: [] },
   torch: { tunic: '#332a27', sleeve: '#a53c26', leg: '#2b2727', head: 'hood', headC: '#4a1d17', extra: [['oilGear']], under: ['mask'], hair: '#a53c26', right: 'brand', k: 0.97 },
 };
-/** Villagers, picked by seed: men in straw hats, caps and bare heads, women in skirts with scarves and braids. */
-const FOLK: Look[] = ([
-  ['#c48a45', '#e6dcc4', '#5d4c3a', 'straw', '#4f9c82', '#6b4a2c', ''], ['#4f8f7c', '#e6dcc4', '', 'scarf', '#d6943c', '#8a5a30', '#8a6a48'], ['#8c6a4a', '#d8c79c', '#4a5550', 'cap', '#d6943c', '#3c2a20', 'w'], ['#d9cba6', '#efe7d3', '', 'straw', '#c07a3a', '#a9713a', '#5f7f86'],
-  ['#5f7f86', '#e0d8c2', '#6b5a45', 'hair', '#a2672f', '#a2672f', 'w'], ['#c98f45', '#efe7d3', '', 'scarf', '#4f9c82', '#4a3022', '#6f5b48'], ['#a8a17c', '#e6dcc4', '#5b4636', 'straw', '#8a5a3a', '#2f2420', ''], ['#7d5f52', '#e6dcc4', '', 'hair', '#c58f48', '#c58f48', '#4f8f7c'],
-] as const).map(([tunic, sleeve, leg, head, headC, hair, x]) => ({ tunic, sleeve, leg: leg || '#5d4c3a', head, headC, hair, under: [...(head === 'straw' || head === 'cap' ? ['hair' as const] : []), ...(leg ? (x ? ['whiskers' as const] : []) : ['braid' as const])], extra: leg ? [['smock']] : [], bare: true, skirt: leg ? undefined : x, k: leg ? 1 : 0.95 }));
+const FOLK: Look[] = outfits.map(([tunic, sleeve, leg, head, headC, hair, x]) => ({ tunic, sleeve, leg: leg || '#5d4c3a', head, headC, hair, under: [...(head === 'straw' || head === 'cap' ? ['hair' as const] : []), ...(leg ? (x ? ['whiskers' as const] : []) : ['braid' as const])], extra: leg ? [['smock']] : [], bare: true, skirt: leg ? undefined : x, k: leg ? 1 : 0.95 }));
 const look = Object.fromEntries([...Object.entries(LOOK), ...FOLK.map((l, i) => [`folk${i}`, l] as const)].map(([k, l]) => [k, { ...l, T: new THREE.Color(l.tunic), S: new THREE.Color(l.sleeve), L: new THREE.Color(l.leg), H: new THREE.Color(l.headC ?? '#fff'), D: new THREE.Color(l.shieldC ?? '#fff'), C: new THREE.Color(l.cape ?? '#fff'), R: new THREE.Color(l.hair ?? '#fff'), K: new THREE.Color(l.skirt ?? '#fff'), X: l.extra.map(([s, c]) => ({ s, c: new THREE.Color(c ?? '#fff') })) }])) as unknown as Record<string, Look & Record<'T' | 'S' | 'L' | 'H' | 'D' | 'C' | 'R' | 'K', THREE.Color> & { X: { s: Shape; c: THREE.Color }[] }>;
 const RAGS = ['#80674f', '#666f6a', '#8e8463', '#6e4d3e', '#554b4f'].map(c => new THREE.Color(c));
 const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), FLESH = new THREE.Color(COL.skin);
@@ -421,8 +418,63 @@ function setPose(type: string, code: number, p: number, gait: number, amp: numbe
       J[RX] = J[LX] = .71; J[RE] = J[LE] = -.28;
     }
   }
-  if (code === ANIM.down || flop > 0.01) { const f = code === ANIM.down ? Math.max(flop, 0.6) : flop, k = (i: number, v: number) => { J[i] += (v - J[i]) * f; }; k(HY, 0); k(TP, 0.1); k(TR, 0.12); k(RX, -0.5 - seed); k(LX, 0.2 - seed * 0.8); k(RZ, -0.95); k(LZ, 0.7); k(RE, -0.5); k(LE, -0.25); k(RH, -0.15); k(LH, 0.12 - seed * 0.4); k(RK, 0.5); k(LK, 0.25 + seed * 0.5); k(HP, 0.15); k(HW, 0.5); k(WR, 0.9); k(SX, 0.52); k(SYY, 0.2); k(SZ, 0.29); k(SR, 0.92); k(GR, 0); k(GL, 0); }
+  if (flop > 0.01) { const f = flop, k = (i: number, v: number) => { J[i] += (v - J[i]) * f; }; k(HY, 0); k(TP, 0.1); k(TR, 0.12); k(RX, -0.5 - seed); k(LX, 0.2 - seed * 0.8); k(RZ, -0.95); k(LZ, 0.7); k(RE, -0.5); k(LE, -0.25); k(RH, -0.15); k(LH, 0.12 - seed * 0.4); k(RK, 0.5); k(LK, 0.25 + seed * 0.5); k(HP, 0.15); k(HW, 0.5); k(WR, 0.9); k(SX, 0.52); k(SYY, 0.2); k(SZ, 0.29); k(SR, 0.92); k(GR, 0); k(GL, 0); }
 }
+// The recorded capsule still drives translation, impact direction and bounce.
+// Use independent joint timings for the buckle, the reach and the final rest.
+// t is elapsed recording time, so pausing or seeking never advances a fall.
+function collapse(type: string, t: number, feet: THREE.Matrix4, seed: number) {
+  const e = feet.elements, back = e[9], side = e[1], roll = seed < .5 ? -1 : 1;
+  const age = t / (type === 'troll' ? 1.27 : .91 + .17 * seed);
+  const flat = 1 - seg(Math.abs(e[5]), .03, .71);
+  const fold = seg(age, 0, .32) * (1 - flat), catchArm = seg(age, .06, .38) * (1 - flat);
+  const settle = seg(age, .36, 1.15), recoil = Math.sin(PI * seg(age, 0, .26));
+  const rest = Math.max(settle, flat), faceUp = seg(back, -.6, .55);
+  J.fill(0);
+  J[HY] = -(.14 + .055 * seed) * fold * fold;
+  J[TP] = (.49 + back * .16) * fold - .18 * recoil + .045 * back * flat;
+  J[TR] = roll * (.18 * fold - .09 * recoil) - .20 * side * flat;
+  J[TY] = roll * (.23 * recoil - .32 * fold + .12 * flat);
+  J[HP] = -.27 * recoil + .37 * seg(age, .12, .51) * (1 - flat) + .09 * back * flat;
+  J[HW] = roll * (.28 * fold + (.41 + .32 * seed) * rest);
+  for (const s of [-1, 1]) {
+    const right = s < 0, lead = s === roll, lag = lead ? 0 : .06;
+    const knee = seg(age, lag, .28 + lag) * (1 - flat);
+    const kick = 1 - seg(age, .58 + lag, 1.31 + lag);
+    const curl = (.08 + .23 * faceUp + (lead ? .45 : .16) * kick + .13 * seed) * flat;
+    J[right ? RH : LH] = -(lead ? .83 : .53) * knee + (.02 - .66 * faceUp) * curl;
+    J[right ? RK : LK] = .05 + (lead ? 1.65 : 1.46) * knee + curl;
+    const lower = seg(age, .38 + lag, .98 + lag);
+    J[right ? RX : LX] = -.21 - (lead ? .91 : .58) * catchArm + .25 * recoil + (.12 - .18 * seed) * lower;
+    J[right ? RZ : LZ] = s * (.17 + (lead ? .68 : .43) * catchArm + (lead ? .74 : .39) * flat);
+    J[right ? RE : LE] = -.79 + .53 * catchArm + (lead ? .48 : .16) * rest;
+  }
+  J[WR] = -.38 + 1.26 * seg(age, .14, .69);
+  J[WL] = .4 + .62 * rest;
+  J[SX] = .32 + .19 * catchArm + .28 * flat;
+  J[SYY] = .25 - .14 * fold;
+  J[SZ] = (type === 'shield' ? .55 : .4) - .14 * flat;
+  J[SR] = (type === 'shield' ? .1 : .59) + .22 * fold;
+  return flat;
+}
+
+// Rotate the entire leg at the hip so a lifted boot comes to rest as
+// the body rolls onto its side. Keep the knee bend and both segment lengths.
+function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: number, weight: number) {
+  joint(M2, upper, 0, -.41, 0, knee);
+  const e = M2.elements;
+  const bottom = floor + .04 * scale + .09 * Math.abs(e[9]) + .058 * Math.abs(e[1]);
+  O.setFromMatrixPosition(upper);
+  T.set(0, -.392, .045).applyMatrix4(M2).sub(O);
+  const len = T.length(), y = Math.max(bottom - O.y, mix(T.y, bottom - O.y, weight));
+  const lateral = Math.hypot(T.x, T.z);
+  if (lateral < .001 || Math.abs(y) >= len) return;
+  const k = Math.sqrt(len * len - y * y) / lateral;
+  V1.set(T.x * k, y, T.z * k);
+  QW.setFromUnitVectors(T.normalize(), V1.normalize());
+  upper.premultiply(M3.makeRotationFromQuaternion(QW)).setPosition(O);
+}
+
 function bootReach(hip: number, knee: number) {
   const pitch = hip + knee, toe = Math.sin(pitch);
   // Lowest point of the bevelled boot under the two leg segments.
@@ -585,9 +637,16 @@ const DV = new THREE.Vector3(), PW = new THREE.Vector3(), SV = new THREE.Vector3
 const R0 = new THREE.Matrix4(), PV = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), HR = new THREE.Matrix4(), HL = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), O = new THREE.Vector3();
 const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255;
 /** Bends an arm so the hand gets to t, in the frame of the chest. s is the side. Writes the upper arm into out and returns the bend of the elbow. */
-function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3, shoulder: number) {
+function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3, shoulder: number, grounded = 0) {
   t.x -= s * shoulder; t.y -= 0.48; const L = clamp(t.length(), 0.14, UA + FA - 0.004), e = Math.acos(clamp((L * L - UA * UA - FA * FA) / (2 * UA * FA), -1, 1)); B2.copy(t).normalize(); H.set(0, -UA - FA * Math.cos(e), FA * Math.sin(e)).normalize();
-  B3.set(s * 0.55, -0.8, -0.35).addScaledVector(B2, -B3.dot(B2)).normalize(); B1.crossVectors(B2, B3); BB.makeBasis(B1, B2, B3); B3.crossVectors(XA, H); BA.makeBasis(XA, H, B3).transpose(); BB.multiply(BA).setPosition(s * shoulder, 0.48, 0); out.multiplyMatrices(chest, BB); return -e;
+  B3.set(s * 0.55, -0.8, -0.35);
+  if (grounded) {
+    // Reject the downward component of the elbow bend as the arm lands.
+    const m = chest.elements;
+    B1.set(m[1], m[5], m[9]).normalize();
+    B3.addScaledVector(B1, grounded * Math.max(0, .15 - B3.dot(B1)));
+  }
+  B3.addScaledVector(B2, -B3.dot(B2)).normalize(); B1.crossVectors(B2, B3); BB.makeBasis(B1, B2, B3); B3.crossVectors(XA, H); BA.makeBasis(XA, H, B3).transpose(); BB.multiply(BA).setPosition(s * shoulder, 0.48, 0); out.multiplyMatrices(chest, BB); return -e;
 }
 
 // While spanning, both hands follow the string on either side of the rail.
@@ -750,16 +809,18 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number) {
     this.torch = null;
     if (type === 'warg') {
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));
       return;
     }
-    this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${Math.floor(seed * 997) % FOLK.length}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;
+    this.ws = ws; this.tick = tick; const L = (type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman, hurt = hp < 0.67 && !ws.length, end = this.gore && code === ANIM.down ? ws[ws.length - 1] : undefined, off = end?.last && end.tick <= tick && SEVERS.has(end.how) && hash(end.tick, seed * 99 | 0) < 0.7 ? end : undefined;
     const amp = clamp(speed / 1.6, 0, 1), K = (L.k ?? 1) * scale;
     if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
-    setPose(type, code, prog, w.d * 4.6 / (type === 'troll' ? scale : 1), amp, time, seed, hurt, flop);
+    const down = code === ANIM.down;
+    const landed = down ? collapse(type, prog, feet, seed) : 0;
+    if (!down) setPose(type, code, prog, w.d * 4.6 / (type === 'troll' ? scale : 1), amp, time, seed, hurt, flop);
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     const bracing = duel ? fight(type, prog, duel, K) : 0;
@@ -768,7 +829,7 @@ export class PeopleArt {
       J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
     }
-    if (L.skirt && flop < 0.3) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
+    if (!down && L.skirt && flop < 0.3) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
@@ -782,10 +843,11 @@ export class PeopleArt {
       J[GS] = P[GS];
     }
     const quick = code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot;
-    const k = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
+    const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
+    const k = down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     w.fresh = false;
-    const name = type === 'villager' && L.skirt ? 'goodwife' : type;
+    const name = actorName(type, seed);
     const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
     const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     // Match the ground after interpolation, even on the way into a squat.
@@ -847,6 +909,22 @@ export class PeopleArt {
         const tilt = code === ANIM.move ? Math.min(0.46, P[TP] + 0.16) : Math.min(0.32, P[TP] + 0.07);
         joint(SH, PV, P[SX], P[SYY], P[SZ], tower ? -tilt : 0, P[SR]);
       }
+      if (landed && floor !== undefined && holding) {
+        // Turn the board flat around its handle before solving the elbow.
+        SH.decompose(O, boardQ, SV);
+        // Follow a rolling body continuously through side-on contact.
+        const turn = seg(feet.elements[9], -.56, .56) * PI, face = -Math.cos(turn);
+        T.set(0, 0, 1).applyQuaternion(boardQ);
+        V1.setFromMatrixColumn(feet, 2).setY(0).normalize().multiplyScalar(Math.sin(turn)).setY(face);
+        boardTurn.setFromUnitVectors(T, V1).multiply(boardQ);
+        O.y = mix(O.y, floor + K * (.075 + Math.max(0, face) * (depth + .08)), landed);
+        SH.compose(O, boardQ.slerp(boardTurn, landed), SV);
+      }
+      if (floor !== undefined && holding) {
+        const e = SH.elements;
+        const rim = Math.abs(e[1]) * .35 + Math.abs(e[5]) * (tower ? .64 : .36) + Math.abs(e[9]) * .092;
+        e[13] = Math.max(e[13], floor + rim);
+      }
       if (holding && duel && bracing > 0) cover(duel, bracing, K, tower);
       if (holding) {
         // Kick the board before the elbow solve so the grip and every
@@ -904,6 +982,7 @@ export class PeopleArt {
     }
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05);
+      if (down && floor !== undefined) landBoot(M1, knee, floor, K, landed * seg(prog, .31, 1.13));
       if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
       const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
@@ -919,9 +998,16 @@ export class PeopleArt {
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P, slide);
         bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(Math.min(1, hold)).add(V1), shoulder); }
+      if (landed && floor !== undefined && (r || !holding)) {
+        // Let the hand find the ground while the elbow can still bend.
+        joint(M2, M1, 0, -UA, 0, bend);
+        T.set(0, -FA, 0).applyMatrix4(M2);
+        T.y = mix(T.y, floor + K * (r && type === 'troll' ? .16 : .085), landed);
+        bend = reach(M1, PV, s, T.applyMatrix4(INV.copy(PV).invert()), shoulder, landed);
+      }
       if (!r && holding) {
         T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV);
-        bend = reach(M1, PV, s, T, shoulder);
+        bend = reach(M1, PV, s, T, shoulder, landed);
       }
 
       if (actor) actor.bone(r ? 2 : 6, M1);
@@ -985,6 +1071,21 @@ export class PeopleArt {
       } else if (code === ANIM.repair) this.put('mallet', HR, null);
       else if (code === ANIM.carry) this.put(this.wheat && seed * 31 % 1 > .72 ? 'sheaf' : seed * 31 % 1 < .5 ? 'load' : 'bag', GM, null);
       else if (led && P[GL] > .4) this.put('mattock', GM, null);
+    }
+    if (down && floor !== undefined && (L.right || L.bow)) {
+      // Pivot the shaft at the wrist. Its long axis is local +Z.
+      const hand = L.bow ? HL : HR;
+      hand.decompose(O, boardQ, SV);
+      T.set(0, 0, 1).applyQuaternion(boardQ);
+      V1.copy(T).setY(0);
+      if (V1.lengthSq() < .001) V1.setFromMatrixColumn(feet, 1).setY(0);
+      boardTurn.setFromUnitVectors(T, V1.normalize()).multiply(boardQ);
+      const long = L.right === 'spear' || L.right === 'longsword';
+      const tip = (long ? 1.35 : .83) * K, heel = (long ? .8 : L.bow ? .72 : .21) * K;
+      const reach = Math.max(-T.y * tip, T.y * heel);
+      const clearance = O.y - floor - (type === 'troll' ? .155 : .07) * K;
+      const limit = reach > clearance ? 1 - clamp(clearance / Math.max(.001, reach), 0, 1) : 0;
+      hand.compose(O, boardQ.slerp(boardTurn, Math.max(landed, Math.sqrt(limit))), SV);
     }
     const inGrip = led && P[GR] > 0.4 && !free;
     if (inGrip && (L.right === 'sword' || L.right === 'spear')) {

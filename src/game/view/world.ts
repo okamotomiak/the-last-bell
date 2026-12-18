@@ -204,7 +204,7 @@ export class World {
           this.place('coast', x + side * 1.22, -1.22, z, side * 0.06, 3.4, 2.39, 5.75);
         }
       }
-    this.scatter(add, high); this.peaks(); for (const m of s.moats ?? []) this.water(m); if (s.land === 'sea') this.water({ x0: -260, x1: 260, z0: -260, z1: 110 }); this.cloth = this.scene(add);
+    this.scatter(add, high, l.ground); this.peaks(); for (const m of s.moats ?? []) this.water(m); if (s.land === 'sea') this.water({ x0: -260, x1: 260, z0: -260, z1: 110 }); this.cloth = this.scene(add);
     if (s.id === 'long') {
       const geo = new THREE.CircleGeometry(1, 13), pos = geo.attributes.position;
       for (let i = 1; i < pos.count; i++) { const k = 0.76 + hash(i % 13, 31) * 0.38; pos.setXY(i, pos.getX(i)*k, pos.getY(i)*k); }
@@ -219,14 +219,38 @@ export class World {
   /** A tiny copy of the sky that metal can mirror. */
   bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
   private clear(x: number, z: number, pad: number) { const s = this.s; return !s.terrain.some(t => Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
-  private scatter(add: (b: Batch) => Batch, high: boolean) {
+  private scatter(add: (b: Batch) => Batch, high: boolean, ground: THREE.BufferGeometry) {
     const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = high ? 3400 : 900;
     for (let i = 0; M.length < n && i < n * 5; i++) { const x = y.x0 - 7 + hash(i, 1) * (y.x1 - y.x0 + 14), z = y.z0 - 5 + hash(i, 2) * (y.z1 - y.z0 + 20), inside = inRect(y, x, z), h = landHeight(s, x, z), tuft = vn(x * 0.5, z * 0.5, 9); if (!this.clear(x, z, 0.15) || Math.abs(x - pathX(s, z)) < 1.1 + hash(i, 5) || tuft < (inRect(s.build, x, z, 0.4) ? 0.68 : inside ? 0.46 : 0.3)) continue; const hh = landHeight(s, x + 0.4, z), hz = landHeight(s, x, z + 0.4); if (Math.abs(hh - h) + Math.abs(hz - h) > 0.4) continue; const sc = 0.6 + hash(i, 3) * 0.8; M.push(new THREE.Matrix4().compose(v.set(x, h - 0.01, z), q.setFromEuler(e.set(0, hash(i, 4) * 6.28, 0)), k.set(sc, sc * (inside ? 0.75 : 1.15), sc))); }
     this.tufts = M; this.grassB = add(new Batch(grassGeo(), { cap: Math.max(1, M.length), cast: false, mat: fxCloth })); this.groom([]);
-    const R: THREE.Matrix4[] = [], put = (x: number, z: number, r: number, i: number, sink = 0.35) => R.push(new THREE.Matrix4().compose(v.set(x, landHeight(s, x, z) + r * (0.5 - sink), z), q.setFromEuler(e.set(hash(i, 1) * 6, hash(i, 2) * 6, hash(i, 3) * 6)), k.set(r, r * (0.7 + hash(i, 4) * 0.5), r * (0.8 + hash(i, 5) * 0.4))));
-    for (const [j, t] of s.terrain.entries()) if (t.h[1] > 1.1 && !t.as) for (let i = 0; i < 9; i++) { const a = hash(i, j + 20), out = Math.sign(t.c[0]) || 1, x = t.c[0] + out * t.h[0] * (0.2 + a), z = t.c[2] + (i % 3 ? -1 : 1) * t.h[2] * hash(i, j + 30); if (!this.clear(x, z, 0.6)) { const rr = 0.5 + hash(i, j + 9) * 0.8; if (Math.abs(x - t.c[0]) > t.h[0] - rr - 0.6 && !inRect(s.build, x, z, rr)) { R.push(new THREE.Matrix4().compose(v.set(x, t.c[1] + t.h[1] + rr * 0.2, z), q.setFromEuler(e.set(i, i * 2, j)), k.set(rr, rr * 0.9, rr))); } } else put(x, z, 0.4 + a * 0.5, i + j * 11); }
+    // Sample the triangulated hillside once at placement. Its jittered vertices
+    // can be well below the continuous height function on a steep slope.
+    const hill = new THREE.Mesh(ground, new THREE.MeshBasicMaterial()), ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, -1, 0);
+    const R: THREE.Matrix4[] = [], put = (x: number, z: number, r: number, i: number, sink = 0.35) => {
+      ray.ray.origin.set(x, 100, z);
+      const hit = ray.intersectObject(hill, false)[0];
+      if (!hit || (hit.face?.normal.y ?? 0) < .62) return;
+      R.push(new THREE.Matrix4().compose(v.set(x, hit.point.y + r * (0.5 - sink), z),
+        q.setFromEuler(e.set(hash(i, 1) * 6, hash(i, 2) * 6, hash(i, 3) * 6)),
+        k.set(r, r * (0.7 + hash(i, 4) * 0.5), r * (0.8 + hash(i, 5) * 0.4))));
+    };
+    // Both the kit and the fallback crag have bevelled lips. Keep the whole
+    // footprint on the plateau and leave player-built positions unobstructed.
+    for (const [j, t] of s.terrain.entries()) if (t.h[1] > 1.1 && !t.as) {
+      const [cx, cy, cz] = t.c, [hx, hy, hz] = t.h;
+      for (let i = 0; i < 9; i++) {
+        const r = .5 + hash(i, j + 9) * .8, inset = r * .6 + .22;
+        if (Math.min(hx, hz) <= inset) continue;
+        const x = cx + (Math.sign(cx) || 1) * (hx - inset) * (.2 + .8 * hash(i, j + 20));
+        const z = cz + (hz - inset) * (2 * hash(i, j + 30) - 1);
+        if (inRect(s.build, x, z, r) || R.some(m => Math.hypot(m.elements[12] - x, m.elements[14] - z) < .8 * r)) continue;
+        R.push(new THREE.Matrix4().compose(v.set(x, cy + hy + .09 * r, z), q.setFromEuler(e.set(i, i * 2, j)), k.set(r, r * .9, r)));
+      }
+    }
     for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(landHeight(s, x + 0.5, z) - landHeight(s, x - 0.5, z)) + Math.abs(landHeight(s, x, z + 0.5) - landHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
-    const rb = new Batch(rockGeo(), { cap: R.length }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); this.groundCover.set('rock',add(rb));
+    hill.material.dispose();
+    const rb = new Batch(rockGeo(), { cap: Math.max(1, R.length) }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); this.groundCover.set('rock',add(rb));
     // pines on the slopes
     const T: THREE.Matrix4[] = []; for (let i = 0; i < 420 && T.length < (high ? 150 : 60); i++) { const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42, x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r), z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r); if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue; const h = landHeight(s, x, z); if (s.land === 'sea') continue; const sl = Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h); if (sl > 1.5) continue; const sc = 0.7 + hash(i, 83) * 0.9; T.push(new THREE.Matrix4().compose(v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc))); }
     if(T.length){
