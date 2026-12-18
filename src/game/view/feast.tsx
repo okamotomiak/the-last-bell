@@ -27,8 +27,8 @@ const ease = (x: number) => x * x * (3 - 2 * x), A = new THREE.Vector3(), B = ne
 // 'goodwife' is a model, not a sim unit type: the view draws it as the woman villager.
 const WIFE = 'goodwife' as 'villager';
 const START = 90; // the tick at t = 0 in a Show
-/** ?feast&at=6 holds the camera at second 6, for stills. */
-const HOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('at') ? +new URLSearchParams(location.search).get('at')! : null;
+/** ?feast&at=6 holds the camera at second 6, for stills. window.lbFeast(s) moves the hold, for frame-by-frame capture. */
+let HOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('at') ? +new URLSearchParams(location.search).get('at')! : null;
 
 function stage() {
   const g = new Show({ ...SCENARIOS.sandbox, weather: { sky: 'dusk', rain: 0, wind: [1, 1] } });
@@ -61,6 +61,7 @@ function Film({ t0 }: { t0: number | null }) {
 
 export default function Feast() {
   const rec = useMemo(stage, []), [t0, setT0] = useState<number | null>(null), [now, setNow] = useState(0), voice = useRef<HTMLAudioElement>(null);
+  useEffect(() => { Object.assign(window, { lbFeast: (s: number) => { HOLD = s; player.cursor = START + Math.round(s * 60); player.jumped++; } }); }, []);
   useEffect(() => { player.cursor = START; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, playing: false, quality: 'high', cinema: false }); }, [rec]);
   useEffect(() => { if (t0 === null) return; const id = setInterval(() => setNow((performance.now() - t0) / 1000), 100); return () => clearInterval(id); }, [t0]);
   const play = () => { player.cursor = START; player.jumped++; useGame.setState({ playing: true }); setTimeout(() => voice.current?.play().catch(() => {}), 1000); setT0(performance.now()); };
