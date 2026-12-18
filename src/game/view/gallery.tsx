@@ -39,9 +39,9 @@ export class Show {
 }
 const cyc = (T: number, o = 0): Anim => (t, a) => { const u = ((t / T + o) % 1 + 1) % 1; a[8] = Math.max(0, u < 0.78 ? Math.min(1, u / 0.7) : u < 0.83 ? 1 - (u - 0.78) / 0.05 : 0); };
 export const act = (code: number, T = 1.1, o = 0): Anim => (t, a) => { a[8] = code + Math.min(0.999, (((t / T + o) % 1) + 1) % 1) * 0.999; };
-const walk = (dx: number, dz: number, len: number, o = 0, code = 0): Anim => (t, a) => { const L = Math.hypot(dx, dz), s = (((t * 2.1 + o * len) % len) + len) % len; a[0] += (dx / L) * s; a[2] += (dz / L) * s; a[8] = code; };
+export const walk = (dx: number, dz: number, len: number, o = 0, code = 0): Anim => (t, a) => { const L = Math.hypot(dx, dz), s = (((t * 2.1 + o * len) % len) + len) % len; a[0] += (dx / L) * s; a[2] += (dz / L) * s; a[8] = code; };
 export const burn = (k = 0.9): Anim => (t, a) => { a[8] = Math.min(k, Math.max(0, (t + 1.5) * 0.5)); };
-const tip = (a: number[], ax: V3, ang: number) => { const s = Math.sin(ang / 2), [x, y, z, w] = [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(ang / 2)], [X, Y, Z, W] = a.slice(3, 7); a[3] = w * X + x * W + y * Z - z * Y; a[4] = w * Y - x * Z + y * W + z * X; a[5] = w * Z + x * Y - y * X + z * W; a[6] = w * W - x * X - y * Y - z * Z; };
+export const tip = (a: number[], ax: V3, ang: number) => { const s = Math.sin(ang / 2), [x, y, z, w] = [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(ang / 2)], [X, Y, Z, W] = a.slice(3, 7); a[3] = w * X + x * W + y * Z - z * Y; a[4] = w * Y - x * Z + y * W + z * X; a[5] = w * Z + x * Y - y * X + z * W; a[6] = w * W - x * X - y * Y - z * Z; };
 
 function pieces(o: Partial<Scenario>) {
   const g = new Show({ ...o, moats: [{ x0: 5.2, x1: 9.2, z0: 3.6, z1: 6 }] }), row = (kind: Kind, z: number, x0: number, dx: number, yaw = 0, roll?: number) => { const e = roll === undefined ? {} : { roll }; g.put(kind, x0, z, yaw, e); g.put(kind, x0 + dx, z, yaw, { ...e, wear: 0.55 }, (_, a) => { a[9] = 0.45; }); g.put(kind, x0 + dx * 2, z, yaw, e, burn()); };

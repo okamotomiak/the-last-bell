@@ -9,7 +9,9 @@ const Game = dynamic(() => import('../game/Game'), {
 const Gallery = dynamic(() => import('../game/view/gallery'), { ssr: false });
 /** ?feast plays the Prologue's opening shot in the engine. */
 const Feast = dynamic(() => import('../game/view/feast'), { ssr: false });
+/** ?bench=100&army=mixed|zombies|fantasy measures a staged army. */
+const Bench = dynamic(() => import('../game/view/bench'), { ssr: false });
 export default function Page() {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  return q?.has('feast') ? <Feast /> : q?.has('gallery') ? <Gallery /> : <Game />;
+  return q?.has('bench') ? <Bench /> : q?.has('feast') ? <Feast /> : q?.has('gallery') ? <Gallery /> : <Game />;
 }
