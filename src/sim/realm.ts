@@ -12,7 +12,7 @@ import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
 /** Most raiders on their feet at once. The rest of a wave waits its turn. */
-const CROWD = 40;
+const CROWD = 40, HORDE = 60; // zombies are cheap enough to field half as many again (measured: 90 at about 1 ms a tick)
 
 export class Realm {
   sim: Simulation; s: Village; places = new Map<string, Place>(); hiding = false;
@@ -322,7 +322,7 @@ export class Realm {
     S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}`, [0, 0, S.s.entry.z0], { power: line.length });
   }
   private admit() {
-    const S = this.sim, e = S.s.entry, here = S.units.list.filter(u => u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat').length; for (let k = 0; k < 3 && this.queue.length && here + k < CROWD; k++) {
+    const S = this.sim, e = S.s.entry, here = S.units.list.filter(u => u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat').length; for (let k = 0; k < 3 && this.queue.length && here + k < (this.s.army === 'zombies' ? HORDE : CROWD); k++) {
       const q = this.queue.shift()!; let x = 0, z = 0; for (let i = 0; i < 12; i++) { x = e.x0 + 0.6 + S.rand(S.tick + k * 13, i) * (e.x1 - e.x0 - 1.2); z = e.z0 + 0.6 + S.rand(S.tick + k * 13, i + 50) * (e.z1 - e.z0 - 1.2); if (!S.units.list.some(u => !u.b.gone && Math.hypot(u.x - x, u.z - z) < 0.9) && S.units.roomy(x, z)) break; }
       const u = S.units.recruit(q.type, x, z), more = q.tough * FOLK[q.type].hp, extra = Math.floor(more) + (S.rand(S.tick, u.i) < more % 1 ? 1 : 0); u.hp += extra; u.maxHp += extra; u.nerve *= 1 + q.tough * 0.4;
     }

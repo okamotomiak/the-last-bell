@@ -32,7 +32,7 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
       const sc = survivalScenario(sv), village = waveOf(20, wave, d, army);
       const heads: typeof village.people = {};
       for (const g of sc.groups) heads[g.type!] = g.count;
-      for (const [people, cap] of [[heads, 45], [village.people, 30]] as const) {
+      for (const [people, cap] of [[heads, army === 'zombies' ? 60 : 45], [village.people, army === 'zombies' ? 60 : 30]] as const) {
         assert.ok(Object.values(people).every(v => v > 0 && Number.isInteger(v)));
         assert.ok(Object.values(people).reduce((a, b) => a + b, 0) <= cap);
         if (army === 'zombies') {

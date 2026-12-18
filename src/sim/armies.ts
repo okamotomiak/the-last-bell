@@ -19,7 +19,7 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: 'eas
 export function horde(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) {
   const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
   const size = village ? (3 + n * 1.65) * (n % 5 === 0 ? 1.45 : 1) : 7 + n * 2.7;
-  const budget = size * scale, limit = village ? 30 : 45;
+  const budget = size * scale, limit = army === 'zombies' ? 60 : village ? 30 : 45;
   const people: Partial<Record<RaiderType, number>> = {}; let left = 0;
   if (army === 'zombies') { people.zombie = Math.min(limit, Math.max(5, Math.round(budget * 1.48))); left = Math.max(0, budget * 1.48 - limit) / 1.48; }
   else {

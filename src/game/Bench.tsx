@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { layout, SCENARIOS } from '../sim/scenarios.ts';
-import type { Impact, Kind } from '../sim/model.ts';
+import type { Impact, Kind, RaiderType } from '../sim/model.ts';
 import { perf, player, useGame } from './store.ts';
 import { headTick } from './recording.ts';
 
@@ -25,7 +25,8 @@ export function Bench() {
         mass: 120 + (i % 4) * 40,
         flight: 1.1,
       }));
-      const s = { ...SCENARIOS.sandbox, duration: 45, groups: [{ t: 0, count: 20 }], impacts },
+      const q = new URLSearchParams(location.search), many = +(q.get('n') ?? 20), type = (q.get('type') ?? undefined) as RaiderType | undefined; // ?n=60&type=zombie
+      const s = { ...SCENARIOS.sandbox, duration: 45, groups: [{ t: 0, count: many, type }], impacts },
         bp = layout('sandbox', 1, 5, puts, []);
       const runs: string[] = [];
       for (let k = 0; k < 4 && !stop; k++) {
@@ -63,7 +64,7 @@ export function Bench() {
           line = {
             run: k,
             pieces: bp.pieces.length,
-            raiders: 20,
+            raiders: many,
             bodiesPeak: peak,
             frames: ft.length,
             avgFps: +(1000 / (ft.reduce((a, b) => a + b, 0) / ft.length)).toFixed(1),
