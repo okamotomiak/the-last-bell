@@ -73,6 +73,29 @@ test('a pile support walks to its spot and only crouches once it is there', () =
   } finally { s.free(); }
 });
 
+test('the dead stay heaped at the wall and stand in for pile supports', () => {
+  const s = wall();
+  type P = { toe: number[]; levels: unknown[] };
+  try {
+    // Drop the first four of the horde dead at one spot by the wall, two deep.
+    const at = { x: -3.9, z: 2.3 }, levels = new Map<string, number>();
+    let dropped: typeof s.units.raiders = [];
+    for (let i = 0; i < 1500; i++) {
+      s.step();
+      if (!dropped.length && s.units.raiders.length >= 4) {
+        dropped = s.units.raiders.slice(0, 4);
+        dropped.forEach((u, k) => u.b.rb.setTranslation({ x: at.x + (k % 2 - .5) * .2, y: .5 + k * .55, z: at.z + .5 }, true));
+        for (const u of dropped) s.units.hurt(u, 99, 'test', 'Shot at the wall');
+      }
+      for (const p of (s.units as unknown as { horde?: { piles: P[] } }).horde?.piles ?? [])
+        levels.set(Math.abs(p.toe[0] - at.x) < 1 ? 'heap' : 'clear', p.levels.length);
+    }
+    assert.ok((levels.get('heap') ?? 9) < (levels.get('clear') ?? 0), `supports: ${JSON.stringify([...levels])}`);
+    assert.ok(s.units.corpses.length >= 4);
+    assert.ok(s.units.corpses.every(u => !u.b.gone && u.b.rb.isFixed()), 'every settled body stays and is still');
+  } finally { s.free(); }
+});
+
 test('the horde crosses intact posts on living supports without creating a ladder', () => {
   const s = wall();
   try {

@@ -24,7 +24,9 @@ export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; n
   ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
 };
 /** Collision groups: solid to everything, or to everything but other people. */
-const SOLID = 0x0001ffff, THIN = 0x0002fffe;
+const SOLID = 0x0001ffff, THIN = 0x0002fffe,
+  /** settled zombie bodies: falling bodies land on them, walkers and the pile itself pass through */
+  DEAD = 0x0008fffe, PILE = 0x0002fff6, KEEP = 48;
 export interface Goal { x: number; z: number; /** height to stand at, where a place has two levels */ y?: number; /** stop this close */ r: number; why: string }
 export interface Person {
   i: number; b: Body; id: string; side: 'raid' | 'home'; type: RaiderType | UnitKind; hp: number; maxHp: number;
@@ -57,7 +59,7 @@ export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 export class Units {
   horde?: Horde;
   private captains: Person[] = [];
-  list: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
+  list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   constructor(sim: Simulation) {
     this.sim = sim; this.ladders = new Ladders(sim, this); this.war = new War(sim, this); this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
     for (const u of sim.bp.units ?? []) this.join(u);
@@ -116,12 +118,25 @@ export class Units {
 
   // ---- the two halves of a tick ----
   before() { this.arrive(); this.feel(); this.ladders.before(); this.war.before(); this.horde?.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
+  // A zombie body stays for the rest of the wave and freezes once it stops
+  // rolling, so the dead heap up at the wall without jittering.
+  private settle(u: Person) {
+    const S = this.sim, age = S.tick - u.since;
+    if (u.mem.still || age < 45 || (age < 240 && Math.hypot(u.vx, u.b.rb.linvel().y, u.vz) > .25)) return;
+    // Propped upright against a wall: tip it over backwards once more, so no
+    // body is left standing for the rest of the wave.
+    const q = u.b.rb.rotation(), up = 1 - 2 * (q.x * q.x + q.z * q.z);
+    if (up > .6 && age < 480) { if (!u.mem.tipped) { u.mem.tipped = 1; u.b.rb.applyTorqueImpulse({ x: u.mass * .5, y: 0, z: 0 }, true); } return; }
+    u.mem.still = 1; u.b.rb.setBodyType(S.R.RigidBodyType.Fixed, true); u.b.col.setCollisionGroups(DEAD);
+    // ponytail: oldest bodies go past KEEP, raise it if big waves need taller heaps
+    if (this.corpses.push(u) > KEEP) { const old = this.corpses.shift()!; S.later(() => S.remove(old.b)); }
+  }
   private feel() { for (const u of this.list) if (!u.b.gone) { const p = u.b.rb.translation(), q = u.b.rb.linvel(); u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
   after() {
     const S = this.sim; this.feel();
     for (const u of this.list) {
       if (u.b.gone) continue;
-      if (u.state === 'down') { if (S.tick - u.since > 300) S.later(() => S.remove(u.b)); this.show(u); continue; }
+      if (u.state === 'down') { if (u.type === 'zombie') this.settle(u); else if (S.tick - u.since > 300) S.later(() => S.remove(u.b)); this.show(u); continue; }
       if (u.state === 'fallen') {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
@@ -190,7 +205,7 @@ export class Units {
       return;
     }
     if (u.type === 'zombie' && this.horde?.brace(u)) {
-      u.b.col.setCollisionGroups(THIN);
+      u.b.col.setCollisionGroups(PILE);
       return;
     }
     // Once launched, the warg has no steering or extra upward impulse.
@@ -272,7 +287,7 @@ export class Units {
   private ascend(u: Person) {
     const c = u.climb!, S = this.sim, rb = u.b.rb, via = c.link.via;
     const pile = this.horde?.owns(c.link);
-    if (pile) u.b.col.setCollisionGroups(THIN);
+    if (pile) u.b.col.setCollisionGroups(PILE);
     if (!pile && !S.nav.links.some(l => l.id === c.link.id)) { u.climb = null; return this.topple(u, `${label(c.link.id)} went down under them`, c.link.id); }
     c.d += (c.link.rate * u.limp) / HZ; let d = c.d, k = 0; while (k < via.length - 2 && d > dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
     const a = via[k], b = via[k + 1], L = Math.max(0.01, dist(a, b)), t = Math.min(1, d / L), q = add(a, [(b[0] - a[0]) * t, (b[1] - a[1]) * t, (b[2] - a[2]) * t]), dir = sub(b, a), on = Math.max(0, 1 - c.d / 0.4); q[0] += (c.x - via[0][0]) * on; q[2] += (c.z - via[0][2]) * on; // the first step is a step, not a jump
@@ -397,7 +412,7 @@ export class Units {
     }
     u.stress += 0.5 * this.calm(u); this.scare(p, 2.5, 0.15, u);
     if (u.hp > 0) { S.emit('hurt', u.id, `${label(u.id)} was hurt${says ? `: ${says}` : ''}`, p, { other: by, inferred: how }); this.waver(u); return; }
-    if (S.realm && u.side === 'raid') S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); if (u.mem.load) S.realm?.dropped(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
+    if (S.realm && u.side === 'raid') S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); if (u.type === 'zombie') u.b.rb.setAngularDamping(3); if (u.mem.load) S.realm?.dropped(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
     S.emit('down', u.id, `${label(u.id)} is out of the fight`, p, { other: by, inferred: how }); this.scare(p, 4, 0.5, u); if (u.type === 'captain') this.scare(p, 7, 0.8, u);
   }
   /** How hard a fright hits. A captain close by halves it. */

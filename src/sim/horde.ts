@@ -8,7 +8,7 @@ import { dist, qo, yawQ } from './math.ts';
 import type { Person, Units } from './units.ts';
 
 interface Pile {
-  wall: number; height: number; approach: V3; levels: V3[];
+  wall: number; height: number; approach: V3; toe: V3; levels: V3[];
   link: NavLink; base: Person[]; last: number;
 }
 const live = (u: Person) => u.type === 'zombie' && !u.b.gone && u.hp > 0 &&
@@ -50,20 +50,23 @@ export class Horde {
         }
         const height = top - ground;
         if (back < 0 || height > 4.35 || ground < -.15) continue;
-        const rows = Math.max(1, Math.ceil((height - .52) / rise));
-        if (rows * (rows + 1) / 2 + (piles.length ? 2 : 1) > available) continue;
-        const cost = Math.abs(X - B[0]) * .65 + rows + (lead.z - Z) * .2 + (W.open[0][back] ? 0 : 5);
+        const cost = Math.abs(X - B[0]) * .65 + (lead.z - Z) * .2 + (W.open[0][back] ? 0 : 5);
         if (cost >= score) continue;
         // Prefer a straight ramp. Between two walls, build the same tiers
         // along the lane instead, then turn over the crest. The full run,
         // including the queue, must fit on this side of the wall.
         for (const dx of [0, -1, 1]) {
-          const price = cost + (dx ? .75 : 0);
-          if (price >= score) break;
           const front = Z + (dx ? 2 * CELL : .63), dz = dx ? 0 : 1;
-          const at = (j: number, level: number): V3 =>
-            [X + dx * j * step, ground + level * rise, front + dz * j * step];
-          const approach = at(rows, 0), foot = n.cell(approach[0], approach[2]), toe = n.cell(X, front);
+          // The dead already heaped at the wall stand in for the lowest tiers.
+          const x = (j: number) => X + dx * j * step, z = (j: number) => front + dz * j * step;
+          const under = [this.heap(x(0), z(0), ground)], need = height - under[0];
+          const rows = need > .52 ? Math.ceil((need - .52) / rise) : 0;
+          const price = cost + rows + (dx ? .75 : 0);
+          if (price >= score) continue;
+          if (rows * (rows + 1) / 2 + (piles.length ? 2 : 1) > available) continue;
+          for (let j = 1; j < rows; j++) under.push(this.heap(x(j), z(j), ground));
+          const at = (j: number, level: number): V3 => [x(j), ground + (under[j] ?? 0) + level * rise, z(j)];
+          const approach = at(Math.max(rows, 1), 0), foot = n.cell(approach[0], approach[2]), toe = n.cell(X, front);
           if (foot < 0 || toe < 0 || this.regions[foot] !== region || Math.abs(n.height[toe] - ground) > .2 ||
               n.blocked[0][toe] || !n.clear(foot, toe, 0)) continue;
           if (piles.some(p => Math.abs(p.approach[0] - approach[0]) < 3.5)) continue;
@@ -72,9 +75,10 @@ export class Horde {
             levels.push(at(j, layer));
           const via: V3[] = [approach];
           for (let j = 1; j <= rows; j++) via.push(at(rows - j, j));
+          if (!rows) via.push(at(0, 0));
           via.push([X, top + .08, Z + .28], [X, top + .08, n.z(back)], [X, n.height[back], n.z(back)]);
           score = price;
-          best = { wall: c, height: n.height[c], approach, levels, base: [], last: S.tick,
+          best = { wall: c, height: n.height[c], approach, toe: [X, ground, front], levels, base: [], last: S.tick,
             link: { id: 'horde-' + c, via, a: foot, b: back, rate: 2.12, cost: 0 } };
           break;
         }
@@ -137,7 +141,7 @@ export class Horde {
       const quota = needed(p) + Math.floor(extra / active.length) + (index < extra % active.length ? 1 : 0);
       let assigned = 0;
       for (const u of group) {
-        if (this.destination.has(u) || u.z < p.levels[0][2] - .5) continue;
+        if (this.destination.has(u) || u.z < p.toe[2] - .5) continue;
         this.destination.set(u, p);
         if (++assigned >= quota) break;
       }
@@ -153,7 +157,7 @@ export class Horde {
   private advance(p: Pile) {
     const us = this.us, S = us.sim, n = S.nav, t = S.tick;
     const { base, levels, link, approach } = p;
-    const toe = n.cell(levels[0][0], levels[0][2]);
+    const toe = n.cell(p.toe[0], p.toe[2]);
     const broken = Math.abs(n.height[p.wall] - p.height) > .25 || n.blocked[0][link.b] ||
       n.blocked[0][link.a] || Math.abs(n.height[toe] - approach[1]) > .2 || !n.clear(link.a, toe, 0) ||
       base.some(u => !live(u) || u.hold > 3 || Math.hypot(u.vx, u.vz) > 2.8);
@@ -166,7 +170,7 @@ export class Horde {
       return;
     }
     const local = us.list.filter(u => live(u) && this.destination.get(u) === p && u.state !== 'climb' && !u.climb && u.hold <= 0 &&
-      u.z >= levels[0][2] - .5 && near(u, approach) < 2.15 && Math.abs(us.feet(u) - approach[1]) < .4 &&
+      u.z >= p.toe[2] - .5 && near(u, approach) < 2.15 && Math.abs(us.feet(u) - approach[1]) < .4 &&
       n.clear(n.cell(u.x, u.z), link.a, 0));
     if (base.length < levels.length) {
       if (local.length < (base.length ? 2 : 3) || (base.length && t - p.last < 19)) return;
@@ -191,6 +195,19 @@ export class Horde {
     }
   }
 
+  /** How high the settled dead lie above the ground at x, z. */
+  private heap(x: number, z: number, ground: number) {
+    let top = ground;
+    for (const u of this.us.corpses) {
+      if (u.b.gone) continue;
+      // Nearest point of the body's axis: rotate the capsule's up by its quaternion.
+      const q = u.b.rb.rotation(), ax = 2 * (q.x * q.y - q.w * q.z), ay = 1 - 2 * (q.x * q.x + q.z * q.z), az = 2 * (q.y * q.z + q.w * q.x);
+      const a2 = ax * ax + az * az, dx = x - u.x, dz = z - u.z;
+      const s = a2 > 1e-4 ? Math.max(-1, Math.min(1, (dx * ax + dz * az) / (u.hh * a2))) : 0;
+      if (Math.hypot(dx - s * u.hh * ax, dz - s * u.hh * az) < u.r + .2) top = Math.max(top, u.y + s * u.hh * ay + u.r);
+    }
+    return top - ground;
+  }
   owns(link: NavLink) { return this.piles.some(p => p.link === link); }
   brace(u: Person) {
     const p = this.piles.find(p => p.base.includes(u));
@@ -220,7 +237,7 @@ export class Horde {
   }
   gather(u: Person) {
     const p = this.destination.get(u);
-    if (!p || u.z < p.levels[0][2] - .5 || Math.abs(u.x - p.approach[0]) > 7 && this.us.war.reach(u)) return false;
+    if (!p || u.z < p.toe[2] - .5 || Math.abs(u.x - p.approach[0]) > 7 && this.us.war.reach(u)) return false;
     const [x, , z] = p.approach;
     u.face = null; u.mem.job = 'gather';
     this.us.go(u, { x, z, r: .2, why: 'Gathering at the wall' }, { fear: 0 });
