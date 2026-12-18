@@ -6,6 +6,7 @@ const levels = {
   'the-old-tower-inn': 0.9,
   'the-bards-tale': 0.9,
   battle: 0.48,
+  'siege-choir': 0.39,
   'victory-theme': 0.42,
   'defeat-theme': 0.36,
 };
@@ -40,6 +41,8 @@ export function mountMusic() {
   let current: Track | null = null, wanted: Track | null = null;
   let volume = 0;
   let change: number | undefined;
+  // Sieges take turns between the two battle songs, the player's own first.
+  let fights = 0, was: Phase | null = null;
 
   function start() {
     if (!wanted || !bus) return;
@@ -57,7 +60,10 @@ export function mountMusic() {
   function sync() {
     if (!bus) return;
     const s = useGame.getState();
-    const next = s.sound && s.music && !document.hidden ? scoreFor(s, player.cursor) : null;
+    let next = s.sound && s.music && !document.hidden ? scoreFor(s, player.cursor) : null;
+    if (s.phase === 'run' && was !== 'run') fights++; // a new siege, not a pause or new orders
+    was = s.phase;
+    if (next === 'battle' && fights % 2) next = 'siege-choir';
     if (next === wanted && volume === s.music / 100) return;
     wanted = next;
     volume = s.music / 100;
