@@ -8,7 +8,7 @@ const levels = {
   battle: 0.48,
   'siege-choir': 0.39,
   'victory-theme': 0.42,
-  'defeat-theme': 0.36,
+  'defeat-theme': 0.6,
 };
 type Track = keyof typeof levels;
 type Scene = {

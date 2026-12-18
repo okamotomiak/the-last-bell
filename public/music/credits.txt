@@ -20,10 +20,10 @@ Medieval: Victory Theme — Victory
 https://opengameart.org/content/medieval-victory-theme
 https://opengameart.org/sites/default/files/victory_0.mp3
 
-Medieval: Defeat Theme — Defeat
-https://opengameart.org/content/medieval-defeat-theme
-https://opengameart.org/sites/default/files/defeat_0.mp3
 
 Siege choir — Sieges, taking turns with Battle
 Made by the game's author with Eleven Music (ElevenLabs), for this game.
 https://elevenlabs.io/music/songs/NlCZ9ipM4U3MmKe6dDVf
+
+Where Banners Fall — Defeat (played as defeat-theme.mp3)
+Made by the game's author with Eleven Music (ElevenLabs), for this game.
