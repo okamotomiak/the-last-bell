@@ -55,6 +55,7 @@ export function wardrobe(dense) {
   function preload(stop) {
     const loads = [];
     if (stop === 3) loads.push(...['fire', 'smoke', 'verge', 'ruts'].map(texture));
+    if (stop >= 6) loads.push(texture('fire'), ...(dense ? [texture('smoke')] : []));
     if (stop > 0 && stop !== 5) {
       if (dense || stop === 3 || stop === 11) loads.push(locks('locks'));
       if (dense) loads.push(texture('wool'), ...(heads[stop] ?? ['Varen','Ilse','Brannoc','Mardek']).map(locks));

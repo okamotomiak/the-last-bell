@@ -1,6 +1,7 @@
 // Offline only. Copy this script and sources.json to an empty scratch folder.
 // npm i @gltf-transform/{core,extensions,functions}@4.5.1 meshoptimizer@1.3 sharp
 // node pack.mjs /downloads /game/public/campaign [road court mill ford abbey flora]
+// For Acts II and III copy crossing.json too, then pass crossing as the only group.
 // Input: /downloads/<code>/<Sketchfab UID>.glb, never credentials or signed URLs.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,8 +22,12 @@ import {
   getBounds,
 } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
-import items from './sources.json' with { type: 'json' };
 const [input, output, ...groups] = process.argv.slice(2);
+const crossing = groups.length === 1 && groups[0] === 'crossing';
+if (groups.includes('crossing') && !crossing) throw new Error('Pack crossing separately to keep its credits intact.');
+const manifest = crossing ? 'crossing.json' : 'sources.json';
+const items = JSON.parse(fs.readFileSync(new URL(manifest, import.meta.url), 'utf8'));
+const creditFile = crossing ? 'CROSSING-CREDITS.txt' : 'PROPS-CREDITS.txt';
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const logger = new Logger(Logger.Verbosity.WARN);
 const io = new NodeIO()
@@ -43,13 +48,16 @@ const special = {
   order: 512,
 };
 const changes = {
+  forge: 'Cooled the hearth and removed the orange glow for the abandoned workshop.',
+  tools: 'Dulled the metal for the unlit workbench.',
+
   stallion: 'Kept the skeleton, removed the original clips and facial shapes, added a custom walk, bridle and lead.',
   team: 'Removed a disconnected tail mesh, kept the walking pair and harnesses.',
   bridle: 'Refitted the metalwork and leather to the stallion and replaced loose reins with an animated lead.',
   mill: 'Separated the turning wheel from its supports and attached it to the existing mill.',
 };
 const credits = [
-  'The Last Bell • Act I • Scene models and comparison footage',
+  crossing ? 'The Last Bell • Acts II and III • Crossing props' : 'The Last Bell • Act I • Scene models and comparison footage',
   'All models below are adapted from Sketchfab under Creative Commons Attribution 4.0.',
   'https://creativecommons.org/licenses/by/4.0/',
   'Changes include rescaling, repositioning, mesh optimization, texture compression, lighting and material adjustments. No endorsement is implied.',
@@ -62,11 +70,11 @@ for (const [name, m] of Object.entries(items)) {
     m.scene + '.glb / ' + name + (changes[name] ? ' — ' + changes[name] : ''),
   );
 }
-fs.writeFileSync(path.join(output, 'PROPS-CREDITS.txt'), credits.join('\n') + '\n');
+fs.writeFileSync(path.join(output, creditFile), credits.join('\n') + '\n');
 for (const group of groups.length ? groups : ['road', 'court', 'mill', 'ford', 'abbey', 'flora']) {
   const result = new Document().setLogger(logger),
     stage = result.createScene(group + 'Set');
-  result.getRoot().getAsset().copyright = 'CC BY 4.0 • see PROPS-CREDITS.txt';
+  result.getRoot().getAsset().copyright = 'CC BY 4.0 • see ' + creditFile;
   for (const [name, m] of Object.entries(items)) {
     if (m.scene !== group) continue;
     const d = await io.read(path.join(input, m.code, m.uid + '.glb'));
@@ -91,6 +99,8 @@ for (const group of groups.length ? groups : ['road', 'court', 'mill', 'ford', '
       if (!['throne', 'stallion', 'mill', 'oak', 'instrument', 'lantern', 'chandelier', 'cart'].includes(name)) {
         mat.setMetallicRoughnessTexture(null).setMetallicFactor(0.05).setRoughnessFactor(0.79);
       }
+      if (name === 'forge') mat.setEmissiveTexture(null).setEmissiveFactor([0, 0, 0]);
+      if (name === 'tools') mat.setBaseColorFactor([0.48, 0.42, 0.37, 1]).setMetallicFactor(0.27);
       mat.setOcclusionTexture(null);
     }
     await d.transform(prune(), dedup());
@@ -109,6 +119,7 @@ for (const group of groups.length ? groups : ['road', 'court', 'mill', 'ford', '
       const max = special[name] || (group === 'flora' ? 384 : 512);
       const res = color ? max : Math.min(512, Math.floor(max / 2));
       const im = sharp(tex.getImage()).resize(res, res, { fit: 'inside', withoutEnlargement: true });
+      if (name === 'forge' && color) im.modulate({ saturation: 0.1, brightness: 0.8 });
       if ((await im.metadata()).hasAlpha && color) {
         tex.setImage(await im.png({ palette: true, quality: 88 }).toBuffer()).setMimeType('image/png');
       } else

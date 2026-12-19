@@ -4,6 +4,7 @@ import * as T from 'three';
 import { leadHorse } from './horse.js';
 import { company } from './company.js';
 import { prop } from './props.js';
+import { fitting, hearth, practiceBell } from './crossing.js';
 import { sample } from './wind.js';
 const V = (...args) => new T.Vector3(...args),
   { sin, cos, PI } = Math;
@@ -94,23 +95,19 @@ function setFor(map, key, ending) {
     floor.material.map.repeat.set(10, 9);
     floor.material.map.needsUpdate = true;
   }
+  const fit = (name, ...args) => fitting(scene, map.props?.[name], ...args);
   function light(x, z, y) {
-    const lamp = new T.PointLight(0xff9231, 6, 5);
-    lamp.position.set(x, y + 0.17, z);
-    scene.add(lamp);
-    const fire = put(0xffc360, x, y + 0.09, z, 0.079, 0.22, 0.082);
-    fire.material.emissive.set(0xff7022);
-    fire.material.emissiveIntensity = 3;
-    fire.castShadow = false;
-    fire.geometry = own(new T.OctahedronGeometry(0.78));
-    update.push((t) => {
-      fire.rotation.z = -0.2 * sample(x, t);
-      fire.scale.y = 0.23 + 0.04 * sin(6 * t + x);
-      lamp.intensity = 5.5 + 0.23 * sin(t * 4.2 + x);
-    });
+    hearth(scene, map.weather?.assets, own, update, x, y, z, map.low);
   }
   function torch(x, z, h = 1.57) {
-    put('body_post', x, h / 2, z, 0.09, h, 0.09);
+    const shaft = Math.min(0.94, h);
+    if (fit('torch', x, h - shaft, z, 0.177, shaft, 0.177)) {
+      if (h > shaft) {
+        put('body_post', x, (h - shaft) / 2, z, 0.061, h - shaft + 0.065, 0.061);
+        const socket = put('peg', x, h - shaft + 0.032, z, 0.082, 0.129, 0.082);
+        socket.material = paint(0x302822);
+      }
+    } else put('body_post', x, h / 2, z, 0.09, h, 0.09);
     light(x, z, h);
   }
   function stone(x, z, y = 0.57) {
@@ -202,9 +199,17 @@ function setFor(map, key, ending) {
     if (ending) {
       place('kettle', -0.36, -0.53, 0.005);
       light(-0.51, -0.93, 0.38);
-      props.bowl = put(0xb67b41, 0, 1, 0, 0.292, 0.114, 0.292);
+      props.bowl = new T.Group();
+      scene.add(props.bowl);
+      if (!fitting(props.bowl, map.props?.bowl, 0, -0.054, 0, 0.292, 0.114, 0.292)) {
+        const wood = put(0xb67b41, 0, 0, 0, 0.292, 0.114, 0.292);
+        wood.geometry = own(new T.CylinderGeometry(0.5, 0.29, 1, 24));
+        props.bowl.add(wood);
+      }
+      const broth = put('peg', 0, 0.031, 0, 0.225, 0.004, 0.225);
+      broth.material = paint(0xa96c26);
+      props.bowl.add(broth);
       put('land_rock', -1.17, 0.21, -0.19, 0.69, 0.68, 0.51);
-      props.bowl.geometry = own(new T.CylinderGeometry(0.5, 0.29, 1, 24));
       props.pack = place('bundle', -1.1, -0.31, 0.62);
     }
   }
@@ -214,7 +219,17 @@ function setFor(map, key, ending) {
         put('body_ashlar', i * 2.76, 0.28, 2 - j * 0.92, 0.58, 0.56, 0.92);
         if (j % 3 === 0) put('body_ashlar', i * 2.76, 0.85, 2 - j * 0.92, 0.61, 0.62, 0.82);
       }
-      torch(i * 2.76, -0.65, 2.25);
+      // Stagger the fractured parapet and cap the piers with overhanging stone.
+      for (let j = 0; j < 4; j++) {
+        const z = 2 - j * 2.76;
+        if (!map.low) fit('block', i * 2.76, 0.024, z - 0.92, 0.642, 0.556, 2.105, j % 2 ? PI : 0);
+        put('body_ashlar', i * 2.76, 1.226, z, 0.745, 0.148, 0.917, i * 0.018);
+        if (j !== 1) {
+          const snow = put(0xc7d2d2, i * 2.81, 1.289, z - 0.033, 0.31, 0.041, 0.401);
+          snow.geometry = own(new T.IcosahedronGeometry(1, 1));
+        }
+      }
+      torch(i * 2.76, -0.76, 2.25);
       const troll = put('troll', i * 1.45, 0, -6, 3.06, 3.06, 3.06, -i * 0.25);
       update.push((t, f) => {
         troll.visible = !f.cue.speaker && !f.cue.saying && key === 'bridge';
@@ -226,7 +241,16 @@ function setFor(map, key, ending) {
     for (const i of [-1, 1])
       for (let j = 0; j < 4; j++) put('land_rock', i * (6 + j * 2), -3, -8 - j * 1.6, 4, 7 + j, 5);
     floor.position.y = -6.55;
-    for (let i = 0; i < 14; i++) put('body_ashlar', 0, -0.19, 3 - i * 1.05, 5.4, 0.43, 1.05);
+    // Stagger joints across the span while preserving the original walking surface.
+    for (let i = 0; i < 14; i++) {
+      const z = 3 - i * 1.05;
+      const widths = map.low ? [5.4] : i % 2 ? [1.84, 1.65, 1.91] : [0.92, 1.71, 1.8, 0.97];
+      let edge = -2.7;
+      for (const w of widths) {
+        put('body_ashlar', edge + w / 2, -0.19, z, w, 0.43, 1.05, i % 3 ? 0 : PI);
+        edge += w;
+      }
+    }
     stone(-2.2, -1.58);
     if (key === 'bridge' && ending) {
       props.cord = put(0xbb905a, 0, 0, 0, 0.19, 0.19, 0.19);
@@ -323,9 +347,20 @@ function setFor(map, key, ending) {
     const door = put('body_ashlar', 0, 1.77, -3.56, 3.19, 3.51, 0.36);
     for (let i = 0; i < 4; i++) put('body_ashlar', -3 + i * 0.42, 0.1 * (4 - i), -1.97, 0.52, 0.2 * (4 - i), 1.1);
     props.lamp = place('lantern', 0, 0, 0.0022);
-    props.plate = put(0xd6ab73, 0, 0, 0, 0.38, 0.034, 0.38);
-    props.plate.geometry = own(new T.CylinderGeometry(0.5, 0.45, 1, 20));
-    props.bread = put('land_rock', 0, 0, 0, 0.21, 0.11, 0.15);
+    // Carry the same service used in the hall. The plate is the hand anchor.
+    props.plate = new T.Group();
+    scene.add(props.plate);
+    const dishes = kit.tableware;
+    if (!fitting(props.plate, dishes?.getObjectByName('platter'), 0, 0, 0, 0.38, 0.034, 0.38)) {
+      const plate = put(0xd6ab73, 0, 0.017, 0, 0.38, 0.034, 0.38);
+      plate.geometry = own(new T.CylinderGeometry(0.5, 0.45, 1, 20));
+      props.plate.add(plate);
+    }
+    if (!fitting(props.plate, dishes?.getObjectByName('loaf'), 0, 0.005, 0, 0.24, 0.1, 0.24, 0.43)) {
+      const bread = put(0xb26527, 0, 0.049, 0, 0.115, 0.058, 0.109);
+      bread.geometry = own(new T.SphereGeometry(1, 16, 8));
+      props.plate.add(bread);
+    }
     put(0x131017, 0, 1.75, -4.08, 3.9, 3.5, 0.4);
     if (curtain) {
       place('throne', 0, -2, 1);
@@ -389,27 +424,34 @@ function setFor(map, key, ending) {
     if (key === 'ash' || key === 'spring') {
       put('town_house', ending && key === 'ash' ? -4.1 : -0.83, 0, -3.1, 1.72);
       if (!ending || key === 'spring') {
-        put(0x170f0b, -0.74, 1.13, -1.08, 1.96, 2.26, 0.08);
+        // A dark arched recess follows the top of the gate, leaving no square
+        // patch behind the rounded shoulders of the door when it is shut.
+        const recess = put(0x170f0b, -0.74, 1.13, -1.08, 1.96, 2.26, 0.08);
+        if (map.props?.door) {
+          const rim = new T.Shape();
+          rim.moveTo(-0.5,-0.5);
+          rim.lineTo(0.5,-0.5);
+          rim.lineTo(0.5,0.18);
+          rim.bezierCurveTo(0.5,0.61,-0.5,0.61,-0.5,0.18);
+          rim.closePath();
+          recess.geometry = own(new T.ShapeGeometry(rim));
+          for (const x of [-1.78,0.334]) put('body_post', x, 1.064, -0.624, 0.168, 2.128, 0.19);
+          put('body_post', -0.72, 2.29, -0.65, 0.213, 2.43, 0.223).rotation.z = PI / 2;
+        }
         const pivot = new T.Group();
         scene.add(pivot);
         pivot.position.set(-1.69, 0, -0.51);
-        // A cottage has a planked door. The portcullis kit has teeth below its lower rail.
-        for (let i = 0; i < 9; i++) {
-          const plank = put('body_post', 0.113 + i * 0.225, 1.134, 0, 0.228, 2.268, 0.086);
-          plank.geometry = box;
-          pivot.add(plank);
+        // The planks, hardware and handle all follow the original hinge.
+        const door = fitting(pivot, map.props?.door, 0.967, 0.002, 0, 1.966, 2.312, 0.134);
+        if (!door) {
+          for (let i = 0; i < 9; i++)
+            pivot.add(put(i % 2 ? 0x704228 : 0x77492a, 0.108 + i * 0.217, 1.124, 0, 0.214, 2.248, 0.086));
+          for (const y of [0.36, 1.88]) pivot.add(put(0x312b27, 0.93, y, 0.058, 1.92, 0.1, 0.042));
         }
-        for (const h of [0.36, 1.88]) {
-          pivot.add(put(0x312b27, 0.93, h, 0.058, 1.92, 0.10, 0.042));
-          for (let i = 0; i < 5; i++) {
-            const stud = put('peg', 0.13 + i * 0.402, h, 0.089, 0.04, 0.028, 0.04);
-            stud.material = paint(0x967959);
-            stud.rotation.x = PI / 2;
-            pivot.add(stud);
-          }
+        if (!fitting(pivot, map.props?.latch, 1.692, 0.896, 0.113, 0.157, 0.33, 0.172)) {
+          pivot.add(put(0x392f28, 1.76, 1.07, 0.07, 0.15, 0.29, 0.06));
+          pivot.add(put(0x906844, 1.69, 1.06, 0.14, 0.23, 0.055, 0.10));
         }
-        pivot.add(put(0x392f28, 1.76, 1.07, 0.07, 0.15, 0.29, 0.06));
-        pivot.add(put(0x906844, 1.69, 1.06, 0.14, 0.23, 0.055, 0.10));
         const kids = [-0.574, 0.019].map((x, i) => {
           // Wool hoods in the dark opening, with the smaller child just behind Lene.
           const kid = new T.Group();
@@ -462,13 +504,19 @@ function setFor(map, key, ending) {
         for (let j = 0; j < 5; j++)
           if (Math.abs(i) > 1 || j >= 3) put('body_ashlar', i * 1.21, 0.32 + j * 0.64, -2.51, 1.218, 0.64, 0.75);
       put(0x19191c, 0, 1, -2.76, 3.9, 2.1, 0.34);
-      place('brazier', 0, -1.73, 0.013);
-      place('barrel', -2, -1.13, 0.16);
-      put(0x724936, 0, 0.71, -0.19, 1.01, 0.13, 0.86);
-      put('body_ashlar', -0.78, 0.216, -0.19, 0.54, 0.44, 0.54);
+      if (!fit('forge', 0.14, 0, -1.61, 1.17, 3.22, 2.32, -PI / 2))
+        place('brazier', 0, -1.73, 0.013);
+      place('barrel', -2.33, -1.82, 0.12);
+      fit('anvil', -1.21, 0, -1.25, 0.79, 0.955, 0.58, -0.32);
       for (const i of [-1, 1]) put('body_ashlar', i * 4.73, 2.51, 0.05, 0.6, 5.03, 6);
-      for (const x of [-0.41, 0.41]) put('body_post', x, 0.35, -0.3, 0.059, 0.71, 0.059);
-      props.gong = put('body_bell', 0, 1.08, -0.16, 0.8);
+      if (!fit('bench', 0.07, 0, -0.18, 1.055, 0.775, 0.87)) {
+        put(0x724936, 0, 0.71, -0.19, 1.01, 0.13, 0.86);
+        for (const x of [-0.41, 0.41]) put('body_post', x, 0.35, -0.3, 0.059, 0.71, 0.059);
+      }
+      fit('tools', 0.467, 0.776, -0.153, 0.214, 0.047, 0.54);
+      props.gong = practiceBell(own);
+      props.gong.position.set(0, 0.775, -0.16);
+      scene.add(props.gong);
       torch(-2.65, -1.35);
     }
     if (key === 'camp' || key === 'council') {
@@ -561,11 +609,26 @@ function setFor(map, key, ending) {
           if (!opening || j > 4)
             put('body_ashlar', i * 1.37 + (j % 2 ? 0.1 : 0), 0.27 + j * 0.54, -3.73, 1.37, 0.541, 0.66);
       }
+      for (let i = -6; i <= 6; i++) {
+        put('body_ashlar', 1.37 * i, 5.44, -3.73, 1.37, 0.19, 0.91);
+        put('body_ashlar', 1.37 * i, 5.811, -3.73, 0.72, 0.59, 0.73);
+      }
       for (const x of [-4.27, -1.46, 1.46, 4.27]) {
+        if (!map.low) fit('block', x, 0, -3.09, 0.925, 1.07, 1.036, x < 0 ? PI : 0);
+        for (const y of [1.1, 3.84, 5.21])
+          put('body_ashlar', x, y, -3.06, 0.87, 0.177, 0.82);
         put('body_ashlar', x, 2.63, -3.06, 0.69, 5.26, 0.63);
         torch(x, -2.55, 2.18);
       }
-      if (gates) for (const x of [-2.74, 2.74]) put('body_gate', x, 1.25, -3.41, 0.87, 1.12, 0.81);
+      if (gates) for (const x of [-2.74, 2.74]) {
+        put('body_gate', x, 1.25, -3.41, 0.87, 1.12, 0.81);
+        for (let j = -3; j <= 3; j++) {
+          const a = j * PI / 8;
+          const block = put('body_ashlar', x + 0.815 * sin(a), 2.172 + 0.815 * cos(a), -3.287,
+            0.315, j ? 0.355 : 0.48, j ? 0.328 : 0.415);
+          block.rotation.z = -a;
+        }
+      }
       if (key === 'tower') {
         if (ending) bell(0, 2.61, -0.63);
         else {
@@ -945,12 +1008,11 @@ export function roadCompany(map, models, detail) {
     if (shut) actors.grasp('Varen', V(-1.24 + 0.96 * (1 - u), 1.5, -3.36), 1, 1);
     if (set.props.plate) {
       const visible = !!cast.Ilse && shot !== 'tomb3';
-      for (const part of ['bread', 'plate', 'lamp']) if (set.props[part]) set.props[part].visible = visible;
+      for (const part of ['plate', 'lamp']) if (set.props[part]) set.props[part].visible = visible;
       if (visible) {
         const c = cast.Ilse.position;
         actors.grasp('Ilse', V(c.x + 0.54, c.y + 1.15, c.z + 0.13), 1, 1);
         set.props.plate.position.copy(actors.palm('Ilse', 1));
-        set.props.bread.position.copy(set.props.plate.position).y += 0.07;
         if (set.props.lamp) set.props.lamp.position.copy(actors.palm('Ilse', -1)).y -= 0.24;
       }
     }

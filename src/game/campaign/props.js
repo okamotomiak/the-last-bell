@@ -12,7 +12,7 @@ export async function loadProps() {
   const props = {};
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await Promise.all(
-    ['road', 'court', 'mill', 'ford', 'abbey', 'flora'].map(async (group) => {
+    ['road', 'court', 'mill', 'ford', 'abbey', 'flora', 'crossing'].map(async (group) => {
       try {
         const { scene, animations } = await loader.loadAsync('/campaign/' + group + '.glb');
         for (const root of scene.children) {

@@ -11,6 +11,7 @@ import { sequence } from '../src/game/campaign/reel.ts';
 import { company } from '../src/game/campaign/company.js';
 import { wildflowers } from '../src/game/campaign/wildflowers.js';
 import { road } from '../src/game/campaign/land.js';
+import { fitting, practiceBell, hearth } from '../src/game/campaign/crossing.js';
 
 const files = new URL('../public/campaign/', import.meta.url);
 const loader = new GLTFLoader()
@@ -253,4 +254,80 @@ test('the live feast dresses the high table without carrying the decorations int
   palace(missing, { oak: props.oak }, vase)(false, true);
   assert.ok(missing.getObjectByName('oak'));
   assert.equal(missing.getObjectByName('vase'), undefined);
+});
+
+test('later sets fit nine credited props to their supports without moving the shared models', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('../art/campaign/crossing.json', import.meta.url), 'utf8'));
+  const credits = readFileSync(new URL('CROSSING-CREDITS.txt', files), 'utf8');
+  const { scene } = await read('crossing');
+  assert.deepEqual(scene.children.map((n) => n.userData.prop).sort(), Object.keys(manifest).sort());
+  assert.equal(new Set(scene.children.map((n) => n.userData.source)).size, 9);
+  const pivot = new Group();
+  for (const model of scene.children) {
+    const meta = manifest[model.userData.prop];
+    assert.equal(model.userData.source, meta.uid);
+    assert.ok([meta.author, meta.url, meta.license].every((s) => credits.includes(s)));
+    const original = new Box3().setFromObject(model, true);
+    const piece = fitting(pivot, model, 1, 2, 3, 0.8, 2.2, 0.32);
+    assert.ok(piece);
+    const box = new Box3().setFromObject(piece, true);
+    assert.ok(Math.abs(box.min.y - 2) < 1e-5);
+    assert.ok(box.getSize(new Vector3()).distanceTo(new Vector3(0.8, 2.2, 0.32)) < 1e-5);
+    assert.ok(original.equals(new Box3().setFromObject(model, true)));
+    assert.equal(model.parent, scene);
+  }
+  assert.equal(fitting(pivot, null, 0, 0, 0, 1, 1, 1), null);
+  pivot.rotation.y = 1.2;
+  for (const name of ['door', 'latch']) {
+    const position = pivot.getObjectByName(name)!.getWorldPosition(new Vector3());
+    assert.ok(position.distanceTo(new Vector3(1, 2, 3).applyMatrix4(pivot.matrixWorld)) < 1e-5);
+  }
+});
+
+test('the practice bell rests on its lip with a fracture that closes below the crown', () => {
+  const resources = new Set<{ dispose(): void }>();
+  const bell = practiceBell(<T extends { dispose(): void }>(r: T) => { resources.add(r); return r; });
+  bell.position.y = 0.775;
+  assert.ok(Math.abs(new Box3().setFromObject(bell, true).min.y - 0.775) < 1e-6);
+  const pos = (bell.children[0] as Mesh).geometry.getAttribute('position');
+  const at = (i: number) => new Vector3().fromBufferAttribute(pos, i);
+  const gaps: number[] = [];
+  for (let i = 0; i < pos.count;) {
+    const start = at(i++);
+    while (i < pos.count && pos.getY(i) === start.y) i++;
+    gaps.push(start.distanceTo(at(i - 1)));
+  }
+  assert.ok(gaps[0] > 0.02 && gaps[gaps.length - 1] < 1e-6);
+  assert.ok(gaps.every((g, i) => Number.isFinite(g) && (!i || g <= gaps[0] + 0.001)));
+  resources.forEach((r) => r.dispose());
+});
+
+test('torches stay lit with missing textures, accept late atlases and rewind on both settings', () => {
+  for (const low of [true, false]) {
+    const scene = new Group();
+    const assets: Record<string, Texture> = {};
+    const updates: ((t: number) => void)[] = [];
+    const resources = new Set<{ dispose(): void }>();
+    hearth(scene, assets, <T extends { dispose(): void }>(r: T) => { resources.add(r); return r; }, updates, 2, 1, 3, low);
+    const step = (t: number) => updates.forEach((f) => f(t));
+    step(0);
+    assert.equal(scene.children.length, 2);
+    assets.fire = new Texture();
+    step(1);
+    assert.ok(scene.getObjectByName('Torch fire'));
+    assets.smoke = new Texture();
+    const frame = (t: number) => {
+      step(t);
+      const flame = scene.getObjectByName('Torch fire') as Mesh;
+      const smoke = scene.getObjectByName('Torch smoke');
+      assert.equal(!!smoke, !low);
+      assert.equal(scene.children.length, low ? 3 : 4);
+      return [(flame.material as import('three').ShaderMaterial).uniforms.a.value, smoke?.position.x];
+    };
+    const first = frame(2);
+    assert.notDeepEqual(frame(3), first);
+    assert.deepEqual(frame(2), first);
+    for (const tex of Object.values(assets)) assert.ok(!resources.has(tex));
+    resources.forEach((r) => r.dispose());
+  }
 });

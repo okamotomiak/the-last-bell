@@ -1,0 +1,92 @@
+{
+  "bench": {
+    "code": "bench",
+    "name": "Bench",
+    "uid": "2e14d29e073646e2984272ff305d252e",
+    "title": "Bench",
+    "author": "blackmanticor",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/bench-2e14d29e073646e2984272ff305d252e",
+    "scene": "crossing"
+  },
+  "anvil": {
+    "code": "anvil",
+    "name": "Asset02 Medieval Anvil",
+    "uid": "f6123f83e46345ccac727e35d91392ee",
+    "title": "Asset02 Medieval Anvil",
+    "author": "Margot D.",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/asset02-medieval-anvil-f6123f83e46345ccac727e35d91392ee",
+    "scene": "crossing"
+  },
+  "forge": {
+    "code": "forge",
+    "name": "Forge And Bellow",
+    "uid": "e4b8f1ae6d6744da863812a5081b941e",
+    "title": "Forge And Bellow",
+    "author": "RBG_illustrations",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/forge-and-bellow-e4b8f1ae6d6744da863812a5081b941e",
+    "scene": "crossing"
+  },
+  "tools": {
+    "code": "tools",
+    "name": "Blacksmith Pack",
+    "uid": "72c5d0b3c20a4a0c815490e80409c807",
+    "title": "Blacksmith Pack",
+    "author": "GrimmChronicles",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/blacksmith-pack-72c5d0b3c20a4a0c815490e80409c807",
+    "scene": "crossing"
+  },
+  "door": {
+    "code": "door",
+    "name": "Old Wooden Gate – Game Ready",
+    "uid": "696af15927b74a51afec68e1948088f1",
+    "title": "Old Wooden Gate – Game Ready",
+    "author": "Krystofeles",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/old-wooden-gate-game-ready-696af15927b74a51afec68e1948088f1",
+    "scene": "crossing"
+  },
+  "latch": {
+    "code": "latch",
+    "name": "Old latch",
+    "uid": "d25283e6dc7c4af9858db4b33b2cd898",
+    "title": "Old latch",
+    "author": "Aliosa",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/old-latch-d25283e6dc7c4af9858db4b33b2cd898",
+    "scene": "crossing"
+  },
+  "block": {
+    "code": "block",
+    "name": "Rocky stone block",
+    "uid": "8e87a488542846379ee931011dc964a2",
+    "title": "Rocky stone block",
+    "author": "TROFIMOV ILYA",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/rocky-stone-block-8e87a488542846379ee931011dc964a2",
+    "scene": "crossing"
+  },
+  "bowl": {
+    "code": "bowl",
+    "name": "Free Bowl",
+    "uid": "423c9b6a27254a00aa283647a7e9b1ba",
+    "title": "Free Bowl",
+    "author": "Filip",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/free-bowl-423c9b6a27254a00aa283647a7e9b1ba",
+    "scene": "crossing"
+  },
+  "torch": {
+    "code": "torch",
+    "name": "Medieval Torch (Free)",
+    "uid": "bb86fad26bcd429c93a02a79417674eb",
+    "title": "Medieval Torch (Free)",
+    "author": "wolfgar74",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/medieval-torch-free-bb86fad26bcd429c93a02a79417674eb",
+    "scene": "crossing"
+  }
+}
