@@ -1,3 +1,5 @@
+import { hangings, standards } from './standards.js';
+import { layers, retained } from './living/cues.js';
 import { snowTrail, fallenCloak } from './aftermath.ts';
 import { bloodMaps, loadBlood } from '../view/blood.ts';
 import { stoneKit } from './stoneKit.js';
@@ -45,6 +47,8 @@ const layouts = {
 function setFor(map, key, ending) {
   const scene = new T.Scene(),
     kit = map.kit;
+  const posts = [];
+  let banners, drapes, bannerClock = 0;
   const owned = new Set(),
     own = (x) => (owned.add(x), x);
   const contacts = new GroundContacts(36, map.low ? 512 : 1024);
@@ -750,7 +754,7 @@ function setFor(map, key, ending) {
       }
       for (const x of [-2.7, 2.7]) {
         torch(x, -3 + back, 4.22);
-        put(0xb7231c, x + 0.6, 3.5, -3 + back, 1.63, 1.08, 0.06);
+        posts.push(put(0xb7231c, x + 0.6, 3.5, -3 + back, 1.63, 1.08, 0.06));
         place('tent', x * 1.7, -2 + back, 0.056, -x * 0.26);
       }
       if (ending) {
@@ -934,6 +938,19 @@ function setFor(map, key, ending) {
     sun: !dark && ['wolf', 'stair', 'hut', 'moor', 'bridge', 'ropes', 'ash', 'camp', 'gates', 'spring'].includes(key) ? sun : null,
     props,
     verge,
+    cloth(t) {
+      const kit = map.weather?.assets;
+      if (!kit) return;
+      if (posts.length) {
+        banners ??= standards(scene, posts, kit, own);
+        bannerClock = t;
+        if (banners && !Object.hasOwn(scene, 'onBeforeRender')) scene.onBeforeRender = (_, __, lens) => banners(bannerClock, lens);
+      }
+      if (key === 'crown') {
+        drapes ??= hangings(scene, [], kit, own, true);
+        drapes?.(t);
+      }
+    },
     tick: (t, f) => update.forEach((run) => run(t, f)),
     dispose() {
       props.steed?.dispose();
@@ -1414,7 +1431,10 @@ export function roadCompany(map, models, detail) {
         set.props.supper.position.copy(actors.palm('Brannoc', -1)).lerp(actors.palm('Mary', 1), ease(u, 0.56, 0.96));
       }
     }
-    actors.dress(t, 1);
+    const sheltered = shot.startsWith('tomb') || ['crown','orders','hut','forge'].includes(shot);
+    const rain = layers(cue.id).weather;
+    const wet = !!rain && !retained[rain] && !sheltered;
+    actors.dress(sheltered ? t * .36 : t, sheltered ? .14 : 1, wet, shot);
     const target = cast[speaker],
       portrait = camera.aspect < 1.02;
     let at = V(-0.51 + u, 2.32, portrait ? 8 : 5.35),
@@ -1742,6 +1762,7 @@ export function roadCompany(map, models, detail) {
       }
     }
     camera.position.copy(at);
+    set.cloth(t);
     set.verge?.tick(t, camera);
     camera.lookAt(aim);
     camera.fov = fov;

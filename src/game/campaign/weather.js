@@ -1,3 +1,4 @@
+import {loadWeave,weaveList} from './weave.js';
 import * as T from 'three';
 import { decodeLocks } from './flow.js';
 import { blaze } from './blaze.js';
@@ -53,7 +54,7 @@ export function wardrobe(dense) {
     });
   }
   function preload(stop) {
-    const loads = [];
+    const loads = weaveList(stop, dense).map(key => load(key, () => loadWeave(key, signal, loader)));
     if (stop === 3) loads.push(...['fire', 'smoke', 'verge', 'ruts'].map(texture));
     if (stop >= 6) loads.push(texture('fire'), ...(dense ? [texture('smoke')] : []));
     if (stop > 0 && stop !== 5) {

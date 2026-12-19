@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { detach, fitHead, fitPrince } from './flow.js';
+import { dressFigure } from './costume.js';
 import { mantle } from './mantle.js';
 import { speechPose } from './speech.js';
 import { fitFace } from './face.js';
@@ -203,6 +204,7 @@ export function company(models, detail = {}, wardrobe = {}) {
           actor.cloak = mantle(actor, wardrobe.wool);
         } else actor.locks = fitHead(mesh, bones[1], wardrobe[name], strands, name);
       }
+      actor.role = name;
       cast.set(name, actor);
     }
     const { root, mesh, bones: b, rest, expression } = cast.get(name);
@@ -318,9 +320,17 @@ export function company(models, detail = {}, wardrobe = {}) {
       object.position.y += offset;
     },
     // Posing and the hand constraints must finish before sampling the skin.
-    dress(wind, strength) {
+    refreshLocks(wind) {
+      // Refit the strands after rain changes the spine and head pose.
+      for (const actor of cast.values()) if (actor.root.visible) actor.locks?.(wind, actor.stride);
+    },
+    dress(wind, strength, wet = false, shot = '') {
       for (const actor of cast.values()) if (actor.root.visible) {
-        actor.cloak?.(wind, actor.stride, strength);
+        if (!actor.weave && wardrobe.dry && wardrobe.wool && actor.bones.length >= 12) {
+          actor.weave = dressFigure(actor.role, actor.root.performanceRig, wardrobe, actor.panels);
+        }
+        if (actor.weave) actor.weave(wind, actor.root, strength, wet, shot, actor.stride);
+        else actor.cloak?.(wind, actor.stride, strength);
         actor.locks?.(wind, actor.stride);
       }
     },
@@ -331,6 +341,7 @@ export function company(models, detail = {}, wardrobe = {}) {
       detach(strands);
       for (const actor of cast.values()) {
         actor.root.removeFromParent();
+        actor.weave?.dispose();
         actor.dispose();
       }
     },

@@ -374,6 +374,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       });
       labels.forEach((label) => selection.observe(label, { attributes: true, attributeFilter: ['aria-pressed'] }));
       cameraCommand.current = view;
+      const liveCloth = new URLSearchParams(window.location.search).get("liveCloth") === "1";
       let previous: Frame | undefined, observed: Frame | undefined;
       const render = (now: number) => {
         if (closed) return;
@@ -394,7 +395,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         const cut = f.cue;
         // Give the preloaded clip one animation tick to take over before
         // compiling and drawing a live set behind its first frame.
-        const enteringFilm = observed !== f && filmShot(cut);
+        const enteringFilm = observed !== f && filmShot(cut) && !liveCloth;
         observed = f;
         if (
           !enteringFilm &&

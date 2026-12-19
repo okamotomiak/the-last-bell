@@ -103,3 +103,8 @@ npm run build
 ```
 
 Run `npm test` for shared gameplay changes. Verify the static export over HTTP with byte ranges for the feast. In a separate browser profile, check **Campaign → Begin the story → Skip to build → Start siege**, a resumed save, the optional abbey, replay and the act report. Compare **West Road**, **All Edrun** and **Look closer** at desktop and phone widths. Exercise low detail, reduced motion and missing optional assets. Keep this guide current when adding an act, changing a save format or moving a rebuild step.
+
+### Campaign cloth
+- Use `?liveCloth=1` to review all shots with the live camera and dialogue, including Kingsbell and Wolf Road. Without the switch the released movies still play. Future Kingsbell renders use [[art/feast/linen.py|the Cycles wardrobe]]. Keep the existing movies until the new cuts have been reviewed.
+- [[src/game/campaign/weave.js|Cloth loading and sampling]] uses campaign time. [[src/game/campaign/costume.js|Costumes]] transfer the fitted motion to the original rig before skinning and mirror it into the shadow pass. [[src/game/campaign/standards.js|Standards and hangings]] blend the close and distant poses from 7 to 11 metres. Reduced quality keeps distant flags and the original garment animation. Missing caches fall back independently.
+- For changes to the bakes, run the approved private weave simulation and fitting checks first. Run `python3 art/feast/pack_weave.py /path/to/weave` with NumPy, Pillow and the original ClothBake Lite directory available. Keep the sources and add-ons outside the game. Check [[public/campaign/weave/Credits.txt|credits]] and run [[tests/campaign-weave.test.ts|the cloth regressions]]. A clean proxy test does not guarantee clearance on every skinned costume.

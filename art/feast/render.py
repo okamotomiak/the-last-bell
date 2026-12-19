@@ -10,6 +10,7 @@ from cast import Actor
 from performance import timing
 from workshop import V, ease, obj, s, smooth
 from hall import hall, animate_flames
+from linen import sway
 
 hall()
 cast = [
@@ -77,6 +78,7 @@ def render(f):
         if i in ((0, 1, 2, 3, 4, 5), (0,), (1, 3, 5), (0, 2, 4), (0,))[cut]:
             pose(actor, f)
     animate_flames(f / 24)
+    sway(f)
     camera(f)
     s.render.filepath = os.path.abspath(os.getenv("DEST", "frames") + "/%04d.jpg" % f)
     bpy.ops.render.render(write_still=True)

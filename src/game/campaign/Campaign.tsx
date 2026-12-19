@@ -61,7 +61,9 @@ export default function Campaign() {
   const endAct = end && orderOf(stop) === j.wins && [4, 8, 12].includes(j.wins);
   const help = stop === 14 ? 'Clear snow and mend the roof' : 'Learn the song';
   const heading = cue ? cue.location : complete ? report : title(stop);
-  const movie = filmSource(cue);
+  // Opt into the live cut while reviewing changes ahead of the next movie bake.
+  const preview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('liveCloth') === '1';
+  const movie = preview ? undefined : filmSource(cue);
   const playingShot = cue
     ? cue.id === '1b0-0'
       ? 'arrival'

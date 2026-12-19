@@ -1,3 +1,4 @@
+import { distantFlags } from './standards.js';
 import { roadCompany } from './roadCompany.js';
 import { leadHorse } from './horse.js';
 import * as T from 'three';
@@ -24,6 +25,7 @@ const chambers = {
 // eye-line. Stay on the positive Z side, including the over-shoulders.
 export function director(models, map, hall, detail = {}) {
   const stage = new T.Group();
+  const flags = distantFlags(map.scene, map.weather?.assets);
   let troupe, location, horse;
   // A late decode may be used at the next change of set, never halfway
   // through a conversation. Extras do not replace their map miniatures.
@@ -112,6 +114,7 @@ export function director(models, map, hall, detail = {}) {
   let later;
   let active = false;
   function clear() {
+    flags.reset();
     later?.dispose(); later=undefined;
     if (!active) return;
     if (map.pursuit) map.pursuit.visible = true;
@@ -141,6 +144,8 @@ export function director(models, map, hall, detail = {}) {
     map.sets?.cue(id, calm ? 0 : elapsed);
     const royal = id === '1b5-1' || shot === 'bell';
     const inside = (indoor.has(shot) && id !== '1b0-0') || royal;
+    if (inside) hall.drape?.(map.weather?.assets, air);
+    else flags.draw(air);
     let room;
     if (id === '1b0-0') room = !calm && progress > 0.51 ? 'square' : null;
     else if (royal) room = 'court';
@@ -293,7 +298,7 @@ export function director(models, map, hall, detail = {}) {
       troupe.grasp('Varen', hall.grip, release);
     }
     const named = cast[speaker] || cast.Varen || cast.Teodor || cast.Guard;
-    troupe.dress(inside ? air * 0.36 : air, inside ? 0.14 : 1);
+    troupe.dress(inside ? air * 0.36 : air, inside ? 0.14 : 1, false, shot);
     const subjectName = reaction || exit ? 'Varen' : speaker;
     const target = cast[subjectName] || named;
     const [x, , z] = target.position.toArray();

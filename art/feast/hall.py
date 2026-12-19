@@ -7,6 +7,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 from court import coronation
+from linen import bind
 from workshop import (
     black,
     block,
@@ -132,6 +133,8 @@ def goblet(pos):
     return cup
 
 
+
+
 def banner(x, y, base):
     # Sewn split-tail hanging with the twin ropes and bell of the house.
     def cloth(u, v):
@@ -141,10 +144,11 @@ def banner(x, y, base):
             5.65 - v - 0.31 * (1 - abs(u) / 0.83) * max(0, v - 3),
         )
 
-    shell([cloth(i * 0.0415, 4 * j / 40) for j in range(41) for i in range(-20, 21)], 41, base, closed=False)
+    # Register both the fabric and its ornaments.
+    bind(shell([cloth(i * 0.0415, 4 * j / 40) for j in range(41) for i in range(-20, 21)], 41, base, closed=False), x)
 
     def seam(points, r=0.015):
-        tube([(X, Y - 0.015, Z) for X, Y, Z in (cloth(u, v) for u, v in points)], r, burnished)
+        bind(tube([(X, Y - 0.015, Z) for X, Y, Z in (cloth(u, v) for u, v in points)], r, burnished), x)
 
     for sign in [-1, 1]:
         for U in [0.68, 0.764]:

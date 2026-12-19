@@ -97,7 +97,7 @@ export function create(take, k, r, assets, high, id) {
         }
       }
       scene.updateMatrixWorld(true);
-      if (!damp) ensemble.actors.dress(clock, 1);
+      if (!damp) ensemble.actors.refreshLocks(clock);
       scene.updateMatrixWorld(true);
       ground.on(t, flash);
       rain?.(i, flash, take.distance, c, reduced);

@@ -1,6 +1,7 @@
 import { GroundContacts } from './outcrops.ts';
 import { palace } from './props.js';
 // The family table in Kingsbell. The bare yoke returns after the flight.
+import { hangings } from './standards.js';
 import * as T from 'three';
 import { highTable } from './table.js';
 // Fold a single continuous strip over the table edge. The pattern follows
@@ -98,6 +99,8 @@ export function hall(kit, high = true) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x151a21);
   scene.fog = new T.FogExp2(0x201614, 0.048);
+  const panels = [], woven = new Set();
+  let drift;
   const materials = new Map(),
     geometry = new Set();
   const block = new T.BoxGeometry(),
@@ -195,6 +198,7 @@ export function hall(kit, high = true) {
       mount.rotation.x = Math.PI / 2;
       add(block, boards, side * 0.78, 0.228, -2.69, 0.37, 0.044, 0.124);
     }
+    const first = scene.children.length;
     const cloth = shape(new T.PlaneGeometry(1.26, 4.15, 48, 8));
     const pos = cloth.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -213,6 +217,7 @@ export function hall(kit, high = true) {
     }
     add(band, gilt, bx, 1.44, -3.99, 0.176, 0.176, 0.176);
     add(flame, brass, bx, 1.44, -3.96, 0.088, 0.134, 0.045);
+    panels.push(...scene.children.slice(first));
     if (high)
       for (let j = -1; j <= 1; j++) {
         const z = -1 + j * 2.52;
@@ -361,6 +366,11 @@ export function hall(kit, high = true) {
     scene,
     grip: new T.Vector3(),
     handle: new T.Vector3(),
+    drape(assets, time) {
+      if (!assets) return;
+      drift ??= hangings(scene, panels, assets, o => (woven.add(o), o));
+      drift?.(time);
+    },
     stage(cue, seconds) {
       const throne = cue.shot === 'throne';
       const family = cue.shot === 'feast' || cue.shot === 'brothers';
@@ -379,6 +389,7 @@ export function hall(kit, high = true) {
       });
     },
     dispose() {
+      for (const o of woven) o.dispose();
       contactMap.dispose();
       cloth.map.dispose();
       table.dispose();
