@@ -50,7 +50,7 @@ Ground can only be edited while building, never during a siege.
 | --- | --- | --- |
 | Count | at most 24 | Keeps physics and pathing cheap |
 | Steps | position and size snap to 0.25 m | Easy to line up; matches piece snapping |
-| Size | 0.5 to 12 m wide or deep, 0.25 to 4 m tall | The tallest rock today is 2.4 m |
+| Size | 0.5 to 12 m wide or deep, 0.25 to 5 m tall | The gap and stair shoulders are 4.8 m tall |
 | Place | Fully inside the yard and at least 0.5 m clear of the raiders' entry strip (small yard: z ≤ 7.5; large: z ≤ 14) | Raiders and engines start there |
 | Shape | Upright boxes only, no turning | `groundUnder` and pathing assume upright boxes |
 | Bell | Stays where it is; if a block is under it, the bell sits on top | Matches "A stair" today |
@@ -61,7 +61,7 @@ Blocks may overlap each other, which makes L-shapes and steps easy.
 
 - `Siege` gains `rocks: Box[]` and `SHAPES` gains `'custom'`.
 - `siegeScenario()`: when `shape === 'custom'`, `terrain` is `rocks`, and the bell's height is the top of any rock under it.
-- `readSiege()` checks every rock against the table above and drops or clamps the rest, as it already does for every other setting. Old saves have no `rocks` and read as before.
+- `readSiege()` checks every rock against the table above and clamps the rest into place (shrunk to fit, pushed out of the entry strip) and drops anything that isn't a box or comes after the 24th, as it already does for every other setting. Old saves have no `rocks` and read as before.
 - Large yard: rocks are checked against whichever yard is active, so turning "large" off can drop rocks outside the small yard.
 - "Start from a shape" reuses the boxes `siegeScenario()` already makes for `mouth` and `stair`.
 
@@ -78,7 +78,7 @@ No change to `Scenario`, `Box`, the worker, saves for other modes, or Export.
 ## Testing
 
 - `tests/editing.test.ts` or a new `tests/stage.test.ts`:
-  - `readSiege` keeps a valid rock, clamps an oversized one, drops one in the entry strip, drops one past 24, and reads an old save with no rocks unchanged.
+  - `readSiege` keeps a valid rock, clamps an oversized one, pushes one out of the entry strip, drops one past 24, and reads an old save with no rocks unchanged.
   - `siegeScenario` with custom rocks gives that terrain, and the bell sits on a rock placed under it.
   - "Start from a shape" gives the same terrain as the `mouth` and `stair` shapes.
   - A castle piece inside a new rock is dropped by `fit()`.
