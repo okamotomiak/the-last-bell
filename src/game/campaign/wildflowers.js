@@ -36,6 +36,9 @@ export function wildflowers(parent, props, h, low, wins) {
       o.rotation.set((random() - 0.5) * 0.15, yaw, (random() - 0.5) * 0.23);
       o.scale.setScalar(size);
       o.updateMatrix();
+      // The older grass model includes scattered satellites outside its pivot.
+      // Retain it along the river but let the new meadow follow the cart road.
+      if (key === 'grasses' && !edge) continue;
       batch.push(o.matrix);
     }
   }

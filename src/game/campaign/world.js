@@ -1,5 +1,7 @@
 import { woodland } from './woodland.ts';
-import { canopyMap, foliageMap } from './foliage.ts';
+import { meadow } from './meadow.ts';
+import { pasture } from './pasture.js';
+import { canopyMap, foliageMap, turfMap } from './foliage.ts';
 import { loadProps, countryside } from './props.js';
 import { loadLeads } from './leads.js';
 import { hall } from './hall.js';
@@ -96,6 +98,7 @@ async function loadMapModels() {
   };
   await Promise.all([
     get('field-kit'),
+    turfMap().then((map) => { kit.turf = map; }),
     canopyMap().then((map) => { kit.canopy = map; }),
     foliageMap().then((map) => { kit.verges = map; }),
     loadProps().then((props) => { kit.props = props; }),
@@ -202,7 +205,7 @@ export function world(low, wins = 0) {
     random = rng(47281),
     hm = heights(),
     groundDetail = {value:0},
-    ground = landscape(hm, surface, groundDetail);
+    ground = landscape(hm, surface, groundDetail, kit.turf);
   const h = hm.h,
     B = {},
     marks = [],
@@ -578,13 +581,6 @@ export function world(low, wins = 0) {
     put('body_bridge', x, 0.29, -29, 0.62, 0.8, 0.402, PI / 2);
     for (let k of [-1, 1]) put('body_post', x, 0.03, -29 + k * 0.683, 0.074, 1.29, 0.074);
   }
-  for (let j = 0; j < 68; j++) {
-    const x = 1 + sin(j * 14.31) * 5.88,
-      z = -29 + cos(j * 27.39) * 4.21,
-      y = h(x, z);
-    if (abs(y) > 0.274 || abs(z + 29) < 1.14) continue;
-    put('land_grass', x, y - 0.044, z, 1.04, 1.91, 1.1, j * 0.17, 0xdac05d);
-  }
   for (const [x, z] of [
     [-2, -25.3],
     [1, -25.7],
@@ -727,19 +723,6 @@ export function world(low, wins = 0) {
       w *= bank ? 0.6 : y > 8 ? 2.54 : dh > 0.44 ? 1.7 : 0.85;
       put('land_rock', x, y - 0.16 * w, z, w * 1.2, w * (0.4 + dh * 0.55), w, angle, y > 10 ? 0xc1c2c0 : 0xccbeaa);
       base(x, z, w * 0.83);
-    } else if (y > 0.43 && y < 7) put('land_grass', x, y - 0.022, z, w + 0.66, w + 0.66, w + 0.66, angle, 0xcabc8c);
-  }
-  // Clusters of grass at the roadside and by the two gates.
-  for (let n = 0; n < 2200; n++) {
-    let x = random() * 93 - 46.5,
-      z = random() * 64 - 33,
-      y = h(x, z);
-    if (y < 0.31 || y > 6.2 || road(x, z) < 0.94 || road(x, z) > 2.1 || (abs(x) < 8.8 && z > 9 && z < 21.2)) continue;
-    for (let j = 0; j < 3; j++) {
-      let xx = x + random() * 0.7 - 0.35,
-        zz = z + random() * 0.68 - 0.34,
-        w = 0.64 + random() * 0.62;
-      put('land_grass', xx, h(xx, zz) - 0.017, zz, w, w, w, random() * TAU, 0xc1bd98);
     }
   }
   if (burned.length) {
@@ -760,6 +743,8 @@ export function world(low, wins = 0) {
       }
   }
 
+  const farms = (B.town_farm ?? []).map(([m]) => [m.elements[12], m.elements[14]]);
+  const grass = meadow(scene, pasture(h, low, farms, burned), !low, low ? 12 : 19);
   const forest = kit.canopy && B.land_pine
     ? woodland(scene, B.land_pine.map(([matrix]) => matrix), kit.canopy, !low)
     : null;
@@ -775,7 +760,7 @@ export function world(low, wins = 0) {
     for (const items of Object.values(groups)) {
       const inst = new T.InstancedMesh(m.geometry, m.material, items.length);
       inst.name = name;
-      inst.castShadow = !['land_grass'].includes(name);
+      inst.castShadow = true;
       inst.receiveShadow = true;
       items.forEach(([tr, tint], i) => {
         inst.setMatrixAt(i, tr);
@@ -789,6 +774,7 @@ export function world(low, wins = 0) {
     scene,
     sets,
     forest,
+    grass,
     props: kit.props,
     sun,
     groundDetail,
@@ -796,6 +782,7 @@ export function world(low, wins = 0) {
     vault,
     wheels,
     dispose() {
+      grass.dispose();
       forest?.dispose();
       sets.dispose();
       sun.dispose();
@@ -857,6 +844,7 @@ function smokeOverFields(plots) {
 }
 export function update(world, time, camera) {
   ticks.value = time;
+  world.grass.tick(time, camera.position);
   world.forest?.tick(time);
   world.sets.tick(time, camera);
   world.vault.position.copy(camera.position);

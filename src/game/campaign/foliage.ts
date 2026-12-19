@@ -15,13 +15,15 @@ export interface Planting {
   face?: (x: number, y: number) => number; // project against an uneven ledge
 }
 
-function optionalMap(path: string) {
+function optionalMap(path: string, tiledMask = false) {
   let pending: Promise<T.Texture | null> | undefined;
   return () => {
     return (pending ??= new T.TextureLoader()
       .loadAsync(path)
       .then((texture) => {
-        texture.colorSpace = T.SRGBColorSpace;
+        if (tiledMask) {
+          texture.wrapS = texture.wrapT = T.RepeatWrapping;
+        } else texture.colorSpace = T.SRGBColorSpace;
         texture.anisotropy = 4;
         return texture;
       })
@@ -33,6 +35,7 @@ function optionalMap(path: string) {
 }
 
 export const foliageMap = optionalMap('/campaign/verges.webp');
+export const turfMap = optionalMap('/campaign/turf.webp', true);
 export const canopyMap = optionalMap('/campaign/canopy.webp');
 
 export function plantBeds(parent: T.Group, beds: Planting[], map: T.Texture, shadows = false) {

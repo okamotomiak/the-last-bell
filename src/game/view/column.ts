@@ -122,13 +122,6 @@ export class Column {
           for (const z of [3.7, 6.8]) put('town_farm', side * 8, 0.01, z, 1.12, 2, 1.1);
         }
         break;
-      case 4:
-        for (const side of [-1, 1])
-          for (let i = 0; i < 30; i++) {
-            const z = i % 2 ? -1.16 : 3.89;
-            put('land_grass', side * (6.23 + i * 0.125), 0, z + 0.12 * Math.sin(i), 1.6, 2.1 + Math.sin(i * 2), 1.6, i);
-          }
-        break;
       case 5:
         put('body_ashlar', 7.24, 2.24, -3.42, 3.37, 2.29, 4.46);
         put('castle_abbey', 7.24, 4.13, -3.42, 3.86, 2.05, 4.89, turn);

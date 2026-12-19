@@ -11,7 +11,8 @@ import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
 import { woodland } from '../campaign/woodland.ts';
 import { canopyMap, foliageMap, plantBeds } from '../campaign/foliage.ts';
-import { roadsides } from './roadsides.ts';
+import { meadow } from '../campaign/meadow.ts';
+import { roadsides, yardGrass } from './roadsides.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
@@ -148,6 +149,7 @@ export class World {
   private sceneryReady = false;
   private detailedGrass?: Batch;
   private readonly fullFoliage: boolean;
+  private meadow?: ReturnType<typeof meadow>;
   private forest?: ReturnType<typeof woodland>;
   private border?: ReturnType<typeof plantBeds>;
   private occupied: Piece[] = [];
@@ -287,6 +289,10 @@ export class World {
         if (!inRect(s.build, x, z, .23)) put(x,z,.08 + .21 * hash(id, 41),id,.47);
       }
     }
+    if (this.column) {
+      this.meadow = meadow(this.group, yardGrass(s, high, (z) => pathX(s, z)), high, high ? 37 : 30);
+      this.junk.push(this.meadow);
+    }
     this.tufts = M;
     this.grassB = add(new Batch(grassGeo(), { cap: Math.max(1, M.length), cast: false, mat: fxCloth }));
     this.groom([]);
@@ -406,6 +412,7 @@ export class World {
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean) {
+    this.meadow?.tick(calm ? 0 : t, cam);
     this.forest?.tick(calm ? 0 : t);
     this.border?.tick(calm ? 0 : t);
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);

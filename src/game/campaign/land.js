@@ -306,7 +306,7 @@ export function heights() {
     }
   return { values, h: (x, z) => sample(values, x, z) };
 }
-export function landscape(hm, tex, detail = {value:0}) {
+export function landscape(hm, tex, detail = {value:0}, turf) {
   const { values } = hm;
   const g = new T.PlaneGeometry(span, span, N, N).rotateX(-Math.PI * 0.5);
   const pos = g.attributes.position;
@@ -371,6 +371,10 @@ export function landscape(hm, tex, detail = {value:0}) {
   g.setAttribute('layer', new T.BufferAttribute(mats, 3));
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
   mat.onBeforeCompile = (s) => {
+    if (turf) {
+      s.uniforms.turf = { value: turf };
+      s.fragmentShader = 'uniform sampler2D turf;\n' + s.fragmentShader;
+    }
     s.uniforms.detail = detail;
     s.uniforms.surf = { value: tex };
     s.vertexShader =
@@ -385,6 +389,13 @@ export function landscape(hm, tex, detail = {value:0}) {
      vec2 c=wpt.xz; float grit=texture(surf,vec3((wpt.xz+vec2(wpt.y*.64,wpt.y*.47))/12.,5.)).r; diffuseColor.rgb*=.89+(.6*(grit-.5)+.07*sin(wpt.y*2.17+sin(wpt.x*.26+wpt.z*.3)+.5*sin(wpt.x*.92)+grit*2.4))*layers.y;
      vec2 p=vec2(c.x*.817-c.y*.576,c.y*.817+c.x*.576);
      vec3 grass=texture(surf, vec3(c/4.7,6.)).rgb;
+     ${turf ? `
+     float blades = texture(turf, c/1.12).r;
+     float cover = texture(turf, p/2.57).r;
+     // Darker thatch under the near blades blends into the sunlit distant turf.
+     float rootLight = mix(.56,1.,smoothstep(1.,11.,distance(wpt,cameraPosition)));
+     grass *= vec3(.56,.82,.61)*clamp(.39+1.86*blades+.75*cover,.43,1.57)*rootLight;
+     ` : ''}
      vec3 axe=abs(cross(dFdx(wpt),dFdy(wpt)));
      axe=pow(normalize(axe),vec3(3.));axe/=max(.0001,axe.x+axe.y+axe.z);
      vec3 rock=texture(surf,vec3(wpt.yz/4.,5.)).rgb*axe.x+texture(surf,vec3(wpt.xz/4.,5.)).rgb*axe.y+texture(surf,vec3(wpt.xy/4.,5.)).rgb*axe.z;

@@ -4,6 +4,7 @@ import { Mesh, Raycaster, type BufferGeometry } from 'three';
 import { chapter, roadZ } from '../../sim/campaign.ts';
 import { inRect, type Scenario } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
+import type { Tuft } from '../campaign/meadow.ts';
 import type { Planting } from '../campaign/foliage.ts';
 
 export function roadsides(s: Scenario, high: boolean, crag?: BufferGeometry): Planting[] {
@@ -116,4 +117,41 @@ export function roadsides(s: Scenario, high: boolean, crag?: BufferGeometry): Pl
     wall(1, 5.62, 3.7, -0.907, -1.28, 1.07);
   }
   return result;
+}
+
+// The convoy, entry, objective and build zone keep their existing short turf.
+// On the flat margins the grass can grow taller, especially near water.
+export function yardGrass(s: Scenario, high: boolean, path: (z: number) => number): Tuft[] {
+  const n = chapter(s.id),
+    out: Tuft[] = [];
+  if (!n) return out;
+  const step = high ? 0.258 : 0.414;
+  let seed = 100;
+  const rand = () => hash(s.seed, ++seed);
+  for (let u = s.yard.x0 + 0.22; u < s.yard.x1 - 0.22; u += step)
+    for (let v = s.yard.z0 + 0.22; v < s.yard.z1 - 0.22; v += step) {
+      const x = u + rand() * step,
+        z = v + rand() * step;
+      if (
+        inRect(s.build, x, z, 0.43) ||
+        inRect(s.entry, x, z, 0.4) ||
+        Math.abs(z - roadZ) < 1.42 ||
+        Math.abs(x - path(z)) < 1.63 ||
+        Math.hypot(x - s.bell[0], z - s.bell[2]) < s.ring + 0.76
+      )
+        continue;
+      if (s.terrain.some((t) => Math.abs(x - t.c[0]) < t.h[0] + 0.32 && Math.abs(z - t.c[2]) < t.h[2] + 0.32)) continue;
+      if (s.moats?.some((m) => inRect(m, x, z, 0.38))) continue;
+      if (s.engines?.some((e) => Math.hypot(x - e.x, z - e.z) < 2.43)) continue;
+      if (n === 3 && Math.abs(x) > 6.35 && z < 8.1) continue;
+      const bank = s.moats?.some((m) => inRect(m, x, z, 1.2));
+      const dry = n === 3;
+      const patch = 0.46 + 0.24 * Math.sin(x * 1.52 + z * 0.87) + 0.24 * Math.sin(z * 2.31 - x * 0.63);
+      if (!bank && rand() > patch + 0.28) continue;
+      const kind = bank ? 'bank' : dry ? 'dry' : patch < 0.25 ? 'lawn' : 'meadow';
+      const height = (0.53 + rand() * 0.51) * (bank ? 1.69 : 0.59 + 0.57 * patch);
+      const tint = bank ? 0x658835 : dry ? 0xa19046 : patch > 0.61 ? 0x69823a : 0x899644;
+      out.push({ x, y: 0, z, dx: 0, dz: 0, height, kind, tint });
+    }
+  return out;
 }

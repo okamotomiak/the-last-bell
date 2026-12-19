@@ -32,3 +32,16 @@ Inspect the contact sheets for clipped foliage or missing materials. Run the cor
 | 8–11 | Deciduous shrubs, poppies, rosemary with paperwhites, dry grass |
 | 12–15 | Forest ferns, wildflowers, saplings, bankside grasses |
 | 16–19 | Two conifer sprays, one broadleaf spray and modeled bark for the separate canopy atlas |
+
+## Grass
+
+[[meadow.py]] measures short, meadow, wild and dry grasses in BD3D’s Plant Library. It also renders a seamless patch from above. [[turf.cjs]] turns that render into a grayscale map for the distant ground. Use the private directory and variables above.
+
+```sh
+RES=1024 SPP=12 heavy "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 6 -P "$SRC/meadow.py"
+CHECK=1 node "$SRC/turf.cjs"
+```
+
+Compare the printed percentiles with the profiles in [[meadow.ts]]. To update the game texture, repeat the Node command without CHECK. No mesh from the library goes into the game.
+
+[[pasture.js]] plants the hills and skips burned ground. [[roadsides.ts]] leaves the defenses clear. [[meadow.ts]] constructs and animates the 3D blades. Inspect the cart crossing, abbey meadow, ford and postern from near and far. Run [[campaign-meadow.test.ts]] after changing the planting rules.

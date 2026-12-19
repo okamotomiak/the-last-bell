@@ -1,5 +1,5 @@
 The Last Bell • Act I • Vegetation
-The new planting is rendered in Blender as mixed beds and tree branches for the campaign and comparison film.
+The new planting is rendered in Blender as mixed beds, turf and tree branches for the campaign and comparison film.
 
 Ivy growth and leaves • BagaPie 11.0.12 by Antoine Bagattini
 https://extensions.blender.org/add-ons/bagapie/
@@ -11,7 +11,8 @@ https://bd3d.gumroad.com/l/plant-library
 https://superhivemarket.com/products/the-plant-library
 Royalty Free License • https://superhivemarket.com/page/royalty-free-license
 The canopy uses two mixed conifer sprays and a broadleaf spray, paired with original bark.
-Rendered arrangements only. The original library, models, textures, presets and tools are not distributed.
+The grass uses growth measurements and a grayscale render of a mixed planting of mowed, clumping, wild and dry grasses. The animated blades are built in game.
+Rendered arrangements and summary measurements only. The original library, models, textures, presets and tools are not distributed.
 
 The following six plants from Sketchfab were regrouped, rescaled, relit and rendered for the new beds.
 Creative Commons Attribution 4.0 International • https://creativecommons.org/licenses/by/4.0/
