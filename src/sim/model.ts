@@ -46,8 +46,8 @@ export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | '
 export interface Scenario {
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
   budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: UnitKind[];
-  /** free-form yard: defenders may stand anywhere (Sandbox, Simulator) */
-  free?: boolean;
+  /** defenders need posts: archers on the castle, guards on it or by a gate, masons beside it */
+  posts?: boolean;
   /** most defenders who can be placed, when fewer than the usual 40 */
   crew?: number;
   /** How steeply the camera looks down at first. For yards whose roads hide behind rock. */
@@ -343,18 +343,22 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
   for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
   if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
   if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < 0.6)) return 'Someone already stands there';
-  if (!s.free && u.kind !== 'villager') { const why = postError(u, pieces, s); if (why) return why; }
+  if (s.posts && u.kind !== 'villager') { const why = postError(u, pieces, s); if (why) return why; }
   return null;
 }
 const BUILT = (q: Piece) => !isTrap(q.kind) && SPEC[q.kind].mat !== 'engine';
+/** Ground that came built with the yard counts as castle, except a courtyard floor. */
+const MADE = (t: Box) => !!t.as && t.as !== 'court';
 /** Defenders fight from the castle: archers on it, guards on it or by a gate, masons beside it. */
 function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
-  const built = pieces.filter(BUILT), up = u.y - surfaceAt(u.x, u.z, [], s.terrain), onTop = up >= 0.95 && Math.abs(surfaceAt(u.x, u.z, built, s.terrain) - u.y) < 0.05;
-  // ponytail: "near" is centre distance less the piece's longest half side, close enough for 2 m
+  const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built, s.terrain);
+  const up = u.y - floor, onTop = up >= 0.95 && Math.abs(top - u.y) < 0.05;
+  // ponytail: a piece is "near" by centre distance less its longest half side, close enough for 2 m
   const near = (q: Piece, m: number) => { const h = aabbHalf(obb(q)); return Math.hypot(q.x - u.x, q.z - u.z) - Math.max(h[0], h[2]) <= m; };
+  const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
   if (u.kind === 'archer' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
   if (u.kind === 'guard' || u.kind === 'knight') return onTop || (up < 0.05 && built.some(q => (q.kind === 'gate' || q.kind === 'bridge') && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
-  return built.some(q => near(q, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
+  return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }
 
 /** Validates untrusted JSON. Throws with a readable reason. Version 1 designs load with no defenders. */

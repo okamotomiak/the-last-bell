@@ -68,6 +68,7 @@ function mission(data: Yard, pieces: Put[], people: PutUnit[] = []): Scenario {
     thrift: 0,
     stoneSupply: 22,
     objective: true,
+    posts: true,
     repel: false,
     yard: { x0: -10, x1: 10, z0: -10, z1: 12 },
     build: { x0: -6, x1: 6, z0: -4.7, z1: 3 },
