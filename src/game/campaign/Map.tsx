@@ -155,7 +155,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       const map = world(quality === 'low', wins, quality),
         hall = feast(quality !== 'low');
       const weather = fieldWeather(map, costumes.assets);
-      Object.assign(map, { weather });
+      Object.assign(map, { weather, bloodEnabled: () => useGame.getState().gore, refreshBlood: () => { dirty = true; } });
       const air = atmosphere(r, quality, 'all', () => { dirty = true; });
       const glass = lens(r, quality === 'low');
       const film = director(playerModels(), map, hall, library.ready);

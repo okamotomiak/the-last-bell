@@ -1,4 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
@@ -34,6 +35,7 @@ void main() {
   vFog = -c.z; gl_Position = projectionMatrix * c;
 }`;
 const FRAG = /* glsl */ `
+${groundShader}
 uniform sampler2D uTex, uFire; uniform vec3 uLight; uniform vec3 fogColor; uniform float fogNear, fogFar;
 varying vec2 vUv; varying vec4 vC; varying vec4 vT; varying float vFog;
 // one cell of a looping sheet, blended into the next. at: corner, cell: size of a cell in the picture, n: columns and frames
@@ -73,6 +75,10 @@ void main() {
     float h = vT.y < 1.5 ? film(vec2(0.0), vec2(1.0 / 16.0, 0.25), vec2(8.0, 32.0), vT.w, uv) : film(vec2(0.5, 0.0), vec2(1.0 / 32.0, 1.0 / 8.0), vec2(16.0, 64.0), vT.w, uv);
     h *= smoothstep(0.0, 0.34, 1.0 - uv.y - 2.6 * (uv.x - 0.5) * (uv.x - 0.5)); // round off the burner the film was shot on
     a = smoothstep(0.04, 0.6, h); c = vC.rgb * vec3(0.3 + 1.25 * h, 1.2 * h * h, 0.65 * h * h * h * h);
+  } else if(vT.x>5.1) {
+    float grain=texture2D(uTex,vUv*1.36+vT.w).r;
+    vec4 drop=spatter(vUv,vT.w,c,smoothstep(.05,.31,c.r),grain,vT.x>5.3);
+    c=drop.rgb; a=drop.a;
   } else { float n = texture2D(uTex, vUv * .47 + vT.w).r;
     float grain = texture2D(uTex, vUv * 2.6 - vT.w).r;
     float edge = r + .53 * (n - .5) + .24 * (grain - .5);
@@ -91,7 +97,7 @@ function blob() {
 }
 /** Flames and smoke filmed from a fluid simulation: Unity Labs' free VFX image sequences (CC0), packed into one grey picture. */
 function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.flipY = false; t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
-const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
+const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
@@ -102,7 +108,7 @@ export class Particles {
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.a = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, this.a[i]));
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     this.mesh = new THREE.InstancedMesh(g, mat, this.cap); this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.mesh.renderOrder = 5; this.mesh.count = 0;
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
@@ -287,10 +293,17 @@ export class Particles {
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
   private blood(r: Recording, tick: number) {
     const ix = indexOf(r), fi = frameAt(r, tick);
-    const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number) => {
+    const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false) => {
       radius *= .78 + .32 * seed;
-      const y = stainHeight(r, tick, fi, x, base, z, radius);
-      if (y !== null) this.put(POOL, x, y + .012, z, radius, this.tone, alpha, 0, seed * 6.283, seed);
+      const kind = bloodMaps.tLarge.value ? (large ? LARGE : FINE) : POOL;
+      let size = kind === POOL ? radius : radius * 2.35;
+      let y = stainHeight(r, tick, fi, x, base, z, size);
+      // Keep the core on narrow planks without projecting spray beyond their edges.
+      if (y === null && size > radius) {
+        size = radius;
+        y = stainHeight(r, tick, fi, x, base, z, size);
+      }
+      if (y !== null) this.put(kind, x, y + .012, z, size, this.tone, alpha, 0, seed * 6.283, seed);
     };
     for (const w of r.wounds ?? []) {
       if (w.tick > tick) break;
@@ -310,13 +323,13 @@ export class Particles {
         for (let i = 0; i < t.at.length; i++) {
           const [x, base, z, at] = t.at[i]; if (at > tick) break;
           mark(x + (hash(k, i) - .5) * .25, base, z + (hash(k, i + 40) - .5) * .25,
-            .07 + .1 * hash(k, i + 80), .85 * fade, hash(k, i));
+            .07 + .1 * hash(k, i + 80), .85 * fade, hash(k, i), i === 0 && (w.how === 'blow' || w.how === 'cut'));
         }
       } else if (age > 25) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
           const base = sole(p, b.dims), u = Math.min(1, (age - 25) / 260);
-          mark(p[0], base, p[2], (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3));
+          mark(p[0], base, p[2], (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           for (let i = 0; i < 5; i++) {
             const a = hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * .6;
             mark(p[0] + Math.cos(a) * q, base, p[2] + Math.sin(a) * q,

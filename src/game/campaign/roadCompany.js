@@ -1,3 +1,5 @@
+import { snowTrail, fallenCloak } from './aftermath.ts';
+import { bloodMaps, loadBlood } from '../view/blood.ts';
 import { stoneKit } from './stoneKit.js';
 import { roadStones } from './stonePlaces.js';
 // Later chapters share the campaign actors, hand constraints, weather clock and cinematic lens.
@@ -445,10 +447,9 @@ function setFor(map, key, ending) {
     if (ending) {
       for (let i = 0; i < 34; i++) {
         const z = -2 - i * 0.124;
-        for (const j of [-1, 1]) put(0x7d5b53, 0.2 + j * 0.21 + sin(i * 0.3) * 0.06, 0.007, z, 0.095, 0.01, 0.175);
-        if (i % 3 === 0)
-          put(0x7b2620, 0.23 + 0.22 * (rand() - 0.5), 0.016, z, 0.07 + rand() * 0.19, 0.009, 0.14, rand());
+        for (const j of [-1, 1]) put(0x858889, 0.2 + j * 0.21 + sin(i * 0.3) * 0.06, 0.007, z, 0.095, 0.01, 0.175);
       }
+      props.stains = snowTrail(scene, own, rand);
     }
     place('cart', 5.7, -4, 0.69, 1.5);
     torch(-3.55, -1.4);
@@ -753,7 +754,7 @@ function setFor(map, key, ending) {
         place('tent', x * 1.7, -2 + back, 0.056, -x * 0.26);
       }
       if (ending) {
-        put(0x781d11, -0.58, 0.048, -1.01, 1.34, 0.061, 0.81, 0.41);
+        props.stains = fallenCloak(put(0x781d11, -0.58, 0.048, -1.01, 1.34, 0.061, 0.81, 0.41), own);
         if (map.props?.stallion) props.steed = leadHorse(map.props, scene, map.weather?.assets.locks);
       }
       if (ending || key === 'council') {
@@ -915,6 +916,17 @@ function setFor(map, key, ending) {
       d = m.scale.z;
     if (Math.abs(y - 0.5 * m.scale.y) < 0.04 && w < 6 && d < 6 && m.scale.y > 0.18)
       contacts.stamp(x, z, w + 0.06, d + 0.06, m.rotation.y, 0.46, true);
+  }
+  if (props.stains) {
+    let requested = false;
+    update.push(() => {
+      const enabled = !!map.bloodEnabled?.();
+      if (enabled && !requested && !bloodMaps.tLarge.value) {
+        requested = true;
+        loadBlood()?.then(ok => { if (ok) map.refreshBlood?.(); });
+      }
+      props.stains(enabled && !!bloodMaps.tLarge.value);
+    });
   }
   return {
     scene,
