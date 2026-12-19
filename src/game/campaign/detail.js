@@ -1,5 +1,6 @@
 // Campaign-only optional assets. The map and the playable yards always keep
 // their own meshes. Queue in speaking order, and pin a cast for each set.
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { roadCast, validRig } from './leads.js';
 
@@ -42,7 +43,7 @@ export function capable(quality, nav) {
   );
 }
 
-export function detailLibrary(enabled, loader = new GLTFLoader(), request = fetch) {
+export function detailLibrary(enabled, loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), request = fetch) {
   const ready = {};
   let wanted = new Set();
   const pending = new Map();

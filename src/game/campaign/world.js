@@ -11,6 +11,7 @@ import { lateProps, loadProps, countryside, skiff, millWheel } from './props.js'
 import { loadLeads, roadCast } from './leads.js';
 import { hall } from './hall.js';
 import * as T from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { V, C, clamp, lerp, ss, rng, noise, road, ford, waterWidth, creek, rift, heights, landscape } from './land.js';
 const { sin, cos, PI, abs, hypot, sqrt, floor, min, max } = Math,
@@ -18,7 +19,7 @@ const { sin, cos, PI, abs, hypot, sqrt, floor, min, max } = Math,
 const kit = {},
   cast = {},
   actors = ['warg', 'troll', 'captain', 'villager', 'archer', 'orc'],
-  loader = new GLTFLoader();
+  loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const ticks = { value: 0 };
 let surface;
 const make = (geometry, color) => new T.Mesh(geometry, new T.MeshStandardMaterial({ color, roughness: 0.94 }));

@@ -135,3 +135,9 @@ await page.goto('http://127.0.0.1:48744/?stoneMaster=1');
 ```
 
 The helper handles only five exact filenames in that browser. Navigate through Campaign, select high quality and wait for the set and cast to finish loading. A missing master must fail the capture. Omit the query parameter for the live fallback. Wolf Road plays the current film by default. For retakes, use the 3D director as in the private Wolf Road study. The ten-location review harness in the private `ten` directory uses [[capture.cjs]] with `FULL=1` and the same route helper. Its detail views are review angles only. Always compare at matching cue, time, camera and weather. Check [[campaign-stone-places.test.ts]] for the cart clearance, rewind and fallback tests.
+
+## Private playtest export
+
+The two full-quality films and original cast stay in the repository. For the 256 MiB static site, run `npm run build`, then `node art/feast/pack-cast.mjs` from the game root. [[pack-cast.mjs]] writes only to the export and checks that each compressed mesh decodes byte-for-byte before saving. The regular and high-detail cast loaders accept both formats.
+
+In the export only, use two-pass H.264 at 4,820 kbps for the Feast and 3,160 kbps for Wolf Road. Keep 1080p, 24 fps, silent tracks and fast start. Force keyframes on the original cue boundaries in [[reel.ts]]. Confirm the frame counts, then test both movies and the live fallback. Check the sum of file sizes before packaging. This build has less than 4 MiB of headroom.
