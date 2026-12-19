@@ -14,6 +14,11 @@ test('archers stand on what you built, at least 1 m up', () => {
   const stone = [P('stone-1', 'stone', 0, 0.25, 0)];
   assert.match(unitError(at('archer', 0, 0, stone), stone, [], s)!, /Archers/, 'half a metre is not a wall');
 });
+test('a step block is not a post', () => {
+  const st = [P('steps-1', 'steps', 0, 0.6, 0)];
+  assert.match(unitError(at('archer', 0, 0.4, st), st, [], s) ?? '', /Archers shoot from the castle/);
+  assert.match(unitError(at('guard', 0, 0.4, st), st, [], s) ?? '', /Guards hold the walls/);
+});
 test('guards hold the walls or a gate', () => {
   assert.match(unitError(at('guard', 0, 3), [], [], s)!, /Guards hold the walls or a gate/);
   assert.equal(unitError(at('guard', 0, 0, deck), deck, [], s), null);

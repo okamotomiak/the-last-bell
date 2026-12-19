@@ -351,7 +351,7 @@ const BUILT = (q: Piece) => !isTrap(q.kind) && SPEC[q.kind].mat !== 'engine';
 const MADE = (t: Box) => !!t.as && t.as !== 'court';
 /** Defenders fight from the castle: archers on it, guards on it or by a gate, masons beside it. */
 function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
-  const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built, s.terrain);
+  const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built.filter(q => q.kind !== 'steps' && q.kind !== 'stairs'), s.terrain); // stairs are for climbing, not a post
   const up = u.y - floor, onTop = up >= 0.95 && Math.abs(top - u.y) < 0.05;
   // ponytail: a piece is "near" by centre distance less its longest half side, close enough for 2 m
   const near = (q: Piece, m: number) => { const h = aabbHalf(obb(q)); return Math.hypot(q.x - u.x, q.z - u.z) - Math.max(h[0], h[2]) <= m; };
