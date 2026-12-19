@@ -56,7 +56,7 @@ export default function CampaignFilm({ frame, src }: { frame: RefObject<Frame>; 
           });
         }
       }
-      moths?.draw(visible && !still && f.cue?.id === '1b0-1' ? video.currentTime : -1);
+      moths?.draw(visible && !still && (f.cue?.id === '1b0-1' || f.cue?.id === '1b0-2') ? video.currentTime : -1);
       if (f.screening !== visible) {
         f.screening = visible;
         video.style.opacity = visible ? '1' : '0';

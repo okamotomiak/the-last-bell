@@ -174,7 +174,7 @@ export function director(models, map, hall, detail = {}) {
         camera.fov = fov * (camera.aspect < 1 ? 1.34 : 1);
         camera.near = 0.04;
         camera.updateProjectionMatrix();
-        return { scene: map.scene, distance: camera.position.distanceTo(focus) };
+        return { scene: map.scene, approaching: map.sets?.lead, distance: camera.position.distanceTo(focus) };
       };
       if (id === '2b0-0' && map.props.mill)
         return wideView([-28.9 + 1.32 * u, 5.55 - 1.76 * u, 16.6 + u], [-21.88 - u, 2.49, 13.66 + u], 43);
@@ -377,6 +377,7 @@ export function director(models, map, hall, detail = {}) {
     subject.set(x, face, z);
     return {
       scene,
+      approaching: handoff ? cast.Teodor : map.sets?.lead,
       distance: camera.position.distanceTo(handoff || pour || room === 'square' ? focus : stage.localToWorld(subject)),
     };
   }

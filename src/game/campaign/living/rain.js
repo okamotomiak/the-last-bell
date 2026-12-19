@@ -1,3 +1,5 @@
+import { campTracks } from './tracks.js';
+import { retained } from './cues.js';
 import * as T from 'three';
 import { surface } from './wet.js';
 import { heavens } from './sky.js';
@@ -40,31 +42,33 @@ export function loadWeather() {
     throw error;
   }));
 }
-export function create(take, k, r, assets, high) {
+export function create(take, k, r, assets, high, id) {
   const { scene, ensemble } = take;
-  const zone = ['keep', 'toll', 'brothers', 'varen', 'tower'].includes(k)
+  const damp = retained[k];
+  const zone = ['apron', 'keep', 'toll', 'brothers', 'varen', 'tower'].includes(k)
     ? 'tower'
-    : ['house', 'tam', 'track', 'ash', 'gates'].includes(k)
+    : ['house', 'tam', 'track', 'camp', 'lane', 'ash', 'gates'].includes(k)
       ? 'ash'
       : 'moor';
   const wide = high && ['bog', 'track', 'house', 'keep', 'toll'].includes(k);
   const root = new T.Group();
   scene.updateMatrixWorld(true);
-  const ground = surface(scene, assets, zone, wide, r);
-  const sky = k === 'track' ? null : heavens(root, scene, zone, k, assets);
-  const rain = k === 'track' ? null : rainfall(root, zone, k, assets);
-  const splash = impact(root, scene, ensemble, k);
+  const ground = surface(scene, assets, k === 'gates' ? 'tower' : zone, wide, r, damp);
+  const sky = damp ? null : heavens(root, scene, zone, k, assets);
+  const rain = damp ? null : rainfall(root, zone, k, assets);
+  const prints = k === 'track' ? campTracks(root, id) : null;
+  const splash = impact(root, scene, ensemble, k, damp);
   root.visible = false;
   scene.add(root);
   const cast = [];
-  for (const p of Object.values(ensemble.cast)) if (p.performanceRig) cast.push(p);
+  if (!damp) for (const p of Object.values(ensemble.cast)) if (p.performanceRig) cast.push(p);
   let reflected = false;
   const leave = [];
   return {
     render(take, c, t, u, clock, reduced) {
       root.visible = true;
       const i = Math.floor(t * 24),
-        flash = k === 'track' ? 0 : sky.frame(t, c);
+        flash = damp ? 0 : sky.frame(t, c);
       let strength = zone === 'moor' ? 0.95 : zone === 'ash' ? 0.41 : 0.83;
       for (let actor of cast) {
         const { b, expression } = actor.performanceRig;
@@ -82,22 +86,23 @@ export function create(take, k, r, assets, high) {
             expression.brow.value = j;
           }
         });
-        if (!['toll', 'track', 'tower', 'keep', 'gates'].includes(k)) {
+        if (!['toll', 'tower', 'keep', 'gates'].includes(k)) {
           b[0].rotation.x += eff * 0.078;
           b[1].rotation.x += eff * 0.049;
           b[0].rotation.z += eff * 0.024;
         }
-        if (expression && k !== 'track') {
+        if (expression) {
           expression.y = e + (1 - e) * Math.min(0.57, eff * 0.295 + flash * 0.22);
           expression.brow.value -= eff * 0.56;
         }
       }
       scene.updateMatrixWorld(true);
-      if (k !== 'track') ensemble.actors.dress(clock, 1);
+      if (!damp) ensemble.actors.dress(clock, 1);
       scene.updateMatrixWorld(true);
       ground.on(t, flash);
       rain?.(i, flash, take.distance, c, reduced);
       splash(i, t, u);
+      prints?.(i);
       if (wide && (!reduced || i % 3 === 0 || !reflected)) {
         ground.reflection(c);
         reflected = true;
@@ -107,7 +112,7 @@ export function create(take, k, r, assets, high) {
       root.visible = false;
       for (const f of leave) f();
       leave.length = 0;
-      if (k !== 'track') sky.restore();
+      if (!damp) sky.restore();
       ground.off();
     },
     dispose() {

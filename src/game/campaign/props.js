@@ -143,6 +143,7 @@ function caravan(parent, props) {
   });
   for (const mesh of wheelParts) axle.attach(mesh);
   return {
+    lead: pair,
     pose(cue, elapsed) {
       const abbey = cue === '5e0-0';
       const travel = abbey ? elapsed * 0.372 : cue === '2b0-0' ? elapsed * 0.425 - 1.69 : 0;
@@ -235,6 +236,7 @@ export function countryside(scene, props, h, low, wins, wheels, verges) {
     : [];
   const growth = wildflowers(root, props, h, low, wins);
   return {
+    lead: team?.lead,
     cue(id, elapsed) {
       team?.pose(id, elapsed);
     },

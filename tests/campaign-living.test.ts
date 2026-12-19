@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Vector3, type InstancedMesh } from 'three';
 import { readFileSync, existsSync } from 'node:fs';
 import { sequence } from '../src/game/campaign/reel.ts';
 import { layers, sounds, lightning } from '../src/game/campaign/living/cues.js';
+import { approach } from '../src/game/campaign/living/reaction.js';
 import { contacts } from '../src/game/campaign/living/contacts.js';
 
 const base = (file: string) => new URL('../public/campaign/living/' + file, import.meta.url);
-const all = Array.from({ length: 13 }, (_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)]).flat();
+const all = Array.from({ length: 15 }, (_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)]).flat();
 
 test('all wildlife, all six storm timings and the mounted exit have real story cues', () => {
   const seen = new Set<string>(),
@@ -27,10 +28,15 @@ test('all wildlife, all six storm timings and the mounted exit have real story c
       }
     }
   }
-  assert.deepEqual([...seen].sort(), 'candle cart flock honey lights shade stair toll water wings'.split(' '));
+  assert.deepEqual(
+    [...seen].sort(),
+    'abbeyBee bridge candle cart flock honey lantern lights millFish pageBlue shade shelter snowHare stair toll water wings winter woodland'.split(
+      ' ',
+    ),
+  );
   assert.deepEqual(flashes, new Set(Object.keys(lightning)));
   assert.equal(layers('11e0-12').weather, 'track');
-  for (const id of ['1b4-0', '6b1-1', '8e0-1', '10e0-0', '13e1-0'])
+  for (const id of ['1b4-0', '6b1-1', '11b2-0', '7e1-2', '13e1-0'])
     assert.deepEqual(layers(id), { animals: [], weather: null });
 });
 
@@ -115,4 +121,80 @@ test('the bridge cutaway yields to dialogue and requires a loaded flock', async 
     insert('9e0-10', 7, () => true, camera),
     undefined,
   );
+});
+
+test('a visitor triggers flight by distance, including slow frames, pauses and rewinds', () => {
+  const flight = approach(2);
+  assert.equal(flight(0, Infinity), -Infinity);
+  assert.equal(flight(9, 3), -Infinity);
+  assert.equal(flight(11, 1), 1);
+  assert.equal(flight(11, 1), 1);
+  assert.equal(flight(14, 5), 4);
+  assert.equal(flight(12, 3), 2);
+  assert.equal(flight(1, 4), -Infinity);
+  assert.equal(flight(2, 2), 0);
+  const other = approach(2);
+  assert.equal(other(30, 2.01), -Infinity);
+});
+
+test('a storm can clear without losing the wet road, and the moor stays rainy at night', () => {
+  for (const id of ['11b1-0', '11e0-0', '11e0-3', '11e0-12', '10e0-0', '12e0-0']) {
+    assert.ok(layers(id).weather);
+    assert.deepEqual(sounds(id), []);
+  }
+  assert.equal(layers('8e0-0').weather, 'nightMoor');
+  assert.deepEqual(
+    sounds('8e0-0').map((e) => e[0]),
+    ['rain'],
+  );
+  assert.deepEqual(layers('11e1-1').animals, []);
+  assert.deepEqual(layers('11e1-2').animals, ['lantern']);
+  assert.deepEqual(layers('7e1-6').animals, ['lantern']);
+  assert.deepEqual(layers('14b0-0').animals, layers('14e0-0').animals);
+});
+
+test('macro cameras need the matching wildlife and yield back to the road', async () => {
+  const { PerspectiveCamera } = await import('three');
+  const { insert } = await import('../src/game/campaign/living/inserts.js');
+  for (const [id, key] of [
+    ['2b0-0', 'millFish'],
+    ['5b0-1', 'abbeyBee'],
+    ['14b0-0', 'shelter'],
+    ['11e1-2', 'lantern'],
+  ]) {
+    const c = new PerspectiveCamera();
+    assert.equal(
+      insert(id, 2, () => false, c),
+      undefined,
+    );
+    assert.ok(insert(id, 2, (name: string) => name === key, c));
+    assert.equal(
+      insert(id, 5.5, () => true, c),
+      undefined,
+    );
+  }
+});
+
+test('wet footprints stay on the camp set across cuts and rebuild after a seek', async () => {
+  const { Group } = await import('three');
+  const { campTracks } = await import('../src/game/campaign/living/tracks.js');
+  const root = new Group();
+  assert.equal(campTracks(root, '11e0-2'), undefined);
+  const render = campTracks(root, '11e0-3')!;
+  const track = root.children[0] as InstancedMesh;
+  for (const [frame, count] of [
+    [0, 0],
+    [46, 1],
+    [118, 4],
+    [118, 4],
+    [190, 6],
+    [96, 3],
+  ]) {
+    render(frame);
+    assert.equal(track.count, count);
+  }
+  campTracks(root, '11e0-12')!(0);
+  const later = root.children[1] as InstancedMesh;
+  assert.equal(later.count, 6);
+  assert.deepEqual(track.instanceMatrix.array, later.instanceMatrix.array);
 });

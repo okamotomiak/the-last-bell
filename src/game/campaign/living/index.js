@@ -1,6 +1,6 @@
 import { Group } from 'three';
 import { insert } from './inserts.js';
-import { layers } from './cues.js';
+import { layers, retained } from './cues.js';
 import { animals } from './wild.js';
 import { create, loadWeather } from './rain.js';
 
@@ -51,7 +51,7 @@ export function living(renderer, map, quality, refresh) {
         }),
       );
     for (const key of keys) {
-      if (quality === 'low' && ['honey', 'candle'].includes(key)) continue;
+      if (quality === 'low' && ['honey', 'candle', 'abbeyBee'].includes(key)) continue;
       const group = new Group();
       group.name = 'Wildlife ' + key;
       requests.push(
@@ -71,6 +71,9 @@ export function living(renderer, map, quality, refresh) {
     }
     state.pending = Promise.allSettled(requests).then((results) => {
       if (current !== state) return;
+      // A hare can react to the low raven pass. Keep evaluation order
+      // independent of the two models' download order.
+      state.wild.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
       for (const r of results)
         if (r.status === 'rejected') console.warn('Optional cinematic layer unavailable', id, r.reason);
       if (results.length) refresh();
@@ -111,7 +114,7 @@ export function living(renderer, map, quality, refresh) {
       if (assets && take?.ensemble) {
         if (state.scene !== scene) {
           state.storm?.dispose();
-          state.storm = create(take, weather, renderer, assets, quality !== 'low');
+          state.storm = create(take, weather, renderer, assets, quality !== 'low', state.id);
           state.scene = scene;
         }
         storm = state.storm;
@@ -123,8 +126,11 @@ export function living(renderer, map, quality, refresh) {
         if (['honey', 'wings', 'candle'].includes(key) && camera.position.length() > 12) continue;
         if (group.parent !== scene) scene.add(group);
         group.visible = true;
-        if (key === 'water') rise.value = age;
-        tick(age, f.progress, scene);
+        if (key === 'water' || key === 'millFish') {
+          rise.value = age;
+          map.rivers.mesh.material.uniforms.riseOffset.value.set(group.position.x, group.position.z);
+        }
+        tick(age, f.progress, scene, take);
       }
     } catch (error) {
       storm?.restore();
@@ -135,10 +141,11 @@ export function living(renderer, map, quality, refresh) {
       return paint(false);
     }
     try {
-      return paint(!!storm && weather !== 'track', focus);
+      return paint(!!storm && !retained[weather], focus);
     } finally {
       for (const { group } of wild) group.visible = false;
       rise.value = -10;
+      map.rivers.mesh.material.uniforms.riseOffset.value.set(0, 0);
       storm?.restore();
       resetLens();
     }

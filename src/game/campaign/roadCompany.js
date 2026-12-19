@@ -1735,7 +1735,7 @@ export function roadCompany(map, models, detail) {
     camera.fov = fov;
     camera.near = 0.04;
     camera.updateProjectionMatrix();
-    return { ensemble: { cast, actors, steed: set.props.steed }, scene: set.scene, sky: set.sun ? set : null, distance: at.distanceTo(aim) };
+    return { ensemble: { cast, actors, steed: set.props.steed, lantern: set.props.lightGlass ?? set.props.lamp }, scene: set.scene, sky: set.sun ? set : null, distance: at.distanceTo(aim) };
   }
   return { film, dispose };
 }

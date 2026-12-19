@@ -91,27 +91,35 @@ async function meshset(n, amount) {
   }
   return { pieces, piece };
 }
-export async function moths(group) {
+export async function moths(group, lantern = false) {
   const [{ piece, pieces }, paths, flaps] = await Promise.all([
     meshset('moths', 2),
     info('mothsPaths'),
     info('wingTracks'),
   ]);
-  const all = [
-    [0, 1, -1.29, 0.47, 1.016, 0.77, 2.81],
-    [1, 0, -1.164, 0.415, 1.075, 0.55, 1.98],
-    [2, 1, -1.86, 0.56, 0.32, 1.1, 2.25],
-  ].map(([idx, tex, x, y, z, sc, s]) => {
+  const all = (
+    lantern
+      ? [
+          [0, 1, 0.247, 0.093, 0.054, 0.72, 3.65],
+          [1, 0, 0.084, 0.29, 0.18, 0.86, 3.12],
+        ]
+      : [
+          [0, 1, -1.29, 0.47, 1.016, 0.77, 2.81],
+          [1, 0, -1.164, 0.415, 1.075, 0.55, 1.98],
+          [2, 1, -1.86, 0.56, 0.32, 1.1, 2.25],
+        ]
+  ).map(([idx, tex, x, y, z, sc, s]) => {
     const d = pieces.find((p) => p.name === paths[0][idx][0]),
       ob = piece(group, d, tex),
       vert = ob.geometry.attributes.position;
     const points = paths.map((f) => V(...f[idx].slice(1, 4))),
       orig = new T.Box3().setFromPoints(points).getCenter(V());
     const center = V(x, y, z);
+    if (lantern) ob.material.emissive.set(0xffcd86);
     ob.scale.setScalar(s);
     ob.frustumCulled = false;
     return (t) => {
-      const frame = Math.min(148, Math.round(t * 29) + [7, 3, 6][idx]);
+      const frame = 148 - Math.abs(148 - ((Math.round(t * 29) + [7, 3, 6][idx]) % 296));
       const p = points[frame].clone().sub(orig).multiplyScalar(sc);
       p.y *= 0.71;
       const drift = V(
@@ -120,7 +128,11 @@ export async function moths(group) {
         0.013 * sin(t * 5 + idx),
       );
       ob.position.copy(center).add(p).add(drift);
-      for (const flame of [V(-1.29, 0.411, 1.01), V(-1.13, 0.29, 1.06), V(-1.86, 0.532, 0.32)]) {
+      if (lantern) {
+        ob.position.x += 0.083 * sin(t * 5 + idx * 2);
+        ob.position.z += 0.106 * cos(t * 5 + idx * 2);
+      }
+      for (const flame of lantern ? [V()] : [V(-1.29, 0.411, 1.01), V(-1.13, 0.29, 1.06), V(-1.86, 0.532, 0.32)]) {
         const d = ob.position.clone().sub(flame);
         if (d.length() < 0.071) ob.position.copy(flame).add(d.normalize().multiplyScalar(0.071));
       }
@@ -132,9 +144,17 @@ export async function moths(group) {
       ob.geometry.computeVertexNormals();
     };
   });
-  return (t) => all.forEach((tick) => tick(t));
+  return (t, u, scene, take) => {
+    if (lantern) {
+      const light = take?.ensemble?.lantern;
+      group.visible = !!light?.visible;
+      if (!group.visible) return;
+      light.getWorldPosition(group.position);
+    }
+    all.forEach((tick) => tick(t));
+  };
 }
-export async function butterfly(group) {
+export async function butterfly(group, page = false) {
   const { pieces, piece } = await meshset('blue', 1);
   const root = new T.Group();
   group.add(root);
@@ -148,6 +168,32 @@ export async function butterfly(group) {
       o.geometry.translate(...o.position.clone().negate().toArray());
       wings.push({ o, sign, top });
     }
+  }
+  if (page) {
+    const curve = new T.CatmullRomCurve3([
+      V(0.44, 0.23, -0.19),
+      V(0.14, 0.097, -0.02),
+      V(0.012, 0.13, 0.03),
+      V(-0.053, 0.052, -0.032),
+      V(),
+    ]);
+    root.scale.setScalar(0.86);
+    return (t) => {
+      const landing = ss(t, 1.23, 4.51),
+        lift = ss(t, 6.13, 7.72),
+        flight = 1 - ss(t, 4.16, 4.51) + ss(t, 5.94, 6.21);
+      root.position
+        .set(-36.56, 2.14, 20.09)
+        .add(curve.getPoint(landing))
+        .add(V(flight * 0.012 * sin(6 * t) - 0.47 * lift, flight * 0.016 * sin(t * 9) + 0.31 * lift, -0.21 * lift));
+      const angle = T.MathUtils.lerp(
+        0.66 + 0.32 * sin(4.2 * t),
+        0.43 + 0.84 * sin(37 * t + 0.52 * sin(t * 3)),
+        flight,
+      );
+      root.rotation.set(0.14 * flight * cos(t * 4), -0.57 - 1.14 * flight, 0.24 * flight * sin(t * 3), 'YXZ');
+      for (const { o, sign, top } of wings) o.rotation.z = sign * (angle + (top ? -0.14 : 0.25));
+    };
   }
   let shade,
     ready = false,

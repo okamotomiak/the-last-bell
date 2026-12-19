@@ -16,7 +16,7 @@ export function rainFrames(ar) {
 }
 
 export function rainfall(root, zone, k, assets) {
-  let night = zone === 'tower',
+  let night = zone === 'tower' || k === 'nightMoor',
     ash = zone === 'ash',
     large = k === 'keep';
   const n = 18500,

@@ -26,7 +26,28 @@ export function candlePlate(canvas: HTMLCanvasElement) {
       if (!ctx || !paths || frame === previous) return;
       previous = frame;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (frame < 0 || frame >= 156) return;
+      if (frame < 0 || frame >= 334) return;
+      // A second, much more distant bank of candles slides behind Aldwyn.
+      if (frame >= 156) {
+        const u = (frame - 156) / 178;
+        ctx.globalAlpha = 0.76 * Math.min(1, u * 9, (1 - u) * 9);
+        const [dx, dy] = paths[0][Math.floor(u * (paths[0].length - 1))];
+        ctx.save();
+        ctx.translate(
+          (0.35 - 0.204 * u - 0.1 * u * u) * canvas.width + dx * 0.72,
+          (0.273 - 0.108 * u) * canvas.height - dy * 0.82 + 13 * Math.sin(seconds * 4),
+        );
+        ctx.rotate(0.53 * Math.sin(seconds * 4));
+        ctx.fillStyle = '#ffdc9e';
+        const span = 1.12 + 1.65 * Math.abs(Math.sin(26 * seconds));
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.ellipse(side * span, 0, span, 1.48, -side * 0.56, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
       const u = frame / 156;
       ctx.globalAlpha = Math.min(0.87, frame / 10, (156 - frame) / 10);
       paths.forEach((track, i) => {

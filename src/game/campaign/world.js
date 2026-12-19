@@ -871,6 +871,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   }
   const rivers = water(hm, quality, fordStones);
   rivers.mesh.material.uniforms.atlasView = atlas;
+  rivers.mesh.material.uniforms.riseOffset = { value: new T.Vector2() };
   rivers.mesh.material.uniforms.rise = { value: -10 };
   scene.add(rivers.mesh);
   const sets = countryside(scene, kit.props, h, low, wins, wheels, kit.verges);

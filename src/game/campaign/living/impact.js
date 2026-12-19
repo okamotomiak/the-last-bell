@@ -6,7 +6,7 @@ function hash(i) {
   const v = Math.sin(i * 17.177 + 1.13) * 345612.43;
   return v - Math.floor(v);
 }
-export function impact(root, scene, ensemble, k) {
+export function impact(root, scene, ensemble, k, damp) {
   const sprites = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
     new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.245, metalness: 0.14 }),
@@ -99,7 +99,7 @@ export function impact(root, scene, ensemble, k) {
       pipes.push(V((i - 10.5) * 0.153, k === 'keep' ? 2.987 : 2.87, k === 'keep' ? -0.801 : -0.81));
   const dripEvents = [];
   for (const [key, p] of Object.entries(ensemble.cast)) {
-    if (!p?.performanceRig || !p.visible || k === 'track' || k === 'toll' || k === 'keep') continue;
+    if (!p?.performanceRig || !p.visible || damp || k === 'toll' || k === 'keep') continue;
     const { mesh } = p.performanceRig,
       attr = mesh.geometry.attributes.position;
     for (const side of [-1, 1])

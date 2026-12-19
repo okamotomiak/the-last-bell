@@ -1,6 +1,6 @@
 import * as T from 'three';
 const val = (value) => ({ value });
-export function surface(scene, maps, weather, wide, renderer) {
+export function surface(scene, maps, weather, wide, renderer, moisture = 1) {
   const mirror = new T.WebGLRenderTarget(512, 288, { type: T.HalfFloatType, minFilter: T.LinearFilter });
   const cam = new T.PerspectiveCamera(),
     mp = new T.Matrix4();
@@ -14,7 +14,7 @@ export function surface(scene, maps, weather, wide, renderer) {
     timeS: val(0),
     mp: val(mp),
     squall: val(0),
-    soak: val(weather === 'ash' ? 0.72 : 0.98),
+    soak: val((weather === 'ash' ? 0.72 : 0.98) * moisture),
     ink: val(weather === 'tower' ? 0.2 : 1),
   };
   const table = new Map(),
@@ -32,7 +32,7 @@ export function surface(scene, maps, weather, wide, renderer) {
       n.color.setHex(0x625344);
       n.roughness = 0.8;
     }
-    n.customProgramCacheKey = () => m.customProgramCacheKey() + '-wet' + wide + actor + ground + weather;
+    n.customProgramCacheKey = () => m.customProgramCacheKey() + '-wet' + wide + actor + ground + weather + moisture;
     n.onBeforeCompile = (s, r) => {
       m.onBeforeCompile(s, r);
       Object.assign(s.uniforms, u);
@@ -59,6 +59,7 @@ export function surface(scene, maps, weather, wide, renderer) {
        return texture2D(circles,(base+.004+.992*uv)/vec2(8.,6.)).r;
      }
      float ringsAt(vec2 uv){
+       ${moisture < 1 ? 'return 0.;' : ''}
        float tm=mod(timeS*19.,48.);
        vec2 R=abs(1.-abs(mod(uv,2.)-1.));
        return mix(circlesAt(R,floor(tm)),circlesAt(R,mod(floor(tm)+1.,48.)),fract(tm));
@@ -78,6 +79,7 @@ export function surface(scene, maps, weather, wide, renderer) {
      float banks=texture2D(earth,mudUV*1.31).b;
      float mask=dirt.g*5.15+dirt.r*2.18-low*.54+ .032*sin(6.*rw.x+2.*rw.y);
      float wetPool=(1.-smoothstep(${weather === 'ash' ? '.64,.718' : '.652,.72'},mask));
+     wetPool *= ${moisture.toFixed(2)};
      float dt=texture2D(earth,mudUV*5.).b;
      vec3 baseMud=vec3(.115,.066,.038)*(.32+3.5*dirt.r+2.1*dt);
      ${weather === 'tower' ? 'vec3 stoneSet=texture2D(paved,rw*.48).rgb; baseMud=stoneSet*vec3(.55,.59,.67); wetPool*=.73;' : ''}

@@ -1,3 +1,4 @@
+import { approach } from './reaction.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
@@ -55,26 +56,99 @@ function place(model, group, scale, dark = false) {
   };
 }
 export async function birds(k, group, m, r) {
-  if (k === 'cart') {
+  const pos = v();
+  function distance(obj, x, z) {
+    if (!obj?.visible) return Infinity;
+    obj.getWorldPosition(pos);
+    return Math.hypot(pos.x - x, pos.z - z);
+  }
+  if (k === 'cart' || k === 'snowHare') {
+    const snow = k === 'snowHare',
+      sx = snow ? -0.87 : -30.68,
+      sz = snow ? -4.48 : 9.68;
     const model = await animal('mountain-hare', r),
-      { root, pose } = place(model, group, 0.545);
-    return (t, u) => {
-      const start = 1.78,
-        hop = Math.max(t - start, 0),
+      { root, pose } = place(model, group, snow ? 0.84 : 0.545);
+    const alarm = approach(snow ? 1.47 : 0.84);
+    return (t, u, scene, take) => {
+      // No travellers in the dawn cut. The low pass of a raven flushes the hare.
+      const source = snow ? scene.getObjectByName('Wolf Road raven') : take?.approaching;
+      const dt = alarm(t, distance(source, sx, sz));
+      const hop = Math.max(dt - 0.14, 0),
         phase = hop / 0.385,
-        blend = ss(t, start - 0.11, start + 0.067);
-      // Use authored key poses around the quick reversal of the hind leg.
+        blend = ss(dt, 0.03, 0.207);
       const q = phase % 1 > 0.49 && phase % 1 < 0.8 ? Math.round(phase * 16) / 16 : phase;
       pose(['idle', 0.44 + Math.min(t, 1.15), 1 - blend], ['hop', (q * 8) / 15, blend]);
-      const stride = (phase - 0.035 * sin(phase * PI * 2)) * 0.507;
-      const x = -30.68 - 0.68 * stride,
-        z = 9.68 + 0.74 * stride;
-      root.position.set(x, m.hm.h(x, z) + 0.003 + 0.028 * Math.max(0, sin(PI * 2 * phase)), z);
-      root.rotation.y = 1.29 - 0.09 * ss(t, 0.47, 1) - 2.02 * ss(t, start - 0.16, start + 0.16);
+      const stride = (phase - 0.035 * sin(phase * PI * 2)) * (snow ? 0.78 : 0.507);
+      const x = sx - (snow ? 0.92 : 0.68) * stride,
+        z = sz + (snow ? 0.392 : 0.74) * stride;
+      root.position.set(x, (snow ? 0 : m.hm.h(x, z)) + 0.003 + 0.028 * Math.max(0, sin(PI * 2 * phase)), z);
+      root.rotation.y = 1.29 - 0.09 * ss(t, 0.47, 1) - (snow ? 2.38 : 2.02) * ss(dt, 0, 0.3);
       root.rotation.x = -0.05 * ss(t, 0.54, 0.92) * (1 - blend);
     };
   }
   const model = await animal('crow-local', r);
+  if (k === 'shelter') {
+    // Stay in the lee of the wall, away from the children's path.
+    const birds = [
+      [-1.93, 0, 0.57, 0.99],
+      [-1.55, 0, 0.88, -0.91],
+    ].map(([x, y, z, yaw], i) => {
+      const bird = place(model, group, 0.94 - 0.13 * i);
+      bird.root.position.set(x, y, z);
+      return { ...bird, yaw };
+    });
+    return (t, u, scene, take) =>
+      birds.forEach(({ root, pose, yaw }, i) => {
+        const actors = Object.values(take?.ensemble?.cast ?? {});
+        const near = Math.min(...actors.map((o) => distance(o, root.position.x, root.position.z)));
+        const watch = 1 - ss(near, 1.2, 2.4);
+        const feed = i === 0 ? 0 : (1 - watch) * (0.46 + 0.45 * cos(2 * t));
+        pose(['idle', t * 0.63 + i * 0.4, 1 - feed], ['peck', t * 0.82, feed]);
+        root.rotation.y = yaw + 0.14 * sin(2 * t + i) + watch * 0.36;
+      });
+  }
+  if (['bridge', 'woodland', 'winter'].includes(k)) {
+    const winter = k === 'winter',
+      mill = k === 'bridge';
+    const sc = winter ? 1.12 : mill ? 0.72 : 0.61;
+    const points = winter
+      ? [
+          [1.25, -4.38],
+          [1.62, -4.94],
+        ]
+      : mill
+        ? [
+            [-24.62, 15.35],
+            [-24.9, 14.77],
+          ]
+        : [
+            [-36.94, 22.23],
+            [-36.57, 22.56],
+          ];
+    const flock = points.map(([x, z], i) => {
+      const bird = place(model, group, sc * (1 - i * 0.08));
+      if (winter && !i) bird.root.name = 'Wolf Road raven';
+      return { ...bird, x, z, y: winter ? 0 : mill ? 2.37 : m.hm.h(x, z), alarm: approach(mill ? 1.26 : 1.56) };
+    });
+    return (t, u, scene, take) =>
+      flock.forEach(({ root, pose, x, y, z, alarm }, i) => {
+        const dt = winter ? t - 1.47 - i * 0.32 : alarm(t, distance(take?.approaching, x, z));
+        const f = Math.max(0, dt - 0.08),
+          w = ss(dt, 0, 0.19),
+          speed = (winter ? 3.15 : 1.94) + i * 0.27;
+        const run = (speed * f * f) / (0.31 + f),
+          dir = winter ? -1 : mill ? -0.72 : -0.18;
+        const dz = winter ? 0.17 : mill ? (i ? -0.7 : 0.7) : 0.82;
+        pose([i ? 'idle' : 'peck', t * 0.82 + i * 0.51, 1 - w], ['fly', f * 1.16 + i * 0.18, w]);
+        root.position.set(
+          x + dir * run,
+          y + 0.004 + sc * (0.35 * (1 - Math.exp(-4 * f)) + 1.32 * f + 0.38 * f * f + 0.036 * w * sin(16.8 * f)),
+          z + dz * run,
+        );
+        root.rotation.set(-0.18 * w, Math.atan2(dir, dz) + 0.43 * (1 - w) * sin(1.8 * t + i), -0.18 * w * dir, 'YXZ');
+        root.visible = f < 3.8;
+      });
+  }
   if (k === 'stair' || k === 'toll') {
     const snowy = k === 'stair',
       sc = snowy ? 1 : 0.57;

@@ -2,7 +2,7 @@ import * as T from 'three';
 const V = (...a) => new T.Vector3(...a);
 import { lightning as st } from './cues.js';
 export function heavens(root, scene, zone, k, assets) {
-  const night = zone === 'tower',
+  const night = zone === 'tower' || k === 'nightMoor',
     ash = zone === 'ash',
     [when, peak, sx] = st[k] || [-10, 0, 0.6];
   const mir = !!(k === 'keep' || k === 'toll');
