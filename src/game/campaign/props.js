@@ -4,6 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ford } from './land.js';
+import { plantBeds } from './foliage.ts';
+import { stonework, vergeBeds } from './verges.js';
 import { wildflowers } from './wildflowers.js';
 
 export async function loadProps() {
@@ -142,7 +144,7 @@ function caravan(parent, props) {
   };
 }
 
-export function countryside(scene, props, h, low, wins, wheels) {
+export function countryside(scene, props, h, low, wins, wheels, verges) {
   const root = new T.Group();
   scene.add(root);
   const place = (...args) => prop(root, props, ...args);
@@ -203,17 +205,22 @@ export function countryside(scene, props, h, low, wins, wheels) {
     prop(desktop, props, 'quill', 0.283, 0.445, -0.072, 1.21, -0.07);
     prop(desktop, props, 'books', -0.365, 0.444, 0.007, 0.008, -0.13);
   }
+  const borders = verges
+    ? [stonework(!!props.arches), ...vergeBeds(h, low, wins)].map((beds) => plantBeds(root, beds, verges, !low))
+    : [];
   const growth = wildflowers(root, props, h, low, wins);
   return {
     cue(id, elapsed) {
       team?.pose(id, elapsed);
     },
     tick(t, camera) {
+      for (const border of borders) border.tick(t, camera.position.y < 36);
       growth.tick(t, camera);
     },
     dispose() {
       root.removeFromParent();
       team?.dispose();
+      for (const border of borders) border.dispose();
       growth.dispose();
       box.dispose();
       timber.dispose();

@@ -9,6 +9,8 @@ import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
+import { foliageMap, plantBeds } from '../campaign/foliage.ts';
+import { roadsides } from './roadsides.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
@@ -144,6 +146,8 @@ export class World {
   private raiderCloth?: Batch;
   private sceneryReady = false;
   private detailedGrass?: Batch;
+  private readonly fullFoliage: boolean;
+  private border?: ReturnType<typeof plantBeds>;
   private occupied: Piece[] = [];
   private place(name: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1) {
     if (!this.scenery.has(name)) this.scenery.set(name, []);
@@ -185,12 +189,27 @@ export class World {
     this.raiderCloth.install(kit.get('land_raider')!);
     for (const b of this.fallback) b.mesh.visible = false;
     this.sceneryReady = true;
+    if (this.column && typeof Image !== 'undefined') {
+      let active = true;
+      this.junk.push({ dispose: () => { active = false; this.border?.dispose(); } });
+      const ledge = kit.get('land_crag')?.geometry;
+      void foliageMap().then((map) => {
+        if (!active || !map) return;
+        const beds = roadsides(this.s, this.fullFoliage, ledge);
+        this.border = plantBeds(this.group, beds, map, this.fullFoliage);
+      });
+    }
   }
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
   private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean) {
-    if (s.convoy) { this.column = new Column(s); this.group.add(this.column.group); this.junk.push(this.column); }
+    this.fullFoliage = high;
+    if (s.convoy) {
+      this.column = new Column(s);
+      this.group.add(this.column.group);
+      this.junk.push(this.column);
+    }
     this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), K = (this.sky = SKY[w.sky]), y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), dm); this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.raycast = () => {}; g.add(this.dome); this.junk.push(dm, this.dome.geometry);
@@ -354,6 +373,7 @@ export class World {
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean) {
+    this.border?.tick(calm ? 0 : t);
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);
     this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();
     if (this.w.sky === 'storm') { const k = Math.floor(t / 7), a = t - k * 7 - hash(k, 2) * 5; this.flash = !calm && hash(k, 1) > 0.45 && a > 0 && a < 0.5 ? Math.max(0, Math.sin(a * 24)) * (1 - a * 2) : 0; this.hemi.intensity = K.amb + this.flash * 3.5; }

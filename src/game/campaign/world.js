@@ -1,3 +1,4 @@
+import { foliageMap } from './foliage.ts';
 import { loadProps, countryside } from './props.js';
 import { loadLeads } from './leads.js';
 import { hall } from './hall.js';
@@ -94,6 +95,7 @@ async function loadMapModels() {
   };
   await Promise.all([
     get('field-kit'),
+    foliageMap().then((map) => { kit.verges = map; }),
     loadProps().then((props) => { kit.props = props; }),
     // The pack is independent of the map and cast. A missing or older
     // export keeps the original table on screen for the whole sequence.
@@ -776,7 +778,7 @@ export function world(low, wins = 0) {
       scene.add(inst);
     }
   }
-  const sets = countryside(scene, kit.props, h, low, wins, wheels);
+  const sets = countryside(scene, kit.props, h, low, wins, wheels, kit.verges);
   return {
     scene,
     sets,
