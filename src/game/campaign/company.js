@@ -65,7 +65,7 @@ function costume(source, name, lip, measured) {
   const falloff = (x) => T.MathUtils.smoothstep(x, 0, 1);
   for (let i = 0; i < p.count; i++) {
     const x = Math.abs(p.getX(i) - (marks.mouthX ?? 0)),
-      y = p.getY(i) - mouth,
+      y = p.getY(i) - mouth - (marks.slope ?? 0) * (p.getX(i) - (marks.mouthX ?? 0)),
       z = p.getZ(i);
     const weight =
       falloff((0.042 - x) / 0.028) * falloff((z - 0.003) / 0.035) * falloff((0.008 - y) / 0.014) * falloff((y + 0.06) / 0.042);
@@ -76,7 +76,7 @@ function costume(source, name, lip, measured) {
   geometry.morphAttributes.position = [new T.BufferAttribute(jaw, 3)];
   const material = source.material.clone();
   const costumeColors = {Mary:0xd89da5,Fenn:0xadbfce,Wenna:0x97b4ab,Ungar:0xe7bd87,Kael:0xa8c8ca,Lene:0xb59586,Osk:0xa3afcc};
-  if(costumeColors[name]) material.color.setHex(costumeColors[name]);
+  if (!tailored && costumeColors[name]) material.color.setHex(costumeColors[name]);
   material.roughness = 0.76;
   const expression = tailored ? fitFace(material, marks) : null;
   // Age Aldwyn's hair and give Ilse a blue mantle. Work in bind space so

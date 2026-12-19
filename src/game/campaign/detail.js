@@ -1,7 +1,7 @@
 // Campaign-only optional assets. The map and the playable yards always keep
 // their own meshes. Queue in speaking order, and pin a cast for each set.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { validRig } from './leads.js';
+import { roadCast, validRig } from './leads.js';
 
 const stops = [
   [],
@@ -43,7 +43,7 @@ export function detailLibrary(enabled, loader = new GLTFLoader(), request = fetc
   function preload(stop) {
     if (!enabled) return;
     const token = ++sequence;
-    const queue = stops[stop] ?? [];
+    const queue = [...(roadCast[stop] ?? []), ...(stops[stop] ?? [])];
     wanted = new Set(queue);
     for (const [name, controller] of pending) if (!wanted.has(name)) controller.abort();
     for (const name of Object.keys(ready))

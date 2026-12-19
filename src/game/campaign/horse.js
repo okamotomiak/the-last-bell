@@ -45,6 +45,14 @@ function walkingRig(model) {
       },
     ]),
   );
+  // Relax the upper lip over the incisors once in rest space. Use the
+  // parent's local axes so the seal follows the head tilt on every step.
+  for (const lip of [bones.lip_upperC, bones.lip_upperL, bones.lip_upperR]) {
+    if (!lip) continue;
+    const offset = lip === bones.lip_upperC ? 1 : 0.61;
+    lip.position.copy(lip.parent.worldToLocal(rest.get(lip).position.clone()
+      .addScaledVector(V(0, -0.039, 0.006), offset)));
+  }
   const pelvis = bones.pelvis;
   const legs = [];
   for (const side of ['L', 'R'])
@@ -74,6 +82,9 @@ function walkingRig(model) {
     tilt(bones.neck_01, X, 0.31 + 0.036 * sin(t * 1.84) + 0.076 * weight * sin(2 * a - 0.4));
     tilt(bones.neck_03, Y, -0.12 + 0.035 * sin(t * 2.7));
     tilt(bones.head, X, 0.065 + 0.052 * sin(t * 2.31));
+    // The imported rest pose is a whinny. Rotate at the mandible, keeping
+    // the tongue and bottom lip together and leaving room for the bit.
+    if (bones.jaw) tilt(bones.jaw, X, -0.371 + 0.004 * sin(2.31 * t));
     tilt(bones.tail_01, X, -1.04 + 0.055 * cos(a));
     tilt(bones.tail_02, X, -0.32);
     tilt(bones.tail_03, Y, 0.17 * sin(t * 2.73));
@@ -167,6 +178,26 @@ function leather(parent) {
 export function leadHorse(props, stage, curves) {
   const root = new T.Group();
   const horse = prop(root, props, 'stallion', 0, 0, 0);
+  const fitted = [];
+  // This rig was sculpted neighing. Its incisors are weighted partly to the
+  // lips, so closing the jaw alone pushes them through the muzzle. Tuck the
+  // two dental ridges inside the closed mouth on both road mesh variants.
+  horse.updateMatrixWorld(true);
+  horse.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh || mesh.material.name !== 'Akhal_Teke_Baked_Mat') return;
+    const geometry = mesh.geometry.clone();
+    fitted.push(geometry);
+    mesh.geometry = geometry;
+    const pos = geometry.attributes.position, v = V();
+    for (let i = 0; i < pos.count; ++i) {
+      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+      const upper = ease(v.y, 1.653, 1.679) * (1 - ease(v.y, 1.705, 1.732)) * ease(v.z, 1.48, 1.54);
+      const lower = ease(v.y, 1.596, 1.612) * (1 - ease(v.y, 1.641, 1.659)) * ease(v.z, 1.474, 1.511);
+      if (!upper && !lower) continue;
+      pos.setY(i, pos.getY(i) + 0.037 * upper - 0.022 * lower);
+      pos.setZ(i, pos.getZ(i) - 0.039 * upper - 0.035 * lower);
+    }
+  });
   const rig = walkingRig(horse);
   const owned = [];
   const groom = fitHorse(horse, rig.bones, curves, owned);
@@ -176,6 +207,28 @@ export function leadHorse(props, stage, curves) {
     straps.position.set(0, -2.775, -2.175);
     halter.scale.set(0.73, 0.84, 0.87);
     halter.rotation.x = -0.58;
+    // Fold the two loose leather ends back under the jaw, leaving the
+    // metal rings fixed at their original lead and rein attachments.
+    halter.updateWorldMatrix(true, true);
+    halter.traverse((strap) => {
+      if (!strap.isMesh || strap.material.name !== 'Material.010') return;
+      const geometry = strap.geometry.clone();
+      fitted.push(geometry);
+      strap.geometry = geometry;
+      const pos = geometry.attributes.position, v = V();
+      const local = strap.matrixWorld.clone().invert();
+      for (let i = 0; i < pos.count; ++i) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(strap.matrixWorld);
+        const fold = 1 - ease(v.y, 1.456, 1.692);
+        if (!fold) continue;
+        v.x += (0.058 - v.x) * fold;
+        v.y += 0.168 * fold;
+        v.z -= 0.046 * fold;
+        v.applyMatrix4(local);
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      geometry.computeBoundingSphere();
+    });
   }
   const ring = new T.Object3D();
   ring.position.set(-0.071, 1.727, 1.48);
@@ -257,6 +310,7 @@ export function leadHorse(props, stage, curves) {
     dispose() {
       root.removeFromParent();
       detach(owned);
+      for (const part of fitted) part.dispose();
       lead.dispose();
       secondRein?.dispose();
       horse.traverse((o) => o.skeleton?.dispose());

@@ -72,6 +72,9 @@ test('road sequence keeps the lead in the active hand and supports jumping direc
   };
   function sample(line: number, progress: number, calm = false) {
     const pose = horse.pose({ cue: { line }, time: progress * 4.21, progress }, calm, add, troupe);
+    const upper = horse.root.getObjectByName("DEF-lip_upperC_44")!.getWorldPosition(new Vector3());
+    const lower = horse.root.getObjectByName("DEF-lip_lowerC_16")!.getWorldPosition(new Vector3());
+    assert.ok(upper.distanceTo(lower) < 0.055, "resting muzzle gap " + upper.distanceTo(lower));
     const lead = horse.root.children.find((n: Object3D) => n instanceof Mesh) as Mesh;
     const attr = lead.geometry.attributes.position;
     const hand = new Vector3();

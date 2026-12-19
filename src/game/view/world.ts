@@ -12,7 +12,7 @@ import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
 import { woodland } from '../campaign/woodland.ts';
 import { canopyMap, foliageMap, plantBeds } from '../campaign/foliage.ts';
 import { meadow } from '../campaign/meadow.ts';
-import { roadsides, yardGrass } from './roadsides.ts';
+import { roadsides, wolfTrees, yardGrass } from './roadsides.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
@@ -333,6 +333,7 @@ export class World {
       ));
     }
     hill.material.dispose();
+    trees.push(...wolfTrees(s));
     if (!trees.length) return;
     const near = trees.filter((_, i) => i % 4 === 0), far = trees.filter((_, i) => i % 4 !== 0);
     const distant = far.length ? add(Batch.still(fir(high), { cast: high, mat: fxCloth }, far)) : null;

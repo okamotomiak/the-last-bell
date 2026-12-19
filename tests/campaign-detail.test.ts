@@ -5,7 +5,7 @@ import { Mesh, MeshStandardMaterial, SkinnedMesh, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import sharp from 'sharp';
 import { capable, detailLibrary } from '../src/game/campaign/detail.js';
-import { validRig } from '../src/game/campaign/leads.js';
+import { validRig, roadCast } from '../src/game/campaign/leads.js';
 import { company } from '../src/game/campaign/company.js';
 import { speechPose } from '../src/game/campaign/speech.js';
 import { sequence } from '../src/game/campaign/reel.ts';
@@ -17,6 +17,7 @@ const counts = {
   mardek: 148044,
   teodor: 146734,
   varen: 145866,
+  mary: 147222, fenn: 148914, wenna: 147310, ungar: 148074, kael: 149630, osk: 147372, lene: 148804,
   footman: 78460,
   goodwife: 78826,
   guard: 17286,
@@ -123,4 +124,55 @@ test('preload is optional, cancels stale decodes, tolerates missing files and ne
   lib.dispose();
   assert.equal(disposed, true);
   troupe.dispose();
+});
+
+test('the road cast plays every spoken cue on both rigs and returns to rest on rewind', async () => {
+  const names = new Set(Object.values(roadCast).flat());
+  const lines = Array.from({ length: 15 }, (_, i) => i + 1)
+    .flatMap((n) => [...sequence(n, false), ...sequence(n, true)].map((cue) => ({ n, cue })))
+    .filter(({ cue }) => cue.voice && names.has(cue.speaker));
+  assert.equal(names.size, 7);
+  assert.equal(lines.length, 28);
+  for (const name of names) {
+    const id = name.toLowerCase();
+    const base = readFileSync(new URL('../public/campaign/cast/' + id + '.glb', import.meta.url));
+    const low = (await parser.parseAsync(Uint8Array.from(base).buffer, '')).scene.children[0] as Mesh;
+    assert.ok(validRig(low, id));
+    for (const model of [low, await parse(id)]) {
+      const troupe = company({ [name]: low }, model === low ? {} : { [name]: model });
+      const root = troupe.place(name, 0, 0, 0, 0);
+      const actor = root.children[0] as SkinnedMesh;
+      assert.ok(actor.isSkinnedMesh);
+      assert.equal(actor.geometry.attributes.position.count, model.geometry.attributes.position.count);
+      const jaw = actor.geometry.morphAttributes.position?.[0];
+      assert.ok(jaw, name);
+      let moved = 0;
+      for (let i = 0; i < jaw.count; i++) {
+        if (jaw.getY(i) >= -0.001) continue;
+        moved++;
+        const p = actor.geometry.attributes.position;
+        assert.ok(Math.abs(p.getY(i) - model.userData.lip) < 0.07 && p.getZ(i) > 0, name);
+      }
+      assert.ok(moved > 5, name);
+      const turns = lines.filter(({ cue }) => cue.speaker === name);
+      assert.ok(turns.length > 0);
+      for (const { n, cue } of turns) {
+        assert.ok(roadCast[n as keyof typeof roadCast]?.includes(name), cue.id);
+        const sample = (elapsed: number, talk = true) => {
+          troupe.place(name, 0, 0, 0, elapsed, { cue, elapsed, talk });
+          return actor.morphTargetInfluences![0];
+        };
+        let peak = 0;
+        for (let f = 0; f < 24 * 16; f += 2) {
+          const value = sample(f / 24);
+          assert.equal(value, speechPose(cue, f / 24)![0], cue.id);
+          peak = Math.max(peak, value);
+        }
+        assert.ok(peak > 0.15, cue.id);
+        assert.equal(sample(1, false), 0);
+        assert.equal(sample(0), 0);
+      }
+      troupe.dispose();
+    }
+  }
 });

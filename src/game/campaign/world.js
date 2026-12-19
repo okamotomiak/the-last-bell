@@ -5,7 +5,7 @@ import { meadow } from './meadow.ts';
 import { pasture } from './pasture.js';
 import { canopyMap, foliageMap, turfMap } from './foliage.ts';
 import { lateProps, loadProps, countryside, skiff, millWheel } from './props.js';
-import { loadLeads } from './leads.js';
+import { loadLeads, roadCast } from './leads.js';
 import { hall } from './hall.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -65,10 +65,20 @@ export function prepare() {
     });
   return loading;
 }
+const pendingCast = new Map();
 export async function dress(stop) {
-  if (stop < 7) return;
-  const [, extra] = await Promise.all([prepare(), lateProps()]);
-  Object.assign(kit.props, extra);
+  if (stop < 6) return;
+  const actors = (roadCast[stop] ?? []).map((name) => {
+    if (cast[name]) return;
+    if (!pendingCast.has(name)) {
+      pendingCast.set(name, loadLeads(loader, [name])
+        .then((ready) => Object.assign(cast, ready))
+        .finally(() => pendingCast.delete(name)));
+    }
+    return pendingCast.get(name);
+  });
+  const [, extra] = await Promise.all([prepare(), stop >= 7 ? lateProps() : null, ...actors]);
+  if (extra) Object.assign(kit.props, extra);
 }
 async function loadMapModels() {
   const data = Object.fromEntries(actors.map((key) => [key, '/actors/' + key + '.glb']));

@@ -86,3 +86,14 @@ The checked-in silent movie and [[public/campaign/BLENDKIT-CREDITS.txt|source cr
 To rebuild the outdoor exports, start from the prepared offline kit with its volume caches, texture maps, grass clusters, neck and cast data. From that working directory run the repository's [[art/campaign/blendkit/sprites.py|sprite baker]] and [[art/campaign/blendkit/bind.py|guide fitter]] with Blender in background mode. Keep the approved cart-v2 bindings when the meshes have not changed. Use Python with NumPy, Pillow and SciPy for [[art/campaign/blendkit/pack.py|packing]], [[art/campaign/blendkit/grass.py|verge cutouts]] and [[art/campaign/blendkit/cast.py|the other grooms]]. Rebuild the bindings whenever topology changes. Ship only the baked results in public/campaign/cinema. The optional detail path rejects incompatible vertex counts and retains the original model on missing data.
 
 Check the scene clock with pause, skip, replay and reduced motion. Compare the same camera on both versions. Include the live fallback, the moment Tam takes the lead, both hind feet on the walk, the three planted rows at dusk and the return to unlit farmland.
+
+## Acts II and III
+
+The seven road characters use the same rig and recorded performances as the live cast. [[road-marks.json]] defines their individual landmarks in unit-height mesh space. Use the decoded Tripo meshes from the cast review archive, with lowercase filenames in a separate source directory. Set ROAD to that directory and run these commands at the game root.
+
+```sh
+node art/feast/principals.mjs "$ROAD" public/campaign/cast mary fenn wenna ungar kael osk lene
+node art/feast/principals.mjs "$ROAD" public/campaign/detail --cinematic mary fenn wenna ungar kael osk lene
+```
+
+When adding a speaker or a silent return, list that character at the relevant stop in [[leads.js]]. Both detail levels use that list. [[company.js]] pins the selected model while an actor is on set. Check [[campaign-detail.test.ts]] after rebuilding, then check the bridge release, the forge and the spring reunion in motion. The reins and resting jaw are fitted separately in [[horse.js]].

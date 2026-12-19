@@ -5,6 +5,7 @@ import { leadHorse } from './horse.js';
 import { company } from './company.js';
 import { prop } from './props.js';
 import { fitting, hearth, practiceBell } from './crossing.js';
+import { roadside } from './roadside.js';
 import { woodland } from './woodland.ts';
 import { sample } from './wind.js';
 const V = (...args) => new T.Vector3(...args),
@@ -286,8 +287,15 @@ function setFor(map, key, ending) {
     }
     stone(-2.2, -1.58);
     if (key === 'bridge' && ending) {
-      props.cord = put(0xbb905a, 0, 0, 0, 0.19, 0.19, 0.19);
-      props.cord.geometry = own(new T.TorusGeometry(0.64, 0.111, 8, 24));
+      props.cord = new T.Group();
+      scene.add(props.cord);
+      const loop = own(new T.TorusGeometry(1, 0.082, 6, 36));
+      for (let i = -1; i <= 1; i++) {
+        const wrap = new T.Mesh(loop, paint(i ? 0x765235 : 0x97734b));
+        wrap.position.z = i * 0.153;
+        wrap.rotation.x = i * 0.035;
+        props.cord.add(wrap);
+      }
     }
   }
   function bell(x, y, z) {
@@ -315,7 +323,7 @@ function setFor(map, key, ending) {
     const base = span ? bank(x, z) : 0;
     if (i % 3 === 0) {
       const scale = 1.03 + rand() * 0.9;
-      if ((span || key === 'gates') && kit.canopy) {
+      if (kit.canopy) {
         const y = key === 'gates' ? hill(x, z) : base;
         trees.push(new T.Matrix4().makeRotationY(a).scale(V(scale, scale, scale)).setPosition(x, y - 0.37, z));
       } else put('land_pine', x, base - 0.4, z, scale);
@@ -327,6 +335,12 @@ function setFor(map, key, ending) {
       const x = side * (2.15 + i * 1.92), z = -14.1 - 1.31 * sin(i * 5 + side);
       const w = 0.8 + 0.55 * sin(i * 3.9 + side) ** 2;
       trees.push(new T.Matrix4().makeRotationY(i * 2.4).scale(V(w, w, w)).setPosition(x, bank(x, z) - 0.25, z));
+    }
+  }
+  if (key === 'spring') {
+    for (const [x, z, w] of [[1.86, -3.76, 1.13], [3.74, -3.61, 1.34]]) {
+      if (kit.canopy) trees.push(new T.Matrix4().makeScale(w, w, w).setPosition(x, -0.18, z));
+      else put('land_pine', x, -0.18, z, w);
     }
   }
   if (trees.length) {
@@ -546,7 +560,7 @@ function setFor(map, key, ending) {
           pivot.rotation.y = -(key === 'spring' ? 1.4 : 1.21) * k;
           kids.forEach((kid) => (kid.visible = k > 0 && key !== 'spring'));
         });
-        place('cart', 3.86, -3.44, 0.62, 1.57);
+        place('cart', key === 'spring' ? 5.83 : 3.86, -3.44, 0.62, 1.57);
       } else {
         place('cart', 3.16, -3.14, 0.62, 1.57);
         for (const i of [-1, 1]) put('body_ashlar', i * 1.33, 0.25, 0.03, 1.33, 0.48, 0.47);
@@ -557,8 +571,6 @@ function setFor(map, key, ending) {
       }
       if (ending && key === 'ash') bell(0, 2.18, -1.12);
       if (key === 'spring') {
-        put('land_pine', 1.86, -0.18, -3.76, 1.13);
-        put('land_pine', 3.34, -0.18, -3.2, 1.34);
         props.supper = put(0xb56f3f, 0, 0, 0, 0.27, 0.089, 0.27);
         props.supper.geometry = own(new T.CylinderGeometry(0.5, 0.33, 1, 20));
         const bounce = new T.PointLight(0xffdfa2, 3.2, 3.6);
@@ -764,6 +776,8 @@ function setFor(map, key, ending) {
       }
     }
   }
+  const verge = roadside(scene, key, span ? bank : key === 'gates' ? hill : () => 0, kit.verges, map.low);
+  if (verge) own(verge);
   if (key === 'tomb3' || (key === 'gates' && ending)) {
     props.handLight = new T.PointLight(0xffaa39, 1.8, 2.4);
     scene.add(props.handLight);
@@ -777,6 +791,7 @@ function setFor(map, key, ending) {
     // Keep the established night, interior and tomb lighting intact.
     sun: !dark && ['wolf', 'stair', 'hut', 'moor', 'bridge', 'ropes', 'ash', 'camp', 'gates', 'spring'].includes(key) ? sun : null,
     props,
+    verge,
     tick: (t, f) => update.forEach((run) => run(t, f)),
     dispose() {
       props.steed?.dispose();
@@ -872,7 +887,8 @@ export function roadCompany(map, models, detail) {
           if (((shut || (exit && u > 0.74)) && name === 'Mardek') || (stair && name !== 'Teodor')) return;
           const side = i === 0 ? 1 : -1,
             talk = name === speaker;
-          const freeing = name === 'Kael' && ending;
+          const freeing = shot === 'bridge' && name === 'Kael' && ending;
+          const bound = freeing ? 1 - (flee ? ease(u, 0, 0.23) : 0) : 0;
           if (freeing && cue.line > 7) return;
           let x = move ? 0.3 + u * 1.57 : -side * ((bowl ? 0.55 : 0.82) + j * 0.68),
             z = move ? -1.48 : freeing && flee ? -5 * u : -0.05 * j;
@@ -981,7 +997,7 @@ export function roadCompany(map, models, detail) {
                           : 0,
               lean: bow ? 0.62 * (1 - ease(u, 0.24, 0.49)) : move ? 0.32 : bowl ? 0.17 : 0,
               sit,
-              kneel,
+              kneel: bound || kneel,
               saddle: mounted ? 0.41 : 0,
               calm,
               cue,
@@ -1044,8 +1060,11 @@ export function roadCompany(map, models, detail) {
           }
           if (cue.id === '13b1-4' && name === 'Varen') p.position.z = 0.47;
           if (shot === 'spring') {
-            if (name === 'Kael') p.position.set(2.53, 0, -3.29);
-            if (name === 'Guard') p.position.set(-1.39, 0, -0.49);
+            if (name === 'Kael') {
+              p.position.set(2.21, 0, -1.96);
+              p.rotation.y = -1.19;
+            }
+            if (name === 'Guard') p.position.set(-1.1, 0, -0.06);
             if (name === 'Mary' || name === 'Hedda' || name === 'Brannoc') p.position.set(0.53 - side * 0.39, 0, 0.52);
             if (cue.line >= 4) {
               p.rotation.y = 0.48 * side;
@@ -1069,14 +1088,14 @@ export function roadCompany(map, models, detail) {
             p.rotation.y = 1.17;
           }
           if (shot === 'ash' && !cue.saying) {
-            p.rotation.y = side * 1.14;
+            p.rotation.y = side * (doorScene && name === 'Lene' ? 0.69 : 1.14);
             if (cue.id === '10b1-3' || cue.id === '10b1-4')
               p.rotation.y += (-1.37 - side * 1.14) * (cue.line === 4 ? 1 : ease(u, 0.1, 0.72));
             if (ending && name === 'Teodor') p.position.z = -0.32 * (cue.line === 4 ? u : cue.line > 4 ? 1 : 0);
           }
           if (!p.parent) set.scene.add(p);
           if (freeing) {
-            p.scale.y *= 0.74 + 0.26 * (flee ? ease(u, 0, 0.23) : 0);
+            p.position.y = -0.447 * bound;
             p.position.z = z;
           }
           if (sit) p.position.y = -0.37 * sit;
@@ -1157,9 +1176,14 @@ export function roadCompany(map, models, detail) {
       const tied = cue.line < 6;
       set.props.cord.visible = tied;
       if (tied && cast.Kael) {
-        actors.grasp('Kael', V(-0.56, 0.81, 0.26), 1);
-        actors.grasp('Kael', V(-0.49, 0.81, 0.15), 1, -1);
-        set.props.cord.position.copy(actors.palm('Kael', 1)).lerp(actors.palm('Kael', -1), 0.5);
+        actors.grasp('Kael', V(-0.443, 0.756, 0.25), 1);
+        actors.grasp('Kael', V(-0.546, 0.756, 0.352), 1, -1);
+        const left = actors.palm('Kael', -1), right = actors.palm('Kael', 1);
+        const across = right.clone().sub(left);
+        const forward = across.clone().normalize().cross(V(0, 1, 0));
+        set.props.cord.position.copy(left).lerp(right, 0.5).addScaledVector(forward, -0.086);
+        set.props.cord.rotation.y = Math.atan2(forward.x, forward.z);
+        set.props.cord.scale.set(0.067 + across.length() * 0.5, 0.072, 0.10);
       }
     }
     if (shot === 'forge' && cast.Osk)
@@ -1371,7 +1395,17 @@ export function roadCompany(map, models, detail) {
         fov = wide ? 43 : 34;
       }
     }
-    if (shot === 'bridge' && ending && [0, 5].includes(cue.line)) {
+    if (shot === 'stair' && speaker === 'Wenna' && !ending) {
+      at = V(0.24, 1.50, 1.14 - 0.13 * u);
+      aim = V(-0.75, 1.42, 0);
+      fov = 33;
+    }
+    if (shot === 'bridge' && ending && cue.line === 5) {
+      at = V(0.26, 1.31, 1.06 - 0.08 * u);
+      aim = V(-0.77, 1.12, 0);
+      fov = 33;
+    }
+    if (shot === 'bridge' && ending && cue.line === 0) {
       at = V(0, 1.39, 3.4);
       aim = V(-0.21, 1, 0);
       fov = 38;
@@ -1441,6 +1475,10 @@ export function roadCompany(map, models, detail) {
         at = V(0.03, 1.54, 2.21);
         aim = V(0.07, 1.14, -0.08);
         fov = 38;
+      } else if (speaker === 'Osk' && cue.line === 3) {
+        at = V(0.27, 1.51, 0.91 - 0.08 * u);
+        aim = V(-0.56, 1.16, -0.21);
+        fov = 32;
       } else if (speaker === 'Teodor') {
         at = V(0.22, 1.54, 1.16);
         aim = V(0.78, 1.44, 0);
@@ -1560,6 +1598,7 @@ export function roadCompany(map, models, detail) {
       }
     }
     camera.position.copy(at);
+    set.verge?.tick(t, camera);
     camera.lookAt(aim);
     camera.fov = fov;
     camera.near = 0.04;

@@ -13,7 +13,7 @@ const source = process.argv[2],
   smooth = (x, a, b) => T.MathUtils.smoothstep(x, a, b);
 const V = (...v) => new T.Vector3(...v);
 const bind = (p) => new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z).toArray();
-function fit(marks) {
+function fit(marks, role) {
   const shoulder = V(...marks.shoulder),
     palm = V(...marks.palm),
     elbow = V(...marks.elbow);
@@ -31,9 +31,22 @@ function fit(marks) {
     const w = Array(14).fill(0);
     // A continuous shoulder blend, tightening to the gap between sleeve and mantle at the elbow.
     const line = marks.pit + (marks.edge - marks.pit) * smooth(0.741 - y, 0, 0.175);
-    const sleeve =
-      smooth(x, line - 0.019, line + 0.019) * smooth(y, 0.365, 0.411) * (1 - smooth(y, 0.779, 0.868)) * smooth(z, -0.079, -0.026);
-    const neck = smooth(y, marks.neck - 0.032, marks.neck + 0.022) * (1 - smooth(x, 0.073, 0.105));
+    // The orcs' hands hang lower than the human bind pose. At the gap
+    // below Kael's armpit include the entire forearm, even behind the cloak.
+    let sleeve;
+    if (role === 'kael') {
+      const seam = 0.091 + 0.052 * smooth(0.68 - y, 0, 0.16);
+      const edge = 0.006 + 0.019 * smooth(y, 0.63, 0.74);
+      sleeve = smooth(x, seam - edge, seam + edge) * smooth(y, 0.31, 0.35) * (1 - smooth(y, 0.746, 0.821));
+    } else {
+      const orc = role === 'ungar';
+      sleeve = smooth(x, line - 0.019, line + 0.019) * smooth(y, orc ? 0.285 : 0.365, orc ? 0.32 : 0.411)
+        * (1 - smooth(y, 0.779, 0.868)) * smooth(z, orc ? -0.045 : -0.079, orc ? 0.006 : -0.026);
+    }
+    // Keep the orcs' ears on the skull, clear of Ungar's shoulder trophy.
+    const head = marks.blindRight ? Math.abs(u + 0.018) : x;
+    const radius = role === 'kael' ? 0.105 : 0.073;
+    const neck = smooth(y, marks.neck - 0.032, marks.neck + 0.022) * (1 - smooth(head, radius, radius + 0.032));
     const f = smooth(v.clone().sub(elbow).dot(b), -0.033, 0.034),
       g = v.sub(palm).dot(b);
     const hand = smooth(g, -0.039, 0.002),
@@ -45,7 +58,8 @@ function fit(marks) {
     w[u < 0 ? 12 : 13] = sleeve * f * hand * curl;
     const cloth = (1 - smooth(z, -0.084, -0.042)) * smooth(y, 0.23, 0.345);
     const leg = (1 - sleeve) * (1 - smooth(y, 0.419, 0.547)) * (1 - 0.8 * cloth);
-    const right = smooth(u, -0.03 - cloth * 0.1, 0.03 + cloth * 0.1),
+    const hem = marks.skirt ? 0.118 * smooth(y, marks.skirt - 0.05, marks.skirt + 0.06) : 0;
+    const right = smooth(u, -0.03 - cloth * 0.1 - hem, 0.03 + cloth * 0.1 + hem),
       k = 1 - smooth(y, 0.217, 0.304);
     w[4] = leg * (1 - right) * (1 - k);
     w[5] = leg * (1 - right) * k;
@@ -63,9 +77,10 @@ fs.mkdirSync(dest, { recursive: true });
 const selected = process.argv.slice(4);
 const full = selected[0] === '--cinematic';
 if (full) selected.shift();
+const road = JSON.parse(fs.readFileSync(new URL('./road-marks.json', import.meta.url)));
 for (const name of selected.length ? selected : Object.keys(measurements)) {
   const [{ p, idx, uv, tex }] = read(path.join(source, name + '.glb'));
-  const marks = measurements[name];
+  const marks = measurements[name] ?? road[name];
   if (!marks) throw Error('Unmeasured member of the cast');
   const box = new T.Box3().setFromBufferAttribute(new T.BufferAttribute(p, 3)),
     mid = box.getCenter(V()),
@@ -79,7 +94,7 @@ for (const name of selected.length ? selected : Object.keys(measurements)) {
     points.push([x, y, z]);
     xyz.push([x, -z, y]);
   }
-  const { inverseBind, weight } = fit(marks);
+  const { inverseBind, weight } = fit(marks, name);
   const pos = Float32Array.from(points.flat());
   const [tris] = full ? [idx] : simplify.simplifyWithAttributes(idx, pos, 3, uv, 2, [0.032, 0.032], null, 3 * 31000, 0.025, ['Prune']);
   const ids = new Map(),
@@ -136,6 +151,9 @@ for (const name of selected.length ? selected : Object.keys(measurements)) {
     right: marks.right,
     mouthX: marks.mouthX,
     halfMouth: marks.halfMouth,
+    rightEye: marks.rightEye,
+    blindRight: marks.blindRight,
+    slope: marks.slope,
   });
   if (full) {
     console.log(name, index.length / 3, 'source triangles');
