@@ -1,3 +1,4 @@
+import { battleLines, turningPoints } from '../src/game/campaign/calls.ts';
 import { recordings } from '../src/game/campaign/recordings.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,15 +61,17 @@ test('only the five banquet cues use the silent movie and each jump lands inside
   assert.ok(Math.abs(seconds - next / 24) < 1 / 24);
 });
 
-test('every Act I spoken line has an exported recording and script edits invalidate stale takes', () => {
+test('every campaign line and battle call has an exported recording and script edits invalidate stale takes', () => {
   const folder = new URL('../public/voice/edrun/', import.meta.url);
-  const files = routes
-    .slice(0, 5)
+  const files = sites
     .flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)])
     .map((c) => c.voice)
     .filter(Boolean);
   assert.equal(yardLines.length, routes.length);
-  files.push(...yardLines.slice(0, 5).map(([who, line]) => voiceFile(who, line)));
+  const calls = [...yardLines, ...Object.values(battleLines).flat(), ...Object.values(turningPoints).flat(),
+    ['Teodor', 'With me!'], ['Varen', 'With me!'], ['Teodor', 'Patch it, quickly!']];
+  files.push(...calls.map(([who, line]) => voiceFile(who, line)));
+  assert.deepEqual(new Set(files), recordings);
   assert.notEqual(voiceFile('Varen', 'Then why?'), voiceFile('Varen', 'Then why, Father?'));
   for (const file of files) assert.ok(recordings.has(file), file);
   const wanted = [...recordings].map((n) => n + '.mp3').sort();

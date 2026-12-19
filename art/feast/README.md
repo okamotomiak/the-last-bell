@@ -62,7 +62,9 @@ For live scenes, [[leads.js]] checks the models before use. [[company.js]] poses
 
 ## Voice and lip timing
 
-The 52 spoken story takes are local files. [[voices.json]] lists their ElevenLabs voice and generation IDs, PCM digests and reviewed word boundaries in seconds. The bake reuses these boundaries only if the prepared audio still matches the digest. A new recording uses local alignment. Keep the same text keys as [[reel.ts]]. The four banquet takes fit the existing cuts. Loudness was matched at −17 LUFS. Gameplay arrival files are separate and remain unchanged.
+The 52 Act I story takes are local files. [[voices.json]] lists their ElevenLabs voice and generation IDs, PCM digests and reviewed word boundaries in seconds. The bake reuses these boundaries only if the prepared audio still matches the digest. A new recording uses local alignment. Keep the same text keys as [[reel.ts]]. The four banquet takes fit the existing cuts. Loudness was matched at −17 LUFS. Gameplay arrival files are separate and remain unchanged.
+
+Acts II and III share 144 story takes across 145 spoken cues. [[voices-later.json]] lists those takes and 26 battle calls. Their story timings use ElevenLabs word boundaries shifted by the 260 ms dialogue lead. The number 100 is split into two spoken words. To rebuild these two acts, append `--later` to **both** the prepare and pack commands below. Run each batch in its own working directory. Packing updates only that batch.
 
 To recreate [[speech.json]], use a fresh directory and an isolated copy of Blender 4.5 LTS with CG Poly Lip Sync 2.3.2 enabled, a default cube, and the existing English Vosk small 0.15 model on disk. The production film uses Blender 5.2 separately and reads the exported weights without an add-on. No service, model download or synthesis is needed for either build. With GAME, BLENDER45 and VOSK_MODEL set to absolute paths, run the following on this Mac.
 

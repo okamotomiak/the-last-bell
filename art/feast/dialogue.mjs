@@ -4,7 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sequence } from '../../src/game/campaign/reel.ts';
 
-const cues = [1, 2, 5, 3, 4].flatMap((n) => [...sequence(n, false), ...sequence(n, true)]).filter((c) => c.voice);
+// Both acts share a few words. Each voice key needs one recording and one track.
+const later = process.argv.includes('--later');
+const stops = later ? [6,7,8,9,10,11,12,13,14,15] : [1,2,5,3,4];
+const lines = stops.flatMap((n) => [...sequence(n, false), ...sequence(n, true)]).filter((c) => c.voice);
+const cues = [...new Map(lines.map(c => [c.voice, c])).values()];
+const tracks = new URL('../../src/game/campaign/speech.json', import.meta.url);
 if (process.argv[2] === 'prepare') {
   fs.mkdirSync('take', { recursive: true });
   fs.writeFileSync('cuts.json', JSON.stringify(cues));
@@ -48,7 +53,8 @@ const vocab = {
   ou: [0.43, 1, 0, 0.05, 0],
   UNK: [0.32, 0.1, 0.18, 0.35, 0.1],
 };
-const all = {};
+// Keep the other recording session intact when rebaking one group.
+const all = JSON.parse(fs.readFileSync(tracks, 'utf8'));
 for (let { voice: k } of cues) {
   const path = 'take/';
   let { frames } = JSON.parse(fs.readFileSync(path + k + '.json'));
@@ -90,7 +96,7 @@ for (let { voice: k } of cues) {
   all[k] = result;
 }
 fs.writeFileSync(
-  new URL('../../src/game/campaign/speech.json', import.meta.url),
+  tracks,
   '{\n' +
     Object.entries(all)
       .map(([k, v]) => '  "' + k + '": ' + JSON.stringify(v))

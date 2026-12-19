@@ -58,13 +58,15 @@ test('cinematic meshes keep source topology, 2K paint, finite normals, valid ind
   }
 });
 
-test('one performance per spoken Act I line, with deterministic interpolation and resting endpoints', () => {
-  const cues = [1, 2, 3, 4, 5].flatMap((n) => [...sequence(n, false), ...sequence(n, true)]).filter((c) => c.voice);
+test('one performance per spoken campaign line, with deterministic interpolation and resting endpoints', () => {
+  const cues = Array.from({length: 15}, (_, i) => i + 1).flatMap((n) => [...sequence(n, false), ...sequence(n, true)]).filter((c) => c.voice);
   const recordings = JSON.parse(readFileSync(new URL('../art/feast/voices.json', import.meta.url), 'utf8'));
-  assert.equal(cues.length, 52);
+  assert.equal(cues.length, 197);
+  const later = JSON.parse(readFileSync(new URL('../art/feast/voices-later.json', import.meta.url), 'utf8'));
+  assert.equal(new Set(later.map((x: { generation_id: string }) => x.generation_id)).size, 170);
   assert.equal(new Set(recordings.map((x: { generation_id: string }) => x.generation_id)).size, 52);
   for (const cue of cues) {
-    assert.ok(recordings.some((x: { voice: string; role: string }) => x.voice === cue.voice && x.role === cue.speaker));
+    assert.ok([...recordings, ...later].some((x: { voice: string; role: string }) => x.voice === cue.voice && x.role === cue.speaker));
     const rest = [0, 0, 0, 0, 0];
     assert.deepEqual(speechPose(cue, 0), rest);
     assert.deepEqual(speechPose(cue, 60), rest);

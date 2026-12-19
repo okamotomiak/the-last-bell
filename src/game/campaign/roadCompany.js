@@ -824,7 +824,8 @@ export function roadCompany(map, models, detail) {
               saddle: mounted ? 0.41 : 0,
               calm,
               cue,
-              elapsed: frame.time,
+              // Sayings play at 720 ms. Lip curves include the usual 260 ms lead.
+              elapsed: frame.time - (cue.saying ? 0.46 : 0),
               mouth: frame.mouth,
               talk,
               look:
