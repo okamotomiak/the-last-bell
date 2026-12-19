@@ -1,7 +1,7 @@
 'use client';
 import { Arrival } from '../campaign/Arrival.tsx';
 import { bonus } from '../campaign/journey.ts';
-import { CAMPAIGN, chapter } from '../../sim/campaign.ts';
+import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
@@ -160,8 +160,10 @@ export function Budget({ s, bp }: { s: Scenario; bp: Blueprint }) {
 function Brief({ s }: { s: Scenario }) {
   const bp = useGame(g => g.bp), not = PALETTE.filter(g => !g.kinds.some(k => allowed(k, s))).map(g => g.name.toLowerCase());
   if(s.convoy)return <>
-    <small className="story-kicker">{chapter(s.id)===5?'Optional defense':'Act I · Mission '+chapter(s.id)}</small>
+    <small className="story-kicker">{chapter(s.id)===5?'Optional defense':'Act '+['','I','II','III'][actOf(chapter(s.id))]+' · Mission '+orderOf(chapter(s.id))}</small>
     <h2>{s.lesson}</h2><p>{s.brief}</p>
+    {s.roadOrders&&<p className="dim">Once each, Rally speeds attacks, Mend repairs standing defenses and Toll slows raiders for {s.tollUpgrade?8:4} seconds.</p>}
+    {s.tollUpgrade&&<p className="good">Osk’s song also sounds halfway through the fight.</p>}
     {chapter(s.id)===1&&<p className="dim">Choose Post and place two on each side. Ground ties are automatic. Keep the gate shut during the attack.</p>}
     {s.budget!==CAMPAIGN[s.id].budget&&<p className="good">Hearth Abbey · +{bonus} credits included</p>}
     <Budget s={s} bp={bp}/><Coming s={s}/>

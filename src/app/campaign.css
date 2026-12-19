@@ -938,3 +938,11 @@
     opacity: 0.17;
   }
 }
+
+.edrun-order.road-call {
+  top: 4%;
+  bottom: auto;
+  left: 14%;
+  right: 14%;
+  padding: 6px 1em;
+}

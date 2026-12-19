@@ -313,7 +313,7 @@ function advance(us: Units, W: War, u: Person) {
 
 /** Whoever is near enough to fight and not already swarmed. */
 export function prey(us: Units, u: Person): Person | null {
-  const S = us.sim, B = S.s.bell, n = S.nav, here = us.cell(u); if (here < 0 || us.perched(u)) return null; const ring = Math.hypot(u.x - B[0], u.z - B[2]) < 3.2, shy = u.type === 'bowman' || u.type === 'captain';
+  const S = us.sim, B = us.objective(u), n = S.nav, here = us.cell(u); if (here < 0 || us.perched(u)) return null; const ring = Math.hypot(u.x - B[0], u.z - B[2]) < 3.2, shy = u.type === 'bowman' || u.type === 'captain';
   // Someone pressed against a post or a wall stands where no route ends: the free ground next to them will do, if nothing is in between.
   // The frame of the bell does not count. It is easy to step round.
   const beside = (o: Person) => {
@@ -359,7 +359,7 @@ function raze(us: Units, W: War, u: Person, open: boolean): boolean {
 
 /** Finds the piece that opens the cheapest way and walks up beside it. */
 function chop(us: Units, W: War, u: Person): boolean {
-  const S = us.sim, t = S.tick, n = S.nav, B = S.s.bell; let b = u.mem.job === 'chop' || u.mem.job === 'standoff' ? S.body(u.mem.piece as string) : undefined;
+  const S = us.sim, t = S.tick, n = S.nav, B = us.objective(u); let b = u.mem.job === 'chop' || u.mem.job === 'standoff' ? S.body(u.mem.piece as string) : undefined;
   if (b && b.fire > 0.3) { W.muster(u, `Letting ${label(b.id)} burn first`); u.mem.job = 'muster'; u.mem.retry = t + 120; return true; }
   if (b) { // keep at it, unless a friendly stone is about to land there
     const g = u.goal, l = g && W.laneAt(g.x, g.z); if (l) { W.muster(u, `Standing off ${label(b.id)} until ${label(l.id)} has shot`); u.mem.job = 'muster'; return true; }

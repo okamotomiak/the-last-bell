@@ -1,3 +1,4 @@
+import { roadCompany } from './roadCompany.js';
 import { leadHorse } from './horse.js';
 import * as T from 'three';
 import { company } from './company.js';
@@ -108,8 +109,10 @@ export function director(models, map, hall, detail = {}) {
     else oblique.removeFromParent();
     map.groundDetail.value = room ? 1 : 0;
   }
+  let later;
   let active = false;
   function clear() {
+    later?.dispose(); later=undefined;
     if (!active) return;
     if (map.pursuit) map.pursuit.visible = true;
     map.weather?.cue('', 0);
@@ -121,6 +124,14 @@ export function director(models, map, hall, detail = {}) {
     active = false;
   }
   function film(camera, frame, calm, time) {
+    if (Number.parseInt(frame.cue.id,10)>=6) {
+      if (!later) {
+        clear();
+        later=roadCompany(map,models,detail);
+      }
+      return later.film(camera,frame,calm,time);
+    }
+    if(later) clear();
     const { cue, progress, time: elapsed } = frame;
     const { id, speaker, shot } = cue;
     const air = calm ? 0 : time;

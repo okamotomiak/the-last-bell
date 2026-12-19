@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ford, noise, ss } from './land.js';
+import { ford, noise, ss, stops } from './land.js';
 
 const mistNoise = `
     float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -24,9 +24,20 @@ export function frontier(h: (x: number, z: number) => number, wins: number) {
     const west = Math.max(2.7 - river, x - 3 + grain, -city, z - 35, -x - 54);
     const border = Math.abs(river) - 2.6;
     const provinces = [city, west, west, border, border];
-    const front = provinces[wins];
-    const known = Math.min(city, wins >= 1 ? west : 99, wins >= 3 ? border : 99);
-    const lost = wins === 0 ? 99 : wins < 3 ? city : Math.min(city, west);
+    const [cx, cz] = stops[Math.min(wins, 11)];
+    const front = wins < 4 ? provinces[wins] : Math.hypot(x - cx, z - cz) - 8 + grain;
+    let known = Math.min(city, wins >= 1 ? west : 99, wins >= 3 ? border : 99);
+    for (let n = 4; n <= Math.min(11, wins); n++)
+      known = Math.min(known, Math.hypot(x - stops[n][0], z - stops[n][1]) - 13);
+    if (wins === 12) known = -99;
+    const lost =
+      wins === 0 || wins === 12
+        ? 99
+        : wins < 3
+          ? city
+          : wins < 4
+            ? Math.min(city, west)
+            : city + 12 - 7 * (4 - Math.abs(8 - wins));
     p.setY(i, Math.max(0, h(x, z)) + 0.24);
     land[3 * i] = front;
     land[3 * i + 1] = ss(-1.5, 5.9, known + grain);

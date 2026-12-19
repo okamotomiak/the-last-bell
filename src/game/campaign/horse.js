@@ -183,9 +183,31 @@ export function leadHorse(props, stage, curves) {
   rig.head.attach(ring);
   if (halter) rig.head.attach(halter);
   const lead = leather(root);
+  let secondRein;
+  const offRing = ring.clone();
+  rig.head.add(offRing);
+  // Mirror the bit in horse space, before the animated neck moves it.
+  offRing.position.copy(rig.head.worldToLocal(V(0.071, 1.727, 1.48)));
   stage.add(root);
   return {
     root,
+    ride(rider, troupe, distance, time, wind) {
+      // The rider and feet have the same travelled distance even when the shot eases.
+      const pace = distance / 0.95;
+      horse.scale.setScalar(0.95);
+      horse.position.set(-2.64 + distance, 0, 1.61);
+      horse.rotation.y = PI / 2;
+      rig.step(pace, 1, time);
+      rider.position.set(horse.position.x - 0.08, 0.635 - 0.016 * cos(4 * PI * pace / stride), horse.position.z);
+      stage.updateMatrixWorld(true);
+      groom?.(time, 1, wind);
+      secondRein ??= leather(root);
+      for (const [side, rein, bit] of [[1, lead, ring], [-1, secondRein, offRing]]) {
+        const grip = rider.position.clone().add(V(0.40, 0.93, -side * 0.16));
+        troupe.grasp('Varen', grip, 1, side);
+        rein.draw(root.worldToLocal(point(bit)), root.worldToLocal(troupe.palm('Varen', side)), 0.082);
+      }
+    },
     pose(frame, calm, add, troupe, wind = 0) {
       const { cue, progress, time } = frame;
       const line = cue.line;
@@ -236,6 +258,7 @@ export function leadHorse(props, stage, curves) {
       root.removeFromParent();
       detach(owned);
       lead.dispose();
+      secondRein?.dispose();
       horse.traverse((o) => o.skeleton?.dispose());
     },
   };

@@ -1,3 +1,4 @@
+import { battleLines } from './calls.ts';
 import { after, before } from './script.ts';
 
 // Page indices remain the original save coordinates. Within a page each cut
@@ -26,6 +27,7 @@ export const yardLines = [
   ['Brannoc', 'Watch the torch bearers. Keep them clear of the wagons.'],
   ['Brannoc', 'Spread out. One stone can bring down half a wall.'],
   ['Teodor', 'Keep both paths clear. The brothers are still coming.'],
+  ...[1,0,0,0].map(i=>battleLines[2][i]),...[0,0,0,6].map(i=>battleLines[3][i]),
 ];
 export function sequence(stop: number, ending: boolean): Cue[] {
   return (ending ? after : before)[stop].flatMap((part, page) =>

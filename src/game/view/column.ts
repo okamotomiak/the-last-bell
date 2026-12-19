@@ -13,6 +13,7 @@ export class Column {
   private batches: Batch[] = [];
   private wheel = new T.Group();
   private carts: { body: T.Group; axle: T.Group; walk: ReturnType<typeof newWalk> }[] = [];
+  private stair = new T.Group();
   private pose = new T.Matrix4();
   private seconds = 0;
   private readonly s: Scenario;
@@ -96,7 +97,15 @@ export class Column {
             const level = y - ry + (i + 0.5) * course;
             for (const side of [-1, 1]) {
               const offset = (i % 2 ? 0.19 : -0.19) * side;
-              put('body_ashlar', x + side * rx * 0.5 - offset * 0.5, level, z, rx + offset - 0.009, course - 0.006, 2 * rz);
+              put(
+                'body_ashlar',
+                x + side * rx * 0.5 - offset * 0.5,
+                level,
+                z,
+                rx + offset - 0.009,
+                course - 0.006,
+                2 * rz,
+              );
             }
           }
         }
@@ -130,12 +139,63 @@ export class Column {
         put('castle_roof', 5.62, 5.41, -1.61, 1.55, 1.61, 1.62);
         put('body_post', 5.62, 6.48, -1.61, 0.063, 1.17, 0.063);
         put('land_flag', 5.62, 6.75, -1.61, 0.81);
+        break;
+      case 6:
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 9; i++)
+            put('land_pine', side * (6.94 + Math.cos(i * 3.41)), 1.35, -2.61 + i * 1.21, 1.57 + 0.21 * (i % 3));
+          put('land_brazier', side * 6.21, 1.38, 1.68, 0.86);
+        }
+        break;
+      case 7: {
+        for (const side of [-1, 1]) put('castle_house', side * 7.33, 1.76, -0.13, 3.38, 3.56, 3.28, side * -0.31);
+        this.group.add(this.stair);
+        this.stair.position.set(4.68, 1.81, 2.46);
+        const tread = stamp(this.stair);
+        for (let i = 0; i < 7; i++) tread('body_beam', 0, -0.13 - i * 0.26, 0.18 + i * 0.32, 1.4, 0.16, 0.31);
+        break;
+      }
+      case 8:
+        for (const side of [-1, 1])
+          for (let i = 0; i < 9; i++)
+            put('land_rock', side * (7.86 + Math.cos(i)), 0.03, i * 0.91 - 4, 1.01, 0.38, 0.93);
+        break;
+      case 9:
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 4; i++) put('body_ashlar', side * 2.43, 0.14, 3.62 + i * 0.94, 0.26, 0.28, 0.93);
+          for (const z of [3.62, 6.45]) put('land_brazier', side * 2.74, 0.06, z, 0.65);
+        }
+        break;
+      case 10:
+        for (const side of [-1, 1]) {
+          put('castle_house', side * 7.87, 1.83, 3.26, 3.49, 3.72, 3.01, -side * 0.72);
+          put('town_farm', side * 7.91, 0, -1.81, 1.37);
+        }
+        break;
+      case 11:
+        for (const side of [-1, 1]) {
+          put('land_camp', side * 7.68, 1.33, -1.43, 1.02);
+          put('body_post', side * 6.81, 3.25, -0.31, 0.079, 4, 0.079);
+          put('land_raider', side * 6.81, 4.92, -0.31, 1.2);
+        }
+        break;
+      case 12:
+      case 13:
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 6; i++) put('body_ashlar', side * 8.1, 0.38 + 0.76 * i, -1.72, 3.55, 0.77, 3.34);
+          put('castle_spire', side * 8.1, 6.21, -1.72, 3.61, 3.39, 3.41);
+          put('land_flag', side * 8.1, 8.05, -1.72, 0.94);
+        }
+        break;
     }
     for (const b of this.batches) b.end();
     this.update(this.seconds);
   }
   update(seconds: number) {
     this.seconds = seconds;
+    if (this.stair.parent)
+      this.stair.rotation.x =
+        -2.22 * (1 - T.MathUtils.smoothstep(seconds, this.s.duration / 2 - 2.1, this.s.duration / 2));
     if (!this.carts.length) return;
     this.wheel.rotation.x = seconds * 0.49;
     const { wagons } = carts(this.s, seconds);

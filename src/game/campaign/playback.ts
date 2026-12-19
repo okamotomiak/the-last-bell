@@ -78,6 +78,12 @@ export function usePlayback(cue: Cue | undefined, ready: boolean, onFinish: () =
         if (cue.id === '1b5-0' && prev < 0.14 && f.time >= 0.14) play('horn', 0.15, -0.28, 0.84);
         if (cue.id === '1b8-0' && prev < 0.18 && f.time >= 0.18) play('gate', 0.18, 0.16);
         if (cue.id === '3e2-3' && prev < 2.1 && f.time >= 2.1) play('toll', 0.1, 0, 0.78);
+        if (cue.id==='13e0-7'&&prev<duration*.4&&f.time>=duration*.4)play('toll',.47,0,.79)
+        if (cue.id==='13e0-9'&&prev<.48&&f.time>=.48)play('toll',.31,0,.82)
+        if (cue.id==='10b1-6'&&prev<duration*.32&&f.time>=duration*.32)play('gate',.14,-.42,.79)
+        if (cue.id==='15e0-0'){
+          for(const [at,rate] of [[.18,.93],[1.1,1.16],[2.08,1.39]])if(prev<at&&f.time>=at)play('toll',.1,0,rate)
+        }
         if (f.progress >= 1) finish.current();
         else raf = requestAnimationFrame(tick);
       };

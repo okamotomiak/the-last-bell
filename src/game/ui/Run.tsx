@@ -1,4 +1,5 @@
 'use client';
+import { BattleCalls, RoadOrders } from '../campaign/BattleCalls.tsx';
 import { carts } from '../../sim/campaign.ts';
 import { humanName, namesIn, rosterLabel } from '../names.ts';
 import { useFrame } from '@react-three/fiber';
@@ -31,7 +32,7 @@ export function Status() {
   return (
     <div className="status">
       <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
-      {r.scenario.convoy&&<p className="cart-count" title="Carts that have reached safety"><b className="num">{carts(r.scenario,over?timeOf(over.tick):t).cleared}/{r.scenario.convoy}</b> carts</p>}
+      {r.scenario.id==='edrun-ash'?<p className="cart-count" title="At least four of six villagers must reach the carts"><b className="num">{r.events.filter(e=>e.type==='delivered'&&e.tick<=c).length}/6</b> safe · need 4</p>:r.scenario.convoy&&<p className="cart-count" title="Carts that have reached safety"><b className="num">{carts(r.scenario,over?timeOf(over.tick):t).cleared}/{r.scenario.convoy}</b> carts</p>}
       <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
       {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
       <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : namesIn(th.spatial ? th.text : last.current.text, r, true)}</p>
@@ -69,6 +70,7 @@ export function Orders() {
   return (
     <div className="orders" role="toolbar" aria-label="Orders">
       {aiming && <div className="panel aim" role="status"><p>Tap a raider or an engine</p>{marks.map(b => <button type="button" key={b.id} className="btn" onClick={() => order({ type: 'target', id: b.id })}>{rosterLabel(b)}</button>)}</div>}
+      {r.scenario.roadOrders && <RoadOrders r={r}/>}
       {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{label(id)} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
       {squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
       <div className="cmds" aria-label="Whole army">
@@ -135,6 +137,6 @@ export function Run() {
   useEffect(() => { let lock: { release(): Promise<void> } | undefined, off = false; void (navigator as { wakeLock?: { request(t: 'screen'): Promise<typeof lock & object> } }).wakeLock?.request('screen').then(l => { if (off) void l.release(); else lock = l; }).catch(() => {}); return () => { off = true; void lock?.release().catch(() => {}); }; }, []);
   // each new kind of raider or engine is introduced once, after the tutorial
   const fresh = r && coach < 0 && !news && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
-  return <><Hint />{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status">{r!.scenario.objective && <ResultBell won={over.won} />}<p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.convoy ? over.reason : r!.scenario.objective ? 'The bell still stands' : 'Run complete') : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
+  return <><Hint />{r?.scenario.convoy&&!over&&!skipping&&<BattleCalls r={r} cursor={c}/>}{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status">{r!.scenario.objective && <ResultBell won={over.won} />}<p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.convoy ? over.reason : r!.scenario.objective ? 'The bell still stands' : 'Run complete') : r!.scenario.id==='edrun-ash' ? over.reason : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
 }
 export const breaks = (r: Recording, tick: number) => r.events.filter(e => e.tick <= tick && isFailure(e) && e.type !== 'shift').length;

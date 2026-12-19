@@ -95,7 +95,7 @@ export function threatAt(r: Recording, tick: number): Threat {
   const raid = raidersAt(r, tick), fi = frameAt(r, tick), [bx, , bz] = r.scenario.bell; let best: Threat | null = null;
   for (let i = since(r.events, tick - 10 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) { const e = r.events[i], k = RECENT[e.type]; if (!k || tick - e.tick > k[0] * HZ) continue; const text = k[2](e, r); if (text && (!best || k[1] >= best.level)) best = { text, level: k[1], pos: e.pos, id: e.id }; }
   if (best?.level === 2) return best;
-  for (const b of raid) { const p = placeAt(r, b.slot, fi); if (p && Math.hypot(p[0] - bx, p[2] - bz) < r.scenario.ring + 1.2) return { text: `${label(b.id)} is close to the bell`, level: 2, id: b.id, pos: p }; }
+  for (const b of raid) { const p = placeAt(r, b.slot, fi); if (p && Math.min(Math.hypot(p[0]-bx,p[2]-bz),r.scenario.watchBell?Math.hypot(p[0]-r.scenario.watchBell[0],p[2]-r.scenario.watchBell[2]):Infinity) < r.scenario.ring + 1.2) return { text: `${label(b.id)} is close to the bell`, level: 2, id: b.id, pos: p }; }
   if (best) return best;
   for (const b of r.bodies) if (b?.kind === 'engine' && b.type === 'ram' && alive(b, tick)) { const p = placeAt(r, b.slot, fi), g = p && r.blueprint.pieces.find(q => q.kind === 'gate' && Math.hypot(q.x - p[0], q.z - p[2]) < 3.6); if (g) return { text: 'Ram is at the gate', level: 1, id: b.id, pos: p! }; }
   for (let i = r.aims.length - 1; i >= 0 && tick - r.aims[i].tick < 1200; i--) { const a = r.aims[i], at = a.fireAt + a.flight * HZ; if (a.tick <= tick && a.side === 'raid' && at > tick && at - tick < 3 * HZ) return { spatial: true, text: `A stone lands in ${Math.ceil((at - tick) / HZ)} s`, level: 1, id: a.id, pos: a.target }; }
@@ -111,7 +111,7 @@ export function foesToWatch(r: Recording, tick: number): string[] {
   const fi = frameAt(r, tick), [bx, , bz] = r.scenario.bell, cap = capLeader(r, tick)?.id, list: { id: string; rank: number; d: number }[] = [];
   for (const b of r.bodies) {
     if (b?.side !== 'raid' || (b.kind !== 'unit' && b.kind !== 'engine') || b.type === 'crew' || !alive(b, tick) || isDown(r, b.id, tick)) continue;
-    const p = placeAt(r, b.slot, fi); if (!p) continue; const d = Math.hypot(p[0] - bx, p[2] - bz), state = noteAt(r, b.id, tick)?.state; if (state === 'retreat') continue;
+    const p = placeAt(r, b.slot, fi); if (!p) continue; const d = Math.min(Math.hypot(p[0]-bx,p[2]-bz),r.scenario.watchBell?Math.hypot(p[0]-r.scenario.watchBell[0],p[2]-r.scenario.watchBell[2]):Infinity), state = noteAt(r, b.id, tick)?.state; if (state === 'retreat') continue;
     list.push({ id: b.id, d, rank: b.id === cap ? 0 : b.kind === 'unit' && d < r.scenario.ring + 1.2 ? 1 : state === 'climb' ? 2 : b.type === 'tower' || b.type === 'ram' ? 3 : b.kind === 'engine' ? 4 : 5 });
   }
   list.sort((a, b) => a.rank - b.rank || a.d - b.d); const real = list.filter(x => x.rank < 5); return (real.length ? real : list.slice(0, 1)).map(x => x.id);

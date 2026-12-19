@@ -286,7 +286,7 @@ export const useGame = create<State>((set, get) => {
       else if (m === 'long') {
         try { long = raw ? readLong(raw) : null; } catch { said = 'The saved siege could not be read.'; }
         if (!long) { set({ screen: show ? 'long' : 'title', ...(show ? {} : { sid: 'timber', bp: SCENARIOS.timber.starter }) }); return; } bp = wholeYard(long.blueprint); Object.assign(used, long.village.used);
-      } else if (raw) try { const d = readDesign(raw, own); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
+      } else if (raw) try { const d = readDesign(raw, own, get().journey); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
       const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
       row = ''; set({ sid: id, bp, sv, long, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
       if(show&&n){
@@ -340,13 +340,13 @@ export const useGame = create<State>((set, get) => {
     clear: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(salvage(s.sv, id)); remember({ sv, bp: sv.blueprint }); if (id) set({ sel: null }); },
     setDrafts: drafts => { set({ drafts }); keep(`drafts:${get().sid}`, drafts); },
     keepDraft: (i, name) => { const s = get(), d = [...s.drafts]; d[i] = { name: name.trim().slice(0, 40) || `Draft ${i + 1}`, at: Date.now(), bp: s.bp, ...(modeOf(s.sid) === 'challenge' ? {} : { siege: s.siege }) }; s.setDrafts(d); s.say('Draft saved'); },
-    openDraft: i => { const s = get(), d = s.drafts[i]; if (!d) return; try { const r = readDesign(d.siege ? { ...d.bp, siege: d.siege } : d.bp, s.siege); remember({ bp: r.bp, siege: r.siege ?? s.siege, sel: null }); if (r.siege) keep(`siege:${s.sid}`, r.siege); s.say(r.note ?? `${d.name} is open. Undo brings the other one back.`); } catch (e) { s.say(`${d.name} could not be opened. ${(e as Error).message}.`); } },
+    openDraft: i => { const s = get(), d = s.drafts[i]; if (!d) return; try { const r = readDesign(d.siege ? { ...d.bp, siege: d.siege } : d.bp, s.siege, s.journey); remember({ bp: r.bp, siege: r.siege ?? s.siege, sel: null }); if (r.siege) keep(`siege:${s.sid}`, r.siege); s.say(r.note ?? `${d.name} is open. Undo brings the other one back.`); } catch (e) { s.say(`${d.name} could not be opened. ${(e as Error).message}.`); } },
     importJson: async text => {
       const no = (why: string) => get().say(`Could not load that file. ${why}. Your castle is unchanged.`);
       try {
         const raw = JSON.parse(text) as { difficulty?: string; scenario?: string };
         if (raw?.difficulty) { const sv = parseSurvival(raw), on = await load<SurvivalState>('survival'), at = await load<number>('survival:run'); if (on && !on.over && at === on.wave && sv.seed === on.seed && sv.wave === at) return get().say(LOCKED); await save('survival', sv); await forget('survival:run'); await get().open('survival'); if (get().sv?.seed !== sv.seed) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); return get().say(`Siege loaded at wave ${sv.wave}`); }
-        const d = readDesign(raw, get().siege); if(chapter(d.sid)&&!reached(get().journey,chapter(d.sid)))return get().say('Finish the preceding mission first.'); if (d.sid !== get().sid) await get().open(d.sid); remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? 'Castle loaded');
+        const d = readDesign(raw, get().siege, get().journey); if(chapter(d.sid)&&!reached(get().journey,chapter(d.sid)))return get().say('Finish the preceding mission first.'); if (d.sid !== get().sid) await get().open(d.sid); remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? 'Castle loaded');
       } catch (e) { no(e instanceof SyntaxError ? 'It is not a design file' : (e as Error).message.replace(/\.$/, '')); }
     },
     wipe: async () => { await forgetAll(); location.reload(); },

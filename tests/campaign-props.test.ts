@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Box3, Group, InstancedMesh, Matrix4, Mesh, Object3D, Texture, Vector3 } from 'three';
+import { Box3, Group, PerspectiveCamera, InstancedMesh, Matrix4, Mesh, Object3D, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { approach, footfall, leadHorse } from '../src/game/campaign/horse.js';
 import { countryside, palace } from '../src/game/campaign/props.js';
+import { roadCompany } from '../src/game/campaign/roadCompany.js';
+import { sequence } from '../src/game/campaign/reel.ts';
 import { company } from '../src/game/campaign/company.js';
 import { wildflowers } from '../src/game/campaign/wildflowers.js';
 import { road } from '../src/game/campaign/land.js';
@@ -90,6 +92,61 @@ test('road sequence keeps the lead in the active hand and supports jumping direc
   horse.dispose();
   troupe.dispose();
   assert.equal(stage.children.length, 0);
+});
+
+test('the crown stays above Teodor’s brow throughout the placement and a rewind', async () => {
+  const models = Object.fromEntries(
+    await Promise.all(['Teodor', 'Ilse', 'Varen'].map(async n => [n, (await read('cast/' + n.toLowerCase())).scene.children[0]])),
+  );
+  const stage = roadCompany({ kit: {}, props, low: false }, {}, models);
+  const camera = new PerspectiveCamera(40, 16 / 9, 0.1, 100);
+  const cue = sequence(13, true).find(c => c.id === '13e1-0')!;
+  const at = (progress: number) => {
+    const t = progress * 9;
+    const { scene } = stage.film(camera, { cue, progress, time: t, mouth: 0 }, false, t);
+    const crown = scene.getObjectByName('coronation-circlet')!;
+    const y = crown.position.y;
+    assert.ok(y > 1.71 && y < 1.94, 'band centre ' + y + ' at ' + progress);
+    if (progress > 0.22) assert.ok(y < 1.81, 'crown should sit on the head');
+    return y;
+  };
+  try {
+    const middle = at(0.12);
+    for (let frame = 0; frame <= 100; frame++) at(frame / 100);
+    assert.ok(Math.abs(at(0.12) - middle) < 1e-5);
+  } finally {
+    stage.dispose();
+  }
+});
+
+test('Varen travels on the animated stallion and both reins stay in his hands through a seek', async () => {
+  const stage = new Group();
+  const actors = company({}, { Varen: (await read('cast/varen')).scene.children[0] });
+  const horse = leadHorse(props, stage);
+  const stallion = horse.root.getObjectByName('stallion')!;
+  const frame = (distance: number) => {
+    const rider = actors.place('Varen', 0, 0, Math.PI / 2, 1, { sit: 0.66 });
+    if (!rider.parent) stage.add(rider);
+    horse.ride(rider, actors, distance, distance * 0.85, 0.01);
+    assert.ok(Math.abs(stallion.position.x - rider.position.x - 0.08) < 1e-6);
+    const reins = horse.root.children.filter((o: Object3D) => o instanceof Mesh) as Mesh[];
+    assert.equal(reins.length, 2);
+    const hands = reins.map((rein, index) => {
+      const points = rein.geometry.attributes.position;
+      const end = new Vector3();
+      for (let i = points.count - 8; i < points.count - 1; i++) end.add(new Vector3().fromBufferAttribute(points, i));
+      const grip = rein.localToWorld(end.divideScalar(7));
+      assert.ok(grip.distanceTo(actors.palm('Varen', index ? -1 : 1)) < 0.001);
+      return grip;
+    });
+    return hands;
+  };
+  const midpoint = frame(2.71);
+  frame(5.42);
+  frame(0);
+  frame(2.71).forEach((p, i) => assert.ok(p.distanceTo(midpoint[i]) < 1e-5));
+  horse.dispose();
+  actors.dispose();
 });
 
 test('mill axle, convoy, chamber and plants work independently with missing packs', () => {

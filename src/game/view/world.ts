@@ -360,9 +360,11 @@ export class World {
   }
   private scene(add: (b: Batch) => Batch) {
     const s = this.s, y = s.yard, b = s.bell, k = new Kit(), fixed = new Kit(), W = (y.x1 - y.x0) / 2, cx = (y.x0 + y.x1) / 2, home = C(COL.verd), raid = C(COL.ember), chalk = C(COL.chalk);
+    for (const b of s.watchBell ? [s.bell,s.watchBell] : [s.bell]) {
     this.place('dais', ...b, 0, s.ring+.14, 1, s.ring+.14);
     // a round dais so the bell has a floor of its own
     for (const [r, n, h] of [[s.ring * 0.36, 6, 0.016], [s.ring * 0.74, 12, 0.012], [s.ring + 0.14, 18, 0.008]] as const) { const r0 = r === s.ring * 0.36 ? 0 : r === s.ring * 0.74 ? s.ring * 0.37 : s.ring * 0.75; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + 0.02 / r, e = ((i + 1) / n) * 6.283 - 0.02 / r, q = (t: number, u: number) => [b[0] + Math.cos(t) * u, b[1] + h, b[2] + Math.sin(t) * u], m = (a + e) / 2, c = ['#cbbf9f', '#bcb092', '#d4c9aa', '#b5aa90'][(i * 3 + n) % 4]; k.raw(r0 ? [q(a, r0), q(m, r), q(a, r), q(a, r0), q(m, r0), q(m, r), q(m, r0), q(e, r), q(m, r), q(m, r0), q(e, r0), q(e, r)] : [q(a, 0.01), q(e, r), q(m, r), q(a, 0.01), q(m, r), q(a, r)], { s: 'stone', c }); } }
+    }
     const torch = (x: number, z: number, h: number, floor: number) => { this.place('brazier',x,floor,z,0,1,h+.17,1); k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).pole(0.11, 0.06, 0.2, 7, { s: 'iron', c: COL.iron, at: [x, floor + h + 0.06, z] }).ball(0.075, { s: 'lamp', c: '#ff9a3c', at: [x, floor + h + 0.17, z] }, 0); this.torches.push({ x, y: floor + h + 0.2, z, k: 0.4, r: 0.04, seed: hash(this.torches.length, 3) }); };
     const pole = (x: number, z: number, h: number, w: number, d: number, c: THREE.Color, floor = 0) => { fixed.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).ball(0.07, { s: 'bronze', c: COL.ochre, at: [x, floor + h + 0.04, z] }, 0); this.clothAt.push({ m: new THREE.Matrix4(), c, turn: c===raid, k: w, p: [x, floor + h - d / 2 - 0.08, z] }); };
     const lit = this.w.sky !== 'day'; for (const sx of [-1, 1]) { if (lit) torch(b[0] + sx * (s.ring + 0.35), b[2] - s.ring * 0.62, 1.7, b[1]); pole(b[0] + sx * (s.ring + 0.55), s.convoy ? -7.48 : b[2] - s.ring - 0.1, 3.6, 0.95, 0.7, home, b[1]); }

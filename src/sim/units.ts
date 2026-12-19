@@ -113,11 +113,95 @@ export class Units {
     }
   }
 
+  private sinking:Body[]=[];
+  rescued = 0;
+  private roadPace = 1;
+  rallyUntil = 0;
+  tollUntil = 0;
+  // All mission beats run on the same fixed clock as the attackers, so a
+  // rewind, animation quality or a slower device cannot move the deadline.
+  private onRoad() {
+    const S=this.sim, {id, duration, tollUpgrade}=S.s, t=S.tick-SETTLE;
+    if(t<0)return;
+    const mid=duration*HZ/2;
+    const notice=(text:string)=>S.emit('order','bell',text,S.pos(S.bell));
+    if(id==='edrun-stair' && t===mid){
+      notice('The stair is down. Village archers have joined the defense.');
+      for(const side of [-1,1])this.join({id:'terrace-'+(side+2),kind:'archer',x:side*4.81,y:side<0?2.4:1.8,z:-.32,yaw:0});
+    }
+    if(id==='edrun-moor' || id==='edrun-camp'){
+      const moor=id==='edrun-moor';
+      if(t===mid-HZ*5) notice(moor?'The earthwork is sinking. Cover the second line!':'The north palisade is giving way!');
+      if(t>=mid && t<mid+HZ*3 && (t-mid)%16===0){
+        // Only the original front rank fails. Player-built replacements survive.
+        const index=(t-mid)/16;
+        const piece=S.s.starter.pieces.filter(p=>p.kind===(moor?'stone':'post'))[index];
+        const b=piece&&S.body(piece.id);
+        if(b&&!b.gone&&b.type===piece.kind&&Math.hypot(b.home[0]-piece.x,b.home[2]-piece.z)<.01){
+          S.emit(moor?'fracture':'split',b.id,moor?'The ground gave way under the stone':'The north wall broke',S.pos(b));
+          for(const link of [...S.links])if(link.a===b||link.b===b)S.release(link,null,link.limit,moor?'The bog swallowed the footing':'The palisade gave way');
+          if(moor){
+            // Drop under the bog without dragging soldiers through the ground.
+            b.col.setSensor(true);
+            b.rb.setBodyType(S.R.RigidBodyType.KinematicVelocityBased,true);
+            b.rb.setLinvel({x:0,y:-.77,z:0},true);
+            b.rb.setAngvel({x:-.13,y:0,z:.21},true);
+            this.sinking.push(b);
+          }else{
+            b.rb.applyImpulseAtPoint({x:0,y:0,z:-b.rb.mass()*1.7},{x:b.home[0],y:b.home[1]+1,z:b.home[2]},true);
+          }
+        }
+      }
+    }
+    if(this.sinking.length){
+      for(const stone of this.sinking)if(!stone.gone&&stone.rb.translation().y<-.77)S.discard(stone)
+      this.sinking=this.sinking.filter(stone=>!stone.gone)
+    }
+    if(id==='edrun-ash'){
+      if(t% (5*HZ)===0 && t<30*HZ){
+        const i=t/(5*HZ), side=i%2?1:-1;
+        const u=this.join({id:'refugee-'+(i+1),kind:'villager',x:3.93*side,y:0,z:3.48,yaw:180});
+        this.go(u,{x:side*2.59,z:-5.63,r:.58,why:'Escaping to the road'});
+        this.note(u,'return','Getting to the carts');
+      }
+      for(const u of this.list) if(u.type==='villager'&&!u.b.gone&&u.state!=='down'&&u.z<=-4.85){
+        S.emit('delivered',u.id,++this.rescued+' of 6 villagers safe',this.at(u));
+        S.remove(u.b);
+      }
+    }
+    if(id==='edrun-gates' && t===mid){
+      notice('Kael’s wargs have arrived from the north.');
+      for(const x of [-4.9,-2.4,2.4,4.9]){
+        const w=this.person('ally-warg-'+(this.born+1),'home','warg',x,0,6.72,3,3,false,Math.PI);
+        w.pace=FOLK.warg.pace;
+      }
+    }
+    if(t===mid&&tollUpgrade)notice('The old song slows the dead for eight seconds.');
+    const rush=id==='edrun-tower'&&t>=mid;
+    if(rush&&t===mid)notice('The bell is rising. The dead are rushing the stair!');
+    const toll=S.tick<this.tollUntil || (tollUpgrade&&t>=mid&&t<mid+8*HZ);
+    // An off-ground raider can skip drive's speed calculation for many ticks.
+    // Use the current multiplier once so a landing never compounds the effect.
+    this.roadPace = (rush ? 1.23 : 1) * (toll ? 0.52 : 1);
+  }
+
+  private ally(u:Person){
+    const foe=this.foe(u,20);
+    if(!foe){this.go(u,null);return}
+    u.face=this.at(foe);
+    if(dist(u.face,this.at(u))>1.36){
+      this.go(u,{x:foe.x,z:foe.z,r:.81,why:'Running down the dead'});
+      return;
+    }
+    this.root(u);
+    this.swing(u,49,ANIM.strike,()=>this.hurt(foe,1,u.id,'Bitten by a northern warg','cut'),foe);
+  }
+
   /** Somewhere to come in: not on or against an engine, nor in front of one that is about to shoot. */
   roomy(x: number, z: number) { const n = this.sim.nav, c = n.cell(x, z); return c < 0 || (!n.blocked[1][c] && this.war.risk(x, z) <= 1); }
 
   // ---- the two halves of a tick ----
-  before() { this.arrive(); this.feel(); this.ladders.before(); this.war.before(); this.horde?.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
+  before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.horde?.before(); defendersBefore(this); for (const u of this.list) if (!u.b.gone) this.drive(u); }
   // A zombie body stays for the rest of the wave and freezes once it stops
   // rolling, so the dead heap up at the wall without jittering.
   private settle(u: Person) {
@@ -144,7 +228,7 @@ export class Units {
         this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap) { this.show(u); continue; }
       if (u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
-      if (u.side === 'raid' && !u.sweep) this.grab(u); (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
+      if (u.side === 'raid' && !u.sweep) this.grab(u); if(u.side==='home'&&u.type==='warg')this.ally(u);else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
       if (S.tick >= u.next) { if (u.state !== 'capture' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
       this.show(u);
     }
@@ -170,7 +254,7 @@ export class Units {
   private broken(u: Person, i: number) { const n = this.sim.nav; return n.blocked[u.size][u.path[i]] || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size) && !this.linkStep(u, i - 1)); }
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
   plan(u: Person) {
-    const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = S.s.bell, e = S.s.entry, out = u.state === 'retreat';
+    const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = this.objective(u), e = S.s.entry, out = u.state === 'retreat';
     if (u.side === 'home' && !u.goal) return;
     const g: { x: number; z: number; r: number; y?: number } = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: 1.05 }), toBell = !out && !u.goal;
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
@@ -220,7 +304,7 @@ export class Units {
       this.note(u, 'seek', 'Landed');
     }
     if (u.climb) return this.ascend(u);
-    const n = S.nav, feet = p.y - u.hh - u.r, here = n.node(p.x, p.z, feet); let wx = 0, wz = 0, hop = false; const B = S.s.bell, db = Math.hypot(p.x - B[0], p.z - B[2]);
+    const n = S.nav, feet = p.y - u.hh - u.r, here = n.node(p.x, p.z, feet); let wx = 0, wz = 0, hop = false; const B = this.objective(u), db = Math.hypot(p.x - B[0], p.z - B[2]);
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
     if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
     else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); } }
@@ -249,7 +333,7 @@ export class Units {
       const Y = n.yard, e = u.engine ? S.engines.find(u.engine) : undefined, k = e ? e.crew.indexOf(u.id) : -1, mid = clamp(p.x, Y.x0 + 0.8, Y.x1 - 0.8), q = e && k >= 0 ? S.engines.seat(e, k) : p.z > Y.z1 + 0.5 || Math.abs(mid - p.x) < 0.8 ? [mid, 0, clamp(p.z, Y.z0 + 0.6, Y.z1 - 0.6)] : [p.x, 0, Y.z1 + 1.5], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d > 0.1) { wx = (q[0] - p.x) / d; wz = (q[2] - p.z) / d; }
     }
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * u.slow * u.limp * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     u.slow = 1; let pressure = 0;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);
     if (!u.seat && !thin) for (const o of this.list) {
@@ -344,7 +428,8 @@ export class Units {
   /** One swing after another. `hit` runs once per swing, at the moment it lands. */
   swing(u: Person, every: number, pose: number, hit: () => void, foe?: Person) {
     const t = this.sim.tick, effect = pose === ANIM.repair ? COMBAT.steady : this.combat(u);
-    every = Math.round(every * u.grip * effect.time);
+    const rally = u.side === 'home' && t < this.rallyUntil;
+    every = Math.round(every * u.grip * effect.time * (rally ? .76 : 1));
     const was = u.mem.every as number;
     let k = u.mem.swung === t - 1 ? (t - (u.mem.swing as number)) % was : 0;
     if (k === 0) {
@@ -454,17 +539,22 @@ export class Units {
   }
   knock(i: number) { const u = this.raiders[i]; if (u) this.topple(u, 'Pushed by a test', null); }
 
+  // Two Gates has a separate approach, bell frame and capture circle for each horde.
+  objective(u: Person) {
+    const {bell, watchBell} = this.sim.s;
+    return watchBell && u.b.home[0] > 0 ? watchBell : bell;
+  }
   // ---- the bell ----
   private grab(u: Person) {
-    const S = this.sim, B = S.s.bell; if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing;
+    const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing;
     if (inRing && !S.bellLost) {
-      const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(S.bell), o), L = len(d);
+      const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(B === S.s.watchBell && S.watch ? S.watch : S.bell), o), L = len(d);
       if (S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'trap' || t.frame)); })) reach = false;
       // a guard in the ring contests it: nobody can hold the bell within arm's reach of one
       if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) reach = false;
     }
     // one pair of hands is enough: while somebody holds the bell the rest see to whoever is near
-    const held = reach && this.list.find(o => o !== u && o.cap > u.cap && o.state === 'capture'); if (held && prey(this, u)) { if (u.state === 'capture') { u.cap = 0; u.pose = 0; u.next = S.tick; this.note(u, 'seek', `Covering ${label(held.id)} at the bell`); } return; }
+    const held = reach && this.list.find(o => o !== u && o.cap > u.cap && o.state === 'capture' && this.objective(o) === B); if (held && prey(this, u)) { if (u.state === 'capture') { u.cap = 0; u.pose = 0; u.next = S.tick; this.note(u, 'seek', `Covering ${label(held.id)} at the bell`); } return; }
     if (reach && !S.result) {
       if (u.cap === 0) { S.emit('capture-start', u.id, `${label(u.id)} reached the bell`, p); this.note(u, 'capture', 'Holding the bell'); u.pose = ANIM.capture; }
       u.cap += 1 / HZ;

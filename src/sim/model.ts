@@ -59,6 +59,9 @@ export interface Scenario {
   repel?: boolean;
   /** Refugee carts leaving on the protected road in Act I. */
   convoy?: number;
+  watchBell?: V3;
+  tollUpgrade?: boolean;
+  roadOrders?: boolean;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
   /** prebuilt castle, locked in the editor but destructible in battle */
@@ -146,6 +149,7 @@ export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (/^(ashlar|chip)-/.test(id)) return 'Loose stone';
   if (id === 'bell') return 'Bell';
+  if (id === 'east-bell') return 'East bell';
   const m = /^(frame-)?([a-z]+)-(\d+)([a-z]*)$/.exec(id);
   if (!m) return id;
   return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : SPOKEN[m[2]] ?? m[2][0].toUpperCase() + m[2].slice(1)} ${m[3].padStart(2, '0')}${m[4]}`;
@@ -272,7 +276,10 @@ export function canFasten(s: ContactSpot, kindOf: (id: string) => Kind | undefin
 export const fastenKinds = (a: Kind | undefined, b: Kind | undefined): FastenKind[] => (isStone(a) || isStone(b) ? ['mortar'] : ['rope', 'iron']);
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-const ringClear = (s: Scenario, o: OBB) => closest(o, { c: [s.bell[0], o.c[1], s.bell[2]], h: [0, 0, 0], ax: WORLD }, 0).d < s.ring;
+const ringClear = (s: Scenario, o: OBB) => {
+  const within = (b: V3) => closest(o,{c:[b[0],o.c[1],b[2]],h:[0,0,0],ax:WORLD},0).d < s.ring;
+  return within(s.bell) || (s.watchBell && within(s.watchBell));
+};
 // The rack hangs just outside the wall. Its two hooks must rest on the
 // same course. The crossbar carries a pull cord down the defended side.
 export const RACK = { front: 0.52, hooks: [-0.78, 0.78], depth: 0.69, cord: 1.55 };
@@ -327,7 +334,7 @@ export const rubbleObb = (r: Rubble): OBB => ({
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
   if (s.convoy && u.z < -7.45) return 'Keep the cart road clear';
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
-  if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5) return 'Outside the build area';
+  if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5 && (!s.watchBell || Math.hypot(u.x-s.watchBell[0],u.z-s.watchBell[2])>s.ring+1.5)) return 'Outside the build area';
   if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
   const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
   for (const t of s.terrain) if (overlaps(body, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';

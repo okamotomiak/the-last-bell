@@ -3,6 +3,15 @@ import type { Scenario } from '../src/sim/model.ts';
 export function defense(s: Scenario) {
   const units: PutUnit[] = s.starter.units.map(({ kind, x, z }) => [kind, x, z]);
   const pieces: Put[] = s.starter.pieces.map(({ kind, x, z }) => [kind, x, z]);
+  if (
+    !['The Postern Gate', 'Millford Bridge', 'The Burning Fields', 'Greywater Ford', 'Hearth Abbey'].includes(s.name)
+  ) {
+    for (const sign of [-1, 1]) {
+      for (const z of [-4.14, -3.29]) for (const x of [1.7, 2.55, 3.4, 4.25]) units.push(['archer', sign * x, z]);
+      for (const x of [1.78, 2.66]) units.push(['guard', sign * x, -2.22]);
+    }
+    return plan(s, pieces, 'rope', units);
+  }
   switch (s.name) {
     case 'The Postern Gate':
       for (const side of [-1, 1]) for (const x of [2.27, 3.04]) pieces.push(['post', side * x, -1.5]);

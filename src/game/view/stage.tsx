@@ -128,7 +128,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
 }
 const put = { c: [0, 0, 0] as V3, h: [0, 0, 0] as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as OBB;
 function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t: number) {
-  const g = useGame.getState(), b = s.bell, e = s.entry; m.dashes(rectOf(s.build), 0.035, TONE.chalk); m.dashes(rectOf(e), 0.035, TONE.ember, 0.5, 0.25); m.ring(b[0], b[1] + 0.035, b[2], s.ring, 0.045, TONE.chalk, 0, 48);
+  const g = useGame.getState(), b = s.bell, e = s.entry; m.dashes(rectOf(s.build), 0.035, TONE.chalk); m.dashes(rectOf(e), 0.035, TONE.ember, 0.5, 0.25); for(const point of s.watchBell?[b,s.watchBell]:[b])m.ring(point[0],point[1]+.035,point[2],s.ring,.045,TONE.chalk,0,48);
   const ex = (e.x0 + e.x1) / 2; for (let i = 0; i < 3; i++) m.chevron(ex, 0.05, e.z0 - 0.5 - i * 0.6 - ((t * 0.5) % 0.6), 0, -1, 0.4, 0.07, TONE.ember); if (live.ghosts.length === 0) tag(ex, 0.2, e.z0 + 0.4, 'Raiders come this way', 'danger');
   if (s.objective) { m.dashes([[b[0] - 1.3, b[1] + s.markY, b[2]], [b[0] + 1.3, b[1] + s.markY, b[2]]], 0.03, TONE.chalk, 0.12, 0.08); }
   for (const l of threat) { m.dashes(l.pts.slice(8), 0.028, TONE.ember, 0.35, 0.25); m.ring(l.to[0], l.to[1], l.to[2], 0.34, 0.04, TONE.ember, 0.35, 12, t * 0.4); m.cross(l.to[0], l.to[1], l.to[2], 0.17, 0.04, TONE.ember); if (!live.ghosts.length && l.text) tag(l.to[0], l.to[1] + 1.9, l.to[2], l.text, 'schedule', true); }
@@ -192,7 +192,7 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
     m.bar(x, y + .09, z, x, y + 5.2, z, .085, TONE.ochre);
     m.ring(x, y + 5.2, z, .26, .075, TONE.chalk, 0, 12);
   }
-  const s = r.scenario, b = s.bell, ix = indexOf(r), fi = frameAt(r, tick); if (s.objective) { m.ring(b[0], b[1] + 0.035, b[2], s.ring, 0.04, TONE.chalk, 0, 48); const c = capLeader(r, tick); if (c) { const n = Math.ceil(c.p * 48); for (let i = 0; i < n; i++) { const u = (i / 48) * 6.2832 - 1.57, v = ((i + 1) / 48) * 6.2832 - 1.57, q = s.ring - 0.16; m.bar(b[0] + Math.cos(u) * q, b[1] + 0.05, b[2] + Math.sin(u) * q, b[0] + Math.cos(v) * q, b[1] + 0.05, b[2] + Math.sin(v) * q, 0.2, TONE.ember); } tag(b[0], b[1] + 3.2, b[2], `Taking the bell ${Math.round(c.p * 100)}%`, 'danger'); } }
+  const s = r.scenario, ix = indexOf(r), fi = frameAt(r, tick); if (s.objective) for(const b of s.watchBell?[s.bell,s.watchBell]:[s.bell]) { m.ring(b[0], b[1] + 0.035, b[2], s.ring, 0.04, TONE.chalk, 0, 48); const c = capLeader(r, tick,b===s.watchBell); if (c) { const n = Math.ceil(c.p * 48); for (let i = 0; i < n; i++) { const u = (i / 48) * 6.2832 - 1.57, v = ((i + 1) / 48) * 6.2832 - 1.57, q = s.ring - 0.16; m.bar(b[0] + Math.cos(u) * q, b[1] + 0.05, b[2] + Math.sin(u) * q, b[0] + Math.cos(v) * q, b[1] + 0.05, b[2] + Math.sin(v) * q, 0.2, TONE.ember); } tag(b[0], b[1] + 3.2, b[2], `Taking the bell ${Math.round(c.p * 100)}%`, 'danger'); } }
   const village = useGame.getState().ledger;
   if (s.village && village && village.next <= 10 && village.next > 0) {
     tag((s.entry.x0 + s.entry.x1) / 2, 0.6, s.entry.z0, `Wave ${village.coming.n} approaching`, 'danger');

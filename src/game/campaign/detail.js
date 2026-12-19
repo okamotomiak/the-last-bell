@@ -10,6 +10,10 @@ const stops = [
   ['Brannoc', 'Tam', 'Teodor', 'Varen', 'Mardek'],
   ['Teodor', 'Brannoc'],
   [],
+  ['Teodor','Brannoc','Tam'],['Teodor','Brannoc','Varen','Mardek','Ilse'],
+  ['Brannoc','Teodor','Hedda'],['Teodor','Brannoc'],['Tam','Brannoc','Hedda','Teodor'],
+  ['Brannoc','Teodor','Hedda','Mardek','Varen','Ilse'],['Teodor','Brannoc','Ilse','Hedda','Varen'],
+  ['Teodor','Varen','Brannoc','Ilse','Hedda'],['Hedda','Brannoc'],['Teodor']
 ];
 const extras = { Guard: 'footman', Sentry: 'guard', Hedda: 'goodwife', Tam: 'villager' };
 

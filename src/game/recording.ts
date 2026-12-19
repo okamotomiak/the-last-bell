@@ -143,6 +143,8 @@ export class Index {
   exchanges: Exchange[] = [];
   private cueFrame = 0;
   ringing: SimEvent[] = [];
+  eastRinging: SimEvent[] = [];
+  eastHits: SimEvent[] = [];
   bellHits: SimEvent[] = [];
   ramBlows = new Map<string, SimEvent[]>();
   // A recorded stop keeps the iron cap on the near side of the timber.
@@ -227,7 +229,8 @@ export class Index {
       // docking tower is itself the moving object.
       if ((e.type === 'impact' || e.type === 'chop' || e.type === 'split' || e.type === 'bell-detached') &&
           [e.id, e.other].some(id => id === 'bell' || id?.startsWith('frame-'))) this.bellHits.push(e);
-      if (e.type === 'capture-start' || e.type === 'capture-lost' || e.type === 'captured') this.ringing.push(e);
+      if (r.scenario.watchBell && [e.id,e.other].some(id=>id?.startsWith('east-'))) this.eastHits.push(e);
+      if (e.type === 'capture-start' || e.type === 'capture-lost' || e.type === 'captured') (r.scenario.watchBell && e.pos[0]>0 ? this.eastRinging : this.ringing).push(e);
       if (e.type === 'chop' && e.power) {
         const blows = this.ramBlows.get(e.id);
         if (blows) blows.push(e);
@@ -385,13 +388,14 @@ export const isFailure = (e: SimEvent) => FAIL.includes(e.type);
 const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !isWreck(e.id) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
 export const firstFailure = (r: Recording) => { const f = r.events.filter(ours(r)); return f.find((e) => e.type !== 'shift') ?? f[0] ?? null; };
 export const firstMove = (r: Recording) => { const mine = ours(r); return r.events.find((e) => e.type === 'shift' && mine(e)) ?? null; };
-export function capLeader(r: Recording, tick: number): { id: string; p: number } | null {
+export function capLeader(r: Recording, tick: number, east?: boolean): { id: string; p: number } | null {
   const f = r.frames[frameAt(r, tick)];
   if (!f) return null;
   let best: { id: string; p: number } | null = null;
   for (const b of r.bodies)
     if (b?.kind === 'unit' && b.side === 'raid' && b.slot < f.n && alive(b, tick)) {
       const p = f.xf[b.slot * STRIDE + 7] / QS;
+      if (east!==undefined && r.scenario.watchBell && (f.xf[b.slot*STRIDE]/QP>0)!==east) continue;
       if (p > 0.001 && (!best || p > best.p)) best = { id: b.id, p };
     }
   return best;

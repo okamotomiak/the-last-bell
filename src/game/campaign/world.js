@@ -110,7 +110,7 @@ async function loadMapModels() {
       kit.tableware = scene;
     }).catch(() => {}),
     ...actors.map(get),
-    ...['goodwife', 'footman', 'guard'].map((name) => get(name).catch(() => {})),
+    ...['goodwife', 'footman', 'guard', 'zombie'].map((name) => get(name).catch(() => {})),
     loadLeads(loader).then(async (leads) => {
       Object.assign(cast, leads);
       // All other fallback models are already needed by extras or the map.
@@ -437,7 +437,8 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   }
   capital();
   // Varen's pursuit halts on the near bank of the Greywater.
-  if (wins) {
+  if(wins===12)flags(1.1,h(1.1,15)+8.6,13.52,1.07,true);
+  if (wins && wins<=4) {
     tracking = true;
     const [x, z] = [[], [-6.65, 23.9], [-25.27, 15.2], [-32.86, 6.25], [-33.26, ford(-35) + 6.72]][wins];
     flags(x, h(x, z), z, 1.8, true);
@@ -812,6 +813,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     scene,
     sets,
     low,
+    kit,
     pursuit,
     cropRows,
     forest,

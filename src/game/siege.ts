@@ -1,3 +1,5 @@
+import { chapter } from '../sim/campaign.ts';
+import { campaignYard, type Journey } from './campaign/journey.ts';
 // The siege a player sets up in Sandbox and Simulator, and reading saved or shared designs of any age. Pure, no store.
 import {
   fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
@@ -92,10 +94,11 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
 export const RETIRED: Record<string, string> = { bell: 'The Bell Yard' };
 export interface Design { sid: string; bp: Blueprint; siege?: Siege; note?: string }
 /** Reads a design from a save or a file, whatever version made it. Throws with a reason a player can read. */
-export function readDesign(raw: unknown, siege: Siege): Design {
+export function readDesign(raw: unknown, siege: Siege, journey?: Journey): Design {
   const b = raw as Blueprint & { siege?: unknown; mode?: string };
   if (!b || typeof b !== 'object' || !Array.isArray(b.pieces) || typeof b.scenario !== 'string' || ![1, 2].includes(b.version as number)) throw new Error('That is not a Last Bell design');
   const own = b.siege ? readSiege(b.siege) : undefined, yard = siegeScenario(own ?? siege), map: Record<string, Scenario> = { ...SCENARIOS, sandbox: yard }, gone = Object.hasOwn(RETIRED, b.scenario);
+  if (journey && chapter(b.scenario)) map[b.scenario]=campaignYard(b.scenario,journey);
   if (!gone && !Object.hasOwn(map, b.scenario)) throw new Error('It is for a challenge this game does not have');
   if (b.pieces.length > LIMIT.pieces) throw new Error(`It has ${b.pieces.length} pieces and a yard holds ${LIMIT.pieces}`);
   const sid = gone ? 'sandbox' : b.scenario, s = map[sid], all = b.pieces.length + (b.units?.length ?? 0), home = sid === 'sandbox' && b.mode === 'simulator' ? 'simulator' : sid;

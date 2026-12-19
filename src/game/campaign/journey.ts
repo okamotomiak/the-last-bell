@@ -1,4 +1,4 @@
-import { ABBEY, ACT_ONE, CAMPAIGN, chapter, routes } from '../../sim/campaign.ts';
+import { ABBEY, ACT_ONE, CAMPAIGN, chapter, sites, orderOf, required, slotOf, story } from '../../sim/campaign.ts';
 import { UNIT_SPEC, type Scenario } from '../../sim/model.ts';
 
 export const JOURNEY_KEY = 'edrun:act1:v1';
@@ -7,6 +7,8 @@ export interface Journey {
   version: 1;
   wins: number;
   abbey: boolean;
+  hold?: boolean;
+  forge?: boolean;
   stop: number;
   screen: Checkpoint;
   page: number;
@@ -15,24 +17,47 @@ export interface Journey {
   journal?: boolean;
   begun: number[];
 }
-export const firstJourney = (): Journey => ({ version: 1, wins: 0, abbey: false, stop: 1, screen: 'map', page: 0, begun: [] });
+export const firstJourney = (): Journey => ({
+  version: 1,
+  wins: 0,
+  abbey: false,
+  stop: 1,
+  screen: 'map',
+  page: 0,
+  begun: [],
+});
 export const reached = (j: Journey, n: number) =>
-  Number.isInteger(n) && n >= 1 && n <= routes.length && (n === 5 ? j.wins >= 2 : n <= j.wins + 1);
-export const held = (j: Journey, n: number) => (n === 5 ? j.abbey : n > 0 && n <= j.wins);
-export const nextStop = (j: Journey) => Math.min(ACT_ONE.length, j.wins + 1);
+  Number.isInteger(n) && n >= 1 && n <= sites.length && j.wins >= required(n);
+export const held = (j: Journey, n: number) =>
+  n === 5 ? j.abbey : n === 14 ? !!j.hold : n === 15 ? !!j.forge : orderOf(n) > 0 && orderOf(n) <= j.wins;
+export const nextStop = (j: Journey) => slotOf(Math.min(story.length, j.wins + 1));
+export function visit(j: Journey, n: number): Journey {
+  if ((n !== 14 && n !== 15) || !reached(j, n)) return j;
+  return {
+    ...j,
+    stop: n,
+    screen: 'after',
+    page: 0,
+    line: 0,
+    ...(n === 14 ? { hold: true } : { forge: true }),
+    begun: [...new Set([...j.begun, n])],
+  };
+}
 export function readJourney(data: unknown): Journey {
   const raw = data as Partial<Journey>;
   const j = firstJourney();
-  if (raw?.version !== 1 || !Number.isInteger(raw.wins) || raw.wins! < 0 || raw.wins! > ACT_ONE.length) return j;
+  if (raw?.version !== 1 || !Number.isInteger(raw.wins) || raw.wins! < 0 || raw.wins! > story.length) return j;
   j.wins = raw.wins!;
   j.abbey = j.wins >= 2 && raw.abbey === true;
+  if (j.wins >= 6 && raw.hold === true) j.hold = true;
+  if (j.wins >= 9 && raw.forge === true) j.forge = true;
   j.stop = reached(j, raw.stop!) ? raw.stop! : nextStop(j);
   j.begun = Array.isArray(raw.begun) ? [...new Set(raw.begun.filter((n) => reached(j, n)))] : [];
   if (
     raw.screen === 'before' ||
-    raw.screen === 'yard' ||
+    (raw.screen === 'yard' && j.stop < 14) ||
     (raw.screen === 'after' && held(j, j.stop)) ||
-    (raw.screen === 'complete' && j.wins === 4)
+    (raw.screen === 'complete' && [4, 8, 12].includes(j.wins))
   )
     j.screen = raw.screen;
   if (Number.isSafeInteger(raw.page) && raw.page! >= 0) j.page = raw.page!;
@@ -49,7 +74,7 @@ export function victory(j: Journey, id: string): Journey {
   return {
     ...progress,
     stop: n,
-    wins: id === ABBEY ? j.wins : n,
+    wins: id === ABBEY ? j.wins : orderOf(n),
     abbey: j.abbey || id === ABBEY,
     screen: 'after',
     page: 0,
@@ -60,6 +85,16 @@ export const bonus = UNIT_SPEC.archer.cost;
 const blessed = new Map<string, Scenario>();
 export function campaignYard(id: string, j: Journey) {
   const s = CAMPAIGN[id];
+  if (orderOf(chapter(id)) >= 7 && (j.hold || j.forge)) {
+    const key = id + !!j.hold + !!j.forge;
+    if (!blessed.has(key))
+      blessed.set(key, {
+        ...s,
+        allowed: j.hold ? [...s.allowed, 'mangonel'] : s.allowed,
+        tollUpgrade: j.forge && orderOf(chapter(id)) >= 10,
+      });
+    return blessed.get(key)!;
+  }
   if (!j.abbey || !(id === ACT_ONE[2] || id === ACT_ONE[3])) return s;
   if (!blessed.has(id)) blessed.set(id, { ...s, budget: s.budget! + bonus });
   return blessed.get(id)!;

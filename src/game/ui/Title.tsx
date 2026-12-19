@@ -41,7 +41,7 @@ function TitleMenu() {
         <img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} />
         <h1>The Last Bell</h1>
       </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
-      <button type="button" className="go campaign-entry" autoFocus onClick={()=>toRoad()}>Campaign<small>{journey.wins===4?'Act I complete':journey.begun.length?'Act I · '+journey.wins+' of 4 held':'Act I · The Night of the Bell'}</small></button>
+      <button type="button" className="go campaign-entry" autoFocus onClick={()=>toRoad()}>Campaign<small>{journey.wins===12?'Campaign complete':journey.begun.length?'Act '+(journey.wins<4?'I':journey.wins<8?'II':'III')+' · '+journey.wins+' of 12 held':'Act I · The Night of the Bell'}</small></button>
       <div className="resume-line">{coach >= 0 && sid !== 'long' || SCENARIOS[sid]?.convoy ? <button type="button" className="btn" onClick={() => void open('timber')}>Start building</button> : <button type="button" className="btn" onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
       </div><div className="modes">
         <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards to hold, ${CHALLENGES.filter(id => SCENARIOS[id].fixed).length} with a castle already built`} go={() => set({ screen: 'challenges' })} />

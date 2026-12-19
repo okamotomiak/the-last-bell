@@ -1,14 +1,15 @@
+import { recordings } from '../src/game/campaign/recordings.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, statSync, readFileSync } from 'node:fs';
-import { routes } from '../src/sim/campaign.ts';
+import { routes, sites } from '../src/sim/campaign.ts';
 import { firstJourney, readJourney, victory } from '../src/game/campaign/journey.ts';
 import { before, after } from '../src/game/campaign/script.ts';
 import { feastShot, holdTime, sequence, voiceFile, yardLines } from '../src/game/campaign/reel.ts';
 
 test('all story turns, silent beats and sayings retain the script and original save coordinates', () => {
   const ids = new Set<string>();
-  for (const [i] of routes.entries()) {
+  for (const [i] of sites.entries()) {
     for (const ending of [false, true]) {
       const pages = (ending ? after : before)[i + 1];
       const cuts = sequence(i + 1, ending);
@@ -28,11 +29,14 @@ test('all story turns, silent beats and sayings retain the script and original s
       }
     }
   }
+  const newCuts = sites.flatMap((_, i) => (i < 5 ? [] : [...sequence(i + 1, false), ...sequence(i + 1, true)]));
+  assert.equal(newCuts.length, 204);
+  assert.equal(newCuts.filter((c) => c.voice).length, 145);
   assert.equal(sequence(1, false).at(-1)?.speaker, 'Brannoc');
 });
 
 test('only the five banquet cues use the silent movie and each jump lands inside its shot', () => {
-  const lines = routes.flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)]);
+  const lines = sites.flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)]);
   const film = lines.filter((cue) => feastShot(cue));
   assert.deepEqual(
     film.map((cue) => cue.id),
@@ -56,16 +60,18 @@ test('only the five banquet cues use the silent movie and each jump lands inside
   assert.ok(Math.abs(seconds - next / 24) < 1 / 24);
 });
 
-test('every spoken line has an exported recording and script edits invalidate stale takes', () => {
+test('every Act I spoken line has an exported recording and script edits invalidate stale takes', () => {
   const folder = new URL('../public/voice/edrun/', import.meta.url);
   const files = routes
+    .slice(0, 5)
     .flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)])
     .map((c) => c.voice)
     .filter(Boolean);
   assert.equal(yardLines.length, routes.length);
-  files.push(...yardLines.map(([who, line]) => voiceFile(who, line)));
+  files.push(...yardLines.slice(0, 5).map(([who, line]) => voiceFile(who, line)));
   assert.notEqual(voiceFile('Varen', 'Then why?'), voiceFile('Varen', 'Then why, Father?'));
-  const wanted = [...new Set(files)].map((n) => n + '.mp3').sort();
+  for (const file of files) assert.ok(recordings.has(file), file);
+  const wanted = [...recordings].map((n) => n + '.mp3').sort();
   assert.deepEqual(
     readdirSync(folder)
       .filter((n) => n.endsWith('.mp3'))

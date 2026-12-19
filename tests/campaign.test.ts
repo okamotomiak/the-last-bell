@@ -1,17 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { run } from './lab.ts';
+import { readDesign, SIEGE0 } from '../src/game/siege.ts';
+import { plan as campaignPlan } from '../src/sim/layout.ts';
+import { Simulation } from '../src/sim/sim.ts';
+import { slotOf, orderOf, actOf, story } from '../src/sim/campaign.ts';
+import { visit, held } from '../src/game/campaign/journey.ts';
+import { run, RAPIER } from './lab.ts';
 import { defense } from './campaign-designs.ts';
 import { ABBEY, ACT_ONE, CAMPAIGN, carts, gateX, roadZ, routes } from '../src/sim/campaign.ts';
 import { CHALLENGES, SCENARIOS } from '../src/sim/scenarios.ts';
-import { cost, parseBlueprint, runError, unitError, UNIT_SPEC } from '../src/sim/model.ts';
+import { cost, parseBlueprint, placementError, runError, unitError, UNIT_SPEC } from '../src/sim/model.ts';
 import { timeOf } from '../src/sim/tune.ts';
 import { before, after } from '../src/game/campaign/script.ts';
 import { campaignYard, firstJourney, nextStop, reached, readJourney, victory } from '../src/game/campaign/journey.ts';
 import { heights, stops, wildness } from '../src/game/campaign/land.js';
 
-test('Act I is a separate story with a playable optional stop', () => {
-  assert.equal(routes.length, 5);
+test('The campaign is separate from challenges and preserves the playable abbey', () => {
+  assert.equal(routes.length, 13);
   for (const [i, id] of routes.entries()) {
     assert.equal(CHALLENGES.includes(id), false);
     assert.equal(SCENARIOS[id], CAMPAIGN[id]);
@@ -59,7 +64,10 @@ test('save validation recovers from invalid checkpoints and preserves an interru
   const fresh = firstJourney();
   for (const junk of [null, 0, [], { version: 2, wins: 1 }, { version: 1, wins: -1 }, { version: 1, wins: 99 }])
     assert.deepEqual(readJourney(junk), fresh);
-  assert.deepEqual(readJourney({ ...fresh, stop: 4, screen: 'complete', abbey: true, begun: [-2, 5, 8], page: -1 }), fresh);
+  assert.deepEqual(
+    readJourney({ ...fresh, stop: 4, screen: 'complete', abbey: true, begun: [-2, 5, 8], page: -1 }),
+    fresh,
+  );
   const scene = { ...fresh, screen: 'before', page: 3 };
   assert.deepEqual(readJourney(scene), scene);
 });
@@ -83,11 +91,20 @@ for (const s of Object.values(CAMPAIGN)) {
       const bp = parseBlueprint(JSON.parse(JSON.stringify(plan)), SCENARIOS);
       assert.equal(runError(bp, s), null);
       assert.ok(cost(bp) <= s.budget!);
-      const { result, sim } = run(bp, s);
+      const { result, sim, events } = run(bp, s);
       try {
         assert.ok(result);
         assert.equal(result.won, won);
         assert.equal(result.stars, 0);
+        if (won) {
+          if (s.id === 'edrun-moor')
+            assert.ok(events.some((e) => e.type === 'fracture' && e.observed.includes('ground gave way')));
+          if (s.id === 'edrun-camp')
+            assert.ok(events.some((e) => e.type === 'split' && e.observed.includes('north wall')));
+          if (s.id === 'edrun-stair') assert.equal(sim.units.home.filter((u) => u.id.startsWith('terrace-')).length, 2);
+          if (s.id === 'edrun-ash') assert.ok(events.filter((e) => e.type === 'delivered').length >= 4);
+          if (s.watchBell) assert.equal(sim.units.home.filter((u) => u.type === 'warg').length, 4);
+        }
         assert.equal(carts(s, timeOf(result.tick)).cleared === s.convoy, won);
       } finally {
         sim.w.free();
@@ -105,3 +122,93 @@ for (const s of Object.values(CAMPAIGN)) {
     }
   });
 }
+
+test('saves advance through all three acts without overwriting Abbey slot 5', () => {
+  let j = firstJourney();
+  for (let order = 1; order <= 12; order++) {
+    const slot = slotOf(order);
+    assert.equal(nextStop(j), slot);
+    assert.equal(orderOf(slot), order);
+    assert.equal(actOf(slot), Math.ceil(order / 4));
+    if (order < 12) assert.equal(reached(j, slotOf(order + 1)), false);
+    if (order === 6 || order === 9) {
+      const side = order === 6 ? 14 : 15;
+      assert.equal(visit(j, side), j);
+    }
+    const id = story[order - 1];
+    j = victory(j, id);
+    assert.equal(j.wins, order);
+    assert.equal(victory(j, id), j);
+    assert.equal(readJourney(JSON.parse(JSON.stringify(j))).stop, slot);
+    if (order === 6 || order === 9) {
+      const side = order === 6 ? 14 : 15;
+      const prior = nextStop(j);
+      j = readJourney(visit(j, side));
+      assert.equal(nextStop(j), prior);
+      assert.equal(j.wins, order);
+      assert.ok(held(j, side));
+      assert.equal(j.screen, 'after');
+      assert.equal(readJourney({ ...j, screen: 'yard' }).screen, 'map');
+    }
+    if (order % 4 === 0) assert.equal(readJourney({ ...j, screen: 'complete' }).screen, 'complete');
+  }
+  assert.equal(j.abbey, false);
+  assert.equal(nextStop(j), 13);
+  assert.equal(readJourney({ ...j, wins: 4, stop: 5, screen: 'after', abbey: true }).stop, 5);
+  assert.ok(campaignYard('edrun-bridge', j).allowed.includes('mangonel'));
+  assert.equal(campaignYard('edrun-ash', j).tollUpgrade, false);
+  assert.equal(campaignYard('edrun-tower', j).tollUpgrade, true);
+  assert.equal(CAMPAIGN['edrun-tower'].tollUpgrade, undefined);
+});
+
+test('both capture rings reserve the ground and losing either bell ends the battle', () => {
+  const s = CAMPAIGN['edrun-gates'];
+  for (const east of [true, false]) {
+    const simulation = new Simulation(RAPIER, structuredClone(s.starter), s);
+    try {
+      const b = east ? simulation.watch! : simulation.bell;
+      assert.notEqual(simulation.watch, simulation.bell);
+      assert.equal(b.id, east ? 'east-bell' : 'bell');
+      simulation.step();
+      const piece = { ...s.starter.pieces[east ? 1 : 0], z: -4.53 };
+      assert.equal(placementError(piece, [], s), 'Keep the capture ring clear');
+      const hook = simulation.links.find((link) => link.kind === 'hook' && link.b === b)!;
+      simulation.release(hook, null, hook.limit + 1);
+      simulation.step();
+      assert.equal(simulation.result?.won, false);
+      assert.match(simulation.result!.reason, /bell/i);
+      assert.equal(simulation.drain().events.find((e) => e.type === 'bell-detached')?.id, b.id);
+    } finally {
+      simulation.free();
+    }
+  }
+});
+
+test('the forge doubles an ordered toll, and each road order can only be spent once', () => {
+  for (const forge of [false, true]) {
+    const s = campaignYard('edrun-tower', { ...firstJourney(), wins: 11, forge });
+    const simulation = new Simulation(RAPIER, structuredClone(s.starter), s);
+    try {
+      const wall = simulation.body(s.starter.pieces[1].id)!;
+      wall.wear = 0.8;
+      for (const action of ['toll', 'patch', 'rally'] as const) {
+        simulation.command({ type: 'road', action });
+        simulation.command({ type: 'road', action });
+      }
+      assert.equal(wall.wear, 0.4);
+      assert.equal(simulation.units.tollUntil, simulation.tick + (forge ? 8 : 4) * 60);
+      assert.equal(simulation.units.rallyUntil, simulation.tick + 360);
+      assert.equal(simulation.drain().commands.length, 3);
+    } finally {
+      simulation.free();
+    }
+  }
+});
+
+test('the Hold reward survives draft and save validation, and cannot be imported early', () => {
+  const j = { ...firstJourney(), wins: 6, hold: true };
+  const s = campaignYard('edrun-moor', j);
+  const bp = campaignPlan(s, [['mangonel', 0, -3.11]]);
+  assert.equal(readDesign(bp, SIEGE0, j).bp.pieces[0].kind, 'mangonel');
+  assert.throws(() => readDesign(bp, SIEGE0, { ...j, hold: false }), /not available/);
+});

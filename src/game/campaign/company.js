@@ -7,6 +7,8 @@ import { fitFace } from './face.js';
 // Hero scale, with a measured lip line for the small jaw blend. None of
 // these modifications are applied to the battle rigs or map miniatures.
 const roles = {
+  Mary:['goodwife',1.22,.89], Fenn:['villager',1.68,.88], Wenna:['goodwife',1.72,.89], Ungar:['orc',2.16,.84], Kael:['orc',1.85,.84], Lene:['goodwife',1.68,.89], Osk:['villager',1.74,.88],
+
   Aldwyn: ['axeman', 1.91, 0.891],
   Teodor: ['archer', 1.81, 0.887],
   Varen: ['ladder', 1.88, 0.892],
@@ -73,6 +75,8 @@ function costume(source, name, lip, measured) {
   geometry.morphTargetsRelative = true;
   geometry.morphAttributes.position = [new T.BufferAttribute(jaw, 3)];
   const material = source.material.clone();
+  const costumeColors = {Mary:0xd89da5,Fenn:0xadbfce,Wenna:0x97b4ab,Ungar:0xe7bd87,Kael:0xa8c8ca,Lene:0xb59586,Osk:0xa3afcc};
+  if(costumeColors[name]) material.color.setHex(costumeColors[name]);
   material.roughness = 0.76;
   const expression = tailored ? fitFace(material, marks) : null;
   // Age Aldwyn's hair and give Ilse a blue mantle. Work in bind space so
@@ -250,6 +254,10 @@ export function company(models, detail = {}, wardrobe = {}) {
       b[hand + 2].rotation.set(0, 0, -side * (0.11 + 0.12 * sweep));
       b[leg].rotation.x = -step * 0.46;
       b[leg + 1].rotation.x = Math.max(0, -step) * 0.42;
+      const sit = action.sit ?? 0;
+      b[leg].rotation.x -= sit * 1.32;
+      b[leg].rotation.z = side * (action.saddle ?? 0);
+      b[leg+1].rotation.x += sit * 1.4 + (action.kneel ?? 0) * 1.52;
       if (action.stride) {
         // Follow the distance travelled by the leader. Bend the knee
         // on the forward swing, keeping the support leg nearly straight.
@@ -300,6 +308,14 @@ export function company(models, detail = {}, wardrobe = {}) {
     place,
     grasp,
     palm,
+    headwear(name, object, offset) {
+      const { bones, mesh } = cast.get(name);
+      const skull = bones[1];
+      const mount = new T.Vector3(0, 0.969, 0.006).applyMatrix4(mesh.skeleton.boneInverses[1]);
+      object.position.copy(skull.localToWorld(mount));
+      skull.getWorldQuaternion(object.quaternion);
+      object.position.y += offset;
+    },
     // Posing and the hand constraints must finish before sampling the skin.
     dress(wind, strength) {
       for (const actor of cast.values()) if (actor.root.visible) {

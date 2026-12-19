@@ -64,14 +64,34 @@ const regions = [
   ['The Ashen Reach', 31, 9],
 ] as const;
 const rooms = ['feast', 'wine', 'brothers', 'throne'];
-const stopsInAct = [0, 1, 2, 3, 12];
+const stopsInAct = [0, 1, 2, 3, 12, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14];
+const roadIndex = [0, 5, 8, 10, 12, 15, 18, 25, 32, 35, 40, 42];
+for (const [i, name] of [
+  'wolf',
+  'stair',
+  'moor',
+  'bridge',
+  'ash',
+  'camp',
+  'gates',
+  'tower',
+  'hut',
+  'forge',
+].entries()) {
+  const [x, z] = stops[stopsInAct[i + 5]];
+  cameras[name] = [[x + 7, 11 + (z < -20 ? 8 : 0), z + 13], [x, z < -20 ? 6 : 2, z], 43];
+}
 
 function route(scene: T.Scene, sample: (x: number, z: number) => number, wins: number) {
   if (!wins) return;
-  const points = routes[0].slice(0, [0, 6, 9, 11, 12][wins]);
+  const points = routes[0].slice(0, roadIndex[Math.min(wins, 11)] + 1);
   const road = new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)));
   const beads = road.getSpacedPoints(Math.ceil(road.getLength() / 1.05));
-  const mesh = new T.InstancedMesh(new T.SphereGeometry(0.123, 7, 5), new T.MeshBasicMaterial({ color: 0xffdc90 }), beads.length);
+  const mesh = new T.InstancedMesh(
+    new T.SphereGeometry(0.123, 7, 5),
+    new T.MeshBasicMaterial({ color: 0xffdc90 }),
+    beads.length,
+  );
   beads.forEach(({ x, z }, i) => {
     const surface = Math.abs(z - 15) < 1.1 && Math.abs(x + 22) < 3.1 ? 2.39 : sample(x, z);
     mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(x, Math.max(0, surface) + 0.115, z));
@@ -169,9 +189,9 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       // A crossing from the previous chapter. The bell travels the bends
       // in the same spline as the painted road, stopping on the next site.
       const leg =
-        wins > 0 && wins < 4
+        wins > 0 && wins < 12
           ? new T.CatmullRomCurve3(
-              routes[0].slice([0, 0, 5, 8][wins], [0, 6, 9, 11][wins]).map(([x, z]) => new T.Vector3(x, 0, z)),
+              routes[0].slice(roadIndex[wins - 1], roadIndex[wins] + 1).map(([x, z]) => new T.Vector3(x, 0, z)),
             )
           : null;
       const v = new T.Vector3();
@@ -199,11 +219,13 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         const occupied: Bounds[] = [];
         const small = compact.matches;
         const travel =
-          departure && moving.current && !calmMode() ? Math.min(1, Math.max(0, (performance.now() - departure) / 1530)) : 1;
+          departure && moving.current && !calmMode()
+            ? Math.min(1, Math.max(0, (performance.now() - departure) / 1530))
+            : 1;
         if (travel >= 1) departure = 0;
         const visible: { label: HTMLElement; pin: Bounds }[] = [];
         labels.forEach((label, i) => {
-          const marching = leg && i === wins && travel < 1;
+          const marching = leg && stopsInAct[i] === wins && travel < 1;
           if (leg && marching) {
             leg.getPointAt(travel * travel * (3 - 2 * travel), v);
             v.y = Math.max(0, map.hm.h(v.x, v.z)) + 1.05;
@@ -211,14 +233,26 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
           v.project(camera);
           const x = ((v.x + 1) * w) / 2,
             y = ((1 - v.y) * h) / 2;
-          label.hidden = v.z > 1 || x < 14 || x > w - 14 || y < 32 || y > h - 9;
+          label.hidden =
+            (name === 'road' &&
+              (wins < 4
+                ? i > 4
+                : wins < 8
+                  ? i < 3 || i === 4 || (i > 8 && i !== 13)
+                  : (i < 9 && i !== 8) || i === 13)) ||
+            v.z > 1 ||
+            x < 14 ||
+            x > w - 14 ||
+            y < 32 ||
+            y > h - 9;
           label.style.left = x + 'px';
           label.style.top = y + 'px';
           label.classList.toggle('marching', !!marching);
           if (!label.hidden) {
             const pin = { x, y: y - (small ? 20 : 24), width: small ? 19 : 24, height: small ? 22 : 27 };
             occupied.push(pin);
-            if (label.dataset.pursuit === 'true') occupied.push({ x: x + pin.width + 6, y: pin.y + 8, width: 11, height: 13 });
+            if (label.dataset.pursuit === 'true')
+              occupied.push({ x: x + pin.width + 6, y: pin.y + 8, width: 11, height: 13 });
             visible.push({ label, pin });
           }
         });
@@ -230,7 +264,8 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
           if (caption) {
             label.style.setProperty('--dx', caption.x - pin.x + 'px');
             label.style.setProperty('--dy', caption.y - pin.y + 'px');
-            if (selected(label) || (label.dataset.locked === 'false' && label.dataset.held === 'false')) occupied.push(caption);
+            if (selected(label) || (label.dataset.locked === 'false' && label.dataset.held === 'false'))
+              occupied.push(caption);
           }
         }
         names.forEach((label, i) => {
@@ -254,16 +289,25 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         });
       }
       function view(key: string, immediate = false) {
-        if (key === 'road' && name !== 'road' && moving.current && leg && !calmMode()) departure = performance.now() + 600;
+        if (key === 'road' && name !== 'road' && moving.current && leg && !calmMode())
+          departure = performance.now() + 600;
         if (key !== 'road') departure = 0;
         const journey =
-          !clock.current.cue && !immediate && name !== '' && name !== key && !indoor && !rooms.includes(key) && !calmMode();
+          !clock.current.cue &&
+          !immediate &&
+          name !== '' &&
+          name !== key &&
+          !indoor &&
+          !rooms.includes(key) &&
+          !calmMode();
         const eye0 = camera.position.clone(),
           focus0 = ctl.target.clone(),
           from = camera.fov;
         flight = null;
         name = key;
-        const [eye, focus, fov = 41] = cameras[key] ?? cameras.road;
+        const roadCam: [V3, V3, number?] =
+          wins < 4 ? cameras.road : wins < 8 ? [[-6, 51, 6], [-6, 4, -22], 47] : [[20, 40, 53], [20, 2, 9], 46];
+        const [eye, focus, fov = 41] = key === 'road' ? roadCam : (cameras[key] ?? cameras.road);
         camera.near = 0.07;
         indoor = rooms.includes(key);
         const atlas = key === 'kingdom' || key === 'road';
@@ -278,7 +322,9 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         const scalar = atlas ? Math.min(2.3, Math.max(1, (key === 'road' ? 1.53 : 1.47) / aspect)) : 1;
         camera.position.sub(ctl.target).multiplyScalar(scalar).add(ctl.target);
         camera.fov =
-          (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.max(1, (atlas ? 1.45 : 1.08) / (aspect * scalar))) * 180) /
+          (2 *
+            Math.atan(Math.tan((fov * Math.PI) / 360) * Math.max(1, (atlas ? 1.45 : 1.08) / (aspect * scalar))) *
+            180) /
           Math.PI;
         camera.fov = Math.min(86, camera.fov);
         camera.updateProjectionMatrix();
@@ -352,7 +398,10 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
           (dirty || f !== previous || (!calm && !f.paused && now - last >= (cut ? 27 : 45)))
         ) {
           if (previous !== f && cut && !calm && ['1b0-0', '1b2-0', '1b5-0', '1b7-0', '3e1-0'].includes(cut.id)) {
-            el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: cut.id === '1b0-0' ? 710 : 370, easing: 'ease-out' });
+            el.animate([{ opacity: 0 }, { opacity: 1 }], {
+              duration: cut.id === '1b0-0' ? 710 : 370,
+              easing: 'ease-out',
+            });
           }
           previous = f;
           if (!calm && !f.paused) time += Math.min(0.12, (now - last) / 1000);

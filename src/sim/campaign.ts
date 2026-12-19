@@ -5,7 +5,16 @@ import type { Box, Scenario } from './model.ts';
 
 export const ACT_ONE = ['edrun-postern', 'edrun-mill', 'edrun-fields', 'edrun-ford'] as const;
 export const ABBEY = 'edrun-abbey';
-export const routes = [...ACT_ONE, ABBEY];
+export const ACT_TWO = ['edrun-wolf', 'edrun-stair', 'edrun-moor', 'edrun-bridge'] as const;
+export const ACT_THREE = ['edrun-ash', 'edrun-camp', 'edrun-gates', 'edrun-tower'] as const;
+export const story: string[] = [...ACT_ONE, ...ACT_TWO, ...ACT_THREE];
+export const routes: string[] = [...ACT_ONE, ABBEY, ...ACT_TWO, ...ACT_THREE];
+export const sites = [...routes, 'edrun-hold', 'edrun-forge'];
+export const orderOf = (slot: number) => story.indexOf(sites[slot - 1]) + 1;
+export const slotOf = (order: number) => routes.indexOf(story[order - 1]) + 1;
+export const required = (slot: number) => (slot === 5 ? 2 : slot === 14 ? 6 : slot === 15 ? 9 : orderOf(slot) - 1);
+export const actOf = (slot: number) =>
+  slot === 5 ? 1 : slot === 14 ? 2 : slot === 15 ? 3 : Math.ceil(orderOf(slot) / 4);
 export const chapter = (id: string) => routes.indexOf(id) + 1;
 export const roadZ = -8.75;
 export const gateX = -6.4;
@@ -24,6 +33,9 @@ export function carts(s: Scenario, seconds: number) {
   return { cleared, wagons };
 }
 export function outcome(s: Scenario) {
+  if (s.id === ACT_TWO[3]) return 'The bridge stands';
+  if (s.id === ACT_THREE[2]) return 'Both bells held';
+  if (s.id === ACT_THREE[3]) return 'The Old Bell is ready to ring';
   return s.id === ABBEY
     ? 'The monks are safe'
     : s.id === ACT_ONE[3]
@@ -36,7 +48,18 @@ const rock = (x: number, z: number, width: number, length: number, height: numbe
 });
 type Yard = Pick<
   Scenario,
-  'id' | 'name' | 'lesson' | 'brief' | 'seed' | 'budget' | 'duration' | 'groups' | 'terrain' | 'allowed' | 'weather' | 'convoy'
+  | 'id'
+  | 'name'
+  | 'lesson'
+  | 'brief'
+  | 'seed'
+  | 'budget'
+  | 'duration'
+  | 'groups'
+  | 'terrain'
+  | 'allowed'
+  | 'weather'
+  | 'convoy'
 > &
   Partial<Scenario>;
 function mission(data: Yard, pieces: Put[], people: PutUnit[] = []): Scenario {
@@ -219,4 +242,214 @@ const abbey = mission(
   [],
   [['guard', 2.7, -1.43]],
 );
-export const CAMPAIGN: Record<string, Scenario> = Object.fromEntries([postern, mill, fields, ford, abbey].map((s) => [s.id, s]));
+// These IDs are append-only. Save slot 5 has always meant Hearth Abbey.
+const arsenal: Scenario['allowed'] = [...stone, 'block', 'caltrops', 'pit', 'snare', 'ballista', 'rocks', 'logroll'];
+const garrison: Scenario['units'] = ['guard', 'archer', 'mason', 'crossbow', 'knight'];
+const cliffs = (width: number, y: number) =>
+  [-1, 1].map((i) => rock((i * (10 + width)) / 2, -0.35, 10 - width, 6.2, y));
+function defense(
+  index: number,
+  name: string,
+  lesson: string,
+  brief: string,
+  budget: number,
+  duration: number,
+  convoy: number,
+  weather: Scenario['weather'],
+  terrain: Box[],
+  waves: [number, number, NonNullable<Scenario['groups'][number]['type']>][],
+  pieces: Put[],
+  people: PutUnit[] = [],
+  config: Partial<Scenario> = {},
+) {
+  return mission(
+    {
+      id: story[index - 1],
+      roadOrders: true,
+      name,
+      lesson,
+      brief,
+      seed: 7503 + 193 * index,
+      budget,
+      duration,
+      convoy,
+      weather,
+      terrain,
+      allowed: arsenal,
+      units: garrison,
+      groups: waves.map(([t, count, type]) => ({ t, count, type })),
+      ...config,
+    },
+    pieces,
+    people,
+  );
+}
+const forest = defense(
+  5,
+  'The Wolf Road',
+  'Keep the torches burning',
+  'Wargs leap low barriers in the dark. The torches mark the narrow road. Use snares on the approach and guards behind the first wall.',
+  162,
+  44,
+  6,
+  { sky: 'night', wind: [1.2, -0.6], rain: 0 },
+  cliffs(5.42, 1.38),
+  [
+    [0, 3, 'warg'],
+    [6, 4, 'orc'],
+    [12, 4, 'warg'],
+    [19, 5, 'orc'],
+    [25, 4, 'warg'],
+    [29, 3, 'orc'],
+  ],
+  [
+    ['post', -2.73, -0.8],
+    ['post', 2.73, -0.8],
+    ['snare', 0, 1.85],
+  ],
+);
+const stair = defense(
+  6,
+  'Stair Village',
+  'Hold the foot of the cliff',
+  'The village can see you from the terraces. Cover both approaches. At the second horn the villagers lower their stair and send archers.',
+  180,
+  48,
+  6,
+  { sky: 'dawn', wind: [1.7, 0.2], rain: 0 },
+  [rock(-4.7, -0.3, 3.2, 5.5, 2.4), rock(4.7, -0.3, 3.2, 5.5, 1.8)],
+  [
+    [0, 4, 'orc'],
+    [6, 4, 'warg'],
+    [11, 5, 'orc'],
+    [19, 5, 'orc'],
+    [25, 5, 'warg'],
+    [31, 7, 'orc'],
+    [35, 3, 'warg'],
+  ],
+  [['gate', 0, -0.94]],
+);
+const moor = defense(
+  7,
+  'Sodden Moor',
+  'Build a second line',
+  'The front earthwork will sink halfway through the storm. There’s no fire in this rain. Put a mason behind the stones and leave room for a second defense.',
+  196,
+  52,
+  7,
+  { sky: 'storm', wind: [4, 0.64], rain: 1 },
+  [rock(-5.5, -1.1, 1.72, 2.44, 1.15), rock(5.5, -1.1, 1.72, 2.44, 1.15)],
+  [
+    [0, 4, 'orc'],
+    [4, 4, 'warg'],
+    [12, 5, 'orc'],
+    [19, 5, 'orc'],
+    [26, 4, 'warg'],
+    [30, 7, 'orc'],
+    [37, 5, 'warg'],
+  ],
+  row('stone', 5, -1.84, 0.92, 1.12),
+);
+const bridge = defense(
+  8,
+  'The Troll Bridge',
+  'Survive Ungar’s crossing',
+  'Two trolls can shatter a wall or sweep a whole rank aside. Spread your archers on the flanks and slow the wolves before they reach your guards.',
+  227,
+  57,
+  7,
+  { sky: 'dusk', wind: [3.5, -0.6], rain: 0 },
+  cliffs(5.22, 1.78),
+  [
+    [0, 5, 'orc'],
+    [5, 4, 'warg'],
+    [10, 1, 'troll'],
+    [16, 6, 'orc'],
+    [23, 5, 'warg'],
+    [29, 1, 'troll'],
+    [32, 6, 'orc'],
+    [39, 6, 'warg'],
+  ],
+  [
+    ['gate', 0, -0.65],
+    ['stone', 1.76, -0.65],
+    ['stone', -1.76, -0.65],
+  ],
+  [],
+  {
+    moats: [
+      { x0: -10, x1: -2.35, z0: 3.15, z1: 6.9 },
+      { x0: 2.35, x1: 10, z0: 3.15, z1: 6.9 },
+    ],
+  },
+);
+const dead = (...counts: number[]): [number, number, 'zombie'][] => counts.map((c, i) => [i * 6, c, 'zombie']);
+const ash = defense(
+  9,
+  'Ashen Village',
+  'Bring the families inside',
+  'Cover the villagers crossing from both houses. Get at least four of six to safety and guard the bell. The dead climb over each other at walls.',
+  194,
+  51,
+  6,
+  { sky: 'dusk', wind: [0.82, -0.12], rain: 0.23 },
+  [rock(0, 1.9, 2.72, 2.05, 1.84)],
+  dead(7, 8, 8, 10, 10, 12, 10),
+  [
+    ['caltrops', -2.17, 2],
+    ['caltrops', 2.17, 2],
+  ],
+);
+const camp = defense(
+  10,
+  'Varen’s Camp',
+  'Reinforce the north wall',
+  'Varen’s guard holds the gate. The forward palisade cannot last. Reinforce it from inside before the dead reach the bell.',
+  223,
+  54,
+  6,
+  { sky: 'night', wind: [-1.52, 0.6], rain: 0 },
+  cliffs(5.78, 1.37),
+  dead(8, 9, 10, 11, 13, 12, 14, 10),
+  [['gate', 0, 0.72], ...row('post', 4, -2.84, 0.43, 0.72), ...row('post', 4, 1.55, 0.43, 0.72)],
+  [['guard', 0, -1.15]],
+);
+const gates = defense(
+  11,
+  'The Two Gates',
+  'Neither bell can fall',
+  'Keep watch at both bells. Losing either gate leaves a way through. Split your guards between west and east. Listen for the horns from the north.',
+  244,
+  58,
+  7,
+  { sky: 'dawn', wind: [-0.45, 0.3], rain: 0.14 },
+  [rock(0, 0.47, 2.68, 6, 2.88)],
+  dead(10, 10, 12, 14, 12, 12, 14, 14),
+  [
+    ['gate', -3.42, -0.65],
+    ['gate', 3.42, -0.65],
+  ],
+  [],
+  { bell: [-3.42, 0, -6.2], watchBell: [3.42, 0, -6.2] },
+);
+const tower = defense(
+  12,
+  'The Last Bell',
+  'Hold until both brothers can ring',
+  'Keep the tower stair clear. Varen stands beside you. When the Old Bell rises the dead rush the stair. Keep them away until the last cart is through.',
+  264,
+  64,
+  8,
+  { sky: 'night', wind: [2.74, 1.31], rain: 0.48 },
+  cliffs(4.78, 2.03),
+  dead(10, 11, 11, 13, 13, 14, 15, 16, 18),
+  [
+    ['gate', 0, 0.57],
+    ['stone', -1.75, 0.57],
+    ['stone', 1.75, 0.57],
+  ],
+  [['knight', 0, -1.25]],
+);
+export const CAMPAIGN: Record<string, Scenario> = Object.fromEntries(
+  [postern, mill, fields, ford, abbey, forest, stair, moor, bridge, ash, camp, gates, tower].map((s) => [s.id, s]),
+);

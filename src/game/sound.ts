@@ -1,3 +1,4 @@
+import { recordings } from './campaign/recordings.ts';
 import type { SimEvent } from '../sim/tune.ts';
 import { useGame } from './store.ts';
 
@@ -72,6 +73,7 @@ export function speak(file: string, vol: number): Promise<{ stop: () => void; se
 /** Cutscenes share the sound limiter, but need a seekable source and the
  * actual recording length. Measure the voice alone for jaw animation. */
 export async function reading(file: string) {
+  if(!recordings.has(file))return null;
   try {
     const context = audio();
     const buffer = await load('voice/edrun/' + file);

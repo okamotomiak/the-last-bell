@@ -54,8 +54,13 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
     ...bp.pieces.map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
     ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
     ...(s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
-    log('frame-post-1', [0.2, 2.4, 0.2], [b[0] - 0.95, b[1] + 1.2, b[2]], [0, 0, 0, 1]), log('frame-post-2', [0.2, 2.4, 0.2], [b[0] + 0.95, b[1] + 1.2, b[2]], [0, 0, 0, 1]), log('frame-beam-1', [0.15, 2.4, 0.15], [b[0], b[1] + 2.55, b[2]], ZUP),
-    { meta: meta('bell', 'bell', [0.36, 0.7, 0.36]), pose: at([b[0], b[1] + 1.85, b[2]], [0, 0, 0, 1]) },
+    ...[b, ...(s.watchBell ? [s.watchBell] : [])].flatMap((b, i) => {
+      const prefix = i ? 'east-' : '';
+      return [
+    log(prefix + 'frame-post-1', [0.2, 2.4, 0.2], [b[0] - 0.95, b[1] + 1.2, b[2]], [0, 0, 0, 1]), log(prefix + 'frame-post-2', [0.2, 2.4, 0.2], [b[0] + 0.95, b[1] + 1.2, b[2]], [0, 0, 0, 1]), log(prefix + 'frame-beam-1', [0.15, 2.4, 0.15], [b[0], b[1] + 2.55, b[2]], ZUP),
+    { meta: meta(prefix + 'bell', 'bell', [0.36, 0.7, 0.36]), pose: at([b[0], b[1] + 1.85, b[2]], [0, 0, 0, 1]) },
+      ];
+    }),
   ];
 }
 
@@ -171,7 +176,7 @@ export class Painter {
         const fallen = e.masonry!.fallen;
         if (fallen && s.tick - e.tick < HZ * 3) this.facing(fallen, (s.tick - e.tick) / HZ, e.tick + e.masonry!.index);
       }
-      this.bellCord.set(Infinity, 0, 0);
+      this.bellCord.set(Infinity, 0, 0); this.eastCord.set(Infinity,0,0);
       this.rails.prepare(r, this.idx!, s.tick, fi);
       this.rocks.prepare(r, this.idx!, s.tick, fi);
       this.stations.prepare(r, this.idx!, s.tick, fi);
@@ -225,6 +230,7 @@ export class Painter {
   private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
   private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; f.source = this.source; }
   private bellCord = new THREE.Vector3();
+  private eastCord = new THREE.Vector3();
   private stage = 1;
   private source?: string;
   reduced = false;
@@ -264,16 +270,18 @@ export class Painter {
           // A split creates fresh, full-health fragments. Carry the fracture
           // onto those pieces and onto the beam when its fastening gives way.
           const cut = b.cut[0] || b.cut[1];
-          const loose = b.id === 'frame-beam-1' && this.idx &&
-            (s.tick >= (this.idx.released.get('frame-beam-1|frame-post-1') ?? Infinity) ||
-             s.tick >= (this.idx.released.get('frame-beam-1|frame-post-2') ?? Infinity));
+          const prefix = b.id.startsWith('east-') ? 'east-' : '';
+          const loose = b.id === prefix+'frame-beam-1' && this.idx &&
+            (s.tick >= (this.idx.released.get(prefix+'frame-beam-1|'+prefix+'frame-post-1') ?? Infinity) ||
+             s.tick >= (this.idx.released.get(prefix+'frame-beam-1|'+prefix+'frame-post-2') ?? Infinity));
           const fracture = Math.max(pen.wear, cut ? .78 : loose ? .45 : 0);
           if (fracture > .03) pen.bite = -101 - fracture;
         }
         // Split frame fragments have their own lengths and cut ends. Only
         // the three original supports carry the complete fittings.
+        const fitting=b.id.replace(/^east-/,'');
         const fitted = this.detailed && b.frame && (
-          b.id === 'frame-post-1' ? B.west : b.id === 'frame-post-2' ? B.east : b.id === 'frame-beam-1' ? B.lintel : null
+          fitting === 'frame-post-1' ? B.west : fitting === 'frame-post-2' ? B.east : fitting === 'frame-beam-1' ? B.lintel : null
         );
         if (fitted) fitted.put(M.compose(P, Q, S.set(1, 1, 1)));
         else if (b.frame) B.frame.put(M);
@@ -313,12 +321,13 @@ export class Painter {
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
         B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
       case 'bell': {
-        const pressure = s.rec ? capLeader(s.rec, s.tick)?.p ?? 0 : 0;
+        const east = b.id==='east-bell';
+        const pressure = s.rec ? capLeader(s.rec, s.tick,east)?.p ?? 0 : 0;
         const tug = pressure ? heaveAt(s.tick) : 0;
-        const impact = this.idx?.bellHits;
+        const impact = east?this.idx?.eastHits:this.idx?.bellHits;
         const hit = impact?.[since(impact, Math.floor(s.tick) + 1) - 1];
         const knock = hit ? vibration(s.tick - hit.tick, .116, 42) : 0;
-        const cues = this.idx?.ringing;
+        const cues = east?this.idx?.eastRinging:this.idx?.ringing;
         const i = cues ? since(cues, Math.floor(s.tick) + 1) - 1 : -1;
         const cue = cues?.[i], ringing = cue?.type === 'capture-start';
         const start = ringing ? cue : cues?.[i - 1];
@@ -334,7 +343,7 @@ export class Painter {
         B.bell.put(M);
         joint(M2, M, 0, .2, 0, ring + .16 * knock - .31 * tug, 0, ring * .45);
         B.clapper.put(joint(M3, M2, 0, -.2, 0));
-        this.bellCord.set(0, -.39, 0).applyMatrix4(M3);
+        (east?this.eastCord:this.bellCord).set(0, -.39, 0).applyMatrix4(M3);
         break;
       }
       case 'ladder': {
@@ -618,7 +627,7 @@ export class Painter {
     this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
-      code === ANIM.capture && V.distanceToSquared(this.bellCord) < 12 ? this.bellCord : undefined);
+      code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
   }

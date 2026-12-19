@@ -55,9 +55,9 @@ export function wardrobe(dense) {
   function preload(stop) {
     const loads = [];
     if (stop === 3) loads.push(...['fire', 'smoke', 'verge', 'ruts'].map(texture));
-    if (stop > 0 && stop < 5) {
-      if (dense || stop === 3) loads.push(locks('locks'));
-      if (dense) loads.push(texture('wool'), ...heads[stop].map(locks));
+    if (stop > 0 && stop !== 5) {
+      if (dense || stop === 3 || stop === 11) loads.push(locks('locks'));
+      if (dense) loads.push(texture('wool'), ...(heads[stop] ?? ['Varen','Ilse','Brannoc','Mardek']).map(locks));
     }
     return Promise.all(loads);
   }

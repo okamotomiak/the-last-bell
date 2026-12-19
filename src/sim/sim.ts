@@ -56,7 +56,7 @@ const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
 export class Simulation {
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
-  R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; bellLost: string | null = null;
+  R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; watch?: Body; private watchHook?: Link | null; bellLost: string | null = null;
   units: Units; engines: Engines; traps: Traps; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
@@ -93,12 +93,38 @@ export class Simulation {
       const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b); if (!a || b === undefined) continue;
       this.link(f.id, b, a, this.meet(b, a), f.kind);
     }
-    const B = s.bell, post = (i: number) => this.make(`frame-post-${i}`, null, 'log', [0.2, 2.4, 0.2], [B[0] + (i === 1 ? -0.95 : 0.95), B[1] + 1.2, B[2]], [0, 0, 0, 1], true);
-    const f1 = post(1), f2 = post(2), fb = this.make('frame-beam-1', null, 'log', [0.15, 2.4, 0.15], [B[0], B[1] + 2.55, B[2]], ZUP, true);
-    this.link('frame-a', null, f1, [f1.home[0], B[1], B[2]], 'frame'); this.link('frame-b', null, f2, [f2.home[0], B[1], B[2]], 'frame');
-    this.link('frame-c', f1, fb, [f1.home[0], B[1] + 2.4, B[2]], 'frame'); this.link('frame-d', f2, fb, [f2.home[0], B[1] + 2.4, B[2]], 'frame');
-    this.bell = this.make('bell', null, 'bell', [0.36, 0.7, 0.36], [B[0], B[1] + 1.85, B[2]], [0, 0, 0, 1], true);
-    this.hook = this.link('hook', fb, this.bell, [B[0], B[1] + 2.4, B[2]], 'hook');
+    const buildBell = (B: V3, prefix = '') => {
+      const post = (i: number) =>
+        this.make(
+          `${prefix}frame-post-${i}`,
+          null,
+          'log',
+          [0.2, 2.4, 0.2],
+          [B[0] + (i === 1 ? -0.95 : 0.95), B[1] + 1.2, B[2]],
+          [0, 0, 0, 1],
+          true,
+        );
+      const f1 = post(1),
+        f2 = post(2),
+        fb = this.make(prefix + 'frame-beam-1', null, 'log', [0.15, 2.4, 0.15], [B[0], B[1] + 2.55, B[2]], ZUP, true);
+      this.link(prefix + 'frame-a', null, f1, [f1.home[0], B[1], B[2]], 'frame');
+      this.link(prefix + 'frame-b', null, f2, [f2.home[0], B[1], B[2]], 'frame');
+      this.link(prefix + 'frame-c', f1, fb, [f1.home[0], B[1] + 2.4, B[2]], 'frame');
+      this.link(prefix + 'frame-d', f2, fb, [f2.home[0], B[1] + 2.4, B[2]], 'frame');
+      const bell = this.make(
+        prefix + 'bell',
+        null,
+        'bell',
+        [0.36, 0.7, 0.36],
+        [B[0], B[1] + 1.85, B[2]],
+        [0, 0, 0, 1],
+        true,
+      );
+      const hook = this.link(prefix + 'hook', fb, bell, [B[0], B[1] + 2.4, B[2]], 'hook');
+      return { bell, hook };
+    };
+    ({ bell: this.bell, hook: this.hook } = buildBell(s.bell));
+    if (s.watchBell) ({bell: this.watch, hook: this.watchHook} = buildBell(s.watchBell, 'east-'));
     this.shots = new Shots(this); this.fire = new Fire(this); this.traps = new Traps(this); this.engines = new Engines(this); this.units = new Units(this);
     this.rebuildNav(); if (s.village) { this.realm = new Realm(this, s.village); this.realm.wake(); } this.frame();
   }
@@ -128,10 +154,29 @@ export class Simulation {
   }
   /** Height to stand at for a point, following the walk grid. */
   floor(x: number, z: number, y?: number) { const c = y === undefined ? this.nav.cell(x, z) : this.nav.node(x, z, y); return c < 0 ? 0 : Math.max(this.nav.height[c], this.nav.base[c]); }
+  private roadUsed = new Set<string>();
   command(cmd: Command) {
+    if (cmd.type === 'road') {
+      if (!this.s.convoy || !this.s.roadOrders || this.result || this.roadUsed.has(cmd.action)) return;
+      this.roadUsed.add(cmd.action);
+    }
     this.out.commands.push({ tick: this.tick, cmd }); const o = this.orders, at = this.pos(this.bell), say = (m: string) => this.emit('order', 'bell', m, at);
     if (cmd.type === 'fire' && cmd.on && this.realm && !this.realm.knows('oil')) return;
-    if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
+    if (cmd.type === 'road') {
+      if(cmd.action==='rally'){
+        this.units.rallyUntil=this.tick+6*HZ;
+        for(const u of this.units.home)u.stamina=1;
+        say('Rally · Defenders attack faster for six seconds');
+      }else if(cmd.action==='patch'){
+        for(const b of this.bodies)if(!b.gone && !b.frame && b.side!=='raid' && !b.shifted && (isPiece(b)||b.kind==='gate'))b.wear=Math.max(0,b.wear-.4);
+        say('Mend · Standing defenses repaired');
+      }else{
+        this.units.tollUntil=this.tick+(this.s.tollUpgrade?8:4)*HZ;
+        say(this.s.tollUpgrade?'The old song · Raiders slowed for eight seconds':'Toll · Raiders slowed for four seconds');
+      }
+      this.forceFrame=true;
+    }
+    else if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
     else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
     else if (cmd.type === 'move') { if (this.s.village || this.s.id === 'survival') march(this.units, cmd.ids, cmd.x, cmd.y, cmd.z); this.forceFrame = true; }
     else if (cmd.type === 'stance') { o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
@@ -330,7 +375,7 @@ export class Simulation {
     const i = this.links.indexOf(l); if (i < 0) return; this.links.splice(i, 1);
     this.w.removeImpulseJoint(l.joint, true); this.forceFrame = true;
     const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)); if (l.b.frame) this.damaged = true;
-    if (l.kind === 'hook') { this.hook = null; this.bellLost = 'The bell broke loose'; this.emit('bell-detached', 'bell', 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
+    if (l.kind === 'hook') { if (l === this.watchHook) this.watchHook = null; else this.hook = null; this.bellLost = l.b === this.watch ? 'The east bell broke loose' : 'The bell broke loose'; this.emit('bell-detached', l.b.id, 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
     const A = l.a ? label(l.a.id) : 'the ground', noun = l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
     this.emit('release', l.b.id, `${noun}: ${label(l.b.id)} from ${A}`, pos, { other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
       inferred: why ?? (l.over > this.T.sustainedTicks ? 'Held too much bending load for too long' : by && by !== 'ground' ? `Bending load after ${label(by)} made contact` : 'Bending load passed along the structure') });
@@ -375,7 +420,7 @@ export class Simulation {
       if (b.kind === 'unit') { if (f && f.by !== 'ground') this.units.struck(b, f); continue; }
       if (b.kind === 'engine') { if (f) this.engines.struck(b, f); continue; }
       if (b.kind === 'ladder') { if (f) this.units.ladders.struck(b, f); continue; }
-      if (b.kind === 'bell') { if (f && this.hook && f.J > this.hook.limit) { const h = this.hook, by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
+      if (b.kind === 'bell') { const h = b === this.watch ? this.watchHook : this.hook; if (f && h && f.J > h.limit) { const by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
       if (isRigid(b)) { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J, at = f.at; this.breaks.push(() => this.damage(b, J / (4200 * this.T.woodStrength), by, 'Struck', at)); } continue; }
       if (b.kind === 'building') { if (f && f.J > 350 && this.tick > 20 && !own(f.by)) { const by = f.by, J = f.J; this.breaks.push(() => this.damage(b, J / 9000, by, 'Struck')); } continue; }
       if (b.parent?.startsWith('masonry-')) {
@@ -530,11 +575,13 @@ export class Simulation {
     if (s.objective) {
       const cap = this.units.capturedBy(); if (cap) { this.emit('captured', cap.id, `${label(cap.id)} held the bell for ${this.T.capture} seconds`, this.pos(cap)); return done(false, `${label(cap.id)} captured the bell`, cap.id); }
       if (this.bellLost) return done(false, this.bellLost);
+      if (this.watch && s.watchBell && this.watch.rb.translation().y < s.watchBell[1] + s.markY) return done(false, 'The east bell fell', this.watch.id);
       if (this.bell.rb.translation().y < s.bell[1] + s.markY) { this.emit('bell-fell', 'bell', 'Bell dropped below the marked height', this.pos(this.bell)); return done(false, 'The bell dropped below the marked height'); }
     }
     // everyone driven off, nothing still to come: no need to wait out the clock
     const clear = s.repel !== false && t > 1 && this.units.done() && !this.engines.threat() && !s.impacts.some(i => i.t > t - 2); this.clearSince = clear ? (this.clearSince < 0 ? this.tick : this.clearSince) : -1;
     if (clear && this.tick - this.clearSince > 150) return done(true, 'Every raider was driven off');
+    if (s.id==='edrun-ash' && t>=s.duration - 1e-6 && this.units.rescued < 4) return done(false, 'Only '+this.units.rescued+' of six villagers reached safety. Four must escape.');
     if (t >= s.duration - 1e-6) done(true, s.convoy ? outcome(s) : s.objective ? 'The bell still stands' : 'Run complete');
   }
   /** What stands, what lies about and who is left. Call once the run has ended. */
