@@ -11,6 +11,7 @@ import { player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import Scene from '../Scene.tsx';
 import { keepLook, plainLooks } from './variety.ts';
+import { actorName, seedOf } from './cast.ts';
 import { Show, act, walk, tip } from './gallery.tsx';
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -31,7 +32,13 @@ function stage() {
     // act=strike|walk|down|work|shoot|climb|carry poses the whole line.
     const a = Q.get('act'), code = { strike: 1, shoot: 2, climb: 3, carry: 6, shield: 8, work: 14 }[a ?? ''];
     const f = a === 'walk' ? walk(0, 1, 1.2) : a === 'down' ? (time: number, p: number[]) => { const u = Math.min(1, Math.max(0, (time + .5) * 1.5)); tip(p, [1, 0, 0], -1.5 * u); p[1] -= .6 * u; p[8] = 9; } : code !== undefined ? act(code, 1.2) : undefined;
-    for (let i = 0; i < 12; i++) { const id = keepLook(g.man(ROLE as T, 'home', (i - 5.5) * (ROLE === 'troll' ? 1.6 : ROLE === 'warg' ? 1.5 : .95), 2, 0, f), i); if (Q.has('hurt')) { g.wound(-1, id, 'armL', 'arrow'); g.wound(-1, id, 'head', 'cut'); } }
+    // Villagers pick the man's or the woman's model from their id, so choose ids that give the one asked for.
+    const folk = ROLE === 'goodwife' || ROLE === 'villager' ? Array.from({ length: 400 }, (_, k) => `villager-${k + 1}`).filter(id => actorName('villager', seedOf(id)) === ROLE) : [];
+    for (let i = 0; i < 12; i++) {
+      const x = (i - 5.5) * (ROLE === 'troll' ? 1.6 : ROLE === 'warg' ? 1.5 : .95);
+      const id = keepLook(folk.length ? (g.body('unit', 'villager', 'home', [.27, .6, .27], [x, .87, 2], 0, f, { id: folk[i] }), folk[i]) : g.man(ROLE as T, 'home', x, 2, 0, f), i);
+      if (Q.has('hurt')) { g.wound(-1, id, 'armL', 'arrow'); g.wound(-1, id, 'head', 'cut'); }
+    }
     return g.make();
   }
   const list = ARMY === 'zombies' ? ['zombie' as T] : ARMY === 'fantasy' ? FANTASY : [...HOME, ...RAID];
