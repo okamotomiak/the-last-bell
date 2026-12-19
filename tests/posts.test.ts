@@ -27,3 +27,17 @@ test('masons work beside the castle', () => {
   assert.match(unitError(at('mason', 0, 4), stone, [], s)!, /Masons work beside the castle/);
 });
 test('yards without the rule stay free', () => assert.equal(unitError(at('archer', 0, 0), [], [], { ...s, posts: false }), null));
+test('a guard beside the bell slows a hold to a third, where defenders need posts', async () => {
+  const { yard, man, D, run } = await import('./people.lab.ts'), { able } = await import('../src/sim/units.ts');
+  // the most hold time any raider gains in one tick while a guard stands within arm's reach of it
+  const go = (posts: boolean) => {
+    const b = D('timber', []), y = yard([{ t: 0, count: 12 }], { duration: 25, posts }); let most = 0; const last = new Map<string, number>();
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) man(b, 'guard', y.bell[0] + dx, y.bell[2] + dz);
+    run(b, y, {}, sim => { const L = sim.units.list, home = L.filter((g: any) => g.side === 'home');
+      for (const u of L.filter((o: any) => o.side === 'raid')) { const was = last.get(u.id) ?? 0; last.set(u.id, u.cap);
+        if (u.cap > was && home.some((g: any) => able(g) && Math.hypot(g.x - u.x, g.z - u.z) < 1)) most = Math.max(most, u.cap - was); } });
+    return most;
+  };
+  assert.equal(go(false), 0, 'older yards: nobody gains hold time beside a guard');
+  const step = go(true); assert.ok(step > 0 && step < 0.6 / 60, `with posts the hold goes on at a third of the speed (${step})`);
+});

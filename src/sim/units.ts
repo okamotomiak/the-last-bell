@@ -546,18 +546,18 @@ export class Units {
   }
   // ---- the bell ----
   private grab(u: Person) {
-    const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing;
+    const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing, guarded = false;
     if (inRing && !S.bellLost) {
       const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(B === S.s.watchBell && S.watch ? S.watch : S.bell), o), L = len(d);
       if (S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'trap' || t.frame)); })) reach = false;
-      // a guard in the ring contests it: nobody can hold the bell within arm's reach of one
-      if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) reach = false;
+      // a guard in the ring contests it: in older yards nobody can hold the bell within arm's reach of one; where defenders need posts, the hold only goes at a third of the speed
+      if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) { if (S.s.posts) guarded = true; else reach = false; }
     }
     // one pair of hands is enough: while somebody holds the bell the rest see to whoever is near
     const held = reach && this.list.find(o => o !== u && o.cap > u.cap && o.state === 'capture' && this.objective(o) === B); if (held && prey(this, u)) { if (u.state === 'capture') { u.cap = 0; u.pose = 0; u.next = S.tick; this.note(u, 'seek', `Covering ${label(held.id)} at the bell`); } return; }
     if (reach && !S.result) {
       if (u.cap === 0) { S.emit('capture-start', u.id, `${label(u.id)} reached the bell`, p); this.note(u, 'capture', 'Holding the bell'); u.pose = ANIM.capture; }
-      u.cap += 1 / HZ;
+      u.cap += (guarded ? 1 / 3 : 1) / HZ;
     } else if (u.cap > 0 && !S.result) {
       const why = inRing ? 'Someone or something got in the way' : 'Left the marked ring'; if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { inferred: why }); u.cap = 0; u.pose = 0; this.note(u, 'seek', why);
     }
