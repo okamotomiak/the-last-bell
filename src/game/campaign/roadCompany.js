@@ -5,6 +5,7 @@ import { leadHorse } from './horse.js';
 import { company } from './company.js';
 import { prop } from './props.js';
 import { fitting, hearth, practiceBell } from './crossing.js';
+import { woodland } from './woodland.ts';
 import { sample } from './wind.js';
 const V = (...args) => new T.Vector3(...args),
   { sin, cos, PI } = Math;
@@ -96,8 +97,23 @@ function setFor(map, key, ending) {
     floor.material.map.needsUpdate = true;
   }
   const fit = (name, ...args) => fitting(scene, map.props?.[name], ...args);
-  function light(x, z, y) {
-    hearth(scene, map.weather?.assets, own, update, x, y, z, map.low);
+  // Tile in metres on each face. UVs belong to this set, the textures are shared.
+  function masonry(x, y, z, w, h, d, color = 0xb9aaa0, paving = false) {
+    const maps = paving ? map.props?.pavingMaps : map.props?.wallMaps;
+    if (!maps) return put('body_ashlar', x, y, z, w, h, d);
+    const block = put(color, x, y, z, w, h, d);
+    block.geometry = own(box.clone());
+    const { uv, normal } = block.geometry.attributes;
+    const tile = paving ? 2.25 : 3.2;
+    for (let i = 0; i < uv.count; i++) {
+      const u = normal.getX(i) ? d : w, v = normal.getY(i) ? d : h;
+      uv.setXY(i, (uv.getX(i) * u + x - u / 2) / tile, (uv.getY(i) * v + y - v / 2) / tile);
+    }
+    block.material = own(new T.MeshStandardMaterial({ ...maps, color, roughness: 0.94 }));
+    return block;
+  }
+  function light(x, z, y, scale = 1) {
+    hearth(scene, map.weather?.assets, own, update, x, y, z, map.low, scale);
   }
   function torch(x, z, h = 1.57) {
     const shaft = Math.min(0.94, h);
@@ -213,11 +229,16 @@ function setFor(map, key, ending) {
       props.pack = place('bundle', -1.1, -0.31, 0.62);
     }
   }
-  if (key === 'bridge' || key === 'ropes') {
+  const span = key === 'bridge' || key === 'ropes';
+  // Keep a level foundation beneath both flanking towers. The road and
+  // woodland descend outside the apron, away from the two entrances.
+  const hill = (x, z) => -4.35 * ease(z, 1, 11) - 3.2 * ease(Math.abs(x), 9.8, 14);
+  const bank = (x, z) => -6.55 + 6.56 * Math.max(ease(-z, 6.7, 11.12), ease(Math.abs(x), 5, 13));
+  if (span) {
     for (const i of [-1, 1]) {
       for (let j = 0; j < 12; j++) {
         put('body_ashlar', i * 2.76, 0.28, 2 - j * 0.92, 0.58, 0.56, 0.92);
-        if (j % 3 === 0) put('body_ashlar', i * 2.76, 0.85, 2 - j * 0.92, 0.61, 0.62, 0.82);
+        if (j % 3 === 0) masonry(i * 2.76, 0.85, 2 - j * 0.92, 0.61, 0.62, 0.82);
       }
       // Stagger the fractured parapet and cap the piers with overhanging stone.
       for (let j = 0; j < 4; j++) {
@@ -229,7 +250,11 @@ function setFor(map, key, ending) {
           snow.geometry = own(new T.IcosahedronGeometry(1, 1));
         }
       }
-      torch(i * 2.76, -0.76, 2.25);
+      if (fit('firebowl', i * 2.76, 1.30, -0.76, 0.52, 0.44, 0.52)) {
+        const coals = put(0x401d12, i * 2.76, 1.665, -0.76, 0.194, 0.063, 0.194);
+        coals.geometry = own(new T.IcosahedronGeometry(1, 1));
+        light(i * 2.76, -0.76, 1.699, 1.86);
+      } else torch(i * 2.76, -0.76, 2.25);
       const troll = put('troll', i * 1.45, 0, -6, 3.06, 3.06, 3.06, -i * 0.25);
       update.push((t, f) => {
         troll.visible = !f.cue.speaker && !f.cue.saying && key === 'bridge';
@@ -240,9 +265,17 @@ function setFor(map, key, ending) {
     }
     for (const i of [-1, 1])
       for (let j = 0; j < 4; j++) put('land_rock', i * (6 + j * 2), -3, -8 - j * 1.6, 4, 7 + j, 5);
-    floor.position.y = -6.55;
+    const gorge = own(new T.PlaneGeometry(46, 34, 46, 42)).rotateX(-PI / 2);
+    const points = gorge.attributes.position;
+    for (let i = 0; i < points.count; ++i) points.setY(i, bank(points.getX(i), points.getZ(i)));
+    gorge.computeVertexNormals();
+    floor.geometry = gorge;
+    floor.position.y = 0;
+    floor.scale.setScalar(1);
     // Stagger joints across the span while preserving the original walking surface.
-    for (let i = 0; i < 14; i++) {
+    if (map.props?.pavingMaps) {
+      masonry(0, -0.19, -3.825, 5.4, 0.43, 14.7, 0xbfb9ae, true);
+    } else for (let i = 0; i < 14; i++) {
       const z = 3 - i * 1.05;
       const widths = map.low ? [5.4] : i % 2 ? [1.84, 1.65, 1.91] : [0.92, 1.71, 1.8, 0.97];
       let edge = -2.7;
@@ -270,18 +303,40 @@ function setFor(map, key, ending) {
     props.gong = gong;
   }
   if (key === 'ropes') bell(0, 2.36, -1.24);
+  const trees = [];
   for (let i = 0; i < 90; i++) {
     const a = rand() * 3.75 - 1.875,
       r = 6 + rand() * 11,
       x = sin(a) * r,
       z = -cos(a) * r;
     if (key === 'camp' && !ending && Math.abs(x) < 8) continue;
-    if (i % 3 === 0) put('land_pine', x, -0.4, z, 1.03 + rand() * 0.9);
-    else put('land_rock', x, -0.23, z, 1 + rand() * 2, rand() * 2 + 1, 1 + rand(), a);
+    if (key === 'gates' && Math.abs(x) < 11 && z > -9) continue;
+    if (span && Math.abs(x) < 4.6 && z > -12.5) continue;
+    const base = span ? bank(x, z) : 0;
+    if (i % 3 === 0) {
+      const scale = 1.03 + rand() * 0.9;
+      if ((span || key === 'gates') && kit.canopy) {
+        const y = key === 'gates' ? hill(x, z) : base;
+        trees.push(new T.Matrix4().makeRotationY(a).scale(V(scale, scale, scale)).setPosition(x, y - 0.37, z));
+      } else put('land_pine', x, base - 0.4, z, scale);
+    } else put('land_rock', x, base - 0.23, z, 1 + rand() * 2, rand() * 2 + 1, 1 + rand(), a);
+  }
+  // Frame the end of the crossing with a break in the treeline for the road.
+  if (span && kit.canopy) {
+    for (const side of [-1, 1]) for (let i = 0; i < 7; i++) {
+      const x = side * (2.15 + i * 1.92), z = -14.1 - 1.31 * sin(i * 5 + side);
+      const w = 0.8 + 0.55 * sin(i * 3.9 + side) ** 2;
+      trees.push(new T.Matrix4().makeRotationY(i * 2.4).scale(V(w, w, w)).setPosition(x, bank(x, z) - 0.25, z));
+    }
+  }
+  if (trees.length) {
+    const grove = own(woodland(scene, trees, kit.canopy, !map.low));
+    update.push(grove.tick);
   }
   for (let i = 0; i < 70; i++) {
     const x = rand() * 13 - 6.5,
       z = -1.4 - rand() * 7;
+    if (span && Math.abs(x) > 2.6) continue;
     put('land_rock', x, 0.006, z, 0.06 + rand() * 0.31, 0.05 + rand() * 0.09, 0.27, rand() * 6);
   }
   if (key === 'wolf') {
@@ -452,7 +507,21 @@ function setFor(map, key, ending) {
           pivot.add(put(0x392f28, 1.76, 1.07, 0.07, 0.15, 0.29, 0.06));
           pivot.add(put(0x906844, 1.69, 1.06, 0.14, 0.23, 0.055, 0.10));
         }
-        const kids = [-0.574, 0.019].map((x, i) => {
+        fit('basket', -2.085, 0, -0.305, 0.47, 0.43, 0.46, 0.36);
+        fit('jug', 0.592, 0, -0.36, 0.31, 0.50, 0.36, PI / 2);
+        fit('pail', 0.915, 0, -0.637, 0.46, 0.36, 0.32, -0.23);
+        const kids = [-1.044, -0.046].map((x, i) => {
+          const child = place(i ? 'youngerChild' : 'olderChild', x, -0.823, i ? 1.12 : 1.34, -PI / 2 + 0.23);
+          if (child) {
+            child.traverse((mesh) => {
+              if (!mesh.morphTargetInfluences?.length) return;
+              update.push((t, f) => {
+                const glance = f.cue.line === 6 ? ease(f.progress, 0.49 + i * 0.14, 0.95) : 1;
+                mesh.morphTargetInfluences[0] = glance * (0.64 + 0.29 * sin(t * 1.61 + 3 * i));
+              });
+            });
+            return child;
+          }
           // Wool hoods in the dark opening, with the smaller child just behind Lene.
           const kid = new T.Group();
           scene.add(kid);
@@ -474,8 +543,8 @@ function setFor(map, key, ending) {
         });
         update.push((t, f) => {
           const k = key === 'spring' || f.cue.line > 6 ? 1 : f.cue.line === 6 ? ease(f.progress, 0.32, 0.67) : 0;
-          pivot.rotation.y = -(key === 'spring' ? 1.4 : 0.49) * k;
-          kids.forEach((kid) => (kid.visible = k > 0.43 && key !== 'spring'));
+          pivot.rotation.y = -(key === 'spring' ? 1.4 : 1.21) * k;
+          kids.forEach((kid) => (kid.visible = k > 0 && key !== 'spring'));
         });
         place('cart', 3.86, -3.44, 0.62, 1.57);
       } else {
@@ -514,9 +583,16 @@ function setFor(map, key, ending) {
         for (const x of [-0.41, 0.41]) put('body_post', x, 0.35, -0.3, 0.059, 0.71, 0.059);
       }
       fit('tools', 0.467, 0.776, -0.153, 0.214, 0.047, 0.54);
-      props.gong = practiceBell(own);
-      props.gong.position.set(0, 0.775, -0.16);
-      scene.add(props.gong);
+      fit('stool', -0.70, 0, -0.23, 0.445, 0.43, 0.43, 0.51);
+      fit('bellows', 1.53, 0, -1.16, 1.38, 1.22, 0.57, -0.25);
+      fit('coal', 0.966, 0, -0.55, 0.47, 0.45, 0.48, -0.12);
+      fit('striker', -1.21, 0.955, -1.25, 0.178, 0.05, 0.45, 1.05);
+      props.gong = fit('bronze', 0, 0.775, -0.16, 0.676, 0.636, 0.68);
+      if (!props.gong) {
+        props.gong = practiceBell(own);
+        props.gong.position.set(0, 0.775, -0.16);
+        scene.add(props.gong);
+      }
       torch(-2.65, -1.35);
     }
     if (key === 'camp' || key === 'council') {
@@ -574,36 +650,55 @@ function setFor(map, key, ending) {
     if (key === 'gates' || key === 'tower' || key === 'crown') {
       const gates = key === 'gates';
       if (gates) {
-        scene.fog.density = 0.039;
+        scene.fog.density = 0.031;
         // The road drops away from the level gate apron. Lower the landscape
         // beyond it as well so the far skyline sits below the battlements.
         const hillside = own(new T.PlaneGeometry(46, 34, 34, 40)).rotateX(-PI / 2);
-        const heightAt = (x, z) => -4.35 * ease(z, 1, 11) - 3.2 * ease(Math.abs(x), 5, 11);
         const points = hillside.attributes.position;
-        for (let i = 0; i < points.count; i++) points.setY(i, heightAt(points.getX(i), points.getZ(i)));
+        for (let i = 0; i < points.count; i++) points.setY(i, hill(points.getX(i), points.getZ(i)));
         hillside.computeVertexNormals();
         floor.geometry = hillside;
         floor.position.y = 0;
         floor.scale.setScalar(1);
         for (const item of scene.children) {
-          if (item.isMesh && item !== floor) item.position.y += heightAt(item.position.x, item.position.z);
+          if (item.isMesh && item !== floor) item.position.y += hill(item.position.x, item.position.z);
         }
         for (let i = 0; i < 8; i++) {
-          const z = 2 + i, y = heightAt(0, z);
+          const z = 2 + i, y = hill(0, z);
           for (const side of [-1, 1]) put('land_rock', side * (2.3 + i * 0.19), y - 0.33, z, 1.5, 1.26, 1.38, i);
         }
-        put(0x26242b, 0, 5.43, -5.64, 3.62, 10.86, 2.7);
-        for (let j = -1; j <= 1; j++) put(0x110e15, 0.82 * j, 9.19, -4.21, 0.53, 1.53, 0.21);
+        if (map.props?.wallMaps) masonry(0, 5.43, -5.64, 3.62, 10.86, 2.7, 0x70646a);
+        else put(0x26242b, 0, 5.43, -5.64, 3.62, 10.86, 2.7);
+        for (let j = -1; j <= 1; j++) {
+          put(0x110e15, 0.82 * j, 9.19, -4.21, 0.53, 1.53, 0.21);
+          for (let n = -2; n <= 2; n++) {
+            const a = n * PI / 5;
+            const voussoir = put('body_ashlar', 0.82 * j + 0.317 * sin(a), 9.93 + 0.317 * cos(a), -4.165,
+              0.20, 0.15, 0.26);
+            voussoir.rotation.z = -a;
+          }
+        }
+        for (const y of [8.31, 10.69]) masonry(0, y, -5.64, 3.98, 0.22, 3.03);
+        for (const side of [-1, 1]) masonry(side * 1.72, 7.14, -4.28, 0.32, 6.96, 0.32);
         const cap = put(0x222029, 0, 12.06, -5.64, 4.69, 2.53, 4.16);
         cap.geometry = own(new T.ConeGeometry(0.71, 1, 4, 1, false, PI / 4));
-        torch(3.48, -3.08, 6.64);
+        if (fit('torch', 3.43, 5.52, -3.71, 0.21, 1.12, 0.21)) light(3.43, -3.71, 6.64);
+        else torch(3.43, -3.71, 6.64);
         if (ending) {
           put(0x291512, 0, 1.05, -3.24, 1.42, 2.1, 0.28);
           for (let i = -2; i <= 2; i++) put(0x71422d, i * 0.24, 0.96, -3.07, 0.213, 1.92, 0.16);
           for (let i = 0; i < 2; i++) put(0x201b16, 0, 0.48 + i, -2.97, 1.29, 0.081, 0.073);
         }
       }
-      for (let i = -6; i <= 6; i++) {
+      for (const side of [-1, 1])
+        fit('turret', side * 6.87, -0.22, -3.83, 4.12, 8.56, 4.86, side * 0.49);
+      if (map.props?.wallMaps) {
+        // Leave the twin passages or the single central passage unobstructed.
+        const end = 6.5 * 1.37, edge = (gates ? 2.5 : 0.5) * 1.37;
+        for (const side of [-1, 1]) masonry(side * (end + edge) / 2, 1.35, -3.73, end - edge, 2.7, 0.66);
+        if (gates) masonry(0, 1.35, -3.73, 3 * 1.37, 2.7, 0.66);
+        masonry(0, 4.05, -3.73, 2 * end, 2.7, 0.66);
+      } else for (let i = -6; i <= 6; i++) {
         const opening = gates ? Math.abs(Math.abs(i) - 2) < 1 : Math.abs(i) < 1;
         for (let j = 0; j < 10; j++)
           if (!opening || j > 4)
@@ -617,8 +712,9 @@ function setFor(map, key, ending) {
         if (!map.low) fit('block', x, 0, -3.09, 0.925, 1.07, 1.036, x < 0 ? PI : 0);
         for (const y of [1.1, 3.84, 5.21])
           put('body_ashlar', x, y, -3.06, 0.87, 0.177, 0.82);
-        put('body_ashlar', x, 2.63, -3.06, 0.69, 5.26, 0.63);
-        torch(x, -2.55, 2.18);
+        masonry(x, 2.63, -3.06, 0.69, 5.26, 0.63, 0xb3a399);
+        if (fit('gateSconce', x, 1.53, -2.563, 0.394, 0.759, 0.21, -PI / 2)) light(x, -2.42, 2.25);
+        else torch(x, -2.55, 2.18);
       }
       if (gates) for (const x of [-2.74, 2.74]) {
         put('body_gate', x, 1.25, -3.41, 0.87, 1.12, 0.81);
@@ -726,7 +822,7 @@ export function roadCompany(map, models, detail) {
     const ridge = cue.id === '7b1-8',
       debate = cue.id === '7b1-6';
     const doorScene = shot === 'ash' && !ending && cue.line >= 6,
-      unbolt = cue.line > 6 ? 1 : ease(u, 0.25, 0.61);
+      unbolt = cue.line > 6 ? 1 : ease(calm ? 0.5 : frame.progress, 0.32, 0.67);
     const signal = cue.id === '12b1-4',
       mounted = cue.id === '11e0-12' && !!set.props.steed;
     const roster = signal
@@ -760,7 +856,7 @@ export function roadCompany(map, models, detail) {
           )
             return;
           if (
-            (doorScene && name === 'Lene' && unbolt < 0.27) ||
+            (doorScene && name === 'Lene' && unbolt === 0) ||
             (shot === 'forge' && !ending && name === 'Teodor' && cue.line === 0)
           )
             return;
@@ -784,8 +880,8 @@ export function roadCompany(map, models, detail) {
             bow = exit && name === 'Mardek';
           if (doorScene) {
             if (name === 'Lene') {
-              x = -0.04;
-              z = -0.34;
+              x = -0.46;
+              z = -0.794 + 0.674 * ease(unbolt, 0.19, 1);
             } else if (j) {
               x = 1.95 + 0.61 * (j - 1);
               z = -1.72 + 0.22 * (j % 2);
@@ -870,7 +966,9 @@ export function roadCompany(map, models, detail) {
             t,
             {
               walk:
-                cue.id === '13b1-4' && name === 'Varen'
+                doorScene && name === 'Lene' && unbolt < 1
+                  ? 0.48 * sin(2 * PI * ease(unbolt, 0.19, 1))
+                  : cue.id === '13b1-4' && name === 'Varen'
                   ? 0.76
                   : (cue.id === '11e0-3' && name === 'Varen') || (cue.id === '11e1-2' && name === 'Ilse')
                     ? 0.52 * sin(PI * 6 * u)
@@ -1311,8 +1409,8 @@ export function roadCompany(map, models, detail) {
     if (shot === 'ash' && !cue.saying) {
       if (!speaker) {
         if (doorScene) {
-          at = V(2.66, 1.42, 4.35 - u * 0.59);
-          aim = V(1.21, 1.14, -0.84);
+          at = V(0.49 - u * 0.52, 1.42, 4.35 - u * 0.34);
+          aim = V(1.21 - u * 0.12, 1.14, -0.84);
           fov = 41;
         } else if (ending) {
           at = V(1.54 - u * 1.72, 1.42, 4.25 - u * 0.38);
@@ -1326,6 +1424,10 @@ export function roadCompany(map, models, detail) {
       } else if (speaker === 'Mary') {
         at = V(-1.83, 1.18, 0.77);
         aim = V(-1.52, 1.07, -0.05);
+        fov = 36;
+      } else if (speaker === 'Lene' && doorScene) {
+        at = V(-0.32, 1.40, 1.785 - 0.10 * u);
+        aim = V(-0.46, 1.31, -0.49);
         fov = 36;
       } else if (ending || doorScene) {
         const { x, y, z } = target.position;
@@ -1456,11 +1558,6 @@ export function roadCompany(map, models, detail) {
         aim = V(0.51, 1.086, 0.51);
         fov = 34;
       }
-    }
-    if (cue.id === '10b1-7') {
-      at = V(0.93, 1.33, 1.36);
-      aim = V(-0.23, 1.22, -0.51);
-      fov = 37;
     }
     camera.position.copy(at);
     camera.lookAt(aim);

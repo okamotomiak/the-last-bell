@@ -1,6 +1,7 @@
 // Scene-only fittings. Templates stay with the map. New geometry belongs to one set.
 import * as T from 'three';
 import { volumeMaterial } from './blaze.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { sample } from './wind.js';
 
 const { PI, sin, cos } = Math;
@@ -10,7 +11,8 @@ const { PI, sin, cos } = Math;
 export function fitting(parent, source, x, y, z, width, height, depth, yaw = 0) {
   if (!source) return null;
   const root = new T.Group();
-  const object = source.clone();
+  const object = source.userData.prop === 'bellows' ? clone(source) : source.clone();
+  object.updateMatrixWorld(true);
   const bounds = new T.Box3().setFromObject(object, true);
   const size = bounds.getSize(new T.Vector3());
   if (Math.min(size.x, size.y, size.z) <= 0) return null;
@@ -168,12 +170,12 @@ export function practiceBell(own) {
 
 // The light and its fallback are immediately available, even when the film
 // atlas arrives late or WebP decoding fails. All motion uses the scene clock.
-export function hearth(scene, assets, own, update, x, y, z, low) {
+export function hearth(scene, assets, own, update, x, y, z, low, scale = 1) {
   const lamp = new T.PointLight(0xff9231, 5.5, 5);
-  lamp.position.set(x, y + 0.17, z);
+  lamp.position.set(x, y + 0.17 * scale, z);
   const ember = new T.Mesh(own(new T.SphereGeometry(1, 9, 7)), own(new T.MeshBasicMaterial({ color: 0xffad42 })));
-  ember.scale.set(0.057, 0.083, 0.057);
-  ember.position.set(x, y + 0.042, z);
+  ember.scale.set(0.057, 0.083, 0.057).multiplyScalar(scale);
+  ember.position.set(x, y + 0.042 * scale, z);
   scene.add(lamp, ember);
   const phase = 3 * x + 2 * z;
   const wind = { value: 0 },
@@ -192,8 +194,8 @@ export function hearth(scene, assets, own, update, x, y, z, low) {
     };
     const sprite = new T.Mesh(own(new T.PlaneGeometry(1, 1, 4, 6)), own(volumeMaterial(uniforms, flame, true)));
     sprite.name = flame ? 'Torch fire' : 'Torch smoke';
-    sprite.position.set(x, y + (flame ? 0.137 : 0.38), z);
-    sprite.scale.set(flame ? 0.34 : 0.71, flame ? 0.43 : 0.72, 1);
+    sprite.position.set(x, y + scale * (flame ? 0.137 : 0.38), z);
+    sprite.scale.set(flame ? 0.34 : 0.71, flame ? 0.43 : 0.72, 1).multiplyScalar(scale);
     sprite.renderOrder = flame ? 12 : 15;
     scene.add(sprite);
     layers.push({ sprite, flame, uniforms });
@@ -201,10 +203,10 @@ export function hearth(scene, assets, own, update, x, y, z, low) {
   update.push((t) => {
     time.value = t;
     wind.value = sample(x, t);
-    lamp.intensity = 5.5 + 0.23 * sin(t * 4.2 + phase) + 0.12 * sin(t * 8.6 + x);
+    lamp.intensity = 5.5 * scale + 0.23 * sin(t * 4.2 + phase) + 0.12 * sin(t * 8.6 + x);
     if (!layers.length && assets?.fire) add(assets.fire, true);
     if (layers.length === 1 && !low && assets?.smoke) add(assets.smoke, false);
-    ember.scale.y = layers.length ? 0.034 : 0.091 + 0.019 * sin(9 * t + phase);
+    ember.scale.y = scale * (layers.length ? 0.034 : 0.091 + 0.019 * sin(9 * t + phase));
     for (const { sprite, flame, uniforms } of layers) {
       const frame = T.MathUtils.euclideanModulo(t * (flame ? 24 : 10) + phase * 15, 88);
       uniforms.a.value = 8 + frame;

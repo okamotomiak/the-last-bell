@@ -331,3 +331,49 @@ test('torches stay lit with missing textures, accept late atlases and rewind on 
     resources.forEach((r) => r.dispose());
   }
 });
+
+test('later furnishings retain credits, support heights and independent rigs', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('../art/campaign/furnishings.json', import.meta.url), 'utf8'));
+  const credits = readFileSync(new URL('FURNISHINGS-CREDITS.txt', files), 'utf8');
+  const { scene } = await read('furnishings');
+  assert.equal(scene.children.length, 13);
+  const group = new Group();
+  for (const source of scene.children) {
+    const key = source.userData.prop, entry = manifest[key];
+    assert.equal(source.userData.source, entry.uid);
+    if (entry.author) {
+      assert.ok(credits.includes(entry.url) && credits.includes(entry.author) && credits.includes(entry.license), key);
+    } else {
+      assert.match(key, /^(older|younger)Child$/);
+      assert.ok(credits.includes('Tripo'));
+      let moving = 0, planted = 0;
+      source.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        const pos = node.geometry.attributes.position, [turn] = node.geometry.morphAttributes.position;
+        assert.equal(node.morphTargetInfluences?.length, 1);
+        node.updateWorldMatrix(true, false);
+        for (let i = 0; i < pos.count; i++) {
+          const v = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+          const delta = new Vector3().fromBufferAttribute(turn, i).multiply(node.scale);
+          if (v.y < 0.35) {
+            assert.ok(delta.length() < 0.0001);
+            planted++;
+          }
+          if (v.y > 0.8 && delta.length() > 0.01) moving++;
+        }
+      });
+      assert.ok(moving > 100 && planted > 100, key);
+    }
+    const item = fitting(group, source, 1.53, 0.2, -1.16, 1.38, 1.22, 0.57, -0.25)!;
+    group.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(item, true);
+    assert.ok(Math.abs(bounds.min.y - 0.2) < 0.001 && Math.abs(bounds.max.y - 1.42) < 0.001, key);
+  }
+  for (const key of ['mossy_cobblestone', 'castle_wall_slates']) {
+    assert.ok(credits.includes('https://polyhaven.com/a/' + key));
+    for (const channel of ['Diffuse', 'nor_gl']) {
+      const bytes = readFileSync(new URL(key + '_' + channel + '.webp', files));
+      assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    }
+  }
+});

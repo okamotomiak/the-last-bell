@@ -4,7 +4,7 @@ import { woodland } from './woodland.ts';
 import { meadow } from './meadow.ts';
 import { pasture } from './pasture.js';
 import { canopyMap, foliageMap, turfMap } from './foliage.ts';
-import { loadProps, countryside, skiff, millWheel } from './props.js';
+import { lateProps, loadProps, countryside, skiff, millWheel } from './props.js';
 import { loadLeads } from './leads.js';
 import { hall } from './hall.js';
 import * as T from 'three';
@@ -64,6 +64,11 @@ export function prepare() {
       throw err;
     });
   return loading;
+}
+export async function dress(stop) {
+  if (stop < 7) return;
+  const [, extra] = await Promise.all([prepare(), lateProps()]);
+  Object.assign(kit.props, extra);
 }
 async function loadMapModels() {
   const data = Object.fromEntries(actors.map((key) => [key, '/actors/' + key + '.glb']));

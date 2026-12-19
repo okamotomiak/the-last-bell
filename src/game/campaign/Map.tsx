@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { stops, routes, ford } from './land.js';
-import { prepare, world, update, feast, playerModels } from './world.js';
+import { dress, prepare, world, update, feast, playerModels } from './world.js';
 import { capable, detailLibrary } from './detail.js';
 import { atmosphere } from '../view/atmosphere.js';
 import { lens } from './lens.js';
@@ -142,12 +142,13 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
     const library = detailLibrary(dense);
     const costumes = wardrobe(dense);
     changeCast.current = (stop) => {
+      void dress(stop);
       void costumes.preload(stop);
       void library.preload(stop);
     };
     changeCast.current(chapter.current);
     async function start() {
-      await prepare();
+      await Promise.all([prepare(), dress(chapter.current)]);
       if (closed) return;
       const r = new T.WebGLRenderer({ canvas: canvas.current!, antialias: true, powerPreference: 'high-performance' });
       const map = world(quality === 'low', wins, quality),
