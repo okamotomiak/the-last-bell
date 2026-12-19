@@ -9,7 +9,8 @@ import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
-import { foliageMap, plantBeds } from '../campaign/foliage.ts';
+import { woodland } from '../campaign/woodland.ts';
+import { canopyMap, foliageMap, plantBeds } from '../campaign/foliage.ts';
 import { roadsides } from './roadsides.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
@@ -147,6 +148,7 @@ export class World {
   private sceneryReady = false;
   private detailedGrass?: Batch;
   private readonly fullFoliage: boolean;
+  private forest?: ReturnType<typeof woodland>;
   private border?: ReturnType<typeof plantBeds>;
   private occupied: Piece[] = [];
   private place(name: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1) {
@@ -302,14 +304,45 @@ export class World {
       }
     }
     for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(landHeight(s, x + 0.5, z) - landHeight(s, x - 0.5, z)) + Math.abs(landHeight(s, x, z + 0.5) - landHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
-    hill.material.dispose();
     const rb = new Batch(rockGeo(), { cap: Math.max(1, R.length) }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); this.groundCover.set('rock',add(rb));
-    // pines on the slopes
-    const T: THREE.Matrix4[] = []; for (let i = 0; i < 420 && T.length < (high ? 150 : 60); i++) { const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42, x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r), z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r); if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue; const h = landHeight(s, x, z); if (s.land === 'sea') continue; const sl = Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h); if (sl > 1.5) continue; const sc = 0.7 + hash(i, 83) * 0.9; T.push(new THREE.Matrix4().compose(v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc))); }
-    if(T.length){
-      const near=T.filter((_,i)=>i%4===0), far=T.filter((_,i)=>i%4!==0);
-      if(far.length)add(Batch.still(fir(high),{cast:high,mat:fxCloth},far));
-      this.groundCover.set('pine',add(Batch.still(fir(high), { cast: high, mat: fxCloth }, near)));
+    // Keep the same planting and scale in both the kit and the detailed forest.
+    const trees: THREE.Matrix4[] = [];
+    for (let i = 0; i < 420 && trees.length < (high ? 150 : 60); i++) {
+      const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42;
+      const x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r);
+      const z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r);
+      if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue;
+      if (s.land === 'sea') continue;
+      let h = landHeight(s, x, z);
+      if (Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h) > 1.5) continue;
+      if (this.column) {
+        // Seat the roots on the visible campaign hillside, just like the rocks above.
+        ray.ray.origin.set(x, 100, z);
+        h = ray.intersectObject(hill, false)[0]?.point.y ?? h;
+      }
+      const sc = 0.7 + hash(i, 83) * 0.9;
+      trees.push(new THREE.Matrix4().compose(
+        v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc),
+      ));
+    }
+    hill.material.dispose();
+    if (!trees.length) return;
+    const near = trees.filter((_, i) => i % 4 === 0), far = trees.filter((_, i) => i % 4 !== 0);
+    const distant = far.length ? add(Batch.still(fir(high), { cast: high, mat: fxCloth }, far)) : null;
+    const close = add(Batch.still(fir(high), { cast: high, mat: fxCloth }, near));
+    this.groundCover.set('pine', close);
+    if (this.column && typeof Image !== 'undefined') {
+      let active = true;
+      this.junk.push({ dispose: () => { active = false; this.forest?.dispose(); } });
+      void canopyMap().then((map) => {
+        if (!map || !active) return;
+        // Keep the outer ranks shorter as in the original hillside planting.
+        const scale = new THREE.Vector3(0.86, 0.69, 0.86);
+        const locations = trees.map((m, i) => i % 4 === 0 ? m : m.clone().scale(scale));
+        this.forest = woodland(this.group, locations, map, high);
+        close.mesh.visible = false;
+        if (distant) distant.mesh.visible = false;
+      });
     }
   }
   private peaks() {
@@ -373,6 +406,7 @@ export class World {
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean) {
+    this.forest?.tick(calm ? 0 : t);
     this.border?.tick(calm ? 0 : t);
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);
     this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();

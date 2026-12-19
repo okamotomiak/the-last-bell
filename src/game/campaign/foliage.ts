@@ -15,20 +15,25 @@ export interface Planting {
   face?: (x: number, y: number) => number; // project against an uneven ledge
 }
 
-let pending: Promise<T.Texture | null> | undefined;
-export function foliageMap() {
-  return (pending ??= new T.TextureLoader()
-    .loadAsync('/campaign/verges.webp')
-    .then((texture) => {
-      texture.colorSpace = T.SRGBColorSpace;
-      texture.anisotropy = 4;
-      return texture;
-    })
-    .catch(() => {
-      pending = undefined;
-      return null;
-    }));
+function optionalMap(path: string) {
+  let pending: Promise<T.Texture | null> | undefined;
+  return () => {
+    return (pending ??= new T.TextureLoader()
+      .loadAsync(path)
+      .then((texture) => {
+        texture.colorSpace = T.SRGBColorSpace;
+        texture.anisotropy = 4;
+        return texture;
+      })
+      .catch(() => {
+        pending = undefined;
+        return null;
+      }));
+  };
 }
+
+export const foliageMap = optionalMap('/campaign/verges.webp');
+export const canopyMap = optionalMap('/campaign/canopy.webp');
 
 export function plantBeds(parent: T.Group, beds: Planting[], map: T.Texture, shadows = false) {
   // Curved, outward leaning sprays keep their volume from above. Flatten or

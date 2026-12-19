@@ -1,8 +1,8 @@
 # Act I vegetation
 
-The static export needs only the baked atlas and [[VERGES-CREDITS.txt|credits]]. Each square is a lit arrangement of plants. The map keeps the existing full 3D flowers in close shots. [[foliage.ts]] bends the new growth around towers and over the ground. [[verges.js]] places it in story scenes and [[roadsides.ts]] keeps the five defense yards clear.
+The static export needs only the baked atlases and [[VERGES-CREDITS.txt|credits]]. Each square is a lit arrangement of plants. The map keeps the existing full 3D flowers in close shots. [[foliage.ts]] bends the new growth around towers and over the ground. [[verges.js]] places it in story scenes and [[roadsides.ts]] keeps the five defense yards clear. [[woodland.ts]] uses a separate four-tile atlas to cover 3D fir, spruce and broadleaf trees on the map, in story scenes and around those yards. The original conifers remain available if that atlas fails to load.
 
-## Rebuilding the atlas
+## Rebuilding the atlases
 
 Work in an empty private directory outside the repository. The source libraries, loose renders and intermediate files stay there. The game does not require an add-on at runtime.
 
@@ -16,10 +16,12 @@ node "$GAME/art/feast/dress.mjs"
 RES=648 SPP=12 heavy "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 6 -P "$SRC/ivy.py"
 RES=576 SPP=8 heavy "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 6 -P "$SRC/garden.py"
 RES=600 SPP=9 heavy "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 6 -P "$SRC/borders.py"
+RES=720 SPP=12 heavy "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 -t 6 -P "$SRC/canopy.py"
 CHECK=1 node "$SRC/cards.cjs"
+CHECK=1 node "$SRC/canopy.cjs"
 ```
 
-Inspect the contact sheet for clipped foliage or missing materials. Run `node "$SRC/cards.cjs"` without CHECK to replace the WebP. Review the gate, cart route, cloister, field before and after the fire, and crossing from the story and defense cameras. Run [[campaign-vegetation.test.ts]] for the deterministic placement checks.
+Inspect the contact sheets for clipped foliage or missing materials. Run the corresponding Node command without CHECK to replace its WebP. For a trees-only bake, only the BD3D library and the two canopy commands are needed. Review the gate, cart route, cloister, field before and after the fire, and crossing from the story and defense cameras. Run [[campaign-vegetation.test.ts]] and [[campaign-woodland.test.ts]] for the deterministic placement checks.
 
 ## Tile order
 
@@ -29,3 +31,4 @@ Inspect the contact sheet for clipped foliage or missing materials. Run `node "$
 | 4–7 | Foxgloves, thistles with daisies, ferns and cattails from the existing Sketchfab pack |
 | 8–11 | Deciduous shrubs, poppies, rosemary with paperwhites, dry grass |
 | 12–15 | Forest ferns, wildflowers, saplings, bankside grasses |
+| 16–19 | Two conifer sprays, one broadleaf spray and modeled bark for the separate canopy atlas |

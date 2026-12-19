@@ -1,4 +1,5 @@
-import { foliageMap } from './foliage.ts';
+import { woodland } from './woodland.ts';
+import { canopyMap, foliageMap } from './foliage.ts';
 import { loadProps, countryside } from './props.js';
 import { loadLeads } from './leads.js';
 import { hall } from './hall.js';
@@ -95,6 +96,7 @@ async function loadMapModels() {
   };
   await Promise.all([
     get('field-kit'),
+    canopyMap().then((map) => { kit.canopy = map; }),
     foliageMap().then((map) => { kit.verges = map; }),
     loadProps().then((props) => { kit.props = props; }),
     // The pack is independent of the map and cast. A missing or older
@@ -758,7 +760,11 @@ export function world(low, wins = 0) {
       }
   }
 
+  const forest = kit.canopy && B.land_pine
+    ? woodland(scene, B.land_pine.map(([matrix]) => matrix), kit.canopy, !low)
+    : null;
   for (const [name, items] of Object.entries(B)) {
+    if (forest && name === 'land_pine') continue;
     const m = kit[name],
       groups = {};
     for (const v of items) {
@@ -782,6 +788,7 @@ export function world(low, wins = 0) {
   return {
     scene,
     sets,
+    forest,
     props: kit.props,
     sun,
     groundDetail,
@@ -789,6 +796,7 @@ export function world(low, wins = 0) {
     vault,
     wheels,
     dispose() {
+      forest?.dispose();
       sets.dispose();
       sun.dispose();
       scene.traverse((node) => {
@@ -849,6 +857,7 @@ function smokeOverFields(plots) {
 }
 export function update(world, time, camera) {
   ticks.value = time;
+  world.forest?.tick(time);
   world.sets.tick(time, camera);
   world.vault.position.copy(camera.position);
   world.scene.fog.density = 0.0078 / Math.max(1, camera.position.y / 35);
