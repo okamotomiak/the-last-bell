@@ -45,5 +45,10 @@ campaign branch is merged.
   modular rig and shows the original look.
 - Normals are not recomputed after the shape change. The changes are small, so
   the shading difference is hard to see.
-- The paint costs about 1 ms per frame at 250 mixed units on an M-series laptop
-  (see the benchmark notes in the gallery).
+- Looks cost about 1.8 ms per frame at 250 mixed units on an M-series laptop
+  (about 10 to 18% of GPU time; see the gallery). About 1.0 ms is the paint itself,
+  0.55 ms is the fragment shader carrying the paint code even for look 0, and
+  0.2 ms is the vertex work. Things tried that did not help: one shader per role,
+  and precomputing the shape weights per vertex (which also needs a 17th vertex
+  attribute, past WebGL's limit of 16). The next real step would be baking each
+  role's paint regions into one mask texture, so the shader only looks them up.

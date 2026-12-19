@@ -100,6 +100,7 @@ flat varying float vLook; varying vec3 lbLoc;
 
 // Bind space, metres. Faces, jaws, crowns and builds move; feet, hands and sockets stay put.
 const SHAPE = /* glsl */ `
+float sq(float v) { return v * v; } // pow() is undefined for negative bases in GLSL
 vec3 lbShape(vec3 p, int i) {
   if (i == 0) return p;
   vec3 s = uShape[i]; float x = p.x, y = p.y, z = p.z, a = abs(x);
@@ -110,12 +111,12 @@ vec3 lbShape(vec3 p, int i) {
   if (uRole == ${ROLES.indexOf('guard')}) {
     float head = smoothstep(.814, .863, y), jaw = (1. - smoothstep(.854, .9, y)) * head;
     float sh = smoothstep(.065, .12, a) * (1. - smoothstep(.175, .245, a)) * smoothstep(.71, .795, y);
-    float nose = .0035 * cos(float(i) * 3.7) * exp(-pow(x / .009, 2.) - pow((y - .878) / .011, 2.)) * smoothstep(.043, .064, z);
+    float nose = .0035 * cos(float(i) * 3.7) * exp(-sq(x / .009) - sq((y - .878) / .011)) * smoothstep(.043, .064, z);
     return vec3(x * (1. + (s.x - 1.) * (head + jaw * .43) + (s.y - 1.) * sh), y + max(0., y - .921) * (s.z - 1.) + sh * (s.y - 1.) * .12, z + nose + z * (jaw * (s.x - 1.) * .93 + sh * (s.y - 1.) * 2.4));
   }
   float head = smoothstep(.8, .87, y), face = (1. - smoothstep(.86, .935, y)) * head;
   float bulk = (1. - smoothstep(.145, .24, a)) * smoothstep(.39, .65, y) * (1. - head), tip = max(0., y - .926);
-  float nose = exp(-pow(x / .012, 2.) - pow((y - .887) / .014, 2.)) * smoothstep(.027, .064, z);
+  float nose = exp(-sq(x / .012) - sq((y - .887) / .014)) * smoothstep(.027, .064, z);
   return vec3(x * (1. + (s.x - 1.) * (head + bulk) + (s.y - 1.) * face), y + tip * (s.x - 1.) * 3.2 + bulk * smoothstep(.06, .13, a) * (s.y - 1.) * .12, z * (1. + (s.y - 1.) * (face + bulk)) + nose * (s.x - 1.) * .06);
 }`;
 
