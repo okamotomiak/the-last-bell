@@ -116,3 +116,16 @@ From that same directory run `/usr/bin/python3 compose.py`, then `SET=1 heavy no
 The latest private capture pass is in the `thaw` subfolder of the Wolf Road study. Keep the original `seat` frames for comparisons. In `thaw` run [[dump.cjs]] from the parent seat folder with the local [[dump.js]] and use the same Blender bake and field generation described above. Run `/usr/bin/python3 film.py` to assemble the revised renderer, followed by the same master and compact commands. The close shot in cue 6b1-8 uses frames 63–124. Sample the posed boots again with [[feet.cjs]] after a rig or step change. [[powder.js]] and the footprint shader depend on shot progress and need no playback history.
 
 For live views, [[unpack.py]] reads the private scans, [[survey.py]] samples six faces in Blender and [[atlas2.py]] packs the projections and reduced depths into [[outcrop.webp]] and [[outcrop.json]]. Keep only those two outputs in the game, under public/campaign and src/game/campaign respectively. The six rows are the two moss stones, boulder, shelf, ridge and rune. [[outcrops.ts]] builds the surfaces, aligns the seams and bakes ground contacts at scene creation. The battle shelf keeps its top level, and missing texture data falls back to the previous rocks. Never change scenario boxes to fit a scan. Run [[campaign-outcrops.test.ts]] and verify the Wolf Road, Stair Village, Troll Bridge and a battle through the campaign menu after a rebake.
+
+## Cinematic stonework across Edrun
+
+[[stonePlaces.js]] places the mill race and abbey on the shared campaign landscape, then dresses the later sets in metres. [[stoneKit.js]] fits the same placements to either the baked live surfaces or the private source meshes. Keep the three cuts in the order plain thorn, split tip, double cut. The common thorn is already painted into the live atlas. The first stone and its contact shadow travel together on Wolf Road. The spring marker group leaves on the cut to Lene’s door.
+
+For a master capture on the original workstation, set `EDRUN_STONES` to `~/Documents/Codex/2026-12-16/tak/work/wolf-stones/ten/private` using the expanded home path. The five GLBs are local Blender exports at source mesh and texture resolution. Keep the downloads and GLBs outside the repository, exports and web roots. See [[public/campaign/WOLF-ROAD-CREDITS.txt|the asset credits]]. Use the normal static build on loopback and install [[stone-masters.cjs]] in the Playwright capture browser before navigation.
+
+```js
+await require('./art/feast/stone-masters.cjs')(page);
+await page.goto('http://127.0.0.1:48744/?stoneMaster=1');
+```
+
+The helper handles only five exact filenames in that browser. Navigate through Campaign, select high quality and wait for the set and cast to finish loading. A missing master must fail the capture. Omit the query parameter for the live fallback. The previously rendered Wolf Road film still plays where available. For retakes, use the 3D director as in the private Wolf Road study. The ten-location review harness in the private `ten` directory uses [[capture.cjs]] with `FULL=1` and the same route helper. Its detail views are review angles only. Always compare at matching cue, time, camera and weather. Check [[campaign-stone-places.test.ts]] for the cart clearance, rewind and fallback tests.

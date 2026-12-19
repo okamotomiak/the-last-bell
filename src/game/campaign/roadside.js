@@ -14,7 +14,7 @@ export function roadside(scene, key, heightAt, atlas, low) {
   const rand = rng(9472), beds = [], blades = [];
   const choices = winter ? [11, 11, 14, 8] : wet ? [7, 7, 15, 11] :
     spring ? [9, 10, 4, 12, 5, 15, 13] : key === 'ash' ? [11, 11, 12, 14] : [12, 14, 15, 8, 10];
-  const patch = (cx, cz, radius, scale = 1) => {
+  const patch = (cx, cz, radius, scale = 1, memorial = false) => {
     for (let i = 0; i < 52; ++i) {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * radius;
       const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r * 0.74;
@@ -23,7 +23,7 @@ export function roadside(scene, key, heightAt, atlas, low) {
       const yaw = rand() * Math.PI;
       if (low && i % 2) continue;
       if (span && Math.abs(x) < 3.52) continue;
-      if (village && x > -1.97 && x < 1.28 && z > -1.04) continue;
+      if (!memorial && village && x > -1.97 && x < 1.28 && z > -1.04) continue;
       if (key === 'camp' && Math.abs(z + 1) < 0.94) continue;
       const dx = (heightAt(x + 0.2, z) - heightAt(x - 0.2, z)) / 0.4;
       const dz = (heightAt(x, z + 0.2) - heightAt(x, z - 0.2)) / 0.4;
@@ -58,7 +58,12 @@ export function roadside(scene, key, heightAt, atlas, low) {
   if (village) {
     patch(1.73, -0.63, 0.46);
     patch(-2.57, -0.38, 0.51);
-    if (spring) patch(2.65, -2.46, 1.09);
+    if (spring) {
+      patch(2.65, -2.46, 1.09);
+      patch(.89, -.84, .52, .78, true);
+      patch(-2.24, -1.02, .6, .78);
+      patch(.02, -.51, .27, .51, true);
+    }
   }
   if (key === 'wolf') {
     patch(-0.21, -1.28, 0.32, 0.49);

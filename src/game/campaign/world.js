@@ -1,3 +1,5 @@
+import { filmStones } from './stoneKit.js';
+import { valleyStones, millContact } from './stonePlaces.js';
 import { GroundContacts, outcropMap, reliefMesh, stoneFinish } from './outcrops.ts';
 import { waterMesh } from '../view/water.ts';
 import { atlasGrove, flyway } from './atlas.ts';
@@ -116,6 +118,7 @@ async function loadMapModels() {
   };
   await Promise.all([
     get('field-kit'),
+    filmStones(loader).then(parts => { kit.filmStones = parts; }),
     outcropMap().then(map => { kit.outcrops = map; }),
     turfMap().then((map) => { kit.turf = map; }),
     canopyMap().then((map) => { kit.canopy = map; }),
@@ -163,6 +166,7 @@ async function loadMapModels() {
       im.src = data.sheet;
     }),
   ]);
+  if (kit.filmStones && !kit.outcrops) throw Error('Missing contact atlas in stone master');
 }
 // Keep the ground's exact diagonal and sample points at every bank. Compact
 // the wet triangles instead of submitting the entire 513 by 513 terrain grid.
@@ -191,6 +195,7 @@ function water(hm, quality, stones) {
     if (abs(x+35) < 1.6 && abs(z-ford(-35)) < 3.3) {
       for (const stone of stones) contact = min(contact, hypot(x-stone.x, z-stone.z)/.38);
     }
+    if (kit.outcrops) contact = millContact(x,z,contact);
     channels.push(channel, x - axis, 1 - ss(.4,1.35,contact));
     positions.push(x,-z,0);
     depths.push(-hm.values[i]);
@@ -833,6 +838,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   }
 
   for (const [x, z, w] of marks) if (w > 0.65) contacts.stamp(x, z, w, w, 0, 0.23);
+  const riverBanks = valleyStones(kit,scene,contacts,h,low);
   const contactMap = contacts.bind(ground.material);
   const farms = (B.town_farm ?? []).map(([m]) => [m.elements[12], m.elements[14]]);
   const birds = low ? null : flyway();
@@ -887,6 +893,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     vault,
     wheels,
     dispose() {
+      riverBanks?.dispose();
       contactMap.dispose();
       for (const m of minerals.values()) { m.geometry.dispose(); m.material.dispose(); }
       grass.dispose();

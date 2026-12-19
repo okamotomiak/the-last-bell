@@ -99,7 +99,14 @@ const color = /* glsl */ `
   float h = field.z;
   vec2 sn = amp*slope;
   float foam = .065*contact*smoothstep(.25,.72,h);
-  #ifndef ATLAS
+  #ifdef ATLAS
+    // Curl a short broken line of froth around the mill stones. Use
+    // the existing flow field, which already follows the weather clock.
+    float race = (1.-smoothstep(2.3,3.6,length(p-vec2(-21.4,16.2))))*(1.-atlasView);
+    float lip = smoothstep(.1,.55,contact)*(1.-smoothstep(.65,1.,contact));
+    foam += race*lip*(.11+.53*smoothstep(.29,.68,h));
+    sn *= 1.+race*lip*.8;
+  #else
     #include <river_impacts>
     if (uWet > 0.) {
       vec2 cell = p*2.3;

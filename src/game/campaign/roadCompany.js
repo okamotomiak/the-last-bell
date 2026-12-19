@@ -1,3 +1,5 @@
+import { stoneKit } from './stoneKit.js';
+import { roadStones } from './stonePlaces.js';
 // Later chapters share the campaign actors, hand constraints, weather clock and cinematic lens.
 // Sets live only while their scene is active. All dimensions here are in metres.
 import * as T from 'three';
@@ -147,45 +149,30 @@ function setFor(map, key, ending) {
     } else put('body_post', x, h / 2, z, 0.09, h, 0.09);
     light(x, z, h);
   }
-  function stone(x, z, y = 0.57) {
+  const stones = stoneKit(kit, own, contacts, map.low);
+  function stone(x, z, variant = 0, yaw = 0, lean = 0) {
     const group = new T.Group();
     scene.add(group);
-    if (kit.outcrops) {
-      const { geometry, material } = mineral('rune');
-      const marker = new T.Mesh(geometry, material);
-      marker.scale.set(0.78, 1.24, 0.42);
-      marker.position.set(x, y, z);
-      marker.castShadow = marker.receiveShadow = true;
-      group.add(marker);
-      // This smaller contact field follows the marker when it is dragged.
-      const foot = new T.Mesh(
-        own(new T.PlaneGeometry(1.26, 0.77)),
-        own(
-          new T.ShaderMaterial({
-            transparent: true,
-            depthWrite: false,
-            vertexShader: 'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-            fragmentShader:
-              'varying vec2 p;void main(){float d=length(max(abs(p)-vec2(.46,.31),0.));gl_FragColor=vec4(.036,.022,.018,.71*(1.-smoothstep(.03,.47,d)));}',
-          }),
-        ),
-      );
-      foot.rotation.x = -PI / 2;
-      foot.position.set(x, span ? 0.031 : 0.005, z);
-      group.add(foot);
-      group.userData.foot = foot;
-      return group;
-    }
-    group.add(put('body_ashlar', x, y, z, 0.72, 1.15, 0.34));
-    const glyph = (dx, dy, l, angle) => {
-      const p = put(0x483525, x + dx, y + dy, z + 0.187, 0.026, l, 0.022);
-      p.rotation.z = angle;
-      group.add(p);
-    };
-    glyph(0, 0.05, 0.66, 0);
-    glyph(-0.09, 0.19, 0.26, 0.76);
-    glyph(0.09, 0.19, 0.26, -0.76);
-    glyph(0, -0.03, 0.42, 1.57);
+    group.name = ['Thorn', 'Split tip', 'Double cut'][variant];
+    const size = variant === 2 ? 1.42 : variant === 1 ? 1.17 : 1.24;
+    stones.place(group, 'rune', snow ? 'snow' : 'lichen', x, -.05, z, .81, size, .44, yaw, lean, variant, false);
+    // This smaller contact field follows the marker when it is dragged.
+    const foot = new T.Mesh(
+      own(new T.PlaneGeometry(1.26, 0.77)),
+      own(
+        new T.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          vertexShader: 'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+          fragmentShader:
+            'varying vec2 p;void main(){float d=length(max(abs(p)-vec2(.46,.31),0.));gl_FragColor=vec4(.036,.022,.018,.71*(1.-smoothstep(.03,.47,d)));}',
+        }),
+      ),
+    );
+    foot.rotation.x = -PI / 2;
+    foot.position.set(x, span ? 0.031 : 0.005, z);
+    group.add(foot);
+    group.userData.foot = foot;
     return group;
   }
   if (snow) {
@@ -199,8 +186,9 @@ function setFor(map, key, ending) {
     scene.fog.density = 0.095;
     floor.material.color.setHex(0x38281d);
     floor.material.roughness = 0.26;
-    for (let i = 0; i < 50; i++)
-      put(
+    const mud = own(new T.IcosahedronGeometry(.5, 2));
+    for (let i = 0; i < 50; i++) {
+      const clod = put(
         0x353234,
         rand() * 10 - 5,
         0.012,
@@ -209,12 +197,39 @@ function setFor(map, key, ending) {
         0.012,
         rand() * 0.33 + 0.22,
         rand() * 6,
-      ).material.roughness = 0.09;
-    if (!ending) {
-      const pool = own(new T.CircleGeometry(1, 16));
-      const wet = own(
-        new T.MeshPhongMaterial({ color: 0x625542, emissive: 0x3f4242, shininess: 74, specular: 0xe3e5f1 }),
       );
+      clod.material.roughness = .44;
+      clod.geometry = mud;
+    }
+    if (!ending) {
+      const pool = own(new T.CircleGeometry(1, 64));
+      const rim = pool.attributes.position;
+      for (let i = 1; i < rim.count; i++) {
+        const a = (i - 1) * PI / 32;
+        const r = .87 + .12*sin(5*a) + .084*sin(9*a+1.2) + .05*sin(18*a);
+        rim.setXY(i, r*cos(a), r*sin(a));
+      }
+      const wet = own(
+        new T.MeshPhongMaterial({ color: 0x302e27, emissive: 0x26282a, shininess: 94, specular: 0x82868b, transparent: true, opacity: .75 }),
+      );
+      // The same paused/scrubbed clock as the rain. Small ringlets break up
+      // the sky reflection without creating extra decal layers.
+      const rainTime = { value: 0 };
+      update.push(t => { rainTime.value = t; });
+      wet.onBeforeCompile = shader => {
+        shader.uniforms.rainTime = rainTime;
+        shader.vertexShader = 'varying vec2 mudP;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nmudP=(modelMatrix*vec4(position,1.)).xz;');
+        shader.fragmentShader = 'uniform float rainTime;varying vec2 mudP;\n' + shader.fragmentShader.replace(
+          '#include <color_fragment>', `
+          #include <color_fragment>
+          vec2 cell=mudP*5.;
+          float age=fract(rainTime*1.4+fract(sin(dot(floor(cell),vec2(13.1,37.1)))*401.));
+          float edge=abs(length(fract(cell)-.5)-age*.46);
+          diffuseColor.rgb+=vec3(.17,.2,.21)*(1.-smoothstep(0.,.041,edge))*(1.-age);
+          diffuseColor.a*=.83+.13*sin(mudP.y*67.+sin(25.*mudP.x+rainTime));
+        `);
+      };
       for (let i = 0; i < 43; i++) {
         const x = rand() * 7 - 3.5,
           z = rand() * 4 - 2;
@@ -223,10 +238,10 @@ function setFor(map, key, ending) {
         m.rotation.x = -PI / 2;
         m.scale.set(0.17 + rand() * 0.48, 0.08 + rand() * 0.14, 1);
         scene.add(m);
-        put(0xa6a599, x - 0.05, 0.039, z - 0.064, 0.31 * rand() + 0.067, 0.004, 0.019);
+        m.rotation.z = rand() * PI;
       }
     }
-    if (!ending)
+    if (!ending && !kit.outcrops)
       for (const x of [-0.82, 0.82]) {
         const mound = put(0x483222, x, 0.081, 0.11, 0.97, 0.29, 0.69);
         mound.geometry = own(new T.IcosahedronGeometry(0.5, 1));
@@ -420,8 +435,8 @@ function setFor(map, key, ending) {
   if (key === 'wolf') {
     props.stone = stone(-0.34, -1.45);
     if (!ending) {
-      stone(-1.37, -2.16);
-      stone(-2.5, -2.62);
+      stone(-1.37, -2.16, 1, -.19, -.1);
+      stone(-2.5, -2.62, 2, .33, -.05);
     }
     if (ending) {
       for (let i = 0; i < 34; i++) {
@@ -522,10 +537,18 @@ function setFor(map, key, ending) {
     put('town_house', -1.43, -0.2, -3.02, 1.6);
     put('body_ashlar', -0.51, 4.55, -2.75, 0.51, 1.58, 0.51);
     if (!ending) {
-      put(0x1d1818, -1.42, 1.11, -1.12, 2.6, 2.63, 0.12);
+      put(0x110d0b, -1.42, 1.11, -1.12, 2.53, 2.38, .12);
+      for (const x of [-2.78,-.1]) masonry(x,1.13,-1.03,.34,2.35,.45,0xaba39b);
+      masonry(-1.44,2.33,-1.035,3.21,.35,.54,0xb9aca0);
+      masonry(-2.01,.096,-.78,1.57,.192,.83,0xaca397);
       for (let j = 0; j < 3; j++) {
-        const kid = put('goodwife', -2.47 + 0.35 * j, 0.23, -0.79, 1.09 + 0.086 * j);
-        kid.rotation.y = 0.35;
+        const x = -2.4 + .4*j;
+        const kid = place(j === 1 ? 'olderChild' : 'youngerChild', x, -.79, 1.01 + .105*j, -PI/2+.16*j, .19)
+          ?? put('goodwife', x, .19, -.79, 1.01 + .105*j);
+        contacts.stamp(x,-.79,.31,.31);
+        kid.traverse(m => {
+          if (m.morphTargetInfluences?.length) update.push(t => { m.morphTargetInfluences[0] = .5+.36*sin(t*1.34+j*2.1); });
+        });
       }
       props.spear = put('peg', 0, 1, 0, 0.051, 2.39, 0.051);
       props.head = put(0x999fa3, 0, 2, 0, 0.14, 0.34, 0.14);
@@ -543,11 +566,16 @@ function setFor(map, key, ending) {
         });
       }
     }
-    for (let j = 0; j < 10; j++) {
-      const drift = put(0xe5ebef, -3.4 + j * 0.45, 0, -0.96, 0.98, j < 6 ? 0.99 : 1.83, 0.8);
-      drift.geometry = own(new T.IcosahedronGeometry(0.53, 1));
+    const snowbank = own(new T.IcosahedronGeometry(.5, 3));
+    for (let j = 0; j < 14; j++) {
+      const side = j % 2 ? -1 : 1;
+      const drift = put(0xdbe3ed, -1.33 + side*(1.52+j*.136), -.17, -1.15+.52*cos(j*2.3),
+        1.61+.3*cos(j), .84+.27*sin(j*1.92), 1.2+.38*sin(j*2.7));
+      drift.geometry = snowbank;
     }
     if (ending) props.mark = stone(-1.4, -1.18);
+    stone(-3.26, -0.47, 1, 0.32, -0.1);
+    stone(0.33, -0.94, 2, -0.19, -0.04);
     place('bundle', 2, -1);
     if (ending) torch(3.4, -1.73);
   }
@@ -559,7 +587,17 @@ function setFor(map, key, ending) {
       sun.intensity = 1.2;
       floor.material.color.setHex(0x7e7a76);
     }
+    if (key === 'ash') {
+      // Broken flue behind the cart. Stagger the surviving courses and
+      // carry the scorched stone back down to the exposed hearth.
+      for (let j=0; j<7; j++) {
+        const x = 2.89 + .037 * sin(j*3.1);
+        masonry(x, .19 + .321*j, -3.99, j===6 ? .47 : .79, .327, .76, j<4 ? 0x504441 : 0x857267);
+      }
+      masonry(3.19,1.996,-3.98,.33,.22,.67,0x584740).rotation.z = -.24;
+    }
     if (key === 'ash' || key === 'spring') {
+      const villageStart = scene.children.length;
       put('town_house', ending && key === 'ash' ? -4.1 : -0.83, 0, -3.1, 1.72);
       if (!ending || key === 'spring') {
         // A dark arched recess follows the top of the gate, leaving no square
@@ -645,7 +683,15 @@ function setFor(map, key, ending) {
         const bounce = new T.PointLight(0xffdfa2, 3.2, 3.6);
         bounce.position.set(0.38, 1.71, 1.72);
         scene.add(bounce);
-        props.marker = stone(-1.81, -1.03);
+        // The opening is back on Wolf Road. Reveal Lene's house only
+        // when the montage cuts to the village, even when scrubbing.
+        const village = new T.Group();
+        village.add(...scene.children.slice(villageStart));
+        scene.add(village);
+        update.push((t, f) => { village.visible = f.cue.line !== 0; });
+        props.marker = new T.Group();
+        scene.add(props.marker);
+        props.marker.add(stone(-.31, -.78, 0, .09), stone(.68, -1.11, 1, -.13), stone(-2.13, -1.16, 2, .27));
         for (let i = 0; i < 12; i++) put('town_farm', ((i % 4) - 2) * 3.63, 0, -6 - Math.floor(i / 4) * 2.8);
       }
     }
@@ -692,21 +738,20 @@ function setFor(map, key, ending) {
           });
         }
       }
-      const start = scene.children.length;
+      const back = ridge ? -11 : 0;
       for (let i = -9; i <= 9; i++) {
         const height = ending && Math.abs(i) < 3 ? 0.38 : 2.42;
-        put('body_post', i * 0.42, height * 0.5, -3.8, 0.21, height, 0.21);
+        put('body_post', i * 0.42, height * 0.5, -3.8 + back, 0.21, height, 0.21);
       }
       for (const x of [-2.7, 2.7]) {
-        torch(x, -3, 4.22);
-        put(0xb7231c, x + 0.6, 3.5, -3, 1.63, 1.08, 0.06);
-        place('tent', x * 1.7, -2, 0.056, -x * 0.26);
+        torch(x, -3 + back, 4.22);
+        put(0xb7231c, x + 0.6, 3.5, -3 + back, 1.63, 1.08, 0.06);
+        place('tent', x * 1.7, -2 + back, 0.056, -x * 0.26);
       }
       if (ending) {
         put(0x781d11, -0.58, 0.048, -1.01, 1.34, 0.061, 0.81, 0.41);
         if (map.props?.stallion) props.steed = leadHorse(map.props, scene, map.weather?.assets.locks);
       }
-      if (ridge) for (const item of scene.children.slice(start)) item.position.z -= 11;
       if (ending || key === 'council') {
         const mark = scene.children.length;
         bell(0, 2.33, -1.61);
@@ -845,6 +890,8 @@ function setFor(map, key, ending) {
       }
     }
   }
+  if (kit.outcrops) roadStones({ scene, key, ending, stones, own, map, bank, hill, light });
+  else stones.flush();
   const verge = roadside(scene, key, span ? bank : key === 'gates' ? hill : () => 0, kit.verges, map.low);
   if (verge) own(verge);
   if (key === 'tomb3' || (key === 'gates' && ending)) {
