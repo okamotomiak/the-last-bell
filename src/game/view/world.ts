@@ -13,6 +13,8 @@ import { woodland } from '../campaign/woodland.ts';
 import { canopyMap, foliageMap, plantBeds } from '../campaign/foliage.ts';
 import { meadow } from '../campaign/meadow.ts';
 import { roadsides, wolfTrees, yardGrass } from './roadsides.ts';
+import { GroundContacts, outcropMap, reliefMesh, stoneFinish } from '../campaign/outcrops.ts';
+import { chapter } from '../../sim/campaign.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
@@ -148,6 +150,8 @@ export class World {
   private groundCover = new Map<string, Batch>();
   private raiderCloth?: Batch;
   private sceneryReady = false;
+  private shelves: Batch[] = [];
+  private stones: THREE.Matrix4[] = [];
   private detailedGrass?: Batch;
   private readonly fullFoliage: boolean;
   private meadow?: ReturnType<typeof meadow>;
@@ -181,6 +185,7 @@ export class World {
     for (const [key, at] of this.scenery) {
       const b = add(Batch.still(new THREE.BufferGeometry(), { cast: key !== 'dais' }, at));
       b.install(kit.get('land_' + key)!);
+      if (key === 'crag') this.shelves.push(b);
     }
     if (kit.has('land_grass')) {
       // Preserve the thin blades between rich clumps. Use the same grooming
@@ -198,12 +203,75 @@ export class World {
       let active = true;
       this.junk.push({ dispose: () => { active = false; this.border?.dispose(); } });
       const ledge = kit.get('land_crag')?.geometry;
-      void foliageMap().then((map) => {
+      const stone = outcropMap().then((atlas) => {
+        if (!active || !atlas) return ledge;
+        return this.dressRocks(atlas) ?? ledge;
+      });
+      void Promise.all([foliageMap(),stone]).then(([map,face]) => {
         if (!active || !map) return;
-        const beds = roadsides(this.s, this.fullFoliage, ledge);
+        const beds = roadsides(this.s, this.fullFoliage, face);
         this.border = plantBeds(this.group, beds, map, this.fullFoliage);
       });
     }
+  }
+  // Keep the authored mill towers and all collision boxes. Switch the
+  // original scenery off only after the replacement texture is available.
+  private dressRocks(atlas: THREE.Texture) {
+    const mat = stoneFinish(atlas);
+    this.junk.push(mat);
+    const stamp = (shape: THREE.BufferGeometry, at: THREE.Matrix4[], surface = mat) => {
+      const group = new THREE.InstancedMesh(shape, surface, at.length);
+      at.forEach((m,i) => group.setMatrixAt(i,m));
+      group.name = shape.name;
+      group.raycast = () => {};
+      group.castShadow = group.receiveShadow = true;
+      this.group.add(group);
+      this.junk.push(shape, group);
+    };
+    const forms = new Map<'ridge'|'moss'|'shale'|'boulder',THREE.Matrix4[]>();
+    this.stones.forEach((matrix,i) => {
+      const p = new THREE.Vector3(), size = new THREE.Vector3();
+      matrix.decompose(p,new THREE.Quaternion(),size);
+      const kind = size.x > 1.1 ? 'ridge' : size.x > .52 ? 'boulder' : i%2 ? 'moss' : 'shale';
+      if (!forms.has(kind)) forms.set(kind,[]);
+      // The moss scans have a definite upper surface. Retain the sampled
+      // elevation and footprint but turn around the vertical axis only.
+      forms.get(kind)!.push(new THREE.Matrix4().makeRotationY(i*2.4).scale(size).setPosition(p));
+    });
+    for (const [kind,at] of forms) stamp(reliefMesh(kind,true),at);
+    const small = this.groundCover.get('rock');
+    if (small && forms.size) small.mesh.visible = false;
+    if (this.column?.millTowers || this.s.land === 'sea') return;
+    const platforms = this.s.terrain.filter(t => !t.as);
+    if (!platforms.length) return;
+    const face = reliefMesh('slab',false,true);
+    const top = new GroundContacts(28, this.fullFoliage ? 512 : 256);
+    for (const matrix of this.stones) {
+      const p = new THREE.Vector3().setFromMatrixPosition(matrix);
+      const size = new THREE.Vector3().setFromMatrixScale(matrix);
+      if (platforms.some(({c,h}) => Math.abs(p.x-c[0])<h[0] && Math.abs(p.z-c[2])<h[2] && Math.abs(p.y-c[1]-h[1])<.25))
+        top.stamp(p.x,p.z,size.x,size.z);
+    }
+    if (chapter(this.s.id) === 6) {
+      // Memorials sit between the pines and braziers beyond the build strip.
+      const markers = platforms.map(({c,h}) => {
+        const side = Math.sign(c[0]);
+        const x = c[0] - side*.96, z = c[2]+.89;
+        top.stamp(x,z,.92,.53,-side*.53,.71);
+        top.stamp(side*6.21,1.68,.72,.72);
+        return new THREE.Matrix4().makeRotationY(-side*.53)
+          .scale(new THREE.Vector3(.85,side>0 ? 1.32 : 1.12,.46))
+          .setPosition(x,c[1]+h[1]+(side>0?.59:.49),z);
+      });
+      stamp(reliefMesh('rune'),markers);
+      for(const m of wolfTrees(this.s)) top.stamp(m.elements[12],m.elements[14],.89,.89,0,.45);
+    }
+    const ledge = stoneFinish(atlas);
+    this.junk.push(ledge,top.bind(ledge));
+    stamp(face, platforms.map(({c,h},i) =>
+      new THREE.Matrix4().makeRotationY(i%2 ? Math.PI : 0).scale(new THREE.Vector3(2*h[0],2*h[1],2*h[2])).setPosition(...c)),ledge);
+    for (const batch of this.shelves) batch.mesh.visible = false;
+    return face;
   }
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
@@ -221,9 +289,9 @@ export class World {
     const span = Math.max(y.x1 - y.x0, y.z1 - y.z0) / 2 + 3.5; this.sun.position.set(cx + K.sun[0] * (s.view ? 3.6 : 1.5), K.sun[1] * (s.view ? 3.6 : 1.5), cz + K.sun[2] * (s.view ? 3.6 : 1.5)); this.sun.target.position.set(cx, 0, cz); this.sun.color.set(K.light); this.sun.intensity = K.power; this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.setScalar(high ? 2048 : 1024); Object.assign(sc.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: s.view ? 170 : 80 }); sc.camera.updateProjectionMatrix(); sc.bias = -0.0005; sc.normalBias = 0.035; sc.radius = 2.2; g.add(this.sun, this.sun.target);
     this.hemi.color.set(K.fill); this.hemi.groundColor.set(K.under); this.hemi.intensity = K.amb; g.add(this.hemi); for (let i = 0; i < 4; i++) { const p = new THREE.PointLight('#ff9a4a', 0, 11, 1.7); this.points.push(p); g.add(p); }
     uniforms.uLamp.value = K.lamp; uniforms.uWet.value = Math.min(1, w.rain * 1.1); uniforms.uWind.value.set(w.wind[0], 0, w.wind[1]).multiplyScalar(1 / 9); if (uniforms.uWind.value.length() < 0.16) uniforms.uWind.value.set(0.15, 0, 0.06); air.uLight.value.set(K.light).lerp(C('#ffffff'), 0.55).multiplyScalar(K.power * 0.1).add(C(K.fill).multiplyScalar(K.amb * 0.16));
-    const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); if (s.fixed) { this.castle = new CastleView(s, high); g.add(this.castle.group); this.junk.push(this.castle); } const stone = s.terrain.filter(t=>!t.as);
+    const add = (b: Batch) => { g.add(b.mesh); this.junk.push(b); return b; }, l = land(s); const terrain = add(Batch.still(l.ground, { cast: high })); if (l.banks) add(Batch.still(l.banks)); if (s.fixed) { this.castle = new CastleView(s, high); g.add(this.castle.group); this.junk.push(this.castle); } const stone = s.terrain.filter(t=>!t.as);
     const low = rocks(stone.filter(t=>t.h[1]<1.1)), ledges = stone.filter(t=>t.h[1]>=1.1);
-    if(low) add(Batch.still(low));
+    if(low) this.shelves.push(add(Batch.still(low)));
     const r=rocks(ledges);
     if(r) this.fallback.push(add(Batch.still(r)));
     if (!this.column?.millTowers) for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
@@ -235,7 +303,23 @@ export class World {
           this.place('coast', x + side * 1.22, -1.22, z, side * 0.06, 3.4, 2.39, 5.75);
         }
       }
-    this.scatter(add, high, l.ground); this.peaks();
+    this.scatter(add, high, l.ground);
+    if (this.column && chapter(s.id)) {
+      const field = new GroundContacts(Math.max(58, y.x1 - y.x0 + 20, y.z1 - y.z0 + 20), high ? 1024 : 512, cx, cz);
+      for (const { c, h } of stone) if (c[1] - h[1] < 0.1) field.stamp(c[0], c[2], 2 * h[0], 2 * h[2], 0, 0.58, true);
+      const size = new THREE.Vector3();
+      for (const m of this.stones) {
+        const [x, top, z] = m.elements.slice(12);
+        size.setFromMatrixScale(m);
+        if (Math.abs(top - landHeight(s, x, z)) < size.y * 0.5) field.stamp(x, z, size.x, size.z, 0, 0.56);
+      }
+      const soil = fx.clone();
+      soil.onBeforeCompile = fx.onBeforeCompile;
+      soil.customProgramCacheKey = fx.customProgramCacheKey;
+      this.junk.push(soil, field.bind(soil));
+      terrain.mesh.material = soil;
+    }
+    this.peaks();
     if (s.moats?.length || s.land === 'sea') {
       const water = this.water = waterSurface(s, l.edges, K, quality);
       g.add(water.mesh);
@@ -311,6 +395,35 @@ export class World {
       }
     }
     for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(landHeight(s, x + 0.5, z) - landHeight(s, x - 0.5, z)) + Math.abs(landHeight(s, x, z + 0.5) - landHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
+    if (this.column) {
+      this.stones = R.slice();
+      // Dress the margins below the lip, never the deployment grid or
+      // approach lane. Retain the sampled terrain height beneath each chip.
+      if (!this.column.millTowers)
+        for (const { c, h, as } of s.terrain) {
+          if (as) continue;
+          for (let i = 0; i < (high ? 28 : 14); i++) {
+            const id = 81 * i + s.seed;
+            const size = 0.11 + 0.51 * hash(id, 44) ** 2;
+            const side = i % 2 ? 1 : -1;
+            const x = c[0] + (i % 4 < 2 ? side * (h[0] + 0.05) : (hash(id, 17) * 2 - 1) * h[0]);
+            const z = c[2] + (i % 4 < 2 ? (hash(id, 18) * 2 - 1) * h[2] : side * (h[2] + 0.06));
+            if (
+              inRect(s.build, x, z, size * 0.55) ||
+              !inRect(y, x, z) ||
+              Math.abs(x) < 2.7 ||
+              s.moats?.some((m) => inRect(m, x, z, size * 0.55))
+            )
+              continue;
+            ray.ray.origin.set(x, 100, z);
+            const hit = ray.intersectObject(hill, false)[0];
+            if (!hit || (hit.face?.normal.y ?? 0) < 0.83) continue;
+            this.stones.push(
+              new THREE.Matrix4().makeScale(size, 0.78 * size, size * 1.09).setPosition(x, hit.point.y + 0.14 * size, z),
+            );
+          }
+        }
+    }
     const rb = new Batch(rockGeo(), { cap: Math.max(1, R.length) }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); this.groundCover.set('rock',add(rb));
     // Keep the same planting and scale in both the kit and the detailed forest.
     const trees: THREE.Matrix4[] = [];

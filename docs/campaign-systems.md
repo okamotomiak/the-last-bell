@@ -10,6 +10,14 @@ Hearth Abbey unlocks after Millford and grants construction credits at the field
 
 Use [[docs/campaign-story|the story bible]] for characters and sayings, [[docs/campaign-world|the route and rewards]] for geography, and the scripts for [[docs/campaign-act1-script|Act I]], [[docs/campaign-act2-script|Act II]] and [[docs/campaign-act3-script|Act III]]. [[docs/campaign-direction|The directing notes]] explain the cinematic choices. The game reads the runtime script, so editing a story document alone leaves the game unchanged.
 
+## Cinematic quality and playback
+
+Plan every cutscene for an eventual pre-render once its staging and performances are approved. Keep unfinished scenes in live 3D for iteration. Retain the same live scene after the film ships so playback can recover from a missing film, unsupported decoder or changed cue. Do not batch-render the remaining campaign during a scenery pass.
+
+For final shots, prioritize the highest-quality available meshes, textures, skin and hair, lighting, water reflections, contact shadows, animation and temporal stability. Check detail at the final framing and review movement at playback speed. Keep the source scans and full-resolution textures available privately. The compact surfaces used by [[src/game/campaign/outcrops.ts|the live rock renderer]] are preview and gameplay assets. See [[art/feast/README|the capture notes]] for the high-detail Wolf Road setup.
+
+Keep battle frame budgets and quality settings independent of the film renderer. Preserve the cue IDs and recorded dialogue clock in [[src/game/campaign/reel.ts|the reel]] and [[src/game/campaign/playback.ts|playback]]. Check voice and lip sync, captions, pause, resume, seek, skip, mute, replay and live fallback before accepting any recut.
+
 ## Where to make a change
 
 | Player experience | Start here | Preserve |

@@ -1,7 +1,8 @@
-The Last Bell — The Wolf Road, opening scene
+The Last Bell — The Wolf Road and Edrun campaign scenery
 
-The silent movie contains rendered scenery. The source models and their
-textures are excluded from the game. The scene uses these Blendkit assets.
+The Wolf Road film uses rendered scenery. Live scenes, map and battlefields
+use fitted surfaces with a baked atlas. Original source files are excluded.
+The following Blendkit assets were used.
 
 Rocks — Patrik · Royalty Free
 https://www.blendkit.com/asset-gallery-detail/11e7b11c-87ac-4aa0-b2da-aa3b00ced7ad/

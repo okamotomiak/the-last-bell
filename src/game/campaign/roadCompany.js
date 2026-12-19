@@ -1,6 +1,7 @@
 // Later chapters share the campaign actors, hand constraints, weather clock and cinematic lens.
 // Sets live only while their scene is active. All dimensions here are in metres.
 import * as T from 'three';
+import { GroundContacts, reliefMesh, stoneFinish } from './outcrops.ts';
 import { leadHorse } from './horse.js';
 import { company } from './company.js';
 import { prop } from './props.js';
@@ -42,6 +43,16 @@ function setFor(map, key, ending) {
     kit = map.kit;
   const owned = new Set(),
     own = (x) => (owned.add(x), x);
+  const contacts = new GroundContacts(36, map.low ? 512 : 1024);
+  const natural = new Map();
+  function mineral(name) {
+    if (!natural.has(name))
+      natural.set(name, {
+        geometry: own(reliefMesh(name, name === 'moss' || name === 'shale', name === 'slab')),
+        material: own(stoneFinish(kit.outcrops, snow)),
+      });
+    return natural.get(name);
+  }
   const paints = new Map();
   function paint(color) {
     if (!paints.has(color)) paints.set(color, own(new T.MeshStandardMaterial({ color, roughness: 0.88 })));
@@ -50,13 +61,19 @@ function setFor(map, key, ending) {
   const box = own(new T.BoxGeometry()),
     peg = own(new T.CylinderGeometry(0.5, 0.5, 1, 16));
   function put(what, x, y, z, w = 1, h = w, d = w, a = 0) {
-    const source = kit[what],
+    const rock = what === 'land_rock';
+    const kind = key === 'stair' && h > 6 ? 'slab' : h > 2.6 ? 'ridge' : w > 0.52 ? 'boulder' : x > 0 ? 'moss' : 'shale';
+    const source = rock && kit.outcrops ? mineral(kind) : kit[what],
       geo = source?.geometry ?? (what === 'peg' ? peg : box);
     const ob = new T.Mesh(geo, source?.material ?? paint(typeof what === 'number' ? what : 0x6b4329));
     ob.scale.set(w, h, d);
     ob.position.set(x, y, z);
     ob.rotation.y = a;
     ob.receiveShadow = ob.castShadow = true;
+    if (rock && y - h * 0.5 < 0.04) contacts.stamp(x, z, w, d, a);
+    if (what === 'body_post' || what === 'peg' || what === 'beam') {
+      if (Math.abs(y - h * 0.5) < 0.06 && w < 1.1 && d < 1.1) contacts.stamp(x, z, w + 0.09, d + 0.09, a, 0.56, true);
+    }
     scene.add(ob);
     return ob;
   }
@@ -97,6 +114,9 @@ function setFor(map, key, ending) {
     floor.material.map.repeat.set(10, 9);
     floor.material.map.needsUpdate = true;
   }
+  // Keep the floor separate from any props of the same paint colour.
+  floor.material = own(floor.material.clone());
+  own(contacts.bind(floor.material));
   const fit = (name, ...args) => fitting(scene, map.props?.[name], ...args);
   // Tile in metres on each face. UVs belong to this set, the textures are shared.
   function masonry(x, y, z, w, h, d, color = 0xb9aaa0, paving = false) {
@@ -130,6 +150,32 @@ function setFor(map, key, ending) {
   function stone(x, z, y = 0.57) {
     const group = new T.Group();
     scene.add(group);
+    if (kit.outcrops) {
+      const { geometry, material } = mineral('rune');
+      const marker = new T.Mesh(geometry, material);
+      marker.scale.set(0.78, 1.24, 0.42);
+      marker.position.set(x, y, z);
+      marker.castShadow = marker.receiveShadow = true;
+      group.add(marker);
+      // This smaller contact field follows the marker when it is dragged.
+      const foot = new T.Mesh(
+        own(new T.PlaneGeometry(1.26, 0.77)),
+        own(
+          new T.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            vertexShader: 'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+            fragmentShader:
+              'varying vec2 p;void main(){float d=length(max(abs(p)-vec2(.46,.31),0.));gl_FragColor=vec4(.036,.022,.018,.71*(1.-smoothstep(.03,.47,d)));}',
+          }),
+        ),
+      );
+      foot.rotation.x = -PI / 2;
+      foot.position.set(x, span ? 0.031 : 0.005, z);
+      group.add(foot);
+      group.userData.foot = foot;
+      return group;
+    }
     group.add(put('body_ashlar', x, y, z, 0.72, 1.15, 0.34));
     const glyph = (dx, dy, l, angle) => {
       const p = put(0x483525, x + dx, y + dy, z + 0.187, 0.026, l, 0.022);
@@ -343,6 +389,11 @@ function setFor(map, key, ending) {
       else put('land_pine', x, -0.18, z, w);
     }
   }
+  for (const m of trees) {
+    const e = m.elements;
+    const w = Math.hypot(e[0], e[2]) * 0.53;
+    contacts.stamp(e[12], e[14], w, w, 0, 0.54);
+  }
   if (trees.length) {
     const grove = own(woodland(scene, trees, kit.canopy, !map.low));
     update.push(grove.tick);
@@ -352,6 +403,19 @@ function setFor(map, key, ending) {
       z = -1.4 - rand() * 7;
     if (span && Math.abs(x) > 2.6) continue;
     put('land_rock', x, 0.006, z, 0.06 + rand() * 0.31, 0.05 + rand() * 0.09, 0.27, rand() * 6);
+  }
+  if (kit.outcrops && ['wolf', 'moor', 'ash', 'spring', 'camp', 'hut'].includes(key)) {
+    for (const [x, z, w] of [
+      [-3.36, -3.23, 1.21],
+      [3.72, -2.87, 1.08],
+      [-4.23, -3.51, 1.91],
+      [4.4, -3.81, 1.45],
+    ]) {
+      const base = key === 'moor' ? -0.22 : 0;
+      put('land_rock', x, base + 0.09 * w, z, w, 0.72 * w, w * 1.18, x);
+      for (let j = 0; j < 4; j++)
+        put('land_rock', x + 0.48 * sin(j * 3.97), base + 0.04, z + 0.55 + 0.29 * sin(j * 2), 0.37, 0.26, 0.43, x + j);
+    }
   }
   if (key === 'wolf') {
     props.stone = stone(-0.34, -1.45);
@@ -380,7 +444,12 @@ function setFor(map, key, ending) {
   if (key === 'stair') {
     for (let i = 0; i < 7; i++) {
       const x = i * 2.5 - 7.5;
-      put('land_rock', x, 0.1, -5, 3.8, 6.8, 4, 0.24 * i);
+      if (kit.outcrops) {
+        // An unbroken shelf seats the houses. Buttresses overlap the shelf
+        // below the walkway and leave a gap for the swinging stair.
+        put('land_rock', x, -0.115, -5.16, 2.98, 6.4, 4.3, 0.04 * sin(i * 4));
+        if (i !== 2) put('land_rock', x + 0.23, 0.9, -3.53, 2.96, 3.79 + 0.36 * sin(i), 1.88, 0.22 * i);
+      } else put('land_rock', x, 0.1, -5, 3.8, 6.8, 4, 0.24 * i);
       if (i % 2) put('town_house', x, 3.1, -5, 1.39);
       put('beam', x, 2.98, -3, 2.54, 0.21, 1.35);
     }
@@ -786,6 +855,16 @@ function setFor(map, key, ending) {
     props.lightGlass.material.emissive.set(0xffaa21);
   }
   if (key === 'tomb3') props.cup = put('peg', 0, 1.21, -1.21, 0.119, 0.26, 0.119);
+  // Project only static, floor-mounted props. Held objects, hanging
+  // dressings and moving actors must never leave permanent silhouettes.
+  for (const m of scene.children) {
+    if (!m.isMesh || m === floor || m.geometry !== box || m.rotation.x || m.rotation.z) continue;
+    const { x, y, z } = m.position,
+      w = m.scale.x,
+      d = m.scale.z;
+    if (Math.abs(y - 0.5 * m.scale.y) < 0.04 && w < 6 && d < 6 && m.scale.y > 0.18)
+      contacts.stamp(x, z, w + 0.06, d + 0.06, m.rotation.y, 0.46, true);
+  }
   return {
     scene,
     // Keep the established night, interior and tomb lighting intact.
@@ -1146,6 +1225,8 @@ export function roadCompany(map, models, detail) {
       const hand = actors.palm('Wenna', 1);
       set.props.mark.position.set(hand.x + 1.4, hand.y - 0.78, hand.z + 0.966);
     } else if (set.props.mark) set.props.mark.position.set(0, 0, 0);
+    const memorial = set.props.mark;
+    if (memorial?.userData.foot) memorial.userData.foot.visible = Math.abs(memorial.position.y)<.01;
     if (shot === 'ropes' && cast.Teodor) {
       const rope = set.props.right;
       set.props.left.position.x = -0.3;

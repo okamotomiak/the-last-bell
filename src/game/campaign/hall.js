@@ -1,3 +1,4 @@
+import { GroundContacts } from './outcrops.ts';
 import { palace } from './props.js';
 // The family table in Kingsbell. The bare yoke returns after the flight.
 import * as T from 'three';
@@ -150,7 +151,16 @@ export function hall(kit, high = true) {
   add(block, boards, 0, -0.19, 1.19, 5.02, 0.19, 0.08);
   for (const y of [-0.076, -0.23]) add(block, brass, 0, y, 1.264, 5.1, 0.021, 0.015);
   for (let i = -4; i <= 4; i++) add(block, boards, i * 0.57, -0.09, 0.31, 0.563, 0.18, 1.91);
-  add(block, boards, 0, -1.015, 0, 12, 0.19, 12);
+  const floor = boards.clone();
+  materials.set('hall-floor', floor);
+  const contacts = new GroundContacts(12, high ? 512 : 256);
+  for (const side of [-1, 1]) {
+    for (const z of [-0.33, 0.97]) contacts.stamp(side * 2.16, z, 0.25, 0.25, 0, 0.65, true);
+    for (const z of [-3.9, -0.8, 2.3]) contacts.stamp(side * 3.88, z, 0.63, 0.63, 0, 0.68, true);
+    contacts.stamp(side * 0.95, -2.73, 0.2, 0.21, 0, 0.55, true);
+  }
+  const contactMap = contacts.bind(floor);
+  add(block, floor, 0, -1.015, 0, 12, 0.19, 12);
   const lead = mat(0x303940),
     blue = mat(0x25497c, null, 0, true);
   const beam = mat(0x865832, woodMap);
@@ -369,6 +379,7 @@ export function hall(kit, high = true) {
       });
     },
     dispose() {
+      contactMap.dispose();
       cloth.map.dispose();
       table.dispose();
       geometry.add(block);
