@@ -19,6 +19,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'Sandbox',
     lesson: 'No budget, no bell to lose',
     seed: 5,
+    free: true,
     brief: 'Build anything. Set the crowd, the siege engines and the weather, then see what breaks first.',
     budget: null,
     thrift: Infinity,
