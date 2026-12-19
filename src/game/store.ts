@@ -3,7 +3,7 @@ import { chapter } from '../sim/campaign.ts';
 import { JOURNEY_KEY, campaignYard, firstJourney, readJourney, reached, victory, type Journey } from './campaign/journey.ts';
 import { create } from 'zustand';
 import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
-import { SPEC, cost, isStone, label, pairKey, runError, used, type Blueprint, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
+import { SPEC, cost, isStone, label, pairKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
 import { SETTLE, HZ, timeOf, type Command } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
 import { applyResult, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
@@ -11,7 +11,7 @@ import { LONG, longScenario, newVillage, priceOf, readLong, short, type Ledger, 
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
 import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
-import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, siegeScenario, type Siege } from './siege.ts';
+import { LIMIT, RETIRED, SIEGE0, fit, readDesign, readSiege, shapeRocks, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { spares } from './editing.ts';
 import { readOwn, type Own } from './keys.ts';
@@ -164,6 +164,16 @@ interface State {
   /** says what something is, the first time only */
   meet: (id: string) => void;
   setSiege: (p: Partial<Siege>) => void;
+  /** while the player shapes the ground: the siege as it was, and which rock is picked */
+  ground: { was: Siege; pick: number | null } | null;
+  /** Starts shaping the ground from the current shape. Sandbox and Simulator, while building. */
+  editGround: () => void;
+  /** Live change while shaping: no refit, no undo step. */
+  setRocks: (rocks: Box[], pick?: number | null) => void;
+  /** Keeps the new ground: refits the castle once, one undo step. */
+  groundDone: () => void;
+  /** Puts the ground back as it was. */
+  groundCancel: () => void;
   begin: (d: Difficulty, army?: Army) => void;
   beginLong: (d: Level, army?: Army) => void;
   mend: (id?: string) => void;
@@ -247,7 +257,7 @@ export const useGame = create<State>((set, get) => {
     journey:firstJourney(), arrival:false,
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [],
-    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
+    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
@@ -288,7 +298,7 @@ export const useGame = create<State>((set, get) => {
         if (!long) { set({ screen: show ? 'long' : 'title', ...(show ? {} : { sid: 'timber', bp: SCENARIOS.timber.starter }) }); return; } bp = wholeYard(long.blueprint); Object.assign(used, long.village.used);
       } else if (raw) try { const d = readDesign(raw, own, get().journey); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
       const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
-      row = ''; set({ sid: id, bp, sv, long, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
+      row = ''; set({ sid: id, bp, sv, long, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
       if(show&&n){
         const {journey,checkpoint}=get()
         checkpoint({stop:n,screen:'yard',page:0,begun:journey.begun.includes(n)?journey.begun:[...journey.begun,n]})
@@ -329,9 +339,21 @@ export const useGame = create<State>((set, get) => {
     say: m => { clearTimeout(toastT); set({ toast: m }); toastT = setTimeout(() => set({ toast: null }), 4200); },
     meet: id => { const s = get(); if (s.seen.includes(id) || has('bench')) return; const seen = [...s.seen, id]; set({ seen, news: id }); keep('seen', seen); },
     setSiege: p => {
-      const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = p.shape !== undefined || p.moat !== undefined || p.large !== undefined ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
+      const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = p.shape !== undefined || p.moat !== undefined || p.large !== undefined || p.rocks !== undefined ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
       remember({ siege, bp: lost || bp.units.length < s.bp.units.length ? bp : s.bp }); keep(`siege:${s.sid}`, siege); if (lost) s.say(`${lost} ${lost === 1 ? 'piece does' : 'pieces do'} not fit the new yard. Undo brings them back.`);
     },
+    editGround: () => {
+      const s = get(), m = modeOf(s.sid); if (s.ground || s.phase !== 'build' || (m !== 'sandbox' && m !== 'simulator')) return;
+      set({ ground: { was: s.siege, pick: null }, siege: { ...s.siege, shape: 'custom', rocks: shapeRocks(s.siege) }, tool: 'select', sel: null, panel: false });
+    },
+    setRocks: (rocks, pick) => { const g = get().ground; if (g) set({ siege: { ...get().siege, rocks }, ground: { ...g, pick: pick === undefined ? g.pick : pick } }); },
+    groundDone: () => {
+      const s = get(), g = s.ground; if (!g) return; const siege = readSiege(s.siege), bp = fit(s.bp, siegeScenario(siege)), lost = s.bp.pieces.length - bp.pieces.length;
+      set({ ground: null, siege: g.was }); // so the undo step remembers the ground as it was
+      remember({ siege, bp: lost || bp.units.length < s.bp.units.length ? bp : s.bp }); keep(`siege:${s.sid}`, siege);
+      if (lost) s.say(`${lost} ${lost === 1 ? 'piece was' : 'pieces were'} inside rock and ${lost === 1 ? 'was' : 'were'} removed. Undo brings ${lost === 1 ? 'it' : 'them'} back.`);
+    },
+    groundCancel: () => { const g = get().ground; if (g) set({ siege: g.was, ground: null }); },
     begin: (d, army) => { const sv = newSurvival(d, (Date.now() % 1e6) + 1, army); void (async () => { await save('survival', sv); await forget('survival:run'); await forget('log:survival'); await forget('last:survival'); await get().open('survival'); if (!storage.usable) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); })(); },
     beginLong: (level, army) => { const long = newVillage(level, (Date.now() % 1e6) + 1, army); void (async () => { send({ t: 'stop' }); runId++; set({ long }); await save('long', long); await forget('log:long'); await get().open('long'); if (!storage.usable && get().phase !== 'run') { set({ sid: 'long', long, bp: wholeYard(long.blueprint), screen: 'play', phase: 'build', tool: 'select', sel: null }); get().start(); } })(); },
     heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
