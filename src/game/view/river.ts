@@ -1,5 +1,6 @@
 // Lake River Water. Keep the tested Standard lighting model so that the
 // cast, banks and water share the director's shadows and exposure.
+import { aerialPerspective } from '../campaign/haze.ts';
 import { ShaderLib } from 'three';
 
 const varyings = /* glsl */ `
@@ -26,7 +27,9 @@ const vertex = /* glsl */ `
 const header = /* glsl */ `
   uniform sampler2D surfMap;
   uniform float baked, uTime;
-  #ifndef ATLAS
+  #ifdef ATLAS
+    uniform float atlasView;
+  #else
     uniform float uWet, mirror;
     uniform vec3 uWind;
     uniform vec2 reach;
@@ -76,6 +79,9 @@ const color = /* glsl */ `
       field = mix(field,branch,tributary.x);
     }
     float contact = tributary.z;
+    // Broader highlights hold the current together in the overhead atlas.
+    detailFade = max(detailFade, atlasView*.85);
+    deep = mix(deep,vec3(.008,.079,.104),atlasView);
   #else
     // The gameplay surface stays at the simulation plane. Here the bank
     // attribute is distance from the nearest real edge of the crossing.
@@ -120,6 +126,11 @@ const color = /* glsl */ `
   vec3 glint = vec3(1.,.9,.70)*pow(sun,185.-.01*440.)*.27;
   vec3 water = mix(bedCol,sky,.055+fres*.88)+glint;
   water += vec3(.045,.068,.062)*(h-.32)*smoothstep(.0,.13,d);
+  #ifdef ATLAS
+    float streak = smoothstep(.51,.79,h+field.x*.29);
+    water += atlasView * (vec3(.125,.20,.18)*streak + vec3(.026,.10,.088)*exp(-3.*d));
+    foam += atlasView*(1.-smoothstep(.0,.18,d))*(.16+streak*.32);
+  #endif
   diffuseColor.rgb = max(vec3(.002),mix(water,vec3(.59,.69,.64),min(foam,.65)));
 `;
 
@@ -137,6 +148,12 @@ export function riverShader(impacts: string) {
     fragmentShader: varyings + header + standard.fragmentShader
       .replace('#include <color_fragment>', color.replace('#include <river_impacts>', impacts))
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix)*N);')
+      .replace('#include <opaque_fragment>', `
+        #ifdef ATLAS
+          ${aerialPerspective('riverPosition')}
+        #endif
+        #include <opaque_fragment>
+      `)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = .01;'),
   };
 }

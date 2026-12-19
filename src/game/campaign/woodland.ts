@@ -7,7 +7,7 @@ const { sin, cos, PI } = Math;
 const tau = PI * 2;
 type Habit = 'fir' | 'spruce' | 'broadleaf';
 
-function tree(habit: Habit, high: boolean) {
+function tree(habit: Habit, high: boolean, distant = false) {
   const leafy = habit === 'broadleaf',
     narrow = habit === 'spruce';
   const positions: number[] = [],
@@ -34,8 +34,12 @@ function tree(habit: Habit, high: boolean) {
   const axis = (a: number) => new T.Vector3(cos(a), 0, sin(a));
   const stem = (t: number) => new T.Vector3((leafy ? 0.21 : 0.085) * sin(t * 5) * t, 6.7 * t, 0.14 * t * sin(t * 6.7));
   // Tapered, flared roots and an uneven, bark-covered bole.
-  const sides = high ? 9 : 6;
-  const levels = high ? [-0.066, 0, 0.079, 0.18, 0.36, 0.56, 0.73, 0.87, 0.953] : [-0.066, 0.04, 0.28, 0.65, 0.91, 0.953];
+  const sides = distant ? 4 : high ? 9 : 6;
+  const levels = distant
+    ? [-0.066, 0.42, 0.91]
+    : high
+      ? [-0.066, 0, 0.079, 0.18, 0.36, 0.56, 0.73, 0.87, 0.953]
+      : [-0.066, 0.04, 0.28, 0.65, 0.91, 0.953];
   for (let i = 0; i < levels.length; i++) {
     const t = levels[i],
       origin = stem(t),
@@ -117,7 +121,7 @@ function tree(habit: Habit, high: boolean) {
   if (leafy) {
     // Build a high, uneven crown around individual forks. Keep some air
     // under the canopy for camps and characters on the low roads.
-    for (let j = 0; j < 10; j++) {
+    for (let j = 0; j < 10; j += distant ? 2 : 1) {
       const a = j * 2.4,
         t = 0.26 + j * 0.056;
       const root = stem(t),
@@ -125,8 +129,8 @@ function tree(habit: Habit, high: boolean) {
           .multiplyScalar(0.72 + 0.29 * random() - t * 0.51)
           .add(root);
       origin.y += 0.6 + random() * 0.46;
-      fork(root, origin, a, 0.098 - 0.063 * t);
-      const count = high ? 6 : 4;
+      if (!distant) fork(root, origin, a, 0.098 - 0.063 * t);
+      const count = distant ? 3 : high ? 6 : 4;
       for (let k = 0; k < count; k++) {
         const angle = a + (k === 0 ? PI : random() * 3.7 - 1.85);
         const len = (1.12 + 0.49 * random()) * (1.14 - 0.45 * t);
@@ -140,7 +144,7 @@ function tree(habit: Habit, high: boolean) {
   } else {
     // A spiral with local breaks keeps the lower branches heavy and
     // preserves the outline while avoiding regular, stacked rings.
-    const count = (narrow ? 11 : 10) * (high ? 6 : 4);
+    const count = (narrow ? 11 : 10) * (distant ? 1.5 : high ? 6 : 4);
     for (let j = 0; j < count; j++) {
       const v = j / count,
         a = j * 2.4 + random() * 0.38;
@@ -179,7 +183,7 @@ function tree(habit: Habit, high: boolean) {
   return g;
 }
 
-export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture, high: boolean) {
+export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture, high: boolean, atlas?: T.IUniform<number>) {
   const clock = { value: 0 };
   const mat = new T.MeshLambertMaterial({ map, alphaTest: 0.27, side: T.DoubleSide, vertexColors: true });
   mat.onBeforeCompile = (shader) => {
@@ -197,19 +201,31 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
     transformed.z += height*height*.044*sin(.8*wind)+flex*.014*sin(2.9*wind+position.z);
   `,
       );
+    if (atlas) {
+      shader.uniforms.atlas = atlas;
+      shader.vertexShader =
+        'uniform float atlas;\n' +
+        shader.vertexShader.replace('#include <project_vertex>', 'transformed *= atlas;\n#include <project_vertex>');
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <color_vertex>',
+        '#include <color_vertex>\nif(uv.x>.5 && uv.y<.5) vColor.rgb = color.rgb * .57;',
+      );
+    }
     // Lighting follows the crown, even on the underside of a two-sided spray.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
     );
   };
+  // The close and overhead forests may share one renderer.
+  mat.customProgramCacheKey = () => (atlas ? 'groves' : 'woodland');
   const batches = new Map<string, { habit: Habit; at: T.Matrix4[] }>();
   for (const matrix of trees) {
     const x = matrix.elements[12],
       z = matrix.elements[14];
     const r = hash(x, z);
-    const habit = r < 0.18 && matrix.elements[13] < 4 ? 'broadleaf' : r > 0.57 ? 'spruce' : 'fir';
-    const key = habit + ':' + Math.floor(x / 32) + ':' + Math.floor(z / 32);
+    const habit = r < (atlas && z > -4 ? 0.78 : 0.18) && matrix.elements[13] < 4 ? 'broadleaf' : r > 0.57 ? 'spruce' : 'fir';
+    const key = atlas ? habit : habit + ':' + Math.floor(x / 32) + ':' + Math.floor(z / 32);
     let batch = batches.get(key);
     if (!batch) batches.set(key, (batch = { habit, at: [] }));
     batch.at.push(matrix);
@@ -218,7 +234,7 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
   const meshes: T.InstancedMesh[] = [];
   for (const { habit, at } of batches.values()) {
     let model = models.get(habit);
-    if (!model) models.set(habit, (model = tree(habit, high)));
+    if (!model) models.set(habit, (model = tree(habit, high, !!atlas)));
     const mesh = new T.InstancedMesh(model, mat, at.length);
     mesh.name = 'Edrun ' + habit;
     mesh.castShadow = high;
@@ -227,7 +243,12 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
     at.forEach((m, j) => {
       mesh.setMatrixAt(j, m);
       const r = hash(m.elements[14], m.elements[12]);
-      mesh.setColorAt(j, new T.Color().setRGB(0.79 + 0.39 * r, 0.89 + 0.19 * r, 1.17 - 0.32 * r));
+      const tint = new T.Color().setRGB(0.79 + 0.39 * r, 0.89 + 0.19 * r, 1.17 - 0.32 * r);
+      if (atlas && habit === 'broadleaf' && m.elements[14] > -4 && m.elements[12] < 15) {
+        const fall = hash(Math.floor(m.elements[12] / 4), Math.floor(m.elements[14] / 4));
+        tint.setRGB(1.52 + 2.52 * fall * fall, 1.32 - 0.34 * fall, 0.64 - 0.31 * fall);
+      }
+      mesh.setColorAt(j, tint);
     });
     parent.add(mesh);
     meshes.push(mesh);
@@ -235,6 +256,7 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
   return {
     tick(seconds: number) {
       clock.value = seconds;
+      if (atlas) for (const mesh of meshes) mesh.visible = atlas.value > 0.01;
     },
     dispose() {
       for (const mesh of meshes) {

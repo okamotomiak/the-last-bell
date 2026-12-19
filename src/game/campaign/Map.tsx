@@ -9,11 +9,12 @@ import { director } from './director.js';
 import { feastShot } from './reel.ts';
 import type { Frame } from './playback.ts';
 import type { V3 } from '../../sim/model.ts';
-import { frontier } from './frontier.ts';
+import { frontier, valleyMist } from './frontier.ts';
+import { placeRibbon, type Bounds } from './ribbon.ts';
 import { useGame } from '../store.ts';
 
 const cameras: Record<string, [V3, V3, number?]> = {
-  road: [[-17, 39, 49], [-18, 2.1, 6], 42],
+  road: [[-24, 37, 48], [-18, 2.1, 6], 42],
   kingdom: [[0, 72, 43], [0, 2, -2], 49],
   city: [
     [10, 19, 46],
@@ -55,8 +56,8 @@ const cameras: Record<string, [V3, V3, number?]> = {
   arrival: [[-13, 10.8, 36], [-1, 4.4, 16], 34],
 };
 const regions = [
-  ['The Bellmarch', -34, 24],
-  ['Kingsbell', 4, 9],
+  ['The Bellmarch', -31, 22],
+  ['Kingsbell', 2, 2.6],
   ['The Greywater', -11, -4],
   ['The Thornwild', -6, -23],
   ['The Ashen Reach', 31, 9],
@@ -69,11 +70,7 @@ function route(scene: T.Scene, sample: (x: number, z: number) => number, wins: n
   const points = routes[0].slice(0, [0, 6, 9, 11, 12][wins]);
   const road = new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)));
   const beads = road.getSpacedPoints(Math.ceil(road.getLength() / 1.05));
-  const mesh = new T.InstancedMesh(
-    new T.SphereGeometry(0.123, 7, 5),
-    new T.MeshBasicMaterial({ color: 0xffdc90 }),
-    beads.length,
-  );
+  const mesh = new T.InstancedMesh(new T.SphereGeometry(0.123, 7, 5), new T.MeshBasicMaterial({ color: 0xffdc90 }), beads.length);
   beads.forEach(({ x, z }, i) => {
     const surface = Math.abs(z - 15) < 1.1 && Math.abs(x + 22) < 3.1 ? 2.39 : sample(x, z);
     mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(x, Math.max(0, surface) + 0.115, z));
@@ -132,7 +129,10 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       const film = director(playerModels(), map, hall, library.ready);
       const trail = route(map.scene, map.hm.h, wins);
       const veil = frontier(map.hm.h, wins);
+      if (quality !== 'low') valleyMist(map.hm.h, veil);
       map.scene.add(veil);
+      const compact = matchMedia('(max-width: 1020px), (max-height: 565px)');
+      const rose = host.querySelector<HTMLElement>('.wind-rose')!;
       const names = host.querySelectorAll<HTMLElement>('.province');
       const anchors = regions.map(([, x, z]) => new T.Vector3(x, Math.max(1, map.hm.h(x, z)), z));
       r.shadowMap.enabled = true;
@@ -187,10 +187,13 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       ctl.addEventListener('start', reveal);
       function place() {
         if (!['road', 'kingdom'].includes(name)) return;
-        const occupied: { x: number; y: number; width: number }[] = [];
+        rose.style.setProperty('--bearing', ctl.getAzimuthalAngle() + 'rad');
+        const occupied: Bounds[] = [];
+        const small = compact.matches;
         const travel =
           departure && moving.current && !calmMode() ? Math.min(1, Math.max(0, (performance.now() - departure) / 1530)) : 1;
         if (travel >= 1) departure = 0;
+        const visible: { label: HTMLElement; pin: Bounds }[] = [];
         labels.forEach((label, i) => {
           const marching = leg && i === wins && travel < 1;
           if (leg && marching) {
@@ -200,27 +203,33 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
           v.project(camera);
           const x = ((v.x + 1) * w) / 2,
             y = ((1 - v.y) * h) / 2;
-          label.hidden = v.z > 1 || x < 14 || x > w - 14 || y < 16 || y > h - 9;
-          // Keep a selected site's caption within the map while panning.
-          label.style.setProperty('--shift', Math.max(0, 88 - x) - Math.max(0, x + 88 - w) + 'px');
+          label.hidden = v.z > 1 || x < 14 || x > w - 14 || y < 32 || y > h - 9;
           label.style.left = x + 'px';
           label.style.top = y + 'px';
           label.classList.toggle('marching', !!marching);
           if (!label.hidden) {
-            occupied.push({ x, y: y - 22, width: 23 });
-            if (
-              label.getAttribute('aria-pressed') === 'true' ||
-              (label.dataset.locked === 'false' && label.dataset.held === 'false')
-            ) {
-              occupied.push({ x, y: y - (h < 420 ? 56 : 66), width: 78 });
-            }
+            const pin = { x, y: y - (small ? 20 : 24), width: small ? 19 : 24, height: small ? 22 : 27 };
+            occupied.push(pin);
+            if (label.dataset.pursuit === 'true') occupied.push({ x: x + pin.width + 6, y: pin.y + 8, width: 11, height: 13 });
+            visible.push({ label, pin });
           }
         });
+        const selected = (label: HTMLElement) => label.getAttribute('aria-pressed') === 'true';
+        visible.sort((a, b) => Number(selected(b.label)) - Number(selected(a.label)));
+        for (const { label, pin } of visible) {
+          const caption = placeRibbon(pin, small ? 86 : 102, w, h, occupied);
+          label.toggleAttribute('data-crowded', !caption);
+          if (caption) {
+            label.style.setProperty('--dx', caption.x - pin.x + 'px');
+            label.style.setProperty('--dy', caption.y - pin.y + 'px');
+            if (selected(label) || (label.dataset.locked === 'false' && label.dataset.held === 'false')) occupied.push(caption);
+          }
+        }
         names.forEach((label, i) => {
           v.copy(anchors[i]).project(camera);
           const x = ((v.x + 1) * w) / 2,
             y = ((1 - v.y) * h) / 2;
-          const radius = label.textContent!.length * (h < 420 ? 4.5 : 6.5);
+          const radius = label.textContent!.length * (h < 420 || w <= 800 ? 4.8 : 7) + (w <= 800 ? 0 : 24);
           label.hidden =
             v.z > 1 ||
             x < radius ||
@@ -228,11 +237,11 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
             y < 25 ||
             y > h - 60 ||
             camera.position.y < 22 ||
-            occupied.some((pt) => Math.abs(x - pt.x) < radius + pt.width && Math.abs(y - pt.y) < 32);
+            occupied.some((pt) => Math.abs(x - pt.x) < radius + pt.width && Math.abs(y - pt.y) < pt.height + 15);
           if (!label.hidden) {
             label.style.left = x + 'px';
             label.style.top = y + 'px';
-            occupied.push({ x, y, width: radius });
+            occupied.push({ x, y, width: radius, height: 17 });
           }
         });
       }
@@ -300,6 +309,11 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       ctl.addEventListener('change', () => {
         dirty = true;
       });
+      // Selection can change without a render when reduced motion is on.
+      const selection = new MutationObserver(() => {
+        dirty = true;
+      });
+      labels.forEach((label) => selection.observe(label, { attributes: true, attributeFilter: ['aria-pressed'] }));
       cameraCommand.current = view;
       let previous: Frame | undefined, observed: Frame | undefined;
       const render = (now: number) => {
@@ -324,7 +338,9 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         const enteringFilm = observed !== f && feastShot(cut);
         observed = f;
         if (
-          !enteringFilm && !f.screening && !document.hidden &&
+          !enteringFilm &&
+          !f.screening &&
+          !document.hidden &&
           (dirty || f !== previous || (!calm && !f.paused && now - last >= (cut ? 27 : 45)))
         ) {
           if (previous !== f && cut && !calm && ['1b0-0', '1b2-0', '1b5-0', '1b7-0', '3e1-0'].includes(cut.id)) {
@@ -358,8 +374,9 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
             p.y = Math.max(p.y, map.hm.h(p.x, p.z) + 0.78, 0.8);
             ctl.update();
             veil.material.uniforms.seconds.value = time;
-            veil.material.uniforms.opacity.value = T.MathUtils.smoothstep(p.y, 13, 37);
-            update(map, time, camera);
+            // Let the overhead detail recede with the camera on a dive.
+            update(map, time, camera, veil.visible || !!flight);
+            veil.material.uniforms.opacity.value = map.atlas.value;
           }
           r.toneMappingExposure = cut?.id === '1b0-0' && !glass ? 0.57 : take?.scene === hall.scene ? 1.03 : 1.18;
           if (cut && glass)
@@ -376,6 +393,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         frame = requestAnimationFrame(render);
       };
       clean = () => {
+        selection.disconnect();
         ob.disconnect();
         ctl.dispose();
         trail?.geometry.dispose();
@@ -418,6 +436,9 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
             {name}
           </span>
         ))}
+        <div className="wind-rose">
+          <i>N</i>
+        </div>
       </div>
       {state && <p role="status">{state}</p>}
     </div>

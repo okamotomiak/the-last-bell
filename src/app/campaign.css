@@ -165,56 +165,89 @@
   pointer-events: auto;
   padding: 3px;
 }
+/* Standards hang from a brass crosspiece. Their tips stay on the stop. */
+.road-pins button {
+  --metal: linear-gradient(112deg, #70441f, #f3c77a 23%, #fff0b8 41%, #ba7938 74%, #f4d88a);
+  --cloth: #13504a;
+  filter: drop-shadow(0 1px 1px #150f08) drop-shadow(0 3px 3px #16140899);
+}
 .road-pins button b {
   --size: 39px;
+  --cut: polygon(0 0, 100% 0, 100% 74%, 50% 100%, 0 74%);
   display: grid;
   place-items: center;
+  position: relative;
+  isolation: isolate;
   width: var(--size);
-  height: var(--size);
-  border: 2px solid #edc37d;
-  background: #172320;
+  height: calc(var(--size) * 1.22);
+  padding-bottom: 6px;
   color: var(--color-chalk);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 2px #352e21,
-    0 3px 6px #14110abf;
   font: 600 24px/1 var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: 0 2px 1px #130e09;
 }
-.road-pins button[data-locked='true'] b {
-  background: #333b36;
+.road-pins button b:before,
+.road-pins button b:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--metal);
+  clip-path: var(--cut);
+}
+.road-pins button b:after {
+  inset: 2px 2px 3px;
+  background:
+    linear-gradient(93deg, #04110d77, #ffe3a024 21%, transparent 38%, #0a0d134d 74%, transparent),
+    repeating-linear-gradient(12deg, transparent 0 2px, #110d071c 2px 3px), var(--cloth);
+}
+.road-pins button:before {
+  content: '';
+  position: absolute;
+  inset: 1px 0 auto;
+  height: 4px;
+  background: var(--metal);
+  box-shadow: 0 1px 1px #2e180f;
+  z-index: 1;
+}
+.road-pins button[data-locked='true'] {
+  --cloth: #293133;
+  --metal: linear-gradient(105deg, #917248, #e8d7b7 30%, #af9470);
   color: #e2d8bd;
-  border-color: #ada68b;
 }
-.road-pins button[data-held='true'] b {
-  background: #225244;
+.road-pins button:is([aria-pressed='true'], :hover, :focus-visible) {
+  --metal: linear-gradient(100deg, #f1bd5b, #fff6bf 45%, #eaad43);
+  filter: drop-shadow(0 2px 2px #221807) drop-shadow(0 0 6px #ffd16bad);
 }
-.road-pins button[aria-pressed='true'] b,
-.road-pins button:hover b {
-  background: #eeb563;
-  color: #161d1c;
-  border-color: #fff2c4;
-  box-shadow:
-    0 0 0 2px #483317,
-    0 0 0 5px #efba6696,
-    0 5px 8px #201609aa;
+.road-pins button:is([aria-pressed='true'], :hover, :focus-visible) b:after {
+  inset: 3px 3px 5px;
+}
+.road-pins button:is(:hover, :focus-visible) b {
+  color: #ffdd8d;
 }
 .road-pins button > span {
   position: absolute;
-  translate: var(--shift, 0) 0;
+  left: 50%;
+  top: 50%;
+  translate: calc(-50% + var(--dx, 0px)) calc(-50% + var(--dy, -50px));
   pointer-events: none;
-  bottom: calc(100% + 4px);
-  padding: 4px 10px;
+  width: max-content;
+  padding: 5px 20px 6px;
   white-space: nowrap;
-  background: #131c1df2;
-  border: 1px solid var(--rule);
-  color: var(--color-chalk);
-  font-size: 1rem;
-  font-weight: 700;
-  box-shadow: 0 2px 4px #17171175;
+  color: #ffedc9;
+  font:
+    600 1.1rem/1.16 var(--font-display),
+    serif;
+  letter-spacing: 0.015em;
+  background: linear-gradient(90deg, #132223, #223934, #132223);
+  border-block: 1px solid #e7be73;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%);
+}
+.road-pins button[data-crowded] > span {
+  display: none;
 }
 .road-pins button[aria-pressed='true'] > span {
-  color: #ffd487;
-  border-color: var(--color-ochre);
+  color: #ffdb8e;
 }
 .road-pins button:is([aria-pressed='true'], :hover, :focus-visible) {
   z-index: 4;
@@ -518,6 +551,22 @@
   white-space: nowrap;
   font-variant: small-caps;
 }
+.province::after,
+.province::before {
+  content: '';
+  position: absolute;
+  top: 52%;
+  height: 1px;
+  width: 1.2em;
+  left: calc(100% + 5px);
+  background: linear-gradient(90deg, currentColor, transparent);
+  filter: drop-shadow(0 1px 1px #131913);
+}
+.province::before {
+  left: auto;
+  right: calc(100% + 8px);
+  transform: rotate(180deg);
+}
 .province:nth-child(3) {
   color: #d9f2ee;
   letter-spacing: 0.15em;
@@ -557,25 +606,71 @@
   top: 43%;
   transform: rotate(-8deg);
 }
-.road-pins button[data-current='true'][data-held='false'] b {
-  background: linear-gradient(95deg, #143b31, #296a57, #183e36);
-  border-color: #ffda8d;
-  box-shadow:
-    0 0 0 2px #422b13,
-    0 0 0 4px #e3ab4e,
-    0 0 18px 6px #fff29ba1;
+.road-pins button[data-current='true'][data-held='false'] {
+  --cloth: #11625a;
+  filter: drop-shadow(0 2px 2px #221807) drop-shadow(0 0 6px #ffdf83cb);
 }
-.road-pins button[data-current='true'][data-held='false'] b:after {
+/* The rose turns with the map. North stays legible on a full orbit. */
+.wind-rose {
+  position: absolute;
+  top: 34px;
+  transform: rotate(var(--bearing));
+  left: 32px;
+  width: 57px;
+  aspect-ratio: 1;
+  border: 1px solid #f3cd83;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #1b1b15bb,
+    inset 0 0 0 3px #26241f;
+  background: radial-gradient(circle, #202621 58%, transparent 59%), repeating-conic-gradient(#eacb90 0 1deg, #1d211f 1deg 15deg);
+  filter: drop-shadow(0 2px 2px #091a1aab);
+}
+.wind-rose:before,
+.wind-rose:after {
   content: '';
   position: absolute;
-  z-index: -1;
-  top: 50%;
-  width: 78%;
-  height: 69%;
-  background: #19473d;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  inset: -6px;
+  background: conic-gradient(
+    #ffe4a1 0 12.5%,
+    #a0703f 12.5% 25%,
+    #f5d18c 25% 37.5%,
+    #835a39 37.5% 50%,
+    #f5d18c 50% 62.5%,
+    #835a39 62.5% 75%,
+    #f5d18c 75% 87.5%,
+    #896339 87.5%
+  );
+  clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
+}
+.wind-rose:before {
+  transform: rotate(45deg) scale(0.61);
+}
+.wind-rose i {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  font:
+    600 17px/1 var(--font-display),
+    serif;
+  transform: translateY(-42px) rotate(calc(-1 * var(--bearing)));
+  color: #ffe7b5;
+  text-shadow:
+    0 1px 2px #1f1306,
+    0 0 5px #1f1306;
+}
+@media (max-width: 850px), (max-height: 620px) {
+  .wind-rose {
+    display: none;
+  }
 }
 @media (max-height: 565px), (max-width: 800px) {
+  .province::after,
+  .province::before {
+    display: none;
+  }
   .province {
     font-size: 16px;
     letter-spacing: 0.055em;

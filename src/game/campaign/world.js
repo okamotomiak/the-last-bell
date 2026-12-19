@@ -1,4 +1,5 @@
 import { waterMesh } from '../view/water.ts';
+import { atlasGrove, flyway } from './atlas.ts';
 import { woodland } from './woodland.ts';
 import { meadow } from './meadow.ts';
 import { pasture } from './pasture.js';
@@ -226,7 +227,8 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     random = rng(47281),
     hm = heights(),
     groundDetail = {value:0},
-    ground = landscape(hm, surface, groundDetail, kit.turf);
+    atlas = { value: 0 },
+    ground = landscape(hm, surface, groundDetail, kit.turf, atlas, ticks);
   const h = hm.h,
     B = {},
     marks = [],
@@ -767,6 +769,9 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   }
 
   const farms = (B.town_farm ?? []).map(([m]) => [m.elements[12], m.elements[14]]);
+  const birds = low ? null : flyway();
+  if (birds) scene.add(birds.flock);
+  const groves = atlasGrove(scene, ground.geometry, h, pineCandidates, kit.canopy, low, wins, atlas);
   const grass = meadow(scene, pasture(h, low, farms, burned), !low, low ? 12 : 19);
   const forest = kit.canopy && B.land_pine
     ? woodland(scene, B.land_pine.map(([matrix]) => matrix), kit.canopy, !low)
@@ -793,12 +798,16 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     }
   }
   const rivers = water(hm, quality, fordStones);
+  rivers.mesh.material.uniforms.atlasView = atlas;
   scene.add(rivers.mesh);
   const sets = countryside(scene, kit.props, h, low, wins, wheels, kit.verges);
   return {
     scene,
     sets,
     forest,
+    atlas,
+    groves,
+    birds,
     grass,
     props: kit.props,
     sun,
@@ -810,6 +819,8 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     dispose() {
       grass.dispose();
       forest?.dispose();
+      groves?.dispose();
+      birds?.dispose();
       sets.dispose();
       scene.remove(rivers.mesh);
       rivers.dispose();
@@ -870,13 +881,17 @@ function smokeOverFields(plots) {
   smoke.renderOrder = 9;
   return smoke;
 }
-export function update(world, time, camera) {
+export function update(world, time, camera, atlasView = false) {
+  const aerial = atlasView ? ss(14, 34, camera.position.y) : 0;
+  world.atlas.value = aerial;
+  world.groves?.tick(time);
+  world.birds?.tick(time, aerial);
   ticks.value = time;
   world.rivers.cull(camera);
   world.grass.tick(time, camera.position);
   world.forest?.tick(time);
-  world.sets.tick(time, camera);
+  world.sets.tick(time, camera, atlasView);
   world.vault.position.copy(camera.position);
-  world.scene.fog.density = 0.0078 / Math.max(1, camera.position.y / 35);
+  world.scene.fog.density = lerp(0.0078, 0.0041, aerial) / Math.max(1, camera.position.y / 35);
   world.wheels.forEach((g) => (g.rotation.z = time * 0.28));
 }

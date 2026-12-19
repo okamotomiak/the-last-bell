@@ -1,3 +1,4 @@
+import { aerialPerspective } from './haze.ts';
 import * as T from 'three';
 import { TerrainNS as Terrain, createSeededRandom } from 'three.terrain.js';
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
@@ -307,7 +308,7 @@ export function heights() {
     }
   return { values, h: (x, z) => sample(values, x, z) };
 }
-export function landscape(hm, tex, detail = {value:0}, turf) {
+export function landscape(hm, tex, detail = {value:0}, turf, atlas, ticks) {
   const { values } = hm;
   const g = new T.PlaneGeometry(span, span, N, N).rotateX(-Math.PI * 0.5);
   const pos = g.attributes.position;
@@ -376,13 +377,15 @@ export function landscape(hm, tex, detail = {value:0}, turf) {
       s.uniforms.turf = { value: turf };
       s.fragmentShader = 'uniform sampler2D turf;\n' + s.fragmentShader;
     }
+    s.uniforms.atlasView = atlas;
+    s.uniforms.seconds = ticks;
     s.uniforms.detail = detail;
     s.uniforms.surf = { value: tex };
     s.vertexShader =
-      'attribute vec3 layer; varying vec3 layers, wpt;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n layers=layer;wpt=position;');
+      'attribute vec4 countryside; varying vec4 atlasLand; attribute vec3 layer; varying vec3 layers, wpt;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n layers=layer;wpt=position;atlasLand=countryside;');
     s.fragmentShader =
-      'uniform float detail; uniform highp sampler2DArray surf; varying vec3 layers, wpt;\n' +
+      'uniform float detail, atlasView, seconds; varying vec4 atlasLand; uniform highp sampler2DArray surf; varying vec3 layers, wpt;\n' +
       s.fragmentShader.replace(
         '#include <color_fragment>',
         `
@@ -409,8 +412,45 @@ export function landscape(hm, tex, detail = {value:0}, turf) {
        diffuseColor.rgb *= mix(vec3(1.), clamp(grain*1.95,.55,1.37),.57*nearLens);
      }
      diffuseColor.rgb*=1.+.7*(texture(surf,vec3(p/13.,6.)).r-.5);
+     if (atlasView > .001) {
+       // Relief and weathering must read from a hundred units away.
+       float shelter = atlasLand.x;
+       vec3 land = diffuseColor.rgb;
+       float flakes = texture(surf,vec3((p+vec2(wpt.y*.63,0.))/14.,5.)).r;
+       float stone = layers.y;
+       float edge = smoothstep(.18,.8,stone);
+       float weather = clamp((flakes-.45)*1.3+shelter,-.65,.55);
+       float aspect = smoothstep(.07,.72,1.-edge);
+       float snow = smoothstep(10.,15.,wpt.y + 3.*weather - 3.*(1.-aspect));
+       float east = smoothstep(10.,31.,c.x)*smoothstep(-9.,2.,c.y);
+       float north = 1.-smoothstep(-21.,-3.,c.y);
+       land *= mix(vec3(.91,1.015,.94),vec3(.75,.84,.99),edge);
+       land *= mix(vec3(1.),vec3(.65,.81,.92),north*.85);
+       land = mix(land,vec3(.148,.14,.127),east*.5);
+       land = mix(land,vec3(.68,.79,.9),snow*.68);
+       land *= 1.+clamp(shelter*.52+weather*edge*.57,-.54,.55);
+       float pasture = atlasLand.z;
+       if(pasture > .0){
+         float row = dot(c,vec2(.23,1.))+sin(c.x*.76)*.09;
+         float straw = sin(row*19.+grit*3.)*.11+sin(row*6.4)*.07+grit*.45;
+         vec3 field = mix(vec3(.155,.206,.042),vec3(.66,.36,.054),atlasLand.w);
+         if(atlasLand.w < 0.) field = vec3(.061,.041,.033);
+         land = mix(land,field*(.74+straw),pasture*.87*(1.-.7*east));
+       }
+       land *= mix(vec3(1.),vec3(.17,.27,.19),atlasLand.y);
+       // A buff crown and dark worn wheel tracks along the King's road.
+       float way = layers.x;
+       land = mix(land,vec3(.53,.336,.143)*(.63+grit*.6),smoothstep(.51,.97,way)*.72);
+       land *= 1.-.23*smoothstep(.15,.42,way)*(1.-smoothstep(.47,.76,way));
+       float ripple = texture(surf,vec3((p+seconds*vec2(.32,.17))/48.,6.)).r;
+       land *= .80+.44*smoothstep(.26,.66,ripple);
+       diffuseColor.rgb = mix(diffuseColor.rgb,land,atlasView);
+     }
    `,
-      );
+      ).replace('#include <opaque_fragment>', `
+        ${aerialPerspective('wpt')}
+        #include <opaque_fragment>
+      `);
   };
   const land = new T.Mesh(g, mat);
   land.receiveShadow = true;

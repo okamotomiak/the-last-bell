@@ -217,8 +217,9 @@ export function countryside(scene, props, h, low, wins, wheels, verges) {
     cue(id, elapsed) {
       team?.pose(id, elapsed);
     },
-    tick(t, camera) {
-      for (const border of borders) border.tick(t, camera.position.y < 36);
+    tick(t, camera, atlas = false) {
+      const near = camera.position.y < 36 || (atlas && !low && camera.position.y < 99);
+      for (const border of borders) border.tick(t, near);
       growth.tick(t, camera);
     },
     dispose() {
