@@ -32,7 +32,8 @@ async function asset(path: string) {
     else globals.createImageBitmap = createImageBitmap;
   }
 }
-test('the remesh keeps its UVs, the knight keeps his geometry and all takes have finite landmarks', async () => {
+// Let the actor loader restore its browser globals before the top-level siege loads use them.
+await test('the remesh keeps its UVs, the knight keeps his geometry and all takes have finite landmarks', async () => {
   for (const [name, n] of [
     ['goodwife', 7996],
     ['knight', 8296],
