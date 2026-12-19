@@ -56,7 +56,7 @@ export const before: Record<number, Page[]> = {
       ['Teodor', 'I will not run from my brother.'],
       ['Ilse', "The king's guards have already pledged loyalty to him. You must go. Take whoever will follow you."],
     ),
-    saying('gate', "Being right is not the same as standing on Heaven's side."),
+    saying('gate', "Plant both feet on Heaven's side. A man with one foot on each side falls."),
     scene(
       'The Postern Gate',
       'gate',
@@ -67,7 +67,7 @@ export const before: Record<number, Page[]> = {
     ),
   ],
   2: [
-    saying('valley', 'A crown is a debt you pay your people for the rest of your life.'),
+    saying('valley', 'The one who serves the most becomes the one all others follow.'),
     scene(
       'Millford Bridge',
       'mill',
@@ -78,7 +78,7 @@ export const before: Record<number, Page[]> = {
     scene('Millford Bridge', 'mill', ['Brannoc', 'Archers up on the mill towers. Whoever holds the bridge holds the morning.']),
   ],
   3: [
-    saying('fields', 'The one who strikes first loses what he struck for.'),
+    saying('fields', 'Those who strike first always lose. Those who endure will rise.'),
     scene(
       'The Burning Fields',
       'fields',
@@ -93,7 +93,7 @@ export const before: Record<number, Page[]> = {
     ),
   ],
   4: [
-    saying('ford', 'Do not ring the bell for yourself.'),
+    saying('ford', 'Before you weep or ring, ask: for Heaven, for the land, or for yourself?'),
     scene(
       'Greywater Ford',
       'ford',
