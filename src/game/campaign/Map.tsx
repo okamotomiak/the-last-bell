@@ -7,6 +7,7 @@ import { capable, detailLibrary } from './detail.js';
 import { atmosphere } from '../view/atmosphere.js';
 import { lens } from './lens.js';
 import { wardrobe, fieldWeather } from './weather.js';
+import { living } from './living/index.js';
 import { director } from './director.js';
 import { filmShot } from './reel.ts';
 import type { Frame } from './playback.ts';
@@ -158,6 +159,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       const air = atmosphere(r, quality, 'all', () => { dirty = true; });
       const glass = lens(r, quality === 'low');
       const film = director(playerModels(), map, hall, library.ready);
+      const life = living(r, map, quality, () => { dirty = true; });
       const trail = route(map.scene, map.hm.h, wins);
       const veil = frontier(map.hm.h, wins);
       if (quality !== 'low') valleyMist(map.hm.h, veil);
@@ -442,11 +444,11 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
           r.toneMappingExposure = cut?.id === '1b0-0' && !glass ? 0.57 : take?.scene === hall.scene ? 1.03 : 1.18;
           const active = take?.scene ?? map.scene;
           const outside = active === map.scene ? map : take?.sky;
-          air.draw(active, camera, outside, time, {
+          life.draw(f, take, active, camera, time, calm, (storm: boolean, insert?: number) => air.draw(active, camera, storm ? null : outside, time, {
             cut: !!cut, shot: cut?.id === '5b0-1' ? 'forest' : cut?.shot ?? 'map', calm, glass: cut ? glass : null,
-            focus: take?.distance ?? camera.position.distanceTo(v),
+            focus: insert ?? take?.distance ?? camera.position.distanceTo(v),
             dusk: cut?.id === '1b0-0' ? (take ? 0.65 : 0.94) : 0,
-          });
+          }));
           place();
           dirty = false;
         }
@@ -460,6 +462,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         trail?.material.dispose();
         air.dispose();
         glass?.dispose();
+        life.dispose();
         film.dispose();
         weather.dispose();
         map.dispose();

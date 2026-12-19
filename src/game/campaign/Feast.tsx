@@ -1,14 +1,17 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { useGame } from '../store.ts';
 import type { Frame } from './playback.ts';
+import { candlePlate } from './living/plate.ts';
 import { filmShot } from './reel.ts';
 
 // Preload during the opening cue. The story clock owns audio,
 // captions, navigation and saves whether the movie can play or not.
 export default function CampaignFilm({ frame, src }: { frame: RefObject<Frame>; src: string }) {
+  const layer = useRef<HTMLCanvasElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = player.current!;
+    const moths = layer.current && candlePlate(layer.current);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let raf = 0,
       lastGoodFrame = -Infinity,
@@ -53,6 +56,7 @@ export default function CampaignFilm({ frame, src }: { frame: RefObject<Frame>; 
           });
         }
       }
+      moths?.draw(visible && !still && f.cue?.id === '1b0-1' ? video.currentTime : -1);
       if (f.screening !== visible) {
         f.screening = visible;
         video.style.opacity = visible ? '1' : '0';
@@ -62,6 +66,7 @@ export default function CampaignFilm({ frame, src }: { frame: RefObject<Frame>; 
     };
     sync();
     return () => {
+      moths?.dispose();
       closed = true;
       document.removeEventListener('visibilitychange', suspend);
       cancelAnimationFrame(raf);
@@ -71,15 +76,27 @@ export default function CampaignFilm({ frame, src }: { frame: RefObject<Frame>; 
   }, [frame, src]);
 
   return (
-    <video
-      className="feast-film"
-      ref={player}
-      muted
-      playsInline
-      preload="auto"
-      disablePictureInPicture
-      aria-hidden="true"
-      src={src}
-    />
+    <>
+      <video
+        className="feast-film"
+        ref={player}
+        muted
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        aria-hidden="true"
+        src={src}
+      />
+      {src.endsWith('kingsbell-feast.mp4') && (
+        <canvas
+          className="feast-film"
+          style={{ opacity: 1, background: 'transparent' }}
+          ref={layer}
+          width={1920}
+          height={1080}
+          aria-hidden="true"
+        />
+      )}
+    </>
   );
 }

@@ -28,7 +28,7 @@ const header = /* glsl */ `
   uniform sampler2D surfMap;
   uniform float baked, uTime;
   #ifdef ATLAS
-    uniform float atlasView;
+    uniform float atlasView, rise;
     #ifdef SKY_REFLECTION
       uniform float mirror;
       uniform sampler2D tDiffuse;
@@ -114,6 +114,21 @@ const color = /* glsl */ `
       float ring = abs(length(fract(cell)-.5)-age*.32);
       foam += uWet*.18*(1.-age)*(1.-smoothstep(.01,.055,ring))*detailFade;
     }
+  #endif
+  #ifdef ATLAS
+   if(rise>0.){
+     for(int i=0;i<3;i++){
+       vec2 center=i==0?vec2(-38.29,-5.23):i==1?vec2(-37.47,-5.30):vec2(-38.09,-5.51);
+       float age=rise-(i==0?1.82:i==1?2.36:.76);
+       if(age<0. || age>2.57)continue;
+       vec2 r=p-center-vec2(.068*age,0.);
+       float rad=length(r)+.003*sin(19.*r.x+17.*r.y+age)+.001*sin(41.*r.x-13.*r.y);
+       float f=rad-(.02+.48*age);
+       float w=(1.-smoothstep(0.02,.11+.06*age,abs(f)))*(1.-smoothstep(0.,2.57,age))*(i==2?.19:i==0?.7:1.);
+       sn+=r/max(.01,rad)*sin(89.*f)*.197*w;
+       foam+=.124*w*pow(.5+.5*sin(f*112.),5.)+.28*w*exp(-age*6.);
+     }
+   }
   #endif
   vec3 N = normalize(vec3(-sn.x,1.,-sn.y));
   float nv = clamp(dot(N,V),0.,1.);

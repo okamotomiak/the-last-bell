@@ -206,6 +206,7 @@ export function company(models, detail = {}, wardrobe = {}) {
       cast.set(name, actor);
     }
     const { root, mesh, bones: b, rest, expression } = cast.get(name);
+    root.performanceRig ??= { b, mesh, expression, name };
     root.userData.eyeHeight = (detail[name] || models[name])?.userData.eyes ?? (detail[name] && supporting[name]?.eyes);
     root.visible = true;
     root.position.set(x, 0, z);

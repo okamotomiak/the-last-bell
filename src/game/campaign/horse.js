@@ -244,6 +244,7 @@ export function leadHorse(props, stage, curves) {
   stage.add(root);
   return {
     root,
+    hooves: Object.entries(rig.bones).filter(([key]) => key.includes('pastern')).map(([, bone]) => bone),
     ride(rider, troupe, distance, time, wind) {
       // The rider and feet have the same travelled distance even when the shot eases.
       const pace = distance / 0.95;

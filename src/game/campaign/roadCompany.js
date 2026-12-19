@@ -68,6 +68,7 @@ function setFor(map, key, ending) {
     const source = rock && kit.outcrops ? mineral(kind) : kit[what],
       geo = source?.geometry ?? (what === 'peg' ? peg : box);
     const ob = new T.Mesh(geo, source?.material ?? paint(typeof what === 'number' ? what : 0x6b4329));
+    ob.userData.model = what;
     ob.scale.set(w, h, d);
     ob.position.set(x, y, z);
     ob.rotation.y = a;
@@ -110,6 +111,7 @@ function setFor(map, key, ending) {
   const update = [];
   const props = {};
   const floor = put(snow ? 0xc1cbcd : 0x594a37, 0, -0.15, 0, 46, 0.3, 34);
+  floor.userData.ground = true;
   if (kit.turf?.isTexture && !snow && key !== 'moor') {
     floor.material.map = own(kit.turf.clone());
     floor.material.map.wrapS = floor.material.map.wrapT = T.RepeatWrapping;
@@ -234,6 +236,7 @@ function setFor(map, key, ending) {
         const x = rand() * 7 - 3.5,
           z = rand() * 4 - 2;
         const m = new T.Mesh(pool, wet);
+        m.userData.pool = true;
         m.position.set(x, 0.031 + rand() * 0.005, z);
         m.rotation.x = -PI / 2;
         m.scale.set(0.17 + rand() * 0.48, 0.08 + rand() * 0.14, 1);
@@ -268,6 +271,7 @@ function setFor(map, key, ending) {
       rain,
       own(new T.LineBasicMaterial({ color: 0xcccff1, transparent: true, opacity: 0.86 })),
     );
+    drops.userData.streaks = true;
     scene.add(drops);
     update.push((t) => {
       drops.position.y = -((t * 5) % 2.9);
@@ -1731,7 +1735,7 @@ export function roadCompany(map, models, detail) {
     camera.fov = fov;
     camera.near = 0.04;
     camera.updateProjectionMatrix();
-    return { scene: set.scene, sky: set.sun ? set : null, distance: at.distanceTo(aim) };
+    return { ensemble: { cast, actors, steed: set.props.steed }, scene: set.scene, sky: set.sun ? set : null, distance: at.distanceTo(aim) };
   }
   return { film, dispose };
 }
