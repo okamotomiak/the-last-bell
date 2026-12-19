@@ -57,6 +57,8 @@ export interface Scenario {
   groups: Group[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
   /** set to false when driving every raider off should not end the run early */
   repel?: boolean;
+  /** Refugee carts leaving on the protected road in Act I. */
+  convoy?: number;
   /** the Long Siege: stores, houses, ideas and the wave it has reached */
   village?: Village;
   /** prebuilt castle, locked in the editor but destructible in battle */
@@ -323,6 +325,7 @@ export const rubbleObb = (r: Rubble): OBB => ({
 });
 /** Why a defender cannot stand here, or null. */
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
+  if (s.convoy && u.z < -7.45) return 'Keep the cart road clear';
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5) return 'Outside the build area';
   if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';

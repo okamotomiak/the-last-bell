@@ -20,6 +20,10 @@ the earlier guard, zombie and warg. Each unit uses one textured mesh with custom
 The original attachment points, combat poses and physics drive the action.
 The modular figures remain available during loading and for detached limbs.
 
+The Edrun campaign uses six additional reference-based Tripo Studio models.
+Aldwyn, Ilse, Teodor, Varen, Brannoc and Mardek have individual rigs and
+costumes. Blender Cycles renders the coronation feast.
+
 Texture sources from Poly Haven (CC0)
 https://polyhaven.com/license
 Rock Boulder Dry — Dimitrios Savva and Rico Cilliers
@@ -56,3 +60,7 @@ Pine Bark — Dimitrios Savva
 https://polyhaven.com/a/pine_bark
 Poly Wool Herringbone — colormass, Rico Cilliers
 https://polyhaven.com/a/poly_wool_herringbone
+
+Kingsbell feast and chamber • Sketchfab models (CC BY 4.0)
+Aparicio Silva 3D, GetDeadEntertainment and GameWorldStudio
+See campaign/TABLEWARE-CREDITS.txt for the original works and adaptations.

@@ -1,0 +1,9 @@
+The Last Bell • Ocean Water
+Source material by 5555dnl_3d
+https://www.blendkit.com/asset-gallery-detail/6bbf24c2-f657-4927-9354-3c848f769ddf/
+Blendkit Royalty Free license
+https://www.blendkit.com/docs/licenses/
+
+The game uses a custom tiled slope and height field derived from a Cycles
+bake of the procedural noise and Voronoi nodes. The original Blender
+material is excluded. Use as part of the game, with no standalone resale.

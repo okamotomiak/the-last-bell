@@ -1,3 +1,4 @@
+import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -523,7 +524,7 @@ export class Simulation {
   private judge() {
     const s = this.s, t = timeOf(this.tick); if (this.result || (!s.objective && !Number.isFinite(s.duration))) return;
     const done = (won: boolean, reason: string, id = 'bell') => {
-      const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (frameIntact ? 1 : 0) : 0 };
+      const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective && !s.convoy ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (frameIntact ? 1 : 0) : 0 };
       this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); this.forceFrame = true;
     };
     if (s.objective) {
@@ -534,7 +535,7 @@ export class Simulation {
     // everyone driven off, nothing still to come: no need to wait out the clock
     const clear = s.repel !== false && t > 1 && this.units.done() && !this.engines.threat() && !s.impacts.some(i => i.t > t - 2); this.clearSince = clear ? (this.clearSince < 0 ? this.tick : this.clearSince) : -1;
     if (clear && this.tick - this.clearSince > 150) return done(true, 'Every raider was driven off');
-    if (t >= s.duration - 1e-6) done(true, s.objective ? 'The bell still stands' : 'Run complete');
+    if (t >= s.duration - 1e-6) done(true, s.convoy ? outcome(s) : s.objective ? 'The bell still stands' : 'Run complete');
   }
   /** What stands, what lies about and who is left. Call once the run has ended. */
   survey(): Survey {

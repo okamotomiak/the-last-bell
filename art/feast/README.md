@@ -1,0 +1,78 @@
+# Kingsbell • the coronation feast
+
+The five Great Hall shots run for 568 frames at 24 fps. The approach to Kingsbell and the later conversation in the king’s chamber stay live. The exported film is silent. [[playback.ts]] owns the existing voices, music, cup sound, captions and progress. [[reel.ts]] maps the five original cues to frame ranges and picks a still from each shot for reduced motion. [[Feast.tsx]] falls back to the live scene while waiting for playback or if decoding fails.
+
+For local review, serve the static export with HTTP byte ranges enabled. A request for the first 512 bytes of the MP4 should return status 206. Check Back, Next and reduced motion as well as uninterrupted playback. A server that only returns the whole file can play the movie from the beginning while showing the live hall when a seek is needed.
+
+## Rebuilding
+
+Use a separate scratch folder. Set RAW to the unpacked 125-model archive for the cathedral bell and the background footman. Set ORIGINALS to the Originals directory from the Edrun cast archive for aldwyn, teodor, varen, ilse, brannoc and mardek. Keep the high-resolution GLBs, reference art and intermediate files outside the game. The supplied manifest identifies the exact source meshes. A rebuild uses the existing recordings and needs no service calls.
+
+The changing shots at the high table use five of the six full meshes. Mardek speaks later in Act I. Richer detail uses the full-resolution campaign models. The six standard live versions keep roughly 31,000 triangles each. Both sets use the same measurements. [[landmarks.json]] contains measured joint centres and facial features in unit-height coordinates, with Y up and Z forward. [[principals.mjs]] fits the fourteen joints, blends sleeves into mantles, reconciles normals at UV seams, packs the live GLBs and converts the dense meshes into Blender coordinates.
+
+The production render used Blender 5.2.3 with Cycles on Metal, FFmpeg with libx264 and the local heavy queue. Install the game's dependencies first. Run these commands from the checkout root with both source paths set to absolute paths.
+
+```sh
+GAME=$PWD
+export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+mkdir -p "$HOME/kingsbell-work"
+cd "$HOME/kingsbell-work"
+node "$GAME/art/feast/prepare.mjs" "$RAW"
+node "$GAME/art/feast/principals.mjs" "$ORIGINALS" "$GAME/public/campaign/cast"
+node "$GAME/art/feast/principals.mjs" "$ORIGINALS" "$GAME/public/campaign/detail" --cinematic
+bash "$GAME/art/feast/render.sh"
+```
+
+For the four supporting roles, put the full-resolution footman, guard and two villagers in a staging directory. Use the original guard from the first archive. Name the female villager goodwife.glb and the farmer villager.glb. From the game root run `node art/actors.mjs "$EXTRAS" --cinematic`. This writes only the four supporting models under the campaign detail directory. The dialogue exports keep the source JPEG and all its triangles. The new index width is selected per mesh.
+
+For a quick lighting or animation check, render a selection from the prepared directory. Frame ranges exclude their upper bound.
+
+```sh
+node "$GAME/art/feast/dress.mjs"
+mkdir -p preview
+DEST=preview SCALE=50 SPP=4 heavy "$BLENDER" -b -t 7 --factory-startup \
+  --python-exit-code 1 -P "$GAME/art/feast/render.py" -- 106 264 382 475:483 510 541
+```
+
+Keep the intermediate frames until the face animation, blinks, gauntlet contact and all four cuts have passed review. Leave Cycles persistent data off for final frames. On this Mac, long cached runs sometimes rendered a black eye surface. After any partial rerenders use `bash "$GAME/art/feast/encode.sh"` from the working folder.
+
+## Coronation decorations
+
+[[render.sh]] runs [[dress.mjs]] before Blender. It unpacks the checked-in [[court.glb]] and [[flora.glb]] into temporary glTF files under the working folder’s data directory using Three’s meshopt decoder. If you render individual frames, run this step after changing either pack. [[court.py]] bakes each template’s scale and axes, instances the carved chairs, wheel lamps, sconces, hurdy-gurdy, scroll, foxgloves, daisies and ferns, and replaces the chandelier flame cards with animated flames at the original wicks. The flowers use their own random seed so their layout cannot change the candle timing.
+
+The live fallback in [[props.js]] and [[hall.js]] uses the same models on a shorter table. The family seating and flowers leave the room with the feast. Check that Varen’s glove clears the scroll and that no flowers or chairs carry over into the wine service. The film includes the campaign credits in its metadata. [[PROPS-CREDITS.txt]] and [[TABLEWARE-CREDITS.txt]] contain the source links and author names.
+
+## Kingsbell tableware
+
+The film and live hall share [[tableware.glb]]. [[TABLEWARE-CREDITS.txt]] lists the four Sketchfab works, artists, licences and modifications. The pack includes the fitted gold chalice, the ewer with its matching frieze and foot, a plate, cutlery, bread, fruit and wax. [[regalia.js]] still supplies the crown, live candlesticks and the complete fallback for a missing pack. [[table.js]] drives both pours and uses the inner bowl profile stored on the cup. [[hall.py]] instances the same geometry in Cycles.
+
+Normal builds use the checked-in pack offline. To change the meshes, place the original four downloaded GLBs in a directory named by the TABLEWARE variable, with each file named after its 32-character Sketchfab model ID plus the .glb extension. From the checkout root run `node art/feast/tableware.mjs "$TABLEWARE"`. The importer uses the original UVs, adjusts the grip and measures the wine surface at one-millimetre intervals. Keep the artist credits with any exports.
+
+Run `node "$GAME/art/feast/table.mjs"` in the prepared render folder to refresh the crown. After changing the service, render again before encoding. Check Varen’s glove on the 250 mm cup, the release in frames 459–515, both pours and the moment the pitcher touches down. The spout and handle positions in [[regalia.js]] also drive the liquid and arm poses.
+
+## Editing the scene
+
+- [[workshop.py]] contains the mesh, material and light helpers. [[hall.py]] builds the hall, feast and lit props.
+- [[cast.py]] fits the arm motion and articulated glove to the cup. [[faces.py]] fits the eyes, brows, lips and jaw to the original meshes.
+- [[performance.py]] directs glances, head movement and poses. [[viseme.py]] applies the same speech tracks as [[speech.js]] to the four filmed lines. [[render.py]] contains the camera moves.
+- After changing a recording, update its key in [[prepare.mjs]] and [[reel.ts]], retime the acting and shots, then recheck the forced keyframes in [[encode.sh]]. Run the campaign film tests before exporting the game.
+
+For live scenes, [[leads.js]] checks the models before use. [[company.js]] poses each character, [[face.js]] lights the eyes and follows the dialogue, and [[director.js]] aims at the measured eye line. If one file fails, only its character uses the older costume. Run `node --experimental-strip-types --test tests/campaign-cast.test.ts tests/campaign-film.test.ts` in the checkout after rebuilding.
+
+
+## Voice and lip timing
+
+The 52 spoken story takes are local files. [[voices.json]] lists their ElevenLabs voice and generation IDs, PCM digests and reviewed word boundaries in seconds. The bake reuses these boundaries only if the prepared audio still matches the digest. A new recording uses local alignment. Keep the same text keys as [[reel.ts]]. The four banquet takes fit the existing cuts. Loudness was matched at −17 LUFS. Gameplay arrival files are separate and remain unchanged.
+
+To recreate [[speech.json]], use a fresh directory and an isolated copy of Blender 4.5 LTS with CG Poly Lip Sync 2.3.2 enabled, a default cube, and the existing English Vosk small 0.15 model on disk. The production film uses Blender 5.2 separately and reads the exported weights without an add-on. No service, model download or synthesis is needed for either build. With GAME, BLENDER45 and VOSK_MODEL set to absolute paths, run the following on this Mac.
+
+```sh
+export VOSK_MODEL DIALOGUE_DIR="$PWD"
+heavy node --experimental-strip-types "$GAME/art/feast/dialogue.mjs" prepare
+heavy /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' "$BLENDER45" -b --python-exit-code 1 -P "$GAME/art/feast/bake.py"
+node --experimental-strip-types "$GAME/art/feast/dialogue.mjs" pack
+```
+
+[[bake.py]] aligns the local recognizer to the script and samples the add-on's viseme curves. [[dialogue.mjs]] packs jaw opening, rounding, width, teeth and tongue in hundredths, including the 260 ms lead used for on-camera dialogue. The guard’s city warning and Aldwyn’s four sayings play off camera. Check the hand-corrected name in the short “Teodor…” cue if changing the audio. Review blinks and closures, then rebuild the film. The player always takes its time from [[playback.ts]].
+
+[[detail.js]] starts up to two optional requests on entering an unlocked destination. Data Saver, slow connections, constrained devices and Faster detail keep the standard cast. [[director.js]] takes a snapshot when a set opens, so late models cannot interrupt a conversation. Changing the destination releases unneeded textures and geometries. Neither the map actors nor the playable yards use these models.

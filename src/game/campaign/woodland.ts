@@ -1,0 +1,248 @@
+// A common tree is 6.7 units tall before the map or yard scales it.
+// Boughs are fixed in the crown, including when the camera circles overhead.
+import * as T from 'three';
+import { hash } from '../../sim/math.ts';
+
+const { sin, cos, PI } = Math;
+const tau = PI * 2;
+type Habit = 'fir' | 'spruce' | 'broadleaf';
+
+function tree(habit: Habit, high: boolean) {
+  const leafy = habit === 'broadleaf',
+    narrow = habit === 'spruce';
+  const positions: number[] = [],
+    colors: number[] = [],
+    normals: number[] = [],
+    uv: number[] = [],
+    flex: number[] = [],
+    indices: number[] = [];
+  let seed = 0;
+  const random = () => hash(++seed, leafy ? 900 : narrow ? 71 : 37);
+  const wood = new T.Color(leafy ? 0xc0a78d : 0xa48163);
+  const leaf = new T.Color(leafy ? 0xb5d4ac : narrow ? 0xa6caca : 0xc2dbb1);
+  function vertex(p: T.Vector3, normal: T.Vector3, tile: number, u: number, v: number, c: T.Color, light: number, spring = 0) {
+    positions.push(p.x, p.y, p.z);
+    normals.push(normal.x, normal.y, normal.z);
+    colors.push(c.r * light, c.g * light, c.b * light);
+    uv.push(((tile % 2) + 0.026 + 0.948 * u) / 2, (1 - Math.floor(tile / 2) + 0.026 + 0.948 * v) / 2);
+    flex.push(spring);
+  }
+  function join(stride: number) {
+    const i = positions.length / 3 - 1;
+    indices.push(i - stride - 1, i - stride, i, i - stride - 1, i, i - 1);
+  }
+  const axis = (a: number) => new T.Vector3(cos(a), 0, sin(a));
+  const stem = (t: number) => new T.Vector3((leafy ? 0.21 : 0.085) * sin(t * 5) * t, 6.7 * t, 0.14 * t * sin(t * 6.7));
+  // Tapered, flared roots and an uneven, bark-covered bole.
+  const sides = high ? 9 : 6;
+  const levels = high ? [-0.066, 0, 0.079, 0.18, 0.36, 0.56, 0.73, 0.87, 0.953] : [-0.066, 0.04, 0.28, 0.65, 0.91, 0.953];
+  for (let i = 0; i < levels.length; i++) {
+    const t = levels[i],
+      origin = stem(t),
+      r = (0.15 * (1 - t) ** 1.34 + 0.012) * (leafy ? 1.14 : 1);
+    for (let j = 0; j <= sides; j++) {
+      const angle = (tau * j) / sides + 0.16 * t;
+      const outward = axis(angle),
+        root = Math.max(0, 1 - t * 10) * (0.53 + 0.29 * sin(4 * angle));
+      vertex(
+        origin.clone().addScaledVector(outward, r * (1 + root)),
+        outward,
+        3,
+        j / sides,
+        (t + 0.066) / 1.04,
+        wood,
+        t < 0.04 ? 0.56 : 0.91,
+      );
+      if (i && j) join(sides + 1);
+    }
+  }
+  // Tapered offshoots for the larger forks and root buttresses.
+  function fork(from: T.Vector3, to: T.Vector3, a: number, r: number) {
+    const right = axis(a + PI / 2),
+      normal = new T.Vector3().crossVectors(right, to.clone().sub(from)).normalize();
+    for (let j = 0; j <= 1; j++)
+      for (let k = 0; k <= 4; k++) {
+        const angle = k * PI * 0.5;
+        const n = right.clone().multiplyScalar(cos(angle)).addScaledVector(normal, sin(angle));
+        const p = (j ? to : from).clone().addScaledVector(n, r * (j ? 0.21 : 1));
+        vertex(p, n, 3, 0.12 + 0.18 * k, 0.23 + j * 0.43, wood, 0.68);
+        if (j && k) join(5);
+      }
+  }
+  if (high)
+    for (let i = 0; i < 5; i++) {
+      const a = (i * tau) / 5 + 0.3;
+      fork(
+        stem(0.11),
+        axis(a)
+          .multiplyScalar(0.45 + 0.12 * random())
+          .setY(-0.16),
+        a,
+        0.164,
+      );
+    }
+  // A twig and two folded rows of sprays. Tilt changes around each whorl,
+  // so light reaches the outer tips without exposing horizontal shelves.
+  function fan(at: T.Vector3, a: number, len: number, rise: number, roll: number, tile: number, light: number, width: number) {
+    const forward = axis(a),
+      across = axis(a + PI / 2);
+    const rows = high && Math.abs(roll) < 1 ? 2 : 1;
+    const curve = (t: number) =>
+      at
+        .clone()
+        .addScaledVector(forward, len * t)
+        .addScaledVector(across, len * 0.081 * sin(PI * t));
+    const normal = new T.Vector3();
+    const flip = random() < 0.5;
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows;
+      const centre = curve(t);
+      centre.y += rise * t - (leafy ? 0.06 : 0.12) * len * sin(PI * t);
+      for (let k = -1; k <= 1; k++) {
+        const d = width * k;
+        const p = centre.clone().addScaledVector(across, d * cos(roll));
+        p.y += d * sin(roll) - Math.abs(d) * 0.42;
+        // Ease the droop of the lowest tips before they reach the roots.
+        if (p.y < 1) p.y = 1 / (2 - p.y);
+        normal
+          .copy(forward)
+          .multiplyScalar(0.33 + t * 0.16)
+          .addScaledVector(across, 0.57 * k);
+        normal.y = 0.81;
+        vertex(p, normal.normalize(), tile, (1 + (flip ? -k : k)) * 0.5, t, leaf, light * (0.62 + 0.63 * t), t * t);
+        if (j && k > -1) join(3);
+      }
+    }
+  }
+  if (leafy) {
+    // Build a high, uneven crown around individual forks. Keep some air
+    // under the canopy for camps and characters on the low roads.
+    for (let j = 0; j < 10; j++) {
+      const a = j * 2.4,
+        t = 0.26 + j * 0.056;
+      const root = stem(t),
+        origin = axis(a)
+          .multiplyScalar(0.72 + 0.29 * random() - t * 0.51)
+          .add(root);
+      origin.y += 0.6 + random() * 0.46;
+      fork(root, origin, a, 0.098 - 0.063 * t);
+      const count = high ? 6 : 4;
+      for (let k = 0; k < count; k++) {
+        const angle = a + (k === 0 ? PI : random() * 3.7 - 1.85);
+        const len = (1.12 + 0.49 * random()) * (1.14 - 0.45 * t);
+        const lift = 0.63 + random() * 0.97;
+        const roll = (random() - 0.5) * 1.9;
+        const light = (0.63 + 0.54 * t) * (0.91 + random() * 0.51);
+        fan(origin, angle, len, lift, roll, 2, light, len * 0.73);
+        if (high) fan(origin, angle + 0.08, len * 0.94, lift + 0.08, roll + PI * 0.5, 2, light * 0.91, len * 0.65);
+      }
+    }
+  } else {
+    // A spiral with local breaks keeps the lower branches heavy and
+    // preserves the outline while avoiding regular, stacked rings.
+    const count = (narrow ? 11 : 10) * (high ? 6 : 4);
+    for (let j = 0; j < count; j++) {
+      const v = j / count,
+        a = j * 2.4 + random() * 0.38;
+      const t = (narrow ? 0.205 : 0.155) + v * (narrow ? 0.736 : 0.8) + random() * 0.044;
+      const origin = stem(t);
+      const radius = 0.37 + (narrow ? 1.08 : 1.39) * (1 - v) ** 0.76;
+      const len = radius * (0.78 + random() * 0.43);
+      const lift = len * (-0.35 + 0.51 * v + random() * 0.38) + v * 0.09;
+      const tile = random() < 0.46 ? 1 : 0;
+      const light = 2.09 * (0.68 + v * 0.51) * (0.83 + random() * 0.39);
+      const width = len * (0.52 + v * 0.13);
+      const roll = (random() - 0.5) * 1.43;
+      fan(origin, a, len, lift, roll, tile, light, width);
+      if (high || j % 3 === 0) fan(origin, a + 0.12, len * 0.94, lift + 0.04, roll + PI * 0.5, tile, light * 0.91, width * 0.79);
+    }
+  }
+  // A small upright leader finishes the crown and breaks the pointed outline.
+  for (let k = 0; k < 5; k++)
+    fan(
+      stem(0.824 + k * 0.005),
+      (k * tau) / 5,
+      0.28,
+      1.26 - k * 0.069,
+      k * 0.42,
+      leafy ? 2 : 0,
+      leafy ? 1.32 : 1.94,
+      leafy ? 0.74 : 0.44,
+    );
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setAttribute('flex', new T.Float32BufferAttribute(flex, 1));
+  g.setIndex(indices);
+  return g;
+}
+
+export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture, high: boolean) {
+  const clock = { value: 0 };
+  const mat = new T.MeshLambertMaterial({ map, alphaTest: 0.27, side: T.DoubleSide, vertexColors: true });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.windTime = clock;
+    shader.vertexShader =
+      'attribute float flex; uniform float windTime;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+    #include <begin_vertex>
+    float phase = dot(instanceMatrix[3].xz,vec2(.68,.39));
+    float wind = windTime*1.38+phase;
+    float height = clamp(position.y / 6.7,0.,1.);
+    transformed.x += height*height*.092*sin(wind)+flex*.029*sin(2.1*wind+position.y*2.);
+    transformed.z += height*height*.044*sin(.8*wind)+flex*.014*sin(2.9*wind+position.z);
+  `,
+      );
+    // Lighting follows the crown, even on the underside of a two-sided spray.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+    );
+  };
+  const batches = new Map<string, { habit: Habit; at: T.Matrix4[] }>();
+  for (const matrix of trees) {
+    const x = matrix.elements[12],
+      z = matrix.elements[14];
+    const r = hash(x, z);
+    const habit = r < 0.18 && matrix.elements[13] < 4 ? 'broadleaf' : r > 0.57 ? 'spruce' : 'fir';
+    const key = habit + ':' + Math.floor(x / 32) + ':' + Math.floor(z / 32);
+    let batch = batches.get(key);
+    if (!batch) batches.set(key, (batch = { habit, at: [] }));
+    batch.at.push(matrix);
+  }
+  const models = new Map<Habit, T.BufferGeometry>();
+  const meshes: T.InstancedMesh[] = [];
+  for (const { habit, at } of batches.values()) {
+    let model = models.get(habit);
+    if (!model) models.set(habit, (model = tree(habit, high)));
+    const mesh = new T.InstancedMesh(model, mat, at.length);
+    mesh.name = 'Edrun ' + habit;
+    mesh.castShadow = high;
+    mesh.receiveShadow = true;
+    mesh.raycast = () => {};
+    at.forEach((m, j) => {
+      mesh.setMatrixAt(j, m);
+      const r = hash(m.elements[14], m.elements[12]);
+      mesh.setColorAt(j, new T.Color().setRGB(0.79 + 0.39 * r, 0.89 + 0.19 * r, 1.17 - 0.32 * r));
+    });
+    parent.add(mesh);
+    meshes.push(mesh);
+  }
+  return {
+    tick(seconds: number) {
+      clock.value = seconds;
+    },
+    dispose() {
+      for (const mesh of meshes) {
+        mesh.removeFromParent();
+        mesh.dispose();
+      }
+      for (const model of models.values()) model.dispose();
+      mat.dispose();
+    },
+  };
+}

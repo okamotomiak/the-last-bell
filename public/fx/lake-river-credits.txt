@@ -1,0 +1,9 @@
+The Last Bell • Lake River Water
+Source material by James Middleton
+https://www.blendkit.com/asset-gallery-detail/7d1b72f0-b1c0-4471-9e5b-f79bf1338bcd/
+Blendkit Royalty Free license
+https://www.blendkit.com/docs/licenses/
+
+The game uses a seamless 832 × 832 slope and height field derived from
+the free material with Blender Cycles. Flow, depth and lighting run in
+Three.js. The original material is excluded. No standalone resale.

@@ -1,4 +1,7 @@
 'use client';
+import { Arrival } from '../campaign/Arrival.tsx';
+import { bonus } from '../campaign/journey.ts';
+import { CAMPAIGN, chapter } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
@@ -156,12 +159,19 @@ export function Budget({ s, bp }: { s: Scenario; bp: Blueprint }) {
 }
 function Brief({ s }: { s: Scenario }) {
   const bp = useGame(g => g.bp), not = PALETTE.filter(g => !g.kinds.some(k => allowed(k, s))).map(g => g.name.toLowerCase());
+  if(s.convoy)return <>
+    <small className="story-kicker">{chapter(s.id)===5?'Optional defense':'Act I · Mission '+chapter(s.id)}</small>
+    <h2>{s.lesson}</h2><p>{s.brief}</p>
+    {chapter(s.id)===1&&<p className="dim">Choose Post and place two on each side. Ground ties are automatic. Keep the gate shut during the attack.</p>}
+    {s.budget!==CAMPAIGN[s.id].budget&&<p className="good">Hearth Abbey · +{bonus} credits included</p>}
+    <Budget s={s} bp={bp}/><Coming s={s}/>
+    {s.allowed.some(isStone)&&<p>Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
   return <><h2>{s.lesson}</h2><p>{s.brief}</p><Budget s={s} bp={bp} /><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> Keep the bell frame whole</li></ul>{not.length > 0 && !s.fixed && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
 }
 /** The panel on the left while building. It slides away. */
 function Yard() {
   const { panel, sid, set } = usePick('panel', 'sid', 'set'), s = useScenario(), m = modeOf(sid), [tab, setTab] = useState<'dials' | 'siege'>('dials'), sv = useGame(g => g.sv?.wave); useEffect(() => setTab('dials'), [sid]);
-  const name = { challenge: 'This yard', survival: `Wave ${sv ?? 1}`, long: 'Siege', sandbox: 'Siege', simulator: 'Rules' }[m];
+  const name = { challenge: s.convoy?'Objective':'This yard', survival: `Wave ${sv ?? 1}`, long: 'Siege', sandbox: 'Siege', simulator: 'Rules' }[m];
   if (!panel) return <B n={m === 'challenge' ? 'scroll' : m === 'survival' ? 'bell' : 'dial'} label={`Open: ${name}`} text={name} className="panel tab" go={() => set({ panel: true })} />;
   return <aside className="panel yard scroll" aria-label={name}><B n="close" label="Close this panel" className="x" go={() => set({ panel: false })} />{m === 'challenge' ? <Brief s={s} /> : m === 'survival' ? <Between /> : m === 'sandbox' ? <><h2>Your siege</h2><SiegeEditor /></> : <><h2>Simulator</h2><Seg label="Show" value={tab} of={[['dials', 'Rules'], ['siege', 'Siege']]} go={setTab} />{tab === 'dials' ? <Dials /> : <SiegeEditor sky={false} />}</>}</aside>;
 }
@@ -172,4 +182,4 @@ export function Purse() {
   const left = s.budget - spent, over = left < 0, rock = Number.isFinite(s.stoneSupply) && s.allowed.some(isStone);
   return <div className="purse" title={`Spent ${spent} of ${s.budget}. The second star needs ${s.thrift} or less.`}><p className={over ? 'bad' : ''}><b className="num">{Math.abs(left)}</b> {over ? 'credits over' : 'credits left'}<span className="dim budget-spent"> · {spent}/{s.budget} spent</span>{rock && <span className={n > s.stoneSupply ? 'bad' : 'dim'}> {Math.max(0, s.stoneSupply - n)} stones</span>}{s.crew !== undefined && <span className={bp.units.length > s.crew ? 'bad' : 'dim'}> {bp.units.length} of {s.crew} defenders</span>}</p><div className="bar"><i className={over ? 'bad' : spent <= s.thrift ? 'good' : 'warm'} style={{ width: `${Math.min(100, (spent / s.budget) * 100)}%` }} /><u style={{ left: `${(s.thrift / s.budget) * 100}%` }} /></div></div>;
 }
-export function Build() { return <><Yard /><Inspector />{process.env.NODE_ENV === 'development' && <Extend />}<div className="above"><Tip /><Adjust /></div></>; }
+export function Build() { const arrival=useGame(g=>g.arrival&&!!chapter(g.sid)); return <>{arrival&&<Arrival />}<Yard /><Inspector />{process.env.NODE_ENV === 'development' && <Extend />}<div className="above"><Tip /><Adjust /></div></>; }

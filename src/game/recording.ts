@@ -1,3 +1,4 @@
+import { offshore } from './coast.ts';
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
@@ -292,9 +293,10 @@ export class Index {
       // First fast crossing of the surface, even when water slows the
       // stone gradually. A submerged impact must not kick up dry dust.
       const waterline = (MOAT.water + (m.kind === 'boulder' ? m.dims[0] : 0)) * QP;
-      if (r.scenario.moats?.length && b.xf[o + 1] <= waterline) {
+      if ((r.scenario.moats?.length || r.scenario.land === 'sea') && b.xf[o + 1] <= waterline) {
         const x = b.xf[o] / QP, z = b.xf[o + 2] / QP;
-        if (r.scenario.moats.some(rect => inRect(rect, x, z))) {
+        if (r.scenario.moats?.some(rect => inRect(rect, x, z)) ||
+            (r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0)) {
           if (vy < -1 && a.xf[o + 1] > waterline) {
             this.thumps.push({ tick: b.tick, p: [x, MOAT.water, z], v: [vx, vy, vz],
               power: Math.min(1.25, .35 - vy * .12), slot: s, stone: false, water: true });

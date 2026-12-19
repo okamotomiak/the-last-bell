@@ -109,7 +109,11 @@ export class Particles {
     if (this.n >= this.cap || alpha <= 0.004 || size <= 0) return; const o = this.n++ * 4, [P, V, C, T] = this.a;
     P.array[o] = x; P.array[o + 1] = y; P.array[o + 2] = z; P.array[o + 3] = size; V.array[o] = vx; V.array[o + 1] = vy; V.array[o + 2] = vz; V.array[o + 3] = stretch; C.array[o] = c.r; C.array[o + 1] = c.g; C.array[o + 2] = c.b; C.array[o + 3] = alpha; T.array[o] = type; T.array[o + 1] = rot; T.array[o + 2] = glow; T.array[o + 3] = seed;
   }
-  begin() { this.fragments = this.n = 0; this.arrows.begin(); }
+  // Share four recent impacts with the water normal pass. Rebuilt by play()
+  // on every seek, including when moving backwards or stepping a single frame.
+  readonly ripples = new Float32Array(16);
+  rippleCount = 0;
+  begin() { this.rippleCount = this.fragments = this.n = 0; this.arrows.begin(); }
   end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) for (const a of this.a) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
   // ---- bursts: s is seconds since the burst ----
@@ -135,6 +139,13 @@ export class Particles {
   // instead come to rest on an invisible shelf above the moat.
   private splash(p: readonly number[], age: number, key: number, power: number) {
     if (age > 1.6) return;
+    if (!this.reduced && age < 1.3 && this.rippleCount < 4) {
+      const offset = this.rippleCount++ * 4;
+      this.ripples[offset] = p[0];
+      this.ripples[offset+1] = p[2];
+      this.ripples[offset+2] = age;
+      this.ripples[offset+3] = power;
+    }
     const water = MOAT.water + .009;
     for (let i = 0; i < 3; i++) {
       const t = age - i * .135;

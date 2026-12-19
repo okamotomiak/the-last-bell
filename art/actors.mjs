@@ -15,8 +15,13 @@ import fs from 'fs';
 import * as T from 'three';
 const folder = process.argv[2];
 if (!folder) throw Error('Expected a source directory');
-const output = 'public/actors';
 const names = process.argv.slice(3);
+const full = names[0] === '--cinematic';
+const output = full ? 'public/campaign/detail' : 'public/actors';
+if (full) {
+  names.splice(0, 1, 'footman', 'guard', 'villager', 'goodwife');
+  fs.mkdirSync(output, { recursive: true });
+}
 if (!names.length)
   names.push(
     ...fs
@@ -27,7 +32,7 @@ if (!names.length)
 function raw(name) {
   // The triangular rig export already faces +Z, is grounded and retains
   // the original painted atlas. Refit the in-game palm and weapon sockets.
-  if (name === 'goodwife' && fs.existsSync(path.join(folder, 'villager-motion.glb'))) {
+  if (!full && name === 'goodwife' && fs.existsSync(path.join(folder, 'villager-motion.glb'))) {
     const [{p, idx, uv, tex}] = read(path.join(folder, 'villager-motion.glb'));
     const points = Array.from({length:p.length/3}, (_,i)=>Array.from(p.slice(i*3,i*3+3)));
     if (idx.length !== 7996*3) throw Error('Unexpected villager remesh');
@@ -358,7 +363,7 @@ function man(name) {
   };
   let p = new Float32Array(points.flat()),
     goal = troll ? 12500 : dead ? 5800 : 8300;
-  let [inds] = idx.length <= 3 * goal ? [idx] : simplify.simplifyWithAttributes(idx, p, 3, uv, 2, [0.07, 0.07], null, 3 * goal, 0.03, ['Prune']);
+  let [inds] = full || idx.length <= 3 * goal ? [idx] : simplify.simplifyWithAttributes(idx, p, 3, uv, 2, [0.07, 0.07], null, 3 * goal, 0.03, ['Prune']);
   let map = new Map(),
     verts = [],
     uvs = [],
@@ -440,8 +445,8 @@ async function save(name) {
   const norm = g.attributes.normal.array;
   for (let i = 0; i < norm.length; i += 3)
     if (Math.hypot(norm[i], norm[i + 1], norm[i + 2]) < 0.001) norm[i + 1] = 1;
-  if (points.length > 65535) throw Error('Mesh exceeds unsigned short index range');
-  await pack(output, name, g, norm, uv, bones, blend, idx, tex, isWolf ? 1536 : 1024, {inverseBind:joints});
+  if (!full && points.length > 65535) throw Error('Mesh exceeds unsigned short index range');
+  await pack(output, name, g, norm, uv, bones, blend, idx, tex, full ? 'source' : isWolf ? 1536 : 1024, {inverseBind:joints});
 }
 
 for (let name of names) {

@@ -1,0 +1,26 @@
+The Last Bell • Kingsbell tableware
+
+These four works from Sketchfab are used under Creative Commons Attribution 4.0
+International (CC BY 4.0). https://creativecommons.org/licenses/by/4.0/
+The credits cover tableware.glb, its appearances in the film and live scenes,
+and the accompanying video comparisons. The creators do not endorse the game.
+
+Gold Chalice (game ready asset) by Aparicio Silva 3D
+https://sketchfab.com/3d-models/gold-chalice-game-ready-asset-f6eb9d3174064b88a28b660b991cb0c1
+Scaled and fitted the stem to Varen's glove. Adapted the jewelled frieze,
+engraved foot and surface maps to the game's animated pitcher.
+
+Medieval Twisted Cutlery by GetDeadEntertainment
+https://sketchfab.com/3d-models/medieval-twisted-cutlery-7e13b5f7aca0417db192309b9b66ba30
+Separated, turned and spaced the three utensils.
+
+Metal Plate FBX by GetDeadEntertainment
+https://sketchfab.com/3d-models/metal-plate-fbx-0b2006f872cf42fe9d0c0a1471575b0e
+Rebased, sized to the place settings and adjusted the metal finish.
+
+Modular Medieval Table by GameWorldStudio
+https://sketchfab.com/3d-models/modular-medieval-table-08dd395a346a440ba85e8b3b46ab3672
+Extracted and arranged the apples, pear, bread and candles. Adjusted the
+wax colour and fitted it to the existing moving flames and stands.
+
+Geometry, textures and materials have been adapted and packed for the game.

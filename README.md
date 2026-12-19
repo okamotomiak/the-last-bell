@@ -16,11 +16,20 @@ It plays with a mouse and keyboard, or by touch on tablets and phones held sidew
 
 | Mode | What it is |
 |---|---|
+| Campaign | Act I follows the column from Kingsbell to the Greywater through four defenses and an optional stop at Hearth Abbey |
 | Challenges | Twelve yards, each with one new idea, then two great castles that are already built |
 | Survival | One castle, ten waves, then endless. Easy, Normal and Hard |
 | The Long Siege | Run a village while waves never stop. Villagers make the wood, stone and food, a workshop unlocks ideas, and it saves itself |
 | Sandbox | Everything unlocked, and you set the siege |
 | Simulator | Change gravity, materials and the crowd, then compare two runs |
+
+### Campaign playtest
+
+Choose **Campaign** and **Begin the story**. Drag to orbit the land, scroll to zoom, or use **All Edrun** to see the later regions. The bell marks the next defense. Mist lifts as you advance and Varen’s banner follows behind. The other acts are visible on the map only.
+
+Keep the bell safe until the last cart passes. The carts follow the siege clock on a protected road, including when you scrub the replay. After Millford Bridge, sheltering the monks at Hearth Abbey adds seven credits to each of the last two budgets. You can finish Act I without visiting the abbey.
+
+The game saves story pages, victories and each yard design in this browser. A defense restarts from the saved build. **Read opening** and **Read ending** revisit previous scenes. Challenge stars stay separate.
 
 The Field guide, on the title screen and in the menu, has a page with a moving scene for every piece, trap, person and engine.
 
@@ -42,7 +51,11 @@ After changing strengths, prices or waves, see what a plain player makes of surv
 node --experimental-strip-types tests/survival.lab.ts normal 1 4
 ```
 
+To check Act I alone, run `node --experimental-strip-types --test tests/campaign.test.ts`. This plays both a winning and a losing design for each defense.
+
 ## Where things are
+
+- [[campaign-world]] and [[campaign-act1-script]] set the route and dialogue. Rebuild the compact map models from the game’s field kit with `node art/campaign-map.mjs`. THREE.Terrain supplies the seeded wilderness. Hand-shaped terraces, roads and rivers keep the settlements in place.
 
 - `DESIGN.md` is the full set of rules: pieces, people, engines, commands, modes and the challenges.
 - `src/sim/` is the game's rules and physics, with no drawing. `tune.ts` has the strengths and limits, `survival.ts` the waves and pay, `challenges/` the twelve yards and, in `castles.ts`, the two castles.

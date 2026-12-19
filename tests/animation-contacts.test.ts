@@ -196,3 +196,15 @@ test('a stone splashes once at the waterline and never throws up dry dust underw
   const dry = idx.thumps.filter(t => t.slot === slots[1]);
   assert.ok(dry.length && dry.every(t => !t.water));
 });
+
+test('a recorded offshore stone splashes once while a stone on the approach stays dry', () => {
+  const sc = { ...SCENARIOS.lantern, groups: [], engines: [] };
+  const slots: number[] = [];
+  const r = record(sc.starter, sc, 165, sim => {
+    for (const x of [38, 0]) slots.push(sim.boulder([x, 3, 14], [0, -2, 0], 200, 'raid').slot);
+  });
+  const impacts = indexOf(r).thumps.filter(t => t.water);
+  assert.deepEqual(impacts.map(t => t.slot), [slots[0]]);
+  assert.equal(impacts[0].p[1], MOAT.water);
+  assert.deepEqual(indexOf(r).thumps.filter(t => t.water), impacts);
+});

@@ -1,0 +1,157 @@
+// Plant only the margins of the campaign yards. The wagons, bell, tactical
+// grid and attack lanes need uninterrupted ground even on the lowest camera.
+import { Mesh, Raycaster, type BufferGeometry } from 'three';
+import { chapter, roadZ } from '../../sim/campaign.ts';
+import { inRect, type Scenario } from '../../sim/model.ts';
+import { hash } from '../../sim/math.ts';
+import type { Tuft } from '../campaign/meadow.ts';
+import type { Planting } from '../campaign/foliage.ts';
+
+export function roadsides(s: Scenario, high: boolean, crag?: BufferGeometry): Planting[] {
+  const n = chapter(s.id);
+  const result: Planting[] = [];
+  if (!n) return result;
+  const rng = (i: number) => hash(s.seed, i);
+  let seed = 13;
+  const rand = () => rng(++seed);
+  const wall = (tile: number, x: number, y: number, z: number, w: number, h: number, yaw = 0) => {
+    result.push({ tile, x, y, z, w, h, yaw, tint: 0xd6eaba });
+  };
+  // These are the same local coordinates as the ledges in World.installKit.
+  // Sample only at construction, so vines follow the lip from every view.
+  if (crag && (n === 1 || n === 5)) {
+    const mesh = new Mesh(crag);
+    const ray = new Raycaster();
+    for (const { c, h } of s.terrain) {
+      if (Math.abs(c[0]) < 4) continue;
+      const face = (x: number, y: number) => {
+        ray.ray.origin.set((x - c[0]) / (2 * h[0]), (y - c[1]) / (2 * h[1]), 1);
+        ray.ray.direction.set(0, 0, -1);
+        const hit = ray.intersectObject(mesh, false)[0];
+        return c[2] + (hit?.point.z ?? 0.46) * 2 * h[2] + 0.035;
+      };
+      const side = Math.sign(c[0]);
+      for (const [tile, offset, width, rise] of [
+        [1, -0.17, 0.89, 0.61],
+        [0, 0.34, 0.87, 0.91],
+      ]) {
+        result.push({
+          tile,
+          x: c[0] + offset * h[0] * side,
+          y: (1.91 - rise * 2) * h[1],
+          z: c[2] + h[2],
+          w: side * h[0] * width,
+          h: rise * 2 * h[1],
+          yaw: 0,
+          face,
+          tint: 0xdbedac,
+        });
+      }
+    }
+  }
+  // Keep mesh footprints clear of permanent high ground, including its
+  // walkable edges. Surface ivy is attached to vertical stone faces only.
+  const margin = (x: number, z: number, radius: number, count: number, size: number, species: number[]) => {
+    for (let i = 0; i < count; i++) {
+      const angle = rand() * Math.PI * 2,
+        reach = radius * Math.sqrt(rand());
+      const u = x + Math.cos(angle) * reach,
+        v = z + Math.sin(angle) * reach * 0.67,
+        w = size * (0.7 + 0.54 * rand());
+      const tile = species[Math.floor(rand() * species.length)],
+        yaw = rand() * Math.PI;
+      const pad = w * 0.5;
+      if (
+        (!high && i % 2) ||
+        Math.abs(v - roadZ) < 1.16 + pad ||
+        Math.abs(u) > 10.31 - pad ||
+        Math.abs(u) < 3.7 + pad ||
+        (n === 2 && u < -6 + pad && v > -3.42 - pad && v < 1.37 + pad) ||
+        inRect(s.build, u, v, pad) ||
+        inRect(s.entry, u, v, pad) ||
+        s.moats?.some((m) => inRect(m, u, v, pad)) ||
+        s.terrain.some((b) => Math.abs(u - b.c[0]) < b.h[0] + pad && Math.abs(v - b.c[2]) < b.h[2] + pad) ||
+        s.engines?.some((e) => Math.hypot(e.x - u, e.z - v) < 2.08 + pad)
+      )
+        continue;
+      result.push({ tile, x: u, z: v, w, y: -0.105 * w, h: w * (tile === 7 ? 0.94 : 0.81), yaw });
+    }
+  };
+  for (const side of [-1, 1]) {
+    if (n === 1) {
+      wall(0, side * 6.11, 1.41, -1.53, side * 2.34, 1.97);
+      wall(1, side * 4.12, 1.71, -0.076, side * 1.04, 0.54);
+      wall(2, side * 4.53, 1.37, -2.67, 1.78, 1.84, (-side * Math.PI) / 2);
+    }
+    if (n === 2) {
+      wall(0, side * 3.5, -0.05, -0.194, -side * 1.73, 2.26);
+      wall(1, side * 2.77, 1.76, -0.19, side * 1.42, 1.11);
+    }
+    if (n === 3) {
+      wall(1, side * 7.41, 0.37, 1.775, side * 2.57, 0.84);
+      wall(2, side * 5.83, -0.02, 1.783, side * 1.18, 1.15);
+    }
+    const mix = n === 5 ? [4, 10, 13, 12] : n === 3 ? [9, 11, 11, 15] : n === 2 ? [13, 5, 12, 15] : [6, 12, 12, 15, 13];
+    for (const z of [-5.9, -3.7, -1.2, 0.6, 2.22, 4.6, 6.74, 9.82, 11.24]) {
+      margin(side * (8.97 + 0.43 * rand()), z, 1.46, 16, 1.29, mix);
+    }
+    margin(side * 6.4, n === 5 ? 1.58 : n === 3 ? 2.38 : 1.17, 1.83, 20, 1.15, mix);
+    margin(side * 6.2, 6.15, 1.36, 12, 0.84, mix);
+    if (n === 1 || n === 5) {
+      for (const x of [6.78, 7.61, 8.42]) {
+        margin(side * x, 1.93, 1.17, 13, 1.23, n === 1 ? [8, 12, 15] : [4, 10, 12]);
+      }
+    }
+    if (n === 3) {
+      for (const z of [2.45, 4.28, 5.78, 7.1]) margin(side * 6.02, z, 0.49, 8, 0.96, [9, 11, 15]);
+    }
+    for (const z of [-6.3, -3.03, 1.88, 5.2, 8.63, 10.37]) margin(side * 9.05, z, 1.11, 6, 1.78, [8, 12, 14]);
+    if ((n === 2 || n === 4) && s.moats?.length) {
+      for (const z of [s.moats[0].z0 - 0.72, s.moats[0].z1 + 0.72])
+        for (const x of [6.58, 7.68, 9]) margin(side * x, z, 0.72, 10, 1.48, [7, 7, 15, 12]);
+    }
+  }
+  if (n === 5) {
+    wall(0, 8.34, 1.08, -1.137, -1.21, 2.22);
+    wall(2, 5.62, 1.01, -0.905, 1.96, 3.58);
+    wall(1, 5.62, 3.7, -0.907, -1.28, 1.07);
+  }
+  return result;
+}
+
+// The convoy, entry, objective and build zone keep their existing short turf.
+// On the flat margins the grass can grow taller, especially near water.
+export function yardGrass(s: Scenario, high: boolean, path: (z: number) => number): Tuft[] {
+  const n = chapter(s.id),
+    out: Tuft[] = [];
+  if (!n) return out;
+  const step = high ? 0.258 : 0.414;
+  let seed = 100;
+  const rand = () => hash(s.seed, ++seed);
+  for (let u = s.yard.x0 + 0.22; u < s.yard.x1 - 0.22; u += step)
+    for (let v = s.yard.z0 + 0.22; v < s.yard.z1 - 0.22; v += step) {
+      const x = u + rand() * step,
+        z = v + rand() * step;
+      if (
+        inRect(s.build, x, z, 0.43) ||
+        inRect(s.entry, x, z, 0.4) ||
+        Math.abs(z - roadZ) < 1.42 ||
+        Math.abs(x - path(z)) < 1.63 ||
+        Math.hypot(x - s.bell[0], z - s.bell[2]) < s.ring + 0.76
+      )
+        continue;
+      if (s.terrain.some((t) => Math.abs(x - t.c[0]) < t.h[0] + 0.32 && Math.abs(z - t.c[2]) < t.h[2] + 0.32)) continue;
+      if (s.moats?.some((m) => inRect(m, x, z, 0.38))) continue;
+      if (s.engines?.some((e) => Math.hypot(x - e.x, z - e.z) < 2.43)) continue;
+      if (n === 3 && Math.abs(x) > 6.35 && z < 8.1) continue;
+      const bank = s.moats?.some((m) => inRect(m, x, z, 1.2));
+      const dry = n === 3;
+      const patch = 0.46 + 0.24 * Math.sin(x * 1.52 + z * 0.87) + 0.24 * Math.sin(z * 2.31 - x * 0.63);
+      if (!bank && rand() > patch + 0.28) continue;
+      const kind = bank ? 'bank' : dry ? 'dry' : patch < 0.25 ? 'lawn' : 'meadow';
+      const height = (0.53 + rand() * 0.51) * (bank ? 1.69 : 0.59 + 0.57 * patch);
+      const tint = bank ? 0x658835 : dry ? 0xa19046 : patch > 0.61 ? 0x69823a : 0x899644;
+      out.push({ x, y: 0, z, dx: 0, dz: 0, height, kind, tint });
+    }
+  return out;
+}

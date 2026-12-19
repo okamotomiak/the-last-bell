@@ -1,4 +1,7 @@
 'use client';
+import { toRoad } from '../campaign/navigation.ts';
+import { ABBEY, carts, chapter } from '../../sim/campaign.ts';
+import { timeOf } from '../../sim/tune.ts';
 import { humanName, namesIn } from '../names.ts';
 import { moodletsAt, signs, type MoodIcon } from '../moodlets.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -23,20 +26,21 @@ import { EV, toneOf, SquadControls } from './Run.tsx';
 
 const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start' : t >= 180 ? clock(t) : t.toFixed(1); };
 const StepRow = ({ s, lead, r }: { r: Recording; s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{namesIn(s.text, r)}{s.why && <small>Likely cause: {namesIn(s.why, r)}</small>}</span><i className="num">{when(s.tick)}</i></button>;
-const nextOf = (sid: string) => (modeOf(sid) === 'challenge' ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
+const nextOf = (sid: string) => (CHALLENGES.includes(sid) ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
 function Why({ r }: { r: Recording }) {
   const { sid, set, cinema, sv } = usePick('sid', 'set', 'cinema', 'sv'), m = modeOf(sid), won = !!r.result?.won, chain = useMemo(() => whyFell(r), [r]), first = useMemo(() => firsts(r), [r]), next = nextOf(sid), h = m === 'survival' ? sv?.history.at(-1) : null;
-  const stars = m === 'challenge' ? <ul className="wants">{starsOf(r).map((x, i) => <li key={i} data-got={x.got}><Star on={x.got} size={18} /> {x.text}</li>)}</ul> : null;
+  const stars = m === 'challenge' && !r.scenario.convoy ? <ul className="wants">{starsOf(r).map((x, i) => <li key={i} data-got={x.got}><Star on={x.got} size={18} /> {x.text}</li>)}</ul> : null;
   return (
     <>
       {m === 'challenge' && <Budget s={r.scenario} bp={r.blueprint} />}
+      {r.scenario.convoy && r.result && <p className={won?'good':'dim'}>{carts(r.scenario,timeOf(r.result.tick)).cleared} of {r.scenario.convoy} carts made it through. {won?(sid===ABBEY?'The monks have joined you.':chapter(sid)===4?'The Thornwild lies ahead.':'The next stretch of road is open.'):'Rebuild to try this crossing again.'}</p>}
       {won && stars}
       {h?.won && <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits. {h.down} down, {h.wrecked} wrecked, {h.lost} {h.lost === 1 ? 'piece' : 'pieces'} lost.</p>}
       {m === 'simulator' && <Versus />}
       {chain.length > 0 ? <><h3>Why it was lost</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow r={r} s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow r={r} s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow r={r} s={first.moved} lead="Moved first" />}</>}
       {!won && stars && <><h3>Stars</h3>{stars}</>}
       {first.broke && <button type="button" className="btn" aria-pressed={cinema} onClick={() => set({ cinema: !cinema })}><Icon n="film" size={18} /> Film of the biggest collapse</button>}
-      {won && next && <button type="button" className="btn" data-again onClick={again}>Run it again <Kbd k="again" /></button>}
+      {won && (next||r.scenario.convoy) && <button type="button" className="btn" data-again onClick={again}>Run it again <Kbd k="again" /></button>}
     </>
   );
 }
@@ -149,14 +153,14 @@ function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
 type Tab = 'why' | 'events' | 'minds' | 'runs';
 export function Review() {
   const { rec: r, panel, set, build, sid, sv, open } = usePick('rec', 'panel', 'set', 'build', 'sid', 'sv', 'open'), [tab, setTab] = useState<Tab>('why'), body = useRef<HTMLDivElement>(null); useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, r]); if (!r) return null;
-  const m = modeOf(sid), next = nextOf(sid), won = !!r.result?.won, title = won ? (r.scenario.objective ? 'The bell still stands' : 'Run complete') : r.result ? 'The bell is lost' : 'Stopped early', paid = cost(r.blueprint);
+  const m = modeOf(sid), next = nextOf(sid), won = !!r.result?.won, title = won ? (r.scenario.convoy?r.result!.reason:r.scenario.objective ? 'The bell still stands' : 'Run complete') : r.result ? 'The bell is lost' : 'Stopped early', paid = cost(r.blueprint);
   if (!panel) return <B n="scroll" label="Open the review" text="Why" className="panel tab right" go={() => set({ panel: true })} />;
   return (
     <aside className="panel review" aria-label="Review">
       <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(clockAt(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(clockAt(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
       <Seg<Tab> label="Review" value={tab} of={[['why', 'Why'], ['events', 'Events'], ['minds', 'Raiders'], ['runs', 'Runs']]} go={setTab} />
       <div ref={body} className="scroll body">{tab === 'why' ? <Why r={r} /> : tab === 'events' ? <Events r={r} /> : tab === 'minds' ? <Minds r={r} /> : <Runs r={r} />}</div>
-      <footer>{won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></> : <><button type="button" className="go" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'} <Kbd k="rebuild" /></button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" data-again onClick={again}>Try again <Kbd k="again" /></button>}</>}</footer>
+      <footer>{won && r.scenario.convoy?<><button type="button" className="go" onClick={()=>toRoad(true)}>Continue story</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></>:won && next ? <><button type="button" className="go" onClick={() => void open(next)}>Next challenge</button><button type="button" className="btn" onClick={build}>Rebuild <Kbd k="rebuild" /></button></> : <><button type="button" className="go" onClick={build}>{m === 'long' || (m === 'survival' && sv?.over) ? 'New siege' : m === 'survival' ? 'To the yard' : 'Rebuild'} <Kbd k="rebuild" /></button>{m !== 'survival' && m !== 'long' && <button type="button" className="btn" data-again onClick={again}>Try again <Kbd k="again" /></button>}</>}</footer>
     </aside>
   );
 }

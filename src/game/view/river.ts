@@ -1,0 +1,142 @@
+// Lake River Water. Keep the tested Standard lighting model so that the
+// cast, banks and water share the director's shadows and exposure.
+import { ShaderLib } from 'three';
+
+const varyings = /* glsl */ `
+  varying vec3 riverPosition;
+  varying float bankDepth;
+  #ifdef ATLAS
+    varying vec3 tributary;
+  #elif defined(MIRROR)
+    varying vec4 riverProjection;
+  #endif
+`;
+
+const vertex = /* glsl */ `
+  #include <begin_vertex>
+  riverPosition = (modelMatrix * vec4(position,1.)).xyz;
+  bankDepth = bank;
+  #ifdef ATLAS
+    tributary = channel;
+  #elif defined(MIRROR)
+    riverProjection = textureMatrix * vec4(position,1.);
+  #endif
+`;
+
+const header = /* glsl */ `
+  uniform sampler2D surfMap;
+  uniform float baked, uTime;
+  #ifndef ATLAS
+    uniform float uWet, mirror;
+    uniform vec3 uWind;
+    uniform vec2 reach;
+    uniform sampler2D tDiffuse;
+    uniform int hitCount;
+    uniform vec4 hits[4];
+  #endif
+
+  // Two counter-skewed samples of the Cycles height field. Translate in
+  // stream coordinates so the ripples follow bends without stretching.
+  vec3 currentField(vec2 st, float speed, float tile) {
+    st.y += .09*sin(st.x*2.55+st.y*2.);
+    vec2 q = st-vec2(speed*uTime,0.);
+    if (baked < .5) {
+      return vec3(.19*sin(4.*q.x+q.y), .22*cos(q.x+12.*q.y), .42);
+    }
+    vec3 a = texture2D(surfMap,q*vec2(.86,1.24)/tile).rgb;
+    #ifdef SIMPLE
+      vec2 slope = a.rg-.5;
+      float h = a.b;
+    #else
+      vec3 b = texture2D(surfMap,vec2(q.y-.16*q.x,q.x+.2*q.y-.12*uTime)*1.65/tile).rgb;
+      vec2 slope = (a.rg-.5)+.52*(b.gr-.5);
+      float h = .67*a.b+.33*b.b;
+    #endif
+    slope.y += .10*sin(q.x*6.+st.y*13.+a.b*2.);
+    return vec3(slope,h);
+  }
+`;
+
+const color = /* glsl */ `
+  vec2 p = riverPosition.xz;
+  vec3 V = normalize(cameraPosition-riverPosition);
+  float detailFade = 1.-smoothstep(21.,85.,length(cameraPosition-riverPosition));
+  float amp = .125, density = 1.4;
+  vec3 deep = vec3(.007,.041,.030), tint = vec3(.397,.744,.8);
+  #ifdef ATLAS
+    float flow = -4.+sin(p.x*.18)*1.56+cos(.29*p.x+.91)*1.28;
+    float d = max(0.,bankDepth);
+    vec3 field = currentField(vec2(p.x,p.y-flow),.11,8.5);
+    // The western mill race runs north and the mountain gorge runs south.
+    // Blend independent patterns at their mouths to avoid a moving seam.
+    if (tributary.x > .0) {
+      float signZ = p.y > flow ? -1. : 1.;
+      vec3 branch = currentField(vec2(signZ*p.y,tributary.y),signZ < 0. ? .28 : .36,6.3);
+      branch.xy = vec2(branch.y,branch.x*signZ);
+      field = mix(field,branch,tributary.x);
+    }
+    float contact = tributary.z;
+  #else
+    // The gameplay surface stays at the simulation plane. Here the bank
+    // attribute is distance from the nearest real edge of the crossing.
+    float d = .055 + reach.y*smoothstep(.0,1.67,bankDepth);
+    vec3 field = currentField(vec2(p.x,p.y),reach.x,8.5);
+    float contact = 1.-smoothstep(.0,.20,bankDepth);
+    amp *= 1.+.28*uWet+.09*length(uWind.xz);
+  #endif
+  vec2 slope = field.xy * (.23+.77*detailFade);
+  float h = field.z;
+  vec2 sn = amp*slope;
+  float foam = .065*contact*smoothstep(.25,.72,h);
+  #ifndef ATLAS
+    #include <river_impacts>
+    if (uWet > 0.) {
+      vec2 cell = p*2.3;
+      float age = fract(uTime*1.65+fract(sin(dot(floor(cell),vec2(11.3,37.9)))*1234.));
+      float ring = abs(length(fract(cell)-.5)-age*.32);
+      foam += uWet*.18*(1.-age)*(1.-smoothstep(.01,.055,ring))*detailFade;
+    }
+  #endif
+  vec3 N = normalize(vec3(-sn.x,1.,-sn.y));
+  float nv = clamp(dot(N,V),0.,1.);
+  vec3 R = reflect(-V,N);
+  float fres = .02+.98*pow(1.-nv,5.);
+  vec3 sky = mix(vec3(.82,.89,.92),vec3(.21,.43,.64),smoothstep(.08,.88,R.y));
+  float bend = sin(60.*R.z+9.*p.x)*.024+.025*sin(R.x*87.);
+  sky = mix(vec3(.045,.099,.049),sky,smoothstep(.11,.32,R.y+bend));
+  #ifdef MIRROR
+    vec2 uv = riverProjection.xy/max(riverProjection.w,.001)+N.xz*vec2(.08,.18);
+    sky = mix(sky,texture2D(tDiffuse,clamp(uv,.003,.997)).rgb,mirror*.64);
+  #endif
+  float shallow = exp(-d*density*3.8);
+  #ifdef SIMPLE
+    float pebble = h;
+  #else
+    float pebble = baked > .5 ? texture2D(surfMap,p*.38+.032*slope).b : .46;
+  #endif
+  vec3 stone = mix(vec3(.16,.135,.084),vec3(.37,.33,.21),pebble);
+  vec3 bedCol = mix(deep,stone*tint*vec3(.98,1.,.89),shallow);
+  float sun = max(dot(R,normalize(vec3(.34,.74,-.54))),0.);
+  vec3 glint = vec3(1.,.9,.70)*pow(sun,185.-.01*440.)*.27;
+  vec3 water = mix(bedCol,sky,.055+fres*.88)+glint;
+  water += vec3(.045,.068,.062)*(h-.32)*smoothstep(.0,.13,d);
+  diffuseColor.rgb = max(vec3(.002),mix(water,vec3(.59,.69,.64),min(foam,.65)));
+`;
+
+export function riverShader(impacts: string) {
+  const standard = ShaderLib.standard;
+  return {
+    vertexShader: varyings + `
+      attribute float bank;
+      #ifdef ATLAS
+        attribute vec3 channel;
+      #elif defined(MIRROR)
+        uniform mat4 textureMatrix;
+      #endif
+    ` + standard.vertexShader.replace('#include <begin_vertex>', vertex),
+    fragmentShader: varyings + header + standard.fragmentShader
+      .replace('#include <color_fragment>', color.replace('#include <river_impacts>', impacts))
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix)*N);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = .01;'),
+  };
+}

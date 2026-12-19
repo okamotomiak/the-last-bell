@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
+import { toRoad } from './campaign/navigation.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { isBuilding, label } from '../sim/model.ts';
 import { clearYard, command, copy, duplicate, exportJson, faster, importFile, lastUsed, leap, look, nextThreat, pickTool, raise, remove, reset, step, tilt, toggle, turn } from './actions.ts';
@@ -22,11 +24,13 @@ import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
 import { Choose } from './ui/Choose.tsx';
 import { LongDock, LongEnding, LongRun, LongStatus, onLongBar } from './ui/Long.tsx';
 
+const Campaign = dynamic(()=>import('./campaign/Campaign'),{ssr:false,loading:()=> <div className="loading">Opening Edrun…</div>});
 function Top() {
   const { phase, sid, past, future, undo, redo, leave, runs, watch, side, overlay, set, pref, home, storageOk, sound, sv, snap } = usePick('phase', 'sid', 'past', 'future', 'undo', 'redo', 'leave', 'runs', 'watch', 'side', 'overlay', 'set', 'pref', 'home', 'storageOk', 'sound', 'sv', 'snap'), file = useRef<HTMLInputElement>(null), m = modeOf(sid), name = m === 'challenge' ? SCENARIOS[sid].name : m === 'survival' && sv ? `Survival, wave ${phase === 'build' ? sv.wave : (sv.history.at(-1)?.wave ?? sv.wave)}` : MODE[m], last = runs.at(-1);
+  const campaign=SCENARIOS[sid]?.convoy;
   return (
     <header className="top">
-      {phase === 'build' || (m === 'long' && phase === 'run') ? <B n="home" label="Back to the menu" go={() => (m === 'long' ? leave('title') : toMenu(m === 'challenge' ? 'challenges' : 'title'))} /> : <B n="back" label={m === 'long' ? 'Leave this siege' : 'Back to building'} text={m === 'long' ? 'Leave' : 'Build'} k="rebuild" go={() => leave('build')} />}
+      {phase === 'build' || (m === 'long' && phase === 'run') ? <B n="home" label={campaign?"Back to campaign map":"Back to the menu"} go={() => (campaign?toRoad():m === 'long' ? leave('title') : toMenu(m === 'challenge' ? 'challenges' : 'title'))} /> : <B n="back" label={m === 'long' ? 'Leave this siege' : 'Back to building'} text={m === 'long' ? 'Leave' : 'Build'} k="rebuild" go={() => leave('build')} />}
       {phase !== 'run' && <h1>{name}</h1>}{phase === 'build' ? <Purse /> : phase === 'run' ? (m === 'long' ? <LongStatus /> : <Status />) : null}
       <div className="right">
         {phase === 'build' && <><B n="undo" label="Undo" text="Undo" className="history" k="Ctrl Z" disabled={!past.length} go={undo} /><B n="redo" label="Redo" text="Redo" className="history" k="Ctrl Shift Z" disabled={!future.length} go={redo} /></>}
@@ -34,7 +38,7 @@ function Top() {
         <Menu n="eye" label="View"><Item n="home" k="yard" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check>{phase !== 'build' && <Check on={overlay} go={v => pref({ overlay: v })}>Show the load on each piece</Check>}{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
         <button type="button" className="btn help" aria-label="Keys and help" title="Keys and help (?)" onClick={() => set({ dialog: 'keys', ...(phase === 'run' ? { playing: false } : {}) })}>?</button>
         <Menu n="menu" label="More">
-          {phase === 'build' && <>{m !== 'survival' && <><Item n="scroll" go={() => set({ dialog: 'drafts' })}>Drafts</Item><Item n="undo" go={reset}>Back to the starter</Item></>}<Item n="erase" go={clearYard}>{m === 'survival' ? 'Sell everything' : 'Clear the yard'}</Item><Item n="lower" go={exportJson}>Export</Item><Item n="raise" go={() => file.current?.click()}>Import</Item>{last && <Item n="play" go={() => watch(last)}>Watch the last run</Item>}<hr /></>}
+          {campaign && <Item n="scroll" go={()=>toRoad()}>Campaign map</Item>}{phase === 'build' && <>{m !== 'survival' && <><Item n="scroll" go={() => set({ dialog: 'drafts' })}>Drafts</Item><Item n="undo" go={reset}>Back to the starter</Item></>}<Item n="erase" go={clearYard}>{m === 'survival' ? 'Sell everything' : 'Clear the yard'}</Item><Item n="lower" go={exportJson}>Export</Item><Item n="raise" go={() => file.current?.click()}>Import</Item>{last && <Item n="play" go={() => watch(last)}>Watch the last run</Item>}<hr /></>}
           {canRead() && <Item n="eye" go={() => openGuide()}>Field guide</Item>}<Item n="gear" go={() => set({ dialog: 'settings' })}>Settings</Item><Item n="people" go={() => set({ dialog: 'help' })}>How to play</Item><Item n="menu" k="?" go={() => set({ dialog: 'keys', ...(phase === 'run' ? { playing: false } : {}) })}>Shortcuts</Item>{phase !== 'build' && <Item n="home" go={() => leave('title')}>Leave to the title</Item>}{!storageOk && <p className="warn">This browser is not saving your castles. Export to keep one.</p>}
         </Menu>
         <input ref={file} type="file" accept="application/json,.json" hidden aria-label="Import design file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void importFile(f); }} />
@@ -94,10 +98,10 @@ export default function Game() {
   return (
     <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-mode={modeOf(sid)}>
       {play && <Top />}
-      <div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway /><Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>
+      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway /><Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && <Dock /> : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
-      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && <Menus />}<Dialogs />{play && <Said />}<Toast /><Bench />
+      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}<Toast /><Bench />
     </main>
   );
 }

@@ -153,7 +153,7 @@ export class Painter {
   private stations = new Stations();
   private list = this.batches;
 
-  paint(s: PaintState) {
+  paint(s: PaintState, column?: import('./column.ts').Column) {
     this.s = s; this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
@@ -189,6 +189,7 @@ export class Painter {
     }
     if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
+    column?.draw(this.people);
     for (const b of this.list) b.end();
   }
   // Thin courses peel off the core as it breaks. Only the large blocks

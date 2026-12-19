@@ -73,9 +73,11 @@ export function mountMusic() {
     let next = s.sound && s.music && !document.hidden ? scoreFor(s, player.cursor) : null;
     if (next && next !== last) { visits[next] = (visits[next] ?? 0) + 1; last = next; }
     const alt = next && TURNS[next]; if (alt && visits[next!]! % 2) next = alt;
-    if (next === wanted && volume === s.music / 100) return;
+    const story = s.screen === 'campaign' && (s.journey.screen === 'before' || s.journey.screen === 'after');
+    const mix = s.music / 100 * (story ? 0.4 : 1);
+    if (next === wanted && volume === mix) return;
     wanted = next;
-    volume = s.music / 100;
+    volume = mix;
     window.clearTimeout(change);
     if (!next) {
       song.pause();

@@ -1,0 +1,42 @@
+The Last Bell • Act I • Vegetation
+The new planting is rendered in Blender as mixed beds, turf and tree branches for the campaign and comparison film.
+
+Ivy growth and leaves • BagaPie 11.0.12 by Antoine Bagattini
+https://extensions.blender.org/add-ons/bagapie/
+https://abaga.gumroad.com/l/BbGVh
+Four arrangements grown with the free Ivy Generator and lit for Edrun.
+
+Garden and woodland plants • The Plant Library by BD3D
+https://bd3d.gumroad.com/l/plant-library
+https://superhivemarket.com/products/the-plant-library
+Royalty Free License • https://superhivemarket.com/page/royalty-free-license
+The canopy uses two mixed conifer sprays and a broadleaf spray, paired with original bark.
+The grass uses growth measurements and a grayscale render of a mixed planting of mowed, clumping, wild and dry grasses. The animated blades are built in game.
+Rendered arrangements and summary measurements only. The original library, models, textures, presets and tools are not distributed.
+
+The following six plants from Sketchfab were regrouped, rescaled, relit and rendered for the new beds.
+Creative Commons Attribution 4.0 International • https://creativecommons.org/licenses/by/4.0/
+
+Daisy by evolveduk
+https://sketchfab.com/3d-models/daisy-bb3f6ca7d00a489b9a356fb88f011565
+flora.glb / daisy
+
+Fern by Anthony V.
+https://sketchfab.com/3d-models/fern-515ff7eff08144e3be70a89eedbcbcc7
+flora.glb / fern
+
+Cattail Plant by SXuno
+https://sketchfab.com/3d-models/cattail-plant-c50630051edd4a7daa9708f6b31c021f
+flora.glb / cattail
+
+Foxglove (Digitalis Purpurea) by Arkikon
+https://sketchfab.com/3d-models/foxglove-digitalis-purpurea-9b19bdfd55384652a1121e46979e2c3e
+flora.glb / foxglove
+
+Thistle by Mandrake
+https://sketchfab.com/3d-models/thistle-1f765eaa620840ea99b237a516799aa9
+flora.glb / thistle
+
+Grass (pack of 9 vars, lowpoly, game ready) by LOLIPOP
+https://sketchfab.com/3d-models/grass-pack-of-9-vars-lowpoly-game-ready-0561204a1fa14c17939300ee1108948b
+flora.glb / grasses

@@ -1,3 +1,4 @@
+import { CAMPAIGN } from './campaign.ts';
 import { EARLY } from './challenges/early.ts';
 import { LATE } from './challenges/late.ts';
 import { CASTLES } from './challenges/castles.ts';
@@ -8,6 +9,7 @@ export { layout } from './layout.ts';
 /** The challenges in playing order: twelve yards to build in, then the castles that are already built. */
 export const CHALLENGES = ['timber', 'steps', 'lean', 'high', 'ladders', 'arch', 'traps', 'sally', 'moat', 'fire', 'duel', 'last'].filter(id => EARLY[id] ?? LATE[id]).concat(Object.keys(CASTLES));
 export const SCENARIOS: Record<string, Scenario> = {
+  ...CAMPAIGN,
   ...EARLY,
   ...LATE,
   ...CASTLES,

@@ -4,11 +4,16 @@ import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
-import { banksOf, waterSurface } from './water.ts';
+import { banksOf, waterSurface, type WaterQuality } from './water.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
+import { woodland } from '../campaign/woodland.ts';
+import { canopyMap, foliageMap, plantBeds } from '../campaign/foliage.ts';
+import { meadow } from '../campaign/meadow.ts';
+import { roadsides, yardGrass } from './roadsides.ts';
+import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
 import type { Flame } from './painter.ts';
 
@@ -133,6 +138,8 @@ function fir(high: boolean) {
 }
 
 export class World {
+  water?: ReturnType<typeof waterSurface>;
+  column?: Column;
   castle?: CastleView;
   group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; p: V3 }[] = []; private w: Weather; s: Scenario;
   // Fitted scenery reuses the exact placement transforms of its fallback.
@@ -142,6 +149,10 @@ export class World {
   private raiderCloth?: Batch;
   private sceneryReady = false;
   private detailedGrass?: Batch;
+  private readonly fullFoliage: boolean;
+  private meadow?: ReturnType<typeof meadow>;
+  private forest?: ReturnType<typeof woodland>;
+  private border?: ReturnType<typeof plantBeds>;
   private occupied: Piece[] = [];
   private place(name: string, x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1) {
     if (!this.scenery.has(name)) this.scenery.set(name, []);
@@ -155,6 +166,7 @@ export class World {
   installKit(kit: import('./retinue.ts').Retinue) {
     if (this.sceneryReady) return;
     this.castle?.installKit(kit);
+    this.column?.installKit(kit);
     for (const [key, b] of this.groundCover) {
       const model = kit.get('land_' + key);
       if (model) b.install(model);
@@ -182,11 +194,27 @@ export class World {
     this.raiderCloth.install(kit.get('land_raider')!);
     for (const b of this.fallback) b.mesh.visible = false;
     this.sceneryReady = true;
+    if (this.column && typeof Image !== 'undefined') {
+      let active = true;
+      this.junk.push({ dispose: () => { active = false; this.border?.dispose(); } });
+      const ledge = kit.get('land_crag')?.geometry;
+      void foliageMap().then((map) => {
+        if (!active || !map) return;
+        const beds = roadsides(this.s, this.fullFoliage, ledge);
+        this.border = plantBeds(this.group, beds, map, this.fullFoliage);
+      });
+    }
   }
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
   private palette = new THREE.Color();
-  constructor(s: Scenario, high: boolean) {
+  constructor(s: Scenario, high: boolean, quality: WaterQuality = high ? 'high' : 'low') {
+    this.fullFoliage = high;
+    if (s.convoy) {
+      this.column = new Column(s);
+      this.group.add(this.column.group);
+      this.junk.push(this.column);
+    }
     this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), K = (this.sky = SKY[w.sky]), y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), dm); this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.raycast = () => {}; g.add(this.dome); this.junk.push(dm, this.dome.geometry);
@@ -198,7 +226,7 @@ export class World {
     if(low) add(Batch.still(low));
     const r=rocks(ledges);
     if(r) this.fallback.push(add(Batch.still(r)));
-    for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
+    if (!this.column?.millTowers) for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
     // Coastal shelves sit below the court and outside the playable bounds.
     if (s.land === 'sea')
       for (const side of [-1, 1]) {
@@ -209,7 +237,7 @@ export class World {
       }
     this.scatter(add, high, l.ground); this.peaks();
     if (s.moats?.length || s.land === 'sea') {
-      const water = waterSurface(s, l.edges, K, high);
+      const water = this.water = waterSurface(s, l.edges, K, quality);
       g.add(water.mesh);
       this.junk.push(water);
     }
@@ -262,6 +290,10 @@ export class World {
         if (!inRect(s.build, x, z, .23)) put(x,z,.08 + .21 * hash(id, 41),id,.47);
       }
     }
+    if (this.column) {
+      this.meadow = meadow(this.group, yardGrass(s, high, (z) => pathX(s, z)), high, high ? 37 : 30);
+      this.junk.push(this.meadow);
+    }
     this.tufts = M;
     this.grassB = add(new Batch(grassGeo(), { cap: Math.max(1, M.length), cast: false, mat: fxCloth }));
     this.groom([]);
@@ -279,14 +311,45 @@ export class World {
       }
     }
     for (let i = 0; i < 150; i++) { const x = y.x0 - 9 + hash(i, 61) * (y.x1 - y.x0 + 18), z = y.z0 - 7 + hash(i, 62) * (y.z1 - y.z0 + 26); if (inRect(y, x, z, 0.9) || Math.abs(landHeight(s, x + 0.5, z) - landHeight(s, x - 0.5, z)) + Math.abs(landHeight(s, x, z + 0.5) - landHeight(s, x, z - 0.5)) > 1.1 || (Math.abs(x - s.bell[0]) < 6 && z > y.z1)) continue; put(x, z, 0.16 + hash(i, 63) ** 3 * 1.5, i); } for (let i = 0; i < 46; i++) { const x = y.x0 + hash(i, 71) * (y.x1 - y.x0), z = y.z0 + hash(i, 72) * (y.z1 - y.z0); if (this.clear(x, z, 0.2) && !inRect(s.build, x, z)) put(x, z, 0.05 + hash(i, 73) * 0.09, i, 0.3); }
-    hill.material.dispose();
     const rb = new Batch(rockGeo(), { cap: Math.max(1, R.length) }); pen.reset(); const tint = C('#8b877c'); R.forEach((m, i) => { pen.tint(tint, 0.82 + hash(i, 12) * 0.35); pen.seed = hash(i, 13); rb.put(m); }); rb.end(); this.groundCover.set('rock',add(rb));
-    // pines on the slopes
-    const T: THREE.Matrix4[] = []; for (let i = 0; i < 420 && T.length < (high ? 150 : 60); i++) { const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42, x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r), z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r); if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue; const h = landHeight(s, x, z); if (s.land === 'sea') continue; const sl = Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h); if (sl > 1.5) continue; const sc = 0.7 + hash(i, 83) * 0.9; T.push(new THREE.Matrix4().compose(v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc))); }
-    if(T.length){
-      const near=T.filter((_,i)=>i%4===0), far=T.filter((_,i)=>i%4!==0);
-      if(far.length)add(Batch.still(fir(high),{cast:high,mat:fxCloth},far));
-      this.groundCover.set('pine',add(Batch.still(fir(high), { cast: high, mat: fxCloth }, near)));
+    // Keep the same planting and scale in both the kit and the detailed forest.
+    const trees: THREE.Matrix4[] = [];
+    for (let i = 0; i < 420 && trees.length < (high ? 150 : 60); i++) {
+      const a = hash(i, 81) * 6.283, r = 4 + hash(i, 82) * 42;
+      const x = (y.x0 + y.x1) / 2 + Math.cos(a) * ((y.x1 - y.x0) / 2 + r);
+      const z = (y.z0 + y.z1) / 2 + Math.sin(a) * ((y.z1 - y.z0) / 2 + r);
+      if (inRect(y, x, z, 3) || (z > y.z1 - 2 && Math.abs(x) < (y.x1 - y.x0) / 2 + 9) || vn(x * 0.12, z * 0.12, 5) < 0.42) continue;
+      if (s.land === 'sea') continue;
+      let h = landHeight(s, x, z);
+      if (Math.abs(landHeight(s, x + 1, z) - h) + Math.abs(landHeight(s, x, z + 1) - h) > 1.5) continue;
+      if (this.column) {
+        // Seat the roots on the visible campaign hillside, just like the rocks above.
+        ray.ray.origin.set(x, 100, z);
+        h = ray.intersectObject(hill, false)[0]?.point.y ?? h;
+      }
+      const sc = 0.7 + hash(i, 83) * 0.9;
+      trees.push(new THREE.Matrix4().compose(
+        v.set(x, h - 0.15, z), q.setFromEuler(e.set(0, a * 9, 0)), k.set(sc, sc * (0.9 + hash(i, 84) * 0.5), sc),
+      ));
+    }
+    hill.material.dispose();
+    if (!trees.length) return;
+    const near = trees.filter((_, i) => i % 4 === 0), far = trees.filter((_, i) => i % 4 !== 0);
+    const distant = far.length ? add(Batch.still(fir(high), { cast: high, mat: fxCloth }, far)) : null;
+    const close = add(Batch.still(fir(high), { cast: high, mat: fxCloth }, near));
+    this.groundCover.set('pine', close);
+    if (this.column && typeof Image !== 'undefined') {
+      let active = true;
+      this.junk.push({ dispose: () => { active = false; this.forest?.dispose(); } });
+      void canopyMap().then((map) => {
+        if (!map || !active) return;
+        // Keep the outer ranks shorter as in the original hillside planting.
+        const scale = new THREE.Vector3(0.86, 0.69, 0.86);
+        const locations = trees.map((m, i) => i % 4 === 0 ? m : m.clone().scale(scale));
+        this.forest = woodland(this.group, locations, map, high);
+        close.mesh.visible = false;
+        if (distant) distant.mesh.visible = false;
+      });
     }
   }
   private peaks() {
@@ -302,7 +365,7 @@ export class World {
     for (const [r, n, h] of [[s.ring * 0.36, 6, 0.016], [s.ring * 0.74, 12, 0.012], [s.ring + 0.14, 18, 0.008]] as const) { const r0 = r === s.ring * 0.36 ? 0 : r === s.ring * 0.74 ? s.ring * 0.37 : s.ring * 0.75; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + 0.02 / r, e = ((i + 1) / n) * 6.283 - 0.02 / r, q = (t: number, u: number) => [b[0] + Math.cos(t) * u, b[1] + h, b[2] + Math.sin(t) * u], m = (a + e) / 2, c = ['#cbbf9f', '#bcb092', '#d4c9aa', '#b5aa90'][(i * 3 + n) % 4]; k.raw(r0 ? [q(a, r0), q(m, r), q(a, r), q(a, r0), q(m, r0), q(m, r), q(m, r0), q(e, r), q(m, r), q(m, r0), q(e, r0), q(e, r)] : [q(a, 0.01), q(e, r), q(m, r), q(a, 0.01), q(m, r), q(a, r)], { s: 'stone', c }); } }
     const torch = (x: number, z: number, h: number, floor: number) => { this.place('brazier',x,floor,z,0,1,h+.17,1); k.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).pole(0.11, 0.06, 0.2, 7, { s: 'iron', c: COL.iron, at: [x, floor + h + 0.06, z] }).ball(0.075, { s: 'lamp', c: '#ff9a3c', at: [x, floor + h + 0.17, z] }, 0); this.torches.push({ x, y: floor + h + 0.2, z, k: 0.4, r: 0.04, seed: hash(this.torches.length, 3) }); };
     const pole = (x: number, z: number, h: number, w: number, d: number, c: THREE.Color, floor = 0) => { fixed.pole(0.035, 0.05, h, 6, { s: 'wood', c: COL.dark, at: [x, floor + h / 2, z] }).ball(0.07, { s: 'bronze', c: COL.ochre, at: [x, floor + h + 0.04, z] }, 0); this.clothAt.push({ m: new THREE.Matrix4(), c, turn: c===raid, k: w, p: [x, floor + h - d / 2 - 0.08, z] }); };
-    const lit = this.w.sky !== 'day'; for (const sx of [-1, 1]) { if (lit) torch(b[0] + sx * (s.ring + 0.35), b[2] - s.ring * 0.62, 1.7, b[1]); pole(b[0] + sx * (s.ring + 0.55), b[2] - s.ring - 0.1, 3.6, 0.95, 0.7, home, b[1]); }
+    const lit = this.w.sky !== 'day'; for (const sx of [-1, 1]) { if (lit) torch(b[0] + sx * (s.ring + 0.35), b[2] - s.ring * 0.62, 1.7, b[1]); pole(b[0] + sx * (s.ring + 0.55), s.convoy ? -7.48 : b[2] - s.ring - 0.1, 3.6, 0.95, 0.7, home, b[1]); }
     const back = y.z0 - 0.05; for (const x of [-2.9, 2.9]) { fixed.timber([b[0] + x - 0.62, b[1] + 3.3, back + 0.1], [b[0] + x + 0.62, b[1] + 3.3, back + 0.1], 0.09, { c: COL.dark }); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const X = (u: number) => b[0] + x + (u - 2) * 0.26, Y = (v: number) => b[1] + 3.26 - v * 0.46, Z = (u: number) => back + 0.14 + (u % 2) * 0.07, tail = (u: number, v: number) => (v === 5 ? (Math.abs(u - 2) === 2 ? 0 : Math.abs(u - 2) === 1 ? 0.16 : 0.34) : 0), P = (u: number, v: number) => [X(u), Y(v) + tail(u, v), Z(u)]; fixed.raw([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i, j), P(i + 1, j + 1), P(i + 1, j)], { c: j === 0 || (j === 2 && (i === 1 || i === 2)) ? COL.chalk : i === 0 || i === 3 ? COL.verdD : COL.verd }); } }
     for (const [i, x, z] of [[0, -W * 0.82, 2.3], [1, W * 0.86, 3.2], [2, -W * 1.12, 5.9], [3, W * 1.2, 7.2], [4, -W * 0.62, 8.4]] as const) { camp(k, cx + x, y.z1 + z, i); this.place('camp',cx+x,0,y.z1+z,hash(i,4)*.8-.4); }
     for (const sx of [-1, 1]) { pole(cx + sx * W * 0.62, y.z1 + 0.5, 3.4, 1.15, 0.75, raid); pole(cx + sx * W * 0.95, y.z1 - 1.2, 2.9, 0.95, 0.65, sx > 0 ? raid : chalk); if (lit) { torch(cx + sx * W * 0.74, y.z1 - 0.1, 1.5, 0); torch(cx + sx * (W - 0.6), (y.z0 + y.z1) / 2 + 2.2, 1.6, 0); } }
@@ -350,6 +413,9 @@ export class World {
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean) {
+    this.meadow?.tick(calm ? 0 : t, cam);
+    this.forest?.tick(calm ? 0 : t);
+    this.border?.tick(calm ? 0 : t);
     const K = this.sky; if (this.rain) ((this.rain.material as THREE.ShaderMaterial).uniforms.at.value as THREE.Vector3).copy(cam);
     this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();
     if (this.w.sky === 'storm') { const k = Math.floor(t / 7), a = t - k * 7 - hash(k, 2) * 5; this.flash = !calm && hash(k, 1) > 0.45 && a > 0 && a < 0.5 ? Math.max(0, Math.sin(a * 24)) * (1 - a * 2) : 0; this.hemi.intensity = K.amb + this.flash * 3.5; }
