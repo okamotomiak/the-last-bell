@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { prop } from './props.js';
+import { detach, fitHorse } from './flow.js';
 
 const { PI, sin, cos } = Math;
 const V = (...xyz) => new T.Vector3(...xyz);
@@ -119,7 +120,7 @@ function walkingRig(model) {
       }
     }
   }
-  return { head: bones.head, step };
+  return { head: bones.head, step, bones };
 }
 
 // A reusable strip with a circular cross-section. Both ends are evaluated
@@ -163,10 +164,12 @@ function leather(parent) {
     },
   };
 }
-export function leadHorse(props, stage) {
+export function leadHorse(props, stage, curves) {
   const root = new T.Group();
   const horse = prop(root, props, 'stallion', 0, 0, 0);
   const rig = walkingRig(horse);
+  const owned = [];
+  const groom = fitHorse(horse, rig.bones, curves, owned);
   const halter = prop(horse, props, 'bridle', 0.058, 1.745, 1.473);
   if (halter) {
     const straps = halter.children[0];
@@ -183,7 +186,7 @@ export function leadHorse(props, stage) {
   stage.add(root);
   return {
     root,
-    pose(frame, calm, add, troupe) {
+    pose(frame, calm, add, troupe, wind = 0) {
       const { cue, progress, time } = frame;
       const line = cue.line;
       const u = calm || line !== 0 ? 1 : progress;
@@ -219,6 +222,7 @@ export function leadHorse(props, stage) {
       horse.scale.setScalar(0.97);
       rig.step((distance + 1.45 - slack) / 0.97, 1 - ease(u, 0.77, 0.95), t);
       stage.updateMatrixWorld(true);
+      groom?.(t, walk, calm ? 0 : wind);
       const receive = ease(pass, 0.11, 0.62),
         give = 1 - ease(pass, 0.66, 1);
       const meet = V(tx - 0.31 - 0.31 * ease(pass, 0, 0.61) + slack * 0.52, 1.036 + 0.16 * sin(PI * pass), -0.326 + 0.154 * pass);
@@ -230,6 +234,7 @@ export function leadHorse(props, stage) {
     },
     dispose() {
       root.removeFromParent();
+      detach(owned);
       lead.dispose();
       horse.traverse((o) => o.skeleton?.dispose());
     },

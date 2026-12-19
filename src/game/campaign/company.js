@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { detach, fitHead, fitPrince } from './flow.js';
+import { mantle } from './mantle.js';
 import { speechPose } from './speech.js';
 import { fitFace } from './face.js';
 
@@ -182,13 +184,22 @@ function costume(source, name, lip, measured) {
   };
 }
 
-export function company(models, detail = {}) {
+export function company(models, detail = {}, wardrobe = {}) {
   const cast = new Map();
+  const strands = [];
   function place(name, x, z, yaw, t, action = {}) {
     const [model, height, lip] = roles[name];
     if (!cast.has(name)) {
       const source = detail[name] || models[name] || models[model] || models.villager;
-      cast.set(name, costume(source, name, lip, detail[name] ? supporting[name] : null));
+      const actor = costume(source, name, lip, detail[name] ? supporting[name] : null);
+      if (detail[name]) {
+        const { mesh, bones } = actor;
+        if (name === 'Teodor' && mesh.geometry.attributes.position.count === 82057) {
+          actor.locks = fitPrince(mesh, bones[1], wardrobe.locks, strands);
+          actor.cloak = mantle(actor, wardrobe.wool);
+        } else actor.locks = fitHead(mesh, bones[1], wardrobe[name], strands, name);
+      }
+      cast.set(name, actor);
     }
     const { root, mesh, bones: b, rest, expression } = cast.get(name);
     root.userData.eyeHeight = (detail[name] || models[name])?.userData.eyes ?? (detail[name] && supporting[name]?.eyes);
@@ -197,6 +208,8 @@ export function company(models, detail = {}) {
     root.rotation.y = yaw;
     root.scale.setScalar(height);
     const { talk = false, look = 0, down = 0, mouth = 0, walk = 0, gesture = 0, lean = 0 } = action;
+    const actor = cast.get(name);
+    actor.stride = action.stride ?? Math.abs(walk);
     const phase = name.charCodeAt(1) * 1.28;
     const breath = sin(t * 2.28 + phase);
     const nod = talk ? 0.047 * sin(t * 4.2) + 0.026 * sin(t * 6.7) : 0.013 * sin(t * 2.37 + phase);
@@ -287,10 +300,18 @@ export function company(models, detail = {}) {
     place,
     grasp,
     palm,
+    // Posing and the hand constraints must finish before sampling the skin.
+    dress(wind, strength) {
+      for (const actor of cast.values()) if (actor.root.visible) {
+        actor.cloak?.(wind, actor.stride, strength);
+        actor.locks?.(wind, actor.stride);
+      }
+    },
     hide() {
       for (const actor of cast.values()) actor.root.visible = false;
     },
     dispose() {
+      detach(strands);
       for (const actor of cast.values()) {
         actor.root.removeFromParent();
         actor.dispose();

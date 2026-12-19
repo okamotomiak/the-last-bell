@@ -14,6 +14,6 @@ heavy ffmpeg -nostdin -loglevel error -xerror -y -framerate 24 -i frames/%04d.jp
   -color_primaries bt709 -colorspace bt709 -color_trc bt709 -g 24 \
   -force_key_frames "expr:eq(n,156)+eq(n,334)+eq(n,459)+eq(n,516)" \
   -metadata title="The Last Bell | The feast at Kingsbell" \
-  -metadata comment="$(cat "$here"/../../public/campaign/{PROPS,TABLEWARE}-CREDITS.txt)" \
+  -metadata comment="$(cat "$here"/../../public/campaign/{PROPS,TABLEWARE,BLENDKIT}-CREDITS.txt)" \
   -an -movflags +faststart kingsbell-feast.mp4
 cp kingsbell-feast.mp4 "$output"

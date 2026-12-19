@@ -5,6 +5,7 @@ import sys, os
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
+from pathlib import Path
 from cast import Actor
 from performance import timing
 from workshop import V, ease, obj, s, smooth
@@ -56,12 +57,25 @@ def camera(f):
         setshot((-0.643 - 0.077 * u, -1.82 + 0.143 * u, 1.784), (-0.096, 0.044, 1.744), 68, 3.1)
 
 
+portraits = None
+if os.getenv("BLENDKIT_DIR"):
+    from blendkit.portraits import Portraits
+    portraits = Portraits(Path(os.environ["BLENDKIT_DIR"]).resolve(), cast)
+
+
+def pose(actor, f):
+    actor.pose(f)
+    if portraits:
+        portraits.pose(actor, f)
+
+
 def render(f):
+    s.frame_set(f)
     # Do not invalidate the acceleration structures for off-camera actors.
     cut, _, _ = timing(f)
     for i, actor in enumerate(cast):
         if i in ((0, 1, 2, 3, 4, 5), (0,), (1, 3, 5), (0, 2, 4), (0,))[cut]:
-            actor.pose(f)
+            pose(actor, f)
     animate_flames(f / 24)
     camera(f)
     s.render.filepath = os.path.abspath(os.getenv("DEST", "frames") + "/%04d.jpg" % f)
@@ -73,15 +87,15 @@ def render(f):
 first = int(sys.argv[sys.argv.index("--") + 1].split(":")[0])
 if first >= 156:
     for actor in cast:
-        actor.pose(155)
+        pose(actor, 155)
 if first >= 334:
-    cast[0].pose(333)
+    pose(cast[0], 333)
 if first >= 459:
     for i in (1, 3, 5):
-        cast[i].pose(458)
+        pose(cast[i], 458)
 if first >= 516:
     for i in (0, 2, 4):
-        cast[i].pose(515)
+        pose(cast[i], 515)
 for arg in sys.argv[sys.argv.index("--") + 1 :]:
     for f in range(*map(int, arg.split(":"))) if ":" in arg else [int(arg)]:
         render(f)

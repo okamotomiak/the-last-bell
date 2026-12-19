@@ -363,7 +363,7 @@ export function hall(kit, high = true) {
       candles.forEach(({ light, wick, glint }, i) => {
         const s = Math.sin(t * 5 + i * 2.3) * 0.088 + Math.cos(t * 14 - i * 4) * 0.038;
         glint.scale.setScalar(0.46 + s * 0.4);
-        light.intensity = 0.94 + s;
+        light.intensity = 0.94 + s * 0.12;
         wick.scale.y = 0.057 + s * 0.14;
         wick.rotation.z = s;
       });

@@ -1,0 +1,290 @@
+THE LAST BELL    /    ACT I    /    BLENDKIT EXPERIMENTS
+
+New sources from the free Blendkit catalog
+All new downloads were marked free and royalty-free in the asset metadata.
+The films contain rendered scenes only.
+
+01  Aldwyn at the feast
+Strand profiles refitted to the head and beard. Rendered iris adapted to the existing eyelids. Skin nodes masked onto the face. Animated flames and additional light at the high table.
+
+Realistic Hair by Abhay Pratap
+https://www.blendkit.com/asset-gallery-detail/44b2f4f2-a632-4639-956e-e946cdc02bbc/
+
+Realistic Rigged Procedural Eye by Joshua Jennings
+https://www.blendkit.com/asset-gallery-detail/ca6e5bde-ac2e-4a81-8c61-0031b037fa02/
+
+Procedural Skin by diaverx miky
+https://www.blendkit.com/asset-gallery-detail/7f24623f-c17c-4b4e-a2b4-0edafcf2a319/
+
+Animated Taper Candle by NOVA Studio
+https://www.blendkit.com/asset-gallery-detail/f81dc8df-0f32-482a-ad29-3093937d058b/
+
+02  A horse for Tam
+The hair source above was refitted to the prince and horse. Animated wool cloak, wind-driven grass meshes and an adapted road material.
+
+Woven Wool by Textures Can
+https://www.blendkit.com/asset-gallery-detail/2cdeab4a-00db-46cb-b41a-dde9d4c736c4/
+
+Grass by Suzanne studio
+https://www.blendkit.com/asset-gallery-detail/917e8591-0ced-4992-83a2-43aa14dae935/
+
+Wet Muddy Ruts (Procedural) by Austin Michaud
+https://www.blendkit.com/asset-gallery-detail/3a2846eb-c1d4-424e-8932-97800f0f20d7/
+
+03  The Burning Fields
+Cycles renders of fire and volume caches adapted to the crop rows. Wind, embers and firelight follow the scene.
+
+Animated Fire Volume by Matthew Ames
+https://www.blendkit.com/asset-gallery-detail/d3b7e9d4-cd16-4e4c-9ba5-3f01eaaee670/
+
+Rolling Ground Smoke Looped by BleachedBroccoli Medvešek
+https://www.blendkit.com/asset-gallery-detail/1a80bc93-b28f-4425-8867-97d719d294e9/
+
+Existing campaign content and audio
+The original game models, recorded dialogue, landscapes, music and performances form the baseline for both versions.
+
+The Last Bell • Act I • Scene models and comparison footage
+All models below are adapted from Sketchfab under Creative Commons Attribution 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Changes include rescaling, repositioning, mesh optimization, texture compression, lighting and material adjustments. No endorsement is implied.
+
+Akhal-Teke Stallion — Rigged & Animated 3D Model by Animal Animator (https://animalanimator.com/)
+https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42
+road.glb / stallion — Kept the skeleton, removed the original clips and facial shapes, added a custom walk, bridle and lead.
+
+Medieval Carriage by landout
+https://sketchfab.com/3d-models/medieval-carriage-ae0fab3e19b94a8daf568fcb1c9e883a
+road.glb / cart
+
+Bridle by YaredGmGm
+https://sketchfab.com/3d-models/bridle-3ecf2673323743abab77b80fd68dec03
+road.glb / bridle — Refitted the metalwork and leather to the stallion and replaced loose reins with an animated lead.
+
+Medieval wooden cart by rakutin
+https://sketchfab.com/3d-models/medieval-wooden-cart-c4ee19920e9b45aaa6ebe37839b1ad2a
+road.glb / supplies
+
+Grain Sack by dalroron
+https://sketchfab.com/3d-models/grain-sack-9f4cc3c241b641f0aac43e1ffe497559
+road.glb / grain
+
+Draft Horse Walk by Bazsi1986
+https://sketchfab.com/3d-models/draft-horse-walk-0541f4f11cb44383bf32b906aac5288e
+road.glb / team — Removed a disconnected tail mesh, kept the walking pair and harnesses.
+
+Medieval Chair by Dmitriy Korotkov
+https://sketchfab.com/3d-models/medieval-chair-a57c2dfda7bd468aa9dcba7c195a50e9
+court.glb / throne
+
+Medieval Chandelier by Kevin.Popescu
+https://sketchfab.com/3d-models/medieval-chandelier-dd8b8bd637b5420badb323d5ec82a948
+court.glb / chandelier
+
+Hurdy-Gurdy by Steven Janes
+https://sketchfab.com/3d-models/hurdy-gurdy-9f43682466aa42c4af15004f946cea9f
+court.glb / instrument
+
+Wall Mount Candle (Free) by wolfgar74
+https://sketchfab.com/3d-models/wall-mount-candle-free-526645f841f6424da2c51915b505c20f
+court.glb / sconce
+
+Scroll by FlukierJupiter
+https://sketchfab.com/3d-models/scroll-7450e494eb654e9b937bb52724220e77
+court.glb / order
+
+Throne by Nils Folker
+https://sketchfab.com/3d-models/throne-bfc6d2989bb0411d9572733d35c3e6d1
+court.glb / oak
+
+Water wheel by zmodpix
+https://sketchfab.com/3d-models/water-wheel-da4e000e36f1484aa1fbf9f042e82401
+mill.glb / mill — Separated the turning wheel from its supports and attached it to the existing mill.
+
+Medieval Market Stall by AspectStudios
+https://sketchfab.com/3d-models/medieval-market-stall-b5d87398b87a4e7ab8959da2c6a47056
+mill.glb / stall
+
+Medieval Wood Barrel by christopher_laino
+https://sketchfab.com/3d-models/medieval-wood-barrel-b559dd2394c7485198f8267a2e29c674
+mill.glb / barrel
+
+Campfire by Mandrake
+https://sketchfab.com/3d-models/campfire-1f6834effb514d4c8a0fd34accb88251
+ford.glb / kettle
+
+Medieval tent by rakutin
+https://sketchfab.com/3d-models/medieval-tent-62f298ff9a46473085bd9342f8276e51
+ford.glb / tent
+
+Old wooden boat by pnhtuan
+https://sketchfab.com/3d-models/old-wooden-boat-c62fa438ea0e464dbb23e0ca5ff03727
+ford.glb / boat
+
+Lantern by Mandrake
+https://sketchfab.com/3d-models/lantern-f0b0ea89f20b4f10bb583c449ae04d9c
+ford.glb / lantern
+
+Medieval Brazier by Sky_Hunter
+https://sketchfab.com/3d-models/medieval-brazier-cff29e533e3a4298a5d112cf7bb2558c
+ford.glb / brazier
+
+Old Fashioned Sack by MatthewHicks
+https://sketchfab.com/3d-models/old-fashioned-sack-c2bb74d1f3e24e849b523f22456ffee3
+ford.glb / bundle
+
+Gothic Structures - Round Version by Samuel F. Angrick-Johanns (Oneironauticus)
+https://sketchfab.com/3d-models/gothic-structures-round-version-88cdaa95723449d4ab8ee64632a2c91a
+abbey.glb / arches
+
+Gothic Window by Mário Mendes
+https://sketchfab.com/3d-models/gothic-window-371f87b2f6564e48919be1e97cf360c2
+abbey.glb / window
+
+Church bench 2 by Elisey
+https://sketchfab.com/3d-models/church-bench-2-5ff95fc42d3643dc870f8958fd3fed2d
+abbey.glb / pew
+
+Medieval Open Book 1 by J0Y
+https://sketchfab.com/3d-models/medieval-open-book-1-b30b6a9018f842e7b12622387979b0fa
+abbey.glb / lesson
+
+Ink Bottle with Quill by Matthew Collings
+https://sketchfab.com/3d-models/ink-bottle-with-quill-ef967c9bc13b4635add8ab7517dfedfe
+abbey.glb / quill
+
+Medieval Book Stack by GetDeadEntertainment
+https://sketchfab.com/3d-models/medieval-book-stack-0ea43f7fdcb7411cb1123b987f297d41
+abbey.glb / books
+
+Daisy by evolveduk
+https://sketchfab.com/3d-models/daisy-bb3f6ca7d00a489b9a356fb88f011565
+flora.glb / daisy
+
+Fern by Anthony V.
+https://sketchfab.com/3d-models/fern-515ff7eff08144e3be70a89eedbcbcc7
+flora.glb / fern
+
+Cattail Plant by SXuno
+https://sketchfab.com/3d-models/cattail-plant-c50630051edd4a7daa9708f6b31c021f
+flora.glb / cattail
+
+Foxglove (Digitalis Purpurea) by Arkikon
+https://sketchfab.com/3d-models/foxglove-digitalis-purpurea-9b19bdfd55384652a1121e46979e2c3e
+flora.glb / foxglove
+
+Thistle by Mandrake
+https://sketchfab.com/3d-models/thistle-1f765eaa620840ea99b237a516799aa9
+flora.glb / thistle
+
+Grass (pack of 9 vars, lowpoly, game ready) by LOLIPOP
+https://sketchfab.com/3d-models/grass-pack-of-9-vars-lowpoly-game-ready-0561204a1fa14c17939300ee1108948b
+flora.glb / grasses
+
+
+The Last Bell • Kingsbell tableware
+
+These four works from Sketchfab are used under Creative Commons Attribution 4.0
+International (CC BY 4.0). https://creativecommons.org/licenses/by/4.0/
+The credits cover tableware.glb, its appearances in the film and live scenes,
+and the accompanying video comparisons. The creators do not endorse the game.
+
+Gold Chalice (game ready asset) by Aparicio Silva 3D
+https://sketchfab.com/3d-models/gold-chalice-game-ready-asset-f6eb9d3174064b88a28b660b991cb0c1
+Scaled and fitted the stem to Varen's glove. Adapted the jewelled frieze,
+engraved foot and surface maps to the game's animated pitcher.
+
+Medieval Twisted Cutlery by GetDeadEntertainment
+https://sketchfab.com/3d-models/medieval-twisted-cutlery-7e13b5f7aca0417db192309b9b66ba30
+Separated, turned and spaced the three utensils.
+
+Metal Plate FBX by GetDeadEntertainment
+https://sketchfab.com/3d-models/metal-plate-fbx-0b2006f872cf42fe9d0c0a1471575b0e
+Rebased, sized to the place settings and adjusted the metal finish.
+
+Modular Medieval Table by GameWorldStudio
+https://sketchfab.com/3d-models/modular-medieval-table-08dd395a346a440ba85e8b3b46ab3672
+Extracted and arranged the apples, pear, bread and candles. Adjusted the
+wax colour and fitted it to the existing moving flames and stands.
+
+Geometry, textures and materials have been adapted and packed for the game.
+
+
+The Last Bell • Act I • Vegetation
+The new planting is rendered in Blender as mixed beds, turf and tree branches for the campaign and comparison film.
+
+Ivy growth and leaves • BagaPie 11.0.12 by Antoine Bagattini
+https://extensions.blender.org/add-ons/bagapie/
+https://abaga.gumroad.com/l/BbGVh
+Four arrangements grown with the free Ivy Generator and lit for Edrun.
+
+Garden and woodland plants • The Plant Library by BD3D
+https://bd3d.gumroad.com/l/plant-library
+https://superhivemarket.com/products/the-plant-library
+Royalty Free License • https://superhivemarket.com/page/royalty-free-license
+The canopy uses two mixed conifer sprays and a broadleaf spray, paired with original bark.
+The grass uses growth measurements and a grayscale render of a mixed planting of mowed, clumping, wild and dry grasses. The animated blades are built in game.
+Rendered arrangements and summary measurements only. The original library, models, textures, presets and tools are not distributed.
+
+The following six plants from Sketchfab were regrouped, rescaled, relit and rendered for the new beds.
+Creative Commons Attribution 4.0 International • https://creativecommons.org/licenses/by/4.0/
+
+Daisy by evolveduk
+https://sketchfab.com/3d-models/daisy-bb3f6ca7d00a489b9a356fb88f011565
+flora.glb / daisy
+
+Fern by Anthony V.
+https://sketchfab.com/3d-models/fern-515ff7eff08144e3be70a89eedbcbcc7
+flora.glb / fern
+
+Cattail Plant by SXuno
+https://sketchfab.com/3d-models/cattail-plant-c50630051edd4a7daa9708f6b31c021f
+flora.glb / cattail
+
+Foxglove (Digitalis Purpurea) by Arkikon
+https://sketchfab.com/3d-models/foxglove-digitalis-purpurea-9b19bdfd55384652a1121e46979e2c3e
+flora.glb / foxglove
+
+Thistle by Mandrake
+https://sketchfab.com/3d-models/thistle-1f765eaa620840ea99b237a516799aa9
+flora.glb / thistle
+
+Grass (pack of 9 vars, lowpoly, game ready) by LOLIPOP
+https://sketchfab.com/3d-models/grass-pack-of-9-vars-lowpoly-game-ready-0561204a1fa14c17939300ee1108948b
+flora.glb / grasses
+
+
+The Last Bell — Music
+
+Music by RandomMind · https://opengameart.org/users/randommind
+Released under CC0 1.0 Universal · https://creativecommons.org/publicdomain/zero/1.0/
+Original MP3 recordings, renamed for the game. Playback levels and fades are set in the game.
+
+Medieval: The Old Tower Inn — Menus and field guide
+https://opengameart.org/content/medieval-the-old-tower-inn
+https://opengameart.org/sites/default/files/The_Old_Tower_Inn.mp3
+
+Medieval: The Bard's Tale — Building and village life
+https://opengameart.org/content/medieval-the-bards-tale
+https://opengameart.org/sites/default/files/The_Bards_Tale.mp3
+
+Medieval: Battle — Sieges
+https://opengameart.org/content/medieval-battle
+https://opengameart.org/sites/default/files/battle_8.mp3
+
+Medieval: Victory Theme — Victory
+https://opengameart.org/content/medieval-victory-theme
+https://opengameart.org/sites/default/files/victory_0.mp3
+
+
+Siege choir — Sieges, taking turns with Battle
+Made by the game's author with Eleven Music (ElevenLabs), for this game.
+https://elevenlabs.io/music/songs/NlCZ9ipM4U3MmKe6dDVf
+
+Where Banners Fall — Defeat (played as defeat-theme.mp3)
+Made by the game's author with Eleven Music (ElevenLabs), for this game.
+
+Title choir — Menus and field guide, taking turns with The Old Tower Inn
+Build choir — Building and village life, taking turns with The Bard's Tale
+Triumph theme — Victory, taking turns with Victory Theme
+Last stand — Survival waves 8 and later
+All four made for this game with Eleven Music (ElevenLabs), sung in invented syllables.

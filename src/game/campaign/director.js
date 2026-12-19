@@ -111,6 +111,8 @@ export function director(models, map, hall, detail = {}) {
   let active = false;
   function clear() {
     if (!active) return;
+    if (map.pursuit) map.pursuit.visible = true;
+    map.weather?.cue('', 0);
     map.sets?.cue('', 0);
     light(null);
     lights.visible = false;
@@ -121,6 +123,9 @@ export function director(models, map, hall, detail = {}) {
   function film(camera, frame, calm, time) {
     const { cue, progress, time: elapsed } = frame;
     const { id, speaker, shot } = cue;
+    const air = calm ? 0 : time;
+    if (map.pursuit) map.pursuit.visible = false;
+    map.weather?.cue(id, air);
     const handoff = id.startsWith('3e0-') && !!map.props?.stallion;
     map.sets?.cue(id, calm ? 0 : elapsed);
     const royal = id === '1b5-1' || shot === 'bell';
@@ -145,7 +150,7 @@ export function director(models, map, hall, detail = {}) {
     const setId = id.slice(0, 2) + room;
     if (setId !== location) {
       wrap();
-      troupe = company(models, { ...detail });
+      troupe = company(models, { ...detail }, map.weather?.assets);
       location = setId;
     }
     troupe.hide();
@@ -211,8 +216,8 @@ export function director(models, map, hall, detail = {}) {
     const pour = id === '1b2-0' || id === '3e2-2';
     let crossing;
     if (handoff) {
-      horse ??= leadHorse(map.props, stage);
-      crossing = horse.pose(frame, calm, add, troupe);
+      horse ??= leadHorse(map.props, stage, map.weather?.assets.locks);
+      crossing = horse.pose(frame, calm, add, troupe, air);
     } else if (room === 'square') {
       const step = elapsed - 4.8;
       add('Guard', -3.7 + step * 1.35, 0.06, PI * 0.5, -0.23, { walk: sin(step * 5.7) });
@@ -271,6 +276,7 @@ export function director(models, map, hall, detail = {}) {
       troupe.grasp('Varen', hall.grip, release);
     }
     const named = cast[speaker] || cast.Varen || cast.Teodor || cast.Guard;
+    troupe.dress(inside ? air * 0.36 : air, inside ? 0.14 : 1);
     const subjectName = reaction || exit ? 'Varen' : speaker;
     const target = cast[subjectName] || named;
     const [x, , z] = target.position.toArray();

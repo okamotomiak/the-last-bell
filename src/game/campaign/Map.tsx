@@ -5,6 +5,7 @@ import { stops, routes, ford } from './land.js';
 import { prepare, world, update, feast, playerModels } from './world.js';
 import { capable, detailLibrary } from './detail.js';
 import { lens } from './lens.js';
+import { wardrobe, fieldWeather } from './weather.js';
 import { director } from './director.js';
 import { feastShot } from './reel.ts';
 import type { Frame } from './playback.ts';
@@ -116,15 +117,22 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       clean: (() => void) | undefined;
     const host = box.current!;
     const labels = host.parentElement!.querySelectorAll<HTMLElement>('[data-stop]');
-    const library = detailLibrary(capable(quality, navigator));
-    changeCast.current = library.preload;
-    void library.preload(chapter.current);
+    const dense = capable(quality, navigator);
+    const library = detailLibrary(dense);
+    const costumes = wardrobe(dense);
+    changeCast.current = (stop) => {
+      void costumes.preload(stop);
+      void library.preload(stop);
+    };
+    changeCast.current(chapter.current);
     async function start() {
       await prepare();
       if (closed) return;
       const r = new T.WebGLRenderer({ canvas: canvas.current!, antialias: true, powerPreference: 'high-performance' });
       const map = world(quality === 'low', wins, quality),
         hall = feast(quality !== 'low');
+      const weather = fieldWeather(map, costumes.assets);
+      Object.assign(map, { weather });
       const glass = lens(r, quality === 'low');
       const film = director(playerModels(), map, hall, library.ready);
       const trail = route(map.scene, map.hm.h, wins);
@@ -400,6 +408,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         trail?.material.dispose();
         glass?.dispose();
         film.dispose();
+        weather.dispose();
         map.dispose();
         hall.dispose();
         r.dispose();
@@ -424,6 +433,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       cameraCommand.current = null;
       changeCast.current = null;
       clean?.();
+      costumes.dispose();
       library.dispose();
     };
   }, [quality, wins, clock, onReady]);

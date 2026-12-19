@@ -2,6 +2,7 @@
 // Rows measure height, reach / height and bend at half height. Columns
 // hold the 15th, median and 85th percentiles measured by meadow.py.
 import * as T from 'three';
+import { windGLSL } from './wind.js';
 import { hash } from '../../sim/math.ts';
 
 const habits = {
@@ -108,13 +109,14 @@ function blades(kind: Grass, high: boolean) {
   return g;
 }
 
-export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range: number) {
+export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range: number, fieldWind = false) {
   const time = { value: 0 };
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.meadowTime = time;
     shader.uniforms.meadowRange = { value: range };
     shader.vertexShader =
+      windGLSL +
       'attribute float flex; uniform float meadowTime, meadowRange;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -123,6 +125,8 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
      vec3 root=instanceMatrix[3].xyz;
      float breeze=dot(root.xz,vec2(1.54,.81))-meadowTime*2.;
      float wave=.62*sin(breeze)+.24*sin(breeze*2.2+root.z*2.)+.14*sin(root.x*6.+meadowTime*4.4);
+     float inField=${fieldWind ? '1.' : '0.'}*(1.-smoothstep(3.,7.,distance(root.xz,vec2(-31.,9.38))));
+     wave=mix(wave,filmGust(root.x+31.+.32*(root.z-9.38),meadowTime)-.4,inField);
      float farFade=smoothstep(.57,1.,distance(cameraPosition,root)/meadowRange);
      vec2 drift=vec2(.037,.012)*(wave+.27)*flex;
      // Invert the yaw so each blade bends with the same passing gust.

@@ -232,6 +232,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   const h = hm.h,
     B = {},
     marks = [],
+    cropRows = [],
     burned = [],
     wheels = [],
     cursor = new T.Object3D();
@@ -253,13 +254,16 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   sun.shadow.needsUpdate = true;
   const vault = sky(), fordStones = [];
   scene.add(vault, sun, sun.target, new T.HemisphereLight(0xd8e8ff, 0x92897c, 1.53), ground);
+  let tracking = false;
+  const pursuit = new T.Group();
+  scene.add(pursuit);
   function put(key, x, y, z, sx, sy = sx, sz = sx, rot = 0, color = 0xffffff, tilt = 0, pitch = 0) {
     if (!kit[key]) throw Error(key);
     cursor.position.set(x, y, z);
     cursor.rotation.set(pitch, rot, tilt, 'YXZ');
     cursor.scale.set(sx, sy, sz);
     cursor.updateMatrix();
-    (B[key] ??= []).push([cursor.matrix.clone(), C(color)]);
+    (B[key] ??= []).push([cursor.matrix.clone(), C(color), tracking]);
   }
   const stone = (x, y, z, w, d, l, r = 0, t = 0xffffff) => put('body_crenel', x, y, z, w, d, l, r, t);
   const wood = (x, y, z, w, d, l, r = 0, c = 0x67422b, t = 0, p = 0) => put('beam', x, y, z, w, d, l, r, c, t, p);
@@ -434,9 +438,11 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   capital();
   // Varen's pursuit halts on the near bank of the Greywater.
   if (wins) {
+    tracking = true;
     const [x, z] = [[], [-6.65, 23.9], [-25.27, 15.2], [-32.86, 6.25], [-33.26, ford(-35) + 6.72]][wins];
     flags(x, h(x, z), z, 1.8, true);
     for (const side of [-1, 1]) actor('captain', x + side * 0.59, h(x + side * 0.59, z + 0.3), z + 0.3, 0.72, Math.PI);
+    tracking = false;
   }
 
   // Set both ends of each bridge on the hand-shaped banks.
@@ -529,6 +535,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
       // Leave Mardek's burn scar when the column moves on to the ford.
       const ash = wins >= 3 && x < -26;
       put('town_farm', x, y - 0.066, z, 1, ash ? 0.51 : 0.97, 0.84, angle, ash ? 0x483a35 : 0xffffff);
+      cropRows.push([x,y,z,angle]);
       if (ash) burned.push([x, y, z]);
       for (let k = 0; k < 5; k++)
         put('rod', x + (k - 2) * 0.73, y + 0.15, z + 1.25 - (k - 2) * 0.73 * sin(angle), 0.052, 0.48, 0.052, 0, 0x704f2a);
@@ -772,7 +779,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   const birds = low ? null : flyway();
   if (birds) scene.add(birds.flock);
   const groves = atlasGrove(scene, ground.geometry, h, pineCandidates, kit.canopy, low, wins, atlas);
-  const grass = meadow(scene, pasture(h, low, farms, burned), !low, low ? 12 : 19);
+  const grass = meadow(scene, pasture(h, low, farms, burned), !low, low ? 12 : 19, true);
   const forest = kit.canopy && B.land_pine
     ? woodland(scene, B.land_pine.map(([matrix]) => matrix), kit.canopy, !low)
     : null;
@@ -782,7 +789,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
       groups = {};
     for (const v of items) {
       let e = v[0].elements,
-        sector = items.length > 70 ? Math.floor(e[12] / 19) + ',' + Math.floor(e[14] / 19) : 'all';
+        sector = v[2] ? "pursuit" : items.length > 70 ? Math.floor(e[12] / 19) + ',' + Math.floor(e[14] / 19) : 'all';
       (groups[sector] ??= []).push(v);
     }
     for (const items of Object.values(groups)) {
@@ -794,7 +801,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
         inst.setMatrixAt(i, tr);
         inst.setColorAt(i, tint);
       });
-      scene.add(inst);
+      (items[0][2] ? pursuit : scene).add(inst);
     }
   }
   const rivers = water(hm, quality, fordStones);
@@ -804,6 +811,9 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   return {
     scene,
     sets,
+    low,
+    pursuit,
+    cropRows,
     forest,
     atlas,
     groves,
@@ -893,5 +903,6 @@ export function update(world, time, camera, atlasView = false) {
   world.sets.tick(time, camera, atlasView);
   world.vault.position.copy(camera.position);
   world.scene.fog.density = lerp(0.0078, 0.0041, aerial) / Math.max(1, camera.position.y / 35);
+  world.weather?.update(camera);
   world.wheels.forEach((g) => (g.rotation.z = time * 0.28));
 }
