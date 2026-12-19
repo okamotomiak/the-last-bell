@@ -7,12 +7,13 @@ import {
 } from '../sim/model.ts';
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
+import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 
 export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain'] as const;
 export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
-export const SHAPES = ['open', 'mouth', 'stair'] as const;
+export const SHAPES = ['open', 'mouth', 'stair', 'custom'] as const;
 export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
 export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
@@ -22,6 +23,8 @@ export interface Siege {
   people: Record<Troop, number>; waves: number; gap: number;
   engines: { type: Enemy; at: -1 | 0 | 1 }[];
   shape: (typeof SHAPES)[number]; moat: boolean; large: boolean;
+  /** the player's own ground, used when shape is 'custom' */
+  rocks: Box[];
   /** true when the run ends once the bell is taken */
   bell: boolean; duration: number; weather: Weather; stones: Stones | null;
 }
@@ -29,7 +32,7 @@ export const LIMIT = { people: 45, engines: 5, pieces: 400 };
 export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
 export const SIEGE0: Siege = {
   people: { footman: 8, axeman: 0, shield: 0, ladder: 0, bowman: 0, captain: 0 }, waves: 1, gap: 12,
-  engines: [{ type: 'catapult', at: 0 }], shape: 'open', moat: false, large: false, bell: false, duration: 60,
+  engines: [{ type: 'catapult', at: 0 }], shape: 'open', rocks: [], moat: false, large: false, bell: false, duration: 60,
   weather: { rain: 0, wind: [0, 0], sky: 'day' }, stones: null,
 };
 export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + x.people[t], 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
@@ -38,9 +41,14 @@ const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.
 /** Rams and towers, throwers beside them, trebuchets behind. */
 const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, trebuchet: 2 };
 /** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
+const BIG = { yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 }, entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 } };
+/** The yard and entry strip rocks must fit in. */
+export const roomOf = (large: boolean): Room => (large ? BIG : SCENARIOS.sandbox);
 export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
+  const custom = x.shape === 'custom', room = roomOf(x.large);
+  const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];
   const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
-  const yard = big ? { x0: -14, x1: 14, z0: -11, z1: 18 } : base.yard, build = big ? { x0: -11, x1: 11, z0: -6, z1: 7 } : base.build;
+  const yard = big ? BIG.yard : base.yard, build = big ? BIG.build : base.build;
   const rows = big ? [12, 13.4, 23] : [8.8, 9.6, 14.5], step = big ? 5.5 : 4.6;
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
@@ -50,12 +58,16 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
   const groups = Array.from({ length: x.waves }, (_, w) => TROOPS.map((type, i) => ({ type, t: w * x.gap + (w || i ? i * 0.6 : 0), count: Math.floor(x.people[type] / x.waves) + (w < x.people[type] % x.waves ? 1 : 0) }))).flat().filter(g => g.count).sort((a, b) => a.t - b.t);
   const s = x.stones, impacts = s ? Array.from({ length: s.count }, (_, i) => ({ t: s.first + i * s.gap, from: [s.aim * 0.5, 3.5, 17] as [number, number, number], target: [s.aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5, s.height, 0] as [number, number, number], mass: s.mass, flight: Math.max(0.4, 17 / s.speed) })) : [];
   return {
-    ...base, yard, build, entry: big ? { x0: -11, x1: 11, z0: 14.5, z1: 18 } : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather,
-    lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
-    terrain: x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, yard.z0, 2.4, yard.x1), ...(x.shape === 'stair' ? stair : [])],
+    ...base, yard, build, entry: big ? BIG.entry : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather,
+    lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: custom ? bellOn(base.bell, terrain) : x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
+    terrain,
     moats: x.moat ? [{ x0: yard.x0, x1: yard.x1, z0: build.z1 - 2.9, z1: build.z1 - 0.5 }] : [],
   };
 }
+
+/** The ground a custom shape starts from: the player's rocks if it already is custom, else the blocks of the shape chosen now. */
+export const shapeRocks = (x: Siege): Box[] =>
+  (x.shape === 'custom' ? x.rocks : siegeScenario(x).terrain).map(b => ({ c: [...b.c], h: [...b.h] }));
 
 const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def);
 const one = <T>(v: unknown, of: readonly T[], def: T) => (of.includes(v as T) ? (v as T) : def);
@@ -71,7 +83,7 @@ export function readSiege(raw: unknown): Siege {
   const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
   for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, room, x.people ? 0 : SIEGE0.people[t])); room -= people[t]; }
   return {
-    people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, 120, 60),
+    people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, 120, 60),
     weather: { rain: num(w?.rain, 0, 1, 0), wind: [num(w?.wind?.[0], -15, 15, 0), num(w?.wind?.[1], -15, 15, 0)], sky: one(w?.sky, SKIES, 'day') }, stones: readStones(x.stones),
   };
 }

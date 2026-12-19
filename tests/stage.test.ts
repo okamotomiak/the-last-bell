@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ROCKS, bellOn, fitRock, moveRock, newRock, readRocks, sizeRock } from '../src/game/ground.ts';
 import type { Box } from '../src/sim/model.ts';
+import { SIEGE0, readSiege, shapeRocks, siegeScenario } from '../src/game/siege.ts';
 
 const room = { yard: { x0: -10, x1: 10, z0: -10, z1: 11 }, entry: { x0: -7, x1: 7, z0: 8, z1: 11 } };
 const rock = (x: number, z: number, w = 2, tall = 1, d = 2): Box => ({ c: [x, tall / 2, z], h: [w / 2, tall / 2, d / 2] });
@@ -22,9 +23,10 @@ test('a rock in the entry strip is pushed back out of it', () => {
   const b = fitRock(rock(0, 9.5), room)!;
   assert.equal(b.c[2] + b.h[2], room.entry.z0 - ROCKS.gap);
 });
-test('a rock past the yard edge is pulled inside', () => {
-  const b = fitRock(rock(11, 0), room)!;
-  assert.equal(b.c[0] + b.h[0], room.yard.x1);
+test('a rock may reach a metre past the yard edge, and no further', () => {
+  assert.deepEqual(fitRock(rock(10, 0), room), rock(10, 0));
+  const b = fitRock(rock(14, 0), room)!;
+  assert.equal(b.c[0] + b.h[0], room.yard.x1 + ROCKS.over);
 });
 test('anything that is not a box is dropped, and only 24 rocks are read', () => {
   assert.equal(fitRock({ c: [0, 0], h: [1, 1, 1] }, room), null);
@@ -36,7 +38,7 @@ test('anything that is not a box is dropped, and only 24 rocks are read', () => 
 test('moving snaps to a quarter metre and stays in the yard', () => {
   const b = moveRock(rock(0, 0), 1.13, -2.38, room);
   assert.deepEqual([b.c[0], b.c[2]], [1.25, -2.5]);
-  assert.equal(moveRock(rock(0, 0), 50, 0, room).c[0], 9);
+  assert.equal(moveRock(rock(0, 0), 50, 0, room).c[0], 10);
 });
 test('resizing goes in quarter metres and keeps the rock on the floor', () => {
   const up = sizeRock(rock(0, 0), 1, 0.25, room);
@@ -49,4 +51,23 @@ test('a new rock is 2 by 2 by 1 metres where it is asked for', () => {
 test('the bell sits on the highest rock under it', () => {
   assert.deepEqual(bellOn([0, 0, -7.5], [rock(0, -7, 4, 1.5), rock(0, -7, 2, 0.5), rock(5, 0, 2, 4)]), [0, 1.5, -7.5]);
   assert.deepEqual(bellOn([0, 0, -7.5], []), [0, 0, -7.5]);
+});
+test('custom rocks become the yard terrain and lift the bell', () => {
+  const s = siegeScenario({ ...SIEGE0, shape: 'custom', rocks: [rock(0, -7.5, 4, 1.5)] });
+  assert.deepEqual(s.terrain, [rock(0, -7.5, 4, 1.5)]); assert.equal(s.bell[1], 1.5);
+});
+test('starting from a shape gives the same terrain as the shape', () => {
+  for (const shape of ['open', 'mouth', 'stair'] as const) {
+    const x = { ...SIEGE0, shape }, rocks = shapeRocks(x);
+    assert.deepEqual(siegeScenario({ ...x, shape: 'custom', rocks }).terrain, siegeScenario(x).terrain, shape);
+  }
+});
+test('a custom siege keeps its rocks; an old save has none', () => {
+  assert.deepEqual(readSiege({ ...SIEGE0, shape: 'custom', rocks: [rock(0, 0), { c: 1 }] }).rocks, [rock(0, 0)]);
+  const old = readSiege({ shape: 'mouth', moat: true }); assert.deepEqual(old.rocks, []); assert.equal(old.shape, 'mouth');
+});
+test('rocks are fitted to the large yard when it is on, and the small one when it is off', () => {
+  const far = rock(13, 0);
+  assert.equal(readSiege({ ...SIEGE0, large: true, shape: 'custom', rocks: [far] }).rocks[0].c[0], 13);
+  assert.equal(readSiege({ ...SIEGE0, large: false, shape: 'custom', rocks: [far] }).rocks[0].c[0], 10);
 });
