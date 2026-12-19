@@ -7,6 +7,7 @@ import type { Scenario } from '../sim/model.ts';
 import { useGame } from './store.ts';
 import { CameraRig } from './view/camera.tsx';
 import { Pointer } from './view/editor.tsx';
+import { GroundMarks } from './view/ground-marks.tsx';
 import { Stage } from './view/stage.tsx';
 
 export default function Scene({ scenario, children }: { scenario: Scenario; children?: ReactNode }) {
@@ -17,6 +18,7 @@ export default function Scene({ scenario, children }: { scenario: Scenario; chil
         <CameraRig s={scenario} />
         <Stage s={scenario} labels={tags} />
         <Pointer s={scenario} />
+        <GroundMarks />
         {children}
       </Canvas>
       <div className="vignette" aria-hidden />
