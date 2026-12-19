@@ -126,7 +126,7 @@ interface State {
   isolate: boolean;
   /** replay: the camera flies around the biggest collapse */
   cinema: boolean;
-  quality: 'low' | 'high';
+  quality: 'low' | 'medium' | 'high';
   /** touch: a ghost is waiting for Place, Turn or Cancel. See view/editor.tsx */
   pending: boolean;
   /** what the piece in hand would stand on, and how high */
@@ -359,7 +359,7 @@ const pick = (p: unknown) => {
     if (k === 'music' || k === 'voice') {
       if (typeof v === 'number' && v >= 0 && v <= 100) out[k] = v;
     } else if (k === 'own') out.own = readOwn(v);
-    else if (k === 'quality' ? v === 'low' || v === 'high' : typeof v === 'boolean') Object.assign(out, { [k]: v });
+    else if (k === 'quality' ? v === 'low' || v === 'medium' || v === 'high' : typeof v === 'boolean') Object.assign(out, { [k]: v });
   }
   return out;
 };

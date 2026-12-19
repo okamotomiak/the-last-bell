@@ -33,6 +33,7 @@ const millZ = 15,
   ridgeZ = -26,
   creek = (z) => -22 + sin((z - millZ) * 0.31) * 1.8,
   rift = (z) => 22 + sin((z - ridgeZ) * 0.29) * 1.3;
+export { creek, rift };
 // The first twelve stops follow the scripts. Optional visits come last.
 export const stops = [
   [-5, 21],

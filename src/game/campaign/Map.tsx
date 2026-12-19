@@ -126,7 +126,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
       await prepare();
       if (closed) return;
       const r = new T.WebGLRenderer({ canvas: canvas.current!, antialias: true, powerPreference: 'high-performance' });
-      const map = world(quality === 'low', wins),
+      const map = world(quality === 'low', wins, quality),
         hall = feast(quality !== 'low');
       const glass = lens(r, quality === 'low');
       const film = director(playerModels(), map, hall, library.ready);

@@ -1,5 +1,6 @@
-// The moat is drawn as one surface, even when several rectangles define it.
-// One reflection pass is shared by every reach. Low detail uses only the sky.
+// One plane and reflection pass per world. All movement here is visual.
+import { riverShader } from './river.ts';
+import { offshore } from '../coast.ts';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -28,14 +29,25 @@ export function banksOf(moats: Rect[]) {
   return banks;
 }
 
-function surface(s: Scenario, banks: Bank[]) {
+export type WaterQuality = 'low' | 'medium' | 'high';
+
+function surface(s: Scenario, banks: Bank[], quality: WaterQuality) {
   const sea = s.land === 'sea';
   const parts = (sea ? [{ x0: -260, x1: 260, z0: -260, z1: 110 }] : s.moats!).map(m => {
     const w = m.x1 - m.x0, d = m.z1 - m.z0;
-    const g = new T.PlaneGeometry(w, d, sea ? 1 : Math.ceil(w * 7), sea ? 1 : Math.ceil(d * 7));
+    const level = quality === 'high' ? 1 : quality === 'medium' ? .6 : .25;
+    const g = new T.PlaneGeometry(w, d, Math.ceil((sea ? 288 : w * 7) * level), Math.ceil((sea ? 264 : d * 7) * level));
     g.translate(m.x0 + w / 2, -m.z0 - d / 2, 0);
     const p = g.attributes.position, edge = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) {
+      if (sea) {
+        // Spend subdivisions around the castle, stretch the grid at the horizon.
+        const u = p.getX(i) / 260, v = (75 - p.getY(i)) / 185;
+        const x = u * (76 + 184 * u ** 6), z = -11 + v * (78 + (v < 0 ? 171 : 43) * v ** 6);
+        p.setXY(i, x, -z);
+        edge[i] = offshore(s.yard, x, z);
+        continue;
+      }
       const x = p.getX(i), z = -p.getY(i);
       let distance = 4;
       for (const b of banks) {
@@ -53,27 +65,70 @@ function surface(s: Scenario, banks: Bank[]) {
   return g;
 }
 
+// Analytic derivatives keep the broad reflection bands on the moving crests.
+// The small change of phase across the bay breaks up long parallel wave fronts.
+const seaWaves = /* glsl */ `
+  vec3 seaWaves(vec2 p, float t) {
+    vec2 bend = vec2(.64*sin(.21*p.y+.08*t), .48*sin(.17*p.x-.11*t));
+    vec3 phase = vec3(dot(p,vec2(.94,.41))+1.84*t+bend.x,
+                      dot(p,vec2(-.65,1.43))-2.06*t+bend.y,
+                      dot(p,vec2(2.75,.6))+2.54*t);
+    vec3 amplitude = vec3(.117,.062,.038);
+    vec3 slope = amplitude*cos(phase);
+    return vec3(dot(sin(phase),amplitude),
+      dot(slope,vec3(.94,-.65,2.75)) + slope.y*.0816*cos(.17*p.x-.11*t),
+      dot(slope,vec3(.41,1.43,.6)) + slope.x*.1344*cos(.21*p.y+.08*t));
+  }
+`;
+
 const vertexShader = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>
   #include <shadowmap_pars_vertex>
   attribute float bank;
+  uniform float uTime, uWet;
+  uniform vec3 uWind;
   uniform mat4 textureMatrix;
   varying vec4 projected;
   varying vec3 at;
   varying float shore;
+  #ifdef SEA
+    varying vec3 wave;
+    ${seaWaves}
+  #endif
   void main() {
-    vec4 worldPosition = modelMatrix * vec4(position, 1.);
-    vec4 mvPosition = viewMatrix * worldPosition;
-    projected = textureMatrix * vec4(position, 1.);
-    at = worldPosition.xyz;
+    vec2 p = vec2(position.x,-position.y);
+    vec4 wp = vec4(position,1.);
     shore = bank;
+    #ifdef SEA
+      // Slow and flatten the swell over the shelf and behind the headland.
+      float chop = .92 + .25*min(1.,length(uWind.xz)) + .18*uWet;
+      wave = seaWaves(p,uTime) * chop * mix(.40,1.,smoothstep(-.6,3.2,bank));
+      wp.z += wave.x * (1.-smoothstep(45.,95.,length(cameraPosition.xz-p)));
+    #endif
+    vec4 worldPosition = modelMatrix * wp;
+    vec4 mvPosition = viewMatrix * worldPosition;
+    projected = textureMatrix * wp;
+    at = worldPosition.xyz;
     gl_Position = projectionMatrix * mvPosition;
     #include <beginnormal_vertex>
     #include <defaultnormal_vertex>
     #include <fog_vertex>
     #include <shadowmap_vertex>
   }
+`;
+
+const impactRipples = /* glsl */ `
+      // Use the same clock, centre and propagation speed as the spray rings.
+      for (int i=0; i<hitCount; ++i) {
+        vec4 hit = hits[i];
+        vec2 delta = p-hit.xy;
+        float radius = length(delta);
+        float front = radius-(.14+1.65*hit.z)*hit.w;
+        float fade = (1.-smoothstep(0.,1.3,hit.z))*(1.-smoothstep(.06,.44,abs(front)));
+        sn += delta/max(.06,radius) * sin(29.*front) * (.26*hit.w*fade);
+        foam += .37*fade;
+      }
 `;
 
 const fragmentShader = /* glsl */ `
@@ -84,13 +139,17 @@ const fragmentShader = /* glsl */ `
   #include <lights_pars_begin>
   #include <shadowmap_pars_fragment>
   #include <shadowmask_pars_fragment>
-  uniform sampler2D tDiffuse;
-  uniform float uTime, uWet;
-  uniform vec3 sky, horizon, sunC, sunD, deep, shallow, uWind;
-  uniform vec4 yard;
+  uniform sampler2D tDiffuse, surfMap;
+  uniform float uTime, uWet, light, mirror, baked;
+    uniform int hitCount;
+    uniform vec4 hits[4];
+  uniform vec3 sky, horizon, sunC, sunD, uWind;
   varying vec4 projected;
   varying vec3 at;
   varying float shore;
+  #ifdef SEA
+    varying vec3 wave;
+  #endif
   float rand2(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
     q += dot(q, q.yzx + 33.33);
@@ -105,61 +164,95 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec2 p = at.xz;
     vec3 view = normalize(cameraPosition - at);
-    float t = uTime * (.55 + .44 * length(uWind.xz));
-    float closeUp = 1. - smoothstep(15., 48., vFogDepth);
-    vec2 drift = t * (vec2(.21, -.09) + .7 * uWind.xz);
-    float dist = shore;
-    #ifdef SEA
-      vec2 edge = max(yard.xy - p, p - yard.zw);
-      if (abs(p.x) < 11. && p.y > yard.w) edge.y = 0.;
-      dist = max(0., max(edge.x, edge.y) - 1.22);
+    float distanceToEye = length(cameraPosition - at);
+    float closeUp = 1. - smoothstep(14.,52.,distanceToEye);
+    float fine = 1. - smoothstep(28.,115.,distanceToEye);
+    float wind = min(length(uWind.xz),1.5);
+    float strength = .86+.25*wind+.22*uWet;
+    float t = uTime;
+    vec2 drift = vec2(.38,.13) + .22*uWind.xz;
+    float scale = 1.;
+    #ifndef SEA
+      drift = vec2(.09,-.04)+.15*uWind.xz;
+      scale = 2.8;
     #endif
-    // A slow swell bends two shorter trains of wind ripples. Scale the
-    // high frequencies down as their projected size approaches one pixel.
-    float swell = noise2(p * .78 - drift);
-    vec2 q = p + vec2(.23, .13) * swell;
-    float a = noise2(q * vec2(1.7, 5.1) - drift * 2.);
-    float b = noise2(vec2(q.x + .37 * q.y, q.y - .4 * q.x) * vec2(3.1, 8.3) + drift * 2.8);
-    float c = noise2(q * vec2(5.8, 15.) - drift * 4.);
-    float amp = .58 + .48 * length(uWind.xz) + .45 * uWet;
-    #ifdef SEA
-      amp *= 1.45;
+    vec2 q = p*scale;
+    vec2 scroll = drift*t;
+    float swell = noise2(q*.29+scroll*.15);
+    vec2 uv = (q+scroll)/32.;
+    vec2 turn = (vec2(-q.y,q.x)-scroll*.61)/12.;
+    // R and G hold signed slopes, B holds the seamless Cycles height bake.
+    vec3 layer = texture2D(surfMap,uv).rgb;
+    #ifdef SIMPLE
+      vec3 detail = layer;
+    #else
+      vec3 detail = texture2D(surfMap,turn).rgb;
     #endif
-    vec2 ripple = vec2(a + .5*b - .75, b + .45*swell - .725) + (c - .5) * .65 * closeUp;
-    // Counter-running wavelets break up the reflected silhouette.
-    vec2 crests = vec2(dot(p,vec2(4.3,11.4)), dot(p,vec2(-9.1,5.7)));
-    ripple += .14 * closeUp * cos(crests + vec2(-3.1, 2.4)*t + vec2(a,b)*4.5);
-    ripple *= .14 + .86 * (1. - smoothstep(22., 88., vFogDepth));
-    vec3 n = normalize(vec3(ripple.x * .31 * amp, 1., ripple.y * .39 * amp));
-    float grazing = pow(1. - clamp(dot(view, n), 0., 1.), 3.);
-    vec3 reflected = mix(sky, horizon, .24 + .76 * grazing);
+    if (baked < .5) {
+      layer = vec3(swell, noise2(q*.67-scroll*.45), .65);
+      detail = vec3(noise2(q*1.34+scroll),swell,.55);
+    }
+    vec2 slope = (layer.rg*2.-1.)*.3762;
+    #ifndef SIMPLE
+      slope += (vec2(detail.g,-detail.r)*2.+vec2(-1.,1.))*.225*closeUp;
+    #endif
+    float micro = mix(layer.b,detail.b,.4);
+    float rough = clamp((micro-.58006)/.41994,0.,1.)*.30056;
+    vec2 sn = slope * strength * (.18+.56*fine);
+    float depth, band, peak, foam;
+    #ifdef SEA
+      sn += wave.yz * .62 * (1.-smoothstep(22.,72.,distanceToEye));
+      peak = clamp(.5+wave.x*2.75,0.,1.);
+      band = shore+.24*(swell-.5)+.2*sin(p.y*1.2+p.x*.51+t*1.7)+.2*(micro-.6);
+      depth = smoothstep(-.35,5.,band+.68*wave.x);
+      float retreat = band+.26*sin(p.y*.93+p.x*.56+t*1.86+micro);
+      float cap = 1.-smoothstep(.01,.83,abs(retreat-.19));
+      float roll = 1.-smoothstep(.045,.34,abs(band-1.1-.39*sin(t*1.8+p.y*.69+swell)));
+      foam = cap*.7+roll*.32+.025*pow(peak,8.)*smoothstep(.58,.94,swell);
+    #else
+      sn *= .49;
+      peak = micro;
+      band = shore+.048*sin(2.3*t+9.*swell)+.069*(micro-.6);
+      depth = smoothstep(.012,1.2,band+.13*(swell-.5));
+      foam = .5*(1.-smoothstep(.013,.218,abs(band-.04)));
+    #endif
+      ${impactRipples}
+    vec3 n = normalize(vec3(-sn.x,1.,-sn.y));
+    float grazing = 1.-clamp(dot(view,n),0.,1.);
+    float fres = .02006+.98*pow(grazing,5.);
+    vec3 reflected = mix(sky,horizon,.24+.76*pow(grazing,3.));
     #ifdef MIRROR
-      vec2 uv = projected.xy / projected.w;
-      vec2 offset = n.xz * vec2(.049, .119) * (.45 + .55 * closeUp);
-      vec2 sampleAt = clamp(uv + offset, .003, .997);
-      vec2 blur = vec2(.0014, .0023) * (1. + .5 * uWet);
-      vec3 image = .5 * texture2D(tDiffuse, sampleAt).rgb +
-        .25 * (texture2D(tDiffuse, sampleAt + blur).rgb + texture2D(tDiffuse, sampleAt - blur).rgb);
-      reflected = mix(reflected, image, .88);
+      if (mirror > .0) {
+        vec2 base = projected.xy/max(.001,projected.w);
+        vec2 offset = n.xz*vec2(.049,.119)*(.45+.55*closeUp);
+        vec2 sampleAt = clamp(base+offset,.003,.997);
+        vec2 blur = vec2(.0014,.0023)*(1.+.5*uWet);
+        vec3 image = .5*texture2D(tDiffuse,sampleAt).rgb +
+          .25*(texture2D(tDiffuse,sampleAt+blur).rgb+texture2D(tDiffuse,sampleAt-blur).rgb);
+        reflected = mix(reflected,image,.88*mirror);
+      }
     #endif
-    float sun = max(dot(reflect(-normalize(sunD), n), view), 0.);
+    float sun = max(dot(reflect(-normalize(sunD),n),view),0.);
     float shade = getShadowMask();
-    float depth = smoothstep(.035, .98, dist + .25 * (swell - .5));
-    vec3 bed = mix(shallow * vec3(1.18,1.15,.95), deep * vec3(.72,.85,.91), depth) * (.78 + .33 * swell + .15 * a);
-    bed *= mix(.46, 1., shade) * mix(.48, 1., smoothstep(.0, .24, dist));
-    vec3 water = mix(bed, reflected, .145 + .61 * grazing);
-    water += sunC * (pow(sun, 68.) * .16 + pow(sun, 550.) * 2.3) * shade;
-    // Broken flecks caught against the stone, never a solid white outline.
-    float wash = dist + .064 * (b - .5) + .042 * sin(3.*t + 9.*swell);
-    #ifdef SEA
-      wash += .38 * sin(2.*dist - t + swell) - .43;
+    vec3 tint = vec3(.26054,.72182,.65370);
+    vec3 scatter = vec3(.007005,.021472,.023103);
+    vec3 bed = mix(tint*vec3(.24,.215,.24),scatter*vec3(1.04,2.1,3.1),depth);
+    #ifndef SEA
+      bed = mix(vec3(.126,.211,.139),vec3(.018,.067,.078),depth);
+      bed *= mix(.58,1.,smoothstep(.0,.17,shore));
     #endif
-    float foam = (1. - smoothstep(.008,.095,abs(wash - .045))) * smoothstep(.35,.78,.6*c+.4*a);
-    float froth = noise2(p * 13. + vec2(.4*t, -.6*t) + ripple);
-    float breakLine = abs(wash - .105 - .10 * sin(2.1*t + 9.*a));
-    foam += (1. - smoothstep(.015, .145, breakLine)) * smoothstep(.32,.73,froth + .21*(a-b));
-    foam += (1. - smoothstep(.01, .36, dist)) * smoothstep(.65,.9, froth) * .48;
-    water += (horizon + .16) * (.56 * foam + .051 * closeUp * smoothstep(.72, .95, b*.6+c*.4)) * (.5+.5*shade);
+    bed *= light*(.9+.16*peak+.18*swell)*mix(.55,1.,shade);
+    #ifndef SIMPLE
+      float caustic = 1.-smoothstep(.0,.06,abs(layer.b+detail.b-1.21));
+      bed += sunC*.043*caustic*(1.-depth)*closeUp*shade*(1.-uWet);
+    #endif
+    vec3 water = mix(bed,reflected,clamp(.115+.88*fres+.13*pow(grazing,3.),0.,.95));
+    water += sunC*(pow(sun,88.)*.23+pow(sun,360.-rough*660.)*2.3)*shade*(.33+.67*fine);
+    float churning = noise2(p*vec2(4.,3.)+sn+vec2(.2,.3)*t);
+    float froth = noise2(p*13.+vec2(.4*t,-.6*t)+sn);
+    float broken = smoothstep(.53,.86,.33*froth+.27*churning+.38*micro+.14*peak);
+    float lace = clamp(foam*mix(.38,broken,fine),0.,.90);
+    water = mix(water,mix(vec3(.66,.87,.84)*light,horizon,.33)*(.48+.35*shade),lace);
     if (uWet > 0.) {
       vec2 cell = p * 2.3;
       float key = rand2(floor(cell)), age = fract(uTime * 1.65 + key);
@@ -174,33 +267,98 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export function waterSurface(s: Scenario, banks: Bank[], sky: World['sky'], high: boolean) {
-  const geometry = surface(s, banks), y = s.yard;
-  const shader = { vertexShader, fragmentShader, uniforms: {
+type Lighting = Pick<World['sky'], 'mid' | 'low' | 'power' | 'light' | 'sun'>;
+
+/** Both render paths use local XY with Z up, the plane expected by Reflector.
+ * Only the shared shoreline attribute changes units (atlas bed depth vs bank distance). */
+export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'moat' | 'atlas',
+  sky: Lighting, quality: WaterQuality, time = { value: 0 }, mill = false) {
+  const atlas = kind === 'atlas', high = quality === 'high', river = kind === 'river' || atlas;
+  const program = river ? riverShader(impactRipples) : { vertexShader, fragmentShader };
+  const shader = { name: river ? 'LakeRiverWater' : 'KingsbellWater', ...program, uniforms: {
     tDiffuse: { value: null }, textureMatrix: { value: new T.Matrix4() }, color: { value: new T.Color() }
   }};
-  const mesh = high ? new Reflector(geometry, { shader, textureWidth: 640, textureHeight: 384, multisample: 0 })
-    : new T.Mesh(geometry, new T.ShaderMaterial(shader));
+  const mesh = atlas || quality === 'low' ? new T.Mesh(geometry, new T.ShaderMaterial(shader))
+    : new Reflector(geometry, { shader, textureWidth: high ? 640 : 320, textureHeight: high ? 384 : 192, multisample: 0 });
+  mesh.name = 'Water • ' + kind;
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = MOAT.water;
+  mesh.position.y = atlas ? 0 : MOAT.water;
   mesh.receiveShadow = true;
   mesh.raycast = () => {};
   const mat = mesh.material as T.ShaderMaterial;
   mat.lights = mat.fog = true;
-  if (high) mat.defines.MIRROR = 1;
-  if (s.land === 'sea') mat.defines.SEA = 1;
+  if (quality === 'low') mat.defines.SIMPLE = 1;
+  else if (!atlas) mat.defines.MIRROR = 1;
+  if (kind === 'sea') mat.defines.SEA = 1;
+  if (river) {
+    Object.assign(mat.uniforms, T.UniformsUtils.clone(T.ShaderLib.standard.uniforms));
+    // The Millford defence faces upstream on the west road. Greywater
+    // follows the slower eastbound current from the crossing in the film.
+    mat.uniforms.reach = { value: mill ? new T.Vector2(-.28, 1.05) : new T.Vector2(.11, .60) };
+  }
+  if (atlas) mat.defines.ATLAS = 1;
   const light = .14 + .86 * sky.power / 3.5;
+  const mirror = { value: 1 };
+  const hitCount = { value: 0 }, hits: { value: Float32Array } = { value: new Float32Array(16) };
   Object.assign(mat.uniforms, T.UniformsUtils.clone(T.UniformsLib.fog), T.UniformsUtils.clone(T.UniformsLib.lights), {
-    uTime: uniforms.uTime, uWet: uniforms.uWet, uWind: uniforms.uWind,
+    hitCount, hits, mirror, uTime: time, uWet: atlas ? { value: 0 } : uniforms.uWet,
+    uWind: atlas ? { value: new T.Vector3(.16,0,.05) } : uniforms.uWind,
     sky: { value: new T.Color(sky.mid) }, horizon: { value: new T.Color(sky.low) },
-    deep: { value: new T.Color('#174351').multiplyScalar(light) },
-    shallow: { value: new T.Color('#527769').multiplyScalar(light) },
     sunC: { value: new T.Color(sky.light).multiplyScalar(light) }, sunD: { value: new T.Vector3(...sky.sun) },
-    yard: { value: new T.Vector4(y.x0, y.z0, y.x1, y.z1) },
+    light: { value: light }, surfMap: { value: null }, baked: { value: 0 },
   });
-  return { mesh, dispose() {
+  if (mesh instanceof Reflector) {
+    const reflect = mesh.onBeforeRender;
+    mesh.onBeforeRender = function (renderer, scene, camera, geo, material, group) {
+      // Never project a stale reflection from below the plane.
+      const height = camera.position.y - mesh.position.y;
+      mirror.value = T.MathUtils.smoothstep(height, .02, .45);
+      if (mirror.value > 0) reflect.call(mesh, renderer, scene, camera, geo, material, group);
+    };
+  }
+
+  // Start with analytic ripples. A failed download leaves them in place.
+  let disposed = false;
+  const url = river ? '/fx/lake-river.png' : '/fx/ocean-waves.png';
+  const texture = typeof Image === 'undefined' ? null : new T.TextureLoader().load(url, map => {
+    if (disposed) return;
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.flipY = false;
+    map.anisotropy = high ? 4 : 1;
+    mat.uniforms.surfMap.value = map;
+    mat.uniforms.baked.value = 1;
+  }, undefined, () => console.warn('Water is using procedural ripples'));
+  // Three reports link errors on the material program. Check each new variant
+  // once without replacing the renderer-wide error callback or touching other draws.
+  let checked: WebGLProgram | undefined;
+  mesh.onAfterRender = renderer => {
+    const props = renderer.properties.get(mat) as { currentProgram?: { program?: WebGLProgram } };
+    const linked = props.currentProgram?.program;
+    if (linked && linked !== checked) {
+      checked = linked;
+      const gl = renderer.getContext();
+      if (!gl.isContextLost() && !gl.getProgramParameter(linked, gl.LINK_STATUS)) {
+        (mesh as T.Mesh).material = new T.MeshBasicMaterial({ color: new T.Color('#376466').multiplyScalar(light) });
+        mesh.onBeforeRender = mesh.onAfterRender = () => {};
+        mat.dispose();
+      }
+    }
+  };
+  function update(seconds: number, effects: { ripples: Float32Array; rippleCount: number }) {
+    time.value = seconds;
+    hitCount.value = effects.rippleCount;
+    hits.value = effects.ripples;
+  }
+  return { mesh, time, update, dispose() {
+    disposed = true;
+    texture?.dispose();
     geometry.dispose();
     if (mesh instanceof Reflector) mesh.dispose();
-    else mat.dispose();
+    else mesh.material.dispose();
   } };
+}
+
+export function waterSurface(s: Scenario, banks: Bank[], sky: Lighting, quality: WaterQuality) {
+  return waterMesh(surface(s, banks, quality), s.land === 'sea' ? 'sea' : s.convoy ? 'river' : 'moat',
+    sky, quality, undefined, s.id === 'edrun-mill');
 }

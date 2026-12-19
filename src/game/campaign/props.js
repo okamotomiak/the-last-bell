@@ -144,6 +144,10 @@ function caravan(parent, props) {
   };
 }
 
+// The water pass needs the same contact points as the set dressing.
+export const skiff = { x: -37.95, z: ford(-37.95) + 2.21 };
+export const millWheel = { x: -22.28, z: 12.44 };
+
 export function countryside(scene, props, h, low, wins, wheels, verges) {
   const root = new T.Group();
   scene.add(root);
@@ -153,7 +157,7 @@ export function countryside(scene, props, h, low, wins, wheels, verges) {
   if (cart) place('grain', -32.99, 1.57, 8.54, 0.53, -0.32);
   const team = caravan(root, props);
   team?.pose('', 0);
-  const mill = place('mill', -22.28, -0.329, 12.44, 1.22);
+  const mill = place('mill', millWheel.x, -0.329, millWheel.z, 1.22);
   if (mill) {
     const drum = mill.getObjectByName('WheelPart');
     const pivot = new T.Group();
@@ -173,7 +177,7 @@ export function countryside(scene, props, h, low, wins, wheels, verges) {
   ground('lantern', -31.38, river - 6.28, 0.00185);
   ground('brazier', -36.4, river - 6.37, 0.0074);
   // Float the hull at water level, just off the sloped bank.
-  place('boat', -37.95, -0.092, ford(-37.95) + 2.21, 2.67, -0.22);
+  place('boat', skiff.x, -0.092, skiff.z, 2.67, -0.22);
 
   // A sheltered school desk on the east side of the chapel.
   place('arches', -36.49, 1.64, 19.55, 0.057);

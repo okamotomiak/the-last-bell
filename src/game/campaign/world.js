@@ -1,13 +1,14 @@
+import { waterMesh } from '../view/water.ts';
 import { woodland } from './woodland.ts';
 import { meadow } from './meadow.ts';
 import { pasture } from './pasture.js';
 import { canopyMap, foliageMap, turfMap } from './foliage.ts';
-import { loadProps, countryside } from './props.js';
+import { loadProps, countryside, skiff, millWheel } from './props.js';
 import { loadLeads } from './leads.js';
 import { hall } from './hall.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { V, C, clamp, lerp, ss, rng, noise, road, ford, waterWidth, heights, landscape } from './land.js';
+import { V, C, clamp, lerp, ss, rng, noise, road, ford, waterWidth, creek, rift, heights, landscape } from './land.js';
 const { sin, cos, PI, abs, hypot, sqrt, floor, min, max } = Math,
   TAU = PI * 2;
 const kit = {},
@@ -145,45 +146,65 @@ async function loadMapModels() {
     }),
   ]);
 }
-function water(hm) {
-  const g = new T.PlaneGeometry(208, 208, 512, 512).rotateX(-PI / 2);
-  const wet = [];
-  for (let i = 0; i < g.index.count; i += 3) {
-    const [a, b, c] = g.index.array.subarray(i, i + 3);
-    if (min(hm.values[a], hm.values[b], hm.values[c]) < 0.03) wet.push(a, b, c);
+// Keep the ground's exact diagonal and sample points at every bank. Compact
+// the wet triangles instead of submitting the entire 513 by 513 terrain grid.
+function water(hm, quality, stones) {
+  const size = Math.sqrt(hm.values.length), step = 208 / (size - 1);
+  const remap = new Int32Array(hm.values.length).fill(-1);
+  const positions = [], depths = [], channels = [], indices = [];
+  const tiles = new Map();
+  const point = new T.Vector3();
+  function vertex(i) {
+    if (remap[i] >= 0) return remap[i];
+    const x = (i % size) * step - 104, z = floor(i / size) * step - 104;
+    // A world-sized bounding sphere would also reflect every dry close-up.
+    const tile = floor(i % size / 16) + floor(floor(i / size) / 16) * 64;
+    if (!tiles.has(tile)) tiles.set(tile, new T.Box3());
+    tiles.get(tile).expandByPoint(point.set(x, 0, z));
+    const channel = clamp((abs(z - ford(x)) - waterWidth(x)) * .7);
+    const axis = z > ford(x) ? creek(z) : rift(z);
+    // Thin surface disturbance where the current meets the wheel, bridge
+    // abutments, ford stones and hull. No animation of the moored boat.
+    let contact = min(
+      kit.props.boat ? hypot((x - skiff.x) / 1.18, (z - skiff.z) / .57) : Infinity,
+      hypot((x - millWheel.x) / .60, (z - millWheel.z) / .9),
+      hypot((abs(x+22)-2.85)/.62,(z-15)/1.2),
+    );
+    if (abs(x+35) < 1.6 && abs(z-ford(-35)) < 3.3) {
+      for (const stone of stones) contact = min(contact, hypot(x-stone.x, z-stone.z)/.38);
+    }
+    channels.push(channel, x - axis, 1 - ss(.4,1.35,contact));
+    positions.push(x,-z,0);
+    depths.push(-hm.values[i]);
+    return (remap[i] = depths.length - 1);
   }
-  g.setIndex(wet);
-  g.setAttribute('bed', new T.BufferAttribute(hm.values, 1));
-  const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36 });
-  mat.onBeforeCompile = (s) => {
-    s.uniforms.ticks = ticks;
-    s.vertexShader =
-      'attribute float bed; varying vec3 wpt;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n wpt=vec3(position.x,bed,position.z);');
-    s.fragmentShader =
-      'uniform float ticks; varying vec3 wpt;\n' +
-      s.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          `
-    vec2 p=wpt.xz; p+=vec2(.42*sin(p.y*1.4+.4*sin(p.x*3.))+sin(p.y*.7),.18*sin(p.x*1.3+sin(p.y*.92))+.08*sin(p.x*3.4+p.y));
-    float w=sin(p.x*2.67+sin(p.y*7.+ticks*.4)*1.15-ticks*1.3)*sin(15.*p.y+sin(3.4*p.x-ticks)*1.3+ticks);
-    w+=.5*sin(p.x*3.1+p.y*22.-ticks*2.45+sin(p.x*5.-ticks));
-    float f=1.-smoothstep(.018,.11,-wpt.y+w*.026);
-    vec3 deep=vec3(.019,.115,.145), sand=vec3(.17,.32,.263);
-    diffuseColor.rgb=mix(deep,sand,1.-smoothstep(.035,1.16,-wpt.y));
-    diffuseColor.rgb+=vec3(.15,.17,.19)*smoothstep(1.,1.57,w)+vec3(.22,.22,.2)*f;
-    diffuseColor.rgb*=.96+.12*w;
-   `,
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          '#include <normal_fragment_maps>\nnormal=normalize(normal+vec3(w*.053,w*.064,0.));',
-        );
+  function triangle(a,b,c) {
+    if (min(hm.values[a],hm.values[b],hm.values[c]) < .03)
+      indices.push(vertex(a),vertex(b),vertex(c));
+  }
+  for (let j=0; j<size-1; j++) for (let i=0; i<size-1; i++) {
+    const a = j*size+i;
+    triangle(a,a+size,a+1);
+    triangle(a+size,a+size+1,a+1);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('bank',new T.Float32BufferAttribute(depths,1));
+  geometry.setAttribute('channel',new T.Float32BufferAttribute(channels,3));
+  geometry.computeVertexNormals();
+  const rivers = waterMesh(geometry,'atlas',{
+    mid: '#a1bccb', low: '#f2dabb', light: '#ffebc7', power: 2.85, sun: [-41,51,33],
+  }, quality, ticks);
+  const bounds = [...tiles.values()].map(box => box.expandByScalar(step));
+  const frustum = new T.Frustum(), matrix = new T.Matrix4();
+  const wet = box => frustum.intersectsBox(box);
+  rivers.cull = camera => {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    rivers.mesh.visible = bounds.some(wet);
   };
-  const m = new T.Mesh(g, mat);
-  m.receiveShadow = true;
-  return m;
+  return rivers;
 }
 function sky() {
   const mat = new T.ShaderMaterial({
@@ -200,7 +221,7 @@ function sky() {
   return sky;
 }
 export const feast = (high = true) => hall(kit, high);
-export function world(low, wins = 0) {
+export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   const scene = new T.Scene(),
     random = rng(47281),
     hm = heights(),
@@ -228,8 +249,8 @@ export function world(low, wins = 0) {
   sun.shadow.radius = 2.0;
   sun.shadow.autoUpdate = false;
   sun.shadow.needsUpdate = true;
-  const vault = sky();
-  scene.add(vault, sun, sun.target, new T.HemisphereLight(0xd8e8ff, 0x92897c, 1.53), ground, water(hm));
+  const vault = sky(), fordStones = [];
+  scene.add(vault, sun, sun.target, new T.HemisphereLight(0xd8e8ff, 0x92897c, 1.53), ground);
   function put(key, x, y, z, sx, sy = sx, sz = sx, rot = 0, color = 0xffffff, tilt = 0, pitch = 0) {
     if (!kit[key]) throw Error(key);
     cursor.position.set(x, y, z);
@@ -468,7 +489,7 @@ export function world(low, wins = 0) {
     }
     piece(new T.BoxGeometry(0.36, 0.36, 1.44), 0, 0, 0, 0, 0x483222);
     mill.rotation.y = PI / 2;
-    mill.position.set(-22.28, 1.38, 12.44);
+    mill.position.set(millWheel.x, 1.38, millWheel.z);
     scene.add(mill);
     wheels.push(mill);
   }
@@ -521,7 +542,9 @@ export function world(low, wins = 0) {
   for (let i = 0; i < 21; i++) {
     const x = -35 + (random() - 0.5) * 1.54,
       z = ford(-35) + (random() - 0.5) * 5.18;
-    put('land_rock', x, Math.max(-0.28, h(x, z) + 0.073), z, 0.46, 0.263, 0.38, random() * TAU, 0x9f8660);
+    const top = Math.max(-0.28, h(x, z) + 0.073);
+    if (abs(top) < .16) fordStones.push({x, z});
+    put('land_rock', x, top, z, 0.46, 0.263, 0.38, random() * TAU, 0x9f8660);
   }
   for (let j = 0; j < 70; j++) {
     const sign = j % 2 ? 1 : -1,
@@ -769,6 +792,8 @@ export function world(low, wins = 0) {
       scene.add(inst);
     }
   }
+  const rivers = water(hm, quality, fordStones);
+  scene.add(rivers.mesh);
   const sets = countryside(scene, kit.props, h, low, wins, wheels, kit.verges);
   return {
     scene,
@@ -778,6 +803,7 @@ export function world(low, wins = 0) {
     props: kit.props,
     sun,
     groundDetail,
+    rivers,
     hm,
     vault,
     wheels,
@@ -785,6 +811,8 @@ export function world(low, wins = 0) {
       grass.dispose();
       forest?.dispose();
       sets.dispose();
+      scene.remove(rivers.mesh);
+      rivers.dispose();
       sun.dispose();
       scene.traverse((node) => {
         if (node.isInstancedMesh) node.dispose();
@@ -844,6 +872,7 @@ function smokeOverFields(plots) {
 }
 export function update(world, time, camera) {
   ticks.value = time;
+  world.rivers.cull(camera);
   world.grass.tick(time, camera.position);
   world.forest?.tick(time);
   world.sets.tick(time, camera);

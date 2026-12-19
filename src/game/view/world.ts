@@ -4,7 +4,7 @@ import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
-import { banksOf, waterSurface } from './water.ts';
+import { banksOf, waterSurface, type WaterQuality } from './water.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
 import { air } from './particles.ts';
@@ -138,6 +138,7 @@ function fir(high: boolean) {
 }
 
 export class World {
+  water?: ReturnType<typeof waterSurface>;
   column?: Column;
   castle?: CastleView;
   group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; p: V3 }[] = []; private w: Weather; s: Scenario;
@@ -207,7 +208,7 @@ export class World {
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
   private palette = new THREE.Color();
-  constructor(s: Scenario, high: boolean) {
+  constructor(s: Scenario, high: boolean, quality: WaterQuality = high ? 'high' : 'low') {
     this.fullFoliage = high;
     if (s.convoy) {
       this.column = new Column(s);
@@ -236,7 +237,7 @@ export class World {
       }
     this.scatter(add, high, l.ground); this.peaks();
     if (s.moats?.length || s.land === 'sea') {
-      const water = waterSurface(s, l.edges, K, high);
+      const water = this.water = waterSurface(s, l.edges, K, quality);
       g.add(water.mesh);
       this.junk.push(water);
     }
