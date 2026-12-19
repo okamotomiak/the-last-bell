@@ -15,3 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## The Last Bell systems
+
+For Edrun, campaign missions, the world map, cinematics, cast, voice, vegetation, water, shared battle systems or asset exports, start with [[docs/campaign-systems|the campaign systems guide]]. It maps the source files, asset rebuilds, tests and Act I save compatibility. Check the current branch and working tree before editing.

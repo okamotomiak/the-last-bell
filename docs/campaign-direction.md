@@ -39,7 +39,7 @@ The bell, two ropes, family rivalry and civilian escape are the visual through-l
 
 All 52 spoken Act I cues play pre-generated ElevenLabs MP3s. Aldwyn uses Elderon, Teodor uses Cassian, Varen uses Valerius, Brannoc uses Gideon, Ilse uses Aurora, Hedda uses Tess, Tam uses Peasant, Mardek uses Severin and the guard uses Jase. [[voices.json]] records each take. Five arrival cues over playable yards retain the original local Kokoro recordings. The game never calls a speech service. A script change gives a line a new filename. Run `node --experimental-strip-types --test tests/campaign-film.test.ts tests/campaign-detail.test.ts` after editing.
 
-The six leads, Hedda, Tam, the guard and the sentry use full source meshes and 2K textures when available on Richer detail. Each set keeps its cast until the cut to another set. Faster detail uses the smaller models. [[speech.json]] contains the 24 Hz lip controls for both live and filmed dialogue. The map miniatures, arrival lines and battle units keep their own rendering and sound. The horse in Tam’s scene is described in the caption. The camera cuts from the story set to the playable battlefield.
+The six leads, Hedda, Tam, the guard and the sentry use full source meshes and 2K textures when available on Richer detail. Each set keeps its cast until the cut to another set. Faster detail uses the smaller models. [[speech.json]] contains the 24 Hz lip controls for both live and filmed dialogue. The map miniatures, arrival lines and battle units keep their own rendering and sound. In the fields ending, [[src/game/campaign/horse.js|Teodor leads the horse to Tam]] when the stallion model is available. The camera cuts from the story set to the playable battlefield.
 
 ### Review coverage
 

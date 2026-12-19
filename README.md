@@ -25,6 +25,8 @@ It plays with a mouse and keyboard, or by touch on tablets and phones held sidew
 
 ### Campaign playtest
 
+For development, start with [[docs/campaign-systems|the campaign systems guide]] for code, asset rebuilds, saves and tests.
+
 Choose **Campaign** and **Begin the story**. Drag to orbit the land, scroll to zoom, or use **All Edrun** to see the later regions. The bell marks the next defense. Mist lifts as you advance and Varen’s banner follows behind. The other acts are visible on the map only.
 
 Keep the bell safe until the last cart passes. The carts follow the siege clock on a protected road, including when you scrub the replay. After Millford Bridge, sheltering the monks at Hearth Abbey adds seven credits to each of the last two budgets. You can finish Act I without visiting the abbey.
