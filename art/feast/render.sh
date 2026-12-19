@@ -4,6 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p frames
 export SPP=6 SCALE=100 DEST=frames
+node "$here/dress.mjs"
 # Bound memory use and make it easy to rerender a single performance.
 for cut in 0:156 156:334 334:459 459:516 516:568; do
   end=${cut#*:}

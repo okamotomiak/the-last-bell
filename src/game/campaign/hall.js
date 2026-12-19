@@ -216,7 +216,27 @@ export function hall(kit, high = true) {
   const bell = part('body_bell', 0, 2.08, -2.73, 1.51, 1.51, 1.51);
   const clapper = part('body_clapper', 0, 1.8, -2.73, 1.01, 1.01, 1.01);
   // The usurper takes the empty seat beneath the yoke.
-  const dress = palace(scene, kit.props);
+  const vase = new T.Mesh(
+    shape(
+      new T.LatheGeometry(
+        [
+          [0, 0],
+          [0.066, 0],
+          [0.077, 0.024],
+          [0.046, 0.037],
+          [0.069, 0.11],
+          [0.041, 0.155],
+          [0.055, 0.175],
+          [0.043, 0.183],
+          [0.032, 0.16],
+        ].map(([r, y]) => new T.Vector2(r, y)),
+        24,
+      ),
+    ),
+    brass,
+  );
+  vase.castShadow = vase.receiveShadow = true;
+  const dress = palace(scene, kit.props, vase);
   const chair = new T.Group();
   scene.add(chair);
   const oak = mat(0x6e3825, woodMap),

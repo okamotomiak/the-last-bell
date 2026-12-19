@@ -2,6 +2,8 @@
 
 The five Great Hall shots run for 568 frames at 24 fps. The approach to Kingsbell and the later conversation in the king’s chamber stay live. The exported film is silent. [[playback.ts]] owns the existing voices, music, cup sound, captions and progress. [[reel.ts]] maps the five original cues to frame ranges and picks a still from each shot for reduced motion. [[Feast.tsx]] falls back to the live scene while waiting for playback or if decoding fails.
 
+For local review, serve the static export with HTTP byte ranges enabled. A request for the first 512 bytes of the MP4 should return status 206. Check Back, Next and reduced motion as well as uninterrupted playback. A server that only returns the whole file can play the movie from the beginning while showing the live hall when a seek is needed.
+
 ## Rebuilding
 
 Use a separate scratch folder. Set RAW to the unpacked 125-model archive for the cathedral bell and the background footman. Set ORIGINALS to the Originals directory from the Edrun cast archive for aldwyn, teodor, varen, ilse, brannoc and mardek. Keep the high-resolution GLBs, reference art and intermediate files outside the game. The supplied manifest identifies the exact source meshes. A rebuild uses the existing recordings and needs no service calls.
@@ -26,12 +28,19 @@ For the four supporting roles, put the full-resolution footman, guard and two vi
 For a quick lighting or animation check, render a selection from the prepared directory. Frame ranges exclude their upper bound.
 
 ```sh
+node "$GAME/art/feast/dress.mjs"
 mkdir -p preview
 DEST=preview SCALE=50 SPP=4 heavy "$BLENDER" -b -t 7 --factory-startup \
   --python-exit-code 1 -P "$GAME/art/feast/render.py" -- 106 264 382 475:483 510 541
 ```
 
 Keep the intermediate frames until the face animation, blinks, gauntlet contact and all four cuts have passed review. Leave Cycles persistent data off for final frames. On this Mac, long cached runs sometimes rendered a black eye surface. After any partial rerenders use `bash "$GAME/art/feast/encode.sh"` from the working folder.
+
+## Coronation decorations
+
+[[render.sh]] runs [[dress.mjs]] before Blender. It unpacks the checked-in [[court.glb]] and [[flora.glb]] into temporary glTF files under the working folder’s data directory using Three’s meshopt decoder. If you render individual frames, run this step after changing either pack. [[court.py]] bakes each template’s scale and axes, instances the carved chairs, wheel lamps, sconces, hurdy-gurdy, scroll, foxgloves, daisies and ferns, and replaces the chandelier flame cards with animated flames at the original wicks. The flowers use their own random seed so their layout cannot change the candle timing.
+
+The live fallback in [[props.js]] and [[hall.js]] uses the same models on a shorter table. The family seating and flowers leave the room with the feast. Check that Varen’s glove clears the scroll and that no flowers or chairs carry over into the wine service. The film includes the campaign credits in its metadata. [[PROPS-CREDITS.txt]] and [[TABLEWARE-CREDITS.txt]] contain the source links and author names.
 
 ## Kingsbell tableware
 

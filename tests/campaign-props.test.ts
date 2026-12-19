@@ -96,13 +96,14 @@ test('mill axle, convoy, chamber and plants work independently with missing pack
   for (const set of [{ ...props, walk: packs[0].animations[0] }, {}]) {
     const scene = new Group(),
       wheels: Group[] = [];
-    const dress = palace(scene, set);
+    const chamber = new Group();
+    const dress = palace(chamber, set);
     const land = countryside(scene, set, () => 1, false, 2, wheels);
     land.cue('2b0-0', 1);
     dress(true, false);
     if ('walk' in set) {
       assert.ok(wheels[0].getObjectByName('WheelPart'));
-      assert.equal(scene.getObjectByName('throne')?.visible, true);
+      assert.equal(chamber.getObjectByName('throne')?.visible, true);
       assert.ok(scene.getObjectByName('foxglove'));
       const hull = new Box3().setFromObject(scene.getObjectByName('boat')!, true);
       assert.ok(hull.min.y < 0 && hull.max.y > 0, 'waterline must intersect the hull even by a steep bank');
@@ -111,7 +112,7 @@ test('mill axle, convoy, chamber and plants work independently with missing pack
       land.cue('2b0-0', 3);
       assert.ok(team.getWorldPosition(new Vector3()).x < x);
       dress(false, true);
-      assert.equal(scene.getObjectByName('throne')?.visible, false);
+      assert.equal(chamber.getObjectByName('throne')?.visible, false);
     } else assert.equal(wheels.length, 0);
     land.dispose();
   }
@@ -154,4 +155,45 @@ test('all six plants leave paths clear, thin out at low quality and disappear at
   for (const name of Object.keys(original)) assert.ok(sparse[name] < original[name]);
   assert.ok(burned.daisy < original.daisy);
   assert.deepEqual(meadow(false), original);
+});
+
+test('the live feast dresses the high table without carrying the decorations into either wine scene', () => {
+  const scene = new Group();
+  const vase = new Mesh();
+  vase.name = 'vase';
+  const dress = palace(scene, props, vase);
+  const feast = scene.getObjectByName('coronation')!;
+  const visible = (name: string) => {
+    const found: Object3D[] = [];
+    scene.traverseVisible((obj) => {
+      if (obj.name === name && (obj.parent === scene || obj.parent === feast)) found.push(obj);
+    });
+    return found;
+  };
+  for (let replay = 0; replay < 2; replay++) {
+    dress(false, true);
+    assert.ok(feast.visible);
+    for (const name of ['daisy', 'fern']) assert.ok(visible(name).length, name);
+    const locations = (name: string) => visible(name).map((obj) => [obj.position.x, obj.position.z]);
+    assert.equal(visible('vase').length, 2);
+    assert.deepEqual(locations('foxglove'), locations('vase'));
+    assert.equal(visible('oak').length, 1);
+    assert.equal(visible('throne').length, 2);
+    assert.equal(visible('instrument').length, 1);
+    const order = visible('order')[0];
+    assert.ok(new Box3().setFromObject(order, true).max.x < 1.4, 'keep the scroll clear of Varen’s cup');
+    dress(false, false);
+    assert.ok(!feast.visible);
+    assert.equal(visible('order').length, 0);
+    assert.equal(visible('throne').length, 0);
+    assert.equal(visible('instrument').length, 1);
+    dress(true, false);
+    assert.equal(visible('throne').length, 1);
+    assert.equal(visible('order').length, 1);
+    assert.equal(visible('fern').length, 0);
+  }
+  const missing = new Group();
+  palace(missing, { oak: props.oak }, vase)(false, true);
+  assert.ok(missing.getObjectByName('oak'));
+  assert.equal(missing.getObjectByName('vase'), undefined);
 });

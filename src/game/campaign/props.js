@@ -48,19 +48,52 @@ export function prop(parent, props, key, x, y, z, scale = 1, yaw = 0) {
   return root;
 }
 
-export function palace(scene, props) {
+export function palace(scene, props, vase) {
   const place = (...args) => prop(scene, props, ...args);
   const seat = place('throne', 0, -0.92, -2.02, 1.08);
   const oak = place('oak', -2.62, -0.92, -2.18, 0.75, -1.21);
   const order = place('order', -1.23, 0.009, -0.27, 0.014, -0.18);
-  place('instrument', 1.81, 0.006, 0.43, 0.00178, 1.14);
+  const instrument = place('instrument', 1.81, 0.006, 0.43, 0.00178, 1.14);
   for (const s of [-1, 1]) {
     place('chandelier', s * 2.51, 1.24, -1.89, 0.029);
     place('sconce', s * 0.95, 0.82, -2.63, 0.011);
   }
+  // The live backup uses a shorter high table and its own cup path. Keep
+  // the coronation dressing together so nothing survives the cut to wine.
+  const feast = new T.Group();
+  feast.name = 'coronation';
+  feast.visible = false;
+  scene.add(feast);
+  const set = (...args) => prop(feast, props, ...args);
+  set('oak', 0, -0.92, -1.95, 0.845, -Math.PI / 2);
+  set('instrument', -2.13, 0.003, 0.68, 0.00145, 1.23);
+  set('order', 1.08, 0.003, -0.392, 0.0116, 0.13);
+  for (const side of [-1, 1]) {
+    set('throne', side * 1.334, -0.92, -1.788, 0.755, -side * 0.14);
+    if (vase && (props?.daisy || props?.foxglove)) {
+      const vessel = vase.clone();
+      vessel.position.set(side * 2.31, 0, -0.345);
+      feast.add(vessel);
+    }
+    set('foxglove', side * 2.31, 0.122, -0.345, 0.606, side * 0.88);
+    set('daisy', side * 2.31, 0.127, -0.345, 0.222);
+  }
+  for (let i = -8; i <= 8; i++) {
+    if (i === 0) continue; // Leave the embroidered bell on the runner visible.
+    const x = 0.28 * i,
+      y = -0.09 - 0.043 * (1 - Math.cos(x * 3.85));
+    const fern = set('fern', x, y, 1.28, 0.029);
+    if (fern) fern.rotation.set(1.51, 0.18 * Math.sin(i), 0);
+    if (i % 3 === 0) {
+      const flowers = set('daisy', x, y, 1.332, 0.139);
+      if (flowers) flowers.rotation.x = 1.08;
+    }
+  }
   return (throne, family) => {
+    feast.visible = family;
     if (seat) seat.visible = throne;
     if (oak) oak.visible = !family;
+    if (instrument) instrument.visible = !family;
     if (order) order.visible = throne;
   };
 }

@@ -1,10 +1,12 @@
 """Great hall at Kingsbell. Coordinates in metres."""
 
-from math import cos, pi, sin, tau
 import json
+from math import cos, pi, sin, tau
 from pathlib import Path
+
 import bpy
 import numpy as np
+from court import coronation
 from workshop import (
     black,
     block,
@@ -175,7 +177,7 @@ def hall():
     block((0, 0, -0.1), (16, 13, 0.2), stone[2])
     # A lower table, close enough to catch defocused flames on the approach.
     block((0, -3.39, 0.94), (7, 0.82, 0.137), oakdark, 0.014)
-    for x in (-2.21, -1.92, 1.68, 1.99):
+    for x in (-3.31, -3.06, 1.68, 1.99):
         candle(x, -3.28, 0.99, 0.72 if abs(x) < 1.95 else 0.51)
     for side in [-1, 1]:
         x = side * 3.32
@@ -292,7 +294,7 @@ def hall():
         )
     block((0, 1.82, 4.165), (3.86, 0.43, 0.33), oak, 0.033)
     block((0, 1.55, 4.176), (3.9, 0.052, 0.048), brass, 0.009)
-    bell, nt, bs, tex = model("cathedral-bell")
+    bell, _nt, bs, _tex = model("cathedral-bell")
     bell.location = (0, 1.8, 2.27)
     bell.scale = (1.8,) * 3
     bs.inputs["Metallic"].default_value = 0.81
@@ -353,6 +355,7 @@ def hall():
     prop("crown", (-0.472, -0.979, 1.007), -0.19)
     for X in [-2.17, -1.51, -0.36, 0.391, 2.26]:
         goblet((X, -0.555, 1.001))
+    coronation(flame, heart, flicker)
     light((-1.1, -1.96, 2.86), 82, (1, 0.66, 0.37), 1.46, (0, 0, 1.57))
     light((-3.3, -1.23, 2.75), 62, (1, 0.57, 0.28), 1.8, (-0.54, 0, 1.33))
     light((2.98, -1.16, 2.83), 41, (1, 0.535, 0.288), 1.53, (1, 0, 1.4))
