@@ -284,8 +284,8 @@ export const useGame = create<State>((set, get) => {
       if (!spares(s.bp, bp)) return s.say(FIXED);
       remember({ bp }, tag);
     },
-    undo: () => { const s = get(), b = s.past.at(-1); if (modeOf(s.sid) === 'long') { const l = built.pop(); if (!l || player.cursor - l.at > 9.5 * HZ) { built = []; return s.say('Too late to take that back. Remove it for half its price.'); } for (const id of l.ids) order({ type: 'sell', id }); return; } if (b && !s.locked) restore(b, { past: s.past.slice(0, -1), future: [snap(), ...s.future] }); },
-    redo: () => { const s = get(), b = s.future[0]; if (b && !s.locked) restore(b, { future: s.future.slice(1), past: [...s.past, snap()] }); },
+    undo: () => { const s = get(), b = s.past.at(-1); if (s.ground) return; if (modeOf(s.sid) === 'long') { const l = built.pop(); if (!l || player.cursor - l.at > 9.5 * HZ) { built = []; return s.say('Too late to take that back. Remove it for half its price.'); } for (const id of l.ids) order({ type: 'sell', id }); return; } if (b && !s.locked) restore(b, { past: s.past.slice(0, -1), future: [snap(), ...s.future] }); },
+    redo: () => { const s = get(), b = s.future[0]; if (b && !s.locked && !s.ground) restore(b, { future: s.future.slice(1), past: [...s.past, snap()] }); },
     open: async (id, show = true) => {
       const n=chapter(id)
       if(n&&!reached(get().journey,n))return get().say('Finish the preceding mission first.')

@@ -193,3 +193,5 @@
 .dock.ground > p { flex: 1 1 100%; margin: 0; }
 .dock.ground .count .btn { width: var(--tap); height: var(--tap); }
 @media (min-width: 900px) { .dock.ground > p { flex: 1 1 auto; } }
+/* The Rock choices sit on their own line under their label: four do not fit beside it. */
+.row.wrap { flex-wrap: wrap; } .row.wrap > .seg { flex: 1 1 100%; } .row.wrap > .seg .btn { padding-inline: 4px; }
