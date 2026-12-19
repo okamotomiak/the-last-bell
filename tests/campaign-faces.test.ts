@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { castAt } from '../src/game/campaign/detail.js';
 import { company } from '../src/game/campaign/company.js';
 import { sequence } from '../src/game/campaign/reel.ts';
-import { perform } from '../src/game/campaign/acting.js';
+import { perform } from '../src/game/campaign/facialActing.js';
 import { decodeFace } from '../src/game/campaign/portrait.js';
 
 const asset = (path: string) => readFileSync(new URL('../public/campaign/' + path, import.meta.url));

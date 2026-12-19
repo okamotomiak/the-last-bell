@@ -1,4 +1,4 @@
-import { perform } from './acting.js';
+import { perform } from './facialActing.js';
 import { distantFlags } from './standards.js';
 import { roadCompany } from './roadCompany.js';
 import { leadHorse } from './horse.js';

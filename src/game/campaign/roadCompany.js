@@ -1,5 +1,5 @@
 import { stageObjects } from './stageObjects.js';
-import { perform } from './acting.js';
+import { perform } from './facialActing.js';
 import { hangings, standards } from './standards.js';
 import { layers, retained } from './living/cues.js';
 import { snowTrail, fallenCloak } from './aftermath.ts';
