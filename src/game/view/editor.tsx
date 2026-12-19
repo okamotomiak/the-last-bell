@@ -14,6 +14,7 @@ import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import { canMove, choose, hallOf, march, soldiers, squadOf, toggleOne } from '../squad.ts';
 import { hitBody, pickBody, pickBuild, rayFrom } from './pick.ts';
+import { bindGround, groundDown, groundMove, groundUp } from './ground-input.ts';
 
 const P = new THREE.Vector3(), F = new THREE.Plane(), LIFT = 70;
 let act: { floor(x: number, y: number, height: number): THREE.Vector3 | null; /** a step as seen on screen: right, then away from the viewer */ move(right: number, ahead: number): void; place(): void; turn(by: number): void; /** true when something was dropped */ cancel(): boolean; nudge(dx: number, dz: number): void; /** what the mouse is on */ under(): string | null } | null = null;
@@ -42,6 +43,7 @@ export function Pointer({ s }: { s: Scenario }) {
   const { camera, gl } = useThree(), tool = useGame(q => q.tool), yaw = useGame(q => q.yaw), roll = useGame(q => q.roll), lift = useGame(q => q.lift), snap = useGame(q => q.snap), fastening = useGame(q => q.fastenWith), wall = useGame(q => q.wall), bp = useGame(q => q.bp), phase = useGame(q => q.phase), aim = useRef<Aim | null>(null), from = useRef<Spot | null>(null), down = useRef<Down | null>(null), over = useRef(false), again = useRef<() => void>(() => {});
   useEffect(() => {
     const el = gl.domElement, G = () => useGame.getState(), building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: g.fastenWith, free: !g.snap, wall: g.wall }; };
+    bindGround(camera);
     const show = (list: typeof live.ghosts) => {
       live.ghosts = list;
       const g = G(), t = g.tag, tag = preview(list, g.bp, s, g.fastenWith, !!live.hide, g.sv);
@@ -128,9 +130,10 @@ export function Pointer({ s }: { s: Scenario }) {
       if (!e.shiftKey || !liftable()) return; e.preventDefault(); e.stopImmediatePropagation(); const now = performance.now(), d = e.deltaY || e.deltaX; if (!d) return; if (now - rollAt > 250) rolled = Math.sign(d) * 60; else rolled += d; if (Math.abs(rolled) < 60 || (now - rollAt < 70)) return; rollAt = now; raise(rolled < 0 ? 0.25 : -0.25); rolled = 0;
     };
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
-    const first = (e: PointerEvent) => { onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null; }; // runs before the controls see the press
-    el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave);
-    return () => { el.removeEventListener('wheel', wheel, true); el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
+    const first = (e: PointerEvent) => { if (!groundDown(e, el, camera)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null; }; // runs before the controls see the press
+    const moved = (e: PointerEvent) => { if (!groundMove(e, el, camera)) onMove(e); }, lifted = (e: PointerEvent) => { if (!groundUp(e, el)) onUp(e); };
+    el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', moved); el.addEventListener('pointerup', lifted); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave);
+    return () => { el.removeEventListener('wheel', wheel, true); el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', moved); el.removeEventListener('pointerup', lifted); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
   }, [camera, gl, s]);
   useEffect(() => { gl.domElement.style.cursor = phase !== 'review' && tool !== 'select' && tool !== 'fasten' ? 'crosshair' : ''; live.joint = null; again.current(); }, [tool, yaw, roll, lift, snap, fastening, wall, bp, phase, gl]);
   return null;
