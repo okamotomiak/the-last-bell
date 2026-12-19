@@ -11,6 +11,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { wargShapes, drawWarg } from './warg.ts';
+import { BloodHistory, StainLayer, receivesBlood } from './blood.ts';
 import { ActorBatch } from './actors.ts';
 import { Batch, pen } from './batch.ts';
 import type { Crossing } from './ladder-grips.ts';
@@ -918,10 +919,14 @@ function cover(d: Duel, strength: number, scale: number, tower: boolean) {
 
 const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear']);
 export class PeopleArt {
+  readonly blood = new BloodHistory();
   private wheat = false;
   private actors = Object.fromEntries([...Object.keys(LOOK), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
-  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh)); }
+  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
+    for (const b of Object.values(this.actors)) b.stain = new StainLayer('actor', this.blood.stamp);
+    for (const [name,b] of Object.entries(this.b)) if (receivesBlood(name)) b.stain = new StainLayer(name,this.blood.stamp);
+  }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'person', this.b);
     this.wheat = kit.has('person_sheaf');
@@ -967,7 +972,8 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string) {
+    this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = null;
     if (type === 'warg') {
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));

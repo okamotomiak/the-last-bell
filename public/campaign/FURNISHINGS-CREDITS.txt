@@ -1,0 +1,56 @@
+The Last Bell • Acts II and III • furnishings
+The following models are adapted from Sketchfab under Creative Commons Attribution 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Changes include rescaling, repositioning, mesh optimization, texture compression, lighting and material adjustments. No endorsement is implied.
+
+old church bell by vertexgrocer
+https://sketchfab.com/3d-models/old-church-bell-8aa10771481c4a0d83f7a47af6fdf9e1
+furnishings.glb / bronze — Removed the clapper and cut a tapered fracture through the casting in Blender.
+
+Medieval Blacksmith Bellows by TomasKiniulis
+https://sketchfab.com/3d-models/medieval-blacksmith-bellows-b9eaf7057b194e36b73da1f49cf49886
+furnishings.glb / bellows
+
+Blacksmith hammer by Casey_Hardy
+https://sketchfab.com/3d-models/blacksmith-hammer-cd6698fb361e45dd9da8aa17079488b1
+furnishings.glb / striker
+
+Wooden Stool by Melon Polygons
+https://sketchfab.com/3d-models/wooden-stool-303375efae124c58ac997bb95c57c243
+furnishings.glb / stool
+
+Medieval Coal Crate by Catsnap0006
+https://sketchfab.com/3d-models/medieval-coal-crate-5123e0cbdd084da8a8e95e2e7a924cad
+furnishings.glb / coal
+
+Rustic Woven Basket with Handle 3D Model by mata
+https://sketchfab.com/3d-models/rustic-woven-basket-with-handle-3d-model-d058dd9632b943a68308abf54bcda473
+furnishings.glb / basket
+
+Medieval Jug Lowpoly OBJ by GetDeadEntertainment
+https://sketchfab.com/3d-models/medieval-jug-lowpoly-obj-ba11f0bcd7c44f4cadafa4a91f964214
+furnishings.glb / jug
+
+Wooden Bucket by FlukierJupiter
+https://sketchfab.com/3d-models/wooden-bucket-68d83e2d634940f594df30998aba652c
+furnishings.glb / pail
+
+Medieval Wall Torch by Kigha
+https://sketchfab.com/3d-models/medieval-wall-torch-77db436da2844cbfb4dde0bb9b396835
+furnishings.glb / gateSconce — Fitted the bracket to the gate piers and animated a separate flame.
+
+Fantasy Fire Pit Brazier ( Medieval Iron Stand ) by ThE-BeAsT45459
+https://sketchfab.com/3d-models/fantasy-fire-pit-brazier-medieval-iron-stand-2666e5fcd7a34fc78fa5faea0e0ba78c
+furnishings.glb / firebowl — Added coals and a wind-driven flame.
+
+Weathered Medieval Stone Watchtower by mana5677
+https://sketchfab.com/3d-models/weathered-medieval-stone-watchtower-b987b82f37d74994869d8dc008412353
+furnishings.glb / turret
+
+The Last Bell • Ashen Village
+Two children from the original Edrun character studies, modeled with Tripo HD 3.5 and adapted for the doorway scene.
+
+Poly Haven • CC0 • https://creativecommons.org/publicdomain/zero/1.0/
+Stone materials resized and compressed for the gate and bridge.
+castle_wall_slates by Rob Tuytel — https://polyhaven.com/a/castle_wall_slates
+mossy_cobblestone by Sơn Nguyễn — https://polyhaven.com/a/mossy_cobblestone

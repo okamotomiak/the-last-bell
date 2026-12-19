@@ -4,8 +4,8 @@ import { CAMPAIGN, routes, sites as allSites, orderOf, slotOf, required, actOf }
 import { useGame } from '../store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { usePick } from '../ui/bits.tsx';
-import Feast from './Feast.tsx';
-import { feastShot, sequence } from './reel.ts';
+import CampaignFilm from './Feast.tsx';
+import { filmSource, sequence } from './reel.ts';
 import { usePlayback } from './playback.ts';
 import { bonus, held, nextStop, reached, visit } from './journey.ts';
 import MapView from './Map.tsx';
@@ -61,6 +61,9 @@ export default function Campaign() {
   const endAct = end && orderOf(stop) === j.wins && [4, 8, 12].includes(j.wins);
   const help = stop === 14 ? 'Clear snow and mend the roof' : 'Learn the song';
   const heading = cue ? cue.location : complete ? report : title(stop);
+  // Opt into the live cut while reviewing changes ahead of the next movie bake.
+  const preview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('liveCloth') === '1';
+  const movie = preview ? undefined : filmSource(cue);
   const playingShot = cue
     ? cue.id === '1b0-0'
       ? 'arrival'
@@ -174,7 +177,7 @@ export default function Campaign() {
           frame={frame}
           onReady={loaded}
         />
-        {(cue?.id === '1b0-0' || feastShot(cue)) && <Feast frame={frame} />}
+        {movie && <CampaignFilm key={movie} frame={frame} src={movie} />}
         <div className="road-pins" hidden={!map || view === 'near'}>
           {allSites.map((id, i) => {
             const n = i + 1,

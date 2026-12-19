@@ -1,3 +1,5 @@
+import { perform } from './acting.js';
+import { distantFlags } from './standards.js';
 import { roadCompany } from './roadCompany.js';
 import { leadHorse } from './horse.js';
 import * as T from 'three';
@@ -24,6 +26,7 @@ const chambers = {
 // eye-line. Stay on the positive Z side, including the over-shoulders.
 export function director(models, map, hall, detail = {}) {
   const stage = new T.Group();
+  const flags = distantFlags(map.scene, map.weather?.assets);
   let troupe, location, horse;
   // A late decode may be used at the next change of set, never halfway
   // through a conversation. Extras do not replace their map miniatures.
@@ -112,6 +115,7 @@ export function director(models, map, hall, detail = {}) {
   let later;
   let active = false;
   function clear() {
+    flags.reset();
     later?.dispose(); later=undefined;
     if (!active) return;
     if (map.pursuit) map.pursuit.visible = true;
@@ -141,6 +145,8 @@ export function director(models, map, hall, detail = {}) {
     map.sets?.cue(id, calm ? 0 : elapsed);
     const royal = id === '1b5-1' || shot === 'bell';
     const inside = (indoor.has(shot) && id !== '1b0-0') || royal;
+    if (inside) hall.drape?.(map.weather?.assets, air);
+    else flags.draw(air);
     let room;
     if (id === '1b0-0') room = !calm && progress > 0.51 ? 'square' : null;
     else if (royal) room = 'court';
@@ -174,7 +180,7 @@ export function director(models, map, hall, detail = {}) {
         camera.fov = fov * (camera.aspect < 1 ? 1.34 : 1);
         camera.near = 0.04;
         camera.updateProjectionMatrix();
-        return { scene: map.scene, distance: camera.position.distanceTo(focus) };
+        return { scene: map.scene, approaching: map.sets?.lead, distance: camera.position.distanceTo(focus) };
       };
       if (id === '2b0-0' && map.props.mill)
         return wideView([-28.9 + 1.32 * u, 5.55 - 1.76 * u, 16.6 + u], [-21.88 - u, 2.49, 13.66 + u], 43);
@@ -291,9 +297,13 @@ export function director(models, map, hall, detail = {}) {
     if (reaction || id === '1b1-0') {
       const release = reaction ? 1 - ease(t, 0.89, 1.54) : 1;
       troupe.grasp('Varen', hall.grip, release);
+      // Keep the fingers closed on the stem until the foot rests on the table.
+      cast.Varen.performanceRig.b[13].rotation.z = -1.14 * (reaction ? 1 - ease(t, .82, 1.1) : 1);
     }
     const named = cast[speaker] || cast.Varen || cast.Teodor || cast.Guard;
-    troupe.dress(inside ? air * 0.36 : air, inside ? 0.14 : 1);
+    // Resolve facial landmarks and head turns before sampling hair and beard roots.
+    if (map.weather?.assets.iris0) perform(cast, map.weather.assets, frame, time, calm, inside);
+    troupe.dress(inside ? air * 0.36 : air, inside ? 0.14 : 1, false, shot);
     const subjectName = reaction || exit ? 'Varen' : speaker;
     const target = cast[subjectName] || named;
     const [x, , z] = target.position.toArray();
@@ -377,6 +387,7 @@ export function director(models, map, hall, detail = {}) {
     subject.set(x, face, z);
     return {
       scene,
+      approaching: handoff ? cast.Teodor : map.sets?.lead,
       distance: camera.position.distanceTo(handoff || pour || room === 'square' ? focus : stage.localToWorld(subject)),
     };
   }

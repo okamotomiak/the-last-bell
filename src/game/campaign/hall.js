@@ -1,5 +1,8 @@
+import { braid } from './braid.js';
+import { GroundContacts } from './outcrops.ts';
 import { palace } from './props.js';
 // The family table in Kingsbell. The bare yoke returns after the flight.
+import { hangings } from './standards.js';
 import * as T from 'three';
 import { highTable } from './table.js';
 // Fold a single continuous strip over the table edge. The pattern follows
@@ -97,6 +100,8 @@ export function hall(kit, high = true) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x151a21);
   scene.fog = new T.FogExp2(0x201614, 0.048);
+  const panels = [], woven = new Set();
+  let drift;
   const materials = new Map(),
     geometry = new Set();
   const block = new T.BoxGeometry(),
@@ -150,7 +155,16 @@ export function hall(kit, high = true) {
   add(block, boards, 0, -0.19, 1.19, 5.02, 0.19, 0.08);
   for (const y of [-0.076, -0.23]) add(block, brass, 0, y, 1.264, 5.1, 0.021, 0.015);
   for (let i = -4; i <= 4; i++) add(block, boards, i * 0.57, -0.09, 0.31, 0.563, 0.18, 1.91);
-  add(block, boards, 0, -1.015, 0, 12, 0.19, 12);
+  const floor = boards.clone();
+  materials.set('hall-floor', floor);
+  const contacts = new GroundContacts(12, high ? 512 : 256);
+  for (const side of [-1, 1]) {
+    for (const z of [-0.33, 0.97]) contacts.stamp(side * 2.16, z, 0.25, 0.25, 0, 0.65, true);
+    for (const z of [-3.9, -0.8, 2.3]) contacts.stamp(side * 3.88, z, 0.63, 0.63, 0, 0.68, true);
+    contacts.stamp(side * 0.95, -2.73, 0.2, 0.21, 0, 0.55, true);
+  }
+  const contactMap = contacts.bind(floor);
+  add(block, floor, 0, -1.015, 0, 12, 0.19, 12);
   const lead = mat(0x303940),
     blue = mat(0x25497c, null, 0, true);
   const beam = mat(0x865832, woodMap);
@@ -169,6 +183,7 @@ export function hall(kit, high = true) {
     moon.position.set(s * 3.21, 1.61, -1.04);
     scene.add(moon);
   }
+  const bellLines=[];
   for (let j = 0; j < 14; j++)
     for (let i = -5; i <= 5; i++)
       part('body_ashlar', (i + (j % 2) * 0.5) * 1.12, j * 0.51 - 1.28, -4.55, 1.14, 0.53, 0.58).rotation.y =
@@ -178,13 +193,14 @@ export function hall(kit, high = true) {
     const x = side * 0.95;
     add(block, boards, x, 0.97, -2.73, 0.145, 3.78, 0.155);
     add(block, boards, x * 0.71, 2.49, -2.73, 0.083, 0.606, 0.13).rotation.z = side * 0.78;
-    add(cylinder, mat(0xbb884d), side * 0.616, 1.495, -2.62, 0.017, 2.5, 0.017);
+    bellLines.push(add(cylinder, mat(0xbb884d), side * 0.616, 1.495, -2.62, 0.017, 2.5, 0.017));
     part('live_pulley', side * 0.616, 2.74, -2.62, 0.92, 0.9, 0.92).rotation.y = Math.PI / 2;
     {
       const mount = add(cylinder, brass, side * 0.616, 0.235, -2.62, 0.032, 0.066, 0.032);
       mount.rotation.x = Math.PI / 2;
       add(block, boards, side * 0.78, 0.228, -2.69, 0.37, 0.044, 0.124);
     }
+    const first = scene.children.length;
     const cloth = shape(new T.PlaneGeometry(1.26, 4.15, 48, 8));
     const pos = cloth.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -203,6 +219,7 @@ export function hall(kit, high = true) {
     }
     add(band, gilt, bx, 1.44, -3.99, 0.176, 0.176, 0.176);
     add(flame, brass, bx, 1.44, -3.96, 0.088, 0.134, 0.045);
+    panels.push(...scene.children.slice(first));
     if (high)
       for (let j = -1; j <= 1; j++) {
         const z = -1 + j * 2.52;
@@ -351,6 +368,23 @@ export function hall(kit, high = true) {
     scene,
     grip: new T.Vector3(),
     handle: new T.Vector3(),
+    drape(assets, time) {
+      if (!assets) return;
+      if (bellLines.length && assets.prop_ropeD && assets.prop_ropeN) {
+        // Both ends are fastened in the hall. Only the free lines outside swing.
+        const yarn=new T.MeshStandardMaterial({map:assets.prop_ropeD,normalMap:assets.prop_ropeN,color:0xdab385,roughness:.88});
+        woven.add(yarn);
+        for (const line of bellLines.splice(0)) {
+          const anchor=line.position.clone();
+          const a=anchor.clone(),b=anchor.clone();
+          a.y=2.74;b.y=.235;
+          braid(scene,yarn,o=>(woven.add(o),o))([a,anchor,b],b);
+          line.visible=false;
+        }
+      }
+      drift ??= hangings(scene, panels, assets, o => (woven.add(o), o));
+      drift?.(time);
+    },
     stage(cue, seconds) {
       const throne = cue.shot === 'throne';
       const family = cue.shot === 'feast' || cue.shot === 'brothers';
@@ -369,6 +403,8 @@ export function hall(kit, high = true) {
       });
     },
     dispose() {
+      for (const o of woven) o.dispose();
+      contactMap.dispose();
       cloth.map.dispose();
       table.dispose();
       geometry.add(block);

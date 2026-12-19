@@ -4,6 +4,7 @@ import numpy as np
 from viseme import controls
 from performance import act, drop, pulse, timing
 from workshop import V, black, brass, ease, lathe, leather, model, obj, orb, ring, rot, steel, tube
+from linen import fit as fit_cloth
 from faces import Face, landmarks
 from hall import goblet
 
@@ -104,6 +105,7 @@ class Actor:
                     [(-0.036, 0.031, 0.086), (-0.02, 0.016, 0.106), (0.006, 0.009, 0.105)], 0.014, steel, self.grip
                 )
             self.arms.append((side, shoulder, elbow, palm, grip, arm, lower))
+        self.cloth = fit_cloth(self.rest, self.arms) if hero else None
 
     def pose(self, f):
         t = f / 24
@@ -115,6 +117,8 @@ class Actor:
         yaw *= 1.17 - shoulder_turn
         self.body.location = (0, lean * 0.61, 0)
         points = self.rest.copy()
+        if self.cloth:
+            self.cloth(points, f, yaw)
         if self.face:
             dental = None
             # Drive only the lips with shot-local time.

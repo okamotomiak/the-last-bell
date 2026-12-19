@@ -57,6 +57,7 @@ export function mantle(human, wool) {
     }
     cloth.push([i, x, y, z, a, v, w]);
   }
+  human.panels = cloth;
   geo.setAttribute('clothMask', new T.BufferAttribute(mask, 1));
   if (wool) {
     wool.wrapS = wool.wrapT = T.RepeatWrapping;

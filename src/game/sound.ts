@@ -168,3 +168,31 @@ export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?
     default: return null;
   }
 }
+
+// Stereo paths are baked for the authored cameras. Keep this bus separate
+// from the voice analyser so rain and thunder cannot animate a speaker's jaw.
+export function soundBed(events: (string | number)[][], elapsed: () => number, volume: number) {
+  let closed = false;
+  const playing: AudioBufferSourceNode[] = [];
+  for (const [name, delay, strength] of events) {
+    const rain = name === 'rain';
+    void load(rain ? 'sfx/rain-loop' : 'campaign/living/' + name).then(buffer => {
+      if (closed || !buffer) return;
+      const c = audio(), age = elapsed() - Number(delay);
+      if (c.state !== 'running' || (!rain && age >= buffer.duration)) return;
+      const src = c.createBufferSource(), gain = c.createGain();
+      src.buffer = buffer;
+      src.loop = rain;
+      const start = c.currentTime + Math.max(0, -age);
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(volume * Number(strength), start + (rain ? .15 : .02));
+      src.connect(gain).connect(out!);
+      playing.push(src);
+      src.start(start, Math.max(0, age) % buffer.duration);
+    }).catch(() => {});
+  }
+  return () => {
+    closed = true;
+    for (const src of playing) src.stop();
+  };
+}

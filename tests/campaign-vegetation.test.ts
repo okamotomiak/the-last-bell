@@ -4,12 +4,12 @@ import { readFileSync } from 'node:fs';
 import { BoxGeometry, Group, Mesh, Raycaster, Texture } from 'three';
 import { CAMPAIGN, roadZ, routes } from '../src/sim/campaign.ts';
 import { inRect } from '../src/sim/model.ts';
-import { roadsides } from '../src/game/view/roadsides.ts';
+import { roadsides, wolfTrees } from '../src/game/view/roadsides.ts';
 import { heights, road } from '../src/game/campaign/land.js';
 import { stonework, vergeBeds } from '../src/game/campaign/verges.js';
 import { plantBeds, type Planting } from '../src/game/campaign/foliage.ts';
 
-test('Act I beds stay outside the road, construction strip, moat, entry and engine positions', () => {
+test('Campaign beds stay outside the road, construction strip, moat, entry and engine positions', () => {
   for (const id of routes) {
     const s = CAMPAIGN[id];
     const before = JSON.stringify(s);
@@ -23,12 +23,17 @@ test('Act I beds stay outside the road, construction strip, moat, entry and engi
     assert.deepEqual(full, roadsides(s, true));
     assert.equal(JSON.stringify(s), before);
     for (const bed of reduced) assert.ok(full.some((b) => b.x === bed.x && b.z === bed.z && b.tile === bed.tile));
-    for (const { tile, x, z, w } of full) {
+    for (const { tile, x, y, z, w } of full) {
       if (tile < 4) continue;
       const pad = w / 2;
       assert.ok(Math.abs(z - roadZ) >= 1.16 + pad);
       assert.ok(![s.build, s.entry, ...(s.moats ?? [])].some((rect) => inRect(rect, x, z, pad)), id);
       assert.ok(!s.engines?.some((e) => Math.hypot(e.x - x, e.z - z) < 2.08 + pad));
+      if (id === 'edrun-wolf' && y > 1) {
+        assert.ok(s.terrain.some(({ c, h }) => Math.abs(x - c[0]) + pad < h[0] &&
+          Math.abs(z - c[2]) + pad < h[2] && Math.abs(y - c[1] - h[1]) < 0.04));
+        continue;
+      }
       assert.ok(!s.terrain.some((b) => Math.abs(x - b.c[0]) < b.h[0] + pad && Math.abs(z - b.c[2]) < b.h[2] + pad));
     }
   }
@@ -91,4 +96,19 @@ test('The optional campaign texture ships as one size-limited WebP', () => {
   const bytes = readFileSync(new URL('../public/campaign/verges.webp', import.meta.url));
   assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
   assert.ok(bytes.length < 1.5 * 1024 * 1024);
+});
+
+test('Wolf Road pines sit on the stone shelves and leave the braziers clear', () => {
+  const s = CAMPAIGN['edrun-wolf'];
+  const trees = wolfTrees(s);
+  assert.equal(trees.length, 12);
+  assert.ok(roadsides(s, false).some((p) => p.tile >= 4 && p.y > 1));
+  assert.deepEqual(wolfTrees(CAMPAIGN['edrun-stair']), []);
+  for (const { elements } of trees) {
+    const [x, y, z] = elements.slice(12);
+    assert.ok(s.terrain.some(({ c, h }) =>
+      Math.abs(x - c[0]) < h[0] - 0.35 && Math.abs(z - c[2]) < h[2] - 0.35 &&
+      Math.abs(y - c[1] - h[1]) < 0.1));
+    assert.ok(Math.hypot(Math.abs(x) - 6.21, z - 1.68) > 1.35);
+  }
 });

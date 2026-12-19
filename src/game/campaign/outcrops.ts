@@ -1,0 +1,195 @@
+// Reduced depth samples and lit face projections from the private rock study.
+// The source scans are not served by the game. One texture covers all six tiles.
+import * as T from 'three';
+import profiles from './outcrop.json' with { type: 'json' };
+
+type Stone = keyof typeof profiles;
+const rows: Stone[] = ['moss', 'shale', 'boulder', 'slab', 'ridge', 'rune'];
+let pending: Promise<T.Texture | null> | undefined;
+export function outcropMap() {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  return (pending ??= new T.TextureLoader()
+    .loadAsync('/campaign/outcrop.webp')
+    .then((texture) => {
+      texture.colorSpace = T.SRGBColorSpace;
+      texture.anisotropy = 4;
+      return texture;
+    })
+    .catch(() => {
+      pending = undefined;
+      return null;
+    }));
+}
+
+export function reliefMesh(name: Stone, coarse = false, platform = false) {
+  const pos: number[] = [],
+    uv: number[] = [],
+    color: number[] = [],
+    indices: number[] = [];
+  const joins = new Map<string, number[]>(),
+    n = coarse ? 4 : 16;
+  const row = rows.indexOf(name);
+  for (let f = 0; f < 6; f++) {
+    for (let j = 0; j <= n; j++)
+      for (let i = 0; i <= n; i++) {
+        const a = (i * 2) / n - 1,
+          b = 1 - (j * 2) / n;
+        const [x, y, z] = [
+          [a, b, 1],
+          [1, b, -a],
+          [-a, b, -1],
+          [-1, b, a],
+          [a, 1, -b],
+          [a, -1, b],
+        ][f];
+        const d = profiles[name][f][((j * 17 + i) * 16) / n] / 255;
+        const index = pos.length / 3;
+        const key = [x, y, z].join(',');
+        const edge = joins.get(key) ?? [];
+        edge.push(index);
+        joins.set(key, edge);
+        // Preserve the playable surface. Only the apron below the lip follows
+        // the photo scan. The upper ring rounds off over the outermost few cm.
+        if (platform) {
+          const corner = Math.pow(Math.abs(x * z), 6);
+          const fit = 1 - corner * 0.043 - (1 - d) * (0.019 + 0.23 * (1 - y * y)) + 0.035 * (1 - y);
+          const edge = Math.max(Math.abs(x), Math.abs(z));
+          const lip = y === 1 && edge === 1 ? 0.014 + 0.031 * (1 - d) + 0.025 * corner : 0;
+          // Keep the penultimate row level even where the side scan recedes.
+          const top = y === 1 && edge < 1;
+          pos.push(top ? x * 1.05 : x * fit, y - lip, top ? z * 1.05 : z * fit);
+        } else {
+          const r = Math.max(0.45, d);
+          pos.push(x * r, y * r, z * r);
+        }
+        const shade = 0.54 + 0.46 * T.MathUtils.smoothstep(y, -0.91, 0.17);
+        color.push(shade, shade, shade * 0.99);
+        uv.push((f + (5.5 + (309 * i) / n) / 320) / 6, 1 - (row + (5.5 + (309 * j) / n) / 320) / 6);
+        if (i && j) indices.push(index - n - 2, index - 1, index, index - n - 2, index, index - n - 1);
+      }
+  }
+  // Weld position and lighting across UV cuts, keeping each face's own UVs.
+  function weld(values: number[]) {
+    for (const edge of joins.values()) {
+      if (edge.length === 1) continue;
+      for (let c = 0; c < 3; c++) {
+        const avg = edge.reduce((sum, k) => sum + values[k * 3 + c], 0) / edge.length;
+        for (const k of edge) values[k * 3 + c] = avg;
+      }
+    }
+  }
+  weld(pos);
+  const geo = new T.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute(
+    'position',
+    new T.Float32BufferAttribute(
+      pos.map((v) => v * 0.5),
+      3,
+    ),
+  );
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new T.Float32BufferAttribute(color, 3));
+  geo.computeVertexNormals();
+  const normals = Array.from(geo.attributes.normal.array);
+  weld(normals);
+  geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+  geo.normalizeNormals();
+  geo.name = 'Edrun ' + name;
+  return geo;
+}
+export function stoneFinish(map: T.Texture, snow = false) {
+  const mat = new T.MeshStandardMaterial({ map, roughness: 0.94, vertexColors: true });
+  if (snow) {
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `
+        #include <normal_fragment_maps>
+        float up = inverseTransformDirection(normal, viewMatrix).y;
+        float fleck = dot(diffuseColor.rgb,vec3(.29,.58,.13));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58,.66,.73)*(.76+fleck*.5),
+          .89*smoothstep(.68,1.04,up+.47*(fleck-.2)));
+      `,
+      );
+    };
+  }
+  return mat;
+}
+
+// Build an occlusion field once in ground space. Sampling the receiver's own
+// shader keeps the contact on steep hills and avoids coplanar overlay flicker.
+export class GroundContacts {
+  pixels: Uint8Array;
+  size: number;
+  width: number;
+  x: number;
+  z: number;
+  constructor(width: number, size: number, x = 0, z = 0) {
+    this.width = width;
+    this.size = size;
+    this.x = x;
+    this.z = z;
+    this.pixels = new Uint8Array(size * size);
+  }
+  stamp(x: number, z: number, w: number, d: number, yaw = 0, strength = 0.58, box = false) {
+    const scale = this.size / this.width,
+      n = this.size;
+    const u = (x - this.x) * scale + n / 2 - 0.5,
+      v = (z - this.z) * scale + n / 2 - 0.5;
+    const s = Math.sin(yaw),
+      c = Math.cos(yaw);
+    const feather = Math.max(1.5, Math.min(w, d, 0.82) * 0.36 * scale);
+    const a = w * 0.48 * scale,
+      b = d * 0.48 * scale,
+      r = Math.ceil(Math.hypot(a, b) + feather);
+    for (let j = Math.max(0, Math.floor(v - r)); j <= Math.min(n - 1, v + r); j++)
+      for (let i = Math.max(0, Math.floor(u - r)); i <= Math.min(n - 1, u + r); i++) {
+        const dx = Math.abs((i - u) * c - (j - v) * s),
+          dz = Math.abs((i - u) * s + (j - v) * c);
+        const gap = box
+          ? Math.hypot(Math.max(0, dx - a), Math.max(0, dz - b))
+          : (Math.hypot(dx / a, dz / b) - 0.86) * Math.min(a, b);
+        const weight = 1 - T.MathUtils.smoothstep(gap, 0, feather);
+        const k = i + j * n;
+        this.pixels[k] = Math.max(this.pixels[k], Math.round(255 * strength * weight * weight));
+      }
+  }
+  bind(material: T.MeshStandardMaterial) {
+    const tex = new T.DataTexture(this.pixels, this.size, this.size, T.RedFormat);
+    tex.minFilter = tex.magFilter = T.LinearFilter;
+    tex.needsUpdate = true;
+    const previous = material.onBeforeCompile,
+      key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => key + '-ground-contact';
+    material.onBeforeCompile = (shader, renderer) => {
+      previous.call(material, shader, renderer);
+      shader.uniforms.nearGround = { value: tex };
+      shader.uniforms.nearRegion = { value: new T.Vector3(this.x, this.z, this.width) };
+      shader.vertexShader =
+        'varying vec2 toeXZ;\n' +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `
+        vec4 contactPoint=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          contactPoint=instanceMatrix*contactPoint;
+        #endif
+        toeXZ=(modelMatrix*contactPoint).xz;
+        #include <project_vertex>`,
+        );
+      shader.fragmentShader =
+        'varying vec2 toeXZ; uniform vec3 nearRegion; uniform sampler2D nearGround;\n' +
+        shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+        vec2 contactUV=(toeXZ-nearRegion.xy)/nearRegion.z+.5;
+        float shadeToe=texture2D(nearGround,clamp(contactUV,0.,1.)).r;
+        outgoingLight*=1.-vec3(.98,.94,.86)*shadeToe*step(max(abs(contactUV.x-.5),abs(contactUV.y-.5)),.499);
+        #include <opaque_fragment>`,
+        );
+    };
+    material.needsUpdate = true;
+    return tex;
+  }
+}

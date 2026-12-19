@@ -8,11 +8,11 @@ import { plantBeds } from './foliage.ts';
 import { stonework, vergeBeds } from './verges.js';
 import { wildflowers } from './wildflowers.js';
 
-export async function loadProps() {
+export async function loadProps(groups = ['road', 'court', 'mill', 'ford', 'abbey', 'flora', 'crossing']) {
   const props = {};
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await Promise.all(
-    ['road', 'court', 'mill', 'ford', 'abbey', 'flora'].map(async (group) => {
+    groups.map(async (group) => {
       try {
         const { scene, animations } = await loader.loadAsync('/campaign/' + group + '.glb');
         for (const root of scene.children) {
@@ -33,6 +33,27 @@ export async function loadProps() {
     }),
   );
   return props;
+}
+
+// Load only on the road to the later chapters. Each finish can fall back independently.
+let furnishings;
+export function lateProps() {
+  async function finish(key) {
+    const loader = new T.TextureLoader();
+    const [map, normalMap] = await Promise.all(['Diffuse', 'nor_gl'].map(async (kind) => {
+      const texture = await loader.loadAsync('/campaign/' + key + '_' + kind + '.webp').catch(() => null);
+      if (texture) {
+        texture.wrapS = texture.wrapT = T.RepeatWrapping;
+        texture.anisotropy = 4;
+        if (kind === 'Diffuse') texture.colorSpace = T.SRGBColorSpace;
+      }
+      return texture;
+    }));
+    return map ? { map, normalMap } : null;
+  }
+  return furnishings ??= Promise.all([
+    loadProps(['furnishings']), finish('castle_wall_slates'), finish('mossy_cobblestone'),
+  ]).then(([pieces, wallMaps, pavingMaps]) => ({ ...pieces, wallMaps, pavingMaps }));
 }
 
 // Origins for static pieces are centred on the floor in the offline pack.
@@ -122,6 +143,7 @@ function caravan(parent, props) {
   });
   for (const mesh of wheelParts) axle.attach(mesh);
   return {
+    lead: pair,
     pose(cue, elapsed) {
       const abbey = cue === '5e0-0';
       const travel = abbey ? elapsed * 0.372 : cue === '2b0-0' ? elapsed * 0.425 - 1.69 : 0;
@@ -214,6 +236,7 @@ export function countryside(scene, props, h, low, wins, wheels, verges) {
     : [];
   const growth = wildflowers(root, props, h, low, wins);
   return {
+    lead: team?.lead,
     cue(id, elapsed) {
       team?.pose(id, elapsed);
     },

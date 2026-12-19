@@ -1,11 +1,11 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { useGame } from '../store.ts';
 import type { Frame } from './playback.ts';
-import { feastShot } from './reel.ts';
+import { filmShot } from './reel.ts';
 
-// Preload during the flight over Kingsbell. The story clock owns audio,
+// Preload during the opening cue. The story clock owns audio,
 // captions, navigation and saves whether the movie can play or not.
-export default function Feast({ frame }: { frame: RefObject<Frame> }) {
+export default function CampaignFilm({ frame, src }: { frame: RefObject<Frame>; src: string }) {
   const player = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = player.current!;
@@ -20,7 +20,7 @@ export default function Feast({ frame }: { frame: RefObject<Frame> }) {
     document.addEventListener('visibilitychange', suspend);
     const sync = () => {
       const f = frame.current;
-      const shot = feastShot(f.cue);
+      const shot = filmShot(f.cue);
       const still = useGame.getState().calm || reduced.matches;
       const stop = !shot || still || f.paused || document.hidden;
       if (stop && !video.paused) video.pause();
@@ -68,8 +68,9 @@ export default function Feast({ frame }: { frame: RefObject<Frame> }) {
       video.pause();
       frame.current.screening = false;
     };
-  }, [frame]);
+  }, [frame, src]);
 
+  // Both masters include in-scene wildlife, including the moving candle moths.
   return (
     <video
       className="feast-film"
@@ -79,7 +80,7 @@ export default function Feast({ frame }: { frame: RefObject<Frame> }) {
       preload="auto"
       disablePictureInPicture
       aria-hidden="true"
-      src="/campaign/kingsbell-feast.mp4"
+      src={src}
     />
   );
 }

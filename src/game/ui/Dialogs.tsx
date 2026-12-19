@@ -28,7 +28,7 @@ function Settings({ close }: { close: () => void }) {
       <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
       <Check on={reducedFX} go={v => pref({ reducedFX: v })}>Reduced effects<small>Less smoke and debris. Burning pieces stay marked.</small></Check>
       {process.env.NODE_ENV === 'development' && <Trials />}
-      <Check on={gore} go={v => pref({ gore: v })}>Blood and gore<small>Bleeding wounds, blood on the ground, severed limbs</small></Check>
+      <Check on={gore} go={v => pref({ gore: v })}>Blood and gore<small>Bleeding wounds, stains on gear and ground, severed limbs</small></Check>
       <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['medium', 'Balanced'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
       <button type="button" className="item" onClick={() => { set({ coach: 0, dialog: null }); void useGame.getState().open('timber'); }}><Icon n="scroll" size={18} /><span>Show the tutorial again</span></button>
       {!storageOk && <p className="warn">This browser is not saving your castles. Use Export to keep one.</p>}

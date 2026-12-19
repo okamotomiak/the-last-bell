@@ -1,11 +1,28 @@
 // Plant only the margins of the campaign yards. The wagons, bell, tactical
 // grid and attack lanes need uninterrupted ground even on the lowest camera.
-import { Mesh, Raycaster, type BufferGeometry } from 'three';
+import { Matrix4, Vector3, Mesh, Raycaster, type BufferGeometry } from 'three';
 import { chapter, roadZ } from '../../sim/campaign.ts';
 import { inRect, type Scenario } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import type { Tuft } from '../campaign/meadow.ts';
 import type { Planting } from '../campaign/foliage.ts';
+
+// Stagger the Wolf Road sentries on the raised shelves. Keep the inner
+// edge clear of the two braziers and the front free of overhanging crowns.
+export function wolfTrees(s: Scenario): Matrix4[] {
+  if (chapter(s.id) !== 6) return [];
+  const trees: Matrix4[] = [];
+  for (const { c, h } of s.terrain) {
+    const side = Math.sign(c[0]);
+    for (const [i, [across, along]] of [[-0.45, -0.77], [0.37, -0.65], [0.64, -0.04], [-0.18, -0.16], [0.19, 0.5], [0.71, 0.69]].entries()) {
+      const scale = 0.61 + 0.24 * hash(s.seed + side, i);
+      trees.push(new Matrix4().makeRotationY(i * 2.4 + side)
+        .scale(new Vector3(scale, scale, scale))
+        .setPosition(c[0] + side * h[0] * across, c[1] + h[1] - 0.08, c[2] + h[2] * along));
+    }
+  }
+  return trees;
+}
 
 export function roadsides(s: Scenario, high: boolean, crag?: BufferGeometry): Planting[] {
   const n = chapter(s.id);
@@ -17,6 +34,20 @@ export function roadsides(s: Scenario, high: boolean, crag?: BufferGeometry): Pl
   const wall = (tile: number, x: number, y: number, z: number, w: number, h: number, yaw = 0) => {
     result.push({ tile, x, y, z, w, h, yaw, tint: 0xd6eaba });
   };
+  // On the raised shelves, keep the understory inside the stone lip.
+  if (n === 6) {
+    for (const { c, h } of s.terrain) {
+      for (let i = 0; i < 55; i++) {
+        const w = 0.44 + 0.63 * rand();
+        const x = c[0] + (2 * rand() - 1) * (h[0] - 0.58 * w);
+        const z = c[2] + (2 * rand() - 1) * (h[2] - 0.58 * w);
+        const yaw = rand() * 6.28;
+        if ((!high && i % 2) || inRect(s.build, x, z, w * 0.55) || Math.hypot(Math.abs(x) - 6.21, z - 1.68) < 0.74) continue;
+        result.push({ x, y: c[1] + h[1] - 0.03, z, w, h: w * 0.64, yaw,
+          tile: [11, 8, 14, 12, 11][i % 5], tint: 0xadc0a2 });
+      }
+    }
+  }
   // These are the same local coordinates as the ledges in World.installKit.
   // Sample only at construction, so vines follow the lip from every view.
   if (crag && (n === 1 || n === 5)) {

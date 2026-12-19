@@ -1,0 +1,40 @@
+The Last Bell • Acts II and III • Crossing props
+All models below are adapted from Sketchfab under Creative Commons Attribution 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Changes include rescaling, repositioning, mesh optimization, texture compression, lighting and material adjustments. No endorsement is implied.
+
+Bench by blackmanticor
+https://sketchfab.com/3d-models/bench-2e14d29e073646e2984272ff305d252e
+crossing.glb / bench
+
+Asset02 Medieval Anvil by Margot D.
+https://sketchfab.com/3d-models/asset02-medieval-anvil-f6123f83e46345ccac727e35d91392ee
+crossing.glb / anvil
+
+Forge And Bellow by RBG_illustrations
+https://sketchfab.com/3d-models/forge-and-bellow-e4b8f1ae6d6744da863812a5081b941e
+crossing.glb / forge — Cooled the hearth and removed the orange glow for the abandoned workshop.
+
+Blacksmith Pack by GrimmChronicles
+https://sketchfab.com/3d-models/blacksmith-pack-72c5d0b3c20a4a0c815490e80409c807
+crossing.glb / tools — Dulled the metal for the unlit workbench.
+
+Old Wooden Gate – Game Ready by Krystofeles
+https://sketchfab.com/3d-models/old-wooden-gate-game-ready-696af15927b74a51afec68e1948088f1
+crossing.glb / door
+
+Old latch by Aliosa
+https://sketchfab.com/3d-models/old-latch-d25283e6dc7c4af9858db4b33b2cd898
+crossing.glb / latch
+
+Rocky stone block by TROFIMOV ILYA
+https://sketchfab.com/3d-models/rocky-stone-block-8e87a488542846379ee931011dc964a2
+crossing.glb / block
+
+Free Bowl by Filip
+https://sketchfab.com/3d-models/free-bowl-423c9b6a27254a00aa283647a7e9b1ba
+crossing.glb / bowl
+
+Medieval Torch (Free) by wolfgar74
+https://sketchfab.com/3d-models/medieval-torch-free-bb86fad26bcd429c93a02a79417674eb
+crossing.glb / torch

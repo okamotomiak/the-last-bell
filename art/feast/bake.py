@@ -1,5 +1,6 @@
 """Run in Blender 4.5 LTS with CG Poly Lip Sync and an offline English Vosk model."""
 import difflib
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -17,13 +18,21 @@ folder = Path(os.environ["VOSK_MODEL"]).resolve()
 if not (folder / "am" / "final.mdl").is_file():
     raise ValueError("Set VOSK_MODEL to an unpacked, local Vosk model directory")
 recordings = Path(__file__).with_name("voices.json")
-timings = {take["voice"]: take for take in json.loads(recordings.read_text())}
-offline = Model(str(folder))
+timings = {take["voice"]: take
+           for source in (recordings, recordings.with_name("voices-later.json"))
+           for take in json.loads(source.read_text())}
+
+
+@lru_cache(maxsize=1)
+def offline_model():
+    return Model(str(folder))
+
+
 work = Path(os.getenv("DIALOGUE_DIR", ".")).resolve()
 
 
 def align(path, model, cue, duration, digest):
-    script = re.findall("[a-z]+(?:'[a-z]+)?", cue["words"].lower().replace("’", "'"))
+    script = re.findall("[a-z]+(?:'[a-z]+)?", cue["words"].lower().replace("’", "'").replace("100", "one hundred"))
     # Word boundaries can drift by a Vosk analysis hop on a repeat pass.
     # Only reuse timing for the exact PCM from the reviewed performance.
     saved = timings.get(cue["voice"], {})
@@ -35,7 +44,7 @@ def align(path, model, cue, duration, digest):
     # contain several phrases separated by a dramatic pause.
     segments = []
     with wave.open(path, "rb") as audio:
-        rec = KaldiRecognizer(model, audio.getframerate())
+        rec = KaldiRecognizer(model(), audio.getframerate())
         rec.SetWords(True)
         while data := audio.readframes(4000):
             if rec.AcceptWaveform(data):
@@ -76,7 +85,7 @@ scene.frame_start = 1
 editor = scene.sequence_editor_create()
 actor = bpy.context.active_object
 # Resolve a directory explicitly. Asking for a language can initiate a download.
-Op.get_model = lambda self, path: offline
+Op.get_model = lambda self, path: offline_model
 
 
 def bake(cue):

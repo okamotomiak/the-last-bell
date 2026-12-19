@@ -142,8 +142,6 @@ export class Column {
         break;
       case 6:
         for (const side of [-1, 1]) {
-          for (let i = 0; i < 9; i++)
-            put('land_pine', side * (6.94 + Math.cos(i * 3.41)), 1.35, -2.61 + i * 1.21, 1.57 + 0.21 * (i % 3));
           put('land_brazier', side * 6.21, 1.38, 1.68, 0.86);
         }
         break;

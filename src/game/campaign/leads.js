@@ -26,10 +26,16 @@ export function validRig(source, id, extra = false) {
   );
 }
 
-export async function loadLeads(loader) {
+// Include listeners and returning characters in the spring epilogue.
+export const roadCast = {
+  6: ['Mary', 'Fenn'], 7: ['Wenna'], 9: ['Ungar', 'Kael'], 10: ['Lene', 'Mary'],
+  13: ['Kael', 'Lene', 'Mary'], 14: ['Wenna'], 15: ['Osk'],
+};
+
+export async function loadLeads(loader, names = roles) {
   const loaded = {};
   await Promise.all(
-    roles.map(async (name) => {
+    names.map(async (name) => {
       const id = name.toLowerCase();
       try {
         const gltf = await loader.loadAsync('/campaign/cast/' + id + '.glb');

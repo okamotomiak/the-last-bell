@@ -1,3 +1,7 @@
+import {loadObject,objectList} from './objectKit.js';
+import { castAt } from './detail.js';
+import { loadPortrait } from './portrait.js';
+import { loadWeave, weaveList } from './weave.js';
 import * as T from 'three';
 import { decodeLocks } from './flow.js';
 import { blaze } from './blaze.js';
@@ -53,8 +57,16 @@ export function wardrobe(dense) {
     });
   }
   function preload(stop) {
-    const loads = [];
+    const loads = weaveList(stop, dense).map(key => load(key, () => loadWeave(key, signal, loader)));
+    if (dense) for (const key of objectList(stop))
+      loads.push(load('prop_'+key, () => loadObject(key,signal,loader)));
+    if (dense && castAt(stop).length) {
+      for (const key of ['iris0','iris1','iris2', ...castAt(stop)]) {
+        loads.push(load(key.startsWith('iris') ? key : 'face'+key, () => loadPortrait(key, signal, loader)));
+      }
+    }
     if (stop === 3) loads.push(...['fire', 'smoke', 'verge', 'ruts'].map(texture));
+    if (stop >= 6) loads.push(texture('fire'), ...(dense ? [texture('smoke')] : []));
     if (stop > 0 && stop !== 5) {
       if (dense || stop === 3 || stop === 11) loads.push(locks('locks'));
       if (dense) loads.push(texture('wool'), ...(heads[stop] ?? ['Varen','Ilse','Brannoc','Mardek']).map(locks));

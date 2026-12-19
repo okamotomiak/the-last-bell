@@ -1,11 +1,14 @@
+import { filmStones } from './stoneKit.js';
+import { valleyStones, millContact } from './stonePlaces.js';
+import { GroundContacts, outcropMap, reliefMesh, stoneFinish } from './outcrops.ts';
 import { waterMesh } from '../view/water.ts';
 import { atlasGrove, flyway } from './atlas.ts';
 import { woodland } from './woodland.ts';
 import { meadow } from './meadow.ts';
 import { pasture } from './pasture.js';
 import { canopyMap, foliageMap, turfMap } from './foliage.ts';
-import { loadProps, countryside, skiff, millWheel } from './props.js';
-import { loadLeads } from './leads.js';
+import { lateProps, loadProps, countryside, skiff, millWheel } from './props.js';
+import { loadLeads, roadCast } from './leads.js';
 import { hall } from './hall.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -65,6 +68,21 @@ export function prepare() {
     });
   return loading;
 }
+const pendingCast = new Map();
+export async function dress(stop) {
+  if (stop < 6) return;
+  const actors = (roadCast[stop] ?? []).map((name) => {
+    if (cast[name]) return;
+    if (!pendingCast.has(name)) {
+      pendingCast.set(name, loadLeads(loader, [name])
+        .then((ready) => Object.assign(cast, ready))
+        .finally(() => pendingCast.delete(name)));
+    }
+    return pendingCast.get(name);
+  });
+  const [, extra] = await Promise.all([prepare(), stop >= 7 ? lateProps() : null, ...actors]);
+  if (extra) Object.assign(kit.props, extra);
+}
 async function loadMapModels() {
   const data = Object.fromEntries(actors.map((key) => [key, '/actors/' + key + '.glb']));
   data['field-kit'] = '/campaign/edrun.glb';
@@ -100,6 +118,8 @@ async function loadMapModels() {
   };
   await Promise.all([
     get('field-kit'),
+    filmStones(loader).then(parts => { kit.filmStones = parts; }),
+    outcropMap().then(map => { kit.outcrops = map; }),
     turfMap().then((map) => { kit.turf = map; }),
     canopyMap().then((map) => { kit.canopy = map; }),
     foliageMap().then((map) => { kit.verges = map; }),
@@ -146,6 +166,7 @@ async function loadMapModels() {
       im.src = data.sheet;
     }),
   ]);
+  if (kit.filmStones && !kit.outcrops) throw Error('Missing contact atlas in stone master');
 }
 // Keep the ground's exact diagonal and sample points at every bank. Compact
 // the wet triangles instead of submitting the entire 513 by 513 terrain grid.
@@ -174,6 +195,7 @@ function water(hm, quality, stones) {
     if (abs(x+35) < 1.6 && abs(z-ford(-35)) < 3.3) {
       for (const stone of stones) contact = min(contact, hypot(x-stone.x, z-stone.z)/.38);
     }
+    if (kit.outcrops) contact = millContact(x,z,contact);
     channels.push(channel, x - axis, 1 - ss(.4,1.35,contact));
     positions.push(x,-z,0);
     depths.push(-hm.values[i]);
@@ -232,6 +254,8 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   const h = hm.h,
     B = {},
     marks = [],
+    contacts = new GroundContacts(128, low ? 512 : 1024),
+    minerals = new Map(),
     cropRows = [],
     burned = [],
     wheels = [],
@@ -264,6 +288,20 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     cursor.scale.set(sx, sy, sz);
     cursor.updateMatrix();
     (B[key] ??= []).push([cursor.matrix.clone(), C(color), tracking]);
+  }
+  function outcrop(kind, x, y, z, w, height, d, rot) {
+    if (!kit.outcrops) return put('land_rock', x, y, z, w, height, d, rot);
+    if (!minerals.has(kind))
+      minerals.set(kind, {
+        geometry: reliefMesh(kind, true),
+        material: stoneFinish(kit.outcrops),
+      });
+    cursor.rotation.set(0, rot, 0);
+    cursor.scale.set(w, height, d);
+    cursor.position.set(x, y, z);
+    cursor.updateMatrix();
+    (B[kind] ??= []).push([cursor.matrix.clone(), C(y > 10 ? 0xebe8e1 : 0xffffff), false]);
+    contacts.stamp(x, z, w * 0.88, d * 0.85, rot, 0.44);
   }
   const stone = (x, y, z, w, d, l, r = 0, t = 0xffffff) => put('body_crenel', x, y, z, w, d, l, r, t);
   const wood = (x, y, z, w, d, l, r = 0, c = 0x67422b, t = 0, p = 0) => put('beam', x, y, z, w, d, l, r, c, t, p);
@@ -554,7 +592,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
       z = ford(-35) + (random() - 0.5) * 5.18;
     const top = Math.max(-0.28, h(x, z) + 0.073);
     if (abs(top) < .16) fordStones.push({x, z});
-    put('land_rock', x, top, z, 0.46, 0.263, 0.38, random() * TAU, 0x9f8660);
+    outcrop('shale',x,top,z,.46,.263,.38,random()*TAU);
   }
   for (let j = 0; j < 70; j++) {
     const sign = j % 2 ? 1 : -1,
@@ -572,6 +610,17 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   ]) {
     flags(x, h(x, z), z, 0.86, z >= -5);
     base(x, z, 0.5);
+  }
+  if (kit.outcrops) {
+    // Small groups on the banks, leaving the ford and its foam mask intact.
+    for (const side of [-1, 1])
+      for (let j = 0; j < 8; j++) {
+        const x = -35 + side * (2.24 + 0.48 * sin(j * 1.92)),
+          z = ford(-35) + (j % 2 ? 1 : -1) * (2.93 + j * 0.18);
+        const w = 0.35 + 0.39 * cos(j * 2.28) ** 2;
+        if (h(x, z) < -0.11 || road(x, z) < 1.25) continue;
+        outcrop(j % 3 ? 'moss' : 'boulder', x, h(x, z) + 0.04 * w, z, w * 1.24, w * 0.76, w, j * 0.78);
+      }
   }
   // Crossing the wilds
   for (const [x, z, a] of [
@@ -754,10 +803,22 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     if (road(x, z) < 1.06 || (!safe(x, z) && !(bank || dh > 0.68)) || y < -0.46 || dh > 1.05) continue;
     if ((dh > 0.38 && dh < 0.66 && y < 7.8) || bank || (noise(x * 0.21, z * 0.21) > 0.51 && y < 6.2)) {
       w *= bank ? 0.6 : y > 8 ? 2.54 : dh > 0.44 ? 1.7 : 0.85;
-      put('land_rock', x, y - 0.16 * w, z, w * 1.2, w * (0.4 + dh * 0.55), w, angle, y > 10 ? 0xc1c2c0 : 0xccbeaa);
+      const kind = y > 7 || dh > 0.44 ? 'ridge' : bank ? 'moss' : x > 0 ? 'shale' : 'boulder';
+      outcrop(kind, x, y + (0.034 - 0.16 * dh) * w, z, w * 1.2, w * (0.61 + dh * 0.66), w, angle);
       base(x, z, w * 0.83);
     }
   }
+  // Pair outcrops on the high shoulders only. Use the same height sampler
+  // as the canopy and keep clear of route lines, settlements and crossings.
+  if (kit.outcrops)
+    for (let i = 0; i < 152; i++) {
+      const x = 55 * Math.sin(68.19 * i),
+        z = 41 * Math.sin(19.07 * i) - 4;
+      const y = h(x, z);
+      if (y < 8.6 || road(x, z) < 2.4 || !safe(x, z)) continue;
+      const w = 1.52 + 0.74 * Math.cos(i * 0.86);
+      outcrop('ridge', x, y - 0.33 * w, z, w * 2.3, 2.5 * w, w * 1.37, i * 0.67);
+    }
   if (burned.length) {
     for (const [x, , z] of burned) base(x, z, 2.6);
     scene.add(smokeOverFields(burned));
@@ -776,6 +837,9 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
       }
   }
 
+  for (const [x, z, w] of marks) if (w > 0.65) contacts.stamp(x, z, w, w, 0, 0.23);
+  const riverBanks = valleyStones(kit,scene,contacts,h,low);
+  const contactMap = contacts.bind(ground.material);
   const farms = (B.town_farm ?? []).map(([m]) => [m.elements[12], m.elements[14]]);
   const birds = low ? null : flyway();
   if (birds) scene.add(birds.flock);
@@ -786,7 +850,7 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     : null;
   for (const [name, items] of Object.entries(B)) {
     if (forest && name === 'land_pine') continue;
-    const m = kit[name],
+    const m = minerals.get(name) ?? kit[name],
       groups = {};
     for (const v of items) {
       let e = v[0].elements,
@@ -807,6 +871,8 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   }
   const rivers = water(hm, quality, fordStones);
   rivers.mesh.material.uniforms.atlasView = atlas;
+  rivers.mesh.material.uniforms.riseOffset = { value: new T.Vector2() };
+  rivers.mesh.material.uniforms.rise = { value: -10 };
   scene.add(rivers.mesh);
   const sets = countryside(scene, kit.props, h, low, wins, wheels, kit.verges);
   return {
@@ -829,6 +895,9 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
     vault,
     wheels,
     dispose() {
+      riverBanks?.dispose();
+      contactMap.dispose();
+      for (const m of minerals.values()) { m.geometry.dispose(); m.material.dispose(); }
       grass.dispose();
       forest?.dispose();
       groves?.dispose();

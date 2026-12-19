@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { detach, fitHead, fitPrince } from './flow.js';
+import { dressFigure } from './costume.js';
 import { mantle } from './mantle.js';
 import { speechPose } from './speech.js';
 import { fitFace } from './face.js';
@@ -65,7 +66,7 @@ function costume(source, name, lip, measured) {
   const falloff = (x) => T.MathUtils.smoothstep(x, 0, 1);
   for (let i = 0; i < p.count; i++) {
     const x = Math.abs(p.getX(i) - (marks.mouthX ?? 0)),
-      y = p.getY(i) - mouth,
+      y = p.getY(i) - mouth - (marks.slope ?? 0) * (p.getX(i) - (marks.mouthX ?? 0)),
       z = p.getZ(i);
     const weight =
       falloff((0.042 - x) / 0.028) * falloff((z - 0.003) / 0.035) * falloff((0.008 - y) / 0.014) * falloff((y + 0.06) / 0.042);
@@ -76,7 +77,7 @@ function costume(source, name, lip, measured) {
   geometry.morphAttributes.position = [new T.BufferAttribute(jaw, 3)];
   const material = source.material.clone();
   const costumeColors = {Mary:0xd89da5,Fenn:0xadbfce,Wenna:0x97b4ab,Ungar:0xe7bd87,Kael:0xa8c8ca,Lene:0xb59586,Osk:0xa3afcc};
-  if(costumeColors[name]) material.color.setHex(costumeColors[name]);
+  if (!tailored && costumeColors[name]) material.color.setHex(costumeColors[name]);
   material.roughness = 0.76;
   const expression = tailored ? fitFace(material, marks) : null;
   // Age Aldwyn's hair and give Ilse a blue mantle. Work in bind space so
@@ -203,9 +204,11 @@ export function company(models, detail = {}, wardrobe = {}) {
           actor.cloak = mantle(actor, wardrobe.wool);
         } else actor.locks = fitHead(mesh, bones[1], wardrobe[name], strands, name);
       }
+      actor.role = name;
       cast.set(name, actor);
     }
     const { root, mesh, bones: b, rest, expression } = cast.get(name);
+    root.performanceRig ??= { b, mesh, expression, name };
     root.userData.eyeHeight = (detail[name] || models[name])?.userData.eyes ?? (detail[name] && supporting[name]?.eyes);
     root.visible = true;
     root.position.set(x, 0, z);
@@ -317,9 +320,17 @@ export function company(models, detail = {}, wardrobe = {}) {
       object.position.y += offset;
     },
     // Posing and the hand constraints must finish before sampling the skin.
-    dress(wind, strength) {
+    refreshLocks(wind) {
+      // Refit the strands after rain changes the spine and head pose.
+      for (const actor of cast.values()) if (actor.root.visible) actor.locks?.(wind, actor.stride);
+    },
+    dress(wind, strength, wet = false, shot = '') {
       for (const actor of cast.values()) if (actor.root.visible) {
-        actor.cloak?.(wind, actor.stride, strength);
+        if (!actor.weave && wardrobe.dry && wardrobe.wool && actor.bones.length >= 12) {
+          actor.weave = dressFigure(actor.role, actor.root.performanceRig, wardrobe, actor.panels);
+        }
+        if (actor.weave) actor.weave(wind, actor.root, strength, wet, shot, actor.stride);
+        else actor.cloak?.(wind, actor.stride, strength);
         actor.locks?.(wind, actor.stride);
       }
     },
@@ -330,6 +341,7 @@ export function company(models, detail = {}, wardrobe = {}) {
       detach(strands);
       for (const actor of cast.values()) {
         actor.root.removeFromParent();
+        actor.weave?.dispose();
         actor.dispose();
       }
     },

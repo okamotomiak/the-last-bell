@@ -1,9 +1,21 @@
+import { stageObjects } from './stageObjects.js';
+import { perform } from './acting.js';
+import { hangings, standards } from './standards.js';
+import { layers, retained } from './living/cues.js';
+import { snowTrail, fallenCloak } from './aftermath.ts';
+import { bloodMaps, loadBlood } from '../view/blood.ts';
+import { stoneKit } from './stoneKit.js';
+import { roadStones } from './stonePlaces.js';
 // Later chapters share the campaign actors, hand constraints, weather clock and cinematic lens.
 // Sets live only while their scene is active. All dimensions here are in metres.
 import * as T from 'three';
+import { GroundContacts, reliefMesh, stoneFinish } from './outcrops.ts';
 import { leadHorse } from './horse.js';
 import { company } from './company.js';
 import { prop } from './props.js';
+import { fitting, hearth, practiceBell } from './crossing.js';
+import { roadside } from './roadside.js';
+import { woodland } from './woodland.ts';
 import { sample } from './wind.js';
 const V = (...args) => new T.Vector3(...args),
   { sin, cos, PI } = Math;
@@ -37,8 +49,20 @@ const layouts = {
 function setFor(map, key, ending) {
   const scene = new T.Scene(),
     kit = map.kit;
+  const posts = [];
+  let banners, drapes, bannerClock = 0;
   const owned = new Set(),
     own = (x) => (owned.add(x), x);
+  const contacts = new GroundContacts(36, map.low ? 512 : 1024);
+  const natural = new Map();
+  function mineral(name) {
+    if (!natural.has(name))
+      natural.set(name, {
+        geometry: own(reliefMesh(name, name === 'moss' || name === 'shale', name === 'slab')),
+        material: own(stoneFinish(kit.outcrops, snow)),
+      });
+    return natural.get(name);
+  }
   const paints = new Map();
   function paint(color) {
     if (!paints.has(color)) paints.set(color, own(new T.MeshStandardMaterial({ color, roughness: 0.88 })));
@@ -47,13 +71,20 @@ function setFor(map, key, ending) {
   const box = own(new T.BoxGeometry()),
     peg = own(new T.CylinderGeometry(0.5, 0.5, 1, 16));
   function put(what, x, y, z, w = 1, h = w, d = w, a = 0) {
-    const source = kit[what],
+    const rock = what === 'land_rock';
+    const kind = key === 'stair' && h > 6 ? 'slab' : h > 2.6 ? 'ridge' : w > 0.52 ? 'boulder' : x > 0 ? 'moss' : 'shale';
+    const source = rock && kit.outcrops ? mineral(kind) : kit[what],
       geo = source?.geometry ?? (what === 'peg' ? peg : box);
     const ob = new T.Mesh(geo, source?.material ?? paint(typeof what === 'number' ? what : 0x6b4329));
+    ob.userData.model = what;
     ob.scale.set(w, h, d);
     ob.position.set(x, y, z);
     ob.rotation.y = a;
     ob.receiveShadow = ob.castShadow = true;
+    if (rock && y - h * 0.5 < 0.04) contacts.stamp(x, z, w, d, a);
+    if (what === 'body_post' || what === 'peg' || what === 'beam') {
+      if (Math.abs(y - h * 0.5) < 0.06 && w < 1.1 && d < 1.1) contacts.stamp(x, z, w + 0.09, d + 0.09, a, 0.56, true);
+    }
     scene.add(ob);
     return ob;
   }
@@ -88,44 +119,70 @@ function setFor(map, key, ending) {
   const update = [];
   const props = {};
   const floor = put(snow ? 0xc1cbcd : 0x594a37, 0, -0.15, 0, 46, 0.3, 34);
+  floor.userData.ground = true;
   if (kit.turf?.isTexture && !snow && key !== 'moor') {
     floor.material.map = own(kit.turf.clone());
     floor.material.map.wrapS = floor.material.map.wrapT = T.RepeatWrapping;
     floor.material.map.repeat.set(10, 9);
     floor.material.map.needsUpdate = true;
   }
-  function light(x, z, y) {
-    const lamp = new T.PointLight(0xff9231, 6, 5);
-    lamp.position.set(x, y + 0.17, z);
-    scene.add(lamp);
-    const fire = put(0xffc360, x, y + 0.09, z, 0.079, 0.22, 0.082);
-    fire.material.emissive.set(0xff7022);
-    fire.material.emissiveIntensity = 3;
-    fire.castShadow = false;
-    fire.geometry = own(new T.OctahedronGeometry(0.78));
-    update.push((t) => {
-      fire.rotation.z = -0.2 * sample(x, t);
-      fire.scale.y = 0.23 + 0.04 * sin(6 * t + x);
-      lamp.intensity = 5.5 + 0.23 * sin(t * 4.2 + x);
-    });
+  // Keep the floor separate from any props of the same paint colour.
+  floor.material = own(floor.material.clone());
+  own(contacts.bind(floor.material));
+  const fit = (name, ...args) => fitting(scene, map.props?.[name], ...args);
+  // Tile in metres on each face. UVs belong to this set, the textures are shared.
+  function masonry(x, y, z, w, h, d, color = 0xb9aaa0, paving = false) {
+    const maps = paving ? map.props?.pavingMaps : map.props?.wallMaps;
+    if (!maps) return put('body_ashlar', x, y, z, w, h, d);
+    const block = put(color, x, y, z, w, h, d);
+    block.geometry = own(box.clone());
+    const { uv, normal } = block.geometry.attributes;
+    const tile = paving ? 2.25 : 3.2;
+    for (let i = 0; i < uv.count; i++) {
+      const u = normal.getX(i) ? d : w, v = normal.getY(i) ? d : h;
+      uv.setXY(i, (uv.getX(i) * u + x - u / 2) / tile, (uv.getY(i) * v + y - v / 2) / tile);
+    }
+    block.material = own(new T.MeshStandardMaterial({ ...maps, color, roughness: 0.94 }));
+    return block;
+  }
+  function light(x, z, y, scale = 1) {
+    hearth(scene, map.weather?.assets, own, update, x, y, z, map.low, scale);
   }
   function torch(x, z, h = 1.57) {
-    put('body_post', x, h / 2, z, 0.09, h, 0.09);
+    const shaft = Math.min(0.94, h);
+    if (fit('torch', x, h - shaft, z, 0.177, shaft, 0.177)) {
+      if (h > shaft) {
+        put('body_post', x, (h - shaft) / 2, z, 0.061, h - shaft + 0.065, 0.061);
+        const socket = put('peg', x, h - shaft + 0.032, z, 0.082, 0.129, 0.082);
+        socket.material = paint(0x302822);
+      }
+    } else put('body_post', x, h / 2, z, 0.09, h, 0.09);
     light(x, z, h);
   }
-  function stone(x, z, y = 0.57) {
+  const stones = stoneKit(kit, own, contacts, map.low);
+  function stone(x, z, variant = 0, yaw = 0, lean = 0) {
     const group = new T.Group();
     scene.add(group);
-    group.add(put('body_ashlar', x, y, z, 0.72, 1.15, 0.34));
-    const glyph = (dx, dy, l, angle) => {
-      const p = put(0x483525, x + dx, y + dy, z + 0.187, 0.026, l, 0.022);
-      p.rotation.z = angle;
-      group.add(p);
-    };
-    glyph(0, 0.05, 0.66, 0);
-    glyph(-0.09, 0.19, 0.26, 0.76);
-    glyph(0.09, 0.19, 0.26, -0.76);
-    glyph(0, -0.03, 0.42, 1.57);
+    group.name = ['Thorn', 'Split tip', 'Double cut'][variant];
+    const size = variant === 2 ? 1.42 : variant === 1 ? 1.17 : 1.24;
+    stones.place(group, 'rune', snow ? 'snow' : 'lichen', x, -.05, z, .81, size, .44, yaw, lean, variant, false);
+    // This smaller contact field follows the marker when it is dragged.
+    const foot = new T.Mesh(
+      own(new T.PlaneGeometry(1.26, 0.77)),
+      own(
+        new T.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          vertexShader: 'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+          fragmentShader:
+            'varying vec2 p;void main(){float d=length(max(abs(p)-vec2(.46,.31),0.));gl_FragColor=vec4(.036,.022,.018,.71*(1.-smoothstep(.03,.47,d)));}',
+        }),
+      ),
+    );
+    foot.rotation.x = -PI / 2;
+    foot.position.set(x, span ? 0.031 : 0.005, z);
+    group.add(foot);
+    group.userData.foot = foot;
     return group;
   }
   if (snow) {
@@ -139,8 +196,9 @@ function setFor(map, key, ending) {
     scene.fog.density = 0.095;
     floor.material.color.setHex(0x38281d);
     floor.material.roughness = 0.26;
-    for (let i = 0; i < 50; i++)
-      put(
+    const mud = own(new T.IcosahedronGeometry(.5, 2));
+    for (let i = 0; i < 50; i++) {
+      const clod = put(
         0x353234,
         rand() * 10 - 5,
         0.012,
@@ -149,24 +207,52 @@ function setFor(map, key, ending) {
         0.012,
         rand() * 0.33 + 0.22,
         rand() * 6,
-      ).material.roughness = 0.09;
-    if (!ending) {
-      const pool = own(new T.CircleGeometry(1, 16));
-      const wet = own(
-        new T.MeshPhongMaterial({ color: 0x625542, emissive: 0x3f4242, shininess: 74, specular: 0xe3e5f1 }),
       );
+      clod.material.roughness = .44;
+      clod.geometry = mud;
+    }
+    if (!ending) {
+      const pool = own(new T.CircleGeometry(1, 64));
+      const rim = pool.attributes.position;
+      for (let i = 1; i < rim.count; i++) {
+        const a = (i - 1) * PI / 32;
+        const r = .87 + .12*sin(5*a) + .084*sin(9*a+1.2) + .05*sin(18*a);
+        rim.setXY(i, r*cos(a), r*sin(a));
+      }
+      const wet = own(
+        new T.MeshPhongMaterial({ color: 0x302e27, emissive: 0x26282a, shininess: 94, specular: 0x82868b, transparent: true, opacity: .75 }),
+      );
+      // The same paused/scrubbed clock as the rain. Small ringlets break up
+      // the sky reflection without creating extra decal layers.
+      const rainTime = { value: 0 };
+      update.push(t => { rainTime.value = t; });
+      wet.onBeforeCompile = shader => {
+        shader.uniforms.rainTime = rainTime;
+        shader.vertexShader = 'varying vec2 mudP;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nmudP=(modelMatrix*vec4(position,1.)).xz;');
+        shader.fragmentShader = 'uniform float rainTime;varying vec2 mudP;\n' + shader.fragmentShader.replace(
+          '#include <color_fragment>', `
+          #include <color_fragment>
+          vec2 cell=mudP*5.;
+          float age=fract(rainTime*1.4+fract(sin(dot(floor(cell),vec2(13.1,37.1)))*401.));
+          float edge=abs(length(fract(cell)-.5)-age*.46);
+          diffuseColor.rgb+=vec3(.17,.2,.21)*(1.-smoothstep(0.,.041,edge))*(1.-age);
+          diffuseColor.a*=.83+.13*sin(mudP.y*67.+sin(25.*mudP.x+rainTime));
+        `);
+      };
       for (let i = 0; i < 43; i++) {
         const x = rand() * 7 - 3.5,
           z = rand() * 4 - 2;
         const m = new T.Mesh(pool, wet);
+        m.userData.pool = true;
         m.position.set(x, 0.031 + rand() * 0.005, z);
         m.rotation.x = -PI / 2;
         m.scale.set(0.17 + rand() * 0.48, 0.08 + rand() * 0.14, 1);
         scene.add(m);
-        put(0xa6a599, x - 0.05, 0.039, z - 0.064, 0.31 * rand() + 0.067, 0.004, 0.019);
+        m.rotation.z = rand() * PI;
       }
     }
-    if (!ending)
+    if (!ending && !kit.outcrops)
       for (const x of [-0.82, 0.82]) {
         const mound = put(0x483222, x, 0.081, 0.11, 0.97, 0.29, 0.69);
         mound.geometry = own(new T.IcosahedronGeometry(0.5, 1));
@@ -193,6 +279,7 @@ function setFor(map, key, ending) {
       rain,
       own(new T.LineBasicMaterial({ color: 0xcccff1, transparent: true, opacity: 0.86 })),
     );
+    drops.userData.streaks = true;
     scene.add(drops);
     update.push((t) => {
       drops.position.y = -((t * 5) % 2.9);
@@ -202,19 +289,46 @@ function setFor(map, key, ending) {
     if (ending) {
       place('kettle', -0.36, -0.53, 0.005);
       light(-0.51, -0.93, 0.38);
-      props.bowl = put(0xb67b41, 0, 1, 0, 0.292, 0.114, 0.292);
+      props.bowl = new T.Group();
+      scene.add(props.bowl);
+      if (!fitting(props.bowl, map.props?.bowl, 0, -0.054, 0, 0.292, 0.114, 0.292)) {
+        const wood = put(0xb67b41, 0, 0, 0, 0.292, 0.114, 0.292);
+        wood.geometry = own(new T.CylinderGeometry(0.5, 0.29, 1, 24));
+        props.bowl.add(wood);
+      }
+      const broth = put('peg', 0, 0.031, 0, 0.225, 0.004, 0.225);
+      broth.material = paint(0xa96c26);
+      props.bowl.add(broth);
       put('land_rock', -1.17, 0.21, -0.19, 0.69, 0.68, 0.51);
-      props.bowl.geometry = own(new T.CylinderGeometry(0.5, 0.29, 1, 24));
       props.pack = place('bundle', -1.1, -0.31, 0.62);
     }
   }
-  if (key === 'bridge' || key === 'ropes') {
+  const span = key === 'bridge' || key === 'ropes';
+  // Keep a level foundation beneath both flanking towers. The road and
+  // woodland descend outside the apron, away from the two entrances.
+  const hill = (x, z) => -4.35 * ease(z, 1, 11) - 3.2 * ease(Math.abs(x), 9.8, 14);
+  const bank = (x, z) => -6.55 + 6.56 * Math.max(ease(-z, 6.7, 11.12), ease(Math.abs(x), 5, 13));
+  if (span) {
     for (const i of [-1, 1]) {
       for (let j = 0; j < 12; j++) {
         put('body_ashlar', i * 2.76, 0.28, 2 - j * 0.92, 0.58, 0.56, 0.92);
-        if (j % 3 === 0) put('body_ashlar', i * 2.76, 0.85, 2 - j * 0.92, 0.61, 0.62, 0.82);
+        if (j % 3 === 0) masonry(i * 2.76, 0.85, 2 - j * 0.92, 0.61, 0.62, 0.82);
       }
-      torch(i * 2.76, -0.65, 2.25);
+      // Stagger the fractured parapet and cap the piers with overhanging stone.
+      for (let j = 0; j < 4; j++) {
+        const z = 2 - j * 2.76;
+        if (!map.low) fit('block', i * 2.76, 0.024, z - 0.92, 0.642, 0.556, 2.105, j % 2 ? PI : 0);
+        put('body_ashlar', i * 2.76, 1.226, z, 0.745, 0.148, 0.917, i * 0.018);
+        if (j !== 1) {
+          const snow = put(0xc7d2d2, i * 2.81, 1.289, z - 0.033, 0.31, 0.041, 0.401);
+          snow.geometry = own(new T.IcosahedronGeometry(1, 1));
+        }
+      }
+      if (fit('firebowl', i * 2.76, 1.30, -0.76, 0.52, 0.44, 0.52)) {
+        const coals = put(0x401d12, i * 2.76, 1.665, -0.76, 0.194, 0.063, 0.194);
+        coals.geometry = own(new T.IcosahedronGeometry(1, 1));
+        light(i * 2.76, -0.76, 1.699, 1.86);
+      } else torch(i * 2.76, -0.76, 2.25);
       const troll = put('troll', i * 1.45, 0, -6, 3.06, 3.06, 3.06, -i * 0.25);
       update.push((t, f) => {
         troll.visible = !f.cue.speaker && !f.cue.saying && key === 'bridge';
@@ -225,12 +339,36 @@ function setFor(map, key, ending) {
     }
     for (const i of [-1, 1])
       for (let j = 0; j < 4; j++) put('land_rock', i * (6 + j * 2), -3, -8 - j * 1.6, 4, 7 + j, 5);
-    floor.position.y = -6.55;
-    for (let i = 0; i < 14; i++) put('body_ashlar', 0, -0.19, 3 - i * 1.05, 5.4, 0.43, 1.05);
+    const gorge = own(new T.PlaneGeometry(46, 34, 46, 42)).rotateX(-PI / 2);
+    const points = gorge.attributes.position;
+    for (let i = 0; i < points.count; ++i) points.setY(i, bank(points.getX(i), points.getZ(i)));
+    gorge.computeVertexNormals();
+    floor.geometry = gorge;
+    floor.position.y = 0;
+    floor.scale.setScalar(1);
+    // Stagger joints across the span while preserving the original walking surface.
+    if (map.props?.pavingMaps) {
+      masonry(0, -0.19, -3.825, 5.4, 0.43, 14.7, 0xbfb9ae, true);
+    } else for (let i = 0; i < 14; i++) {
+      const z = 3 - i * 1.05;
+      const widths = map.low ? [5.4] : i % 2 ? [1.84, 1.65, 1.91] : [0.92, 1.71, 1.8, 0.97];
+      let edge = -2.7;
+      for (const w of widths) {
+        put('body_ashlar', edge + w / 2, -0.19, z, w, 0.43, 1.05, i % 3 ? 0 : PI);
+        edge += w;
+      }
+    }
     stone(-2.2, -1.58);
     if (key === 'bridge' && ending) {
-      props.cord = put(0xbb905a, 0, 0, 0, 0.19, 0.19, 0.19);
-      props.cord.geometry = own(new T.TorusGeometry(0.64, 0.111, 8, 24));
+      props.cord = new T.Group();
+      scene.add(props.cord);
+      const loop = own(new T.TorusGeometry(1, 0.082, 6, 36));
+      for (let i = -1; i <= 1; i++) {
+        const wrap = new T.Mesh(loop, paint(i ? 0x765235 : 0x97734b));
+        wrap.position.z = i * 0.153;
+        wrap.rotation.x = i * 0.035;
+        props.cord.add(wrap);
+      }
     }
   }
   function bell(x, y, z) {
@@ -239,6 +377,7 @@ function setFor(map, key, ending) {
     for (const i of [-1, 1]) {
       put('body_post', x + i * 1.64, (y + 0.7) / 2, z, 0.115, y + 0.7, 0.115);
       const cord = put('peg', x + i * 0.55, 0.47 + y * 0.5, z + 0.27, 0.072, y - 0.05, 0.072);
+      cord.userData.hang = cord.position.clone();
       cord.material = paint(0xe9b359);
       cord.material.emissive.setHex(0x674012);
       props[i === -1 ? 'left' : 'right'] = cord;
@@ -246,33 +385,78 @@ function setFor(map, key, ending) {
     props.gong = gong;
   }
   if (key === 'ropes') bell(0, 2.36, -1.24);
+  const trees = [];
   for (let i = 0; i < 90; i++) {
     const a = rand() * 3.75 - 1.875,
       r = 6 + rand() * 11,
       x = sin(a) * r,
       z = -cos(a) * r;
     if (key === 'camp' && !ending && Math.abs(x) < 8) continue;
-    if (i % 3 === 0) put('land_pine', x, -0.4, z, 1.03 + rand() * 0.9);
-    else put('land_rock', x, -0.23, z, 1 + rand() * 2, rand() * 2 + 1, 1 + rand(), a);
+    if (key === 'gates' && Math.abs(x) < 11 && z > -9) continue;
+    if (span && Math.abs(x) < 4.6 && z > -12.5) continue;
+    const base = span ? bank(x, z) : 0;
+    if (i % 3 === 0) {
+      const scale = 1.03 + rand() * 0.9;
+      if (kit.canopy) {
+        const y = key === 'gates' ? hill(x, z) : base;
+        trees.push(new T.Matrix4().makeRotationY(a).scale(V(scale, scale, scale)).setPosition(x, y - 0.37, z));
+      } else put('land_pine', x, base - 0.4, z, scale);
+    } else put('land_rock', x, base - 0.23, z, 1 + rand() * 2, rand() * 2 + 1, 1 + rand(), a);
+  }
+  // Frame the end of the crossing with a break in the treeline for the road.
+  if (span && kit.canopy) {
+    for (const side of [-1, 1]) for (let i = 0; i < 7; i++) {
+      const x = side * (2.15 + i * 1.92), z = -14.1 - 1.31 * sin(i * 5 + side);
+      const w = 0.8 + 0.55 * sin(i * 3.9 + side) ** 2;
+      trees.push(new T.Matrix4().makeRotationY(i * 2.4).scale(V(w, w, w)).setPosition(x, bank(x, z) - 0.25, z));
+    }
+  }
+  if (key === 'spring') {
+    for (const [x, z, w] of [[1.86, -3.76, 1.13], [3.74, -3.61, 1.34]]) {
+      if (kit.canopy) trees.push(new T.Matrix4().makeScale(w, w, w).setPosition(x, -0.18, z));
+      else put('land_pine', x, -0.18, z, w);
+    }
+  }
+  for (const m of trees) {
+    const e = m.elements;
+    const w = Math.hypot(e[0], e[2]) * 0.53;
+    contacts.stamp(e[12], e[14], w, w, 0, 0.54);
+  }
+  if (trees.length) {
+    const grove = own(woodland(scene, trees, kit.canopy, !map.low));
+    update.push(grove.tick);
   }
   for (let i = 0; i < 70; i++) {
     const x = rand() * 13 - 6.5,
       z = -1.4 - rand() * 7;
+    if (span && Math.abs(x) > 2.6) continue;
     put('land_rock', x, 0.006, z, 0.06 + rand() * 0.31, 0.05 + rand() * 0.09, 0.27, rand() * 6);
+  }
+  if (kit.outcrops && ['wolf', 'moor', 'ash', 'spring', 'camp', 'hut'].includes(key)) {
+    for (const [x, z, w] of [
+      [-3.36, -3.23, 1.21],
+      [3.72, -2.87, 1.08],
+      [-4.23, -3.51, 1.91],
+      [4.4, -3.81, 1.45],
+    ]) {
+      const base = key === 'moor' ? -0.22 : 0;
+      put('land_rock', x, base + 0.09 * w, z, w, 0.72 * w, w * 1.18, x);
+      for (let j = 0; j < 4; j++)
+        put('land_rock', x + 0.48 * sin(j * 3.97), base + 0.04, z + 0.55 + 0.29 * sin(j * 2), 0.37, 0.26, 0.43, x + j);
+    }
   }
   if (key === 'wolf') {
     props.stone = stone(-0.34, -1.45);
     if (!ending) {
-      stone(-1.37, -2.16);
-      stone(-2.5, -2.62);
+      stone(-1.37, -2.16, 1, -.19, -.1);
+      stone(-2.5, -2.62, 2, .33, -.05);
     }
     if (ending) {
       for (let i = 0; i < 34; i++) {
         const z = -2 - i * 0.124;
-        for (const j of [-1, 1]) put(0x7d5b53, 0.2 + j * 0.21 + sin(i * 0.3) * 0.06, 0.007, z, 0.095, 0.01, 0.175);
-        if (i % 3 === 0)
-          put(0x7b2620, 0.23 + 0.22 * (rand() - 0.5), 0.016, z, 0.07 + rand() * 0.19, 0.009, 0.14, rand());
+        for (const j of [-1, 1]) put(0x858889, 0.2 + j * 0.21 + sin(i * 0.3) * 0.06, 0.007, z, 0.095, 0.01, 0.175);
       }
+      props.stains = snowTrail(scene, own, rand);
     }
     place('cart', 5.7, -4, 0.69, 1.5);
     torch(-3.55, -1.4);
@@ -287,7 +471,12 @@ function setFor(map, key, ending) {
   if (key === 'stair') {
     for (let i = 0; i < 7; i++) {
       const x = i * 2.5 - 7.5;
-      put('land_rock', x, 0.1, -5, 3.8, 6.8, 4, 0.24 * i);
+      if (kit.outcrops) {
+        // An unbroken shelf seats the houses. Buttresses overlap the shelf
+        // below the walkway and leave a gap for the swinging stair.
+        put('land_rock', x, -0.115, -5.16, 2.98, 6.4, 4.3, 0.04 * sin(i * 4));
+        if (i !== 2) put('land_rock', x + 0.23, 0.9, -3.53, 2.96, 3.79 + 0.36 * sin(i), 1.88, 0.22 * i);
+      } else put('land_rock', x, 0.1, -5, 3.8, 6.8, 4, 0.24 * i);
       if (i % 2) put('town_house', x, 3.1, -5, 1.39);
       put('beam', x, 2.98, -3, 2.54, 0.21, 1.35);
     }
@@ -300,6 +489,7 @@ function setFor(map, key, ending) {
     );
     for (const x of [-4.5, 3.8, 4.58]) {
       torch(x, -2, 3.5);
+      const start=scene.children.length;
       put('land_rock', x, 3.08, -1.86, 0.42, 0.5, 0.37);
       for (let side of [-1, 1]) {
         put(0x221614, x + side * 0.08, 3.12, -1.677, 0.067, 0.09, 0.06);
@@ -307,6 +497,7 @@ function setFor(map, key, ending) {
         bone.rotation.z = side * 1.01;
         bone.material = paint(0xe6d1a3);
       }
+      (props.markers ??= []).push(...scene.children.slice(start));
     }
   }
   if (key.startsWith('tomb') || key === 'orders') {
@@ -323,9 +514,20 @@ function setFor(map, key, ending) {
     const door = put('body_ashlar', 0, 1.77, -3.56, 3.19, 3.51, 0.36);
     for (let i = 0; i < 4; i++) put('body_ashlar', -3 + i * 0.42, 0.1 * (4 - i), -1.97, 0.52, 0.2 * (4 - i), 1.1);
     props.lamp = place('lantern', 0, 0, 0.0022);
-    props.plate = put(0xd6ab73, 0, 0, 0, 0.38, 0.034, 0.38);
-    props.plate.geometry = own(new T.CylinderGeometry(0.5, 0.45, 1, 20));
-    props.bread = put('land_rock', 0, 0, 0, 0.21, 0.11, 0.15);
+    // Carry the same service used in the hall. The plate is the hand anchor.
+    props.plate = new T.Group();
+    scene.add(props.plate);
+    const dishes = kit.tableware;
+    if (!fitting(props.plate, dishes?.getObjectByName('platter'), 0, 0, 0, 0.38, 0.034, 0.38)) {
+      const plate = put(0xd6ab73, 0, 0.017, 0, 0.38, 0.034, 0.38);
+      plate.geometry = own(new T.CylinderGeometry(0.5, 0.45, 1, 20));
+      props.plate.add(plate);
+    }
+    if (!fitting(props.plate, dishes?.getObjectByName('loaf'), 0, 0.005, 0, 0.24, 0.1, 0.24, 0.43)) {
+      const bread = put(0xb26527, 0, 0.049, 0, 0.115, 0.058, 0.109);
+      bread.geometry = own(new T.SphereGeometry(1, 16, 8));
+      props.plate.add(bread);
+    }
     put(0x131017, 0, 1.75, -4.08, 3.9, 3.5, 0.4);
     if (curtain) {
       place('throne', 0, -2, 1);
@@ -349,10 +551,18 @@ function setFor(map, key, ending) {
     put('town_house', -1.43, -0.2, -3.02, 1.6);
     put('body_ashlar', -0.51, 4.55, -2.75, 0.51, 1.58, 0.51);
     if (!ending) {
-      put(0x1d1818, -1.42, 1.11, -1.12, 2.6, 2.63, 0.12);
+      put(0x110d0b, -1.42, 1.11, -1.12, 2.53, 2.38, .12);
+      for (const x of [-2.78,-.1]) masonry(x,1.13,-1.03,.34,2.35,.45,0xaba39b);
+      masonry(-1.44,2.33,-1.035,3.21,.35,.54,0xb9aca0);
+      masonry(-2.01,.096,-.78,1.57,.192,.83,0xaca397);
       for (let j = 0; j < 3; j++) {
-        const kid = put('goodwife', -2.47 + 0.35 * j, 0.23, -0.79, 1.09 + 0.086 * j);
-        kid.rotation.y = 0.35;
+        const x = -2.4 + .4*j;
+        const kid = place(j === 1 ? 'olderChild' : 'youngerChild', x, -.79, 1.01 + .105*j, -PI/2+.16*j, .19)
+          ?? put('goodwife', x, .19, -.79, 1.01 + .105*j);
+        contacts.stamp(x,-.79,.31,.31);
+        kid.traverse(m => {
+          if (m.morphTargetInfluences?.length) update.push(t => { m.morphTargetInfluences[0] = .5+.36*sin(t*1.34+j*2.1); });
+        });
       }
       props.spear = put('peg', 0, 1, 0, 0.051, 2.39, 0.051);
       props.head = put(0x999fa3, 0, 2, 0, 0.14, 0.34, 0.14);
@@ -370,11 +580,16 @@ function setFor(map, key, ending) {
         });
       }
     }
-    for (let j = 0; j < 10; j++) {
-      const drift = put(0xe5ebef, -3.4 + j * 0.45, 0, -0.96, 0.98, j < 6 ? 0.99 : 1.83, 0.8);
-      drift.geometry = own(new T.IcosahedronGeometry(0.53, 1));
+    const snowbank = own(new T.IcosahedronGeometry(.5, 3));
+    for (let j = 0; j < 14; j++) {
+      const side = j % 2 ? -1 : 1;
+      const drift = put(0xdbe3ed, -1.33 + side*(1.52+j*.136), -.17, -1.15+.52*cos(j*2.3),
+        1.61+.3*cos(j), .84+.27*sin(j*1.92), 1.2+.38*sin(j*2.7));
+      drift.geometry = snowbank;
     }
     if (ending) props.mark = stone(-1.4, -1.18);
+    stone(-3.26, -0.47, 1, 0.32, -0.1);
+    stone(0.33, -0.94, 2, -0.19, -0.04);
     place('bundle', 2, -1);
     if (ending) torch(3.4, -1.73);
   }
@@ -386,31 +601,62 @@ function setFor(map, key, ending) {
       sun.intensity = 1.2;
       floor.material.color.setHex(0x7e7a76);
     }
+    if (key === 'ash') {
+      // Broken flue behind the cart. Stagger the surviving courses and
+      // carry the scorched stone back down to the exposed hearth.
+      for (let j=0; j<7; j++) {
+        const x = 2.89 + .037 * sin(j*3.1);
+        masonry(x, .19 + .321*j, -3.99, j===6 ? .47 : .79, .327, .76, j<4 ? 0x504441 : 0x857267);
+      }
+      masonry(3.19,1.996,-3.98,.33,.22,.67,0x584740).rotation.z = -.24;
+    }
     if (key === 'ash' || key === 'spring') {
+      const villageStart = scene.children.length;
       put('town_house', ending && key === 'ash' ? -4.1 : -0.83, 0, -3.1, 1.72);
       if (!ending || key === 'spring') {
-        put(0x170f0b, -0.74, 1.13, -1.08, 1.96, 2.26, 0.08);
+        // A dark arched recess follows the top of the gate, leaving no square
+        // patch behind the rounded shoulders of the door when it is shut.
+        const recess = put(0x170f0b, -0.74, 1.13, -1.08, 1.96, 2.26, 0.08);
+        if (map.props?.door) {
+          const rim = new T.Shape();
+          rim.moveTo(-0.5,-0.5);
+          rim.lineTo(0.5,-0.5);
+          rim.lineTo(0.5,0.18);
+          rim.bezierCurveTo(0.5,0.61,-0.5,0.61,-0.5,0.18);
+          rim.closePath();
+          recess.geometry = own(new T.ShapeGeometry(rim));
+          for (const x of [-1.78,0.334]) put('body_post', x, 1.064, -0.624, 0.168, 2.128, 0.19);
+          put('body_post', -0.72, 2.29, -0.65, 0.213, 2.43, 0.223).rotation.z = PI / 2;
+        }
         const pivot = new T.Group();
         scene.add(pivot);
         pivot.position.set(-1.69, 0, -0.51);
-        // A cottage has a planked door. The portcullis kit has teeth below its lower rail.
-        for (let i = 0; i < 9; i++) {
-          const plank = put('body_post', 0.113 + i * 0.225, 1.134, 0, 0.228, 2.268, 0.086);
-          plank.geometry = box;
-          pivot.add(plank);
+        // The planks, hardware and handle all follow the original hinge.
+        const door = fitting(pivot, map.props?.door, 0.967, 0.002, 0, 1.966, 2.312, 0.134);
+        if (!door) {
+          for (let i = 0; i < 9; i++)
+            pivot.add(put(i % 2 ? 0x704228 : 0x77492a, 0.108 + i * 0.217, 1.124, 0, 0.214, 2.248, 0.086));
+          for (const y of [0.36, 1.88]) pivot.add(put(0x312b27, 0.93, y, 0.058, 1.92, 0.1, 0.042));
         }
-        for (const h of [0.36, 1.88]) {
-          pivot.add(put(0x312b27, 0.93, h, 0.058, 1.92, 0.10, 0.042));
-          for (let i = 0; i < 5; i++) {
-            const stud = put('peg', 0.13 + i * 0.402, h, 0.089, 0.04, 0.028, 0.04);
-            stud.material = paint(0x967959);
-            stud.rotation.x = PI / 2;
-            pivot.add(stud);
+        if (!fitting(pivot, map.props?.latch, 1.692, 0.896, 0.113, 0.157, 0.33, 0.172)) {
+          pivot.add(put(0x392f28, 1.76, 1.07, 0.07, 0.15, 0.29, 0.06));
+          pivot.add(put(0x906844, 1.69, 1.06, 0.14, 0.23, 0.055, 0.10));
+        }
+        fit('basket', -2.085, 0, -0.305, 0.47, 0.43, 0.46, 0.36);
+        fit('jug', 0.592, 0, -0.36, 0.31, 0.50, 0.36, PI / 2);
+        fit('pail', 0.915, 0, -0.637, 0.46, 0.36, 0.32, -0.23);
+        const kids = [-1.044, -0.046].map((x, i) => {
+          const child = place(i ? 'youngerChild' : 'olderChild', x, -0.823, i ? 1.12 : 1.34, -PI / 2 + 0.23);
+          if (child) {
+            child.traverse((mesh) => {
+              if (!mesh.morphTargetInfluences?.length) return;
+              update.push((t, f) => {
+                const glance = f.cue.line === 6 ? ease(f.progress, 0.49 + i * 0.14, 0.95) : 1;
+                mesh.morphTargetInfluences[0] = glance * (0.64 + 0.29 * sin(t * 1.61 + 3 * i));
+              });
+            });
+            return child;
           }
-        }
-        pivot.add(put(0x392f28, 1.76, 1.07, 0.07, 0.15, 0.29, 0.06));
-        pivot.add(put(0x906844, 1.69, 1.06, 0.14, 0.23, 0.055, 0.10));
-        const kids = [-0.574, 0.019].map((x, i) => {
           // Wool hoods in the dark opening, with the smaller child just behind Lene.
           const kid = new T.Group();
           scene.add(kid);
@@ -432,10 +678,10 @@ function setFor(map, key, ending) {
         });
         update.push((t, f) => {
           const k = key === 'spring' || f.cue.line > 6 ? 1 : f.cue.line === 6 ? ease(f.progress, 0.32, 0.67) : 0;
-          pivot.rotation.y = -(key === 'spring' ? 1.4 : 0.49) * k;
-          kids.forEach((kid) => (kid.visible = k > 0.43 && key !== 'spring'));
+          pivot.rotation.y = -(key === 'spring' ? 1.4 : 1.21) * k;
+          kids.forEach((kid) => (kid.visible = k > 0 && key !== 'spring'));
         });
-        place('cart', 3.86, -3.44, 0.62, 1.57);
+        place('cart', key === 'spring' ? 5.83 : 3.86, -3.44, 0.62, 1.57);
       } else {
         place('cart', 3.16, -3.14, 0.62, 1.57);
         for (const i of [-1, 1]) put('body_ashlar', i * 1.33, 0.25, 0.03, 1.33, 0.48, 0.47);
@@ -446,14 +692,20 @@ function setFor(map, key, ending) {
       }
       if (ending && key === 'ash') bell(0, 2.18, -1.12);
       if (key === 'spring') {
-        put('land_pine', 1.86, -0.18, -3.76, 1.13);
-        put('land_pine', 3.34, -0.18, -3.2, 1.34);
         props.supper = put(0xb56f3f, 0, 0, 0, 0.27, 0.089, 0.27);
         props.supper.geometry = own(new T.CylinderGeometry(0.5, 0.33, 1, 20));
         const bounce = new T.PointLight(0xffdfa2, 3.2, 3.6);
         bounce.position.set(0.38, 1.71, 1.72);
         scene.add(bounce);
-        props.marker = stone(-1.81, -1.03);
+        // The opening is back on Wolf Road. Reveal Lene's house only
+        // when the montage cuts to the village, even when scrubbing.
+        const village = new T.Group();
+        village.add(...scene.children.slice(villageStart));
+        scene.add(village);
+        update.push((t, f) => { village.visible = f.cue.line !== 0; });
+        props.marker = new T.Group();
+        scene.add(props.marker);
+        props.marker.add(stone(-.31, -.78, 0, .09), stone(.68, -1.11, 1, -.13), stone(-2.13, -1.16, 2, .27));
         for (let i = 0; i < 12; i++) put('town_farm', ((i % 4) - 2) * 3.63, 0, -6 - Math.floor(i / 4) * 2.8);
       }
     }
@@ -462,13 +714,26 @@ function setFor(map, key, ending) {
         for (let j = 0; j < 5; j++)
           if (Math.abs(i) > 1 || j >= 3) put('body_ashlar', i * 1.21, 0.32 + j * 0.64, -2.51, 1.218, 0.64, 0.75);
       put(0x19191c, 0, 1, -2.76, 3.9, 2.1, 0.34);
-      place('brazier', 0, -1.73, 0.013);
-      place('barrel', -2, -1.13, 0.16);
-      put(0x724936, 0, 0.71, -0.19, 1.01, 0.13, 0.86);
-      put('body_ashlar', -0.78, 0.216, -0.19, 0.54, 0.44, 0.54);
+      if (!fit('forge', 0.14, 0, -1.61, 1.17, 3.22, 2.32, -PI / 2))
+        place('brazier', 0, -1.73, 0.013);
+      place('barrel', -2.33, -1.82, 0.12);
+      fit('anvil', -1.21, 0, -1.25, 0.79, 0.955, 0.58, -0.32);
       for (const i of [-1, 1]) put('body_ashlar', i * 4.73, 2.51, 0.05, 0.6, 5.03, 6);
-      for (const x of [-0.41, 0.41]) put('body_post', x, 0.35, -0.3, 0.059, 0.71, 0.059);
-      props.gong = put('body_bell', 0, 1.08, -0.16, 0.8);
+      if (!fit('bench', 0.07, 0, -0.18, 1.055, 0.775, 0.87)) {
+        put(0x724936, 0, 0.71, -0.19, 1.01, 0.13, 0.86);
+        for (const x of [-0.41, 0.41]) put('body_post', x, 0.35, -0.3, 0.059, 0.71, 0.059);
+      }
+      fit('tools', 0.467, 0.776, -0.153, 0.214, 0.047, 0.54);
+      fit('stool', -0.70, 0, -0.23, 0.445, 0.43, 0.43, 0.51);
+      fit('bellows', 1.53, 0, -1.16, 1.38, 1.22, 0.57, -0.25);
+      fit('coal', 0.966, 0, -0.55, 0.47, 0.45, 0.48, -0.12);
+      fit('striker', -1.21, 0.955, -1.25, 0.178, 0.05, 0.45, 1.05);
+      props.gong = fit('bronze', 0, 0.775, -0.16, 0.676, 0.636, 0.68);
+      if (!props.gong) {
+        props.gong = practiceBell(own);
+        props.gong.position.set(0, 0.775, -0.16);
+        scene.add(props.gong);
+      }
       torch(-2.65, -1.35);
     }
     if (key === 'camp' || key === 'council') {
@@ -487,21 +752,21 @@ function setFor(map, key, ending) {
           });
         }
       }
-      const start = scene.children.length;
+      const back = ridge ? -11 : 0;
       for (let i = -9; i <= 9; i++) {
         const height = ending && Math.abs(i) < 3 ? 0.38 : 2.42;
-        put('body_post', i * 0.42, height * 0.5, -3.8, 0.21, height, 0.21);
+        put('body_post', i * 0.42, height * 0.5, -3.8 + back, 0.21, height, 0.21);
       }
       for (const x of [-2.7, 2.7]) {
-        torch(x, -3, 4.22);
-        put(0xb7231c, x + 0.6, 3.5, -3, 1.63, 1.08, 0.06);
-        place('tent', x * 1.7, -2, 0.056, -x * 0.26);
+        torch(x, -3 + back, 4.22);
+        posts.push(put(0xb7231c, x + 0.6, 3.5, -3 + back, 1.63, 1.08, 0.06));
+        place('tent', x * 1.7, -2 + back, 0.056, -x * 0.26);
       }
       if (ending) {
-        put(0x781d11, -0.58, 0.048, -1.01, 1.34, 0.061, 0.81, 0.41);
+        props.cloak = put(0x781d11, -0.58, 0.048, -1.01, 1.34, 0.061, 0.81, 0.41);
+        props.stains = fallenCloak(props.cloak, own);
         if (map.props?.stallion) props.steed = leadHorse(map.props, scene, map.weather?.assets.locks);
       }
-      if (ridge) for (const item of scene.children.slice(start)) item.position.z -= 11;
       if (ending || key === 'council') {
         const mark = scene.children.length;
         bell(0, 2.33, -1.61);
@@ -526,46 +791,81 @@ function setFor(map, key, ending) {
     if (key === 'gates' || key === 'tower' || key === 'crown') {
       const gates = key === 'gates';
       if (gates) {
-        scene.fog.density = 0.039;
+        scene.fog.density = 0.031;
         // The road drops away from the level gate apron. Lower the landscape
         // beyond it as well so the far skyline sits below the battlements.
         const hillside = own(new T.PlaneGeometry(46, 34, 34, 40)).rotateX(-PI / 2);
-        const heightAt = (x, z) => -4.35 * ease(z, 1, 11) - 3.2 * ease(Math.abs(x), 5, 11);
         const points = hillside.attributes.position;
-        for (let i = 0; i < points.count; i++) points.setY(i, heightAt(points.getX(i), points.getZ(i)));
+        for (let i = 0; i < points.count; i++) points.setY(i, hill(points.getX(i), points.getZ(i)));
         hillside.computeVertexNormals();
         floor.geometry = hillside;
         floor.position.y = 0;
         floor.scale.setScalar(1);
         for (const item of scene.children) {
-          if (item.isMesh && item !== floor) item.position.y += heightAt(item.position.x, item.position.z);
+          if (item.isMesh && item !== floor) item.position.y += hill(item.position.x, item.position.z);
         }
         for (let i = 0; i < 8; i++) {
-          const z = 2 + i, y = heightAt(0, z);
+          const z = 2 + i, y = hill(0, z);
           for (const side of [-1, 1]) put('land_rock', side * (2.3 + i * 0.19), y - 0.33, z, 1.5, 1.26, 1.38, i);
         }
-        put(0x26242b, 0, 5.43, -5.64, 3.62, 10.86, 2.7);
-        for (let j = -1; j <= 1; j++) put(0x110e15, 0.82 * j, 9.19, -4.21, 0.53, 1.53, 0.21);
+        if (map.props?.wallMaps) masonry(0, 5.43, -5.64, 3.62, 10.86, 2.7, 0x70646a);
+        else put(0x26242b, 0, 5.43, -5.64, 3.62, 10.86, 2.7);
+        for (let j = -1; j <= 1; j++) {
+          put(0x110e15, 0.82 * j, 9.19, -4.21, 0.53, 1.53, 0.21);
+          for (let n = -2; n <= 2; n++) {
+            const a = n * PI / 5;
+            const voussoir = put('body_ashlar', 0.82 * j + 0.317 * sin(a), 9.93 + 0.317 * cos(a), -4.165,
+              0.20, 0.15, 0.26);
+            voussoir.rotation.z = -a;
+          }
+        }
+        for (const y of [8.31, 10.69]) masonry(0, y, -5.64, 3.98, 0.22, 3.03);
+        for (const side of [-1, 1]) masonry(side * 1.72, 7.14, -4.28, 0.32, 6.96, 0.32);
         const cap = put(0x222029, 0, 12.06, -5.64, 4.69, 2.53, 4.16);
         cap.geometry = own(new T.ConeGeometry(0.71, 1, 4, 1, false, PI / 4));
-        torch(3.48, -3.08, 6.64);
+        if (fit('torch', 3.43, 5.52, -3.71, 0.21, 1.12, 0.21)) light(3.43, -3.71, 6.64);
+        else torch(3.43, -3.71, 6.64);
         if (ending) {
           put(0x291512, 0, 1.05, -3.24, 1.42, 2.1, 0.28);
           for (let i = -2; i <= 2; i++) put(0x71422d, i * 0.24, 0.96, -3.07, 0.213, 1.92, 0.16);
           for (let i = 0; i < 2; i++) put(0x201b16, 0, 0.48 + i, -2.97, 1.29, 0.081, 0.073);
         }
       }
-      for (let i = -6; i <= 6; i++) {
+      for (const side of [-1, 1])
+        fit('turret', side * 6.87, -0.22, -3.83, 4.12, 8.56, 4.86, side * 0.49);
+      if (map.props?.wallMaps) {
+        // Leave the twin passages or the single central passage unobstructed.
+        const end = 6.5 * 1.37, edge = (gates ? 2.5 : 0.5) * 1.37;
+        for (const side of [-1, 1]) masonry(side * (end + edge) / 2, 1.35, -3.73, end - edge, 2.7, 0.66);
+        if (gates) masonry(0, 1.35, -3.73, 3 * 1.37, 2.7, 0.66);
+        masonry(0, 4.05, -3.73, 2 * end, 2.7, 0.66);
+      } else for (let i = -6; i <= 6; i++) {
         const opening = gates ? Math.abs(Math.abs(i) - 2) < 1 : Math.abs(i) < 1;
         for (let j = 0; j < 10; j++)
           if (!opening || j > 4)
             put('body_ashlar', i * 1.37 + (j % 2 ? 0.1 : 0), 0.27 + j * 0.54, -3.73, 1.37, 0.541, 0.66);
       }
-      for (const x of [-4.27, -1.46, 1.46, 4.27]) {
-        put('body_ashlar', x, 2.63, -3.06, 0.69, 5.26, 0.63);
-        torch(x, -2.55, 2.18);
+      for (let i = -6; i <= 6; i++) {
+        put('body_ashlar', 1.37 * i, 5.44, -3.73, 1.37, 0.19, 0.91);
+        put('body_ashlar', 1.37 * i, 5.811, -3.73, 0.72, 0.59, 0.73);
       }
-      if (gates) for (const x of [-2.74, 2.74]) put('body_gate', x, 1.25, -3.41, 0.87, 1.12, 0.81);
+      for (const x of [-4.27, -1.46, 1.46, 4.27]) {
+        if (!map.low) fit('block', x, 0, -3.09, 0.925, 1.07, 1.036, x < 0 ? PI : 0);
+        for (const y of [1.1, 3.84, 5.21])
+          put('body_ashlar', x, y, -3.06, 0.87, 0.177, 0.82);
+        masonry(x, 2.63, -3.06, 0.69, 5.26, 0.63, 0xb3a399);
+        if (fit('gateSconce', x, 1.53, -2.563, 0.394, 0.759, 0.21, -PI / 2)) light(x, -2.42, 2.25);
+        else torch(x, -2.55, 2.18);
+      }
+      if (gates) for (const x of [-2.74, 2.74]) {
+        put('body_gate', x, 1.25, -3.41, 0.87, 1.12, 0.81);
+        for (let j = -3; j <= 3; j++) {
+          const a = j * PI / 8;
+          const block = put('body_ashlar', x + 0.815 * sin(a), 2.172 + 0.815 * cos(a), -3.287,
+            0.315, j ? 0.355 : 0.48, j ? 0.328 : 0.415);
+          block.rotation.z = -a;
+        }
+      }
       if (key === 'tower') {
         if (ending) bell(0, 2.61, -0.63);
         else {
@@ -605,6 +905,10 @@ function setFor(map, key, ending) {
       }
     }
   }
+  if (kit.outcrops) roadStones({ scene, key, ending, stones, own, map, bank, hill, light });
+  else stones.flush();
+  const verge = roadside(scene, key, span ? bank : key === 'gates' ? hill : () => 0, kit.verges, map.low);
+  if (verge) own(verge);
   if (key === 'tomb3' || (key === 'gates' && ending)) {
     props.handLight = new T.PointLight(0xffaa39, 1.8, 2.4);
     scene.add(props.handLight);
@@ -613,11 +917,47 @@ function setFor(map, key, ending) {
     props.lightGlass.material.emissive.set(0xffaa21);
   }
   if (key === 'tomb3') props.cup = put('peg', 0, 1.21, -1.21, 0.119, 0.26, 0.119);
+  // Project only static, floor-mounted props. Held objects, hanging
+  // dressings and moving actors must never leave permanent silhouettes.
+  for (const m of scene.children) {
+    if (!m.isMesh || m === floor || m.geometry !== box || m.rotation.x || m.rotation.z) continue;
+    const { x, y, z } = m.position,
+      w = m.scale.x,
+      d = m.scale.z;
+    if (Math.abs(y - 0.5 * m.scale.y) < 0.04 && w < 6 && d < 6 && m.scale.y > 0.18)
+      contacts.stamp(x, z, w + 0.06, d + 0.06, m.rotation.y, 0.46, true);
+  }
+  if (props.stains) {
+    let requested = false;
+    update.push(() => {
+      const enabled = !!map.bloodEnabled?.();
+      if (enabled && !requested && !bloodMaps.tLarge.value) {
+        requested = true;
+        loadBlood()?.then(ok => { if (ok) map.refreshBlood?.(); });
+      }
+      props.stains(enabled && !!bloodMaps.tLarge.value);
+    });
+  }
   return {
     scene,
+    own,
     // Keep the established night, interior and tomb lighting intact.
     sun: !dark && ['wolf', 'stair', 'hut', 'moor', 'bridge', 'ropes', 'ash', 'camp', 'gates', 'spring'].includes(key) ? sun : null,
     props,
+    verge,
+    cloth(t) {
+      const kit = map.weather?.assets;
+      if (!kit) return;
+      if (posts.length) {
+        banners ??= standards(scene, posts, kit, own);
+        bannerClock = t;
+        if (banners && !Object.hasOwn(scene, 'onBeforeRender')) scene.onBeforeRender = (_, __, lens) => banners(bannerClock, lens);
+      }
+      if (key === 'crown') {
+        drapes ??= hangings(scene, [], kit, own, true);
+        drapes?.(t);
+      }
+    },
     tick: (t, f) => update.forEach((run) => run(t, f)),
     dispose() {
       props.steed?.dispose();
@@ -647,6 +987,7 @@ export function roadCompany(map, models, detail) {
       set = setFor(map, shot, ending);
       actors = company(models, { ...detail }, map.weather?.assets);
     }
+    const pieces = stageObjects(set,map,shot,ending);
     actors.hide();
     set.tick(t, calm ? { ...frame, progress: 0.5 } : frame);
     const move = shot === 'wolf' && cue.id === '6b1-8',
@@ -663,7 +1004,7 @@ export function roadCompany(map, models, detail) {
     const ridge = cue.id === '7b1-8',
       debate = cue.id === '7b1-6';
     const doorScene = shot === 'ash' && !ending && cue.line >= 6,
-      unbolt = cue.line > 6 ? 1 : ease(u, 0.25, 0.61);
+      unbolt = cue.line > 6 ? 1 : ease(calm ? 0.5 : frame.progress, 0.32, 0.67);
     const signal = cue.id === '12b1-4',
       mounted = cue.id === '11e0-12' && !!set.props.steed;
     const roster = signal
@@ -697,7 +1038,7 @@ export function roadCompany(map, models, detail) {
           )
             return;
           if (
-            (doorScene && name === 'Lene' && unbolt < 0.27) ||
+            (doorScene && name === 'Lene' && unbolt === 0) ||
             (shot === 'forge' && !ending && name === 'Teodor' && cue.line === 0)
           )
             return;
@@ -713,7 +1054,8 @@ export function roadCompany(map, models, detail) {
           if (((shut || (exit && u > 0.74)) && name === 'Mardek') || (stair && name !== 'Teodor')) return;
           const side = i === 0 ? 1 : -1,
             talk = name === speaker;
-          const freeing = name === 'Kael' && ending;
+          const freeing = shot === 'bridge' && name === 'Kael' && ending;
+          const bound = freeing ? 1 - (flee ? ease(u, 0, 0.23) : 0) : 0;
           if (freeing && cue.line > 7) return;
           let x = move ? 0.3 + u * 1.57 : -side * ((bowl ? 0.55 : 0.82) + j * 0.68),
             z = move ? -1.48 : freeing && flee ? -5 * u : -0.05 * j;
@@ -721,8 +1063,8 @@ export function roadCompany(map, models, detail) {
             bow = exit && name === 'Mardek';
           if (doorScene) {
             if (name === 'Lene') {
-              x = -0.04;
-              z = -0.34;
+              x = -0.46;
+              z = -0.794 + 0.674 * ease(unbolt, 0.19, 1);
             } else if (j) {
               x = 1.95 + 0.61 * (j - 1);
               z = -1.72 + 0.22 * (j % 2);
@@ -807,7 +1149,9 @@ export function roadCompany(map, models, detail) {
             t,
             {
               walk:
-                cue.id === '13b1-4' && name === 'Varen'
+                doorScene && name === 'Lene' && unbolt < 1
+                  ? 0.48 * sin(2 * PI * ease(unbolt, 0.19, 1))
+                  : cue.id === '13b1-4' && name === 'Varen'
                   ? 0.76
                   : (cue.id === '11e0-3' && name === 'Varen') || (cue.id === '11e1-2' && name === 'Ilse')
                     ? 0.52 * sin(PI * 6 * u)
@@ -820,11 +1164,12 @@ export function roadCompany(map, models, detail) {
                           : 0,
               lean: bow ? 0.62 * (1 - ease(u, 0.24, 0.49)) : move ? 0.32 : bowl ? 0.17 : 0,
               sit,
-              kneel,
+              kneel: bound || kneel,
               saddle: mounted ? 0.41 : 0,
               calm,
               cue,
-              elapsed: frame.time,
+              // Sayings play at 720 ms. Lip curves include the usual 260 ms lead.
+              elapsed: frame.time - (cue.saying ? 0.46 : 0),
               mouth: frame.mouth,
               talk,
               look:
@@ -878,12 +1223,23 @@ export function roadCompany(map, models, detail) {
           if (shot === 'tower' && ending) {
             p.position.x = -side * 0.68;
             p.rotation.y = side * (0.93 + 0.58 * (cue.line >= 5 ? 1 : 0));
-            if (cue.line === 7) p.position.y = -0.117 * ease(u, 0.19, 0.71);
+            if (cue.line >= 7) {
+              const bend = cue.line === 7 ? ease(u,.19,.71) : cue.line === 8 ? 1-ease(u,0,.62) : 0;
+              // Transfer weight through bent legs, keeping the boots on the floor.
+              for (const j of [4,8]) {
+                p.performanceRig.b[j].rotation.x -= .38*bend;
+                p.performanceRig.b[j+1].rotation.x += .76*bend;
+              }
+              p.position.y = -.062*bend;
+            }
           }
           if (cue.id === '13b1-4' && name === 'Varen') p.position.z = 0.47;
           if (shot === 'spring') {
-            if (name === 'Kael') p.position.set(2.53, 0, -3.29);
-            if (name === 'Guard') p.position.set(-1.39, 0, -0.49);
+            if (name === 'Kael') {
+              p.position.set(2.21, 0, -1.96);
+              p.rotation.y = -1.19;
+            }
+            if (name === 'Guard') p.position.set(-1.1, 0, -0.06);
             if (name === 'Mary' || name === 'Hedda' || name === 'Brannoc') p.position.set(0.53 - side * 0.39, 0, 0.52);
             if (cue.line >= 4) {
               p.rotation.y = 0.48 * side;
@@ -907,14 +1263,14 @@ export function roadCompany(map, models, detail) {
             p.rotation.y = 1.17;
           }
           if (shot === 'ash' && !cue.saying) {
-            p.rotation.y = side * 1.14;
+            p.rotation.y = side * (doorScene && name === 'Lene' ? 0.69 : 1.14);
             if (cue.id === '10b1-3' || cue.id === '10b1-4')
               p.rotation.y += (-1.37 - side * 1.14) * (cue.line === 4 ? 1 : ease(u, 0.1, 0.72));
             if (ending && name === 'Teodor') p.position.z = -0.32 * (cue.line === 4 ? u : cue.line > 4 ? 1 : 0);
           }
           if (!p.parent) set.scene.add(p);
           if (freeing) {
-            p.scale.y *= 0.74 + 0.26 * (flee ? ease(u, 0, 0.23) : 0);
+            p.position.y = -0.447 * bound;
             p.position.z = z;
           }
           if (sit) p.position.y = -0.37 * sit;
@@ -944,16 +1300,15 @@ export function roadCompany(map, models, detail) {
     if (shut) actors.grasp('Varen', V(-1.24 + 0.96 * (1 - u), 1.5, -3.36), 1, 1);
     if (set.props.plate) {
       const visible = !!cast.Ilse && shot !== 'tomb3';
-      for (const part of ['bread', 'plate', 'lamp']) if (set.props[part]) set.props[part].visible = visible;
+      for (const part of ['plate', 'lamp']) if (set.props[part]) set.props[part].visible = visible;
       if (visible) {
         const c = cast.Ilse.position;
         actors.grasp('Ilse', V(c.x + 0.54, c.y + 1.15, c.z + 0.13), 1, 1);
         set.props.plate.position.copy(actors.palm('Ilse', 1));
-        set.props.bread.position.copy(set.props.plate.position).y += 0.07;
         if (set.props.lamp) set.props.lamp.position.copy(actors.palm('Ilse', -1)).y -= 0.24;
       }
     }
-    if (hut) {
+    if (hut && !pieces.tools) {
       actors.grasp('Wenna', V(-0.77, 1, -0.08), 1, 1);
       const hand = actors.palm('Wenna', 1);
       set.props.spear.position.copy(hand);
@@ -966,6 +1321,8 @@ export function roadCompany(map, models, detail) {
       const hand = actors.palm('Wenna', 1);
       set.props.mark.position.set(hand.x + 1.4, hand.y - 0.78, hand.z + 0.966);
     } else if (set.props.mark) set.props.mark.position.set(0, 0, 0);
+    const memorial = set.props.mark;
+    if (memorial?.userData.foot) memorial.userData.foot.visible = Math.abs(memorial.position.y)<.01;
     if (shot === 'ropes' && cast.Teodor) {
       const rope = set.props.right;
       set.props.left.position.x = -0.3;
@@ -996,14 +1353,20 @@ export function roadCompany(map, models, detail) {
       const tied = cue.line < 6;
       set.props.cord.visible = tied;
       if (tied && cast.Kael) {
-        actors.grasp('Kael', V(-0.56, 0.81, 0.26), 1);
-        actors.grasp('Kael', V(-0.49, 0.81, 0.15), 1, -1);
-        set.props.cord.position.copy(actors.palm('Kael', 1)).lerp(actors.palm('Kael', -1), 0.5);
+        actors.grasp('Kael', V(-0.443, 0.756, 0.25), 1);
+        actors.grasp('Kael', V(-0.546, 0.756, 0.352), 1, -1);
+        const left = actors.palm('Kael', -1), right = actors.palm('Kael', 1);
+        const across = right.clone().sub(left);
+        const forward = across.clone().normalize().cross(V(0, 1, 0));
+        set.props.cord.position.copy(left).lerp(right, 0.5).addScaledVector(forward, -0.086);
+        set.props.cord.rotation.y = Math.atan2(forward.x, forward.z);
+        set.props.cord.scale.set(0.067 + across.length() * 0.5, 0.072, 0.10);
       }
     }
     if (shot === 'forge' && cast.Osk)
       for (const side of [-1, 1]) actors.grasp('Osk', V(-0.196, 1.014, -0.13 - side * 0.14), 1, side);
     if (shot === 'ash' && ending && cast.Teodor) {
+      set.props.right.position.copy(set.props.right.userData.hang);
       const k = cue.line === 4 ? ease(u, 0.11, 0.79) : cue.line > 4 ? 1 : 0;
       actors.grasp('Teodor', V(0.54, 1.26, -0.59), k, -1);
       const rope = set.props.right,
@@ -1015,24 +1378,15 @@ export function roadCompany(map, models, detail) {
       set.props.steed.root.visible = mounted;
       if (mounted) set.props.steed.ride(cast.Varen, actors, 5.42 * u, t, calm ? 0 : sample(0, t));
     }
-    if (set.props.cup) {
+    if (set.props.cup && !pieces.cup) {
       const down = cue.line < 6 ? 0 : cue.line === 6 ? u : 1;
       actors.grasp('Varen', V(0.56, 1.29, -0.26), 1 - down, -1);
       set.props.cup.position.copy(actors.palm('Varen', -1)).lerp(V(0.62, 1.19, -1.32), down);
     }
-    if (set.props.crown) {
-      // Reach for the rim, never pull the diadem down towards a bent wrist.
-      const placement = cue.line ? 1 : ease(frame.progress, 0, 0.215);
-      actors.headwear('Teodor', set.props.crown, 0.139 * (1 - placement));
-      if (cast.Ilse && !cue.line) {
-        const rim = set.props.crown.position.clone().add(V(0.111, 0.01, -0.029));
-        actors.grasp('Ilse', rim, 1 - ease(frame.progress, 0.225, 0.45), -1);
-      }
-      if (cue.line === 0) {
-        const hand = V(0.16, 1.07 + u * 0.22, 0.14);
-        actors.grasp('Teodor', hand, ease(u, 0.39, 0.58), -1);
-        actors.grasp('Varen', hand, ease(u, 0.39, 0.58), 1);
-      }
+    if (set.props.crown && cue.line === 0) {
+      const hand = V(0.16, 1.07 + u * 0.22, 0.14);
+      actors.grasp('Teodor', hand, ease(u, 0.39, 0.58), -1);
+      actors.grasp('Varen', hand, ease(u, 0.39, 0.58), 1);
     }
     if (shot === 'tower' && ending) {
       const ring =
@@ -1045,7 +1399,7 @@ export function roadCompany(map, models, detail) {
               : 0;
       const pull = cue.line === 7 ? ease(u, 0.14, 0.81) : cue.line >= 8 ? 1 : 0;
       set.props.gong.rotation.z = 0.41 * ring;
-      for (const [n, side, rope] of [
+      if(!pieces.ropes) for (const [n, side, rope] of [
         ['Varen', 1, set.props.left],
         ['Teodor', -1, set.props.right],
       ]) {
@@ -1057,7 +1411,7 @@ export function roadCompany(map, models, detail) {
         rope.position.z = T.MathUtils.lerp(hand.z, actors.palm(n, side).z, reach);
       }
     }
-    if (hut && cast.Hedda)
+    if (hut && !pieces.tools && cast.Hedda)
       for (const side of [-1, 1]) actors.grasp('Hedda', V(0.61, 0.83, 0.69 + side * 0.21), 0.87, side);
     if (set.props.handLight) {
       const { lamp, handLight, lightGlass } = set.props;
@@ -1078,14 +1432,21 @@ export function roadCompany(map, models, detail) {
     if (shot === 'spring') {
       set.props.supper.visible = cue.line === 2;
       set.props.marker.visible = cue.line === 0;
-      if (cue.line === 2) {
+      if (cue.line === 2 && !pieces.bowl) {
         const grip = V(0.74 - 0.38 * u, 0.98, 0.61);
         actors.grasp('Brannoc', grip, 1, -1);
         actors.grasp('Mary', grip, ease(u, 0.38, 0.79));
         set.props.supper.position.copy(actors.palm('Brannoc', -1)).lerp(actors.palm('Mary', 1), ease(u, 0.56, 0.96));
       }
     }
-    actors.dress(t, 1);
+    const sheltered = shot.startsWith('tomb') || ['crown','orders','hut','forge'].includes(shot);
+    const rain = layers(cue.id).weather;
+    const wet = !!rain && !retained[rain] && !sheltered;
+    // Resolve facial landmarks and head turns before sampling hair and beard roots.
+    if (map.weather?.assets.iris0) perform(cast, map.weather.assets, frame, clock, calm, sheltered);
+    // Pose props after head turns, but before the cloth and beard sample the skin.
+    pieces.pose({actors,cast,t,cue,u:calm?.5:frame.progress});
+    actors.dress(sheltered ? t * .36 : t, sheltered ? .14 : 1, wet, shot);
     const target = cast[speaker],
       portrait = camera.aspect < 1.02;
     let at = V(-0.51 + u, 2.32, portrait ? 8 : 5.35),
@@ -1210,7 +1571,17 @@ export function roadCompany(map, models, detail) {
         fov = wide ? 43 : 34;
       }
     }
-    if (shot === 'bridge' && ending && [0, 5].includes(cue.line)) {
+    if (shot === 'stair' && speaker === 'Wenna' && !ending) {
+      at = V(0.24, 1.50, 1.14 - 0.13 * u);
+      aim = V(-0.75, 1.42, 0);
+      fov = 33;
+    }
+    if (shot === 'bridge' && ending && cue.line === 5) {
+      at = V(0.26, 1.31, 1.06 - 0.08 * u);
+      aim = V(-0.77, 1.12, 0);
+      fov = 33;
+    }
+    if (shot === 'bridge' && ending && cue.line === 0) {
       at = V(0, 1.39, 3.4);
       aim = V(-0.21, 1, 0);
       fov = 38;
@@ -1248,8 +1619,8 @@ export function roadCompany(map, models, detail) {
     if (shot === 'ash' && !cue.saying) {
       if (!speaker) {
         if (doorScene) {
-          at = V(2.66, 1.42, 4.35 - u * 0.59);
-          aim = V(1.21, 1.14, -0.84);
+          at = V(0.49 - u * 0.52, 1.42, 4.35 - u * 0.34);
+          aim = V(1.21 - u * 0.12, 1.14, -0.84);
           fov = 41;
         } else if (ending) {
           at = V(1.54 - u * 1.72, 1.42, 4.25 - u * 0.38);
@@ -1264,6 +1635,10 @@ export function roadCompany(map, models, detail) {
         at = V(-1.83, 1.18, 0.77);
         aim = V(-1.52, 1.07, -0.05);
         fov = 36;
+      } else if (speaker === 'Lene' && doorScene) {
+        at = V(-0.32, 1.40, 1.785 - 0.10 * u);
+        aim = V(-0.46, 1.31, -0.49);
+        fov = 36;
       } else if (ending || doorScene) {
         const { x, y, z } = target.position;
         aim = V(x - Math.sign(x) * 0.12, 1.43 + y, z);
@@ -1276,6 +1651,10 @@ export function roadCompany(map, models, detail) {
         at = V(0.03, 1.54, 2.21);
         aim = V(0.07, 1.14, -0.08);
         fov = 38;
+      } else if (speaker === 'Osk' && cue.line === 3) {
+        at = V(0.27, 1.51, 0.91 - 0.08 * u);
+        aim = V(-0.56, 1.16, -0.21);
+        fov = 32;
       } else if (speaker === 'Teodor') {
         at = V(0.22, 1.54, 1.16);
         aim = V(0.78, 1.44, 0);
@@ -1394,17 +1773,59 @@ export function roadCompany(map, models, detail) {
         fov = 34;
       }
     }
-    if (cue.id === '10b1-7') {
-      at = V(0.93, 1.33, 1.36);
-      aim = V(-0.23, 1.22, -0.51);
-      fov = 37;
+    // Keep the hands and the object in the same frame during silent actions.
+    // Portrait framing keeps the original wider views.
+    if (!portrait) {
+      if (cue.id === '7b1-1' && pieces.markers) {
+        at = V(4.37 + .32*u, 2.76 + .41*u, -.17 - .36*u);
+        aim = V(4.22 + .21*u, 2.835 + .125*u, -1.68);
+        fov = 39 - 6*u;
+      }
+      if (cue.id === '14b0-1' && pieces.tools) {
+        at = V(-1.15 + .16*u, 1.31 + .03*u, 1.66 + .17*u);
+        aim = V(.509, 1.155 + .07*u, .726);
+        fov = 50 - 5*u;
+      }
+      if (cue.id === '11e0-0' && pieces.cloak) {
+        at = V(.022 - .715*u, 1.44 - .587*u, .54 - .369*u);
+        aim = V(-.53 - .045*u, .081, -1);
+        fov = 38 + 4*u;
+      }
+      if (cue.id === '11e1-6' && pieces.cup) {
+        at = V(-.64, 1.58 + .15*u, .68 - .45*u);
+        aim = V(.635, 1.314 - .117*u, -.32 - .696*u);
+        fov = 31 - 6*u;
+      }
+      if (cue.id === '13e0-5' && pieces.ropes) {
+        at = V(.63 - .85*u, 1.56 + .14*u, 2.56 - .37*u);
+        aim = V(0, 1.49 + .093*u, .06);
+        fov = 42 - 6*u;
+      }
+      if (cue.id === '13e0-7' && pieces.ropes) {
+        at = V(-.325 + .56*u, 1.65 + .12*u, 2.42 + 1.29*u);
+        aim = V(0, 1.534 + .22*u, -.177);
+        fov = 53 + 2*u;
+      }
+      if (cue.id === '13e1-0') {
+        const close = ease(frame.progress,0,.47), wide = ease(frame.progress,.28,.64);
+        at.lerp(V(.439-.354*close,1.875-.136*close,1.64+.137*close),1-wide);
+        aim.lerp(V(.868-.126*close,1.716-.126*close,.01),1-wide);
+        fov = T.MathUtils.lerp(29+4*close,42,wide);
+      }
+      if (cue.id === '13e2-2' && pieces.bowl) {
+        at = V(.52+.24*u,1.31+.028*u,2.49-.31*u);
+        aim = V(.598-.128*u,1.058-.076*u,.676);
+        fov = 53-13*u;
+      }
     }
     camera.position.copy(at);
+    set.cloth(t);
+    set.verge?.tick(t, camera);
     camera.lookAt(aim);
     camera.fov = fov;
     camera.near = 0.04;
     camera.updateProjectionMatrix();
-    return { scene: set.scene, sky: set.sun ? set : null, distance: at.distanceTo(aim) };
+    return { ensemble: { cast, actors, steed: set.props.steed, lantern: set.props.lightGlass ?? set.props.lamp }, scene: set.scene, sky: set.sun ? set : null, distance: at.distanceTo(aim) };
   }
   return { film, dispose };
 }

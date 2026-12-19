@@ -22,6 +22,7 @@ import { TowerCrossing, landingAt, CrewGrips, EngineArt, joint, WheelTrack } fro
 import { BuildingArt } from './buildings.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
+import { loadBlood } from './blood.ts';
 import { PeopleArt, newWalk, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -168,6 +169,8 @@ export class Painter {
       }
       this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
+    if (this.people.gore && r) void loadBlood();
+    this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
     if (!r?.frames.length) this.stations.clear();
     if (r && r.frames.length) {
       const fi = frameAt(r, s.tick);
@@ -627,7 +630,7 @@ export class Painter {
     this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
-      code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined);
+      code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
   }

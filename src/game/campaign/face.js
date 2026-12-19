@@ -1,3 +1,4 @@
+import {eyeUniforms,eyeSurface} from './optic.js';
 import * as T from 'three';
 
 // The eye sockets are already shaded in the portrait textures. A second
@@ -6,19 +7,24 @@ import * as T from 'three';
 export function fitFace(material, marks) {
   const eyes = new T.Vector3(marks.left, marks.right, marks.eyes);
   const lips = new T.Vector3(marks.mouthX, marks.halfMouth, marks.lip);
+  const features = new T.Vector3(marks.rightEye ?? marks.eyes, marks.blindRight ? 0 : 1, marks.slope ?? 0);
   const expression = new T.Vector3();
   expression.articulation = new T.Vector4();
   expression.brow = { value: 0 };
   material.customProgramCacheKey = () => 'edrun-dialogue';
   material.onBeforeCompile = (shader) => {
+    const portrait=expression.portrait;
+    if(portrait) Object.assign(shader.uniforms,portrait);
+    shader.uniforms.features = { value: features };
     shader.uniforms.eyes = { value: eyes };
     shader.uniforms.lips = { value: lips };
     shader.uniforms.expression = { value: expression };
     shader.uniforms.articulation = { value: expression.articulation };
     shader.uniforms.brow = expression.brow;
     shader.vertexShader =
-      `varying vec3 rest;
-       uniform vec3 eyes, lips;
+      `${portrait ? 'attribute vec3 faceNeutral;' : ''}
+       varying vec3 rest;
+       uniform vec3 features, eyes, lips;
        uniform vec4 articulation;
        uniform float brow;
       ` +
@@ -26,23 +32,25 @@ export function fitFace(material, marks) {
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
-        rest = position;
+        rest = ${portrait?'faceNeutral':'position'};
         if (rest.z > .02 && rest.y > lips.z - .03) {
           // Bind-space deformations precede the existing jaw morph and skinning.
-          vec2 mouth = (rest.xy - lips.xz) / vec2(lips.y, .009);
+          vec2 mouth = vec2(rest.x - lips.x, rest.y - lips.z - features.z*(rest.x-lips.x)) / vec2(lips.y, .009);
           float falloff = (1. - smoothstep(.42, 1.8, length(mouth))) * smoothstep(.02,.038,rest.z);
           transformed.x += mouth.x * (.0026*articulation.y - .003*articulation.x) * falloff;
           transformed.z += .0027*articulation.x*falloff;
           float eye = rest.x < 0. ? eyes.x : eyes.y;
-          vec2 ridge = (rest.xy - vec2(eye,eyes.z+.008)) / vec2(.018,.009);
+          float eyeY = rest.x < 0. ? eyes.z : features.x;
+          vec2 ridge = (rest.xy - vec2(eye,eyeY+.008)) / vec2(.018,.009);
           transformed.y += .0022*brow*(1.-smoothstep(.16,1.,length(ridge)));
         }
       `,
       );
     shader.fragmentShader =
       `
+      ${portrait ? eyeUniforms : ''}
       varying vec3 rest;
-      uniform vec3 eyes, lips, expression;
+      uniform vec3 features, eyes, lips, expression;
       uniform vec4 articulation;
     ` +
       shader.fragmentShader
@@ -69,23 +77,9 @@ export function fitFace(material, marks) {
           '#include <opaque_fragment>',
           `
       if (rest.y > lips.z - .03 && rest.z > .036 && abs(rest.x) < .06) {
-        float eyeX = rest.x < 0. ? eyes.x : eyes.y;
-        vec2 uv = (rest.xy - vec2(eyeX, eyes.z)) / vec2(.0084, .0026);
-        float socket = 1. - smoothstep(.3, 1.7, length(uv * vec2(.63,.23)));
-        outgoingLight += socket * (diffuseColor.rgb * .29 + vec3(.009,.006,.004));
-        if (abs(uv.x) < 1. && abs(uv.y) < 1.3) {
-          float lid = 1. - smoothstep(.63,1., uv.x*uv.x + uv.y*uv.y);
-          uv.x -= expression.x;
-          vec2 iris = uv * vec2(2.12, .77);
-          float sclera = smoothstep(.75, 1.1, length(iris));
-          float glint = 1. - smoothstep(.07,.39,length(iris - vec2(-.24,.24)));
-          vec3 sheen = vec3(.087,.066,.048)*sclera + vec3(.54,.44,.32)*glint;
-          outgoingLight = mix(outgoingLight, outgoingLight*.36 + sheen, .75*lid);
-          float blink = smoothstep(1.-expression.y*2.3,1.25-expression.y*2.3,uv.y);
-          outgoingLight = mix(outgoingLight,vec3(.21,.088,.049), blink*lid);
-        }
+        ${portrait ? eyeSurface : oldEye}
         // Reveal a narrow mouth opening in step with the skinned jaw.
-        vec2 lip = (rest.xy - lips.xz) / vec2(lips.y,.004);
+        vec2 lip = vec2(rest.x - lips.x, rest.y - lips.z - features.z*(rest.x-lips.x)) / vec2(lips.y,.004);
         lip.x *= 1. + .38*articulation.x - .12*articulation.y;
         float gap = expression.z * max(0., 1. - lip.x*lip.x);
         float open = 1. - smoothstep(.0,.24,abs(lip.y + .15*gap) - .48*gap + .14);
@@ -101,3 +95,21 @@ export function fitFace(material, marks) {
   };
   return expression;
 }
+
+const oldEye = `        float eyeX = rest.x < 0. ? eyes.x : eyes.y;
+        float eyeY = rest.x < 0. ? eyes.z : features.x;
+        vec2 uv = (rest.xy - vec2(eyeX, eyeY)) / vec2(.0084, .0026);
+        float socket = 1. - smoothstep(.3, 1.7, length(uv * vec2(.63,.23)));
+        outgoingLight += socket * (diffuseColor.rgb * .29 + vec3(.009,.006,.004));
+        if ((rest.x < 0. || features.y > .5) && abs(uv.x) < 1. && abs(uv.y) < 1.3) {
+          float lid = 1. - smoothstep(.63,1., uv.x*uv.x + uv.y*uv.y);
+          uv.x -= expression.x;
+          vec2 iris = uv * vec2(2.12, .77);
+          float sclera = smoothstep(.75, 1.1, length(iris));
+          float glint = 1. - smoothstep(.07,.39,length(iris - vec2(-.24,.24)));
+          vec3 sheen = vec3(.087,.066,.048)*sclera + vec3(.54,.44,.32)*glint;
+          outgoingLight = mix(outgoingLight, outgoingLight*.36 + sheen, .75*lid);
+          float blink = smoothstep(1.-expression.y*2.3,1.25-expression.y*2.3,uv.y);
+          outgoingLight = mix(outgoingLight,vec3(.21,.088,.049), blink*lid);
+        }
+`;

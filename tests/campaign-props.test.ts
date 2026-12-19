@@ -11,6 +11,7 @@ import { sequence } from '../src/game/campaign/reel.ts';
 import { company } from '../src/game/campaign/company.js';
 import { wildflowers } from '../src/game/campaign/wildflowers.js';
 import { road } from '../src/game/campaign/land.js';
+import { fitting, practiceBell, hearth } from '../src/game/campaign/crossing.js';
 
 const files = new URL('../public/campaign/', import.meta.url);
 const loader = new GLTFLoader()
@@ -71,6 +72,9 @@ test('road sequence keeps the lead in the active hand and supports jumping direc
   };
   function sample(line: number, progress: number, calm = false) {
     const pose = horse.pose({ cue: { line }, time: progress * 4.21, progress }, calm, add, troupe);
+    const upper = horse.root.getObjectByName("DEF-lip_upperC_44")!.getWorldPosition(new Vector3());
+    const lower = horse.root.getObjectByName("DEF-lip_lowerC_16")!.getWorldPosition(new Vector3());
+    assert.ok(upper.distanceTo(lower) < 0.055, "resting muzzle gap " + upper.distanceTo(lower));
     const lead = horse.root.children.find((n: Object3D) => n instanceof Mesh) as Mesh;
     const attr = lead.geometry.attributes.position;
     const hand = new Vector3();
@@ -253,4 +257,126 @@ test('the live feast dresses the high table without carrying the decorations int
   palace(missing, { oak: props.oak }, vase)(false, true);
   assert.ok(missing.getObjectByName('oak'));
   assert.equal(missing.getObjectByName('vase'), undefined);
+});
+
+test('later sets fit nine credited props to their supports without moving the shared models', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('../art/campaign/crossing.json', import.meta.url), 'utf8'));
+  const credits = readFileSync(new URL('CROSSING-CREDITS.txt', files), 'utf8');
+  const { scene } = await read('crossing');
+  assert.deepEqual(scene.children.map((n) => n.userData.prop).sort(), Object.keys(manifest).sort());
+  assert.equal(new Set(scene.children.map((n) => n.userData.source)).size, 9);
+  const pivot = new Group();
+  for (const model of scene.children) {
+    const meta = manifest[model.userData.prop];
+    assert.equal(model.userData.source, meta.uid);
+    assert.ok([meta.author, meta.url, meta.license].every((s) => credits.includes(s)));
+    const original = new Box3().setFromObject(model, true);
+    const piece = fitting(pivot, model, 1, 2, 3, 0.8, 2.2, 0.32);
+    assert.ok(piece);
+    const box = new Box3().setFromObject(piece, true);
+    assert.ok(Math.abs(box.min.y - 2) < 1e-5);
+    assert.ok(box.getSize(new Vector3()).distanceTo(new Vector3(0.8, 2.2, 0.32)) < 1e-5);
+    assert.ok(original.equals(new Box3().setFromObject(model, true)));
+    assert.equal(model.parent, scene);
+  }
+  assert.equal(fitting(pivot, null, 0, 0, 0, 1, 1, 1), null);
+  pivot.rotation.y = 1.2;
+  for (const name of ['door', 'latch']) {
+    const position = pivot.getObjectByName(name)!.getWorldPosition(new Vector3());
+    assert.ok(position.distanceTo(new Vector3(1, 2, 3).applyMatrix4(pivot.matrixWorld)) < 1e-5);
+  }
+});
+
+test('the practice bell rests on its lip with a fracture that closes below the crown', () => {
+  const resources = new Set<{ dispose(): void }>();
+  const bell = practiceBell(<T extends { dispose(): void }>(r: T) => { resources.add(r); return r; });
+  bell.position.y = 0.775;
+  assert.ok(Math.abs(new Box3().setFromObject(bell, true).min.y - 0.775) < 1e-6);
+  const pos = (bell.children[0] as Mesh).geometry.getAttribute('position');
+  const at = (i: number) => new Vector3().fromBufferAttribute(pos, i);
+  const gaps: number[] = [];
+  for (let i = 0; i < pos.count;) {
+    const start = at(i++);
+    while (i < pos.count && pos.getY(i) === start.y) i++;
+    gaps.push(start.distanceTo(at(i - 1)));
+  }
+  assert.ok(gaps[0] > 0.02 && gaps[gaps.length - 1] < 1e-6);
+  assert.ok(gaps.every((g, i) => Number.isFinite(g) && (!i || g <= gaps[0] + 0.001)));
+  resources.forEach((r) => r.dispose());
+});
+
+test('torches stay lit with missing textures, accept late atlases and rewind on both settings', () => {
+  for (const low of [true, false]) {
+    const scene = new Group();
+    const assets: Record<string, Texture> = {};
+    const updates: ((t: number) => void)[] = [];
+    const resources = new Set<{ dispose(): void }>();
+    hearth(scene, assets, <T extends { dispose(): void }>(r: T) => { resources.add(r); return r; }, updates, 2, 1, 3, low);
+    const step = (t: number) => updates.forEach((f) => f(t));
+    step(0);
+    assert.equal(scene.children.length, 2);
+    assets.fire = new Texture();
+    step(1);
+    assert.ok(scene.getObjectByName('Torch fire'));
+    assets.smoke = new Texture();
+    const frame = (t: number) => {
+      step(t);
+      const flame = scene.getObjectByName('Torch fire') as Mesh;
+      const smoke = scene.getObjectByName('Torch smoke');
+      assert.equal(!!smoke, !low);
+      assert.equal(scene.children.length, low ? 3 : 4);
+      return [(flame.material as import('three').ShaderMaterial).uniforms.a.value, smoke?.position.x];
+    };
+    const first = frame(2);
+    assert.notDeepEqual(frame(3), first);
+    assert.deepEqual(frame(2), first);
+    for (const tex of Object.values(assets)) assert.ok(!resources.has(tex));
+    resources.forEach((r) => r.dispose());
+  }
+});
+
+test('later furnishings retain credits, support heights and independent rigs', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('../art/campaign/furnishings.json', import.meta.url), 'utf8'));
+  const credits = readFileSync(new URL('FURNISHINGS-CREDITS.txt', files), 'utf8');
+  const { scene } = await read('furnishings');
+  assert.equal(scene.children.length, 13);
+  const group = new Group();
+  for (const source of scene.children) {
+    const key = source.userData.prop, entry = manifest[key];
+    assert.equal(source.userData.source, entry.uid);
+    if (entry.author) {
+      assert.ok(credits.includes(entry.url) && credits.includes(entry.author) && credits.includes(entry.license), key);
+    } else {
+      assert.match(key, /^(older|younger)Child$/);
+      assert.ok(credits.includes('Tripo'));
+      let moving = 0, planted = 0;
+      source.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        const pos = node.geometry.attributes.position, [turn] = node.geometry.morphAttributes.position;
+        assert.equal(node.morphTargetInfluences?.length, 1);
+        node.updateWorldMatrix(true, false);
+        for (let i = 0; i < pos.count; i++) {
+          const v = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+          const delta = new Vector3().fromBufferAttribute(turn, i).multiply(node.scale);
+          if (v.y < 0.35) {
+            assert.ok(delta.length() < 0.0001);
+            planted++;
+          }
+          if (v.y > 0.8 && delta.length() > 0.01) moving++;
+        }
+      });
+      assert.ok(moving > 100 && planted > 100, key);
+    }
+    const item = fitting(group, source, 1.53, 0.2, -1.16, 1.38, 1.22, 0.57, -0.25)!;
+    group.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(item, true);
+    assert.ok(Math.abs(bounds.min.y - 0.2) < 0.001 && Math.abs(bounds.max.y - 1.42) < 0.001, key);
+  }
+  for (const key of ['mossy_cobblestone', 'castle_wall_slates']) {
+    assert.ok(credits.includes('https://polyhaven.com/a/' + key));
+    for (const channel of ['Diffuse', 'nor_gl']) {
+      const bytes = readFileSync(new URL(key + '_' + channel + '.webp', files));
+      assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    }
+  }
 });

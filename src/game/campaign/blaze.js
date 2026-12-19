@@ -36,46 +36,7 @@ export function blaze(map, hot, rolling) {
       phase: { value: rand() * 6 },
       rise: { value: lift ? 1 : 0 },
     };
-    const material = new T.ShaderMaterial({
-      uniforms,
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      forceSinglePass: true,
-      vertexShader: `varying vec2 v;uniform float wind,time,phase,rise;
-   void main(){v=uv;vec3 p=position;
-    ${flame ? 'p.x+=v.y*v.y*(.05+.12*wind+.064*sin(5.2*time+phase+v.y*3.));p.y+=v.y*.067*sin(10.*time+phase);' : 'p.x+=v.y*(.063+.049*wind);p.y+=.07*sin(phase+time*1.53+v.x*6.)*v.y+rise*.54*v.x;'}
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-   }`,
-      fragmentShader: `varying vec2 v;uniform sampler2D sheet;uniform float a,b;uniform float time,phase,rise,blend;
-   vec3 tileSample(float frame) {
-     vec2 inset=.5/vec2(textureSize(sheet,0))*vec2(12.,8.);
-     vec2 tile=vec2(mod(frame,12.),7.-floor(frame/12.));
-     return texture2D(sheet,(tile+mix(inset,1.-inset,clamp(v,0.,1.)))/vec2(12.,8.)).rgb;
-   }
-   void main(){
-    vec3 pixel=mix(tileSample(floor(a)),tileSample(min(95.,floor(a)+1.)),fract(a));
-    if(blend>0.) pixel=mix(pixel,mix(tileSample(floor(b)),tileSample(floor(b)+1.),fract(b)),blend);
-    ${
-      flame
-        ? `
-      float k=clamp(pixel.r*1.08+pixel.g*.16,0.,1.);
-
-      float j=sin(phase+time*9.+v.x*4.)*.08+1.;
-      vec3 heat=vec3(.96+3.7*k,.067+1.18*pow(k,3.5),.005+.105*pow(k,5.2))*j;
-      float veil=smoothstep(.035,.145,v.y)*smoothstep(.003,.09,pixel.b);
-      gl_FragColor=vec4(heat,veil*clamp(k*1.45,0.,.99));
-    `
-        : `
-      float w=smoothstep(.1,.86,v.x);
-      float shade=mix(.38,1.,pixel.r);
-      vec3 smoke=mix(vec3(.055,.042,.04),vec3(.24,.201,.188),shade*shade);
-      smoke+=vec3(.41,.093,.01)*pow(max(0.,1.-v.y*1.66),2.)*(.84+.12*sin(time*6.+phase));
-      gl_FragColor=vec4(smoke,min(.94,pixel.b*(.96-.33*rise)*(1.1-.24*w)));
-    `
-    }
-   }`,
-    });
+    const material = volumeMaterial(uniforms, flame);
     const ob = new T.Mesh(g, material);
     ob.scale.set(size * (flame ? 0.94 : lift ? 1.34 : 2.98), size, 1);
     ob.renderOrder = flame ? 12 : 15;
@@ -213,4 +174,48 @@ export function blaze(map, hot, rolling) {
       glow.material.dispose();
     },
   };
+}
+
+// Torches use the same volume frames as the fields, facing the camera.
+export function volumeMaterial(uniforms, flame, billboard = false) {
+  return new T.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    vertexShader: `varying vec2 v;uniform float wind,time,phase,rise;
+   void main(){v=uv;vec3 p=position;
+    ${flame ? 'p.x+=v.y*v.y*(.05+.12*wind+.064*sin(5.2*time+phase+v.y*3.));p.y+=v.y*.067*sin(10.*time+phase);' : 'p.x+=v.y*(.063+.049*wind);p.y+=.07*sin(phase+time*1.53+v.x*6.)*v.y+rise*.54*v.x;'}
+    ${billboard ? 'vec4 centre=modelViewMatrix*vec4(0.,0.,0.,1.);centre.xy+=p.xy*vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));gl_Position=projectionMatrix*centre;' : 'gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);'}
+   }`,
+    fragmentShader: `varying vec2 v;uniform sampler2D sheet;uniform float a,b;uniform float time,phase,rise,blend;
+   vec3 tileSample(float frame) {
+     vec2 inset=.5/vec2(textureSize(sheet,0))*vec2(12.,8.);
+     vec2 tile=vec2(mod(frame,12.),7.-floor(frame/12.));
+     return texture2D(sheet,(tile+mix(inset,1.-inset,clamp(v,0.,1.)))/vec2(12.,8.)).rgb;
+   }
+   void main(){
+    vec3 pixel=mix(tileSample(floor(a)),tileSample(min(95.,floor(a)+1.)),fract(a));
+    if(blend>0.) pixel=mix(pixel,mix(tileSample(floor(b)),tileSample(floor(b)+1.),fract(b)),blend);
+    ${
+      flame
+        ? `
+      float k=clamp(pixel.r*1.08+pixel.g*.16,0.,1.);
+
+      float j=sin(phase+time*9.+v.x*4.)*.08+1.;
+      vec3 heat=vec3(.96+3.7*k,.067+1.18*pow(k,3.5),.005+.105*pow(k,5.2))*j;
+      float veil=smoothstep(.035,.145,v.y)*smoothstep(.003,.09,pixel.b);
+      gl_FragColor=vec4(heat,veil*clamp(k*1.45,0.,.99));
+    `
+        : `
+      float w=smoothstep(.1,.86,v.x);
+      float shade=mix(.38,1.,pixel.r);
+      vec3 smoke=mix(vec3(.055,.042,.04),vec3(.24,.201,.188),shade*shade);
+      smoke+=vec3(.41,.093,.01)*pow(max(0.,1.-v.y*1.66),2.)*(.84+.12*sin(time*6.+phase));
+      gl_FragColor=vec4(smoke,${billboard ? '.22*' : ''}min(.94,pixel.b*(.96-.33*rise)*(1.1-.24*w)));
+    `
+    }
+   }`,
+  });
 }

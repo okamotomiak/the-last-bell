@@ -1,0 +1,20 @@
+ASSET CREDITS
+
+1   Elegant Cloth — 3d Nerd (cc_zero)
+https://www.blendkit.com/asset-gallery-detail/843a8d83-8c3c-403f-ab2a-0ad7a0212839/
+
+2   Dynamic Cloth Collision — Menghour Nhoek (royalty_free)
+https://www.blendkit.com/asset-gallery-detail/aa517b9f-70e3-48c4-b273-7a71b3be4eca/
+
+3   Animated Opening Curtain — Iuri Galindo (royalty_free)
+https://www.blendkit.com/asset-gallery-detail/58aa7ef0-a861-48bb-8561-ec41250c69f1/
+
+4   Medieval Banner — Mutanzom3D (royalty_free)
+https://www.blendkit.com/asset-gallery-detail/d064034d-facd-4571-93d9-bd55a25ecd68/
+
+5   ClothBake Lite - Free Cloth & Shape Keys to Bones — Rigsmith (default_addon_license)
+https://www.blendkit.com/asset-gallery-detail/d08e8d0a-d654-4fa8-95fd-6954aab7f250/
+
+6   SnugFit Lite - Fix Skin Poking Through Clothes (Demo) — Rigsmith (default_addon_license)
+https://www.blendkit.com/asset-gallery-detail/871b2416-9313-4e7e-a0fb-63deea790ee0/
+Game adaptations use fitted simulations, reduced rig poses and processed heraldic textures. Source projects and Blender add-ons are excluded.

@@ -1,0 +1,113 @@
+{
+  "bronze": {
+    "code": "bronze",
+    "uid": "8aa10771481c4a0d83f7a47af6fdf9e1",
+    "title": "old church bell",
+    "author": "vertexgrocer",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/old-church-bell-8aa10771481c4a0d83f7a47af6fdf9e1",
+    "scene": "furnishings"
+  },
+  "bellows": {
+    "code": "bellows",
+    "uid": "b9eaf7057b194e36b73da1f49cf49886",
+    "title": "Medieval Blacksmith Bellows",
+    "author": "TomasKiniulis",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/medieval-blacksmith-bellows-b9eaf7057b194e36b73da1f49cf49886",
+    "scene": "furnishings"
+  },
+  "striker": {
+    "code": "striker",
+    "uid": "cd6698fb361e45dd9da8aa17079488b1",
+    "title": "Blacksmith hammer",
+    "author": "Casey_Hardy",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/blacksmith-hammer-cd6698fb361e45dd9da8aa17079488b1",
+    "scene": "furnishings"
+  },
+  "stool": {
+    "code": "stool",
+    "uid": "303375efae124c58ac997bb95c57c243",
+    "title": "Wooden Stool",
+    "author": "Melon Polygons",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/wooden-stool-303375efae124c58ac997bb95c57c243",
+    "scene": "furnishings"
+  },
+  "coal": {
+    "code": "coal",
+    "uid": "5123e0cbdd084da8a8e95e2e7a924cad",
+    "title": "Medieval Coal Crate",
+    "author": "Catsnap0006",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/medieval-coal-crate-5123e0cbdd084da8a8e95e2e7a924cad",
+    "scene": "furnishings"
+  },
+  "basket": {
+    "code": "basket",
+    "uid": "d058dd9632b943a68308abf54bcda473",
+    "title": "Rustic Woven Basket with Handle 3D Model",
+    "author": "mata",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/rustic-woven-basket-with-handle-3d-model-d058dd9632b943a68308abf54bcda473",
+    "scene": "furnishings"
+  },
+  "jug": {
+    "code": "jug",
+    "uid": "ba11f0bcd7c44f4cadafa4a91f964214",
+    "title": "Medieval Jug Lowpoly OBJ",
+    "author": "GetDeadEntertainment",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/medieval-jug-lowpoly-obj-ba11f0bcd7c44f4cadafa4a91f964214",
+    "scene": "furnishings"
+  },
+  "pail": {
+    "code": "pail",
+    "uid": "68d83e2d634940f594df30998aba652c",
+    "title": "Wooden Bucket",
+    "author": "FlukierJupiter",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/wooden-bucket-68d83e2d634940f594df30998aba652c",
+    "scene": "furnishings"
+  },
+  "gateSconce": {
+    "code": "sconce",
+    "uid": "77db436da2844cbfb4dde0bb9b396835",
+    "title": "Medieval Wall Torch",
+    "author": "Kigha",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/medieval-wall-torch-77db436da2844cbfb4dde0bb9b396835",
+    "scene": "furnishings"
+  },
+  "firebowl": {
+    "code": "firebowl",
+    "uid": "2666e5fcd7a34fc78fa5faea0e0ba78c",
+    "title": "Fantasy Fire Pit Brazier ( Medieval Iron Stand )",
+    "author": "ThE-BeAsT45459",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/fantasy-fire-pit-brazier-medieval-iron-stand-2666e5fcd7a34fc78fa5faea0e0ba78c",
+    "scene": "furnishings"
+  },
+  "turret": {
+    "code": "turret",
+    "uid": "b987b82f37d74994869d8dc008412353",
+    "title": "Weathered Medieval Stone Watchtower",
+    "author": "mana5677",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://sketchfab.com/3d-models/weathered-medieval-stone-watchtower-b987b82f37d74994869d8dc008412353",
+    "scene": "furnishings"
+  },
+  "olderChild": {
+    "code": "Elder",
+    "uid": "01a28ebc-4342-7e38-aa52-af0c832193b3",
+    "title": "Ashen Village — older child",
+    "scene": "furnishings"
+  },
+  "youngerChild": {
+    "code": "Younger",
+    "uid": "01a28ebd-1afe-71c2-a5d3-13cc455c5303",
+    "title": "Ashen Village — younger child",
+    "scene": "furnishings"
+  }
+}

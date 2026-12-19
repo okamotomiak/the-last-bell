@@ -1,0 +1,10 @@
+The Last Bell | Surface stains
+
+Blood Splatter 09 by Lucas Anton Gomez, 3DTexel (CC0).
+https://3dtexel.com/product/blood-splash-decals-9/
+1K preview opacity, base color and normal maps for pools and heavy spatters.
+
+Blood Spatter 01 by eatnoodls, BlenderKit (free, royalty-free license).
+https://www.blendkit.com/asset-gallery-detail/344b38b7-a3a9-410b-b72c-9450dd2b9cc8/
+Rendered 1K Cycles bakes of the procedural material for fine droplets
+(mask, color, roughness). Original Blender scene excluded.

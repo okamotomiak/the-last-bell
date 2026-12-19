@@ -4,7 +4,13 @@ The five Great Hall shots run for 568 frames at 24 fps. The approach to Kingsbel
 
 For local review, serve the static export with HTTP byte ranges enabled. A request for the first 512 bytes of the MP4 should return status 206. Check Back, Next and reduced motion as well as uninterrupted playback. A server that only returns the whole file can play the movie from the beginning while showing the live hall when a seek is needed.
 
-## Rebuilding
+## Current campaign films
+
+The current masters use the live campaign director captured offline at 2560 × 1440 and downsampled to 1080p at 24 fps. The Feast has 568 frames and Wolf Road has 1,428. Keep the dialogue clock and cue boundaries in [[reel.ts]] unchanged. The Feast already includes moving moths. Add `?liveCloth=1` to the game URL to review the 3D fallback.
+
+For a retake, use the private [[work/props-final/render.sh|capture script]] in the study workspace. Set C to the game checkout and T to the private Wolf Road ten-location directory. Check that the study's src symlink points to the current checkout's source. From the props-final directory, use a fresh master folder and run `heavy bash render.sh`. Confirm all five stone sources loaded, then inspect the two new MP4s before replacing the shipped films. Preserve one copy of the previous films for comparison.
+
+## Earlier Blender rebuild procedure
 
 Use a separate scratch folder. Set RAW to the unpacked 125-model archive for the cathedral bell and the background footman. Set ORIGINALS to the Originals directory from the Edrun cast archive for aldwyn, teodor, varen, ilse, brannoc and mardek. Keep the high-resolution GLBs, reference art and intermediate files outside the game. The supplied manifest identifies the exact source meshes. A rebuild uses the existing recordings and needs no service calls.
 
@@ -62,7 +68,9 @@ For live scenes, [[leads.js]] checks the models before use. [[company.js]] poses
 
 ## Voice and lip timing
 
-The 52 spoken story takes are local files. [[voices.json]] lists their ElevenLabs voice and generation IDs, PCM digests and reviewed word boundaries in seconds. The bake reuses these boundaries only if the prepared audio still matches the digest. A new recording uses local alignment. Keep the same text keys as [[reel.ts]]. The four banquet takes fit the existing cuts. Loudness was matched at −17 LUFS. Gameplay arrival files are separate and remain unchanged.
+The 52 Act I story takes are local files. [[voices.json]] lists their ElevenLabs voice and generation IDs, PCM digests and reviewed word boundaries in seconds. The bake reuses these boundaries only if the prepared audio still matches the digest. A new recording uses local alignment. Keep the same text keys as [[reel.ts]]. The four banquet takes fit the existing cuts. Loudness was matched at −17 LUFS. Gameplay arrival files are separate and remain unchanged.
+
+Acts II and III share 144 story takes across 145 spoken cues. [[voices-later.json]] lists those takes and 26 battle calls. Their story timings use ElevenLabs word boundaries shifted by the 260 ms dialogue lead. The number 100 is split into two spoken words. To rebuild these two acts, append `--later` to **both** the prepare and pack commands below. Run each batch in its own working directory. Packing updates only that batch.
 
 To recreate [[speech.json]], use a fresh directory and an isolated copy of Blender 4.5 LTS with CG Poly Lip Sync 2.3.2 enabled, a default cube, and the existing English Vosk small 0.15 model on disk. The production film uses Blender 5.2 separately and reads the exported weights without an add-on. No service, model download or synthesis is needed for either build. With GAME, BLENDER45 and VOSK_MODEL set to absolute paths, run the following on this Mac.
 
@@ -84,3 +92,46 @@ The checked-in silent movie and [[public/campaign/BLENDKIT-CREDITS.txt|source cr
 To rebuild the outdoor exports, start from the prepared offline kit with its volume caches, texture maps, grass clusters, neck and cast data. From that working directory run the repository's [[art/campaign/blendkit/sprites.py|sprite baker]] and [[art/campaign/blendkit/bind.py|guide fitter]] with Blender in background mode. Keep the approved cart-v2 bindings when the meshes have not changed. Use Python with NumPy, Pillow and SciPy for [[art/campaign/blendkit/pack.py|packing]], [[art/campaign/blendkit/grass.py|verge cutouts]] and [[art/campaign/blendkit/cast.py|the other grooms]]. Rebuild the bindings whenever topology changes. Ship only the baked results in public/campaign/cinema. The optional detail path rejects incompatible vertex counts and retains the original model on missing data.
 
 Check the scene clock with pause, skip, replay and reduced motion. Compare the same camera on both versions. Include the live fallback, the moment Tam takes the lead, both hind feet on the walk, the three planted rows at dusk and the return to unlit farmland.
+
+## Acts II and III
+
+The seven road characters use the same rig and recorded performances as the live cast. [[road-marks.json]] defines their individual landmarks in unit-height mesh space. Use the decoded Tripo meshes from the cast review archive, with lowercase filenames in a separate source directory. Set ROAD to that directory and run these commands at the game root.
+
+```sh
+node art/feast/principals.mjs "$ROAD" public/campaign/cast mary fenn wenna ungar kael osk lene
+node art/feast/principals.mjs "$ROAD" public/campaign/detail --cinematic mary fenn wenna ungar kael osk lene
+```
+
+When adding a speaker or a silent return, list that character at the relevant stop in [[leads.js]]. Both detail levels use that list. [[company.js]] pins the selected model while an actor is on set. Check [[campaign-detail.test.ts]] after rebuilding, then check the bridge release, the forge and the spring reunion in motion. The reins and resting jaw are fitted separately in [[horse.js]].
+
+## Wolf Road opening study
+
+The first conversation on the Wolf Road reuses the silent film player in [[Feast.tsx]]. It spans 1,428 frames at 24 fps. [[reel.ts]] keys the twelve shots to the recorded lines and silent beats. The original live staging remains available for a missing movie, a changed cue or a decoder failure. The battle and the return to the road use their existing sets.
+
+The private working folder on the original Mac is `~/Documents/Codex/2026-12-16/tak/work/wolf-stones`. Keep the Blendkit downloads, intermediate GLBs and capture browser outside the static export. [[WOLF-ROAD-CREDITS.txt]] identifies the sources. The film uses only the finished movie and credits. Live Edrun scenery uses the separate projection pass below.
+
+The capture copy is based on commit `69ff344`. [[convert.py]] prepares the five models. [[arrange.js]] fits the runestones to the existing moving groups and applies snow in local space. [[final.cjs]] draws the twelve cues in [[takes.json]] through the live director at 1600 × 900. The capture process supplies models via local Playwright routes. Use the heavy queue for rendering and encoding. [[compact.py]] scales the silent master to 1440 × 810 with keyframes at the shot boundaries. Verify the timing against [[campaign-film.test.ts]] and review Mary's question and Teodor's hand placement after a recut.
+
+The contact pass lives in the private capture folder under `seat`. With the capture server running on port 48865, run [[dump.cjs]] there to separate the placed rocks from the moving slab. Run [[bake.py]] in Blender and [[fields.py]] in Python to build the two contact maps. The bake samples 32 ambient rays per exposed point on a 1 cm grid. [[ground.js]] uses the slab’s current position to displace the snow, shade the stone bases and bend the grass. The swept path depends only on shot time, so a seek gives the same impression in the snow as uninterrupted playback.
+
+From that same directory run `/usr/bin/python3 compose.py`, then `SET=1 heavy node cap.cjs master` and `heavy /usr/bin/python3 ../compact.py`. Leave STUDY and BASE unset for the game. The low camera in the detail comparison is for review only. The live fallback requires none of these files.
+
+
+## Edrun rocks and snow
+
+The latest private capture pass is in the `thaw` subfolder of the Wolf Road study. Keep the original `seat` frames for comparisons. In `thaw` run [[dump.cjs]] from the parent seat folder with the local [[dump.js]] and use the same Blender bake and field generation described above. Run `/usr/bin/python3 film.py` to assemble the revised renderer, followed by the same master and compact commands. The close shot in cue 6b1-8 uses frames 63–124. Sample the posed boots again with [[feet.cjs]] after a rig or step change. [[powder.js]] and the footprint shader depend on shot progress and need no playback history.
+
+For live views, [[unpack.py]] reads the private scans, [[survey.py]] samples six faces in Blender and [[atlas2.py]] packs the projections and reduced depths into [[outcrop.webp]] and [[outcrop.json]]. Keep only those two outputs in the game, under public/campaign and src/game/campaign respectively. The six rows are the two moss stones, boulder, shelf, ridge and rune. [[outcrops.ts]] builds the surfaces, aligns the seams and bakes ground contacts at scene creation. The battle shelf keeps its top level, and missing texture data falls back to the previous rocks. Never change scenario boxes to fit a scan. Run [[campaign-outcrops.test.ts]] and verify the Wolf Road, Stair Village, Troll Bridge and a battle through the campaign menu after a rebake.
+
+## Cinematic stonework across Edrun
+
+[[stonePlaces.js]] places the mill race and abbey on the shared campaign landscape, then dresses the later sets in metres. [[stoneKit.js]] fits the same placements to either the baked live surfaces or the private source meshes. Keep the three cuts in the order plain thorn, split tip, double cut. The common thorn is already painted into the live atlas. The first stone and its contact shadow travel together on Wolf Road. The spring marker group leaves on the cut to Lene’s door.
+
+For a master capture on the original workstation, set `EDRUN_STONES` to `~/Documents/Codex/2026-12-16/tak/work/wolf-stones/ten/private` using the expanded home path. The five GLBs are local Blender exports at source mesh and texture resolution. Keep the downloads and GLBs outside the repository, exports and web roots. See [[public/campaign/WOLF-ROAD-CREDITS.txt|the asset credits]]. Use the normal static build on loopback and install [[stone-masters.cjs]] in the Playwright capture browser before navigation.
+
+```js
+await require('./art/feast/stone-masters.cjs')(page);
+await page.goto('http://127.0.0.1:48744/?stoneMaster=1');
+```
+
+The helper handles only five exact filenames in that browser. Navigate through Campaign, select high quality and wait for the set and cast to finish loading. A missing master must fail the capture. Omit the query parameter for the live fallback. Wolf Road plays the current film by default. For retakes, use the 3D director as in the private Wolf Road study. The ten-location review harness in the private `ten` directory uses [[capture.cjs]] with `FULL=1` and the same route helper. Its detail views are review angles only. Always compare at matching cue, time, camera and weather. Check [[campaign-stone-places.test.ts]] for the cart clearance, rewind and fallback tests.

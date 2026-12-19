@@ -1,4 +1,5 @@
 // Instanced drawing without allocation: set the pen, then stamp a shape wherever it belongs.
+import type { StainLayer } from './blood.ts';
 import * as THREE from 'three';
 import type { Model } from './stonewatch.ts';
 import { depth, fx } from './material.ts';
@@ -11,6 +12,7 @@ export const pen = {
 };
 const BIG = new THREE.Sphere(new THREE.Vector3(), 1e5);
 export class Batch {
+  stain?: StainLayer;
   mesh: THREE.InstancedMesh; n = 0; private cap: number; private at: THREE.InstancedBufferAttribute[] = [];
   constructor(geo: THREE.BufferGeometry, o: { cap?: number; mat?: THREE.Material; cast?: boolean; receive?: boolean } = {}) {
     this.cap = o.cap ?? 32; this.mesh = new THREE.InstancedMesh(geo, o.mat ?? fx, this.cap);
@@ -38,6 +40,7 @@ export class Batch {
   begin() { this.n = 0; }
   put(m: THREE.Matrix4) {
     if (this.n >= this.cap) this.grow(this.cap * 2);
+    this.stain?.put(this.mesh, this.n);
     const i = this.n++, [M, C, A, B] = this.at, e = m.elements, a = M.array as Float32Array; let o = i * 16; for (let k = 0; k < 16; k++) a[o + k] = e[k];
     o = i * 3; C.array[o] = pen.r; C.array[o + 1] = pen.g; C.array[o + 2] = pen.b;
     o = i * 4; A.array[o] = pen.wear; A.array[o + 1] = pen.scorch; A.array[o + 2] = pen.seed; A.array[o + 3] = pen.sel;
@@ -45,11 +48,12 @@ export class Batch {
   }
   end() {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
+    this.stain?.end(this.n);
     for (const a of this.at) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
   }
   /** For scenery that never moves. */
   static still(geo: THREE.BufferGeometry, o: ConstructorParameters<typeof Batch>[1] = {}, at: THREE.Matrix4[] = [new THREE.Matrix4()]) {
     const b = new Batch(geo, { cap: at.length, ...o }); pen.reset(); at.forEach((m, i) => { pen.seed = (i * 0.137) % 1; b.put(m); }); b.end(); return b;
   }
-  dispose() { this.mesh.geometry.dispose(); this.mesh.dispose(); }
+  dispose() { this.stain?.dispose(); this.mesh.geometry.dispose(); this.mesh.dispose(); }
 }
