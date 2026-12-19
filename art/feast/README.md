@@ -4,7 +4,13 @@ The five Great Hall shots run for 568 frames at 24 fps. The approach to Kingsbel
 
 For local review, serve the static export with HTTP byte ranges enabled. A request for the first 512 bytes of the MP4 should return status 206. Check Back, Next and reduced motion as well as uninterrupted playback. A server that only returns the whole file can play the movie from the beginning while showing the live hall when a seek is needed.
 
-## Rebuilding
+## Current campaign films
+
+The current masters use the live campaign director captured offline at 2560 × 1440 and downsampled to 1080p at 24 fps. The Feast has 568 frames and Wolf Road has 1,428. Keep the dialogue clock and cue boundaries in [[reel.ts]] unchanged. The Feast already includes moving moths. Add `?liveCloth=1` to the game URL to review the 3D fallback.
+
+For a retake, use the private [[work/props-final/render.sh|capture script]] in the study workspace. Set C to the game checkout and T to the private Wolf Road ten-location directory. Check that the study's src symlink points to the current checkout's source. From the props-final directory, use a fresh master folder and run `heavy bash render.sh`. Confirm all five stone sources loaded, then inspect the two new MP4s before replacing the shipped films. Preserve one copy of the previous films for comparison.
+
+## Earlier Blender rebuild procedure
 
 Use a separate scratch folder. Set RAW to the unpacked 125-model archive for the cathedral bell and the background footman. Set ORIGINALS to the Originals directory from the Edrun cast archive for aldwyn, teodor, varen, ilse, brannoc and mardek. Keep the high-resolution GLBs, reference art and intermediate files outside the game. The supplied manifest identifies the exact source meshes. A rebuild uses the existing recordings and needs no service calls.
 
@@ -128,4 +134,4 @@ await require('./art/feast/stone-masters.cjs')(page);
 await page.goto('http://127.0.0.1:48744/?stoneMaster=1');
 ```
 
-The helper handles only five exact filenames in that browser. Navigate through Campaign, select high quality and wait for the set and cast to finish loading. A missing master must fail the capture. Omit the query parameter for the live fallback. The previously rendered Wolf Road film still plays where available. For retakes, use the 3D director as in the private Wolf Road study. The ten-location review harness in the private `ten` directory uses [[capture.cjs]] with `FULL=1` and the same route helper. Its detail views are review angles only. Always compare at matching cue, time, camera and weather. Check [[campaign-stone-places.test.ts]] for the cart clearance, rewind and fallback tests.
+The helper handles only five exact filenames in that browser. Navigate through Campaign, select high quality and wait for the set and cast to finish loading. A missing master must fail the capture. Omit the query parameter for the live fallback. Wolf Road plays the current film by default. For retakes, use the 3D director as in the private Wolf Road study. The ten-location review harness in the private `ten` directory uses [[capture.cjs]] with `FULL=1` and the same route helper. Its detail views are review angles only. Always compare at matching cue, time, camera and weather. Check [[campaign-stone-places.test.ts]] for the cart clearance, rewind and fallback tests.

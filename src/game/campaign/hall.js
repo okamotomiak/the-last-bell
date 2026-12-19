@@ -1,3 +1,4 @@
+import { braid } from './braid.js';
 import { GroundContacts } from './outcrops.ts';
 import { palace } from './props.js';
 // The family table in Kingsbell. The bare yoke returns after the flight.
@@ -182,6 +183,7 @@ export function hall(kit, high = true) {
     moon.position.set(s * 3.21, 1.61, -1.04);
     scene.add(moon);
   }
+  const bellLines=[];
   for (let j = 0; j < 14; j++)
     for (let i = -5; i <= 5; i++)
       part('body_ashlar', (i + (j % 2) * 0.5) * 1.12, j * 0.51 - 1.28, -4.55, 1.14, 0.53, 0.58).rotation.y =
@@ -191,7 +193,7 @@ export function hall(kit, high = true) {
     const x = side * 0.95;
     add(block, boards, x, 0.97, -2.73, 0.145, 3.78, 0.155);
     add(block, boards, x * 0.71, 2.49, -2.73, 0.083, 0.606, 0.13).rotation.z = side * 0.78;
-    add(cylinder, mat(0xbb884d), side * 0.616, 1.495, -2.62, 0.017, 2.5, 0.017);
+    bellLines.push(add(cylinder, mat(0xbb884d), side * 0.616, 1.495, -2.62, 0.017, 2.5, 0.017));
     part('live_pulley', side * 0.616, 2.74, -2.62, 0.92, 0.9, 0.92).rotation.y = Math.PI / 2;
     {
       const mount = add(cylinder, brass, side * 0.616, 0.235, -2.62, 0.032, 0.066, 0.032);
@@ -368,6 +370,18 @@ export function hall(kit, high = true) {
     handle: new T.Vector3(),
     drape(assets, time) {
       if (!assets) return;
+      if (bellLines.length && assets.prop_ropeD && assets.prop_ropeN) {
+        // Both ends are fastened in the hall. Only the free lines outside swing.
+        const yarn=new T.MeshStandardMaterial({map:assets.prop_ropeD,normalMap:assets.prop_ropeN,color:0xdab385,roughness:.88});
+        woven.add(yarn);
+        for (const line of bellLines.splice(0)) {
+          const anchor=line.position.clone();
+          const a=anchor.clone(),b=anchor.clone();
+          a.y=2.74;b.y=.235;
+          braid(scene,yarn,o=>(woven.add(o),o))([a,anchor,b],b);
+          line.visible=false;
+        }
+      }
       drift ??= hangings(scene, panels, assets, o => (woven.add(o), o));
       drift?.(time);
     },

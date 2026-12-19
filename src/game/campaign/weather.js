@@ -1,3 +1,4 @@
+import {loadObject,objectList} from './objectKit.js';
 import { castAt } from './detail.js';
 import { loadPortrait } from './portrait.js';
 import { loadWeave, weaveList } from './weave.js';
@@ -57,6 +58,8 @@ export function wardrobe(dense) {
   }
   function preload(stop) {
     const loads = weaveList(stop, dense).map(key => load(key, () => loadWeave(key, signal, loader)));
+    if (dense) for (const key of objectList(stop))
+      loads.push(load('prop_'+key, () => loadObject(key,signal,loader)));
     if (dense && castAt(stop).length) {
       for (const key of ['iris0','iris1','iris2', ...castAt(stop)]) {
         loads.push(load(key.startsWith('iris') ? key : 'face'+key, () => loadPortrait(key, signal, loader)));

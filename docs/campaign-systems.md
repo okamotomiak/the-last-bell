@@ -43,11 +43,17 @@ Use [[art/sky/bake.py|the sky baker]] with the original Sky Lab folder as its on
 
 ## Wildlife and weather
 
-[[src/game/campaign/living/cues.js|Cue assignments]] select wildlife, storm strength and stereo sound beds. [[src/game/campaign/living/inserts.js|Timed inserts]] run inside the original line clock. Keep both ends of a speaking shot visible and return to the director's lens. The live layer uses [[src/game/campaign/living/index.js|scene ownership and restoration]] around each draw. Only the existing silent feast master needs the small canvas overlay in [[src/game/campaign/living/plate.ts|Candle plate]]. A replacement master that includes the moths should disable that overlay. Leave [[src/game/campaign/playback.ts|voice timing and mouth analysis]] independent of environmental audio.
+[[src/game/campaign/living/cues.js|Cue assignments]] select wildlife, storm strength and stereo sound beds. [[src/game/campaign/living/inserts.js|Timed inserts]] run inside the original line clock. Keep both ends of a speaking shot visible and return to the director's lens. The live layer uses [[src/game/campaign/living/index.js|scene ownership and restoration]] around each draw. The current Feast master already includes the candle moths. Keep [[src/game/campaign/living/plate.ts|the legacy candle overlay]] off to avoid a second swarm. Leave [[src/game/campaign/playback.ts|voice timing and mouth analysis]] independent of environmental audio.
 
 The free source studies live under work/bk-cuts/wildlife and work/bk-cuts/storm in the project workspace. Only runtime exports and [[public/campaign/living/Credits.txt|credits]] ship. Keep the three external crow textures with the GLB. The hare needs the Basis transcoder. Rain has 144 frames of two signed 32-bit counts followed by XYZ floats. The indexed bee stores ten floats per vertex followed by per-piece 32-bit triangle indices. Moth paths retain tracks 79, 66 and 15, in that order. Fireflies retain the 52 paths sampled by the study. Re-exporting the raw Blender bakes without compaction would invalidate these indices.
 
 On high quality use all baked paths and the 512 × 288 ground reflection for wide flat shots. In live previews, sustained slow frames reduce rain batches and reflection frequency. Low skips the reflection pass, the bee and the live candle macro. Reduced motion stays on the base set. A missing layer must leave the base camera, set and dialogue usable. Keep the gate hill's long fog range and avoid planar reflections on that slope. For a shot with a new character or a mounted exit, expose its visible rig through the ensemble and test the foot contacts with [[tests/campaign-living.test.ts|the campaign layer tests]].
+
+## Prop interactions
+
+[[src/game/campaign/stageObjects.js|Prop choreography]] uses the current cue and actor poses. Check the hands at approach, contact, release and after rewinding. [[src/game/campaign/braid.js|Bell ropes]] follow the hands during the pull. Check the position of the crown after Teodor turns and the cup after Varen lets go.
+
+[[src/game/campaign/objectKit.js|The loader]] requests just the assets for the current stop. Keep the original props available when replacements fail to load. To repack, run `/usr/bin/python3 art/feast/pack_props.py /path/to/props8` from the game root with the private study and NumPy installed. Include [[public/campaign/objects/Credits.txt|the credits]] with the derived assets. Run [[tests/campaign-objects.test.ts|contact and rewind tests]] after changing rigs or animation timing.
 
 ## Extending the campaign
 

@@ -1,3 +1,4 @@
+import { stageObjects } from './stageObjects.js';
 import { perform } from './acting.js';
 import { hangings, standards } from './standards.js';
 import { layers, retained } from './living/cues.js';
@@ -376,6 +377,7 @@ function setFor(map, key, ending) {
     for (const i of [-1, 1]) {
       put('body_post', x + i * 1.64, (y + 0.7) / 2, z, 0.115, y + 0.7, 0.115);
       const cord = put('peg', x + i * 0.55, 0.47 + y * 0.5, z + 0.27, 0.072, y - 0.05, 0.072);
+      cord.userData.hang = cord.position.clone();
       cord.material = paint(0xe9b359);
       cord.material.emissive.setHex(0x674012);
       props[i === -1 ? 'left' : 'right'] = cord;
@@ -487,6 +489,7 @@ function setFor(map, key, ending) {
     );
     for (const x of [-4.5, 3.8, 4.58]) {
       torch(x, -2, 3.5);
+      const start=scene.children.length;
       put('land_rock', x, 3.08, -1.86, 0.42, 0.5, 0.37);
       for (let side of [-1, 1]) {
         put(0x221614, x + side * 0.08, 3.12, -1.677, 0.067, 0.09, 0.06);
@@ -494,6 +497,7 @@ function setFor(map, key, ending) {
         bone.rotation.z = side * 1.01;
         bone.material = paint(0xe6d1a3);
       }
+      (props.markers ??= []).push(...scene.children.slice(start));
     }
   }
   if (key.startsWith('tomb') || key === 'orders') {
@@ -759,7 +763,8 @@ function setFor(map, key, ending) {
         place('tent', x * 1.7, -2 + back, 0.056, -x * 0.26);
       }
       if (ending) {
-        props.stains = fallenCloak(put(0x781d11, -0.58, 0.048, -1.01, 1.34, 0.061, 0.81, 0.41), own);
+        props.cloak = put(0x781d11, -0.58, 0.048, -1.01, 1.34, 0.061, 0.81, 0.41);
+        props.stains = fallenCloak(props.cloak, own);
         if (map.props?.stallion) props.steed = leadHorse(map.props, scene, map.weather?.assets.locks);
       }
       if (ending || key === 'council') {
@@ -935,6 +940,7 @@ function setFor(map, key, ending) {
   }
   return {
     scene,
+    own,
     // Keep the established night, interior and tomb lighting intact.
     sun: !dark && ['wolf', 'stair', 'hut', 'moor', 'bridge', 'ropes', 'ash', 'camp', 'gates', 'spring'].includes(key) ? sun : null,
     props,
@@ -981,6 +987,7 @@ export function roadCompany(map, models, detail) {
       set = setFor(map, shot, ending);
       actors = company(models, { ...detail }, map.weather?.assets);
     }
+    const pieces = stageObjects(set,map,shot,ending);
     actors.hide();
     set.tick(t, calm ? { ...frame, progress: 0.5 } : frame);
     const move = shot === 'wolf' && cue.id === '6b1-8',
@@ -1216,7 +1223,15 @@ export function roadCompany(map, models, detail) {
           if (shot === 'tower' && ending) {
             p.position.x = -side * 0.68;
             p.rotation.y = side * (0.93 + 0.58 * (cue.line >= 5 ? 1 : 0));
-            if (cue.line === 7) p.position.y = -0.117 * ease(u, 0.19, 0.71);
+            if (cue.line >= 7) {
+              const bend = cue.line === 7 ? ease(u,.19,.71) : cue.line === 8 ? 1-ease(u,0,.62) : 0;
+              // Transfer weight through bent legs, keeping the boots on the floor.
+              for (const j of [4,8]) {
+                p.performanceRig.b[j].rotation.x -= .38*bend;
+                p.performanceRig.b[j+1].rotation.x += .76*bend;
+              }
+              p.position.y = -.062*bend;
+            }
           }
           if (cue.id === '13b1-4' && name === 'Varen') p.position.z = 0.47;
           if (shot === 'spring') {
@@ -1293,7 +1308,7 @@ export function roadCompany(map, models, detail) {
         if (set.props.lamp) set.props.lamp.position.copy(actors.palm('Ilse', -1)).y -= 0.24;
       }
     }
-    if (hut) {
+    if (hut && !pieces.tools) {
       actors.grasp('Wenna', V(-0.77, 1, -0.08), 1, 1);
       const hand = actors.palm('Wenna', 1);
       set.props.spear.position.copy(hand);
@@ -1351,6 +1366,7 @@ export function roadCompany(map, models, detail) {
     if (shot === 'forge' && cast.Osk)
       for (const side of [-1, 1]) actors.grasp('Osk', V(-0.196, 1.014, -0.13 - side * 0.14), 1, side);
     if (shot === 'ash' && ending && cast.Teodor) {
+      set.props.right.position.copy(set.props.right.userData.hang);
       const k = cue.line === 4 ? ease(u, 0.11, 0.79) : cue.line > 4 ? 1 : 0;
       actors.grasp('Teodor', V(0.54, 1.26, -0.59), k, -1);
       const rope = set.props.right,
@@ -1362,24 +1378,15 @@ export function roadCompany(map, models, detail) {
       set.props.steed.root.visible = mounted;
       if (mounted) set.props.steed.ride(cast.Varen, actors, 5.42 * u, t, calm ? 0 : sample(0, t));
     }
-    if (set.props.cup) {
+    if (set.props.cup && !pieces.cup) {
       const down = cue.line < 6 ? 0 : cue.line === 6 ? u : 1;
       actors.grasp('Varen', V(0.56, 1.29, -0.26), 1 - down, -1);
       set.props.cup.position.copy(actors.palm('Varen', -1)).lerp(V(0.62, 1.19, -1.32), down);
     }
-    if (set.props.crown) {
-      // Reach for the rim, never pull the diadem down towards a bent wrist.
-      const placement = cue.line ? 1 : ease(frame.progress, 0, 0.215);
-      actors.headwear('Teodor', set.props.crown, 0.139 * (1 - placement));
-      if (cast.Ilse && !cue.line) {
-        const rim = set.props.crown.position.clone().add(V(0.111, 0.01, -0.029));
-        actors.grasp('Ilse', rim, 1 - ease(frame.progress, 0.225, 0.45), -1);
-      }
-      if (cue.line === 0) {
-        const hand = V(0.16, 1.07 + u * 0.22, 0.14);
-        actors.grasp('Teodor', hand, ease(u, 0.39, 0.58), -1);
-        actors.grasp('Varen', hand, ease(u, 0.39, 0.58), 1);
-      }
+    if (set.props.crown && cue.line === 0) {
+      const hand = V(0.16, 1.07 + u * 0.22, 0.14);
+      actors.grasp('Teodor', hand, ease(u, 0.39, 0.58), -1);
+      actors.grasp('Varen', hand, ease(u, 0.39, 0.58), 1);
     }
     if (shot === 'tower' && ending) {
       const ring =
@@ -1392,7 +1399,7 @@ export function roadCompany(map, models, detail) {
               : 0;
       const pull = cue.line === 7 ? ease(u, 0.14, 0.81) : cue.line >= 8 ? 1 : 0;
       set.props.gong.rotation.z = 0.41 * ring;
-      for (const [n, side, rope] of [
+      if(!pieces.ropes) for (const [n, side, rope] of [
         ['Varen', 1, set.props.left],
         ['Teodor', -1, set.props.right],
       ]) {
@@ -1404,7 +1411,7 @@ export function roadCompany(map, models, detail) {
         rope.position.z = T.MathUtils.lerp(hand.z, actors.palm(n, side).z, reach);
       }
     }
-    if (hut && cast.Hedda)
+    if (hut && !pieces.tools && cast.Hedda)
       for (const side of [-1, 1]) actors.grasp('Hedda', V(0.61, 0.83, 0.69 + side * 0.21), 0.87, side);
     if (set.props.handLight) {
       const { lamp, handLight, lightGlass } = set.props;
@@ -1425,7 +1432,7 @@ export function roadCompany(map, models, detail) {
     if (shot === 'spring') {
       set.props.supper.visible = cue.line === 2;
       set.props.marker.visible = cue.line === 0;
-      if (cue.line === 2) {
+      if (cue.line === 2 && !pieces.bowl) {
         const grip = V(0.74 - 0.38 * u, 0.98, 0.61);
         actors.grasp('Brannoc', grip, 1, -1);
         actors.grasp('Mary', grip, ease(u, 0.38, 0.79));
@@ -1437,6 +1444,8 @@ export function roadCompany(map, models, detail) {
     const wet = !!rain && !retained[rain] && !sheltered;
     // Resolve facial landmarks and head turns before sampling hair and beard roots.
     if (map.weather?.assets.iris0) perform(cast, map.weather.assets, frame, clock, calm, sheltered);
+    // Pose props after head turns, but before the cloth and beard sample the skin.
+    pieces.pose({actors,cast,t,cue,u:calm?.5:frame.progress});
     actors.dress(sheltered ? t * .36 : t, sheltered ? .14 : 1, wet, shot);
     const target = cast[speaker],
       portrait = camera.aspect < 1.02;
@@ -1762,6 +1771,51 @@ export function roadCompany(map, models, detail) {
         at = V(0.49, 1.18, 1.72);
         aim = V(0.51, 1.086, 0.51);
         fov = 34;
+      }
+    }
+    // Keep the hands and the object in the same frame during silent actions.
+    // Portrait framing keeps the original wider views.
+    if (!portrait) {
+      if (cue.id === '7b1-1' && pieces.markers) {
+        at = V(4.37 + .32*u, 2.76 + .41*u, -.17 - .36*u);
+        aim = V(4.22 + .21*u, 2.835 + .125*u, -1.68);
+        fov = 39 - 6*u;
+      }
+      if (cue.id === '14b0-1' && pieces.tools) {
+        at = V(-1.15 + .16*u, 1.31 + .03*u, 1.66 + .17*u);
+        aim = V(.509, 1.155 + .07*u, .726);
+        fov = 50 - 5*u;
+      }
+      if (cue.id === '11e0-0' && pieces.cloak) {
+        at = V(.022 - .715*u, 1.44 - .587*u, .54 - .369*u);
+        aim = V(-.53 - .045*u, .081, -1);
+        fov = 38 + 4*u;
+      }
+      if (cue.id === '11e1-6' && pieces.cup) {
+        at = V(-.64, 1.58 + .15*u, .68 - .45*u);
+        aim = V(.635, 1.314 - .117*u, -.32 - .696*u);
+        fov = 31 - 6*u;
+      }
+      if (cue.id === '13e0-5' && pieces.ropes) {
+        at = V(.63 - .85*u, 1.56 + .14*u, 2.56 - .37*u);
+        aim = V(0, 1.49 + .093*u, .06);
+        fov = 42 - 6*u;
+      }
+      if (cue.id === '13e0-7' && pieces.ropes) {
+        at = V(-.325 + .56*u, 1.65 + .12*u, 2.42 + 1.29*u);
+        aim = V(0, 1.534 + .22*u, -.177);
+        fov = 53 + 2*u;
+      }
+      if (cue.id === '13e1-0') {
+        const close = ease(frame.progress,0,.47), wide = ease(frame.progress,.28,.64);
+        at.lerp(V(.439-.354*close,1.875-.136*close,1.64+.137*close),1-wide);
+        aim.lerp(V(.868-.126*close,1.716-.126*close,.01),1-wide);
+        fov = T.MathUtils.lerp(29+4*close,42,wide);
+      }
+      if (cue.id === '13e2-2' && pieces.bowl) {
+        at = V(.52+.24*u,1.31+.028*u,2.49-.31*u);
+        aim = V(.598-.128*u,1.058-.076*u,.676);
+        fov = 53-13*u;
       }
     }
     camera.position.copy(at);

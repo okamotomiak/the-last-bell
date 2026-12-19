@@ -297,6 +297,8 @@ export function director(models, map, hall, detail = {}) {
     if (reaction || id === '1b1-0') {
       const release = reaction ? 1 - ease(t, 0.89, 1.54) : 1;
       troupe.grasp('Varen', hall.grip, release);
+      // Keep the fingers closed on the stem until the foot rests on the table.
+      cast.Varen.performanceRig.b[13].rotation.z = -1.14 * (reaction ? 1 - ease(t, .82, 1.1) : 1);
     }
     const named = cast[speaker] || cast.Varen || cast.Teodor || cast.Guard;
     // Resolve facial landmarks and head turns before sampling hair and beard roots.
