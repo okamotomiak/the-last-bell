@@ -26,6 +26,7 @@ import { uniforms } from './material.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
 import { Particles } from './particles.ts';
 import { HZ, tickOf } from './types.ts';
+import { atmosphere } from './atmosphere.js';
 import { World } from './world.ts';
 
 /** how fast a siege with nothing going on runs */
@@ -67,6 +68,19 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     return () => { current = false; };
   }, [painter, world]);
   useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);
+  const air = useRef<ReturnType<typeof atmosphere> | null>(null);
+  useEffect(() => {
+    const pass = atmosphere(gl, quality, 'all', undefined, true);
+    air.current = pass;
+    return () => { air.current = null; pass.dispose(); };
+  }, [gl, world, quality]);
+  // Render after all camera, particle and picking updates. The native draw
+  // remains available while the sky textures load and on low-end hardware.
+  useFrame((_, raw) => {
+    if (!air.current) return gl.render(scene, camera);
+    air.current.observe(raw);
+    air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value });
+  }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
   // Retain the complete build while the worker prepares its first frame.

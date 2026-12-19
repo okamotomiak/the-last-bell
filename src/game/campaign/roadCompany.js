@@ -615,6 +615,8 @@ function setFor(map, key, ending) {
   if (key === 'tomb3') props.cup = put('peg', 0, 1.21, -1.21, 0.119, 0.26, 0.119);
   return {
     scene,
+    // Keep the established night, interior and tomb lighting intact.
+    sun: !dark && ['wolf', 'stair', 'hut', 'moor', 'bridge', 'ropes', 'ash', 'camp', 'gates', 'spring'].includes(key) ? sun : null,
     props,
     tick: (t, f) => update.forEach((run) => run(t, f)),
     dispose() {
@@ -1402,7 +1404,7 @@ export function roadCompany(map, models, detail) {
     camera.fov = fov;
     camera.near = 0.04;
     camera.updateProjectionMatrix();
-    return { scene: set.scene, distance: at.distanceTo(aim) };
+    return { scene: set.scene, sky: set.sun ? set : null, distance: at.distanceTo(aim) };
   }
   return { film, dispose };
 }

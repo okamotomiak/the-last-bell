@@ -29,6 +29,11 @@ const header = /* glsl */ `
   uniform float baked, uTime;
   #ifdef ATLAS
     uniform float atlasView;
+    #ifdef SKY_REFLECTION
+      uniform float mirror;
+      uniform sampler2D tDiffuse;
+      uniform mat4 textureMatrix;
+    #endif
   #else
     uniform float uWet, mirror;
     uniform vec3 uWind;
@@ -110,7 +115,7 @@ const color = /* glsl */ `
   vec3 sky = mix(vec3(.82,.89,.92),vec3(.21,.43,.64),smoothstep(.08,.88,R.y));
   float bend = sin(60.*R.z+9.*p.x)*.024+.025*sin(R.x*87.);
   sky = mix(vec3(.045,.099,.049),sky,smoothstep(.11,.32,R.y+bend));
-  #ifdef MIRROR
+  #if defined(MIRROR) && !defined(SKY_REFLECTION)
     vec2 uv = riverProjection.xy/max(riverProjection.w,.001)+N.xz*vec2(.08,.18);
     sky = mix(sky,texture2D(tDiffuse,clamp(uv,.003,.997)).rgb,mirror*.64);
   #endif
@@ -125,6 +130,9 @@ const color = /* glsl */ `
   float sun = max(dot(R,normalize(vec3(.34,.74,-.54))),0.);
   vec3 glint = vec3(1.,.9,.70)*pow(sun,185.-.01*440.)*.27;
   vec3 water = mix(bedCol,sky,.055+fres*.88)+glint;
+  #ifdef SKY_REFLECTION
+    water = mix(water, bedCol+.028*sky+glint*.57,skyMix);
+  #endif
   water += vec3(.045,.068,.062)*(h-.32)*smoothstep(.0,.13,d);
   #ifdef ATLAS
     float streak = smoothstep(.51,.79,h+field.x*.29);
@@ -149,6 +157,22 @@ export function riverShader(impacts: string) {
       .replace('#include <color_fragment>', color.replace('#include <river_impacts>', impacts))
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix)*N);')
       .replace('#include <opaque_fragment>', `
+        #ifdef SKY_REFLECTION
+          vec3 environment = daySky(R);
+          #if defined(ATLAS) || defined(MIRROR)
+            #ifdef ATLAS
+              vec4 pr = textureMatrix*vec4(riverPosition.x,-riverPosition.z,0.,1.);
+            #else
+              vec4 pr = riverProjection;
+            #endif
+            vec2 coord = pr.xy/max(.001,pr.w)+N.xz*vec2(.066,.25);
+            float edge = 1.-smoothstep(.472,.524,max(abs(coord.x-.5),abs(coord.y-.5)));
+            if(mirror>0.) environment = mix(environment,texture2D(tDiffuse,clamp(coord,.002,.998)).rgb,mirror*edge);
+          #endif
+          float amount = clamp(.075+.79*fres+.18*pow(1.-nv,2.),.06,.87);
+          outgoingLight=mix(outgoingLight,environment,amount*skyMix*(1.-min(.72,foam))*(.4+.60*smoothstep(.0,.18,d)));
+          outgoingLight+=.41*skyMix*pow(max(dot(R,solarVector),0.),148.)*vec3(1.,.7,.3);
+        #endif
         #ifdef ATLAS
           ${aerialPerspective('riverPosition')}
         #endif

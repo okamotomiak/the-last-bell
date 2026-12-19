@@ -1,3 +1,4 @@
+import { composite } from '../view/skylight.js';
 import * as T from 'three';
 
 // A single colour/depth pass for close dialogue. Distances are camera-space
@@ -10,6 +11,7 @@ export function lens(renderer, low) {
     samples: Math.min(2, renderer.capabilities.maxSamples),
   });
   const u = {
+    airLight: { value: null }, hasAir: { value: false }, solarTint: { value: new T.Vector3() },
     image: { value: target.texture },
     depth: { value: target.depthTexture },
     focal: { value: new T.Vector3() },
@@ -23,7 +25,7 @@ export function lens(renderer, low) {
     new T.ShaderMaterial({
       uniforms: u,
       vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-      fragmentShader: `
+      fragmentShader: composite + `
     varying vec2 v;
     uniform sampler2D image,depth;
     uniform vec3 focal;
@@ -46,6 +48,7 @@ export function lens(renderer, low) {
         }
         c/=15.;
       }
+      c=illuminate(c,v);
       // Warm lamplight and blue stone stay distinct even in the shadows.
       c=mix(c,c*vec3(.28,.385,.66)+vec3(.001,.002,.006),dusk);
       if (dusk>.0) {
@@ -67,7 +70,7 @@ export function lens(renderer, low) {
   quad.frustumCulled = false;
   screen.add(quad);
   return {
-    shoot(scene, camera, focus, dusk) {
+    shoot(scene, camera, focus, dusk, filter = null) {
       const { width, height } = renderer.domElement;
       target.setSize(width, height);
       u.pixel.value.set(1.4 / width, 1.4 / height).multiplyScalar(height / 830);
@@ -75,6 +78,10 @@ export function lens(renderer, low) {
       u.dusk.value = dusk;
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      const air = filter?.(target);
+      u.hasAir.value = !!air;
+      u.airLight.value = air?.airLight.value ?? null;
+      if (air) u.solarTint.value.copy(air.solarTint.value);
       renderer.setRenderTarget(null);
       renderer.render(screen, ortho);
     },

@@ -1,0 +1,10 @@
+The Last Bell · Skies of Edrun
+
+Storm Coming Skydome by Mr_Lamppost (CC0)
+https://www.blendkit.com/asset-gallery-detail/d58d57ed-3352-46d7-8ad8-cd60bef08475/
+
+Wasteland Clouds by Poly Haven (CC0)
+https://www.blendkit.com/asset-gallery-detail/36578c7e-a297-4cb0-933e-e8c5f3ac78e5/
+
+https://creativecommons.org/publicdomain/zero/1.0/
+Cropped upper hemispheres, normalized to median luminance, resized and log encoded for real-time rendering.

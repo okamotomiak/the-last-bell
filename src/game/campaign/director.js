@@ -180,6 +180,12 @@ export function director(models, map, hall, detail = {}) {
         return wideView([-28.9 + 1.32 * u, 5.55 - 1.76 * u, 16.6 + u], [-21.88 - u, 2.49, 13.66 + u], 43);
       if (id === '5b0-0' && map.props.lesson)
         return wideView([-36.32 - 0.27 * u, 2.56 - 0.17 * u, 20.88 - 0.33 * u], [-36.5, 2.1, 19.96], 42);
+      // The second abbey card looks down the wooded evacuation route.
+      if (id === '5b0-1') {
+        const y = map.hm.h(-34.5, 4.12) + 0.77;
+        return wideView([-34.5 - 0.41 * u, y + 0.06 * u, 4.12 - 0.5 * u],
+          [-39.5 - 0.24 * u, y + 0.6 + 0.06 * u, 5.92 - 0.32 * u], 52);
+      }
       if (id === '5e0-0' && map.props.team)
         return wideView([-36.5 + 1.1 * u, 3.31 + 0.44 * u, 25.91], [-39.8 + (calm ? 0 : elapsed) * 0.372, 2.26, 21.75], 36);
       if (id === '4b0-0' && map.props.tent)

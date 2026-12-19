@@ -1,4 +1,5 @@
 // One plane and reflection pass per world. All movement here is visual.
+import { clouds } from './skylight.js';
 import { riverShader } from './river.ts';
 import { offshore } from '../coast.ts';
 import * as T from 'three';
@@ -221,6 +222,9 @@ const fragmentShader = /* glsl */ `
     float grazing = 1.-clamp(dot(view,n),0.,1.);
     float fres = .02006+.98*pow(grazing,5.);
     vec3 reflected = mix(sky,horizon,.24+.76*pow(grazing,3.));
+    #ifdef SKY_REFLECTION
+      reflected = mix(reflected, daySky(reflect(-view,n)), skyMix);
+    #endif
     #ifdef MIRROR
       if (mirror > .0) {
         vec2 base = projected.xy/max(.001,projected.w);
@@ -229,7 +233,11 @@ const fragmentShader = /* glsl */ `
         vec2 blur = vec2(.0014,.0023)*(1.+.5*uWet);
         vec3 image = .5*texture2D(tDiffuse,sampleAt).rgb +
           .25*(texture2D(tDiffuse,sampleAt+blur).rgb+texture2D(tDiffuse,sampleAt-blur).rgb);
-        reflected = mix(reflected,image,.88*mirror);
+        #ifdef SKY_REFLECTION
+          reflected = mix(reflected,image,(.88+.05*skyMix)*mirror);
+        #else
+          reflected = mix(reflected,image,.88*mirror);
+        #endif
       }
     #endif
     float sun = max(dot(reflect(-normalize(sunD),n),view),0.);
@@ -246,7 +254,11 @@ const fragmentShader = /* glsl */ `
       float caustic = 1.-smoothstep(.0,.06,abs(layer.b+detail.b-1.21));
       bed += sunC*.043*caustic*(1.-depth)*closeUp*shade*(1.-uWet);
     #endif
-    vec3 water = mix(bed,reflected,clamp(.115+.88*fres+.13*pow(grazing,3.),0.,.95));
+    float reflectivity = clamp(.115+.88*fres+.13*pow(grazing,3.),0.,.95);
+    #ifdef SKY_REFLECTION
+      reflectivity=mix(reflectivity, clamp(.16+.86*fres+.23*pow(grazing,2.8),0.,.93),skyMix);
+    #endif
+    vec3 water = mix(bed,reflected,reflectivity);
     water += sunC*(pow(sun,88.)*.23+pow(sun,360.-rough*660.)*2.3)*shade*(.33+.67*fine);
     float churning = noise2(p*vec2(4.,3.)+sn+vec2(.2,.3)*t);
     float froth = noise2(p*13.+vec2(.4*t,-.6*t)+sn);
@@ -307,12 +319,53 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     sunC: { value: new T.Color(sky.light).multiplyScalar(light) }, sunD: { value: new T.Vector3(...sky.sun) },
     light: { value: light }, surfMap: { value: null }, baked: { value: 0 },
   });
+  // The yard already has a plane. Only the atlas needs a new reflector,
+  // allocated on the first river close-up, never for a distant map view.
+  let projected: Reflector | undefined;
+  let tier = 2;
+  function reflectSky(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, skyUniforms: Record<string,T.IUniform>, level: number) {
+    if (disposed || !mesh.visible || mesh.material !== mat) return;
+    tier = level;
+    if (!mat.defines.SKY_REFLECTION) {
+      if (atlas) {
+        mat.uniforms.tDiffuse = { value: null };
+        mat.uniforms.textureMatrix = { value: new T.Matrix4() };
+      }
+      mat.defines.SKY_REFLECTION = 1;
+      mat.fragmentShader = clouds + mat.fragmentShader;
+      Object.assign(mat.uniforms, skyUniforms);
+      mat.needsUpdate = true;
+    }
+    if (!atlas) return;
+    const h = camera.position.y;
+    mirror.value = tier ? T.MathUtils.smoothstep(h,.02,.45)*(1-T.MathUtils.smoothstep(h,5,13)) : 0;
+    if (!mirror.value) return;
+    if (!projected) {
+      const width = high ? 768 : 384;
+      projected = new Reflector(new T.PlaneGeometry(1,1), {
+        textureWidth:width, textureHeight:Math.round(width*9/16), multisample:0, clipBias:.0002
+      });
+      projected.rotation.x = -Math.PI/2;
+      projected.updateMatrixWorld();
+      const m = (projected.material as T.ShaderMaterial).uniforms;
+      mat.uniforms.tDiffuse.value = m.tDiffuse.value;
+      mat.uniforms.textureMatrix.value = m.textureMatrix.value;
+    }
+    // This reflection runs before renderer.render updates the main camera.
+    camera.updateMatrixWorld();
+    mesh.visible = false;
+    try {
+      projected.onBeforeRender(renderer,scene,camera,projected.geometry,projected.material as T.Material,null!);
+    } finally {
+      mesh.visible = true;
+    }
+  }
   if (mesh instanceof Reflector) {
     const reflect = mesh.onBeforeRender;
     mesh.onBeforeRender = function (renderer, scene, camera, geo, material, group) {
       // Never project a stale reflection from below the plane.
       const height = camera.position.y - mesh.position.y;
-      mirror.value = T.MathUtils.smoothstep(height, .02, .45);
+      mirror.value = tier ? T.MathUtils.smoothstep(height, .02, .45) : 0;
       if (mirror.value > 0) reflect.call(mesh, renderer, scene, camera, geo, material, group);
     };
   }
@@ -349,7 +402,9 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     hitCount.value = effects.rippleCount;
     hits.value = effects.ripples;
   }
-  return { mesh, time, update, dispose() {
+  return { mesh, time, update, reflectSky, dispose() {
+    projected?.geometry.dispose();
+    projected?.dispose();
     disposed = true;
     texture?.dispose();
     geometry.dispose();

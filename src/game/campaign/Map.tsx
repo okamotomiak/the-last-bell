@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { stops, routes, ford } from './land.js';
 import { prepare, world, update, feast, playerModels } from './world.js';
 import { capable, detailLibrary } from './detail.js';
+import { atmosphere } from '../view/atmosphere.js';
 import { lens } from './lens.js';
 import { wardrobe, fieldWeather } from './weather.js';
 import { director } from './director.js';
@@ -153,6 +154,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         hall = feast(quality !== 'low');
       const weather = fieldWeather(map, costumes.assets);
       Object.assign(map, { weather });
+      const air = atmosphere(r, quality, 'all', () => { dirty = true; });
       const glass = lens(r, quality === 'low');
       const film = director(playerModels(), map, hall, library.ready);
       const trail = route(map.scene, map.hm.h, wins);
@@ -404,6 +406,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
             });
           }
           previous = f;
+          if (cut && !calm && !f.paused) air.observe((now - last) / 1000, true);
           if (!calm && !f.paused) time += Math.min(0.12, (now - last) / 1000);
           last = now;
           const take = cut ? film.film(camera, f, calm, time) : null;
@@ -436,14 +439,13 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
             veil.material.uniforms.opacity.value = map.atlas.value;
           }
           r.toneMappingExposure = cut?.id === '1b0-0' && !glass ? 0.57 : take?.scene === hall.scene ? 1.03 : 1.18;
-          if (cut && glass)
-            glass.shoot(
-              take?.scene ?? map.scene,
-              camera,
-              take?.distance ?? camera.position.distanceTo(v),
-              cut.id === '1b0-0' ? (take ? 0.65 : 0.94) : 0,
-            );
-          else r.render(take?.scene ?? map.scene, camera);
+          const active = take?.scene ?? map.scene;
+          const outside = active === map.scene ? map : take?.sky;
+          air.draw(active, camera, outside, time, {
+            cut: !!cut, shot: cut?.id === '5b0-1' ? 'forest' : cut?.shot ?? 'map', calm, glass: cut ? glass : null,
+            focus: take?.distance ?? camera.position.distanceTo(v),
+            dusk: cut?.id === '1b0-0' ? (take ? 0.65 : 0.94) : 0,
+          });
           place();
           dirty = false;
         }
@@ -455,6 +457,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         ctl.dispose();
         trail?.geometry.dispose();
         trail?.material.dispose();
+        air.dispose();
         glass?.dispose();
         film.dispose();
         weather.dispose();
