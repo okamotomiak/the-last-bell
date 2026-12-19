@@ -1,0 +1,49 @@
+# Unit variations
+
+Every textured unit model (19 roles) has the twelve approved looks from the muster
+sheets: look 0 is the model as made, looks 1 to 11 change face, jaw and build, skin,
+hair and beard, cloth, metal and trim. Wargs vary coat, saddle, blaze and socks;
+orcs, trolls and the fallen vary skin, face marks and rags.
+
+## How it works
+
+- `src/game/view/variety.ts` holds the palettes, the shape terms and the paint.
+- The look is stored in a spare texel of each instance's pose row (`actors.ts`,
+  slot 18). Nothing per look is duplicated: one GLB, one texture and one material
+  per role, as before.
+- The vertex shader bends the bind-space position before skinning, in both the
+  colour and shadow passes. The fragment paint runs right after the texture fetch.
+- There are four shader programs (wargs, guard, monsters, everyone else). Each
+  role's palette is a set of uniforms on its own material.
+- The guard's beards and plumes are small meshes on the head bone, built the first
+  time a look is drawn (`guardGear`). Heater, round and pavise shields read the
+  look from the instance colour and paint their device.
+
+## Who wears which look
+
+`lookOf(id, role, mapSeed)`. Unit ids end in a running number per kind, which
+is stepped by 5, so any 12 of a kind in a row wear 12 different looks. The map
+seed shifts each role's sequence. Named villagers use their name id, so they keep
+their face when they change job. A look is a pure function of id and seed, so it
+holds through wounds, death, saves and replays.
+
+`keepLook(id, look = 0)` pins a look. The feast pins Aldwyn, Teodor, Varen and
+Ilse to their designed look. Campaign characters should do the same when the
+campaign branch is merged.
+
+## Checking
+
+- `?bench&role=guard` lines up the twelve looks of one role
+  (`&cam=faces&half=0|1` for heads, `&act=strike|walk|down|climb|carry|work`,
+  `&hurt`).
+- `?bench=250&army=mixed|zombies|fantasy` is the benchmark scene. Add `&plain` to
+  draw every unit in its original look.
+
+## Known limits
+
+- When a limb is cut off, or a GLB fails to load, the unit falls back to the
+  modular rig and shows the original look.
+- Normals are not recomputed after the shape change. The changes are small, so
+  the shading difference is hard to see.
+- The paint costs about 1 ms per frame at 250 mixed units on an M-series laptop
+  (see the benchmark notes in the gallery).
