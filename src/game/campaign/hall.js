@@ -1,3 +1,4 @@
+import { palace } from './props.js';
 // The family table in Kingsbell. The bare yoke returns after the flight.
 import * as T from 'three';
 import { highTable } from './table.js';
@@ -215,6 +216,7 @@ export function hall(kit, high = true) {
   const bell = part('body_bell', 0, 2.08, -2.73, 1.51, 1.51, 1.51);
   const clapper = part('body_clapper', 0, 1.8, -2.73, 1.01, 1.01, 1.01);
   // The usurper takes the empty seat beneath the yoke.
+  const dress = palace(scene, kit.props);
   const chair = new T.Group();
   scene.add(chair);
   const oak = mat(0x6e3825, woodMap),
@@ -274,6 +276,16 @@ export function hall(kit, high = true) {
   ink.fillRect(0, 0, 96, 96);
   halo.map = new T.CanvasTexture(glow);
   halo.map.colorSpace = T.SRGBColorSpace;
+  if (kit.props?.sconce)
+    for (const x of [-0.95, 0.95]) {
+      const wick = add(fire, mat(0xffbc60, null, 0, true), x, 1.16, -2.49, 0.014, 0.052, 0.015);
+      const light = new T.PointLight(0xffbd66, 0.92, 1.41);
+      light.position.set(x, 1.21, -2.42);
+      const glint = new T.Sprite(halo);
+      glint.position.copy(wick.position);
+      scene.add(light, glint);
+      candles.push({ light, wick, glint });
+    }
   for (const [x, z, h] of [
     [2.13, 0.04, 0.4],
     [2.27, 0.16, 0.28],
@@ -322,7 +334,8 @@ export function hall(kit, high = true) {
     stage(cue, seconds) {
       const throne = cue.shot === 'throne';
       const family = cue.shot === 'feast' || cue.shot === 'brothers';
-      chair.visible = throne;
+      dress(throne, family);
+      chair.visible = throne && !kit.props?.throne;
       bell.visible = clapper.visible = family;
       table.stage(cue, seconds, this.grip, this.handle);
     },

@@ -267,7 +267,7 @@ export function heights() {
       h = lerp(h, 3.12 + 0.1 * sin(x * 0.6 + z * 0.4), terrace(x, z, 0, 15, 10.35, 8.15, 0.62));
       h = lerp(h, 2.25, terrace(x, z, -22, 15, 7.7, 5.8, 0.5));
       h = lerp(h, 1.15, terrace(x, z, -31, 8, 5, 4, 0.66));
-      h = lerp(h, 1.65, terrace(x, z, -39, 19, 3.2, 3.1, 0.8));
+      h = lerp(h, 1.65, terrace(x, z, -39, 19, 4.0, 3.87, 0.8));
       h = lerp(h, 2, terrace(x, z, -45, -20, 2.7, 2.7, 1.1));
       h = lerp(h, 2.18, terrace(x, z, -33, -15, 4, 3.45, 0.84));
       h = lerp(h, 1.95, terrace(x, z, 45, 12, 2.6, 3, 1));

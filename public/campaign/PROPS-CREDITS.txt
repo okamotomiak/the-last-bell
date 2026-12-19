@@ -1,0 +1,136 @@
+The Last Bell • Act I • Scene models and comparison footage
+All models below are adapted from Sketchfab under Creative Commons Attribution 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Changes include rescaling, repositioning, mesh optimization, texture compression, lighting and material adjustments. No endorsement is implied.
+
+Akhal-Teke Stallion — Rigged & Animated 3D Model by Animal Animator (https://animalanimator.com/)
+https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42
+road.glb / stallion — Kept the skeleton, removed the original clips and facial shapes, added a custom walk, bridle and lead.
+
+Medieval Carriage by landout
+https://sketchfab.com/3d-models/medieval-carriage-ae0fab3e19b94a8daf568fcb1c9e883a
+road.glb / cart
+
+Bridle by YaredGmGm
+https://sketchfab.com/3d-models/bridle-3ecf2673323743abab77b80fd68dec03
+road.glb / bridle — Refitted the metalwork and leather to the stallion and replaced loose reins with an animated lead.
+
+Medieval wooden cart by rakutin
+https://sketchfab.com/3d-models/medieval-wooden-cart-c4ee19920e9b45aaa6ebe37839b1ad2a
+road.glb / supplies
+
+Grain Sack by dalroron
+https://sketchfab.com/3d-models/grain-sack-9f4cc3c241b641f0aac43e1ffe497559
+road.glb / grain
+
+Draft Horse Walk by Bazsi1986
+https://sketchfab.com/3d-models/draft-horse-walk-0541f4f11cb44383bf32b906aac5288e
+road.glb / team — Removed a disconnected tail mesh, kept the walking pair and harnesses.
+
+Medieval Chair by Dmitriy Korotkov
+https://sketchfab.com/3d-models/medieval-chair-a57c2dfda7bd468aa9dcba7c195a50e9
+court.glb / throne
+
+Medieval Chandelier by Kevin.Popescu
+https://sketchfab.com/3d-models/medieval-chandelier-dd8b8bd637b5420badb323d5ec82a948
+court.glb / chandelier
+
+Hurdy-Gurdy by Steven Janes
+https://sketchfab.com/3d-models/hurdy-gurdy-9f43682466aa42c4af15004f946cea9f
+court.glb / instrument
+
+Wall Mount Candle (Free) by wolfgar74
+https://sketchfab.com/3d-models/wall-mount-candle-free-526645f841f6424da2c51915b505c20f
+court.glb / sconce
+
+Scroll by FlukierJupiter
+https://sketchfab.com/3d-models/scroll-7450e494eb654e9b937bb52724220e77
+court.glb / order
+
+Throne by Nils Folker
+https://sketchfab.com/3d-models/throne-bfc6d2989bb0411d9572733d35c3e6d1
+court.glb / oak
+
+Water wheel by zmodpix
+https://sketchfab.com/3d-models/water-wheel-da4e000e36f1484aa1fbf9f042e82401
+mill.glb / mill — Separated the turning wheel from its supports and attached it to the existing mill.
+
+Medieval Market Stall by AspectStudios
+https://sketchfab.com/3d-models/medieval-market-stall-b5d87398b87a4e7ab8959da2c6a47056
+mill.glb / stall
+
+Medieval Wood Barrel by christopher_laino
+https://sketchfab.com/3d-models/medieval-wood-barrel-b559dd2394c7485198f8267a2e29c674
+mill.glb / barrel
+
+Campfire by Mandrake
+https://sketchfab.com/3d-models/campfire-1f6834effb514d4c8a0fd34accb88251
+ford.glb / kettle
+
+Medieval tent by rakutin
+https://sketchfab.com/3d-models/medieval-tent-62f298ff9a46473085bd9342f8276e51
+ford.glb / tent
+
+Old wooden boat by pnhtuan
+https://sketchfab.com/3d-models/old-wooden-boat-c62fa438ea0e464dbb23e0ca5ff03727
+ford.glb / boat
+
+Lantern by Mandrake
+https://sketchfab.com/3d-models/lantern-f0b0ea89f20b4f10bb583c449ae04d9c
+ford.glb / lantern
+
+Medieval Brazier by Sky_Hunter
+https://sketchfab.com/3d-models/medieval-brazier-cff29e533e3a4298a5d112cf7bb2558c
+ford.glb / brazier
+
+Old Fashioned Sack by MatthewHicks
+https://sketchfab.com/3d-models/old-fashioned-sack-c2bb74d1f3e24e849b523f22456ffee3
+ford.glb / bundle
+
+Gothic Structures - Round Version by Samuel F. Angrick-Johanns (Oneironauticus)
+https://sketchfab.com/3d-models/gothic-structures-round-version-88cdaa95723449d4ab8ee64632a2c91a
+abbey.glb / arches
+
+Gothic Window by Mário Mendes
+https://sketchfab.com/3d-models/gothic-window-371f87b2f6564e48919be1e97cf360c2
+abbey.glb / window
+
+Church bench 2 by Elisey
+https://sketchfab.com/3d-models/church-bench-2-5ff95fc42d3643dc870f8958fd3fed2d
+abbey.glb / pew
+
+Medieval Open Book 1 by J0Y
+https://sketchfab.com/3d-models/medieval-open-book-1-b30b6a9018f842e7b12622387979b0fa
+abbey.glb / lesson
+
+Ink Bottle with Quill by Matthew Collings
+https://sketchfab.com/3d-models/ink-bottle-with-quill-ef967c9bc13b4635add8ab7517dfedfe
+abbey.glb / quill
+
+Medieval Book Stack by GetDeadEntertainment
+https://sketchfab.com/3d-models/medieval-book-stack-0ea43f7fdcb7411cb1123b987f297d41
+abbey.glb / books
+
+Daisy by evolveduk
+https://sketchfab.com/3d-models/daisy-bb3f6ca7d00a489b9a356fb88f011565
+flora.glb / daisy
+
+Fern by Anthony V.
+https://sketchfab.com/3d-models/fern-515ff7eff08144e3be70a89eedbcbcc7
+flora.glb / fern
+
+Cattail Plant by SXuno
+https://sketchfab.com/3d-models/cattail-plant-c50630051edd4a7daa9708f6b31c021f
+flora.glb / cattail
+
+Foxglove (Digitalis Purpurea) by Arkikon
+https://sketchfab.com/3d-models/foxglove-digitalis-purpurea-9b19bdfd55384652a1121e46979e2c3e
+flora.glb / foxglove
+
+Thistle by Mandrake
+https://sketchfab.com/3d-models/thistle-1f765eaa620840ea99b237a516799aa9
+flora.glb / thistle
+
+Grass (pack of 9 vars, lowpoly, game ready) by LOLIPOP
+https://sketchfab.com/3d-models/grass-pack-of-9-vars-lowpoly-game-ready-0561204a1fa14c17939300ee1108948b
+flora.glb / grasses

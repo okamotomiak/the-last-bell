@@ -1,0 +1,332 @@
+{
+  "stallion": {
+    "code": "h1",
+    "name": "Teodor’s stallion",
+    "uid": "3d6e93ffd4154c308ee2e35cfde3bc42",
+    "url": "https://sketchfab.com/3d-models/akhal-teke-stallion-rigged-animated-3d-model-3d6e93ffd4154c308ee2e35cfde3bc42",
+    "author": "Animal Animator",
+    "title": "Akhal-Teke Stallion — Rigged & Animated 3D Model",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "road"
+  },
+  "cart": {
+    "code": "m40",
+    "name": "Tam’s cart",
+    "uid": "ae0fab3e19b94a8daf568fcb1c9e883a",
+    "url": "https://sketchfab.com/3d-models/medieval-carriage-ae0fab3e19b94a8daf568fcb1c9e883a",
+    "author": "landout",
+    "title": "Medieval Carriage",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "road"
+  },
+  "bridle": {
+    "code": "e31",
+    "name": "Leather bridle",
+    "uid": "3ecf2673323743abab77b80fd68dec03",
+    "url": "https://sketchfab.com/3d-models/bridle-3ecf2673323743abab77b80fd68dec03",
+    "author": "YaredGmGm",
+    "title": "Bridle",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "road"
+  },
+  "supplies": {
+    "code": "m42",
+    "name": "Covered supply cart",
+    "uid": "c4ee19920e9b45aaa6ebe37839b1ad2a",
+    "url": "https://sketchfab.com/3d-models/medieval-wooden-cart-c4ee19920e9b45aaa6ebe37839b1ad2a",
+    "author": "rakutin",
+    "title": "Medieval wooden cart",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "road"
+  },
+  "grain": {
+    "code": "r75",
+    "name": "Barley sack",
+    "uid": "9f4cc3c241b641f0aac43e1ffe497559",
+    "url": "https://sketchfab.com/3d-models/grain-sack-9f4cc3c241b641f0aac43e1ffe497559",
+    "author": "dalroron",
+    "title": "Grain Sack",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "road"
+  },
+  "team": {
+    "code": "e12",
+    "name": "Draft horses",
+    "uid": "0541f4f11cb44383bf32b906aac5288e",
+    "url": "https://sketchfab.com/3d-models/draft-horse-walk-0541f4f11cb44383bf32b906aac5288e",
+    "author": "Bazsi1986",
+    "title": "Draft Horse Walk",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "road"
+  },
+  "throne": {
+    "code": "r59",
+    "name": "Crimson throne",
+    "uid": "a57c2dfda7bd468aa9dcba7c195a50e9",
+    "url": "https://sketchfab.com/3d-models/medieval-chair-a57c2dfda7bd468aa9dcba7c195a50e9",
+    "author": "Dmitriy Korotkov",
+    "title": "Medieval Chair",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "court"
+  },
+  "chandelier": {
+    "code": "r14",
+    "name": "Iron chandelier",
+    "uid": "dd8b8bd637b5420badb323d5ec82a948",
+    "url": "https://sketchfab.com/3d-models/medieval-chandelier-dd8b8bd637b5420badb323d5ec82a948",
+    "author": "Kevin.Popescu",
+    "title": "Medieval Chandelier",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "court"
+  },
+  "instrument": {
+    "code": "r123",
+    "name": "Hurdy-gurdy",
+    "uid": "9f43682466aa42c4af15004f946cea9f",
+    "url": "https://sketchfab.com/3d-models/hurdy-gurdy-9f43682466aa42c4af15004f946cea9f",
+    "author": "Steven Janes",
+    "title": "Hurdy-Gurdy",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "court"
+  },
+  "sconce": {
+    "code": "e62",
+    "name": "Wall candle",
+    "uid": "526645f841f6424da2c51915b505c20f",
+    "url": "https://sketchfab.com/3d-models/wall-mount-candle-free-526645f841f6424da2c51915b505c20f",
+    "author": "wolfgar74",
+    "title": "Wall Mount Candle (Free)",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "court"
+  },
+  "order": {
+    "code": "r32",
+    "name": "Sealed order",
+    "uid": "7450e494eb654e9b937bb52724220e77",
+    "url": "https://sketchfab.com/3d-models/scroll-7450e494eb654e9b937bb52724220e77",
+    "author": "FlukierJupiter",
+    "title": "Scroll",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "court"
+  },
+  "oak": {
+    "code": "r0",
+    "name": "Carved oak throne",
+    "uid": "bfc6d2989bb0411d9572733d35c3e6d1",
+    "url": "https://sketchfab.com/3d-models/throne-bfc6d2989bb0411d9572733d35c3e6d1",
+    "author": "Nils Folker",
+    "title": "Throne",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "court"
+  },
+  "mill": {
+    "code": "r95",
+    "name": "Mill wheel",
+    "uid": "da4e000e36f1484aa1fbf9f042e82401",
+    "url": "https://sketchfab.com/3d-models/water-wheel-da4e000e36f1484aa1fbf9f042e82401",
+    "author": "zmodpix",
+    "title": "Water wheel",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "mill"
+  },
+  "stall": {
+    "code": "r87",
+    "name": "Produce stall",
+    "uid": "b5d87398b87a4e7ab8959da2c6a47056",
+    "url": "https://sketchfab.com/3d-models/medieval-market-stall-b5d87398b87a4e7ab8959da2c6a47056",
+    "author": "AspectStudios",
+    "title": "Medieval Market Stall",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "mill"
+  },
+  "barrel": {
+    "code": "r108",
+    "name": "Iron-hooped barrel",
+    "uid": "b559dd2394c7485198f8267a2e29c674",
+    "url": "https://sketchfab.com/3d-models/medieval-wood-barrel-b559dd2394c7485198f8267a2e29c674",
+    "author": "christopher_laino",
+    "title": "Medieval Wood Barrel",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "mill"
+  },
+  "kettle": {
+    "code": "m84",
+    "name": "Camp kettle",
+    "uid": "1f6834effb514d4c8a0fd34accb88251",
+    "url": "https://sketchfab.com/3d-models/campfire-1f6834effb514d4c8a0fd34accb88251",
+    "author": "Mandrake",
+    "title": "Campfire",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "ford"
+  },
+  "tent": {
+    "code": "r111",
+    "name": "Canvas shelter",
+    "uid": "62f298ff9a46473085bd9342f8276e51",
+    "url": "https://sketchfab.com/3d-models/medieval-tent-62f298ff9a46473085bd9342f8276e51",
+    "author": "rakutin",
+    "title": "Medieval tent",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "ford"
+  },
+  "boat": {
+    "code": "e107",
+    "name": "Weathered rowboat",
+    "uid": "c62fa438ea0e464dbb23e0ca5ff03727",
+    "url": "https://sketchfab.com/3d-models/old-wooden-boat-c62fa438ea0e464dbb23e0ca5ff03727",
+    "author": "pnhtuan",
+    "title": "Old wooden boat",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "ford"
+  },
+  "lantern": {
+    "code": "r73",
+    "name": "Carry lantern",
+    "uid": "f0b0ea89f20b4f10bb583c449ae04d9c",
+    "url": "https://sketchfab.com/3d-models/lantern-f0b0ea89f20b4f10bb583c449ae04d9c",
+    "author": "Mandrake",
+    "title": "Lantern",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "ford"
+  },
+  "brazier": {
+    "code": "r26",
+    "name": "Iron brazier",
+    "uid": "cff29e533e3a4298a5d112cf7bb2558c",
+    "url": "https://sketchfab.com/3d-models/medieval-brazier-cff29e533e3a4298a5d112cf7bb2558c",
+    "author": "Sky_Hunter",
+    "title": "Medieval Brazier",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "ford"
+  },
+  "bundle": {
+    "code": "e91",
+    "name": "Tied provisions",
+    "uid": "c2bb74d1f3e24e849b523f22456ffee3",
+    "url": "https://sketchfab.com/3d-models/old-fashioned-sack-c2bb74d1f3e24e849b523f22456ffee3",
+    "author": "MatthewHicks",
+    "title": "Old Fashioned Sack",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "ford"
+  },
+  "arches": {
+    "code": "m13",
+    "name": "Cloister arches",
+    "uid": "88cdaa95723449d4ab8ee64632a2c91a",
+    "url": "https://sketchfab.com/3d-models/gothic-structures-round-version-88cdaa95723449d4ab8ee64632a2c91a",
+    "author": "Samuel F. Angrick-Johanns (Oneironauticus)",
+    "title": "Gothic Structures - Round Version",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "abbey"
+  },
+  "window": {
+    "code": "r7",
+    "name": "Gothic window",
+    "uid": "371f87b2f6564e48919be1e97cf360c2",
+    "url": "https://sketchfab.com/3d-models/gothic-window-371f87b2f6564e48919be1e97cf360c2",
+    "author": "Mário Mendes",
+    "title": "Gothic Window",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "abbey"
+  },
+  "pew": {
+    "code": "m8",
+    "name": "Carved pew",
+    "uid": "5ff95fc42d3643dc870f8958fd3fed2d",
+    "url": "https://sketchfab.com/3d-models/church-bench-2-5ff95fc42d3643dc870f8958fd3fed2d",
+    "author": "Elisey",
+    "title": "Church bench 2",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "abbey"
+  },
+  "lesson": {
+    "code": "r48",
+    "name": "Open lesson book",
+    "uid": "b30b6a9018f842e7b12622387979b0fa",
+    "url": "https://sketchfab.com/3d-models/medieval-open-book-1-b30b6a9018f842e7b12622387979b0fa",
+    "author": "J0Y",
+    "title": "Medieval Open Book 1",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "abbey"
+  },
+  "quill": {
+    "code": "r38",
+    "name": "Ink and quill",
+    "uid": "ef967c9bc13b4635add8ab7517dfedfe",
+    "url": "https://sketchfab.com/3d-models/ink-bottle-with-quill-ef967c9bc13b4635add8ab7517dfedfe",
+    "author": "Matthew Collings",
+    "title": "Ink Bottle with Quill",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "abbey"
+  },
+  "books": {
+    "code": "r46",
+    "name": "Bound volumes",
+    "uid": "0ea43f7fdcb7411cb1123b987f297d41",
+    "url": "https://sketchfab.com/3d-models/medieval-book-stack-0ea43f7fdcb7411cb1123b987f297d41",
+    "author": "GetDeadEntertainment",
+    "title": "Medieval Book Stack",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "abbey"
+  },
+  "daisy": {
+    "code": "f24",
+    "name": "daisy",
+    "uid": "bb3f6ca7d00a489b9a356fb88f011565",
+    "url": "https://sketchfab.com/3d-models/daisy-bb3f6ca7d00a489b9a356fb88f011565",
+    "author": "evolveduk",
+    "title": "Daisy",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "flora"
+  },
+  "fern": {
+    "code": "f25",
+    "name": "fern",
+    "uid": "515ff7eff08144e3be70a89eedbcbcc7",
+    "url": "https://sketchfab.com/3d-models/fern-515ff7eff08144e3be70a89eedbcbcc7",
+    "author": "Anthony V.",
+    "title": "Fern",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "flora"
+  },
+  "cattail": {
+    "code": "f32",
+    "name": "cattail",
+    "uid": "c50630051edd4a7daa9708f6b31c021f",
+    "url": "https://sketchfab.com/3d-models/cattail-plant-c50630051edd4a7daa9708f6b31c021f",
+    "author": "SXuno",
+    "title": "Cattail Plant",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "flora"
+  },
+  "foxglove": {
+    "code": "f44",
+    "name": "foxglove",
+    "uid": "9b19bdfd55384652a1121e46979e2c3e",
+    "url": "https://sketchfab.com/3d-models/foxglove-digitalis-purpurea-9b19bdfd55384652a1121e46979e2c3e",
+    "author": "Arkikon",
+    "title": "Foxglove (Digitalis Purpurea)",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "flora"
+  },
+  "thistle": {
+    "code": "f49",
+    "name": "thistle",
+    "uid": "1f765eaa620840ea99b237a516799aa9",
+    "url": "https://sketchfab.com/3d-models/thistle-1f765eaa620840ea99b237a516799aa9",
+    "author": "Mandrake",
+    "title": "Thistle",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "flora"
+  },
+  "grasses": {
+    "code": "f39",
+    "name": "grasses",
+    "uid": "0561204a1fa14c17939300ee1108948b",
+    "url": "https://sketchfab.com/3d-models/grass-pack-of-9-vars-lowpoly-game-ready-0561204a1fa14c17939300ee1108948b",
+    "author": "LOLIPOP",
+    "title": "Grass (pack of 9 vars, lowpoly, game ready)",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "scene": "flora"
+  }
+}

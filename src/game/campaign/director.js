@@ -1,3 +1,4 @@
+import { leadHorse } from './horse.js';
 import * as T from 'three';
 import { company } from './company.js';
 import { ford } from './land.js';
@@ -22,10 +23,12 @@ const chambers = {
 // eye-line. Stay on the positive Z side, including the over-shoulders.
 export function director(models, map, hall, detail = {}) {
   const stage = new T.Group();
-  let troupe, location;
+  let troupe, location, horse;
   // A late decode may be used at the next change of set, never halfway
   // through a conversation. Extras do not replace their map miniatures.
   function wrap() {
+    horse?.dispose();
+    horse = undefined;
     troupe?.dispose();
     troupe = location = undefined;
   }
@@ -108,6 +111,7 @@ export function director(models, map, hall, detail = {}) {
   let active = false;
   function clear() {
     if (!active) return;
+    map.sets?.cue('', 0);
     light(null);
     lights.visible = false;
     stage.removeFromParent();
@@ -117,12 +121,15 @@ export function director(models, map, hall, detail = {}) {
   function film(camera, frame, calm, time) {
     const { cue, progress, time: elapsed } = frame;
     const { id, speaker, shot } = cue;
+    const handoff = id.startsWith('3e0-') && !!map.props?.stallion;
+    map.sets?.cue(id, calm ? 0 : elapsed);
     const royal = id === '1b5-1' || shot === 'bell';
     const inside = (indoor.has(shot) && id !== '1b0-0') || royal;
     let room;
     if (id === '1b0-0') room = !calm && progress > 0.51 ? 'square' : null;
     else if (royal) room = 'court';
     else if (inside) room = shot === 'brothers' ? 'feast' : shot;
+    else if (handoff) room = 'fields';
     else if (cue.saying || !speaker || id === '1b5-0') room = null;
     else if (id.startsWith('1')) room = 'gate';
     else if (id.startsWith('2')) room = 'mill';
@@ -142,6 +149,26 @@ export function director(models, map, hall, detail = {}) {
       location = setId;
     }
     troupe.hide();
+    if (!room && map.props) {
+      const u = calm ? 0.48 : ease(progress);
+      const wideView = (position, look, fov) => {
+        camera.position.set(...position);
+        focus.set(...look);
+        camera.lookAt(focus);
+        camera.fov = fov * (camera.aspect < 1 ? 1.34 : 1);
+        camera.near = 0.04;
+        camera.updateProjectionMatrix();
+        return { scene: map.scene, distance: camera.position.distanceTo(focus) };
+      };
+      if (id === '2b0-0' && map.props.mill)
+        return wideView([-28.9 + 1.32 * u, 5.55 - 1.76 * u, 16.6 + u], [-21.88 - u, 2.49, 13.66 + u], 43);
+      if (id === '5b0-0' && map.props.lesson)
+        return wideView([-36.32 - 0.27 * u, 2.56 - 0.17 * u, 20.88 - 0.33 * u], [-36.5, 2.1, 19.96], 42);
+      if (id === '5e0-0' && map.props.team)
+        return wideView([-36.5 + 1.1 * u, 3.31 + 0.44 * u, 25.91], [-39.8 + (calm ? 0 : elapsed) * 0.372, 2.26, 21.75], 36);
+      if (id === '4b0-0' && map.props.tent)
+        return wideView([-38.67 + 0.69 * u, 5.13 - u, ford(-35) + 5.6], [-35.04, 1.22, ford(-35) - 2.8 * u], 43);
+    }
     if (!room) {
       stage.removeFromParent();
       return null;
@@ -152,8 +179,7 @@ export function director(models, map, hall, detail = {}) {
     stage.scale.setScalar(scale);
     stage.rotation.y = room === 'bank' ? PI : 0;
     stage.position.set(...base);
-    if (room === 'ford' || room === 'gate' || room === 'fields' || room === 'bank')
-      stage.position.y = map.hm.h(base[0], base[2]);
+    if (room === 'ford' || room === 'gate' || room === 'fields' || room === 'bank') stage.position.y = map.hm.h(base[0], base[2]);
     if (inside) hall.stage(cue, calm ? 1.7 : elapsed);
     const u = calm ? 0.53 : ease(progress),
       t = calm ? 1.6 : elapsed;
@@ -183,7 +209,11 @@ export function director(models, map, hall, detail = {}) {
     const reaction = id === '1b1-1';
     const exit = id === '1b4-2';
     const pour = id === '1b2-0' || id === '3e2-2';
-    if (room === 'square') {
+    let crossing;
+    if (handoff) {
+      horse ??= leadHorse(map.props, stage);
+      crossing = horse.pose(frame, calm, add, troupe);
+    } else if (room === 'square') {
       const step = elapsed - 4.8;
       add('Guard', -3.7 + step * 1.35, 0.06, PI * 0.5, -0.23, { walk: sin(step * 5.7) });
       add('Hedda', 1.87 - step * 1.12, 0.77, -PI * 0.5, 0.05, { walk: sin(step * 5.5 + 0.4) });
@@ -204,8 +234,7 @@ export function director(models, map, hall, detail = {}) {
       const leave = exit ? ease(t, 0.44, 1.62) : 0;
       const distance = exit ? Math.max(0, t - 1.19) : 0;
       if (!throne) add('Aldwyn', -0.77, -1.09, 0.91, 0.42, { down: id === '1b4-1' ? 0.065 : 0 });
-      else if (cue.page === 1 || cue.line < 2)
-        add('Mardek', -1.31, -1.25, 0.84, 0.5, { lean: id === '3e2-1' ? 0.12 * u : 0 });
+      else if (cue.page === 1 || cue.line < 2) add('Mardek', -1.31, -1.25, 0.84, 0.5, { lean: id === '3e2-1' ? 0.12 * u : 0 });
       // Insert shot. Varen is at the table, his palm around the ewer.
       const draw = pour ? ease(t, 2.56, 3.28) : 0;
       add(
@@ -224,13 +253,7 @@ export function director(models, map, hall, detail = {}) {
       );
     } else {
       const first =
-        room === 'mill' && id.startsWith('2b1')
-          ? 'Hedda'
-          : room === 'fields'
-            ? 'Tam'
-            : room === 'court'
-              ? 'Ilse'
-              : 'Brannoc';
+        room === 'mill' && id.startsWith('2b1') ? 'Hedda' : room === 'fields' ? 'Tam' : room === 'court' ? 'Ilse' : 'Brannoc';
       const right = id.startsWith('3b1') ? 'Brannoc' : 'Teodor';
       const lineZ = room === 'court' ? -1.12 : 0.03;
       add(first, -0.84, lineZ, 0.88, 0.46, { lean: room === 'court' ? 0.08 : 0 });
@@ -252,22 +275,36 @@ export function director(models, map, hall, detail = {}) {
     const target = cast[subjectName] || named;
     const [x, , z] = target.position.toArray();
     const sign = x > 0 ? -1 : 1;
-    const face =
-      target.position.y + target.scale.y * (target.userData.eyeHeight ?? (subjectName === 'Brannoc' ? 0.864 : 0.907));
+    const face = target.position.y + target.scale.y * (target.userData.eyeHeight ?? (subjectName === 'Brannoc' ? 0.864 : 0.907));
     const portrait = camera.aspect < 1.02;
     const wide =
-      id === '1b0-1' ||
-      id === '1b8-0' ||
-      (id === '1b8-3' && u > 0.62) ||
-      id === '2b2-0' ||
-      id === '4e0-0' ||
-      id === '3e1-0';
+      id === '1b0-1' || id === '1b8-0' || (id === '1b8-3' && u > 0.62) || id === '2b2-0' || id === '4e0-0' || id === '3e1-0';
     const set = (a, b, c, d, e, f, fov) => {
       eye.set(a, b, c);
       focus.set(d, e, f);
       camera.fov = fov;
     };
-    if (room === 'square') {
+    if (handoff) {
+      const { remaining } = crossing;
+      if (!cue.line) {
+        const follow = remaining * 0.91;
+        set(
+          -0.55 + follow * 1.49,
+          (portrait ? 2.14 : 1.67) + 0.37 * u,
+          portrait ? 7.35 : 6.36 + u * 0.51,
+          (portrait ? 0.19 : -0.49) + follow * (portrait ? 1.65 : 1.7),
+          1.04,
+          -0.59,
+          portrait ? 66 : 39,
+        );
+      } else if (cue.line === 1) {
+        set(-0.35 + 0.47 * u, 1.47, portrait ? 4.74 : 2.74, -0.05, 1.34, -0.24, portrait ? 47 : 35);
+      } else if (cue.line === 2) {
+        set(0.41, 1.51, 1.73 - u * 0.14, -0.61, 1.44, 0.02, portrait ? 38 : 30);
+      } else {
+        set(-0.55, 1.66, 1.91 - 0.16 * u, 0.57, 1.43, -0.02, portrait ? 38 : 32);
+      }
+    } else if (room === 'square') {
       const k = ease(progress, 0.51, 1);
       set(-2.6 + 2.46 * k, 1.07 + 1.6 * k, 2.56 - 0.42 * k, 0, 2.35 + 0.72 * k, -2.3, portrait ? 71 : 59);
     } else if (pour) {
@@ -317,7 +354,7 @@ export function director(models, map, hall, detail = {}) {
     subject.set(x, face, z);
     return {
       scene,
-      distance: camera.position.distanceTo(pour || room === 'square' ? focus : stage.localToWorld(subject)),
+      distance: camera.position.distanceTo(handoff || pour || room === 'square' ? focus : stage.localToWorld(subject)),
     };
   }
   return {

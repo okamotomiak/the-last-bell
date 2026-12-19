@@ -1,0 +1,157 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, Object3D, Texture, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { approach, footfall, leadHorse } from '../src/game/campaign/horse.js';
+import { countryside, palace } from '../src/game/campaign/props.js';
+import { company } from '../src/game/campaign/company.js';
+import { wildflowers } from '../src/game/campaign/wildflowers.js';
+import { road } from '../src/game/campaign/land.js';
+
+const files = new URL('../public/campaign/', import.meta.url);
+const loader = new GLTFLoader()
+  .setMeshoptDecoder(MeshoptDecoder)
+  .register(() => ({ name: 'TestMaps', loadTexture: async () => new Texture() }));
+function read(name: string) {
+  const bytes = readFileSync(new URL(name + '.glb', files));
+  return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+}
+const packs = await Promise.all(['road', 'court', 'mill', 'abbey', 'ford', 'flora'].map(read));
+const roots = packs.flatMap(({ scene }) => scene.children);
+const props: Record<string, Object3D> = Object.fromEntries(roots.map((node) => [node.userData.prop, node]));
+const sources = JSON.parse(readFileSync(new URL('../art/campaign/sources.json', import.meta.url), 'utf8'));
+
+test('all 27 scene assets and 6 plant models have self-contained geometry, credits and unique source IDs', () => {
+  assert.equal(roots.length, 33);
+  assert.equal(new Set(roots.map((n) => n.userData.source)).size, 33);
+  assert.deepEqual(Object.keys(props).sort(), Object.keys(sources).sort());
+  const credits = readFileSync(new URL('PROPS-CREDITS.txt', files), 'utf8');
+  for (const [key, node] of Object.entries(props)) {
+    const m = sources[key];
+    assert.equal(m.uid, node.userData.source);
+    assert.ok(credits.includes(m.url) && credits.includes(m.author) && credits.includes(m.license), key);
+    const size = new Box3().setFromObject(node, true).getSize(new Vector3());
+    assert.ok(
+      size.toArray().every((v) => v > 0 && Number.isFinite(v)),
+      key,
+    );
+    if (key === 'team') assert.ok(size.length() < 5);
+  }
+});
+
+test('walk has planted contacts, clears the ground in swing and stops before Teodor offers the lead', () => {
+  assert.equal(approach(0), 0);
+  assert.equal(approach(0.9), approach(1));
+  for (let i = 0; i < 100; i++) assert.ok(approach(i / 100) <= approach((i + 1) / 100));
+  assert.ok(Math.abs(footfall(0.15, 0).forward - footfall(0.48, 0).forward - 0.33) < 1e-5);
+  assert.ok(footfall(1.2, 0).swing > 0.9);
+  for (let i = 0; i <= 100; i++) {
+    const planted = [0, 0.25, 0.5, 0.75].filter((offset) => footfall(i / 65, offset).swing === 0);
+    assert.ok(planted.length >= 2);
+  }
+});
+
+test('road sequence keeps the lead in the active hand and supports jumping directly to the handoff', async () => {
+  const stage = new Group();
+  stage.position.set(-31, 1.15, 9.38);
+  stage.scale.setScalar(0.505);
+  const models = {
+    Teodor: (await read('cast/teodor')).scene.children[0],
+    Tam: (await read('detail/villager')).scene.children[0],
+  };
+  const troupe = company({}, models);
+  const horse = leadHorse(props, stage);
+  const add = (name: string, x: number, z: number, yaw: number, look: number, opts: object) => {
+    const root = troupe.place(name, x, z, yaw, 1, { ...opts, look });
+    if (!root.parent) stage.add(root);
+  };
+  function sample(line: number, progress: number, calm = false) {
+    const pose = horse.pose({ cue: { line }, time: progress * 4.21, progress }, calm, add, troupe);
+    const lead = horse.root.children.find((n: Object3D) => n instanceof Mesh) as Mesh;
+    const attr = lead.geometry.attributes.position;
+    const hand = new Vector3();
+    for (let i = attr.count - 8; i < attr.count - 1; i++) hand.add(new Vector3().fromBufferAttribute(attr, i));
+    const end = lead.localToWorld(hand.divideScalar(7));
+    const gap = Math.min(end.distanceTo(troupe.palm('Teodor', -1)), end.distanceTo(troupe.palm('Tam', 1)));
+    assert.ok(gap < 0.05, 'lead to nearest hand ' + gap);
+    return { ...pose, end };
+  }
+  const held = sample(2, 0.5);
+  assert.ok(held.end.distanceTo(troupe.palm('Tam', 1)) < 0.001);
+  const start = sample(0, 0);
+  assert.ok(start.end.distanceTo(troupe.palm('Teodor', -1)) < 0.001);
+  for (let i = 0; i <= 32; i++) sample(0, i / 32);
+  for (let i = 0; i <= 24; i++) sample(1, i / 24);
+  assert.ok(start.tx - held.tx > 3);
+  assert.ok(sample(2, 0.5).end.distanceTo(held.end) < 0.001);
+  assert.equal(sample(0, 0.2, true).remaining, 0);
+  horse.dispose();
+  troupe.dispose();
+  assert.equal(stage.children.length, 0);
+});
+
+test('mill axle, convoy, chamber and plants work independently with missing packs', () => {
+  for (const set of [{ ...props, walk: packs[0].animations[0] }, {}]) {
+    const scene = new Group(),
+      wheels: Group[] = [];
+    const dress = palace(scene, set);
+    const land = countryside(scene, set, () => 1, false, 2, wheels);
+    land.cue('2b0-0', 1);
+    dress(true, false);
+    if ('walk' in set) {
+      assert.ok(wheels[0].getObjectByName('WheelPart'));
+      assert.equal(scene.getObjectByName('throne')?.visible, true);
+      assert.ok(scene.getObjectByName('foxglove'));
+      const hull = new Box3().setFromObject(scene.getObjectByName('boat')!, true);
+      assert.ok(hull.min.y < 0 && hull.max.y > 0, 'waterline must intersect the hull even by a steep bank');
+      const team = scene.getObjectByName('team')!;
+      const x = team.getWorldPosition(new Vector3()).x;
+      land.cue('2b0-0', 3);
+      assert.ok(team.getWorldPosition(new Vector3()).x < x);
+      dress(false, true);
+      assert.equal(scene.getObjectByName('throne')?.visible, false);
+    } else assert.equal(wheels.length, 0);
+    land.dispose();
+  }
+});
+
+test('all six plants leave paths clear, thin out at low quality and disappear at atlas height', () => {
+  function meadow(low: boolean, wins = 0) {
+    const field = new Group();
+    const batch = wildflowers(field, props, () => 0.215, low, wins);
+    const growth = field.children[0];
+    const seen = new Set<string>();
+    const matrix = new Matrix4();
+    const counts: Record<string, number> = {};
+    for (const mesh of growth.children) {
+      assert.ok(mesh instanceof InstancedMesh);
+      seen.add(mesh.name);
+      counts[mesh.name] = (counts[mesh.name] ?? 0) + mesh.count;
+      const source = props[mesh.name];
+      const part = source.getObjectByProperty('geometry', mesh.geometry);
+      assert.ok(part);
+      const origin = new Vector3().applyMatrix4(part.matrixWorld.clone().invert());
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        const { x, y, z } = origin.clone().applyMatrix4(matrix);
+        assert.ok(road(x, z) >= 0.60999);
+        assert.ok(Math.abs(y - (0.215 - 0.026)) < 0.0001);
+      }
+    }
+    assert.deepEqual([...seen].sort(), ['cattail', 'daisy', 'fern', 'foxglove', 'grasses', 'thistle']);
+    batch.tick(1, { position: { y: 32 } });
+    assert.equal(growth.visible, false);
+    batch.tick(1, { position: { y: 4 } });
+    assert.equal(growth.visible, true);
+    batch.dispose();
+    return counts;
+  }
+  const original = meadow(false),
+    sparse = meadow(true),
+    burned = meadow(false, 3);
+  for (const name of Object.keys(original)) assert.ok(sparse[name] < original[name]);
+  assert.ok(burned.daisy < original.daisy);
+  assert.deepEqual(meadow(false), original);
+});

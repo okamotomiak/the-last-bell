@@ -1,3 +1,4 @@
+import { loadProps, countryside } from './props.js';
 import { loadLeads } from './leads.js';
 import { hall } from './hall.js';
 import * as T from 'three';
@@ -93,6 +94,7 @@ async function loadMapModels() {
   };
   await Promise.all([
     get('field-kit'),
+    loadProps().then((props) => { kit.props = props; }),
     // The pack is independent of the map and cast. A missing or older
     // export keeps the original table on screen for the whole sequence.
     loader.loadAsync('/campaign/tableware.glb').then(({ scene }) => {
@@ -450,17 +452,19 @@ export function world(low, wins = 0) {
     m.receiveShadow = true;
     mill.add(m);
   }
-  for (const j of [-1, 1]) piece(new T.TorusGeometry(1.36, 0.081, 6, 32), 0, 0, j * 0.26, 0, 0x644126);
-  for (let i = 0; i < 16; i++) {
-    const t = (i * TAU) / 16;
-    piece(new T.BoxGeometry(0.13, 0.36, 0.7), 1.32 * cos(t), 1.32 * sin(t), 0, t, 0x96633c);
-    if (i % 2 === 0) piece(new T.BoxGeometry(1.34, 0.095, 0.43), 0.66 * cos(t), 0.66 * sin(t), 0, t, 0x7e502a);
+  if (!kit.props.mill) {
+    for (const j of [-1, 1]) piece(new T.TorusGeometry(1.36, 0.081, 6, 32), 0, 0, j * 0.26, 0, 0x644126);
+    for (let i = 0; i < 16; i++) {
+      const t = (i * TAU) / 16;
+      piece(new T.BoxGeometry(0.13, 0.36, 0.7), 1.32 * cos(t), 1.32 * sin(t), 0, t, 0x96633c);
+      if (i % 2 === 0) piece(new T.BoxGeometry(1.34, 0.095, 0.43), 0.66 * cos(t), 0.66 * sin(t), 0, t, 0x7e502a);
+    }
+    piece(new T.BoxGeometry(0.36, 0.36, 1.44), 0, 0, 0, 0, 0x483222);
+    mill.rotation.y = PI / 2;
+    mill.position.set(-22.28, 1.38, 12.44);
+    scene.add(mill);
+    wheels.push(mill);
   }
-  piece(new T.BoxGeometry(0.36, 0.36, 1.44), 0, 0, 0, 0, 0x483222);
-  mill.rotation.y = PI / 2;
-  mill.position.set(-22.28, 1.38, 12.44);
-  scene.add(mill);
-  wheels.push(mill);
   home(-20.01, 12.28, 1.42, 0.08, 'castle_house', 2.25);
   stone(-20.51, 1.13, 12.28, 2.31, 2.16, 1.86);
   wood(-21.6, 1.37, 12.44, 1.93, 0.21, 0.21);
@@ -468,16 +472,16 @@ export function world(low, wins = 0) {
     [-16, 11, 'town_lumber', 0.26],
     [-14, 14, 'town_study', -0.92],
     [-28.14, 18.56, 'town_house', 1.8],
-    [-26.83, 10.28, 'town_store', 0.13],
-    [-29.17, 10.23, 'town_house', 0.4],
+    [-25.84, 10.53, 'town_store', 0.13],
+    [-26.75, 12.74, 'town_house', 0.4],
     [-16.72, 22.04, 'town_house', -0.6],
     [-12.15, 16.8, 'town_healer', -1.4],
   ])
     home(x, z, 1, yaw, k);
   actor('villager', -18.92, 2.26, 14.3, 0.72, -0.58);
   for (const [x, z] of [
-    [-28, 6.9],
-    [-28.3, 9.31],
+    [-29.88, 6.48],
+    [-27, 6.79],
     [-34.55, 10],
     [-35.2, 7.15],
     [-33.8, 13.08],
@@ -501,12 +505,12 @@ export function world(low, wins = 0) {
       wood(x, y + 0.25, z + 1.25, 2.96, 0.052, 0.052, angle);
     }
   }
-  wagon(-23.31, 15, 2.365, PI / 2);
-  actor('villager', -21.48, 2.365, 15.13, 0.84, 1.8);
+  if (!kit.props.team || !kit.props.cart || !kit.props.walk) wagon(-23.31, 15, 2.365, PI / 2);
+  if (!kit.props.team) actor('villager', -21.48, 2.365, 15.13, 0.84, 1.8);
   put('live_barrel', -18.87, 2.25, 12.51, 1.12);
   put('live_crate', -19.67, 2.25, 13.71, 0.94);
-  wagon(-31, 8.03, 1.15, PI);
-  actor('villager', -31.83, 1.15, 7.52, 0.91, -0.3);
+  if (!kit.props.cart) wagon(-31, 8.03, 1.15, PI);
+  if (!kit.props.cart) actor('villager', -31.83, 1.15, 7.52, 0.91, -0.3);
   for (let i = 0; i < 21; i++) {
     const x = -35 + (random() - 0.5) * 1.54,
       z = ford(-35) + (random() - 0.5) * 5.18;
@@ -772,14 +776,18 @@ export function world(low, wins = 0) {
       scene.add(inst);
     }
   }
+  const sets = countryside(scene, kit.props, h, low, wins, wheels);
   return {
     scene,
+    sets,
+    props: kit.props,
     sun,
     groundDetail,
     hm,
     vault,
     wheels,
     dispose() {
+      sets.dispose();
       sun.dispose();
       scene.traverse((node) => {
         if (node.isInstancedMesh) node.dispose();
@@ -839,6 +847,7 @@ function smokeOverFields(plots) {
 }
 export function update(world, time, camera) {
   ticks.value = time;
+  world.sets.tick(time, camera);
   world.vault.position.copy(camera.position);
   world.scene.fog.density = 0.0078 / Math.max(1, camera.position.y / 35);
   world.wheels.forEach((g) => (g.rotation.z = time * 0.28));

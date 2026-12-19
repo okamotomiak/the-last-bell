@@ -64,10 +64,7 @@ function costume(source, name, lip, measured) {
       y = p.getY(i) - mouth,
       z = p.getZ(i);
     const weight =
-      falloff((0.042 - x) / 0.028) *
-      falloff((z - 0.003) / 0.035) *
-      falloff((0.008 - y) / 0.014) *
-      falloff((y + 0.06) / 0.042);
+      falloff((0.042 - x) / 0.028) * falloff((z - 0.003) / 0.035) * falloff((0.008 - y) / 0.014) * falloff((y + 0.06) / 0.042);
     jaw[i * 3 + 1] = -0.0065 * weight;
     jaw[i * 3 + 2] = -0.002 * weight;
   }
@@ -134,8 +131,7 @@ function costume(source, name, lip, measured) {
     const band = new T.CylinderGeometry(radius, radius * 0.99, 0.018, 40, 1, true);
     gold.side = T.DoubleSide;
     mount(band, gold, 0, 0, 0);
-    for (const dy of [-0.009, 0.009])
-      mount(new T.TorusGeometry(radius, 0.0026, 6, 40), gold, 0, dy, 0).rotation.x = Math.PI / 2;
+    for (const dy of [-0.009, 0.009]) mount(new T.TorusGeometry(radius, 0.0026, 6, 40), gold, 0, dy, 0).rotation.x = Math.PI / 2;
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5;
       const x = radius * sin(a),
@@ -154,10 +150,8 @@ function costume(source, name, lip, measured) {
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -2,
-      vertexShader:
-        'varying vec2 xy;void main(){xy=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:
-        'varying vec2 xy;void main(){gl_FragColor=vec4(.052,.031,.015,.64*(1.-smoothstep(.08,1.,length(xy))));}',
+      vertexShader: 'varying vec2 xy;void main(){xy=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 xy;void main(){gl_FragColor=vec4(.052,.031,.015,.64*(1.-smoothstep(.08,1.,length(xy))));}',
     }),
   );
   ao.position.y = 0.012;
@@ -243,39 +237,56 @@ export function company(models, detail = {}) {
       b[hand + 2].rotation.set(0, 0, -side * (0.11 + 0.12 * sweep));
       b[leg].rotation.x = -step * 0.46;
       b[leg + 1].rotation.x = Math.max(0, -step) * 0.42;
+      if (action.stride) {
+        // Follow the distance travelled by the leader. Bend the knee
+        // on the forward swing, keeping the support leg nearly straight.
+        const swing = Math.max(0, side * cos(action.stepPhase));
+        const flex = action.stride * 0.57 * swing * swing;
+        b[leg].rotation.x = -step * 0.386 - flex * 0.53;
+        b[leg + 1].rotation.x = flex;
+        mesh.position.y = action.stride * (0.008 - 0.021 * walk * walk);
+      } else mesh.position.y = 0;
     }
     return root;
   }
   // Bring the palm to the stem, solving the elbow on a downward pole.
   // The forearm eases out of the constraint only after the cup lands.
-  function grasp(name, grip, weight) {
+  function palm(name, side) {
+    const { bones: b } = cast.get(name);
+    const hand = side > 0 ? 11 : 10;
+    return b[hand].localToWorld(b[hand + 2].position.clone().multiplyScalar(0.55));
+  }
+  function grasp(name, grip, weight, side = 1) {
+    const armIndex = side > 0 ? 6 : 2,
+      hand = side > 0 ? 11 : 10;
     if (weight <= 0) return;
     const { bones: b } = cast.get(name);
-    const start = b[6].position.clone();
-    const wrist = b[11].position.clone().addScaledVector(b[13].position, 0.55);
-    const a = b[7].position.length(),
+    const start = b[armIndex].position.clone();
+    const wrist = b[hand].position.clone().addScaledVector(b[hand + 2].position, 0.55);
+    const a = b[armIndex + 1].position.length(),
       d = wrist.length();
     const axis = b[0].worldToLocal(grip.clone()).sub(start);
     const length = T.MathUtils.clamp(axis.length(), Math.abs(a - d) + 0.0001, a + d - 0.0001);
     axis.normalize();
-    const pole = new T.Vector3(0.75, -1, -0.42);
+    const pole = new T.Vector3(side * 0.75, -1, -0.42);
     pole.addScaledVector(axis, -pole.dot(axis)).normalize();
     const h = (a * a - d * d + length * length) / (2 * length);
     const elbow = axis
       .clone()
       .multiplyScalar(h)
       .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - h * h)));
-    const arm = new T.Quaternion().setFromUnitVectors(b[7].position.clone().normalize(), elbow.clone().normalize());
+    const arm = new T.Quaternion().setFromUnitVectors(b[armIndex + 1].position.clone().normalize(), elbow.clone().normalize());
     const aim = axis.multiplyScalar(length).sub(elbow).normalize().applyQuaternion(arm.clone().invert());
     const fore = new T.Quaternion().setFromUnitVectors(wrist.normalize(), aim);
-    b[6].quaternion.slerp(arm, weight);
-    b[7].quaternion.slerp(fore, weight);
-    b[13].rotation.z -= 0.78 * weight;
-    b[11].rotation.y = 0.16 * weight;
+    b[armIndex].quaternion.slerp(arm, weight);
+    b[armIndex + 1].quaternion.slerp(fore, weight);
+    b[hand + 2].rotation.z -= side * 0.78 * weight;
+    b[hand].rotation.y = side * 0.16 * weight;
   }
   return {
     place,
     grasp,
+    palm,
     hide() {
       for (const actor of cast.values()) actor.root.visible = false;
     },
