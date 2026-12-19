@@ -6,7 +6,7 @@ import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { routes, sites } from '../src/sim/campaign.ts';
 import { firstJourney, readJourney, victory } from '../src/game/campaign/journey.ts';
 import { before, after } from '../src/game/campaign/script.ts';
-import { feastShot, holdTime, sequence, voiceFile, yardLines } from '../src/game/campaign/reel.ts';
+import { feastShot, filmShot, filmSource, holdTime, sequence, voiceFile, yardLines } from '../src/game/campaign/reel.ts';
 
 test('all story turns, silent beats and sayings retain the script and original save coordinates', () => {
   const ids = new Set<string>();
@@ -36,7 +36,7 @@ test('all story turns, silent beats and sayings retain the script and original s
   assert.equal(sequence(1, false).at(-1)?.speaker, 'Brannoc');
 });
 
-test('only the five banquet cues use the silent movie and each jump lands inside its shot', () => {
+test('only the five banquet cues use the feast movie and each jump lands inside its shot', () => {
   const lines = sites.flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)]);
   const film = lines.filter((cue) => feastShot(cue));
   assert.deepEqual(
@@ -99,4 +99,30 @@ test('a page-only save still opens its first line and victory resets the cut wit
   assert.equal(won.page, 0);
   assert.equal(won.screen, 'after');
   assert.equal(readJourney({ ...prior, line: -1 }).line, undefined);
+});
+
+test('the Wolf Road film covers one encounter, with separate audio and a live fallback', () => {
+  const all = sites.flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)]);
+  const road = all.filter((cue) => filmSource(cue) === '/campaign/wolf-road.mp4');
+  assert.deepEqual(road.map((c) => c.id), ['6b0-0', ...Array.from({ length: 12 }, (_, i) => '6b1-' + i)]);
+  assert.equal(filmShot(road[0]), undefined);
+  let next = 0;
+  for (const cue of road.slice(1)) {
+    const clip = filmShot(cue)!;
+    assert.equal(clip.start * 24, next);
+    assert.ok(clip.still > clip.start && clip.still < clip.start + clip.duration);
+    next += Math.round(clip.duration * 24);
+    const words = 'A different reading';
+    const changed = { ...cue, words, voice: voiceFile(cue.speaker, words) };
+    assert.equal(filmShot(changed), undefined);
+    assert.equal(filmSource(changed), undefined);
+  }
+  for (const cue of all.filter((cue) => !road.includes(cue))) {
+    assert.equal(filmShot(cue), feastShot(cue));
+    if (feastShot(cue)) assert.equal(filmSource(cue), '/campaign/kingsbell-feast.mp4');
+  }
+  const bytes = readFileSync(new URL('../public/campaign/wolf-road.mp4', import.meta.url));
+  const header = bytes.indexOf('mvhd');
+  assert.ok(header > 0 && header < bytes.indexOf('mdat'));
+  assert.equal(bytes.readUInt32BE(header + 20) / bytes.readUInt32BE(header + 16), next / 24);
 });

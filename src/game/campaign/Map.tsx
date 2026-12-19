@@ -8,7 +8,7 @@ import { atmosphere } from '../view/atmosphere.js';
 import { lens } from './lens.js';
 import { wardrobe, fieldWeather } from './weather.js';
 import { director } from './director.js';
-import { feastShot } from './reel.ts';
+import { filmShot } from './reel.ts';
 import type { Frame } from './playback.ts';
 import type { V3 } from '../../sim/model.ts';
 import { frontier, valleyMist } from './frontier.ts';
@@ -391,8 +391,8 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         const f = clock.current;
         const cut = f.cue;
         // Give the preloaded clip one animation tick to take over before
-        // compiling and drawing a live hall behind its first frame.
-        const enteringFilm = observed !== f && feastShot(cut);
+        // compiling and drawing a live set behind its first frame.
+        const enteringFilm = observed !== f && filmShot(cut);
         observed = f;
         if (
           !enteringFilm &&

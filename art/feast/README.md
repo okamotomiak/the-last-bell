@@ -97,3 +97,11 @@ node art/feast/principals.mjs "$ROAD" public/campaign/detail --cinematic mary fe
 ```
 
 When adding a speaker or a silent return, list that character at the relevant stop in [[leads.js]]. Both detail levels use that list. [[company.js]] pins the selected model while an actor is on set. Check [[campaign-detail.test.ts]] after rebuilding, then check the bridge release, the forge and the spring reunion in motion. The reins and resting jaw are fitted separately in [[horse.js]].
+
+## Wolf Road opening study
+
+The first conversation on the Wolf Road reuses the silent film player in [[Feast.tsx]]. It spans 1,428 frames at 24 fps. [[reel.ts]] keys the twelve shots to the recorded lines and silent beats. The original live staging remains available for a missing movie, a changed cue or a decoder failure. The battle and the return to the road use their existing sets.
+
+The private working folder on the original Mac is `~/Documents/Codex/2026-12-16/tak/work/wolf-stones`. Keep the Blendkit downloads, intermediate GLBs and capture browser outside the static export. [[WOLF-ROAD-CREDITS.txt]] identifies the sources. Only the finished movie and credits belong in the game.
+
+The capture copy is based on commit `69ff344`. [[convert.py]] prepares the five models. [[arrange.js]] fits the runestones to the existing moving groups and applies snow in local space. [[final.cjs]] draws the twelve cues in [[takes.json]] through the live director at 1600 × 900. The capture process supplies models via local Playwright routes. Use the heavy queue for rendering and encoding. [[compact.py]] scales the silent master to 1440 × 810 with keyframes at the shot boundaries. Verify the timing against [[campaign-film.test.ts]] and review Mary's question and Teodor's hand placement after a recut.

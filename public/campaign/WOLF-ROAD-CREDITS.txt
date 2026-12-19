@@ -1,0 +1,23 @@
+The Last Bell — The Wolf Road, opening scene
+
+The silent movie contains rendered scenery. The source models and their
+textures are excluded from the game. The scene uses these Blendkit assets.
+
+Rocks — Patrik · Royalty Free
+https://www.blendkit.com/asset-gallery-detail/11e7b11c-87ac-4aa0-b2da-aa3b00ced7ad/
+
+Rock Moss Set 02 — Poly Haven, Kless Gyzen · CC0
+https://www.blendkit.com/asset-gallery-detail/a7094891-62b0-4a55-801e-c9c41f69ac16/
+
+Mossy Boulder Rock — Guinter Ramos · Royalty Free
+https://www.blendkit.com/asset-gallery-detail/8ab9b241-1d30-41a8-8673-2a5aa4f8ef47/
+
+Big Flat Rock Photoscan — Tedd Šámal · Royalty Free
+https://www.blendkit.com/asset-gallery-detail/4391bbfc-5ecf-4cbc-91f4-ba7caa2b7d05/
+
+Runestone Thorn — Rafael Games · Royalty Free
+https://www.blendkit.com/asset-gallery-detail/79fb8418-49bb-45f8-951e-e801751a84b2/
+
+Adaptations include refitting the moving stone to the existing hand animation,
+varying the carved marks, adding snow and arranging the roadside.
+https://www.blendkit.com/docs/licenses/

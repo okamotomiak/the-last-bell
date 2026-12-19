@@ -81,3 +81,33 @@ export function feastShot(cue?: Cue) {
   const cut = cue && feast[cue.id];
   return cut && cut.take === (cue.voice || cue.words) ? cut : undefined;
 }
+
+// Only the first Wolf Road conversation uses the private rock scans.
+// Match both spoken and silent cues so a script revision falls back to live 3D.
+const wolfRoad: Record<string, ReturnType<typeof shot>> = {
+  '6b1-0': shot('Fog between black pines. A carved stone by the road, covered in clan marks.', 0, 155, 77),
+  '6b1-1': shot('mary-i61843', 155, 222, 188),
+  '6b1-2': shot('brannoc-b66g6u', 222, 412, 317),
+  '6b1-3': shot('mary-127hzje', 412, 464, 438),
+  '6b1-4': shot('teodor-1tdbp3d', 464, 646, 555),
+  '6b1-5': shot('Sound of howling', 646, 706, 676),
+  '6b1-6': shot('tam-6ak563', 706, 804, 755),
+  '6b1-7': shot('A horn, far off in the fog. Then another, closer.', 804, 923, 863),
+  '6b1-8': shot('The column drags the carved stones off the roadside and stacks them into the wall.', 923, 1087, 1005),
+  '6b1-9': shot('fenn-uo2xp2', 1087, 1241, 1164),
+  '6b1-10': shot('brannoc-wgrbji', 1241, 1368, 1304),
+  '6b1-11': shot('fenn-vt3gzv', 1368, 1428, 1398),
+};
+
+export function filmShot(cue?: Cue) {
+  const cut = cue && wolfRoad[cue.id];
+  return cut && cut.take === (cue.voice || cue.words) ? cut : feastShot(cue);
+}
+
+// Mount the decoder one cue early on continuous playback. A saved mid-scene
+// entry can also start the film directly, without downloading the other film.
+export function filmSource(cue?: Cue) {
+  if (!cue) return;
+  if (cue.id === '1b0-0' || feastShot(cue)) return '/campaign/kingsbell-feast.mp4';
+  if (cue.id === '6b0-0' || filmShot(cue)) return '/campaign/wolf-road.mp4';
+}

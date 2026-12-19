@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { reading, play } from '../sound.ts';
 import { useGame } from '../store.ts';
-import { feastShot, holdTime, type Cue } from './reel.ts';
+import { filmShot, holdTime, type Cue } from './reel.ts';
 
 export type Frame = { cue?: Cue; time: number; progress: number; mouth: number; paused: boolean; screening?: boolean };
 type Take = NonNullable<Awaited<ReturnType<typeof reading>>>;
@@ -54,7 +54,7 @@ export function usePlayback(cue: Cue | undefined, ready: boolean, onFinish: () =
       if (closed) return;
       f.paused = false;
       const lead = cue.id === '1b5-0' ? 0.9 : cue.saying ? 0.72 : 0.26;
-      const film = feastShot(cue);
+      const film = filmShot(cue);
       const duration =
         film?.duration ??
         (take ? Math.max(take.duration + lead + (cue.id === '3e2-2' ? 1.65 : 0.68), holdTime(cue) * 0.86) : holdTime(cue));
