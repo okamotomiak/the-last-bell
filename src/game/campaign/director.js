@@ -1,3 +1,4 @@
+import { perform } from './acting.js';
 import { distantFlags } from './standards.js';
 import { roadCompany } from './roadCompany.js';
 import { leadHorse } from './horse.js';
@@ -298,6 +299,8 @@ export function director(models, map, hall, detail = {}) {
       troupe.grasp('Varen', hall.grip, release);
     }
     const named = cast[speaker] || cast.Varen || cast.Teodor || cast.Guard;
+    // Resolve facial landmarks and head turns before sampling hair and beard roots.
+    if (map.weather?.assets.iris0) perform(cast, map.weather.assets, frame, time, calm, inside);
     troupe.dress(inside ? air * 0.36 : air, inside ? 0.14 : 1, false, shot);
     const subjectName = reaction || exit ? 'Varen' : speaker;
     const target = cast[subjectName] || named;

@@ -76,12 +76,15 @@ export function create(take, k, r, assets, high, id) {
           eff = strength * (0.78 + 0.22 * Math.sin(t * 3.09 + phase) + flash * 0.34);
         const q = b[0].quaternion.clone(),
           p = b[1].quaternion.clone(),
+          lids = expression?.portrait?.lidPose.value,
+          squint = lids?.z,
           e = expression?.y,
           j = expression?.brow.value;
         leave.push(() => {
           b[0].quaternion.copy(q);
           b[1].quaternion.copy(p);
           if (expression) {
+            if (lids) lids.z = squint;
             expression.y = e;
             expression.brow.value = j;
           }
@@ -92,6 +95,7 @@ export function create(take, k, r, assets, high, id) {
           b[0].rotation.z += eff * 0.024;
         }
         if (expression) {
+          if (lids) lids.z = Math.min(1, squint + eff * .23 + flash * .19);
           expression.y = e + (1 - e) * Math.min(0.57, eff * 0.295 + flash * 0.22);
           expression.brow.value -= eff * 0.56;
         }

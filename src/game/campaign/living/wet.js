@@ -183,7 +183,14 @@ export function surface(scene, maps, weather, wide, renderer, moisture = 1) {
     on(t, s) {
       u.timeS.value = t;
       u.squall.value = s;
-      for (const [o, m, n] of targets) o.material = n;
+      for (const [o, m, n] of targets) {
+        // Late portrait and cloth loads change the program of the dry material.
+        if (o.isSkinnedMesh && n.userData.dryVersion !== m.version) {
+          n.userData.dryVersion = m.version;
+          n.needsUpdate = true;
+        }
+        o.material = n;
+      }
       for (const o of hidden) o.visible = false;
     },
     off() {

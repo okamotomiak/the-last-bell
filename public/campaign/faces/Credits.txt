@@ -1,0 +1,19 @@
+ASSET CREDITS
+
+1   Realistic Rigged Procedural Eye — Joshua Jennings (royalty_free)
+https://www.blendkit.com/asset-gallery-detail/ca6e5bde-ac2e-4a81-8c61-0031b037fa02/
+
+2   Selunae Bust — Muhammed Ismayil (cc_zero)
+https://www.blendkit.com/asset-gallery-detail/0941f2e7-98e9-49a3-8c6a-6a99e7be222d/
+
+3   FaceMesh Capture (MediaPipe) — Soroush Amelzendedel (default_addon_license)
+https://www.blendkit.com/asset-gallery-detail/9b174a1c-d3c5-4979-b36a-cbfc40616f5e/
+
+4   KeyFix Lite - Smooth Shape Keys in Blender — Rigsmith (default_addon_license)
+https://www.blendkit.com/asset-gallery-detail/6f18a0eb-266e-4354-8056-ecea7f87d323/
+
+5   Lip Curl — Omid Mousakhani (royalty_free)
+https://www.blendkit.com/asset-gallery-detail/81e91984-e1a5-4632-847e-e8b4a8bf6ee8/
+
+6   Chin Tension — Omid Mousakhani (royalty_free)
+https://www.blendkit.com/asset-gallery-detail/2ba83d1a-ed2f-427c-90d2-0723e2464b5a/

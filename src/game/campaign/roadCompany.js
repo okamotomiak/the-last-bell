@@ -1,3 +1,4 @@
+import { perform } from './acting.js';
 import { hangings, standards } from './standards.js';
 import { layers, retained } from './living/cues.js';
 import { snowTrail, fallenCloak } from './aftermath.ts';
@@ -1434,6 +1435,8 @@ export function roadCompany(map, models, detail) {
     const sheltered = shot.startsWith('tomb') || ['crown','orders','hut','forge'].includes(shot);
     const rain = layers(cue.id).weather;
     const wet = !!rain && !retained[rain] && !sheltered;
+    // Resolve facial landmarks and head turns before sampling hair and beard roots.
+    if (map.weather?.assets.iris0) perform(cast, map.weather.assets, frame, clock, calm, sheltered);
     actors.dress(sheltered ? t * .36 : t, sheltered ? .14 : 1, wet, shot);
     const target = cast[speaker],
       portrait = camera.aspect < 1.02;
