@@ -39,7 +39,7 @@ function screenStep(right: number, ahead: number): [number, number] {
   return Math.abs(wx) > Math.abs(wz) ? [Math.sign(wx), 0] : [0, Math.sign(wz)];
 }
 /** Keys while editing: arrows move the picked rock, raise and lower change its height, remove takes it away. true if used. */
-export function groundKey(e: KeyboardEvent, id: string | null): boolean {
+export function groundKey(e: KeyboardEvent, id?: string | null): boolean {
   const g = useGame.getState(), gr = g.ground; if (!gr) return false; const a = ARROW[e.key], i = gr.pick, rocks = g.siege.rocks, b = i === null ? undefined : rocks[i];
   if (!b || i === null) return !!a; const room = g.scenario(), put = (nb: Box | null) => g.setRocks(swap(rocks, i, nb), nb ? i : null);
   if (a) { const [dx, dz] = screenStep(a[0], a[1]); put(moveRock(b, b.c[0] + dx * 0.25, b.c[2] + dz * 0.25, room)); return true; }

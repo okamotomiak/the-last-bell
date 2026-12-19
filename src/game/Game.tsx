@@ -12,6 +12,8 @@ import { modeOf, open4work, saveNow, useGame } from './store.ts';
 import { B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
 import { Build, Dock, Purse, allowed } from './ui/Build.tsx';
 import { Dialogs } from './ui/Dialogs.tsx';
+import { GroundBar } from './ui/Ground.tsx';
+import { groundKey } from './view/ground-input.ts';
 import { Guide, GuideRig, canRead, openGuide } from './guide/open.tsx';
 import { Coach, News, Said, Toast, Turned } from './ui/Guide.tsx';
 import { Picked, Review } from './ui/Review.tsx';
@@ -56,7 +58,7 @@ function take(t: Tool | null) {
 }
 /** Closes one thing, the top one. It never leaves a siege or a replay. */
 function escape() {
-  const g = useGame.getState(); if (g.leaving) return g.stay(); if (g.ending) return g.set({ ending: null }); if (g.ideas) return g.set({ ideas: false }); if (g.aiming) return g.set({ aiming: false });
+  const g = useGame.getState(); if (g.ground) return g.groundDone(); if (g.leaving) return g.stay(); if (g.ending) return g.set({ ending: null }); if (g.ideas) return g.set({ ideas: false }); if (g.aiming) return g.set({ aiming: false });
   if (cancelPending()) return; if (g.tool !== 'select' || g.sel) return g.set({ tool: 'select', sel: null, isolate: false }); if (g.phase === 'run' && g.playing) g.set({ playing: false });
 }
 const order = (n: number) => { const g = useGame.getState(); if (g.tool === 'select') command(n); else g.say('Put away what is in your hand first, then give orders.'); };
@@ -79,18 +81,19 @@ function keys(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
   if (k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
   if (g.screen !== 'play' || g.dialog || typing(el) || alt) return;
-  if (mod) { if (g.leaving || g.ending || !open4work(g) || !(k === 'z' || (k === 'y' && e.ctrlKey))) return; e.preventDefault(); if (k === 'y' || e.shiftKey) g.redo(); else g.undo(); return; }
+  if (mod) { if (g.ground || g.leaving || g.ending || !open4work(g) || !(k === 'z' || (k === 'y' && e.ctrlKey))) return; e.preventDefault(); if (k === 'y' || e.shiftKey) g.redo(); else g.undo(); return; }
   if (k === 'escape') { if (!e.repeat) escape(); return; } if (g.leaving || g.ending || el.closest('.menu[open]')) return;
   if (e.code === 'Space') { // on a button it presses that button. In the yard it pauses a siege, and never starts one
     if (el.closest('button, summary, a, input')) return; e.preventDefault(); if (e.repeat) return; if (g.phase === 'build') g.say('Press the start button when you are ready.'); else toggle(); return;
   }
+  if (g.ground) { if (groundKey(e, meaning(e, here(g), g.own, g.single))) e.preventDefault(); return; }
   if (nudgeKey(e)) return; if (g.phase === 'review' && (k === 'arrowleft' || k === 'arrowright') && !el.matches('input')) return step(k === 'arrowleft' ? -1 : 1);
   const id = meaning(e, here(g), g.own, g.single); if (id !== 'remove') sure = null; if (!id || !DO[id] || (e.repeat && !HELD.has(id))) return; if (e.key.startsWith('Page')) e.preventDefault(); DO[id](e);
 }
 /** A button pressed with the mouse gives the keyboard back, so the next Space pauses the siege and does not press it again. */
 const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.detail > 0 && el instanceof HTMLElement && el.matches('button, summary') && !el.closest('dialog')) el.blur(); };
 export default function Game() {
-  const { phase, screen, rec, loaded, boot, calm, big, panel, sid } = usePick('phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid'), long = modeOf(sid) === 'long', scenario = useScenario(), play = screen === 'play';
+  const { phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', scenario = useScenario(), play = screen === 'play';
   useEffect(() => { void boot(); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
@@ -100,7 +103,7 @@ export default function Game() {
       {play && <Top />}
       {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway /><Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>}
       {play && phase === 'review' && <Review />}
-      {play && (phase === 'build' ? !long && <Dock /> : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
+      {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
       {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}<Toast /><Bench />
     </main>
   );

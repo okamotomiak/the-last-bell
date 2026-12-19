@@ -187,3 +187,9 @@
 .drawn { display: inline-block; flex: none; vertical-align: middle; color: var(--color-ochre); }
 @media not all and (hover: hover) and (pointer: fine) { .help, .leaps { display: none; } } @media (max-width: 1340px) { .leaps .btn > span:not(.icon) { display: none; } } .hand { display: grid; justify-items: end; gap: 4px; } .adjust { align-items: flex-end; } .stand { padding: 6px 10px; font-size: 0.9rem; } .choose { padding: 4px 10px; display: grid; gap: 6px; } .choose select { width: 100%; background: var(--color-pitch2); border: 1px solid var(--color-line); border-radius: 4px; } .choose option { padding: 2px 6px; }
 .keys dt { display: flex; flex-wrap: wrap; gap: 4px; align-content: start; } .keys dt .btn { min-height: 30px; padding: 2px 8px; } .keys:has(.btn) > div { grid-template-columns: 170px 1fr; align-items: center; } .keys .bad { display: block; }
+
+/* Stage editor: the ground bar sits where the dock does. */
+.dock.ground { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+.dock.ground > p { flex: 1 1 100%; margin: 0; }
+.dock.ground .count .btn { width: var(--tap); height: var(--tap); }
+@media (min-width: 900px) { .dock.ground > p { flex: 1 1 auto; } }
