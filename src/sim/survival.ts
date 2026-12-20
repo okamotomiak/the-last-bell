@@ -1,3 +1,4 @@
+import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
 import { cableError, fasteningKey, fasteningMembers, suspensionError, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
@@ -14,6 +15,8 @@ export interface SurvivalState {
   history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
+  pending?:ResetBill[];
+  lastReset?:{count:number;credits:number;stones:number};
   loose?: Fastening[];
   /** what the last wave broke beyond repair, as it stood before, so it can be put back */
   broken?: { pieces: Piece[]; fastenings: Fastening[] };
@@ -118,7 +121,7 @@ const CREW = { easy: 12, normal: 8, hard: 8 };
 const pieceValue = (p: Piece) => p.cut ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
 /** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
 export function lodging(s: SurvivalState): { room: number; more: number | null } {
-  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : pieceValue(p)), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
+  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (p.inactive || p.gear || ['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : pieceValue(p)), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
   return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
@@ -174,7 +177,7 @@ interface WaveResult { won: boolean; reason: string; tick: number; events: SimEv
 export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState {
   if (s.over) return s;
   const { won, reason, tick, events } = result, bp = s.blueprint;
-  const survey = supportedLoads(result.survey);
+  let survey = supportedLoads(result.survey);
   const down = new Set<string>(), wrecked = new Set<string>(), home = new Set(bp.pieces.map(p => p.id));
   let intact = result.frameIntact ?? true;
   for (const e of events) {
@@ -184,12 +187,44 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }
   const earned = won ? pay(s.difficulty, s.wave, down.size, wrecked.size) + (intact ? 20 : 0) : 0;
-  const blueprint = { ...bp, ...survey }, lost = bp.pieces.length - survey.pieces.length;
+  let credits=s.credits+earned, stones=s.stones+(won?14:0);
+  let pending=s.pending, lastReset:SurvivalState['lastReset'];
+  const plan=won?captureTraps(bp):undefined;
+  let lost=bp.pieces.length-survey.pieces.length;
+  if(plan?.pieces.length){
+    const bills=assessTraps(plan,result.survey), total=resetTotal(bills);
+    const afford=credits>=total.credits && stones>=total.stones;
+    const paid=afford?bills:bills.filter(freeReset), waiting=afford?[]:bills.filter(b=>!freeReset(b));
+    pending=[...pending??[],...waiting];
+    const ids=new Set(plan.pieces.map(p=>p.id));
+    const ties=new Set(plan.fastenings.map(f=>f.id));
+    const parts=resetPieces(plan.pieces,pending);
+    const newer=new Map(parts.map(p=>[p.id,p]));
+    const still=new Map(survey.pieces.map(p=>[p.id,p]));
+    // Preserve drawing order, especially for a brace and its two hosts.
+    const pieces=bp.pieces.flatMap(p=>newer.get(p.id)??still.get(p.id)??[]);
+    const fastenings=[...survey.fastenings.filter(f=>!ties.has(f.id)),...plan.fastenings];
+    const rubble=survey.rubble.filter(r=>!ids.has(r.recovered??r.fragmentOf??''));
+    survey={pieces,fastenings,rubble,units:survey.units};
+    lost=bp.pieces.length-pieces.length+bills.reduce((n,b)=>n+b.lost.length,0);
+    const debit=resetTotal(paid);
+    credits-=debit.credits;stones-=debit.stones;
+    lastReset={count:paid.length,credits:debit.credits,stones:debit.stones};
+  }
+  const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
   const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length };
   const next = balance({ ...s, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
-    over: !won, won: s.won || (won && s.wave === 10), stones: s.stones + (won ? 14 : 0),
-    carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, s.credits + earned);
+    over: !won, won: s.won || (won && s.wave === 10), stones,pending,lastReset,
+    carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, credits);
   return { ...next, best: Math.max(s.best, next.score) };
+}
+
+export function fundTrap(s:SurvivalState,id:string):SurvivalState {
+  const bill=s.pending?.find(b=>b.id===id);
+  if(!bill||s.over||s.credits<bill.credits||s.stones<bill.stones)return s;
+  const pending=s.pending!.filter(b=>b!==bill);
+  const pieces=resetPieces(s.blueprint.pieces,pending);
+  return balance({...s,pending,stones:s.stones-bill.stones,blueprint:{...s.blueprint,pieces}},s.credits-bill.credits);
 }
 
 /** A released load isn't a foundation for rebuilding. Keep loose cargo only
@@ -248,6 +283,8 @@ export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 
 function quote(s: SurvivalState, after: Blueprint) {
   if (s.over) return 'The siege is over.';
+  const locked=freezeIssue(s.blueprint,after);
+  if(locked)return locked;
   for (const f of after.fastenings) if (f.cable) {
     const error = cableError(f, after.pieces);
     if (error) return error;
@@ -301,7 +338,7 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
 /** Never dearer than selling the worn piece and buying a new one. */
 const mend = (p: Piece) => Math.ceil(Math.min(p.wear ?? 0, 0.5) * pieceValue(p));
 function repairs(s: SurvivalState, id?: string | null) {
-  const pieces = s.blueprint.pieces.filter(p => (!id || p.id === id) && p.wear);
+  const pieces = s.blueprint.pieces.filter(p => !p.inactive && (!id || p.id === id) && p.wear);
   const ties = missingTies(s.blueprint, s.loose ?? []).filter(f => !id || f.id === id || fasteningMembers(f).includes(id));
   return { pieces, ties };
 }
@@ -428,6 +465,8 @@ export function parseSurvival(raw: unknown): SurvivalState {
   const carried = s.carried === undefined ? [] : s.carried, pieces = new Set(blueprint.pieces.map(p => p.id));
   if (!Array.isArray(carried) || carried.length > pieces.size || new Set(carried).size !== carried.length || carried.some(id => !pieces.has(id)))
     throw new Error('Invalid list of surviving pieces.');
-  return { version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
+  const pending=readBills(s.pending,blueprint),reset=s.lastReset;
+  const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)&&whole(reset.stones,1e7)?reset:undefined;
+  return { ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
 }

@@ -76,7 +76,7 @@ export interface Fastening { pivot?: true; cable?: Cable; rig?: Rig; id: string;
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
 /** Something left lying or leaning after a survival wave, at any angle. */
-export interface Rubble { custom?: true; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+export interface Rubble { /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
  * transforms. These are runtime data, never part of a reusable trap plan. */
 export interface RigMotion {
@@ -369,7 +369,7 @@ export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[])
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    if (q.tree || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
+    if (q.inactive || q.tree || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
     for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
   }
   return y;
@@ -554,6 +554,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if(p.gear) q.gear=structuredClone(p.gear);
     if(typeof p.assembly==='string' && /^rig-\d{1,10}$/.test(p.assembly)){
       q.assembly=p.assembly;
+      if(p.inactive===true&&s.id==='survival')q.inactive=true;
       if(typeof p.designName==='string')q.designName=p.designName.slice(0,40);
     }
     if (p.mounted === true) q.mounted = true;

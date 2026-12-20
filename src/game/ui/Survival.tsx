@@ -4,6 +4,7 @@ import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repai
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
+import {TrapResets} from './TrapResets.tsx';
 import { Coming } from './Build.tsx';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -18,6 +19,8 @@ export function Between() {
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
       {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}
+      {!!sv.lastReset?.count&&<p className="dim">{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits?sv.lastReset.credits+' credits'+(sv.lastReset.stones?' and '+sv.lastReset.stones+' stone':''):'Free'}. Intact parts and bolts return free.</p>}
+      <TrapResets survival={sv}/>
       {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">
         {lost > 0 && <button type="button" className="go" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{redo >= 0 ? `−${redo}` : `+${-redo}`}</b></button>}
         {fix > 0 && <button type="button" className="btn" disabled={!mends.paid} onClick={() => mend()}><Icon n="repair" size={18} /><span>{mends.all || !mends.paid ? 'Repair' : 'Repair some of'} {worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">−{mends.paid || fix}</b></button>}

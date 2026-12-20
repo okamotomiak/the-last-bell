@@ -12,6 +12,8 @@ import { load, save, storage } from './storage.ts';
 export interface TrapPlan {
   /** A complete workbench, including disconnected parts and loose cargo. */
   workshop?: true;
+  /** Explicit on a new save, including designs made from older stock. */
+  resetAfterRaid?: true;
   name: string;
   pieces: Piece[];
   fastenings: Fastening[];
@@ -144,7 +146,7 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   const floor = Math.min(...[...members.values()].filter(p => !p.sling && !p.mounted).map(base));
   const pieces = bp.pieces.filter(p => members.has(p.id)).map(p => {
     const copy = { ...p, x: round(p.x - x), y: round(p.y - floor), z: round(p.z - z) };
-    delete copy.wear;delete copy.motion;delete copy.assembly;delete copy.designName;
+    delete copy.wear;delete copy.motion;delete copy.assembly;delete copy.designName;delete copy.inactive;
     if (p.sling) copy.sling = { ...p.sling };
     return copy;
   });
@@ -220,11 +222,11 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     }
     return tie;
   });
-  const managed=plan.pieces.some(p=>p.gear)||!!(plan.workshop && (plan.pieces.some(p=>p.cut)||plan.fastenings.some(f=>f.cable?.material)));
+  const managed=(plan.workshop&&plan.resetAfterRaid)||plan.pieces.some(p=>p.gear)||!!(plan.workshop && (plan.pieces.some(p=>p.cut)||plan.fastenings.some(f=>f.cable?.material)));
   let serial=1;while(bp.pieces.some(p=>p.assembly==='rig-'+serial))serial++;
   for(const p of pieces){
     if(p.gear)p.gear=remapGear(p.gear,ids,joints,([x,y,z])=>[round(x*c+z*s),y,round(z*c-x*s)]);
-    delete p.motion;
+    delete p.motion;delete p.inactive;delete p.assembly;delete p.designName;
     if(managed){p.assembly='rig-'+serial;p.designName=title(plan.name);}
   }
   if ((sc.fixed || bp.pieces.some(p => p.fixed)) && fastenings.length) error ??= 'No new fastenings in this castle';

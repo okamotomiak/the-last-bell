@@ -6,7 +6,7 @@ import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
 import { SPEC, cost, stoneUnits, isStone, label, pairKey, fasteningKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
 import { SETTLE, HZ, timeOf, ropeKey, type Command, type RopeEdit } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
-import { applyResult, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
+import { applyResult, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
@@ -181,6 +181,7 @@ interface State {
   clear: (id?: string) => void;
   /** clears the rubble, mends and puts back what the last wave broke */
   restore: () => void;
+  resetTrap: (id:string)=>void;
   keepDraft: (i: number, name: string) => void;
   openDraft: (i: number) => void;
   setDrafts: (d: Draft[]) => void;
@@ -391,6 +392,12 @@ export const useGame = create<State>((set, get) => {
     beginLong: (level, army) => { const long = newVillage(level, (Date.now() % 1e6) + 1, army); void (async () => { send({ t: 'stop' }); runId++; set({ long }); await save('long', long); await forget('log:long'); await get().open('long'); if (!storage.usable && get().phase !== 'run') { set({ sid: 'long', long, bp: wholeYard(long.blueprint), screen: 'play', phase: 'build', tool: 'select', sel: null }); get().start(); } })(); },
     heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
     mend: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = repair(s.sv, id); if (sv === s.sv) return s.say('Not enough credits for that repair'); remember({ sv, bp: sv.blueprint }); },
+    resetTrap: id=>{
+      const s=get(); if(!s.sv||s.phase!=='build'||s.sid!=='survival')return;
+      if(s.locked)return s.say(LOCKED);
+      const restored=fundTrap(s.sv,id);if(restored===s.sv)return s.say('Check credits and spare stone');
+      const sv=settle(restored);remember({sv,bp:sv.blueprint,sel:null});s.say('Trap restored');
+    },
     restore: () => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(rebuild(s.sv)); if (sv.blueprint === s.sv.blueprint) return s.say('Nothing left to rebuild that you can afford'); remember({ sv, bp: sv.blueprint }); if (sv.broken) s.say(`${sv.broken.pieces.length} could not go back: not enough credits or stone, or something is in the way`); },
     clear: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(salvage(s.sv, id)); remember({ sv, bp: sv.blueprint }); if (id) set({ sel: null }); },
     setDrafts: drafts => { set({ drafts }); keep(`drafts:${get().sid}`, drafts); },

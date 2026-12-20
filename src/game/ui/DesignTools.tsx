@@ -193,7 +193,7 @@ function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void })
     alarm: 'Connect a trigger to ring the bell and raise its flag.',
     water: 'A trigger spills water to put out nearby fires.',
     pitch: 'Spills a flammable slick. A spark can light it.',
-    bow: 'Fires one bolt straight ahead when triggered. Keep friends clear.',
+    bow: 'One bolt per raid. Use Top view to line up the dashed path with your trigger.',
     cart: 'The axle follows the arrows. Iron armor trades speed for protection.',
     slide: 'The winch moves the gate. The latch holds it open. Triggered gates are spent for the raid.',
   };

@@ -325,7 +325,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   async function save() {
     if (busy || !name.trim()) return;
-    const plan = designPlan(bp, name);
+    const plan = {...designPlan(bp, name),resetAfterRaid:true as const};
     if (!validTrapPlan(plan)) {
       warn('This design cannot be saved. Check the pieces, rope ends and joints.');
       return;

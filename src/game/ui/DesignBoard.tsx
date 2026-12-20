@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
-import { add, sub } from '../../sim/math.ts';
+import { add, sub,rot } from '../../sim/math.ts';
 import {
   attachBrace,
   braceSockets,
@@ -14,7 +14,7 @@ import {
 } from '../workshopEdits.ts';
 import {
   FASTEN_COST,
-  pieceCost,
+  pieceCost,pieceQ,
   sizeOf,
   isWood,
   knotAt,
@@ -698,6 +698,14 @@ export function DesignBoard(props: DesignBoardProps) {
           invalid={invalid}
         />
         <svg className="design-overlay" aria-hidden="true">
+          {!film && [...display.pieces,...(ghost?[ghost]:[])].map(p=>{
+            if(p.gear?.kind!=='bow'||(view.view==='Front'&&p.yaw%180===0))return null;
+            const at=(x:number,z:number)=>screen(add(centre(p),rot(pieceQ(p),[x,.39,z])));
+            return <g className="bolt-lane" key={'bolt-'+p.id}>
+              <polyline points={dots([at(0,.5),at(0,7)])}/>
+              <polyline points={dots([at(-.19,1.5),at(0,1.9),at(.19,1.5)])}/>
+            </g>;
+          })}
           {!film &&
             path &&
             trial?.trails &&

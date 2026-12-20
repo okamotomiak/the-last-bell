@@ -9,6 +9,7 @@ import { RopeTile, exitRopes, useDrawing } from './RopeWorkshop.tsx';
 import { dropTitle, dropHint } from '../deadfalls.ts';
 import { TIE, tieLock, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
+import {TrapResets} from './TrapResets.tsx';
 import { TrapTile } from './TrapPlans.tsx';
 import { pickTool } from '../actions.ts';
 import { BUILDS, isBuild } from '../../sim/fortifications.ts';
@@ -202,7 +203,7 @@ function FirstSteps({ L }: { L: Ledger }) {
 }
 export function LongRun() {
   const { rec: r, ledger: L, playing, ideas } = usePick('rec', 'ledger', 'playing', 'ideas'); if (!r || !L || r.result) return null;
-  return <><Picked><Handle r={r} L={L} /></Picked>{!ideas && <FirstSteps L={L} />}<Crier r={r} />{!playing && <p className="panel paused" role="status"><Icon n="pause" size={18} /> Paused. You can still build and choose ideas.</p>}<Ideas /></>;
+  return <><Picked><Handle r={r} L={L} /></Picked>{!ideas && (L.pending?.length?<details className="panel restore-plans" open={!L.fighting}><summary>{L.pending.length} inactive {L.pending.length===1?'trap':'traps'}</summary><TrapResets village={L}/></details>:<FirstSteps L={L} />)}<Crier r={r} />{!playing && <p className="panel paused" role="status"><Icon n="pause" size={18} /> Paused. You can still build and choose ideas.</p>}<Ideas /></>;
 }
 
 // ---- before and after ----

@@ -26,7 +26,7 @@ export class Traps {
 
   constructor(sim: Simulation) {
     this.sim = sim;
-    for (const p of sim.bp.pieces) if (isTrap(p.kind)) this.lay(p);
+    for (const p of sim.bp.pieces) if (!p.inactive && isTrap(p.kind)) this.lay(p);
   }
   lay(p: Piece) {
       const sim = this.sim, d = SPEC[p.kind].size, q = pieceQ(p), shape = sim.R.ColliderDesc.cuboid(d[0] / 2, d[1] / 2, d[2] / 2).setSensor(true);

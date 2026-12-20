@@ -183,6 +183,8 @@
 .part-tabs .btn { flex:1; white-space:nowrap; }
 .bench-rack[data-detail]:not([data-test]) .part-tabs { display:flex; }
 .cord-ends { border-top:1px solid #896939; padding-top:4px; }
+.bolt-lane {fill:none;stroke:#c7f6e2;stroke-width:2;filter:drop-shadow(0 1px 1px #132620);}
+.bolt-lane polyline:first-child {stroke-dasharray:4 5;opacity:.85;}
 .signal-route polyline { fill:none; stroke:#ffcb6b; stroke-width:2.4; stroke-dasharray:7 3; filter:drop-shadow(0 1px 1px #20140f); }
 .signal-route circle { fill:#ffcb6b; stroke:#441804; stroke-width:1.5; }
 @media (max-width: 860px),(max-height: 570px) { .bench-rack[data-detail]:not([data-test]) .part-tabs { display:none; } }
@@ -224,6 +226,8 @@
   filter: drop-shadow(1px 2px 1px #151915);
 }
 .stock-choice img[src*="shop-"] { filter:drop-shadow(1px 1px 1px #130f09) drop-shadow(0 0 1px #eece87ad); }
+.stock-choice[data-stock=chain] img { filter:brightness(2.1) saturate(.38) drop-shadow(0 0 1px #fff4be); }
+.stock-choice[data-stock=trip] img { filter:brightness(1.6) drop-shadow(0 0 1px #ffd37b); }
 .stock-choice[data-stock=water] img { filter:drop-shadow(0 0 2px #7abace); }
 .bench-stencil.invalid { stroke:#f17059; }
 .mirror-options { padding-block:5px; border-bottom:1px solid var(--rule); margin-bottom:6px; }

@@ -280,7 +280,7 @@ export class Mechanisms {
         if (c.line) {
           const line = s.links.find((l) => l.id === c.to && l.cable);
           if (line && !s.payOut(line, b.id, 'Trigger cord pulled'))
-            s.release(line, b.id, s.flex(line), 'Released by a trigger cord');
+            s.release(line, b.id, s.flex(line), 'Released by a trigger cord',true);
         } else {
           const to = this.parts.get(c.to);
           if (to) this.fire(to, b.id);
