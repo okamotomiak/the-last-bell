@@ -87,7 +87,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   const away = useMemo(() => { const m = small() && r?.bodies.find(x => x?.id === sel), p = m && placeAt(r!, m.slot, frameAt(r!, player.cursor)), at = p && onScreen(p); return !!at && (innerWidth > innerHeight ? at[0] < 0.5 : at[1] > 0.45); }, [sel, r]);
   if (!sel || !r) return null; const squad = phase === 'run' ? squadOf(useGame.getState()) : [];
   if (squad.length > 1) { const n = new Map<string, number>(); for (const i of squad) { const k = i.split('-')[0]; n.set(k, (n.get(k) ?? 0) + 1); } return (
-    <aside className="panel inspect picked" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Squad kinds={[...n.keys()]} /></aside>); }
+    <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Squad kinds={[...n.keys()]} /></aside>); }
   if (phase === 'review' && panel && expanded !== sel && !isolate) {
     return <button type="button" className="btn panel tab inspect-tab" onClick={() => expand(sel)}>
       <Icon n="eye" size={20} /> Inspect {namesIn(label(sel), r)}
@@ -103,7 +103,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   else if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (b.type === 'villager' && n.state === 'guard' ? n.reason : DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
   else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
-    <aside className="panel inspect picked" data-away={away} aria-label="Selected">
+    <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected">
       <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
       {b?.kind === 'engine' && b.type ? (b.born <= c
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
@@ -160,7 +160,7 @@ export function Review() {
   const m = modeOf(sid), next = nextOf(sid), won = !!r.result?.won, title = won ? (r.scenario.convoy?r.result!.reason:r.scenario.objective ? 'The bell still stands' : 'Run complete') : r.result ? 'The bell is lost' : 'Stopped early', paid = cost(r.blueprint);
   if (!panel) return <B n="scroll" label="Open the review" text="Why" className="panel tab right" go={() => set({ panel: true })} />;
   return (
-    <aside className="panel review" aria-label="Review">
+    <aside className="panel review vellum" aria-label="Review">
       <header><div aria-live="polite"><h2 className={won ? 'good' : 'bad'}>{title}</h2><p className="dim">{won ? (m === 'challenge' ? `You held with ${paid} credits.` : r.scenario.objective ? `${r.result!.reason === title ? 'You held it' : r.result!.reason}, after ${clock(clockAt(r.result!.tick))}.` : `The siege ran its full ${r.scenario.duration} seconds.`) : `${r.result?.reason ?? 'Stopped'}, after ${clock(clockAt(r.result?.tick ?? 0))}.`}</p></div><B n="close" label="Hide this panel" go={() => set({ panel: false })} /></header>
       <Seg<Tab> label="Review" value={tab} of={[['why', 'Why'], ['events', 'Events'], ['minds', 'Raiders'], ['runs', 'Runs']]} go={setTab} />
       <div ref={body} className="scroll body">{tab === 'why' ? <Why r={r} /> : tab === 'events' ? <Events r={r} /> : tab === 'minds' ? <Minds r={r} /> : <Runs r={r} />}</div>

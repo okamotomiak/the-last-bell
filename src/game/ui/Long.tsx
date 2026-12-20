@@ -209,7 +209,7 @@ export function LongRun() {
 export function LongEnding() {
   const { ending, ledger: L, longBests, set, build, phase } = usePick('ending', 'ledger', 'longBests', 'set', 'build', 'phase'); if (!ending || !L || phase !== 'review') return null; const best = longBests[scoreKey(L.level, L.army)];
   return (
-    <div className="ending"><div className="panel rise" role="dialog" aria-label="The siege is over">
+    <div className="ending"><div className="panel rise vellum" role="dialog" aria-label="The siege is over">
       <ResultBell won={false} /><h2>The bell is lost</h2><p>Your village held for {span(L.time)}{L.wave ? `, through ${named(Math.max(0, L.wave - 1), 'wave')}` : ''}.</p>
       <dl><div><dt>Held for</dt><dd className="num">{span(L.time)}</dd></div><div><dt>Reached</dt><dd className="num">Wave {L.wave}</dd></div><div><dt>Raiders down</dt><dd className="num">{L.downed}</dd></div><div><dt>Most people</dt><dd className="num">{L.peak}</dd></div><div><dt>Ideas</dt><dd className="num">{L.known.length} of {IDEAS.length}</dd></div><div><dt>Best</dt><dd className="num">{best ? span(best.minutes * 60) : span(L.time)}</dd></div></dl>
       <div className="row2"><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={build}>New siege</button></div>

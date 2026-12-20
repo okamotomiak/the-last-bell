@@ -12,7 +12,6 @@
 }
 .vellum h2, .vellum h3, .vellum b, .vellum strong { color: var(--ink); }
 .vellum .dim, .vellum small, .vellum h3, .vellum .num { color: var(--ink-soft); }
-.vellum .btn, .vellum .seg { background: var(--color-pitch2); color: var(--color-chalk); }
 .vellum hr { border-color: var(--parchment-edge); }
 .vellum .good { color: #2f6b3d; } .vellum .bad { color: #9c2a1c; } .vellum .warm { color: #8a5a12; }
 /* Build bar: picture tiles with a price ribbon, round medallions for the groups. */
@@ -30,7 +29,6 @@
 .inspect.vellum header .pic { width: 44px; height: 44px; object-fit: contain; flex: none; background: #cdbb95; border: 1px solid var(--brass); }
 .inspect.vellum .figures { font-size: 0.9rem; color: var(--ink-soft); }
 .inspect.vellum .joints, .inspect.vellum .stands { color: var(--ink); }
-.inspect.vellum .tools .btn, .inspect.vellum .pad .btn { background: var(--color-pitch2); color: var(--color-chalk); }
 .panel.vellum header b, .panel.vellum header b small, .panel.vellum .pad > span, .panel.vellum .num { color: var(--ink); }
 /* Raiders: portraits in the wave list, and a card for each new one that stays until closed. */
 .coming .face { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
@@ -46,7 +44,6 @@
 }
 .top, .dock { background: none; border: 0; box-shadow: none; border-image: url('/ui/dock.webp') 46 fill / 16px stretch; }
 .rail .tile { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
-.rail .tile[aria-pressed='true'] { background: none; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; color: var(--color-chalk); }
 .rail .tile { height: 84px; padding-top: 5px; }
 .rail .tile img { width: 42px; height: 42px; }
 .rail .tile span { position: relative; z-index: 1; text-shadow: 0 1px 2px #000; }
@@ -56,17 +53,55 @@
 .medal, .medal:hover { width: 34px; height: 34px; padding: 0; border: 0; background: none; transition: transform 0.12s; }
 .medal img { width: 100%; height: 100%; display: block; }
 .medal:hover { transform: scale(1.08); }
-.medal[aria-current='true'] { box-shadow: 0 0 0 2px var(--color-ochre), 0 0 10px #e6be6799; }
-.dock .go.start:not(:disabled) { background: none; border-image: url('/ui/button.webp') 40 fill / 12px stretch; color: #2a1806; text-shadow: 0 1px #f8d79a; box-shadow: none; }
 .fixed-tools .tile:not([aria-pressed='true']) { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
-.panel.vellum :is(.btn, .seg):not([aria-pressed='true']) { background: none; border: 0; box-shadow: none; border-image: url('/ui/plaque.webp') 34 fill / 8px stretch; color: var(--color-chalk); }
 /* Labels keep clear of the painted rims; About this stays a plain ink link on the paper. */
 .panel.vellum .about { color: var(--ink); }
 .rail .tile { padding-inline: 11px; }
 .fixed-tools .tile { padding-inline: 11px; }
-.fixed-tools .tile[aria-pressed='true'] { background: none; box-shadow: none; color: var(--color-chalk); border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; }
 .dock .go.start { padding-inline: 16px; max-width: none; white-space: nowrap; }
 @media (max-height: 560px), (max-width: 740px) { .rail .tile { height: 64px; padding-top: 3px; } .rail .tile img { width: 30px; height: 30px; } .vellum, .panel.vellum { border-image-width: 22px; border-image-outset: 8px; } }
+/* Every screen, painted states: iron frames, slate plaques for buttons and rows, bronze for the main action, paper for popouts.
+   Each control has a plain, hover and selected picture (public/ui/*_hover, *_on), so selection is lit metal, not a drawn box. */
+:root {
+  --art-iron: url('/ui/dock.webp') 46 fill / 16px stretch;
+  --art-plaque: url('/ui/plaque.webp') 34 fill / 8px stretch; --art-plaque-hv: url('/ui/plaque_hover.webp') 34 fill / 8px stretch; --art-plaque-on: url('/ui/plaque_on.webp') 34 fill / 8px stretch;
+  --art-tile: url('/ui/tile.webp') 46 fill / 9px stretch; --art-tile-hv: url('/ui/tile_hover.webp') 46 fill / 9px stretch; --art-tile-on: url('/ui/tile_on.webp') 46 fill / 9px stretch;
+  --art-go: url('/ui/button.webp') 40 fill / 12px stretch; --art-go-hv: url('/ui/button_hover.webp') 40 fill / 12px stretch; --art-go-on: url('/ui/button_on.webp') 40 fill / 12px stretch;
+}
+:is(.panel, .ask, .g-top, .g-list, .road-tools, .road-top, .road-brief):not(.vellum, .tab) { background: none; border: 0; border-radius: 0; box-shadow: none; border-image: var(--art-iron); }
+/* Buttons and rows: slate plaques. Links and the icons on the iron bars stay plain. */
+:is(.btn, .mode, .yards button, .chain .step, .army-picker button, .tab-of, .g-tools > .btn):not(:where(.top .btn, .title-links .btn, .quiet, .about, .tab, summary)) { background: none; border: 0; border-radius: 0; box-shadow: none; border-image: var(--art-plaque); color: var(--color-chalk); }
+:is(.btn, .mode, .yards button, .chain .step, .army-picker button, .tab-of, .g-tools > .btn):not(:where(.top .btn, .title-links .btn, .quiet, .about, .tab, summary, :disabled)):hover { background: none; border-image: var(--art-plaque-hv); }
+:is(.btn, .chain .step, .army-picker button, .tab-of, .road-tools .btn, .g-top .btn)[aria-pressed='true'], .yards [data-current='true'], .yards button[aria-pressed='true'], .mode:focus-visible { background: none; box-shadow: none; border-image: var(--art-plaque-on); color: #ffd98a; text-shadow: 0 1px 2px #000; }
+.seg { background: none; box-shadow: none; gap: 4px; }
+.seg > .btn, .guide .seg > .btn { padding-inline: 13px; min-width: max-content; }
+.go small { text-shadow: none; color: #2a1806; font-weight: 600; opacity: 1; }
+.btn.danger:not(:disabled) { color: #ff9c86; }
+/* Picture slots: build tiles, battle orders, mode cards. */
+:is(.tile, .cmd, .cards .card) { background: none; border: 0; border-radius: 0; box-shadow: none; border-image: var(--art-tile); color: var(--color-chalk); }
+:is(.tile, .cmd, .cards .card):not(:disabled, [aria-pressed='true']):hover { background: none; border-image: var(--art-tile-hv); }
+:is(.tile, .cmd)[aria-pressed='true'], .orders .cmd[aria-pressed='true'], .cards .card[data-here='true'] { background: none; box-shadow: none; outline: 0; border-image: var(--art-tile-on); color: #ffe2a3; }
+:is(.tile, .cmd)[aria-pressed='true'] :is(span, b) { text-shadow: 0 1px 2px #000; }
+/* The main action everywhere: bronze, pushed in when pressed. */
+.go:not(:disabled) { background: none; box-shadow: none; border: 0; border-radius: 0; border-image: var(--art-go); color: #2a1806; text-shadow: 0 1px #f8d79a; }
+.go:not(:disabled):hover { background: none; border-image: var(--art-go-hv); }
+.go:not(:disabled):active { border-image: var(--art-go-on); }
+.go:disabled { filter: grayscale(0.8) brightness(0.7); }
+.medal { position: relative; }
+.medal .hover { position: absolute; inset: 0; opacity: 0; transition: opacity 0.12s; }
+.medal:hover .hover { opacity: 1; }
+.medal:hover { transform: none; }
+.vellum kbd { color: var(--ink); border-color: var(--ink-soft); background: #f3e7c955; }
+.g-tools > .btn, .road-tools .btn { padding-inline: 13px; }
+.g-page { background: var(--parchment) url('/ui/parchment.webp') center / 320px; }
+.yards button, .chain .step, .mode { padding-inline: 20px; }
+.go.wide { padding: 12px 26px; }
+.orders .cmds .cmd { border: 0; background: none; box-shadow: none; border-image: var(--art-tile); }
+.orders .cmds .cmd:not(:disabled, [aria-pressed='true']):hover { border-image: var(--art-tile-hv); }
+.orders .cmds .cmd[aria-pressed='true'] { border-image: var(--art-tile-on); box-shadow: none; }
+.orders .cmds { background: none; }
+.chain .step :is(small, .num) { color: #d9c9a8; }
+.vellum .wants li { color: var(--ink); }
 
 .fixed-tools .rope-tile img { width: 27px; height: 27px; object-fit: contain; }
 @media(max-height:600px),(max-width:900px){
