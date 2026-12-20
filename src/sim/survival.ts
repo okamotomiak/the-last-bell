@@ -1,7 +1,7 @@
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
-import { cableError, fasteningKey, fasteningMembers, suspensionError, riseShare, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
-  type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type Weather } from './model.ts';
+import { cableError, fasteningKey, fasteningMembers, suspensionError, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
+  type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import type { Survey } from './sim.ts';
 import { timeOf, type SimEvent } from './tune.ts';
@@ -112,10 +112,10 @@ const terrain = (): Box[] => [
   ]),
   { c: [-4.7, 0.6, -3.5], h: [2.1, 0.6, 1.1] },
 ];
-const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
+const countStone = (bp: Blueprint) => bp.pieces.reduce((sum,p)=>sum+stoneUnits(p),0);
 /** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
 const CREW = { easy: 12, normal: 8, hard: 8 };
-const pieceValue = (p: Piece) => SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
+const pieceValue = (p: Piece) => p.cut ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
 /** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
 export function lodging(s: SurvivalState): { room: number; more: number | null } {
   const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : pieceValue(p)), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
@@ -263,8 +263,8 @@ function quote(s: SurvivalState, after: Blueprint) {
   let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
   for (const p of s.blueprint.pieces) {
     if (keep.has(p.id) || (!old.has(p.id) && !p.wear)) continue;
-    credits -= SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2;
-    if (isStone(p.kind)) stones--;
+    credits -= p.cut ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2;
+    stones -= stoneUnits(p);
   }
   // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure
   const here = new Set(after.units.map(u => u.id));
@@ -305,17 +305,17 @@ function repairs(s: SurvivalState, id?: string | null) {
   const ties = missingTies(s.blueprint, s.loose ?? []).filter(f => !id || f.id === id || fasteningMembers(f).includes(id));
   return { pieces, ties };
 }
-function price({ pieces, ties }: ReturnType<typeof repairs>) {
-  return pieces.reduce((sum, p) => sum + mend(p), 0) + ties.reduce((sum, f) => sum + FASTEN_COST[f.kind], 0);
+function price({ pieces, ties }: ReturnType<typeof repairs>, all: Piece[]) {
+  return pieces.reduce((sum, p) => sum + mend(p), 0) + ties.reduce((sum, f) => sum + fasteningCost(f,all), 0);
 }
-export const repairCost = (s: SurvivalState, id?: string | null) => price(repairs(s, id));
+export const repairCost = (s: SurvivalState, id?: string | null) => price(repairs(s, id), s.blueprint.pieces);
 export function repair(s: SurvivalState, id?: string | null): SurvivalState {
   if (s.over) return s;
   const { pieces, ties } = repairs(s, id), fixed = new Set<string>(), added: Fastening[] = [];
-  if (id && price({ pieces, ties }) > s.credits) return s;
+  if (id && price({ pieces, ties },s.blueprint.pieces) > s.credits) return s;
   let credits = s.credits;
   for (const p of pieces) if (mend(p) <= credits) { fixed.add(p.id); credits -= mend(p); }
-  for (const f of ties) if (FASTEN_COST[f.kind] <= credits) { added.push(f); credits -= FASTEN_COST[f.kind]; }
+  for (const f of ties) { const fee = fasteningCost(f,s.blueprint.pieces); if (fee <= credits) { added.push(f); credits -= fee; } }
   if (credits === s.credits) return s;
   const bp = s.blueprint, blueprint = { ...bp, pieces: bp.pieces.map(p => fixed.has(p.id) ? { ...p, wear: 0 } : p),
     fastenings: [...bp.fastenings, ...added] };
@@ -341,6 +341,11 @@ function readBroken(b: unknown, bp: Blueprint, scenario: Scenario): { broken?: S
   try { const all = parseBlueprint({ ...bp, pieces: [...bp.pieces, ...x.pieces], fastenings: x.fastenings, units: [], rubble: [] }, { survival: scenario }); return { broken: { pieces: all.pieces.slice(bp.pieces.length), fastenings: all.fastenings } }; } catch { return {}; }
 }
 export function salvageValue(r: Rubble) {
+  if (r.custom) {
+    const [x,y,z] = r.dims;
+    const physical: V3 = r.kind!=='log' ? [x,y,z] : r.from==='post' ? [2*x,y,2*x] : [y,2*x,2*x];
+    return SPEC[r.from].cost * .5 * riseShare({kind:r.from,cut:physical,...(r.kind==='board' && r.from==='beam' && {sawn:true as const})});
+  }
   const spec = SPEC[r.from], length = spec.size[r.from === 'post' ? 1 : 0];
   const left = r.dims[r.kind === 'log' ? 1 : 0];
   return spec.cost * 0.5 * (r.from === 'post' ? postShare(left) : Math.min(1, left / length));
@@ -363,15 +368,15 @@ function readRubble(list: Rubble[]): Rubble[] {
   const ids = new Set<string>();
   return Array.from(list, r => {
     if (!r || typeof r.id !== 'string' || !/^rubble-\d{1,6}$/.test(r.id) || ids.has(r.id) ||
-        !KINDS.includes(r.from) || !['log', 'stone', 'board', 'wedge'].includes(r.kind) || SPEC[r.from].shape !== r.kind)
+        !KINDS.includes(r.from) || !['log', 'stone', 'board', 'wedge'].includes(r.kind) || ((!r.custom || r.from !== 'beam' || r.kind !== 'board') && SPEC[r.from].shape !== r.kind))
       throw new Error('Invalid rubble piece.');
     ids.add(r.id);
-    if (!Array.isArray(r.dims) || r.dims.length !== 3 || !r.dims.every((d, i) => finite(d, r.from === 'post' && i === 1 ? POST_HEIGHTS[2] : 4) && d >= 0.01) ||
+    if (!Array.isArray(r.dims) || r.dims.length !== 3 || !r.dims.every((d, i) => finite(d, r.custom === true ? Number.MAX_SAFE_INTEGER : r.from === 'post' && i === 1 ? POST_HEIGHTS[2] : 4) && d >= 0.01) ||
         !Array.isArray(r.p) || r.p.length !== 3 || !r.p.every(x => Number.isFinite(x) && Math.abs(x) <= 1000) ||
         !Array.isArray(r.q) || r.q.length !== 4 || !r.q.every(Number.isFinite) || Math.abs(Math.hypot(...r.q) - 1) > 0.001 ||
         !Array.isArray(r.cut) || r.cut.length !== 2 || !r.cut.every(x => typeof x === 'boolean') || !finite(r.wear, 1))
       throw new Error('Invalid rubble shape or position.');
-    return { id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
+    return { ...(r.custom === true && {custom:true as const}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
   });
 }
 

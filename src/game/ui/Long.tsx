@@ -94,7 +94,7 @@ function Tile({ t, L }: { t: Tool; L: Ledger }) {
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {
-  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) p = add(p, PRICE[b.type], wear * 0.6 * (b.type === 'post' ? postShare(b.dims[1]) : 1)); } return p;
+  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) { const cut=r.blueprint.pieces.find(part=>part.id===b.id && part.cut); p = add(p, cut ? priceOf({pieces:[cut]}) : PRICE[b.type], wear * 0.6 * (!cut && b.type === 'post' ? postShare(b.dims[1]) : 1)); } } return p;
 }
 export function LongDock() {
   const drawing = useDrawing();
@@ -154,7 +154,7 @@ function Handle({ r, L }: { r: Recording; L: Ledger }) {
   if (b.kind === 'unit') return b.type === 'villager' || isDown(r, b.id, player.cursor) ? null : <div className="tools"><button type="button" className="btn" onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}>Back to village work</button></div>;
   if (!isKind(b.type)) return null;
   const original = r.blueprint.pieces.find(p=>p.id===sel);
-  const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price) : k === 'post' ? times(PRICE.post,postShare(b.dims[1])) : original?.sling ? priceOf({pieces:[original]}) : PRICE[k], b.parent && k !== 'post' ? 0.2 : 0.5 * (1 - wear));
+  const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price) : original?.cut ? priceOf({pieces:[original]}) : k === 'post' ? times(PRICE.post,postShare(b.dims[1])) : original?.sling ? priceOf({pieces:[original]}) : PRICE[k], b.parent && k !== 'post' ? 0.2 : 0.5 * (1 - wear));
   const burning = k === 'house' && indexOf(r).fires.get(sel)?.some(([from, to]) => from <= player.cursor && player.cursor < to);
   return <>
     {L.repairs?.[sel] && <small>Repair ordered · {Math.ceil(L.repairs[sel] / 0.14)} s of work left</small>}

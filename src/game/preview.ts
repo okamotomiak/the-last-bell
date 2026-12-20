@@ -1,6 +1,6 @@
 // Use the editor's exact placement, including automatically created joints.
 // Do this on pointer changes only, never in the frame loop.
-import { FASTEN_COST, cost, isBuilding, isStone, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
+import { fasteningCost, FASTEN_COST, cost, isBuilding, stoneUnits, isStone, type Blueprint, type FastenKind, type Scenario } from '../sim/model.ts';
 import { spend, type SurvivalState } from '../sim/survival.ts';
 import { SITE, holds, priceOf, priceText, wayTo } from '../sim/village.ts';
 import { applyGhost, place, type Ghost } from './editing.ts';
@@ -30,8 +30,8 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   // Count only the ties this placement adds. Stairs can have a variable
   // base price, and existing fixed castle ties are free.
   const tied = moving || bp.pieces.some(p => p.fixed) ? [] : after.fastenings.slice(bp.fastenings.length);
-  const fees = tied.reduce((sum, tie) => sum + FASTEN_COST[tie.kind], 0);
-  const material = [...new Set(tied.map(f => f.kind))].join(' + ');
+  const fees = tied.reduce((sum, tie) => sum + fasteningCost(tie,after.pieces), 0);
+  const material = [...new Set(tied.map(f => f.cable?.material ?? f.kind))].join(' + ');
   const breakdown = fees ? `${n > 1 ? n + ' pieces · ' : ''}${delta - fees} + ${fees} for ties = ` : '';
   const left = sv ? spend(sv, after) : s.budget === null ? null : s.budget - spent;
   const change = delta < 0 ? `Refund ${-delta}` : delta === 0 && moving ? 'No charge' : `${delta} credits`;
@@ -40,7 +40,7 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   const star = !sv && s.budget !== null && spent > s.thrift ? `★ ${spent - s.thrift} over target` : '';
   const detail = [rack, joints, star].filter(Boolean).join(' · ');
   const supply = !moving && valid.some(g => isStone(g.piece?.kind)) &&
-    after.pieces.filter(p => isStone(p.kind)).length > s.stoneSupply;
+    after.pieces.reduce((n,p)=>n+stoneUnits(p),0) > s.stoneSupply;
   const rope = tied.filter(t => t.kind === 'rope' || t.kind === 'iron');
   const diff = swing || valid[0].assembly ? 0 : rope.length * (FASTEN_COST.iron - FASTEN_COST.rope);
   const compare = diff ? kind === 'iron' ? `Rope −${diff}` : `Iron +${diff}` : '';

@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { knotAt, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
+import { horizontalLog, knotAt, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP } from '../../sim/math.ts';
 
 const unroll = new Quaternion(...ZUP).invert();
@@ -8,7 +8,7 @@ function end(piece: Piece, point: V3) {
   const pos = new Vector3(...knotAt(piece, point));
   // Rapier stores the long axis of a horizontal log along Y. The editor
   // uses the original piece axes, even on a rolled brace.
-  if (piece.kind === 'beam' || piece.kind === 'brace') local.applyQuaternion(unroll);
+  if (horizontalLog(piece)) local.applyQuaternion(unroll);
   return { piece, local, pos };
 }
 export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece>) {

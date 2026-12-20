@@ -64,7 +64,7 @@ export interface Exchange {
   result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop';
   pos: V3;
 }
-export interface Frame { tick: number; n: number; xf: Int16Array; exchanges?: Exchange[] }
+export interface Frame { tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
 export interface Result { won: boolean; reason: string; tick: number; frameIntact: boolean; stars: number }
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
@@ -75,7 +75,7 @@ export type RopeEdit = { type: 'editRope'; at: number; before: Fastening | null;
 export function ropeKey(f?: Fastening | null) {
   if (!f) return '';
   const c = f.cable, r = f.rig;
-  return JSON.stringify([f.id, f.a, f.b, f.kind, c?.a, c?.b, c?.via?.id, c?.via?.point, c?.slack ?? 0,
+  return JSON.stringify([f.id, f.a, f.b, f.kind, c?.a, c?.b, c?.via?.id, c?.via?.point, c?.slack ?? 0, ...(c?.material ? [c.material] : []),
     r?.mode, r?.dx, r?.dz, r?.threshold, r?.wire, r?.lift, r?.weight, r?.lower, ...(r?.payout === undefined ? [] : [r.payout])]);
 }
 export type Command =

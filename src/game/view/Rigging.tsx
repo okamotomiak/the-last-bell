@@ -2,7 +2,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
-import { contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
+import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
 import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeReleased, ropeVersions } from '../recording.ts';
 import { player, useGame } from '../store.ts';
@@ -28,7 +28,7 @@ const brass = '#ffbe53',
   wood = '#6b4026',
   iron = '#343538';
 const tint = (load: number) => (load >= 0.6 ? '#fa4426' : load >= 0.3 ? '#ffbb1b' : '#4ada82');
-const orientation = (p: Piece) => (p.kind === 'beam' || p.kind === 'brace' ? qmul(pieceQ(p), ZUP) : pieceQ(p));
+const orientation = (p: Piece) => (horizontalLog(p) ? qmul(pieceQ(p), ZUP) : pieceQ(p));
 const at = (p: Piece): V3 => [p.x, p.y, p.z];
 const up = (a: V3, offset: number): V3 => [a[0], a[1] + offset, a[2]];
 function add(mesh: InstancedMesh, p: V3, size: V3, c: string, turn?: Quaternion) {
@@ -132,7 +132,7 @@ export function RiggingView() {
           pos,
           [a + 0.05, b + 0.05, c + 0.05],
           tint(load),
-          r ? q.fromArray(xf, 3).multiply(p.kind === 'beam' || p.kind === 'brace' ? unroll : identity) : q.fromArray(pieceQ(p)),
+          r ? q.fromArray(xf, 3).multiply(horizontalLog(p) ? unroll : identity) : q.fromArray(pieceQ(p)),
         );
       }
     const events = idx?.ties;

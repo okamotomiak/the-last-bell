@@ -1,7 +1,7 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
   cableError, fasteningMembers, wireError,
-  suspensionError, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  suspensionError, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
   type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
@@ -203,7 +203,7 @@ export function suspensionPreview(parts: Piece[], bp: Blueprint, sc: Scenario): 
     all.push(p);
   }
   error ??= suspensionError(all);
-  if (parts.some(p => p.kind === 'stone') && all.filter(p => isStone(p.kind) && !p.fixed).length > sc.stoneSupply)
+  if (parts.some(p => p.kind === 'stone') && all.reduce((n,p)=>n+stoneUnits(p),0) > sc.stoneSupply)
     error ??= 'Not enough stone';
   return parts.map(piece => ({piece,error}));
 }
@@ -234,7 +234,7 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
     error ??= placementError(piece, all, sc, bp.rubble);
     all.push(piece); list.push(piece);
   }
-  if (!error && list.filter(p => isStone(p.kind)).length + bp.pieces.filter(p => isStone(p.kind) && !p.fixed).length > sc.stoneSupply) error = 'Not enough stones in supply';
+  if (!error && list.filter(p => isStone(p.kind)).length + bp.pieces.reduce((n,p)=>n+stoneUnits(p),0) > sc.stoneSupply) error = 'Not enough stones in supply';
   return list.map(piece => ({ piece, error }));
 }
 

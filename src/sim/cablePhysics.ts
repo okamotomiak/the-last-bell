@@ -1,5 +1,5 @@
 import { ZUP, add, arr, dist, dot, len, mul, qinv, rot, sub, v } from './math.ts';
-import { cableError, knotAt, type Fastening, type V3 } from './model.ts';
+import { horizontalLog, cableError, knotAt, type Fastening, type V3 } from './model.ts';
 import type { Body, Simulation } from './sim.ts';
 import { HZ } from './tune.ts';
 
@@ -20,7 +20,7 @@ export function cableFor(sim: Simulation, f: Fastening): Cable | undefined {
   const anchor = (id: string, point: V3) => {
     const body = sim.body(id), piece = sim.bp.pieces.find((p) => p.id === id);
     if (!body || !piece) return;
-    const local = piece.kind === 'beam' || piece.kind === 'brace' ? rot(qinv(ZUP), point) : point;
+    const local = horizontalLog(piece) ? rot(qinv(ZUP), point) : point;
     return { body, local, start: knotAt(piece, point) };
   };
   const a = anchor(f.a, c.a), b = anchor(f.b, c.b), via = c.via && anchor(c.via.id, c.via.point);

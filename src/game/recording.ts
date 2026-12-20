@@ -120,7 +120,7 @@ export function rigAt(f: Fastening, log: readonly SimEvent[] | undefined, tick: 
 }
 export const alive = (b: BodyMeta, tick: number) => b.born <= tick && tick < b.died;
 /** True for a recording this version can draw. Older saves used another frame format. */
-export const readable = (r: Recording | null | undefined): r is Recording => !!r?.frames?.length && r.frames[0].xf instanceof Int16Array && Array.isArray(r.shots) && Array.isArray(r.aims);
+export const readable = (r: Recording | null | undefined): r is Recording => !!r?.frames?.length && (r.frames[0].xf instanceof Int16Array || r.frames[0].xf instanceof Int32Array || r.frames[0].xf instanceof Float64Array) && Array.isArray(r.shots) && Array.isArray(r.aims);
 /** What `pose` writes: p xyz, q xyzw, load, aux, hp. */
 export const POSE = 11;
 /** Writes position, quaternion, load, aux, hp and lost parts for one body, between frames. */

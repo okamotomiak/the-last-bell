@@ -6,7 +6,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, cableError, wireError, cleanRig, contacts, sizeOf, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, cableError, wireError, cleanRig, contacts, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -226,7 +226,11 @@ export class Simulation {
         return this.make(p.id,null,'log',[diameter/2,length,diameter/2],at,qmul(q,ZUP),false,o);
       }
     }
-    if (S.shape === 'log') return this.make(p.id, null, 'log', p.kind === 'post' ? [0.2, sizeOf(p)[1], 0.2] : [S.size[1] / 2, S.size[0], S.size[1] / 2], at, p.kind === 'post' ? q : qmul(q, ZUP), false, o);
+    const dims = sizeOf(p);
+    if (shapeOfPart(p) === 'log') {
+      const upright = p.kind === 'post', radius = dims[upright ? 0 : 1]/2;
+      return this.make(p.id, null, 'log', [radius, dims[upright ? 1 : 0], radius], at, upright ? q : qmul(q, ZUP), false, o);
+    }
     if (S.shape === 'gate' || S.shape === 'bridge') {
       const b = this.make(p.id, null, S.shape, S.size, at, q, false, { ...o, mode: 'kinematic' });
       const open = S.shape === 'gate' ? this.s.village?.blocked?.[p.id]?.open ?? 0 : 0;
@@ -236,7 +240,7 @@ export class Simulation {
     if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', sizeOf(p), at, q, false, { ...o, mode: 'kinematic' });
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
-    return this.make(p.id, null, S.shape as BodyKind, S.size, at, q, false, S.mass ? { ...o, mass: S.mass } : o);
+    return this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : o);
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
     const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : 0.1).setLinearDamping(0.02);
@@ -934,7 +938,7 @@ export class Simulation {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
       const held = o?.cargo ? armed.has(o.cargo) && dist(p,b.home) < .4 : !o?.sling || armed.has(b.id);
       if (o && held && !(salvage && spent.has(b.id)) && !(b.type === 'logroll' && b.aux) && (o.cargo || armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
-      else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
+      else if (isPiece(b) && p[1] > -0.3) rubble.push({ ...((orig.get(b.parent ?? b.id)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
     }
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);
     const alive = new Set(this.links.map(l => l.id));
@@ -947,11 +951,26 @@ export class Simulation {
   private exchanges?: Exchange[];
   exchange(cue: Exchange) { (this.exchanges ??= []).push(cue); }
   private frame() {
-    const n = this.bodies.length, xf = new Int16Array(n * STRIDE), prev = this.last, c = (x: number) => Math.max(-32767, Math.min(32767, Math.round(x)));
+    const n = this.bodies.length, prev = this.last, c = (x: number) => Math.max(-32767, Math.min(32767, Math.round(x)));
+    // Keep compact recordings for ordinary scenes. Widen only frames whose
+    // positions would overflow. The stride and decoder units do not change.
+    let xf: Frame['xf'] = new Int16Array(n * STRIDE);
+    const widen = (max: number) => {
+      if (max > 2147483647 && xf.BYTES_PER_ELEMENT < 8) xf = new Float64Array(xf);
+      else if (max > 32767 && xf.BYTES_PER_ELEMENT === 2) xf = new Int32Array(xf);
+    };
     for (let i = 0; i < n; i++) {
-      const b = this.bodies[i], o = i * STRIDE; if (b.gone) { if (prev && i < prev.n) xf.set(prev.xf.subarray(o, o + STRIDE), o); continue; }
+      const b = this.bodies[i], o = i * STRIDE;
+      if (b.gone) {
+        if (prev && i < prev.n && prev.xf.length) {
+          if (prev.xf.BYTES_PER_ELEMENT > 2) widen(Math.max(Math.abs(prev.xf[o]),Math.abs(prev.xf[o+1]),Math.abs(prev.xf[o+2])));
+          xf.set(prev.xf.subarray(o, o + STRIDE), o);
+        }
+        continue;
+      }
       const p = b.rb.translation(), q = b.rb.rotation(), own = isPiece(b);
-      xf[o] = c(p.x * QP); xf[o + 1] = c(p.y * QP); xf[o + 2] = c(p.z * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
+      widen(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) * QP);
+      xf[o] = Math.round(p.x * QP); xf[o + 1] = Math.round(p.y * QP); xf[o + 2] = Math.round(p.z * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
       xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
     this.last = { tick: this.tick, n, xf };

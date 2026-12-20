@@ -10,7 +10,7 @@ import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, FOLK, type Person } from './units.ts';
 import { march, standing } from './defenders.ts';
 import { limpOf, gripOf } from './wounds.ts';
-import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
+import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
@@ -157,7 +157,12 @@ export class Realm {
         }
       }
     }
-    if (!old && !this.pay(TIE.rope)) return;
+    if (after) {
+      const next = tiePrice(after,pieces), prior = old ? tiePrice(old,pieces) : {};
+      const delta = add(next,prior,-1);
+      for (const g of GOODS) if ((delta[g]??0)<0) delete delta[g];
+      if (!this.pay(delta)) return;
+    }
     if (releaseOnly) S.rigging.configure(id, rig);
     else {
       if (old) {
@@ -270,7 +275,7 @@ export class Realm {
       });
       if (batch.some(p => p.sling?.deadfall && (!batch.some(q => q.cargo === p.id) ||
           !mine.some(f => f.a === p.id && f.b === 'ground' && f.kind === 'rope')))) continue;
-      const price = priceOf({ pieces: batch, fastenings: mine });
+      const price = add(priceOf({ pieces: batch }),mine.reduce<Price>((sum,f)=>add(sum,tiePrice(f,checking)),{}));
       if (short(stock, price)) continue;
       for (const k of GOODS) stock[k] -= price[k] ?? 0;
       for (const id of ids) have.add(id);
@@ -302,6 +307,7 @@ export class Realm {
     const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || b.kind === 'unit' || b.side === 'raid') return; const kind = b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
     const original = S.bp.pieces.find(p=>p.id===id);
     const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) :
+      original?.cut ? priceOf({pieces:[original]}) :
       kind === 'post' && !b.parent ? times(PRICE.post, postShare(b.dims[1])) :
       original?.tree || original?.sling ? priceOf({pieces:[original]}) : PRICE[kind];
     if (fresh) this.refund(cost); else if (!isWreck(b.id)) this.gain(times(cost, REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
@@ -313,7 +319,10 @@ export class Realm {
     return d ? Math.min(1, b.dims[ax] / Math.max(...d)) : 0.3;
   }
   private drop(b: Body) { const p = this.places.get(b.id); if (p) this.close(p); delete this.s.repairs![b.id]; this.jams.delete(b.id); this.sim.discard(b); }
-  costToMend(b: Body): Price { const k = b.type as Kind; return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6 * (k === 'post' ? postShare(b.dims[1]) : 1)) : {}; }
+  costToMend(b: Body): Price { const k = b.type as Kind;
+    const original = this.sim.bp.pieces.find(p=>p.id===b.id);
+    if(original?.cut) return b.wear > .02 ? times(materialPrice(original),b.wear*.6) : {};
+    return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6 * (k === 'post' ? postShare(b.dims[1]) : 1)) : {}; }
   private mend(id: string | null) {
     const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'trap' && !b.parent && !isWreck(b.id) && !this.s.repairs![b.id] && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
     for (const b of list) { const p = this.costToMend(b); if (short(this.s.stock, p)) { if (!n) this.no(`Not enough ${short(this.s.stock, p)}`); break; } this.pay(p); this.s.repairs![b.id] = b.wear; n++; }

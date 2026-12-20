@@ -1,5 +1,5 @@
 import {
-  FASTEN_COST, SPEC, TOUCH, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
+  FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
@@ -30,7 +30,7 @@ export function validTrapPlan(plan: TrapPlan) {
       !Array.isArray(plan.fastenings) || plan.fastenings.length > 5000) return false;
   const ids = new Map<string, Piece>();
   for (const p of plan.pieces) {
-    if (!p || !eligible(p) || typeof p.id !== 'string' || !new RegExp('^' + p.kind + '-[0-9]{1,5}$').test(p.id) || ids.has(p.id) ||
+    if (!p || !eligible(p) || cutError(p) || typeof p.id !== 'string' || !new RegExp('^' + p.kind + '-[0-9]{1,5}$').test(p.id) || ids.has(p.id) ||
         ![p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.postHeight ?? 0, p.rise ?? 0].every(Number.isFinite)) return false;
     ids.set(p.id, p);
   }

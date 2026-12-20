@@ -3,7 +3,7 @@ import { chapter } from '../sim/campaign.ts';
 import { JOURNEY_KEY, campaignYard, firstJourney, readJourney, reached, victory, type Journey } from './campaign/journey.ts';
 import { create } from 'zustand';
 import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
-import { SPEC, cost, isStone, label, pairKey, fasteningKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
+import { SPEC, cost, stoneUnits, isStone, label, pairKey, fasteningKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
 import { SETTLE, HZ, timeOf, ropeKey, type Command, type RopeEdit } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
 import { applyResult, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
@@ -517,7 +517,7 @@ useGame.subscribe((s, p) => {
   else if (c === 5) return; else if (s.phase === 'run') c = Math.max(c, 3); else c = Math.max(c, 4); if (c !== s.coach) s.set({ coach: c });
 });
 /** Stones used so far. */
-export const stones = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind) && !p.fixed).length;
+export const stones = (bp: Blueprint) => bp.pieces.reduce((n,p)=>n+stoneUnits(p),0);
 export const endCoach = () => { useGame.setState({ coach: SILENT }); keep('coached', true); };
 export { keep };
 // ?debug puts the store on the window for browser checks

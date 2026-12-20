@@ -19,7 +19,12 @@ export type Q4 = [number, number, number, number];
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
 export type Deadfall = 'grate' | 'chute';
 export type Suspension = { left: string; right: string; rear?: string; deadfall?: Deadfall };
-export interface Piece { cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+export interface Piece {
+  /** Local full extents for a cut part. Absent in the regular palette and legacy blueprints. */
+  cut?: V3;
+  /** Existing beams are round logs. Only newly milled beams have this flag. */
+  sawn?: true;
+  cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
   mode: 'cord' | 'lever' | 'wire' | 'plate' | 'weak';
@@ -62,12 +67,12 @@ export function wireError(p: Piece, s: Scenario, rig: Rig) {
   return null;
 }
 /** Freely placed knots live in the same local space as the piece's selection box. */
-export type Cable = {a:V3;b:V3;via?:{id:string;point:V3};slack?:number};
+export type Cable = {material?: 'rope'|'chain'; a:V3;b:V3;via?:{id:string;point:V3};slack?:number};
 export interface Fastening { pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
 /** Something left lying or leaning after a survival wave, at any angle. */
-export interface Rubble { id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+export interface Rubble { custom?: true; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
  * transforms. These are runtime data, never part of a reusable trap plan. */
 export interface RigMotion {
@@ -193,15 +198,15 @@ export const MOAT = { depth: 1.5, water: -0.35 };
 export const CALM: Weather = { rain: 0, wind: [0, 0], sky: 'day' };
 
 export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Unit[] }) =>
-  b.pieces.reduce((s, p) => s + (p.fixed ? 0 : Math.ceil(SPEC[p.kind].cost * riseShare(p))), 0) +
-  (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0)) + // beside a fixed castle there is nothing to tie
+  b.pieces.reduce((s, p) => s + (p.fixed ? 0 : pieceCost(p)), 0) +
+  (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + fasteningCost(f,b.pieces), 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
 const SPOKEN: Record<string, string> = { orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
-  const name = piece?.cargo ? 'Boulder' : piece?.sling?.deadfall === 'grate' ? 'Drop grate' :
+  const name = piece?.cut && piece.kind === 'beam' ? (piece.sawn ? 'Beam' : 'Log') : piece?.cargo ? 'Boulder' : piece?.sling?.deadfall === 'grate' ? 'Drop grate' :
     piece?.sling?.deadfall === 'chute' ? 'Rock chute' : piece?.tree ? 'Tree anchor' : piece?.sling ? 'Swinging ' +
     (piece.kind === 'beam' ? 'log' : SPEC[piece.kind].name.toLowerCase()) : '';
   return name ? name + ' ' + id.split('-')[1].padStart(2,'0') : label(id);
@@ -226,18 +231,54 @@ export const pieceQ = (p: Pick<Piece, 'yaw' | 'roll'>): Q4 => {
 };
 /** Stairs come in any number of 0.4 m steps. */
 export const RISE = { min: 2, max: 10, step: 0.4 } as const;
-type Sizing = Pick<Piece, 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
+type Sizing = Pick<Piece, 'cut' | 'sawn' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
+export const cutKinds = ['post','beam','brace','plank','merlon','stone','block'] as const;
+export function cutError(p: Sizing) {
+  if (p.sawn !== undefined && (p.sawn !== true || p.kind !== 'beam' || !p.cut)) return 'Invalid beam shape';
+  const d = p.cut;
+  if (d === undefined) return null;
+  if (!cutKinds.some(k=>k===p.kind) || p.postHeight !== undefined || p.tree || p.sling || p.cargo ||
+      !Array.isArray(d) || d.length !== 3 || !d.every(n=>Number.isFinite(n) && n >= .05) ||
+      !Number.isSafeInteger(Math.ceil(d[0]*d[1]*d[2]*10000))) return 'Invalid custom dimensions';
+  if (p.kind==='post' ? d[0]!==d[2] : horizontalLog(p) && d[1]!==d[2]) return 'A log needs a round cross section';
+  return null;
+}
+export const horizontalLog = (p: Pick<Piece,'kind'|'sawn'>) => !p.sawn && (p.kind === 'beam' || p.kind === 'brace');
+export const shapeOfPart = (p: Pick<Piece,'kind'|'sawn'>) => p.sawn ? 'board' as const : SPEC[p.kind].shape;
+const volume = (d: V3, cylinder: boolean) => d[0]*d[1]*d[2]*(cylinder ? Math.PI/4 : 1);
+export function volumeShare(p: Sizing) {
+  const stock = SPEC[p.kind];
+  return volume(sizeOf(p), shapeOfPart(p)==='log') / volume(stock.size, stock.shape==='log');
+}
+export const pieceCost = (p: Sizing) => Math.max(1, Math.ceil(SPEC[p.kind].cost * riseShare(p) - 1e-9));
+export const stoneUnits = (p: Piece) => isStone(p.kind) && !p.fixed ? Math.max(1,Math.ceil(riseShare(p)-1e-9)) : 0;
+export function linePath(f: Fastening, pieces: Piece[]) {
+  const c=f.cable;
+  if (!c) return 0;
+  const a=pieces.find(p=>p.id===f.a), b=pieces.find(p=>p.id===f.b), via=c.via && pieces.find(p=>p.id===c.via!.id);
+  if (!a || !b || (c.via && !via)) return 0;
+  const start=knotAt(a,c.a), end=knotAt(b,c.b);
+  if (!via) return Math.hypot(...sub(start,end));
+  const wheel=knotAt(via,c.via!.point);
+  return Math.hypot(...sub(start,wheel))+Math.hypot(...sub(end,wheel));
+}
+/** Legacy lines keep the original price. Include the reserve paid out on release. */
+export function fasteningCost(f: Fastening, pieces: Piece[]) {
+  if (!f.cable?.material) return FASTEN_COST[f.kind];
+  const length = linePath(f,pieces) + (f.cable.slack ?? 0) + (f.rig?.payout ?? 0);
+  return Math.max(1,Math.ceil(length * (f.cable.material==='chain' ? 1.5 : .5) - 1e-6));
+}
 /** A long post can split into fragments that are still longer than a standard post. */
 export const postShare = (length: number) => Math.min(length, POST_HEIGHTS[2]) / POST_HEIGHTS[0];
 /** Relative to a standard piece, for both credits and village materials. */
 export const riseShare = (p: Sizing) =>
-  p.tree ? 2 : p.sling && p.kind === 'beam' ? 3 :
+  p.cut ? volumeShare(p) : p.tree ? 2 : p.sling && p.kind === 'beam' ? 3 :
   p.kind === 'post' && p.postHeight ? postShare(p.postHeight) :
   p.kind === 'stairs' && p.rise ? p.rise / 6 : 1;
 export const sizeOf = (p: Sizing): V3 =>
-  p.cargo ? [.54, .54, .54] : p.tree ? [.46, 4.8, .46] : p.sling && p.kind === 'beam' ? [3.2, .62, .62] :
+  p.cut ?? (p.cargo ? [.54, .54, .54] : p.tree ? [.46, 4.8, .46] : p.sling && p.kind === 'beam' ? [3.2, .62, .62] :
   p.kind === 'post' && p.postHeight ? [SPEC.post.size[0], p.postHeight, SPEC.post.size[2]] :
-  p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size;
+  p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size);
 export function obb(p: Sizing & Pick<Piece, 'x' | 'y' | 'z' | 'yaw' | 'roll'>): OBB {
   const s = sizeOf(p), q = pieceQ(p);
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
@@ -305,7 +346,7 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
     for (const q of pieces) {
       if (q.id === p.id || isTrap(q.kind)) continue;
       const b = obb(q);
-      if (Math.abs(b.c[0] - o.c[0]) < 4 && Math.abs(b.c[2] - o.c[2]) < 4 && overlaps(flat(o), flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
+      if ((p.cut || q.cut || (Math.abs(b.c[0] - o.c[0]) < 4 && Math.abs(b.c[2] - o.c[2]) < 4)) && overlaps(flat(o), flat(b))) y = Math.max(y, q.y + aabbHalf(b)[1]);
     }
   return y + half;
 }
@@ -314,7 +355,7 @@ export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[])
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    if (q.tree || isTrap(q.kind) || Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2) continue;
+    if (q.tree || isTrap(q.kind) || (!q.cut && (Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2))) continue;
     for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
   }
   return y;
@@ -373,6 +414,8 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
 }
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
+  const invalid = cutError(p);
+  if (invalid) return invalid;
   if (p.postHeight !== undefined && (p.kind !== 'post' || p.tree || !POST_HEIGHTS.some(h => h === p.postHeight))) return 'Invalid post height';
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
   const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
@@ -380,7 +423,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
     return trap ? 'Outside the yard' : 'Outside the build area';
   if (p.tree && (p.kind !== 'post' || p.sling || p.roll || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
   if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
-  if (p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';
+  if (!p.cut && p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';
   const base = p.y - h[1];
   if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
@@ -396,7 +439,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   for (const q of pieces) {
     if (q.id === p.id) continue;
     const b = obb(q), t = trap ? p : isTrap(q.kind) ? q : null;
-    if (Math.abs(b.c[0] - o.c[0]) > 4 || Math.abs(b.c[2] - o.c[2]) > 4) continue;
+    if (!p.cut && !q.cut && (Math.abs(b.c[0] - o.c[0]) > 4 || Math.abs(b.c[2] - o.c[2]) > 4)) continue;
     if (t && !t.mounted ? (t === p ? q.y - aabbHalf(b)[1] : base) < t.y + 1.8 && overlaps(flat(o), flat(b)) : overlaps(o, b)) return `Overlaps ${label(q.id)}`;
   }
   for (const r of rubble) if (overlaps(o, rubbleObb(r))) return 'Rubble is in the way';
@@ -455,6 +498,7 @@ export function cableError(f: Fastening, pieces: Piece[]): string | null {
   const c = f.cable;
   if (!c || f.kind !== 'rope' || f.a === f.b || (c.via !== undefined && (!c.via?.id || [f.a,f.b].includes(c.via.id))))
     return 'Choose a different part for each point';
+  if (c.material !== undefined && c.material !== 'rope' && c.material !== 'chain') return 'Invalid cable material';
   if (c.slack !== undefined && (!Number.isFinite(c.slack) || c.slack < 0 || c.slack > MAX_SLACK)) return 'Invalid rope slack';
   const pay = payoutError(f);
   if (pay) return pay;
@@ -489,6 +533,10 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!s.allowed.includes(p.kind)) fail(`${SPEC[p.kind].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+    const badCut = cutError(p);
+    if (badCut) fail(badCut);
+    if (p.cut) q.cut = [...p.cut];
+    if (p.sawn) q.sawn = true;
     if (p.mounted === true) q.mounted = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
@@ -541,7 +589,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       if (error) fail(error);
       if (!f.id || repeated.has(f.id)) fail('Duplicate cable id');
       const c = f.cable;
-      fastenings.push({id:f.id,a:f.a,b:f.b,kind:'rope',cable:{a:c.a,b:c.b,
+      fastenings.push({id:f.id,a:f.a,b:f.b,kind:'rope',cable:{a:c.a,b:c.b,...(c.material && {material:c.material}),
         ...(c.via && {via:{id:c.via.id,point:c.via.point}}),...(c.slack && {slack:c.slack})}, ...(rig && {rig})});
       continue;
     }
@@ -628,7 +676,7 @@ export function runError(b: Blueprint, s: Scenario): string | null {
   if (unsupported) return unsupported;
   if (b.pieces.some(p => p.mounted && !hooked(p, b.pieces, s.terrain))) return 'Reattach or remove the unsupported log roll';
   if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
-  if (b.pieces.filter(p => isStone(p.kind) && !p.fixed).length > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
+  if (b.pieces.reduce((sum,p)=>sum+stoneUnits(p),0) > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
   return null;
 }
 /** Drops fastenings whose pieces no longer touch. */

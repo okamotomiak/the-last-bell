@@ -4,7 +4,7 @@ import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
-import { sizeOf, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
 import type { Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
@@ -44,10 +44,10 @@ const blockTint = new THREE.Color();
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
-  const s = SPEC[p.kind], dims = sizeOf(p), q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
+  const s = SPEC[p.kind], dims = sizeOf(p), q = pieceQ(p), log = shapeOfPart(p) === 'log', post = p.kind === 'post';
   if (p.cargo) return { meta: { ...meta(p.id, 'stone', dims, p.kind), cargo: p.cargo }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
-  return { meta: { ...meta(p.id, s.shape, log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : s.size, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
+  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
 const HALF = 0.87, tilt = new THREE.Quaternion();
 export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -84,14 +84,14 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       else {
         const A = obb(a), ha = aabbHalf(A), square = (q: Piece) => !q.roll && q.yaw % 90 === 0, c = [p[0], p[1], p[2]], s = [0, 0, 0];
         if (b && square(a) && square(b)) { const B = obb(b), hb = aabbHalf(B); for (let i = 0; i < 3; i++) { const lo = Math.max(A.c[i] - ha[i], B.c[i] - hb[i]), hi = Math.min(A.c[i] + ha[i], B.c[i] + hb[i]); c[i] = (lo + hi) / 2; s[i] = hi - lo > 0.07 ? hi - lo - 0.008 : 0.055; } }
-        else { const q = b && b.kind !== 'wedge' && SPEC[b.kind].size[0] < SPEC[a.kind].size[0] ? b : a, d = q.kind === 'wedge' ? [0.5, 0, 0.5] : SPEC[q.kind].size; s[0] = d[0] - 0.01; s[1] = 0.05; s[2] = d[2] - 0.01; if (q !== a || a.kind !== 'wedge') { c[0] = b ? p[0] : a.x; c[2] = b ? p[2] : a.z; } }
+        else { const q = b && b.kind !== 'wedge' && sizeOf(b)[0] < sizeOf(a)[0] ? b : a, d = q.kind === 'wedge' ? [0.5, 0, 0.5] : sizeOf(q); s[0] = d[0] - 0.01; s[1] = 0.05; s[2] = d[2] - 0.01; if (q !== a || a.kind !== 'wedge') { c[0] = b ? p[0] : a.x; c[2] = b ? p[2] : a.z; } }
         const turn = b && square(a) && square(b) ? new THREE.Quaternion() : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (a.yaw * Math.PI) / 180); box.compose(new THREE.Vector3(...c), turn, new THREE.Vector3(...s)).premultiply(inv);
       }
       parts.push({ host: a.id, shape: 'mortar', along: l.x, local: box });
     } else for (const h of b ? [a, b] : [a]) {
-      const shape = SPEC[h.kind].shape; if (shape !== 'log' && shape !== 'board') continue; const m = frame(h), l = P.clone().applyMatrix4(m.clone().invert()), s = sizeOf(h);
-      if (shape === 'board') { const x = THREE.MathUtils.clamp(l.x, -1.15, 1.15); parts.push({ host: h.id, shape: iron ? 'loopIron' : 'loopRope', along: x, local: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, 0), new THREE.Quaternion(), new THREE.Vector3(1, s[1], s[2])) }); continue; }
-      const post = h.kind === 'post', L = post ? s[1] : s[0], r = post ? 0.2 : s[1] / 2, up = new THREE.Vector3(0, 1, 0).transformDirection(m).y, foot = !b && Math.abs(up) > 0.3, y = foot ? (up > 0 ? -L / 2 : L / 2) : THREE.MathUtils.clamp(l.y, -L / 2 + 0.14, L / 2 - 0.14);
+      const shape = shapeOfPart(h); if (shape !== 'log' && shape !== 'board') continue; const m = frame(h), l = P.clone().applyMatrix4(m.clone().invert()), s = sizeOf(h);
+      if (shape === 'board') { const edge = Math.max(0,s[0]/2-.1), x = THREE.MathUtils.clamp(l.x, -edge, edge); parts.push({ host: h.id, shape: iron ? 'loopIron' : 'loopRope', along: x, local: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, 0), new THREE.Quaternion(), new THREE.Vector3(1, s[1], s[2])) }); continue; }
+      const post = h.kind === 'post', L = post ? s[1] : s[0], r = post ? s[0] / 2 : s[1] / 2, up = new THREE.Vector3(0, 1, 0).transformDirection(m).y, foot = !b && Math.abs(up) > 0.3, y = foot ? (up > 0 ? -L / 2 : L / 2) : THREE.MathUtils.clamp(l.y, -L / 2 + 0.14, L / 2 - 0.14);
       const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));
       // A diagonal brace needs a level shoe. Tilting the pegs with the
       // timber used to leave the upper pair hovering over the soil.

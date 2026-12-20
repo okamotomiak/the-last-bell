@@ -5,7 +5,7 @@ import { ENGINE } from './tune.ts';
 import {
   cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
-  suspensionError, riseShare,
+  suspensionError, riseShare, fasteningCost,
 } from './model.ts';
 import { readScars } from './wounds.ts';
 
@@ -93,7 +93,17 @@ export function constructionIssue(plan: Parts, supplies: BuildingSupplies): stri
 export const add = (a: Price, b: Price, k = 1): Price => { const o: Price = { ...a }; for (const g of GOODS) if (b[g]) o[g] = (o[g] ?? 0) + b[g]! * k; return o; };
 export const times = (a: Price, k: number): Price => add({}, a, k);
 export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
-export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(p => times(PRICE[p.kind], riseShare(p))), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => TIE[f.kind])].reduce<Price>((s, p) => add(s, p), {});
+export function materialPrice(p: Piece) {
+  const result=times(PRICE[p.kind],riseShare(p));
+  if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
+  return result;
+}
+export function tiePrice(f: Fastening,pieces: Piece[]): Price {
+  if (!f.cable?.material) return TIE[f.kind];
+  const fee=fasteningCost(f,pieces);
+  return f.cable.material==='chain' ? {stone:fee} : {wood:fee};
+}
+export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(materialPrice), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => tiePrice(f,o.pieces ?? []))].reduce<Price>((s, p) => add(s, p), {});
 export const priceText = (p: Price) => GOODS.filter(g => Math.ceil(p[g] ?? 0)).map(g => `${Math.ceil(p[g]!)} ${g}`).join(', ') || 'Free';
 
 /** What one building of a kind can hold of each good. */
