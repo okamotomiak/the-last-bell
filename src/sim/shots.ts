@@ -48,7 +48,7 @@ export class Shots {
       const t = (S.tick - s.born) / HZ, p0 = at(s, Math.max(0, t - 1 / HZ)), p1 = at(s, t), d = sub(p1, p0), L = len(d);
       const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || this.over.get(s)?.has(b.id) || (b.kind === 'unit' && b.side === s.side))); });
       const low = h && S.bodyOf(h.collider)?.kind === 'unit' ? S.units.of(S.bodyOf(h.collider)!) : undefined;
-      if (low && (low.pose === ANIM.shield || low.pose === ANIM.cower) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + 1.6 * (low.hh + low.r)) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
+      if (low && SHIELDS[low.type] && (low.pose === ANIM.shield || low.pose === ANIM.cower) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + 1.6 * (low.hh + low.r)) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
       const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);
       if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
       if (s.side === 'home') S.units.whizz(p1, 1, 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);

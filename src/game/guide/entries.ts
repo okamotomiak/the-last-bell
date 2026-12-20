@@ -472,7 +472,7 @@ raider('axeman', [['Fresh post', chop('log')], ['Gate', chop('gate')]], {
 });
 raider('shield', [], {
   what: 'A slow, sturdy raider behind a big shield. Arrows from the front stick in the wood.',
-  how: ['He walks ahead of somebody who needs cover and takes the arrows for both of them. Every arrow he catches stays in his shield.', 'The shield guards his front. Once an arrow comes at him he turns the shield toward the archer. Arrows from a second archer off to one side, or from behind, still get past it.', 'Under fire, raiders with shields close up into a wall. Those behind hold theirs up over the shield in front, so arrows from high on a wall stick in wood too.'],
+  how: ['He walks ahead of somebody who needs cover and takes the arrows for both of them. Every arrow he catches stays in his shield.', 'The shield guards his front. Once an arrow comes at him he turns the shield toward the archer. Arrows from a second archer off to one side, or from behind, still get past it.', 'Under fire, shield bearers close up into a wall. Those behind hold theirs up over the shield in front, so arrows from high on a wall stick in wood too.'],
   steps: ['He picks a friend to cover. Axemen at work come first, then ladder carriers and the crews of siege engines.', 'He walks in front of him toward your wall.', 'He fights like the rest when he gets there.'],
   good: ['Archers wasting arrows on him', 'An axeman working safely behind him'],
   bad: ['Archers shooting from two sides at once', 'A pit. His shield does not help', 'Stones and bolts', 'A guard in a narrow gap'], also: ['archer', 'plank', 'pit'],
