@@ -21,6 +21,76 @@ function part(bp: Blueprint, k: Fitting, x: number, z: number, key = 1) {
   bp.pieces.push(p);
   return p;
 }
+test('Loose casks need motion, impact or damage. Severed stands and blocked tips cannot spill', () => {
+  for (const action of ['cut', 'blocked', 'drop', 'shatter', 'broken']) {
+    const bp = blank(),
+      p = part(bp, 'pitch', 0, 0),
+      trigger = part(bp, 'lever', 2, 0);
+    trigger.gear!.cords = [{ to: p.id }];
+    if (action === 'drop' || action === 'shatter') p.y += action === 'drop' ? 0.9 : 4;
+    const t = new DesignTest(R, bp),
+      s = t.sim;
+    try {
+      const b = s.body(p.id)!;
+      if (action === 'cut') s.machines.sever(trigger.id, 'part:' + p.id);
+      if (action === 'blocked') b.rb.lockRotations(true, true);
+      if (action === 'broken') s.damage(b, 1, 'test', 'Struck');
+      if (action === 'cut' || action === 'blocked') s.machines.tryPart(trigger.id);
+      assert.equal(s.traps.spills().length, action === 'broken' ? 1 : 0);
+      next(s, 110);
+      assert.equal(s.traps.spills().length, ['cut', 'blocked'].includes(action) ? 0 : 1, action);
+      assert.equal(b.gone, ['shatter', 'broken'].includes(action), action);
+      for (const spill of s.traps.spills()) assert.ok(Math.abs(spill.point[1] - 0.03) < 0.01);
+    } finally {
+      t.free();
+    }
+  }
+});
+test('A low fire bolt lights spilled oil at impact only, a regular bolt or a blocked shot cannot', () => {
+  for (const action of ['fire', 'regular', 'blocked']) {
+    const bp = blank(),
+      bow = part(bp, 'bow', 0, -3),
+      cask = part(bp, 'pitch', 0, 2.45);
+    bow.gear!.fireBolt = action !== 'regular';
+    bow.gear!.lowAim = true;
+    if (action === 'blocked') bp.pieces.push({ id: 'post-1', kind: 'post', x: 0, y: 1.2, z: -1, yaw: 0 });
+    const t = new DesignTest(R, bp),
+      s = t.sim;
+    try {
+      next(s, 35);
+      s.damage(s.body(cask.id)!, 1, 'test', 'Struck');
+      next(s, 70);
+      const slick = s.body('slick-' + cask.id)!;
+      s.machines.tryPart(bow.id);
+      assert.equal(slick.fire, 0);
+      next(s, 25);
+      assert.equal(!!slick.fire, action === 'fire', action);
+      const flight = s.drain().shots.find((q) => q.by === bow.id && Number.isFinite(q.end))!;
+      assert.equal(flight.fire, action !== 'regular');
+      if (action === 'blocked') assert.equal(flight.hit, 'post-1');
+    } finally {
+      t.free();
+    }
+  }
+});
+test('Fire bolts use the existing ignition check on wood, ordinary bolts leave it dry', () => {
+  for (const flaming of [false, true]) {
+    const bp = blank(),
+      bow = part(bp, 'bow', 0, -3);
+    bow.gear!.fireBolt = flaming;
+    bp.pieces.push({ id: 'post-1', kind: 'post', x: 0, y: 1.2, z: 0, yaw: 0 });
+    const trial = new DesignTest(R, bp),
+      s = trial.sim;
+    try {
+      next(s, 40);
+      s.machines.tryPart(bow.id);
+      next(s, 12);
+      assert.equal(!!s.body('post-1')?.fire, flaming);
+    } finally {
+      trial.free();
+    }
+  }
+});
 function weighted(bp: Blueprint, x: number, i: number) {
   const p: Piece = {
     id: 'stone-' + i,
@@ -92,7 +162,8 @@ test('Long Siege reload keeps slick position and remaining fire without replayin
   let sim = new Simulation(R, blueprint, longScenario(village));
   try {
     next(sim);
-    sim.machines.tryPart(oil.id);
+    sim.body(oil.id)!.rb.setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }, true);
+    next(sim);
     const saved = sim.traps.spills();
     assert.equal(saved.length, 1);
     assert.equal(saved[0].remaining, 0);
@@ -101,7 +172,13 @@ test('Long Siege reload keeps slick position and remaining fire without replayin
       sim.free();
       sim = loaded;
     };
+    const shell = sim.body(oil.id)!;
+    const at = sim.pos(shell),
+      pose = sim.rotation(shell);
     reload();
+    const recovered = sim.body(oil.id)!;
+    assert.deepEqual(sim.pos(recovered), at);
+    assert.ok(sim.rotation(recovered).every((x, i) => Math.abs(x - pose[i]) < 0.0001));
     assert.deepEqual(sim.traps.spills(), saved);
     assert.ok(sim.traps.torch(saved[0].point, 'test'));
     next(sim, 16);
@@ -147,6 +224,8 @@ test('Casks shed physical mass, douse fire or leave oil that an existing fire ca
   for (const k of ['water', 'pitch'] as const) {
     const bp = blank(),
       cask = part(bp, k, 0, 0);
+    const trip = part(bp, 'trip', 0, -2);
+    trip.gear!.cords = [{ to: cask.id }];
     const t = new DesignTest(R, bp);
     try {
       const s = t.sim;
@@ -158,6 +237,12 @@ test('Casks shed physical mass, douse fire or leave oil that an existing fire ca
       const other = s.body(log.id)!;
       if (k === 'water') other.fire = 0.9;
       s.machines.tryPart(cask.id);
+      assert.equal(b.rb.mass(), mass);
+      s.machines.tryPart(trip.id);
+      assert.equal(b.rb.mass(), mass);
+      assert.equal(s.machines.state(cask.id)?.tipped, true);
+      for (let i = 0; i < 90 && !s.machines.state(cask.id)?.used; i++) next(s);
+      assert.ok(!b.gone);
       assert.ok(b.rb.mass() < mass - 100, k);
       assert.ok(Math.abs(b.rb.mass() - 24) < 0.001);
       if (k === 'water') assert.equal(other.fire, 0);
@@ -165,7 +250,7 @@ test('Casks shed physical mass, douse fire or leave oil that an existing fire ca
         const slick = s.body('slick-' + cask.id)!;
         assert.ok(slick);
         assert.equal(slick.fire, 0);
-        assert.ok(s.traps.torch([0, 0, 0], log.id));
+        assert.ok(s.traps.torch(s.pos(slick), log.id));
         assert.equal(slick.fire, 1);
       }
       assert.equal(s.machines.state(cask.id)?.used, true);
@@ -270,6 +355,7 @@ test('Survival charges contents and a damaged cord but a bolt and intact trigger
     s.machines.sever(trip.id, 'part:' + bow.id);
     s.machines.tryPart(trip.id);
     s.machines.tryPart(bow.id);
+    next(s, 80);
     const result = win(game, s.survey());
     assert.equal(result.lastReset?.credits, 6);
     assert.equal(result.stones, game.stones + 14);
@@ -328,8 +414,8 @@ test('Long Siege cannot recharge an empty cask or sell spent hardware during a r
   let s = new Simulation(R, blueprint, longScenario(village));
   try {
     next(s);
-    s.machines.tryPart(a.id);
-    s.machines.tryPart(b.id);
+    for (const p of [a, b]) s.body(p.id)!.rb.setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }, true);
+    next(s);
     s.command({ type: 'sell', id: b.id });
     assert.ok(s.body(b.id));
     assert.ok(s.machines.state(b.id)?.used);

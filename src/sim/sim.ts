@@ -7,7 +7,7 @@ import { outcome } from './campaign.ts';
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ARCH, CALM, MOAT, SPEC, cableError, wireError, cleanRig, contacts, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
-import { ZUP, add, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
+import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
 import { Nav, type Solid } from './nav.ts';
@@ -60,7 +60,7 @@ interface Retainer {
 export interface Link { pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
-  nameId?: string; fitting?:Piece;
+  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart'];
   cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -111,7 +111,7 @@ export class Simulation {
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
-      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from });
+      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
     }
     for (const p of bp.pieces) if (!p.inactive && p.sling) suspend(this, p);
@@ -361,7 +361,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
-      nameId: opt.nameId, fitting:opt.fitting,
+      nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart,
       mass: opt.mass,
       rb,
       col,
@@ -401,7 +401,7 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
-      nameId: b.nameId, fitting:b.fitting,
+      nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart,
       mass: b.mass,
     };
   }
@@ -847,7 +847,7 @@ export class Simulation {
         const ratio=support ? (slender/27)**2*(b.dims[1]/10.8 + b.crush/(this.T.crushLog*(b.timberSection??1)))/this.T.woodStrength : 0;
         b.load=Math.max(b.load,ratio);
         b.buckling=ratio>=1?(b.buckling??0)+Math.min(4,ratio):Math.max(0,(b.buckling??0)-1);
-        if(b.buckling>this.T.overloadTicks) this.breaks.push(()=>{if(!b.gone)this.split(b,this.pos(b),'bending',ratio*this.T.bendLog,'The tall post buckled under its load');});
+        if(b.buckling>this.T.overloadTicks) this.breaks.push(()=>{if(!b.gone)this.split(b,this.pos(b),'bending',ratio*this.T.bendLog,'The tall post buckled under its load',true);});
       }
       if (b.load>(b.highest??0)+.002){
         b.highest=b.load;
@@ -904,9 +904,36 @@ export class Simulation {
     const p = this.pos(b), q = this.rotation(b), flat = b.kind === 'bridge', rise = b.kind === 'stairs' ? treads(b.dims) : null, n = rise?.length ?? 4, w = b.dims[0] / n; this.emit('split', b.id, `${label(b.id)} broke apart`, p, { other: by, contacts: this.touching(b), inferred: why }); const fire = b.fire; this.remove(b);
     for (let i = 0; i < n; i++) { const s = rise?.[i], o = rot(q, s ? [0, s.c[1] + s.h[1] - 0.06, s.c[2]] : [(i - (n - 1) / 2) * w, 0, 0]), turn: Q4 = s ? q : qmul(q, axisQ([0, flat ? 1 : 0, flat ? 0 : 1], Math.PI / 2)), k = this.make(b.id + 'abcd'[i], b.id, 'board', s ? [b.dims[0], 0.1, 0.38] : [flat ? b.dims[2] : b.dims[1], flat ? b.dims[1] : w * 0.96, flat ? w * 0.96 : b.dims[2]], add(p, o), turn, false, { cut: [true, true], type: 'plank', wear: 0.4 }); k.shifted = true; k.fire = fire; k.rb.setLinvel({ x: (this.rand(this.tick, i) - 0.5) * 1.5, y: 0, z: (this.rand(this.tick, i + 9) - 0.7) * 1.5 }, true); }
   }
+  /** Break the mount into its legs and a dislodged bow, or a cask
+   * into staves. Children use small colliders and ordinary debris rules. */
+  private wreck(b: Body, by: string, why: string, power: number) {
+    const bow = b.fitting!.gear!.kind === 'bow', p = this.pos(b), q = this.rotation(b);
+    const velocity = arr(b.rb.linvel()), spin = arr(b.rb.angvel());
+    if (!bow) this.machines.rupture(b,by);
+    this.emit('split',b.id,pieceLabel(b.id,b.fitting)+' broke apart',p,{other:by,contacts:this.touching(b),power,inferred:why});
+    this.remove(b);
+    const spawn = (i:number, pos:V3, dims:V3, turn:Q4, head=false) => {
+      const off=rot(q,pos);
+      const child=this.make(b.id+'abcdefg'[i], b.id,'board',dims,add(p,off),qmul(q,turn),false,
+        {type:'plank',wear:0.35,cut:[true,true],mass:head?21:bow?8:4,wreckPart:head?'bow':bow?undefined:'stave'});
+      child.shifted=true;
+      child.fire=b.fire;
+      child.rb.setLinvel(v(add(velocity,mul(off,1.55))),true);
+      child.rb.setAngvel(v(add(spin,[2*this.rand(this.tick,i)-1,0.5,1.4*this.rand(this.tick,i+7)-0.7])),true);
+    };
+    if (bow) spawn(0,[0,0.385,0],[1.11,0.15,0.98],axisQ([0,1,0],0),true);
+    for (let i=0;i<(bow?4:6);i++) {
+      const a=i*Math.PI/(bow?2:3)+(bow?Math.PI/4:0), r=bow?0.32:0.345;
+      spawn(bow?i+1:i,[Math.sin(a)*r,bow?-0.11:0,Math.cos(a)*r],
+        bow?[0.78,0.115,0.115]:[0.94,0.065,0.27],qmul(axisQ([0,1,0],a-Math.PI/2),axisQ([0,0,1],bow?1.96:Math.PI/2)));
+    }
+    this.units.scare(p,3,0.5);
+    return true;
+  }
   /** Retire the body, spawn two matching halves, carry motion across and move surviving joints to the correct half. */
-  split(b: Body, at: V3, by: string, power: number, why: string): boolean {
+  split(b: Body, at: V3, by: string, power: number, why: string, buckle = false): boolean {
     if (b.gone) return false;
+    if (b.fitting?.gear?.kind==='bow' || liquid(b.fitting?.gear?.kind)) return this.wreck(b,by,why,power);
     const ax = grain(b.kind), L = b.dims[ax], p = this.pos(b), q = this.rotation(b), local = rot(qinv(q), sub(at, p))[ax], wood = b.kind === 'log' || b.kind === 'board';
     const zones = b.kind === 'wedge' ? [] : wood ? (L > 1.9 ? [0.12, 0.4, 0.6, 0.88] : L > 0.9 ? [0.5] : []) : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
     if (!zones.length) return false;
@@ -926,11 +953,26 @@ export class Simulation {
       if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
-    const [lo, ml] = half(-L / 2, cut, 'a', [b.cut[0], true]), [hi, mh] = half(cut, L / 2, 'b', [true, b.cut[1]]);
+    // A crushed section loses its bearing surface. A clean cut would
+    // immediately re-seat the two cylinders and lock them by friction.
+    const crushed = buckle ? Math.min(b.dims[0]*.82, L*.03) : 0;
+    const [lo, ml] = half(-L / 2, cut-crushed, 'a', [b.cut[0], true]), [hi, mh] = half(cut+crushed, L / 2, 'b', [true, b.cut[1]]);
     for (const l of mine) {
       const isA = l.a === b, anchor = isA ? l.pa : l.pb, low = anchor[ax] < cut, n = low ? lo : hi, moved = [...anchor] as V3; moved[ax] -= low ? ml : mh;
       if (isA) { l.a = n; l.pa = moved; } else { l.b = n; l.pb = moved; }
       this.attach(l); this.links.push(l);
+    }
+    if (buckle) {
+      // Perfectly centred fracture faces can support each other forever.
+      // Release the compression sideways at the joint. Opposite impulses
+      // preserve momentum and let surviving ties and obstacles resist it.
+      const side = lv[0]*lv[0]+lv[2]*lv[2] > .0025 ? Math.atan2(lv[2],lv[0]) : (this.rand(b.slot,37)-.5)*1.5;
+      const speed = Math.min(1.45, .72+3*b.dims[0]);
+      const j = speed / (1/lo.rb.mass() + 1/hi.rb.mass());
+      const push: V3 = [Math.cos(side)*j,0,Math.sin(side)*j];
+      const point = v(add(p,rot(q,[0,cut,0])));
+      hi.rb.applyImpulseAtPoint(v(push),point,true);
+      lo.rb.applyImpulseAtPoint(v(mul(push,-1)),point,true);
     }
     if (b.frame) this.damaged = true;
     const chip = !wood && Math.min(lo.dims[0], hi.dims[0]) / L < 0.35;
@@ -1047,12 +1089,18 @@ export class Simulation {
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
       const held = o?.cargo ? armed.has(o.cargo) && dist(p,b.home) < .4 : !o?.sling || armed.has(b.id);
-      if(o?.gear){pieces.push({...o,motion:mode==='pattern'?undefined:this.machines.state(b.id),wear:b.wear||undefined});ok.add(b.id);}
+      if(o?.gear){
+        const motion=mode==='pattern'?undefined:this.machines.state(b.id);
+        if (resume && motion && liquid(o.gear.kind)) {
+          motion.barrel={pos:p,rotation:q,velocity:arr(b.rb.linvel()),spin:arr(b.rb.angvel())};
+        }
+        pieces.push({...o,motion,wear:b.wear||undefined});ok.add(b.id);
+      }
       else if (o && held && !(salvage && spent.has(b.id)) && !(b.type === 'logroll' && b.aux) && (o.cargo || armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) {
         const owner=b.origin??b.parent??b.id;
         const managed=orig.get(owner)?.assembly||this.realm?.ownsTrapPart(owner);
-        rubble.push({ ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
+        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
       }
     }
     const reserved=new Set<string>();

@@ -6,7 +6,7 @@ import { fitKit } from './field-kit.ts';
 import * as THREE from 'three';
 import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
-import type { Stonewatch } from './stonewatch.ts';
+import { barrelStave, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM } from '../../sim/tune.ts';
@@ -57,7 +57,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   const b = s.bell, log = (id: string, d: V3, p: V3, q: readonly number[]) => ({ meta: meta(id, 'log', d, undefined, 'home', true), pose: at(p, q) });
   return [
     ...bp.pieces.filter(p=>!p.inactive).map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
-    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
+    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
     ...(s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
     ...[b, ...(s.watchBell ? [s.watchBell] : [])].flatMap((b, i) => {
       const prefix = i ? 'east-' : '';
@@ -135,7 +135,7 @@ export class Painter {
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
-    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private readonly duels = new Duels();
@@ -155,6 +155,15 @@ export class Painter {
     this.people.installKit(kit);
     this.engines.installKit(kit);
     this.buildings.installKit(kit);
+  }
+  workshop(active:()=>boolean,redraw?:()=>void) {
+    loadWorkshop((name,model)=>{
+      if (!active()) return;
+      const batch=name==='Bow'?this.b.bowHead:name==='Wheel'?this.b.wheel:this.b.cask;
+      batch.install(model);
+      if (name==='Barrel') this.b.stave.install(barrelStave(model));
+      redraw?.();
+    });
   }
   install(models: Stonewatch) {
     const b = this.b;
@@ -269,7 +278,16 @@ export class Painter {
       pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
     }
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
-    if(b.fitting){drawGear(B,b,P,Q,s,this.idx);if(lit)this.blaze(b.id,lit,d,seed);return;}
+    if (b.wreckPart) {
+      (b.wreckPart==='bow'?B.bowHead:B.stave).put(M.compose(P,Q,S.setScalar(1)));
+      if(lit)this.blaze(b.id,lit,d,seed);
+      return;
+    }
+    if(b.fitting){
+      drawGear(B,b,P,Q,s,this.idx,this.flame);
+      if(lit)this.blaze(b.id,lit,d,seed);
+      return;
+    }
     switch (b.kind) {
       case 'log': {
         if(b.parent && b.id.endsWith('h') && !pen.sel && !s.overlay && this.idx && s.rec) {
@@ -544,7 +562,7 @@ export class Painter {
       } else if (this.fitted.has('noose')) { B.snarePost.put(M); B.noose.put(M); }
       else B.snare.put(M);
     }
-    else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); B.oil.put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
+    else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); (b.id.startsWith('slick-') ? B.spill : B.oil).put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
     else {
       B.rack.put(M);
       if (b.cord !== undefined) {

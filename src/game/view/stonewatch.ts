@@ -22,11 +22,14 @@ const surfaces: Record<string, number> = {
 // Keep material groups on a single instanced mesh so every surface follows
 // the same transforms and the same wear, selection and fire attributes.
 export function prepareModels(scene: THREE.Object3D): Stonewatch {
-  const result = {} as Stonewatch;
+  return prepareParts(scene, names);
+}
+function prepareParts<K extends string>(scene: THREE.Object3D, names: readonly K[]) {
+  const result = {} as Record<K,Model>;
   const patched = new Set<THREE.MeshStandardMaterial>();
   for (const name of names) {
     const node = scene.getObjectByName(name);
-    if (!node) throw new Error('Missing castle model ' + name);
+    if (!node) throw new Error('Missing model ' + name);
     const parts: THREE.BufferGeometry[] = [], materials: THREE.MeshStandardMaterial[] = [];
     node.traverse((mesh) => {
       if (!(mesh instanceof THREE.Mesh)) return;
@@ -34,6 +37,7 @@ export function prepareModels(scene: THREE.Object3D): Stonewatch {
       if (!(mat instanceof THREE.MeshStandardMaterial)) throw new Error('Expected one PBR material per primitive');
       if (!patched.has(mat)) {
         patched.add(mat);
+        if (String(name)==='Barrel') mat.side=THREE.DoubleSide;
         modelMaterial(mat);
       }
       const geo: THREE.BufferGeometry = mesh.geometry;
@@ -51,10 +55,46 @@ export function prepareModels(scene: THREE.Object3D): Stonewatch {
       materials.push(mat);
     });
     const geometry = mergeGeometries(parts, true);
-    if (!geometry) throw new Error('Invalid castle geometry ' + name);
+    if (!geometry) throw new Error('Invalid geometry ' + name);
     result[name] = { geometry, materials };
   }
   return result;
+}
+
+// A sixth of the source mesh keeps the curved staves and broken
+// iron hoops visible even when the pieces are tumbling independently.
+let stave: Model | undefined;
+export function barrelStave(model:Model):Model {
+  if (stave) return stave;
+  const geo=model.geometry.clone();
+  const pos=geo.getAttribute('position'), index=geo.index;
+  const indices:number[]=[];
+  for(let i=0;i<(index?.count??pos.count);i+=3){
+    const a=index?.getX(i)??i, b=index?.getX(i+1)??i+1, c=index?.getX(i+2)??i+2;
+    const x=pos.getX(a)+pos.getX(b)+pos.getX(c);
+    const z=pos.getZ(a)+pos.getZ(b)+pos.getZ(c);
+    if(Math.abs(x)<z*Math.tan(Math.PI/6))indices.push(a,b,c);
+  }
+  geo.setIndex(indices);
+  geo.clearGroups();
+  geo.addGroup(0,indices.length,0);
+  geo.applyMatrix4(new THREE.Matrix4().set(0,1,0,0, 0,0,-1,.345, -1,0,0,0, 0,0,0,1));
+  return stave={geometry:geo,materials:model.materials};
+}
+const workshop = ['Wheel','Barrel','Bow'] as const;
+const cache = new Map<string, Promise<Model>>();
+export function loadWorkshop(install:(name:typeof workshop[number],model:Model)=>void) {
+  for (const name of workshop) {
+    let request = cache.get(name);
+    if (!request) {
+      request = new GLTFLoader().loadAsync('/workshop/'+name+'.glb').then(({scene})=>prepareParts(scene,[name])[name]);
+      cache.set(name,request);
+    }
+    request.then(model=>install(name,model)).catch(error=>{
+      cache.delete(name);
+      console.warn('Using built-in workshop mesh',name,error);
+    });
+  }
 }
 
 let pack: Promise<Stonewatch> | undefined;

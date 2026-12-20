@@ -63,7 +63,7 @@ import type { Coach } from '../trapLessons.ts';
 import type { Snip } from '../designerTest.ts';
 import { Icon } from './icons.tsx';
 
-import { triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
+import { boltAngle, triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
 import { signal } from '../workshopEdits.ts';
 export type Tool =
   'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
@@ -701,9 +701,11 @@ export function DesignBoard(props: DesignBoardProps) {
         <svg className="design-overlay" aria-hidden="true">
           {!film && [...display.pieces,...(ghost?[ghost]:[])].map(p=>{
             if(p.gear?.kind!=='bow'||(view.view==='Front'&&p.yaw%180===0))return null;
-            const at=(x:number,z:number)=>screen(add(centre(p),rot(pieceQ(p),[x,.39,z])));
+            const dip=Math.tan(boltAngle(p.gear));
+            const at=(x:number,z:number)=>screen(add(centre(p),rot(pieceQ(p),[x,.43-dip*z-.00425*(z-.5)**2,z])));
+            const end=dip?Math.min(7,(-dip+Math.sqrt(dip*dip+.017*(p.y+.43)))/.0085):7;
             return <g className="bolt-lane" key={'bolt-'+p.id}>
-              <polyline points={dots([at(0,.5),at(0,7)])}/>
+              <polyline points={dots(Array.from({length:10},(_,i)=>at(0,.5+(end-.5)*i/9)))}/>
               <polyline points={dots([at(-.19,1.5),at(0,1.9),at(.19,1.5)])}/>
             </g>;
           })}

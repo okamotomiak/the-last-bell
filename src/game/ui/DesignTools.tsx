@@ -179,7 +179,7 @@ export function changeCut(brush: Brush, axis: 0 | 1 | 2, n: number) {
 function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void }) {
   const g = p.gear!;
   const patch = (changes: Partial<Gear>) => update({ ...g, ...changes });
-  const check = (key: 'armor' | 'follow' | 'latch' | 'winch', name: string) => (
+  const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch', name: string) => (
     <label className="bench-check">
       <input type="checkbox" checked={!!g[key]} onChange={(e) => patch({ [key]: e.target.checked })} />
       {name}
@@ -191,10 +191,10 @@ function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void })
     lever: 'Call a guard or mason to pull this lever during a raid.',
     contact: 'The first moving gate or cart to touch this switch pulls the cord.',
     alarm: 'Connect a trigger to ring the bell and raise its flag.',
-    water: 'A trigger spills water to put out nearby fires.',
-    pitch: 'Spills a flammable slick. A spark can light it.',
-    bow: 'One bolt per raid. Use Top view to line up the dashed path with your trigger.',
-    cart: 'The axle follows the arrows. Iron armor trades speed for protection.',
+    water: 'Tip or break to douse fires. A cord adds a tipping stand. Leave room in front.',
+    pitch: 'Tip or break to spill oil. A cord adds a tipping stand. Leave room in front.',
+    bow: 'One shot per raid. A fire bolt can ignite wood or spilled oil where it lands.',
+    cart: 'The cart follows the arrows. Iron armor trades speed for protection.',
     slide: 'The winch moves the gate. The latch holds it open. Triggered gates are spent for the raid.',
   };
   return (
@@ -225,6 +225,7 @@ function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void })
           <NumberStep label="End stop" value={g.stop!} min={0.1} max={g.travel!} change={(stop) => patch({ stop })} />
         </>
       )}
+      {g.kind === 'bow' && <>{check('fireBolt', 'Fire bolt')}{check('lowAim', 'Aim low')}</>}
       {g.kind === 'cart' && check('armor', 'Iron armor')}
       {g.kind === 'plate' && (
         <NumberStep
@@ -267,7 +268,7 @@ function SignalSettings({
         const reroute = (v?: V3) => update({ ...g, cords: g.cords!.map((old, i) => (index === i ? { ...old, via: v } : old)) });
         return (
           <div key={cordId(c)} className="bench-stack cord-ends">
-            <b>→ {c.line ? 'Release ' + c.to : pieceLabel(c.to, to)}</b>
+            <b>→ {c.line ? 'Release ' + c.to : pieceLabel(c.to, to) + (to?.gear?.kind === 'pitch' || to?.gear?.kind === 'water' ? ' stand' : '')}</b>
             <div className="bench-row">
               <button className="btn" onClick={() => reroute(c.via ? undefined : via)}>
                 {c.via ? 'Straighten' : 'Reroute'}

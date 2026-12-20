@@ -166,9 +166,9 @@ function hardwareHint(g: Gear) {
       ' Moves ' + g.stop + ' m ' + g.rail + '. ' + (!g.winch ? 'Needs a winch.' : !g.latch ? 'Falls shut without a latch.' : 'The latch holds it open.');
     case 'cart': return (g.armor ? 'Armored cover.' : 'Wheeled cover.') + ' Follows its rails for up to ' + g.stop + ' m.';
     case 'alarm': return 'Rings and raises a red flag when the cord pulls.';
-    case 'bow': return 'Fires one bolt straight ahead when the cord pulls. Reloads free between raids.';
-    case 'pitch': return 'Spills oil on release. A flame can light the slick.';
-    case 'water': return 'Empties on release and puts out nearby fires.';
+    case 'bow': return g.fireBolt ? 'One fire bolt. Can light wood or spilled oil on impact.' : 'Fires one bolt when the cord pulls. Reloads free between raids.';
+    case 'pitch': return 'Tips or breaks to spill oil. A flame can light the slick.';
+    case 'water': return 'Tips or breaks to put out nearby fires.';
   }
 }
 export function Inspector() {

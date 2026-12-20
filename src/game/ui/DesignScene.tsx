@@ -98,6 +98,7 @@ function sceneFor(canvas: HTMLCanvasElement) {
   scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group);
   let active = true,
     redraw = () => {};
+  painter.workshop(()=>active,()=>redraw());
   const wood = loadStonewatch()
     .then((k) => {
       if (active) {

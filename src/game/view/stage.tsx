@@ -50,6 +50,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), world = useMemo(() => new World(s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
+    painter.workshop(()=>current);
     const people = loadRetinue().then(models => {
       if (!current) return;
       painter.people.install(models);

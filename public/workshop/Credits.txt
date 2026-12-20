@@ -1,0 +1,17 @@
+The Last Bell • Trap Designer
+All three meshes and their PBR textures are adapted under Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+Bow.glb — Crossbow by Ergin ERYILDIR (@ergin3d.com)
+https://sketchfab.com/3d-models/crossbow-3be68214009b43aaa8cdbc2895ed7080
+Reoriented, resized, isolated the stock and limbs, replaced static string with animated string.
+
+Barrel.glb — Free Barrel Model by Rotten Design (@RottenDesign3D)
+https://sketchfab.com/3d-models/free-barrel-model-7ff01ba9c8a34dfe8a1fc44af71b2ddc
+Isolated a standing barrel, opened the top and fitted it to the cask collider.
+
+Wheel.glb — Medieval Cart Low Poly by Erin (@erin044)
+https://sketchfab.com/3d-models/medieval-cart-low-poly-13d7abbe31cc4808891471eaaffcf52d
+Extracted one wheel for independent rotation on a custom two-axle chassis.
+
+All textures resampled and compressed for this edition.

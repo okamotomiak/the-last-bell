@@ -89,6 +89,30 @@ test('Very tall and narrow cut posts buckle. A thick post at the same height sta
     }
   }
 });
+test('A centered beam loses height after the narrow column buckles, including on playback', () => {
+  function run() {
+    const bp = blank();
+    bp.pieces = [{ ...stock(bp, 'post'), postHeight: undefined, cut: [0.15, 7.2, 0.15], y: 3.6 }];
+    bp.pieces.push({ ...stock(bp, 'sawn'), y: 7.35 });
+    bp.fastenings = [{ id: 'foot-1', kind: 'iron', a: 'post-1', b: 'ground' }];
+    const t = new DesignTest(R, bp);
+    try {
+      const { data } = t.advance(58);
+      const split = data.events.find((e) => e.type === 'split' && e.id === 'post-1');
+      assert.match(split?.inferred ?? '', /buckled/);
+      const cap = t.sim.body('post-1b')!;
+      const [x, y, z] = t.sim.pos(cap);
+      assert.ok(Math.hypot(x, z) > 0.3 || y < 4, 'broken ends stayed balanced ' + [x, y, z]);
+      const rest = t.advance(87);
+      const beam = t.sim.body('beam-1');
+      assert.ok(!beam || t.sim.pos(beam)[1] < 6.7, 'beam still balanced');
+      return [...data.frames, ...rest.data.frames].map((f) => f.xf);
+    } finally {
+      t.free();
+    }
+  }
+  assert.deepEqual(run(), run());
+});
 test('With identical grip points a thicker frame survives the bench load, leaving the line as the weak part', () => {
   for (const d of [0.225, 0.75])
     for (const material of ['rope', 'chain'] as const) {
@@ -109,7 +133,8 @@ test('With identical grip points a thicker frame survives the bench load, leavin
       try {
         const events = t.advance(330).data.events;
         if (d < 0.3) assert.ok(events.some((e) => e.type === 'split' && e.id.startsWith('post-')));
-        else if (material === 'rope') assert.ok(events.some((e) => e.type === 'release' && e.observed.includes('sustained')));
+        else if (material === 'rope')
+          assert.ok(events.some((e) => e.type === 'release' && e.observed.includes('sustained')));
         else {
           assert.ok(!events.some((e) => e.type === 'release' || e.type === 'split'));
           assert.ok(t.sim.pos(t.sim.body(stone.id)!)[1] > 1.35);

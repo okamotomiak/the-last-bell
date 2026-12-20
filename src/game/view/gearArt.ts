@@ -7,7 +7,7 @@ import { joint, span } from './engines.ts';
 import { fxCloth } from './material.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { V3 } from '../../sim/model.ts';
-import { cordId, cordEnd, cordStart, journey } from '../../sim/fittings.ts';
+import { boltAngle, cordId, cordEnd, cordStart, journey } from '../../sim/fittings.ts';
 import type { PaintState } from './painter.ts';
 import type { Index } from '../recording.ts';
 
@@ -85,6 +85,7 @@ export const hardware = () => ({
     k.cloth(0.72, 0.435, { at: [0, 0.14, 0], s: 'wool', c: C.ember }, 'tail', 0.7);
     k.cloth(0.69, 0.062, { at: [0, 0.14, 0.008], s: 'wool', c: C.cutWood }, 'tail', 0.7);
   }, true),
+  stave: batch((k) => k.box(0.94, 0.065, 0.27, { ...timber }, 0.008)),
   cask: batch((k) => {
     for (let i = 0; i < 16; i++) {
       const a = (i * PI) / 8;
@@ -107,7 +108,8 @@ export const hardware = () => ({
     for (const y of [-0.41, -0.16, 0.16, 0.41]) {
       const r = 0.407 - Math.abs(y) * 0.095;
       k.pole(r, r, 0.067, 16, { ...iron, at: [0, y, 0] });
-      for (let i = 0; i < 8; i++) k.ball(0.014, { ...brass, at: [r * Math.sin((i * PI) / 4), y, r * Math.cos((i * PI) / 4)] }, 0);
+      for (let i = 0; i < 8; i++)
+        k.ball(0.014, { ...brass, at: [r * Math.sin((i * PI) / 4), y, r * Math.cos((i * PI) / 4)] }, 0);
     }
     k.pole(0.309, 0.31, 0.018, 16, { ...timber, c: C.dark, at: [0, 0.49, 0] });
     k.pole(0.065, 0.078, 0.09, 10, { ...brass, at: [0, -0.23, 0.395], r: [H, 0, 0] });
@@ -122,25 +124,28 @@ export const hardware = () => ({
         k.box(0.17, 0.102, 0.16, { ...iron, at: [x * 0.35, 0.06, z * 0.3] }, 0.018);
       }
     k.box(0.52, 0.14, 0.34, { ...timber, at: [0, 0.807, 0] });
-    k.box(0.13, 0.115, 0.95, { ...timber, at: [0, 0.889, 0], ax: 2 });
-    k.box(0.044, 0.047, 0.93, { ...iron, at: [0, 0.951, 0.01] });
-    k.box(0.17, 0.131, 0.16, { ...brass, at: [0, 0.912, -0.294] });
+  }),
+  bowHead: batch((k) => {
+    k.box(0.13, 0.115, 0.95, { ...timber, at: [0, -0.03, 0], ax: 2 });
+    k.box(0.044, 0.047, 0.93, { ...iron, at: [0, 0.01, 0.01] });
+    k.box(0.17, 0.131, 0.16, { ...brass, at: [0, -0.01, -0.294] });
     for (const sign of sides) {
-      k.timber([0, 0.91, 0.33], [0.355 * sign, 0.91, 0.279], 0.072, { c: C.dark });
-      k.timber([0.35 * sign, 0.91, 0.278], [0.56 * sign, 0.91, 0.149], 0.06, { c: C.dark });
-      k.box(0.061, 0.089, 0.085, { ...brass, at: [0.56 * sign, 0.91, 0.149] }, 0.01);
-      k.box(0.064, 0.096, 0.19, { s: 'hide', c: C.emberD, at: [sign * 0.2, 0.84, 0.045] }, 0.01);
+      k.timber([0, 0, 0.33], [0.355 * sign, 0, 0.279], 0.072, { c: C.dark });
+      k.timber([0.35 * sign, 0, 0.278], [0.56 * sign, 0, 0.149], 0.06, { c: C.dark });
+      k.box(0.061, 0.089, 0.085, { ...brass, at: [0.56 * sign, 0, 0.149] }, 0.01);
+      k.box(0.064, 0.096, 0.19, { s: 'hide', c: C.emberD, at: [sign * 0.2, -0.07, 0.045] }, 0.01);
     }
   }),
   quarrel: batch((k) => {
-    k.pole(0.017, 0.017, 0.79, 8, { c: C.cutWood, s: 'wood', at: [0, 1.002, 0.083], r: [H, 0, 0] });
-    k.pole(0, 0.052, 0.133, 4, { s: 'iron', c: C.ironL, at: [0, 1.002, 0.46], r: [H, 0, 0] });
-    k.box(0.017, 0.087, 0.12, { s: 'wool', c: C.ember, at: [0, 1.002, -0.235] }, 0.004);
+    k.pole(0.017, 0.017, 0.79, 8, { c: C.cutWood, s: 'wood', at: [0, 0.04, 0.083], r: [H, 0, 0] });
+    k.pole(0, 0.052, 0.133, 4, { s: 'iron', c: C.ironL, at: [0, 0.04, 0.46], r: [H, 0, 0] });
+    k.box(0.017, 0.087, 0.12, { s: 'wool', c: C.ember, at: [0, 0.04, -0.235] }, 0.004);
   }),
 });
 type Art = ReturnType<typeof hardware> & { winch: Batch; slab: Batch; bell: Batch; clapper: Batch; link: Batch };
 const A = new T.Matrix4(),
   D = new T.Matrix4(),
+  Hinge = new T.Matrix4(),
   M = new T.Matrix4(),
   scale = new T.Vector3(),
   O = new T.Vector3(),
@@ -157,7 +162,15 @@ const cordColor = new T.Color('#e0a447'),
   water = new T.Color('#75b8c8'),
   pitch = new T.Color('#352320'),
   string = new T.Color('#eee3bc');
-export function drawGear(B: Art, b: BodyMeta, p: T.Vector3, turn: T.Quaternion, s: PaintState, idx: Index | null) {
+export function drawGear(
+  B: Art,
+  b: BodyMeta,
+  p: T.Vector3,
+  turn: T.Quaternion,
+  s: PaintState,
+  idx: Index | null,
+  flame: (x: number, y: number, z: number, k: number, r: number, seed: number) => void,
+) {
   const original = b.fitting!,
     g = original.gear!,
     kind = g.kind,
@@ -196,13 +209,23 @@ export function drawGear(B: Art, b: BodyMeta, p: T.Vector3, turn: T.Quaternion, 
     B.panel.put(joint(M, D, 0, gap / 2, 0).scale(scale.set(w, h - gap, d)));
     if (g.armor) B.plateArmor.put(M);
     if (cart) {
-      const radius = Math.min(0.28, h * 0.21);
-      box(D, 0, -h / 2 + radius, 0, w + 0.2, 0.092, 0.12, ironColor, true);
-      for (const side of sides) {
-        const bad = side === 1 && state?.jam === 'Broken wheel';
-        B.wheel.put(joint(M, D, side * (w / 2 + 0.064), radius - h / 2, 0, at / radius, 0, bad ? 0.43 : 0, radius / 0.28));
-        box(A, side * (w * 0.5 + 0.064), -h / 2 + 0.01, g.travel! / 2, 0.077, 0.031, g.travel! + 0.42, post);
-        box(A, side * (w * 0.5 + 0.064), -h / 2 + 0.085, g.stop! + 0.25, 0.154, 0.19, 0.16, brassColor, true);
+      const radius = Math.min(0.28, h * 0.21),
+        y = radius - h / 2,
+        base = d / 2 + radius * 0.85;
+      for (const sign of sides) {
+        const z = base * sign;
+        box(D, 0, y, z, w + 0.17, 0.092, 0.102, ironColor, true);
+        for (const side of sides) {
+          const bad = sign === 1 && side === 1 && state?.jam === 'Broken wheel';
+          B.wheel.put(
+            joint(M, D, side * (w / 2 + 0.064), y, z, at / radius, side < 0 ? PI : 0, bad ? 0.43 : 0, radius / 0.28),
+          );
+        }
+        const x = sign * (w / 2 + 0.064);
+        box(D, sign * w * 0.41, y + 0.045, 0, 0.135, 0.15, base * 2 + 0.2, post);
+        box(D, sign * w * 0.41, y + 0.046, z, 0.147, 0.16, 0.105, ironColor, true);
+        box(A, x, -h / 2 - 0.004, g.travel! / 2, 0.096, 0.023, g.travel! + 2 * base + 0.52, post);
+        box(A, x, -h / 2 + 0.085, g.stop! + base + radius, 0.154, 0.19, 0.16, brassColor, true);
       }
     } else {
       const up = g.rail === 'up',
@@ -285,12 +308,40 @@ export function drawGear(B: Art, b: BodyMeta, p: T.Vector3, turn: T.Quaternion, 
   } else if (kind === 'bow') {
     const k = used ? Math.max(0, 1 - age / 4) : 1;
     B.bowFrame.put(joint(M, D, 0, -h / 2, 0));
-    if (!used) B.quarrel.put(M);
-    for (const side of sides) line(D, [side * 0.56, 0.39, 0.15], [0, 0.39, 0.15 - 0.465 * k], 0.012, string);
+    joint(Hinge, D, 0, 0.39, 0, boltAngle(g));
+    B.bowHead.put(Hinge);
+    const tip = Array.isArray(B.bowHead.mesh.material) ? 0.231 : 0.15;
+    if (!used) {
+      B.quarrel.put(Hinge);
+      if (g.fireBolt) {
+        const pos = V.set(0, 0.04, 0.45).applyMatrix4(Hinge);
+        flame(pos.x, pos.y, pos.z, 0.34, 0.09, pen.seed);
+        box(Hinge, 0, 0.04, 0.433, 0.063, 0.062, 0.11, red);
+      }
+    }
+    for (const side of sides) line(Hinge, [side * 0.54, 0, tip], [0, 0.032, tip - (tip + 0.313) * k], 0.012, string);
   } else {
+    const mounted = s.blueprint.pieces.some((part) => part.gear?.cords?.some((c) => !c.line && c.to === original.id));
+    if (mounted) {
+      for (const sign of sides) {
+        box(A, sign * 0.43, -0.46, -0.08, 0.083, 0.08, 0.97, post);
+        box(A, sign * 0.43, -0.31, -0.49, 0.086, 0.37, 0.092, post);
+        box(A, sign * 0.43, -0.19, -0.49, 0.11, 0.136, 0.121, ironColor, true);
+      }
+      box(A, 0, -0.19, -0.49, 0.96, 0.081, 0.083, ironColor, true);
+      const pull = state?.tipped ? (used ? 1 : Math.min(1, age / 14)) : 0;
+      joint(Hinge, A, 0, -0.19, -0.49, pull * 1.47);
+      for (const sign of sides) box(Hinge, sign * 0.2, 0.24, 0, 0.059, 0.48, 0.065, post);
+      box(Hinge, 0, 0.48, 0, 0.55, 0.094, 0.11, brassColor, true);
+    }
     B.cask.put(D);
     pen.tint(kind === 'water' ? water : pitch);
-    if (!used) B.liquid.put(joint(M, D, 0, 0.502, 0));
+    const loaded = Array.isArray(B.cask.mesh.material);
+    if (!used) B.liquid.put(joint(M, D, 0, loaded ? 0.433 : 0.502, 0));
+    else if (loaded) {
+      pen.tint(post);
+      B.liquid.put(joint(M, D, 0, 0.305, 0));
+    }
     for (const a of sides) box(D, 0, 0.018, a * 0.388, 0.147, 0.191, 0.03, kind === 'water' ? water : brassColor, true);
   }
   if (g.cords?.length && !used) {

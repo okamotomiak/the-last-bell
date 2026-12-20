@@ -58,6 +58,9 @@ test('Fixed hardware seats on a platform, cannot be placed unsupported and falls
     trial.sim.remove(trial.sim.body(deck.id)!);
     const { events } = trial.advance(12).data;
     assert.ok(!trial.sim.body(bow.id));
+    const wreck = trial.sim.bodies.filter((b) => b.parent === bow.id);
+    assert.equal(wreck.filter((b) => b.wreckPart === 'bow').length, 1);
+    assert.equal(wreck.filter((b) => b.dims[1] < 0.12).length, 4);
     const failure = events.find((e) => e.id === bow.id && e.type === 'split');
     assert.match(failure?.observed ?? '', /^Crossbow 01 /);
   } finally {

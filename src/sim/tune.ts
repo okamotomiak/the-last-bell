@@ -36,6 +36,7 @@ export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' 
 export type Side = 'raid' | 'home';
 export interface BodyMeta {
   fitting?:Piece;
+  wreckPart?:'bow'|'stave';
   /** Stable identity for the inspector when a villager changes roles. */
   nameId?: string;
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;

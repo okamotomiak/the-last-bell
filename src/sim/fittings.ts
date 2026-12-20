@@ -1,6 +1,6 @@
 // The same serialized timber and its fitted hardware travel from the bench
 // into the yard. Trigger cords have their own routing, never a rigid joint.
-import type { Fastening, Piece, V3 } from './model.ts';
+import type { Fastening, Piece, V3, Q4 } from './model.ts';
 import { add, rot, yawQ } from './math.ts';
 export const fittings = {
   slide: { label: 'Rail gate', kind: 'merlon', size: [2.6, 2.35, 0.28], extra: 9 },
@@ -28,19 +28,25 @@ export interface Gear {
   winch?: boolean;
   latch?: boolean;
   armor?: boolean;
+  fireBolt?: boolean;
+  lowAim?: boolean;
   threshold?: number;
 }
 export interface GearState {
   used?: boolean;
+  tipped?: boolean;
+  barrel?: { pos: V3; rotation: Q4; velocity: V3; spin: V3 };
   at?: number;
   want?: number;
   jam?: string;
   cuts?: string[];
 }
+export const boltAngle = (g: Gear) => (g.lowAim ? Math.PI / 18 : 0);
 export const triggers = (k?: Fitting) => k === 'plate' || k === 'lever' || k === 'trip' || k === 'contact';
 export const movingGear = (k?: Fitting) => k === 'slide' || k === 'cart';
 export const liquid = (k?: Fitting) => k === 'water' || k === 'pitch';
-export const gateOrder = (p: Piece) => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind === 'slide' && !!p.gear.follow);
+export const gateOrder = (p: Piece) =>
+  p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind === 'slide' && !!p.gear.follow);
 export const fittingTools = Object.keys(fittings) as Fitting[];
 export function fitGear(k: Fitting): Gear {
   if (k === 'slide') return { kind: k, rail: 'up', travel: 3, stop: 2.4, winch: true, latch: true, follow: false };
@@ -83,6 +89,7 @@ export function cordEnd(c: Cord, pieces: Piece[], ties: Fastening[]): V3 | undef
       rot(yawQ((p.yaw * Math.PI) / 180), [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r), z]),
     );
   }
+  if (liquid(p.gear?.kind)) return add([p.x, p.y, p.z], rot(yawQ((p.yaw * Math.PI) / 180), [0, -0.19, -0.49]));
   return [p.x, p.y, p.z];
 }
 export function gearIssue(p: Piece) {
@@ -101,6 +108,8 @@ export function gearIssue(p: Piece) {
     p.roll
   )
     return 'Invalid workshop fitting';
+  if (g.lowAim !== undefined && (g.kind !== 'bow' || typeof g.lowAim !== 'boolean')) return 'Invalid crossbow aim';
+  if (g.fireBolt !== undefined && (g.kind !== 'bow' || typeof g.fireBolt !== 'boolean')) return 'Invalid crossbow load';
   if ([g.follow, g.winch, g.latch, g.armor].some((v) => v !== undefined && typeof v !== 'boolean'))
     return 'Invalid mechanism setting';
   if (g.kind === 'slide' && !['up', 'left', 'right'].includes(g.rail ?? '')) return 'Choose a rail direction';
@@ -130,10 +139,26 @@ export function gearIssue(p: Piece) {
     return 'Invalid trigger cord';
   if (p.motion !== undefined) {
     const a = p.motion;
+    const valid = (point: number[], n: number) =>
+      Array.isArray(point) && point.length === n && point.every((x) => Number.isFinite(x) && Math.abs(x) < 1e4);
+    if (a?.barrel !== undefined) {
+      const pose = a.barrel;
+      if (
+        !liquid(g.kind) ||
+        !pose ||
+        !valid(pose.pos, 3) ||
+        !valid(pose.rotation, 4) ||
+        Math.abs(Math.hypot(...pose.rotation) - 1) > 0.001 ||
+        !valid(pose.velocity, 3) ||
+        !valid(pose.spin, 3)
+      )
+        return 'Invalid saved cask pose';
+    }
     if (
       !a ||
       typeof a !== 'object' ||
       Array.isArray(a) ||
+      (a.tipped !== undefined && (!liquid(g.kind) || typeof a.tipped !== 'boolean')) ||
       (a.used !== undefined && typeof a.used !== 'boolean') ||
       (a.jam !== undefined && (typeof a.jam !== 'string' || a.jam.length > 180)) ||
       [a.at, a.want].some((v) => v !== undefined && (!movingGear(g.kind) || !Number.isFinite(v) || v < 0 || v > g.stop!)) ||

@@ -415,7 +415,7 @@ function readRubble(list: Rubble[]): Rubble[] {
         !Array.isArray(r.q) || r.q.length !== 4 || !r.q.every(Number.isFinite) || Math.abs(Math.hypot(...r.q) - 1) > 0.001 ||
         !Array.isArray(r.cut) || r.cut.length !== 2 || !r.cut.every(x => typeof x === 'boolean') || !finite(r.wear, 1))
       throw new Error('Invalid rubble shape or position.');
-    return { ...(r.custom === true && {custom:true as const}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
+    return { ...(r.kind==='board' && (r.wreckPart==='bow' || r.wreckPart==='stave') && {wreckPart:r.wreckPart}), ...(r.custom === true && {custom:true as const}), id: r.id, from: r.from, kind: r.kind, dims: [...r.dims], p: [...r.p], q: [...r.q], cut: [...r.cut], wear: r.wear };
   });
 }
 

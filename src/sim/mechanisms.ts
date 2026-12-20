@@ -8,6 +8,7 @@ import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
 import type { Simulation, Body } from './sim.ts';
 import {
   journey,
+  boltAngle,
   cordStart,
   cordEnd,
   cordId,
@@ -57,6 +58,14 @@ export class Mechanisms {
     const g = p.gear!,
       state: GearState = { ...p.motion },
       along = journey(p);
+    if (liquid(g.kind) && state.barrel) {
+      const { pos, rotation, velocity, spin } = state.barrel;
+      b.rb.setTranslation(v(pos), true);
+      b.rb.setRotation(qo(rotation), true);
+      b.rb.setLinvel(v(velocity), true);
+      b.rb.setAngvel(v(spin), true);
+      delete state.barrel;
+    }
     this.parts.set(b.id, { p, g, b, state, along, heat: new Map() });
     if (movingGear(g.kind)) {
       state.at = clamp(state.at ?? 0, 0, g.stop!);
@@ -294,6 +303,16 @@ export class Mechanisms {
     const { p, g, state, b } = m,
       s = this.sim;
     if (b.gone || state.used || p.inactive) return;
+    // A cord works the tipper behind the cask. A loose barrel has no
+    // actuator. The physics step decides if the rim ever tilts far enough.
+    if (liquid(g.kind)) {
+      if (!other || state.tipped || dist(s.pos(b), b.home) > 0.14) return;
+      state.tipped = true;
+      const kick = rot(pieceQ(p), [0, 0, b.rb.mass() * 2.35]);
+      b.rb.applyImpulseAtPoint(v(kick), v(add(s.pos(b), [0, 0.35, 0])), true);
+      this.report(m, 'trap', 'move', 'released its tipping stand', other);
+      return;
+    }
     state.used = true;
     if (triggers(g.kind)) {
       b.aux = 1;
@@ -327,24 +346,45 @@ export class Mechanisms {
       this.report(m, 'trap', 'alarm', 'rang and raised the flag', other);
     } else if (g.kind === 'bow') {
       const q = s.rotation(b),
-        from = add(s.pos(b), rot(q, [0, 0.39, 0.5]));
-      s.shots.loose(b.id, 'home', from, rot(q, [0, 0, 34]));
-      this.report(m, 'fired', 'bolt', 'fired a bolt', other);
-    } else if (liquid(g.kind)) {
-      this.spill(m, other);
+        angle = boltAngle(g),
+        c = Math.cos(angle),
+        d = Math.sin(angle);
+      const from = add(s.pos(b), rot(q, [0, 0.39 + 0.04 * c - 0.5 * d, 0.5 * c + 0.04 * d]));
+      s.shots.loose(b.id, 'home', from, rot(q, [0, -34 * d, 34 * c]), !!g.fireBolt);
+      this.report(m, 'fired', 'bolt', g.fireBolt ? 'fired a flaming bolt' : 'fired a bolt', other);
     }
+  }
+  rupture(b: Body, by: string) {
+    const m = this.parts.get(b.id);
+    if (m && liquid(m.g.kind) && !m.state.used && !m.p.inactive) this.spill(m, by);
   }
   private spill(m: Mechanism, by?: string) {
     const { b, p, g } = m,
-      s = this.sim,
-      at = s.pos(b);
+      s = this.sim;
+    m.state.used = true;
+    const center = s.pos(b),
+      up = rot(s.rotation(b), [0, 1, 0]);
+    const origin: V3 = [center[0] + up[0] * 0.5, center[1] + 0.12, center[2] + up[2] * 0.5];
+    // Project the mouth onto the actual support or ground, ignoring the
+    // shell itself and pass-through sensors. Never leave oil in mid-air.
+    const hit = s.w.castRay(
+      new s.R.Ray(v(origin), v([0, -1, 0])),
+      Math.max(1, origin[1] + 4),
+      true,
+      undefined,
+      undefined,
+      b.col,
+      b.rb,
+      (c) => !c.isSensor() && s.bodyOf(c)?.kind !== 'unit',
+    );
+    const floor = hit ? origin[1] - hit.timeOfImpact : 0;
+    const at: V3 = [origin[0], floor, origin[2]];
     b.mass = weightOfGear({ ...p, motion: { used: true } });
     b.col.setMass(b.mass);
     b.rb.recomputeMassPropertiesFromColliders();
     b.rb.wakeUp();
     if (g.kind === 'pitch') {
       const id = 'slick-' + p.id;
-      const floor = Math.max(0, at[1] - 0.5);
       if (!s.body(id)) s.traps.lay({ id, kind: 'oil', x: at[0], y: floor + 0.03, z: at[2], yaw: p.yaw });
       this.report(m, 'trap', 'slick', 'spilled oil', by);
       if (b.fire || s.bodies.some((q) => !q.gone && q.fire > 0.1 && dist(at, s.pos(q)) < 1.6))
@@ -362,7 +402,7 @@ export class Mechanisms {
     for (const c of m.g.cords ?? []) {
       const key = cordId(c);
       if (m.state.cuts?.includes(key)) continue;
-      const end = c.line ? cordEnd(c, s.bp.pieces, s.bp.fastenings) : this.parts.get(c.to)?.b.home;
+      const end = c.line || this.parts.has(c.to) ? cordEnd(c, s.bp.pieces, s.bp.fastenings) : undefined;
       if (!end) {
         this.sever(m.b.id, key);
         continue;
@@ -390,8 +430,14 @@ export class Mechanisms {
     for (const m of this.parts.values()) {
       const { g, p, b, state } = m;
       if (b.gone || state.used || p.inactive) continue;
-      if (liquid(g.kind) && (b.fire > 0.4 || b.wear > 0.65)) {
-        this.fire(m);
+      if (liquid(g.kind)) {
+        const hit = b.fresh,
+          impact = (hit?.J ?? 0) / b.rb.mass();
+        if (b.fire > 0.4 || b.wear > 0.65 || impact > 5.2) {
+          s.damage(b, 1, hit?.by ?? b.id, b.fire > 0.4 ? 'Burned through' : 'Cask burst');
+        } else if (impact > 3.1 || rot(s.rotation(b), [0, 1, 0])[1] < 0.48) {
+          this.spill(m, hit?.by);
+        }
         continue;
       }
       if (!triggers(g.kind)) continue;
@@ -422,7 +468,11 @@ export class Mechanisms {
       for (const u of s.units.list) {
         if (u.side !== 'raid' || !able(u) || u.climb) continue;
         const [x, y, z] = rot(inv, sub([u.x, s.units.feet(u), u.z], b.home));
-        if (Math.abs(x) > d[0] / 2 + 0.08 || Math.abs(z) > d[2] / 2 + (g.kind === 'trip' ? 0.16 : 0.05) || Math.abs(y) > 0.38)
+        if (
+          Math.abs(x) > d[0] / 2 + 0.08 ||
+          Math.abs(z) > d[2] / 2 + (g.kind === 'trip' ? 0.16 : 0.05) ||
+          Math.abs(y) > 0.38
+        )
           continue;
         mass += u.mass;
         if (g.kind === 'trip' || mass >= g.threshold!) {
