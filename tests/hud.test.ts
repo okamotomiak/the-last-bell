@@ -15,3 +15,9 @@ test('every raider has a woodcut portrait', async () => {
   const { PORTRAITS } = await import('../src/game/portraits.ts'), { existsSync } = await import('node:fs');
   for (const t of PORTRAITS) assert.ok(existsSync(new URL(`../public/ui/raiders/${t}.webp`, import.meta.url)), t);
 });
+
+test('every painted icon, medal and frame is in public/ui', async () => {
+  const { ICONS } = await import('../src/game/portraits.ts'), { existsSync } = await import('node:fs');
+  const files = [...ICONS.map(t => `icons/${t}.webp`), ...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].map(g => `medals/${g}.webp`), 'dock.webp', 'tile.webp', 'plaque.webp', 'paper.webp', 'button.webp'];
+  for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
+});

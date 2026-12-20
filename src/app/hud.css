@@ -38,3 +38,27 @@
 .news.raid-card .portrait { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
 .news.raid-card small { color: #8a2a22; font-size: 0.8rem; }
 .panel.vellum .sky { color: var(--ink-soft); font-style: italic; }
+/* Painted chrome (generated art in public/ui, cut by scripts/cut-hud-art.mjs). Paper cards get torn edges that reach past the box. */
+.vellum, .panel.vellum {
+  background: none; border: 0; box-shadow: none; border-radius: 0;
+  border-image: url('/ui/paper.webp') 70 fill / 30px / 12px stretch;
+  filter: drop-shadow(0 6px 10px #000a);
+}
+.top, .dock { background: none; border: 0; box-shadow: none; border-image: url('/ui/dock.webp') 46 fill / 16px stretch; }
+.rail .tile { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
+.rail .tile[aria-pressed='true'] { background: none; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; }
+.rail .tile { height: 84px; padding-top: 5px; }
+.rail .tile img { width: 42px; height: 42px; }
+.rail .tile span { position: relative; z-index: 1; text-shadow: 0 1px 2px #000; }
+.rail .tile i { inset: auto 4px 4px 4px; }
+.group h3 { background: url('/ui/plaque.webp') center / 100% 100% no-repeat; padding: 2px 16px 3px; color: #f2c27d; text-shadow: 0 1px 1px #000; }
+.medals { grid-template-columns: repeat(3, 34px); gap: 3px; }
+.medal, .medal:hover { width: 34px; height: 34px; padding: 0; border: 0; background: none; transition: transform 0.12s; }
+.medal img { width: 100%; height: 100%; display: block; }
+.medal:hover { transform: scale(1.08); }
+.medal[aria-current='true'] { box-shadow: 0 0 0 2px var(--color-ochre), 0 0 10px #e6be6799; }
+.dock .go.start:not(:disabled) { background: none; border-image: url('/ui/button.webp') 40 fill / 12px stretch; color: #2a1806; text-shadow: 0 1px #f8d79a; box-shadow: none; }
+.fixed-tools .tile:not([aria-pressed='true']) { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
+.panel.vellum :is(.btn, .seg, .about):not([aria-pressed='true']) { background: none; border: 0; box-shadow: none; border-image: url('/ui/plaque.webp') 34 fill / 8px stretch; color: var(--color-chalk); }
+.panel.vellum .about { padding-inline: 14px; }
+@media (max-height: 560px), (max-width: 740px) { .rail .tile { height: 64px; padding-top: 3px; } .rail .tile img { width: 30px; height: 30px; } .vellum, .panel.vellum { border-image-width: 22px; border-image-outset: 8px; } }
