@@ -9,7 +9,9 @@ const Game = dynamic(() => import('../game/Game'), {
 const Gallery = dynamic(() => import('../game/view/gallery'), { ssr: false });
 /** ?feast plays the Prologue's opening shot in the engine. */
 const Feast = dynamic(() => import('../game/view/feast'), { ssr: false });
+/** ?layout lets you drag and annotate the HUD, then copy the changes. */
+const LayoutMode = dynamic(() => import('../game/ui/LayoutMode'), { ssr: false });
 export default function Page() {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  return q?.has('feast') ? <Feast /> : q?.has('gallery') ? <Gallery /> : <Game />;
+  return <>{q?.has('feast') ? <Feast /> : q?.has('gallery') ? <Gallery /> : <Game />}<LayoutMode /></>;
 }
