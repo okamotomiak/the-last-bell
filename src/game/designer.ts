@@ -29,7 +29,7 @@ import { SIEGE0, siegeScenario } from './siege.ts';
 import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
-export const parts = ['post', 'beam', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+export const parts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
 export type Stock = (typeof parts)[number];
 export const bench: Scenario = {
   ...siegeScenario({ ...SIEGE0, large: true, engines: [] }),
@@ -66,7 +66,7 @@ function freshId(root: string, taken: { id: string }[]) {
 }
 
 export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll = 45): Piece {
-  const kind = k === 'tree' ? 'post' : k;
+  const kind = k === 'tree' ? 'post' : k === 'sawn' ? 'beam' : k;
   return {
     id: freshId(kind, bp.pieces),
     kind,
@@ -74,7 +74,7 @@ export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll =
     y: 0,
     z: 0,
     yaw,
-    ...(k === 'tree' ? { tree: true } : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
+    ...(k === 'sawn' ? {sawn:true, cut:[2.5,.3,.3] as V3} : k === 'tree' ? { tree: true } : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
   };
 }
 
@@ -169,7 +169,7 @@ export function eyes(p: Piece): Knot[] {
   const dims = sizeOf(p),
     axis = dims[1] > dims[0] ? 1 : 0;
   const width = dims[2] > 0.44 && !p.tree;
-  const n = axis === 1 ? Math.max(4, Math.round(dims[1] / 0.47)) : dims[0] > 2 ? 6 : 2;
+  const n = axis === 1 ? Math.min(48, Math.max(4, Math.round(dims[1] / 0.47))) : dims[0] > 2 ? 6 : 2;
   const dots: Knot[] = [];
   for (let i = 0; i <= n; i++)
     for (const z of width && i % 2 === 0 ? [-0.46, 0, 0.46] : [0]) {

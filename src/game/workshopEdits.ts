@@ -1,0 +1,436 @@
+// Editor constraints work in blueprint space. Simulation forces are never used
+// to move a running structure. A successful edit is one immutable undo step.
+import {
+  cableError,
+  contacts,
+  cutError,
+  fasteningMembers,
+  horizontalLog,
+  isWood,
+  knotAt,
+  linePath,
+  obb,
+  pairKey,
+  pieceQ,
+  placementError,
+  sizeOf,
+  wireError,
+  type Blueprint,
+  type Fastening,
+  type Piece,
+  type V3,
+} from '../sim/model.ts';
+import { add, dot, len, mul, qinv, rot, sub } from '../sim/math.ts';
+import { bench, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
+import { lengthOf, wireShift, type Knot } from './ropeEditor.ts';
+
+type Axis = 0 | 1 | 2;
+const axes = [0, 1, 2] as const;
+export type Measure = [label: string, axis: Axis, step: number];
+export function measures(p: Piece): Measure[] {
+  if (p.tree) return [];
+  if (p.kind === 'post')
+    return [
+      ['Post height', 1, 0.2],
+      ['Diameter', 0, 0.05],
+    ];
+  if (horizontalLog(p))
+    return [
+      ['Length', 0, 0.25],
+      [p.kind === 'brace' ? 'Thickness' : 'Diameter', 1, 0.05],
+    ];
+  if (p.kind === 'merlon')
+    return [
+      ['Width', 0, 0.1],
+      ['Panel height', 1, 0.2],
+      ['Thickness', 2, 0.05],
+    ];
+  return [
+    ['Length', 0, 0.25],
+    ['Width', 2, 0.1],
+    [p.kind === 'plank' ? 'Thickness' : p.sawn ? 'Beam depth' : 'Stone height', 1, 0.05],
+  ];
+}
+export function sized(p: Piece, axis: Axis, value: number): Piece {
+  const cut: V3 = [...sizeOf(p)];
+  cut[axis] = round(value);
+  if (p.kind === 'post') cut[2] = cut[0];
+  if (horizontalLog(p)) cut[2] = cut[1];
+  const next = { ...p, cut };
+  delete next.postHeight;
+  return next;
+}
+export type Cuts = Partial<Record<Stock, V3>>;
+export type StockBrush = {
+  stock: Stock;
+  yaw: number;
+  postHeight: number;
+  roll: number;
+  foot: boolean;
+  cuts?: Cuts;
+  manual?: boolean;
+  lift?: number;
+};
+export function brushPart(bp: Blueprint, b: StockBrush) {
+  const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
+  if (p.tree) return p;
+  p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
+  delete p.postHeight;
+  return p;
+}
+export type Change = { bp: Blueprint; reason?: string; limit?: string };
+const shifted = (p: Piece, d: V3): Piece => ({ ...p, x: round(p.x + d[0]), y: round(p.y + d[1]), z: round(p.z + d[2]) });
+const problem = (bp: Blueprint, reason: string, limit?: string): Change => ({ bp, reason, limit });
+const ground = 'ground';
+export function socketAt(bp: Blueprint, k: Knot): V3 {
+  return k.id === ground
+    ? k.point
+    : knotAt(
+        bp.pieces.find((p) => p.id === k.id)!,
+        k.point,
+      );
+}
+function local(p: Piece, world: V3): V3 {
+  return rot(qinv(pieceQ(p)), sub(world, centre(p)));
+}
+function rescale(p: Piece, q: Piece, k: V3): V3 {
+  const a = sizeOf(p),
+    b = sizeOf(q);
+  return axes.map((i) => round((k[i] * b[i]) / a[i])) as V3;
+}
+export function braceSockets(bp: Blueprint, p: Piece): Knot[] {
+  const ends: Knot[] = [];
+  for (const f of bp.fastenings) {
+    if (f.cable || (f.a !== p.id && f.b !== p.id)) continue;
+    const id = f.a === p.id ? f.b : f.a;
+    const support = bp.pieces.find((q) => q.id === id);
+    const tips = [-1, 1].map((sign) => knotAt(p, [(sign * sizeOf(p)[0]) / 2, 0, 0]));
+    const gap = (tip: V3) =>
+      support
+        ? Math.hypot(...local(support, tip).map((v, i) => Math.max(0, Math.abs(v) - sizeOf(support)[i] / 2)))
+        : Math.abs(tip[1]);
+    const pos = gap(tips[0]) < gap(tips[1]) ? tips[0] : tips[1];
+    if (!support) {
+      const d = obb(p).ax[0],
+        foot = Math.abs(d[1]) > 0.001 ? sub(pos, mul(d, pos[1] / d[1])) : pos;
+      ends.push({ id, point: [round(foot[0]), 0, round(foot[2])] });
+    } else {
+      // Intersect the brace axis with the host's central plane. Reusing
+      // this socket rather than its end cap avoids creep over repeated edits.
+      const here = local(support, pos),
+        delta = rot(qinv(pieceQ(support)), obb(p).ax[0]);
+      const width = sizeOf(support);
+      const i = axes.reduce<Axis>((a, i) => (Math.abs(delta[i] / width[i]) > Math.abs(delta[a] / width[a]) ? i : a), 0);
+      const k = sub(here, mul(delta, here[i] / delta[i]));
+      ends.push({ id, point: axes.map((j) => Math.max(-width[j] / 2, Math.min(width[j] / 2, k[j]))) as V3 });
+    }
+  }
+  return ends;
+}
+
+/** Trim the centreline by the projected half-width of the brace so the
+ * timber meets each face without embedding its end in the other part. */
+export function fitBrace(bp: Blueprint, a: Knot, b: Knot, thickness: number, previous?: Piece): Piece | string {
+  if (a.id === b.id) return 'Choose two different supports.';
+  const supports = [a, b].map((k) => bp.pieces.find((p) => p.id === k.id));
+  if (
+    [a, b].some(
+      (k, i) => k.id !== ground && (!supports[i] || supports[i]?.tree || !isWood(supports[i]?.kind) || k.id === previous?.id),
+    )
+  )
+    return 'Pick a timber or the ground for each end.';
+  const A = socketAt(bp, a),
+    B = socketAt(bp, b),
+    axis = sub(B, A),
+    span = len(axis);
+  if (span < 0.15) return 'Choose points farther apart.';
+  const dir = mul(axis, 1 / span);
+  const base = previous ?? stock(bp, 'brace');
+  const facing = {
+    ...base,
+    yaw: round((Math.atan2(-dir[2], dir[0]) * 180) / Math.PI),
+    roll: round((Math.asin(dir[1]) * 180) / Math.PI),
+  };
+  const [, v, w] = obb(facing).ax;
+  const trim = (point: V3, support: Piece | undefined, sign: number) => {
+    const box = support ? obb(support) : undefined;
+    const offset = box ? sub(point, box.c) : point;
+    const normals: V3[] = box ? box.ax : [[0, 1, 0]];
+    let best = Infinity;
+    for (let j = 0; j < normals.length; j++) {
+      const n = normals[j],
+        along = dot(n, dir) * sign;
+      if (Math.abs(along) < 1e-6 || (!box && along < 0)) continue;
+      const extra = ((Math.abs(dot(n, v)) + Math.abs(dot(n, w))) * thickness) / 2;
+      const toFace = (box?.h[j] ?? 0) + extra - Math.sign(along) * dot(offset, n);
+      best = Math.min(best, Math.max(0, toFace) / Math.abs(along));
+    }
+    return best;
+  };
+  const left = trim(A, supports[0], 1),
+    right = trim(B, supports[1], -1);
+  const length = span - left - right;
+  if (length < 0.1) return 'Leave more space between the supports.';
+  const [x, y, z] = add(A, mul(dir, left + length / 2)).map(round);
+  const p: Piece = { ...facing, x, y, z, cut: [round(length), thickness, thickness] };
+  const issue = placementError(p, bp.pieces, bench);
+  if (issue) return issue;
+  const touching = contacts([p, ...supports.filter((p): p is Piece => !!p)], []);
+  if (![a, b].every((k) => touching.some((c) => pairKey(c.a, c.b) === pairKey(k.id, p.id))))
+    return 'Move the end closer to the face of the support.';
+  return p;
+}
+export function attachBrace(bp: Blueprint, a: Knot, b: Knot, thickness: number, previous?: Piece): Change {
+  if (!previous && bp.pieces.length >= workLimit) return problem(bp, 'The bench is full.');
+  const p = fitBrace(bp, a, b, thickness, previous);
+  if (typeof p === 'string') return problem(bp, p);
+  const pieces = previous ? bp.pieces.map((q) => (q.id === p.id ? p : q)) : [...bp.pieces, p];
+  const fastenings = bp.fastenings.filter((f) => f.cable || (f.a !== p.id && f.b !== p.id));
+  for (const k of [a, b]) {
+    let i = 1;
+    while (fastenings.some((f) => f.id === 'shore-' + i)) i++;
+    fastenings.push({ id: 'shore-' + i, kind: 'iron', a: p.id, b: k.id });
+  }
+  if (previous) return constrain(bp, pieces, fastenings, true, new Set([p.id]));
+  return { bp: { ...bp, pieces, fastenings } };
+}
+
+function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>): Change {
+  const old = new Map(bp.pieces.map((p) => [p.id, p]));
+  const map = new Map(pieces.map((p) => [p.id, p]));
+  const fit = (id: string, k: V3) => rescale(old.get(id)!, map.get(id)!, k);
+  if (resize) {
+    // Follow solid joints from the edited member, then refit diagonal
+    // braces between their two endpoints. A grounded post never floats.
+    const roots = new Set(ties.filter((f) => !f.cable && f.b === ground).map((f) => f.a));
+    const spots = contacts(bp.pieces, []);
+    const edges = new Map(spots.map((s) => [pairKey(s.a, s.b), s.p]));
+    for (const id of moving) {
+      for (const f of ties) {
+        if (f.cable || f.b === ground || (f.a !== id && f.b !== id)) continue;
+        const other = f.a === id ? f.b : f.a,
+          q = map.get(other)!;
+        if (moving.has(other) || q.kind === 'brace' || roots.has(other) || q.tree) continue;
+        const at = edges.get(pairKey(id, other));
+        if (!at) continue;
+        const next = knotAt(map.get(id)!, fit(id, local(old.get(id)!, at)));
+        const delta = sub(next, at);
+        if (len(delta) < 1e-6) continue;
+        map.set(other, shifted(q, delta));
+        moving.add(other);
+      }
+    }
+    for (const p of bp.pieces) {
+      if (p.kind !== 'brace') continue;
+      const resizingWidth = moving.has(p.id) && sizeOf(p)[1] !== sizeOf(map.get(p.id)!)[1];
+      if (moving.has(p.id) && !resizingWidth) continue;
+      const ends = braceSockets(bp, p);
+      if (ends.length !== 2 || (!resizingWidth && !ends.some((k) => moving.has(k.id)))) continue;
+      const [a, b] = ends.map((k) => (k.id === ground ? k : { id: k.id, point: fit(k.id, k.point) }));
+      const q = fitBrace({ ...bp, pieces: [...map.values()] }, a, b, sizeOf(map.get(p.id)!)[1], p);
+      if (typeof q === 'string') return problem(bp, q, p.id);
+      map.set(p.id, q);
+      moving.add(p.id);
+    }
+  }
+  const fastenings = ties.map((f) => {
+    if (!f.cable) return f;
+    const c = f.cable;
+    const next = {
+      ...f,
+      cable: { ...c, a: fit(f.a, c.a), b: fit(f.b, c.b), ...(c.via && { via: { ...c.via, point: fit(c.via.id, c.via.point) } }) },
+    };
+    const p = old.get(f.a)!,
+      q = map.get(f.a)!;
+    if (f.rig && !(moving.has(f.a) && moving.has(f.b) && !resize)) next.rig = wireShift(f.rig, p.x - q.x, p.z - q.z);
+    return next;
+  });
+  const lengths = new Map(bp.fastenings.filter((f) => f.cable).map((f) => [f.id, lengthOf(bp.pieces, f)]));
+  if (resize) {
+    const locked = new Set([...moving, ...ties.filter((f) => !f.cable).flatMap(fasteningMembers)]);
+    // Project only a freely hanging end. This is an editor solve, not a
+    // replacement for the physics solver. A pulley has one length budget.
+    for (let pass = 0; pass < 12; pass++) {
+      let changed = false;
+      for (const f of fastenings) {
+        const c = f.cable;
+        if (!c || !fasteningMembers(f).some((id) => moving.has(id))) continue;
+        const id = [f.b, f.a].find((id) => !locked.has(id) && !map.get(id)?.tree);
+        if (!id) continue;
+        const prior = lengths.get(f.id)!;
+        const delta = linePath(f, [...map.values()]) - prior;
+        if (Math.abs(delta) < 1e-6 || (c.slack && delta < 0)) continue;
+        const tip = map.get(id)!;
+        const x = knotAt(tip, id === f.a ? c.a : c.b);
+        const y = c.via
+          ? knotAt(map.get(c.via.id)!, c.via.point)
+          : knotAt(map.get(id === f.a ? f.b : f.a)!, id === f.a ? c.b : c.a);
+        const d = sub(y, x);
+        if (len(d) < 0.001) continue;
+        map.set(id, shifted(tip, mul(d, Math.min(1, delta / len(d)))));
+        moving.add(id);
+        changed = true;
+      }
+      if (!changed) break;
+    }
+  }
+  pieces = [...map.values()];
+  for (const f of fastenings) {
+    if (!f.cable) continue;
+    const spare = lengths.get(f.id)! - linePath(f, pieces);
+    if (spare < -0.00001) return problem(bp, 'Line taut. Lengthen it or disconnect it to move farther.', f.id);
+    f.cable.slack = round(Math.max(0, spare));
+    if (!f.cable.slack) delete f.cable.slack;
+    const issue = cableError(f, pieces) || (f.rig && wireError(map.get(f.a)!, bench, f.rig));
+    if (issue) return problem(bp, issue, f.id);
+  }
+  for (const id of moving) {
+    const p = map.get(id)!;
+    const issue = placementError(p, pieces, bench);
+    if (issue) return problem(bp, issue, id);
+  }
+  const touching = new Set(contacts(pieces, []).map((s) => pairKey(s.a, s.b)));
+  for (const f of ties)
+    if (
+      !f.cable &&
+      (!touching.has(pairKey(f.a, f.b)) || (f.b === ground && Math.abs(map.get(f.a)!.y - half(map.get(f.a)!)[1]) > 0.00001))
+    )
+      return problem(
+        bp,
+        f.b === ground
+          ? 'Foot is fixed. Free the ground joint to lift.'
+          : 'A joint is holding. Include the attached part or free the joint.',
+        f.id,
+      );
+  return { bp: { ...bp, pieces, fastenings } };
+}
+
+function limited(bp: Blueprint, at: (t: number) => Change): Change {
+  const full = at(1);
+  if (!full.reason) return full;
+  let low = 0,
+    high = 1,
+    best = bp,
+    stop = full;
+  for (let i = 0; i < 19; i++) {
+    const t = (low + high) / 2,
+      result = at(t);
+    if (result.reason) {
+      high = t;
+      stop = result;
+    } else {
+      low = t;
+      best = result.bp;
+    }
+  }
+  return { ...stop, bp: low < 0.0001 ? bp : best };
+}
+export function shiftParts(bp: Blueprint, ids: string[], delta: V3): Change {
+  if (!ids.length || len(delta) < 0.000001) return { bp };
+  const moving = new Set(ids);
+  return limited(bp, (t) =>
+    constrain(
+      bp,
+      bp.pieces.map((p) => (moving.has(p.id) ? shifted(p, mul(delta, t)) : p)),
+      bp.fastenings,
+      false,
+      moving,
+    ),
+  );
+}
+export function resizeParts(bp: Blueprint, ids: string[], axis: Axis, target: number): Change {
+  const primary = bp.pieces.find((p) => p.id === ids[0]);
+  if (!primary || primary.tree || !Number.isFinite(target) || target < 0.05) return problem(bp, 'Choose a positive size.');
+  const change = target - sizeOf(primary)[axis];
+  if (Math.abs(change) < 0.000001) return { bp };
+  return limited(bp, (t) => {
+    const moving = new Set<string>(),
+      pieces: Piece[] = [];
+    for (const p of bp.pieces) {
+      if (!ids.includes(p.id) || p.kind !== primary.kind || p.sawn !== primary.sawn || p.tree) {
+        pieces.push(p);
+        continue;
+      }
+      const q = sized(p, axis, sizeOf(p)[axis] + change * t);
+      if (cutError(q)) return problem(bp, 'Part is too small.', p.id);
+      q.y = round(q.y + half(q)[1] - half(p)[1]);
+      pieces.push(q);
+      moving.add(p.id);
+    }
+    return constrain(bp, pieces, bp.fastenings, true, moving);
+  });
+}
+export function turnPart(bp: Blueprint, p: Piece) {
+  return constrain(
+    bp,
+    bp.pieces.map((q) => (q.id === p.id ? p : q)),
+    bp.fastenings,
+    false,
+    new Set([p.id]),
+  );
+}
+export type Reflection = { copy: Piece[]; links: Fastening[]; outside: number; issue?: string };
+export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection {
+  const src = bp.pieces.filter((p) => ids.includes(p.id)),
+    map = new Map<string, string>(),
+    used = new Set(bp.pieces.map((p) => p.id));
+  const copy = src.map((p) => {
+    let n = 1;
+    while (used.has(p.kind + '-' + n)) n++;
+    const id = p.kind + '-' + n;
+    map.set(p.id, id);
+    used.add(id);
+    return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }) };
+  });
+  const links: Fastening[] = [];
+  let outside = 0;
+  const taken = new Set(bp.fastenings.map((f) => f.id));
+  for (const f of bp.fastenings) {
+    const members = fasteningMembers(f);
+    if (!members.some((id) => map.has(id))) continue;
+    if (!members.every((id) => map.has(id))) {
+      outside++;
+      continue;
+    }
+    const t = structuredClone(f);
+    let n = 1;
+    while (taken.has('mirror-' + n)) n++;
+    t.id = 'mirror-' + n;
+    taken.add(t.id);
+    t.a = map.get(f.a)!;
+    t.b = map.get(f.b) ?? ground;
+    if (t.cable) {
+      t.cable.a[0] *= -1;
+      t.cable.b[0] *= -1;
+      if (t.cable.via) {
+        t.cable.via.id = map.get(t.cable.via.id)!;
+        t.cable.via.point[0] *= -1;
+      }
+    }
+    if (t.rig) {
+      t.rig.dx *= -1;
+      if (t.rig.wire) {
+        t.rig.wire[0] *= -1;
+        t.rig.wire[2] *= -1;
+      }
+    }
+    links.push(t);
+  }
+  const all = [...bp.pieces, ...copy];
+  const issue =
+    all.length > workLimit
+      ? 'The copy would fill the bench.'
+      : copy.map((p) => placementError(p, all, bench)).find(Boolean) ||
+        links
+          .map(
+            (f) =>
+              f.rig &&
+              wireError(
+                copy.find((p) => p.id === f.a)!,
+                bench,
+                f.rig,
+              ),
+          )
+          .find(Boolean);
+  return { copy, links, outside, issue: issue ?? undefined };
+}

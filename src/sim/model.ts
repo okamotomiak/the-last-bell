@@ -318,7 +318,17 @@ export const TOUCH = 0.06;
 export const overlaps = (a: OBB, b: OBB) => closest(a, b, 0.02).d < 1e-3;
 export function touch(a: OBB, b: OBB): V3 | null {
   const r = closest(a, b, 0);
-  return r.d <= TOUCH ? r.p : null;
+  if (r.d <= TOUCH) return r.p;
+  // Alternating projection converges slowly at acute angles. On a long
+  // diagonal the touching end may be metres from the first sample.
+  for (const [beam,host] of [[a,b],[b,a]]) {
+    if(beam.h[0] < beam.h[1]*2 || Math.abs(beam.ax[0][1]) < .01)continue;
+    for (const x of [-1,1]) for(const y of [-1,1]) for(const z of [-1,1]){
+      const p = add(beam.c,[0,1,2].map(i=>x*beam.ax[0][i]*beam.h[0]+y*beam.ax[1][i]*beam.h[1]+z*beam.ax[2][i]*beam.h[2]) as V3), q=project(host,p,0);
+      if(Math.hypot(...sub(p,q))<=TOUCH)return p;
+    }
+  }
+  return null;
 }
 
 export const inRect = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;

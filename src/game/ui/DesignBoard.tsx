@@ -1,7 +1,29 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
 import { add, sub } from '../../sim/math.ts';
-import { knotAt, wirePoints, type Blueprint, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
+import {
+  attachBrace,
+  braceSockets,
+  brushPart,
+  fitBrace,
+  shiftParts,
+  socketAt,
+  type Change,
+  type StockBrush,
+  type Reflection,
+} from '../workshopEdits.ts';
+import {
+  FASTEN_COST,
+  pieceCost,
+  sizeOf,
+  isWood,
+  knotAt,
+  wirePoints,
+  type Blueprint,
+  type Fastening,
+  type Piece,
+  type V3,
+} from '../../sim/model.ts';
 import {
   bench,
   centre,
@@ -15,7 +37,6 @@ import {
   round,
   scoutError,
   setPart,
-  stock,
   type Stock,
 } from '../designer.ts';
 import { connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
@@ -35,9 +56,10 @@ import type { Coach } from '../trapLessons.ts';
 import type { Snip } from '../designerTest.ts';
 import { Icon } from './icons.tsx';
 
-export type Tool = Stock | 'select' | 'rope' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
-export type Brush = { stock: Stock; yaw: number; postHeight: number; roll: number; foot: boolean };
-export type Pending = { knot?: Knot; stake?: V3 };
+export type Tool = Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
+export type Brush = StockBrush;
+export type Pending = { knot?: Knot; stake?: V3; brace?: Knot };
+export type BenchCommand = (key: string, fine: boolean) => boolean;
 export type DesignBoardProps = {
   bp: Blueprint;
   coach?: Coach;
@@ -47,7 +69,15 @@ export type DesignBoardProps = {
   selected?: string;
   pending: Pending;
   setPending: (p: Pending) => void;
-  select: (id?: string) => void;
+  select: (id?: string, extend?: boolean) => void;
+  apply: (change: Change, id?: string) => void;
+  ids: string[];
+  multi: boolean;
+  limit?: string;
+  reflection?: Reflection;
+  commands: { current: BenchCommand | null };
+  copy: (p: Piece) => void;
+  lift: (n: number) => void;
   warn: (s: string) => void;
   edit: (bp: Blueprint | string, id?: string) => boolean;
   remove: (id: string) => void;
@@ -69,6 +99,9 @@ type Drag = {
   button: number;
   part?: Piece;
   line?: Fastening;
+  socket?: number;
+  extend?: boolean;
+  orbit?: boolean;
   grip?: End;
   stake?: number;
   knot?: Knot;
@@ -85,21 +118,18 @@ function Grid({ space, view, plane }: { space: Space; view: Viewpoint; plane: nu
     side = view === 'Side',
     flat = space.axis === 1;
   const x = side ? 7 : 10,
-    y = flat ? 7 : 8;
+    y = flat ? 7 : Math.max(8, Math.ceil(space.world({ x: 0, y: 0 }, plane)[1]));
+  const bottom = flat ? -7 : Math.max(0, Math.floor(space.world({ x: 0, y: space.h }, plane)[1]) - 1);
   const to = (u: number, v: number) => s(flat ? [u, 0, v] : side ? [plane, v, u] : [u, v, plane]);
+  const stride = Math.max(1, Math.ceil((y - bottom) / 35));
   const step = space.scale > 58 ? 1 : space.scale > 28 ? 2 : 4;
+  const start = Math.floor(bottom / stride) * stride;
   for (let i = -x * 4; i <= x * 4; i += step)
     lines.push(
-      <line
-        key={'x' + i}
-        {...line(to(i / 4, flat ? -y : 0), to(i / 4, y))}
-        className={i % 4 ? 'fine' : i ? 'major' : 'axis'}
-      />,
+      <line key={'x' + i} {...line(to(i / 4, flat ? -y : 0), to(i / 4, y))} className={i % 4 ? 'fine' : i ? 'major' : 'axis'} />,
     );
-  for (let j = flat ? -y * 4 : 0; j <= y * 4; j += step)
-    lines.push(
-      <line key={'y' + j} {...line(to(-x, j / 4), to(x, j / 4))} className={j % 4 ? 'fine' : j ? 'major' : 'axis'} />,
-    );
+  for (let j = start * 4; j <= y * 4 && j + step * stride > j; j += step * stride)
+    lines.push(<line key={'y' + j} {...line(to(-x, j / 4), to(x, j / 4))} className={j % 4 ? 'fine' : j ? 'major' : 'axis'} />);
   if (view !== 'Angle')
     for (let i = -x; i <= x; i++) {
       const p = to(i, 0);
@@ -111,7 +141,7 @@ function Grid({ space, view, plane }: { space: Space; view: Viewpoint; plane: nu
         );
     }
   if (!flat)
-    for (let j = 1; j <= y; j++) {
+    for (let j = start || stride; j <= y && j + stride > j; j += stride) {
       const p = to(0, j);
       lines.push(
         <text key={'h' + j} x={10} y={p.y - 4}>
@@ -153,7 +183,8 @@ export function DesignBoard(props: DesignBoardProps) {
     [drag, grab] = useState<Drag>();
   const held = useRef<Drag | undefined>(undefined);
   const [moved, setMoved] = useState(false);
-  const frame = useMemo(() => drawingSpace(dim.w, dim.h, view), [view, dim]);
+  const top = useMemo(() => Math.max(0, ...bp.pieces.map((p) => p.y + half(p)[1])), [bp]);
+  const frame = useMemo(() => drawingSpace(dim.w, dim.h, view, top), [view, dim, top]);
   const { world, screen, hit, axis } = frame;
   useEffect(() => {
     const el = host.current!;
@@ -181,18 +212,24 @@ export function DesignBoard(props: DesignBoardProps) {
   const stockTool = parts.some((k) => k === tool);
   const jointsAt = useMemo(() => joints(bp).map((j) => ({ ...j, at: screen(j.p) })), [frame, bp]);
   const wireMode = tool === 'wire' && focus;
-  const cableMode = tool === 'rope' || (tool === 'pulley' && focus) || drag?.grip;
+  const lineTool = tool === 'rope' || tool === 'chain';
+  const fitting = tool === 'brace' && !brush.manual;
+  const sockets = timber?.kind === 'brace' && tool === 'select' ? braceSockets(bp, timber) : [];
+  const editingSocket = drag?.socket !== undefined;
+  const cableMode = fitting || editingSocket || lineTool || (tool === 'pulley' && focus) || drag?.grip;
   const from = pending.knot ?? drag?.knot;
   const allowed = bp.pieces.filter((p) =>
-    drag?.grip
-      ? focus && !knots(focus.f).some((k) => k.id === p.id && k.end !== drag.grip)
-      : tool === 'pulley' && focus
-        ? p.id !== focus.f.a && p.id !== focus.f.b
-        : p.id !== from?.id,
+    fitting || editingSocket
+      ? isWood(p.kind) && !p.tree && (!editingSocket || p !== timber)
+      : drag?.grip
+        ? focus && !knots(focus.f).some((k) => k.id === p.id && k.end !== drag.grip)
+        : tool === 'pulley' && focus
+          ? p.id !== focus.f.a && p.id !== focus.f.b
+          : p.id !== from?.id,
   );
   const near = (pt: XY) => frame.knot(pt, allowed, snap);
   const knot = cursor && cableMode ? near(cursor) : undefined;
-  const screenKnot = (k: Knot) => screen(knotWorld(bp.pieces, k));
+  const screenKnot = (k: Knot) => screen(socketAt(bp, k));
   const local = (e: { clientX: number; clientY: number }): XY => {
     const rect = host.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -202,7 +239,17 @@ export function DesignBoard(props: DesignBoardProps) {
     const [x, , z] = world(pt, axis === 1 ? 0 : plane);
     return [grid(x), 0, grid(z)];
   };
-  const zoom = (n: number) => camera({ ...view, zoom: Math.max(0.3, Math.min(3.5, n)) });
+  const zoom = (n: number) => camera({ ...view, zoom: Math.max(Math.min(0.15, 3 / (top + 1)), Math.min(12, n)) });
+  const socket = (pt: XY): Knot | undefined =>
+    near(pt) ??
+    (axis === 1 || Math.abs(world(pt, plane)[1]) < Math.max(0.35, 24 / frame.scale)
+      ? { id: 'ground', point: floor(pt) }
+      : undefined);
+  const fromBrace = editingSocket ? sockets[1 - drag!.socket!] : fitting ? pending.brace : undefined;
+  const toBrace = (fitting || editingSocket) && cursor ? socket(cursor) : undefined;
+  const thickness = sizeOf(editingSocket && timber ? timber : brushPart(bp, brush))[1];
+  const brace =
+    fromBrace && toBrace ? fitBrace(bp, fromBrace, toBrace, thickness, editingSocket ? timber : undefined) : undefined;
   function getPiece(pt: XY, g?: Drag) {
     if (g?.part) {
       const p = g.part,
@@ -217,20 +264,89 @@ export function DesignBoard(props: DesignBoardProps) {
       return result;
     }
     if (!stockTool) return;
-    const p = stock(bp, brush.stock, brush.yaw, brush.postHeight, brush.roll);
+    const p = brushPart(bp, brush);
     if (axis === 1) {
       const under = hit(pt, bp.pieces);
       const pos = world(pt, under ? under.y + half(under)[1] : 0);
-      return locate(bp, p, pos, snap, true);
+      const placed = locate(bp, p, pos, snap, true);
+      placed.y = round(placed.y + (brush.lift ?? 0));
+      return placed;
     }
-    return locate(bp, p, world(pt, plane), snap, p.kind === 'post' || p.kind === 'brace');
+    const placed = locate(bp, p, world(pt, plane), snap, p.kind === 'post' || p.kind === 'brace');
+    placed.y = round(placed.y + (brush.lift ?? 0));
+    return placed;
   }
+  const moving =
+    drag?.part && cursor && moved && !film
+      ? shiftParts(
+          bp,
+          props.ids.includes(drag.part.id) ? props.ids : [drag.part.id],
+          sub(centre(getPiece(cursor, drag)!), centre(drag.part)),
+        )
+      : undefined;
+  const display = moving?.bp ?? bp;
+  const limit = moving?.limit ?? props.limit;
   const ghost =
-    cursor && !film && (!drag || drag.button === 0) && (stockTool || (moved && drag?.part))
-      ? getPiece(cursor, drag)
+    cursor && !film && (!drag || drag.button === 0) && stockTool && !drag?.orbit
+      ? fitting
+        ? typeof brace === 'object'
+          ? brace
+          : undefined
+        : getPiece(cursor)
       : undefined;
   const proposal = ghost && setPart(bp, ghost, brush.foot);
   const invalid = typeof proposal === 'string';
+  props.commands.current = (key, fine) => {
+    const mouse = cursor ?? { x: dim.w / 2, y: dim.h / 2 };
+    if (key === 'pick' && cursor) {
+      const p = hit(mouse, bp.pieces);
+      if (p) props.copy(p);
+      return true;
+    }
+    if (key === 'focus') {
+      const group = bp.pieces.filter((p) => props.ids.includes(p.id));
+      if (group.length)
+        camera({
+          ...view,
+          focus: group
+            .map(centre)
+            .reduce(add)
+            .map((n) => n / group.length) as V3,
+        });
+      return true;
+    }
+    if (key === 'yard') {
+      camera(fitView(view, bp.pieces, dim.w, dim.h));
+      return true;
+    }
+    const dir: Record<string, XY> = {
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 },
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+      left: { x: -1, y: 0 },
+      right: { x: 1, y: 0 },
+      ahead: { x: 0, y: -1 },
+      back: { x: 0, y: 1 },
+    };
+    if (key === 'Enter' && !film && stockTool && !fitting) {
+      const p = getPiece(mouse)!;
+      edit(setPart(bp, p, brush.foot), p.id);
+      return true;
+    }
+    const d = dir[key];
+    if (!d) return false;
+    if (key.startsWith('Arrow') && !film && (stockTool || timber)) {
+      const step = fine ? 0.05 : stockTool ? 0.5 : 0.25;
+      const pt = { x: mouse.x + frame.scale * d.x * step, y: mouse.y + frame.scale * d.y * step };
+      if (stockTool) pointAt(pt);
+      else if (timber) props.apply(shiftParts(bp, props.ids, sub(world(pt), world(mouse))), timber.id);
+    } else {
+      const px = fine ? 12 : 35;
+      camera({ ...view, focus: add(view.focus, sub(world({ x: d.x * px, y: d.y * px }), world({ x: 0, y: 0 }))) });
+    }
+    return true;
+  };
   function lineAt(pt: XY) {
     let best = 15,
       result: { line: Fastening; wire: boolean; distance: number } | undefined;
@@ -257,7 +373,12 @@ export function DesignBoard(props: DesignBoardProps) {
     const start = local(e);
     pointAt(start);
     const g: Drag = { start, camera: view, button: tool === 'pan' ? 1 : e.button, pointerId: e.pointerId };
+    g.extend = e.shiftKey || props.multi;
     if (!g.button && !control) {
+      if (sockets.length === 2) {
+        const i = sockets.findIndex((k) => gap(screenKnot(k), start) < 14);
+        if (i >= 0) g.socket = i;
+      }
       if (tool === 'select' && focus) {
         const i = focus.ends.findIndex((k) => gap(k, start) < 15);
         if (i >= 0) g.grip = knots(focus.f)[i].end;
@@ -266,17 +387,27 @@ export function DesignBoard(props: DesignBoardProps) {
           if (j !== undefined && j >= 0) g.stake = j;
         }
       }
-      if (tool === 'rope' && !pending.knot) g.knot = near(start);
-      if ((tool === 'select' || tool === 'erase') && !g.grip && g.stake === undefined) {
+      if (lineTool && !pending.knot) g.knot = near(start);
+      if ((tool === 'select' || tool === 'erase') && !g.grip && g.stake === undefined && g.socket === undefined) {
         const target = lineAt(start);
         g.part = hit(start, bp.pieces);
-        if (target && (!g.part || (target.distance < 5 && g.part.id !== selected))) {
+        if (target && (!g.part || (!g.extend && target.distance < 5 && g.part.id !== selected))) {
           g.line = target.line;
           g.wire = target.wire;
           g.part = undefined;
         }
       }
     }
+    g.orbit =
+      view.view === 'Angle' &&
+      (g.button === 2 ||
+        (!g.button &&
+          !g.part &&
+          !g.grip &&
+          !g.line &&
+          g.socket === undefined &&
+          g.stake === undefined &&
+          (stockTool || tool === 'select' || control || e.altKey)));
     held.current = g;
     grab(g);
     setMoved(false);
@@ -294,13 +425,16 @@ export function DesignBoard(props: DesignBoardProps) {
       g.wasMoved = true;
       setMoved(true);
     }
-    if (g.button === 2 && view.view === 'Angle') {
+    if (g.orbit) {
       camera({
         ...g.camera,
-        yaw: g.camera.yaw - dx * 0.009,
+        yaw: g.camera.yaw - dx * 0.005,
         pitch: Math.min(1.45, Math.max(0.14, g.camera.pitch + dy * 0.008)),
       });
-    } else if (g.button || (!g.part && !g.grip && g.stake === undefined && !g.line && (tool === 'select' || control))) {
+    } else if (
+      g.button ||
+      (!g.part && !g.grip && g.stake === undefined && !g.line && g.socket === undefined && (tool === 'select' || control))
+    ) {
       const start = drawingSpace(dim.w, dim.h, g.camera);
       const delta = sub(start.world(g.start), start.world(pt));
       camera({ ...g.camera, focus: add(g.camera.focus, delta) });
@@ -322,6 +456,7 @@ export function DesignBoard(props: DesignBoardProps) {
       pulled = g.wasMoved || gap(g.start, pt) > 6;
     clear();
     if (e.pointerType !== 'mouse') pointAt(undefined);
+    if (g.orbit && pulled) return;
     if (g.button) {
       if (g.button === 2 && !pulled) activate('select');
       return;
@@ -332,6 +467,23 @@ export function DesignBoard(props: DesignBoardProps) {
       if (!target) return warn('Pick a rope or the red wire.');
       if (props.cutting) props.cut({ id: target.line.id, kind: target.wire ? 'cord' : 'rope' });
       else select(target.line.id);
+      return;
+    }
+    if (fitting || g.socket !== undefined) {
+      const at = socket(pt);
+      if (!at) return warn('Choose a timber or the ground.');
+      const a = g.socket !== undefined ? sockets[1 - g.socket] : pending.brace;
+      if (!a) {
+        setPending({ brace: at });
+        return;
+      }
+      if (g.socket !== undefined && !pulled) return;
+      const result = attachBrace(bp, a, at, thickness, g.socket !== undefined ? timber : undefined);
+      if (result.reason) return warn(result.reason);
+      if (edit(result.bp, g.socket !== undefined ? selected : result.bp.pieces.at(-1)?.id)) {
+        setPending({});
+        pointAt(undefined);
+      }
       return;
     }
     if (tool === 'entry') {
@@ -380,8 +532,12 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (tool === 'select') {
-      if (g.part && pulled) edit(setPart(bp, getPiece(pt, g)!), g.part.id);
-      else if (!pulled) select(g.line?.id ?? g.part?.id);
+      if (g.part && pulled)
+        props.apply(
+          shiftParts(bp, props.ids.includes(g.part.id) ? props.ids : [g.part.id], sub(centre(getPiece(pt, g)!), centre(g.part))),
+          g.part.id,
+        );
+      else if (!pulled) select(g.line?.id ?? g.part?.id, g.extend);
       return;
     }
     if (stockTool) {
@@ -420,7 +576,7 @@ export function DesignBoard(props: DesignBoardProps) {
       if (edit(setLine(bp, bench, rehang(bp, focus.f, 'via', k)), selected)) activate('select', selected);
       return;
     }
-    if (tool === 'rope') {
+    if (lineTool) {
       const a = pending.knot ?? g.knot;
       if (!a) return warn('Start the rope on a part.');
       if (!pending.knot && !pulled) {
@@ -437,6 +593,7 @@ export function DesignBoard(props: DesignBoardProps) {
         return warn('Finish the rope on a different part.');
       }
       const f = connect(bp, a, b);
+      f.cable!.material = tool === 'chain' ? 'chain' : 'rope';
       if (edit(setLine(bp, bench, f), f.id)) setPending({});
     }
   }
@@ -471,15 +628,19 @@ export function DesignBoard(props: DesignBoardProps) {
           if (!held.current) pointAt(undefined);
         }}
         onContextMenu={(e) => e.preventDefault()}
-        onWheel={(e) => zoom(view.zoom * Math.exp(-e.deltaY * 0.0014))}
+        onWheel={(e) =>
+          e.shiftKey && !film
+            ? props.lift(-0.25 * Math.sign(e.deltaY || e.deltaX))
+            : zoom(view.zoom * Math.exp(-e.deltaY * 0.0014))
+        }
       >
         <Grid space={frame} view={view.view} plane={plane} />
         <DesignScene
           space={frame}
-          bp={bp}
-          routes={routes}
+          bp={display}
+          routes={moving ? linesAt(display, null, 0) : routes}
           ghost={ghost}
-          moving={!!drag?.part}
+          moving={editingSocket}
           selected={selected}
           film={film}
           invalid={invalid}
@@ -501,33 +662,54 @@ export function DesignBoard(props: DesignBoardProps) {
               })}
             </g>
           )}
-          {!film && timber && !moved && !stockTool && <polygon className="part-rim" points={frame.outline(timber)} />}
+          {!film &&
+            !stockTool &&
+            display.pieces
+              .filter((p) => props.ids.includes(p.id) || p.id === limit)
+              .map((p) => (
+                <polygon key={p.id} className={'part-rim' + (limit === p.id ? ' invalid' : '')} points={frame.outline(p)} />
+              ))}
+          {!film &&
+            props.reflection?.copy.map((p) => (
+              <polygon
+                key={p.id}
+                className={'bench-stencil' + (props.reflection?.issue ? ' invalid' : '')}
+                points={frame.outline(p)}
+              />
+            ))}
+          {!film &&
+            sockets.length === 2 &&
+            sockets.map((k, i) => (
+              <circle key={i} r={8} cx={screenKnot(k).x} cy={screenKnot(k).y} className="bench-eye active" />
+            ))}
+          {fromBrace && <circle r={7} cx={screenKnot(fromBrace).x} cy={screenKnot(fromBrace).y} className="bench-eye active" />}
+          {fromBrace && cursor && (
+            <line {...line(screenKnot(fromBrace), toBrace ? screenKnot(toBrace) : cursor)} className="tie-draft" />
+          )}
+          {limit &&
+            jointsAt
+              .filter((j) => j.tie?.id === limit)
+              .map((j) => <circle key={limit} cx={j.at.x} cy={j.at.y} r={11} fill="none" stroke="#ff564a" strokeWidth={4} />)}
           {ghost && <polygon className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(ghost)} />}
           {lines.map((l) => {
             const active = l === focus;
             const cord = l.ground?.[0];
             return (
               <g key={l.f.id} data-cable={l.f.id} data-linked={!!cord}>
-                {(active || tool === 'wire' || tool === 'link' || tool === 'pulley' || props.cutting) &&
+                {(active || limit === l.f.id || tool === 'wire' || tool === 'link' || tool === 'pulley' || props.cutting) &&
                   l.segments.map(([a, b], i) => (
                     <line
                       key={i}
                       {...line(screen(a), screen(b))}
-                      stroke={active ? '#ffcf76' : '#ecd1a1'}
-                      strokeWidth={active ? 3 : 2}
+                      stroke={limit === l.f.id ? '#ff574e' : active ? '#ffcf76' : '#ecd1a1'}
+                      strokeWidth={limit === l.f.id ? 5 : active ? 3 : 2}
                       strokeLinecap="round"
                     />
                   ))}
                 {cord && l.ground && (
                   <>
                     {view.view === 'Top' && (
-                      <line
-                        {...line(l.ends[0], cord)}
-                        stroke="#f6ae60"
-                        strokeWidth="1.8"
-                        opacity={0.95}
-                        strokeDasharray="4 4"
-                      />
+                      <line {...line(l.ends[0], cord)} stroke="#f6ae60" strokeWidth="1.8" opacity={0.95} strokeDasharray="4 4" />
                     )}
                     <polyline points={dots(l.ground)} className="red-wire" />
                     {l.ground.map((d, i) => (
@@ -580,9 +762,16 @@ export function DesignBoard(props: DesignBoardProps) {
             </g>
           )}
         </svg>
+        {!ghost && (typeof brace === 'string' || moving?.reason) && (
+          <span className="draft-read bad">{typeof brace === 'string' ? brace : moving?.reason}</span>
+        )}
         {ghost && (
           <span className={'draft-read' + (invalid ? ' bad' : '')}>
-            {invalid ? proposal : centre(ghost).map(fixed).join('  ·  ') + ' m'}
+            {invalid
+              ? proposal
+              : fitting
+                ? sizeOf(ghost)[0].toFixed(2) + ' m · ' + (pieceCost(ghost) + 2 * FASTEN_COST.iron) + ' credits with iron'
+                : centre(ghost).map(fixed).join('  ·  ') + ' m'}
           </span>
         )}
       </div>

@@ -21,14 +21,15 @@ export function onSegment(p: XY, a: XY, b: XY) {
   return gap(p, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 }
 
-export function drawingSpace(w: number, h: number, state: ViewState) {
+export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
   const { focus, zoom, view, yaw, pitch } = state;
-  const scale = Math.max(0.1, Math.min(w / 9.2, h / 7.5) * zoom);
-  const camera = new OrthographicCamera(-w / (2 * scale), w / (2 * scale), h / (2 * scale), -h / (2 * scale), 0.1, 160);
+  const distance = Math.max(50, Math.abs(focus[1]) + top + 30, 15 / zoom);
+  const scale = Math.max(Number.EPSILON, Math.min(w / 9.2, h / 7.5) * zoom);
+  const camera = new OrthographicCamera(-w / (2 * scale), w / (2 * scale), h / (2 * scale), -h / (2 * scale), 0.1, distance * 3);
   camera.rotation.order = 'YXZ';
   camera.rotation.set(-pitch, yaw, 0);
   camera.position
-    .set(0, 0, 50)
+    .set(0, 0, distance)
     .applyQuaternion(camera.quaternion)
     .add(new Vector3(...focus));
   camera.updateProjectionMatrix();
@@ -160,5 +161,5 @@ export function fitView(state: ViewState, parts: Piece[], w: number, h: number):
         dx = Math.max(dx, Math.abs(p.x - w / 2));
         dy = Math.max(dy, Math.abs(p.y - h / 2));
       }
-  return { ...state, focus, zoom: Math.max(0.27, Math.min(2, w / (dx * 2.6), h / (dy * 2.7))) };
+  return { ...state, focus, zoom: Math.max(Number.EPSILON, Math.min(2, w / (dx * 2.6), h / (dy * 2.7))) };
 }
