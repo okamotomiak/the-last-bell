@@ -229,7 +229,7 @@ export function placeLine(line: T.Object3D, a: T.Vector3, b: T.Vector3, slack: n
 
 // The horizontal bough is kept centred on the selectable range of pivots.
 // Extra forks grow away from the lane, keeping the rope and moving load visible.
-export function anchorTree(variant = 0, extraBoughs: number[] = []): T.Group {
+export function anchorTree(variant = 0, extraBoughs: number[] = [], onLeavesReady?: () => void): T.Group {
   const tree = new T.Group(),
     limbs: T.BufferGeometry[] = [],
     leaves: T.BufferGeometry[] = [];
@@ -322,6 +322,7 @@ export function anchorTree(variant = 0, extraBoughs: number[] = []): T.Group {
       (crown.material as T.MeshLambertMaterial).map = map;
       crown.material.needsUpdate = true;
       crown.visible = true;
+      onLeavesReady?.();
     });
   return tree;
 }

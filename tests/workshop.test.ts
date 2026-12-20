@@ -322,3 +322,101 @@ test('a new design placed and tripped during a Long Siege wave can be rebuilt be
   assert.equal(s.rigging.cutWire(id), true);
   assert.ok(s.realm!.s.stock.wood < wood);
 });
+
+test('a raider crossing in a Long Siege wave expends both ordinary reserves and Rebuild restores both loose stones', (t) => {
+  const { blueprint, village } = newVillage('easy', 17);
+  village.known = IDEAS.map((i) => i.id);
+  village.stock = { wood: 400, stone: 400, food: 400 };
+  const site = longScenario(village),
+    s = new Simulation(RAPIER, blueprint, site);
+  t.after(() => s.free());
+  for (let i = 0; i < SETTLE + 10; i++) s.step();
+  (s.realm as unknown as { wave: () => void }).wave();
+  const plan = previewTrap(designPlan(shortDrop(3), 'Stone basket'), { x: 2, z: 4, yaw: 0 }, blueprint, site);
+  assert.equal(plan.error, null);
+  const pieces = plan.next.pieces.slice(blueprint.pieces.length);
+  const fastenings = plan.next.fastenings.slice(blueprint.fastenings.length);
+  s.command({ type: 'build', pieces, fastenings, units: [] });
+  const lines = fastenings.filter((f) => f.rig);
+  assert.equal(lines.length, 2);
+  const [a, b] = wirePoints(
+    pieces.find((p) => p.id === lines[0].a)!,
+    site,
+    lines[0].rig!,
+  );
+  s.units.recruit('footman', (a[0] + b[0]) / 2, (a[2] + b[2]) / 2 + 0.45);
+  for (let i = 0; i < 100; i++) s.step();
+  const paid = s.drain().events.filter((e) => e.rope === 'paid');
+  assert.equal(paid.length, 2);
+  assert.equal(paid[0].tick, paid[1].tick);
+  assert.ok(s.pos(s.body('plank-1')!)[1] < 1);
+  s.command({ type: 'rebuild' });
+  assert.deepEqual(
+    s
+      .drain()
+      .events.filter((e) => e.type === 'refused')
+      .map((e) => e.observed),
+    [],
+  );
+  for (const p of pieces.filter((p) => p.kind === 'stone' || p.kind === 'plank')) {
+    const body = s.body(p.id)!;
+    assert.ok(body && !body.gone, p.id);
+    assert.ok(Math.abs(s.pos(body)[1] - p.y) < 0.005, p.id);
+  }
+  assert.equal(s.bp.fastenings.filter((f) => f.rig?.payout === 3).length, 2);
+});
+
+test('a swivel supports a suspended stone only while the line is taut', (t) => {
+  let bp = blank();
+  for (const x of [-1.45, 1.45]) bp = check(setPart(bp, locate(bp, stock(bp, 'post'), [x, 1, 0], false, true)));
+  bp = check(setPart(bp, locate(bp, stock(bp, 'plank'), [0, 2, 0], false)));
+  for (const j of joints(bp)) if (j.b !== 'ground') bp = check(join(bp, j, 'pin'));
+  const stone = locate(bp, stock(bp, 'stone'), [0, 0.9, 0], false);
+  bp = check(setPart(bp, stone));
+  const rope = connect(bp, { id: 'plank-1', point: [0, 0, 0] }, { id: stone.id, point: [0, 0, 0] });
+  const forces = [0, 1.5].map((slack) => {
+    const test = run(t, check(setLine(bp, bench, { ...rope, cable: { ...rope.cable!, slack } })));
+    test.advance(100);
+    const s = test.sim;
+    return s.links.filter((l) => l.pivot).map((l) => s.flex(l));
+  });
+  assert.equal(forces[0].length, 2);
+  assert.equal(forces[1].length, 2);
+  assert.ok(
+    forces[0].every((n, i) => n > forces[1][i] + 1000),
+    JSON.stringify(forces),
+  );
+});
+
+test('the live village preview refuses locked or unaffordable plans before moving any parts', () => {
+  const { blueprint, village } = newVillage('easy', 17);
+  const sc = longScenario(village);
+  const at = { x: 2, z: 4, yaw: 0 },
+    plan = designPlan(shortDrop(3), 'Two ropes');
+  const locked = previewTrap(plan, at, blueprint, sc, village);
+  assert.equal(locked.error, 'Needs Stonecutting');
+  assert.equal(locked.next, blueprint);
+  assert.ok(locked.ghosts.every((x) => x.error === locked.error));
+  const known = IDEAS.map((i) => i.id);
+  const tiesLocked = previewTrap(plan, at, blueprint, sc, {
+    known: known.filter((id) => id !== 'iron'),
+    stock: village.stock,
+  });
+  assert.equal(tiesLocked.error, 'Needs Iron bands');
+  assert.equal(tiesLocked.next, blueprint);
+  const poor = previewTrap(plan, at, blueprint, sc, { known, stock: { wood: 0, stone: 0, food: 0 } });
+  assert.equal(poor.error, 'Not enough wood');
+  assert.equal(poor.next, blueprint);
+  const valid = previewTrap(plan, at, blueprint, sc, { known, stock: { wood: 400, stone: 400, food: 0 } });
+  assert.equal(valid.error, null);
+  assert.equal(valid.next.pieces.length - blueprint.pieces.length, 5);
+});
+
+test('a loose blueprint on a raised plateau starts at drawn height relative to the surface', () => {
+  const bp = blank();
+  const p = locate(bp, stock(bp, 'stone'), [0, 1.25, 0], false);
+  const plan = designPlan(check(setPart(bp, p)), 'Free stone');
+  const result = previewTrap(plan, { x: 1, z: 0, yaw: 0 }, blank(), { ...bench, terrain: [{ c: [1, 1, 0], h: [2, 1, 2] }] });
+  assert.equal(result.error, null);
+  assert.equal(result.next.pieces[0].y, 3.25);
+});

@@ -249,7 +249,10 @@ export function RiggingView() {
             add(box, up(tip, -0.02), [0.1, 0.52, 0.1], wood);
             add(box, up(tip, 0.18), [0.13, 0.065, 0.13], brass);
           }
-          rope(end, far);
+          // Make the same red tripwire seen on the grid legible at yard zoom.
+          if (wire && (phase === 'build' || selected || !useGame.getState().playing))
+            span(rod, end, far, 0.062, fire > 0.15 ? '#643921' : '#df5630');
+          else rope(end, far);
         } else {
           add(box, point, [1.92, 0.085, 1.67], iron);
           for (let i = -2; i <= 2; i++) add(box, [x + 0.36 * i, y + 0.06, z], [0.344, 0.065, 1.5], i % 2 ? wood : '#996039');

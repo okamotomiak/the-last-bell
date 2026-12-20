@@ -68,6 +68,27 @@ export const lockOf = (k: string, known: readonly string[]): Idea | null => { co
 export const tieLock = (k: FastenKind, known: readonly string[]): Idea | null => (k === 'iron' && !known.includes('iron') ? IDEAS.find(i => i.id === 'iron')! : k === 'mortar' && !known.includes('mortar') && !known.includes('arches') ? IDEAS.find(i => i.id === 'mortar')! : null);
 export const open = (i: Idea, known: readonly string[]) => !known.includes(i.id) && i.needs.every(n => known.includes(n));
 
+/** A blueprint and the live builder must agree on research before charging for a single part. */
+export type BuildingSupplies = { known: readonly string[]; stock: Stock };
+type Parts = { pieces: Piece[]; fastenings: Fastening[] };
+export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
+  for (const p of pieces) {
+    const lock = lockOf(p.kind, known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
+    if (lock) return lock;
+  }
+  for (const f of fastenings) {
+    const lock = tieLock(f.kind, known);
+    if (lock) return lock;
+  }
+  return null;
+}
+export function constructionIssue(plan: Parts, supplies: BuildingSupplies): string | null {
+  const lock = buildLock(plan, supplies.known);
+  if (lock) return 'Needs ' + lock.name;
+  const lack = short(supplies.stock, priceOf(plan));
+  return lack ? 'Not enough ' + lack : null;
+}
+
 // ---- sums ----
 export const add = (a: Price, b: Price, k = 1): Price => { const o: Price = { ...a }; for (const g of GOODS) if (b[g]) o[g] = (o[g] ?? 0) + b[g]! * k; return o; };
 export const times = (a: Price, k: number): Price => add({}, a, k);

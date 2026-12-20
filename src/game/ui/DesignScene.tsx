@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as T from 'three';
 import type { Blueprint, Piece, V3 } from '../../sim/model.ts';
-import { wirePoints } from '../../sim/model.ts';
+import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
 import { alive, frameAt, indexOf, POSE, pose, ropeVersions, type Recording } from '../recording.ts';
@@ -11,6 +11,7 @@ import { loadKit } from '../view/field-kit.ts';
 import { loadRetinue } from '../view/retinue.ts';
 import { loadStonewatch } from '../view/stonewatch.ts';
 import { cableRoute, drawCable } from '../view/cableArt.ts';
+import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
 import type { Space } from './designerSpace.ts';
 
 export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
@@ -137,6 +138,46 @@ function sceneFor(canvas: HTMLCanvasElement) {
     cord.setColorAt(cord.count++, color.set(c));
   };
   const span = (a: V3, b: V3, d: number, c: string) => draw(new T.Vector3(...a), new T.Vector3(...b), d, c);
+  // Tree anchors use the dedicated yard art pass, outside the regular
+  // piece painter. Keep each mesh alive while editing, testing and seeking.
+  const trees = new Map<string, T.Group>();
+  const treePose = new Float32Array(POSE);
+  function drawTrees(bp: Blueprint, rec: Recording | null, tick: number, hide?: string) {
+    const present = new Set<string>();
+    let variant = 0;
+    for (const p of bp.pieces) {
+      if (!p.tree) continue;
+      present.add(p.id);
+      let tree = trees.get(p.id);
+      if (!tree) {
+        tree = anchorTree(variant, [], () => {
+          if (active) redraw();
+        });
+        trees.set(p.id, tree);
+        scene.add(tree);
+      }
+      variant++;
+      if (rec) {
+        const slot = indexOf(rec).slot.get(p.id);
+        tree.visible =
+          slot !== undefined && alive(rec.bodies[slot], tick) && pose(rec, slot, tick, frameAt(rec, tick), treePose);
+        if (tree.visible) {
+          tree.position.fromArray(treePose);
+          tree.quaternion.fromArray(treePose, 3);
+        }
+      } else {
+        tree.visible = p.id !== hide;
+        tree.position.set(p.x, p.y, p.z);
+        tree.quaternion.fromArray(pieceQ(p));
+      }
+    }
+    for (const [id, tree] of trees)
+      if (!present.has(id)) {
+        scene.remove(tree);
+        disposeSuspensionArt(tree);
+        trees.delete(id);
+      }
+  }
   let width = 0,
     height = 0;
   return {
@@ -150,6 +191,7 @@ function sceneFor(canvas: HTMLCanvasElement) {
         }
         const tick = film?.tick ?? 0;
         const rec = film?.rec?.frames.length ? film.rec : null;
+        drawTrees(bp, rec, tick, moving ? ghost?.id : undefined);
         const still = rec ? [] : bp.pieces.filter((p) => !moving || p.id !== ghost?.id).map((p) => pieceThing(p));
         painter.paint({
           time: tick / HZ,
@@ -188,6 +230,8 @@ function sceneFor(canvas: HTMLCanvasElement) {
     },
     dispose() {
       active = false;
+      for (const tree of trees.values()) disposeSuspensionArt(tree);
+      trees.clear();
       painter.dispose();
       floor.geometry.dispose();
       floor.material.dispose();

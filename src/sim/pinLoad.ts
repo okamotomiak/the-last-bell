@@ -1,6 +1,7 @@
 import { add, arr, mul, sub } from './math.ts';
 import type { V3 } from './model.ts';
-import type { Link, Body } from './sim.ts';
+import { directPull } from './cablePhysics.ts';
+import type { Link, Body, Simulation } from './sim.ts';
 import { HZ } from './tune.ts';
 
 // A swivel transmits a force, not a bending torque. The JS binding does not
@@ -12,7 +13,8 @@ export class PinLoad {
   private bodies = new Map<Body, Sample>();
   private force = new WeakMap<Link, number>();
 
-  sample(links: Link[]) {
+  sample(sim: Simulation) {
+    const links = sim.links;
     this.bodies.clear();
     for (const l of links)
       if (l.pivot) {
@@ -22,7 +24,22 @@ export class PinLoad {
           }
       }
     if (!this.bodies.size) return;
-    for (const l of links)
+    for (const l of links) {
+      const c = l.cable;
+      if (c) {
+        // Redirects have already applied their impulses when we sample
+        // velocity. Direct joints act during the Rapier step instead. Remove
+        // their estimated pull before sharing the reaction between pins.
+        if (c.via || !c.tension) continue;
+        const a = this.bodies.get(c.a.body),
+          b = this.bodies.get(c.b.body);
+        if (a || b) {
+          const force = directPull(sim, c);
+          if (a) a.contacts = add(a.contacts, force);
+          if (b) b.contacts = sub(b.contacts, force);
+        }
+        continue;
+      }
       for (const b of [l.a, l.b]) {
         const s = b && this.bodies.get(b);
         if (s) {
@@ -30,6 +47,7 @@ export class PinLoad {
           if (!l.pivot) s.rigid++;
         }
       }
+    }
   }
   contact(a: Body | undefined, b: Body | undefined, event: { totalForce(): { x: number; y: number; z: number } }) {
     if (!this.bodies.size) return;

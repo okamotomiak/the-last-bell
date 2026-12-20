@@ -5,6 +5,7 @@ import {
   type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
+import type { BuildingSupplies } from '../sim/village.ts';
 import { previewTrap, type TrapPlan } from './trapPlans.ts';
 import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
@@ -24,7 +25,7 @@ export interface Wall { plan?: TrapPlan; deadfall?: Deadfall; stones?: number; s
 export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false, steps: 0 };
 /** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
 const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
-export interface Brush { tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
+export interface Brush { supplies?: BuildingSupplies; tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
 export interface Spot { mounted?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number }
 export interface Ghost { assembly?: { base: Blueprint; next: Blueprint }; piece?: Piece; unit?: Unit; error: string | null }
@@ -132,7 +133,7 @@ export function restUnder(p: Piece, all: Piece[], terrain: Scenario['terrain']):
 }
 export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
   if (b.tool === 'logroll' && b.wall?.plan) {
-    const {ghosts, next, error} = previewTrap(b.wall.plan, to, bp, sc);
+    const {ghosts, next, error} = previewTrap(b.wall.plan, to, bp, sc, b.supplies);
     if (!ghosts.length) return [{error: error || 'Invalid trap blueprint'}];
     if (!error) ghosts[0].assembly = { base: bp, next };
     return ghosts;

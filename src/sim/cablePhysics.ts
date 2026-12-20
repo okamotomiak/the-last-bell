@@ -35,6 +35,11 @@ const direction = (a: V3, b: V3): V3 => {
   return length > 1e-6 ? mul(d, 1 / length) : [0, 0, 0];
 };
 
+/** Estimated force on end A. The native joint applies it, so this is read-only. */
+export function directPull(sim: Simulation, rope: Cable): V3 {
+  return mul(direction(point(sim, rope.b), point(sim, rope.a)), rope.tension);
+}
+
 /** Native rope joints enforce the length of direct cables. Rapier JS doesn't
  * expose the impulse, so estimate the gauge from weight and radial motion.
  * It never adds a second force to the native constraint. */

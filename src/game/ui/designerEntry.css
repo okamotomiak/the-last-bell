@@ -4,7 +4,7 @@
   gap: 7px;
 }
 .title .resume-line .learn-trap {
-  padding: 5px 11px;
+  padding: 6px 16px;
   gap: 0.4rem;
   color: var(--color-ochre);
 }
@@ -21,6 +21,6 @@
     grid-column: 1/-1;
   }
   .title .resume-line .learn-trap {
-    padding: 4px;
+    padding: 5px 12px;
   }
 }

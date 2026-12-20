@@ -640,7 +640,7 @@ export class Simulation {
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
     this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moveGates(); this.float();
     if (this.cables.size) solveCables(this, this.cables);
-    this.sampleLoads();this.pins?.sample(this.links);
+    this.sampleLoads(); this.pins?.sample(this);
     this.w.step(this.eq); this.tick++;
     this.readContacts(); this.readLinks(); this.shots.step(); this.fire.step();
     const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0;

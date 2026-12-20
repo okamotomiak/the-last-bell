@@ -11,6 +11,7 @@ import type { Film } from './DesignScene.tsx';
 export function useDesignTest(error: (message: string) => void) {
   const job = useRef<Worker | null>(null);
   const [film, setFilm] = useState<Film>();
+  const [blocked, setBlocked] = useState<string>();
   const [playing, play] = useState(false),
     [speed, rate] = useState(1),
     [busy, wait] = useState(false);
@@ -23,6 +24,7 @@ export function useDesignTest(error: (message: string) => void) {
     setFilm(f);
   }, []);
   const stop = useCallback(() => {
+    setBlocked(undefined);
     job.current?.terminate();
     job.current = null;
     pending.current = false;
@@ -59,7 +61,10 @@ export function useDesignTest(error: (message: string) => void) {
           if (data.message) error(data.message);
           pending.current = false;
           wait(false);
-          if (first && !q.cut) play(true);
+          if (data.blocked) {
+            setBlocked(data.message);
+            play(false);
+          } else if (first && !q.cut) play(true);
           if ((q.cut || q.step) && data.tick < testLimit) {
             if (q.seek !== undefined) queued.current = { seek: q.seek };
             pending.current = true;
@@ -128,6 +133,7 @@ export function useDesignTest(error: (message: string) => void) {
   };
   return {
     start,
+    blocked,
     playing,
     play,
     speed,

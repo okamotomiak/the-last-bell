@@ -3,6 +3,7 @@ import {
   isKind, isTrap, nextId, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
+import { constructionIssue, type BuildingSupplies } from '../sim/village.ts';
 import type { Ghost, Spot } from './editing.ts';
 import { load, save, storage } from './storage.ts';
 
@@ -150,7 +151,7 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   return validTrapPlan(plan) ? plan : null;
 }
 
-export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario):
+export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario, supplies?: BuildingSupplies):
     { ghosts: Ghost[]; next: Blueprint; error: string | null } {
   if (!validTrapPlan(plan) || ![at.x, at.z, at.yaw].every(Number.isFinite))
     return { ghosts: [], next: bp, error: 'This trap blueprint is incomplete' };
@@ -164,7 +165,10 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
       yaw: ((p.yaw + at.yaw) % 360 + 360) % 360 });
   }
   const foot = pieces.find(p => !p.sling && !p.mounted && Math.abs(base(p)) < TOUCH);
-  const floor = foot ? groundUnder(obb(foot), sc.terrain) : 0;
+  // A completely loose design falls from its drawn height above the
+  // surface under its lowest part, even when placed on a raised plateau.
+  const datum = foot ?? pieces.reduce((low, p) => base(p) < base(low) ? p : low);
+  const floor = groundUnder(obb(datum), sc.terrain);
   let error: string | null = null;
   for (const p of pieces) {
     if (p.cargo) p.cargo = ids.get(p.cargo)!;
@@ -226,6 +230,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   const next = { ...bp, pieces: [...bp.pieces, ...pieces], fastenings: [...bp.fastenings, ...fastenings] };
   for (const p of pieces) error ??= placementError(p, p.mounted ? next.pieces : bp.pieces, sc, bp.rubble);
   for (const u of bp.units) error ??= unitError(u, pieces, [], sc);
+  if (supplies) error ??= constructionIssue({pieces, fastenings}, supplies);
   error ??= runError(next, sc);
   return { ghosts: pieces.map(piece => ({ piece, error })), next: error ? bp : next, error };
 }

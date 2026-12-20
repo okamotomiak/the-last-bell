@@ -10,7 +10,7 @@ import { bench } from './designer.ts';
 export const testLimit = 30 * HZ;
 export type Snip = { kind: 'cord' | 'rope'; id: string };
 export type TestCommand = { start: Blueprint; scout?: V3 } | { steps: number; snip?: Snip };
-export type Feedback = { tick: number; data: Out; message?: string; tension: Record<string, number> };
+export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number> };
 export class DesignTest {
   sim: Simulation;
   start?: V3;
@@ -21,6 +21,7 @@ export class DesignTest {
   advance(steps: number, cut?: Snip): Feedback {
     const s = this.sim;
     let message: string | undefined;
+    let blocked = false;
     if (cut) {
       const link = s.links.find((q) => q.id === cut.id && q.cable);
       if (!link) message = 'That rope has already gone.';
@@ -37,7 +38,7 @@ export class DesignTest {
         const [x, , z] = this.start;
         // Recheck after gravity has settled the pieces. A loose part may
         // now be occupying what was a clear entry on the drawing grid.
-        const blocked = s.w.intersectionWithShape({ x, y: 0.98, z }, { x: 0, y: 0, z: 0, w: 1 }, new s.R.Capsule(0.62, 0.34));
+        blocked = !!s.w.intersectionWithShape({ x, y: 0.98, z }, { x: 0, y: 0, z: 0, w: 1 }, new s.R.Capsule(0.62, 0.34));
         if (blocked) message = 'A part fell onto the raider start. Edit and move the start to clear ground.';
         else s.units.recruit('footman', x, z);
       }
@@ -50,6 +51,7 @@ export class DesignTest {
     }
     return {
       tick: s.tick,
+      blocked,
       data,
       message,
       tension: Object.fromEntries(s.links.filter((q) => q.cable).map((q) => [q.id, s.flex(q)])),

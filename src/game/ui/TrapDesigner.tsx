@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cost, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
+import { constructionIssue, priceOf, priceText } from '../../sim/village.ts';
+import { useGame } from '../store.ts';
+import { Cost } from './Long.tsx';
 import { ropeVersions, indexOf } from '../recording.ts';
 import { blank, canOpen, designPlan, openDesign, scoutError, parts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
@@ -25,6 +28,8 @@ const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 3.6, roll: 45, foot
 const spawn: V3 = [0, 0, 4.5];
 type Panel = 'files' | 'name' | 'lessons' | 'discard' | 'delete';
 type Draft = { bp: Blueprint; selected?: string };
+const countLabel = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
+
 function Sheet({ children, title, close }: { children: ReactNode; title: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -111,6 +116,18 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   };
   const built = bp.pieces.length > 0,
     dirty = saved ? saved.bp !== bp : built;
+  const supplies = useGame((g) => (g.screen === 'play' ? g.ledger : null));
+  const price = supplies && priceOf(bp);
+  const issue = supplies && constructionIssue(bp, supplies);
+  useEffect(() => {
+    if (!dirty) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, [dirty]);
   const coach =
     lesson && lessonCue(lesson, bp, { view: view.view, plane, tool, snap, selected, brush, film, scout, withScout });
   const palette = coach?.focus && [...parts, ...tools].some((t) => t === coach.focus);
@@ -404,9 +421,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           {saved?.plan.name ?? 'New blueprint'}
           {dirty ? ' *' : ''}
         </span>
-        <b className="bench-price" title="Cost to place in a credit yard">
-          <span>{cost(bp)}</span> credits
-        </b>
+        {price && supplies ? (
+          <div className="bench-price bench-materials" title={priceText(price)}>
+            <Cost p={price} have={supplies.stock} size={17} />
+          </div>
+        ) : (
+          <b className="bench-price" title="Cost to place in a credit yard">
+            <span>{cost(bp)}</span> credits
+          </b>
+        )}
         <div className="bench-row">
           <button className="btn" disabled={testing} onClick={() => show('lessons')}>
             Lessons
@@ -418,8 +441,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <button className="btn" disabled={testing || !built || busy} onClick={() => namePlan()}>
             Save
           </button>
-          <button className="btn bench-strong" disabled={testing || !built || busy} onClick={() => namePlan(true)}>
-            Place in yard
+          <button
+            className="btn bench-strong"
+            aria-label="Place in yard"
+            disabled={testing || !built || busy}
+            onClick={() => namePlan(true)}
+          >
+            <span>
+              Place<span className="bench-location"> in yard</span>
+            </span>
           </button>
         </div>
       </header>
@@ -487,13 +517,18 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             scissors(false);
           }}
         />
-        <div className="bench-status" role="status" data-warn={note.bad || undefined} data-success={coach?.done || undefined}>
+        <div
+          className="bench-status"
+          role="status"
+          data-warn={note.bad || !!test.blocked || undefined}
+          data-success={coach?.done || undefined}
+        >
           {coach && (
             <strong aria-label={'Step ' + coach.step + ' of ' + coach.total}>
               {coach.done ? 'Success' : coach.step + ' / ' + coach.total}
             </strong>
           )}
-          <span>{note.text || (cutting ? hint : (coach?.message ?? hint))}</span>
+          <span>{note.text || (cutting ? hint : test.blocked || coach?.message || hint)}</span>
           {coach ? (
             <button
               className="btn"
@@ -508,7 +543,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </button>
           ) : (
             <b>
-              {bp.pieces.length} parts · {cables.length} ropes
+              {(!testing && issue) || (
+                <>
+                  {countLabel(bp.pieces.length, 'part')} · {countLabel(cables.length, 'rope')}
+                </>
+              )}
             </b>
           )}
         </div>
@@ -593,7 +632,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 onClick={() => activate('entry')}
               >
                 <Icon n="footman" size={20} />
-                <span className="bench-wide">Raider start</span>
+                <span>
+                  Raider<span className="bench-wide"> start</span>
+                </span>
               </button>
               <button className="btn" aria-label="Gravity only" disabled={!built} onClick={() => run(false)}>
                 Gravity <span className="bench-wide">only</span>
@@ -726,8 +767,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               <p>
                 {replace
                   ? 'A blueprint with that name already exists. Replace it?'
-                  : bp.pieces.length + ' parts, ' + cables.length + ' ropes. Saved on this device.'}
+                  : countLabel(bp.pieces.length, 'part') +
+                    ', ' +
+                    countLabel(cables.length, 'rope') +
+                    '. Saved on this device.'}
               </p>
+              {issue && <p className="bad">{issue} to build in this village. You can still save and test your design.</p>}
               <div className="bench-row">
                 <button type="button" className="btn" onClick={close}>
                   Cancel
@@ -749,7 +794,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   <div>
                     <b>{p.name}</b>
                     <small>
-                      {p.pieces.length} parts · {p.fastenings.filter((f) => f.cable).length} ropes
+                      {countLabel(p.pieces.length, 'part')} · {countLabel(p.fastenings.filter((f) => f.cable).length, 'rope')}
                     </small>
                   </div>
                   {canOpen(p) && (

@@ -309,13 +309,13 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
   }
   if (!state.film) {
     if (!near(state.scout[0], 0, 0.4) || state.scout[2] <= z)
-      return cue('Use Raider start and put the raider in front of the wire.', 'entry');
+      return cue('Choose Raider and set the start in front of the wire.', 'entry');
     if (state.view === 'Top') {
       if (swing) return cue('Switch to Side to watch the beam swing.', 'Side');
       if (lift) return cue('Switch to Front to see the stone pull the beam up.', 'Front');
       return cue('Switch to Angle for a clear view of the test.', 'Angle');
     }
-    return cue('Choose Test with raider. Gravity starts before the raider enters.', 'test');
+    return cue('Choose Test. Gravity starts before the raider enters.', 'test');
   }
   const result = outcome(kind, state, load, both ? tied : [target], flat ? [first, second] : lift ? [weight] : []);
   return { step, total, ...result };

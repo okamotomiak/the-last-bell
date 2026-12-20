@@ -10,7 +10,7 @@ import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, FOLK, type Person } from './units.ts';
 import { march, standing } from './defenders.ts';
 import { limpOf, gripOf } from './wounds.ts';
-import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, lockOf, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
+import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
@@ -174,7 +174,7 @@ export class Realm {
     }
   }
   private build(pieces: Piece[], ties: Parameters<Simulation['tie']>[0][], units: Unit[]) {
-    const S = this.sim, s = this.s; if (S.result) return; if (units.length) return this.no(this.whole('barracks') ? 'Order soldiers at the barracks' : 'Build a barracks first'); const lock = pieces.map(p => lockOf(p.kind, s.known) ?? (p.sling || p.tree ? lockOf('logroll',s.known) : null)).find(Boolean) ?? ties.map(f => tieLock(f.kind, s.known)).find(Boolean); if (lock) return this.no(`${lock.name} has to be worked out first`);
+    const S = this.sim, s = this.s; if (S.result) return; if (units.length) return this.no(this.whole('barracks') ? 'Order soldiers at the barracks' : 'Build a barracks first'); const lock = buildLock({ pieces, fastenings: ties }, s.known); if (lock) return this.no(`${lock.name} has to be worked out first`);
     const now = S.survey('live'), all = [...now.pieces];
     if (pieces.some(p => p.sling?.deadfall || p.cargo)) {
       const order = (p: Piece) => p.cargo ? 2 : p.sling ? 1 : 0;

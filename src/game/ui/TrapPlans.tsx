@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { cost, type Blueprint } from '../../sim/model.ts';
-import { lockOf, tieLock } from '../../sim/village.ts';
+import { constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { pickTool } from '../actions.ts';
 import { deleteTrapPlan, extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
@@ -134,14 +134,10 @@ export function TrapTile({designer=true}:{designer?:boolean}) {
 export function TrapPicker() {
   const plans = usePlans((s) => s.plans);
   const plan = useGame((g) => g.wall.plan);
-  const known = useGame((g) => g.ledger?.known);
+  const supplies = useGame((g) => g.ledger);
   const [removing, remove] = useState(false);
   if (!plans.length) return null;
-  const locked =
-    plan &&
-    known &&
-    (plan.pieces.map((p) => lockOf(p.kind, known) || ((p.tree || p.sling) && lockOf('logroll', known))).find(Boolean) ||
-      plan.fastenings.map((f) => tieLock(f.kind, known)).find(Boolean));
+  const issue = plan && supplies && constructionIssue(plan, supplies);
   const drop = async () => {
     if (!removing) return remove(true);
     if (!plan || !(await deleteTrapPlan(plan.name))) return useGame.getState().say('Could not delete this plan.');
@@ -171,12 +167,9 @@ export function TrapPicker() {
       </label>
       {plan && (
         <div className="tools">
-          <small>
-            {removing
-              ? 'Delete this plan?'
-              : locked
-                ? 'Needs ' + locked.name
-                : plan.pieces.length + ' pieces' + (known ? '' : ' · ' + cost(plan) + ' credits')}
+          <small className={issue && !removing ? 'bad' : undefined}>
+            {removing ? 'Delete this plan?' : issue || (supplies ? priceText(priceOf(plan)) :
+              plan.pieces.length + (plan.pieces.length === 1 ? ' piece' : ' pieces') + ' · ' + cost(plan) + ' credits')}
           </small>
           {plan.workshop&&!removing&&<button type="button" className="btn" onClick={()=>openDesigner({plan})}>Edit design</button>}
           <button type="button" className="btn" onClick={drop}>

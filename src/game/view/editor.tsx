@@ -47,7 +47,7 @@ export function Pointer({ s }: { s: Scenario }) {
     const tieFor = (g: ReturnType<typeof G>) => g.tool === 'logroll' && g.wall.deadfall
       ? !g.ledger || !tieLock('iron',g.ledger.known) ? 'iron' : 'rope'
       : g.fastenWith;
-    const building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: tieFor(g), free: !g.snap, wall: g.wall }; };
+    const building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { supplies: g.ledger ?? undefined, tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: tieFor(g), free: !g.snap, wall: g.wall }; };
     bindGround(camera);
     const show = (list: typeof live.ghosts) => {
       live.ghosts = list;

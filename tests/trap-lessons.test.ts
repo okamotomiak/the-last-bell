@@ -115,6 +115,7 @@ test('a blocked raider start is caught both on the grid and if a loose piece fal
     const d = new DesignTest(RAPIER, next, state.scout);
     t.after(() => d.free());
     const step = d.advance(130);
+    assert.equal(step.blocked, true);
     assert.match(step.message ?? '', /clear ground/);
     assert.ok(!step.data.events.some((e) => e.type === 'spawn'));
   }

@@ -7,7 +7,7 @@ import { SPEC, cost, isStone, label, pairKey, fasteningKey, runError, used, type
 import { SETTLE, HZ, timeOf, ropeKey, type Command, type RopeEdit } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
 import { applyResult, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
-import { LONG, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
+import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
 import { addBuilt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
@@ -216,6 +216,7 @@ function raiseIt(s: State, bp: Blueprint) {
   const was = new Map(s.bp.pieces.map(p => [p.id, p])), now = new Set(bp.pieces.map(p => p.id)), men = new Set(s.bp.units.map(u => u.id)), still = new Set(bp.units.map(u => u.id)), pieces = bp.pieces.filter(p => !was.has(p.id)), units = bp.units.filter(u => !men.has(u.id)), L = s.ledger; if (!L || s.rec?.result) return;
   const gone = pieces.length || units.length ? [] : [...s.bp.pieces.filter(p => !now.has(p.id)), ...s.bp.units.filter(u => !still.has(u.id))].map(x => x.id), had = new Map(s.bp.fastenings.map(f => [fasteningKey(f), f])), has = new Set(bp.fastenings.map(fasteningKey)), ties = bp.fastenings.filter(f => had.get(fasteningKey(f))?.kind !== f.kind);
   if (pieces.length || units.length) {
+    const lock = buildLock({ pieces, fastenings: ties }, L.known); if (lock) return s.say(lock.name + " has to be worked out first");
     const price = priceOf({ pieces, units, fastenings: ties }), lack = short(L.stock, price); if (lack) return s.say(`Not enough ${lack}`); if (units.length > L.villagers - (L.hiding ? L.villagers : 0)) return s.say(L.hiding ? 'The villagers are hiding. Wait until the yard is safe.' : 'No villager is left to take up arms');
     if (!order({ type: 'build', pieces, units, fastenings: ties })) return; built.push({ ids: [...pieces, ...units].map(x => x.id), at: player.cursor }); for (const x of [...pieces, ...units]) used[x.kind] = Math.max(used[x.kind] ?? 0, +x.id.split('-')[1]);
     const stock = { ...L.stock }; for (const k of ['wood', 'stone', 'food'] as const) stock[k] -= price[k] ?? 0; return s.set({ bp, ledger: { ...L, stock } });

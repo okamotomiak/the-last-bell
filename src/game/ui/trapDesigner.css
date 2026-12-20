@@ -28,30 +28,12 @@
   min-height: var(--tap);
   padding: 5px 13px;
   font-size: inherit;
-  color: #f4ebd2;
-  background: #34413e;
-  border: 1px solid #52605a;
-  box-shadow: inset 0 -2px #192323;
   gap: 5px;
   white-space: nowrap;
 }
-.trap-designer button:hover:not(:disabled) {
-  border-color: #d3a360;
-  background-color: #46584f;
-}
 .trap-designer .btn[aria-pressed='true'],
 .trap-designer .btn.bench-strong {
-  background: #eab058;
-  color: #271e10;
-  border-color: #ffce7e;
-  box-shadow:
-    inset 0 0 0 2px #a26426,
-    inset 0 0 0 3px #ffd187;
   font-weight: 700;
-}
-.trap-designer .btn[aria-pressed='true']:hover,
-.trap-designer .btn.bench-strong:hover {
-  background-color: #f4bf6f;
 }
 .trap-designer .btn:disabled {
   opacity: 0.54;
@@ -205,9 +187,10 @@
   font-size: 0.93em;
   padding: 5px 1px;
   line-height: 1.02;
-  background: #2c3938;
-  border: 1px solid #48544b;
-  box-shadow: inset 0 -2px #192222;
+  background: none;
+  color: var(--color-chalk);
+  border: 0;
+  border-image: var(--art-tile);
 }
 .stock-choice img {
   width: 31px;
@@ -219,14 +202,14 @@
   width: 28px;
   height: 40px;
 }
-.stock-choice[aria-pressed='true'] {
-  background: #554026;
-  color: #ffdd91;
-  box-shadow: inset 0 0 0 2px #dda34f;
-  border-color: #876431;
+.stock-choice:not([aria-pressed='true']):hover {
+  border-image: var(--art-tile-hv);
 }
-.stock-choice[aria-pressed='true']:hover {
-  background-color: #614729 !important;
+.stock-choice[aria-pressed='true'],
+.stock-choice:active {
+  color: #ffe2a3;
+  text-shadow: 0 1px 2px #000;
+  border-image: var(--art-tile-on);
 }
 .bench-detail {
   margin-top: 12px;
@@ -293,7 +276,7 @@
   white-space: nowrap;
   color: #f1ce8e;
 }
-.bench-price span {
+.bench-price:not(.bench-materials) > span {
   color: #fff1cd;
   font-size: 1.1em;
 }
@@ -459,7 +442,7 @@
 .bench-foot,
 .bench-rack {
   border: 0;
-  border-image: url('/ui/dock.webp') 46 fill / 15px stretch;
+  border-image: var(--art-iron);
   padding-inline: max(var(--pad), 12px);
 }
 .bench-head,
@@ -470,38 +453,21 @@
   padding-top: 3px;
   background: #172128;
 }
-.trap-designer .btn:not([aria-pressed='true']):not(.bench-strong) {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  border-image: url('/ui/plaque.webp') 34 fill / 8px stretch;
+/* Button faces and selections use the same atlas as the yard. */
+.trap-designer .btn[aria-pressed='true']:hover,
+.trap-designer .btn:not(.bench-strong, :disabled):active {
+  border-image: var(--art-plaque-on);
 }
-.trap-designer .btn:is([aria-pressed='true'], .bench-strong) {
-  border: 0;
-  box-shadow: none;
-  background: none;
-  border-image: url('/ui/button.webp') 40 fill / 11px stretch;
-  color: #281907;
-  text-shadow: 0 1px #ffd997;
+.trap-designer .btn.bench-strong {
+  border-image: var(--art-go);
+  color: #2a1806;
+  text-shadow: 0 1px #f8d79a;
 }
-.trap-designer .btn:hover:not(:disabled) {
-  filter: brightness(1.15);
+.trap-designer .btn.bench-strong:not(:disabled):hover {
+  border-image: var(--art-go-hv);
 }
-.trap-designer .stock-choice {
-  background: none;
-  box-shadow: none;
-  border: 0;
-  border-image: url('/ui/tile.webp') 46 fill / 9px stretch;
-}
-.trap-designer .stock-choice[aria-pressed='true'] {
-  color: #ffda91;
-  text-shadow: 0 1px #17120d;
-  outline: 2px solid #f3b34f;
-  outline-offset: -2px;
-  filter: brightness(1.22);
-}
-.trap-designer .stock-choice:hover {
-  filter: brightness(1.26);
+.trap-designer .btn.bench-strong:not(:disabled):active {
+  border-image: var(--art-go-on);
 }
 .bench-log .btn[aria-pressed] {
   text-align: left;
@@ -744,7 +710,7 @@
   .bench-head h1 {
     font-size: 1.12em;
   }
-  .bench-head .btn span:not(.icon),
+  .bench-head [aria-label='Leave designer'] span:not(.icon),
   .bench-head img {
     display: none;
   }
@@ -849,8 +815,13 @@
     line-height: 1;
     font-size: 13px;
   }
-  .bench-price span {
+  .bench-price:not(.bench-materials) > span {
     display: block;
+  }
+  .bench-materials .cost {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
   }
   .bench-rack {
     border-left: 0;
@@ -946,8 +917,25 @@
 .bench-foot .btn {
   flex-shrink: 0;
 }
-.trap-designer .bench-foot .test-edit {
-  padding-inline: 14px;
+.trap-designer :is(.bench-head, .bench-foot, .bench-sheet) .btn.bench-strong {
+  padding-inline: 18px;
+}
+@media (max-width: 990px), (max-height: 700px) {
+  .bench-foot [aria-label='Raider start'] .icon {
+    display: none;
+  }
+  .trap-designer .bench-foot [aria-label='Raider start'] {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 420px) {
+  .trap-designer :is(.bench-head, .bench-foot) .btn.bench-strong {
+    padding-inline: 14px;
+  }
+  .bench-head .bench-location,
+  .bench-foot [aria-label='Test with raider'] .icon {
+    display: none;
+  }
 }
 .test-time {
   min-height: 40px;
