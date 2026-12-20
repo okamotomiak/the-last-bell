@@ -146,3 +146,31 @@
     gap: 3px;
   }
 }
+/* Only the workshop owns the yard while a line is being drawn. */
+.stage:has(.rope-work) :is(.tab, .yardview .tag, .yardview .lead) {
+  display: none;
+}
+.rope-learn {
+  color: var(--color-ochre);
+}
+.rope-work .rope-bottom label {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .rope-work .rope-row label {
+    margin: 0;
+  }
+  .rope-work input[type='range'] {
+    width: min(72px, 11vw);
+  }
+  .rope-work select[aria-label='Choose rope'] {
+    max-width: 142px;
+  }
+  .rope-work .panel.rope-save:has(form) {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    background: var(--color-pitch);
+    min-width: min(295px, 90vw);
+  }
+}

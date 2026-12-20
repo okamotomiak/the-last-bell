@@ -34,7 +34,7 @@ export function CameraRig({ s }: { s: Scenario }) {
   useEffect(() => { const f = frame(s, aspect, side), o = ctl.current; home.current = f.d; camera.position.set(...f.eye); if (camera instanceof THREE.PerspectiveCamera) { camera.fov = FOV; camera.updateProjectionMatrix(); } o?.target.set(...f.look); o?.update(); }, [side, s.id, shape, home0, playing]); // eslint-disable-line
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const g = useGame.getState(), el = e.target as HTMLElement, arrow = e.code.startsWith('Arrow'); if (e.defaultPrevented || e.isComposing || el.closest('button,summary,a') || typing(el) || e.metaKey || e.ctrlKey || e.altKey || g.dialog || g.leaving || g.ending || !['play', 'guide'].includes(g.screen) || el.closest('.menu[open]')) return;
+      const g = useGame.getState(), el = e.target as HTMLElement, arrow = e.code.startsWith('Arrow'); if (g.practice || e.defaultPrevented || e.isComposing || el.closest('button,summary,a') || typing(el) || e.metaKey || e.ctrlKey || e.altKey || g.dialog || g.leaving || g.ending || !['play', 'guide'].includes(g.screen) || el.closest('.menu[open]')) return;
       if (g.cinema && e.code !== 'Space') g.set({ cinema: false }); const id = arrow ? e.key : meaning(e, 'build', g.own, g.single);
       if (id && WAY[id] && !(arrow && (g.phase === 'review' || (g.phase === 'build' && g.sel) || isPlacing(g.tool) || el.matches('input,[role=slider]')))) { live.keys.set(e.code, WAY[id]); if (arrow) e.preventDefault(); }
       if (id === 'focus') focusSelected(); if (id === 'yard') { const f = frame(s, aspect, g.side); camera.position.set(...f.eye); ctl.current?.target.set(...f.look); player.focus = null; }

@@ -78,17 +78,19 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
 const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, [kind]) => add(sum, PRICE[kind]), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
 function Tile({ t, L }: { t: Tool; L: Ledger }) {
-  const {postHeight, tree, deadfall, stones, plan} = useGame(g => g.wall);
+  const {postHeight, tree, deadfall, stones, plan, swing} = useGame(g => g.wall);
   const drop = t === 'logroll' && deadfall && !plan ? deadfall : undefined;
-  const on = useGame(g => g.tool === t && !(t === 'logroll' && plan)), a = drop ? {name: dropTitle(drop), line: dropHint(drop)} : about(t)!, lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known), p = drop ?
+  const on = useGame(g => g.tool === t && !(t === 'logroll' && plan)), a = drop ? {name: dropTitle(drop), line: dropHint(drop)} : t==='logroll' && swing && !plan ? {name: 'Swing '+(swing==='beam'?'log':SPEC[swing].name.toLowerCase()),line:'A load held between two trees.'} : about(t)!, lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known), p = drop ?
     [times(PRICE.post,4), PRICE.plank, times(PRICE.stone,stones ?? 3), times(tieLock('iron',L.known) ? TIE.rope : TIE.iron,2)].reduce<Price>((a,b)=>add(a,b),{})
+    : t==='logroll' && swing && !plan ? add(times(PRICE.post,4), PRICE[swing], swing==='beam'?3:1)
     : t === 'post' ? times(PRICE.post, riseShare({kind:t,tree:tree || undefined,postHeight})) : priceOfTool(t);
   if (lock) return <button type="button" className="tile shut" title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
     const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
     return <button type="button" className="tile" title={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}><Icon n={t} size={24} /><span>{a.name}{n > 0 && <b className="num warm"> {n}</b>}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
   }
-  return <button type="button" className="tile" aria-pressed={on} title={`${a.name}, ${priceText(p)}. ${a.line}`} aria-label={`${a.name}, ${priceText(p)}. ${a.line}`} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={24} /><span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
+  const label=(t==='logroll'?'Trap kits · ':'')+a.name+', '+priceText(p)+'. '+a.line;
+  return <button type="button" className="tile" aria-pressed={on} title={label} aria-label={label} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={24} /><span>{t==='logroll'?'Trap kits':a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {

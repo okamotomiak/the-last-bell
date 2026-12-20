@@ -8,6 +8,7 @@ import { clearYard, command, copy, duplicate, exportJson, faster, importFile, la
 import { Bench } from './Bench.tsx';
 import { mountMusic } from './music.ts';
 import { SuspensionView } from './view/SuspensionView.tsx';
+import { TrapSchool } from './ui/TrapSchool.tsx';
 import { RopeWorkshop } from './ui/RopeWorkshop.tsx';
 import { RiggingView } from './view/Rigging.tsx';
 import { LoadKey } from './ui/Ropes.tsx';
@@ -82,7 +83,7 @@ for (const t of ['select', 'post', 'beam', 'stone', 'fasten', 'erase', 'archer',
 const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext']);
 function keys(e: KeyboardEvent) {
   const el = e.target as HTMLElement, g = useGame.getState(), alt = e.altKey && !e.getModifierState('AltGraph'), mod = (e.metaKey || e.ctrlKey) && !e.getModifierState('AltGraph'), k = e.key.toLowerCase();
-  if (e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
+  if (g.practice || e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
   if (k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
   if (g.screen !== 'play' || g.dialog || typing(el) || alt) return;
   if (mod) { if (g.ground || g.leaving || g.ending || !open4work(g) || !(k === 'z' || (k === 'y' && e.ctrlKey))) return; e.preventDefault(); if (k === 'y' || e.shiftKey) g.redo(); else g.undo(); return; }
@@ -101,6 +102,8 @@ export default function Game() {
   useEffect(() => { void boot(); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
+  const practice = useGame(g => g.practice);
+  if (practice) return <TrapSchool site={practice.site} leave={practice.leave}/>;
   if (!loaded) return <div className="loading">Opening the yard</div>;
   return (
     <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-mode={modeOf(sid)}>

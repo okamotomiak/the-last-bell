@@ -41,6 +41,7 @@ const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'bac
 const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single'] as const;
 
 interface State {
+  practice?: {site: Scenario; leave: () => void};
   screen: Screen;
   journey: Journey;
   arrival: boolean;
@@ -264,10 +265,10 @@ export const small = () => typeof innerWidth !== 'undefined' && (innerHeight < 5
 const has = (flag: string) => typeof location !== 'undefined' && new URLSearchParams(location.search).has(flag);
 export const useGame = create<State>((set, get) => {
   const snap = (): Snap => ({ bp: get().bp, sv: get().sv, siege: get().siege });
-  const store = () => { const s = get(); if (modeOf(s.sid) === 'survival') keep('survival', s.sv); else keep(`bp:${s.sid}`, s.bp); };
+  const store = () => { const s = get(); if (s.practice) return; if (modeOf(s.sid) === 'survival') keep('survival', s.sv); else keep(`bp:${s.sid}`, s.bp); };
   let row = '';
   const remember = (p: Partial<State>, tag = '') => { const more = tag && tag === row && get().past.length; row = tag; set({ ...p, past: more ? get().past : [...get().past.slice(-99), snap()], future: [] }); store(); };
-  const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
+  const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone && !get().practice) keep(`siege:${get().sid}`, to.siege); };
   return {
     journey:firstJourney(), arrival:false,
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
@@ -278,7 +279,7 @@ export const useGame = create<State>((set, get) => {
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
-      const s = get(), m = modeOf(s.sid); if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? LONG;
+      const s = get(), m = modeOf(s.sid); if (s.practice) return s.practice.site; if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? LONG;
       const x = m === 'simulator' ? { ...s.siege, weather: labWeather(s.dials, s.siege) } : s.siege; return steady(siegeScenario(x, s.bp.pieces.filter(p => p.kind === 'ballista').map(p => p.id)));
     },
     boot: async () => {

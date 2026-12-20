@@ -42,7 +42,7 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
 };
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
-function Tile({ t, left }: { t: Tool; left: number }) {
+function Tile({ t, left, kits }: { t: Tool; left: number; kits: boolean }) {
   const on = useGame(g => g.tool === t && !(t === 'logroll' && g.wall.plan)), a = about(t)!;
   const {tree,swing,postHeight,deadfall,stones} = useGame(g=>g.wall);
   const anchor = t==='post' && tree, load = t==='logroll' ? swing : undefined;
@@ -52,8 +52,8 @@ function Tile({ t, left }: { t: Tool; left: number }) {
     t === 'post' ? Math.ceil(SPEC.post.cost * riseShare({kind:t,tree:tree || undefined,postHeight})) : toolCost(t);
   const over = credits > left;
   const extra = isBuild(t) || t === 'arch' || (!anchor && isPieceTool(t) && !isTrap(t) && !LOOSE.includes(t) && (isWood(t) || isStone(t)));
-  const price = `${shown}, ${credits} credits${extra ? ' plus automatic ties where needed' : ''}. ${drop ? dropHint(drop) : load ? 'Two trees, a hanging load and a tripwire.' : anchor ? 'Supports a hanging load.' : a.line}`;
-  return <button type="button" className="tile" aria-pressed={on} title={price} aria-label={price} data-dear={over} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={26} /><span>{shown}</span><i className="num">{credits}{extra && '+'}</i><Kbd k={t} /></button>;
+  const price = `${kits ? 'Trap kits · ' : ''}${shown}, ${credits} credits${extra ? ' plus automatic ties where needed' : ''}. ${drop ? dropHint(drop) : load ? 'Two trees, a hanging load and a tripwire.' : anchor ? 'Supports a hanging load.' : a.line}`;
+  return <button type="button" className="tile" aria-pressed={on} title={price} aria-label={price} data-dear={over} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={26} /><span>{kits ? 'Trap kits' : shown}</span><i className="num">{credits}{extra && '+'}</i><Kbd k={t} /></button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
@@ -78,7 +78,7 @@ export function Dock() {
         </div>}
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}{!s.fixed && <RopeTile />}</div>
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
-        {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} />)}{g.kinds.includes('logroll') && <TrapTile />}</div></div>)}
+        {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} kits={t==='logroll' && !s.fixed && s.allowed.includes('post') && s.allowed.includes('beam')} />)}{g.kinds.includes('logroll') && <TrapTile />}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
       <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
@@ -88,8 +88,13 @@ export function Dock() {
 /** Opens this object's page in the field guide. */
 export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
+function KitHint() {
+  const s=useScenario();
+  return <p className="tip panel"><b>Log roll. </b>{!s.fixed && s.allowed.includes('post') && s.allowed.includes('beam') ? 'Choose Trap type to switch to a swinging load or deadfall.' : about('logroll')?.line} <About id="logroll"/></p>;
+}
 export function Tip() {
   const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall', 'dialog'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
+  if (!tag && tool==='logroll' && !wall.plan && !wall.swing && !wall.deadfall && !ledger) return <KitHint/>;
   if (!tag && tool==='logroll' && wall.plan) return <p className="tip panel"><b>{wall.plan.name}</b> · Turn to aim. Place the entire trap on level ground.</p>;
   if (!tag && tool==='logroll' && wall.deadfall) return <p className="tip panel"><b>{dropTitle(wall.deadfall)}</b> · {dropHint(wall.deadfall)} Select the deck to change its release.</p>;
   if (!tag && tool==='logroll' && wall.swing) return <p className="tip panel">Place both trees together. Select the hanging load to adjust its release.</p>;
@@ -126,7 +131,7 @@ export function Adjust() {
               size({swing: v==='beam' || v==='stone' || v==='plank' ? v : undefined,
                 deadfall: v==='grate' || v==='chute' ? v : undefined});
             }}>
-              <option value="roll">Roll</option>
+              <option value="roll">Log roll</option>
               {([['beam','Swing log'],['stone','Swing stone'],['plank','Swing deck']] as const)
                 .filter(([k])=>s.allowed.includes(k) && (!ledger || !lockOf(k,ledger.known)))
                 .map(([k,name]) => <option key={k} value={k}>{name}</option>)}

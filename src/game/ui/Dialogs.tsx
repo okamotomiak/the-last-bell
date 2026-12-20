@@ -1,4 +1,5 @@
 'use client';
+import { practiceTraps } from '../practice.ts';
 import { useState } from 'react';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
@@ -48,10 +49,14 @@ function Drafts({ close }: { close: () => void }) {
     </Dialog>
   );
 }
+function LearnTraps() {
+  const ok=useGame(g=>g.phase==='build'&&!g.ground&&!g.arrival&&(g.screen==='play'||g.screen==='title'));
+  return ok ? <button type="button" className="item" onClick={practiceTraps}><Icon n="fasten" size={23} /><span>Trap lessons · Practice without changing your yard</span></button> : null;
+}
 function Help({ close }: { close: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches;
   return (
-    <Dialog title="How to play" close={close}>
+    <Dialog title="How to play" close={close}><LearnTraps />
       <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
       <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
       {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it, with Shift for small steps. Shift and scroll, or Page Up and Page Down, raise and lower it.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}
@@ -62,4 +67,4 @@ function Help({ close }: { close: () => void }) {
     </Dialog>
   );
 }
-export function Dialogs() { const { dialog, set } = usePick('dialog', 'set'), close = () => set({ dialog: null }); return dialog === 'settings' ? <Settings close={close} /> : dialog === 'drafts' ? <Drafts close={close} /> : dialog === 'help' ? <Help close={close} /> : dialog === 'keys' ? <Dialog title="Keyboard shortcuts" close={close}><Shortcuts /></Dialog> : null; }
+export function Dialogs() { const { dialog, set } = usePick('dialog', 'set'), close = () => set({ dialog: null }); return dialog === 'settings' ? <Settings close={close} /> : dialog === 'drafts' ? <Drafts close={close} /> : dialog === 'help' ? <Help close={close} /> : dialog === 'keys' ? <Dialog title="Keyboard shortcuts" close={close}><LearnTraps /><Shortcuts /></Dialog> : null; }

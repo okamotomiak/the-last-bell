@@ -16,6 +16,9 @@ import {
 } from '../../sim/model.ts';
 import { add, rot } from '../../sim/math.ts';
 import { attached, movePiece } from '../editing.ts';
+import { practiceTraps } from '../practice.ts';
+import type { Prompt } from '../trapLessons.ts';
+import { Icon } from './icons.tsx';
 import { useGame } from '../store.ts';
 import { live } from '../view/live.ts';
 import { connect, drawWire, knots, knotWorld, lengthOf, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
@@ -88,7 +91,14 @@ function focus(bp: Blueprint, w: number, h: number, id?: string): Frame {
   return { centre, scale: Math.max(24, Math.min(w / 10, (h - 110) / 6.5)) };
 }
 
-function Bench({ initial }: { initial?: string }) {
+export interface GuideStep {
+  action: Prompt;
+  preview: boolean;
+  advance: () => void;
+  tested: () => void;
+  angle: 'side' | 'front';
+}
+export function Bench({ initial, guide, done }: { initial?: string; guide?: GuideStep; done?: () => void }) {
   const { bp, edit, undo, redo, past, future, phase, fastenWith } = usePick(
     'bp',
     'edit',
@@ -104,7 +114,7 @@ function Bench({ initial }: { initial?: string }) {
   const svg = useRef<SVGSVGElement>(null),
     grab = useRef<Grab | null>(null);
   const [{ w, h }, resize] = useState({ w: 0, h: 0 });
-  const [view, viewAs] = useState<View>('yard'),
+  const [freeView, viewAs] = useState<View>('yard'),
     [frame, reframe] = useState<Frame>(() => focus(bp, 960, 580));
   const [snap, setSnap] = useState(true),
     [mode, setMode] = useState<Mode>(initial ? 'edit' : 'line');
@@ -120,6 +130,16 @@ function Bench({ initial }: { initial?: string }) {
     [testing, busy] = useState(false);
   const worker = useRef<Worker | null>(null);
   const trialFrame = trial?.frames[tick];
+  const view = guide ? (trial ? (freeView === 'yard' ? guide.angle : freeView) : (guide.action.view ?? 'yard')) : freeView;
+  const complete = !!trial && tick === trial.frames.length - 1;
+  useEffect(() => {
+    if (complete) guide?.tested();
+  }, [complete, guide?.tested]);
+  useLayoutEffect(() => {
+    if (!guide || view === 'yard' || !w || !h) return;
+    const scale = Math.min(w / 10, (h - 60) / 7);
+    reframe({ centre: [0, view === 'plan' ? 0 : 2.2, view === 'side' ? 1 : 0], scale: Math.max(scale, 8) });
+  }, [w, h, view, !!guide]);
   // A keyboard undo, sale or falling support can invalidate a partial gesture.
   useLayoutEffect(() => {
     if (start && !bp.pieces.some((q) => q.id === start.id)) clearGesture();
@@ -177,13 +197,21 @@ function Bench({ initial }: { initial?: string }) {
     clearGesture();
     setTrialId(id);
     busy(true);
-    const job = (worker.current = new Worker(new URL('../ropeTrial.worker.ts', import.meta.url), { type: 'module' }));
+    let job: Worker;
+    try {
+      job = new Worker(new URL('../ropeTrial.worker.ts', import.meta.url), { type: 'module' });
+      worker.current = job;
+    } catch {
+      busy(false);
+      warn('Test unavailable. Try again or return to the build.');
+      return;
+    }
     const finish = (result: Trial | null) => {
       if (worker.current !== job) return;
       resetTrial();
       if (result) {
         simulate(result);
-        if (view === 'yard') switchView('side');
+        if (!guide && view === 'yard') switchView('side');
       } else warn('Could not test this layout. The yard is unchanged.');
     };
     job.onmessage = (e) => finish(e.data);
@@ -192,12 +220,12 @@ function Bench({ initial }: { initial?: string }) {
   }
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || (e.target as HTMLElement)?.matches('input,select,textarea')) return;
+      if (guide || e.key !== 'Escape' || (e.target as HTMLElement)?.matches('input,select,textarea')) return;
       e.preventDefault();
       e.stopPropagation();
       if (trial || testing) resetTrial();
       else if (start || mode === 'wire' || mode === 'via') f ? select(f.id) : tool('line');
-      else close();
+      else (done ?? close)();
     }
     window.addEventListener('keydown', escape, true);
     return () => window.removeEventListener('keydown', escape, true);
@@ -436,12 +464,19 @@ function Bench({ initial }: { initial?: string }) {
     } else warn('Choose another part to finish the rope.');
   }
   const first = start ?? drag?.knot;
+  const report =
+    trial &&
+    (complete
+      ? trial.note
+      : trial.releaseFrame >= 0 && tick < trial.releaseFrame
+        ? 'Watch the rope for the release.'
+        : 'Watch the load. Drag the slider to rewind.');
   const help =
     hint ||
     (testing
       ? 'Testing a copy of the yard…'
-      : trial
-        ? trial.note
+      : report
+        ? report
         : !lines.length && !f
           ? 'Place posts and a beam from the bar below, then reopen Ropes.'
           : mode === 'wire'
@@ -451,17 +486,23 @@ function Bench({ initial }: { initial?: string }) {
             : mode === 'via'
               ? 'Choose a dot on a third part for the pulley.'
               : mode === 'move'
-                ? 'Drag a part to move it. Use the side grid to set its height.'
+                ? 'Drag a part to move it. Use the front or side grid to set its height.'
                 : mode === 'line'
                   ? first
                     ? 'Choose a dot on another part.'
-                    : 'Tap two dots to tie a rope. Drag empty space to look around.'
+                    : 'Tap a dot on each part. Use a grid if the dots overlap.'
                   : f?.cable
                     ? 'Drag a knot to move it. Add a pulley or draw a tripwire.'
                     : 'Choose a rope, then pick a release.');
   const lineStart = first && bp.pieces.some((q) => q.id === first.id) ? proj(first) : undefined;
   const isGrid = view !== 'yard',
     editing = !!trial || testing;
+  const crowded = view === 'yard' && lines.length > 8;
+  const spot = guide?.action.point && screen(guide.action.point);
+  const origin = guide?.action.from && screen(guide.action.from);
+  const lifting = !!(origin && spot && guide?.action.view === 'front');
+  const [liftAt, moveLift] = useState<number>();
+  const liftY = liftAt !== undefined && lifting ? Math.min(origin!.y, Math.max(spot!.y, liftAt)) : undefined;
   const ids = bp.pieces.filter((p) => cableHost(p) || p.sling || p.cargo);
   return (
     <section aria-label="Rope workshop" className="rope-work" data-grid={isGrid}>
@@ -471,14 +512,14 @@ function Bench({ initial }: { initial?: string }) {
         aria-label="Rope points"
         width="100%"
         height="100%"
-        onPointerDown={down}
-        onPointerMove={move}
+        onPointerDown={guide && !trial ? undefined : down}
+        onPointerMove={guide && !trial ? undefined : move}
         onPointerUp={up}
         onPointerCancel={clearGesture}
         onPointerLeave={() => {
           if (!grab.current) point(undefined);
         }}
-        onWheel={(e) => zoom(Math.exp(-Math.sign(e.deltaY) * 0.13))}
+        onWheel={guide && !trial ? undefined : (e) => zoom(Math.exp(-Math.sign(e.deltaY) * 0.13))}
       >
         {isGrid && (
           <>
@@ -525,8 +566,8 @@ function Bench({ initial }: { initial?: string }) {
                   strokeDasharray="8 6"
                   fill="none"
                 />
-                <text className="rig-axis" x={16} y={h - 95}>
-                  ↓ Raiders
+                <text className="rig-axis" x={16} y={h - (guide && !trial ? 20 : 80)}>
+                  ↑ Raiders
                 </text>
               </>
             )}
@@ -570,73 +611,87 @@ function Bench({ initial }: { initial?: string }) {
           </>
         )}
         {!editing &&
-          lines.map(({ p, a, b, dots }) => (
-            <g key={p.id} opacity={skip.includes(p.id) ? 0.3 : 1} data-host={p.id}>
-              <line
-                x1={a.x}
-                x2={b.x}
-                y1={a.y}
-                y2={b.y}
-                stroke={part === p.id ? amber : white}
-                opacity={part === p.id ? 0.92 : 0.36}
-                strokeWidth={part === p.id ? 6 : 2}
-              />
-              {mode !== 'move' &&
-                mode !== 'wire' &&
-                dots.map((d, i) => (
-                  <circle key={i} cx={d.x} cy={d.y} r={snap ? 5.5 : 3.5} stroke="#211707" strokeWidth={2} fill={white} />
-                ))}
-            </g>
-          ))}
-        {targets.map(({ q, ends, wire }) => {
-          const active = q === f,
-            col = active ? amber : '#deb478';
-          return (
-            <g key={q.id} data-rope={q.id}>
-              {ends.length > 0 && (
-                <>
-                  <polyline points={path(ends)} fill="none" stroke="#231808" strokeWidth={active ? 6 : 4} />
-                  <polyline
-                    points={path(ends)}
-                    fill="none"
-                    stroke={col}
-                    strokeWidth={active ? 3.4 : 2.2}
-                    strokeDasharray={q.cable?.slack ? '7 3' : undefined}
-                  />
-                  {ends.map((d, i) =>
-                    d.end === 'via' ? (
-                      <g key={i} transform={'translate(' + d.x + ' ' + d.y + ')'}>
-                        <circle r={12} stroke={col} strokeWidth={3} fill="#302817" />
-                        <path d="M-10 0H10 M0 -10V10" stroke={col} strokeWidth="2.5" />
-                        <circle r={4} fill={white} />
-                      </g>
-                    ) : (
-                      <circle key={i} cx={d.x} cy={d.y} r={active ? 8 : 5} fill="#23180c" stroke={col} strokeWidth={3} />
-                    ),
-                  )}
-                </>
-              )}
-              {wire.length > 0 && (
-                <>
-                  <polyline points={path(wire)} fill="none" stroke="#361409" strokeWidth={6} />
-                  <polyline points={path(wire)} fill="none" stroke={red} strokeWidth={3} strokeDasharray="8 4" />
-                  {wire.map((d, i) => (
-                    <rect
+          !guide?.preview &&
+          !lifting &&
+          lines.map(({ p, a, b, dots }) => {
+            const quiet = crowded && near?.id !== p.id && f?.cable?.via?.id !== p.id && f?.a !== p.id && f?.b !== p.id;
+            return (
+              <g key={p.id} opacity={skip.includes(p.id) ? 0.3 : quiet ? 0.72 : 1} data-host={p.id}>
+                <line
+                  x1={a.x}
+                  x2={b.x}
+                  y1={a.y}
+                  y2={b.y}
+                  stroke={part === p.id ? amber : white}
+                  opacity={part === p.id ? 0.92 : 0.36}
+                  strokeWidth={part === p.id ? 6 : 2}
+                />
+                {mode !== 'move' &&
+                  mode !== 'wire' &&
+                  dots.map((d, i) => (
+                    <circle
                       key={i}
-                      x={d.x - 7}
-                      y={d.y - 7}
-                      width={14}
-                      height={14}
-                      stroke="#201a11"
+                      cx={d.x}
+                      cy={d.y}
+                      r={quiet ? 3 : snap ? 5.5 : 3.5}
+                      stroke="#211707"
                       strokeWidth={2}
-                      fill={red}
+                      fill={white}
                     />
                   ))}
-                </>
-              )}
-            </g>
-          );
-        })}
+              </g>
+            );
+          })}
+        {!guide?.preview &&
+          targets.map(({ q, ends, wire }) => {
+            const active = q === f,
+              col = active ? amber : '#deb478';
+            return (
+              <g key={q.id} data-rope={q.id}>
+                {ends.length > 0 && (
+                  <>
+                    <polyline points={path(ends)} fill="none" stroke="#231808" strokeWidth={active ? 6 : 4} />
+                    <polyline
+                      points={path(ends)}
+                      fill="none"
+                      stroke={col}
+                      strokeWidth={active ? 3.4 : 2.2}
+                      strokeDasharray={q.cable?.slack ? '7 3' : undefined}
+                    />
+                    {ends.map((d, i) =>
+                      d.end === 'via' ? (
+                        <g key={i} transform={'translate(' + d.x + ' ' + d.y + ')'}>
+                          <circle r={12} stroke={col} strokeWidth={3} fill="#302817" />
+                          <path d="M-10 0H10 M0 -10V10" stroke={col} strokeWidth="2.5" />
+                          <circle r={4} fill={white} />
+                        </g>
+                      ) : (
+                        <circle key={i} cx={d.x} cy={d.y} r={active ? 8 : 5} fill="#23180c" stroke={col} strokeWidth={3} />
+                      ),
+                    )}
+                  </>
+                )}
+                {wire.length > 0 && (
+                  <>
+                    <polyline points={path(wire)} fill="none" stroke="#361409" strokeWidth={6} />
+                    <polyline points={path(wire)} fill="none" stroke={red} strokeWidth={3} strokeDasharray="8 4" />
+                    {wire.map((d, i) => (
+                      <rect
+                        key={i}
+                        x={d.x - 7}
+                        y={d.y - 7}
+                        width={14}
+                        height={14}
+                        stroke="#201a11"
+                        strokeWidth={2}
+                        fill={red}
+                      />
+                    ))}
+                  </>
+                )}
+              </g>
+            );
+          })}
         {ghost && !isGrid && (
           <circle
             cx={screen([ghost.x, ghost.y, ghost.z]).x}
@@ -692,90 +747,195 @@ function Bench({ initial }: { initial?: string }) {
         {lineStart && mode === 'line' && (
           <circle cx={lineStart.x} cy={lineStart.y} r={9} fill={blue} stroke="#173b36" strokeWidth={3} />
         )}
+        {lifting && liftY !== undefined && (
+          <rect
+            x={origin!.x - frame.scale * 1.2}
+            width={frame.scale * 2.4}
+            y={liftY - 6}
+            height={12}
+            fill="#ebac59"
+            stroke="#f8edcc"
+            strokeWidth={2}
+          />
+        )}
+        {spot && origin && (
+          <g pointerEvents="none">
+            <line x1={origin.x} y1={origin.y} x2={spot.x} y2={spot.y} stroke="#17201d" strokeWidth="6" />
+            <line
+              x1={origin.x}
+              y1={origin.y}
+              x2={spot.x}
+              y2={spot.y}
+              stroke={view === 'plan' ? red : amber}
+              strokeWidth="3"
+              strokeDasharray="7 5"
+            />
+            <circle r={8} cx={origin.x} cy={origin.y} fill={blue} stroke="#17201d" strokeWidth="3" />
+          </g>
+        )}
       </svg>
-      <div className="rope-head panel">
-        <div className="rope-row">
-          {!editing && (
-            <>
-              <button className="btn" aria-pressed={mode === 'line'} onClick={() => tool('line')}>
-                Tie rope
-              </button>
-              {build && (
-                <button className="btn" aria-pressed={mode === 'move'} onClick={() => tool('move')}>
-                  Move part
-                </button>
-              )}
-              <button
-                className="btn"
-                title="Snap to marked knots, or choose Free to slide along a part"
-                aria-pressed={snap}
-                onClick={() => setSnap(!snap)}
-              >
-                {snap ? 'Snap on' : 'Free'}
-              </button>
-              <button
-                className="btn"
-                disabled={build && !past.length}
-                onClick={() => {
-                  clearGesture();
-                  undo();
-                }}
-              >
-                Undo
-              </button>
-              {build && (
-                <button
-                  className="btn"
-                  disabled={!future.length}
-                  onClick={() => {
-                    clearGesture();
-                    redo();
-                  }}
-                >
-                  Redo
-                </button>
-              )}
-            </>
+      {guide && !trial && (
+        <div className="lesson-actions" key={guide.action.label}>
+          {guide.preview && <span className="lesson-preview">What you’ll build</span>}
+          {lifting && (
+            <button
+              type="button"
+              className="lesson-grab"
+              aria-label="Drag the beam up"
+              style={{ left: origin!.x, top: origin!.y, width: frame.scale * 2.4 }}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                moveLift(origin!.y);
+              }}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  moveLift(e.clientY - svg.current!.getBoundingClientRect().top);
+              }}
+              onPointerCancel={() => moveLift(undefined)}
+              onPointerUp={(e) => {
+                moveLift(undefined);
+                if (e.clientY - svg.current!.getBoundingClientRect().top <= spot!.y + 25) guide.advance();
+                else warn('Drag higher, or tap the gold ring.');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  guide.advance();
+                }
+              }}
+            />
           )}
-          <select
-            aria-label="Rope view"
-            value={view}
-            onChange={(e) => {
-              clearGesture();
-              switchView(e.target.value as View);
-            }}
-          >
-            {!trial && <option value="yard">3D yard</option>}
-            {mode !== 'wire' && (
-              <>
-                <option value="front">Front grid</option>
-                <option value="side">Side grid</option>
-              </>
-            )}
-            <option value="plan">Top grid</option>
-          </select>
-          <button className="btn" aria-label="Zoom out" onClick={() => zoom(0.8)}>
-            −
-          </button>
-          <button className="btn" aria-label="Zoom in" onClick={() => zoom(1.25)}>
-            +
-          </button>
-          {build && !editing && (
-            <button className="btn" disabled={!lines.length} onClick={() => trialRun(f?.id)}>
-              Test {f ? 'release' : 'gravity'}
+          {spot ? (
+            <button
+              type="button"
+              data-tour-step="point"
+              aria-label={guide.action.label}
+              className="lesson-point"
+              style={{ left: spot.x, top: spot.y }}
+              onClick={guide.advance}
+            >
+              <span aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="go lesson-tool"
+              data-tour-step="tool"
+              disabled={testing}
+              onClick={guide.action.test ? () => trialRun(initial) : guide.advance}
+            >
+              <Icon n={guide.action.icon === 'rope' ? 'fasten' : (guide.action.icon ?? 'select')} size={26} />
+              {testing ? 'Testing…' : guide.action.label}
             </button>
           )}
-          <button className="go" onClick={editing ? resetTrial : close}>
-            {editing ? 'Back to build' : 'Done'}
-          </button>
+          {hint && (
+            <p className="panel lesson-error" role="alert">
+              {hint}
+            </p>
+          )}
         </div>
-        <div className={'rope-help' + (hint ? ' bad' : '')} role="status">
-          {help}
+      )}
+      {!guide && (
+        <div className="rope-head panel">
+          <div className="rope-row">
+            {!editing && (
+              <>
+                <button className="btn" aria-pressed={mode === 'line'} onClick={() => tool('line')}>
+                  Tie rope
+                </button>
+                {build && (
+                  <button className="btn" aria-pressed={mode === 'move'} onClick={() => tool('move')}>
+                    Move part
+                  </button>
+                )}
+                <button
+                  className="btn"
+                  title="Snap to marked knots, or choose Free to slide along a part"
+                  aria-pressed={snap}
+                  onClick={() => setSnap(!snap)}
+                >
+                  {snap ? 'Snap on' : 'Free'}
+                </button>
+                <button
+                  className="btn"
+                  disabled={build && !past.length}
+                  onClick={() => {
+                    clearGesture();
+                    undo();
+                  }}
+                >
+                  Undo
+                </button>
+                {build && (
+                  <button
+                    className="btn"
+                    disabled={!future.length}
+                    onClick={() => {
+                      clearGesture();
+                      redo();
+                    }}
+                  >
+                    Redo
+                  </button>
+                )}
+              </>
+            )}
+            <select
+              aria-label="Rope view"
+              value={view}
+              onChange={(e) => {
+                clearGesture();
+                switchView(e.target.value as View);
+              }}
+            >
+              {!trial && <option value="yard">3D yard</option>}
+              {mode !== 'wire' && (
+                <>
+                  <option value="front">Front grid</option>
+                  <option value="side">Side grid</option>
+                </>
+              )}
+              <option value="plan">Top grid</option>
+            </select>
+            <button className="btn" aria-label="Zoom out" onClick={() => zoom(0.8)}>
+              −
+            </button>
+            <button className="btn" aria-label="Zoom in" onClick={() => zoom(1.25)}>
+              +
+            </button>
+            {build && !editing && (
+              <button className="btn" disabled={!lines.length} onClick={() => trialRun(f?.id)}>
+                Test {f ? 'release' : 'gravity'}
+              </button>
+            )}
+            {!editing && build && !done && (
+              <button className="btn rope-learn" type="button" onClick={practiceTraps}>
+                Trap lessons
+              </button>
+            )}
+            <button className="go" onClick={editing ? resetTrial : (done ?? close)}>
+              {editing ? 'Back to build' : 'Done'}
+            </button>
+          </div>
+          <div className={'rope-help' + (hint ? ' bad' : '')} role="status">
+            {help}
+          </div>
         </div>
-      </div>
+      )}
       <div className="rope-bottom">
         {trial ? (
           <div className="panel rope-row rope-scrub">
+            {guide && (
+              <select
+                aria-label="Test view"
+                value={freeView === 'yard' ? guide.angle : freeView}
+                onChange={(e) => viewAs(e.target.value as View)}
+              >
+                <option value="side">Side</option>
+                <option value="front">Front</option>
+                <option value="plan">Top</option>
+              </select>
+            )}
             <button
               className="btn"
               onClick={() => {
@@ -783,7 +943,7 @@ function Bench({ initial }: { initial?: string }) {
                 pause(!paused);
               }}
             >
-              {paused ? 'Play' : 'Pause'}
+              {complete ? 'Replay' : paused ? 'Play' : 'Pause'}
             </button>
             <span>{(tick / trial.fps).toFixed(2)} s</span>
             <input
@@ -800,7 +960,8 @@ function Bench({ initial }: { initial?: string }) {
             <b>{trialId && trial.releaseFrame >= 0 ? (tick >= trial.releaseFrame ? 'Released' : 'Held') : 'Gravity'}</b>
           </div>
         ) : (
-          !testing && (
+          !testing &&
+          !guide && (
             <>
               <div className="panel rope-row">
                 {!!ropes.length && (
@@ -841,12 +1002,16 @@ function Bench({ initial }: { initial?: string }) {
                   <>
                     {f.cable && (
                       <>
-                        <span className="num">{lengthOf(bp.pieces, f).toFixed(2)} m</span>
+                        <span className="num" title="Total rope length including slack">
+                          {lengthOf(bp.pieces, f).toFixed(2)} m
+                        </span>
                         {build && (
                           <label>
-                            Slack{' '}
+                            Slack {Number(f.cable.slack ?? 0).toFixed(2)} m
                             <input
                               type="range"
+                              aria-label="Rope slack"
+                              aria-valuetext={(f.cable.slack ?? 0).toFixed(2) + ' m'}
                               min={0}
                               max={3}
                               step={0.05}

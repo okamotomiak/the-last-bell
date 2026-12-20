@@ -13,7 +13,7 @@ async function refresh() {
   usePlans.setState({ plans: await loadTrapPlans() });
 }
 
-export function SaveTrap({ bp, id }: { bp: Blueprint; id: string }) {
+export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSaved?: (name:string)=>void }) {
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -37,6 +37,7 @@ export function SaveTrap({ bp, id }: { bp: Blueprint; id: string }) {
       await refresh();
       setName(null);
       setConfirm(false);
+      onSaved?.(name.trim());
       say('Saved ' + name.trim() + ' · Select Plans to place it again');
     } finally {
       setBusy(false);
