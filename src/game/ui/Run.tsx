@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import * as THREE from 'three';
 import { treatment } from '../trials.ts';
 import { chooseAll, MANY, squadOf } from '../squad.ts';
-import { label, type UnitKind } from '../../sim/model.ts';
+import { label, pieceLabel, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
 import { canOrder, command, jump, leap, orderLimits, seek, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
@@ -21,6 +21,13 @@ import { Icon, ResultBell } from './icons.tsx';
 export const EV: Partial<Record<EvType, string>> = {
   split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', chop: 'axeman', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
   'capture-start': 'bell', 'capture-lost': 'hold', captured: 'bell', retreat: 'fall', win: 'check', lose: 'close', down: 'people', hurt: 'people', repair: 'repair', trap: 'caltrops', order: 'captain', wave: 'captain', built: 'hammer', raised: 'hammer', learnt: 'research', born: 'villager', refused: 'close', salvage: 'erase', hide: 'house', sally: 'sally', gate: 'gate', fired: 'catapult', wrecked: 'broken', muster: 'people', manned: 'crew', drop: 'rocks', splash: 'oil', dodge: 'turn',
+};
+export const eventIcon = (e: import('../../sim/tune.ts').SimEvent) => {
+  const device = e.device;
+  return device === 'alarm' ? 'bell' : device === 'trip' ? 'caltrops' :
+    device === 'bolt' ? 'crossbow' : device === 'water' || device === 'slick' ? 'oil' :
+    device === 'move' || device === 'stop' ? 'gate' : device === 'jam' ? 'warn' :
+    device === 'cut' || e.rope === 'paid' ? 'fasten' : EV[e.type] ?? 'dot';
 };
 export const toneOf = (e: { type: EvType }) => (['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'lose', 'captured', 'breach'].includes(e.type) ? 'bad' : ['win', 'capture-lost', 'repair', 'part', 'down', 'retreat'].includes(e.type) ? 'good' : ['impact', 'ignite', 'chop', 'capture-start', 'climb', 'docked', 'ladder-up'].includes(e.type) ? 'warm' : 'dim');
 
@@ -66,19 +73,19 @@ export function Orders() {
   const squad = squadOf(useGame.getState());
   const limits = orderLimits();
   const targetName = (id: string) => humanName({ id })?.split(' ')[0] ?? label(id);
-  const marks = aiming ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.type === 'captain') && !isDown(r, b.id, c)).slice(0, 5) : [], gone = o.target && (isDown(r, o.target, c) || !r.bodies.some(b => b?.id === o.target && alive(b, c))), mine = sel && isFoe(r, sel) && sel !== o.target ? sel : null, all = o.open.length >= can.gates.length;
+  const marks = aiming ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.type === 'captain') && !isDown(r, b.id, c)).slice(0, 5) : [], gone = o.target && (isDown(r, o.target, c) || !r.bodies.some(b => b?.id === o.target && alive(b, c))), mine = sel && isFoe(r, sel) && sel !== o.target ? sel : null, all = can.gates.every(id=>o.open.includes(id));
   return (
     <div className="orders" role="toolbar" aria-label="Orders">
       {aiming && <div className="panel aim" role="status"><p>Tap a raider or an engine</p>{marks.map(b => <button type="button" key={b.id} className="btn" onClick={() => order({ type: 'target', id: b.id })}>{rosterLabel(b)}</button>)}</div>}
       {r.scenario.roadOrders && <RoadOrders r={r}/>}
-      {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{label(id)} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
+      {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{pieceLabel(id,bp.pieces.find(p=>p.id===id))} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
       {squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
       <div className="cmds" aria-label="Whole army">
         {can.target && <Cmd i={1} n="target" text={aiming ? 'Cancel' : o.target && !gone ? `On ${targetName(o.target)}` : mine ? `Focus ${targetName(mine)}` : 'Focus'} on={aiming || (!!o.target && !gone)} title="Everyone who can shoots at one target" />}
         {can.stance && <Cmd i={2} reason={limits[2]} state={o.stance === 'hold' ? 'Holding' : 'Falling back'} n={o.stance === 'hold' ? 'fall' : 'hold'} text={o.stance === 'hold' ? 'Fall back' : 'Hold'} on={o.stance === 'back'} title={o.stance === 'hold' ? 'Bring everyone in around the bell' : 'Send everyone back to their posts'} />}
         {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call the guards back' : 'Guards run out to wreck engines'} />}
         {can.fire && <Cmd i={4} reason={limits[4]} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
-        {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={o.open.length > 0} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
+        {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={can.gates.some(id=>o.open.includes(id))} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
       </div>
     </div>
   );
@@ -108,11 +115,11 @@ export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
     <div ref={bar} onKeyDown={scrub ? key : undefined} className="line" data-scrub={scrub} {...(scrub ? { role: 'slider', tabIndex: 0, 'aria-label': 'Replay position', 'aria-valuemin': Math.round(start), 'aria-valuemax': Math.round(end), 'aria-valuenow': Math.round(now), 'aria-valuetext': clock(clockAt(player.cursor)) } : { 'aria-hidden': true })}
       onPointerDown={e => { if (!scrub || (e.target as HTMLElement).closest('button')) return; drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); set({ playing: false, cinema: false }); go(e.clientX); }} onPointerMove={e => { if (drag.current) go(e.clientX); }} onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}>
       <div className="track"><i style={{ width: at(now) }} /></div>{waves.map(([t, text]) => <u key={t} style={{ left: at(t) }} title={`${Math.round(t)} s: ${text.join(', ')}`} />)}
-      {marks.filter(e => scrub || e.tick <= player.cursor).map((e, i) => <button type="button" key={i} tabIndex={scrub ? 0 : -1} className={`mark ${toneOf(e)}`} data-lit={active === e} onPointerEnter={() => hoverMark(e)} onPointerLeave={() => hoverMark(null)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) hoverMark(e); }} onBlur={() => hoverMark(null)} style={{ left: at(timeOf(e.tick)) }} aria-label={`${namesIn(e.observed, r)} at ${clock(clockAt(e.tick))}`} disabled={!scrub} onClick={() => { pick(e); jump(e); }}><Icon n={EV[e.type] ?? 'dot'} size={18} /></button>)}
+      {marks.filter(e => scrub || e.tick <= player.cursor).map((e, i) => <button type="button" key={i} tabIndex={scrub ? 0 : -1} className={`mark ${toneOf(e)}`} data-lit={active === e} onPointerEnter={() => hoverMark(e)} onPointerLeave={() => hoverMark(null)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) hoverMark(e); }} onBlur={() => hoverMark(null)} style={{ left: at(timeOf(e.tick)) }} aria-label={`${namesIn(e.observed, r)} at ${clock(clockAt(e.tick))}`} disabled={!scrub} onClick={() => { pick(e); jump(e); }}><Icon n={eventIcon(e)} size={18} /></button>)}
       {active && <>
         <span className="signal" style={{ left: at(timeOf(active.tick)) }} />
         <div className="event-key" style={{ right: `clamp(0px, calc(100% - ${at(timeOf(active.tick))} - 9rem), max(0px, 100% - 18rem))` }}>
-          <b><Icon n={EV[active.type] ?? 'dot'} size={18} /> {clock(clockAt(active.tick))}</b> {namesIn(active.observed, r)}
+          <b><Icon n={eventIcon(active)} size={18} /> {clock(clockAt(active.tick))}</b> {namesIn(active.observed, r)}
           <div><Icon n="fire" size={16} /> Fire <Icon n="fasten" size={16} /> Joint <Icon n="bell" size={16} /> Capture</div>
         </div>
       </>}

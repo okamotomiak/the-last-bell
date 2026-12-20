@@ -35,6 +35,8 @@ export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge' | 'stairs' | 'building';
 export type Side = 'raid' | 'home';
 export interface BodyMeta {
+  fitting?:Piece;
+  wreckPart?:'bow'|'stave';
   /** Stable identity for the inspector when a villager changes roles. */
   nameId?: string;
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;
@@ -48,7 +50,10 @@ export type EvType =
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge';
-export interface SimEvent { replaced?: boolean; previousRig?: import('./model.ts').Rig | null; pulleyOpen?: boolean; tie?: string; rope?: 'paid' | 'walking' | 'cutting' | 'pulling' | 'reinforcing' | 'cancelled' | 'reinforced' | 'ready'; /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
+export interface SimEvent {
+  /** Release cue for a load failure only. Manual cuts and unfastening stay distinct. */
+  rupture?: { material: 'rope' | 'chain'; ratio: number };
+  device?:'walk'|'cancel'|'cut'|'move'|'stop'|'jam'|'trip'|'alarm'|'bolt'|'water'|'slick'|'reset'; mechanism?:import('./fittings.ts').GearState; replaced?: boolean; previousRig?: import('./model.ts').Rig | null; pulleyOpen?: boolean; tie?: string; rope?: 'paid' | 'walking' | 'cutting' | 'pulling' | 'reinforcing' | 'cancelled' | 'reinforced' | 'ready'; /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'hesitate' | 'regroup' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
@@ -64,7 +69,10 @@ export interface Exchange {
   result: 'windup' | 'hit' | 'block' | 'parry' | 'evade' | 'chop';
   pos: V3;
 }
-export interface Frame { tick: number; n: number; xf: Int16Array; exchanges?: Exchange[] }
+// Optional channels keep old recordings readable. Spikes are new maxima
+// between sampled frames, in triples of tick, body slot and fraction.
+export type LineGauge = [id:string, current:number, peak:number, peakTick:number, fatigue:number];
+export interface Frame { spikes?:number[]; gauges?:LineGauge[]; tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
 export interface Result { won: boolean; reason: string; tick: number; frameIntact: boolean; stars: number }
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
@@ -75,10 +83,11 @@ export type RopeEdit = { type: 'editRope'; at: number; before: Fastening | null;
 export function ropeKey(f?: Fastening | null) {
   if (!f) return '';
   const c = f.cable, r = f.rig;
-  return JSON.stringify([f.id, f.a, f.b, f.kind, c?.a, c?.b, c?.via?.id, c?.via?.point, c?.slack ?? 0,
+  return JSON.stringify([f.id, f.a, f.b, f.kind, c?.a, c?.b, c?.via?.id, c?.via?.point, c?.slack ?? 0, ...(c?.material ? [c.material] : []),
     r?.mode, r?.dx, r?.dz, r?.threshold, r?.wire, r?.lift, r?.weight, r?.lower, ...(r?.payout === undefined ? [] : [r.payout])]);
 }
 export type Command =
+  | {type:'lever'; id:string; cancel?:boolean}
   | RopeEdit
   | { type:'road'; action:RoadOrder }
   | { type: 'rope'; id: string; action: 'cut' | 'cancel' | 'reinforce' }
@@ -88,5 +97,5 @@ export type Command =
   | /** own soldiers to a new post, in the Long Siege and Survival */ { type: 'move'; ids: string[]; x: number; y: number; z: number }
   | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
-  | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' }
+  | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}
   | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'expand'; id: string } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };

@@ -1,7 +1,10 @@
 import { Box3, OrthographicCamera, Quaternion, Ray, Raycaster, Vector2, Vector3 } from 'three';
 import { centre, eyes, half } from '../designer.ts';
 import { knotAt, pieceQ, sizeOf, type Piece, type V3 } from '../../sim/model.ts';
+import { add, rot } from '../../sim/math.ts';
+import type { Q4 } from '../../sim/model.ts';
 import type { Knot } from '../ropeEditor.ts';
+import { triggers } from '../../sim/fittings.ts';
 
 export type Viewpoint = 'Angle' | 'Front' | 'Side' | 'Top';
 export type XY = { x: number; y: number };
@@ -21,14 +24,15 @@ export function onSegment(p: XY, a: XY, b: XY) {
   return gap(p, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 }
 
-export function drawingSpace(w: number, h: number, state: ViewState) {
+export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
   const { focus, zoom, view, yaw, pitch } = state;
-  const scale = Math.max(0.1, Math.min(w / 9.2, h / 7.5) * zoom);
-  const camera = new OrthographicCamera(-w / (2 * scale), w / (2 * scale), h / (2 * scale), -h / (2 * scale), 0.1, 160);
+  const distance = Math.max(50, Math.abs(focus[1]) + top + 30, 15 / zoom);
+  const scale = Math.max(Number.EPSILON, Math.min(w / 9.2, h / 7.5) * zoom);
+  const camera = new OrthographicCamera(-w / (2 * scale), w / (2 * scale), h / (2 * scale), -h / (2 * scale), 0.1, distance * 3);
   camera.rotation.order = 'YXZ';
   camera.rotation.set(-pitch, yaw, 0);
   camera.position
-    .set(0, 0, 50)
+    .set(0, 0, distance)
     .applyQuaternion(camera.quaternion)
     .add(new Vector3(...focus));
   camera.updateProjectionMatrix();
@@ -113,12 +117,15 @@ export function drawingSpace(w: number, h: number, state: ViewState) {
     }
     return best;
   };
-  const outline = (p: Piece) => {
+  const outline = (p: Piece, at?: V3, q?: Q4) => {
     const corners: XY[] = [];
     const dims = sizeOf(p);
     for (const x of [-0.5, 0.5])
       for (const y of [-0.5, 0.5])
-        for (const z of [-0.5, 0.5]) corners.push(screen(knotAt(p, [x * dims[0], y * dims[1], z * dims[2]])));
+        for (const z of [-0.5, 0.5]) {
+          const local: V3 = [x * dims[0], y * dims[1], z * dims[2]];
+          corners.push(screen(at && q ? add(at, rot(q, local)) : knotAt(p, local)));
+        }
     const side = (pts: XY[]) => {
       const side: XY[] = [];
       for (const p of pts) {
@@ -136,7 +143,14 @@ export function drawingSpace(w: number, h: number, state: ViewState) {
     corners.sort((a, b) => a.x - b.x || a.y - b.y);
     return [...side(corners), ...side(corners.reverse())].map((p) => p.x + ',' + p.y).join(' ');
   };
-  return { w, h, scale, axis, camera, screen, world, hit, grips, knot, outline };
+  // A contact switch sits above a gate in plan view. The first click
+  // must find the switch, the second must reach the leaf underneath.
+  const signalHit = (pt: XY, objects: Piece[], destination: boolean) =>
+    hit(
+      pt,
+      objects.filter((p) => p.gear && triggers(p.gear.kind) !== destination),
+    );
+  return { w, h, scale, axis, camera, screen, world, hit, signalHit, grips, knot, outline };
 }
 export type Space = ReturnType<typeof drawingSpace>;
 export function fitView(state: ViewState, parts: Piece[], w: number, h: number): ViewState {
@@ -160,5 +174,5 @@ export function fitView(state: ViewState, parts: Piece[], w: number, h: number):
         dx = Math.max(dx, Math.abs(p.x - w / 2));
         dy = Math.max(dy, Math.abs(p.y - h / 2));
       }
-  return { ...state, focus, zoom: Math.max(0.27, Math.min(2, w / (dx * 2.6), h / (dy * 2.7))) };
+  return { ...state, focus, zoom: Math.max(Number.EPSILON, Math.min(2, w / (dx * 2.6), h / (dy * 2.7))) };
 }

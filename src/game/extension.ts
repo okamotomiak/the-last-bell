@@ -1,4 +1,4 @@
-import { SPEC, aabbHalf, isStone, obb, type Blueprint, type FastenKind, type Piece, type Scenario } from '../sim/model.ts';
+import { SPEC, aabbHalf, stoneUnits, isStone, obb, type Blueprint, type FastenKind, type Piece, type Scenario } from '../sim/model.ts';
 import type { SurvivalState } from '../sim/survival.ts';
 import { ghosts, type Ghost } from './editing.ts';
 import { preview } from './preview.ts';
@@ -21,7 +21,7 @@ export function extension(anchor: Piece, dx: number, dz: number, bp: Blueprint, 
   // Quote the proposed length even when the terrain prevents placing it.
   const all = run.map(g => ({ ...g, error: null }));
   const tag = preview(all, bp, s, tie, false, sv)!;
-  const stones = bp.pieces.filter(p => isStone(p.kind)).length;
+  const stones = bp.pieces.reduce((n,p)=>n+stoneUnits(p),0);
   const failure = (i: number, g: Ghost) => {
     if (g.error) return g.error;
     if (Math.abs(g.piece!.y - anchor.y) > .04) return 'Uneven course';

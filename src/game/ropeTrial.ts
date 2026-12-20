@@ -64,7 +64,7 @@ export function ropeTrial(R: typeof RAPIER, { bp, site, id }: TrialInput): Trial
         }
         const centre = sim.pos(body),
           q = sim.rotation(body);
-        pieces.push({ id: p.id, centre, q: p.kind === 'beam' || p.kind === 'brace' ? qmul(q, unroll) : q });
+        pieces.push({ id: p.id, centre, q: (p.kind === 'beam' && !p.sawn) || p.kind === 'brace' ? qmul(q, unroll) : q });
         if (watch && !watch.has(p.id) && !(p.cargo && watch.has(p.cargo))) continue;
         if (tick === (target ? SETTLE : 0)) initial.set(p.id, centre);
         const start = initial.get(p.id);

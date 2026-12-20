@@ -60,7 +60,7 @@ const QUIET: Partial<Record<Cue, number>> = { bell: 12, safe: 12, wave: 20, big:
 const rank = (c: Cue) => (ORDERS.includes(c) ? 8 : RANK[c] ?? 2);
 
 /** Which call a recorded event deserves, if any. b is the body the event is about. */
-export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type'> & { side?: string } | undefined, long: boolean): Cue | null {
+export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type' | 'fitting'> & { side?: string } | undefined, long: boolean): Cue | null {
   const foe = b?.side === 'raid';
   switch (e.type) {
     case 'wave': return e.observed.includes('large') ? 'big' : 'wave';
@@ -80,7 +80,7 @@ export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type'> & { side?:
     case 'down': return foe ? (b?.type === 'captain' ? 'captain' : null) : b?.type && b.type !== 'villager' ? 'loss' : null;
     case 'retreat': return 'run';
     case 'looted': return 'thief';
-    case 'jam': return 'jam';
+    case 'jam': return e.device && b?.fitting?.gear?.kind !== 'slide' ? null : 'jam';
     case 'front': return 'rain';
     case 'muster': return e.observed.startsWith('Raiders find no way') ? 'stuck' : null;
     case 'raised': return 'raised';

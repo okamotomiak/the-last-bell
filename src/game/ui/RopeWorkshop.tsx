@@ -459,7 +459,9 @@ function Bench({ initial }: { initial?: string }) {
       : report
         ? report
         : !lines.length && !f
-          ? 'Place posts and a beam from the bar below, then reopen Ropes.'
+          ? build
+            ? 'Place posts and a beam first, then choose Draw ropes under Fasten.'
+            : 'Place posts and a beam first, then pause and open Ropes.'
           : mode === 'wire'
             ? stake
               ? 'Pick the other end of the wire.'

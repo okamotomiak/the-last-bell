@@ -134,6 +134,11 @@
   display:grid; gap:4px; padding:8px 12px; color:#fff2d7; font-variant-numeric:tabular-nums;
   max-width:min(270px,48vw); pointer-events:auto;
 }
+.stress-scale { display:grid; gap:4px; min-width:146px; font-variant-numeric:tabular-nums; }
+.stress-scale>div { display:flex; align-items:center; justify-content:space-between; gap:5px; font-size:.92em; }
+.stress-scale .btn { flex:1; padding:3px 8px; min-height:30px; }
+.stress-scale .btn[aria-pressed=true] { color:#ffd67d; border-image:var(--art-tile-on); }
+.stress-scale>.stress-ramp { height:11px; background:linear-gradient(90deg,#1646e8,#00cbee,#39cf4e,#f6e52d,#fa7021,#ed281b); border:1px solid #171a17; }
 .stress-key b, .rig-open, .stress-tip { color:#ffc777; }
 .stress-key .stress-close { position:absolute; top:3px; right:7px; padding:1px 6px; color:#ffc777; font-size:1.25em; }
 .stress-key span { display:flex; align-items:center; gap:5px; font-size:.92em; }

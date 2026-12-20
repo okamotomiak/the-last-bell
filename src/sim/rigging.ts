@@ -106,7 +106,7 @@ export class Rigging {
         !able(u) ||
         (u.type !== 'mason' && (mason || u.type !== 'guard')) ||
         this.busy(u) ||
-        s.traps.busy(u) ||
+        s.traps.busy(u) || s.machines.busy(u) ||
         u.engine ||
         u.seat ||
         u.climb ||
@@ -213,7 +213,7 @@ export class Rigging {
         s.emit('repair', l.b.id, label(u.id) + ' reinforced the rope', w.at, { tie: l.id, other: u.id, rope: 'reinforced' });
       } else {
         forget(s, l.id);
-        s.release(l, u.id, s.flex(l), label(u.id) + (w.lever ? ' pulled the lever' : ' cut the rope'));
+        s.release(l, u.id, s.flex(l), label(u.id) + (w.lever ? ' pulled the lever' : ' cut the rope'),w.lever);
       }
     }
     return true;
@@ -240,7 +240,7 @@ export class Rigging {
       return;
     }
     forget(this.S, l.id);
-    this.S.release(l, by, this.S.flex(l), why);
+    this.S.release(l, by, this.S.flex(l), why, by!==null);
   }
   released(l: Link, intact = false) {
     const u = this.assigned(l);

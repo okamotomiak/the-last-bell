@@ -1,6 +1,6 @@
 // A read-only coach. A lesson supplies drawing hints, never parts, joints,
 // loads, input events or forces. It watches the same recording as the player.
-import { knotAt, wirePoints, type Blueprint, type Fastening, type Piece, type V3 } from '../sim/model.ts';
+import { knotAt, sizeOf, wirePoints, type Blueprint, type Fastening, type Piece, type V3 } from '../sim/model.ts';
 import { HZ } from '../sim/tune.ts';
 import { bench, groupAt, type Stock } from './designer.ts';
 import { placeAt, type Recording } from './recording.ts';
@@ -9,7 +9,7 @@ export const LESSONS = {
   chute: ['Tipping deck', 'chute', 'Let out one rope so loose stones slide off a deck.'],
   grate: ['Drop grate', 'grate', 'Link two ropes to one tripwire to drop the whole deck.'],
   swing: ['Swinging log', 'swing', 'Set parts at different depths. Release just the rear rope.'],
-  pulley: ['Pulley lift', 'pulley', 'Use a falling stone to pull a beam up through two pulleys.'],
+  pulley: ['Pulley lift', 'pulley', 'Use a falling stone to pull a log up through two pulleys.'],
 } as const;
 export type Lesson = keyof typeof LESSONS;
 export type Coach = {
@@ -66,9 +66,9 @@ function outcome(kind: Lesson, state: State, load: Piece, lines: Fastening[], st
         return a && b && a[1] - b[1] > 0.55;
       });
       if (kind === 'swing' && here[2] - before[2] > 0.72)
-        return { done: true, message: 'The rear rope went loose. The other two kept the beam swinging.' };
+        return { done: true, message: 'The rear rope went loose. The other two kept the log swinging.' };
       if (kind === 'pulley' && fall < -0.65 && stoneFell)
-        return { done: true, message: 'The falling stone pulled the beam up through the two pulleys.' };
+        return { done: true, message: 'The falling stone pulled the log up through the two pulleys.' };
       if (kind === 'grate' && fall > 0.8 && stoneFell && opens[0]!.tick === opens[1]!.tick)
         return { done: true, message: 'One tripwire let out both ropes together. The deck and stones dropped.' };
       if (kind === 'chute' && stoneFell && fall > 0.12 && fall < 1.6)
@@ -125,8 +125,8 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
     flat
       ? 'Place a level Deck between the posts at 2.25 m. Nothing holds it up yet.'
       : swing
-        ? 'Place the Beam halfway back at 2.25 m. The ropes will hold it during the test.'
-        : 'Place the Beam low between the posts, at 0.5 m.',
+        ? 'Place the Log halfway back at 2.25 m. The ropes will hold it during the test.'
+        : 'Place the Log low between the posts, at 0.5 m.',
   ]);
   if (flat)
     layouts.push(
@@ -142,7 +142,7 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
         near(x, p.x) &&
         near(y, p.y, 0.13) &&
         near(z, p.z) &&
-        (k === 'post' ? p.postHeight === tall : p.yaw % 180 === 0),
+        (k === 'post' ? sizeOf(p)[1] === tall : p.yaw % 180 === 0),
     );
     if (!p) {
       if (state.film) return cue('Choose Edit to finish building before the test.', 'edit');
@@ -158,11 +158,11 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
       };
       const target = { outline };
       if (state.tool !== k) {
-        const name = k === 'plank' ? 'Deck' : k[0].toUpperCase() + k.slice(1);
+        const name = k === 'plank' ? 'Deck' : k === 'beam' ? 'Log' : k[0].toUpperCase() + k.slice(1);
         return cue('Choose ' + name + '. ' + tip, k, target);
       }
       if (k === 'post' && state.brush.postHeight !== tall)
-        return cue('Set Post height to ' + tall + ' m so the beam has room to rise.', 'postHeight', target);
+        return cue('Set Post height to ' + tall + ' m so the log has room to rise.', 'postHeight', target);
       if (k === 'post' && !state.brush.foot)
         return cue('Turn on Fix foot with iron. Otherwise the posts can fall over.', 'foot', target);
       if (k !== 'post' && state.brush.yaw % 180 !== 0)
@@ -214,8 +214,8 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
         'Front',
         'rope',
         lift
-          ? 'Use Rope from the ' + where + ' end of the beam to the ' + where + ' side of the stone.'
-          : 'Use Rope. Drag from the top of the ' + where + ' post to the near end of the ' + (swing ? 'beam.' : 'deck.'),
+          ? 'Use Rope from the ' + where + ' end of the log to the ' + where + ' side of the stone.'
+          : 'Use Rope. Drag from the top of the ' + where + ' post to the near end of the ' + (swing ? 'log.' : 'deck.'),
         path,
       );
     }
@@ -250,7 +250,7 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
         'Side',
         'rope',
         'Use Rope from the ' +
-          (lift ? 'top of the rear post to the stone.' : 'middle of the rear post to the beam. This rope holds it back.'),
+          (lift ? 'top of the rear post to the stone.' : 'middle of the rear post to the log. This rope holds it back.'),
         path,
       );
     tied.push(f);
@@ -311,8 +311,8 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
     if (!near(state.scout[0], 0, 0.4) || state.scout[2] <= z)
       return cue('Choose Raider and set the start in front of the wire.', 'entry');
     if (state.view === 'Top') {
-      if (swing) return cue('Switch to Side to watch the beam swing.', 'Side');
-      if (lift) return cue('Switch to Front to see the stone pull the beam up.', 'Front');
+      if (swing) return cue('Switch to Side to watch the log swing.', 'Side');
+      if (lift) return cue('Switch to Front to see the stone pull the log up.', 'Front');
       return cue('Switch to Angle for a clear view of the test.', 'Angle');
     }
     return cue('Choose Test. Gravity starts before the raider enters.', 'test');

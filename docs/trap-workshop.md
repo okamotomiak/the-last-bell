@@ -1,0 +1,45 @@
+# Trap Workshop
+
+## Where to play
+
+Open **Trap designer** from the title screen for a clean bench or from a yard to return with the completed build. In The Long Siege open **Defenses** while paused. Use **Fasten → Draw ropes, pulleys and tripwires** for the separate in-yard rope tool.
+
+- Set a post's dimensions in **Materials**, place two posts, then click each end of a **Brace**. The quote includes the fastenings. Select several parts with Shift-click or **Select several**. **Mirror** keeps internal links together. Reconnect any highlighted external links.
+- **E** and **Z** raise or lower by 25 cm. Hold Shift for 5 cm. **R** turns, **G** toggles snapping and **F** focuses the selection. Right-drag in **Angle** to orbit, middle-drag or use **Pan** to slide, then scroll to zoom. Use **Fit** to frame tall work.
+- The inspector changes actual size, mass and price. Changing a support carries attached parts with it. Edit a rope's length separately. A pulley shares one length between its two sides. A red connection identifies what limited an edit.
+- **Test with raider** runs a soldier, squad, zombies or a troll. **Gravity only** checks the structure by itself. Use **Stress** and **Path**, then **First failure** to review a break. **Edit** restores the design from before the test.
+- Under **Mechanisms**, place a trigger and a device. Choose **Cord**, then the trigger and then the recipient. Each output has its own cord. Choose a **Lever** in battle and dispatch a guard or mason. A contact alarm needs the actual moving part to reach the switch. A rail gate follows group orders only if enabled in its inspector.
+- **Save** stores a named design. **Place in yard** creates an independent instance. The standard yard continues to use standard parts. Existing fixed-castle and part restrictions still apply.
+
+## What persists
+
+A named design, a deployed assembly, its active raid state and a replay have different lifetimes. Preserve that separation when adding tools.
+
+| Owner | Contract |
+| --- | --- |
+| [[model.ts]] and [[workshopEdits.ts]] | A local cut stores all three dimensions. Old beams remain round. A rectangular beam also has the sawn flag. Shape, price, clearance, grips and simulation share these dimensions. Transform all selected parts before solving the connections. |
+| [[designer.ts]] and [[trapPlans.ts]] | Validate before import, generate fresh part, assembly and joint IDs on placement, and remap internal links once. Local grips rotate with the solid. Wire offsets and cord guides rotate with the assembly. Save a clean design without live motion or unpaid flags. |
+| [[fittings.ts]] and [[mechanisms.ts]] | Define hardware and its controls separately from the per-raid state. Check actual movement, obstructions, contact and intact connections in the simulation. Every consumer uses the same events. Keep drawing logic in [[gearArt.ts]]. |
+| [[cablePhysics.ts]], [[stress.ts]] and [[stressRead.ts]] | The simulation measures tension, strain and brief peaks. A color between measured joints is an estimate. Stress display and playhead scrubbing never change the live simulation. The bench preview runs on a copy. |
+| [[recording.ts]] and [[story.ts]] | Preserve compact positions for ordinary frames and accept wider frames for extreme coordinates. Compute peaks only up to the playhead. Rewind must clear future peaks, breaks, alarms, spills and shots. |
+| [[trapRestoration.ts]], [[survival.ts]] and [[realm.ts]] | Snapshot the placed rig before fighting, including edits since placement. Keep released catches separate from broken fastenings. Compare against recovered material once after the raid. A save must retain active and queued waves, spent devices, remaining fire and pending bills. |
+
+### Reset rules
+
+- Survival settles after a win. The Long Siege waits for the entire raid to clear, including overlapping and queued enemies. During a raid the player cannot refill spent devices.
+- Return intact parts and recoverable stones to their saved positions. Reload bolts for free. Bill broken parts, snapped connections and spent contents once. Connected assemblies sharing a fastening settle together.
+- When funds cover the total, restore everything. Otherwise apply free resets immediately and leave the other designs inactive until the player chooses which to fund. Recheck funds when applying each choice.
+- New Designer saves opt into this flow. Existing unmarked legacy designs keep their former repair behavior until resaved in the Designer. Editing a library entry must never change a previously placed assembly.
+
+## Regression checks
+
+Run from the game root with the project's Node version and dependencies.
+
+```sh
+node --experimental-strip-types --no-warnings --test tests/workshop-*.test.ts
+./node_modules/.bin/tsc --noEmit
+npm test
+npm run build
+```
+
+Use a fresh browser profile for an end-to-end check. Run the swinging-log lesson. Save and rotate a custom build. Compare a raid and its replay with stress hidden, Live and Peak. Compare an open rail to an obstructed one. Play two Survival waves with a save and reload between them. Verify a Long Siege save while a trap is spent and another wave is queued. Compare time, budget, device state and the first event after resuming. Check both a desktop and a small landscape touch viewport.

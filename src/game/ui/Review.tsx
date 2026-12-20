@@ -1,4 +1,6 @@
 'use client';
+import {indexOf as replayIndex} from '../recording.ts';
+import {weightOfGear} from '../../sim/fittings.ts';
 import { SaveTrap } from './TrapPlans.tsx';
 import { Ropes } from './Ropes.tsx';
 import { toRoad } from '../campaign/navigation.ts';
@@ -16,7 +18,7 @@ import { summarizeEvents } from '../../sim/simulator.ts';
 import { treatment } from '../trials.ts';
 import { MANY, squadOf } from '../squad.ts';
 import { clockAt, coarse, keep, modeOf, order, player, small, useGame } from '../store.ts';
-import { about, clock, firsts, isDown, raidersAt, starsOf, whyFell, type Step } from '../story.ts';
+import { about, clock, firsts, isDown, raidersAt, starsOf, trapEvents, whyFell, type Step } from '../story.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
 import { B, Kbd, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
@@ -24,7 +26,7 @@ import { engineAt, injuriesAt } from '../condition.ts';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
 import { About, Budget } from './Build.tsx';
 import { Versus } from './Lab.tsx';
-import { EV, toneOf, SquadControls } from './Run.tsx';
+import { EV, eventIcon, toneOf, SquadControls } from './Run.tsx';
 
 const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start' : t >= 180 ? clock(t) : t.toFixed(1); };
 const StepRow = ({ s, lead, r }: { r: Recording; s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{namesIn(s.text, r)}{s.why && <small>Likely cause: {namesIn(s.why, r)}</small>}</span><i className="num">{when(s.tick)}</i></button>;
@@ -47,14 +49,25 @@ function Why({ r }: { r: Recording }) {
   );
 }
 const CASTLE = (e: SimEvent) => !!e.masonry || isFailure(e) || ['impact', 'bell-fell', 'burnt', 'ignite', 'doused', 'breach', 'repair', 'gate', 'docked', 'chop'].includes(e.type), RAID = (r: Recording) => { const raid = new Set(r.bodies.filter(b => b?.side === 'raid').map(b => b.id)); return (e: SimEvent) => raid.has(e.id); };
-type Filter = 'castle' | 'raiders' | 'all' | 'picked';
+type Filter = 'traps' | 'castle' | 'raiders' | 'all' | 'picked';
 function Events({ r }: { r: Recording }) {
-  useTick(); const sel = useGame(g => g.sel), [f, setF] = useState<Filter>('castle'), [more, setMore] = useState(1), c = player.cursor, root = sel && rootId(sel), kind = f === 'picked' && !sel ? 'castle' : f;
-  const list = useMemo(() => { const test = kind === 'castle' ? CASTLE : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true : (e: SimEvent) => e.id === sel || rootId(e.id) === root || e.other === sel; const end = r.result?.tick ?? Infinity; return r.events.filter(e => e.type !== 'spawn' && e.tick <= end + 2 && test(e)); }, [r, kind, sel, root]); useEffect(() => setMore(1), [list]);
+  useTick();
+  const traps = useMemo(() => trapEvents(r), [r]);
+  const initial = traps.length && r.blueprint.pieces.some(p => p.assembly || p.gear) ? 'traps' : 'castle';
+  const sel = useGame(g => g.sel), [f, setF] = useState<Filter>(initial), [more, setMore] = useState(1);
+  const c = player.cursor, root = sel && rootId(sel), kind = (f === 'picked' && !sel) || (f === 'traps' && !traps.length) ? initial : f;
+  const list = useMemo(() => {
+    if (kind === 'traps') return traps;
+    const test = kind === 'castle' ? CASTLE : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true :
+      (e: SimEvent) => e.id === sel || rootId(e.id) === root || e.other === sel;
+    const end = r.result?.tick ?? Infinity;
+    return r.events.filter(e => e.type !== 'spawn' && e.tick <= end + 2 && test(e));
+  }, [r, kind, sel, root, traps]);
+  useEffect(() => setMore(1), [list]);
   return (
     <>
-      <Seg<Filter> label="Show events" value={kind} of={[['castle', 'Castle'], ['raiders', 'Raiders'], ['all', 'All'], ...(sel ? [['picked', 'Selected'] as const] : [])]} go={setF} />
-      <ol className="events">{list.slice(0, more * 150).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} title={e.contacts.length ? `In contact: ${e.contacts.map(label).join(', ')}` : undefined} onClick={() => jump(e)}><Icon n={EV[e.type] ?? 'dot'} size={18} className={toneOf(e)} /><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}{!list.length && <li className="dim">Nothing here.</li>}</ol>
+      <Seg<Filter> label="Show events" value={kind} of={[['castle', 'Castle'], ...(traps.length ? [['traps', 'Traps'] as const] : []), ['raiders', 'Raiders'], ['all', 'All'], ...(sel ? [['picked', 'Selected'] as const] : [])]} go={setF} />
+      <ol className="events">{list.slice(0, more * 150).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} title={e.contacts.length ? `In contact: ${e.contacts.map(label).join(', ')}` : undefined} onClick={() => jump(e)}><Icon n={eventIcon(e)} size={18} className={toneOf(e)} /><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}{!list.length && <li className="dim">Nothing here.</li>}</ol>
       {list.length > more * 150 && <button type="button" className="btn" onClick={() => setMore(more + 1)}>Show more</button>}
     </>
   );
@@ -90,26 +103,34 @@ export function Picked({ children }: { children?: ReactNode }) {
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected soldiers"><header><Icon n="people" /><b>{squad.length} soldiers</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header><p>{[...n].map(([k, v]) => `${v} ${v === 1 ? k : MANY[k as UnitKind] ?? k}`).join(', ')}</p><Squad kinds={[...n.keys()]} /></aside>); }
   if (phase === 'review' && panel && expanded !== sel && !isolate) {
     return <button type="button" className="btn panel tab inspect-tab" onClick={() => expand(sel)}>
-      <Icon n="eye" size={20} /> Inspect {namesIn(label(sel), r)}
+      <Icon n="eye" size={20} /> Inspect {namesIn(pieceLabel(sel, r.blueprint.pieces.find(p => p.id === sel)), r)}
     </button>;
   }
-  const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
+  const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies[replayIndex(r).liveSlot(sel,c)??-1]??r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
   const name = person ? humanName(b) : null;
+  const fitting=b?.fitting,g=fitting?.gear,evt=b&&g&&replayIndex(r).mechanismAt(b,c);
+  const motion=evt?.mechanism??fitting?.motion;
+  const official=g&&b&&phase==='run'&&!r.result&&alive(b,c)&&!fitting?.inactive&&!motion?.used;
+  const raised=(motion?.want ?? motion?.at ?? 0) > 0;
   const rack = b?.kind === 'trap' && b.type === 'logroll' && b.id === sel;
   const status = rack ? mine.findLast(e => e.id === sel && e.rack && (phase === 'run' || e.tick <= c)) : undefined;
   const assigned = status?.rack === 'walking' || status?.rack === 'pulling';
   const empty = status?.rack === 'spent' || status?.rack === 'lost' || (rack && logsSpent(r, b.slot, c));
-  if (rack) line = status?.observed ?? (empty ? 'Logs released' : b.cord !== undefined ? 'Wall rack ready. A guard or mason must reach the pull cord.' : 'Trip line armed. You can also send a guard or mason.');
+  if(g&&b&&alive(b,c))line=fitting?.inactive?'Awaiting restoration':evt?.observed??(motion?.used?'Spent this raid':'Ready');
+  else if (rack) line = status?.observed ?? (empty ? 'Logs released' : b.cord !== undefined ? 'Wall rack ready. A guard or mason must reach the pull cord.' : 'Trip line armed. You can also send a guard or mason.');
   else if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (b.type === 'villager' && n.state === 'guard' ? n.reason : DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
   else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected">
-      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
+      <header>{g ? <img src={'/ui/icons/shop-' + g.kind + '.webp'} width={28} height={28} alt="" /> : <Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} />}<b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
       {b?.kind === 'engine' && b.type ? (b.born <= c
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
         : <p>Not in the yard yet</p>) : <p>{name && <span className="dim">{label(sel)} · </span>}{typeof line === 'string' ? namesIn(line, r) : line}</p>}
       {b && !person && <SaveTrap key={'save-' + root} id={root} bp={r.blueprint} />}
       <Ropes key={root} id={root} />
+      {fitting&&g&&<small className="dim">{weightOfGear({...fitting,motion})} kg{g.kind==='plate'?' · Trips at '+g.threshold+' kg':''}{motion?.used?' · Spent this raid':''}{motion?.jam?' · '+motion.jam:''}</small>}
+      {official&&g?.kind==='lever'&&<button type="button" className="btn" onClick={()=>order({type:'lever',id:sel,cancel:evt?.device==='walk'})}>{evt?.device==='walk'?'Cancel lever order':'Send guard or mason'}</button>}
+      {official&&g?.kind==='slide'&&<button type="button" className="btn" onClick={()=>order({type:'gate',id:sel,open:!raised})}>{raised?'Shut this gate':'Open this gate'}</button>}
       {rack && !empty && phase === 'run' && !r.result && alive(b, c) &&
         <button type="button" className="btn" onClick={() => order({ type: 'releaseLogs', id: sel, cancel: assigned })}>
           <Icon n={assigned ? 'close' : 'logroll'} size={20} />{assigned ? 'Cancel release' : 'Release'}
@@ -117,7 +138,7 @@ export function Picked({ children }: { children?: ReactNode }) {
       {why && <p className="dim">{namesIn(why, r)}</p>}
       {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
       {squad.length === 1 && <Squad kinds={[b!.type!]} />}
-      {b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{b?.type && (person || b.kind === 'engine' || (isKind(b.type) && isTrap(b.type))) && <Tally r={r} id={b.id} at={phase === 'review' ? Infinity : c} folk={person} />}{children}
+      {!g && b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{b?.type && (person || b.kind === 'engine' || (isKind(b.type) && isTrap(b.type))) && <Tally r={r} id={b.id} at={phase === 'review' ? Infinity : c} folk={person} />}{children}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="focus" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );

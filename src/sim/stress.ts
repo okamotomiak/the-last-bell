@@ -18,12 +18,15 @@ function lostFooting(sim: Simulation, post: Body) {
 
 export interface Stress {
   pieces: Map<string, number>;
+  live?: Map<string, number>;
+  endTies?: Map<string, number>;
+  trails?: Map<string, { at: [number, number, number]; q: [number, number, number, number] }[]>;
   ties: Map<string, number>;
   slipped: Set<string>;
   /** Peak travel in metres at any support, keyed by the hanging piece. */
   swings?: Map<string, Swing>;
 }
-export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
+export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario, path?: string[]): Stress {
   const loads = b.pieces.filter((p) => p.sling);
   // The trial yard has no raid or economy. Leave defenders out of the swing
   // path so they can't absorb a hit or re-tie a broken support during the test.
@@ -57,16 +60,18 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
       // A counterweight and its load can trade height while the support stays
       // put. Keep checking the pulley mount and anything fastened to the build.
       const mobile = new Set<string>();
-      for (const l of sim.links) if (l.cable) {
-        mobile.add(l.cable.a.body.id);
-        mobile.add(l.cable.b.body.id);
-      }
-      if (mobile.size) for (const f of b.fastenings) {
-        if (!f.cable) {
-          mobile.delete(f.a);
-          mobile.delete(f.b);
-        } else if (f.cable.via) mobile.delete(f.cable.via.id);
-      }
+      for (const l of sim.links)
+        if (l.cable) {
+          mobile.add(l.cable.a.body.id);
+          mobile.add(l.cable.b.body.id);
+        }
+      if (mobile.size)
+        for (const f of b.fastenings) {
+          if (!f.cable) {
+            mobile.delete(f.a);
+            mobile.delete(f.b);
+          } else if (f.cable.via) mobile.delete(f.cable.via.id);
+        }
       for (const p of b.pieces) {
         const body = sim.body(p.id);
         const shifted = body?.shifted && !p.sling && !p.cargo && !mobile.has(p.id) && !['gate', 'bridge'].includes(body.kind);
@@ -87,12 +92,15 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
     };
     const failed = ({ incomplete, load, supports }: (typeof lines)[number]) =>
       incomplete || slipped.has(load.id) || supports.some(({ anchor }) => slipped.has(anchor.id) || broken.has(anchor.id));
-    const ticks = SETTLE + (loads.length ? 3 * HZ : 0);
+    const trails: NonNullable<Stress['trails']> = new Map();
+    const ticks = SETTLE + (loads.length || path?.length ? 3 * HZ : 0);
     for (let i = 0; i < ticks; i++) {
       if (i === SETTLE) {
         // Check every armed rig before cutting any catches. A missing catch on
         // a saved free-swinging load is intentional, not an early failure.
         scanDamage();
+        if(path?.length)for(const id of path)if(['slide','cart'].includes(sim.body(id)?.fitting?.gear?.kind??''))sim.machines.tryPart(id);
+        if (path?.length) for (const f of b.fastenings) if (f.rig?.payout) sim.rigging.cutWire(f.id);
         for (const line of lines) {
           const { hold, load } = line;
           if (!hold) continue;
@@ -102,9 +110,20 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
         }
       }
       sim.step();
+      if (path && i % 9 === 0)
+        for (const id of path) {
+          const body = sim.body(id);
+          if (!body || body.gone) continue;
+          const points = trails.get(id) ?? [];
+          const at = sim.pos(body),
+            q = sim.rotation(body),
+            last = points.at(-1);
+          if (!last || dist(last.at, at) > 0.1 || Math.hypot(...q.map((n, j) => n - last.q[j])) > 0.1) points.push({ at, q });
+          trails.set(id, points);
+        }
       // The hold-back line loads its post from the very first step. Ordinary
       // builds retain the original measurement window at the end of settling.
-      if (i < SETTLE - 15 && !loads.length) continue;
+      if (i < SETTLE - 15 && !loads.length && !path?.length && !sim.bp.fastenings.some((f) => f.cable?.material)) continue;
       for (const { supports } of lines)
         for (const { anchor, pivot, local } of supports) {
           const post = sim.body(anchor.id);
@@ -118,7 +137,9 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
         if (!body.gone && !body.frame) pieces.set(body.id, Math.max(pieces.get(body.id) ?? 0, body.load));
     }
     scanDamage();
-    if (!loads.length) return { pieces, ties, slipped };
+    const live = new Map(sim.bodies.filter((b) => !b.gone).map((b) => [b.id, b.load]));
+    const endTies = new Map(sim.links.map((l) => [l.id, sim.flex(l) / l.limit]));
+    if (!loads.length) return { pieces, ties, slipped, live, endTies, trails };
     const swings = new Map<string, Swing>();
     for (const line of lines) {
       const { load, supports, early } = line;
@@ -134,7 +155,7 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
       const state = early || lost ? 'failed' : strained ? 'strained' : 'held';
       swings.set(load.id, { state, drift, ...(early && { early }) });
     }
-    return { pieces, ties, slipped, swings };
+    return { pieces, ties, slipped, swings, live, endTies, trails };
   } finally {
     sim.free();
   }

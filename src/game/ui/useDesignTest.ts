@@ -2,14 +2,114 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Blueprint, V3 } from '../../sim/model.ts';
 import { HZ, SAMPLE } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
-import { applyTest, testLimit, type Feedback, type Snip } from '../designerTest.ts';
-import { newRecording, type Recording } from '../recording.ts';
+import {
+  applyTest,
+  DesignTest,
+  testLimit,
+  type TestCommand,
+  type Feedback,
+  type Snip,
+  type Opponent,
+} from '../designerTest.ts';
+import { newRecording, firstFailure, since, type Recording } from '../recording.ts';
 import type { Film } from './DesignScene.tsx';
+import { loadPhysics } from '../view/wreck.ts';
+import { play as effect, preload, soundOf, strainSound } from '../sound.ts';
+
+function listen(rec: Recording, from: number, to: number) {
+  strainSound(rec, from, to);
+  for (let i = since(rec.events, from+1); i < rec.events.length; i++) {
+    const event = rec.events[i];
+    if (event.tick > to) break;
+    if (!event.rupture) continue;
+    const cue = soundOf(event);
+    if (cue) effect(cue[0],cue[1],event.pos[0]/6,cue[2]);
+  }
+}
+
+type Runner = { postMessage(command: TestCommand): void; terminate(): void };
+
+// A page left open during an update may reference a retired worker chunk.
+// Only retry before frame zero. A mid-run restart could silently lose cuts.
+function runner(
+  start: Extract<TestCommand, { start: Blueprint }>,
+  receive: (data: Feedback) => void,
+  fail: (reason: string) => void,
+): Runner {
+  let worker: Worker | undefined, trial: DesignTest | undefined;
+  let stopped = false,
+    started = false,
+    retrying = false;
+  const dispatch = (data: Feedback) => {
+    if (stopped) return;
+    started = true;
+    receive(data);
+  };
+  const step = (steps: number, snip?: Snip) => {
+    if (!trial || stopped) return;
+    try {
+      // Match the copy boundary of postMessage, including mutable shot data.
+      dispatch(structuredClone(trial.advance(steps, snip)));
+    } catch (e) {
+      console.error('Trap test failed', e);
+      fail('Physics stopped. Your design is intact. Press Test to retry.');
+    }
+  };
+  const recover = () => {
+    if (stopped || retrying) return;
+    if (started) return fail('The test stopped. Your design is intact. Press Test to retry.');
+    retrying = true;
+    worker?.terminate();
+    worker = undefined;
+    loadPhysics()
+      .then((R) => {
+        if (stopped) return;
+        const copy = structuredClone(start);
+        trial = new DesignTest(R, copy.start, copy.scout, copy.opponent);
+        step(0);
+      })
+      .catch((e) => {
+        if (stopped) return;
+        console.error('Could not load test physics', e);
+        fail('Physics could not load. Save your design, then refresh and try again.');
+      });
+  };
+  try {
+    worker = new Worker(new URL('../designer.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<Feedback & { error?: string }>) => {
+      if (stopped || retrying) return;
+      if (data.error) {
+        console.error('Trap test worker', data.error);
+        recover();
+      } else dispatch(data);
+    };
+    worker.onerror = (e) => {
+      e.preventDefault();
+      recover();
+    };
+    worker.onmessageerror = recover;
+    worker.postMessage(start);
+  } catch {
+    recover();
+  }
+  return {
+    postMessage(command) {
+      if (worker) worker.postMessage(command);
+      else if ('steps' in command) queueMicrotask(() => step(command.steps, command.snip));
+    },
+    terminate() {
+      stopped = true;
+      worker?.terminate();
+      trial?.free();
+      trial = undefined;
+    },
+  };
+}
 
 /** Message-driven stepping lets the player pause at a contact, cut a
  * particular line and rewind. Never run ahead while a slow worker catches up. */
 export function useDesignTest(error: (message: string) => void) {
-  const job = useRef<Worker | null>(null);
+  const job = useRef<Runner | null>(null);
   const [film, setFilm] = useState<Film>();
   const [blocked, setBlocked] = useState<string>();
   const [playing, play] = useState(false),
@@ -35,28 +135,29 @@ export function useDesignTest(error: (message: string) => void) {
   }, [present]);
   useEffect(() => () => job.current?.terminate(), []);
   const start = useCallback(
-    (bp: Blueprint, scout?: V3) => {
+    (bp: Blueprint, scout?: V3, opponent?: Opponent) => {
       stop();
+      preload();
+      rate(1);
+      let slow = false;
       const rec: Recording = newRecording(1, bp, bench);
-      const fail = () => {
-        stop();
-        error('Unable to start the physics test. Your draft is safe.');
-      };
-      try {
-        const worker = new Worker(new URL('../designer.worker.ts', import.meta.url), { type: 'module' });
-        job.current = worker;
-        wait(true);
-        pending.current = true;
-        worker.onmessage = ({ data }: { data: Feedback & { error?: string } }) => {
-          if (job.current !== worker) return;
-          if (data.error) {
-            fail();
-            return;
-          }
+      wait(true);
+      pending.current = true;
+      job.current = runner(
+        { start: bp, scout, opponent },
+        (data) => {
           const first = !live.current;
           applyTest(rec, data);
+          if (!slow && data.data.events.length) {
+            const failure = firstFailure(rec);
+            if (failure && failure.type !== 'shift' && !failure.inferred?.includes('You cut')) {
+              slow = true;
+              rate(0.25);
+            }
+          }
           const q = queued.current;
           queued.current = {};
+          if (q.seek === undefined) listen(rec, live.current?.tick ?? -1, data.tick);
           present({ rec, end: data.tick, tick: q.seek ?? data.tick, tension: data.tension });
           if (data.message) error(data.message);
           pending.current = false;
@@ -68,17 +169,15 @@ export function useDesignTest(error: (message: string) => void) {
           if ((q.cut || q.step) && data.tick < testLimit) {
             if (q.seek !== undefined) queued.current = { seek: q.seek };
             pending.current = true;
-            worker.postMessage({ steps: q.step ?? 0, snip: q.cut });
+            job.current?.postMessage({ steps: q.step ?? 0, snip: q.cut });
           }
           if (data.tick >= testLimit) play(false);
-        };
-        worker.onerror = () => {
-          if (job.current === worker) fail();
-        };
-        worker.postMessage({ start: bp, scout });
-      } catch {
-        fail();
-      }
+        },
+        (reason) => {
+          stop();
+          error(reason);
+        },
+      );
     },
     [error, present, stop],
   );
@@ -96,7 +195,9 @@ export function useDesignTest(error: (message: string) => void) {
           error('Return to Live to cut a line.');
           return;
         }
-        present({ ...f, tick: Math.min(f.end, f.tick + steps) });
+        const tick = Math.min(f.end, f.tick + steps);
+        listen(f.rec, f.tick, tick);
+        present({ ...f, tick });
       } else if (f.end < testLimit) {
         pending.current = true;
         job.current.postMessage({ steps, snip });

@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { knotAt, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
+import { horizontalLog, knotAt, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP } from '../../sim/math.ts';
 
 const unroll = new Quaternion(...ZUP).invert();
@@ -8,7 +8,7 @@ function end(piece: Piece, point: V3) {
   const pos = new Vector3(...knotAt(piece, point));
   // Rapier stores the long axis of a horizontal log along Y. The editor
   // uses the original piece axes, even on a rolled brace.
-  if (piece.kind === 'beam' || piece.kind === 'brace') local.applyQuaternion(unroll);
+  if (horizontalLog(piece)) local.applyQuaternion(unroll);
   return { piece, local, pos, tied: false };
 }
 export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece>) {
@@ -23,13 +23,17 @@ export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece
   const left = a.pos.distanceTo(via?.pos ?? b.pos);
   const right = via ? via.pos.distanceTo(b.pos) : 0;
   // Which way the line hung when built: a cut end swings down from there.
-  const hang = a.pos.clone().sub(via?.pos ?? b.pos).normalize();
+  const hang = a.pos
+    .clone()
+    .sub(via?.pos ?? b.pos)
+    .normalize();
   const axle = via && new Vector3().crossVectors(hang, b.pos.clone().sub(via.pos));
-  if (axle && axle.lengthSq() < 1e-6) axle.crossVectors(hang, Math.abs(hang.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0));
+  if (axle && axle.lengthSq() < 1e-6)
+    axle.crossVectors(hang, Math.abs(hang.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0));
   return { a, b, via, left, right, hang, axle: axle?.normalize(), length: left + right + (cable.slack ?? 0) };
 }
-type Route = NonNullable<ReturnType<typeof cableRoute>>;
-type Stroke = (a: Vector3, b: Vector3, width: number, tint: string) => void;
+export type Route = NonNullable<ReturnType<typeof cableRoute>>;
+export type Stroke = (a: Vector3, b: Vector3, width: number, tint: string) => void;
 const high = new Vector3(0, 1, 0),
   across = new Vector3(1, 0, 0);
 const prev = new Vector3(),
@@ -105,7 +109,15 @@ const axes = [new Vector3(), new Vector3(), new Vector3()],
  * one loop round a long piece, two crossed loops round a squat one like a
  * stone, and the line leaves from a knot on the side it pulls toward. The
  * end moves to that knot. */
-export function lash(tie: Route['a'], centre: Vector3, frame: Quaternion, size: V3, toward: Vector3, draw: Stroke, color: string) {
+export function lash(
+  tie: Route['a'],
+  centre: Vector3,
+  frame: Quaternion,
+  size: V3,
+  toward: Vector3,
+  draw: Stroke,
+  color: string,
+) {
   if (tie.local.length() > 0.25 * Math.min(...size)) return;
   tie.tied = true;
   dir.subVectors(toward, centre).normalize();
@@ -117,10 +129,22 @@ export function lash(tie: Route['a'], centre: Vector3, frame: Quaternion, size: 
     hk = size[pull] / 2 + 0.025;
   // Each loop runs round the piece in the plane of the pull and one of the other sides.
   for (const other of size[n1] < 1.5 * size[n2] ? [n2, n1] : [n2]) {
-    const m = axes[other], hm = size[other] / 2 + 0.025, c = 0.3 * Math.min(hk, hm);
-    const pts: [number, number][] = [[hm - c, hk], [hm, hk - c], [hm, c - hk], [hm - c, -hk], [c - hm, -hk], [-hm, c - hk], [-hm, hk - c], [c - hm, hk]];
+    const m = axes[other],
+      hm = size[other] / 2 + 0.025,
+      c = 0.3 * Math.min(hk, hm);
+    const pts: [number, number][] = [
+      [hm - c, hk],
+      [hm, hk - c],
+      [hm, c - hk],
+      [hm - c, -hk],
+      [c - hm, -hk],
+      [-hm, c - hk],
+      [-hm, hk - c],
+      [c - hm, hk],
+    ];
     for (let i = 0; i < pts.length; i++) {
-      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+      const [x1, y1] = pts[i],
+        [x2, y2] = pts[(i + 1) % pts.length];
       corner.copy(centre).addScaledVector(m, x1).addScaledVector(k, y1);
       ring.copy(centre).addScaledVector(m, x2).addScaledVector(k, y2);
       draw(corner, ring, 0.054, color);
@@ -176,7 +200,7 @@ export function drawCable(route: Route, draw: Stroke, color: string) {
   sheave(draw, pivot, axis, left, (d1 - route.left - (d2 - route.right)) / 0.358);
 }
 // The two cheek plates sit either side of the rope groove.
-function sheave(draw: Stroke, pivot: Vector3, axis: Vector3, left: Vector3, turn: number) {
+export function sheave(draw: Stroke, pivot: Vector3, axis: Vector3, left: Vector3, turn: number) {
   draw(hubA.copy(pivot).addScaledVector(axis, -0.044), hubB.copy(pivot).addScaledVector(axis, 0.044), 0.357, iron);
   for (const side of [-1, 1]) {
     draw(hubA.copy(pivot).addScaledVector(axis, side * 0.038), hubB.copy(pivot).addScaledVector(axis, side * 0.07), 0.414, oak);

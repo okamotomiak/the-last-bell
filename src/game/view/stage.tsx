@@ -11,12 +11,13 @@ import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
 import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
-import { ambience, play, preload, soundOf } from '../sound.ts';
+import { ambience, play, preload, soundOf, strainSound } from '../sound.ts';
 import { heard } from '../voice.ts';
 import { advance, open4work, player, turnOver, useGame } from '../store.ts';
 import { hallOf, squadOf } from '../squad.ts';
 import { stalemate } from '../story.ts';
 import { calm, live } from './live.ts';
+import {billText} from '../ui/TrapResets.tsx';
 import { Marks, TONE } from './marks.ts';
 import { loadKit } from './field-kit.ts';
 import { loadRetinue } from './retinue.ts';
@@ -49,6 +50,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), world = useMemo(() => new World(s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
+    painter.workshop(()=>current);
     const people = loadRetinue().then(models => {
       if (!current) return;
       painter.people.install(models);
@@ -92,6 +94,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   const st = useMemo<PaintState>(() => ({ time: 0, dt: 0, tick: 0, rec: null, still: [], ghosts: [], blueprint: bp, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }), []); // eslint-disable-line
   useEffect(() => { addEventListener('pointerdown', preload, { once: true }); addEventListener('keydown', preload, { once: true }); return () => { removeEventListener('pointerdown', preload); removeEventListener('keydown', preload); }; }, []);
   const slow = useRef({ t: 0, n: 0, bad: 0, done: 0 }), setDpr = useThree(q => q.setDpr);
+  const waitingParts=useMemo(()=>bp.pieces.filter(p=>p.inactive).map(p=>pieceThing(p,2)),[bp]);
   const ghostThings = useRef<{ of: unknown; list: Thing[] }>({ of: null, list: [] });
   useFrame((_, raw) => {
     const g = useGame.getState(), r = building ? null : rec, dt = Math.min(raw, 0.1), p = prev.current; let rate = 1; // a hidden tab stops this loop, so time never jumps
@@ -112,18 +115,27 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     if (s.id === 'long') world.tracks(r ? indexOf(r).marks : [], player.cursor);
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
     painter.reduced = fx.reduced = g.reducedFX;
-    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = g.sel; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null ? null : camera.position; st.hide = live.hide; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st, world.column);
+    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = g.sel; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null ? null : camera.position; st.hide = live.hide; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st, world.column);
     const ft = r ? player.cursor / HZ : t;
     fx.begin(); if (r) fx.play(r, player.cursor, only ? 0.84 : 0); if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
     world.water?.update(ft, fx);
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm()); ambience({ fire: Math.min(1, painter.nFlames / 24), rain, wind: Math.min(1, w.length() * 0.8) });
-    const L = tags.current; marks.begin(); L?.begin(); if (!live.film && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: Tone = '', above = false) => L?.put(x, y, z, text, tone, camera, size.width, size.height, above); if (r) { runMarks(marks, tag, r, player.cursor, g.sel); if (g.tool !== 'select' && open4work(g)) { marks.dashes(rectOf(s.build), 0.035, TONE.chalk); handMarks(marks, tag, s, still); } } else buildMarks(marks, tag, s, still, threat, t); } marks.end(); L?.end();
+    const L = tags.current; marks.begin(); L?.begin(); if (!live.film && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: Tone = '', above = false) => L?.put(x, y, z, text, tone, camera, size.width, size.height, above); if(waitingParts.length && open4work(g)){
+      const bills=g.sid==='long'?g.ledger?.pending:g.sv?.pending;
+      for(const bill of bills??[]){
+        const pieces=bp.pieces.filter(p=>p.inactive&&bill.rigs.includes(p.assembly!));
+        for(const p of pieces)marks.brackets(obb(p),.04,.025,TONE.ochre);
+        const v=pieces[0];if(v)tag(v.x,v.y+sizeOf(v)[1]/2+.4,v.z,bill.id.slice(4)+' · '+bill.name+' · '+billText(bill,g.sid==='long'),'danger',true);
+      }
+    }
+    if (r) { runMarks(marks, tag, r, player.cursor, g.sel); if (g.tool !== 'select' && open4work(g)) { marks.dashes(rectOf(s.build), 0.035, TONE.chalk); handMarks(marks, tag, s, still); } } else buildMarks(marks, tag, s, still, threat, t); } marks.end(); L?.end();
   }, -1);
   return (<><primitive object={world.group} /><primitive object={painter.group} /><primitive object={fx.mesh} /><primitive object={fx.arrows.mesh} /><primitive object={marks.group} /></>);
 }
 type Tag = (x: number, y: number, z: number, text: string, tone?: Tone, above?: boolean) => void;
 const targetAt = (r: Recording, tick: number) => { let id: string | null = null; for (const c of r.commands) if (c.tick <= tick && c.cmd.type === 'target') id = c.cmd.id; return id; };
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
+  strainSound(r,a,b);
   for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a); i < blows.length && blows[i].tick <= b; i++) {
@@ -218,7 +230,7 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
   const at = player.sent, age = at ? (performance.now() - at.at) / 1000 : 9; if (at && age < (at.ok === false ? 3 : 1.6)) { const [x, y, z] = at.p, c = at.ok === false ? TONE.ember : at.ok ? TONE.verd : TONE.chalk; if (at.ok === false) { m.cross(x, y + 0.08, z, 0.35, 0.09, c); tag(x, y + 1.2, z, at.text, 'danger'); } else { m.ring(x, y + 0.08, z, 0.75 - Math.min(0.4, age * 0.5), 0.07, c, 0, 24); m.ring(x, y + 0.08, z, 0.12, 0.06, c, 0, 10); } }
   for (const id of squadOf(useGame.getState())) { const k = ix.slot.get(id); if (k !== undefined && pose(r, k, tick, fi, buf)) m.ring(buf[0], buf[1] - 0.8, buf[2], 0.42, 0.05, TONE.verd, 0, 20); }
   if (!sel) return; let o: (typeof r.bodies)[number] | undefined; for (const x of r.bodies) if (x && alive(x, tick) && (x.id === sel || (!o && rootId(x.id) === sel))) { o = x; if (x.id === sel) break; } if (!o || !pose(r, o.slot, tick, fi, buf)) return;
-  const unit = o.kind === 'unit', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (unit ? 1.35 : 0.75), buf[2], unit ? humanName(o) ?? label(o.id) : pieceLabel(o.id,r.blueprint.pieces.find(p=>p.id===sel)));
+  const unit = o.kind === 'unit', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (unit ? 1.35 : 0.75), buf[2], unit ? humanName(o) ?? label(o.id) : pieceLabel(o.id,o.fitting??r.blueprint.pieces.find(p=>p.id===sel)));
   if (!unit) return; const note = ix.note(o.id, tick, true), now = ix.note(o.id, tick); if (!note?.route || !now || ['fallen', 'recovering', 'down'].includes(now.state)) return; const R = note.route; let k = 0, best = 1e9; for (let i = 0; i < R.length; i += 3) { const e = Math.hypot(R[i] - buf[0], R[i + 2] - buf[2], (R[i + 1] - buf[1] + 0.87) * 0.5); if (e < best) { best = e; k = i; } }
   R0.length = 0; R0.push([buf[0], buf[1] - 0.8, buf[2]]); for (let i = k + 3; i < R.length; i += 3) R0.push([R[i], R[i + 1] + 0.09, R[i + 2]]); m.dashes(R0, 0.07, TONE.ochre, 0.3, 0.22); const z = R0.length; if (z > 2) { const a = R0[z - 2], e = R0[z - 1], L = Math.hypot(e[0] - a[0], e[2] - a[2]) || 1; m.chevron(e[0], e[1], e[2], (e[0] - a[0]) / L, (e[2] - a[2]) / L, 0.3, 0.08, TONE.ochre); }
 }

@@ -7,6 +7,7 @@ import {
   canFasten,
   contacts,
   fastenKinds,
+  footError,
   isStone,
   obb,
   pairKey,
@@ -29,7 +30,9 @@ import { SIEGE0, siegeScenario } from './siege.ts';
 import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
-export const parts = ['post', 'beam', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+import { trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
+export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+export const parts = [...timberParts,...fittingTools] as const;
 export type Stock = (typeof parts)[number];
 export const bench: Scenario = {
   ...siegeScenario({ ...SIEGE0, large: true, engines: [] }),
@@ -66,7 +69,12 @@ function freshId(root: string, taken: { id: string }[]) {
 }
 
 export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll = 45): Piece {
-  const kind = k === 'tree' ? 'post' : k;
+  if(Object.hasOwn(fittings,k)){
+    const type=k as Fitting;
+    const piece=withGear(stock(bp,fittings[type].kind,yaw),type);
+    return piece;
+  }
+  const kind = k === 'tree' ? 'post' : k === 'sawn' ? 'beam' : k as Piece['kind'];
   return {
     id: freshId(kind, bp.pieces),
     kind,
@@ -74,7 +82,7 @@ export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll =
     y: 0,
     z: 0,
     yaw,
-    ...(k === 'tree' ? { tree: true } : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
+    ...(k === 'sawn' ? {sawn:true, cut:[2.5,.3,.3] as V3} : k === 'tree' ? { tree: true } : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
   };
 }
 
@@ -102,6 +110,14 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
     }
     if (p.y < h || Math.abs(pos[1] - h) < (snap ? 0.22 : 0.04)) p.y = h;
   }
+  if ((p.gear?.drop || p.gear?.endHeight) && !bp.pieces.some(q => q.id === p.id)) {
+    p.y = round(h + (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0));
+    return p;
+  }
+  if (p.gear && footError(p, bp.pieces, [])) {
+    const under = bp.pieces.filter(q => !q.gear && !q.tree && !q.sling && q.y < p.y);
+    p.y = restY(p, under, []);
+  }
   p.y = round(p.y);
   return p;
 }
@@ -111,7 +127,19 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
 export function setPart(bp: Blueprint, p: Piece, foot = true): Blueprint | string {
   const previous = bp.pieces.find((q) => q.id === p.id);
   if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
-  const issue = placementError(p, bp.pieces, bench);
+  if (!previous && (p.gear?.drop || p.gear?.endHeight)) {
+    const bad = placementError(p, bp.pieces, bench);
+    if (bad) return bad;
+    for (const [x,y,z] of trestles(p)) {
+      const leg: Piece = {id: freshId('post', bp.pieces), kind:'post', x:round(x), y:round(y/2), z:round(z), yaw:p.yaw,
+        cut:[.24,round(y),.24]};
+      const next = setPart(bp,leg,true);
+      if (typeof next === 'string') return 'Rail support · ' + next;
+      bp = next;
+    }
+    if (bp.pieces.length >= workLimit) return 'Make room for the rail supports.';
+  }
+  const issue = placementError(p, bp.pieces, bench) || footError(p,bp.pieces,[]);
   if (issue) return issue;
   const pieces = previous ? bp.pieces.map((q) => (q === previous ? p : q)) : [...bp.pieces, p];
   const ties: Fastening[] = [];
@@ -169,7 +197,7 @@ export function eyes(p: Piece): Knot[] {
   const dims = sizeOf(p),
     axis = dims[1] > dims[0] ? 1 : 0;
   const width = dims[2] > 0.44 && !p.tree;
-  const n = axis === 1 ? Math.max(4, Math.round(dims[1] / 0.47)) : dims[0] > 2 ? 6 : 2;
+  const n = axis === 1 ? Math.min(48, Math.max(4, Math.round(dims[1] / 0.47))) : dims[0] > 2 ? 6 : 2;
   const dots: Knot[] = [];
   for (let i = 0; i <= n; i++)
     for (const z of width && i % 2 === 0 ? [-0.46, 0, 0.46] : [0]) {

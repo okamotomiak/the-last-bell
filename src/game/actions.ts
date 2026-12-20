@@ -89,7 +89,7 @@ export const command = (n: number) => {
   if (n === 2 && can.stance) go({ type: 'stance', stance: o.stance === 'hold' ? 'back' : 'hold' });
   if (n === 3 && can.sally) go({ type: 'sally', on: !o.sally });
   if (n === 4 && can.fire) go({ type: 'fire', on: !o.fire });
-  if (n === 5 && can.gates.length) go({ type: 'gate', id: null, open: o.open.length < can.gates.length });
+  if (n === 5 && can.gates.length) go({ type: 'gate', id: null, open: can.gates.some(id=>!o.open.includes(id)) });
 };
 export function exportJson() {
   const g = G(), m = modeOf(g.sid), a = document.createElement('a'), what = m === 'survival' ? g.sv : m === 'challenge' ? g.bp : { ...g.bp, siege: g.siege, mode: m };

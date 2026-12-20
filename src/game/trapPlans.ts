@@ -1,5 +1,6 @@
+import { cordIssue, remapGear } from '../sim/fittings.ts';
 import {
-  FASTEN_COST, SPEC, TOUCH, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
+  FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
@@ -11,6 +12,8 @@ import { load, save, storage } from './storage.ts';
 export interface TrapPlan {
   /** A complete workbench, including disconnected parts and loose cargo. */
   workshop?: true;
+  /** Explicit on a new save, including designs made from older stock. */
+  resetAfterRaid?: true;
   name: string;
   pieces: Piece[];
   fastenings: Fastening[];
@@ -30,11 +33,11 @@ export function validTrapPlan(plan: TrapPlan) {
       !Array.isArray(plan.fastenings) || plan.fastenings.length > 5000) return false;
   const ids = new Map<string, Piece>();
   for (const p of plan.pieces) {
-    if (!p || !eligible(p) || typeof p.id !== 'string' || !new RegExp('^' + p.kind + '-[0-9]{1,5}$').test(p.id) || ids.has(p.id) ||
+    if (!p || !eligible(p) || p.motion !== undefined || p.inactive || cutError(p) || typeof p.id !== 'string' || !new RegExp('^' + p.kind + '-[0-9]{1,5}$').test(p.id) || ids.has(p.id) ||
         ![p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.postHeight ?? 0, p.rise ?? 0].every(Number.isFinite)) return false;
     ids.set(p.id, p);
   }
-  if (suspensionError(plan.pieces)) return false;
+  if (suspensionError(plan.pieces) || cordIssue(plan.pieces,plan.fastenings)) return false;
   for (const p of plan.pieces) {
     if (p.cargo !== undefined && (p.kind !== 'stone' || !ids.get(p.cargo)?.sling?.deadfall)) return false;
     if (p.sling?.deadfall) {
@@ -44,7 +47,7 @@ export function validTrapPlan(plan: TrapPlan) {
     }
   }
   if (plan.workshop && (plan.workshop !== true || plan.pieces.some(p=>p.sling || p.cargo || !['beam','post','plank','merlon','stone','block','brace'].includes(p.kind)))) return false;
-  if (!plan.workshop && !plan.pieces.some(p => p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
+  if (!plan.workshop && !plan.pieces.some(p => p.gear||p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
   return plan.fastenings.every(f => {
     if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
     if (f.pivot !== undefined && (f.pivot !== true || f.kind !== 'iron' || f.cable || f.rig)) return false;
@@ -89,7 +92,11 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   const joint = bp.fastenings.find(f => f.cable && fasteningMembers(f).includes(selectedId)) ??
     bp.fastenings.find(f => f.rig && [f.a, f.b, f.rig.lift, f.rig.weight].includes(selectedId));
   let { x, z } = selected;
-  if (load?.sling) {
+  if (selected.assembly) {
+    // Keep the exact authored group, including disconnected signal targets.
+    // A neighbouring foundation does not belong to the saved design.
+    for (const p of bp.pieces) if (p.assembly === selected.assembly && !add(p.id)) return null;
+  } else if (load?.sling) {
     const left = add(load.sling.left), right = add(load.sling.right);
     if (!left || !right || !add(load.id)) return null;
     x = (left.x + right.x) / 2;
@@ -99,6 +106,8 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
     if (!timber || (joint.b !== 'ground' && !add(joint.b))) return null;
     x = timber.x;
     z = timber.z;
+  } else if (selected.gear) {
+    add(selected.id);
   } else if (isTrap(selected.kind)) {
     add(selected.id);
     if (selected.mounted) {
@@ -112,6 +121,7 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   const internal = (f: Fastening) => fasteningMembers(f).every(id => members.has(id));
   // Map iteration also visits newly added feet, latch posts and pulley parts.
   for (const p of members.values()) {
+    if (selected.assembly) break;
     if (p.sling) {
       add(p.sling.left);
       add(p.sling.right);
@@ -142,12 +152,16 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   const floor = Math.min(...[...members.values()].filter(p => !p.sling && !p.mounted).map(base));
   const pieces = bp.pieces.filter(p => members.has(p.id)).map(p => {
     const copy = { ...p, x: round(p.x - x), y: round(p.y - floor), z: round(p.z - z) };
-    delete copy.wear;
+    delete copy.wear;delete copy.motion;delete copy.assembly;delete copy.designName;delete copy.inactive;
     if (p.sling) copy.sling = { ...p.sling };
     return copy;
   });
   const fastenings = structuredClone(bp.fastenings.filter(internal));
-  const plan = { name: title(name), pieces, fastenings };
+  const plan: TrapPlan = { name: title(name), pieces, fastenings };
+  if (selected.assembly) {
+    plan.workshop = true;
+    plan.resetAfterRaid = true;
+  }
   return validTrapPlan(plan) ? plan : null;
 }
 
@@ -180,13 +194,13 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
       error ??= 'Choose level ground for the trap';
     p.y = round(p.y + floor);
   }
-  const taken = new Set(bp.fastenings.map(f => f.id));
+  const taken = new Set(bp.fastenings.map(f => f.id)), joints=new Map<string,string>();
   const fastenings = plan.fastenings.map(f => {
     const timber = pieces.find(p => p.id === ids.get(f.a))!;
     const stem = (timber.sling ? 'hold-' : f.cable ? 'cable-' : 'tie-') + timber.id;
     let id = stem;
     for (let i = 2; taken.has(id); i++) id = stem + '-' + i;
-    taken.add(id);
+    taken.add(id);joints.set(f.id,id);
     const tie: Fastening = { id, a: timber.id, b: f.b === 'ground' ? 'ground' : ids.get(f.b)!, kind: f.kind };
     if (f.pivot) tie.pivot = true;
     if (f.cable) {
@@ -218,6 +232,13 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     }
     return tie;
   });
+  const managed=(plan.workshop&&plan.resetAfterRaid)||plan.pieces.some(p=>p.gear)||!!(plan.workshop && (plan.pieces.some(p=>p.cut)||plan.fastenings.some(f=>f.cable?.material)));
+  let serial=1;while(bp.pieces.some(p=>p.assembly==='rig-'+serial))serial++;
+  for(const p of pieces){
+    if(p.gear)p.gear=remapGear(p.gear,ids,joints,([x,y,z])=>[round(x*c+z*s),y,round(z*c-x*s)]);
+    delete p.motion;delete p.inactive;delete p.assembly;delete p.designName;
+    if(managed){p.assembly='rig-'+serial;p.designName=title(plan.name);}
+  }
   if ((sc.fixed || bp.pieces.some(p => p.fixed)) && fastenings.length) error ??= 'No new fastenings in this castle';
   // Reuse import rules for allowed parts, suspension geometry and physical fastening contacts.
   if (!error) {

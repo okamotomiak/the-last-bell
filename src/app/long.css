@@ -8,6 +8,13 @@
 .shelves { flex: 1; min-width: 0; display: grid; gap: 4px; } .tabs { display: flex; gap: 2px; } .tab-of { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 12px; border-radius: 4px; color: var(--color-dim); font-size: 0.92rem; } .tab-of:hover { background: var(--color-pitch2); } .tab-of[aria-pressed='true'] { background: var(--color-line); color: var(--color-chalk); }
 @media (pointer: coarse) { .tab-of { min-height: 38px; } }
 .crier { top: var(--gap); left: 50%; transform: translateX(-50%); padding: 6px 16px; max-width: min(560px, 60%); text-align: center; pointer-events: none; } .crier.l1 { color: var(--color-ochre); } .crier.l2 { background: #8e2f1f; }
+.restore-plans { position:absolute; inset:var(--gap) auto auto var(--gap); z-index:4; width:min(325px,45vw); max-height:55%; overflow:auto; padding:8px 12px; }
+.restore-plans summary { color:var(--color-ochre); font-weight:700; cursor:pointer; }
+.reset-list { display:grid; gap:5px; margin:9px 0; }
+.reset-list h3 { display:flex; align-items:center; gap:6px; font-size:1rem; }
+.reset-list .btn { display:flex; flex-wrap:wrap; gap:3px 12px; justify-content:space-between; text-align:left; min-height:44px; padding:6px 9px; }
+.reset-list b { overflow-wrap:anywhere; }
+.reset-list .btn:disabled { opacity: .8; }
 .paused { top: 58px; left: 50%; transform: translateX(-50%); padding: 5px 14px; display: flex; align-items: center; gap: 8px; white-space: nowrap; pointer-events: none; }
 .steps { left: var(--gap); top: var(--gap); width: 270px; padding: 10px 12px; } .steps header { display: flex; justify-content: space-between; align-items: center; } .steps header .btn { background: none; min-height: 30px; min-width: 30px; } .steps ol { display: grid; gap: 5px; } .steps li { display: flex; gap: 8px; line-height: 1.25; font-size: 0.95rem; } .steps li .icon { margin-top: 2px; } .steps li[data-done='true'] { color: var(--color-verdigris); }
 .picked .count { display: flex; align-items: center; gap: 8px; } .picked .count > span:not(.icon) { flex: 1; font-size: 0.92rem; } .picked .tools { flex-wrap: wrap; }

@@ -5,6 +5,13 @@ import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
 import { able, type Person } from './units.ts';
 
+export interface OilSpill {
+  cask: string;
+  point: V3;
+  remaining: number;
+  seen: boolean;
+}
+
 interface Task { tried: Set<Person>; u: Person; latch: V3; pull: number; deadline: number }
 interface Trap {
   task?: Task;
@@ -26,7 +33,7 @@ export class Traps {
 
   constructor(sim: Simulation) {
     this.sim = sim;
-    for (const p of sim.bp.pieces) if (isTrap(p.kind)) this.lay(p);
+    for (const p of sim.bp.pieces) if (!p.inactive && isTrap(p.kind)) this.lay(p);
   }
   lay(p: Piece) {
       const sim = this.sim, d = SPEC[p.kind].size, q = pieceQ(p), shape = sim.R.ColliderDesc.cuboid(d[0] / 2, d[1] / 2, d[2] / 2).setSensor(true);
@@ -36,6 +43,31 @@ export class Traps {
       const b = sim.make(p.id, null, 'trap', d, [p.x, p.y, p.z], q, false, { type: p.kind, side: 'home', mode: 'kinematic', shape, cord });
       if (p.kind === 'logroll' && !p.mounted) this.lines++;
       this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: false, until: 0, crossed: new Set() });
+  }
+  /** Contents aren't buildable pieces. Keep only an unspent slick and its
+   * remaining burn time across a Long Siege save, never another full cask. */
+  spills(): OilSpill[] {
+    const spills: OilSpill[] = [];
+    for (const { b, until, seen } of this.traps.values()) {
+      if (b.type !== 'oil' || b.gone || b.aux || !b.id.startsWith('slick-')) continue;
+      if (until && (until <= this.sim.tick || !b.fire)) continue;
+      spills.push({
+        cask: b.id.slice(6), point: [...b.home], seen,
+        remaining: until ? until - this.sim.tick : 0,
+      });
+    }
+    return spills;
+  }
+  restoreSpill(cask: Piece, spill: OilSpill) {
+    const [x,y,z] = spill.point, id = 'slick-' + cask.id;
+    if (this.traps.has(id)) return;
+    this.lay({id, kind:'oil', x, y, z, yaw:cask.yaw});
+    const t = this.traps.get(id)!;
+    t.seen = spill.seen;
+    if (spill.remaining > 0) {
+      t.until = this.sim.tick + spill.remaining;
+      t.b.fire = 1;
+    }
   }
   lift(id: string) {
     const t = this.traps.get(id);
@@ -72,7 +104,7 @@ export class Traps {
     // can use the hanging cord only if it actually reaches their side.
     const handles = b.cord === undefined ? [point(0.55, -0.3)] : [point(RACK.cord, b.cord), point(0.88, -0.35)];
     const people = S.units.home.filter(u => !tried.has(u) && (u.type === 'guard' || u.type === 'mason') && able(u) &&
-      !this.operators.has(u) && !S.rigging.busy(u) && !u.engine && !u.seat && !u.climb && u.state !== 'fight' && u.state !== 'dodge');
+      !this.operators.has(u) && !S.rigging.busy(u) && !S.machines.busy(u) && !u.engine && !u.seat && !u.climb && u.state !== 'fight' && u.state !== 'dodge');
     let best = Infinity, task: Task | undefined;
     const opt = { links: false, fear: 0 };
     for (const u of people) for (const latch of handles) {

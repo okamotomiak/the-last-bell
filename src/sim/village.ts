@@ -1,11 +1,14 @@
+import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
+import { hardwareCost,contents } from './fittings.ts';
 import { horde, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
-import { ENGINE } from './tune.ts';
+import { ENGINE, HZ } from './tune.ts';
+import type { OilSpill } from './traps.ts';
 import {
-  cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
+  parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
-  suspensionError, riseShare,
+  suspensionError, riseShare, fasteningCost,
 } from './model.ts';
 import { readScars } from './wounds.ts';
 
@@ -73,7 +76,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = lockOf(p.kind, known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
+    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(p.kind, known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {
@@ -93,7 +96,17 @@ export function constructionIssue(plan: Parts, supplies: BuildingSupplies): stri
 export const add = (a: Price, b: Price, k = 1): Price => { const o: Price = { ...a }; for (const g of GOODS) if (b[g]) o[g] = (o[g] ?? 0) + b[g]! * k; return o; };
 export const times = (a: Price, k: number): Price => add({}, a, k);
 export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
-export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(p => times(PRICE[p.kind], riseShare(p))), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => TIE[f.kind])].reduce<Price>((s, p) => add(s, p), {});
+export function materialPrice(p: Piece) {
+  const result=times(PRICE[p.kind],riseShare(p));
+  if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
+  return p.gear?add(add(result,{wood:hardwareCost(p.gear)}),contents(p.gear.kind)):result;
+}
+export function tiePrice(f: Fastening,pieces: Piece[]): Price {
+  if (!f.cable?.material) return TIE[f.kind];
+  const fee=fasteningCost(f,pieces);
+  return f.cable.material==='chain' ? {stone:fee} : {wood:fee};
+}
+export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(materialPrice), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => tiePrice(f,o.pieces ?? []))].reduce<Price>((s, p) => add(s, p), {});
 export const priceText = (p: Price) => GOODS.filter(g => Math.ceil(p[g] ?? 0)).map(g => `${Math.ceil(p[g]!)} ${g}`).join(', ') || 'Free';
 
 /** What one building of a kind can hold of each good. */
@@ -155,6 +168,11 @@ export interface Village {
   stock: Stock; known: string[]; study: { id: string; left: number } | null; grow: number;
   sites: Record<string, Site>;
   repairs?: Record<string, number>;
+  /** Separate from ordinary Rebuild. Survives overlapping raids. */
+  raidPattern?: RaidPattern;
+  spills?: OilSpill[];
+  waiting?: {type:RaiderType;tough:number}[];
+  pending?:ResetBill[];
   /** the castle as it stood when the last wave came, to put back what broke */
   castle?: { pieces: Piece[]; ties: Fastening[] };
   blocked?: Record<string, { open: number; clearing: boolean }>;
@@ -167,6 +185,7 @@ export interface Village {
 }
 /** What the screen shows, sent twice a second. */
 export interface Ledger extends Village {
+  fighting?:boolean;
   cap: number; room: number; people: number; villagers: number; idle: number; hiding: boolean;
   /** per second, with everyone at work who is at work now */
   jams: { gate: string; debris: string; clearing: boolean }[];
@@ -214,5 +233,32 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   const repairs = Object.fromEntries(Object.entries(v.repairs ?? {}).filter(([id, amount]) => seen.has(id) && num(amount, 0.000001, 1)));
   const castle = v.castle && Array.isArray(v.castle.pieces) && Array.isArray(v.castle.ties) ? { pieces: v.castle.pieces.filter(p => p && Object.hasOwn(SPEC, p.kind) && typeof p.id === 'string' && [p.x, p.y, p.z, p.yaw].every(Number.isFinite)).slice(0, 1200), ties: v.castle.ties.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind) && typeof f.a === 'string' && typeof f.b === 'string').slice(0, 3000) } : undefined; // only a guide: every piece is checked again when it goes back
   const scars = Array.isArray(v.scars) ? v.scars.slice(-SCAR_LIMIT).filter(m => m && num(m.x, -60, 60) && num(m.z, -60, 60) && ['ash', 'dent', 'path'].includes(m.kind)) : [];
-  return { village: { ...v, used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  const pending=readBills(v.pending,{pieces,fastenings});
+  let raidPattern:RaidPattern|undefined;
+  if(v.raidPattern){
+    const saved=v.raidPattern;
+    const plan=parseBlueprint({version:2,scenario:LONG.id,scenarioVersion:LONG.version,seed:v.seed,
+      pieces:saved.pieces,fastenings:saved.fastenings}, {[LONG.id]:LONG});
+    if(plan.pieces.some(p=>!p.assembly))throw Error('Invalid pre-raid pattern.');
+    for(const [i,p] of plan.pieces.entries()){
+      const before=saved.pieces[i];
+      if(num(before.wear,0,1))p.wear=before.wear;
+      if(p.gear?.kind==='slide'&&num(before.motion?.at,0,p.gear.stop))p.motion={at:before.motion.at};
+    }
+    raidPattern={pieces:plan.pieces,fastenings:plan.fastenings};
+    if(Array.isArray(saved.released))raidPattern.released=saved.released.filter(k=>plan.fastenings.some(f=>f.id===k));
+  }
+  const spills: OilSpill[] = [];
+  if (Array.isArray(v.spills)) {
+    const casks = new Set((raidPattern?.pieces ?? pieces).filter(p => p.gear?.kind === 'pitch').map(p => p.id));
+    for (const entry of v.spills) {
+      if (!entry || !casks.has(entry.cask) || !Array.isArray(entry.point) || entry.point.length !== 3 ||
+          !entry.point.every(Number.isFinite) || !Number.isInteger(entry.remaining) ||
+          !num(entry.remaining,0,14*HZ) || typeof entry.seen !== 'boolean') continue;
+      casks.delete(entry.cask);
+      spills.push({...entry,point:[...entry.point]});
+    }
+  }
+  const waiting=Array.isArray(v.waiting)?v.waiting.filter(w=>w&&Object.hasOwn(RAID,w.type)&&num(w.tough)).slice(0,1200):undefined;
+  return { village: { ...v, ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }

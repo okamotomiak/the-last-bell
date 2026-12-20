@@ -1,7 +1,7 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
   cableError, fasteningMembers, wireError,
-  suspensionError, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  suspensionError, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
   type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
@@ -203,7 +203,7 @@ export function suspensionPreview(parts: Piece[], bp: Blueprint, sc: Scenario): 
     all.push(p);
   }
   error ??= suspensionError(all);
-  if (parts.some(p => p.kind === 'stone') && all.filter(p => isStone(p.kind) && !p.fixed).length > sc.stoneSupply)
+  if (parts.some(p => p.kind === 'stone') && all.reduce((n,p)=>n+stoneUnits(p),0) > sc.stoneSupply)
     error ??= 'Not enough stone';
   return parts.map(piece => ({piece,error}));
 }
@@ -234,7 +234,7 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
     error ??= placementError(piece, all, sc, bp.rubble);
     all.push(piece); list.push(piece);
   }
-  if (!error && list.filter(p => isStone(p.kind)).length + bp.pieces.filter(p => isStone(p.kind) && !p.fixed).length > sc.stoneSupply) error = 'Not enough stones in supply';
+  if (!error && list.filter(p => isStone(p.kind)).length + bp.pieces.reduce((n,p)=>n+stoneUnits(p),0) > sc.stoneSupply) error = 'Not enough stones in supply';
   return list.map(piece => ({ piece, error }));
 }
 
@@ -295,6 +295,7 @@ export const place = (g: Ghost[], sc: Scenario, kind: FastenKind = 'rope'): Edit
   }
   return seat({ ...b, pieces, units: [...(b.units ?? []), ...us], fastenings: ps.length ? [...b.fastenings, ...tie(ps.map(p => p.id), pieces, b.fastenings, sc, kind)] : b.fastenings }, sc);
 };
+import { pruneCords } from '../sim/fittings.ts';
 export const removePiece = (id: string, sc?: Scenario): Edit => b => {
   // The rack and its fitted stones form one removable load. Leave unaffected posts in the yard.
   const removed = new Set([id]);
@@ -308,7 +309,7 @@ export const removePiece = (id: string, sc?: Scenario): Edit => b => {
     const { mode, dx, dz, threshold } = f.rig;
     return { ...f, rig: { mode, dx, dz, threshold } };
   });
-  const n = { ...b, pieces: b.pieces.filter(p => !removed.has(p.id)), units: (b.units ?? []).filter(u => u.id !== id), fastenings };
+  const n = { ...b, pieces: pruneCords(b.pieces.filter(p => !removed.has(p.id)),fastenings), units: (b.units ?? []).filter(u => u.id !== id), fastenings };
   return sc ? seat(n, sc) : n;
 };
 /** A cable follows a moved endpoint or guide. Never silently cut the line by
