@@ -14,13 +14,13 @@ interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind
 const ties = new WeakMap<Simulation, Tie[]>();
 export const REPAIR = 5 * HZ, REACH = 24;
 
-export const remember = (S: Simulation, l: Link) => { ties.get(S)?.push(asTie(S, l)); };
+export const remember = (S: Simulation, l: Link) => { if (!l.retainer) ties.get(S)?.push(asTie(S, l)); };
 export const forget = (S: Simulation, id: string) => { const t = ties.get(S); if (t) ties.set(S, t.filter(x => x.id !== id)); };
 const asTie = (S: Simulation, l: Link): Tie => ({ id: l.id, a: l.a?.id ?? null, b: l.b.id, p: add(S.pos(l.b), rot(S.rotation(l.b), l.pb)), kind: l.kind as FastenKind });
 export function defenderInit(us: Units, u: Person) { void us; u.mem.job = ''; u.reason = 'On watch'; }
 export function defendersBefore(us: Units) {
   const S = us.sim; if (ties.has(S) || !us.home.some(u => u.type === 'mason')) return;
-  ties.set(S, S.links.filter(l => l.kind !== 'hook' && l.kind !== 'frame').map(l => asTie(S, l)));
+  ties.set(S, S.links.filter(l => !l.retainer && l.kind !== 'hook' && l.kind !== 'frame').map(l => asTie(S, l)));
 }
 
 export function defenderBrain(us: Units, u: Person) {

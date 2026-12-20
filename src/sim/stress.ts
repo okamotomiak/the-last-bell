@@ -1,17 +1,26 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { add, dist, rot } from './math.ts';
+import { add, dist, dot, mul, rot } from './math.ts';
 import type { Blueprint, Scenario } from './model.ts';
-import { Simulation } from './sim.ts';
-import { linesFor } from './suspension.ts';
+import { Simulation, type Body } from './sim.ts';
+import { linesFor, retainerFor } from './suspension.ts';
 import { HZ, SETTLE } from './tune.ts';
 
-type Swing = { state: 'held' | 'strained' | 'failed'; drift: number };
+type Swing = { state: 'held' | 'strained' | 'failed'; drift: number; early?: boolean };
+
+// A long post's centre can move 18 cm while the foot stays bolted down.
+// Count that as elastic sway unless the post actually slides or tips.
+function lostFooting(sim: Simulation, post: Body) {
+  const up = rot(sim.rotation(post), [0, 1, 0]);
+  const bottom = -post.dims[1] / 2;
+  const foot = add(sim.pos(post), mul(up, bottom));
+  return dot(up, post.up0) < 0.97 || dist(foot, add(post.home, mul(post.up0, bottom))) > 0.18;
+}
 
 export interface Stress {
   pieces: Map<string, number>;
   ties: Map<string, number>;
   slipped: Set<string>;
-  /** Peak travel in metres at either suspension point, keyed by the hanging piece. */
+  /** Peak travel in metres at any support, keyed by the hanging piece. */
   swings?: Map<string, Swing>;
 }
 export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
@@ -32,26 +41,59 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
     ties = new Map<string, number>(),
     slipped = new Set<string>();
   try {
-    const lines = loads.map((load) => ({ load, stays: linesFor(load, b.pieces) }));
-    const travel = new Map<string, number>(), released = new Set<string>();
-    // A load saved without its catch swings immediately. Otherwise keep the
-    // usual settling window, then cut just the catches, leaving both stays live.
-    const unlatched = loads.some((p) => !b.fastenings.some((f) => f.a === p.id && f.b === 'ground'));
+    const catches = new Set<string>();
+    const lines = loads.map((load) => {
+      const hold = b.fastenings.find((f) => f.a === load.id && f.b === 'ground' && f.kind === 'rope');
+      if (hold) catches.add(hold.id);
+      const supports = linesFor(load, b.pieces);
+      const rear = hold && load.sling?.rear ? retainerFor(load, b.pieces, s.terrain) : undefined;
+      const incomplete = supports.length !== 2 || !!(rear && !rear.anchor);
+      if (rear?.anchor) supports.push({ ...rear, anchor: rear.anchor });
+      return { load, hold, supports, incomplete, early: false };
+    });
+    const travel = new Map<string, number>();
+    const broken = new Set<string>();
+    const scanDamage = () => {
+      for (const p of b.pieces) {
+        const body = sim.body(p.id);
+        const shifted = body?.shifted && !p.sling && !['gate', 'bridge'].includes(body.kind);
+        if (!body || body.gone || (shifted && (!travel.has(p.id) || lostFooting(sim, body)))) {
+          slipped.add(p.id);
+          pieces.set(p.id, 1);
+        }
+      }
+      const live = new Set(sim.links.map((l) => l.id));
+      for (const f of b.fastenings)
+        if (!catches.has(f.id) && !live.has(f.id)) {
+          ties.set(f.id, 1);
+          pieces.set(f.a, 1);
+          pieces.set(f.b, 1);
+          broken.add(f.a);
+          broken.add(f.b);
+        }
+    };
+    const failed = ({ incomplete, load, supports }: (typeof lines)[number]) =>
+      incomplete || slipped.has(load.id) || supports.some(({ anchor }) => slipped.has(anchor.id) || broken.has(anchor.id));
     const ticks = SETTLE + (loads.length ? 3 * HZ : 0);
     for (let i = 0; i < ticks; i++) {
       if (i === SETTLE) {
-        for (const { load } of lines) {
-          const latch = sim.links.find((l) => !l.a && l.b.id === load.id && l.kind === 'rope');
-          if (latch) {
-            released.add(latch.id);
-            sim.release(latch, null, 0, 'Test swing');
-          }
+        // Check every armed rig before cutting any catches. A missing catch on
+        // a saved free-swinging load is intentional, not an early failure.
+        scanDamage();
+        for (const line of lines) {
+          const { hold, load } = line;
+          if (!hold) continue;
+          const latch = sim.links.find((l) => l.id === hold.id && l.b.id === load.id && l.retainer);
+          line.early = !latch || failed(line);
+          if (latch) sim.release(latch, null, 0, 'Test swing');
         }
       }
       sim.step();
-      if (i < SETTLE - 15 && !unlatched) continue;
-      for (const { stays } of lines)
-        for (const { anchor, pivot, local } of stays) {
+      // The hold-back line loads its post from the very first step. Ordinary
+      // builds retain the original measurement window at the end of settling.
+      if (i < SETTLE - 15 && !loads.length) continue;
+      for (const { supports } of lines)
+        for (const { anchor, pivot, local } of supports) {
           const post = sim.body(anchor.id);
           if (!post) continue;
           const tip = add(sim.pos(post), rot(sim.rotation(post), local));
@@ -62,32 +104,17 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
       for (const body of sim.bodies)
         if (!body.gone && !body.frame) pieces.set(body.id, Math.max(pieces.get(body.id) ?? 0, body.load));
     }
-    for (const p of b.pieces) {
-      const body = sim.body(p.id);
-      if (!body || body.gone || (body.shifted && !p.sling && !['gate', 'bridge'].includes(body.kind))) {
-        slipped.add(p.id);
-        pieces.set(p.id, 1);
-      }
-    }
-    const broken = new Set<string>();
-    for (const f of b.fastenings)
-      if (!released.has(f.id) && !sim.links.some((l) => l.id === f.id)) {
-        ties.set(f.id, 1);
-        pieces.set(f.a, 1);
-        pieces.set(f.b, 1);
-        broken.add(f.a);
-        broken.add(f.b);
-      }
+    scanDamage();
     if (!loads.length) return { pieces, ties, slipped };
     const swings = new Map<string, Swing>();
-    for (const { load, stays } of lines) {
-      const failed = stays.length !== 2 || slipped.has(load.id) ||
-        stays.some(({ anchor }) => slipped.has(anchor.id) || broken.has(anchor.id));
-      const drift = Math.max(0, ...stays.map(({ anchor }) => travel.get(anchor.id) ?? 0));
+    for (const line of lines) {
+      const { load, supports, early } = line;
+      const drift = Math.max(0, ...supports.map(({ anchor }) => travel.get(anchor.id) ?? 0));
       // A tall post can sway at the tip while its centre stays put. Use the
       // same 18 cm displacement warning as the solver and the overlay's 60% band.
-      const strained = drift >= 0.18 || stays.some(({ anchor }) => (pieces.get(anchor.id) ?? 0) >= 0.6);
-      swings.set(load.id, { state: failed ? 'failed' : strained ? 'strained' : 'held', drift });
+      const strained = drift >= 0.18 || supports.some(({ anchor }) => (pieces.get(anchor.id) ?? 0) >= 0.6);
+      const state = early || failed(line) ? 'failed' : strained ? 'strained' : 'held';
+      swings.set(load.id, { state, drift, ...(early && { early }) });
     }
     return { pieces, ties, slipped, swings };
   } finally {

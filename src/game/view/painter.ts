@@ -67,7 +67,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
 
 // ---- fastenings, each fixed to the piece it hugs ----
 type TieShape = 'rope' | 'strap' | 'footRope' | 'footIron' | 'mound' | 'loopRope' | 'loopIron' | 'mortar';
-interface TiePart { host: string; shape: TieShape; along: number; local: THREE.Matrix4 }
+interface TiePart { groundY?: number; host: string; shape: TieShape; along: number; local: THREE.Matrix4 }
 export interface Tie { key: string; parts: TiePart[] }
 export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
   const byId = new Map(bp.pieces.map(p => [p.id, p])), spot = new Map(contacts(bp.pieces, terrain).map(c => [pairKey(c.a, c.b), c.p])), one = new THREE.Vector3(1, 1, 1);
@@ -90,6 +90,13 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       if (shape === 'board') { const x = THREE.MathUtils.clamp(l.x, -1.15, 1.15); parts.push({ host: h.id, shape: iron ? 'loopIron' : 'loopRope', along: x, local: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, 0), new THREE.Quaternion(), new THREE.Vector3(1, s[1], s[2])) }); continue; }
       const post = h.kind === 'post', L = post ? s[1] : s[0], r = post ? 0.2 : s[1] / 2, up = new THREE.Vector3(0, 1, 0).transformDirection(m).y, foot = !b && Math.abs(up) > 0.3, y = foot ? (up > 0 ? -L / 2 : L / 2) : THREE.MathUtils.clamp(l.y, -L / 2 + 0.14, L / 2 - 0.14);
       const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));
+      // A diagonal brace needs a level shoe. Tilting the pegs with the
+      // timber used to leave the upper pair hovering over the soil.
+      if (foot && h.kind === 'brace') {
+        parts.push({host: h.id, shape: iron ? 'footIron' : 'footRope', along: y, local, groundY: p[1]});
+        parts.push({host: h.id, shape: 'mound', along: y, local, groundY: p[1]});
+        continue;
+      }
       parts.push({ host: h.id, shape: foot ? (iron ? 'footIron' : 'footRope') : iron ? 'strap' : 'rope', along: y, local }); if (foot && post) parts.push({ host: h.id, shape: 'mound', along: y, local });
     }
     return [{ key: [f.a, f.b].sort().join('|'), parts }];
@@ -660,7 +667,12 @@ export class Painter {
         pen.tint(C.cutWood, 0.78 + pull * 0.35);
       }
     }
-    M2.copy(t.local); if (shift) M2.elements[12 + ax] -= shift; this.b[t.shape].put(M3.multiplyMatrices(M, M2));
+    M2.copy(t.local); if (shift) M2.elements[12 + ax] -= shift; M3.multiplyMatrices(M, M2);
+    if (t.groundY !== undefined) {
+      P.setFromMatrixPosition(M3); P.y = t.groundY;
+      M3.compose(P, IDQ, S.setFromMatrixScale(t.local));
+    }
+    this.b[t.shape].put(M3);
     if (t.shape === 'footRope' && this.fitted.has('peg')) {
       // Cancel the host radius so each peg is the same thickness.
       this.b.peg.put(joint(M2,M3,1.19,0,0,0,0,-.19).scale(S.set(1/t.local.elements[0],1,1/t.local.elements[10])));

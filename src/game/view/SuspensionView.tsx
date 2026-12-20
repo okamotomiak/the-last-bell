@@ -4,15 +4,25 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as T from 'three';
 import { ZUP } from '../../sim/math.ts';
-import { sizeOf, type Piece } from '../../sim/model.ts';
+import { sizeOf, type Box, type Fastening, type Piece } from '../../sim/model.ts';
 import { linesFor, positionOf, rotationOf, slope } from '../../sim/suspension.ts';
+import { HZ } from '../../sim/tune.ts';
 import { alive, frameAt, indexOf, pose, POSE, touched, type Recording } from '../recording.ts';
 import { open4work, player, useGame } from '../store.ts';
 import { useHangGhost } from '../ui/Ropes.tsx';
 import { usePick } from '../ui/bits.tsx';
 import { live } from './live.ts';
 import { TONE } from './marks.ts';
-import { anchorTree, binding, disposeSuspensionArt, hangingLog, makeLine, placeLine } from './suspensionArt.ts';
+import {
+  anchorTree,
+  binding,
+  disposeSuspensionArt,
+  hangingLog,
+  latchFor,
+  makeLine,
+  placeLine,
+  retainingWinch,
+} from './suspensionArt.ts';
 
 // In build mode only. Show the centre of the load's unimpeded first swing.
 // A blocked load can of course stop early or twist on its remaining stay.
@@ -56,11 +66,58 @@ function highlight(node: T.Object3D, state: 'selected' | 'hidden' | 'normal') {
   });
 }
 
-function createView(pieces: Piece[]) {
+function retainer(site: ReturnType<typeof latchFor>, load: T.Group, p: Piece, rear?: T.Group) {
+  const { mount, pawl, spool, exit } = retainingWinch(rear ? undefined : site.pivot[1] - site.floor);
+  const [, y, z] = sizeOf(p),
+    beam = p.kind === 'beam';
+  const line = makeLine(0.044),
+    wrap = binding(y / 2, beam ? undefined : z / 2);
+  if (beam) wrap.quaternion.fromArray(ZUP).invert();
+  wrap.position.copy(site.hand);
+  load.add(wrap);
+  const start = new T.Vector3(),
+    end = new T.Vector3(),
+    tail = new T.Vector3();
+  function draw(elapsed: number) {
+    mount.visible = wrap.visible = line.visible = load.visible && (!rear || rear.visible);
+    if (!mount.visible) return;
+    const state = rear?.userData.state === 'selected' ? 'selected' : load.userData.state;
+    highlight(mount, state);
+    highlight(line, state);
+    mount.position.copy(site.origin);
+    mount.quaternion.copy(site.turn);
+    if (rear) {
+      mount.position.applyQuaternion(rear.quaternion).add(rear.position);
+      mount.quaternion.premultiply(rear.quaternion);
+    }
+    start.copy(exit).applyQuaternion(mount.quaternion).add(mount.position);
+    end.copy(site.hand).applyQuaternion(load.quaternion).add(load.position);
+    // Entirely a function of time since release. Seeking backwards closes
+    // the pawl and restores the taut line on the exact frame it was latched.
+    const t = Math.min(1.5, Math.max(0, elapsed));
+    const flip = T.MathUtils.smoothstep(t, 0, 0.12);
+    const wind = T.MathUtils.smoothstep(t, 0.026, 0.36);
+    pawl.rotation.x = flip * (1.72 + 0.28 * Math.sin(40 * (t - 0.1)) * Math.exp(-8 * t));
+    spool.rotation.x = (wind * site.length) / 0.117;
+    if (t > 0) {
+      const kick = Math.exp(-4 * t) * Math.sin(20 * t);
+      tail
+        .set(0.24 * kick, -0.46 + 0.52 * kick, 0.55 - 0.31 * kick)
+        .applyQuaternion(mount.quaternion)
+        .add(mount.position);
+      end.lerp(tail, wind);
+    }
+    placeLine(line, start, end, 0.13 * Math.sin(wind * Math.PI) + 0.018 * wind);
+  }
+  return { mount, line, draw };
+}
+
+function createView(pieces: Piece[], fastenings: Fastening[], terrain: Box[]) {
   const root = new T.Group();
   const mounts = new Map<Piece, T.Group>();
   const boughs = new Map<Piece, number[]>();
   const guides = new Map<string, ReturnType<typeof arc>>();
+  const latches = new Map<string, ReturnType<typeof retainer>>();
   const stays: {
     anchor: T.Group;
     load: T.Group;
@@ -96,6 +153,15 @@ function createView(pieces: Piece[]) {
     const guide = arc(p, ends);
     guides.set(p.id, guide);
     root.add(guide);
+    const cord = fastenings.find((f) => f.a === p.id && f.b === 'ground' && f.kind === 'rope');
+    if (cord) {
+      const site = latchFor(p, pieces, terrain);
+      if (!p.sling.rear || site.anchor) {
+        const latch = retainer(site, load, p, site.anchor && mount(site.anchor));
+        root.add(latch.mount, latch.line);
+        latches.set(cord.id, latch);
+      }
+    }
     for (const [i, { anchor, local, hand, length }] of ends.entries()) {
       const start = new T.Vector3(...local),
         end = new T.Vector3(...hand);
@@ -140,10 +206,10 @@ function createView(pieces: Piece[]) {
     const t = player.cursor,
       r = rec?.frames.length ? rec : null;
     const fi = r ? frameAt(r, t) : 0,
-      slots = r ? indexOf(r).slot : null;
+      index = r ? indexOf(r) : null;
     for (const [p, node] of mounts) {
       if (r) {
-        const slot = slots!.get(p.id);
+        const slot = index!.slot.get(p.id);
         node.visible = slot !== undefined && alive(r.bodies[slot], t) && pose(r, slot, t, fi, xf);
         if (!node.visible) continue;
         node.position.fromArray(xf);
@@ -158,6 +224,10 @@ function createView(pieces: Piece[]) {
       highlight(node, selected === p.id ? 'selected' : only && !only.has(p.id) ? 'hidden' : 'normal');
     }
     replaying = !!r;
+    for (const [tie, latch] of latches) {
+      const when = index?.ties.get(tie)?.find((e) => e.type === 'release')?.tick;
+      latch.draw(when === undefined ? 0 : (t - when) / HZ);
+    }
     for (const { anchor, load, start, end, length, line, wrap } of stays) {
       // The latch opens independently. Only loss of a body ends this stay.
       line.visible = wrap.visible = anchor.visible && load.visible;
@@ -181,7 +251,7 @@ function createView(pieces: Piece[]) {
 
 // The painter already previews the trunks and load. Fill the gap between
 // them using the same pivots as the simulation, in one extra draw call.
-function preview(mesh: T.InstancedMesh, ghosts: typeof live.ghosts) {
+function preview(mesh: T.InstancedMesh, ghosts: typeof live.ghosts, terrain: Box[]) {
   mesh.count = 0;
   const load = ghosts.find((g) => g.piece?.sling);
   if (!load?.piece) return;
@@ -201,22 +271,29 @@ function preview(mesh: T.InstancedMesh, ghosts: typeof live.ghosts) {
     if (anchor.tree) span([anchor.x, pivot[1], anchor.z], pivot, 0.13);
     span(pivot, end, 0.036);
   }
+  const { anchor, pivot, end, floor } = latchFor(load.piece, pieces, terrain);
+  if (!anchor) span([pivot[0], floor, pivot[2]], [pivot[0], pivot[1] + 0.23, pivot[2]], 0.151);
+  span(pivot, end, 0.046);
   (mesh.material as T.MeshBasicMaterial).color.copy(load.error ? TONE.ember : TONE.verd);
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-// The inspector previews both lines and the free arc as the length changes.
+// The inspector previews all three lines and the free arc as the length changes.
 // This has no raycasting or physics and disappears on selection change.
-function HangGhost({ pieces }: { pieces: Piece[] }) {
-  const { piece, invalid } = useHangGhost();
+function HangGhost({ pieces, terrain }: { pieces: Piece[]; terrain: Box[] }) {
+  const { piece, invalid, post } = useHangGhost();
   const draft = useMemo(() => {
     if (!piece) return null;
     const ends = linesFor(piece, pieces);
     if (ends.length !== 2) return null;
     const guide = arc(piece, ends);
-    const ropes = new T.BufferGeometry().setFromPoints(ends.flatMap((l) => [new T.Vector3(...l.pivot), new T.Vector3(...l.end)]));
-    return { guide, ropes };
-  }, [piece, pieces]);
+    const latch = latchFor(piece, post ? [...pieces, post] : pieces, terrain);
+    const ropes = new T.BufferGeometry().setFromPoints(
+      [...ends, latch].flatMap((l) => [new T.Vector3(...l.pivot), new T.Vector3(...l.end)]),
+    );
+    const foot = latch.pivot[1] - latch.floor;
+    return { guide, ropes, latch, foot };
+  }, [piece, pieces, terrain, post]);
   useLayoutEffect(
     () => () => {
       draft?.guide.geometry.dispose();
@@ -228,8 +305,21 @@ function HangGhost({ pieces }: { pieces: Piece[] }) {
   if (!draft || !piece) return null;
   const [x, y, z] = sizeOf(piece);
   const tone = invalid ? TONE.ember : TONE.verd;
+  const { latch, foot } = draft;
+  const height = post ? sizeOf(post)[1] : foot + 0.23;
+  const radius = post ? sizeOf(post)[0] / 2 : 0.151;
   return (
     <>
+      {(!latch.anchor || post) && (
+        <mesh position={post ? positionOf(post) : [latch.pivot[0], latch.floor + height / 2, latch.pivot[2]]} raycast={() => {}}>
+          <cylinderGeometry args={[radius, radius, height, 14]} />
+          <meshBasicMaterial color={tone} transparent opacity={0.5} depthWrite={false} />
+        </mesh>
+      )}
+      <mesh position={latch.pivot} raycast={() => {}}>
+        <cylinderGeometry args={[0.28, 0.28, 0.24, 12]} />
+        <meshBasicMaterial color={tone} transparent opacity={0.75} depthWrite={false} />
+      </mesh>
       <mesh position={positionOf(piece)} quaternion={rotationOf(piece)} raycast={() => {}}>
         {piece.kind === 'beam' ? <cylinderGeometry args={[y / 2, y / 2, x, 16]} /> : <boxGeometry args={[x, y, z]} />}
         <meshBasicMaterial color={tone} transparent opacity={0.55} depthWrite={false} />
@@ -245,7 +335,8 @@ function HangGhost({ pieces }: { pieces: Piece[] }) {
 export function SuspensionView() {
   const { rec, phase, bp, rev, sel, isolate } = usePick('rec', 'phase', 'bp', 'rev', 'sel', 'isolate');
   const r = phase === 'build' ? null : rec;
-  const pieces = r?.blueprint.pieces ?? bp.pieces;
+  const { pieces, fastenings } = r?.blueprint ?? bp;
+  const terrain = useMemo(() => (r?.scenario ?? useGame.getState().scenario()).terrain, [r, bp]);
   const only = useMemo(
     () => (isolate && sel && rec && phase === 'review' ? touched(rec, sel) : null),
     [isolate, sel, rec, phase],
@@ -257,7 +348,7 @@ export function SuspensionView() {
   useLayoutEffect(() => {
     if (!pieces.some((p) => p.tree || p.sling)) return;
     const parent = host.current,
-      scene = createView(pieces);
+      scene = createView(pieces, fastenings, terrain);
     parent.add(scene.root);
     view.current = scene;
     return () => {
@@ -265,20 +356,20 @@ export function SuspensionView() {
       scene.dispose();
       view.current = null;
     };
-  }, [pieces, rev]);
+  }, [pieces, fastenings, terrain, rev]);
   useFrame(() => {
     view.current?.draw(r, sel, only);
     if (drawn.current !== live.ghosts) {
-      preview(ghost.current, live.ghosts);
+      preview(ghost.current, live.ghosts, terrain);
       drawn.current = live.ghosts;
     }
     ghost.current.visible = ghost.current.count > 0 && open4work(useGame.getState());
   });
   return (
     <>
-      {!r && <HangGhost pieces={pieces}/>}
+      {!r && <HangGhost pieces={pieces} terrain={terrain} />}
       <group ref={host} dispose={null} />
-      <instancedMesh ref={ghost} args={[undefined, undefined, 4]} frustumCulled={false}>
+      <instancedMesh ref={ghost} args={[undefined, undefined, 6]} frustumCulled={false}>
         <cylinderGeometry args={[1, 1, 1, 7]} />
         <meshBasicMaterial transparent opacity={0.74} depthWrite={false} />
       </instancedMesh>

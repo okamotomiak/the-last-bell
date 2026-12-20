@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
 import { priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
+import { TrapTile } from './TrapPlans.tsx';
 import { pickTool } from '../actions.ts';
 import { BUILDS, isBuild } from '../../sim/fortifications.ts';
 import type { Tool } from '../editing.ts';
@@ -104,7 +105,7 @@ export function LongDock() {
       </div>
       <div className="shelves">
         <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
-        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => <Tile key={t} t={t} L={L} />)}</div></div>)}</div>
+        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => <Tile key={t} t={t} L={L} />)}{k.kinds.includes('logroll') && <TrapTile/>}</div></div>)}</div>
       </div>
     </section>
   );

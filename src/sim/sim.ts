@@ -1,4 +1,4 @@
-import { suspend } from './suspension.ts';
+import { suspend, linesFor, retainerFor } from './suspension.ts';
 import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
@@ -39,7 +39,12 @@ export interface Body extends BodyMeta {
   /** Parts an engine has lost, one bit each. See PARTS in engines.ts. */
   lost?: number;
 }
-export interface Link { id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
+interface Retainer {
+  length: number;
+  tension: number;
+  supports: { body: Body; local: V3; pivot: V3 }[];
+}
+export interface Link { retainer?: Retainer; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   nameId?: string;
@@ -334,14 +339,14 @@ export class Simulation {
     };
   }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
+  private loseSupport(b: Body) {
+    if (!this.hanging.size || b.type !== 'post') return;
+    for (const l of [...this.links]) if (l.retainer?.supports.some(s => s.body === b))
+      this.release(l, b.id, 0, label(b.id) + ' broke away before the trigger');
+  }
   remove(b: Body) {
     if (b.gone) return;
-    if (this.hanging.size && b.type === 'post') {
-      for (const p of this.bp.pieces) if (p.sling && (p.sling.left === b.id || p.sling.right === b.id)) {
-        const latch = this.links.find(l => l.b.id === p.id && !l.a);
-        if (latch) this.release(latch, b.id, 0, 'The anchor broke away');
-      }
-    }
+    this.loseSupport(b);
     for (const l of this.links.filter(l => l.a === b || l.b === b)) { this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); }
     b.gone = true; b.died = this.tick; for (let i = 0; i < b.rb.numColliders(); i++) this.byCol.delete(b.rb.collider(i).handle); if (this.byId.get(b.id) === b) this.byId.delete(b.id);
     this.w.removeRigidBody(b.rb); this.out.bodies.push(this.meta(b)); this.forceFrame = true;
@@ -351,7 +356,7 @@ export class Simulation {
   /** Puts a piece up in the middle of everything. Only call between physics steps. */
   raise(p: Piece) { this.bp.pieces.push(p); if (isTrap(p.kind)) this.traps.lay(p); else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
   tie(f: Fastening) { const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b); if (!a || b === undefined) return; this.bp.fastenings.push(f); remember(this, this.link(f.id, b, a, this.meet(b, a), f.kind)); if (f.rig) this.rigging.install(f.id, f.rig); this.out.built.push({ pieces: [], fastenings: [f], untied: [] }); }
-  untie(a: string, z: string) { const l = this.links.find(l => (l.b.id === a && (l.a?.id ?? 'ground') === z) || (l.b.id === z && l.a?.id === a)); if (!l) return; this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); forget(this, l.id); this.bp.fastenings = this.bp.fastenings.filter(f => f.id !== l.id); this.out.built.push({ pieces: [], fastenings: [], untied: [l.id] }); }
+  untie(a: string, z: string) { const l = this.links.find(l => (l.b.id === a && (l.retainer ? 'ground' : l.a?.id ?? 'ground') === z) || (l.b.id === z && l.a?.id === a)); if (!l) return; this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); forget(this, l.id); this.bp.fastenings = this.bp.fastenings.filter(f => f.id !== l.id); this.out.built.push({ pieces: [], fastenings: [], untied: [l.id] }); }
   /** Tells the recording what went up, so its ropes and frames are drawn. */
   built(pieces: Piece[], fastenings: Fastening[]) { this.out.built.push({ pieces, fastenings, untied: [] }); }
   /** Takes something down for good, whatever kind it is. */
@@ -380,9 +385,33 @@ export class Simulation {
     const pose = (o: Body | null): [V3, Q4] => (o ? [this.pos(o), this.rotation(o)] : [[0, 0, 0], [0, 0, 0, 1]]), [ta, qA] = pose(a), [tb, qB] = pose(b);
     const t = kind === 'hook' ? { k: 0, limit: this.T.bellHook } : { k: this.T[kind].k, limit: this.T[kind].limit * (kind === 'frame' ? 1 : this.T.fastenStrength) };
     const l: Link = { id, a, b, pa: rot(qinv(qA), sub(at, ta)), pb: rot(qinv(qB), sub(at, tb)), fa: qinv(qA), fb: qinv(qB), k: t.k, limit: t.limit, joint: null!, over: 0, kind };
+    if (!a && kind === 'rope' && this.hanging.has(b.id)) {
+      const p = this.bp.pieces.find(p => p.id === b.id)!;
+      const line = retainerFor(p, this.bp.pieces, this.s.terrain);
+      const stays = linesFor(p, this.bp.pieces);
+      const supports = [...stays, line].flatMap(({anchor, local, pivot}) => {
+        const body = anchor && this.body(anchor.id);
+        return body ? [{body, local, pivot}] : [];
+      });
+      l.a = line.anchor ? this.body(line.anchor.id) ?? null : null;
+      l.pa = line.local; l.pb = line.hand;
+      // Only the stress gauge uses static force balance. Rapier carries the
+      // actual weight through the three moving, tension-only constraints.
+      const [left, right] = stays;
+      const back = left && right ? Math.hypot((left.pivot[0]+right.pivot[0])/2-p.x, (left.pivot[2]+right.pivot[2])/2-p.z) : 0;
+      const rise = left && right ? (left.pivot[1]+right.pivot[1])/2-p.y : 0;
+      const lever = back*(line.pivot[1]-p.y) + rise*Math.hypot(line.pivot[0]-p.x,line.pivot[2]-p.z);
+      const tension = b.rb.mass() * this.T.gravity * back * line.length / Math.max(.01, lever);
+      l.retainer = { length: line.length, supports, tension };
+    }
     this.attach(l); this.links.push(l); return l;
   }
   private attach(l: Link) {
+    if (l.retainer) {
+      const rope = this.R.JointData.rope(l.retainer.length, v(l.pa), v(l.pb));
+      l.joint = this.w.createImpulseJoint(rope, l.a?.rb ?? this.ground, l.b.rb, true);
+      return;
+    }
     const j = this.w.createImpulseJoint(this.R.JointData.spherical(v(l.pa), v(l.pb)), l.a ? l.a.rb : this.ground, l.b.rb, true);
     // Rapier 0.21 hands ball joints back under the wrong wrapper class, so motors are set on the raw joint set.
     const raw = (j as unknown as { rawSet: RawJoints }).rawSet;
@@ -392,6 +421,10 @@ export class Simulation {
   }
   /** Bending load carried by a fastening: spring stiffness times measured flex. */
   flex(l: Link): number {
+    if (l.retainer) {
+      const point = l.a ? add(this.pos(l.a), rot(this.rotation(l.a), l.pa)) : l.pa;
+      return dist(point, this.pos(l.b)) < l.retainer.length - .02 ? 0 : l.retainer.tension;
+    }
     const qA: Q4 = l.a ? this.rotation(l.a) : [0, 0, 0, 1], qB = this.rotation(l.b), r = qmul(qinv(qmul(qA, l.fa)), qmul(qB, l.fb));
     return 2 * Math.asin(Math.min(1, Math.hypot(r[0], r[1], r[2]))) * l.k;
   }
@@ -476,6 +509,13 @@ export class Simulation {
     for (const l of this.links) {
       if (l.kind === 'hook') continue;
       const q = this.flex(l) / l.limit; l.b.load = Math.max(l.b.load, q); if (l.a) l.a.load = Math.max(l.a.load, q);
+      if (l.retainer) {
+        // An overturned mounting pulls the catch free, even during settling.
+        const lost = l.retainer.supports.find(({body, local, pivot}) =>
+          dist(add(this.pos(body), rot(this.rotation(body), local)), pivot) > .55);
+        if (lost) this.breaks.push(() => this.release(l, lost.body.id, 0, label(lost.body.id) + ' gave way before the trigger'));
+        continue;
+      }
       // a fastening stronger than the wood moves the failure into the wood
       const M = q * l.limit, thin = (b: Body) => bend * (b.dims[0] < 0.18 ? 0.8 : 1) * (1 - 0.8 * b.wear);
       if (this.tick > 20 && M > bend * 0.2 && l.kind !== 'mortar') { const w = [l.b, l.a].find(b => b && !b.frame && b.kind === 'log' && !b.gone && b.dims[1] > 1.9 && M > thin(b)); if (w) { const at = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)), by = w.fresh?.by ?? 'bending'; this.breaks.push(() => this.split(w, at, by, M, 'Bent past its limit, the fastening held')); continue; } }
@@ -510,9 +550,10 @@ export class Simulation {
     const zones = b.kind === 'wedge' ? [] : wood ? (L > 1.9 ? [0.12, 0.4, 0.6, 0.88] : L > 0.9 ? [0.5] : []) : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
     if (!zones.length) return false;
     let cut = zones[0] * L - L / 2; for (const z of zones) { const c = z * L - L / 2; if (Math.abs(c - local) < Math.abs(cut - local)) cut = c; }
+    this.loseSupport(b);
     // A destroyed load cannot leave a fragment pinned to its release point.
     if (this.hanging.has(b.id)) {
-      const latch = this.links.find(l => l.b === b && !l.a);
+      const latch = this.links.find(l => l.b === b && l.retainer);
       if (latch) this.release(latch,by,power,'The suspended load broke apart');
     }
     const lv = arr(b.rb.linvel()), wv = arr(b.rb.angvel()), near = this.touching(b), mine = this.links.filter(l => l.a === b || l.b === b);
@@ -538,7 +579,11 @@ export class Simulation {
     for (const b of this.bodies) {
       if (b.gone || b.shifted || !isPiece(b)) continue;
       const p = this.pos(b), up = rot(this.rotation(b), [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
-      if (dist(p, b.home) > 0.18 || tilt < 0.97) { b.shifted = true; this.emit('shift', b.id, `${label(b.id)} ${b.home[1] - p[1] > 0.3 ? 'dropped' : tilt < 0.97 ? 'tipped' : 'slid'}`, p, { contacts: this.touching(b) }); }
+      if (dist(p, b.home) > 0.18 || tilt < 0.97) {
+        // A taut swing settles below the authored pose. Don't report the
+        // normal flex as a slide while the catch and supports are intact.
+        if (this.hanging.size && this.links.some(l => l.retainer && (l.b === b || l.retainer.supports.some(s => s.body === b)))) continue;
+        b.shifted = true; this.emit('shift', b.id, `${label(b.id)} ${b.home[1] - p[1] > 0.3 ? 'dropped' : tilt < 0.97 ? 'tipped' : 'slid'}`, p, { contacts: this.touching(b) }); }
     }
   }
   /** Throws a stone. Returns its body. */
@@ -616,11 +661,13 @@ export class Simulation {
   }
   /** What stands, what lies about and who is left. Call once the run has ended. */
   survey(): Survey {
+    // Keep the authored starting pose of an intact, preloaded assembly.
+    const armed = new Set(this.links.flatMap(l => l.retainer ? [l.b.id, ...l.retainer.supports.map(s => s.body.id)] : []));
     const pieces: Piece[] = [], rubble: Rubble[] = [], ok = new Set<string>(), orig = new Map(this.bp.pieces.map(p => [p.id, p])); let n = 0;
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
-      const held = !o?.sling || (this.body(o.sling.left) && this.body(o.sling.right) && this.links.some(l => l.b === b && !l.a));
-      if (o && held && !(b.type === 'logroll' && b.aux) && (isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
+      const held = !o?.sling || armed.has(b.id);
+      if (o && held && !(b.type === 'logroll' && b.aux) && (armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
     }
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);

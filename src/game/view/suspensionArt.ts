@@ -3,6 +3,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canopyMap } from '../campaign/foliage.ts';
+import { type Box, type Piece, groundUnder, obb } from '../../sim/model.ts';
+import { retainerFor, rotationOf } from '../../sim/suspension.ts';
 
 const tau = Math.PI * 2,
   up = new T.Vector3(0, 1, 0);
@@ -354,4 +356,65 @@ export function binding(y: number, z?: number) {
     loops.push(g.translate(cord * sign, 0, 0));
   }
   return mesh(mergeGeometries(loops), hemp());
+}
+
+// Local +Z faces the suspended load. Keep the thick rope on the drum and
+// the thinner trip line on the handle, even when a player turns the post.
+const drum = new T.Vector3(0, 0, 0.34);
+const hinge = new T.Vector3(0.244, 0, drum.z);
+export function latchFor(load: Piece, pieces: Piece[], terrain: Box[]) {
+  const { anchor, local, pivot, hand, end, length } = retainerFor(load, pieces, terrain);
+  const origin = new T.Vector3(...(anchor ? local : pivot));
+  const turn = new T.Quaternion().setFromAxisAngle(up, Math.atan2(end[0] - pivot[0], end[2] - pivot[2]));
+  if (anchor) turn.premultiply(new T.Quaternion(...rotationOf(anchor)).invert());
+  const trigger = hinge.clone().addScaledVector(up, 0.335).applyQuaternion(turn).add(origin);
+  const floor = groundUnder(obb({ kind: 'post', x: pivot[0], y: 0, z: pivot[2], yaw: 0 }), terrain);
+  return { anchor, origin, turn, trigger, hand: new T.Vector3(...hand), length, floor, pivot, end };
+}
+
+/** A single timber bracket carries the winch. On an existing rear anchor the
+ * game already draws the upright. Only the older kits need a built-in one. */
+export function retainingWinch(upright?: number) {
+  const mount = new T.Group();
+  const block = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+    new T.BoxGeometry(w, h, d).translate(x, y, z);
+  const axle = (r: number, w: number, x: number, y: number, z: number) =>
+    new T.CylinderGeometry(r, r, w, 16).rotateZ(Math.PI / 2).translate(x, y, z);
+  const oak: T.BufferGeometry[] = [block(0.43, 0.29, 0.135, 0, 0, 0.168)];
+  const iron: T.BufferGeometry[] = [new T.CylinderGeometry(0.224, 0.224, 0.195, 16), axle(0.046, 0.57, 0, 0, drum.z)];
+  const brass: T.BufferGeometry[] = [];
+  if (upright !== undefined) {
+    const h = Math.max(upright, 0.18);
+    oak.push(block(0.302, h + 0.35, 0.302, 0, (0.17 - h) / 2, 0));
+    iron.push(block(0.338, 0.092, 0.338, 0, 0.211, 0), block(0.346, 0.11, 0.346, 0, 0.11 - h, 0));
+    if (h > 0.64)
+      for (const sign of [-1, 1])
+        oak.push(timber(new T.Vector3(0, 0.58 - h, 0), new T.Vector3(0.42 * sign, -h, -0.18), 0.089, 0.099, 8));
+  }
+  for (const sign of [-1, 1]) {
+    iron.push(block(0.045, 0.224, 0.294, sign * 0.159, 0, 0.267), axle(0.157, 0.037, sign * 0.193, 0, drum.z));
+    brass.push(axle(0.061, 0.035, sign * 0.287, 0, drum.z));
+    for (let i = 0; i < 8; i++) {
+      const a = (tau * i) / 8;
+      brass.push(axle(0.016, 0.022, sign * 0.216, 0.118 * Math.cos(a), drum.z + 0.118 * Math.sin(a)));
+    }
+  }
+  mount.add(mesh(mergeGeometries(oak), bark()));
+  mount.add(mesh(mergeGeometries(iron), new T.MeshStandardMaterial({ color: 0x554e48, metalness: 0.64, roughness: 0.51 })));
+  mount.add(mesh(mergeGeometries(brass), new T.MeshStandardMaterial({ color: 0xe3ae5b, metalness: 0.46, roughness: 0.38 })));
+  const spool = binding(0.083);
+  spool.position.copy(drum);
+  spool.scale.x = 2.3;
+  mount.add(spool);
+  const pawl = mesh(
+    mergeGeometries([
+      block(0.065, 0.42, 0.079, 0, 0.125, 0),
+      block(0.092, 0.115, 0.115, 0, 0.335, 0),
+      block(0.102, 0.055, 0.094, -0.027, -0.083, 0),
+    ]),
+    new T.MeshStandardMaterial({ color: 0xcf7131, roughness: 0.57, metalness: 0.25 }),
+  );
+  pawl.position.copy(hinge);
+  mount.add(pawl);
+  return { mount, pawl, spool, exit: drum.clone().addScaledVector(up, 0.117) };
 }

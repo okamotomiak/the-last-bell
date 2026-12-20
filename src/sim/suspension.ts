@@ -93,3 +93,21 @@ export function hungPiece(
     z: (left.z + right.z) / 2 - Math.cos(yaw) * back,
   };
 }
+
+// The stored ground fastening is the trigger, not a pin through the load.
+// Hand-built traps use an ordinary post. Older plans and prefabricated tree
+// rigs use a rooted winch so their saved piece counts and costs stay valid.
+export function retainerFor(load: Piece, pieces: Piece[], terrain: Box[]) {
+  const anchor = load.sling?.rear ? pieces.find(p => p.id === load.sling!.rear) : undefined;
+  const angle = load.yaw * Math.PI / 180;
+  const x = anchor?.x ?? load.x - 1.45 * Math.sin(angle);
+  const z = anchor?.z ?? load.z - 1.45 * Math.cos(angle);
+  const floor = anchor ? anchor.y - sizeOf(anchor)[1]/2 :
+    groundUnder(obb({x,y:0,z,kind:'post',yaw:0}),terrain);
+  const y = anchor ? anchor.y + height(anchor) - .08 : Math.max(floor+.55,load.y+1.35);
+  const pivot: V3 = [x,y,z];
+  const local = anchor ? rot(qinv(pieceQ(anchor)),sub(pivot,positionOf(anchor))) : pivot;
+  const hand: V3 = [0,0,0];
+  const end = positionOf(load);
+  return {anchor,pivot,local,hand,end,length:dist(pivot,end)};
+}

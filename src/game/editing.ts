@@ -4,6 +4,7 @@ import {
   type Blueprint, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
+import { previewTrap, type TrapPlan } from './trapPlans.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
 import { BUILDS, isBuild, timber, type Build, type Part } from '../sim/fortifications.ts';
 export type Tool = Build | 'select' | Kind | UnitKind | 'arch' | 'fasten' | 'erase';
@@ -16,14 +17,14 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { swing?: Load; tree?: boolean; postHeight?: number; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
+export interface Wall { plan?: TrapPlan; swing?: Load; tree?: boolean; postHeight?: number; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
 export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false, steps: 0 };
 /** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
 const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
 export interface Brush { tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
 export interface Spot { mounted?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number }
-export interface Ghost { piece?: Piece; unit?: Unit; error: string | null }
+export interface Ghost { assembly?: { base: Blueprint; next: Blueprint }; piece?: Piece; unit?: Unit; error: string | null }
 
 const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.round(v / s) * s, rad = (d: number) => (d * Math.PI) / 180, deg = (a: number) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
 /** Half width and depth on the ground. */
@@ -88,7 +89,7 @@ function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, y
 }
 /** Where the tool lands for a cursor position, after snapping. */
 export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
-  if ((b.tool === 'logroll' && b.wall?.swing) || (b.tool === 'post' && b.wall?.tree))
+  if ((b.tool === 'logroll' && (b.wall?.swing || b.wall?.plan)) || (b.tool === 'post' && b.wall?.tree))
     return {x: b.free ? a.x : grid(a.x, GRID), z: b.free ? a.z : grid(a.z, GRID), yaw:b.yaw, roll:0};
   const hit = a.id ? bp.pieces.find(p => p.id === a.id && p.id !== skip) : undefined, side = Math.abs(a.n[1]) < 0.5, roll = b.roll ?? 0;
   if (isUnitTool(b.tool)) return { x: r3(grid(a.x + (side ? a.n[0] * 0.35 : 0))), z: r3(grid(a.z + (side ? a.n[2] * 0.35 : 0))), yaw: b.yaw, roll: 0, y: side ? undefined : r3(a.y) };
@@ -127,6 +128,12 @@ export function restUnder(p: Piece, all: Piece[], terrain: Scenario['terrain']):
   const low = Math.min(...roof.map(q => q.y - half(q))); return restY(p, all.filter(q => q.y + half(q) < low - 0.04), terrain);
 }
 export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
+  if (b.tool === 'logroll' && b.wall?.plan) {
+    const {ghosts, next, error} = previewTrap(b.wall.plan, to, bp, sc);
+    if (!ghosts.length) return [{error: error || 'Invalid trap blueprint'}];
+    if (!error) ghosts[0].assembly = { base: bp, next };
+    return ghosts;
+  }
   if ((b.tool === 'logroll' && b.wall?.swing) || (b.tool === 'post' && b.wall?.tree)) {
     const kind = b.tool === 'logroll' ? b.wall.swing : undefined;
     const all = [...bp.pieces], a = rad(from.yaw);
@@ -189,7 +196,7 @@ export function wireOffset(p: Piece, pieces: Piece[]) {
   const lead = p.kind === 'beam' && a.tree && b.tree ? 1.7 : 1.2;
   return {dx:r3((a.x+b.x)/2 - p.x + Math.sin(rad(p.yaw))*lead), dz:r3((a.z+b.z)/2 - p.z + Math.cos(rad(p.yaw))*lead)};
 }
-export const attached = (id: string, bp: Blueprint) => bp.pieces.some(p=> p.sling && (p.id===id || p.sling.left===id || p.sling.right===id));
+export const attached = (id: string, bp: Blueprint) => bp.pieces.some(p=> p.sling && (p.id===id || p.sling.left===id || p.sling.right===id || p.sling.rear===id));
 
 // Validate the entire assembly before offering even one piece. Use the same
 // footing and overlap checks as single placements, including rubble and moats.
@@ -253,10 +260,13 @@ const tie = (ids: string[], pieces: Piece[], have: Blueprint['fastenings'], sc: 
 export const spares = (was: Blueprint, now: Blueprint) => { const left = new Set(now.pieces); return was.pieces.every(p => !p.fixed || left.has(p)) && (!was.pieces.some(p => p.fixed) || now.fastenings.length === was.fastenings.length && now.fastenings.every((f, i) => f.kind === was.fastenings[i].kind)); };
 /** Adds everything in a ghost that has no error. */
 export const place = (g: Ghost[], sc: Scenario, kind: FastenKind = 'rope'): Edit => b => {
+  // Keep saved joins and trigger offsets exactly as previewed, without
+  // auto-tying the trap to nearby pieces or charging twice for its ties.
+  if (g[0]?.assembly) return g[0].assembly.base === b ? g[0].assembly.next : b;
   const add = g.filter(x => !x.error), ps = add.flatMap(x => (x.piece ? [x.piece] : [])), us = add.flatMap(x => (x.unit ? [x.unit] : [])); if (!add.length) return b;
   const pieces = [...b.pieces, ...ps]; return seat({ ...b, pieces, units: [...(b.units ?? []), ...us], fastenings: ps.length ? [...b.fastenings, ...tie(ps.map(p => p.id), pieces, b.fastenings, sc, kind)] : b.fastenings }, sc);
 };
-export const removePiece = (id: string, sc?: Scenario): Edit => b => { const removed = new Set([id,...b.pieces.filter(p => p.sling && [p.sling.left,p.sling.right].includes(id)).map(p=>p.id)]);
+export const removePiece = (id: string, sc?: Scenario): Edit => b => { const removed = new Set([id,...b.pieces.filter(p => p.sling && [p.sling.left,p.sling.right,p.sling.rear].includes(id)).map(p=>p.id)]);
   const n = { ...b, pieces: b.pieces.filter(p => !removed.has(p.id)), units: (b.units ?? []).filter(u => u.id !== id), fastenings: b.fastenings.filter(f => !removed.has(f.a) && !removed.has(f.b)) }; return sc ? seat(n, sc) : n; };
 /** Swaps in a changed piece, keeps joints that still touch, with the kind they had, and ties new contacts. */
 export const movePiece = (p: Piece, sc: Scenario, kind: FastenKind = 'rope'): Edit => b => { const pieces = b.pieces.map(q => (q.id === p.id ? p : q)), kept = pruneFastenings(pieces, b.fastenings, sc.terrain); return seat({ ...b, pieces, fastenings: [...kept, ...tie([p.id], pieces, kept, sc, kind)] }, sc); };

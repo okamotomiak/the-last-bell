@@ -8,6 +8,7 @@ import { alive, frameAt, indexOf, pose, POSE, since, rigAt } from '../recording.
 import { player, useGame } from '../store.ts';
 import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
+import { latchFor } from './suspensionArt.ts';
 
 const Y = new Vector3(0, 1, 0),
   q = new Quaternion(),
@@ -56,12 +57,14 @@ export function RiggingView() {
   const data = useMemo(() => {
     const site = r?.scenario ?? useGame.getState().scenario(),
       pieces = new Map(bp.pieces.map((p) => [p.id, p]));
-    const active = bp.fastenings.filter((f) => f.kind === 'rope' && (r || f.rig || f.id === focus || overlay));
+    const active = bp.fastenings.filter((f) => f.kind === 'rope' && (r || f.rig || f.id === focus || overlay || pieces.get(f.a)?.sling));
     const spots = new Map(active.length ? contacts(bp.pieces, site.terrain).map((c) => [pairKey(c.a, c.b), c.p]) : []);
     const ropes = active.flatMap((f) => {
       const p = pieces.get(f.a),
         meet = spots.get(pairKey(f.a, f.b));
       if (!p || p.fixed || !meet) return [];
+      const latch = p.sling && f.b === 'ground' ? latchFor(p,bp.pieces,site.terrain) : undefined;
+      if (p.sling?.rear && !latch?.anchor) return [];
       const offset = new Vector3(...meet)
         .sub(new Vector3(...at(p)))
         .applyQuaternion(new Quaternion(...orientation(p)).invert());
@@ -69,6 +72,7 @@ export function RiggingView() {
         {
           f,
           p,
+          latch,
           offset,
           manual: controlAt(p, site),
           point: controlAt(p, site, f.rig),
@@ -109,25 +113,29 @@ export function RiggingView() {
         );
       }
     const events = r ? indexOf(r).ties : null;
-    for (const { p, point: current, manual, offset, f } of data.ropes) {
+    for (const { p, point: current, manual, offset, f, latch } of data.ropes) {
       const log = events?.get(f.id);
       const latest = log?.[since(log, Math.floor(t) + 1) - 1];
       const operating = latest?.rope === 'walking' || latest?.rope === 'cutting' || latest?.rope === 'pulling';
       const rig = rigAt(f, log, t);
-      if (!overlay && !rig && focus !== f.id && !operating) continue;
+      if (!overlay && !rig && focus !== f.id && !operating && !latch) continue;
       const point = rig === f.rig ? current : controlAt(p, data.site, rig);
       const weight = data.pieces.get(rig?.weight ?? ''),
         gate = data.pieces.get(rig?.lift ?? '');
-      const when = latest?.type === 'release' ? latest.tick : undefined,
+      const released = latch ? log?.some(e => e.type === 'release' && e.tick <= t) : latest?.type === 'release',
         a = here(p);
       if (!a) continue;
       const load = r ? xf[7] : (stress?.ties.get(f.id) ?? 0);
       const fire = r ? xf[8] : 0;
-      const start = to
-        .copy(offset)
-        .applyQuaternion(r ? q.fromArray(xf, 3) : q.fromArray(orientation(p)))
-        .add(from.fromArray(a))
-        .toArray() as V3;
+      // A sling's retaining rope is on the load. Its small trigger line
+      // connects to the handle, following the rear post as it moves.
+      const host = latch?.anchor ?? p;
+      const base = latch?.anchor ? here(latch.anchor) : a;
+      if (!base) continue;
+      to.copy(latch?.trigger ?? offset);
+      if (!latch || latch.anchor)
+        to.applyQuaternion(r ? q.fromArray(xf, 3) : q.fromArray(orientation(host))).add(from.fromArray(base));
+      const start = to.toArray() as V3;
       if (f.b !== 'ground' && r && !read(f.b)) continue;
       const mode = rig?.mode ?? 'cord',
         selected = f.id === focus;
@@ -158,9 +166,9 @@ export function RiggingView() {
           else span(rod, right, up(right, -0.6), 0.041, hemp);
         }
       }
-      if (when !== undefined) continue;
+      if (released) continue;
       if (overlay || selected) add(box, start, [0.29, 0.29, 0.29], overlay ? tint(load) : brass);
-      if (!selected && !rig && !operating) continue;
+      if (!selected && !rig && !operating && !latch) continue;
       const [x, y, z] = point;
       const rope = (a: V3, b: V3) =>
         span(rod, a, b, selected ? 0.042 : 0.034, fire > 0.15 ? '#643921' : selected ? brass : hemp);

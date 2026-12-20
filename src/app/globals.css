@@ -195,3 +195,11 @@
 @media (min-width: 900px) { .dock.ground > p { flex: 1 1 auto; } }
 /* The Rock choices sit on their own line under their label: four do not fit beside it. */
 .row.wrap { flex-wrap: wrap; } .row.wrap > .seg { flex: 1 1 100%; } .row.wrap > .seg .btn { padding-inline: 4px; }
+
+.trap-save input, .trap-picker select { min-width: 0; max-width: 100%; padding: 4px 7px; color: var(--color-cream); background: var(--color-pitch); border: 1px solid var(--color-line); }
+.trap-save input { width: 100%; }
+.trap-picker { max-width: min(310px, 70vw); }
+.trap-picker label, .trap-picker .tools, .trap-save .tools { display: flex; align-items: center; gap: 7px; }
+.trap-picker label { white-space: nowrap; }
+.trap-picker .tools small { margin-right: auto; }
+.trap-picker .btn { padding: 4px 8px; }

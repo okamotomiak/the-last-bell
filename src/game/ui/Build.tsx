@@ -1,4 +1,5 @@
 'use client';
+import { TrapPicker, TrapTile, SaveTrap } from './TrapPlans.tsx';
 import { Ropes } from './Ropes.tsx';
 import { Arrival } from '../campaign/Arrival.tsx';
 import { bonus } from '../campaign/journey.ts';
@@ -40,7 +41,7 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
 function Tile({ t, left }: { t: Tool; left: number }) {
-  const on = useGame(g => g.tool === t), a = about(t)!;
+  const on = useGame(g => g.tool === t && !(t === 'logroll' && g.wall.plan)), a = about(t)!;
   const {tree,swing,postHeight} = useGame(g=>g.wall);
   const anchor = t==='post' && tree, load = t==='logroll' ? swing : undefined;
   const shown = load ? 'Swing '+(load==='beam'?'log':SPEC[load].name.toLowerCase()) : anchor ? 'Tree anchor' : a.name;
@@ -73,7 +74,7 @@ export function Dock() {
         </div>}
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}</div>
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
-        {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} />)}</div></div>)}
+        {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} />)}{g.kinds.includes('logroll') && <TrapTile />}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
       <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
@@ -85,11 +86,12 @@ export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ?
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 export function Tip() {
   const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall', 'dialog'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
+  if (!tag && tool==='logroll' && wall.plan) return <p className="tip panel"><b>{wall.plan.name}</b> · Turn to aim. Place the entire trap on level ground.</p>;
   if (!tag && tool==='logroll' && wall.swing) return <p className="tip panel">Place both trees together. Select the hanging load to adjust its release.</p>;
   if (!tag && tool==='post' && wall.tree) return <p className="tip panel">Place two trees on level ground, then select either tree to hang a load.</p>;
   if (tag?.error) return <p className="tip panel blocked" role="status"><b>× {tag.error}</b>{tag.n > 0 && <span> · {tag.n} valid</span>}</p>;
   if (tag && tag.base !== undefined) return <aside className="tip panel quote" aria-label="Placement details" role="status">
-    <header><b>{tool==='logroll' && wall.swing ? 'Swinging '+(wall.swing==='beam'?'log':SPEC[wall.swing].name.toLowerCase()) :
+    <header><b>{tool==='logroll' && wall.plan ? wall.plan.name : tool==='logroll' && wall.swing ? 'Swinging '+(wall.swing==='beam'?'log':SPEC[wall.swing].name.toLowerCase()) :
         tool==='post' && wall.tree ? 'Tree anchor' : <>{a?.name}{tag.n > 1 ? ' × ' + tag.n : ''}</>}</b>
       {tag.left !== null && <strong className={tag.left < 0 ? 'bad' : ''}>{Math.abs(tag.left)} {tag.left < 0 ? 'over' : 'left'}</strong>}
     </header>
@@ -109,9 +111,10 @@ export function Adjust() {
   const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall'), s = useScenario(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }); if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
+      {tool === 'logroll' && <TrapPicker/>}
       {!s.fixed && (!ledger || !lockOf('logroll',ledger.known)) && s.allowed.includes('logroll') && s.allowed.includes('post') && <>
         {tool === 'post' && <Seg label="Anchor" value={!!wall.tree} of={[[false,'Post'],[true,'Tree anchor']]} go={tree => size({tree})} />}
-        {tool === 'logroll' && <Seg label="Trap type" value={wall.swing ?? 'roll'}
+        {tool === 'logroll' && !wall.plan && <Seg label="Trap type" value={wall.swing ?? 'roll'}
           of={([['roll','Roll'],['beam','Swing log'],['stone','Swing stone'],['plank','Swing deck']] as const).filter(([k])=>k==='roll'||s.allowed.includes(k))}
           go={v=>size({swing:v==='roll'?undefined:v})} />}
       </>}
@@ -145,6 +148,7 @@ function Inspector() {
       <p className="dim">{p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'Use two trees to hang a load. Pick the left tree first to swing toward the raiders.' : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? (p.postHeight ?? SPEC.post.size[1]) + ' m post. ' + a.line : a.line}</p>
       {!p?.tree && !p?.sling && <About id={kind} />}
       {p && !p.sling && !p.tree && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
+      {p && !p.fixed && <SaveTrap key={'save-' + p.id} id={p.id} bp={bp} />}
       {p && <Ropes key={p.id} id={p.id} />}
       {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
       {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}

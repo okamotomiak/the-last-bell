@@ -17,7 +17,7 @@ export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
-export type Suspension = { left: string; right: string };
+export type Suspension = { left: string; right: string; rear?: string };
 export interface Piece { tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
@@ -414,6 +414,10 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       if (s.fixed || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
           typeof p.sling.left !== 'string' || typeof p.sling.right !== 'string') fail('Invalid suspended load');
       q.sling = { left: p.sling.left, right: p.sling.right };
+      if (p.sling.rear !== undefined) {
+        if (typeof p.sling.rear !== 'string' || !p.sling.rear) fail('Invalid latch post');
+        q.sling.rear = p.sling.rear;
+      }
     }
     if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge') fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
     if (p.rise !== undefined) { if (p.kind !== 'stairs' || !Number.isInteger(p.rise) || p.rise < RISE.min || p.rise > RISE.max) fail(`Bad step count for ${p.id}`); q.rise = p.rise; }
@@ -464,6 +468,19 @@ export function suspensionError(pieces: Piece[]): string | null {
       return 'Choose two different tree anchors or posts';
     if (occupied.has(left) || occupied.has(right)) return 'An anchor can support one swing at a time';
     occupied.add(left); occupied.add(right);
+    const rear = p.sling.rear;
+    if (rear !== undefined) {
+      const catchPost = pieces.find(t=>t.id===rear);
+      if (!catchPost || catchPost.kind!=='post' || catchPost.tree || catchPost.fixed || occupied.has(rear))
+        return 'Choose a separate post for the latch';
+      const yaw=p.yaw*Math.PI/180, dx=p.x-catchPost.x, dz=p.z-catchPost.z;
+      const setback=dx*Math.sin(yaw)+dz*Math.cos(yaw);
+      const offset=Math.abs(dx*Math.cos(yaw)-dz*Math.sin(yaw));
+      if (setback<.56 || setback>5 || offset>Math.min(.75,setback*.42) ||
+          catchPost.y+sizeOf(catchPost)[1]/2-.22 < p.y-.1)
+        return 'Choose a tall post behind the raised load';
+      occupied.add(rear);
+    }
     const span = Math.hypot(b.x - a.x, b.z - a.z);
     if (span < sizeOf(p)[0] + .6 || span > 7 || Math.abs((a.y + sizeOf(a)[1]/2) - (b.y + sizeOf(b)[1]/2)) > .55)
       return 'Pick level anchors with room for the load, up to 7 m apart';

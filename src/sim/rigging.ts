@@ -24,7 +24,7 @@ export class Rigging {
       f = s.bp.fastenings.find((x) => x.id === id && x.kind === 'rope');
     if (!f || s.s.fixed) return;
     const p = s.bp.pieces.find((x) => x.id === f.a);
-    const l = s.links.find((x) => x.id === id && x.kind === 'rope' && x.b.id === f.a && (x.a?.id ?? 'ground') === f.b);
+    const l = s.links.find((x) => x.id === id && x.kind === 'rope' && x.b.id === f.a && (x.retainer ? 'ground' : x.a?.id ?? 'ground') === f.b);
     if (!p || p.fixed || !l || s.bp.pieces.some((x) => x.id === f.b && x.fixed)) return;
     return { p, l, f };
   }

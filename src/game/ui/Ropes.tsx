@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
-import { lockOf } from '../../sim/village.ts';
-import { attached, place, suspensionPreview, wireOffset } from '../editing.ts';
-import { adjustSwing, snapBraces, swingSettings } from '../swing.ts';
+import { lockOf, tieLock } from '../../sim/village.ts';
+import { attached, place, wireOffset } from '../editing.ts';
+import { adjustSwing, hangRig, snapBraces, swingSettings } from '../swing.ts';
 import { preview } from '../preview.ts';
 import { hungPiece, type Load } from '../../sim/suspension.ts';
 import { nextId, type Piece, type Scenario, controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
@@ -63,6 +63,7 @@ function SwingControls({ p, bp, site, build }: { p: Piece; bp: Blueprint; site: 
   const settings = build ? swingSettings(p, a, b, site) : null;
   return (
     <section className="rig-controls">
+      <small>Latch · {p.sling?.rear ? label(p.sling.rear) : 'Rooted winch'} · The rear rope holds the load back.</small>
       {settings && (
         <Length
           settings={settings}
@@ -82,12 +83,13 @@ function SwingControls({ p, bp, site, build }: { p: Piece; bp: Blueprint; site: 
 function swingMessage(stress: Stress, selected: string | null, bp: Blueprint) {
   const swings = stress.swings;
   if (!swings?.size) return null;
-  const related = bp.pieces.find((p) => p.sling && [p.id, p.sling.left, p.sling.right].includes(selected ?? ''));
+  const related = bp.pieces.find((p) => p.sling && [p.id, p.sling.left, p.sling.right, p.sling.rear].includes(selected ?? ''));
   const rank = { failed: 2, strained: 1, held: 0 };
   const swing = related
     ? swings.get(related.id)
     : [...swings.values()].sort((a, b) => rank[b.state] - rank[a.state] || b.drift - a.drift)[0];
   if (!swing) return null;
+  if (swing.early) return <small data-swing="failed">Gave way before release · check post ties and braces</small>;
   if (swing.state === 'failed') return <small data-swing="failed">Support failed · check braces</small>;
   const text = swing.state === 'held' ? 'Held steady' : 'Held under strain';
   return (
@@ -98,16 +100,18 @@ function swingMessage(stress: Stress, selected: string | null, bp: Blueprint) {
 }
 
 // Keep the proposed swing out of the blueprint, undo history and raid worker.
-export const useHangGhost = create<{ piece?: Piece; invalid?: boolean }>(() => ({}));
-function HangPreview({ p, invalid }: { p: Piece; invalid: boolean }) {
+export const useHangGhost = create<{ piece?: Piece; post?: Piece; invalid?: boolean }>(() => ({}));
+function HangPreview({ p, post, invalid }: { p: Piece; post?: Piece; invalid: boolean }) {
   useLayoutEffect(() => {
-    useHangGhost.setState({ piece: p, invalid });
-    return () => useHangGhost.setState({ piece: undefined });
-  }, [p.kind, p.x, p.y, p.z, p.sling?.left, p.sling?.right, invalid]);
+    useHangGhost.setState({ piece: p, post, invalid });
+    return () => useHangGhost.setState({ piece: undefined, post: undefined });
+  }, [p.kind, p.x, p.y, p.z, p.sling?.left, p.sling?.right, p.sling?.rear, post?.x, post?.y, post?.z, invalid]);
   return null;
 }
 
 function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }) {
+  const [rear, setRear] = useState('');
+  const sv = useGame(g => g.sv);
   const [length, setLength] = useState<number>();
   const [second, choose] = useState(''),
     [angle, pull] = useState(62);
@@ -126,8 +130,14 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
   const target = Math.max(base.min, Math.min(length ?? base.drop, base.max));
   const p = target === base.drop ? initial : base.at(target);
   const settings = p === initial ? base : swingSettings(p, post, other, site);
-  const ghosts = suspensionPreview([p], bp, site);
-  const issue = ghosts[0].error;
+  const posts = others.filter(q => q !== other && !q.tree);
+  const chosen = posts.find(q => q.id === rear);
+  const ghosts = hangRig(p, bp, site, chosen?.id);
+  const added = ghosts.find(g => g.piece?.kind === 'post')?.piece;
+  const held = ghosts.find(g => g.piece?.sling)!.piece!;
+  const tie = !known || !tieLock('iron', known) ? 'iron' : 'rope';
+  const tag = preview(ghosts, bp, site, tie, false, sv);
+  const issue = ghosts[0].error || tag?.error;
   return (
     <section className="rig-controls">
       <label>
@@ -171,7 +181,15 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
           <option value={38}>Low</option>
         </select>
       </label>
-      <HangPreview p={p} invalid={!!issue || settings.max < settings.min} />
+      <label>
+        Latch
+        <select aria-label="Latch post" value={chosen?.id ?? ''} onChange={e => setRear(e.target.value)}>
+          <option value="">{post.tree && other.tree ? 'Rooted winch' : 'New rear post'}</option>
+          {posts.map(q => <option key={q.id} value={q.id}>{label(q.id)}</option>)}
+        </select>
+      </label>
+      {added && <small>Includes {added.postHeight} m post · {tie} footing</small>}
+      <HangPreview p={held} post={added} invalid={!!issue || settings.max < settings.min} />
       <Length settings={settings} change={setLength} />
       {issue && <small role="alert">{issue}</small>}
       <button
@@ -180,11 +198,11 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
         disabled={!!issue || settings.max < settings.min}
         onClick={() => {
           const game = useGame.getState();
-          game.edit(place(ghosts, site));
+          game.edit(place(ghosts, site, tie));
           if (useGame.getState().bp.pieces.some((q) => q.id === p.id)) game.set({ sel: p.id });
         }}
       >
-        Hang between anchors
+        Hang between anchors{tag?.price && ' · ' + (tag.total ?? tag.price)}
       </button>
     </section>
   );

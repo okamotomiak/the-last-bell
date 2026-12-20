@@ -1,0 +1,218 @@
+import {
+  FASTEN_COST, SPEC, TOUCH, aabbHalf, cleanRig, controlAt, groundUnder, hooked, isKind, isTrap, nextId, obb,
+  parseBlueprint, placementError, runError, suspensionError, touch, unitError,
+  type Blueprint, type Fastening, type Piece, type Scenario,
+} from '../sim/model.ts';
+import type { Ghost, Spot } from './editing.ts';
+import { load, save, storage } from './storage.ts';
+
+/** Local coordinates, with the cursor between the two suspension posts or at the release timber. */
+export interface TrapPlan {
+  name: string;
+  pieces: Piece[];
+  fastenings: Fastening[];
+}
+
+const key = 'trap-plans-v1';
+const title = (s: string) => s.trim().slice(0, 40).trimEnd();
+const base = (p: Piece) => p.y - aabbHalf(obb(p))[1];
+const top = (p: Piece) => p.y + aabbHalf(obb(p))[1];
+const eligible = (p: Piece) => !p.fixed && isKind(p.kind) && ['wood', 'stone', 'trap'].includes(SPEC[p.kind].mat);
+const round = (n: number) => +n.toFixed(6);
+
+// Never let a stale id bind to an unrelated piece with the same name in the next yard.
+function valid(plan: TrapPlan) {
+  if (!plan || typeof plan.name !== 'string' || !title(plan.name) ||
+      !Array.isArray(plan.pieces) || !plan.pieces.length || plan.pieces.length > 1200 ||
+      !Array.isArray(plan.fastenings) || plan.fastenings.length > 5000) return false;
+  const ids = new Map<string, Piece>();
+  for (const p of plan.pieces) {
+    if (!p || !eligible(p) || typeof p.id !== 'string' || !new RegExp('^' + p.kind + '-[0-9]{1,5}$').test(p.id) || ids.has(p.id) ||
+        ![p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.postHeight ?? 0, p.rise ?? 0].every(Number.isFinite)) return false;
+    ids.set(p.id, p);
+  }
+  if (suspensionError(plan.pieces)) return false;
+  if (!plan.pieces.some(p => p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig)) return false;
+  return plan.fastenings.every(f => {
+    if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
+    const r = f.rig;
+    if (!r) return true;
+    if (f.kind !== 'rope' || cleanRig(r)?.threshold !== r.threshold || ![r.dx, r.dz, r.threshold].every(Number.isFinite)) return false;
+    if (r.lift === undefined && r.weight === undefined) return true;
+    return ['gate', 'bridge'].includes(ids.get(r.lift ?? '')?.kind ?? '') &&
+      ['stone', 'block'].includes(ids.get(r.weight ?? '')?.kind ?? '');
+  });
+}
+
+/** Follow the load path down. Never flood-fill lateral ties into a neighbouring wall. */
+export function extractTrap(bp: Blueprint, selectedId: string, name: string): TrapPlan | null {
+  const selected = bp.pieces.find(p => p.id === selectedId);
+  if (!selected || !eligible(selected) || !title(name)) return null;
+  const members = new Map<string, Piece>();
+  const add = (id?: string) => {
+    if (!id || id === 'ground') return;
+    const p = members.get(id) ?? bp.pieces.find(q => q.id === id);
+    if (!p || !eligible(p)) return;
+    members.set(id, p);
+    return p;
+  };
+  // Lower posts in a stack and the braces touching its feet also select the swing.
+  const supports = (id?: string) => {
+    if (!id || !['post', 'brace'].includes(selected.kind)) return false;
+    let post = bp.pieces.find(q => q.id === id);
+    while (post?.kind === 'post' && !post.fixed && !post.tree) {
+      if (post === selected || (selected.kind === 'brace' && touch(obb(selected), obb(post)))) return true;
+      const upper: Piece = post;
+      post = bp.pieces.find(q => q.kind === 'post' && q.y < upper.y &&
+        Math.abs(top(q) - base(upper)) < TOUCH && touch(obb(q), obb(upper)));
+    }
+    return false;
+  };
+  const load = bp.pieces.find(p => p.sling && [p.id, p.sling.left, p.sling.right, p.sling.rear].includes(selected.id)) ??
+    bp.pieces.find(p => p.sling && [p.sling.left, p.sling.right, p.sling.rear].some(supports));
+  const joint = bp.fastenings.find(f => f.rig && [f.a, f.b, f.rig.lift, f.rig.weight].includes(selectedId));
+  let { x, z } = selected;
+  if (load?.sling) {
+    const left = add(load.sling.left), right = add(load.sling.right);
+    if (!left || !right || !add(load.id)) return null;
+    x = (left.x + right.x) / 2;
+    z = (left.z + right.z) / 2;
+  } else if (joint) {
+    const timber = add(joint.a);
+    if (!timber || (joint.b !== 'ground' && !add(joint.b))) return null;
+    x = timber.x;
+    z = timber.z;
+  } else if (isTrap(selected.kind)) {
+    add(selected.id);
+    if (selected.mounted) {
+      // Copy just the timbers/masonry carrying the two hooks, never a built-in castle.
+      const carriers = bp.pieces.filter(p => eligible(p) && Math.abs(top(p) - base(selected)) < TOUCH);
+      if (!hooked(selected, carriers, [])) return null;
+      for (const p of carriers) if (!hooked(selected, carriers.filter(q => q !== p), [])) add(p.id);
+    }
+  } else return null;
+
+  const internal = (f: Fastening) => members.has(f.a) && (f.b === 'ground' || members.has(f.b));
+  // Map iteration also visits newly added feet, latch posts and pulley parts.
+  for (const p of members.values()) {
+    if (p.sling) {
+      add(p.sling.left);
+      add(p.sling.right);
+      add(p.sling.rear);
+    }
+    for (const f of bp.fastenings) {
+      if (!f.rig || !internal(f)) continue;
+      add(f.rig.lift);
+      add(f.rig.weight);
+    }
+    if (p.sling || p.tree || isTrap(p.kind)) continue;
+    for (const q of bp.pieces) {
+      if (members.has(q.id) || !eligible(q) || q.sling || q.tree || isTrap(q.kind)) continue;
+      const foot = Math.abs(base(p) - top(q)) < TOUCH;
+      const brace = p.kind === 'post' && q.kind === 'brace';
+      const payload = (p.kind === 'plank' || p.kind === 'beam') && (q.kind === 'stone' || q.kind === 'block') &&
+        Math.abs(base(q) - top(p)) < TOUCH;
+      if ((foot || brace || payload) && touch(obb(p), obb(q))) members.set(q.id, q);
+    }
+  }
+  if (!members.has(selectedId)) return null;
+  const floor = Math.min(...[...members.values()].filter(p => !p.sling && !p.mounted).map(base));
+  const pieces = bp.pieces.filter(p => members.has(p.id)).map(p => {
+    const copy = { ...p, x: round(p.x - x), y: round(p.y - floor), z: round(p.z - z) };
+    delete copy.wear;
+    if (p.sling) copy.sling = { ...p.sling };
+    return copy;
+  });
+  const fastenings = bp.fastenings.filter(internal)
+    .map(f => ({ ...f, ...(f.rig && { rig: { ...f.rig } }) }));
+  const plan = { name: title(name), pieces, fastenings };
+  return valid(plan) ? plan : null;
+}
+
+export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario):
+    { ghosts: Ghost[]; next: Blueprint; error: string | null } {
+  if (!valid(plan) || ![at.x, at.z, at.yaw].every(Number.isFinite))
+    return { ghosts: [], next: bp, error: 'This trap blueprint is incomplete' };
+  const a = at.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const ids = new Map<string, string>();
+  const pieces: Piece[] = [];
+  for (const p of plan.pieces) {
+    const id = nextId(p.kind, [...bp.pieces, ...pieces]);
+    ids.set(p.id, id);
+    pieces.push({ ...p, id, x: round(at.x + p.x * c + p.z * s), z: round(at.z + p.z * c - p.x * s),
+      yaw: ((p.yaw + at.yaw) % 360 + 360) % 360 });
+  }
+  const foot = pieces.find(p => !p.sling && !p.mounted && Math.abs(base(p)) < TOUCH);
+  const floor = foot ? groundUnder(obb(foot), sc.terrain) : 0;
+  let error: string | null = null;
+  for (const p of pieces) {
+    if (p.sling) {
+      const { left, right, rear } = p.sling;
+      p.sling = { left: ids.get(left)!, right: ids.get(right)!, ...(rear && { rear: ids.get(rear)! }) };
+    }
+    if (!p.sling && !p.mounted && Math.abs(base(p)) < TOUCH && Math.abs(groundUnder(obb(p), sc.terrain) - floor) >= TOUCH)
+      error ??= 'Choose level ground for the trap';
+    p.y = round(p.y + floor);
+  }
+  const taken = new Set(bp.fastenings.map(f => f.id));
+  const fastenings = plan.fastenings.map(f => {
+    const timber = pieces.find(p => p.id === ids.get(f.a))!;
+    const stem = (timber.sling ? 'hold-' : 'tie-') + timber.id;
+    let id = stem;
+    for (let i = 2; taken.has(id); i++) id = stem + '-' + i;
+    taken.add(id);
+    const tie: Fastening = { id, a: timber.id, b: f.b === 'ground' ? 'ground' : ids.get(f.b)!, kind: f.kind };
+    if (f.rig) {
+      const { dx, dz, lift, weight } = f.rig;
+      const rig = { ...f.rig, dx: round(dx * c + dz * s), dz: round(dz * c - dx * s) };
+      if (lift && weight) { rig.lift = ids.get(lift)!; rig.weight = ids.get(weight)!; }
+      if (Math.max(Math.abs(rig.dx), Math.abs(rig.dz)) > 6) error ??= 'Turn the trap to keep its release in reach';
+      const [x, , z] = controlAt(timber, sc, rig);
+      if (rig.mode !== 'weak' && Math.hypot(x - timber.x - rig.dx, z - timber.z - rig.dz) > 0.001)
+        error ??= 'Keep the release inside the build area';
+      tie.rig = rig;
+    }
+    return tie;
+  });
+  if ((sc.fixed || bp.pieces.some(p => p.fixed)) && fastenings.length) error ??= 'No new fastenings in this castle';
+  // Reuse import rules for allowed parts, suspension geometry and physical fastening contacts.
+  if (!error) {
+    try {
+      parseBlueprint({ version: 2, scenario: sc.id, scenarioVersion: sc.version, seed: sc.seed, pieces, fastenings }, { [sc.id]: sc });
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Invalid trap blueprint';
+    }
+  }
+  const next = { ...bp, pieces: [...bp.pieces, ...pieces], fastenings: [...bp.fastenings, ...fastenings] };
+  for (const p of pieces) error ??= placementError(p, p.mounted ? next.pieces : bp.pieces, sc, bp.rubble);
+  for (const u of bp.units) error ??= unitError(u, pieces, [], sc);
+  error ??= runError(next, sc);
+  return { ghosts: pieces.map(piece => ({ piece, error })), next: error ? bp : next, error };
+}
+
+export async function loadTrapPlans(): Promise<TrapPlan[]> {
+  const saved = await load<TrapPlan[]>(key);
+  return Array.isArray(saved) ? saved.filter(valid) : [];
+}
+
+// Serialise read/modify/write so two quick saves cannot overwrite one another.
+let writing = Promise.resolve(true);
+function change(name: string, plan?: TrapPlan): Promise<boolean> {
+  const update = async () => {
+    const plans = await loadTrapPlans();
+    if (!storage.usable) return false;
+    const kept = plans.filter(p => p.name.toLowerCase() !== name.toLowerCase());
+    if (plan) kept.unshift(plan);
+    return (await save(key, kept)) !== undefined;
+  };
+  writing = writing.then(update, update);
+  return writing;
+}
+export async function saveTrapPlan(plan: TrapPlan): Promise<boolean> {
+  if (!valid(plan)) return false;
+  const name = title(plan.name);
+  return change(name, { ...plan, name });
+}
+export async function deleteTrapPlan(name: string): Promise<boolean> {
+  return !!title(name) && change(title(name));
+}

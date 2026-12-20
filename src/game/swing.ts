@@ -1,5 +1,6 @@
 import {
   nextId,
+  POST_HEIGHTS,
   obb,
   sizeOf,
   placementError,
@@ -11,9 +12,31 @@ import {
   type Scenario,
 } from '../sim/model.ts';
 import { hungPiece, linesFor, slope, swingGap, type Load } from '../sim/suspension.ts';
-import { seat, type Ghost } from './editing.ts';
+import { seat, suspensionPreview, type Ghost } from './editing.ts';
 
 const round = (v: number) => +v.toFixed(3);
+
+/** Place the catch and the load as a single, undoable edit. Named posts
+ * reuse their existing footing. Tree kits keep their built-in windlass. */
+export function hangRig(load: Piece, bp: Blueprint, sc: Scenario, rear?: string) {
+  const sling = load.sling!;
+  if (rear) return suspensionPreview([{ ...load, sling: { ...sling, rear } }], bp, sc);
+  if ([sling.left, sling.right].every((id) => bp.pieces.some((p) => p.id === id && p.tree)))
+    return suspensionPreview([load], bp, sc);
+  const angle = (load.yaw * Math.PI) / 180;
+  const post: Piece = {
+    id: nextId('post', bp.pieces),
+    kind: 'post',
+    x: round(load.x - 1.45 * Math.sin(angle)),
+    z: round(load.z - 1.45 * Math.cos(angle)),
+    y: 0,
+    yaw: load.yaw,
+  };
+  const floor = restY(post, [], sc.terrain) - POST_HEIGHTS[0] / 2;
+  post.postHeight = POST_HEIGHTS.find((h) => floor + h >= load.y + 1.57) ?? POST_HEIGHTS[2];
+  post.y = floor + post.postHeight / 2;
+  return suspensionPreview([post, { ...load, sling: { ...sling, rear: post.id } }], bp, sc);
+}
 
 /** Match the ordinary timber wall's brace angle, along the direction of swing.
  * Try the other face as a pair if the drawn-back side is obstructed. */
