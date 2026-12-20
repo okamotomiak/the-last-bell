@@ -172,7 +172,7 @@ export class ActorBatch extends Batch {
     this.started = true;
     const generation = this.generation;
     try {
-      const { scene } = await new GLTFLoader().loadAsync('/actors/' + name + '.glb');
+      const { scene } = await new GLTFLoader().loadAsync('/actors/' + (name === 'orcbow' ? 'orc' : name) + '.glb'); // the orc archer is an orc with a bow
       const part = scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       const g = part.geometry, map = part.material.map;
       part.material.dispose();
