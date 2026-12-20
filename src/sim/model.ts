@@ -18,7 +18,7 @@ export type Q4 = [number, number, number, number];
 
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
 export type Suspension = { left: string; right: string };
-export interface Piece { tree?: true; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+export interface Piece { tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
   mode: 'cord' | 'lever' | 'wire' | 'plate' | 'weak';
@@ -99,8 +99,9 @@ export type Mat = 'wood' | 'stone' | 'engine' | 'trap' | 'house';
 interface Spec { size: V3; cost: number; name: string; pitch: number; mat: Mat; shape: 'log' | 'board' | 'stone' | 'wedge' | 'gate' | 'bridge' | 'stairs' | 'engine' | 'trap' | 'building'; blurb: string }
 /** Seven arch stones make a half circle: 1.25 m inside radius, 0.5 m thick. */
 export const ARCH = { n: 7, inner: 1.25, thick: 0.5, outerChord: 0.799, taper: 0.714 };
+export const POST_HEIGHTS = [2.4, 3.6, 4.8] as const;
 export const SPEC: Record<Kind, Spec> = {
-  post: { size: [0.4, 2.4, 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
+  post: { size: [0.4, POST_HEIGHTS[0], 0.4], cost: 4, name: 'Post', pitch: 0.775, mat: 'wood', shape: 'log', blurb: 'Upright log. Ties to the ground and to other wood.' },
   beam: { size: [2.5, 0.3, 0.3], cost: 3, name: 'Beam', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Lies across posts and ties them together.' },
   brace: { size: [2.5, 0.26, 0.26], cost: 3, name: 'Brace', pitch: 2.52, mat: 'wood', shape: 'log', blurb: 'Slanted log that stops a wall from leaning. It leans on the side you click, so look from behind too.' },
   merlon: { size: [0.76, 1.12, 0.34], cost: 3, name: 'Timber shield', pitch: 0.78, mat: 'wood', shape: 'board', blurb: 'Upright cover for a wall walk. Tie it down and leave a gap to shoot through.' },
@@ -188,14 +189,21 @@ export const pieceQ = (p: Pick<Piece, 'yaw' | 'roll'>): Q4 => {
   const q = yawQ((p.yaw * Math.PI) / 180);
   return p.roll ? qmul(q, axisQ([0, 0, 1], (p.roll * Math.PI) / 180)) : q;
 };
-/** Stairs come in any number of 0.4 m steps; everything else is the size its kind says. */
+/** Stairs come in any number of 0.4 m steps. */
 export const RISE = { min: 2, max: 10, step: 0.4 } as const;
-/** Stairs are priced by their steps, against the six of a standard flight. */
-export const riseShare = (p: Pick<Piece, 'kind' | 'rise' | 'tree' | 'sling'>) => p.tree ? 2 : p.sling && p.kind === 'beam' ? 3 : (p.kind === 'stairs' && p.rise ? p.rise / 6 : 1);
-export const sizeOf = (p: Pick<Piece, 'kind' | 'rise' | 'tree' | 'sling'>): V3 =>
+type Sizing = Pick<Piece, 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
+/** A long post can split into fragments that are still longer than a standard post. */
+export const postShare = (length: number) => Math.min(length, POST_HEIGHTS[2]) / POST_HEIGHTS[0];
+/** Relative to a standard piece, for both credits and village materials. */
+export const riseShare = (p: Sizing) =>
+  p.tree ? 2 : p.sling && p.kind === 'beam' ? 3 :
+  p.kind === 'post' && p.postHeight ? postShare(p.postHeight) :
+  p.kind === 'stairs' && p.rise ? p.rise / 6 : 1;
+export const sizeOf = (p: Sizing): V3 =>
   p.tree ? [.46, 4.8, .46] : p.sling && p.kind === 'beam' ? [3.2, .62, .62] :
+  p.kind === 'post' && p.postHeight ? [SPEC.post.size[0], p.postHeight, SPEC.post.size[2]] :
   p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size;
-export function obb(p: Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'yaw' | 'roll' | 'rise'>): OBB {
+export function obb(p: Sizing & Pick<Piece, 'x' | 'y' | 'z' | 'yaw' | 'roll'>): OBB {
   const s = sizeOf(p), q = pieceQ(p);
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
 }
@@ -330,6 +338,7 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
 }
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
+  if (p.postHeight !== undefined && (p.kind !== 'post' || p.tree || !POST_HEIGHTS.some(h => h === p.postHeight))) return 'Invalid post height';
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
   const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
   if (p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01)
@@ -396,6 +405,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     if (p.mounted === true) q.mounted = true;
+    if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
       if (s.fixed || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
       q.tree = true;

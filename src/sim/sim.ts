@@ -207,7 +207,7 @@ export class Simulation {
         return this.make(p.id,null,'log',[diameter/2,length,diameter/2],at,qmul(q,ZUP),false,o);
       }
     }
-    if (S.shape === 'log') return this.make(p.id, null, 'log', p.kind === 'post' ? [0.2, S.size[1], 0.2] : [S.size[1] / 2, S.size[0], S.size[1] / 2], at, p.kind === 'post' ? q : qmul(q, ZUP), false, o);
+    if (S.shape === 'log') return this.make(p.id, null, 'log', p.kind === 'post' ? [0.2, sizeOf(p)[1], 0.2] : [S.size[1] / 2, S.size[0], S.size[1] / 2], at, p.kind === 'post' ? q : qmul(q, ZUP), false, o);
     if (S.shape === 'gate' || S.shape === 'bridge') {
       const b = this.make(p.id, null, S.shape, S.size, at, q, false, { ...o, mode: 'kinematic' });
       const open = S.shape === 'gate' ? this.s.village?.blocked?.[p.id]?.open ?? 0 : 0;

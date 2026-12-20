@@ -86,7 +86,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       }
       parts.push({ host: a.id, shape: 'mortar', along: l.x, local: box });
     } else for (const h of b ? [a, b] : [a]) {
-      const shape = SPEC[h.kind].shape; if (shape !== 'log' && shape !== 'board') continue; const m = frame(h), l = P.clone().applyMatrix4(m.clone().invert()), s = SPEC[h.kind].size;
+      const shape = SPEC[h.kind].shape; if (shape !== 'log' && shape !== 'board') continue; const m = frame(h), l = P.clone().applyMatrix4(m.clone().invert()), s = sizeOf(h);
       if (shape === 'board') { const x = THREE.MathUtils.clamp(l.x, -1.15, 1.15); parts.push({ host: h.id, shape: iron ? 'loopIron' : 'loopRope', along: x, local: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, 0), new THREE.Quaternion(), new THREE.Vector3(1, s[1], s[2])) }); continue; }
       const post = h.kind === 'post', L = post ? s[1] : s[0], r = post ? 0.2 : s[1] / 2, up = new THREE.Vector3(0, 1, 0).transformDirection(m).y, foot = !b && Math.abs(up) > 0.3, y = foot ? (up > 0 ? -L / 2 : L / 2) : THREE.MathUtils.clamp(l.y, -L / 2 + 0.14, L / 2 - 0.14);
       const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));

@@ -4,8 +4,8 @@ import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
-import { HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
+import { priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { pickTool } from '../actions.ts';
 import { BUILDS, isBuild } from '../../sim/fortifications.ts';
@@ -75,7 +75,8 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
 const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, [kind]) => add(sum, PRICE[kind]), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
 function Tile({ t, L }: { t: Tool; L: Ledger }) {
-  const on = useGame(g => g.tool === t), a = about(t)!, lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known), p = priceOfTool(t);
+  const {postHeight, tree} = useGame(g => g.wall);
+  const on = useGame(g => g.tool === t), a = about(t)!, lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known), p = t === 'post' ? times(PRICE.post, riseShare({kind:t,tree:tree || undefined,postHeight})) : priceOfTool(t);
   if (lock) return <button type="button" className="tile shut" title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
     const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
@@ -85,7 +86,7 @@ function Tile({ t, L }: { t: Tool; L: Ledger }) {
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {
-  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) p = add(p, PRICE[b.type], wear * 0.6); } return p;
+  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) p = add(p, PRICE[b.type], wear * 0.6 * (b.type === 'post' ? postShare(b.dims[1]) : 1)); } return p;
 }
 export function LongDock() {
   useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); useEffect(() => { const k = CATS.find(x => x.kinds.includes(tool)); if (k) setCat(k.name); }, [tool]); useInSight(rail, tool); if (!L || !r) return <section className="dock long" />;
@@ -140,7 +141,9 @@ function Hall({ id, L }: { id: string; L: Ledger }) {
 function Handle({ r, L }: { r: Recording; L: Ledger }) {
   useTick(); const sel = useGame(g => g.sel), b = r.bodies.find(x => x?.id === sel), set = useGame(g => g.set); if (!sel || !b || b.side === 'raid' || b.frame || b.kind === 'bell' || !alive(b, player.cursor) || !b.type) return null;
   if (b.kind === 'unit') return b.type === 'villager' || isDown(r, b.id, player.cursor) ? null : <div className="tools"><button type="button" className="btn" onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}>Back to village work</button></div>;
-  if (!isKind(b.type)) return null; const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price) : PRICE[k], b.parent ? 0.2 : 0.5 * (1 - wear));
+  if (!isKind(b.type)) return null;
+  const original = r.blueprint.pieces.find(p=>p.id===sel);
+  const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price) : k === 'post' ? times(PRICE.post,postShare(b.dims[1])) : original?.sling ? priceOf({pieces:[original]}) : PRICE[k], b.parent && k !== 'post' ? 0.2 : 0.5 * (1 - wear));
   const burning = k === 'house' && indexOf(r).fires.get(sel)?.some(([from, to]) => from <= player.cursor && player.cursor < to);
   return <>
     {L.repairs?.[sel] && <small>Repair ordered · {Math.ceil(L.repairs[sel] / 0.14)} s of work left</small>}

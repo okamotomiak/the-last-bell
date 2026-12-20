@@ -1,7 +1,7 @@
 // The latch and the two stays have different jobs. Cutting the latch leaves
 // two tension-only constraints on the free rigid body. No scripted swing path.
 import { add, dist, qinv, qmul, rot, sub, ZUP } from './math.ts';
-import { pieceQ, sizeOf, type Piece, type V3 } from './model.ts';
+import { groundUnder, obb, type Box, pieceQ, sizeOf, type Piece, type V3 } from './model.ts';
 import type { Simulation } from './sim.ts';
 
 export type Load = 'beam' | 'stone' | 'plank';
@@ -47,15 +47,49 @@ export function suspend(sim: Simulation, p: Piece) {
   load.rb.setAngularDamping(.85);
 }
 
+// Use terrain under the load, including raised banks. The bottom of an
+// upper post in a stack says nothing about the ground below the swing.
+export function swingGap(kind: Load, left: Piece, right: Piece, terrain: Box[]) {
+  const x = (left.x + right.x) / 2,
+    z = (left.z + right.z) / 2;
+  const centre: Piece = {
+    id: '',
+    kind,
+    x,
+    y: 0,
+    z,
+    yaw: (slope(left, right) * 180) / Math.PI,
+    sling: { left: left.id, right: right.id },
+  };
+  const top = (left.y + height(left) + right.y + height(right)) / 2;
+  const floor = groundUnder(obb(centre), terrain);
+  const radius = sizeOf(centre)[1] / 2;
+  return { top, floor, radius, space: top - floor };
+}
+
 /** Set the desired low point first, then pull the load back along the arc.
  * The first selected anchor determines the direction of travel. */
-export function hungPiece(id: string, kind: Load, left: Piece, right: Piece, angle=62, clearance=.94): Piece {
-  const yaw = slope(left,right);
-  const top = (left.y + height(left) + right.y + height(right)) / 2;
-  const floor = Math.max(left.y - sizeOf(left)[1]/2,right.y - sizeOf(right)[1]/2);
-  const drop = Math.max(.4,top - floor - clearance);
-  const theta = angle*Math.PI/180, back = drop*Math.sin(theta);
-  return { id, kind, sling: {left:left.id,right:right.id}, yaw: yaw*180/Math.PI,
-    x: (left.x+right.x)/2 - Math.sin(yaw)*back, y: top-drop*Math.cos(theta),
-    z: (left.z+right.z)/2 - Math.cos(yaw)*back };
+export function hungPiece(
+  id: string,
+  kind: Load,
+  left: Piece,
+  right: Piece,
+  angle = 62,
+  clearance = 0.94,
+  terrain: Box[] = [],
+): Piece {
+  const yaw = slope(left, right);
+  const { top, space } = swingGap(kind, left, right, terrain);
+  const drop = Math.max(0.4, space - clearance);
+  const theta = (angle * Math.PI) / 180,
+    back = drop * Math.sin(theta);
+  return {
+    id,
+    kind,
+    sling: { left: left.id, right: right.id },
+    yaw: (yaw * 180) / Math.PI,
+    x: (left.x + right.x) / 2 - Math.sin(yaw) * back,
+    y: top - drop * Math.cos(theta),
+    z: (left.z + right.z) / 2 - Math.cos(yaw) * back,
+  };
 }

@@ -26,7 +26,7 @@ export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
 /** Takes another of this one in hand. */
 export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.sling ? 'logroll' : p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
-    wall: { ...g.wall, tree:p.tree, swing:p.sling ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+    wall: { ...g.wall, tree:p.tree, postHeight:p.postHeight, swing:p.sling ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
 export const duplicate = () => copy(G().sel);
 let last: Tool | null = null; useGame.subscribe(g => { if (isPlacing(g.tool)) last = g.tool; });
 /** The piece or person that was in hand most recently. */

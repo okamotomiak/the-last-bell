@@ -6,7 +6,7 @@ import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { pieceLabel, riseShare, FASTEN_COST, LOOSE, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { pieceLabel, POST_HEIGHTS, riseShare, FASTEN_COST, LOOSE, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
@@ -41,11 +41,11 @@ const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: '
 
 function Tile({ t, left }: { t: Tool; left: number }) {
   const on = useGame(g => g.tool === t), a = about(t)!;
-  const {tree,swing} = useGame(g=>g.wall);
+  const {tree,swing,postHeight} = useGame(g=>g.wall);
   const anchor = t==='post' && tree, load = t==='logroll' ? swing : undefined;
   const shown = load ? 'Swing '+(load==='beam'?'log':SPEC[load].name.toLowerCase()) : anchor ? 'Tree anchor' : a.name;
   const credits = load ? SPEC.post.cost*4 + SPEC[load].cost*(load==='beam'?3:1) + FASTEN_COST.rope :
-    anchor ? SPEC.post.cost*2 : toolCost(t);
+    t === 'post' ? Math.ceil(SPEC.post.cost * riseShare({kind:t,tree:tree || undefined,postHeight})) : toolCost(t);
   const over = credits > left;
   const extra = isBuild(t) || t === 'arch' || (!anchor && isPieceTool(t) && !isTrap(t) && !LOOSE.includes(t) && (isWood(t) || isStone(t)));
   const price = `${shown}, ${credits} credits${extra ? ' plus automatic ties where needed' : ''}. ${load ? 'Two trees, a hanging load and a tripwire.' : anchor ? 'Supports a hanging load.' : a.line}`;
@@ -115,6 +115,9 @@ export function Adjust() {
           of={([['roll','Roll'],['beam','Swing log'],['stone','Swing stone'],['plank','Swing deck']] as const).filter(([k])=>k==='roll'||s.allowed.includes(k))}
           go={v=>size({swing:v==='roll'?undefined:v})} />}
       </>}
+      {tool === 'post' && !wall.tree && !s.fixed &&
+        <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
+          of={POST_HEIGHTS.map(h => [h, h + ' m'] as const)} go={postHeight => size({postHeight})} />}
       {wood && !(tool==='post' && wall.tree) && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
       {(tool === 'stone' || tool === 'block') && <div className="wall-size"><Count label="Wide" n={wall.wide} min={1} max={8} go={wide => size({ wide })} /><Count label="High" n={wall.high} min={1} max={6} go={high => size({ high })} />
         <Seg label="Wall size" value={`${wall.wide}x${wall.high}`} of={[['1x1', '1×1'], ['1x3', 'Stack of 3'], ['4x3', '4×3']]} go={v => { const [wide, high] = v.split('x').map(Number); size({ wide, high }); }} />
@@ -139,7 +142,7 @@ function Inspector() {
   return (
     <aside className="panel inspect" aria-label="Selected">
       <header><Icon n={kind} /><b className={name ? 'folk-name' : undefined}>{name ? <>{name}<small>{label(sel)}</small></> : pieceLabel(sel,p)}</b>{!p?.fixed && <span className="num">{Math.ceil(toolCost(kind)*(p?riseShare(p):1))}</span>}<B n="close" label="Close" go={() => set({ sel: null })} /></header>
-      <p className="dim">{p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'Use two trees to hang a load. Pick the left tree first to swing toward the raiders.' : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : a.line}</p>
+      <p className="dim">{p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'Use two trees to hang a load. Pick the left tree first to swing toward the raiders.' : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? (p.postHeight ?? SPEC.post.size[1]) + ' m post. ' + a.line : a.line}</p>
       {!p?.tree && !p?.sling && <About id={kind} />}
       {p && !p.sling && !p.tree && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {p && <Ropes key={p.id} id={p.id} />}

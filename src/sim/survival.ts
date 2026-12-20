@@ -1,6 +1,6 @@
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
-import { suspensionError, riseShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, placementError, pruneFastenings,
+import { suspensionError, riseShare, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import type { Survey } from './sim.ts';
@@ -115,9 +115,10 @@ const terrain = (): Box[] => [
 const countStone = (bp: Blueprint) => bp.pieces.filter(p => isStone(p.kind)).length;
 /** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
 const CREW = { easy: 12, normal: 8, hard: 8 };
+const pieceValue = (p: Piece) => SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
 /** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
 export function lodging(s: SurvivalState): { room: number; more: number | null } {
-  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : SPEC[p.kind].cost), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
+  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : pieceValue(p)), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
   return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
@@ -214,7 +215,7 @@ function quote(s: SurvivalState, after: Blueprint) {
   let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
   for (const p of s.blueprint.pieces) {
     if (keep.has(p.id) || (!old.has(p.id) && !p.wear)) continue;
-    credits -= SPEC[p.kind].cost * (p.tree || p.sling ? riseShare(p) : 1) / 2;
+    credits -= SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2;
     if (isStone(p.kind)) stones--;
   }
   // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure
@@ -238,7 +239,7 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
 }
 
 /** Never dearer than selling the worn piece and buying a new one. */
-const mend = (p: Piece) => Math.ceil(Math.min(p.wear ?? 0, 0.5) * SPEC[p.kind].cost);
+const mend = (p: Piece) => Math.ceil(Math.min(p.wear ?? 0, 0.5) * pieceValue(p));
 function repairs(s: SurvivalState, id?: string | null) {
   const pieces = s.blueprint.pieces.filter(p => (!id || p.id === id) && p.wear);
   const ties = missingTies(s.blueprint, s.loose ?? []).filter(f => !id || f.a === id || f.b === id || f.id === id);
@@ -282,7 +283,7 @@ function readBroken(b: unknown, bp: Blueprint, scenario: Scenario): { broken?: S
 export function salvageValue(r: Rubble) {
   const spec = SPEC[r.from], length = spec.size[r.from === 'post' ? 1 : 0];
   const left = r.dims[r.kind === 'log' ? 1 : 0];
-  return spec.cost * 0.5 * Math.min(1, left / length);
+  return spec.cost * 0.5 * (r.from === 'post' ? postShare(left) : Math.min(1, left / length));
 }
 export function salvage(s: SurvivalState, id?: string | null): SurvivalState {
   if (s.over) return s;
@@ -305,7 +306,7 @@ function readRubble(list: Rubble[]): Rubble[] {
         !KINDS.includes(r.from) || !['log', 'stone', 'board', 'wedge'].includes(r.kind) || SPEC[r.from].shape !== r.kind)
       throw new Error('Invalid rubble piece.');
     ids.add(r.id);
-    if (!Array.isArray(r.dims) || r.dims.length !== 3 || !r.dims.every(d => finite(d, 4) && d >= 0.01) ||
+    if (!Array.isArray(r.dims) || r.dims.length !== 3 || !r.dims.every((d, i) => finite(d, r.from === 'post' && i === 1 ? POST_HEIGHTS[2] : 4) && d >= 0.01) ||
         !Array.isArray(r.p) || r.p.length !== 3 || !r.p.every(x => Number.isFinite(x) && Math.abs(x) <= 1000) ||
         !Array.isArray(r.q) || r.q.length !== 4 || !r.q.every(Number.isFinite) || Math.abs(Math.hypot(...r.q) - 1) > 0.001 ||
         !Array.isArray(r.cut) || r.cut.length !== 2 || !r.cut.every(x => typeof x === 'boolean') || !finite(r.wear, 1))

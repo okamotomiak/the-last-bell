@@ -16,7 +16,7 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { swing?: Load; tree?: boolean; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
+export interface Wall { swing?: Load; tree?: boolean; postHeight?: number; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
 export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false, steps: 0 };
 /** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
 const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
@@ -137,7 +137,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
       all.push(tree);
       return tree;
     });
-    if (kind) trees.push(hungPiece(nextId(kind,all),kind,trees[0],trees[1]));
+    if (kind) trees.push(hungPiece(nextId(kind,all),kind,trees[0],trees[1],62,.94,sc.terrain));
     return suspensionPreview(trees,bp,sc);
   }
   const under = b.lift < 0; if (under) b = { ...b, lift: 0 };
@@ -162,7 +162,9 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   else { const along = Math.abs(dx) >= Math.abs(dz), p = kind === 'post' ? 0.775 : along ? px : pz, n = Math.min(40, Math.floor(L / p + 0.3)), u = kind === 'post' && L > 0 ? [dx / L, dz / L] : along ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; for (let i = 0; i <= n; i++) spots.push([from.x + u[0] * i * p, from.z + u[1] * i * p]); }
   const all = [...bp.pieces]; let n = +nextId(kind, all).split('-')[1];
   for (const [x, z] of spots) {
-    const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw }; if (from.roll) piece.roll = from.roll; if (kind === 'stairs') { const r = from.rise ?? stepsFor(b); if (r !== 6) piece.rise = r; } piece.y = r3(under && !isTrap(kind) ? restUnder(piece, all, sc.terrain) : restY(piece, all, sc.terrain) + (isTrap(kind) ? 0 : b.lift));
+    const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw };
+    if (kind === 'post' && b.wall?.postHeight && b.wall.postHeight !== SPEC.post.size[1]) piece.postHeight = b.wall.postHeight;
+    if (from.roll) piece.roll = from.roll; if (kind === 'stairs') { const r = from.rise ?? stepsFor(b); if (r !== 6) piece.rise = r; } piece.y = r3(under && !isTrap(kind) ? restUnder(piece, all, sc.terrain) : restY(piece, all, sc.terrain) + (isTrap(kind) ? 0 : b.lift));
     const error = placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
   }
   return out;

@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { lockOf } from '../../sim/village.ts';
 import { attached, place, suspensionPreview, wireOffset } from '../editing.ts';
+import { adjustSwing, snapBraces, swingSettings } from '../swing.ts';
+import { preview } from '../preview.ts';
 import { hungPiece, type Load } from '../../sim/suspension.ts';
 import { nextId, type Piece, type Scenario, controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
 import type { Stress } from '../../sim/stress.ts';
@@ -12,35 +14,180 @@ import { jump } from '../actions.ts';
 import { alive, frameAt, indexOf, pose, POSE, rigAt } from '../recording.ts';
 import { usePick, useTick } from './bits.tsx';
 
-function Hang({post,bp,site}:{post:Piece;bp:Blueprint;site:Scenario}) {
-  const [second,choose] = useState(''), [angle,pull] = useState(62);
-  const known = useGame(g=>g.ledger?.known);
-  const options = (['beam','stone','plank'] as const).filter(k=>site.allowed.includes(k) && (!known || !lockOf(k,known)));
-  const [load,pick] = useState<Load>(options[0]);
-  const others = bp.pieces.filter(t=>t.kind==='post' && !t.fixed && t.id!==post.id && !attached(t.id,bp))
-    .sort((a,b)=>Math.abs(Math.hypot(a.x-post.x,a.z-post.z)-4.9)-Math.abs(Math.hypot(b.x-post.x,b.z-post.z)-4.9));
+function Length({ settings, change }: { settings: ReturnType<typeof swingSettings>; change: (drop: number) => void }) {
+  const { min, max, drop, length, clearance } = settings;
+  if (max < min) return <small role="alert">Choose higher posts.</small>;
+  return (
+    <>
+      <label>
+        Ropes
+        <input
+          aria-label="Rope length"
+          type="range"
+          min={min}
+          max={max}
+          step=".01"
+          value={drop}
+          aria-valuetext={length + ' metres'}
+          onChange={(e) => change(+e.target.value)}
+        />
+        <output>{length} m</output>
+      </label>
+      <small>Lowest gap ≈ {clearance.toFixed(2)} m</small>
+    </>
+  );
+}
+
+function Supports({ a, b, bp, site }: { a: Piece; b: Piece; bp: Blueprint; site: Scenario }) {
+  const { fastenWith, sv, edit, ledger } = usePick('fastenWith', 'sv', 'edit', 'ledger');
+  const braces = useMemo(() => snapBraces(a, b, bp, site), [a, b, bp, site]);
+  const tag = useMemo(() => preview(braces, bp, site, fastenWith, false, sv), [braces, bp, site, fastenWith, sv]);
+  if (!braces.length || (ledger && lockOf('brace', ledger.known))) return null;
+  const issue = tag?.error;
+  return (
+    <>
+      <button type="button" className="btn" disabled={!!issue} onClick={() => edit(place(braces, site, fastenWith))}>
+        {braces.length === 2 ? 'Brace both posts' : 'Brace post'}
+        {tag?.price && ' · ' + (tag.total ?? tag.price)}
+      </button>
+      {issue && <small role="alert">Braces · {issue}</small>}
+    </>
+  );
+}
+
+function SwingControls({ p, bp, site, build }: { p: Piece; bp: Blueprint; site: Scenario; build: boolean }) {
+  const a = bp.pieces.find((q) => q.id === p.sling?.left),
+    b = bp.pieces.find((q) => q.id === p.sling?.right);
+  if (!a || !b) return null;
+  if (!build && a.tree && b.tree) return null;
+  const settings = build ? swingSettings(p, a, b, site) : null;
+  return (
+    <section className="rig-controls">
+      {settings && (
+        <Length
+          settings={settings}
+          change={(drop) => {
+            const game = useGame.getState();
+            const next = adjustSwing(settings.at(drop), bp, site);
+            if (typeof next === 'string') game.say(next);
+            else game.edit(() => next, 'swing-length-' + p.id);
+          }}
+        />
+      )}
+      <Supports a={a} b={b} bp={bp} site={site} />
+    </section>
+  );
+}
+
+function swingMessage(stress: Stress, selected: string | null, bp: Blueprint) {
+  const swings = stress.swings;
+  if (!swings?.size) return null;
+  const related = bp.pieces.find((p) => p.sling && [p.id, p.sling.left, p.sling.right].includes(selected ?? ''));
+  const rank = { failed: 2, strained: 1, held: 0 };
+  const swing = related
+    ? swings.get(related.id)
+    : [...swings.values()].sort((a, b) => rank[b.state] - rank[a.state] || b.drift - a.drift)[0];
+  if (!swing) return null;
+  if (swing.state === 'failed') return <small data-swing="failed">Support failed · check braces</small>;
+  const text = swing.state === 'held' ? 'Held steady' : 'Held under strain';
+  return (
+    <small data-swing={swing.state}>
+      {text} · {swing.drift.toFixed(2)} m sway
+    </small>
+  );
+}
+
+// Keep the proposed swing out of the blueprint, undo history and raid worker.
+export const useHangGhost = create<{ piece?: Piece; invalid?: boolean }>(() => ({}));
+function HangPreview({ p, invalid }: { p: Piece; invalid: boolean }) {
+  useLayoutEffect(() => {
+    useHangGhost.setState({ piece: p, invalid });
+    return () => useHangGhost.setState({ piece: undefined });
+  }, [p.kind, p.x, p.y, p.z, p.sling?.left, p.sling?.right, invalid]);
+  return null;
+}
+
+function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }) {
+  const [length, setLength] = useState<number>();
+  const [second, choose] = useState(''),
+    [angle, pull] = useState(62);
+  const known = useGame((g) => g.ledger?.known);
+  const options = (['beam', 'stone', 'plank'] as const).filter((k) => site.allowed.includes(k) && (!known || !lockOf(k, known)));
+  const [load, pick] = useState<Load>(options[0]);
+  const others = bp.pieces
+    .filter((t) => t.kind === 'post' && !t.fixed && t.id !== post.id && !attached(t.id, bp))
+    .sort(
+      (a, b) => Math.abs(Math.hypot(a.x - post.x, a.z - post.z) - 4.9) - Math.abs(Math.hypot(b.x - post.x, b.z - post.z) - 4.9),
+    );
   if (!options.length || !others.length) return null;
-  const other = others.find(t=>t.id===second) ?? others[0];
-  const p = hungPiece(nextId(load,bp.pieces),load,post,other,angle);
-  const ghosts = suspensionPreview([p],bp,site);
+  const other = others.find((t) => t.id === second) ?? others[0];
+  const initial = hungPiece(nextId(load, bp.pieces), load, post, other, angle, 0.94, site.terrain);
+  const base = swingSettings(initial, post, other, site);
+  const target = Math.max(base.min, Math.min(length ?? base.drop, base.max));
+  const p = target === base.drop ? initial : base.at(target);
+  const settings = p === initial ? base : swingSettings(p, post, other, site);
+  const ghosts = suspensionPreview([p], bp, site);
   const issue = ghosts[0].error;
-  return <section className="rig-controls">
-    <label>Hang from<select aria-label="Second anchor" value={other.id} onChange={e=>choose(e.target.value)}>
-      {others.map(o=><option key={o.id} value={o.id}>{o.tree?'Tree '+o.id.split('-')[1]:label(o.id)} · {Math.hypot(o.x-post.x,o.z-post.z).toFixed(1)} m</option>)}
-    </select></label>
-    <label>Load<select aria-label="Suspended load" value={load} onChange={e=>pick(e.target.value as Load)}>
-      {options.map(k=><option key={k} value={k}>{k==='beam'?'Log':k==='stone'?'Stone':'Deck'}</option>)}
-    </select></label>
-    <label>Pull back<select aria-label="Pull back" value={angle} onChange={e=>pull(+e.target.value)}>
-      <option value={62}>High</option><option value={38}>Low</option>
-    </select></label>
-    {issue && <small>{issue}</small>}
-    <button type="button" className="btn" disabled={!!issue} onClick={()=>{
-      const game=useGame.getState();
-      game.edit(place(ghosts,site));
-      if(useGame.getState().bp.pieces.some(q=>q.id===p.id)) game.set({sel:p.id});
-    }}>Hang between anchors</button>
-  </section>;
+  return (
+    <section className="rig-controls">
+      <label>
+        Hang from
+        <select
+          aria-label="Second anchor"
+          value={other.id}
+          onChange={(e) => {
+            choose(e.target.value);
+            setLength(undefined);
+          }}
+        >
+          {others.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.tree ? 'Tree ' + o.id.split('-')[1] : label(o.id)} · {Math.hypot(o.x - post.x, o.z - post.z).toFixed(1)} m
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Load
+        <select
+          aria-label="Suspended load"
+          value={load}
+          onChange={(e) => {
+            pick(e.target.value as Load);
+            setLength(undefined);
+          }}
+        >
+          {options.map((k) => (
+            <option key={k} value={k}>
+              {k === 'beam' ? 'Log' : k === 'stone' ? 'Stone' : 'Deck'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Pull back
+        <select aria-label="Pull back" value={angle} onChange={(e) => pull(+e.target.value)}>
+          <option value={62}>High</option>
+          <option value={38}>Low</option>
+        </select>
+      </label>
+      <HangPreview p={p} invalid={!!issue || settings.max < settings.min} />
+      <Length settings={settings} change={setLength} />
+      {issue && <small role="alert">{issue}</small>}
+      <button
+        type="button"
+        className="btn"
+        disabled={!!issue || settings.max < settings.min}
+        onClick={() => {
+          const game = useGame.getState();
+          game.edit(place(ghosts, site));
+          if (useGame.getState().bp.pieces.some((q) => q.id === p.id)) game.set({ sel: p.id });
+        }}
+      >
+        Hang between anchors
+      </button>
+    </section>
+  );
 }
 
 export const useStress = create<{ source?: Blueprint; result?: Stress | null; focus?: string }>(() => ({}));
@@ -83,14 +230,15 @@ export function LoadKey() {
       <button className="stress-close" aria-label="Hide stress" onClick={() => pref({ overlay: false })}>
         ×
       </button>
-      <b>{!build ? 'Live load' : stress ? 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
+      <b>{!build ? 'Live load' : stress ? stress.swings?.size ? 'Test swing' : 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
       <span>
         <i />
         Steady <i />
         Loaded <i />
         At risk
       </span>
-      {build && stress && !sel && stress.slipped.size > 0 && (
+      {build && stress && swingMessage(stress,sel,bp)}
+      {build && stress && !stress.swings?.size && !sel && stress.slipped.size > 0 && (
         <small>{label([...stress.slipped][0])} moves under its own weight</small>
       )}
       {fail && (
@@ -162,10 +310,12 @@ export function Ropes({ id }: { id: string }) {
     <>
       {(build || (canRun && scenario.village && known && !lockOf('logroll',known))) && p.kind==='post' && plan.pieces.some(t=>t.id===id) && !attached(p.id,plan) && !scenario.fixed && scenario.allowed.includes('logroll') &&
         <Hang post={p} bp={plan} site={scenario} />}
+      {p.sling && (build || (canRun && scenario.village && !lost)) &&
+        <SwingControls p={p} bp={build ? bp : plan} site={scenario} build={build}/>}
       <button type="button" className="btn stress-toggle" aria-pressed={overlay} onClick={() => pref({ overlay: !overlay })}>
-        {overlay && load != null ? status(load) + ' · ' + percent(load) : overlay ? 'Hide stress' : 'Show stress'}
+        {build && p.sling ? overlay ? 'Hide stress' : 'Show stress · test swing' : overlay && load != null ? status(load) + ' · ' + percent(load) : overlay ? 'Hide stress' : 'Show stress'}
       </button>
-      {overlay && (stress?.slipped.has(id) || (load ?? 0) >= 0.3) && (
+      {overlay && !p.sling && (stress?.slipped.has(id) || (load ?? 0) >= 0.3) && (
         <small className="stress-tip">
           {p.kind === 'stone' || p.kind === 'block' || p.kind === 'wedge'
             ? 'Widen the footing under this stone.'

@@ -8,6 +8,7 @@ import { sizeOf, type Piece } from '../../sim/model.ts';
 import { linesFor, positionOf, rotationOf, slope } from '../../sim/suspension.ts';
 import { alive, frameAt, indexOf, pose, POSE, touched, type Recording } from '../recording.ts';
 import { open4work, player, useGame } from '../store.ts';
+import { useHangGhost } from '../ui/Ropes.tsx';
 import { usePick } from '../ui/bits.tsx';
 import { live } from './live.ts';
 import { TONE } from './marks.ts';
@@ -204,6 +205,43 @@ function preview(mesh: T.InstancedMesh, ghosts: typeof live.ghosts) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+// The inspector previews both lines and the free arc as the length changes.
+// This has no raycasting or physics and disappears on selection change.
+function HangGhost({ pieces }: { pieces: Piece[] }) {
+  const { piece, invalid } = useHangGhost();
+  const draft = useMemo(() => {
+    if (!piece) return null;
+    const ends = linesFor(piece, pieces);
+    if (ends.length !== 2) return null;
+    const guide = arc(piece, ends);
+    const ropes = new T.BufferGeometry().setFromPoints(ends.flatMap((l) => [new T.Vector3(...l.pivot), new T.Vector3(...l.end)]));
+    return { guide, ropes };
+  }, [piece, pieces]);
+  useLayoutEffect(
+    () => () => {
+      draft?.guide.geometry.dispose();
+      draft?.guide.material.dispose();
+      draft?.ropes.dispose();
+    },
+    [draft],
+  );
+  if (!draft || !piece) return null;
+  const [x, y, z] = sizeOf(piece);
+  const tone = invalid ? TONE.ember : TONE.verd;
+  return (
+    <>
+      <mesh position={positionOf(piece)} quaternion={rotationOf(piece)} raycast={() => {}}>
+        {piece.kind === 'beam' ? <cylinderGeometry args={[y / 2, y / 2, x, 16]} /> : <boxGeometry args={[x, y, z]} />}
+        <meshBasicMaterial color={tone} transparent opacity={0.55} depthWrite={false} />
+      </mesh>
+      <lineSegments geometry={draft.ropes} raycast={() => {}}>
+        <lineBasicMaterial color={tone} />
+      </lineSegments>
+      <primitive object={draft.guide} raycast={() => {}} />
+    </>
+  );
+}
+
 export function SuspensionView() {
   const { rec, phase, bp, rev, sel, isolate } = usePick('rec', 'phase', 'bp', 'rev', 'sel', 'isolate');
   const r = phase === 'build' ? null : rec;
@@ -238,6 +276,7 @@ export function SuspensionView() {
   });
   return (
     <>
+      {!r && <HangGhost pieces={pieces}/>}
       <group ref={host} dispose={null} />
       <instancedMesh ref={ghost} args={[undefined, undefined, 4]} frustumCulled={false}>
         <cylinderGeometry args={[1, 1, 1, 7]} />

@@ -1,6 +1,6 @@
 // The Long Siege while it runs: stores, villagers, buildings, ideas and the waves that never stop.
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
-import { suspensionError, SPEC, sizeOf, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
+import { suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, hash, qmul, rot, v } from './math.ts';
 import { ANIM, HZ, type Command } from './tune.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
@@ -136,13 +136,18 @@ export class Realm {
     const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || b.kind === 'unit' || b.side === 'raid') return; const kind = b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
     const original = S.bp.pieces.find(p=>p.id===id);
     const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) :
+      kind === 'post' && !b.parent ? times(PRICE.post, postShare(b.dims[1])) :
       original?.tree || original?.sling ? priceOf({pieces:[original]}) : PRICE[kind];
     if (fresh) this.refund(cost); else if (!isWreck(b.id)) this.gain(times(cost, REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
   }
   /** How much of a whole piece a broken part is. */
-  private share(b: Body) { const d = SPEC[b.type as Kind]?.size, ax = b.kind === 'log' ? 1 : 0; return d ? Math.min(1, b.dims[ax] / Math.max(...d)) : 0.3; }
+  private share(b: Body) {
+    if (b.type === 'post') return postShare(b.dims[1]);
+    const d = SPEC[b.type as Kind]?.size, ax = b.kind === 'log' ? 1 : 0;
+    return d ? Math.min(1, b.dims[ax] / Math.max(...d)) : 0.3;
+  }
   private drop(b: Body) { const p = this.places.get(b.id); if (p) this.close(p); delete this.s.repairs![b.id]; this.jams.delete(b.id); this.sim.discard(b); }
-  costToMend(b: Body): Price { const k = b.type as Kind; return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6) : {}; }
+  costToMend(b: Body): Price { const k = b.type as Kind; return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6 * (k === 'post' ? postShare(b.dims[1]) : 1)) : {}; }
   private mend(id: string | null) {
     const S = this.sim, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'trap' && !b.parent && !isWreck(b.id) && !this.s.repairs![b.id] && b.wear > 0.02 && b.fire < 0.05 && (!id || b.id === id)).sort((a, b) => b.wear - a.wear); let n = 0;
     for (const b of list) { const p = this.costToMend(b); if (short(this.s.stock, p)) { if (!n) this.no(`Not enough ${short(this.s.stock, p)}`); break; } this.pay(p); this.s.repairs![b.id] = b.wear; n++; }

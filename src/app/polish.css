@@ -154,3 +154,7 @@
 .stage:has(.inspect:not(.picked)) .stress-key { left:var(--gap); right:auto; }
 .shell[data-phase=run] .stress-key { bottom:auto; top:var(--gap); }
 @media (max-width:700px) { .stage .stress-key { font-size:14px; padding:6px; } .stress-key span { flex-wrap:wrap; } }
+.stress-key [data-swing] { max-width:16em; line-height:1.25; font-variant-numeric:tabular-nums; }
+.stress-key [data-swing=held] { color:#91e7b1; }
+.stress-key [data-swing=strained] { color:#ffc777; }
+.stress-key [data-swing=failed] { color:#ff997a; }
