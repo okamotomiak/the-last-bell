@@ -127,7 +127,7 @@ const mill = mission(
     convoy: 5,
     allowed: stone,
     stoneSupply: 12,
-    terrain: [rock(-3.14, -1.51, 2.4, 2.56, 2.88), rock(3.14, -1.51, 2.4, 2.56, 2.88)],
+    terrain: [rock(-3.14, -1.51, 2.4, 2.56, 2.88), rock(3.14, -1.51, 2.4, 2.56, 2.88)].map((t) => ({ ...t, as: 'tower' as const })),
     moats: [
       { x0: -10, x1: -1.65, z0: 0.4, z1: 4.6 },
       { x0: 1.65, x1: 10, z0: 0.4, z1: 4.6 },
