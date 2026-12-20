@@ -172,7 +172,7 @@ export class ActorBatch extends Batch {
     this.started = true;
     const generation = this.generation;
     try {
-      const { scene } = await new GLTFLoader().loadAsync('/actors/' + (name === 'orcbow' ? 'orc' : name) + '.glb'); // the orc archer is an orc with a bow
+      const { scene } = await new GLTFLoader().loadAsync('/actors/' + name + '.glb');
       const part = scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       const g = part.geometry, map = part.material.map;
       part.material.dispose();
@@ -199,7 +199,7 @@ export class ActorBatch extends Batch {
       // Mark plausible regions in bind space, then reject coloured pixels
       // in the fragment shader. Do not turn the white cross into steel.
       const plate = ['knight','captain','guard','shield','footman'].includes(name);
-      const mail = ['axeman','crossbow','orc','orcbow','troll','ladder'].includes(name);
+      const mail = ['axeman','crossbow','orc','troll','ladder'].includes(name);
       const pos = g.attributes.position;
       for (let i=0;i<n;i++) {
         const y=pos.getY(i), x=Math.abs(pos.getX(i));

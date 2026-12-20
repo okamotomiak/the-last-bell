@@ -10,7 +10,7 @@ const people = new Set<string>([...Object.keys(UNIT_SPEC), 'footman', 'axeman', 
 const isPerson = (type: string): type is UnitKind | RaiderType => people.has(type);
 export function portraitFor(type: BodyMeta['type'], id: string) {
   if (!type || !isPerson(type)) return 'guard';
-  return type === 'villager' ? actorName(type, villagerSeed(rootId(id))) : type;
+  return actorName(type, type === 'villager' ? villagerSeed(rootId(id)) : 0);
 }
 
 export type Injury = Pick<Wound, 'how' | 'part' | 'old'>;
