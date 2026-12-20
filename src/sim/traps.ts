@@ -1,6 +1,6 @@
 // Traps the defender lays before a siege.
 import { RACK, rackSupport, surfaceAt, type Kind, SPEC, isTrap, label, pieceQ, type Piece, type Q4, type V3 } from './model.ts';
-import { ZUP, add, qmul, rot, v } from './math.ts';
+import { ZUP, add, clamp, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
 import { able, type Person } from './units.ts';
@@ -15,6 +15,8 @@ interface Trap {
 export class Traps {
   sim: Simulation;
   private traps = new Map<string, Trap>();
+  /** Logs off a rack still rolling. They pass through people and bowl them over by hand (roll), so a crowd cannot stop them. */
+  private logs: Body[] = [];
   private falling = new Map<Body, number>();
   private slip = new Map<Person, number>();
   private scorch = new Map<Person, number>();
@@ -173,6 +175,7 @@ export class Traps {
         const { tried } = t.task; this.clear(t); this.order(t.b.id, false, tried);
       }
     }
+    this.logs = this.logs.filter(b => !b.gone && this.roll(b));
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down') continue;
       const p = S.pos(u.b), feet = p[1] - u.hh - u.r, walking = u.side === 'raid' && able(u);
@@ -255,8 +258,21 @@ export class Traps {
       const p = add(b.home, rot(q, [0, (i === 2 ? 0.62 : 0.225) - b.dims[1] / 2, [0.23, -0.23, 0][i]]));
       const log = S.make(b.id + 'abc'[i], b.id, 'log', [0.22, 2.3, 0.22], p, qmul(q, ZUP), false);
       log.rb.setLinvel(v(rot(q, [0, 0, speed])), true);
-      log.rb.setAngvel(v(rot(q, [speed / 0.22, 0, 0])), true);
+      log.rb.setAngvel(v(rot(q, [speed / 0.22, 0, 0])), true); log.col.setCollisionGroups(0xfffffff4); this.logs.push(log); // keeps rolling, through people
     }
+  }
+
+  /** Raiders a rolling log reaches go down, badly hurt, once for each rack. Back to solid once it stops. */
+  private roll(b: Body): boolean {
+    const S = this.sim, lv = b.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp < 0.4) { b.col.setCollisionGroups(0xffffffff); return false; } if (sp < 1) return true;
+    const c = S.pos(b), a = rot(S.rotation(b), [0, b.dims[1] / 2, 0]), A = a[0] * a[0] + a[2] * a[2] || 1, by = b.parent!;
+    for (const u of S.units.list) {
+      if (u.side !== 'raid' || u.b.gone || u.state === 'down' || u.mem.log === by) continue; const p = S.pos(u.b); if (Math.abs(p[1] - u.hh - u.r - (c[1] - b.dims[0])) > 0.6) continue;
+      const k = clamp(((p[0] - c[0]) * a[0] + (p[2] - c[2]) * a[2]) / A, -1, 1); if (Math.hypot(c[0] + a[0] * k - p[0], c[2] + a[2] * k - p[2]) > b.dims[0] + u.r) continue;
+      u.mem.log = by; S.units.hurt(u, 2, by, 'Crushed by a rolling log', 'blow', undefined, [lv.x, lv.y, lv.z]);
+      if (u.hp > 0 && u.state !== 'fallen' && u.state !== 'recovering') S.units.topple(u, 'Bowled over by a rolling log', by);
+    }
+    return true;
   }
 
   private burnOil(t: Trap) {
