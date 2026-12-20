@@ -9,8 +9,8 @@ async function keyed(n) {
 }
 const round = s => Buffer.from(`<svg width="${s}" height="${s}"><circle cx="${s / 2}" cy="${s / 2}" r="${s / 2 - 1}"/></svg>`);
 // flat slate backdrop to alpha: flood fill from the edges, soft fringe so dark iron that touches it survives
-async function unbg(n) {
-  const { data, info } = await src(n).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), W = info.width, H = info.height;
+async function unbg(n, img = src(n)) {
+  const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true }), W = info.width, H = info.height;
   const bg = [0, 1, 2].map(k => data[k]), d = i => Math.hypot(data[i] - bg[0], data[i + 1] - bg[1], data[i + 2] - bg[2]);
   const seen = new Uint8Array(W * H), q = [];
   for (let x = 0; x < W; x++) q.push(x, (H - 1) * W + x); for (let y = 0; y < H; y++) q.push(y * W, y * W + W - 1);
@@ -27,7 +27,8 @@ for (const g of ['Structure', 'Bracing', 'Access', 'Defenses', 'Units']) for (co
 }
 await src('dock').resize(1086, 362).webp({ quality: 80 }).toFile(`${out}dock.webp`);
 for (const t of states.filter(t => has('tileframe' + t))) await src('tileframe' + t).resize(256, 256).webp({ quality: 82 }).toFile(`${out}tile${t}.webp`);
-for (const t of states.filter(t => has('button' + t))) await src('button' + t).trim({ threshold: 30 }).resize(600, 170, { fit: 'fill' }).webp({ quality: 82 }).toFile(`${out}button${t}.webp`);
+// bronze buttons: the black left in the cut corners goes transparent
+for (const t of states.filter(t => has('button' + t))) await sharp(await (await unbg(null, sharp(await src('button' + t).trim({ threshold: 30 }).resize(600, 170, { fit: 'fill' }).png().toBuffer()))).png().toBuffer()).webp({ quality: 82, alphaQuality: 90 }).toFile(`${out}button${t}.webp`);
 for (const t of states.filter(t => has('plaque' + t))) await sharp(await (await keyed('plaque' + t)).png().toBuffer()).trim().resize(600, 160, { fit: 'fill' }).webp({ quality: 82, alphaQuality: 90 }).toFile(`${out}plaque${t}.webp`);
 await sharp(await (await keyed('paper')).png().toBuffer()).trim().resize(512, 768, { fit: 'fill' }).webp({ quality: 80, alphaQuality: 90 }).toFile(`${out}paper.webp`);
 for (const n of ['sign', 'sign_red'].filter(has)) await sharp(await (await keyed(n)).png().toBuffer()).trim().resize(480, 120, { fit: 'fill' }).webp({ quality: 82, alphaQuality: 90 }).toFile(`${out}${n}.webp`);
