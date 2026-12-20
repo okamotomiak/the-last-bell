@@ -446,6 +446,14 @@ raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
   bad: ['Build higher than half a post', 'Keep a guard between the pack and the bell'], also: ['post', 'orc', 'troll'],
   know: { text: 'Wargs are creatures of fantasy. Their real cousins, grey wolves, share an ancestor with the dogs in our homes.', source: 'Animal Diversity Web, Canis lupus', url: 'https://www.animaldiversity.org/accounts/Canis_lupus/' },
 });
+raider('orcbow', [['Army', 'Fantasy']], {
+  what: 'An orc with a bow. It hangs back and picks off your people who have no cover.',
+  how: ['Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone standing between two timber shields ducks most of its arrows.'],
+  steps: ['It stops 7 to 17 metres away.', 'It shoots your archers first.', 'When the way to the bell is open it comes too.'],
+  good: ['Archers on a bare pile of stones', 'A deck with no shields'],
+  bad: ['Timber shields along the wall walk', 'Your own archers, who outshoot it from behind cover'], also: ['bowman', 'merlon', 'archer'],
+  know: { text: 'Medieval crossbowmen and archers, above all at sieges, sheltered behind a pavise, a shield big enough to cover the whole body. They crouched behind it to reload.', source: 'Wikipedia, Pavise', url: 'https://en.wikipedia.org/wiki/Pavise' },
+});
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
   how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.'],

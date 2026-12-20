@@ -8,6 +8,7 @@ import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure
 export interface Who { name: string; many: string; line: string }
 export const RAIDERS: Record<RaiderType, Who> = {
   zombie: { name: 'Zombie', many: 'zombies', line: 'Never retreats. A crowd can form a living ramp over your wall. Break the base to drop climbers.' },
+  orcbow: { name: 'Orc archer', many: 'orc archers', line: 'Hangs back and shoots your people who have no cover.' },
   orc: { name: 'Orc', many: 'orcs', line: 'A quick axe fighter that hacks through timber when the road is blocked.' },
   warg: { name: 'Warg', many: 'wargs', line: 'A fast, leaping predator. It can clear low stonework and spring at defenders.' },
   troll: { name: 'Troll', many: 'trolls', line: 'Twice human height. Its club smashes wood and stone and sends whole ranks flying. Slow it with traps.' },

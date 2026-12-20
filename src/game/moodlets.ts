@@ -86,7 +86,7 @@ function aches(wounds: Wound[], who: string, type: BodyMeta['type']) {
     return thought('limp', who + ' is slowed by ' + cause(leg) + '.');
   }
   if (arm) {
-    const task = type === 'archer' || type === 'bowman' ? 'draw the bow' : type === 'crossbow' ? 'reload' :
+    const task = type === 'archer' || type === 'bowman' || type === 'orcbow' ? 'draw the bow' : type === 'crossbow' ? 'reload' :
       type === 'villager' || type === 'crew' || type === 'mason' ? 'grip tools' : 'swing';
     return thought('arm', who + ' struggles to ' + task + ' with ' + cause(arm) + '.');
   }

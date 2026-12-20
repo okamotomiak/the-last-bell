@@ -5,7 +5,7 @@ import { actorName, villagerSeed } from './view/cast.ts';
 // These are the ID prefixes, not the engine or equipment types. In particular
 // ladder-1 is a piece of wood. The fellow carrying it is ladderman-1.
 const roles = ['guard', 'archer', 'mason', 'crossbow', 'knight', 'villager', 'footman',
-  'axeman', 'shield', 'ladderman', 'bowman', 'captain', 'crew', 'torch'];
+  'axeman', 'shield', 'ladderman', 'bowman', 'orcbow', 'captain', 'crew', 'torch'];
 const first = [
   'Johnny', 'Alf', 'Wilf', 'Ned', 'Toby', 'Hugh', 'Giles', 'Pip',
   'Robin', 'Wally', 'Bert', 'Martin', 'Edwin', 'Ralph', 'Oswin', 'Tuck',

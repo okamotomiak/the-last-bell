@@ -199,7 +199,7 @@ export class ActorBatch extends Batch {
       // Mark plausible regions in bind space, then reject coloured pixels
       // in the fragment shader. Do not turn the white cross into steel.
       const plate = ['knight','captain','guard','shield','footman'].includes(name);
-      const mail = ['axeman','crossbow','orc','troll','ladder'].includes(name);
+      const mail = ['axeman','crossbow','orc','orcbow','troll','ladder'].includes(name);
       const pos = g.attributes.position;
       for (let i=0;i<n;i++) {
         const y=pos.getY(i), x=Math.abs(pos.getX(i));

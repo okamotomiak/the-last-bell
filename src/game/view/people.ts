@@ -190,6 +190,7 @@ interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?
 const LOOK: Record<Exclude<RaiderType, 'warg'> | UnitKind, Look> = {
   zombie: { torso: 'rags', tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
+  orcbow: { tunic: '#5e3a24', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['quiver']], bow: true, limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
   troll: { tunic: '#6d503c', sleeve: '#727f73', leg: '#564533', head: 'trollHead', extra: [['mantle']], right: 'club', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
   footman: { tunic: '#b5452f', sleeve: '#8f3526', leg: '#3b3230', head: 'helm', extra: [], right: 'sword', shield: 'round', shieldC: '#a23a26' },
   axeman: { tunic: '#3a322e', sleeve: '#5a4030', leg: '#4d2a22', head: 'beard', extra: [['fur']], right: 'axe', k: 1.06 },
@@ -1087,7 +1088,7 @@ export class PeopleArt {
     if (actor) actor.bone(1, M1);
     else {
       if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); }
-      if (type !== 'knight' && type !== 'orc' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null);
+      if (type !== 'knight' && type !== 'orc' && type !== 'orcbow' && type !== 'troll' && type !== 'zombie') this.put('head', M1, null);
       this.put(L.head, M1, L.H, j);
       if (L.under) for (const u of L.under) { if (u === 'hair') joint(M2, M1, 0, 0.012, -0.03).scale(SV.set(0.97, 0.78, 0.97)); this.put(u, u === 'hair' ? M2 : M1, L.R); }
     }

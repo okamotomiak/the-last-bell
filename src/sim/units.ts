@@ -19,6 +19,7 @@ export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; n
   warg: { hp: 3, pace: 1.88, big: 0, name: 'Warg' },
   zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
   orc: { hp: 4, pace: 1.04, big: .65, name: 'Orc' },
+  orcbow: { hp: 3, pace: 1, big: .3, name: 'Orc archer' },
   troll: { hp: 12, pace: .68, big: 1, name: 'Troll' },
   footman: { hp: 3, pace: 1, big: 0.35, name: 'Footman' }, axeman: { hp: 3, pace: 0.96, big: 0.6, name: 'Axeman' }, shield: { hp: 5, pace: 0.82, big: 1, name: 'Shield' },
   ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
