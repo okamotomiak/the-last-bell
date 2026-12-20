@@ -32,3 +32,8 @@
 .inspect.vellum .joints, .inspect.vellum .stands { color: var(--ink); }
 .inspect.vellum .tools .btn, .inspect.vellum .pad .btn { background: var(--color-pitch2); color: var(--color-chalk); }
 .panel.vellum header b, .panel.vellum header b small, .panel.vellum .pad > span, .panel.vellum .num { color: var(--ink); }
+/* Raiders: portraits in the wave list, and a card for each new one that stays until closed. */
+.coming .face { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
+.news.raid-card { left: auto; right: var(--gap); bottom: auto; top: calc(var(--gap) + 52px); max-width: 320px; gap: 12px; }
+.news.raid-card .portrait { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
+.news.raid-card small { color: #8a2a22; font-size: 0.8rem; }

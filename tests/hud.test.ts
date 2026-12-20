@@ -10,3 +10,8 @@ test('a build tile shows what placing it really costs, ties included', () => {
   assert.ok(listPrice('post') > SPEC.post.cost, 'a post is tied to the ground');
   assert.equal(listPrice('stone'), SPEC.stone.cost, 'a dry stone needs no tie');
 });
+
+test('every raider has a woodcut portrait', async () => {
+  const { PORTRAITS } = await import('../src/game/portraits.ts'), { existsSync } = await import('node:fs');
+  for (const t of PORTRAITS) assert.ok(existsSync(new URL(`../public/ui/raiders/${t}.webp`, import.meta.url)), t);
+});

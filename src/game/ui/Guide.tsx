@@ -4,6 +4,7 @@ import { coarse, endCoach, player, useGame } from '../store.ts';
 import { about } from '../story.ts';
 import { B, usePick, useTick } from './bits.tsx';
 import { Icon } from './icons.tsx';
+import { portrait } from '../portraits.ts';
 
 /** Six steps, learned by doing them. [phase, title, with a mouse, with a finger] */
 const STEPS: ['build' | 'run' | 'review', string, string, string][] = [
@@ -23,8 +24,9 @@ export function Coach() {
 }
 /** One line about something new, once. */
 export function News() {
-  const { news, coach, set } = usePick('news', 'coach', 'set'), a = news ? about(news) : null; useEffect(() => { if (!news) return; const t = setTimeout(() => set({ news: null }), 7000); return () => clearTimeout(t); }, [news, set]);
-  return a && coach < 0 ? <div key={news} className="panel news rise" role="status"><Icon n={news!.replace('raid:', '')} size={28} /><p><b>{a.name}. </b>{a.line}</p><B n="close" label="Close" go={() => set({ news: null })} /></div> : null;
+  const { news, coach, set } = usePick('news', 'coach', 'set'), a = news ? about(news) : null, pic = news?.startsWith('raid:') ? portrait(news.slice(5)) : null;
+  useEffect(() => { if (!news || pic) return; const t = setTimeout(() => set({ news: null }), 7000); return () => clearTimeout(t); }, [news, set, pic]); // a raider's card stays until closed or replaced
+  return a && coach < 0 ? <div key={news} className={'panel news rise' + (pic ? ' vellum raid-card' : '')} role="status">{pic ? <img className="portrait" src={pic} alt="" width={64} height={64} /> : <Icon n={news!.replace('raid:', '')} size={28} />}<p>{pic && <small>New raider</small>}<b>{a.name}. </b>{a.line}</p><B n="close" label="Close" go={() => set({ news: null })} /></div> : null;
 }
 /** What the captain or a soldier just said, for anyone who cannot hear it. */
 export const Said = () => { const said = useGame(g => g.said); return said ? <p className="said" aria-live="polite">{said}</p> : null; };

@@ -12,6 +12,7 @@ import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
 import { isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, standing, type Tool } from '../editing.ts';
 import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
+import { portrait } from '../portraits.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
 import { GROUPS } from '../siege.ts';
@@ -149,7 +150,7 @@ function Inspector() {
 }
 export function Coming({ s }: { s: Scenario }) {
   const list = coming(s), sky = weatherWords(s), { troops, crew, total } = raidCount(s);
-  return <><h3>What is coming</h3>{crew > 0 && <p><b>{total} raiders</b> · {troops} troops + {crew} crew</p>}{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Number(c.t.toFixed(1))} s</span><Icon n={c.icon} size={20} /><span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
+  return <><h3>What is coming</h3>{crew > 0 && <p><b>{total} raiders</b> · {troops} troops + {crew} crew</p>}{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Number(c.t.toFixed(1))} s</span>{portrait(c.icon) ? <img className="face" src={portrait(c.icon)!} alt="" width={22} height={22} /> : <Icon n={c.icon} size={20} />}<span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
 }
 /** Use the starting layout as the baseline, so removing starter pieces
  * also shows a credit and a fixed castle still costs nothing. */
@@ -180,7 +181,7 @@ function Yard() {
   const { panel, sid, set } = usePick('panel', 'sid', 'set'), s = useScenario(), m = modeOf(sid), [tab, setTab] = useState<'dials' | 'siege'>('dials'), sv = useGame(g => g.sv?.wave); useEffect(() => setTab('dials'), [sid]);
   const name = { challenge: s.convoy?'Objective':'This yard', survival: `Wave ${sv ?? 1}`, long: 'Siege', sandbox: 'Siege', simulator: 'Rules' }[m];
   if (!panel) return <B n={m === 'challenge' ? 'scroll' : m === 'survival' ? 'bell' : 'dial'} label={`Open: ${name}`} text={name} className="panel tab" go={() => set({ panel: true })} />;
-  return <aside className="panel yard scroll" aria-label={name}><B n="close" label="Close this panel" className="x" go={() => set({ panel: false })} />{m === 'challenge' ? <Brief s={s} /> : m === 'survival' ? <Between /> : m === 'sandbox' ? <><h2>Your siege</h2><SiegeEditor /></> : <><h2>Simulator</h2><Seg label="Show" value={tab} of={[['dials', 'Rules'], ['siege', 'Siege']]} go={setTab} />{tab === 'dials' ? <Dials /> : <SiegeEditor sky={false} />}</>}</aside>;
+  return <aside className={'panel yard scroll' + (m === 'challenge' ? ' vellum' : '')} aria-label={name}><B n="close" label="Close this panel" className="x" go={() => set({ panel: false })} />{m === 'challenge' ? <Brief s={s} /> : m === 'survival' ? <Between /> : m === 'sandbox' ? <><h2>Your siege</h2><SiegeEditor /></> : <><h2>Simulator</h2><Seg label="Show" value={tab} of={[['dials', 'Rules'], ['siege', 'Siege']]} go={setTab} />{tab === 'dials' ? <Dials /> : <SiegeEditor sky={false} />}</>}</aside>;
 }
 /** Credits and stones in the top bar. */
 export function Purse() {
