@@ -167,3 +167,18 @@ test('only a nearby captain still in the fight inspires raiders', () => {
   assert.equal(at(0)[0].title, 'Inspired');
   assert.equal(at(5)[0].icon, 'calm');
 });
+
+test('a replay shows hesitation and regrouping only while the raider is doing it', () => {
+  const { b, r, at } = scene();
+  b.side = 'raid';
+  r.moods!.push({ tick: 1, id: b.id, v: 0 }, { tick: 40, id: b.id, v: .65 });
+  r.notes.push(
+    {tick: 5, id: b.id, state: 'hesitate', reason: 'Taking cover', route: null},
+    {tick: 20, id: b.id, state: 'regroup', reason: 'Rejoining a friend', route: null},
+    {tick: 40, id: b.id, state: 'seek', reason: 'Back on the road', route: null},
+  );
+  assert.equal(at(40)[0].title, 'Worried');
+  assert.equal(at(22)[0].title, 'Regrouping');
+  assert.equal(at(12)[0].title, 'Hesitating');
+  assert.equal(at(2)[0].title, 'About to run');
+});

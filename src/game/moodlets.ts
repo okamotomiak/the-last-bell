@@ -35,9 +35,8 @@ export const signs = {
 } as const;
 
 export type MoodIcon = keyof typeof signs;
-function thought(icon: MoodIcon, text: string) {
-  const [, , title, tone] = signs[icon];
-  return { icon, title, tone, text };
+function thought(icon: MoodIcon, text: string, title: string = signs[icon][2]) {
+  return { icon, title, tone: signs[icon][3], text };
 }
 export type Moodlet = ReturnType<typeof thought>;
 
@@ -54,7 +53,7 @@ function surroundings(r: Recording, b: BodyMeta, tick: number) {
       if (b.side !== 'raid' || other.side !== 'raid' || other.type !== 'captain' || captain || (indexOf(r).down.get(other.id) ?? Infinity) <= tick) continue;
       const q = placeAt(r, s, fi)!;
       const state = noteAt(r, other.id, tick)?.state;
-      captain = !['fallen', 'recovering', 'climb', 'retreat', 'down'].includes(state ?? '') && Math.hypot(p[0] - q[0], p[2] - q[2]) < CAPTAIN_RADIUS;
+      captain = !['fallen', 'recovering', 'climb', 'retreat', 'hesitate', 'regroup', 'down'].includes(state ?? '') && Math.hypot(p[0] - q[0], p[2] - q[2]) < CAPTAIN_RADIUS;
       continue;
     }
     const o = s * STRIDE, a = f.xf;
@@ -112,6 +111,8 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   const afraidOfFire = fire && !bucket;
   const mood = combatMood(nerve, raid, afraidOfFire, captain);
   if (raid && state === 'retreat') list.push(thought('fleeing', who + ' has had enough and is heading for the exit.'));
+  else if (state === 'hesitate') list.push(thought('scared', who + ' ducks and takes a moment to recover.', 'Hesitating'));
+  else if (state === 'regroup') list.push(thought('worried', who + ' is trying to get back alongside an ally.', 'Regrouping'));
   else if (mood === 'terrified') list.push(thought('terrified', who + ' hesitates and looks for a way out.'));
   else if (!afraidOfFire && mood === 'scared') list.push(thought('scared', who + (raid ? ' hesitates and misses more often.' : ' hesitates but will stand fast.')));
   else if (mood === 'worried') list.push(thought('worried', who + ' is a little slower to attack.'));

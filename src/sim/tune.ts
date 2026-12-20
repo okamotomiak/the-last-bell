@@ -50,7 +50,7 @@ export type EvType =
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge';
 export interface SimEvent { previousRig?: import('./model.ts').Rig | null; pulleyOpen?: boolean; tie?: string; rope?: 'walking' | 'cutting' | 'pulling' | 'reinforcing' | 'cancelled' | 'reinforced' | 'ready'; /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
-  | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
+  | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'hesitate' | 'regroup' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
 /** What one person is doing and why. route is flat x,y,z. */
 export interface AgentNote { site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }

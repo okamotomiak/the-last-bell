@@ -58,7 +58,7 @@ function Events({ r }: { r: Recording }) {
     </>
   );
 }
-const DOING: Partial<Record<AgentState, string>> = { seek: 'Heading for the bell', wait: 'Waiting for a way in', capture: 'Holding the bell', fallen: 'Knocked over', recovering: 'Getting up', retreat: 'Running away', breach: 'Breaking in', muster: 'Gathering', ladder: 'Carrying a ladder', climb: 'Climbing', push: 'Pushing an engine', crew: 'Working an engine', fight: 'Fighting', shoot: 'Shooting', down: 'Out of the fight', guard: 'On guard', sally: 'Out in the yard', repair: 'Repairing', return: 'Going back', dodge: 'Getting out of the way', work: 'At work', hide: 'Hiding' };
+const DOING: Partial<Record<AgentState, string>> = { seek: 'Heading for the bell', wait: 'Waiting for a way in', capture: 'Holding the bell', fallen: 'Knocked over', recovering: 'Getting up', hesitate: 'Hesitating', regroup: 'Regrouping', retreat: 'Running away', breach: 'Breaking in', muster: 'Gathering', ladder: 'Carrying a ladder', climb: 'Climbing', push: 'Pushing an engine', crew: 'Working an engine', fight: 'Fighting', shoot: 'Shooting', down: 'Out of the fight', guard: 'On guard', sally: 'Out in the yard', repair: 'Repairing', return: 'Going back', dodge: 'Getting out of the way', work: 'At work', hide: 'Hiding' };
 /** What the raiders are thinking at this moment, grouped by reason. */
 function Minds({ r }: { r: Recording }) {
   useTick(); const { sel, set } = usePick('sel', 'set'), c = player.cursor, groups = new Map<string, string[]>(); for (const b of raidersAt(r, c)) { const n = noteAt(r, b.id, c); if (!n) continue; const k = `${DOING[n.state] ?? 'Waiting'}|${n.reason.replace(/,.*$| \d+[a-z]*\b/g, '')}`; groups.set(k, [...(groups.get(k) ?? []), b.id]); }

@@ -10,6 +10,7 @@ import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW } from './shots.ts';
 import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft } from './morale.ts';
+import { react, shaken, type Resolve } from './panic.ts';
 import { Horde } from './horde.ts';
 import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
@@ -49,6 +50,7 @@ export interface Person {
   /** Name of the ladder or ramp their route leads over, if any. */
   via: string | null;
   /** Scratch space for the brains. */
+  resolve?: Resolve;
   leap?: { start: number; duration: number };
   sweep?: { start: number; duration: number; yaw: number; hit: boolean };
   mem: Record<string, number | string | null | undefined>;
@@ -228,8 +230,12 @@ export class Units {
         this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap) { this.show(u); continue; }
       if (u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
-      if (u.side === 'raid' && !u.sweep) this.grab(u); if(u.side==='home'&&u.type==='warg')this.ally(u);else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
-      if (S.tick >= u.next) { if (u.state !== 'capture' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
+      if (!u.resolve?.reaction || !react(this, u)) {
+        if (u.side === 'raid' && !u.sweep) this.grab(u);
+        if (u.side === 'home' && u.type === 'warg') this.ally(u);
+        else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
+      }
+      if (S.tick >= u.next) { if (u.state !== 'capture' && u.state !== 'hesitate' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
       this.show(u);
     }
   }
@@ -285,7 +291,10 @@ export class Units {
       const k = Math.min(1, (S.tick - u.since) / 42), f = u.from!, s = k * k * (3 - 2 * k), q1 = yawQ(u.yaw); let d = 0; for (let i = 0; i < 4; i++) d += f.q[i] * q1[i];
       const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = S.floor(p.x, p.z, f.p[1] - 0.3);
       rb.setTranslation({ x: p.x, y: f.p[1] * (1 - s) + (g + u.hh + u.r + 0.02) * s, z: p.z }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p)); this.note(u, u.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); this.waver(u); }
+      if (k >= 1) { rb.lockRotations(true, true); u.b.col.setFriction(0); u.b.col.setCollisionGroups(SOLID); u.next = S.tick; u.plannedAt = -1; u.ok = false; u.pose = 0; S.emit('recover', u.id, `${label(u.id)} got back up`, arr(p));
+        if (u.resolve?.routed) this.retreat(u);
+        else { this.note(u, u.side === 'home' ? 'guard' : 'seek', 'Back on their feet'); this.waver(u); }
+      }
       return;
     }
     if (u.type === 'zombie' && this.horde?.brace(u)) {
@@ -408,7 +417,7 @@ export class Units {
   private nerve(u: Person) { return nerveLeft(u.stress, u.side === 'raid' ? u.nerve : 5); }
 
   led(u: Person) {
-    return u.side === 'raid' && this.captains.some(k => k !== u && able(k) && k.state !== 'retreat' &&
+    return u.side === 'raid' && this.captains.some(k => k !== u && able(k) && k.state !== 'retreat' && k.state !== 'hesitate' && k.state !== 'regroup' &&
       Math.hypot(k.x - u.x, k.z - u.z) < CAPTAIN_RADIUS);
   }
 
@@ -507,13 +516,30 @@ export class Units {
   scare(p: V3, radius: number, amount: number, except?: Person) { for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1); this.waver(o); } }
   /** Something flew past close enough to feel. Counts once per stone or arrow. */
   whizz(p: V3, radius: number, amount: number, id: string, hit?: string) { for (const o of this.list) if (o.side === 'raid' && o.id !== hit && !o.engine && o.mem.whizz !== id && able(o) && Math.abs(o.y - p[1]) < radius + 0.6 && Math.hypot(o.x - p[0], o.z - p[2]) < radius) { o.mem.whizz = id; o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1); this.waver(o); } }
-  private waver(u: Person) {
-    if (u.side !== 'raid' || u.stress <= u.nerve || u.state === 'retreat' || !able(u)) return; this.quit(u); u.sweep = undefined; u.goal = null; u.pathOpt = {}; u.plannedAt = -1; u.pose = 0; u.cap = 0; u.mem.job = '';
+  private waver(u: Person) { shaken(u, this.sim.tick); }
+  letGo(u: Person) {
+    if (u.cap > 0) this.sim.emit('capture-lost', u.id, label(u.id) + ' let go of the bell', this.at(u), { inferred: 'Lost their nerve' });
+    u.cap = 0;
+  }
+  retreat(u: Person) {
+    const r = u.resolve ??= { retry: 0 };
+    const returning = r.routed;
+    r.routed = true;
+    r.reaction = undefined;
+    this.letGo(u);
+    u.next = u.since = this.sim.tick;
+    u.face = u.seat = null;
+    u.path = [];
+    this.quit(u); u.sweep = undefined; u.goal = null; u.pathOpt = {}; u.plannedAt = -1; u.pose = 0; u.mem.job = '';
     u.b.col.setCollisionGroups(THIN); // squeezes past the others, or two streams lock up in a narrow gap
-    this.note(u, 'retreat', 'Lost their nerve'); this.sim.emit('retreat', u.id, `${label(u.id)} is retreating`, this.at(u), { inferred: 'Too many falls, losses and near misses' });
+    this.note(u, 'retreat', 'Lost their nerve');
+    if (!returning) this.sim.emit('retreat', u.id, `${label(u.id)} is retreating`, this.at(u), { inferred: 'Too many falls, losses and near misses' });
   }
   topple(u: Person, why: string, by: string | null, dead = false) {
-    if (u.state === 'fallen' || u.state === 'down') return; const S = this.sim, rb = u.b.rb, p = arr(rb.translation()); u.climb = null; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
+    if (u.state === 'fallen' || u.state === 'down') return;
+    const S = this.sim, rb = u.b.rb, p = arr(rb.translation());
+    if (u.resolve) u.resolve.reaction = undefined;
+    u.climb = null; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
     if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { other: by ?? undefined, inferred: why });
     u.cap = 0; u.since = S.tick; u.stress += this.calm(u); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();
     rb.applyTorqueImpulse({ x: u.mass * (0.35 + lv.z * 0.1), y: 0, z: -u.mass * (0.1 * u.lean + lv.x * 0.1) }, true);

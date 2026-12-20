@@ -48,7 +48,7 @@ export class War {
     if (t - this.planAt > 180) { this.planAt = t; this.replan(); }
     for (const u of this.us.list) if (u.engine && able(u)) this.man(u);
   }
-  captain() { return this.us.list.find(u => u.type === 'captain' && able(u) && u.state !== 'retreat'); }
+  captain() { return this.us.list.find(u => u.type === 'captain' && able(u) && u.state !== 'retreat' && u.state !== 'hesitate' && u.state !== 'regroup'); }
 
   // ---- what they know ----
   /** After the world changed: who can reach what. */
