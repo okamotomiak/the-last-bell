@@ -12,7 +12,7 @@
 }
 .vellum h2, .vellum h3, .vellum b, .vellum strong { color: var(--ink); }
 .vellum .dim, .vellum small, .vellum h3, .vellum .num { color: var(--ink-soft); }
-.vellum .btn, .vellum .seg, .vellum .about { background: var(--color-pitch2); color: var(--color-chalk); }
+.vellum .btn, .vellum .seg { background: var(--color-pitch2); color: var(--color-chalk); }
 .vellum hr { border-color: var(--parchment-edge); }
 .vellum .good { color: #2f6b3d; } .vellum .bad { color: #9c2a1c; } .vellum .warm { color: #8a5a12; }
 /* Build bar: picture tiles with a price ribbon, round medallions for the groups. */
@@ -34,7 +34,7 @@
 .panel.vellum header b, .panel.vellum header b small, .panel.vellum .pad > span, .panel.vellum .num { color: var(--ink); }
 /* Raiders: portraits in the wave list, and a card for each new one that stays until closed. */
 .coming .face { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
-.news.raid-card { left: auto; right: var(--gap); bottom: auto; top: calc(var(--gap) + 52px); max-width: 320px; gap: 12px; }
+.news.raid-card { left: 0; right: 0; margin-inline: auto; bottom: auto; top: calc(var(--gap) + 52px); max-width: min(320px, 30vw); gap: 12px; }
 .news.raid-card .portrait { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
 .news.raid-card small { color: #8a2a22; font-size: 0.8rem; }
 .panel.vellum .sky { color: var(--ink-soft); font-style: italic; }
@@ -59,6 +59,11 @@
 .medal[aria-current='true'] { box-shadow: 0 0 0 2px var(--color-ochre), 0 0 10px #e6be6799; }
 .dock .go.start:not(:disabled) { background: none; border-image: url('/ui/button.webp') 40 fill / 12px stretch; color: #2a1806; text-shadow: 0 1px #f8d79a; box-shadow: none; }
 .fixed-tools .tile:not([aria-pressed='true']) { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
-.panel.vellum :is(.btn, .seg, .about):not([aria-pressed='true']) { background: none; border: 0; box-shadow: none; border-image: url('/ui/plaque.webp') 34 fill / 8px stretch; color: var(--color-chalk); }
-.panel.vellum .about { padding-inline: 14px; }
+.panel.vellum :is(.btn, .seg):not([aria-pressed='true']) { background: none; border: 0; box-shadow: none; border-image: url('/ui/plaque.webp') 34 fill / 8px stretch; color: var(--color-chalk); }
+/* Labels keep clear of the painted rims; About this stays a plain ink link on the paper. */
+.panel.vellum .about { color: var(--ink); }
+.rail .tile { padding-inline: 11px; }
+.fixed-tools .tile { padding-inline: 11px; }
+.fixed-tools .tile[aria-pressed='true'] { background: none; box-shadow: none; color: var(--color-chalk); border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; }
+.dock .go.start { padding-inline: 16px; max-width: none; white-space: nowrap; }
 @media (max-height: 560px), (max-width: 740px) { .rail .tile { height: 64px; padding-top: 3px; } .rail .tile img { width: 30px; height: 30px; } .vellum, .panel.vellum { border-image-width: 22px; border-image-outset: 8px; } }
