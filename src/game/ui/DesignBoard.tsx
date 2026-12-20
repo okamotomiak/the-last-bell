@@ -240,7 +240,7 @@ export function DesignBoard(props: DesignBoardProps) {
   }, [view.view, tool, !!film]);
   const routes = useMemo(() => linesAt(bp, film?.rec ?? null, film?.tick ?? 0), [bp, film]);
   const lines = useMemo(
-    () => routes.map((r) => ({ ...r, ends: r.points.map(screen), ground: r.wire?.map(screen) })),
+    () => routes.filter((r) => !r.release).map((r) => ({ ...r, ends: r.points.map(screen), ground: r.wire?.map(screen) })),
     [routes, frame],
   );
   const focus = lines.find((l) => l.f.id === selected);

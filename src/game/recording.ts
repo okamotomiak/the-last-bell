@@ -80,9 +80,12 @@ export function ropeVersions(bp: Blueprint, edits?: Recording['cableEdits']) {
 }
 /** Tie ids distinguish parallel lines. A rebuild can release and replace
  * one at the same tick. Only a subsequent break hides the new route. */
-export function ropeReleased(log: readonly SimEvent[] | undefined, from: number, tick: number) {
-  return !!log?.some(e => e.type === 'release' && e.tick <= tick &&
+export function ropeRelease(log: readonly SimEvent[] | undefined, from: number, tick: number) {
+  return log?.find(e => e.type === 'release' && e.tick <= tick &&
     (e.tick > from || (e.tick === from && !e.replaced)));
+}
+export function ropeReleased(log: readonly SimEvent[] | undefined, from: number, tick: number) {
+  return !!ropeRelease(log, from, tick);
 }
 export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenario): Recording => ({
   id,

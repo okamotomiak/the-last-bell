@@ -11,9 +11,21 @@ import {
   type Snip,
   type Opponent,
 } from '../designerTest.ts';
-import { newRecording, firstFailure, type Recording } from '../recording.ts';
+import { newRecording, firstFailure, since, type Recording } from '../recording.ts';
 import type { Film } from './DesignScene.tsx';
 import { loadPhysics } from '../view/wreck.ts';
+import { play as effect, preload, soundOf, strainSound } from '../sound.ts';
+
+function listen(rec: Recording, from: number, to: number) {
+  strainSound(rec, from, to);
+  for (let i = since(rec.events, from+1); i < rec.events.length; i++) {
+    const event = rec.events[i];
+    if (event.tick > to) break;
+    if (!event.rupture) continue;
+    const cue = soundOf(event);
+    if (cue) effect(cue[0],cue[1],event.pos[0]/6,cue[2]);
+  }
+}
 
 type Runner = { postMessage(command: TestCommand): void; terminate(): void };
 
@@ -125,6 +137,7 @@ export function useDesignTest(error: (message: string) => void) {
   const start = useCallback(
     (bp: Blueprint, scout?: V3, opponent?: Opponent) => {
       stop();
+      preload();
       rate(1);
       let slow = false;
       const rec: Recording = newRecording(1, bp, bench);
@@ -144,6 +157,7 @@ export function useDesignTest(error: (message: string) => void) {
           }
           const q = queued.current;
           queued.current = {};
+          if (q.seek === undefined) listen(rec, live.current?.tick ?? -1, data.tick);
           present({ rec, end: data.tick, tick: q.seek ?? data.tick, tension: data.tension });
           if (data.message) error(data.message);
           pending.current = false;
@@ -181,7 +195,9 @@ export function useDesignTest(error: (message: string) => void) {
           error('Return to Live to cut a line.');
           return;
         }
-        present({ ...f, tick: Math.min(f.end, f.tick + steps) });
+        const tick = Math.min(f.end, f.tick + steps);
+        listen(f.rec, f.tick, tick);
+        present({ ...f, tick });
       } else if (f.end < testLimit) {
         pending.current = true;
         job.current.postMessage({ steps, snip });

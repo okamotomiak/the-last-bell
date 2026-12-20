@@ -1,10 +1,10 @@
 'use client';
 import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
-import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeReleased, ropeVersions } from '../recording.ts';
+import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeRelease, ropeVersions } from '../recording.ts';
 import { player, useGame } from '../store.ts';
 import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
@@ -12,7 +12,8 @@ import { loadLayer } from './heat.ts';
 import { heatColor as tint } from '../stressRead.ts';
 import { latchFor } from './suspensionArt.ts';
 import { deadfallSides } from './deadfall.ts';
-import { cableRoute, drawCable } from './cableArt.ts';
+import { bronze, cableRoute } from './cableArt.ts';
+import { drawLine, strands } from './ropeBreak.ts';
 
 const Y = new Vector3(0, 1, 0),
   q = new Quaternion(),
@@ -34,6 +35,7 @@ function add(mesh: InstancedMesh, p: V3, size: V3, c: string, turn?: Quaternion)
   if (mesh.count >= mesh.instanceMatrix.count) return;
   mat.compose(from.fromArray(p), turn ?? q.identity(), scale.fromArray(size));
   mesh.setMatrixAt(mesh.count, mat);
+  (mesh.geometry.getAttribute('twist') as InstancedBufferAttribute | undefined)?.setX(mesh.count, +(size[0] < 0.07));
   mesh.setColorAt(mesh.count++, color.set(c));
 }
 function span(mesh: InstancedMesh, a: V3, b: V3, w: number, c: string) {
@@ -49,6 +51,7 @@ function segment(mesh: InstancedMesh, start: Vector3, end: Vector3, w: number, c
   if (length < 0.001) return;
   mat.compose(from.lerpVectors(start, end, 0.5), q.setFromUnitVectors(Y, to.normalize()), scale.set(w, length, w));
   mesh.setMatrixAt(mesh.count, mat);
+  (mesh.geometry.getAttribute('twist') as InstancedBufferAttribute).setX(mesh.count, +(w === 0.054 && c !== bronze && c !== '#a6b3b7'));
   mesh.setColorAt(mesh.count++, color.set(c));
 }
 const section = (p: Piece) => ['beam', 'post', 'plank', 'brace', 'stone', 'block', 'merlon', 'wedge'].includes(p.kind);
@@ -139,8 +142,13 @@ export function RiggingView() {
       const point = rig === f.rig ? current : controlAt(p, data.site, rig);
       const weight = data.pieces.get(rig?.weight ?? ''),
         gate = data.pieces.get(rig?.lift ?? '');
-      const released = latch || cable || rig?.wire ? ropeReleased(log, born, t) : latest?.type === 'release',
+      const release = ropeRelease(log, born, t);
+      const released = latch || cable || rig?.wire ? !!release : latest?.type === 'release',
         a = here(p);
+      if (cable && release) {
+        drawLine(cable,r,t,release,stroke,f.cable?.material === 'chain' ? '#a6b3b7' : hemp);
+        continue;
+      }
       if (!a) continue;
       const load = loads?.tie(f.id, r ? xf[7] : 0) ?? 0;
       const fire = r ? xf[8] : 0;
@@ -156,21 +164,9 @@ export function RiggingView() {
       const mode = rig?.mode ?? 'cord',
         selected = f.id === focus;
       if (cable) {
-        if (released) continue;
-        if (r) {
-          cable.a.pos.fromArray(start);
-          if (!read(f.b)) continue;
-          cable.b.pos.copy(cable.b.local).applyQuaternion(q.fromArray(xf, 3)).add(from.fromArray(xf));
-          if (cable.via) {
-            if (!read(cable.via.piece.id)) continue;
-            cable.via.pos.copy(cable.via.local).applyQuaternion(q.fromArray(xf, 3)).add(from.fromArray(xf));
-          }
-        }
-        drawCable(
-          cable,
-          stroke,
-          overlay ? tint(load) : fire > 0.15 ? '#643921' : selected ? brass : f.cable?.material === 'chain' ? '#a6b3b7' : hemp,
-        );
+        const baseColor = f.cable?.material === 'chain' ? '#a6b3b7' : hemp;
+        drawLine(cable, r, t, undefined, stroke,
+          fire > 0.15 ? '#643921' : overlay ? tint(load) : selected ? brass : baseColor);
         if (overlay || selected) add(box, cable.b.pos.toArray(), [0.19, 0.19, 0.19], overlay ? tint(load) : brass);
       } else if (f.b !== 'ground' && r && !read(f.b)) continue;
       if (weight && gate) {
@@ -264,16 +260,21 @@ export function RiggingView() {
     for (const mesh of [rod, box])
       if (mesh.count) {
         mesh.instanceMatrix.needsUpdate = true;
+        const twist = mesh.geometry.getAttribute('twist');
+        if (twist) twist.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
   });
   const count = Math.max(1, data.ropes.length);
+  const room = count * 24 + data.cables * 80;
   return (
     <>
       {heat && <primitive object={heat.group} dispose={null} />}
-      <instancedMesh ref={lines} args={[undefined, undefined, count * 24 + data.cables * 32]} frustumCulled={false}>
-        <cylinderGeometry args={[0.5, 0.5, 1, 10]} />
-        <meshStandardMaterial roughness={0.74} />
+      <instancedMesh ref={lines} args={[undefined, undefined, room]} frustumCulled={false}>
+        <cylinderGeometry args={[0.5, 0.5, 1, 10]}>
+          <instancedBufferAttribute key={room} attach="attributes-twist" args={[new Float32Array(room), 1]} />
+        </cylinderGeometry>
+        <meshStandardMaterial roughness={0.74} onBeforeCompile={strands} />
       </instancedMesh>
       <instancedMesh ref={solids} args={[undefined, undefined, count * 12]} frustumCulled={false}>
         <boxGeometry />

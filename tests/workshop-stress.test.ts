@@ -4,7 +4,9 @@ import R from '@dimforge/rapier3d-compat';
 import { blank, stock, bench } from '../src/game/designer.ts';
 import { connect } from '../src/game/ropeEditor.ts';
 import { DesignTest, applyTest } from '../src/game/designerTest.ts';
-import { newRecording } from '../src/game/recording.ts';
+import { cableRoute } from '../src/game/view/cableArt.ts';
+import { drawLine } from '../src/game/view/ropeBreak.ts';
+import { newRecording, ropeRelease } from '../src/game/recording.ts';
 import { readStress } from '../src/game/stressRead.ts';
 import { type Piece } from '../src/sim/model.ts';
 import { testBuild } from '../src/sim/stress.ts';
@@ -43,6 +45,8 @@ test('A taut rope strains over time, the same mass on chain holds. Rewind restor
     c = suspended(0.91, 'chain', 0);
   const release = r.events.find((e) => e.type === 'release')!;
   assert.match(release.observed, /sustained/);
+  assert.equal(release.rupture?.material, 'rope');
+  assert.ok(release.rupture!.ratio >= 1 && release.rupture!.ratio < 2.8);
   assert.ok(release.tick > 60 && release.tick < 160);
   assert.ok(!c.events.some((e) => e.type === 'release'));
   const id = release.tie!;
@@ -55,11 +59,65 @@ test('A taut rope strains over time, the same mass on chain holds. Rewind restor
 });
 test('A sudden catch can break a rope that supported the same load at rest, without changing the chain result', () => {
   const shock = suspended(0.7, 'rope', 1.7);
-  assert.ok(shock.events.some((e) => e.type === 'release' && e.observed.includes('sudden pull')));
+  assert.ok(shock.events.some((e) => e.type === 'release' && e.observed.includes('sudden pull') && e.rupture!.ratio >= 2.8));
   assert.ok(!suspended(0.7, 'rope', 0).events.some((e) => e.type === 'release'));
   assert.ok(!suspended(0.7, 'chain', 1.7).events.some((e) => e.type === 'release'));
   assert.deepEqual(suspended(0.7, 'rope', 1.7, true).frames, shock.frames);
 });
+test('Tension tails recoil, stay knotted after the load shatters and reproduce exactly on seek', () => {
+  const bp = blank();
+  for (const x of [-1, 1]) {
+    const p: Piece = { ...stock(bp, 'post'), postHeight: undefined, x, y: 2, cut: [0.75, 4, 0.75] };
+    bp.pieces.push(p);
+    bp.fastenings.push({ id: 'foot-' + p.id, kind: 'iron', a: p.id, b: 'ground' });
+  }
+  const stone: Piece = { ...stock(bp, 'stone'), y: 1.5, cut: [1.1, 1.1, 1.1] };
+  bp.pieces.push(stone);
+  for (const p of bp.pieces.slice(0, 2)) {
+    const f = connect(bp, { id: p.id, point: [0, 1.84, 0] }, { id: stone.id, point: [p.x * 0.506, 0, 0] });
+    f.cable!.material = 'rope';
+    bp.fastenings.push(f);
+  }
+  const rec = newRecording(1, bp, bench),
+    t = new DesignTest(R, bp);
+  try {
+    for (let i = 0; i < 300; i += 5) applyTest(rec, t.advance(5));
+  } finally {
+    t.free();
+  }
+  const f = bp.fastenings.find((x) => x.cable)!;
+  const pieces = new Map(bp.pieces.map((p) => [p.id, p]));
+  const route = cableRoute(f, pieces.get(f.a)!, pieces)!;
+  const events = rec.events.filter((e) => e.tie === f.id);
+  const cut = events.find((e) => e.rupture)!;
+  const at = (tick: number) => {
+    const spans: number[][] = [];
+    drawLine(
+      route,
+      rec,
+      tick,
+      ropeRelease(events, -Infinity, tick),
+      (a, b, w) => spans.push([...a.toArray(), ...b.toArray(), w]),
+      '#deb56b',
+    );
+    assert.ok(spans.flat().every(Number.isFinite));
+    return spans;
+  };
+  const before = at(cut.tick - 1);
+  const tearing = at(cut.tick + 6);
+  assert.ok(!before.some((s) => s[6] === 0.009));
+  assert.equal(tearing.filter((s) => s[6] === 0.009).length, 10);
+  assert.ok(rec.bodies.find((b) => b.id === stone.id)!.died < 295);
+  const settled = at(295);
+  assert.ok(
+    settled.some((s) => s[6] === 0.009 && s[1] > 1.8),
+    'frayed end hangs from the intact post',
+  );
+  assert.notDeepEqual(tearing, settled);
+  assert.deepEqual(at(cut.tick - 1), before);
+  assert.deepEqual(at(cut.tick + 6), tearing);
+});
+
 test('A peak between frame samples is visible at its tick only. Live and Peak scrub independently', () => {
   const rec = newRecording(0, blank(), bench);
   const xf = new Int16Array(STRIDE);
@@ -133,8 +191,7 @@ test('With identical grip points a thicker frame survives the bench load, leavin
       try {
         const events = t.advance(330).data.events;
         if (d < 0.3) assert.ok(events.some((e) => e.type === 'split' && e.id.startsWith('post-')));
-        else if (material === 'rope')
-          assert.ok(events.some((e) => e.type === 'release' && e.observed.includes('sustained')));
+        else if (material === 'rope') assert.ok(events.some((e) => e.type === 'release' && e.observed.includes('sustained')));
         else {
           assert.ok(!events.some((e) => e.type === 'release' || e.type === 'split'));
           assert.ok(t.sim.pos(t.sim.body(stone.id)!)[1] > 1.35);

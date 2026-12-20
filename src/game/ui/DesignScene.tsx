@@ -5,12 +5,13 @@ import type { Blueprint, Piece, V3 } from '../../sim/model.ts';
 import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
-import { alive, frameAt, indexOf, POSE, pose, ropeReleased, ropeVersions, type Recording } from '../recording.ts';
+import { alive, frameAt, indexOf, POSE, pose, ropeRelease, ropeVersions, type Recording } from '../recording.ts';
 import { Painter, pieceThing, makeTies } from '../view/painter.ts';
 import { loadKit } from '../view/field-kit.ts';
 import { loadRetinue } from '../view/retinue.ts';
 import { loadStonewatch } from '../view/stonewatch.ts';
 import { cableRoute, drawCable } from '../view/cableArt.ts';
+import { drawLine, strands } from '../view/ropeBreak.ts';
 import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { loadLayer } from '../view/heat.ts';
@@ -29,27 +30,28 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
     pt = new T.Vector3();
   return routes.flatMap(({ f, from }) => {
     const first = pieces.get(f.a);
-    if (!first || !f.cable || ropeReleased(idx?.ties.get(f.id), from, tick)) return [];
+    if (!first || !f.cable) return [];
+    const release = ropeRelease(idx?.ties.get(f.id), from, tick);
     const route = cableRoute(f, first, pieces);
     if (!route) return [];
     const ends = [route.a, ...(route.via ? [route.via] : []), route.b];
-    if (rec)
+    if (rec && !release)
       for (const end of ends) {
-        const i = idx!.slot.get(end.piece.id);
+        const i = idx!.liveSlot(end.piece.id, tick);
         if (i === undefined || !alive(rec.bodies[i], tick) || !pose(rec, i, tick, frame, xf)) return [];
         end.pos.copy(end.local).applyQuaternion(rot.fromArray(xf, 3)).add(pt.fromArray(xf));
       }
     const points = ends.map((a) => a.pos.toArray() as V3);
     const wire = f.rig?.wire ? wirePoints(first, bench, f.rig) : undefined;
     const segments: [V3, V3][] = [];
-    drawCable(
+    if (!release) drawCable(
       route,
       (a, b, width) => {
         if (width === 0.054) segments.push([a.toArray(), b.toArray()]);
       },
       '',
     );
-    return [{ f, points, wire, route, segments }];
+    return [{ f, points, wire: release ? undefined : wire, route, segments, release }];
   });
 }
 export type Routes = ReturnType<typeof linesAt>;
@@ -93,7 +95,10 @@ function sceneFor(canvas: HTMLCanvasElement) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.01;
   floor.receiveShadow = true;
-  const cord = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.5, 1, 9), new T.MeshStandardMaterial({ roughness: 0.76 }), 2048);
+  const cord = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.5, 1, 9), new T.MeshStandardMaterial({ roughness: 0.76 }), 12288);
+  const twist = new T.InstancedBufferAttribute(new Float32Array(cord.instanceMatrix.count), 1);
+  cord.geometry.setAttribute('twist',twist);
+  cord.material.onBeforeCompile = strands;
   cord.frustumCulled = false;
   scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group);
   let active = true,
@@ -134,6 +139,7 @@ function sceneFor(canvas: HTMLCanvasElement) {
     const length = delta.subVectors(b, a).length();
     if (length < 0.0001 || cord.count >= cord.instanceMatrix.count) return;
     matrix.compose(mid.lerpVectors(a, b, 0.5), q.setFromUnitVectors(Y, delta.normalize()), scale.set(d, length, d));
+    twist.setX(cord.count, +(d === 0.054 && c !== '#afbcca'));
     cord.setMatrixAt(cord.count, matrix);
     cord.setColorAt(cord.count++, color.set(c));
   };
@@ -222,13 +228,13 @@ function sceneFor(canvas: HTMLCanvasElement) {
         if (colorLayer) colorLayer.group.visible = !!heat;
         const loads = heat ? colorLayer?.draw(rec, tick, heat, trial) : undefined;
         cord.count = 0;
-        for (const { route, wire, f, points } of routes) {
-          drawCable(
-            route,
+        for (const { route, wire, f, points, release } of routes) {
+          drawLine(
+            route, rec, tick, release,
             draw,
-            loads
+            loads && !release
               ? heatColor(loads.tie(f.id))
-              : selected === f.id
+              : !release && selected === f.id
                 ? '#ffd777'
                 : f.cable?.material === 'chain'
                   ? '#afbcca'
@@ -244,6 +250,7 @@ function sceneFor(canvas: HTMLCanvasElement) {
           for (const [x, y, z] of wire) span([x, 0, z], [x, y + 0.17, z], 0.084, '#ce8b52');
         }
         cord.instanceMatrix.needsUpdate = true;
+        twist.needsUpdate = true;
         if (cord.instanceColor) cord.instanceColor.needsUpdate = true;
         r.render(scene, camera);
       };

@@ -1,10 +1,11 @@
 import { recordings } from './campaign/recordings.ts';
 import type { SimEvent } from '../sim/tune.ts';
 import { useGame } from './store.ts';
+import { frameAt, type Recording } from './recording.ts';
 
 /** name: number of takes in public/sfx. Repeats pick a different take and a slightly different pitch. The clean bell is reserved for a win. */
 const TAKES = {
-  snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
+  parting: 2, fibre: 1, snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
   fall: 2, charge: 2, horn: 2, bell: 2, toll: 2, splash: 2, gate: 2, hammer: 2, place: 3, trap: 2, ignite: 2,
 } as const;
 export type SoundName = keyof typeof TAKES;
@@ -12,7 +13,7 @@ export type LoopName = 'fire' | 'rain' | 'wind';
 /** Takes thrown out for noise leave gaps in the numbering. */
 const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] };
 /** Shortest gap between two plays of the same sound, seconds. */
-const GAP: Partial<Record<SoundName, number>> = { creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, arrow: 0.07, gate: 1, whoosh: 0.25 };
+const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, arrow: 0.07, gate: 1, whoosh: 0.25 };
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
 const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
@@ -125,12 +126,31 @@ export function ambience(levels: Partial<Record<LoopName, number>>) {
   } catch { /* sound is optional */ }
 }
 
+/** A short warning once on crossing 70% fatigue. No warning for an
+ * instant shock, a manual cut or a chain. Driven by recorded gauges. */
+export function strainSound(r: Recording, from: number, to: number) {
+  if (!r.frames.length || to <= from || to - from > 12) return;
+  for (let i = frameAt(r,from) + 1; i < r.frames.length && r.frames[i].tick <= to; i++) {
+    const prev = r.frames[i-1].gauges;
+    for (const [id,,,, wear] of r.frames[i].gauges ?? []) {
+      if (wear < 0.7 || wear >= 1 || (prev?.find(g => g[0] === id)?.[4] ?? 0) >= 0.7) continue;
+      if (r.blueprint.fastenings.find(f => f.id === id)?.cable?.material === 'rope') {
+        play('fibre', 0.36);
+        return;
+      }
+    }
+  }
+}
+
 /** What one recorded event sounds like. type is the recorded type of e.id (engine, piece or person). */
 export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?] | null {
   switch (e.type) {
     case 'split': return ['snap', 0.8];
     case 'fracture': return ['crack', 0.8];
-    case 'release': return type === 'stone' || type === 'block' ? ['crack', 0.4, 0.8] : ['snap', 0.45, 1.25];
+    case 'release':
+      if (e.rupture?.material === 'rope') return ['parting', Math.min(1, 0.72 + e.rupture.ratio * 0.1), e.rupture.ratio >= 2.8 ? 1.1 : 0.94];
+      if (e.rupture?.material === 'chain') return ['clash', 0.76, 1.28];
+      return type === 'stone' || type === 'block' ? ['crack', 0.4, 0.8] : ['snap', 0.45, 1.25];
     case 'ruin': return ['creak', 0.95];
     case 'strain': return ['creak', 0.74];
     case 'shift': return ['creak', 0.4];

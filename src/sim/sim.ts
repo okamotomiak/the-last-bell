@@ -704,7 +704,7 @@ export class Simulation {
     return true;
   }
   readonly openedCatches=new Set<string>();
-  release(l: Link, by: string | null, load: number, why?: string, reusable=false) {
+  release(l: Link, by: string | null, load: number, why?: string, reusable=false, rupture?: SimEvent['rupture']) {
     const i = this.links.indexOf(l); if (i < 0) return; this.links.splice(i, 1);
     if(reusable)this.openedCatches.add(l.id);
     this.detach(l); this.forceFrame = true;
@@ -715,8 +715,8 @@ export class Simulation {
     if (l.kind === 'rope') this.rigging.released(l);
     const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)); if (l.b.frame) this.damaged = true;
     if (l.kind === 'hook') { if (l === this.watchHook) this.watchHook = null; else this.hook = null; this.bellLost = l.b === this.watch ? 'The east bell broke loose' : 'The bell broke loose'; this.emit('bell-detached', l.b.id, 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
-    const A = l.a ? label(l.a.id) : 'the ground', noun = why && l.cable?.material && /snapped|sustained tension/.test(why)?why:l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
-    this.emit('release', l.b.id, this.hanging.has(l.b.id) ? pieceLabel(l.b.id,this.bp.pieces.find(p=>p.id===l.b.id)) + ' released' : `${noun}: ${label(l.b.id)} from ${A}`, pos, { tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
+    const A = l.a ? label(l.a.id) : 'the ground', noun = rupture && why ? why :l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
+    this.emit('release', l.b.id, this.hanging.has(l.b.id) ? pieceLabel(l.b.id,this.bp.pieces.find(p=>p.id===l.b.id)) + ' released' : `${noun}: ${label(l.b.id)} from ${A}`, pos, { ...(rupture && { rupture }), tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
       inferred: why ?? (l.over > this.T.sustainedTicks ? 'Held too much bending load for too long' : by && by !== 'ground' ? `Bending load after ${label(by)} made contact` : 'Bending load passed along the structure') });
   }
 
@@ -863,7 +863,8 @@ export class Simulation {
       const q = this.flex(l) / l.limit; l.b.load = Math.max(l.b.load, q); if (l.a) l.a.load = Math.max(l.a.load, q);
       if (l.cable) {
         const reason=lineStress(l.cable,q,this.tick);
-        if(reason) this.breaks.push(()=>this.release(l,null,q*l.limit,reason));
+        const material = l.cable.material;
+        if (reason && material) this.breaks.push(() => this.release(l, null, q * l.limit, reason, false, { material, ratio: q }));
         const mount = l.cable.via?.body;
         if (mount) mount.load = Math.max(mount.load, q);
         // Rope tension is not a bending moment. Forces reach other joints
