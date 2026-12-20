@@ -68,7 +68,7 @@ test('a shield is a board of its own: arrows that meet it are caught, arrows pas
   // Everyone faces the archers at z -6 (yaw pi), so their left hand, and the shield, is towards -x.
   const volley = (from: V3, at: [RaiderType, number, number][], aim: number, n = 20) => {
     const s = new Simulation(RAPIER, bp([]), yard([])), L = at.map(([t, x, z]) => s.units.recruit(t, x, z)), hurt = L.map(() => 0); s.step();
-    const hold = () => L.forEach((o, k) => { o.b.rb.setTranslation({ x: at[k][1], y: o.y, z: at[k][2] }, true); o.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); o.x = at[k][1]; o.z = at[k][2]; o.stress = 0; o.yaw = Math.PI; });
+    const hold = () => L.forEach((o, k) => { o.b.rb.setTranslation({ x: at[k][1], y: o.y, z: at[k][2] }, true); o.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); o.x = at[k][1]; o.z = at[k][2]; o.stress = 0; o.yaw = Math.PI; o.mem.st = undefined; }); // carried as on the march: not raised at the archer
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 30; k++) { hold(); if (!k) { const o = L[aim]; s.shots.loose('archer-1', 'home', from, s.shots.solve(from, [o.x, o.y - o.hh - o.r + 1.15, o.z])!); } s.step(); }
       L.forEach((o, k) => { hurt[k] += o.maxHp - o.hp; o.hp = o.maxHp; });
@@ -82,6 +82,20 @@ test('a shield is a board of its own: arrows that meet it are caught, arrows pas
   const fl = volley([-4, 1.3, 0], [['footman', 0, 4]], 0)[0], fr = volley([4, 1.3, 0], [['footman', 0, 4]], 0)[0];
   said.push(`20 arrows each: shield bearer ${front} hit from the front, ${back} from behind; the man behind ${covered} on the shield side, ${open} on the other; a footman ${fl} from the front-left, ${fr} from the front-right`);
   assert.equal(front, 0); assert.ok(back >= 18, `${back}`); assert.ok(covered <= 4, `${covered}`); assert.ok(open >= 16, `${open}`); assert.ok(fl <= fr / 2, `${fl} ${fr}`);
+});
+test('a shield under fire turns to the archer, and a column of shields covers the one behind', () => {
+  // Nobody is held facing the archers here: they turn because they were shot at.
+  const volley = (from: V3, at: [RaiderType, number, number][], aim: number, n = 20) => {
+    const s = new Simulation(RAPIER, bp([]), yard([])), L = at.map(([t, x, z]) => s.units.recruit(t, x, z)); let hurt = 0; s.step();
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 30; k++) { L.forEach((o, j) => { o.b.rb.setTranslation({ x: at[j][1], y: o.y, z: at[j][2] }, true); o.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); o.x = at[j][1]; o.z = at[j][2]; o.stress = 0; }); if (!k) { const o = L[aim]; s.shots.loose('archer-1', 'home', from, s.shots.solve(from, [o.x, o.y - o.hh - o.r + 1.5, o.z])!); } s.step(); }
+      L.forEach(o => { hurt += o.maxHp - o.hp; o.hp = o.maxHp; });
+    }
+    s.free(); return hurt;
+  };
+  const turned = volley([0, 1.3, 12], [['shield', 0, 4]], 0), column = volley([0, 4, -8], [['shield', 0, 4], ['shield', 0, 5.1]], 1);
+  said.push(`20 arrows each: a shield bearer shot from behind takes ${turned}; a column of two under a wall takes ${column}`);
+  assert.ok(turned <= 4, `${turned}`); assert.ok(column <= 4, `${column}`);
 });
 test('a guard beats one footman and struggles with three', () => {
   const wins = (n: number) => [1, 2, 3, 4, 5, 6].filter(k => run(man(bp([], k * 101), 'guard', 0, -4), yard([{ t: 0, count: n }]), {}, undefined, 50).sim.units.home[0].hp > 0).length, one = wins(1), three = wins(3); said.push(`guard survives one footman ${one}/6, three ${three}/6`); assert.ok(one >= 5 && three <= 4, `${one} ${three}`);

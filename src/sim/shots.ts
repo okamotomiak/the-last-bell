@@ -1,7 +1,7 @@
 // Arrows. They fly on an analytic path (p = from + vel t + acc t²/2) so a replay needs only the launch.
 import type { V3 } from './model.ts';
 import { add, len, mul, sub, v } from './math.ts';
-import { HZ, type Shot } from './tune.ts';
+import { ANIM, HZ, type Shot } from './tune.ts';
 import { isWooden, type Simulation } from './sim.ts';
 import { board, through, SHIELDS } from './shields.ts';
 import { able, type Person } from './units.ts';
@@ -20,37 +20,43 @@ export class Shots {
     return [(d[0] / h) * c, Math.sin(a) * speed, (d[2] / h) * c];
   }
   /** Each arrow is recorded twice: at launch with end = Infinity, and again when it lands. Same id, the later one wins. */
+  /** People an arrow has already passed over, crouched behind a shield. */
+  private over = new Map<Shot, Set<string>>();
   loose(by: string, side: 'raid' | 'home', from: V3, vel: V3, fire = false) { const s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel, acc: this.acc(), fire, hit: null }; this.live.push(s); this.sim.shot({ ...s }); }
   /** True when nothing solid stands between two points. Ids in `ignore` do not count. */
   sees(a: V3, b: V3, ignore: string[] = []): boolean {
     const d = sub(b, a), L = len(d); if (L < 0.05) return true; const S = this.sim;
     return !S.w.castRay(new S.R.Ray(v(a), v(mul(d, 1 / L))), L - 0.05, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'ladder' || t.kind === 'trap' || t.kind === 'bolt' || ignore.includes(t.id))); });
   }
-  /** The first shield of the other side this step of the flight meets before `before` (0 to 1), if any. Crossbow bolts go through shields. */
+  /** Crews keep the shield on their back between turns of the crank. The first shield of the other side this step of the flight meets before `before` (0 to 1), if any. Crossbow bolts go through shields. */
   private shield(s: Shot, p: V3, d: V3, L: number, before: number): { u: Person; t: number } | null {
     const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow') return null; let best: { u: Person; t: number } | null = null;
     const mx = p[0] + d[0] / 2, mz = p[2] + d[2] / 2;
     for (const u of U.list) {
       if (u.side === s.side || !SHIELDS[u.type] || !able(u)) continue; const q = U.at(u); if (Math.hypot(q[0] - mx, q[2] - mz) > L / 2 + 1.5) continue;
-      const b = board(u.type, u.pose, q[0], U.feet(u), q[2], u.yaw), t = b && through(p, d, b); if (t !== null && t !== undefined && t < (best?.t ?? before)) best = { u, t };
+      const b = board(u.type, u.engine ? ANIM.crank : u.pose, q[0], U.feet(u), q[2], u.yaw), t = b && through(p, d, b); if (t !== null && t !== undefined && t < (best?.t ?? before)) best = { u, t };
     }
     return best;
   }
+  /** Everyone with a shield near where an arrow is aimed or came down now knows where it came from (units.cover). */
+  alert(side: 'raid' | 'home', from: V3, p: V3) { for (const u of this.sim.units.list) if (u.side !== side && SHIELDS[u.type] && Math.hypot(u.x - p[0], u.z - p[2]) < 3) { u.mem.sx = from[0]; u.mem.sy = from[1]; u.mem.sz = from[2]; u.mem.st = this.sim.tick; } }
   /** A new recording needs the arrows that are still in the air. */
   again() { for (const s of this.live) this.sim.shot({ ...s }); }
   step() {
     const S = this.sim;
     for (const s of this.live) {
       const t = (S.tick - s.born) / HZ, p0 = at(s, Math.max(0, t - 1 / HZ)), p1 = at(s, t), d = sub(p1, p0), L = len(d);
-      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || (b.kind === 'unit' && b.side === s.side))); });
+      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || this.over.get(s)?.has(b.id) || (b.kind === 'unit' && b.side === s.side))); });
+      const low = h && S.bodyOf(h.collider)?.kind === 'unit' ? S.units.of(S.bodyOf(h.collider)!) : undefined;
+      if (low && (low.pose === ANIM.shield || low.pose === ANIM.cower) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + 1.6 * (low.hh + low.r)) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
       const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);
-      if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
+      if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
       if (s.side === 'home') S.units.whizz(p1, 1, 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
       if (!h && t < ARROW.life && p1[1] > -2) continue;
-      s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s);
+      s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s); this.alert(s.side, s.from, p);
       if (b?.kind === 'unit') { const how = s.fire ? 'Hit by a fire arrow' : 'Hit by an arrow'; S.later(() => S.units.arrow(b, d, s.by, how)); }
       else if (s.fire) S.fire.spark(p, b && isWooden(b) ? b : null, s.by);
     }
-    this.live = this.live.filter(s => s.end === Infinity);
+    this.live = this.live.filter(s => s.end === Infinity || (this.over.delete(s), false));
   }
 }

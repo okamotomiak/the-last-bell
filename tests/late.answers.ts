@@ -58,7 +58,7 @@ export const LATE_ANSWERS: Record<string, Answer> = {
   sally: {
     best: plan(sally, doorway, 'rope', watch),
     script: [...at(5, gate(true), { type: 'sally', on: true }), ...at(38, { type: 'sally', on: false }), ...at(48, gate(false))],
-    other: plan(sally, [...doorway, ...lookout], 'rope', [['archer', -0.7, 3.5], ['archer', 0.7, 3.5]]),
+    other: plan(sally, [...doorway, ...lookout], 'rope', [['archer', -0.9, 3.5], ['archer', 0, 3.5], ['archer', 0.9, 3.5]]),
     otherScript: at(2, { type: 'target', id: 'trebuchet-1' }),
     wrong: [
       { why: 'a door that nobody goes out of', bp: plan(sally, doorway, 'rope', watch) },
