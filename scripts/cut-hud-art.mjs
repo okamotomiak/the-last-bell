@@ -30,4 +30,5 @@ for (const t of states.filter(t => has('tileframe' + t))) await src('tileframe' 
 for (const t of states.filter(t => has('button' + t))) await src('button' + t).trim({ threshold: 30 }).resize(600, 170, { fit: 'fill' }).webp({ quality: 82 }).toFile(`${out}button${t}.webp`);
 for (const t of states.filter(t => has('plaque' + t))) await sharp(await (await keyed('plaque' + t)).png().toBuffer()).trim().resize(600, 160, { fit: 'fill' }).webp({ quality: 82, alphaQuality: 90 }).toFile(`${out}plaque${t}.webp`);
 await sharp(await (await keyed('paper')).png().toBuffer()).trim().resize(512, 768, { fit: 'fill' }).webp({ quality: 80, alphaQuality: 90 }).toFile(`${out}paper.webp`);
+for (const n of ['sign', 'sign_red'].filter(has)) await sharp(await (await keyed(n)).png().toBuffer()).trim().resize(480, 120, { fit: 'fill' }).webp({ quality: 82, alphaQuality: 90 }).toFile(`${out}${n}.webp`);
 console.log('cut');
