@@ -1,0 +1,64 @@
+/* Medieval HUD: slate panels with bronze edges, parchment cards. Remove the import in layout.tsx to undo. */
+:root {
+  --color-pitch: #191e22; --color-pitch2: #262d32; --color-line: #4b4a40;
+  --color-chalk: #f0e6d2; --color-ochre: #e6be67;
+  --brass: #8b6d43; --rule: #5d482b;
+  --parchment: #e2d3b3; --parchment-edge: #bca67f; --ink: #2d2218; --ink-soft: #6b4f2e;
+}
+.vellum, .panel.vellum {
+  background: var(--parchment) url('/ui/parchment.webp') center / 320px; color: var(--ink);
+  border: 1.5px solid var(--brass);
+  box-shadow: inset 0 0 0 1px #fff3, 0 6px 18px #0007;
+}
+.vellum h2, .vellum h3, .vellum b, .vellum strong { color: var(--ink); }
+.vellum .dim, .vellum small, .vellum h3, .vellum .num { color: var(--ink-soft); }
+.vellum .btn, .vellum .seg, .vellum .about { background: var(--color-pitch2); color: var(--color-chalk); }
+.vellum hr { border-color: var(--parchment-edge); }
+.vellum .good { color: #2f6b3d; } .vellum .bad { color: #9c2a1c; } .vellum .warm { color: #8a5a12; }
+/* Build bar: picture tiles with a price ribbon, round medallions for the groups. */
+.rail .tile { height: 72px; gap: 1px; justify-content: flex-start; border: 1px solid #8b6d4355; padding: 3px 2px 16px; overflow: hidden; }
+.tile img { width: 38px; height: 38px; object-fit: contain; pointer-events: none; }
+.rail .tile i { inset: auto 0 0 0; font-size: 0.78rem; line-height: 15px; text-align: center; background: var(--parchment); color: var(--ink); border-top: 1px solid var(--brass); }
+.rail .tile[aria-pressed='true'] i { background: #fff1c9; }
+.rail .tile[data-dear='true'] i { color: #9c2a1c; }
+.medals { display: grid; grid-template-columns: repeat(2, 30px); gap: 4px; align-content: center; flex: none; }
+.medal { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--color-pitch2); border: 1.5px solid var(--brass); }
+.medal:hover { border-color: var(--color-ochre); }
+.medal[aria-current='true'] { border-color: var(--color-ochre); box-shadow: 0 0 0 2px #e6be6755; }
+@media (max-height: 560px), (max-width: 740px) { .medals { display: none; } }
+/* The selected piece as a parchment card. */
+.inspect.vellum header .pic { width: 44px; height: 44px; object-fit: contain; flex: none; background: #cdbb95; border: 1px solid var(--brass); }
+.inspect.vellum .figures { font-size: 0.9rem; color: var(--ink-soft); }
+.inspect.vellum .joints, .inspect.vellum .stands { color: var(--ink); }
+.inspect.vellum .tools .btn, .inspect.vellum .pad .btn { background: var(--color-pitch2); color: var(--color-chalk); }
+.panel.vellum header b, .panel.vellum header b small, .panel.vellum .pad > span, .panel.vellum .num { color: var(--ink); }
+/* Raiders: portraits in the wave list, and a card for each new one that stays until closed. */
+.coming .face { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
+.news.raid-card { left: auto; right: var(--gap); bottom: auto; top: calc(var(--gap) + 52px); max-width: 320px; gap: 12px; }
+.news.raid-card .portrait { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
+.news.raid-card small { color: #8a2a22; font-size: 0.8rem; }
+.panel.vellum .sky { color: var(--ink-soft); font-style: italic; }
+/* Painted chrome (generated art in public/ui, cut by scripts/cut-hud-art.mjs). Paper cards get torn edges that reach past the box. */
+.vellum, .panel.vellum {
+  background: none; border: 0; box-shadow: none; border-radius: 0;
+  border-image: url('/ui/paper.webp') 70 fill / 30px / 12px stretch;
+  filter: drop-shadow(0 6px 10px #000a);
+}
+.top, .dock { background: none; border: 0; box-shadow: none; border-image: url('/ui/dock.webp') 46 fill / 16px stretch; }
+.rail .tile { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
+.rail .tile[aria-pressed='true'] { background: none; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; }
+.rail .tile { height: 84px; padding-top: 5px; }
+.rail .tile img { width: 42px; height: 42px; }
+.rail .tile span { position: relative; z-index: 1; text-shadow: 0 1px 2px #000; }
+.rail .tile i { inset: auto 4px 4px 4px; }
+.group h3 { background: url('/ui/plaque.webp') center / 100% 100% no-repeat; padding: 2px 16px 3px; color: #f2c27d; text-shadow: 0 1px 1px #000; }
+.medals { grid-template-columns: repeat(3, 34px); gap: 3px; }
+.medal, .medal:hover { width: 34px; height: 34px; padding: 0; border: 0; background: none; transition: transform 0.12s; }
+.medal img { width: 100%; height: 100%; display: block; }
+.medal:hover { transform: scale(1.08); }
+.medal[aria-current='true'] { box-shadow: 0 0 0 2px var(--color-ochre), 0 0 10px #e6be6799; }
+.dock .go.start:not(:disabled) { background: none; border-image: url('/ui/button.webp') 40 fill / 12px stretch; color: #2a1806; text-shadow: 0 1px #f8d79a; box-shadow: none; }
+.fixed-tools .tile:not([aria-pressed='true']) { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
+.panel.vellum :is(.btn, .seg, .about):not([aria-pressed='true']) { background: none; border: 0; box-shadow: none; border-image: url('/ui/plaque.webp') 34 fill / 8px stretch; color: var(--color-chalk); }
+.panel.vellum .about { padding-inline: 14px; }
+@media (max-height: 560px), (max-width: 740px) { .rail .tile { height: 64px; padding-top: 3px; } .rail .tile img { width: 30px; height: 30px; } .vellum, .panel.vellum { border-image-width: 22px; border-image-outset: 8px; } }
