@@ -4,7 +4,7 @@ import { gripOf, limpOf, pickPart, type Scar } from '../src/sim/wounds.ts';
 import assert from 'node:assert/strict';
 import { show } from './lab.ts';
 import { D, man, posts, RAPIER, row, run, Simulation, stones, timeOf, yard } from './people.lab.ts';
-import type { Blueprint, Group, RaiderType } from '../src/sim/model.ts';
+import type { Blueprint, Group, RaiderType, V3 } from '../src/sim/model.ts';
 import { able, type Person } from '../src/sim/units.ts';
 import { ANIM, HZ, SETTLE, type Command, type SimEvent } from '../src/sim/tune.ts';
 import type { Engine, Lane } from '../src/sim/engines.ts';
@@ -64,12 +64,24 @@ test('archers hit about as often as they should', () => {
   };
   const a = rate(10), b = rate(22); said.push(`archer hits on a walking man: ${(100 * a).toFixed(0)}% at 10 m, ${(100 * b).toFixed(0)}% at 22 m`); assert.ok(a > 0.5 && a < 0.82, `${a}`); assert.ok(b > 0.18 && b < 0.48, `${b}`);
 });
-test('a raised shield stops arrows from the front, not from behind, and covers a friend', () => {
-  const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('shield', 0, 4), f = s.units.recruit('footman', 0, 5); for (let i = 0; i < 3; i++) s.step(); u.yaw = Math.PI;
-  for (let i = 0; i < 10; i++) s.units.arrow(u.b, [0, 0, 1], 'archer-1', 'Arrow'); assert.equal(u.hp, u.maxHp); for (let i = 0; i < 2; i++) s.units.arrow(f.b, [0, 0, 1], 'archer-1', 'Arrow'); s.units.arrow(u.b, [0, 0, -1], 'archer-1', 'Arrow'); assert.equal(u.hp, u.maxHp - 1); assert.ok(f.hp > 0); s.free();
-  // a friend behind a raised shield is spared most arrows, and none once the shield is turned away
-  const behind = (yaw: number) => { const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('shield', 0, 4), f = s.units.recruit('footman', 0, 5); let hits = 0; s.step(); for (let i = 0; i < 60; i++) { s.step(); for (const o of [u, f]) { o.b.rb.setTranslation({ x: 0, y: o.y, z: o === u ? 4 : 5 }, true); o.x = 0; o.z = o === u ? 4 : 5; o.stress = 0; } u.yaw = yaw; s.units.arrow(f.b, [0, 0, 1], 'archer-1', 'Arrow'); hits += f.maxHp - f.hp; f.hp = f.maxHp; } s.free(); return hits; }, up = behind(Math.PI), away = behind(0);
-  said.push(`60 arrows at a man behind a shield: ${up} hit, ${away} with the shield turned away`); assert.ok(up >= 3 && up <= 24, `${up}`); assert.equal(away, 60);
+test('a shield is a board of its own: arrows that meet it are caught, arrows past it hit the body', () => {
+  // Everyone faces the archers at z -6 (yaw pi), so their left hand, and the shield, is towards -x.
+  const volley = (from: V3, at: [RaiderType, number, number][], aim: number, n = 20) => {
+    const s = new Simulation(RAPIER, bp([]), yard([])), L = at.map(([t, x, z]) => s.units.recruit(t, x, z)), hurt = L.map(() => 0); s.step();
+    const hold = () => L.forEach((o, k) => { o.b.rb.setTranslation({ x: at[k][1], y: o.y, z: at[k][2] }, true); o.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); o.x = at[k][1]; o.z = at[k][2]; o.stress = 0; o.yaw = Math.PI; });
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 30; k++) { hold(); if (!k) { const o = L[aim]; s.shots.loose('archer-1', 'home', from, s.shots.solve(from, [o.x, o.y - o.hh - o.r + 1.15, o.z])!); } s.step(); }
+      L.forEach((o, k) => { hurt[k] += o.maxHp - o.hp; o.hp = o.maxHp; });
+    }
+    s.free(); return hurt;
+  };
+  const one: [RaiderType, number, number][] = [['shield', 0, 4]], front = volley([0, 1.3, -6], one, 0)[0], back = volley([0, 1.3, 12], one, 0)[0];
+  // a friend just behind, on the shield side or on the other
+  const covered = volley([-0.55, 1.3, -6], [['shield', 0, 4], ['axeman', -0.55, 5]], 1)[1], open = volley([0.55, 1.3, -6], [['shield', 0, 4], ['axeman', 0.55, 5]], 1)[1];
+  // a footman carries a small round shield out to the left: it covers the front-left, not the front-right
+  const fl = volley([-4, 1.3, 0], [['footman', 0, 4]], 0)[0], fr = volley([4, 1.3, 0], [['footman', 0, 4]], 0)[0];
+  said.push(`20 arrows each: shield bearer ${front} hit from the front, ${back} from behind; the man behind ${covered} on the shield side, ${open} on the other; a footman ${fl} from the front-left, ${fr} from the front-right`);
+  assert.equal(front, 0); assert.ok(back >= 18, `${back}`); assert.ok(covered <= 4, `${covered}`); assert.ok(open >= 16, `${open}`); assert.ok(fl <= fr / 2, `${fl} ${fr}`);
 });
 test('a guard beats one footman and struggles with three', () => {
   const wins = (n: number) => [1, 2, 3, 4, 5, 6].filter(k => run(man(bp([], k * 101), 'guard', 0, -4), yard([{ t: 0, count: n }]), {}, undefined, 50).sim.units.home[0].hp > 0).length, one = wins(1), three = wins(3); said.push(`guard survives one footman ${one}/6, three ${three}/6`); assert.ok(one >= 5 && three <= 4, `${one} ${three}`);
@@ -175,7 +187,7 @@ test('a bad leg slows the walk, a bad arm slows the blow, and every wound is tol
   const walk = (wounds: Scar[]) => { const s = new Simulation(RAPIER, bp([]), yard([], { duration: 30 })), u = s.units.recruit('footman', 0, 12); for (let i = 0; i < 60; i++) s.step(); u.limp = limpOf(wounds); const z = u.z; for (let i = 0; i < 180; i++) s.step(); const d = z - u.z; s.free(); return d; };
   const fit = walk([]), one = walk([{ part: 'legL', how: 'arrow' }]), two = walk([{ part: 'legL', how: 'arrow' }, { part: 'legR', how: 'cut' }]); said.push(`3 s of walking: ${fit.toFixed(1)} m fit, ${one.toFixed(1)} m on one bad leg, ${two.toFixed(1)} m on two`); assert.ok(one < fit * 0.8 && two < one * 0.9 && two > 1, `${fit} ${one} ${two}`);
   const blows = (grip: number) => { const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('footman', 0, 4); let n = 0; u.grip = grip; for (let i = 0; i < 600; i++) { s.tick++; s.units.swing(u, 60, 1, () => n++); } s.free(); return n; }; assert.equal(blows(1), 10); assert.ok(blows(gripOf([{ part: 'armR', how: 'cut' }], false)) <= 6);
-  const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('shield', 0, 4); for (let i = 0; i < 3; i++) s.step(); u.yaw = Math.PI; s.drain(); s.units.arrow(u.b, [0, 0, 1], 'archer-1', 'Arrow'); s.units.arrow(u.b, [0, 0, -1], 'archer-1', 'Arrow'); const w = s.drain().wounds; assert.deepEqual(w.map(x => x.part === 'shield'), [true, false]); assert.ok(Math.abs(Math.abs(w[0].yaw) - Math.PI) < 0.1 && Math.abs(w[1].yaw) < 0.1, 'from the front, then from behind'); assert.equal(u.wounds.length, 1);
+  const s = new Simulation(RAPIER, bp([]), yard([])), u = s.units.recruit('shield', 0, 4); for (let i = 0; i < 3; i++) s.step(); u.yaw = Math.PI; s.drain(); s.units.blocked(u, 'archer-1', [0, 0, 1]); s.units.arrow(u.b, [0, 0, -1], 'archer-1', 'Arrow'); const w = s.drain().wounds; assert.deepEqual(w.map(x => x.part === 'shield'), [true, false]); assert.ok(Math.abs(Math.abs(w[0].yaw) - Math.PI) < 0.1 && Math.abs(w[1].yaw) < 0.1, 'from the front, then from behind'); assert.equal(u.wounds.length, 1);
   s.units.hurt(u, 99, 'pit-1', 'Fell'); assert.equal(s.drain().wounds.length, 0, 'a pit leaves no wound'); s.free();
   const n: Record<string, number> = {}; for (let i = 0; i < 1000; i++) { const p = pickPart('arrow', s.rand(i, 1), s.rand(i, 2)); n[p] = (n[p] ?? 0) + 1; } assert.equal(Object.keys(n).length, 6); assert.ok(n.legL > 100 && n.armR > 80 && n.body < 400, JSON.stringify(n));
 });

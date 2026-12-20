@@ -3,6 +3,8 @@ import type { V3 } from './model.ts';
 import { add, len, mul, sub, v } from './math.ts';
 import { HZ, type Shot } from './tune.ts';
 import { isWooden, type Simulation } from './sim.ts';
+import { board, through, SHIELDS } from './shields.ts';
+import { able, type Person } from './units.ts';
 
 export const ARROW = { speed: 34, wind: 0.22, life: 4 };
 export const at = (s: Shot, t: number): V3 => [s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, s.from[1] + s.vel[1] * t + (s.acc[1] * t * t) / 2, s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2];
@@ -24,6 +26,16 @@ export class Shots {
     const d = sub(b, a), L = len(d); if (L < 0.05) return true; const S = this.sim;
     return !S.w.castRay(new S.R.Ray(v(a), v(mul(d, 1 / L))), L - 0.05, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'ladder' || t.kind === 'trap' || t.kind === 'bolt' || ignore.includes(t.id))); });
   }
+  /** The first shield of the other side this step of the flight meets before `before` (0 to 1), if any. Crossbow bolts go through shields. */
+  private shield(s: Shot, p: V3, d: V3, L: number, before: number): { u: Person; t: number } | null {
+    const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow') return null; let best: { u: Person; t: number } | null = null;
+    const mx = p[0] + d[0] / 2, mz = p[2] + d[2] / 2;
+    for (const u of U.list) {
+      if (u.side === s.side || !SHIELDS[u.type] || !able(u)) continue; const q = U.at(u); if (Math.hypot(q[0] - mx, q[2] - mz) > L / 2 + 1.5) continue;
+      const b = board(u.type, u.pose, q[0], U.feet(u), q[2], u.yaw), t = b && through(p, d, b); if (t !== null && t !== undefined && t < (best?.t ?? before)) best = { u, t };
+    }
+    return best;
+  }
   /** A new recording needs the arrows that are still in the air. */
   again() { for (const s of this.live) this.sim.shot({ ...s }); }
   step() {
@@ -31,6 +43,8 @@ export class Shots {
     for (const s of this.live) {
       const t = (S.tick - s.born) / HZ, p0 = at(s, Math.max(0, t - 1 / HZ)), p1 = at(s, t), d = sub(p1, p0), L = len(d);
       const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || (b.kind === 'unit' && b.side === s.side))); });
+      const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);
+      if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
       if (s.side === 'home') S.units.whizz(p1, 1, 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
       if (!h && t < ARROW.life && p1[1] > -2) continue;
       s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s);

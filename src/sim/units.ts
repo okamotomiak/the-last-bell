@@ -395,13 +395,8 @@ export class Units {
     const hard = f.J / u.mass, by = f.by; S.later(() => { if (hard > 5.5) this.hurt(u, Math.ceil((hard - 3) / 2.5), by, `Struck by ${label(by)}`, 'blow', undefined, [lv.x, lv.y, lv.z]); if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by); });
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
-    const u = this.byBody.get(b); if (!u || u.state === 'down') return; const f: V3 = [Math.sin(u.yaw), 0, Math.cos(u.yaw)], front = -(dir[0] * f[0] + dir[2] * f[2]) / Math.max(0.01, len(dir));
+    const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
     const bolt = this.find(by)?.type === 'crossbow'; if (bolt) return this.hurt(u, 2, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
-    if (dir[1] < -0.25 * len(dir)) return this.hurt(u, 1, by, how, 'arrow', undefined, dir); // falling steeply, from a deck or a wall top: over any shield
-    if ((u.type === 'shield' || isBlade(u.type)) && front > 0.35 && able(u)) { u.stress += 0.05; this.caught(u, by, dir); return; } // caught on the shield
-    // a shield bearer close in front of them catches most of what was meant for them
-    const L = Math.hypot(dir[0], dir[2]) || 1, s = u.side === 'raid' && this.list.find(o => { const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); return o.type === 'shield' && o !== u && able(o) && d < 1.5 && -(dx * dir[0] + dz * dir[2]) / L > 0.7 * d && -(Math.sin(o.yaw) * dir[0] + Math.cos(o.yaw) * dir[2]) / L > 0.35; });
-    if (s && this.sim.rand(this.sim.tick * 13 + u.i, 71) < 0.8) { s.stress += 0.03; this.caught(s, by, dir); return; }
     this.hurt(u, 1, by, how, 'arrow', undefined, dir);
   }
   // ---- fighting ----
@@ -487,6 +482,8 @@ export class Units {
   quit(u: Person) { if (!u.engine) return; const e = this.sim.engines.find(u.engine); if (e) { const i = e.crew.indexOf(u.id); if (i >= 0) e.crew.splice(i, 1); } u.engine = null; u.seat = null; }
   /** The way something came, seen from the body it hit. */
   private way(u: Person, d: V3) { return { yaw: wrap(Math.atan2(d[0], d[2]) - u.yaw), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }; }
+  /** An arrow stuck in their shield: no harm, a little fright. */
+  blocked(u: Person, by: string, dir: V3) { if (u.b.gone) return; u.stress += 0.05; this.caught(u, by, dir); }
   private caught(u: Person, by: string, dir: V3) { this.sim.wound({ tick: this.sim.tick, id: u.id, part: 'shield', how: 'arrow', by, ...this.way(u, dir) }); }
   /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3) {

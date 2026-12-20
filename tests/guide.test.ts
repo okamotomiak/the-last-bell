@@ -34,11 +34,11 @@ test('pages are complete and plainly written', () => {
 });
 
 for (const [id, d] of Object.entries(DEMOS)) test(`demo: ${id}`, () => {
-  let caught = 0, hurt = false;
-  const r = run(d.blueprint, d.scenario, d.options, sim => { if (d.catches && !hurt) { for (const w of (sim as unknown as { out: { wounds: Wound[] } }).out.wounds) if (d.catches.test(w.id)) { if (w.part === 'shield') caught++; else hurt = true; } } }, d.end);
+  let caught = 0, hurt = 0;
+  const r = run(d.blueprint, d.scenario, d.options, sim => { if (d.catches) { for (const w of (sim as unknown as { out: { wounds: Wound[] } }).out.wounds) if (d.catches.test(w.id)) { if (w.part === 'shield') caught++; else hurt++; } } }, d.end);
   try {
     const t = first(r.events, d.key.type, d.key.id, d.key.words); assert.ok(t < Infinity, `${d.key.type} never happened`);
-    if (d.catches) assert.ok(caught > 0, 'no arrow was caught');
+    if (d.catches) assert.ok(caught > hurt, `${caught} arrows caught, ${hurt} got through`);
     for (const p of d.blueprint.pieces) { if (d.stands?.test(p.id)) assert.ok(far(r.sim, p.id) < 0.25, `${p.id} should still stand`); if (d.falls?.test(p.id)) assert.ok(far(r.sim, p.id) > 0.25, `${p.id} should have fallen`); }
     assert.ok(r.ms < 20000, `took ${Math.round(r.ms)} ms`);
     for (const p of d.blueprint.pieces) { const b = r.sim.body(p.id); if (b && !b.gone && !isTrap(p.kind) && b.kind !== 'building' && b.kind !== 'gate' && b.kind !== 'bridge' && b.kind !== 'stairs' && b.rb.mass() > 0) assert.ok(Math.abs(b.rb.mass() / weight(p.kind) - 1) < 0.03, `${p.kind}: page says ${weight(p.kind)}, weighs ${b.rb.mass()}`); }
