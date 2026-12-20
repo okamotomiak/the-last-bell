@@ -5,11 +5,12 @@ import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { FASTEN_COST, LOOSE, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
-import { isPieceTool, isPlacing, isUnitTool, movePiece, standing, type Tool } from '../editing.ts';
+import { isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, standing, type Tool } from '../editing.ts';
+import { thumb } from '../view/thumbs.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
 import { GROUPS } from '../siege.ts';
@@ -39,10 +40,9 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
 function Tile({ t, over }: { t: Tool; over: boolean }) {
-  const on = useGame(g => g.tool === t), a = about(t)!;
-  const extra = isBuild(t) || t === 'arch' || (isPieceTool(t) && !isTrap(t) && !LOOSE.includes(t) && (isWood(t) || isStone(t)));
-  const price = `${a.name}, ${toolCost(t)} credits${extra ? ' plus automatic ties where needed' : ''}. ${a.line}`;
-  return <button type="button" className="tile" aria-pressed={on} title={price} aria-label={price} data-dear={over} onClick={e => choose(e, on ? 'select' : t)}><Icon n={t} size={26} /><span>{a.name}</span><i className="num">{toolCost(t)}{extra && '+'}</i><Kbd k={t} /></button>;
+  const on = useGame(g => g.tool === t), a = about(t)!, n = listPrice(t), [pic, setPic] = useState<string | null>(null); useEffect(() => setPic(thumb(t)), [t]);
+  const price = `${a.name}, ${n} credits on flat ground, ties included. ${a.line}`;
+  return <button type="button" className="tile" aria-pressed={on} title={price} aria-label={price} data-dear={over} onClick={e => choose(e, on ? 'select' : t)}>{pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />}<span>{a.name}</span><i className="num">{n}</i><Kbd k={t} /></button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
@@ -56,6 +56,7 @@ export function Dock() {
     if (next.bp.pieces.length + next.bp.units.length > prev.bp.pieces.length + prev.bp.units.length)
       remember(old => [prev.tool, ...old.filter(t => t !== prev.tool)].slice(0, 3));
   }), []);
+  const groups = PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length);
   useInSight(rail, tool); const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
   return (
     <section className="dock" aria-label="Pieces">
@@ -65,8 +66,10 @@ export function Dock() {
             onClick={e => choose(e, t)}><Icon n={t} size={20} /></button>)}
         </div>}
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}</div>
+      {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
+        onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><Icon n={'icon' in g ? String(g.icon) : 'people'} size={18} /></button>)}</nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
-        {PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length).map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} over={toolCost(t) > left} />)}</div></div>)}
+        {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} over={toolCost(t) > left} />)}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
       <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>

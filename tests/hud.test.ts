@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BUILDS, buildCost } from '../src/sim/fortifications.ts';
+import { SPEC } from '../src/sim/model.ts';
+import { listPrice } from '../src/game/editing.ts';
+
+test('a build tile shows what placing it really costs, ties included', () => {
+  for (const t of Object.keys(BUILDS) as (keyof typeof BUILDS)[]) assert.ok(listPrice(t) >= buildCost(t), t);
+  assert.ok(listPrice('timberWall') > buildCost('timberWall'), 'the timber wall needs ties');
+  assert.ok(listPrice('post') > SPEC.post.cost, 'a post is tied to the ground');
+  assert.equal(listPrice('stone'), SPEC.stone.cost, 'a dry stone needs no tie');
+});

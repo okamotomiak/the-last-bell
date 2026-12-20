@@ -15,3 +15,14 @@
 .vellum .btn, .vellum .seg, .vellum .about { background: var(--color-pitch2); color: var(--color-chalk); }
 .vellum hr { border-color: var(--parchment-edge); }
 .vellum .good { color: #2f6b3d; } .vellum .bad { color: #9c2a1c; } .vellum .warm { color: #8a5a12; }
+/* Build bar: picture tiles with a price ribbon, round medallions for the groups. */
+.rail .tile { height: 72px; gap: 1px; justify-content: flex-start; border: 1px solid #8b6d4355; padding: 3px 2px 16px; overflow: hidden; }
+.tile img { width: 38px; height: 38px; object-fit: contain; pointer-events: none; }
+.rail .tile i { inset: auto 0 0 0; font-size: 0.78rem; line-height: 15px; text-align: center; background: var(--parchment); color: var(--ink); border-top: 1px solid var(--brass); }
+.rail .tile[aria-pressed='true'] i { background: #fff1c9; }
+.rail .tile[data-dear='true'] i { color: #9c2a1c; }
+.medals { display: grid; grid-template-columns: repeat(2, 30px); gap: 4px; align-content: center; flex: none; }
+.medal { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--color-pitch2); border: 1.5px solid var(--brass); }
+.medal:hover { border-color: var(--color-ochre); }
+.medal[aria-current='true'] { border-color: var(--color-ochre); box-shadow: 0 0 0 2px #e6be6755; }
+@media (max-height: 560px), (max-width: 740px) { .medals { display: none; } }
