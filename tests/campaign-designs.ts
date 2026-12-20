@@ -3,7 +3,9 @@ import { timber } from '../src/sim/fortifications.ts';
 import { surfaceAt, unitError, type Blueprint, type Scenario, type Unit } from '../src/sim/model.ts';
 
 /** Defenders need posts: a braced timber wall with a deck walk across every open stretch of the field at depth z, the ends closed with posts. Archers and two guards stand along the decks. */
-function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archers: number, braced = true) {
+function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archers: number, braced = true, shields = false, gate = false) {
+  // a gate before the bell with a guard each side catches whatever slips past the wall (wargs)
+  if (gate) { pieces.push(['gate', s.bell[0], s.bell[2] + 2.05]); units.push(['guard', s.bell[0] - 1.6, s.bell[2] + 2.05], ['guard', s.bell[0] + 1.6, s.bell[2] + 2.05]); }
   const open = (x: number) => surfaceAt(x, z, [], s.terrain) < 0.05 && surfaceAt(x, z - 1.3, [], s.terrain) < 0.05, runs: [number, number][] = [];
   let from: number | null = null, last = 0;
   for (let x = s.build.x0 + 0.1; x < s.build.x1 - 0.05; x += 0.1) {
@@ -17,14 +19,16 @@ function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archer
     // ponytail: end posts every 0.55 m leave a gap of up to half a metre at a rock; tightening it flipped three tuned battles, so left as is
     for (const side of [-1, 1]) for (let x = cx + side * (half + 0.3); side < 0 ? x > a : x < b; x += side * 0.55) pieces.push(['post', x, z]);
   }
-  const length = decks.reduce((t, [a, b]) => t + b - a, 0), n = archers + 2;
+  // against raiders who shoot: archers at least 1.25 m apart with a timber shield between each pair, to shoot through the gaps
+  const length = decks.reduce((t, [a, b]) => t + b - a, 0), n = (shields ? Math.min(archers, (s.crew ?? 99) - 2, Math.floor(length / 1.25) - 2) : archers) + 2, bows: number[] = [];
   for (let i = 0; i < n; i++) {
     let along = ((i + 0.5) / n) * length;
     for (const [a, b] of decks) {
-      if (along <= b - a) { units.push([i === 0 || i === n - 1 ? 'guard' : 'archer', a + Math.min(Math.max(along, 0.35), b - a - 0.35), z]); break; }
+      if (along <= b - a) { const x = a + Math.min(Math.max(along, 0.35), b - a - 0.35), bow = i > 0 && i < n - 1; units.push([bow ? 'archer' : 'guard', x, z]); if (bow) bows.push(x); break; }
       along -= b - a;
     }
   }
+  if (shields) for (let i = 1; i < bows.length; i++) if (bows[i] - bows[i - 1] < 2) pieces.push(['merlon', (bows[i] + bows[i - 1]) / 2, z]);
   return seated(plan(s, pieces, 'rope', units), s);
 }
 /** Keep only the people who fit where they were put (a full deck turns the rest away). */
@@ -33,13 +37,13 @@ function seated(bp: Blueprint, s: Scenario): Blueprint {
   for (const u of bp.units) if (!unitError(u, bp.pieces, units, s)) units.push(u);
   return { ...bp, units };
 }
-const RAMPART: Record<string, [z: number, archers: number, braced?: boolean]> = {
-  'The Burning Fields': [-1.5, 13],
-  'Greywater Ford': [-1.5, 7],
-  'The Wolf Road': [-1.5, 16],
-  'Stair Village': [-1.5, 16],
-  'Sodden Moor': [-1.5, 10],
-  'The Troll Bridge': [-1.5, 16],
+export const RAMPART: Record<string, [z: number, archers: number, braced?: boolean, shields?: boolean, gate?: boolean]> = {
+  'The Burning Fields': [-1.5, 13, true, true],
+  'Greywater Ford': [-1.5, 7, true, true],
+  'The Wolf Road': [-1.5, 16, true, true],
+  'Stair Village': [-1.5, 16, true, true],
+  'Sodden Moor': [-1.5, 10, true, true, true],
+  'The Troll Bridge': [-1.5, 16, true, true, true],
   'Ashen Village': [1, 10],
   'Varen’s Camp': [-1.5, 6],
   'The Two Gates': [-3, 10, false], // behind the rock; braces would reach the bells' rings

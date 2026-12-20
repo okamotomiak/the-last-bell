@@ -182,7 +182,7 @@ const ford = mission(
     brief:
       'Hold the bell for 48 seconds. Seven carts must reach the far bank. Spread out your archers and keep a second line behind the first. The catapult can hit its own men.',
     seed: 1203,
-    budget: 325,
+    budget: 332,
     duration: 48,
     convoy: 7,
     allowed: [...stone, 'block', 'caltrops', 'pit', 'oil', 'snare', 'ballista'],
@@ -293,7 +293,7 @@ const forest = defense(
   'The Wolf Road',
   'Keep the torches burning',
   'Wargs leap low barriers in the dark. The torches mark the narrow road. Use snares on the approach and guards behind the first wall.',
-  270,
+  288,
   44,
   6,
   { sky: 'night', wind: [1.2, -0.6], rain: 0 },
@@ -340,7 +340,7 @@ const moor = defense(
   'Sodden Moor',
   'Build a second line',
   'The front earthwork will sink halfway through the storm. There’s no fire in this rain. Put a mason behind the stones and leave room for a second defense.',
-  355,
+  397,
   52,
   7,
   { sky: 'storm', wind: [4, 0.64], rain: 1 },
@@ -363,7 +363,7 @@ const bridge = defense(
   'The Troll Bridge',
   'Survive Ungar’s crossing',
   'Two trolls can shatter a wall or sweep a whole rank aside. Spread your archers on the flanks and slow the wolves before they reach your guards.',
-  255,
+  285,
   57,
   7,
   { sky: 'dusk', wind: [3.5, -0.6], rain: 0 },
@@ -461,6 +461,11 @@ const tower = defense(
   [['knight', 0, -1.25]],
 );
 // Defenders need posts, and a battle is won by its castle, not a crowd: at most about two more defenders than its castle needs.
+// Raider archers pick off defenders who have no cover, so a castle needs timber shields (defenders need posts).
+for (const [s, type, n] of [[fields, 'bowman', 2], [ford, 'bowman', 4], [forest, 'orcbow', 4], [stair, 'orcbow', 4], [moor, 'orcbow', 4], [bridge, 'orcbow', 4]] as const) {
+  s.groups.push(...[3, 14, 25].map((t) => ({ t, count: n, type })));
+  s.groups.sort((a, b) => a.t - b.t);
+}
 for (const [s, n] of [[postern, 3], [mill, 9], [fields, 10], [ford, 12], [abbey, 8], [forest, 11], [stair, 12], [moor, 14], [bridge, 11], [ash, 14], [camp, 11], [gates, 14], [tower, 11]] as const) s.crew = n;
 export const CAMPAIGN: Record<string, Scenario> = Object.fromEntries(
   [postern, mill, fields, ford, abbey, forest, stair, moor, bridge, ash, camp, gates, tower].map((s) => [s.id, s]),
