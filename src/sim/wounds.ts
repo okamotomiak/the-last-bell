@@ -22,7 +22,7 @@ export const gripOf = (w: readonly Scar[], bow: boolean) => { const l = has(w, '
 
 export const BODY_KINDS = ['person', 'zombie', 'orc', 'troll', 'warg'] as const;
 export type BodyKind = typeof BODY_KINDS[number];
-export const bodyKind = (type?: string): BodyKind => BODY_KINDS.find(k => k === type) ?? 'person';
+export const bodyKind = (type?: string): BodyKind => BODY_KINDS.find(k => k === (type === 'orcbow' ? 'orc' : type)) ?? 'person';
 export const wearsHelmet = (kind: BodyKind) => kind === 'person' || kind === 'orc';
 
 const upright: Record<Part, string> = { head: 'Head', body: 'Chest', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };

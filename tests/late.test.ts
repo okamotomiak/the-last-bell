@@ -13,7 +13,7 @@ const LESSON: Record<string, (ev: SimEvent[]) => boolean> = {
   sally: ev => first(ev, 'impact', /^trebuchet/) < first(ev, 'bell-detached') && first(ev, 'bell-detached', /./, /Boulder/) < Infinity && first(ev, 'wrecked') === Infinity && first(ev, 'capture-start') === Infinity, // nobody stopped the trebuchet
   moat: ev => first(ev, 'ladder-up', /./, /across the water/) < first(ev, 'capture-start') && first(ev, 'captured') < Infinity, // they made their own road
   fire: ev => first(ev, 'trap', /^oil/) < first(ev, 'captured') && first(ev, 'ignite', /^oil/) === Infinity && first(ev, 'captured') < Infinity, // the oil only ever tripped them
-  duel: ev => { const shot = first(ev, 'fired', /^mangonel/), tip = first(ev, 'wrecked', /^mangonel/, /footing/); return shot < tip && tip - shot < 120 && tip < first(ev, 'impact') && first(ev, 'wrecked', /^(trebuchet|catapult)/) === Infinity && Math.min(first(ev, 'bell-fell'), first(ev, 'bell-detached')) < Infinity; }, // its own kick threw it down
+  duel: ev => { const shot = first(ev, 'fired', /^mangonel/), tip = first(ev, 'wrecked', /^mangonel/, /footing/); return shot < tip && tip - shot < 120 && tip < first(ev, 'impact') && first(ev, 'wrecked', /^catapult/) === Infinity && Math.min(first(ev, 'bell-fell'), first(ev, 'bell-detached')) < Infinity; }, // its own kick threw it down (its one stone may still wreck the trebuchet: hits on engines are hard)
   last: ev => {
     // The road held. A stone over the wall can drop the frame or knock the bell off its hook.
     const loss = Math.min(first(ev, 'bell-fell'), first(ev, 'bell-detached', /^bell$/, /Boulder/));

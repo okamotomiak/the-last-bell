@@ -130,15 +130,15 @@ function guard(us: Units, u: Person, due: boolean) {
   function reach(h: V3) { return Math.hypot(h[0] - u.x, h[2] - u.z) < 1.7 && h[1] - (u.y - 0.87) < 2.5 && h[1] - (u.y - 0.87) > -0.6; }
   function decide() {
     if (back) us.quit(u);
-    const sally = S.orders.sally && !back && !perched;
+    const sally = S.orders.sally && !back && !perched, crew = !!u.engine && !sally; // a crew keeps to its engine and fights only who comes to it
     // somebody in arm's length comes first, climbers coming over the top included
     let f = us.foe(u, 1.3, o => o.state !== 'retreat') ?? us.list.find(o => o.climb && o.side === 'raid' && gap(o, u) < 1.3 && Math.abs(o.y - u.y) < 1.6) ?? null;
     if (u.mem.march && !f) { u.face = null; if (post(us, u, 'Holding this spot')) return; }
     for (const l of us.ladders.list) { // a ladder within a few steps
       const h = us.ladders.head(l), up = h ?? (l.state === 'raising' && !l.spot!.flat ? l.spot!.via[1] : null); if (!up || (f && !reach(up))) continue; if (h && reach(h)) { job(us, u, 'shove', 'fight', `Pushing ${label(l.id)} off the wall`); u.mem.piece = l.id; return; }
-      const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && d < 5.5 && up[1] < 2.4 && us.war.at(u) === us.war.ground(g[0], g[2])) { us.quit(u); job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
+      const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && !crew && d < 5.5 && up[1] < 2.4 && us.war.at(u) === us.war.ground(g[0], g[2])) { us.quit(u); job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
     }
-    if (!f && !perched) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
+    if (!f && !perched && !crew) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
     const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${label(f.id)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
     if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${label(f.id)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;

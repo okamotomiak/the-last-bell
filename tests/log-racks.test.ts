@@ -42,6 +42,25 @@ test('wood and stone edges snap to the face and retain valid hooks across a save
   assert.equal(rotated.pieces.at(-1)!.yaw, 90);
 });
 
+test('rolling logs remember the operator of their own rack, even after the rack disappears', t => {
+  const s = siege(t, [['guard', 0, -1], ['guard', 4, -2]]);
+  advance(s, HZ);
+  const puller = s.units.find('guard-1')!, other = s.units.find('guard-2')!;
+  s.command(order);
+  for (let i = 0; i < HZ * 6 && !s.body(order.id + 'a'); i++) s.step();
+  const log = s.body(order.id + 'a')!;
+  assert.ok(log);
+  s.traps.lift(order.id);
+  // Isolate contact with one of the three, while the other guard is busy at a different rope.
+  const [x, y, z] = s.pos(log);
+  for (const u of [puller, other]) u.b.rb.setTranslation({ x, y: y - log.dims[0] + u.hh + u.r, z }, true);
+  other.mem.job = 'logs';
+  const hp = [puller.hp, other.hp];
+  s.traps.after();
+  assert.equal(puller.hp, hp[0]);
+  assert.ok(other.hp < hp[1]);
+});
+
 test('a nearby mason walks over, pulls and returns. The nearer archer cannot operate it', t => {
   const s = siege(t, [['archer', 1, -1], ['guard', 5, -3], ['mason', -3, -3]]);
   advance(s, HZ);

@@ -164,7 +164,7 @@
     width: min(72px, 11vw);
   }
   .rope-work select[aria-label='Choose rope'] {
-    max-width: 142px;
+    max-width: min(184px, 60vw);
   }
   .rope-work .panel.rope-save:has(form) {
     position: absolute;

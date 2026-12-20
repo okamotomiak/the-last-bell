@@ -176,7 +176,7 @@ LONG.starter = newVillage('normal', 1).blueprint;
 export const longScenario = (v: Village): Scenario => ({ ...LONG, seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
-const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, orc: 1, troll: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1 };
+const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, orc: 1, orcbow: 1, troll: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');

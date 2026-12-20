@@ -34,4 +34,4 @@ export function villagerSeed(id: string) {
 }
 // Outfits with a skirt have no trouser colour (third entry).
 export const actorName = (type: UnitKind | RaiderType, seed: number) =>
-  type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type;
+  type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type === 'orcbow' ? 'orc' : type; // the orc archer is an orc with a bow

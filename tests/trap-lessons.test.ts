@@ -38,7 +38,17 @@ for (const type of Object.keys(LESSONS) as Lesson[]) {
     assert.ok(frames[releaseFrame].gone.includes(f.id));
     const pos = (n: number, id: string) => frames[n].pieces.find((p) => p.id === id)!.centre;
     if (type === 'swing') assert.ok(pos(52, 'beam-1')[2] > pos(30, 'beam-1')[2] + 2);
-    if (type === 'grate') assert.ok(pos(42, 'plank-1')[1] < pos(30, 'plank-1')[1] - 1);
+    if (type === 'grate') {
+      assert.ok(pos(42, 'plank-1')[1] < pos(30, 'plank-1')[1] - 1);
+      const rubble = frames.at(-1)!.pieces.filter((p) => p.fragment);
+      for (const part of ['plank-1', 'stone-1', 'stone-2', 'stone-3']) {
+        assert.ok(
+          rubble.some((p) => p.fragment!.source === part && p.centre[1] < 1),
+          part + ' remains visible after impact',
+        );
+      }
+      assert.ok(!frames[releaseFrame].pieces.some((p) => p.fragment));
+    }
     if (type === 'chute') {
       assert.ok(pos(52, 'stone-1')[2] > pos(30, 'stone-1')[2] + 0.8);
       assert.ok(pos(52, 'plank-1')[1] > 3);

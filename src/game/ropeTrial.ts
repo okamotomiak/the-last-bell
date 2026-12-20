@@ -6,7 +6,7 @@ import { HZ, SAMPLE, SETTLE } from '../sim/tune.ts';
 
 export type TrialInput = { bp: Blueprint; site: Scenario; id?: string };
 export type Trial = {
-  frames: { pieces: { id: string; centre: V3; q: Q4 }[]; gone: string[] }[];
+  frames: { pieces: { id: string; centre: V3; q: Q4; fragment?: { source: string; size: V3 } }[]; gone: string[] }[];
   fps: number;
   /** First frame without the selected rope. -1 for an uncut trial. */
   releaseFrame: number;
@@ -16,7 +16,7 @@ export type Trial = {
 const unroll = qinv(ZUP);
 
 /** Run the same joints and catches as a battle, without defenders, raiders
- * or economy changes. Only original piece IDs are drawn by the editor. */
+ * or economy changes. Record split pieces too, so a broken load stays visible on the grid. */
 export function ropeTrial(R: typeof RAPIER, { bp, site, id }: TrialInput): Trial {
   const copy = structuredClone({ ...bp, units: [] });
   const sim = new Simulation(R, copy, {
@@ -36,6 +36,7 @@ export function ropeTrial(R: typeof RAPIER, { bp, site, id }: TrialInput): Trial
     const target = bp.fastenings.find((f) => f.id === id && f.kind === 'rope');
     const watch = target && new Set([...fasteningMembers(target), target.rig?.lift, target.rig?.weight]);
     const initial = new Map<string, V3>();
+    const sources = new Map(bp.pieces.map((p) => [p.id, p.id]));
     let releaseFrame = -1,
       cut = false,
       moved = false,
@@ -71,6 +72,16 @@ export function ropeTrial(R: typeof RAPIER, { bp, site, id }: TrialInput): Trial
           drop = Math.max(drop, start[1] - centre[1]);
           moved ||= dist(start, centre) > 0.12;
         }
+      }
+      // The simulation keeps a parent ID for both halves. Use the actual
+      // fragment axes here, including the local Y axis of a split log.
+      for (const b of sim.bodies) {
+        if (b.gone || !b.parent || !['board', 'stone', 'log'].includes(b.kind) || !b.cut.some(Boolean)) continue;
+        const source = sources.get(b.parent);
+        if (!source) continue;
+        sources.set(b.id, source);
+        const size: V3 = b.kind === 'log' ? [b.dims[0] * 2, b.dims[1], b.dims[0] * 2] : b.dims;
+        pieces.push({ id: b.id, centre: sim.pos(b), q: sim.rotation(b), fragment: { source, size } });
       }
       frames.push({ pieces, gone });
     }

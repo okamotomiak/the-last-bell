@@ -11,7 +11,7 @@ export type Kind =
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
 export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'villager';
-export type RaiderType = 'warg' | 'zombie' | 'orc' | 'troll' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch';
+export type RaiderType = 'warg' | 'zombie' | 'orc' | 'orcbow' | 'troll' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch';
 export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'ram' | 'tower' | 'rocks';
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
@@ -86,6 +86,8 @@ export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | '
 export interface Scenario {
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
   budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: UnitKind[];
+  /** defenders need posts: archers on the castle, guards on it or by a gate, masons beside it */
+  posts?: boolean;
   /** most defenders who can be placed, when fewer than the usual 40 */
   crew?: number;
   /** How steeply the camera looks down at first. For yards whose roads hide behind rock. */
@@ -167,7 +169,7 @@ export const isBuilding = (k: string | undefined): k is BuildingKind => !!k && S
 /** People any yard can have. The rest come with the Long Siege. */
 export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
-export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman';
+export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow';
 /** Holds a gap and fights hand to hand. */
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
@@ -183,7 +185,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + FASTEN_COST[f.kind], 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
@@ -404,7 +406,22 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
   for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
   if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
   if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < 0.6)) return 'Someone already stands there';
+  if (s.posts && u.kind !== 'villager') { const why = postError(u, pieces, s); if (why) return why; }
   return null;
+}
+const BUILT = (q: Piece) => !q.tree && !q.sling && !q.cargo && !isTrap(q.kind) && SPEC[q.kind].mat !== 'engine';
+/** Ground that came built with the yard counts as castle, except a courtyard floor. */
+const MADE = (t: Box) => !!t.as && t.as !== 'court';
+/** Defenders fight from the castle: archers on it, guards on it or by a gate, masons beside it. */
+function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
+  const built = pieces.filter(BUILT), made = s.terrain.filter(MADE), floor = surfaceAt(u.x, u.z, [], s.terrain.filter(t => !MADE(t))), top = surfaceAt(u.x, u.z, built.filter(q => q.kind !== 'steps' && q.kind !== 'stairs'), s.terrain); // stairs are for climbing, not a post
+  const up = u.y - floor, onTop = up >= 0.95 && Math.abs(top - u.y) < 0.05;
+  // ponytail: a piece is "near" by centre distance less its longest half side, close enough for 2 m
+  const near = (q: Piece, m: number) => { const h = aabbHalf(obb(q)); return Math.hypot(q.x - u.x, q.z - u.z) - Math.max(h[0], h[2]) <= m; };
+  const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
+  if (u.kind === 'archer' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
+  if (u.kind === 'guard' || u.kind === 'knight') return onTop || (up < 0.05 && built.some(q => (q.kind === 'gate' || q.kind === 'bridge') && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
+  return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }
 
 /** Validates untrusted JSON. Throws with a readable reason. Version 1 designs load with no defenders. */

@@ -11,14 +11,14 @@ import { PARTS } from '../src/sim/wounds.ts';
 
 const units = Object.keys({ ...UNIT_SPEC, ...FOLK }) as (UnitKind | RaiderType)[];
 const engines = Object.keys(ENGINE) as EngineType[];
-const actors = [...units, 'goodwife'];
+const actors = [...units.filter((u) => u !== 'orcbow'), 'goodwife']; // the orc archer wears the orc's body
 
 test('each fitted actor and engine has a condition plate, including the two villager bodies', async () => {
   const files = async (folder: string, ext: string) =>
     (await readdir(new URL('../public/' + folder, import.meta.url))).filter((n) => n.endsWith(ext)).sort();
   assert.deepEqual(await files('actors', '.glb'), actors.map((n) => n + '.glb').sort());
   assert.deepEqual(await files('condition', '.webp'), [...actors, ...engines].map((n) => n + '.webp').sort());
-  for (const type of units) assert.equal(portraitFor(type, type + '-1'), type);
+  for (const type of units) assert.equal(portraitFor(type, type + '-1'), type === 'orcbow' ? 'orc' : type);
   assert.equal(portraitFor('villager', 'villager-6'), 'goodwife');
   assert.equal(portraitFor('villager', 'villager-6-arm'), 'goodwife');
   assert.equal(portraitFor(undefined, 'missing'), 'guard');

@@ -35,7 +35,10 @@ export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
   const g = G(), L = g.phase === 'run' && g.ledger; if (L && isUnit(tool)) return train(tool); // in the Long Siege they come from a barracks
   const closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
   g.set({ ...(g.wall.plan && { wall: { ...g.wall, plan: undefined } }), tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
-  if (isPlacing(tool)) g.meet(tool);
+  // The Trap kits slot also opens blueprints. Its own tip follows the chosen
+  // kit, whereas the generic first-use card always describes a log rack.
+  if (tool === 'logroll') g.set({ news: null });
+  else if (isPlacing(tool)) g.meet(tool);
 };
 export const reset = () => { const g = G(), m = modeOf(g.sid), to = SCENARIOS[m === 'simulator' ? 'sandbox' : g.sid]?.starter; if (to) { g.edit(() => to); g.set({ sel: null }); } };
 export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.pieces.filter(p => p.fixed), units: [], fastenings: b.pieces.some(p => p.fixed) ? b.fastenings : [] })); g.set({ sel: null }); };

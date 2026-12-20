@@ -1,6 +1,6 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
-import { isBlade, isBow, label, type V3 } from './model.ts';
+import { isBlade, isBow, label, surfaceAt, type V3 } from './model.ts';
 import { hash, rot, v } from './math.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { ANIM, ENGINE, HZ, SETTLE, type AgentState } from './tune.ts';
@@ -157,7 +157,7 @@ export class War {
     const bad = u.mem.job !== 'muster' || c0 < 0 || this.hot[c0] > 1 || this.wall[c0] < WALL_GAP - 0.3; if (!bad && t < (u.mem.settle as number)) return;
     let p = this.plan; if (p.kind === 'open' || (comp !== this.ground(p.x, p.z) && !this.beyond(comp, p))) { const r = S.nav.path(u.x, u.z, S.s.bell[0], S.s.bell[2], 1.05, u.size, u.seed, { fear: 0 }), c = r.cells[r.cells.length - 1]; p = c === undefined ? p : { ...this.plan, kind: p.kind === 'open' ? 'none' : p.kind, x: S.nav.x(c), z: S.nav.z(c) }; }
     const key = p.kind + p.id; if (!bad && !why && u.mem.plan !== key && c0 >= 0) { u.mem.plan = key; const g = S.nav; this.us.note(u, 'muster', (u.goal!.why = this.because({ c: c0, x: g.x(c0), z: g.z(c0), s: 0, seen: this.eyes.length ? this.seen(c0) : 0 }, p))); }
-    const list = this.spots(comp, p), back = u.type === 'captain' || u.type === 'bowman' ? 1 : 0, others: number[] = []; for (const o of this.us.list) if (o !== u && o.side === 'raid' && !o.b.gone && o.state !== 'down') others.push(o.mem.job === 'muster' && o.goal ? o.goal.x : o.x, o.mem.job === 'muster' && o.goal ? o.goal.z : o.z);
+    const list = this.spots(comp, p), back = u.type === 'captain' || isBow(u.type) ? 1 : 0, others: number[] = []; for (const o of this.us.list) if (o !== u && o.side === 'raid' && !o.b.gone && o.state !== 'down') others.push(o.mem.job === 'muster' && o.goal ? o.goal.x : o.x, o.mem.job === 'muster' && o.goal ? o.goal.z : o.z);
     const score = (q: Place) => { let s = q.s + 0.12 * Math.hypot(q.x - u.x, q.z - u.z) + back * Math.max(0, 6.5 - Math.hypot(q.x - p.x, q.z - p.z)) * 0.5; for (let i = 0; i < others.length; i += 2) { const d = Math.hypot(others[i] - q.x, others[i + 1] - q.z); if (d < 1.15) return 99; if (d < 2.2) s += 0.5; } return s; };
     let best: Place | null = null, bs = 98;
     for (let k = 0; k < 3; k++) {
@@ -273,6 +273,7 @@ function think(us: Units, W: War, u: Person) {
   if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
   const open = W.reach(u); if (us.ladders.think(u, open)) return;
+  if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;
     if (open) return advance(us, W, u);
@@ -285,12 +286,12 @@ function think(us: Units, W: War, u: Person) {
     return W.muster(u, 'Waiting for an opening');
   }
   if (S.realm && raze(us, W, u, open)) return;
-  if (u.type === 'bowman' && shootFrom(us, W, u, open)) return;
+  if (isBow(u.type) && shootFrom(us, W, u, open)) return;
   if (open) return advance(us, W, u);
   if ((u.type === 'axeman' || u.type === 'orc' || u.type === 'troll' || u.type === 'torch') && chop(us, W, u)) return;
   if (u.type === 'shield' && screen(us, W, u)) return;
   if (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') { if ((S.tick + u.i) % 30 === 0 || u.mem.job === '') { const e = S.engines.vacancy('raid', [u.x, u.y, u.z], 14); if (e && e.b.fire < 0.5) return W.join(u, e); } }
-  if (u.type !== 'shield' && u.type !== 'bowman' && u.type !== 'captain' && (us.ladders.claim(u) || (u.type !== 'ladder' && W.probe(u)))) return;
+  if (u.type !== 'shield' && !isBow(u.type) && u.type !== 'captain' && (us.ladders.claim(u) || (u.type !== 'ladder' && W.probe(u)))) return;
   u.face = S.tick % 120 < 60 || !W.eyes.length ? [W.plan.x, 0, W.plan.z] : us.eye(W.eyes[u.i % W.eyes.length]); W.muster(u);
 }
 
@@ -313,7 +314,7 @@ function advance(us: Units, W: War, u: Person) {
 
 /** Whoever is near enough to fight and not already swarmed. */
 export function prey(us: Units, u: Person): Person | null {
-  const S = us.sim, B = us.objective(u), n = S.nav, here = us.cell(u); if (here < 0 || us.perched(u)) return null; const ring = Math.hypot(u.x - B[0], u.z - B[2]) < 3.2, shy = u.type === 'bowman' || u.type === 'captain';
+  const S = us.sim, B = us.objective(u), n = S.nav, here = us.cell(u); if (here < 0 || us.perched(u)) return null; const ring = Math.hypot(u.x - B[0], u.z - B[2]) < 3.2, shy = isBow(u.type) || u.type === 'captain';
   // Someone pressed against a post or a wall stands where no route ends: the free ground next to them will do, if nothing is in between.
   // The frame of the bell does not count. It is easy to step round.
   const beside = (o: Person) => {
@@ -336,7 +337,7 @@ function melee(us: Units, W: War, u: Person): boolean {
 }
 /** Wrecks home engines they can walk up to. */
 function sack(us: Units, W: War, u: Person): boolean {
-  const S = us.sim, shy = u.type === 'bowman' || u.type === 'captain' || u.type === 'shield'; if (shy) return false; const here = S.nav.cell(u.x, u.z);
+  const S = us.sim, shy = isBow(u.type) || u.type === 'captain' || u.type === 'shield'; if (shy) return false; const here = S.nav.cell(u.x, u.z);
   const e = S.engines.list.find(e => e.side === 'home' && e.alive && e.type !== 'rocks' && (() => { const p = S.pos(e.b); return p[1] < u.y + 1 && Math.hypot(p[0] - u.x, p[2] - u.z) < 4 && us.list.filter(o => o !== u && o.mem.job === 'sack' && o.mem.piece === e.id && able(o)).length < 2; })()); if (!e || here < 0) { if (u.mem.job === 'sack') u.mem.job = ''; return false; }
   if (u.mem.job !== 'sack' || u.mem.piece !== e.id) { u.mem.piece = e.id; const c = W.beside(u, e.b, S.pos(e.b), c => !!W.open[u.size][c]); if (c < 0) return false; us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: 'Going for their engine' }, {}); } W.job(u, 'sack', 'breach', `Wrecking ${label(e.id)}`); u.face = S.pos(e.b); return true;
 }
@@ -350,11 +351,31 @@ function flee(us: Units, W: War, u: Person) {
 function light(us: Units, u: Person, b: Body) { const S = us.sim; if (b.fire) return; u.mem.lit = u.mem.lit === b.id ? null : b.id; if (u.mem.lit) return; S.fire.ignite(b, u.id); u.mem.retry = S.tick + 60; }
 /** The Long Siege: some come for the village and not for the bell. Torchbearers always do, axemen often, others when they pass close by. */
 function raze(us: Units, W: War, u: Person, open: boolean): boolean {
-  const S = us.sim, R = S.realm!, t = S.tick, B = S.s.bell; if (u.type === 'captain' || u.type === 'bowman' || u.type === 'shield' || u.type === 'ladder') return false; const keen = u.type === 'torch' ? 60 : u.type === 'axeman' ? 12 : u.seed % 3 === 0 ? 6 : 0; if (!keen || (u.type !== 'torch' && Math.hypot(u.x - B[0], u.z - B[2]) < 4)) return false;
+  const S = us.sim, R = S.realm!, t = S.tick, B = S.s.bell; if (u.type === 'captain' || isBow(u.type) || u.type === 'shield' || u.type === 'ladder') return false; const keen = u.type === 'torch' ? 60 : u.type === 'axeman' ? 12 : u.seed % 3 === 0 ? 6 : 0; if (!keen || (u.type !== 'torch' && Math.hypot(u.x - B[0], u.z - B[2]) < 4)) return false;
   const was = u.mem.job === 'raze' ? S.body(u.mem.piece as string) : undefined; if (was && (u.type !== 'torch' || !was.fire) && t - (u.mem.chose as number) < 900) return true; if (u.mem.job === 'raze') { u.mem.job = ''; u.face = null; } if (t < ((u.mem.look as number) ?? 0)) return false; u.mem.look = t + 40 + (u.seed % 30);
   const mine = W.at(u), list = [...R.places.values()].map(p => ({ b: p.b, d: Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) })).filter(p => p.d < keen && (u.type !== 'torch' || !p.b.fire) && us.list.filter(o => o !== u && o.mem.job === 'raze' && o.mem.piece === p.b.id && able(o)).length < (u.type === 'torch' ? 1 : 3)).sort((a, b) => a.d - b.d);
   for (const p of list.slice(0, 3)) { u.mem.piece = p.b.id; const a = p.b.home, k = Math.max(p.b.dims[0], p.b.dims[2]) / 2 + 0.3, c = W.beside(u, p.b, [a[0] + ((u.x - a[0]) / p.d) * k, 0, a[2] + ((u.z - a[2]) / p.d) * k], c => W.comp[c] === mine || (open && !!W.open[u.size][c])); if (c < 0) continue; u.mem.chose = t; u.mem.job = 'raze'; u.mem.loot = +(p.b.type === 'pile' && u.type !== 'torch' && u.type !== 'troll' && us.list.filter(o => o !== u && able(o) && (o.mem.job === 'flee' || (o.mem.job === 'raze' && o.mem.loot))).length < 3 && GOODS.some(g => R.s.stock[g] >= 1) && !us.home.some(o => o.type !== 'villager' && able(o) && Math.hypot(o.x - p.b.home[0], o.z - p.b.home[2]) < 5)); us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: `Going for ${label(p.b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(p.b.id)}`); return true; }
   return false;
+}
+
+const PULL = new Set(['footman', 'axeman', 'orc', 'troll', 'zombie', 'crew']);
+/** Where defenders need posts, a raider who passes close under one pulls at what holds them up: a loose pile gives way, a tied and braced frame stands. */
+function undermine(us: Units, W: War, u: Person): boolean {
+  const S = us.sim, t = S.tick; if (!PULL.has(u.type)) return false;
+  if (u.mem.job === 'pull') { const b = S.body(u.mem.piece as string); if (b && !b.gone && t - (u.mem.chose as number) < 480) return true; u.mem.job = ''; }
+  const o = us.list.find(o => o.side === 'home' && able(o) && Math.hypot(o.x - u.x, o.z - u.z) < 3 && us.feet(o) > surfaceAt(o.x, o.z, [], S.s.terrain) + 0.6), b = o && holds(us, o);
+  if (!o || !b) return false;
+  const comp = W.at(u), c = W.beside(u, b, [u.x, 0, u.z], k => W.comp[k] === comp); if (c < 0) return false;
+  u.mem.job = 'pull'; u.mem.piece = b.id; u.mem.chose = t; us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.15, why: `Going for ${label(b.id)}` }, {});
+  us.note(u, 'breach', `Pulling at ${label(b.id)} under ${label(o.id)}`); return true;
+}
+/** What someone stands on, or, when that is out of reach, the grounded piece nearest them that carries it. */
+function holds(us: Units, o: Person): Body | undefined {
+  const S = us.sim, f = us.feet(o) - 0.05, low = (b: Body) => S.pos(b)[1] - b.dims[1] / 2, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && isPiece(b));
+  const top = list.find(b => { const q = nearest(S, b, [o.x, f, o.z]); return Math.hypot(q[0] - o.x, q[1] - f, q[2] - o.z) < 0.12; });
+  if (!top || low(top) < 1.2) return top;
+  const d = (b: Body) => Math.hypot(S.pos(b)[0] - o.x, S.pos(b)[2] - o.z);
+  return list.filter(b => low(b) < 0.15 && d(b) < 1.8).sort((a, b) => d(a) - d(b))[0];
 }
 
 /** Finds the piece that opens the cheapest way and walks up beside it. */
@@ -376,9 +397,12 @@ function chop(us: Units, W: War, u: Person): boolean {
 /** Shield bearers put themselves between the archers and whoever needs it most. */
 function screen(us: Units, W: War, u: Person): boolean {
   const S = us.sim, n = S.nav; if (!W.eyes.length) return false; const comp = W.at(u); let best: Person | null = null, bs = 1e9;
-  for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' ? 6 : o.mem.job === 'ladder' ? 5 : o.type === 'bowman' || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
-  if (!best || bs > 12) return false; const o = best, c = n.cell(o.x, o.z), k = W.eyes.findIndex((_, i) => W.tileSeenBy(c, i)), e = W.eyes[Math.max(0, k)], d = Math.hypot(e.x - o.x, e.z - o.z) || 1, x = o.x + ((e.x - o.x) / d) * 0.95, z = o.z + ((e.z - o.z) / d) * 0.95, q = n.cell(x, z); if (q < 0 || n.blocked[u.size][q] || W.risk(x, z) > 1) return false;
-  u.mem.ward = o.id; u.face = us.eye(e); us.go(u, { x, z, r: 0.25, why: 'Covering a friend' }, {}); W.job(u, 'screen', 'muster', `Holding a shield in front of ${label(o.id)}`); return true;
+  // not one already walking in through a gap: the bearer would stand in it
+  for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat' || o.mem.job === 'go') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' ? 6 : o.mem.job === 'ladder' || o.engine ? 5 : o.type === 'bowman' || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
+  if (!best || bs > 12) return false; const o = best, c = n.cell(o.x, o.z), k = W.eyes.findIndex((_, i) => W.tileSeenBy(c, i)), e = W.eyes[Math.max(0, k)], d = Math.hypot(e.x - o.x, e.z - o.z) || 1, ok = (x: number, z: number) => { const q = n.cell(x, z); return q >= 0 && !n.blocked[u.size][q] && W.risk(x, z) <= 1; };
+  // ahead of where they are going, else as close in front as the ground allows; not tucked in at a post being chopped, which is the gap
+  const spot = (o.mem.job === 'chop' ? [[0, 0.95], [0, 0.6]] : [[1.5, 0.95], [0, 0.95], [0, 0.6], [0, 0.35]]).map(([t, r]) => [o.x + o.vx * t + ((e.x - o.x) / d) * r, o.z + o.vz * t + ((e.z - o.z) / d) * r]).find(([x, z]) => ok(x, z)); if (!spot) return false; const [x, z] = spot;
+  u.mem.ward = o.id; o.mem.guard = u.id; o.mem.gt = S.tick; u.face = us.eye(e); us.go(u, { x, z, r: 0.25, why: 'Covering a friend' }, {}); W.job(u, 'screen', 'muster', `Holding a shield in front of ${label(o.id)}`); return true;
 }
 
 /** Archers first, villagers last. */
@@ -431,6 +455,10 @@ function act(us: Units, W: War, u: Person) {
       const force = u.type !== 'troll' ? .9 : b.kind === 'stone' || b.kind === 'wedge' ? 1.65 : 3.8;
       if (S.damage(b, force / chopTime(b, 0) * S.T.chopRate, u.id, u.type === 'troll' ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
     }); // low on a standing post, high on a hanging one
+  } else if (j === 'pull') {
+    const b = S.body(u.mem.piece as string); if (!b || b.gone) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.2) return;
+    us.root(u); u.face = q; us.note(u, 'breach', `Pulling at ${label(b.id)}`);
+    us.swing(u, 60, ANIM.strike, () => heave(b, u, u.type === 'troll' ? 3 : 1.2)); // shoves it away from them
   } else if (j === 'raze') {
     const b = S.body(u.mem.piece as string); if (!b) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.25) return; us.root(u); u.face = q; if (u.mem.loot) { us.note(u, 'breach', `Grabbing what lies on ${label(b.id)}`); us.swing(u, 70, ANIM.repair, () => { u.mem.job = ''; S.realm!.steal(u); }); return; } us.note(u, 'breach', `${u.type === 'torch' ? 'Setting fire to' : 'Wrecking'} ${label(b.id)}`);
     if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (u.type === 'troll' ? 2.5 : u.type === 'axeman' || u.type === 'orc' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });

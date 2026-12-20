@@ -42,6 +42,8 @@ export function outcome(s: Scenario) {
       ? 'The column crossed the Greywater'
       : 'The last cart is through';
 }
+/** Open fields build edge to edge, so a wall can close them (defenders need posts). */
+const wide = { build: { x0: -10, x1: 10, z0: -4.7, z1: 3 } };
 const rock = (x: number, z: number, width: number, length: number, height: number): Box => ({
   c: [x, height / 2, z],
   h: [width / 2, height / 2, length / 2],
@@ -68,6 +70,7 @@ function mission(data: Yard, pieces: Put[], people: PutUnit[] = []): Scenario {
     thrift: 0,
     stoneSupply: 22,
     objective: true,
+    posts: true,
     repel: false,
     yard: { x0: -10, x1: 10, z0: -10, z1: 12 },
     build: { x0: -6, x1: 6, z0: -4.7, z1: 3 },
@@ -126,7 +129,7 @@ const mill = mission(
     convoy: 5,
     allowed: stone,
     stoneSupply: 12,
-    terrain: [rock(-3.14, -1.51, 2.4, 2.56, 2.88), rock(3.14, -1.51, 2.4, 2.56, 2.88)],
+    terrain: [rock(-3.14, -1.51, 2.4, 2.56, 2.88), rock(3.14, -1.51, 2.4, 2.56, 2.88)].map((t) => ({ ...t, as: 'tower' as const })),
     moats: [
       { x0: -10, x1: -1.65, z0: 0.4, z1: 4.6 },
       { x0: 1.65, x1: 10, z0: 0.4, z1: 4.6 },
@@ -151,7 +154,7 @@ const fields = mission(
     brief:
       'Six carts are on the road. Torch bearers can ignite oil and timber. Lay oil well ahead of your line. Leave room for archers behind the stone and hold for 42 seconds.',
     seed: 1151,
-    budget: 122,
+    budget: 254,
     duration: 42,
     convoy: 6,
     allowed: [...stone, 'caltrops', 'oil', 'pit'],
@@ -174,11 +177,12 @@ const ford = mission(
   {
     id: ACT_ONE[3],
     name: 'Greywater Ford',
+    ...wide,
     lesson: 'Outlast the volleys',
     brief:
       'Hold the bell for 48 seconds. Seven carts must reach the far bank. Spread out your archers and keep a second line behind the first. The catapult can hit its own men.',
     seed: 1203,
-    budget: 148,
+    budget: 332,
     duration: 48,
     convoy: 7,
     allowed: [...stone, 'block', 'caltrops', 'pit', 'oil', 'snare', 'ballista'],
@@ -214,8 +218,8 @@ const ford = mission(
     ],
     weather: { sky: 'storm', rain: 0.46, wind: [1.8, 0.1] },
   },
-  [...row('stone', 5, -1.86, 0.93, -0.48)],
-  [['guard', 0, -2.57]],
+  [...row('stone', 5, -1.86, 0.93, -0.48), ['stone', 0, -4.1], ['stone', 0, -4.1]],
+  [['guard', 0, -4.1]],
 );
 const abbey = mission(
   {
@@ -225,7 +229,7 @@ const abbey = mission(
     brief:
       'Three carts carry the monks to safety. Mardek’s soldiers will try both paths around the rock. Cover both with archers. Hold for 32 seconds to earn one hero point.',
     seed: 1403,
-    budget: 81,
+    budget: 120,
     duration: 32,
     convoy: 3,
     allowed: [...wood, 'stone', 'snare'],
@@ -239,7 +243,7 @@ const abbey = mission(
     ],
     weather: { sky: 'day', rain: 0, wind: [0.4, 0.8] },
   },
-  [],
+  [['stone', 2.7, -1.43], ['stone', 2.7, -1.43]],
   [['guard', 2.7, -1.43]],
 );
 // These IDs are append-only. Save slot 5 has always meant Hearth Abbey.
@@ -289,7 +293,7 @@ const forest = defense(
   'The Wolf Road',
   'Keep the torches burning',
   'Wargs leap low barriers in the dark. The torches mark the narrow road. Use snares on the approach and guards behind the first wall.',
-  162,
+  288,
   44,
   6,
   { sky: 'night', wind: [1.2, -0.6], rain: 0 },
@@ -313,7 +317,7 @@ const stair = defense(
   'Stair Village',
   'Hold the foot of the cliff',
   'The village can see you from the terraces. Cover both approaches. At the second horn the villagers lower their stair and send archers.',
-  180,
+  295,
   48,
   6,
   { sky: 'dawn', wind: [1.7, 0.2], rain: 0 },
@@ -328,13 +332,15 @@ const stair = defense(
     [35, 3, 'warg'],
   ],
   [['gate', 0, -0.94]],
+  [],
+  wide,
 );
 const moor = defense(
   7,
   'Sodden Moor',
   'Build a second line',
   'The front earthwork will sink halfway through the storm. There’s no fire in this rain. Put a mason behind the stones and leave room for a second defense.',
-  196,
+  397,
   52,
   7,
   { sky: 'storm', wind: [4, 0.64], rain: 1 },
@@ -349,13 +355,15 @@ const moor = defense(
     [37, 5, 'warg'],
   ],
   row('stone', 5, -1.84, 0.92, 1.12),
+  [],
+  wide,
 );
 const bridge = defense(
   8,
   'The Troll Bridge',
   'Survive Ungar’s crossing',
   'Two trolls can shatter a wall or sweep a whole rank aside. Spread your archers on the flanks and slow the wolves before they reach your guards.',
-  227,
+  285,
   57,
   7,
   { sky: 'dusk', wind: [3.5, -0.6], rain: 0 },
@@ -389,7 +397,7 @@ const ash = defense(
   'Ashen Village',
   'Bring the families inside',
   'Cover the villagers crossing from both houses. Get at least four of six to safety and guard the bell. The dead climb over each other at walls.',
-  194,
+  380,
   51,
   6,
   { sky: 'dusk', wind: [0.82, -0.12], rain: 0.23 },
@@ -399,13 +407,15 @@ const ash = defense(
     ['caltrops', -2.17, 2],
     ['caltrops', 2.17, 2],
   ],
+  [],
+  wide,
 );
 const camp = defense(
   10,
   'Varen’s Camp',
   'Reinforce the north wall',
   'Varen’s guard holds the gate. The forward palisade cannot last. Reinforce it from inside before the dead reach the bell.',
-  223,
+  330,
   54,
   6,
   { sky: 'night', wind: [-1.52, 0.6], rain: 0 },
@@ -419,7 +429,7 @@ const gates = defense(
   'The Two Gates',
   'Neither bell can fall',
   'Keep watch at both bells. Losing either gate leaves a way through. Split your guards between west and east. Listen for the horns from the north.',
-  244,
+  410,
   58,
   7,
   { sky: 'dawn', wind: [-0.45, 0.3], rain: 0.14 },
@@ -430,7 +440,7 @@ const gates = defense(
     ['gate', 3.42, -0.65],
   ],
   [],
-  { bell: [-3.42, 0, -6.2], watchBell: [3.42, 0, -6.2] },
+  { ...wide, bell: [-3.42, 0, -6.2], watchBell: [3.42, 0, -6.2] },
 );
 const tower = defense(
   12,
@@ -450,6 +460,13 @@ const tower = defense(
   ],
   [['knight', 0, -1.25]],
 );
+// Defenders need posts, and a battle is won by its castle, not a crowd: at most about two more defenders than its castle needs.
+// Raider archers pick off defenders who have no cover, so a castle needs timber shields (defenders need posts).
+for (const [s, type, n] of [[fields, 'bowman', 2], [ford, 'bowman', 4], [forest, 'orcbow', 4], [stair, 'orcbow', 4], [moor, 'orcbow', 4], [bridge, 'orcbow', 4]] as const) {
+  s.groups.push(...[3, 14, 25].map((t) => ({ t, count: n, type })));
+  s.groups.sort((a, b) => a.t - b.t);
+}
+for (const [s, n] of [[postern, 3], [mill, 9], [fields, 10], [ford, 12], [abbey, 8], [forest, 11], [stair, 12], [moor, 14], [bridge, 11], [ash, 14], [camp, 11], [gates, 14], [tower, 11]] as const) s.crew = n;
 export const CAMPAIGN: Record<string, Scenario> = Object.fromEntries(
   [postern, mill, fields, ford, abbey, forest, stair, moor, bridge, ash, camp, gates, tower].map((s) => [s.id, s]),
 );

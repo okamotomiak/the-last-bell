@@ -29,7 +29,7 @@ export function newSurvival(difficulty: Difficulty, seed: number, army: Army = '
 }
 
 type Engine = EngineSpec['type'];
-type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'troll' | 'warg'>;
+type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'orcbow' | 'troll' | 'warg'>;
 interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
 const waves: Wave[] = [
   { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },

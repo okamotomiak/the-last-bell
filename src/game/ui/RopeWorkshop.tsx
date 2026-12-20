@@ -504,6 +504,10 @@ export function Bench({ initial, guide, done }: { initial?: string; guide?: Guid
   const [liftAt, moveLift] = useState<number>();
   const liftY = liftAt !== undefined && lifting ? Math.min(origin!.y, Math.max(spot!.y, liftAt)) : undefined;
   const ids = bp.pieces.filter((p) => cableHost(p) || p.sling || p.cargo);
+  const parts = new Map(ids.map((p) => [p.id, p]));
+  const shapes = trialFrame
+    ? trialFrame.pieces.map((pose) => ({ p: parts.get(pose.fragment?.source ?? pose.id), current: pose }))
+    : ids.map((p) => ({ p, current: undefined }));
   return (
     <section aria-label="Rope workshop" className="rope-work" data-grid={isGrid}>
       <svg
@@ -571,11 +575,10 @@ export function Bench({ initial, guide, done }: { initial?: string; guide?: Guid
                 </text>
               </>
             )}
-            {ids.map((p) => {
-              const current = trialFrame?.pieces.find((t) => t.id === p.id);
-              if (trialFrame && !current) return null;
+            {shapes.map(({ p, current }) => {
+              if (!p) return null;
               const shown = ghost?.id === p.id ? ghost : p;
-              const [l, y, d] = sizeOf(p);
+              const [l, y, d] = current?.fragment?.size ?? sizeOf(p);
               const points = [-1, 1].flatMap((x) =>
                 [-1, 1].flatMap((v) =>
                   [-1, 1].map((z) => {
@@ -588,12 +591,12 @@ export function Bench({ initial, guide, done }: { initial?: string; guide?: Guid
               const centre = screen(current?.centre ?? [p.x, p.y, p.z]);
               return (
                 <g
-                  key={p.id}
+                  key={current?.id ?? p.id}
                   stroke={p.id === part ? amber : stone ? '#adae9f' : '#d3a768'}
                   fill={stone ? '#6b726e' : '#79502e'}
                   strokeWidth={1.5}
                 >
-                  {p.cargo ? (
+                  {p.cargo && !current?.fragment ? (
                     <circle cx={centre.x} cy={centre.y} r={(l * frame.scale) / 2} />
                   ) : (
                     [
