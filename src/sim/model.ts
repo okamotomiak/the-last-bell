@@ -26,6 +26,10 @@ export interface Rig {
   dx: number; dz: number; threshold: number;
   /** Two hand-drawn wire ends, in ground coordinates relative to the first timber. */
   wire?: [number,number,number,number];
+  /** A trip cord holds this much of a cable in reserve. Older catches sever
+   * their fastening instead. The target is the owning fastening, never an
+   * index into the array or a kind of load. */
+  payout?: number;
   lift?: string; weight?: string; lower?: true;
 }
 export const simpleCord: Rig = { mode: 'cord', dx: 0, dz: -1.25, threshold: 150 };
@@ -33,7 +37,8 @@ export function cleanRig(r?: Rig): Rig | undefined {
   if (!r || !['cord','lever','wire','plate','weak'].includes(r.mode)) return;
   const clip = (n: number, lo: number, hi: number, fallback: number) => Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
   const wire = r.mode === 'wire' && Array.isArray(r.wire) && r.wire.length === 4 && r.wire.every(Number.isFinite) ? r.wire : undefined;
-  return { mode: r.mode, ...(wire ? {wire, dx:(wire[0]+wire[2])/2, dz:(wire[1]+wire[3])/2} :
+  return { mode: r.mode, ...(wire && r.payout !== undefined && Number.isFinite(r.payout) && {payout:r.payout}),
+    ...(wire ? {wire, dx:(wire[0]+wire[2])/2, dz:(wire[1]+wire[3])/2} :
     {dx: clip(r.dx,-6,6,0), dz: clip(r.dz,-6,6,-1.25)}),
     threshold: r.mode === 'weak' ? clip(r.threshold,5,95,50) : clip(r.threshold,50,400,150),
     ...(r.lower === true && {lower: true}), ...(typeof r.lift === 'string' && { lift: r.lift }), ...(typeof r.weight === 'string' && { weight: r.weight }) };
@@ -58,12 +63,19 @@ export function wireError(p: Piece, s: Scenario, rig: Rig) {
 }
 /** Freely placed knots live in the same local space as the piece's selection box. */
 export type Cable = {a:V3;b:V3;via?:{id:string;point:V3};slack?:number};
-export interface Fastening { cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
+export interface Fastening { pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
 /** Something left lying or leaning after a survival wave, at any angle. */
 export interface Rubble { id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+/** Long Siege resumes a running mechanism, including its real resting
+ * transforms. These are runtime data, never part of a reusable trap plan. */
+export interface RigMotion {
+  paid: { id: string; rig: Rig }[];
+  poses: { id: string; p: V3; q: Q4; velocity: V3; spin: V3 }[];
+}
 export interface Blueprint {
+  rigMotion?: RigMotion;
   version: 2; scenario: string; scenarioVersion: number; seed: number;
   pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[];
 }
@@ -430,11 +442,22 @@ export const fasteningMembers = (f: Fastening) => [f.a, f.b, ...(f.cable?.via ? 
 export const cableHost = (p: Piece) => !p.fixed && !p.sling && !p.cargo &&
   ['post','beam','plank','brace','stone','block','merlon'].includes(p.kind);
 export const knotAt = (p:Piece, point:V3) => add([p.x,p.y,p.z],rot(pieceQ(p),point));
+export const MAX_SLACK = 6;
+export function payoutError(f: Fastening) {
+  const r = f.rig;
+  if (r?.payout === undefined) return null;
+  if (!f.cable || r.mode !== 'wire' || !r.wire || r.lift || r.weight || !Number.isFinite(r.payout) ||
+      r.payout < .05 || r.payout + (f.cable.slack ?? 0) > MAX_SLACK)
+    return 'Reduce initial slack to leave room for the tripwire (6 m total).';
+  return null;
+}
 export function cableError(f: Fastening, pieces: Piece[]): string | null {
   const c = f.cable;
   if (!c || f.kind !== 'rope' || f.a === f.b || (c.via !== undefined && (!c.via?.id || [f.a,f.b].includes(c.via.id))))
     return 'Choose a different part for each point';
-  if (c.slack !== undefined && (!Number.isFinite(c.slack) || c.slack < 0 || c.slack > 6)) return 'Invalid rope slack';
+  if (c.slack !== undefined && (!Number.isFinite(c.slack) || c.slack < 0 || c.slack > MAX_SLACK)) return 'Invalid rope slack';
+  const pay = payoutError(f);
+  if (pay) return pay;
   let last:V3 | undefined;
   const knots = [{id:f.a,point:c.a},...(c.via ? [c.via] : []),{id:f.b,point:c.b}];
   for (const {id,point} of knots) {
@@ -510,6 +533,8 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
   if (s.fixed) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
     if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const rig = f.kind === 'rope' && cleanRig(f.rig);
+    if (f.pivot !== undefined && (f.pivot !== true || f.kind !== 'iron' || f.cable || f.rig)) fail('Invalid pivot');
+    if (payoutError(f)) fail('Invalid tripwire payout');
     if (f.rig?.wire !== undefined && (!rig || !rig.wire || !ids.has(f.a) || wireError(pieces.find(p=>p.id===f.a)!,s,rig))) fail('Invalid tripwire');
     if (f.cable !== undefined) {
       const error = cableError(f,pieces);
@@ -526,7 +551,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       if (f.b !== 'ground' || f.kind !== 'rope') fail('Suspended loads need a release rope');
     } else if (!fastenKinds(ids.get(f.a), ids.get(f.b)).includes(f.kind)) fail('That fastening does not suit those pieces');
     seen.add(k);
-    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(rig && { rig }) });
+    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.pivot && {pivot:true}), ...(rig && { rig }) });
   }
   const units: Unit[] = [];
   if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 60)) fail('Bad defender list');

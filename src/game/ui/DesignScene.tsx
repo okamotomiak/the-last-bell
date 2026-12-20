@@ -1,0 +1,217 @@
+'use client';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import * as T from 'three';
+import type { Blueprint, Piece, V3 } from '../../sim/model.ts';
+import { wirePoints } from '../../sim/model.ts';
+import { HZ } from '../../sim/tune.ts';
+import { bench } from '../designer.ts';
+import { alive, frameAt, indexOf, POSE, pose, ropeVersions, type Recording } from '../recording.ts';
+import { Painter, pieceThing, makeTies } from '../view/painter.ts';
+import { loadKit } from '../view/field-kit.ts';
+import { loadRetinue } from '../view/retinue.ts';
+import { loadStonewatch } from '../view/stonewatch.ts';
+import { cableRoute, drawCable } from '../view/cableArt.ts';
+import type { Space } from './designerSpace.ts';
+
+export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
+  const pieces = new Map(bp.pieces.map((p) => [p.id, p]));
+  const routes = rec
+    ? ropeVersions(rec.blueprint, rec.cableEdits)
+        .filter((q) => q.from <= tick && q.until > tick)
+        .map((q) => q.f)
+    : bp.fastenings;
+  const frame = rec ? frameAt(rec, tick) : 0,
+    idx = rec ? indexOf(rec) : undefined;
+  const xf = new Float32Array(POSE),
+    rot = new T.Quaternion(),
+    pt = new T.Vector3();
+  return routes.flatMap((f) => {
+    const first = pieces.get(f.a);
+    if (!first || !f.cable || (idx?.released.get(f.id) ?? Infinity) <= tick) return [];
+    const route = cableRoute(f, first, pieces);
+    if (!route) return [];
+    const ends = [route.a, ...(route.via ? [route.via] : []), route.b];
+    if (rec)
+      for (const end of ends) {
+        const i = idx!.slot.get(end.piece.id);
+        if (i === undefined || !alive(rec.bodies[i], tick) || !pose(rec, i, tick, frame, xf)) return [];
+        end.pos.copy(end.local).applyQuaternion(rot.fromArray(xf, 3)).add(pt.fromArray(xf));
+      }
+    const points = ends.map((a) => a.pos.toArray() as V3);
+    const wire = f.rig?.wire ? wirePoints(first, bench, f.rig) : undefined;
+    const segments: [V3, V3][] = [];
+    drawCable(
+      route,
+      (a, b, width) => {
+        if (width === 0.054) segments.push([a.toArray(), b.toArray()]);
+      },
+      '',
+    );
+    return [{ f, points, wire, route, segments }];
+  });
+}
+export type Routes = ReturnType<typeof linesAt>;
+export interface Film {
+  rec: Recording;
+  tick: number;
+  end: number;
+  tension: Record<string, number>;
+}
+type Props = {
+  space: Space;
+  bp: Blueprint;
+  ghost?: Piece;
+  invalid?: boolean;
+  selected?: string;
+  routes: Routes;
+  film?: Film;
+  moving?: boolean;
+};
+
+function sceneFor(canvas: HTMLCanvasElement) {
+  const r = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  r.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  r.toneMapping = T.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.14;
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = T.PCFShadowMap;
+  const scene = new T.Scene(),
+    painter = new Painter();
+  painter.people.gore = false;
+  const light = new T.DirectionalLight('#ffe8be', 2.45);
+  light.position.set(-6, 12, 6);
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  Object.assign(light.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.4, far: 50 });
+  light.shadow.normalBias = 0.024;
+  light.shadow.bias = -0.00035;
+  const floor = new T.Mesh(new T.PlaneGeometry(20, 14), new T.ShadowMaterial({ opacity: 0.42 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.01;
+  floor.receiveShadow = true;
+  const cord = new T.InstancedMesh(
+    new T.CylinderGeometry(0.5, 0.5, 1, 9),
+    new T.MeshStandardMaterial({ roughness: 0.76 }),
+    2048,
+  );
+  cord.frustumCulled = false;
+  scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group);
+  let active = true,
+    redraw = () => {};
+  const wood = loadStonewatch()
+    .then((k) => {
+      if (active) {
+        painter.install(k);
+        redraw();
+      }
+    })
+    .catch(() => {});
+  const people = loadRetinue()
+    .then((k) => {
+      if (active) {
+        painter.people.install(k);
+        redraw();
+      }
+    })
+    .catch(() => {});
+  Promise.all([loadKit(), wood, people])
+    .then(([kit]) => {
+      if (active) {
+        painter.installKit(kit);
+        redraw();
+      }
+    })
+    .catch(() => {});
+  const Y = new T.Vector3(0, 1, 0),
+    delta = new T.Vector3(),
+    mid = new T.Vector3(),
+    scale = new T.Vector3(),
+    q = new T.Quaternion();
+  const matrix = new T.Matrix4(),
+    color = new T.Color();
+  const draw = (a: T.Vector3, b: T.Vector3, d: number, c: string) => {
+    const length = delta.subVectors(b, a).length();
+    if (length < 0.0001 || cord.count >= cord.instanceMatrix.count) return;
+    matrix.compose(mid.lerpVectors(a, b, 0.5), q.setFromUnitVectors(Y, delta.normalize()), scale.set(d, length, d));
+    cord.setMatrixAt(cord.count, matrix);
+    cord.setColorAt(cord.count++, color.set(c));
+  };
+  const span = (a: V3, b: V3, d: number, c: string) => draw(new T.Vector3(...a), new T.Vector3(...b), d, c);
+  let width = 0,
+    height = 0;
+  return {
+    draw({ space, bp, ghost, invalid, selected, film, routes, moving }: Props, ties: ReturnType<typeof makeTies>) {
+      redraw = () => {
+        const { camera, w, h } = space;
+        if (width !== w || height !== h) {
+          r.setSize(w, h, false);
+          width = w;
+          height = h;
+        }
+        const tick = film?.tick ?? 0;
+        const rec = film?.rec?.frames.length ? film.rec : null;
+        const still = rec ? [] : bp.pieces.filter((p) => !moving || p.id !== ghost?.id).map((p) => pieceThing(p));
+        painter.paint({
+          time: tick / HZ,
+          dt: 1 / 60,
+          tick,
+          rec,
+          still,
+          ghosts: ghost ? [pieceThing(ghost, invalid ? 2 : 1)] : [],
+          blueprint: bp,
+          ties,
+          sel: null,
+          target: null,
+          overlay: false,
+          only: null,
+          wind: 0,
+          hide: null,
+          lens: null,
+        });
+        cord.count = 0;
+        for (const { route, wire, f, points } of routes) {
+          drawCable(route, draw, selected === f.id ? '#ffd777' : '#dfb377');
+          if (!wire) continue;
+          const [a, b] = wire,
+            start = points[0],
+            heel: V3 = [start[0], 0.035, start[2]];
+          span(start, heel, 0.034, '#e59752');
+          span(heel, a, 0.034, '#e59752');
+          span(a, b, 0.045, '#fd7145');
+          for (const [x, y, z] of wire) span([x, 0, z], [x, y + 0.17, z], 0.084, '#ce8b52');
+        }
+        cord.instanceMatrix.needsUpdate = true;
+        if (cord.instanceColor) cord.instanceColor.needsUpdate = true;
+        r.render(scene, camera);
+      };
+      redraw();
+    },
+    dispose() {
+      active = false;
+      painter.dispose();
+      floor.geometry.dispose();
+      floor.material.dispose();
+      light.shadow.dispose();
+      cord.dispose();
+      cord.geometry.dispose();
+      cord.material.dispose();
+      r.dispose();
+    },
+  };
+}
+
+export function DesignScene(props: Props) {
+  const el = useRef<HTMLCanvasElement>(null);
+  const art = useRef<ReturnType<typeof sceneFor> | null>(null);
+  const ties = useMemo(() => makeTies(props.bp, []), [props.bp]);
+  useLayoutEffect(() => {
+    const scene = sceneFor(el.current!);
+    art.current = scene;
+    return () => {
+      art.current = null;
+      scene.dispose();
+    };
+  }, []);
+  useLayoutEffect(() => art.current?.draw(props, ties), [props, ties]);
+  return <canvas ref={el} aria-label="3D working model" />;
+}

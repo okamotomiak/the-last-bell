@@ -1,0 +1,77 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { Simulation, type Out } from '../sim/sim.ts';
+import { type Blueprint, type V3 } from '../sim/model.ts';
+import { HZ, SETTLE } from '../sim/tune.ts';
+import { addBuilt, type Recording } from './recording.ts';
+import { bench } from './designer.ts';
+
+// Same engine, contacts, freely moving bodies and pathfinding as a siege.
+// Only the floor, weather and entry are controlled. No test-only forces.
+export const testLimit = 30 * HZ;
+export type Snip = { kind: 'cord' | 'rope'; id: string };
+export type TestCommand = { start: Blueprint; scout?: V3 } | { steps: number; snip?: Snip };
+export type Feedback = { tick: number; data: Out; message?: string; tension: Record<string, number> };
+export class DesignTest {
+  sim: Simulation;
+  start?: V3;
+  constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3) {
+    this.sim = new Simulation(R, structuredClone(bp), bench);
+    this.start = scout;
+  }
+  advance(steps: number, cut?: Snip): Feedback {
+    const s = this.sim;
+    let message: string | undefined;
+    if (cut) {
+      const link = s.links.find((q) => q.id === cut.id && q.cable);
+      if (!link) message = 'That rope has already gone.';
+      else if (cut.kind === 'cord') {
+        if (!s.rigging.cutWire(cut.id))
+          message = s.bp.fastenings.some((f) => f.id === cut.id && s.isPaid(f))
+            ? 'This wire is already open.'
+            : 'No tripwire is linked to this rope.';
+      } else s.release(link, null, s.flex(link), 'You cut the rope.');
+      s.flush();
+    }
+    for (let i = 0; i < steps && s.tick < testLimit && !s.ended; i++) {
+      if (s.tick === SETTLE && this.start) {
+        const [x, , z] = this.start;
+        // Recheck after gravity has settled the pieces. A loose part may
+        // now be occupying what was a clear entry on the drawing grid.
+        const blocked = s.w.intersectionWithShape({ x, y: 0.98, z }, { x: 0, y: 0, z: 0, w: 1 }, new s.R.Capsule(0.62, 0.34));
+        if (blocked) message = 'A part fell onto the raider start. Edit and move the start to clear ground.';
+        else s.units.recruit('footman', x, z);
+      }
+      s.step();
+    }
+    const data = s.drain();
+    if (!data.frames.length || data.frames.at(-1)!.tick !== s.tick) {
+      s.flush();
+      data.frames.push(...s.drain().frames);
+    }
+    return {
+      tick: s.tick,
+      data,
+      message,
+      tension: Object.fromEntries(s.links.filter((q) => q.cable).map((q) => [q.id, s.flex(q)])),
+    };
+  }
+  free() {
+    this.sim.free();
+  }
+}
+export function applyTest(rec: Recording, { data }: Feedback) {
+  // The off-board bell is the scout's navigation target, not a workshop
+  // part. Retain slots for frame decoding, hide only its visual assembly.
+  for (const b of data.bodies) rec.bodies[b.slot] = b.frame || b.kind === 'bell' ? { ...b, died: b.born } : b;
+  for (const f of data.frames) {
+    if (rec.frames.at(-1)?.tick === f.tick) rec.frames.pop();
+    rec.frames.push(f);
+  }
+  rec.events.push(...data.events);
+  rec.notes.push(...data.notes);
+  rec.aims.push(...data.aims);
+  rec.shots.push(...data.shots);
+  rec.wounds!.push(...data.wounds);
+  rec.moods!.push(...data.moods);
+  addBuilt(rec, data.built);
+}

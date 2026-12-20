@@ -46,7 +46,7 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
 const swingIcon = (k: string) => k === 'beam' ? 'swing' : k === 'stone' ? 'swing-stone' : 'swing-deck';
-function Tile({ t, left, kits }: { t: Tool; left: number; kits: boolean }) {
+function Tile({ t, left }: { t: Tool; left: number }) {
   const on = useGame(g => g.tool === t && !(t === 'logroll' && g.wall.plan)), a = about(t)!;
   const {tree,swing,postHeight,deadfall,stones} = useGame(g=>g.wall);
   const anchor = t==='post' && tree, load = t==='logroll' ? swing : undefined;
@@ -57,16 +57,15 @@ function Tile({ t, left, kits }: { t: Tool; left: number; kits: boolean }) {
   const icon = drop || (load ? swingIcon(load) : anchor ? 'tree' : t);
   const [pic, setPic] = useState<string | null>(painted(icon));
   useEffect(() => setPic(painted(icon) ?? thumb(t)), [icon,t]);
-  const price = `${kits ? 'Trap kits · ' : ''}${shown}, ${credits} credits on flat ground, ties included. ${drop ? dropHint(drop) : load ? 'Two trees, a hanging load and a tripwire.' : anchor ? 'Supports a hanging load.' : a.line}`;
+  const price = `${shown}, ${credits} credits on flat ground, ties included. ${drop ? dropHint(drop) : load ? 'Two trees, a hanging load and a tripwire.' : anchor ? 'Supports a hanging load.' : a.line}`;
   return <button type="button" className="tile" data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
     {pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />}
-    <span>{kits && !drop && !load ? 'Trap kits' : shown}</span><i className="num">{credits}</i><Kbd k={t} />
+    <span>{shown}</span><i className="num">{credits}</i><Kbd k={t} />
   </button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
 export function Dock() {
-  const practice = useGame(g => !!g.practice);
   const drawing = useDrawing();
   const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), [far, setFar] = useState<'next' | 'back' | null>(null);
   useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [s]);
@@ -90,27 +89,27 @@ export function Dock() {
       {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
         onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
-        {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} kits={t==='logroll' && !s.fixed && s.allowed.includes('post') && s.allowed.includes('beam')} />)}{g.kinds.includes('logroll') && <TrapTile />}</div></div>)}
+        {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} />)}{g.kinds.includes('logroll') && <TrapTile designer={!s.fixed} />}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
-      {!practice && <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>}
+      <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
     </section>
   );
 }
 /** Opens this object's page in the field guide. */
-export const About = ({ id }: { id: string }) => (useGame(g=>!!g.practice) || id === 'erase' || !canRead() ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
+export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
-function KitHint() {
+function LogHint() {
   const s=useScenario();
-  return <p className="tip panel"><b>Log roll. </b>{!s.fixed && s.allowed.includes('post') && s.allowed.includes('beam') ? 'Choose Trap type to switch to a swinging load or deadfall.' : about('logroll')?.line} <About id="logroll"/></p>;
+  return <p className="tip panel"><b>Log roll. </b>{!s.fixed && s.allowed.includes('post') && s.allowed.includes('beam') ? 'Hook the rack onto a wall edge. For your own design choose Designer.' : about('logroll')?.line} <About id="logroll"/></p>;
 }
 export function Tip() {
   const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall', 'dialog'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
-  if (!tag && tool==='logroll' && !wall.plan && !wall.swing && !wall.deadfall && !ledger) return <KitHint/>;
+  if (!tag && tool==='logroll' && !wall.plan && !wall.swing && !wall.deadfall && !ledger) return <LogHint/>;
   if (!tag && tool==='logroll' && wall.plan) return <p className="tip panel"><b>{wall.plan.name}</b> · Turn to aim. Place the entire trap on level ground.</p>;
   if (!tag && tool==='logroll' && wall.deadfall) return <p className="tip panel"><b>{dropTitle(wall.deadfall)}</b> · {dropHint(wall.deadfall)} Select the deck to change its release.</p>;
   if (!tag && tool==='logroll' && wall.swing) return <p className="tip panel">Place both trees together. Select the hanging load to adjust its release.</p>;
-  if (!tag && tool==='post' && wall.tree) return <p className="tip panel">Place two trees on level ground, then select either tree to hang a load.</p>;
+  if (!tag && tool==='post' && wall.tree) return <p className="tip panel">Plant on level ground. Use Ropes to connect a beam, deck or other piece.</p>;
   if (tag?.error) return <p className="tip panel blocked" role="status"><b>× {tag.error}</b>{tag.n > 0 && <span> · {tag.n} valid</span>}</p>;
   if (tag && tag.base !== undefined) return <aside className="tip panel quote" aria-label="Placement details" role="status">
     <header><b>{tool==='logroll' && wall.plan ? wall.plan.name : tool==='logroll' && wall.deadfall ? dropTitle(wall.deadfall) : tool==='logroll' && wall.swing ? 'Swinging '+(wall.swing==='beam'?'log':SPEC[wall.swing].name.toLowerCase()) :
@@ -136,23 +135,6 @@ export function Adjust() {
       {tool === 'logroll' && <TrapPicker/>}
       {!s.fixed && (!ledger || !lockOf('logroll',ledger.known)) && s.allowed.includes('logroll') && s.allowed.includes('post') && <>
         {tool === 'post' && <Seg label="Anchor" value={!!wall.tree} of={[[false,'Post'],[true,'Tree anchor']]} go={tree => size({tree})} />}
-        {tool === 'logroll' && !wall.plan && <div className="choose panel trap-picker">
-          <label>Trap type
-            <select aria-label="Trap type" value={wall.deadfall ?? wall.swing ?? 'roll'} onChange={e => {
-              const v = e.target.value;
-              size({swing: v==='beam' || v==='stone' || v==='plank' ? v : undefined,
-                deadfall: v==='grate' || v==='chute' ? v : undefined});
-            }}>
-              <option value="roll">Log roll</option>
-              {([['beam','Swing log'],['stone','Swing stone'],['plank','Swing deck']] as const)
-                .filter(([k])=>s.allowed.includes(k) && (!ledger || !lockOf(k,ledger.known)))
-                .map(([k,name]) => <option key={k} value={k}>{name}</option>)}
-              {(['plank','stone'] as const).every(k=>s.allowed.includes(k) && (!ledger || !lockOf(k,ledger.known))) &&
-                <><option value="grate">Drop grate</option><option value="chute">Rock chute</option></>}
-            </select>
-          </label>
-          {wall.deadfall && <Count label="Stones" n={wall.stones ?? 3} min={1} max={4} go={stones=>size({stones})}/>}
-        </div>}
       </>}
       {tool === 'post' && !wall.tree && !s.fixed &&
         <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
@@ -182,7 +164,7 @@ export function Inspector() {
   return (
     <aside className="panel inspect vellum" aria-label="Selected">
       <header>{pic ? <img className="pic" src={pic} alt="" width={44} height={44} draggable={false} /> : <Icon n={kind} />}<b className={name ? 'folk-name' : undefined}>{name ? <>{name}<small>{label(sel)}</small></> : pieceLabel(sel,p)}</b>{!p?.fixed && <span className="num">{Math.ceil(toolCost(kind)*(p?riseShare(p):1))}</span>}<B n="close" label="Close" go={() => set({ sel: null })} /></header>
-      <p className="dim">{p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'Use two trees to hang a load. Pick the left tree first to swing toward the raiders.' : p?.cargo ? 'Loose boulder. Select the deck to adjust the release.' : p?.sling?.deadfall ? dropHint(p.sling.deadfall) : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? (p.postHeight ?? SPEC.post.size[1]) + ' m post. ' + a.line : a.line}</p>
+      <p className="dim">{p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'A rooted anchor. Choose Ropes to tie a line or add a pulley.' : p?.cargo ? 'Loose boulder. Select the deck to adjust the release.' : p?.sling?.deadfall ? dropHint(p.sling.deadfall) : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? (p.postHeight ?? SPEC.post.size[1]) + ' m post. ' + a.line : a.line}</p>
       {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
       {!p?.tree && !p?.sling && !p?.cargo && <About id={kind} />}
       {p && !p.sling && !p.tree && !p.cargo && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}

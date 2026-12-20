@@ -1,0 +1,164 @@
+import { Box3, OrthographicCamera, Quaternion, Ray, Raycaster, Vector2, Vector3 } from 'three';
+import { centre, eyes, half } from '../designer.ts';
+import { knotAt, pieceQ, sizeOf, type Piece, type V3 } from '../../sim/model.ts';
+import type { Knot } from '../ropeEditor.ts';
+
+export type Viewpoint = 'Angle' | 'Front' | 'Side' | 'Top';
+export type XY = { x: number; y: number };
+export type ViewState = { view: Viewpoint; zoom: number; focus: V3; yaw: number; pitch: number };
+export function viewpoint(view: Viewpoint = 'Angle', zoom = 1): ViewState {
+  return {
+    view,
+    zoom,
+    focus: [0, view === 'Top' ? 0 : 2.15, 0],
+    yaw: view === 'Side' ? -Math.PI / 2 : view === 'Angle' ? 0.48 : 0,
+    pitch: view === 'Top' ? Math.PI / 2 : view === 'Angle' ? 0.48 : 0,
+  };
+}
+export const gap = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y);
+export function onSegment(p: XY, a: XY, b: XY) {
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (gap(a, b) ** 2 || 1)));
+  return gap(p, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+}
+
+export function drawingSpace(w: number, h: number, state: ViewState) {
+  const { focus, zoom, view, yaw, pitch } = state;
+  const scale = Math.max(0.1, Math.min(w / 9.2, h / 7.5) * zoom);
+  const camera = new OrthographicCamera(-w / (2 * scale), w / (2 * scale), h / (2 * scale), -h / (2 * scale), 0.1, 160);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.set(-pitch, yaw, 0);
+  camera.position
+    .set(0, 0, 50)
+    .applyQuaternion(camera.quaternion)
+    .add(new Vector3(...focus));
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  const screen = (a: V3): XY => {
+    const p = new Vector3(...a).project(camera);
+    return { x: ((p.x + 1) * w) / 2, y: ((1 - p.y) * h) / 2 };
+  };
+  const ray = (p: XY): Ray => {
+    const r = new Raycaster();
+    r.setFromCamera(new Vector2((2 * p.x) / w - 1, 1 - (2 * p.y) / h), camera);
+    return r.ray;
+  };
+  const axis = view === 'Top' || view === 'Angle' ? 1 : view === 'Side' ? 0 : 2;
+  const world = (p: XY, plane = 0): V3 => {
+    const r = ray(p);
+    const d = (plane - r.origin.getComponent(axis)) / r.direction.getComponent(axis);
+    return r.at(d, new Vector3()).toArray() as V3;
+  };
+  const hit = (pt: XY, objects: Piece[]) => {
+    const r = ray(pt);
+    let near = Infinity,
+      best: Piece | undefined;
+    for (const p of objects) {
+      const inv = new Quaternion(...pieceQ(p)).invert();
+      const half = new Vector3(...sizeOf(p)).multiplyScalar(0.5);
+      const line = new Ray(
+        r.origin
+          .clone()
+          .sub(new Vector3(...centre(p)))
+          .applyQuaternion(inv),
+        r.direction.clone().applyQuaternion(inv),
+      );
+      // A small grip around thin edges scales with the screen.
+      const point = line.intersectBox(new Box3(half.clone().negate(), half).expandByScalar(4 / scale), new Vector3());
+      if (!point) continue;
+      const depth = point.distanceTo(line.origin);
+      if (depth < near) {
+        near = depth;
+        best = p;
+      }
+    }
+    return best;
+  };
+  const grips = (parts: Piece[]) => parts.flatMap((p) => eyes(p).map((k) => ({ ...screen(knotAt(p, k.point)), k })));
+  const knot = (pt: XY, parts: Piece[], snap: boolean): Knot | undefined => {
+    const body = hit(pt, parts);
+    const targets = body ? [body] : parts;
+    let best: Knot | undefined,
+      d = body ? Infinity : 22;
+    if (!snap && body) {
+      // Select a continuous point on the centre plane of the most visible
+      // face. The inverse rotation also handles diagonals and turned beams.
+      const inv = new Quaternion(...pieceQ(body)).invert(),
+        r = ray(pt);
+      const from = r.origin.sub(new Vector3(...centre(body))).applyQuaternion(inv),
+        v = r.direction.applyQuaternion(inv);
+      const normal = v.toArray().map(Math.abs),
+        i = normal.indexOf(Math.max(...normal));
+      const dims = sizeOf(body);
+      const point = from
+        .addScaledVector(v, -from.getComponent(i) / v.getComponent(i))
+        .toArray()
+        .map((n, j) => Math.min(dims[j] / 2, Math.max(-dims[j] / 2, n))) as V3;
+      return { id: body.id, point };
+    }
+    // In elevation several eyes can project to a single dot. Prefer the
+    // centred attachment so a level deck is not hung by its hidden back edge.
+    let thickness = Infinity;
+    for (const item of grips(targets)) {
+      const dist = gap(item, pt);
+      const through = Math.abs(
+        new Vector3(...item.k.point)
+          .applyQuaternion(new Quaternion(...pieceQ(targets.find((p) => p.id === item.k.id)!)))
+          .getComponent(axis),
+      );
+      if (dist < d - 0.01 || (Math.abs(dist - d) < 0.01 && through < thickness)) {
+        best = item.k;
+        d = dist;
+        thickness = through;
+      }
+    }
+    return best;
+  };
+  const outline = (p: Piece) => {
+    const corners: XY[] = [];
+    const dims = sizeOf(p);
+    for (const x of [-0.5, 0.5])
+      for (const y of [-0.5, 0.5])
+        for (const z of [-0.5, 0.5]) corners.push(screen(knotAt(p, [x * dims[0], y * dims[1], z * dims[2]])));
+    const side = (pts: XY[]) => {
+      const side: XY[] = [];
+      for (const p of pts) {
+        while (side.length > 1) {
+          const a = side.at(-2)!,
+            b = side.at(-1)!;
+          if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
+          side.pop();
+        }
+        side.push(p);
+      }
+      side.pop();
+      return side;
+    };
+    corners.sort((a, b) => a.x - b.x || a.y - b.y);
+    return [...side(corners), ...side(corners.reverse())].map((p) => p.x + ',' + p.y).join(' ');
+  };
+  return { w, h, scale, axis, camera, screen, world, hit, grips, knot, outline };
+}
+export type Space = ReturnType<typeof drawingSpace>;
+export function fitView(state: ViewState, parts: Piece[], w: number, h: number): ViewState {
+  if (!parts.length) return viewpoint(state.view);
+  const min = [Infinity, Infinity, Infinity],
+    max = [-Infinity, -Infinity, -Infinity];
+  for (const p of parts)
+    for (const i of [0, 1, 2]) {
+      min[i] = Math.min(min[i], centre(p)[i] - half(p)[i]);
+      max[i] = Math.max(max[i], centre(p)[i] + half(p)[i]);
+    }
+  min[1] = 0;
+  const focus = min.map((n, i) => (n + max[i]) / 2) as V3;
+  const s = drawingSpace(w, h, { ...state, focus, zoom: 1 });
+  let dx = 0,
+    dy = 0;
+  for (const x of [min[0], max[0]])
+    for (const y of [min[1], max[1]])
+      for (const z of [min[2], max[2]]) {
+        const p = s.screen([x, y, z]);
+        dx = Math.max(dx, Math.abs(p.x - w / 2));
+        dy = Math.max(dy, Math.abs(p.y - h / 2));
+      }
+  return { ...state, focus, zoom: Math.max(0.27, Math.min(2, w / (dx * 2.6), h / (dy * 2.7))) };
+}

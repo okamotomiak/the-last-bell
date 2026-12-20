@@ -2,6 +2,7 @@
 // ordinary yard blueprint, so there is no second copy of the player’s build.
 import {
   cableError,
+  MAX_SLACK,
   cleanRig,
   knotAt,
   sizeOf,
@@ -58,7 +59,12 @@ export function rehang(bp: Blueprint, f: Fastening, end: End, k: Knot): Fastenin
 }
 export function drawWire(p: Piece, f: Fastening, from: V3, to: V3): Fastening {
   const wire: Rig['wire'] = [from[0] - p.x, from[2] - p.z, to[0] - p.x, to[2] - p.z];
-  return { ...f, rig: cleanRig({ ...f.rig, mode: 'wire', threshold: 150, dx: 0, dz: 0, wire }) };
+  // Moving a stake on a saved release must keep its original action.
+  const release = f.rig?.lift || f.rig?.weight || (f.rig?.mode === 'wire' && f.rig.payout === undefined);
+  const rig = f.cable && !release
+    ? { payout: f.rig?.payout ?? Math.min(3, MAX_SLACK - (f.cable.slack ?? 0)) }
+    : f.rig;
+  return { ...f, rig: cleanRig({ ...rig, mode: 'wire', threshold: 150, dx: 0, dz: 0, wire }) };
 }
 export function setLine(bp: Blueprint, sc: Scenario, f: Fastening): Blueprint | string {
   if (f.cable) {

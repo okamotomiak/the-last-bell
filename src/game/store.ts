@@ -41,7 +41,6 @@ const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'bac
 const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single'] as const;
 
 interface State {
-  practice?: {site: Scenario; leave: () => void};
   screen: Screen;
   journey: Journey;
   arrival: boolean;
@@ -265,10 +264,10 @@ export const small = () => typeof innerWidth !== 'undefined' && (innerHeight < 5
 const has = (flag: string) => typeof location !== 'undefined' && new URLSearchParams(location.search).has(flag);
 export const useGame = create<State>((set, get) => {
   const snap = (): Snap => ({ bp: get().bp, sv: get().sv, siege: get().siege });
-  const store = () => { const s = get(); if (s.practice) return; if (modeOf(s.sid) === 'survival') keep('survival', s.sv); else keep(`bp:${s.sid}`, s.bp); };
+  const store = () => { const s = get(); if (modeOf(s.sid) === 'survival') keep('survival', s.sv); else keep(`bp:${s.sid}`, s.bp); };
   let row = '';
   const remember = (p: Partial<State>, tag = '') => { const more = tag && tag === row && get().past.length; row = tag; set({ ...p, past: more ? get().past : [...get().past.slice(-99), snap()], future: [] }); store(); };
-  const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone && !get().practice) keep(`siege:${get().sid}`, to.siege); };
+  const restore = (to: Snap, p: Partial<State>) => { row = ''; const gone = to.siege !== get().siege; set({ ...to, ...p, sel: null }); store(); if (gone) keep(`siege:${get().sid}`, to.siege); };
   return {
     journey:firstJourney(), arrival:false,
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
@@ -277,9 +276,9 @@ export const useGame = create<State>((set, get) => {
     orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
-    pref: p => { set(p); if (get().practice) return; keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
+    pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
-      const s = get(), m = modeOf(s.sid); if (s.practice) return s.practice.site; if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? LONG;
+      const s = get(), m = modeOf(s.sid); if (chapter(s.sid)) return campaignYard(s.sid,s.journey); if (m === 'challenge') return SCENARIOS[s.sid]; if (m === 'survival') return s.sv ? steady(survivalScenario(s.sv)) : SCENARIOS.timber; if (m === 'long') return s.rec?.scenario ?? LONG;
       const x = m === 'simulator' ? { ...s.siege, weather: labWeather(s.dials, s.siege) } : s.siege; return steady(siegeScenario(x, s.bp.pieces.filter(p => p.kind === 'ballista').map(p => p.id)));
     },
     boot: async () => {
@@ -370,7 +369,7 @@ export const useGame = create<State>((set, get) => {
     },
     watch: r => { set({ rec: r }); get().review(); },
     say: m => { clearTimeout(toastT); set({ toast: m }); toastT = setTimeout(() => set({ toast: null }), 4200); },
-    meet: id => { const s = get(); if (s.practice || s.seen.includes(id) || has('bench')) return; const seen = [...s.seen, id]; set({ seen, news: id }); keep('seen', seen); },
+    meet: id => { const s = get(); if (s.seen.includes(id) || has('bench')) return; const seen = [...s.seen, id]; set({ seen, news: id }); keep('seen', seen); },
     setSiege: p => {
       const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = p.shape !== undefined || p.moat !== undefined || p.large !== undefined || p.rocks !== undefined ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
       remember({ siege, bp: lost || bp.units.length < s.bp.units.length ? bp : s.bp }); keep(`siege:${s.sid}`, siege); if (lost) s.say(`${lost} ${lost === 1 ? 'piece does' : 'pieces do'} not fit the new yard. Undo brings them back.`);
@@ -464,7 +463,11 @@ function receive(m: FromWorker) {
     else built.push({ ids: [], at: player.cursor, rope: cmd });
   }
   if (m.built.length) { addBuilt(r, m.built); s.set({ rev: s.rev + 1 }); }
-  if (m.ledger) { const late = (m.heard ?? 0) < told; if (!late) { for (const [k, n] of Object.entries(m.ledger.used)) used[k] = Math.max(used[k] ?? 0, n); s.set({ ledger: m.ledger, ...(m.live ? { bp: wholeYard({ ...s.bp, ...m.live }) } : {}) }); } }
+  if (m.ledger && (m.heard ?? 0) >= told) {
+    for (const [k, n] of Object.entries(m.ledger.used)) used[k] = Math.max(used[k] ?? 0, n);
+    // Saved motion is a one-time input to the worker. A live survey supersedes it.
+    s.set({ ledger: m.ledger, ...(m.live ? { bp: wholeYard({ ...s.bp, rigMotion: undefined, ...m.live }) } : {}) });
+  }
   for (const e of m.events) if (e.type === 'refused') s.say(e.observed); else if (e.type === 'moved' || e.type === 'noway') player.sent = { p: e.pos, ok: e.type === 'moved', text: e.type === 'noway' ? e.observed : '', at: performance.now() };
   perf.simMs += m.ms;
   perf.simTicks += m.ticks;

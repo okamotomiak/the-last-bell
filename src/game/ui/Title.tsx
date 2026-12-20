@@ -1,5 +1,6 @@
 'use client';
-import { practiceTraps } from '../practice.ts';
+import './designerEntry.css';
+import { openDesigner } from '../designMode.ts';
 import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { toRoad } from '../campaign/navigation.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
@@ -44,7 +45,8 @@ function TitleMenu() {
       </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
       <button type="button" className="go campaign-entry" autoFocus onClick={()=>toRoad()}>Campaign<small>{journey.wins===12?'Campaign complete':journey.begun.length?'Act '+(journey.wins<4?'I':journey.wins<8?'II':'III')+' · '+journey.wins+' of 12 held':'Act I · The Night of the Bell'}</small></button>
       <div className="resume-line">{coach >= 0 && sid !== 'long' || SCENARIOS[sid]?.convoy ? <button type="button" className="btn" onClick={() => void open('timber')}>Start building</button> : <button type="button" className="btn" onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
-        <button type="button" className="btn learn-trap" onClick={() => practiceTraps()}><img src="/ui/icons/rope.webp" alt="" width={24} height={24}/>Trap lessons</button>
+        <button type="button" className="btn learn-trap" onClick={() => openDesigner()}><img src="/ui/icons/designer.webp" alt="" width={24} height={24}/>Trap designer</button>
+        <button type="button" className="btn learn-trap" onClick={() => openDesigner({lesson:true})}><img src="/ui/icons/rope.webp" alt="" width={24} height={24}/>Trap lessons</button>
       </div><div className="modes">
         <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards to hold, ${CHALLENGES.filter(id => SCENARIOS[id].fixed).length} with a castle already built`} go={() => set({ screen: 'challenges' })} />
         <Mode emblem="survival" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />

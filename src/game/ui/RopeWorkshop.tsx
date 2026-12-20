@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { create } from 'zustand';
 import { Spherical, Vector3 } from 'three';
 import {
+  MAX_SLACK,
   cableHost,
   pieceLabel,
   knotAt,
@@ -16,8 +17,7 @@ import {
 } from '../../sim/model.ts';
 import { add, rot } from '../../sim/math.ts';
 import { attached, movePiece } from '../editing.ts';
-import { practiceTraps } from '../practice.ts';
-import type { WorkshopState, Cue } from '../trapLessons.ts';
+import { openDesigner } from '../designMode.ts';
 import { useGame } from '../store.ts';
 import { live } from '../view/live.ts';
 import { connect, drawWire, knots, knotWorld, lengthOf, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
@@ -55,14 +55,14 @@ export function RopeTile() {
     </button>
   );
 }
-export function RopeWorkshop({ observe, path }: Coaching) {
+export function RopeWorkshop() {
   const { active, id } = workshop();
   const { sid, phase, tool, playing, screen } = usePick('sid', 'phase', 'tool', 'playing', 'screen');
   const on = active && screen === 'play' && tool === 'fasten' && (phase === 'build' || (phase === 'run' && !playing));
   useEffect(() => {
     if (active && !on) exitRopes();
   }, [active, on]);
-  return on ? <Bench key={sid} initial={id} observe={observe} path={path} /> : null;
+  return on ? <Bench key={sid} initial={id} /> : null;
 }
 type Mode = 'line' | 'move' | 'via' | 'wire' | 'edit';
 type Grab = { start: XY; last: XY; id?: string; end?: End; stake?: 0 | 1; part?: Piece; knot?: Knot; pan?: boolean };
@@ -85,8 +85,7 @@ function focus(bp: Blueprint, w: number, h: number, id?: string): Frame {
   return { centre, scale: Math.max(24, Math.min(w / 10, (h - 110) / 6.5)) };
 }
 
-type Coaching = { observe?: (s: WorkshopState) => void; path?: Cue['path'] };
-function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: string }) {
+function Bench({ initial }: { initial?: string }) {
   const { bp, edit, undo, redo, past, future, phase, fastenWith } = usePick(
     'bp',
     'edit',
@@ -126,21 +125,6 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
   }, [bp, start]);
   const [paused, pause] = useState(false);
   const [trialId, setTrialId] = useState<string>();
-  const testedBuild = useRef<Blueprint | null>(null);
-  useLayoutEffect(() => {
-    observe?.({
-      mode,
-      view,
-      selected,
-      first: start,
-      stake,
-      testing,
-      trial,
-      testedBuild: testedBuild.current ?? undefined,
-      trialId,
-      complete,
-    });
-  }, [observe, mode, view, selected, start, stake, testing, trial, trialId, complete, bp]);
   const [, refresh] = useState(0);
   useLayoutEffect(() => {
     const box = svg.current!;
@@ -182,7 +166,6 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
     worker.current?.terminate();
     worker.current = null;
     busy(false);
-    testedBuild.current = null;
     simulate(undefined);
     seek(0);
     pause(false);
@@ -206,7 +189,6 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
       if (worker.current !== job) return;
       resetTrial();
       if (result) {
-        testedBuild.current = bp;
         simulate(result);
         if (view === 'yard') switchView('side');
       } else warn('Could not test this layout. The yard is unchanged.');
@@ -267,8 +249,7 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
   }
   const ghost = drag?.part && hover ? moved(drag, hover) : undefined;
   function switchView(next: View) {
-    if (observe && next === 'plan') reframe({ centre: [0, 0, 1.25], scale: Math.max(10, Math.min(w / 10, (h - 158) / 8)) });
-    else if (view === 'yard' || next === 'yard' || next === 'plan' || (observe && view === 'plan'))
+    if (view === 'yard' || next === 'yard' || next === 'plan')
       reframe(focus(bp, w, h, f?.a ?? part));
     viewAs(next);
     point(undefined);
@@ -427,6 +408,7 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
       return;
     }
     if (mode === 'wire' && f) {
+      if (f.cable && (f.rig?.lift || f.rig?.weight)) return warn('Remove the gate release before adding a tripwire.');
       const a = stake ?? (pulled ? ground(g.start) : undefined);
       if (a) apply(drawWire(host(f.a), f, a, ground(pt)));
       else stakeAt(ground(pt));
@@ -741,18 +723,6 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
         {lineStart && mode === 'line' && (
           <circle cx={lineStart.x} cy={lineStart.y} r={9} fill={blue} stroke="#173b36" strokeWidth={3} />
         )}
-        {lessonPath && !editing && (
-          <polyline
-            points={path(lessonPath.map((p) => screen(p)))}
-            stroke="#ffcb61"
-            opacity=".85"
-            strokeWidth="6"
-            strokeDasharray="11 7"
-            fill="none"
-            pointerEvents="none"
-            data-lesson-path
-          />
-        )}
       </svg>
       <div className="rope-head panel">
         <div className="rope-row">
@@ -776,7 +746,6 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
               </button>
               <button
                 className="btn"
-                data-school-undo={observe ? true : undefined}
                 disabled={build && !past.length}
                 onClick={() => {
                   clearGesture();
@@ -827,11 +796,11 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
               Test {f ? 'release' : 'gravity'}
             </button>
           )}
-          {!editing && build && !observe && (
+          {!editing && build && (
             <button
               className="btn rope-learn"
               type="button"
-              onClick={() => practiceTraps(() => workshop.setState({ active: true, id: f?.id }))}
+              onClick={() => openDesigner({lesson:true})}
             >
               Trap lessons
             </button>
@@ -923,7 +892,7 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
                               aria-label="Rope slack"
                               aria-valuetext={(f.cable.slack ?? 0).toFixed(2) + ' m'}
                               min={0}
-                              max={3}
+                              max={MAX_SLACK - (f.rig?.payout ?? 0)}
                               step={0.05}
                               value={f.cable.slack ?? 0}
                               onChange={(e) =>
@@ -947,6 +916,13 @@ function Bench({ initial, observe, path: lessonPath }: Coaching & { initial?: st
                     <button className="btn" data-rig="wire" aria-pressed={mode === 'wire'} onClick={() => tool('wire')}>
                       {f.rig?.wire ? 'Redraw wire' : 'Add tripwire'}
                     </button>
+                    {build && f.rig?.payout !== undefined && f.cable && (
+                      <label>Let out {f.rig.payout.toFixed(2)} m
+                        <input aria-label="Let out on trip" type="range" min={0.05} step={0.05}
+                          max={Math.max(0.05, MAX_SLACK - (f.cable.slack ?? 0))} value={f.rig.payout}
+                          onChange={e => apply({...f,rig:{...f.rig!,payout:+e.target.value}},'payout-'+f.id)}/>
+                      </label>
+                    )}
                     {f.rig?.wire && (
                       <button className="btn" onClick={() => apply({ ...f, rig: undefined })}>
                         Clear wire

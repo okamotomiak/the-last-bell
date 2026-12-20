@@ -28,20 +28,17 @@ export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase ===
 export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.sling ? 'logroll' : p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
     wall: { ...g.wall, plan:undefined, tree:p.tree, postHeight:p.postHeight, deadfall:p.sling?.deadfall, stones:p.sling?.deadfall?g.bp.pieces.filter(q=>q.cargo===p.id).length:g.wall.stones, swing:p.sling && !p.sling.deadfall ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
 export const duplicate = () => copy(G().sel);
-let last: Tool | null = null, practiceLast: Tool | null = null;
+let last: Tool | null = null;
 useGame.subscribe(g => {
-  if (g.practice) { if (isPlacing(g.tool)) practiceLast = g.tool; return; }
-  practiceLast = null;
   if (isPlacing(g.tool)) last = g.tool;
 });
 /** The piece or person that was in hand most recently. */
-export const lastUsed = () => G().practice ? practiceLast : last;
+export const lastUsed = () => last;
 export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
   const g = G(), L = g.phase === 'run' && g.ledger; if (L && isUnit(tool)) return train(tool); // in the Long Siege they come from a barracks
   const closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
   g.set({ ...(g.wall.plan && { wall: { ...g.wall, plan: undefined } }), tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
-  // The Trap kits slot also opens blueprints. Its own tip follows the chosen
-  // kit, whereas the generic first-use card always describes a log rack.
+  // Plans share a placement slot with the log rack. Show the plan’s own tip.
   if (tool === 'logroll') g.set({ news: null });
   else if (isPlacing(tool)) g.meet(tool);
 };

@@ -111,3 +111,18 @@ test('a mason at work and a reinforced rope are protected from destructive edits
   assert.equal(edit(sim, line, routed).events.at(-1)?.type, 'refused');
   assert.equal(sim.links.find(l => l.id === line.id), link);
 });
+
+test('Long Siege Rebuild remembers an unspent reserve, while autosaving does not reset the live rope', t => {
+  const sim=villageYard(t);
+  const armed={...line,rig:{...wire,payout:2}};
+  assert.ok(edit(sim,null,armed).built.length);
+  assert.ok(sim.rigging.cutWire(armed.id));
+  (sim.realm as unknown as { wave(): void }).wave();
+  const stored=sim.realm!.s.castle!.ties.find(f=>f.id===line.id);
+  assert.equal(sim.survey().fastenings.find(f=>f.id===line.id)?.cable?.slack,2.1);
+  assert.equal(sim.survey().rigMotion?.paid[0].rig.payout,2);
+  assert.equal(stored?.rig?.payout,2);
+  assert.equal(stored?.cable?.slack,.1);
+  assert.equal(sim.survey('live').fastenings.find(f=>f.id===line.id)?.cable?.slack,2.1);
+  assert.equal(sim.rigging.cutWire(armed.id),false);
+});

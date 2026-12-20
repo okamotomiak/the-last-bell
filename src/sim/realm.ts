@@ -117,7 +117,10 @@ export class Realm {
     if (old && !S.rigging.canEdit(id)) return this.no('This rope is gone, reinforced or in use');
     const releaseOnly = old && after && ropeKey({ ...old, rig: undefined }) === ropeKey({ ...after, rig: undefined });
     if (!releaseOnly && ((old && !old.cable) || (after && !after.cable))) return this.no('Use Fasten to change a joint');
-    const { pieces } = S.survey(), rig = cleanRig(after?.rig);
+    const spent=S.spentParts();
+    if([old,after].some(f=>f && fasteningMembers(f).some(key=>spent.has(key))))
+      return this.no('Use Rebuild to reset the released ropes first');
+    const { pieces } = S.survey('live'), rig = cleanRig(after?.rig);
     if (after?.rig) {
       if (!rig || ropeKey({ ...after, rig }) !== ropeKey(after)) return this.no('Check the release settings');
       const host = pieces.find(p => p.id === after.a);
@@ -172,7 +175,7 @@ export class Realm {
   }
   private build(pieces: Piece[], ties: Parameters<Simulation['tie']>[0][], units: Unit[]) {
     const S = this.sim, s = this.s; if (S.result) return; if (units.length) return this.no(this.whole('barracks') ? 'Order soldiers at the barracks' : 'Build a barracks first'); const lock = pieces.map(p => lockOf(p.kind, s.known) ?? (p.sling || p.tree ? lockOf('logroll',s.known) : null)).find(Boolean) ?? ties.map(f => tieLock(f.kind, s.known)).find(Boolean); if (lock) return this.no(`${lock.name} has to be worked out first`);
-    const now = S.survey(), all = [...now.pieces];
+    const now = S.survey('live'), all = [...now.pieces];
     if (pieces.some(p => p.sling?.deadfall || p.cargo)) {
       const order = (p: Piece) => p.cargo ? 2 : p.sling ? 1 : 0;
       pieces = [...pieces].sort((a, b) => order(a) - order(b));
@@ -205,6 +208,16 @@ export class Realm {
     if (!this.pay(priceOf({ pieces, fastenings: ties }))) return;
     for (const p of pieces) { S.raise(p); this.bought.set(p.id, S.tick); s.used[p.kind] = Math.max(s.used[p.kind] ?? 0, +p.id.split('-')[1]); if (isBuilding(p.kind)) { this.s.sites[p.id] = { done: 0, want: SITE[p.kind].hands }; this.found(p, 0); } }
     for (const f of ties) if (fasteningMembers(f).every(id => S.body(id))) S.tie(f); S.built(pieces, []);
+    // A player can place, trip and rebuild a blueprint between two wave
+    // snapshots. Keep the paid-for assembly from the moment it exists, even
+    // if the load later splinters or its ropes burn away. Ordinary construction
+    // continues to be recorded at the bell as before.
+    if (ties.some(f=>f.cable)) {
+      const ledger = s.castle ??= {pieces:[],ties:[]};
+      const ids = new Set(pieces.map(p=>p.id)), lines=new Set(ties.map(f=>f.id));
+      ledger.pieces = [...ledger.pieces.filter(p=>!ids.has(p.id)),...pieces];
+      ledger.ties = [...ledger.ties.filter(f=>!lines.has(f.id)),...ties];
+    }
     if (pieces.length) { const p = pieces[0]; S.emit('built', p.id, pieces.length > 1 ? `${pieces.length} pieces went up` : `${label(p.id)} went up`, [p.x, p.y, p.z]); } this.clear(pieces); S.refresh(); this.assign();
   }
   /** Nobody gets walled into a piece: raiders in the way stop it, your own people step aside. */
@@ -213,10 +226,14 @@ export class Realm {
   private clear(pieces: Piece[]) { const S = this.sim; S.refresh(); for (const u of S.units.home) if (!u.b.gone && !u.mem.hidden && pieces.some(p => !isTrap(p.kind) && this.inside(u, p))) this.put(u, u.x, u.z); }
   /** Sets someone down on the nearest free ground. */
   private put(u: Person, x: number, z: number) { const n = this.sim.nav, c = n.nearestFree(Math.max(0, n.cell(x, z)), 1); u.b.rb.setTranslation({ x: n.x(c), y: Math.max(0, n.height[c]) + u.hh + u.r + 0.02, z: n.z(c) }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.x = n.x(c); u.z = n.z(c); u.path = []; u.plannedAt = -1; u.next = this.sim.tick + 1; }
-  /** Pieces of the castle that stood when the last wave came and are gone or knocked over now. */
+  /** The grace period is for correcting placement. A mechanism that has
+   * already fired is used equipment, even if bought a moment ago. */
+  spent(ids:Set<string>){ for(const id of ids)this.bought.delete(id) }
+  /** Pieces from the last wave or a blueprint placed during this wave. */
   private broke(): Piece[] {
     const S = this.sim;
     let armed: Set<string> | undefined;
+    const spent=S.spentParts();
     const supported = new Set<string>();
     for (const l of S.links) if (l.cable) {
       supported.add(l.cable.a.body.id);
@@ -226,7 +243,7 @@ export class Realm {
     return (this.s.castle?.pieces ?? []).filter(p => {
       const b = S.body(p.id);
       if (!b || b.gone) return true;
-      if (!p.cargo && !p.sling?.deadfall) return b.shifted && !supported.has(p.id);
+      if (!p.cargo && !p.sling?.deadfall) return spent.has(p.id) || (b.shifted && !supported.has(p.id));
       // Match survey(): the chute stays on its hinges after its catch is spent.
       armed ??= new Set(S.links.filter(l => l.retainer).map(l => l.b.id));
       return !armed.has(p.cargo ?? p.id) || (!!p.cargo && dist(S.pos(b), b.home) >= .4);
@@ -234,9 +251,9 @@ export class Realm {
   }
   /** Carts off what fell, mends what is worn and puts back what broke, lowest first, as far as the stores go. */
   private rebuild() {
-    const S = this.sim; if (S.result || !this.s.castle) return; const now = S.survey(), keep = new Set(now.pieces.map(p => p.id));
+    const S = this.sim; if (S.result || !this.s.castle) return; const now = S.survey('live'), keep = new Set(now.pieces.map(p => p.id));
     for (const b of [...S.bodies]) if (!b.gone && !b.frame && isPiece(b) && b.side !== 'raid' && !keep.has(b.id)) this.sell(b.id, true);
-    this.mend(null); const after = S.survey(), all = [...after.pieces], have = new Set(all.map(p => p.id)), take: Piece[] = [], ties: typeof this.s.castle.ties = [], stock = { ...this.s.stock };
+    this.mend(null); const after = S.survey('live'), all = [...after.pieces], have = new Set(all.map(p => p.id)), take: Piece[] = [], ties: typeof this.s.castle.ties = [], stock = { ...this.s.stock };
     for (const batch of rebuildBatches(this.broke())) {
       const checking = [...all];
       for (const p of batch) {
@@ -475,7 +492,9 @@ export class Realm {
     const S = this.sim, s = this.s, w = this.coming; s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army); if (!this.since) this.since = S.tick;
     const folk = Object.entries(w.people) as [RaiderType, number][], line: RaiderType[] = []; for (let left = true; left; ) { left = false; for (const e of folk) if (e[1] > 0) { e[1]--; line.push(e[0]); left = true; } } // all kinds mixed, shields and ladders in step with the rest
     for (const type of line) this.queue.push({ type, tough: w.tough }); w.engines.forEach((type, i) => { if (S.engines.list.filter(e => e.side === 'raid' && e.alive).length < 5) S.engines.bring(type, (i - (w.engines.length - 1) / 2) * 5.5 + (hash(s.seed + w.n, i) - 0.5) * 5, type === 'trebuchet' ? 28 : type === 'ram' || type === 'tower' ? 21 : 18.2, true); });
-    const now = S.survey(), ids = new Set(now.pieces.map(p => p.id)), still = this.broke().filter(p => !ids.has(p.id)), pieces = [...now.pieces.filter(p => !isTrap(p.kind)).map(({ wear: _, ...p }) => p), ...still], mine = new Set(pieces.map(p => p.id));
+    // Rebuild alone uses the authored positions and unspent reserves.
+    // Live saves keep the actual slack and transforms.
+    const now = S.survey('pattern'), ids = new Set(now.pieces.map(p => p.id)), still = this.broke().filter(p => !ids.has(p.id)), pieces = [...now.pieces.filter(p => !isTrap(p.kind)).map(({ wear: _, ...p }) => p), ...still], mine = new Set(pieces.map(p => p.id));
     // A contact tie, two independent ropes and a routed rope may all share endpoints.
     const seen = new Set<string>();
     const ties = [...now.fastenings, ...(s.castle?.ties ?? [])].filter(f => {

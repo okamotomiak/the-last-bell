@@ -1,0 +1,243 @@
+// The bench is a blank level. Every part, knot and joint is an ordinary game
+// object. No assembly type or procedure is stored in the plan.
+import { plan } from '../sim/layout.ts';
+import {
+  aabbHalf,
+  cableError,
+  canFasten,
+  contacts,
+  fastenKinds,
+  isStone,
+  obb,
+  pairKey,
+  parseBlueprint,
+  placementError,
+  unitError,
+  pruneFastenings,
+  restY,
+  sizeOf,
+  wireError,
+  wirePoints,
+  type Blueprint,
+  type ContactSpot,
+  type Fastening,
+  type Piece,
+  type Scenario,
+  type V3,
+} from '../sim/model.ts';
+import { SIEGE0, siegeScenario } from './siege.ts';
+import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
+import type { TrapPlan } from './trapPlans.ts';
+
+export const parts = ['post', 'beam', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+export type Stock = (typeof parts)[number];
+export const bench: Scenario = {
+  ...siegeScenario({ ...SIEGE0, large: true, engines: [] }),
+  groups: [],
+  impacts: [],
+  engines: [],
+  budget: null,
+  stoneSupply: Infinity,
+  duration: Infinity,
+  build: { x0: -10, x1: 10, z0: -7, z1: 7 },
+  bell: [0, 0, -10],
+  objective: false,
+  repel: false,
+};
+export function scoutError(bp: Blueprint, p: V3) {
+  const why = unitError({ id: 'scout', kind: 'guard', x: p[0], y: 0, z: p[2], yaw: 0 }, bp.pieces, [], bench);
+  return why ? 'Raider start is blocked. Pick clear ground with Raider start.' : null;
+}
+export const blank = (): Blueprint => plan(bench, [], null);
+export const round = (n: number) => +n.toFixed(6);
+export const centre = (p: Piece): V3 => [p.x, p.y, p.z];
+export const half = (p: Piece) => aabbHalf(obb(p));
+export const workLimit = 120;
+export const canOpen = (p: TrapPlan) =>
+  p.pieces.length <= workLimit &&
+  p.pieces.every((q) => !q.sling && !q.cargo && !q.mounted && parts.some((k) => k === q.kind)) &&
+  p.fastenings.every((f) => !f.rig || (f.rig.wire && f.rig.payout && f.cable && !f.rig.lift && !f.rig.weight));
+
+function freshId(root: string, taken: { id: string }[]) {
+  let n = 1;
+  const ids = new Set(taken.map((p) => p.id));
+  while (ids.has(root + '-' + n)) n++;
+  return root + '-' + n;
+}
+
+export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll = 45): Piece {
+  const kind = k === 'tree' ? 'post' : k;
+  return {
+    id: freshId(kind, bp.pieces),
+    kind,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw,
+    ...(k === 'tree' ? { tree: true } : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
+  };
+}
+
+/** Uprights plant at their feet. Held parts can be set in space before
+ * testing. Only nearby surfaces attract the cursor, never a remote roof. */
+export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat = false): Piece {
+  const p = { ...input };
+  const grid = (n: number) => (snap ? Math.round(n * 4) / 4 : +n.toFixed(2));
+  p.x = grid(pos[0]);
+  p.z = grid(pos[2]);
+  const h = half(p)[1];
+  p.y = grid(pos[1]);
+  if (p.tree) p.y = h;
+  else if (seat) p.y = restY(p, bp.pieces, []);
+  else {
+    let distance = snap ? 0.29 : 0.045;
+    for (const q of bp.pieces) {
+      if (q.id === p.id || q.tree) continue;
+      const level = q.y + half(q)[1] + h;
+      const gap = Math.abs(level - pos[1]);
+      if (gap < distance && Math.abs(restY(p, [q], []) - level) < 0.001) {
+        p.y = level;
+        distance = gap;
+      }
+    }
+    if (p.y < h || Math.abs(pos[1] - h) < (snap ? 0.22 : 0.04)) p.y = h;
+  }
+  p.y = round(p.y);
+  return p;
+}
+
+/** Posts are the only pieces footed by default. Contact with a deck does
+ * not create a bond. A stone or second deck stays loose until joined. */
+export function setPart(bp: Blueprint, p: Piece, foot = true): Blueprint | string {
+  const previous = bp.pieces.find((q) => q.id === p.id);
+  if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
+  const issue = placementError(p, bp.pieces, bench);
+  if (issue) return issue;
+  const pieces = previous ? bp.pieces.map((q) => (q === previous ? p : q)) : [...bp.pieces, p];
+  const ties: Fastening[] = [];
+  for (const f of bp.fastenings) {
+    // The wire is staked in the floor. Moving a knot cannot move the stakes.
+    let tie = f;
+    if (f.a === p.id && previous && f.rig?.wire) {
+      const rig = wireShift(f.rig, previous.x - p.x, previous.z - p.z);
+      const error = wireError(p, bench, rig);
+      if (error) return error;
+      tie = { ...f, rig };
+    }
+    const err = tie.cable && cableError(tie, pieces);
+    if (err) return err;
+    ties.push(tie);
+  }
+  const fastenings = pruneFastenings(pieces, ties, []);
+  if (!previous && foot && !p.tree && (p.kind === 'post' || p.kind === 'brace') && Math.abs(p.y - half(p)[1]) < 0.02)
+    fastenings.push({ id: freshId('foot', fastenings), a: p.id, b: 'ground', kind: 'iron' });
+  return { ...bp, pieces, fastenings };
+}
+
+export function joints(bp: Blueprint) {
+  const kinds = new Map(bp.pieces.map((p) => [p.id, p.kind]));
+  return contacts(bp.pieces, [])
+    .filter((c) => canFasten(c, (id) => kinds.get(id)))
+    .map((c) => {
+      const tie = bp.fastenings.find((f) => !f.cable && pairKey(f.a, f.b) === pairKey(c.a, c.b));
+      return { ...c, tie, stone: isStone(kinds.get(c.a)) };
+    });
+}
+export type JointChoice = 'pin' | 'iron' | 'mortar' | 'free' | 'rope';
+export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blueprint | string {
+  const at = joints(bp).find((q) => pairKey(q.a, q.b) === pairKey(spot.a, spot.b));
+  if (!at) return 'Pick two touching parts.';
+  const fastenings = bp.fastenings.filter((f) => f !== at.tie);
+  if (choice !== 'free') {
+    const kind = choice === 'pin' ? 'iron' : choice;
+    const find = (id: string) => bp.pieces.find((q) => q.id === id)?.kind;
+    if (!fastenKinds(find(at.a), find(at.b)).includes(kind)) return 'This joint needs a different fastening.';
+    fastenings.push({
+      id: at.tie?.id ?? freshId('joint', fastenings),
+      a: at.a,
+      b: at.b,
+      kind,
+      ...(choice === 'pin' && { pivot: true }),
+    });
+  }
+  return { ...bp, fastenings };
+}
+
+// Outer eyes give broad decks two independent edges, instead of a single
+// centre line which would make it impossible to control roll.
+export function eyes(p: Piece): Knot[] {
+  const dims = sizeOf(p),
+    axis = dims[1] > dims[0] ? 1 : 0;
+  const width = dims[2] > 0.44 && !p.tree;
+  const n = axis === 1 ? Math.max(4, Math.round(dims[1] / 0.47)) : dims[0] > 2 ? 6 : 2;
+  const dots: Knot[] = [];
+  for (let i = 0; i <= n; i++)
+    for (const z of width && i % 2 === 0 ? [-0.46, 0, 0.46] : [0]) {
+      const point: V3 = [0, 0, z * dims[2]];
+      point[axis] = round(dims[axis] * 0.92 * (i / n - 0.5));
+      dots.push({ id: p.id, point });
+    }
+  return dots;
+}
+export function groupAt(bp: Blueprint, target: Fastening): Fastening[] {
+  if (!target.rig?.wire) return [target];
+  const ends = (f: Fastening) =>
+    wirePoints(
+      bp.pieces.find((q) => q.id === f.a)!,
+      bench,
+      f.rig!,
+    );
+  const [a, b] = ends(target);
+  const same = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.0001;
+  return bp.fastenings.filter((f) => {
+    if (!f.cable || !f.rig?.wire) return false;
+    const [x, z] = ends(f);
+    return (same(a, x) && same(b, z)) || (same(a, z) && same(b, x));
+  });
+}
+export function linkWire(bp: Blueprint, lines: Fastening[], a: V3, b: V3): Blueprint | string {
+  if (!lines.length) return 'Pick a rope to link.';
+  let next = bp;
+  for (const l of lines) {
+    const host = bp.pieces.find((q) => q.id === l.a);
+    if (!host || !l.cable) return 'Pick a rope to link.';
+    const result = setLine(next, bench, drawWire(host, l, a, b));
+    if (typeof result === 'string') return result;
+    next = result;
+  }
+  return next;
+}
+
+export function designPlan(bp: Blueprint, name: string): TrapPlan {
+  // Centre horizontally for the yard cursor. Never rebase height — a loose
+  // element deliberately placed in the air should fall from that height.
+  const mid = (axis: 0 | 2) => {
+    const points = bp.pieces.flatMap((p) => [centre(p)[axis] - half(p)[axis], centre(p)[axis] + half(p)[axis]]);
+    for (const f of bp.fastenings)
+      if (f.rig?.wire)
+        points.push(
+          ...wirePoints(
+            bp.pieces.find((p) => p.id === f.a)!,
+            bench,
+            f.rig,
+          ).map((pt) => pt[axis]),
+        );
+    return points.length ? (Math.min(...points) + Math.max(...points)) / 2 : 0;
+  };
+  const x = mid(0),
+    z = mid(2);
+  return {
+    name: name.trim(),
+    workshop: true,
+    pieces: bp.pieces.map((p) => ({ ...p, x: round(p.x - x), z: round(p.z - z) })),
+    fastenings: structuredClone(bp.fastenings),
+  };
+}
+export function openDesign(saved: TrapPlan): Blueprint | string {
+  if (!canOpen(saved)) return 'Use this older plan from the yard’s Blueprints list.';
+  try {
+    return parseBlueprint({ ...blank(), pieces: saved.pieces, fastenings: saved.fastenings }, { [bench.id]: bench });
+  } catch (e) {
+    return e instanceof Error ? e.message : 'Unable to read the design.';
+  }
+}

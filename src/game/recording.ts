@@ -33,8 +33,14 @@ export interface Recording {
   ended: boolean;
 }
 /** The Long Siege: something went up or was untied while it ran. */
-export function addBuilt(r: Recording, list: { pieces: Piece[]; fastenings: Fastening[]; untied: string[] }[]) {
+export function addBuilt(r: Recording, list: { tick?: number; pieces: Piece[]; fastenings: Fastening[]; untied: string[] }[]) {
   if (!list.length) return;
+  // Crossings can happen between orders, or twice in one worker batch.
+  // Preserve the actual physics tick of each change for backward seeks.
+  if (list.length > 1 && list.some(op => op.tick !== undefined)) {
+    for (const op of list) addBuilt(r, [op]);
+    return;
+  }
   const b = r.blueprint, ties = new Map(b.fastenings.map(f => [f.id, f])), ids = new Set(b.pieces.map((p) => p.id));
   const changed = new Set<string>();
   // A moved knot can untie and retie the same rope within a single batch.
@@ -53,7 +59,7 @@ export function addBuilt(r: Recording, list: { pieces: Piece[]; fastenings: Fast
   for (const id of changed) {
     const before = b.fastenings.find(f => f.id === id);
     if (!before && !ties.has(id)) continue;
-    (r.cableEdits ??= []).push({ tick: r.commands.at(-1)?.tick ?? headTick(r), id, before });
+    (r.cableEdits ??= []).push({ tick: list[0].tick ?? r.commands.at(-1)?.tick ?? headTick(r), id, before });
   }
   r.blueprint = { ...b, pieces: [...b.pieces, ...list.flatMap((x) => x.pieces).filter((p) => !ids.has(p.id))], fastenings: [...ties.values()] };
 }
@@ -103,7 +109,7 @@ export function frameAt(r: Recording, tick: number): number {
 // A Long Siege can move or remove a release while the recording is running.
 // The first subsequent edit holds exactly the setting at the playhead.
 export function rigAt(f: Fastening, log: readonly SimEvent[] | undefined, tick: number) {
-  const next = log?.find(e => e.tick > tick && e.previousRig !== undefined);
+  const next = log?.find(e => (!e.tie || e.tie === f.id) && e.tick > tick && e.previousRig !== undefined);
   return next ? next.previousRig ?? undefined : f.rig;
 }
 export const alive = (b: BodyMeta, tick: number) => b.born <= tick && tick < b.died;

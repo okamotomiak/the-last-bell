@@ -68,7 +68,7 @@ function pump() {
           ticks: last ? ticks : 0,
           stats: sim.stats(),
           survey: last && sim.ended ? sim.survey() : undefined,
-          ...(last && news ? { ledger: news.ledger, live: news.survey ? sim.survey() : undefined, heard } : {}),
+          ...(last && news ? { ledger: news.ledger, live: news.survey ? sim.survey('live') : undefined, heard } : {}),
           ...d,
         },
         d.frames.map((f) => f.xf.buffer as ArrayBuffer),

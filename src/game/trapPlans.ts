@@ -1,5 +1,5 @@
 import {
-  FASTEN_COST, SPEC, TOUCH, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked,
+  FASTEN_COST, SPEC, TOUCH, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
@@ -8,6 +8,8 @@ import { load, save, storage } from './storage.ts';
 
 /** Local coordinates, with the cursor between the two suspension posts or at the release timber. */
 export interface TrapPlan {
+  /** A complete workbench, including disconnected parts and loose cargo. */
+  workshop?: true;
   name: string;
   pieces: Piece[];
   fastenings: Fastening[];
@@ -21,7 +23,7 @@ const eligible = (p: Piece) => !p.fixed && isKind(p.kind) && ['wood', 'stone', '
 const round = (n: number) => +n.toFixed(6);
 
 // Never let a stale id bind to an unrelated piece with the same name in the next yard.
-function valid(plan: TrapPlan) {
+export function validTrapPlan(plan: TrapPlan) {
   if (!plan || typeof plan.name !== 'string' || !title(plan.name) ||
       !Array.isArray(plan.pieces) || !plan.pieces.length || plan.pieces.length > 1200 ||
       !Array.isArray(plan.fastenings) || plan.fastenings.length > 5000) return false;
@@ -40,11 +42,13 @@ function valid(plan: TrapPlan) {
       if (!plan.fastenings.some(f => f?.a === p.id && f.b === 'ground' && f.kind === 'rope')) return false;
     }
   }
-  if (!plan.pieces.some(p => p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
+  if (plan.workshop && (plan.workshop !== true || plan.pieces.some(p=>p.sling || p.cargo || !['beam','post','plank','merlon','stone','block','brace'].includes(p.kind)))) return false;
+  if (!plan.workshop && !plan.pieces.some(p => p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
   return plan.fastenings.every(f => {
     if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
+    if (f.pivot !== undefined && (f.pivot !== true || f.kind !== 'iron' || f.cable || f.rig)) return false;
     if (ids.get(f.a)?.cargo || ids.get(f.b)?.cargo) return false;
-    if (f.cable && cableError(f, plan.pieces)) return false;
+    if (payoutError(f) || (f.cable && cableError(f, plan.pieces))) return false;
     const r = f.rig;
     if (!r) return true;
     if (f.kind !== 'rope' || cleanRig(r)?.threshold !== r.threshold || ![r.dx, r.dz, r.threshold].every(Number.isFinite)) return false;
@@ -143,12 +147,12 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   });
   const fastenings = structuredClone(bp.fastenings.filter(internal));
   const plan = { name: title(name), pieces, fastenings };
-  return valid(plan) ? plan : null;
+  return validTrapPlan(plan) ? plan : null;
 }
 
 export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario):
     { ghosts: Ghost[]; next: Blueprint; error: string | null } {
-  if (!valid(plan) || ![at.x, at.z, at.yaw].every(Number.isFinite))
+  if (!validTrapPlan(plan) || ![at.x, at.z, at.yaw].every(Number.isFinite))
     return { ghosts: [], next: bp, error: 'This trap blueprint is incomplete' };
   const a = at.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   const ids = new Map<string, string>();
@@ -180,6 +184,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     for (let i = 2; taken.has(id); i++) id = stem + '-' + i;
     taken.add(id);
     const tie: Fastening = { id, a: timber.id, b: f.b === 'ground' ? 'ground' : ids.get(f.b)!, kind: f.kind };
+    if (f.pivot) tie.pivot = true;
     if (f.cable) {
       // Attachment points are in each part's local frame, so yaw has already
       // rotated them. Only their parent identifiers change.
@@ -227,7 +232,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
 
 export async function loadTrapPlans(): Promise<TrapPlan[]> {
   const saved = await load<TrapPlan[]>(key);
-  return Array.isArray(saved) ? saved.filter(valid) : [];
+  return Array.isArray(saved) ? saved.filter(validTrapPlan) : [];
 }
 
 // Serialise read/modify/write so two quick saves cannot overwrite one another.
@@ -244,7 +249,7 @@ function change(name: string, plan?: TrapPlan): Promise<boolean> {
   return writing;
 }
 export async function saveTrapPlan(plan: TrapPlan): Promise<boolean> {
-  if (!valid(plan)) return false;
+  if (!validTrapPlan(plan)) return false;
   const name = title(plan.name);
   return change(name, { ...plan, name });
 }

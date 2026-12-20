@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Blueprint, V3 } from '../../sim/model.ts';
+import { HZ, SAMPLE } from '../../sim/tune.ts';
+import { bench } from '../designer.ts';
+import { applyTest, testLimit, type Feedback, type Snip } from '../designerTest.ts';
+import { newRecording, type Recording } from '../recording.ts';
+import type { Film } from './DesignScene.tsx';
+
+/** Message-driven stepping lets the player pause at a contact, cut a
+ * particular line and rewind. Never run ahead while a slow worker catches up. */
+export function useDesignTest(error: (message: string) => void) {
+  const job = useRef<Worker | null>(null);
+  const [film, setFilm] = useState<Film>();
+  const [playing, play] = useState(false),
+    [speed, rate] = useState(1),
+    [busy, wait] = useState(false);
+  const live = useRef<Film | undefined>(undefined),
+    pending = useRef(false);
+  // Keep a pause/seek or manual cut requested while a worker step is in flight.
+  const queued = useRef<{ seek?: number; cut?: Snip; step?: number }>({});
+  const present = useCallback((f?: Film) => {
+    live.current = f;
+    setFilm(f);
+  }, []);
+  const stop = useCallback(() => {
+    job.current?.terminate();
+    job.current = null;
+    pending.current = false;
+    queued.current = {};
+    play(false);
+    wait(false);
+    present(undefined);
+  }, [present]);
+  useEffect(() => () => job.current?.terminate(), []);
+  const start = useCallback(
+    (bp: Blueprint, scout?: V3) => {
+      stop();
+      const rec: Recording = newRecording(1, bp, bench);
+      const fail = () => {
+        stop();
+        error('Unable to start the physics test. Your draft is safe.');
+      };
+      try {
+        const worker = new Worker(new URL('../designer.worker.ts', import.meta.url), { type: 'module' });
+        job.current = worker;
+        wait(true);
+        pending.current = true;
+        worker.onmessage = ({ data }: { data: Feedback & { error?: string } }) => {
+          if (job.current !== worker) return;
+          if (data.error) {
+            fail();
+            return;
+          }
+          const first = !live.current;
+          applyTest(rec, data);
+          const q = queued.current;
+          queued.current = {};
+          present({ rec, end: data.tick, tick: q.seek ?? data.tick, tension: data.tension });
+          if (data.message) error(data.message);
+          pending.current = false;
+          wait(false);
+          if (first && !q.cut) play(true);
+          if ((q.cut || q.step) && data.tick < testLimit) {
+            if (q.seek !== undefined) queued.current = { seek: q.seek };
+            pending.current = true;
+            worker.postMessage({ steps: q.step ?? 0, snip: q.cut });
+          }
+          if (data.tick >= testLimit) play(false);
+        };
+        worker.onerror = () => {
+          if (job.current === worker) fail();
+        };
+        worker.postMessage({ start: bp, scout });
+      } catch {
+        fail();
+      }
+    },
+    [error, present, stop],
+  );
+  const advance = useCallback(
+    (steps: number, snip?: Snip) => {
+      const f = live.current;
+      if (!job.current || !f) return;
+      if (pending.current) {
+        if (snip) queued.current = { cut: snip };
+        else if (!queued.current.cut) queued.current = { step: steps };
+        return;
+      }
+      if (f.tick < f.end) {
+        if (snip) {
+          error('Return to Live to cut a line.');
+          return;
+        }
+        present({ ...f, tick: Math.min(f.end, f.tick + steps) });
+      } else if (f.end < testLimit) {
+        pending.current = true;
+        job.current.postMessage({ steps, snip });
+      } else play(false);
+    },
+    [error, present],
+  );
+  useEffect(() => {
+    if (!playing) return;
+    let id = 0,
+      t = performance.now(),
+      carry = 0;
+    function animate(now: number) {
+      carry += Math.min(0.1, (now - t) / 1000) * HZ * speed;
+      t = now;
+      if (carry >= SAMPLE && !pending.current) {
+        const steps = Math.min(9, Math.floor(carry / SAMPLE) * SAMPLE);
+        carry = Math.min(SAMPLE, carry - steps);
+        advance(steps);
+      }
+      id = requestAnimationFrame(animate);
+    }
+    id = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(id);
+  }, [playing, speed, advance]);
+  const seek = (tick: number) => {
+    play(false);
+    const f = live.current;
+    if (f) {
+      const pos = Math.max(0, Math.min(f.end, tick));
+      if (pending.current) queued.current = { cut: queued.current.cut, seek: pos };
+      present({ ...f, tick: pos });
+    }
+  };
+  return {
+    start,
+    playing,
+    play,
+    speed,
+    rate,
+    busy,
+    stop,
+    film,
+    seek,
+    step() {
+      play(false);
+      advance(SAMPLE);
+    },
+    cut(s: Snip) {
+      advance(0, s);
+    },
+  };
+}

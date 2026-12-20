@@ -1,0 +1,847 @@
+'use client';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { cost, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
+import { HZ } from '../../sim/tune.ts';
+import { ropeVersions, indexOf } from '../recording.ts';
+import { blank, canOpen, designPlan, openDesign, scoutError, parts, type Stock } from '../designer.ts';
+import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
+import { testLimit } from '../designerTest.ts';
+import { exitDesigner, type DesignRequest } from '../designMode.ts';
+import { removePiece } from '../editing.ts';
+import { deleteTrapPlan, validTrapPlan, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
+
+import { armPlan } from './TrapPlans.tsx';
+import { exitRopes } from './RopeWorkshop.tsx';
+import { Icon } from './icons.tsx';
+import { DesignBoard, type Brush, type Tool, type Pending } from './DesignBoard.tsx';
+import { NumberStep, Selection, StockControls, ToolChoice } from './DesignTools.tsx';
+import { viewpoint, type Viewpoint } from './designerSpace.ts';
+import { useDesignTest } from './useDesignTest.ts';
+import './trapDesigner.css';
+
+const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
+const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'pulley', 'wire'];
+const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 3.6, roll: 45, foot: true };
+const spawn: V3 = [0, 0, 4.5];
+type Panel = 'files' | 'name' | 'lessons' | 'discard' | 'delete';
+type Draft = { bp: Blueprint; selected?: string };
+function Sheet({ children, title, close }: { children: ReactNode; title: string; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = dialog.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="bench-sheet vellum"
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <div className="bench-row">
+        <h2>{title}</h2>
+        <button className="btn" aria-label="Close" onClick={close}>
+          <Icon n="close" size={19} />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+export default function TrapDesigner({ request }: { request: DesignRequest }) {
+  const [initial] = useState(() => (request.plan ? openDesign(request.plan) : blank()));
+  const startError = typeof initial === 'string' ? initial : '';
+  const [{ bp, selected }, set] = useState<Draft>(() => ({ bp: typeof initial === 'string' ? blank() : initial }));
+  const undoStack = useRef<Draft[]>([]),
+    redoStack = useRef<Draft[]>([]);
+  const [saved, remember] = useState<{ bp: Blueprint; plan: TrapPlan } | undefined>(
+    !startError && request.plan ? { bp, plan: request.plan } : undefined,
+  );
+  const [name, rename] = useState(startError ? '' : (request.plan?.name ?? '')),
+    [plans, catalog] = useState<TrapPlan[]>([]);
+  const [busy, lock] = useState(false),
+    [replace, overwrite] = useState(false),
+    [autoPlace, placeNext] = useState(false);
+  const [lesson, guide] = useState<Lesson>();
+  const [panel, show] = useState<Panel | undefined>(request.lesson ? 'lessons' : undefined);
+  const [details, inspect] = useState(false);
+  const rack = useRef<HTMLElement>(null);
+  const [deleting, askDelete] = useState('');
+  const after = useRef<() => void>(() => {});
+  const [tool, pick] = useState<Tool>('select'),
+    [pending, setPending] = useState<Pending>({});
+  const [brush, configure] = useState<Brush>(defaults),
+    [snap, latch] = useState(true);
+  const [view, camera] = useState(() => viewpoint('Front')),
+    [plane, depth] = useState(0);
+  const [fit, refit] = useState(request.plan ? 1 : 0),
+    [scout, setScout] = useState<V3>(spawn);
+  const [cutting, scissors] = useState(false),
+    [withScout, arrive] = useState(true);
+  const [note, say] = useState({ text: startError, bad: !!startError });
+  const message = useCallback((text: string, bad = false) => say({ text, bad }), []);
+  const warn = useCallback((s: string) => message(s, true), [message]);
+  useEffect(() => {
+    if (note.text) {
+      const timer = setTimeout(() => say({ text: '', bad: false }), 3900);
+      return () => clearTimeout(timer);
+    }
+  }, [note]);
+  const test = useDesignTest(warn),
+    { film } = test,
+    testing = !!film || test.busy;
+  const stock = parts.some((k) => k === tool);
+  const part = bp.pieces.find((p) => p.id === selected);
+  const rope = bp.fastenings.find((q) => q.id === selected && q.cable);
+  const version =
+    film && rope
+      ? ropeVersions(film.rec.blueprint, film.rec.cableEdits).find(
+          (q) => q.f.id === rope.id && q.from <= film.tick && q.until > film.tick,
+        )?.f
+      : rope;
+  const cut = !!(film && rope && (indexOf(film.rec).released.get(rope.id) ?? Infinity) <= film.tick);
+  const cables = bp.fastenings.filter((f) => f.cable);
+  const lineName = (id?: string) => {
+    const i = cables.findIndex((f) => f.id === id);
+    return i < 0 ? '' : 'Rope ' + (i + 1);
+  };
+  const built = bp.pieces.length > 0,
+    dirty = saved ? saved.bp !== bp : built;
+  const coach =
+    lesson && lessonCue(lesson, bp, { view: view.view, plane, tool, snap, selected, brush, film, scout, withScout });
+  const palette = coach?.focus && [...parts, ...tools].some((t) => t === coach.focus);
+  const adjust = ['postHeight', 'foot', 'turn', 'link'].includes(coach?.focus ?? '');
+  const tabName = stock
+    ? tool === 'post'
+      ? 'Post height'
+      : 'Settings'
+    : rope
+      ? lineName(rope.id)
+      : part
+        ? 'Adjust'
+        : 'Inspect';
+  useEffect(() => {
+    if (rack.current) rack.current.scrollTop = 0;
+  }, [details, selected, tool, testing]);
+  function changeView(v: Viewpoint) {
+    if (v !== view.view) {
+      camera(viewpoint(v, v === 'Top' ? 0.75 : 1));
+      depth(0);
+    }
+  }
+  function select(id?: string) {
+    set((current) => ({ ...current, selected: id }));
+    inspect(!!id && tool === 'select');
+  }
+  function activate(t: Tool, id?: string) {
+    const f = id ?? (t === 'wire' || t === 'pulley' ? rope?.id : undefined);
+    pick(t);
+    setPending({});
+    message('');
+    const next = f ?? (t === 'select' ? selected : undefined);
+    set((current) => ({ ...current, selected: next }));
+    inspect(t === 'select' && !!next);
+    if (parts.some((k) => k === t)) configure({ ...brush, stock: t as Stock });
+    if (t === 'entry' || (t === 'wire' && f)) changeView('Top');
+  }
+  function edit(next: Blueprint | string, id?: string) {
+    if (typeof next === 'string') {
+      warn(next);
+      return false;
+    }
+    if (testing) return false;
+    if (next !== bp) {
+      undoStack.current.push({ bp, selected });
+      if (undoStack.current.length > 120) undoStack.current.shift();
+      redoStack.current = [];
+    }
+    const freed =
+      id &&
+      bp.pieces.some((p) => p.id === id) &&
+      bp.fastenings.some((f) => !f.cable && (f.a === id || f.b === id) && !next.fastenings.some((n) => n.id === f.id));
+    set({ bp: next, selected: id });
+    if (freed) warn('A joint came loose. Use Join to fasten touching parts again, or Undo.');
+    else message('');
+    return true;
+  }
+  function undo(redo = false) {
+    if (testing) return;
+    const target = (redo ? redoStack : undoStack).current.pop();
+    if (!target) return;
+    (redo ? undoStack : redoStack).current.push({ bp, selected });
+    inspect(false);
+    set(target);
+    setPending({});
+    pick('select');
+    message('');
+  }
+  function remove(id: string) {
+    if (bp.pieces.some((p) => p.id === id)) edit(removePiece(id)(bp));
+    else edit({ ...bp, fastenings: bp.fastenings.filter((f) => f.id !== id) });
+    setPending({});
+    if (tool !== 'erase') pick('select');
+    inspect(false);
+  }
+  function copy(p: Piece) {
+    const k = p.tree ? 'tree' : (p.kind as Stock);
+    activate(k);
+    configure({
+      ...brush,
+      stock: k,
+      postHeight: p.postHeight ?? 2.4,
+      yaw: p.yaw,
+      roll: p.roll ?? 45,
+      foot: bp.fastenings.some((f) => f.a === p.id && f.b === 'ground'),
+    });
+  }
+  function restore(plan?: TrapPlan, lesson?: Lesson) {
+    const next = plan ? openDesign(plan) : blank();
+    if (typeof next === 'string') {
+      warn(next);
+      return;
+    }
+    test.stop();
+    guide(lesson);
+    inspect(false);
+    set({ bp: next });
+    undoStack.current = [];
+    redoStack.current = [];
+    rename(plan?.name ?? '');
+    remember(plan ? { plan, bp: next } : undefined);
+    message('');
+    pick('select');
+    configure(defaults);
+    setPending({});
+    camera(viewpoint('Front'));
+    depth(0);
+    setScout(spawn);
+    latch(true);
+    arrive(true);
+    show(undefined);
+    if (plan) refit((i) => i + 1);
+  }
+  function leave(action: () => void) {
+    if (!dirty) {
+      action();
+      return;
+    }
+    after.current = action;
+    show('discard');
+  }
+  function back() {
+    leave(exitDesigner);
+  }
+  async function shelf() {
+    catalog(await loadTrapPlans());
+    show('files');
+  }
+  async function place(plan: TrapPlan) {
+    lock(true);
+    try {
+      exitRopes();
+      await armPlan(plan);
+      exitDesigner();
+    } catch {
+      warn('Could not open the yard. Your blueprint is in Plans.');
+    } finally {
+      lock(false);
+    }
+  }
+  function namePlan(thenPlace = false) {
+    message('');
+    if (thenPlace && saved?.bp === bp) return void place(saved.plan);
+    placeNext(thenPlace);
+    overwrite(false);
+    show('name');
+  }
+  async function save() {
+    if (busy || !name.trim()) return;
+    const plan = designPlan(bp, name);
+    if (!validTrapPlan(plan)) {
+      warn('This design cannot be saved. Check the pieces, rope ends and joints.');
+      return;
+    }
+    const check = openDesign(plan);
+    if (typeof check === 'string') {
+      warn(check);
+      return;
+    }
+    lock(true);
+    try {
+      if (!replace && (await loadTrapPlans()).some((q) => q.name.toLowerCase() === plan.name.toLowerCase())) {
+        overwrite(true);
+        return;
+      }
+      if (!(await saveTrapPlan(plan))) {
+        warn('Could not save. Check that browser storage is enabled.');
+        return;
+      }
+      remember({ bp, plan });
+      rename(plan.name);
+      show(undefined);
+      message('Saved “' + plan.name + '” in Plans.');
+      if (autoPlace) await place(plan);
+    } catch {
+      warn('The browser could not write to storage. Your draft is still here.');
+    } finally {
+      lock(false);
+    }
+  }
+  function run(raider = withScout) {
+    if (!built || test.busy) return;
+    const issue = raider && scoutError(bp, scout);
+    if (issue) {
+      if (testing) test.stop();
+      activate('entry');
+      warn(issue);
+      return;
+    }
+    activate('select');
+    arrive(raider);
+    scissors(false);
+    test.start(bp, raider ? scout : undefined);
+  }
+  function stop() {
+    test.stop();
+    scissors(false);
+    message('');
+    activate('select');
+  }
+  function cancel() {
+    if (panel) {
+      if (!busy) show(undefined);
+    } else if (cutting) {
+      scissors(false);
+      message('');
+    } else if (testing) stop();
+    else if (tool !== 'select' || selected) {
+      activate('select');
+      select();
+    } else back();
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (panel || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      const k = e.key.toLowerCase();
+      if (k === 'escape') cancel();
+      else if (k === 'z' && (e.metaKey || e.ctrlKey)) undo(e.shiftKey);
+      else if (k === 'r' && stock && !testing) configure({ ...brush, yaw: (brush.yaw + 90) % 360 });
+      else if ((k === 'delete' || k === 'backspace') && selected && !testing) remove(selected);
+      else if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) film ? test.play(!test.playing) : run();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  const tips: Partial<Record<Tool, string>> = {
+    select: rope
+      ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
+      : part
+        ? 'Drag to move. Change views to work on a different axis.'
+        : 'Pick a part to move it, or a rope to change its knots and slack.',
+    rope: pending.knot
+      ? 'Finish on another part. Change view if a knot is hidden.'
+      : 'Drag between two parts, or tap one point on each.',
+    wire: !rope
+      ? 'Pick the rope that should go slack.'
+      : pending.stake
+        ? 'Set the second end across the raider’s path.'
+        : 'Draw the wire on the ground. Drag across the path or tap both ends.',
+    link: 'Pick the second rope. Both will let out slack on the same crossing.',
+    pulley: rope
+      ? 'Place the wheel on a third part. Both sides share one rope.'
+      : 'Choose the rope to run through the wheel.',
+    joint: 'Tap a square to change how parts meet. Iron holds, a pin swivels, a lash can give way.',
+    erase: 'Pick a part, rope or wire to remove. Undo restores it.',
+    entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
+    pan: 'Drag the grid to pan. Pick Move when you’re ready to edit.',
+  };
+  const visible =
+    film?.rec.events.filter(
+      (e) =>
+        e.tick <= film.tick &&
+        (e.rope === 'paid' || ['release', 'split', 'shatter', 'hurt', 'down', 'fall', 'fracture'].includes(e.type)),
+    ) ?? [];
+  const recent = visible.at(-1);
+  const hint = testing
+    ? cutting
+      ? 'Pick a red wire to release slack, or a rope to sever it.'
+      : (recent?.observed ??
+        (withScout
+          ? 'Gravity starts first. The raider enters as the parts settle.'
+          : 'Gravity only. Pause and cut any line.'))
+    : (tips[tool] ??
+      (view.view === 'Top' || view.view === 'Angle'
+        ? 'Set the part on the ground or stack it on another piece.'
+        : 'Click to place. Change depth to build in front or behind.'));
+  const close = () => {
+    if (!busy) show(undefined);
+  };
+  const toolButton = (t: Tool) => (
+    <ToolChoice key={t} t={t} mark={coach?.focus === t} tool={tool} choose={() => activate(t)} />
+  );
+  return (
+    <main
+      className="trap-designer"
+      role="dialog"
+      aria-modal="true"
+      data-lesson={lesson}
+      data-guide={coach?.focus}
+      aria-label="Trap designer"
+    >
+      <header className="bench-head">
+        <button className="btn" aria-label="Leave designer" onClick={back}>
+          <Icon n="back" size={20} />
+          <span>Back</span>
+        </button>
+        <h1>{lesson ? LESSONS[lesson][0] : 'Trap designer'}</h1>
+        <span className="draft-title">
+          {saved?.plan.name ?? 'New blueprint'}
+          {dirty ? ' *' : ''}
+        </span>
+        <b className="bench-price" title="Cost to place in a credit yard">
+          <span>{cost(bp)}</span> credits
+        </b>
+        <div className="bench-row">
+          <button className="btn" disabled={testing} onClick={() => show('lessons')}>
+            Lessons
+          </button>
+          <button className="btn" disabled={testing} onClick={() => void shelf()}>
+            <img alt="" src="/ui/icons/plans.webp" />
+            Plans
+          </button>
+          <button className="btn" disabled={testing || !built || busy} onClick={() => namePlan()}>
+            Save
+          </button>
+          <button className="btn bench-strong" disabled={testing || !built || busy} onClick={() => namePlan(true)}>
+            Place in yard
+          </button>
+        </div>
+      </header>
+      <section className="bench-main">
+        <div className="bench-top">
+          <div className="bench-row">
+            {views.map((v) => (
+              <button
+                key={v}
+                className="btn"
+                data-focus={coach?.focus === v || undefined}
+                aria-pressed={view.view === v}
+                onClick={() => changeView(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          {!testing && view.view !== 'Top' && view.view !== 'Angle' && (
+            <NumberStep
+              label={view.view === 'Side' ? 'Across' : 'Depth'}
+              value={plane}
+              min={view.view === 'Side' ? -10 : -7}
+              max={view.view === 'Side' ? 10 : 7}
+              change={depth}
+            />
+          )}
+          {!testing && (
+            <button className="btn bench-snap" aria-pressed={snap} onClick={() => latch(!snap)}>
+              <Icon n="snap" size={17} />
+              Snap
+            </button>
+          )}
+        </div>
+        <DesignBoard
+          {...{
+            bp,
+            coach,
+            film,
+            tool,
+            brush,
+            selected,
+            pending,
+            setPending,
+            select,
+            warn,
+            edit,
+            remove,
+            activate,
+            view,
+            camera,
+            changeView,
+            plane,
+            snap,
+            scout,
+            cutting,
+            fit,
+          }}
+          placeScout={(at) => {
+            setScout(at);
+            arrive(true);
+          }}
+          cut={(s) => {
+            test.cut(s);
+            scissors(false);
+          }}
+        />
+        <div className="bench-status" role="status" data-warn={note.bad || undefined} data-success={coach?.done || undefined}>
+          {coach && (
+            <strong aria-label={'Step ' + coach.step + ' of ' + coach.total}>
+              {coach.done ? 'Success' : coach.step + ' / ' + coach.total}
+            </strong>
+          )}
+          <span>{note.text || (cutting ? hint : (coach?.message ?? hint))}</span>
+          {coach ? (
+            <button
+              className="btn"
+              aria-label={coach.done ? 'Keep design' : 'End lesson'}
+              title="End lesson and keep your build"
+              onClick={() => {
+                guide(undefined);
+                if (testing) stop();
+              }}
+            >
+              {coach.done ? 'Keep design' : <Icon n="close" size={18} />}
+            </button>
+          ) : (
+            <b>
+              {bp.pieces.length} parts · {cables.length} ropes
+            </b>
+          )}
+        </div>
+        <footer className="bench-foot" data-test={testing || undefined}>
+          {testing ? (
+            <>
+              <button className="btn bench-strong test-edit" onClick={stop}>
+                <Icon n="back" size={17} />
+                Edit
+              </button>
+              {film ? (
+                <>
+                  <button
+                    className="btn"
+                    aria-label={test.playing ? 'Pause test' : 'Play test'}
+                    onClick={() => test.play(!test.playing)}
+                  >
+                    <Icon n={test.playing ? 'pause' : 'play'} size={22} />
+                  </button>
+                  <button className="btn" onClick={() => test.step()}>
+                    Step
+                  </button>
+                  <button
+                    className="btn"
+                    aria-label="Change test speed"
+                    onClick={() => test.rate(test.speed === 1 ? 0.25 : 1)}
+                  >
+                    {test.speed === 1 ? '1×' : '¼×'}
+                  </button>
+                  <b className="bench-clock">{(film.tick / HZ).toFixed(1)} s</b>
+                  <input
+                    className="test-time"
+                    aria-label="Rewind test"
+                    type="range"
+                    min={0}
+                    step={1}
+                    max={film.end}
+                    value={film.tick}
+                    onChange={(e) => test.seek(+e.target.value)}
+                  />
+                  {film.end !== film.tick ? (
+                    <button className="btn" onClick={() => test.seek(film.end)}>
+                      Live
+                    </button>
+                  ) : (
+                    <button
+                      className="btn"
+                      disabled={!cables.length || film.end >= testLimit}
+                      aria-pressed={cutting}
+                      onClick={() => {
+                        test.play(false);
+                        scissors(!cutting);
+                      }}
+                    >
+                      Cut
+                    </button>
+                  )}
+                  <button className="btn" onClick={() => run()}>
+                    Restart
+                  </button>
+                </>
+              ) : (
+                <span>Starting the test…</span>
+              )}
+            </>
+          ) : (
+            <>
+              <button className="btn" aria-label="Undo" disabled={!undoStack.current.length} onClick={() => undo()}>
+                <Icon n="undo" size={20} />
+              </button>
+              <button className="btn" aria-label="Redo" disabled={!redoStack.current.length} onClick={() => undo(true)}>
+                <Icon n="redo" size={20} />
+              </button>
+              <button className="btn" disabled={!built} onClick={() => leave(() => restore())}>
+                Clear
+              </button>
+              <span className="bench-spacer" />
+              <button
+                className="btn"
+                aria-label="Raider start"
+                aria-pressed={tool === 'entry'}
+                onClick={() => activate('entry')}
+              >
+                <Icon n="footman" size={20} />
+                <span className="bench-wide">Raider start</span>
+              </button>
+              <button className="btn" aria-label="Gravity only" disabled={!built} onClick={() => run(false)}>
+                Gravity <span className="bench-wide">only</span>
+              </button>
+              <button className="btn bench-strong" aria-label="Test with raider" disabled={!built} onClick={() => run(true)}>
+                <Icon n="play" size={21} />
+                Test <span className="bench-wide">with raider</span>
+              </button>
+            </>
+          )}
+        </footer>
+      </section>
+      <aside
+        ref={rack}
+        className="bench-rack"
+        aria-label="Workshop"
+        data-detail={(details && !testing) || undefined}
+        data-test={testing || undefined}
+      >
+        {!testing && (
+          <div className="bench-tabs">
+            <button
+              className="btn"
+              data-focus={(details && palette) || undefined}
+              aria-pressed={!details}
+              onClick={() => inspect(false)}
+            >
+              Parts &amp; tools
+            </button>
+            <button
+              className="btn"
+              data-focus={(!details && adjust) || undefined}
+              aria-pressed={details}
+              onClick={() => inspect(true)}
+            >
+              {tabName}
+            </button>
+          </div>
+        )}
+        {!testing && (
+          <>
+            <h2>Parts</h2>
+            <div className="bench-parts">{parts.map(toolButton)}</div>
+            <h2>Tools</h2>
+            <div className="bench-tools">{tools.map(toolButton)}</div>
+          </>
+        )}
+        {testing && (
+          <>
+            <h2>Test run</h2>
+            <p>
+              {withScout ? 'One raider' : 'Gravity only'} · {testLimit / HZ} s
+            </p>
+            <small>Pause to cut a line. Rewind to inspect the motion. Edit restores your original build.</small>
+            <div className="bench-log">
+              {visible.slice(-7).map((e, i) => (
+                <button
+                  key={i}
+                  className="btn"
+                  onClick={() => {
+                    test.seek(e.tick);
+                    if (e.tie) select(e.tie);
+                  }}
+                >
+                  <small>{(e.tick / HZ).toFixed(2)} s</small>
+                  {e.rope === 'paid' ? lineName(e.tie) + ' · ' + e.observed : e.observed}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <section className="bench-detail vellum">
+          {rope && !stock && (
+            <div className="bench-data">
+              <img src="/ui/icons/rope.webp" alt="" />
+              <b>{lineName(rope.id)}</b>
+              <span>
+                {cut ? 'Severed' : version?.rig?.wire ? 'Linked to wire' : rope.rig?.wire ? 'Slack released' : 'Tied'}
+              </span>
+            </div>
+          )}
+          {stock ? (
+            <StockControls brush={brush} set={configure} />
+          ) : cut ? (
+            <small>Rewind to inspect this rope before it broke.</small>
+          ) : (
+            <Selection
+              {...{ bp, film, edit, activate, remove, copy }}
+              piece={part}
+              rope={version}
+              step={snap ? 0.25 : 0.05}
+            />
+          )}
+        </section>
+      </aside>
+      {panel && (
+        <Sheet
+          close={close}
+          title={
+            {
+              name: 'Save blueprint',
+              files: 'Blueprints',
+              discard: 'Leave this draft?',
+              delete: 'Delete blueprint?',
+              lessons: 'Trap lessons',
+            }[panel]
+          }
+        >
+          {panel === 'name' && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+            >
+              <label>
+                Blueprint name
+                <input
+                  autoFocus
+                  type="text"
+                  maxLength={40}
+                  value={name}
+                  placeholder="Give your design a name"
+                  onChange={(e) => {
+                    rename(e.target.value);
+                    overwrite(false);
+                  }}
+                />
+              </label>
+              <p>
+                {replace
+                  ? 'A blueprint with that name already exists. Replace it?'
+                  : bp.pieces.length + ' parts, ' + cables.length + ' ropes. Saved on this device.'}
+              </p>
+              <div className="bench-row">
+                <button type="button" className="btn" onClick={close}>
+                  Cancel
+                </button>
+                <button className="btn bench-strong" disabled={!name.trim() || busy}>
+                  {replace ? 'Replace' : autoPlace ? 'Save & place' : 'Save blueprint'}
+                </button>
+              </div>
+            </form>
+          )}
+          {panel === 'files' && (
+            <>
+              <button className="btn" onClick={() => leave(() => restore())}>
+                New design
+              </button>
+              {!plans.length && <p>Save a design here to use it again in any yard with enough space and supplies.</p>}
+              {plans.map((p) => (
+                <div className="bench-file" key={p.name}>
+                  <div>
+                    <b>{p.name}</b>
+                    <small>
+                      {p.pieces.length} parts · {p.fastenings.filter((f) => f.cable).length} ropes
+                    </small>
+                  </div>
+                  {canOpen(p) && (
+                    <button className="btn" onClick={() => leave(() => restore(p))}>
+                      Edit
+                    </button>
+                  )}
+                  <button className="btn" onClick={() => leave(() => void place(p))}>
+                    Place
+                  </button>
+                  <button
+                    className="btn"
+                    aria-label={'Delete ' + p.name}
+                    onClick={() => {
+                      askDelete(p.name);
+                      show('delete');
+                    }}
+                  >
+                    <Icon n="erase" size={19} />
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+          {panel === 'discard' && (
+            <>
+              <p>Your latest changes haven’t been saved.</p>
+              <div className="bench-row">
+                <button className="btn" onClick={close}>
+                  Keep editing
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    show(undefined);
+                    after.current();
+                  }}
+                >
+                  Discard changes
+                </button>
+              </div>
+            </>
+          )}
+          {panel === 'delete' && (
+            <>
+              <p>Remove “{deleting}” from this device?</p>
+              <div className="bench-row">
+                <button className="btn" onClick={() => void shelf()}>
+                  Cancel
+                </button>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    if (await deleteTrapPlan(deleting)) {
+                      if (saved?.plan.name === deleting) remember(undefined);
+                      void shelf();
+                    } else warn('Could not delete the blueprint.');
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </>
+          )}
+          {panel === 'lessons' && (
+            <>
+              <p>
+                Start with an empty grid. Follow the gold outlines with the regular tools, then test your build. You can stop
+                the lesson and keep your design at any time.
+              </p>
+              <div className="bench-lessons">
+                {(Object.keys(LESSONS) as Lesson[]).map((k) => {
+                  const [label, icon, tip] = LESSONS[k];
+                  return (
+                    <button className="btn" key={k} aria-label={label} onClick={() => leave(() => restore(undefined, k))}>
+                      <img src={'/ui/icons/' + icon + '.webp'} alt="" />
+                      <span>
+                        <b>{label}</b>
+                        <small>{tip}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button className="btn free-build" onClick={close}>
+                {lesson ? 'Resume lesson' : built ? 'Keep editing' : 'Free build'}
+              </button>
+            </>
+          )}
+          {note.bad && <p role="alert">{note.text}</p>}
+        </Sheet>
+      )}
+    </main>
+  );
+}

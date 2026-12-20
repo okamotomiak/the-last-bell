@@ -1,5 +1,5 @@
 // A catch releases one existing joint. Everything above it is left to the normal solver.
-import { wirePoints, wireError, controlAt, cleanRig, inRect, label, type Rig, type V3 } from './model.ts';
+import { wirePoints, wireError, controlAt, cleanRig, inRect, label, payoutError, type Rig, type V3 } from './model.ts';
 import { add, rot } from './math.ts';
 import { forget } from './defenders.ts';
 import type { Link, Simulation, Body } from './sim.ts';
@@ -36,6 +36,7 @@ export class Rigging {
     const spot = this.member(id);
     if (!spot || this.assigned(spot.l)) return;
     const { p, l } = spot;
+    if (payoutError({ ...spot.f, rig })) return;
     if (rig?.wire && wireError(p,this.S.s,rig)) return;
     if (!rig) this.catches.delete(l);
     else this.catches.set(l, { rig, wire: rig?.wire && wirePoints(p,this.S.s,rig), yaw: p.sling ? p.yaw * Math.PI / 180 : 0, at: controlAt(p, this.S.s, rig), heat: this.catches.get(l)?.heat ?? 0 });
@@ -210,21 +211,45 @@ export class Rigging {
         l.limit *= 1.5;
         this.reinforced.add(l);
         s.emit('repair', l.b.id, label(u.id) + ' reinforced the rope', w.at, { tie: l.id, other: u.id, rope: 'reinforced' });
-      } else this.drop(l, label(u.id) + (w.lever ? ' pulled the lever' : ' cut the rope'), u.id);
+      } else {
+        forget(s, l.id);
+        s.release(l, u.id, s.flex(l), label(u.id) + (w.lever ? ' pulled the lever' : ' cut the rope'));
+      }
     }
     return true;
   }
+  /** A single drawn segment can keep several separate reserves closed.
+   * Endpoints live in each host's frame. Compare them in world space. */
+  cutWire(id: string, why = 'Tripwire cut', by: string | null = null) {
+    const link = this.S.links.find(l => l.id === id);
+    const wire = link && this.catches.get(link)?.wire;
+    if (!wire) return false;
+    const same = (a: V3, b: V3) => Math.hypot(a[0]-b[0], a[2]-b[2]) < .0001;
+    let changed = false;
+    for (const [l, c] of this.catches) {
+      if (!c.wire || !c.rig.payout) continue;
+      const [a,b] = c.wire;
+      if ((same(a,wire[0]) && same(b,wire[1])) || (same(a,wire[1]) && same(b,wire[0])))
+        changed = this.S.payOut(l, by, why) || changed;
+    }
+    return changed;
+  }
   private drop(l: Link, why: string, by: string | null = null) {
+    if (this.catches.get(l)?.rig.payout) {
+      this.cutWire(l.id, why, by);
+      return;
+    }
     forget(this.S, l.id);
     this.S.release(l, by, this.S.flex(l), why);
   }
-  released(l: Link) {
+  released(l: Link, intact = false) {
     const u = this.assigned(l);
     if (u) this.clear(u);
-    this.reinforced.delete(l);
+    if (!intact) this.reinforced.delete(l);
     const c = this.catches.get(l);
     if (!c) return;
     this.catches.delete(l);
+    if (intact) return;
     forget(this.S, l.id);
     const s = this.S,
       { lift, weight } = c.rig;
@@ -274,7 +299,9 @@ export class Rigging {
         [x, y, z] = c.at;
       c.heat += Math.max(l.b.fire, l.a?.fire ?? 0) / HZ;
       if (c.heat >= 1.8) {
-        this.drop(l, 'The release cord burned through');
+        // The short local catch can burn without cutting a remote shared tripwire.
+        if (c.rig.payout) s.payOut(l, null, 'The release cord burned through');
+        else this.drop(l, 'The release cord burned through');
         continue;
       }
       if (mode === 'weak' && s.flex(l) >= (l.limit * threshold) / 100) {

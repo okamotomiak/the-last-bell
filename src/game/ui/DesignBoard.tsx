@@ -1,0 +1,606 @@
+'use client';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
+import { add, sub } from '../../sim/math.ts';
+import { knotAt, wirePoints, type Blueprint, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
+import {
+  bench,
+  centre,
+  groupAt,
+  half,
+  join,
+  joints,
+  linkWire,
+  locate,
+  parts,
+  round,
+  scoutError,
+  setPart,
+  stock,
+  type Stock,
+} from '../designer.ts';
+import { connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
+import { DesignScene, linesAt, type Film } from './DesignScene.tsx';
+import {
+  drawingSpace,
+  fitView,
+  gap,
+  onSegment,
+  viewpoint,
+  type Space,
+  type ViewState,
+  type Viewpoint,
+  type XY,
+} from './designerSpace.ts';
+import type { Coach } from '../trapLessons.ts';
+import type { Snip } from '../designerTest.ts';
+import { Icon } from './icons.tsx';
+
+export type Tool = Stock | 'select' | 'rope' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
+export type Brush = { stock: Stock; yaw: number; postHeight: number; roll: number; foot: boolean };
+export type Pending = { knot?: Knot; stake?: V3 };
+export type DesignBoardProps = {
+  bp: Blueprint;
+  coach?: Coach;
+  film?: Film;
+  tool: Tool;
+  brush: Brush;
+  selected?: string;
+  pending: Pending;
+  setPending: (p: Pending) => void;
+  select: (id?: string) => void;
+  warn: (s: string) => void;
+  edit: (bp: Blueprint | string, id?: string) => boolean;
+  remove: (id: string) => void;
+  activate: (t: Tool, id?: string) => void;
+  view: ViewState;
+  camera: (s: ViewState) => void;
+  changeView: (v: Viewpoint) => void;
+  plane: number;
+  snap: boolean;
+  scout: V3;
+  placeScout: (at: V3) => void;
+  cut: (s: Snip) => void;
+  cutting: boolean;
+  fit: number;
+};
+type Drag = {
+  start: XY;
+  camera: ViewState;
+  button: number;
+  part?: Piece;
+  line?: Fastening;
+  grip?: End;
+  stake?: number;
+  knot?: Knot;
+  wire?: boolean;
+  wasMoved?: boolean;
+  pointerId: number;
+};
+const fixed = (n: number) => (Math.abs(n) < 0.005 ? '0' : Number(n.toFixed(2)).toString());
+const line = (a: XY, b: XY) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+const dots = (a: XY[]) => a.map((p) => p.x + ',' + p.y).join(' ');
+function Grid({ space, view, plane }: { space: Space; view: Viewpoint; plane: number }) {
+  const lines = [],
+    s = space.screen,
+    side = view === 'Side',
+    flat = space.axis === 1;
+  const x = side ? 7 : 10,
+    y = flat ? 7 : 8;
+  const to = (u: number, v: number) => s(flat ? [u, 0, v] : side ? [plane, v, u] : [u, v, plane]);
+  const step = space.scale > 58 ? 1 : space.scale > 28 ? 2 : 4;
+  for (let i = -x * 4; i <= x * 4; i += step)
+    lines.push(
+      <line
+        key={'x' + i}
+        {...line(to(i / 4, flat ? -y : 0), to(i / 4, y))}
+        className={i % 4 ? 'fine' : i ? 'major' : 'axis'}
+      />,
+    );
+  for (let j = flat ? -y * 4 : 0; j <= y * 4; j += step)
+    lines.push(
+      <line key={'y' + j} {...line(to(-x, j / 4), to(x, j / 4))} className={j % 4 ? 'fine' : j ? 'major' : 'axis'} />,
+    );
+  if (view !== 'Angle')
+    for (let i = -x; i <= x; i++) {
+      const p = to(i, 0);
+      if (space.scale > 42 || i % 2 === 0)
+        lines.push(
+          <text key={'t' + i} x={p.x} y={p.y + 20} textAnchor="middle">
+            {i}
+          </text>,
+        );
+    }
+  if (!flat)
+    for (let j = 1; j <= y; j++) {
+      const p = to(0, j);
+      lines.push(
+        <text key={'h' + j} x={10} y={p.y - 4}>
+          {j} m
+        </text>,
+      );
+    }
+  return (
+    <svg className="bench-grid" aria-hidden="true">
+      {lines}
+    </svg>
+  );
+}
+export function DesignBoard(props: DesignBoardProps) {
+  const {
+    bp,
+    coach,
+    film,
+    view,
+    plane,
+    camera,
+    changeView,
+    tool,
+    brush,
+    snap,
+    scout,
+    activate,
+    select,
+    selected,
+    pending,
+    setPending,
+    edit,
+    warn,
+    remove,
+  } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const [dim, resize] = useState({ w: 800, h: 540 });
+  const [cursor, pointAt] = useState<XY>(),
+    [drag, grab] = useState<Drag>();
+  const held = useRef<Drag | undefined>(undefined);
+  const [moved, setMoved] = useState(false);
+  const frame = useMemo(() => drawingSpace(dim.w, dim.h, view), [view, dim]);
+  const { world, screen, hit, axis } = frame;
+  useEffect(() => {
+    const el = host.current!;
+    const o = new ResizeObserver(() => resize({ w: Math.max(1, el.clientWidth), h: Math.max(1, el.clientHeight) }));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  useEffect(() => {
+    if (props.fit) camera(fitView(view, bp.pieces, dim.w, dim.h));
+  }, [props.fit]);
+  useEffect(() => {
+    pointAt(undefined);
+    grab(undefined);
+    held.current = undefined;
+    setMoved(false);
+  }, [view.view, tool, !!film]);
+  const routes = useMemo(() => linesAt(bp, film?.rec ?? null, film?.tick ?? 0), [bp, film]);
+  const lines = useMemo(
+    () => routes.map((r) => ({ ...r, ends: r.points.map(screen), ground: r.wire?.map(screen) })),
+    [routes, frame],
+  );
+  const focus = lines.find((l) => l.f.id === selected);
+  const timber = bp.pieces.find((p) => p.id === selected);
+  const control = !!film;
+  const stockTool = parts.some((k) => k === tool);
+  const jointsAt = useMemo(() => joints(bp).map((j) => ({ ...j, at: screen(j.p) })), [frame, bp]);
+  const wireMode = tool === 'wire' && focus;
+  const cableMode = tool === 'rope' || (tool === 'pulley' && focus) || drag?.grip;
+  const from = pending.knot ?? drag?.knot;
+  const allowed = bp.pieces.filter((p) =>
+    drag?.grip
+      ? focus && !knots(focus.f).some((k) => k.id === p.id && k.end !== drag.grip)
+      : tool === 'pulley' && focus
+        ? p.id !== focus.f.a && p.id !== focus.f.b
+        : p.id !== from?.id,
+  );
+  const near = (pt: XY) => frame.knot(pt, allowed, snap);
+  const knot = cursor && cableMode ? near(cursor) : undefined;
+  const screenKnot = (k: Knot) => screen(knotWorld(bp.pieces, k));
+  const local = (e: { clientX: number; clientY: number }): XY => {
+    const rect = host.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const grid = (n: number) => (snap ? Math.round(n * 4) / 4 : +n.toFixed(2));
+  const floor = (pt: XY): V3 => {
+    const [x, , z] = world(pt, axis === 1 ? 0 : plane);
+    return [grid(x), 0, grid(z)];
+  };
+  const zoom = (n: number) => camera({ ...view, zoom: Math.max(0.3, Math.min(3.5, n)) });
+  function getPiece(pt: XY, g?: Drag) {
+    if (g?.part) {
+      const p = g.part,
+        at = centre(p);
+      const delta = sub(world(pt, at[axis]), world(g.start, at[axis]));
+      const pos = add(at, delta);
+      // Preserve the coordinate perpendicular to the current drawing plane.
+      const result = locate(bp, p, pos, snap);
+      if (axis === 1) result.y = p.y;
+      else if (axis === 0) result.x = p.x;
+      else result.z = p.z;
+      return result;
+    }
+    if (!stockTool) return;
+    const p = stock(bp, brush.stock, brush.yaw, brush.postHeight, brush.roll);
+    if (axis === 1) {
+      const under = hit(pt, bp.pieces);
+      const pos = world(pt, under ? under.y + half(under)[1] : 0);
+      return locate(bp, p, pos, snap, true);
+    }
+    return locate(bp, p, world(pt, plane), snap, p.kind === 'post' || p.kind === 'brace');
+  }
+  const ghost =
+    cursor && !film && (!drag || drag.button === 0) && (stockTool || (moved && drag?.part))
+      ? getPiece(cursor, drag)
+      : undefined;
+  const proposal = ghost && setPart(bp, ghost, brush.foot);
+  const invalid = typeof proposal === 'string';
+  function lineAt(pt: XY) {
+    let best = 15,
+      result: { line: Fastening; wire: boolean; distance: number } | undefined;
+    for (const item of lines) {
+      function check(a: XY, b: XY, wire: boolean) {
+        const d = onSegment(pt, a, b);
+        if (d < best) {
+          result = { line: item.f, wire, distance: d };
+          best = d;
+        }
+      }
+      if (item.ground) check(item.ground[0], item.ground[1], true);
+      for (const [a, b] of item.segments) check(screen(a), screen(b), false);
+      if (item.f.cable?.via && gap(pt, item.ends[1]) < 13 && best > 0) {
+        result = { line: item.f, wire: false, distance: 0 };
+        best = 0;
+      }
+    }
+    return result;
+  }
+  function down(e: PE<HTMLDivElement>) {
+    if (!e.isPrimary || held.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const start = local(e);
+    pointAt(start);
+    const g: Drag = { start, camera: view, button: tool === 'pan' ? 1 : e.button, pointerId: e.pointerId };
+    if (!g.button && !control) {
+      if (tool === 'select' && focus) {
+        const i = focus.ends.findIndex((k) => gap(k, start) < 15);
+        if (i >= 0) g.grip = knots(focus.f)[i].end;
+        if (!g.grip && axis === 1) {
+          const j = focus.ground?.findIndex((k) => gap(k, start) < 15);
+          if (j !== undefined && j >= 0) g.stake = j;
+        }
+      }
+      if (tool === 'rope' && !pending.knot) g.knot = near(start);
+      if ((tool === 'select' || tool === 'erase') && !g.grip && g.stake === undefined) {
+        const target = lineAt(start);
+        g.part = hit(start, bp.pieces);
+        if (target && (!g.part || (target.distance < 5 && g.part.id !== selected))) {
+          g.line = target.line;
+          g.wire = target.wire;
+          g.part = undefined;
+        }
+      }
+    }
+    held.current = g;
+    grab(g);
+    setMoved(false);
+  }
+  function move(e: PE<HTMLDivElement>) {
+    if (!e.isPrimary) return;
+    const pt = local(e),
+      g = held.current;
+    pointAt(pt);
+    if (!g || g.pointerId !== e.pointerId) return;
+    const dx = pt.x - g.start.x,
+      dy = pt.y - g.start.y;
+    if (!g.wasMoved && Math.hypot(dx, dy) < 5) return;
+    if (!g.wasMoved) {
+      g.wasMoved = true;
+      setMoved(true);
+    }
+    if (g.button === 2 && view.view === 'Angle') {
+      camera({
+        ...g.camera,
+        yaw: g.camera.yaw - dx * 0.009,
+        pitch: Math.min(1.45, Math.max(0.14, g.camera.pitch + dy * 0.008)),
+      });
+    } else if (g.button || (!g.part && !g.grip && g.stake === undefined && !g.line && (tool === 'select' || control))) {
+      const start = drawingSpace(dim.w, dim.h, g.camera);
+      const delta = sub(start.world(g.start), start.world(pt));
+      camera({ ...g.camera, focus: add(g.camera.focus, delta) });
+    }
+  }
+  function clear() {
+    held.current = undefined;
+    grab(undefined);
+    setMoved(false);
+  }
+  function wireOn(f: Fastening) {
+    activate('wire', f.id);
+    if (axis !== 1 || view.view !== 'Top') changeView('Top');
+  }
+  function up(e: PE<HTMLDivElement>) {
+    const g = held.current;
+    if (!g || e.pointerId !== g.pointerId) return;
+    const pt = local(e),
+      pulled = g.wasMoved || gap(g.start, pt) > 6;
+    clear();
+    if (e.pointerType !== 'mouse') pointAt(undefined);
+    if (g.button) {
+      if (g.button === 2 && !pulled) activate('select');
+      return;
+    }
+    if (control) {
+      if (pulled) return;
+      const target = lineAt(pt);
+      if (!target) return warn('Pick a rope or the red wire.');
+      if (props.cutting) props.cut({ id: target.line.id, kind: target.wire ? 'cord' : 'rope' });
+      else select(target.line.id);
+      return;
+    }
+    if (tool === 'entry') {
+      const loc = floor(pt);
+      if (Math.abs(loc[0]) > 10 || Math.abs(loc[2]) > 7) return warn('Choose a spot inside the grid.');
+      const issue = scoutError(bp, loc);
+      if (issue) return warn(issue);
+      props.placeScout(loc);
+      activate('select');
+      return;
+    }
+    if (tool === 'erase') {
+      const id = g.part?.id ?? g.line?.id;
+      if (g.wire && g.line) {
+        const linked = groupAt(bp, g.line);
+        edit({ ...bp, fastenings: bp.fastenings.map((f) => (linked.includes(f) ? { ...f, rig: undefined } : f)) }, g.line.id);
+      } else if (id) remove(id);
+      return;
+    }
+    if (tool === 'joint') {
+      const j = jointsAt.filter((j) => gap(j.at, pt) < 22).sort((a, b) => gap(a.at, pt) - gap(b.at, pt))[0];
+      if (!j) return warn('Pick a contact square where two pieces touch.');
+      const next = !j.tie
+        ? j.stone
+          ? 'mortar'
+          : 'iron'
+        : j.tie.kind === 'iron' && !j.tie.pivot
+          ? 'pin'
+          : j.tie.pivot
+            ? 'rope'
+            : 'free';
+      edit(join(bp, j, next), j.a);
+      return;
+    }
+    if (g.grip && focus) {
+      if (!pulled) return;
+      const k = near(pt);
+      if (!k) return warn('Drop this knot onto a different point on a part.');
+      edit(setLine(bp, bench, rehang(bp, focus.f, g.grip, k)), selected);
+      return;
+    }
+    if (g.stake !== undefined && focus?.wire) {
+      const ends = [...focus.wire] as [V3, V3];
+      ends[g.stake] = floor(pt);
+      edit(linkWire(bp, groupAt(bp, focus.f), ...ends), selected);
+      return;
+    }
+    if (tool === 'select') {
+      if (g.part && pulled) edit(setPart(bp, getPiece(pt, g)!), g.part.id);
+      else if (!pulled) select(g.line?.id ?? g.part?.id);
+      return;
+    }
+    if (stockTool) {
+      const p = getPiece(pt)!;
+      if (edit(setPart(bp, p, brush.foot), p.id)) pointAt(undefined);
+      return;
+    }
+    if ((tool === 'wire' && !focus) || (tool === 'pulley' && !focus)) {
+      const line = lineAt(pt)?.line;
+      if (!line) return warn('Choose the rope first.');
+      if (tool === 'wire') wireOn(line);
+      else select(line.id);
+      return;
+    }
+    if (tool === 'link' && focus?.wire) {
+      const to = lineAt(pt)?.line;
+      if (!to || to === focus.f) return warn('Choose another rope to share this wire.');
+      if (to.rig?.wire) return warn('Unlink its current wire first.');
+      if (edit(linkWire(bp, [to], ...focus.wire), selected)) activate('select', selected);
+      return;
+    }
+    if (wireMode) {
+      const start = pending.stake ?? (pulled ? floor(g.start) : undefined);
+      if (!start) {
+        setPending({ stake: floor(pt) });
+        return;
+      }
+      if (edit(linkWire(bp, groupAt(bp, wireMode.f), start, floor(pt)), selected)) {
+        activate('select', selected);
+      }
+      return;
+    }
+    if (tool === 'pulley' && focus) {
+      const k = near(pt);
+      if (!k) return warn('Pick a third part to carry the pulley.');
+      if (edit(setLine(bp, bench, rehang(bp, focus.f, 'via', k)), selected)) activate('select', selected);
+      return;
+    }
+    if (tool === 'rope') {
+      const a = pending.knot ?? g.knot;
+      if (!a) return warn('Start the rope on a part.');
+      if (!pending.knot && !pulled) {
+        setPending({ knot: a });
+        return;
+      }
+      const b = frame.knot(
+        pt,
+        bp.pieces.filter((q) => q.id !== a.id),
+        snap,
+      );
+      if (!b) {
+        setPending({ knot: a });
+        return warn('Finish the rope on a different part.');
+      }
+      const f = connect(bp, a, b);
+      if (edit(setLine(bp, bench, f), f.id)) setPending({});
+    }
+  }
+  const start = pending.stake ?? (wireMode && drag?.wasMoved ? floor(drag.start) : undefined);
+  const target = cursor && knot ? screenKnot(knot) : cursor;
+  const preview =
+    focus && drag?.grip && cursor && moved
+      ? focus.ends.map((p, i) => (knots(focus.f)[i].end === drag.grip ? target! : p))
+      : undefined;
+  const wirePreview =
+    focus?.ground && drag?.stake !== undefined && cursor
+      ? focus.ground.map((p, i) => (drag.stake === i ? screen(floor(cursor)) : p))
+      : undefined;
+  const scoutAt = screen(scout);
+  return (
+    <div
+      className="design-field"
+      ref={host}
+      role="application"
+      aria-label="Construction grid"
+      data-view={view.view}
+      data-tool={tool}
+      data-scale={frame.scale}
+      data-origin={JSON.stringify(screen([0, 0, 0]))}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={clear}
+      onLostPointerCapture={clear}
+      onPointerLeave={() => {
+        if (!held.current) pointAt(undefined);
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      onWheel={(e) => zoom(view.zoom * Math.exp(-e.deltaY * 0.0014))}
+    >
+      <Grid space={frame} view={view.view} plane={plane} />
+      <DesignScene
+        space={frame}
+        bp={bp}
+        routes={routes}
+        ghost={ghost}
+        moving={!!drag?.part}
+        selected={selected}
+        film={film}
+        invalid={invalid}
+      />
+      <svg className="design-overlay" aria-hidden="true">
+        {!film && coach?.outline && <polygon points={frame.outline(coach.outline)} className="bench-stencil" />}
+        {!film && coach?.path && (
+          <g className="bench-hint">
+            <polyline className="bench-stencil" points={dots(coach.path.map(screen))} />
+            {coach.path.map((p, i) => {
+              const at = screen(p);
+              return (
+                <path
+                  key={i}
+                  transform={'translate(' + at.x + ' ' + at.y + ')'}
+                  d="M -12 -4 V -12 H -4 M 4 -12 H 12 V -4 M 12 4 V 12 H 4 M -4 12 H -12 V 4"
+                />
+              );
+            })}
+          </g>
+        )}
+        {!film && timber && !moved && !stockTool && <polygon className="part-rim" points={frame.outline(timber)} />}
+        {ghost && <polygon className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(ghost)} />}
+        {lines.map((l) => {
+          const active = l === focus;
+          const cord = l.ground?.[0];
+          return (
+            <g key={l.f.id} data-cable={l.f.id} data-linked={!!cord}>
+              {(active || tool === 'wire' || tool === 'link' || tool === 'pulley' || props.cutting) &&
+                l.segments.map(([a, b], i) => (
+                  <line
+                    key={i}
+                    {...line(screen(a), screen(b))}
+                    stroke={active ? '#ffcf76' : '#ecd1a1'}
+                    strokeWidth={active ? 3 : 2}
+                    strokeLinecap="round"
+                  />
+                ))}
+              {cord && l.ground && (
+                <>
+                  <line
+                    {...line(l.ends[0], cord)}
+                    stroke="#f6ae60"
+                    strokeWidth="1.8"
+                    opacity={active || view.view === 'Top' ? 0.95 : 0.55}
+                    strokeDasharray="4 4"
+                  />
+                  <polyline points={dots(l.ground)} className="red-wire" />
+                  {l.ground.map((d, i) => (
+                    <circle key={i} cx={d.x} cy={d.y} className="stake" r={active ? 6 : 4} />
+                  ))}
+                </>
+              )}
+              {!!active &&
+                !film &&
+                l.ends.map((p, i) => <circle className="bench-eye active" key={i} cx={p.x} cy={p.y} r={7} />)}
+            </g>
+          );
+        })}
+        {!film &&
+          tool === 'joint' &&
+          jointsAt.map((j) => (
+            <g key={j.a + j.b} transform={'translate(' + j.at.x + ' ' + j.at.y + ')'}>
+              <rect
+                x={-11}
+                y={-11}
+                width={22}
+                height={22}
+                fill={j.tie ? '#e1b469' : '#182b31'}
+                stroke="#ffdc93"
+                strokeWidth="2"
+              />
+              <text y={5} fontSize={15} fontWeight="bold" textAnchor="middle" fill={j.tie ? '#291e12' : '#ffffed'}>
+                {j.tie?.pivot ? 'P' : j.tie ? j.tie.kind[0].toUpperCase() : '+'}
+              </text>
+            </g>
+          ))}
+        {!film &&
+          cableMode &&
+          snap &&
+          frame.grips(allowed).map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={4} className="bench-eye" />)}
+        {from && cursor && target && <line {...line(screenKnot(from), target)} className="tie-draft" />}
+        {from && <circle {...{ cx: screenKnot(from).x, cy: screenKnot(from).y }} r={7} className="bench-eye active" />}
+        {knot && target && <circle cx={target.x} cy={target.y} className="bench-eye active" r={7} />}
+        {preview && <polyline points={dots(preview)} className="tie-draft" />}
+        {wirePreview && <polyline points={dots(wirePreview)} className="red-wire" />}
+        {wireMode && cursor && <circle cx={screen(floor(cursor)).x} cy={screen(floor(cursor)).y} r={5} className="stake" />}
+        {start && <circle cx={screen(start).x} cy={screen(start).y} className="stake" r={6} />}
+        {start && cursor && <line {...line(screen(start), screen(floor(cursor)))} className="red-wire" />}
+        {!film && axis === 1 && (
+          <g className="scout-start" transform={'translate(' + scoutAt.x + ' ' + scoutAt.y + ')'}>
+            <path d="M -7 1 L 0 -9 L 7 1 L 0 -2 Z" fill="#ffad79" stroke="#391f18" />
+            <text y="16" textAnchor="middle">
+              Raider
+            </text>
+          </g>
+        )}
+      </svg>
+      {ghost && (
+        <span className={'draft-read' + (invalid ? ' bad' : '')}>
+          {invalid ? proposal : centre(ghost).map(fixed).join('  ·  ') + ' m'}
+        </span>
+      )}
+      <div className="bench-zoom" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+        <button className="btn" aria-label="Zoom out" onClick={() => zoom(view.zoom / 1.2)}>
+          −
+        </button>
+        <button className="btn" aria-label="Fit design" onClick={() => camera(fitView(view, bp.pieces, dim.w, dim.h))}>
+          Fit
+        </button>
+        <button className="btn" aria-label="Zoom in" onClick={() => zoom(view.zoom * 1.2)}>
+          +
+        </button>
+        <button
+          className="btn"
+          aria-label="Pan"
+          aria-pressed={tool === 'pan'}
+          onClick={() => activate(tool === 'pan' ? 'select' : 'pan')}
+        >
+          <Icon n="away" size={17} /> Pan
+        </button>
+      </div>
+    </div>
+  );
+}

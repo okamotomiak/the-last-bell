@@ -9,7 +9,6 @@ import { linesFor, positionOf, rotationOf, slope } from '../../sim/suspension.ts
 import { HZ } from '../../sim/tune.ts';
 import { alive, frameAt, indexOf, pose, POSE, touched, type Recording } from '../recording.ts';
 import { open4work, player, useGame } from '../store.ts';
-import { useHangGhost } from '../ui/Ropes.tsx';
 import { usePick } from '../ui/bits.tsx';
 import { live } from './live.ts';
 import { TONE } from './marks.ts';
@@ -364,59 +363,6 @@ function DeadfallGhost({
 
 // The inspector previews all three lines and the free arc as the length changes.
 // This has no raycasting or physics and disappears on selection change.
-function HangGhost({ pieces, terrain }: { pieces: Piece[]; terrain: Box[] }) {
-  const { piece, invalid, post, cargo } = useHangGhost();
-  const draft = useMemo(() => {
-    if (!piece || piece.sling?.deadfall) return null;
-    const ends = linesFor(piece, pieces);
-    if (ends.length !== 2) return null;
-    const guide = arc(piece, ends);
-    const latch = latchFor(piece, post ? [...pieces, post] : pieces, terrain);
-    const ropes = new T.BufferGeometry().setFromPoints(
-      [...ends, latch].flatMap((l) => [new T.Vector3(...l.pivot), new T.Vector3(...l.end)]),
-    );
-    const foot = latch.pivot[1] - latch.floor;
-    return { guide, ropes, latch, foot };
-  }, [piece, pieces, terrain, post]);
-  useLayoutEffect(
-    () => () => {
-      draft?.guide.geometry.dispose();
-      draft?.guide.material.dispose();
-      draft?.ropes.dispose();
-    },
-    [draft],
-  );
-  const tone = invalid ? TONE.ember : TONE.verd;
-  if (piece?.sling?.deadfall) return <DeadfallGhost piece={piece} pieces={pieces} cargo={cargo} terrain={terrain} tone={tone} />;
-  if (!draft || !piece) return null;
-  const [x, y, z] = sizeOf(piece);
-  const { latch, foot } = draft;
-  const height = post ? sizeOf(post)[1] : foot + 0.23;
-  const radius = post ? sizeOf(post)[0] / 2 : 0.151;
-  return (
-    <>
-      {(!latch.anchor || post) && (
-        <mesh position={post ? positionOf(post) : [latch.pivot[0], latch.floor + height / 2, latch.pivot[2]]} raycast={() => {}}>
-          <cylinderGeometry args={[radius, radius, height, 14]} />
-          <meshBasicMaterial color={tone} transparent opacity={0.5} depthWrite={false} />
-        </mesh>
-      )}
-      <mesh position={latch.pivot} raycast={() => {}}>
-        <cylinderGeometry args={[0.28, 0.28, 0.24, 12]} />
-        <meshBasicMaterial color={tone} transparent opacity={0.75} depthWrite={false} />
-      </mesh>
-      <mesh position={positionOf(piece)} quaternion={rotationOf(piece)} raycast={() => {}}>
-        {piece.kind === 'beam' ? <cylinderGeometry args={[y / 2, y / 2, x, 16]} /> : <boxGeometry args={[x, y, z]} />}
-        <meshBasicMaterial color={tone} transparent opacity={0.55} depthWrite={false} />
-      </mesh>
-      <lineSegments geometry={draft.ropes} raycast={() => {}}>
-        <lineBasicMaterial color={tone} />
-      </lineSegments>
-      <primitive object={draft.guide} raycast={() => {}} />
-    </>
-  );
-}
-
 export function SuspensionView() {
   const { rec, phase, bp, rev, sel, isolate } = usePick('rec', 'phase', 'bp', 'rev', 'sel', 'isolate');
   const r = phase === 'build' ? null : rec;
@@ -460,7 +406,6 @@ export function SuspensionView() {
   });
   return (
     <>
-      {!r && <HangGhost pieces={pieces} terrain={terrain} />}
       <group ref={host} dispose={null} />
       <instancedMesh ref={ghost} args={[undefined, undefined, 6]} frustumCulled={false}>
         <cylinderGeometry args={[1, 1, 1, 7]} />

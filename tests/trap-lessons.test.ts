@@ -1,170 +1,121 @@
-import test from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
-import {
-  LESSONS,
-  lessonStart,
-  lessonCue,
-  practiceYard,
-  worked,
-  type WorkshopState,
-  type Lesson,
-} from '../src/game/trapLessons.ts';
-import { extractTrap, previewTrap } from '../src/game/trapPlans.ts';
-import { ropeTrial } from '../src/game/ropeTrial.ts';
-import { plan } from '../src/sim/layout.ts';
-import { parseBlueprint } from '../src/sim/model.ts';
-import { ghosts, place, movePiece, WALL } from '../src/game/editing.ts';
-import { connect, drawWire, setLine, rehang } from '../src/game/ropeEditor.ts';
-import { deadfallRig } from '../src/game/deadfalls.ts';
-import type { Fastening } from '../src/sim/model.ts';
-import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { LESSONS, lessonCue, type Lesson } from '../src/game/trapLessons.ts';
+import { bench, blank, locate, setPart, stock, linkWire, scoutError, type Stock } from '../src/game/designer.ts';
+import { applyTest, DesignTest } from '../src/game/designerTest.ts';
+import { newRecording } from '../src/game/recording.ts';
+import { connect, rehang, setLine } from '../src/game/ropeEditor.ts';
+import { drawingSpace, viewpoint, type Viewpoint } from '../src/game/ui/designerSpace.ts';
+import type { Blueprint, Piece, V3 } from '../src/sim/model.ts';
 
-for (const type of Object.keys(LESSONS) as Lesson[]) {
-  test('Trap lesson · ' + type + ' makes a playable, reusable trap with the expected motion', () => {
-    const site = practiceYard();
-    let bp = lessonStart(type, site);
-    const lift = type === 'pulley',
-      swing = type === 'swing';
-    const wall = { ...WALL, postHeight: 4.8 };
-    const state = { tool: 'post' as const, fastenWith: 'iron', wall, sel: null, pending: false };
-    const bench: WorkshopState = { view: 'front', mode: 'line', testing: false, complete: false };
-    const check = (w?: Partial<WorkshopState>) => lessonCue(type, site, { ...state, bp }, w && { ...bench, ...w });
-    const put = (tool: 'post' | 'beam', x: number, z: number) => {
-      const at = { x, z, yaw: 0, roll: 0 };
-      const g = ghosts({ tool, wall, fastenWith: 'iron', yaw: 0, roll: null, lift: 0 }, at, at, bp, site);
-      assert.ok(g[0].piece && !g[0].error, JSON.stringify(g));
-      bp = place(g, site, 'iron')(bp);
-    };
-    const line = (f: Fastening) => {
-      const next = setLine(bp, site, f);
-      if (typeof next === 'string') throw Error(next);
-      bp = next;
-      return f;
-    };
-    if (!lift) {
-      assert.equal(bp.pieces.length, 0);
-      const start = bp;
-      put('post', 4, 1.5);
-      assert.equal(check().target, '[data-school-undo]');
-      bp = start;
-      assert.ok(check().zone);
-      if (swing) put('post', 0, -3.25);
-      put('post', -2, 1.5);
-      put('post', 2, 1.5);
-      assert.equal(check().target, swing ? '[data-tool="beam"]' : '[data-tool="select"]');
-      if (swing) {
-        put('beam', 0, -1.75);
-        assert.equal(check().target, '.rope-tile');
-        assert.equal(check({}).target, '[data-rig="move"]');
-        const beam = bp.pieces.at(-1)!;
-        bp = movePiece({ ...beam, y: beam.y + 2.75 }, site, 'iron')(bp);
-      } else bp = place(deadfallRig(type, bp.pieces[0], bp.pieces[1], bp, site), site, 'iron')(bp);
-    }
-    const knot = (id: string, x = 0, y = 0) => ({ id, point: [x, y, 0] as [number, number, number] });
-    if (lift || swing) {
-      for (const sign of [-1, 1]) {
-        const top = knot('post-' + ((sign < 0 ? 1 : 2) + (swing ? 1 : 0)), 0, 2.28);
-        const rope = line(connect(bp, knot('beam-1', sign * 1.14), lift ? knot('stone-1', sign * 0.42) : top));
-        if (lift) {
-          assert.equal(check({ selected: rope.id, mode: 'edit' }).target, '[data-rig="pulley"]');
-          line(rehang(bp, rope, 'via', top));
-        }
-      }
-      line(connect(bp, knot(lift ? 'post-3' : 'post-1', 0, 2.28), knot(lift ? 'stone-1' : 'beam-1')));
-    }
-    const release = bp.fastenings.filter((f) => f.cable || f.rig).at(-1)!;
-    const host = bp.pieces.find((p) => p.id === release.a)!;
-    const f = line(drawWire(host, release, [-1.5, 0, 3], [1.5, 0, 3]));
-    const selected = { selected: f.id, mode: 'edit' as const };
-    assert.equal(check(selected).release, f.id, JSON.stringify(check(selected)));
-    assert.ok(!check(selected).success);
-    assert.ok(f.rig?.wire);
-    const saved = extractTrap(bp, swing || lift ? 'beam-1' : f.a, 'My trap')!;
-    assert.ok(saved);
-    assert.equal(saved.pieces.length, bp.pieces.length);
-    assert.equal(saved.fastenings.length, bp.fastenings.length);
-    const copy = previewTrap(saved, { x: 0, z: 0, yaw: 0 }, plan(site, []), site);
-    assert.equal(copy.error, null);
-    assert.doesNotThrow(() => parseBlueprint(JSON.parse(JSON.stringify(copy.next)), SCENARIOS));
-    const trial = ropeTrial(RAPIER, { bp, site, id: f.id });
-    const { frames, releaseFrame } = trial;
-    const watching = { ...selected, trial, trialId: f.id, testedBuild: bp };
-    const correct = bp;
-    // The test cuts a chosen line even if the player's wire misses the lane.
-    // This should not count as solving the lesson.
-    line(drawWire(host, f, [-2, 0, 3], [-0.7, 0, 3]));
-    assert.ok(!check({ ...watching, testedBuild: bp, complete: true }).success);
-    bp = correct;
-    assert.ok(!check({ ...watching, testedBuild: structuredClone(bp), complete: true }).success);
-    assert.ok(!check(watching).success);
-    assert.ok(!check({ ...watching, complete: true, trialId: 'other' }).success);
-    assert.ok(check({ ...watching, complete: true }).success, JSON.stringify(check({ ...watching, complete: true })));
-    assert.ok(!worked(type, bp, f.id, { ...trial, releaseFrame: 1 }));
-    assert.ok(!worked(type, bp, f.id, { ...trial, frames: frames.slice(0, releaseFrame + 1) }));
-    assert.ok(releaseFrame > 0);
-    assert.ok(!frames[releaseFrame - 1].gone.includes(f.id));
-    assert.ok(frames[releaseFrame].gone.includes(f.id));
-    const pos = (n: number, id: string) => frames[n].pieces.find((p) => p.id === id)!.centre;
-    if (type === 'swing') assert.ok(pos(52, 'beam-1')[2] > pos(30, 'beam-1')[2] + 2);
-    if (type === 'grate') {
-      assert.ok(pos(42, 'plank-1')[1] < pos(30, 'plank-1')[1] - 1);
-      const rubble = frames.at(-1)!.pieces.filter((p) => p.fragment);
-      for (const part of ['plank-1', 'stone-1', 'stone-2', 'stone-3']) {
-        assert.ok(
-          rubble.some((p) => p.fragment!.source === part && p.centre[1] < 1),
-          part + ' remains visible after impact',
-        );
-      }
-      assert.ok(!frames[releaseFrame].pieces.some((p) => p.fragment));
-    }
-    if (type === 'chute') {
-      assert.ok(pos(52, 'stone-1')[2] > pos(30, 'stone-1')[2] + 0.8);
-      assert.ok(pos(52, 'plank-1')[1] > 3);
-    }
-    if (type === 'pulley') {
-      assert.ok(pos(52, 'stone-1')[1] < pos(30, 'stone-1')[1] - 1);
-      assert.ok(pos(52, 'beam-1')[1] > pos(30, 'beam-1')[1] + 1);
-    }
-  });
+function ok(v: Blueprint | string) {
+  if (typeof v === 'string') assert.fail(v);
+  return v;
 }
+const state = {
+  view: 'Front',
+  tool: 'select',
+  plane: 0,
+  snap: true,
+  brush: { postHeight: 3.6, yaw: 0, foot: true },
+  scout: [0, 0, 4.5] as V3,
+  withScout: true,
+};
 
-test('A wide grate that fails before the cut suggests less weight, then passes with a lighter load', () => {
-  const site = practiceYard();
-  const wall = { ...WALL, postHeight: 4.8 };
-  const state = { tool: 'select' as const, fastenWith: 'iron', wall, sel: null, pending: false };
-  let frame = lessonStart('grate', site);
-  for (const x of [-2.25, 2.25]) {
-    const at = { x, z: 1.5, yaw: 0, roll: 0 };
-    frame = place(
-      ghosts({ tool: 'post', wall, fastenWith: 'iron', yaw: 0, roll: null, lift: 0 }, at, at, frame, site),
-      site,
-      'iron',
-    )(frame);
-  }
-  for (const count of [4, 2]) {
-    const loaded = place(deadfallRig('grate', frame.pieces[0], frame.pieces[1], frame, site, count), site, 'iron')(frame);
-    const line = loaded.fastenings.find((f) => f.rig)!;
-    const deck = loaded.pieces.find((p) => p.id === line.a)!;
-    const bp = setLine(loaded, site, drawWire(deck, line, [-1.5, 0, 3], [1.5, 0, 3]));
-    if (typeof bp === 'string') throw Error(bp);
-    const trial = ropeTrial(RAPIER, { bp, site, id: line.id });
-    const cue = lessonCue(
-      'grate',
-      site,
-      { ...state, bp },
-      {
-        mode: 'edit',
-        view: 'front',
-        complete: true,
-        testing: false,
-        selected: line.id,
-        trialId: line.id,
-        trial,
-        testedBuild: bp,
-      },
-    );
-    assert.equal(!!cue.success, count === 2);
-    if (count === 4) assert.match(cue.text, /before the cut.*2 stones/);
+// Expected inputs are independent of the guide. Pick the same knots on
+// screen that the pointer uses; never use a lesson target as test data.
+for (const kind of Object.keys(LESSONS) as Lesson[])
+  test('actual recording completes ' + kind + ' and rewinding removes credit', (t) => {
+    let bp = blank();
+    const steps = new Set<number>();
+    const watch = () => {
+      const before = structuredClone(bp),
+        cue = lessonCue(kind, bp, state);
+      steps.add(cue.step);
+      assert.deepEqual(bp, before, 'the guide may not build for the player');
+      return cue;
+    };
+    const lift = kind === 'pulley',
+      swing = kind === 'swing',
+      width = lift ? 1.75 : 1.5;
+    const part = (k: Stock, x: number, y: number, z = 0) => {
+      assert.equal(watch().focus, k);
+      const p = locate(bp, stock(bp, k, 0, lift ? 4.8 : 3.6), [x, y, z], true, k === 'post');
+      bp = ok(setPart(bp, p));
+      return p;
+    };
+    const eye = (view: Viewpoint, where: V3) => {
+      const space = drawingSpace(1060, 665, viewpoint(view));
+      const q = space.knot(space.screen(where), bp.pieces, true);
+      assert.ok(q);
+      return q;
+    };
+    function tie(view: Viewpoint, a: V3, b: V3) {
+      watch();
+      const f = connect(bp, eye(view, a), eye(view, b));
+      bp = ok(setLine(bp, bench, f));
+      return f;
+    }
+    for (const x of [-width, width]) part('post', x, 1);
+    if (lift || swing) part('post', 0, 1, lift ? -1.5 : -3);
+    const load = part(lift || swing ? 'beam' : 'plank', 0, lift ? 0.5 : 2.25, swing ? -1.5 : 0);
+    if (lift) part('stone', 0, 3.25, -1);
+    else if (!swing) for (const x of [-0.5, 0.5]) part('stone', x, 2.7);
+    const lines = [];
+    for (const sign of [-1, 1]) {
+      const a: V3 = [sign * width, lift ? 4.608 : 3.456, 0];
+      const f = tie('Front', lift ? [sign * 0.414, 3.25, -1] : a, [sign * 1.15, load.y, load.z]);
+      if (lift) {
+        assert.equal(lessonCue(kind, bp, { ...state, selected: f.id }).focus, 'pulley');
+        watch();
+        bp = ok(setLine(bp, bench, rehang(bp, f, 'via', eye('Front', a))));
+      }
+      lines.push(f);
+    }
+    if (lift || swing)
+      lines.push(tie('Side', lift ? [0, 4.608, -1.5] : [0, 1.8, -3], lift ? [0, 3.25, -1] : [0, 2.25, -1.5]));
+    const line = lines.at(-1)!;
+    assert.equal(lessonCue(kind, bp, { ...state, selected: line.id }).focus, 'wire');
+    watch();
+    const a: V3 = lift ? [-3, 0, 2] : [-1, 0, 1],
+      b: V3 = lift ? [3, 0, 2] : [1, 0, 1];
+    bp = ok(linkWire(bp, [line], a, b));
+    if (kind === 'grate') {
+      watch();
+      assert.equal(lessonCue(kind, bp, { ...state, selected: line.id }).focus, 'link');
+      bp = ok(linkWire(bp, [lines[0]], a, b));
+    }
+    const last = watch();
+    assert.equal(last.focus, 'test', last.message);
+    assert.equal(last.step, last.total);
+    assert.equal(steps.size, last.total);
+    const d = new DesignTest(RAPIER, bp, state.scout);
+    t.after(() => d.free());
+    const rec = newRecording(1, bp, bench);
+    applyTest(rec, d.advance(0));
+    applyTest(rec, d.advance(360));
+    const cue = (tick: number) => lessonCue(kind, bp, { ...state, film: { rec, tick } });
+    const tripped = rec.events.filter((e) => e.rope === 'paid');
+    assert.equal(tripped.length, kind === 'grate' ? 2 : 1);
+    assert.ok(!cue(tripped[0].tick).done);
+    assert.ok(cue(360).done, JSON.stringify([cue(360), rec.events.map((e) => e.observed)]));
+    assert.ok(!cue(0).done);
+    const frames = rec.frames;
+    rec.frames = frames.filter((f) => f.tick <= tripped[0].tick);
+    assert.ok(!cue(360).done, 'a trigger event alone cannot pass the lesson');
+  });
+
+test('a blocked raider start is caught both on the grid and if a loose piece falls there during settling', (t) => {
+  const bp = blank();
+  for (const y of [0.35, 2.5]) {
+    const p: Piece = { ...stock(bp, 'block'), z: 4.5, y };
+    const next = ok(setPart(bp, p));
+    assert.equal(!!scoutError(next, state.scout), y === 0.35);
+    const d = new DesignTest(RAPIER, next, state.scout);
+    t.after(() => d.free());
+    const step = d.advance(130);
+    assert.match(step.message ?? '', /clear ground/);
+    assert.ok(!step.data.events.some((e) => e.type === 'spawn'));
   }
 });

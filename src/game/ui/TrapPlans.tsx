@@ -6,6 +6,7 @@ import { lockOf, tieLock } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { pickTool } from '../actions.ts';
 import { deleteTrapPlan, extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
+import { openDesigner } from '../designMode.ts';
 import { Icon } from './icons.tsx';
 
 const usePlans = create<{ plans: TrapPlan[] }>(() => ({ plans: [] }));
@@ -92,14 +93,23 @@ function choose(plan?: TrapPlan) {
   game.set({ wall: { ...game.wall, plan, swing: undefined, deadfall: undefined }, yaw: 0, tag: null, toast: null });
 }
 
-export function TrapTile() {
+export async function armPlan(plan:TrapPlan){
+  await refresh();
+  const g=useGame.getState();
+  if(g.screen==='title')await g.open('sandbox');
+  pickTool('logroll');
+  choose(plan);
+}
+
+export function TrapTile({designer=true}:{designer?:boolean}) {
   const plans = usePlans((s) => s.plans);
   const on = useGame((g) => g.tool === 'logroll' && !!g.wall.plan);
   useEffect(() => {
     void refresh();
   }, []);
-  if (!plans.length) return null;
-  return (
+  return <>{designer && <button type="button" className="tile" aria-label="Trap designer" onClick={()=>openDesigner()}>
+    <img src="/ui/icons/designer.webp" alt="" width={40} height={40} draggable={false}/><span>Designer</span><i>Build a trap</i>
+    </button>}{plans.length>0 && (
     <button
       type="button"
       className="tile"
@@ -118,7 +128,7 @@ export function TrapTile() {
       <span>Plans</span>
       <i>{plans.length} saved</i>
     </button>
-  );
+  )}</>;
 }
 
 export function TrapPicker() {
@@ -168,6 +178,7 @@ export function TrapPicker() {
                 ? 'Needs ' + locked.name
                 : plan.pieces.length + ' pieces' + (known ? '' : ' · ' + cost(plan) + ' credits')}
           </small>
+          {plan.workshop&&!removing&&<button type="button" className="btn" onClick={()=>openDesigner({plan})}>Edit design</button>}
           <button type="button" className="btn" onClick={drop}>
             {removing ? 'Yes, delete' : 'Delete'}
           </button>
