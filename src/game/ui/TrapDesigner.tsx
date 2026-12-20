@@ -2,15 +2,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cost, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
-import { constructionIssue, priceOf, priceText } from '../../sim/village.ts';
+import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { Cost } from './Long.tsx';
-import { ropeVersions, indexOf } from '../recording.ts';
+import { ropeReleased, ropeVersions, indexOf } from '../recording.ts';
 import { blank, canOpen, designPlan, openDesign, scoutError, parts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { testLimit } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
 import { removePiece } from '../editing.ts';
+import { lengthOf } from '../ropeEditor.ts';
 import { deleteTrapPlan, validTrapPlan, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
 
 import { armPlan } from './TrapPlans.tsx';
@@ -99,16 +100,22 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const test = useDesignTest(warn),
     { film } = test,
     testing = !!film || test.busy;
+  const finished = !!film && film.end >= testLimit;
   const stock = parts.some((k) => k === tool);
   const part = bp.pieces.find((p) => p.id === selected);
   const rope = bp.fastenings.find((q) => q.id === selected && q.cable);
-  const version =
+  const windowAtTick =
     film && rope
       ? ropeVersions(film.rec.blueprint, film.rec.cableEdits).find(
           (q) => q.f.id === rope.id && q.from <= film.tick && q.until > film.tick,
-        )?.f
-      : rope;
-  const cut = !!(film && rope && (indexOf(film.rec).released.get(rope.id) ?? Infinity) <= film.tick);
+        )
+      : undefined;
+  const version = windowAtTick?.f ?? rope;
+  const cut = !!(
+    film &&
+    rope &&
+    ropeReleased(indexOf(film.rec).ties.get(rope.id), windowAtTick?.from ?? -Infinity, film.tick)
+  );
   const cables = bp.fastenings.filter((f) => f.cable);
   const lineName = (id?: string) => {
     const i = cables.findIndex((f) => f.id === id);
@@ -119,6 +126,13 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const supplies = useGame((g) => (g.screen === 'play' ? g.ledger : null));
   const price = supplies && priceOf(bp);
   const issue = supplies && constructionIssue(bp, supplies);
+  const need = issue?.startsWith('Needs ') ? issue + ' · Unlock in Ideas' : issue;
+  // Unchecking Fix foot affects only future placements. Existing feet can be changed with Join.
+  const ironFeet =
+    supplies &&
+    issue &&
+    buildLock(bp, supplies.known)?.id === 'iron' &&
+    bp.fastenings.some((f) => f.kind === 'iron' && f.b === 'ground');
   useEffect(() => {
     if (!dirty) return;
     const guard = (event: BeforeUnloadEvent) => {
@@ -385,13 +399,16 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         (e.rope === 'paid' || ['release', 'split', 'shatter', 'hurt', 'down', 'fall', 'fracture'].includes(e.type)),
     ) ?? [];
   const recent = visible.at(-1);
+  function testHint() {
+    if (finished && film.tick === film.end) return 'Test finished. Rewind to review or restart to try again.';
+    if (cutting) return 'Pick a red wire to release slack, or a rope to sever it.';
+    if (recent?.observed) return recent.observed;
+    if (finished) return 'Reviewing the test. Restart to try again.';
+    if (withScout) return 'Gravity starts first. The raider enters as the parts settle.';
+    return cables.length ? 'Gravity only. Pause and cut any line.' : 'Gravity only. Pause to inspect the motion.';
+  }
   const hint = testing
-    ? cutting
-      ? 'Pick a red wire to release slack, or a rope to sever it.'
-      : (recent?.observed ??
-        (withScout
-          ? 'Gravity starts first. The raider enters as the parts settle.'
-          : 'Gravity only. Pause and cut any line.'))
+    ? testHint()
     : (tips[tool] ??
       (view.view === 'Top' || view.view === 'Angle'
         ? 'Set the part on the ground or stack it on another piece.'
@@ -444,6 +461,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <button
             className="btn bench-strong"
             aria-label="Place in yard"
+            title={need ? need + '. You can still save and test.' : 'Place this blueprint in the yard'}
             disabled={testing || !built || busy}
             onClick={() => namePlan(true)}
           >
@@ -528,7 +546,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               {coach.done ? 'Success' : coach.step + ' / ' + coach.total}
             </strong>
           )}
-          <span>{note.text || (cutting ? hint : test.blocked || coach?.message || hint)}</span>
+          <span>
+            {note.text || (cutting ? hint : test.blocked || coach?.message || hint)}
+            {!testing && need && !note.text && <span className="bench-need"> · {need}</span>}
+          </span>
           {coach ? (
             <button
               className="btn"
@@ -543,11 +564,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </button>
           ) : (
             <b>
-              {(!testing && issue) || (
-                <>
-                  {countLabel(bp.pieces.length, 'part')} · {countLabel(cables.length, 'rope')}
-                </>
-              )}
+              {countLabel(bp.pieces.length, 'part')} · {countLabel(cables.length, 'rope')}
             </b>
           )}
         </div>
@@ -595,7 +612,14 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   ) : (
                     <button
                       className="btn"
-                      disabled={!cables.length || film.end >= testLimit}
+                      disabled={!cables.length || finished}
+                      title={
+                        finished
+                          ? 'Test finished. Restart to try another cut.'
+                          : !cables.length
+                            ? 'Add a rope to cut first'
+                            : 'Pause and cut a rope or tripwire'
+                      }
                       aria-pressed={cutting}
                       onClick={() => {
                         test.play(false);
@@ -688,7 +712,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <p>
               {withScout ? 'One raider' : 'Gravity only'} · {testLimit / HZ} s
             </p>
-            <small>Pause to cut a line. Rewind to inspect the motion. Edit restores your original build.</small>
+            <small>
+              {finished
+                ? 'Test finished. Rewind to review or restart to try again.'
+                : (cables.length ? 'Pause to cut a line. ' : '') +
+                  'Rewind to inspect the motion. Edit restores your original build.'}
+            </small>
             <div className="bench-log">
               {visible.slice(-7).map((e, i) => (
                 <button
@@ -711,6 +740,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <div className="bench-data">
               <img src="/ui/icons/rope.webp" alt="" />
               <b>{lineName(rope.id)}</b>
+              {!cut && version && <small>{lengthOf(bp.pieces, version).toFixed(2)} m</small>}
               <span>
                 {cut ? 'Severed' : version?.rig?.wire ? 'Linked to wire' : rope.rig?.wire ? 'Slack released' : 'Tied'}
               </span>
@@ -772,13 +802,18 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                     countLabel(cables.length, 'rope') +
                     '. Saved on this device.'}
               </p>
-              {issue && <p className="bad">{issue} to build in this village. You can still save and test your design.</p>}
+              {issue && (
+                <p className="bad">
+                  {need}. You can still save and test{autoPlace ? ' or preview in the yard' : ''}.
+                  {ironFeet && ' For a different build, use Join to change iron feet to Lash. Test the weaker joints again.'}
+                </p>
+              )}
               <div className="bench-row">
                 <button type="button" className="btn" onClick={close}>
                   Cancel
                 </button>
                 <button className="btn bench-strong" disabled={!name.trim() || busy}>
-                  {replace ? 'Replace' : autoPlace ? 'Save & place' : 'Save blueprint'}
+                  {replace ? 'Replace' : autoPlace ? (need ? 'Save & preview' : 'Save & place') : 'Save blueprint'}
                 </button>
               </div>
             </form>

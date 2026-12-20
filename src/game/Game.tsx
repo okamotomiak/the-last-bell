@@ -9,7 +9,7 @@ import { Bench } from './Bench.tsx';
 import { mountMusic } from './music.ts';
 import { SuspensionView } from './view/SuspensionView.tsx';
 import { useDesign } from './designMode.ts';
-const TrapDesigner=dynamic(()=>import('./ui/TrapDesigner.tsx'),{ssr:false,loading:()=><div className="loading">Opening the workshop…</div>});
+const TrapDesigner=dynamic(()=>import('./ui/TrapDesigner.tsx'),{ssr:false,loading:()=><div className="bench-loading" role="status">Opening the workshop…</div>});
 import { RopeWorkshop } from './ui/RopeWorkshop.tsx';
 import { RiggingView } from './view/Rigging.tsx';
 import { LoadKey } from './ui/Ropes.tsx';

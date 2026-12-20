@@ -1,3 +1,20 @@
+.bench-loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.55rem;
+  color: #efbf76;
+  background: #192427;
+  font-size: clamp(20px, 2vw, 32px);
+}
+.bench-loading::before {
+  content: '';
+  width: 3em;
+  height: 3em;
+  background: url('/ui/icons/designer.webp') center / contain no-repeat;
+}
 .title .resume-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

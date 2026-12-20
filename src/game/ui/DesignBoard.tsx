@@ -452,137 +452,141 @@ export function DesignBoard(props: DesignBoardProps) {
       : undefined;
   const scoutAt = screen(scout);
   return (
-    <div
-      className="design-field"
-      ref={host}
-      role="application"
-      aria-label="Construction grid"
-      data-view={view.view}
-      data-tool={tool}
-      data-scale={frame.scale}
-      data-origin={JSON.stringify(screen([0, 0, 0]))}
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={clear}
-      onLostPointerCapture={clear}
-      onPointerLeave={() => {
-        if (!held.current) pointAt(undefined);
-      }}
-      onContextMenu={(e) => e.preventDefault()}
-      onWheel={(e) => zoom(view.zoom * Math.exp(-e.deltaY * 0.0014))}
-    >
-      <Grid space={frame} view={view.view} plane={plane} />
-      <DesignScene
-        space={frame}
-        bp={bp}
-        routes={routes}
-        ghost={ghost}
-        moving={!!drag?.part}
-        selected={selected}
-        film={film}
-        invalid={invalid}
-      />
-      <svg className="design-overlay" aria-hidden="true">
-        {!film && coach?.outline && <polygon points={frame.outline(coach.outline)} className="bench-stencil" />}
-        {!film && coach?.path && (
-          <g className="bench-hint">
-            <polyline className="bench-stencil" points={dots(coach.path.map(screen))} />
-            {coach.path.map((p, i) => {
-              const at = screen(p);
-              return (
-                <path
-                  key={i}
-                  transform={'translate(' + at.x + ' ' + at.y + ')'}
-                  d="M -12 -4 V -12 H -4 M 4 -12 H 12 V -4 M 12 4 V 12 H 4 M -4 12 H -12 V 4"
-                />
-              );
-            })}
-          </g>
-        )}
-        {!film && timber && !moved && !stockTool && <polygon className="part-rim" points={frame.outline(timber)} />}
-        {ghost && <polygon className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(ghost)} />}
-        {lines.map((l) => {
-          const active = l === focus;
-          const cord = l.ground?.[0];
-          return (
-            <g key={l.f.id} data-cable={l.f.id} data-linked={!!cord}>
-              {(active || tool === 'wire' || tool === 'link' || tool === 'pulley' || props.cutting) &&
-                l.segments.map(([a, b], i) => (
-                  <line
+    <div className="bench-viewport">
+      <div
+        className="design-field"
+        ref={host}
+        role="application"
+        aria-label="Construction grid"
+        data-view={view.view}
+        data-tool={tool}
+        data-scale={frame.scale}
+        data-origin={JSON.stringify(screen([0, 0, 0]))}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={clear}
+        onLostPointerCapture={clear}
+        onPointerLeave={() => {
+          if (!held.current) pointAt(undefined);
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        onWheel={(e) => zoom(view.zoom * Math.exp(-e.deltaY * 0.0014))}
+      >
+        <Grid space={frame} view={view.view} plane={plane} />
+        <DesignScene
+          space={frame}
+          bp={bp}
+          routes={routes}
+          ghost={ghost}
+          moving={!!drag?.part}
+          selected={selected}
+          film={film}
+          invalid={invalid}
+        />
+        <svg className="design-overlay" aria-hidden="true">
+          {!film && coach?.outline && <polygon points={frame.outline(coach.outline)} className="bench-stencil" />}
+          {!film && coach?.path && (
+            <g className="bench-hint">
+              <polyline className="bench-stencil" points={dots(coach.path.map(screen))} />
+              {coach.path.map((p, i) => {
+                const at = screen(p);
+                return (
+                  <path
                     key={i}
-                    {...line(screen(a), screen(b))}
-                    stroke={active ? '#ffcf76' : '#ecd1a1'}
-                    strokeWidth={active ? 3 : 2}
-                    strokeLinecap="round"
+                    transform={'translate(' + at.x + ' ' + at.y + ')'}
+                    d="M -12 -4 V -12 H -4 M 4 -12 H 12 V -4 M 12 4 V 12 H 4 M -4 12 H -12 V 4"
                   />
-                ))}
-              {cord && l.ground && (
-                <>
-                  <line
-                    {...line(l.ends[0], cord)}
-                    stroke="#f6ae60"
-                    strokeWidth="1.8"
-                    opacity={active || view.view === 'Top' ? 0.95 : 0.55}
-                    strokeDasharray="4 4"
-                  />
-                  <polyline points={dots(l.ground)} className="red-wire" />
-                  {l.ground.map((d, i) => (
-                    <circle key={i} cx={d.x} cy={d.y} className="stake" r={active ? 6 : 4} />
-                  ))}
-                </>
-              )}
-              {!!active &&
-                !film &&
-                l.ends.map((p, i) => <circle className="bench-eye active" key={i} cx={p.x} cy={p.y} r={7} />)}
+                );
+              })}
             </g>
-          );
-        })}
-        {!film &&
-          tool === 'joint' &&
-          jointsAt.map((j) => (
-            <g key={j.a + j.b} transform={'translate(' + j.at.x + ' ' + j.at.y + ')'}>
-              <rect
-                x={-11}
-                y={-11}
-                width={22}
-                height={22}
-                fill={j.tie ? '#e1b469' : '#182b31'}
-                stroke="#ffdc93"
-                strokeWidth="2"
-              />
-              <text y={5} fontSize={15} fontWeight="bold" textAnchor="middle" fill={j.tie ? '#291e12' : '#ffffed'}>
-                {j.tie?.pivot ? 'P' : j.tie ? j.tie.kind[0].toUpperCase() : '+'}
+          )}
+          {!film && timber && !moved && !stockTool && <polygon className="part-rim" points={frame.outline(timber)} />}
+          {ghost && <polygon className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(ghost)} />}
+          {lines.map((l) => {
+            const active = l === focus;
+            const cord = l.ground?.[0];
+            return (
+              <g key={l.f.id} data-cable={l.f.id} data-linked={!!cord}>
+                {(active || tool === 'wire' || tool === 'link' || tool === 'pulley' || props.cutting) &&
+                  l.segments.map(([a, b], i) => (
+                    <line
+                      key={i}
+                      {...line(screen(a), screen(b))}
+                      stroke={active ? '#ffcf76' : '#ecd1a1'}
+                      strokeWidth={active ? 3 : 2}
+                      strokeLinecap="round"
+                    />
+                  ))}
+                {cord && l.ground && (
+                  <>
+                    {view.view === 'Top' && (
+                      <line
+                        {...line(l.ends[0], cord)}
+                        stroke="#f6ae60"
+                        strokeWidth="1.8"
+                        opacity={0.95}
+                        strokeDasharray="4 4"
+                      />
+                    )}
+                    <polyline points={dots(l.ground)} className="red-wire" />
+                    {l.ground.map((d, i) => (
+                      <circle key={i} cx={d.x} cy={d.y} className="stake" r={active ? 6 : 4} />
+                    ))}
+                  </>
+                )}
+                {!!active &&
+                  !film &&
+                  l.ends.map((p, i) => <circle className="bench-eye active" key={i} cx={p.x} cy={p.y} r={7} />)}
+              </g>
+            );
+          })}
+          {!film &&
+            tool === 'joint' &&
+            jointsAt.map((j) => (
+              <g key={j.a + j.b} transform={'translate(' + j.at.x + ' ' + j.at.y + ')'}>
+                <rect
+                  x={-11}
+                  y={-11}
+                  width={22}
+                  height={22}
+                  fill={j.tie ? '#e1b469' : '#182b31'}
+                  stroke="#ffdc93"
+                  strokeWidth="2"
+                />
+                <text y={5} fontSize={15} fontWeight="bold" textAnchor="middle" fill={j.tie ? '#291e12' : '#ffffed'}>
+                  {j.tie?.pivot ? 'P' : j.tie ? j.tie.kind[0].toUpperCase() : '+'}
+                </text>
+              </g>
+            ))}
+          {!film &&
+            cableMode &&
+            snap &&
+            frame.grips(allowed).map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={4} className="bench-eye" />)}
+          {from && cursor && target && <line {...line(screenKnot(from), target)} className="tie-draft" />}
+          {from && <circle {...{ cx: screenKnot(from).x, cy: screenKnot(from).y }} r={7} className="bench-eye active" />}
+          {knot && target && <circle cx={target.x} cy={target.y} className="bench-eye active" r={7} />}
+          {preview && <polyline points={dots(preview)} className="tie-draft" />}
+          {wirePreview && <polyline points={dots(wirePreview)} className="red-wire" />}
+          {wireMode && cursor && <circle cx={screen(floor(cursor)).x} cy={screen(floor(cursor)).y} r={5} className="stake" />}
+          {start && <circle cx={screen(start).x} cy={screen(start).y} className="stake" r={6} />}
+          {start && cursor && <line {...line(screen(start), screen(floor(cursor)))} className="red-wire" />}
+          {!film && axis === 1 && (
+            <g className="scout-start" transform={'translate(' + scoutAt.x + ' ' + scoutAt.y + ')'}>
+              <path d="M -7 1 L 0 -9 L 7 1 L 0 -2 Z" fill="#ffad79" stroke="#391f18" />
+              <text y="16" textAnchor="middle">
+                Raider
               </text>
             </g>
-          ))}
-        {!film &&
-          cableMode &&
-          snap &&
-          frame.grips(allowed).map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={4} className="bench-eye" />)}
-        {from && cursor && target && <line {...line(screenKnot(from), target)} className="tie-draft" />}
-        {from && <circle {...{ cx: screenKnot(from).x, cy: screenKnot(from).y }} r={7} className="bench-eye active" />}
-        {knot && target && <circle cx={target.x} cy={target.y} className="bench-eye active" r={7} />}
-        {preview && <polyline points={dots(preview)} className="tie-draft" />}
-        {wirePreview && <polyline points={dots(wirePreview)} className="red-wire" />}
-        {wireMode && cursor && <circle cx={screen(floor(cursor)).x} cy={screen(floor(cursor)).y} r={5} className="stake" />}
-        {start && <circle cx={screen(start).x} cy={screen(start).y} className="stake" r={6} />}
-        {start && cursor && <line {...line(screen(start), screen(floor(cursor)))} className="red-wire" />}
-        {!film && axis === 1 && (
-          <g className="scout-start" transform={'translate(' + scoutAt.x + ' ' + scoutAt.y + ')'}>
-            <path d="M -7 1 L 0 -9 L 7 1 L 0 -2 Z" fill="#ffad79" stroke="#391f18" />
-            <text y="16" textAnchor="middle">
-              Raider
-            </text>
-          </g>
+          )}
+        </svg>
+        {ghost && (
+          <span className={'draft-read' + (invalid ? ' bad' : '')}>
+            {invalid ? proposal : centre(ghost).map(fixed).join('  ·  ') + ' m'}
+          </span>
         )}
-      </svg>
-      {ghost && (
-        <span className={'draft-read' + (invalid ? ' bad' : '')}>
-          {invalid ? proposal : centre(ghost).map(fixed).join('  ·  ') + ' m'}
-        </span>
-      )}
-      <div className="bench-zoom" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+      </div>
+      <div className="bench-zoom" role="group" aria-label="Grid controls">
         <button className="btn" aria-label="Zoom out" onClick={() => zoom(view.zoom / 1.2)}>
           −
         </button>

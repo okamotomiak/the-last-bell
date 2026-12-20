@@ -13,7 +13,7 @@ import {
 import { bench, groupAt, half, join, joints, parts, round, setPart, type JointChoice } from '../designer.ts';
 import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
-import { knots, lengthOf, setLine } from '../ropeEditor.ts';
+import { knots, setLine } from '../ropeEditor.ts';
 import { Icon } from './icons.tsx';
 import type { Brush, Tool } from './DesignBoard.tsx';
 import type { Film } from './DesignScene.tsx';
@@ -228,9 +228,7 @@ export function Selection({ bp, piece: p, rope: f, film, edit, activate, remove,
             .map((k) => label(k.id))
             .join(' → ')}
         </b>
-        <small>
-          {lengthOf(bp.pieces, f).toFixed(2)} m long{c.via ? ' · shared across the pulley' : ''}
-        </small>
+        {c.via && <small>Both sides share one length of rope.</small>}
         {film ? (
           film.tick === film.end && load !== undefined ? (
             <b title={Math.round(load) + ' N'}>{feel}</b>

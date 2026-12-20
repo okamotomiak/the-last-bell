@@ -21,7 +21,7 @@ import { previewTrap } from '../src/game/trapPlans.ts';
 import { DesignTest, applyTest } from '../src/game/designerTest.ts';
 import { drawingSpace, viewpoint } from '../src/game/ui/designerSpace.ts';
 import { wirePoints, type Blueprint, type V3 } from '../src/sim/model.ts';
-import { newRecording, ropeVersions } from '../src/game/recording.ts';
+import { addBuilt, indexOf, newRecording, ropeReleased, ropeVersions } from '../src/game/recording.ts';
 import { SETTLE } from '../src/sim/tune.ts';
 
 function check(value: Blueprint | string) {
@@ -198,6 +198,41 @@ test('Long Siege autosave keeps the dipped deck under the stones with actual ope
   for (let i = 0; i < 12; i++) resumed.step();
   assert.ok(Math.abs(resumed.pos(resumed.body('plank-1')!)[1] - position[1]) < 0.11);
   assert.equal(resumed.drain().events.filter((e) => e.rope === 'paid').length, 0);
+});
+test('rebuilding shows both wires again, preserves earlier poses and still allows an immediate cut', (t) => {
+  const { sim, id } = loaded(t);
+  const rec = newRecording(1, structuredClone(sim.bp), sim.s);
+  const before = sim.drain();
+  for (const b of before.bodies) rec.bodies[b.slot] = b;
+  const previous = indexOf(rec).liveSlot('plank-1', sim.tick - 1);
+  assert.notEqual(previous, undefined);
+  sim.command({ type: 'rebuild' });
+  const changes = sim.drain();
+  for (const b of changes.bodies) rec.bodies[b.slot] = b;
+  rec.events.push(...changes.events);
+  addBuilt(rec, changes.built);
+  const idx = indexOf(rec);
+  const now = idx.liveSlot('plank-1', sim.tick);
+  assert.notEqual(now, undefined);
+  assert.notEqual(previous, now);
+  assert.equal(idx.liveSlot('plank-1', sim.tick - 1), previous);
+  const routes = ropeVersions(rec.blueprint, rec.cableEdits).filter((v) => v.until > sim.tick && v.f.rig?.wire);
+  assert.equal(routes.length, 2);
+  for (const { f, from } of routes) {
+    assert.equal(from, sim.tick);
+    assert.ok(idx.ties.get(f.id)?.some((e) => e.type === 'release'));
+    assert.equal(ropeReleased(idx.ties.get(f.id), from, sim.tick), false);
+  }
+  sim.release(
+    sim.links.find((l) => l.id === id)!,
+    null,
+    0,
+  );
+  rec.events.push(...sim.drain().events);
+  assert.equal(ropeReleased(indexOf(rec).ties.get(id), sim.tick, sim.tick), true);
+  assert.equal(ropeReleased(indexOf(rec).ties.get(id), -Infinity, sim.tick - 1), false);
+  const other = routes.find((v) => v.f.id !== id)!;
+  assert.equal(ropeReleased(idx.ties.get(other.f.id), sim.tick, sim.tick), false);
 });
 for (const payout of [0.05, 0.1, 0.3])
   test('Long Siege Rebuild replaces the spent assembly at ' + payout + ' m', (t) => {

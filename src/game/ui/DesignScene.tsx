@@ -5,7 +5,7 @@ import type { Blueprint, Piece, V3 } from '../../sim/model.ts';
 import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
-import { alive, frameAt, indexOf, POSE, pose, ropeVersions, type Recording } from '../recording.ts';
+import { alive, frameAt, indexOf, POSE, pose, ropeReleased, ropeVersions, type Recording } from '../recording.ts';
 import { Painter, pieceThing, makeTies } from '../view/painter.ts';
 import { loadKit } from '../view/field-kit.ts';
 import { loadRetinue } from '../view/retinue.ts';
@@ -17,18 +17,16 @@ import type { Space } from './designerSpace.ts';
 export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
   const pieces = new Map(bp.pieces.map((p) => [p.id, p]));
   const routes = rec
-    ? ropeVersions(rec.blueprint, rec.cableEdits)
-        .filter((q) => q.from <= tick && q.until > tick)
-        .map((q) => q.f)
-    : bp.fastenings;
+    ? ropeVersions(rec.blueprint, rec.cableEdits).filter((q) => q.from <= tick && q.until > tick)
+    : bp.fastenings.map((f) => ({ f, from: -Infinity }));
   const frame = rec ? frameAt(rec, tick) : 0,
     idx = rec ? indexOf(rec) : undefined;
   const xf = new Float32Array(POSE),
     rot = new T.Quaternion(),
     pt = new T.Vector3();
-  return routes.flatMap((f) => {
+  return routes.flatMap(({ f, from }) => {
     const first = pieces.get(f.a);
-    if (!first || !f.cable || (idx?.released.get(f.id) ?? Infinity) <= tick) return [];
+    if (!first || !f.cable || ropeReleased(idx?.ties.get(f.id), from, tick)) return [];
     const route = cableRoute(f, first, pieces);
     if (!route) return [];
     const ends = [route.a, ...(route.via ? [route.via] : []), route.b];

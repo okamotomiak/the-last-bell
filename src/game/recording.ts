@@ -78,6 +78,12 @@ export function ropeVersions(bp: Blueprint, edits?: Recording['cableEdits']) {
     if (f.kind === 'rope') versions.push({ f, from: starts.get(f.id) ?? -Infinity, until: Infinity });
   return versions;
 }
+/** Tie ids distinguish parallel lines. A rebuild can release and replace
+ * one at the same tick. Only a subsequent break hides the new route. */
+export function ropeReleased(log: readonly SimEvent[] | undefined, from: number, tick: number) {
+  return !!log?.some(e => e.type === 'release' && e.tick <= tick &&
+    (e.tick > from || (e.tick === from && !e.replaced)));
+}
 export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenario): Recording => ({
   id,
   blueprint,
@@ -168,6 +174,13 @@ export interface Thump { water?: boolean; tick: number; p: V3; v: V3; power: num
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
   slot = new Map<string, number>();
+  private priorSlot = new Map<number, number>();
+  /** Rebuilding a piece keeps its name, but allocates a fresh body. */
+  liveSlot(id: string, tick: number) {
+    let k = this.slot.get(id);
+    while (k !== undefined && this.r.bodies[k].born > tick) k = this.priorSlot.get(k);
+    return k !== undefined && alive(this.r.bodies[k], tick) ? k : undefined;
+  }
   kids = new Map<number, number[]>();
   /** "a|b" of the original pieces → tick their fastening let go */
   released = new Map<string, number>();
@@ -238,6 +251,8 @@ export class Index {
     for (; this.nb < r.bodies.length && r.bodies[this.nb]; this.nb++) {
       const b = r.bodies[this.nb],
         p = b.parent === null ? undefined : this.slot.get(b.parent);
+      const prior = this.slot.get(b.id);
+      if (prior !== undefined && prior !== b.slot) this.priorSlot.set(b.slot, prior);
       this.slot.set(b.id, b.slot);
       if (b.kind === 'ladder') this.ladders.push(b);
       if (b.kind === 'unit' && b.side === 'raid' && b.type !== 'zombie' && b.type !== 'warg') this.raiders.push(b);

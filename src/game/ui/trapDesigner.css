@@ -66,6 +66,9 @@
 .bench-head img {
   height: 22px;
 }
+.bench-need {
+  color: #ffd98d;
+}
 .bench-head h1 {
   font-size: 1.54em;
   white-space: nowrap;
@@ -100,6 +103,13 @@
 }
 .bench-top .bench-row {
   gap: 2px;
+}
+.bench-viewport {
+  position: relative;
+  display: grid;
+  container: workbench / size;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 0;
 }
 .bench-zoom {
   position: absolute;
@@ -463,6 +473,12 @@
   color: #2a1806;
   text-shadow: 0 1px #f8d79a;
 }
+.trap-designer .btn.bench-strong:disabled {
+  border-image: var(--art-plaque);
+  color: #c9c4b6;
+  text-shadow: 0 1px #182226;
+  opacity: 0.83;
+}
 .trap-designer .btn.bench-strong:not(:disabled):hover {
   border-image: var(--art-go-hv);
 }
@@ -530,6 +546,13 @@
 .bench-data span {
   white-space: normal;
   margin-left: auto;
+  text-align: right;
+}
+.bench-data small {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border-left: 1px solid var(--rule);
+  padding-left: 5px;
 }
 .bench-detail .bench-data img {
   filter: drop-shadow(1px 1px 1px #663b22);
@@ -783,9 +806,12 @@
     flex-wrap: wrap;
     justify-content: space-between;
   }
+  .bench-foot[data-test] .bench-clock {
+    order: 1;
+  }
   .bench-foot[data-test] .test-time {
-    flex-basis: 100%;
-    order: 5;
+    flex-basis: calc(100% - 72px);
+    order: 2;
     height: 40px;
   }
   .bench-foot[data-test] .btn {
@@ -892,10 +918,17 @@
     padding-inline: 3px;
   }
   .bench-head .bench-row {
-    gap: 0;
+    gap: 2px;
   }
   .bench-head .btn:first-child {
-    min-width: 36px;
+    min-width: 44px;
+  }
+  .trap-designer .bench-head [aria-label='Leave designer'] {
+    padding-inline: 4px;
+  }
+  .trap-designer .bench-head .bench-row .btn:not(.bench-strong) {
+    padding-inline: 8px;
+    min-width: 44px;
   }
   .bench-head .bench-price {
     margin-inline: 1px;
@@ -929,8 +962,26 @@
   }
 }
 @media (max-width: 420px) {
+  .trap-designer .bench-stack:has([aria-label='Post height']) > b:first-child {
+    display: none;
+  }
   .trap-designer :is(.bench-head, .bench-foot) .btn.bench-strong {
     padding-inline: 14px;
+    border-image-width: 7px;
+  }
+  .trap-designer .bench-foot[data-test] .btn {
+    padding-inline: 7px;
+    min-width: var(--tap);
+  }
+  .bench-foot[data-test] .test-edit .icon {
+    display: none;
+  }
+  .bench-rope {
+    gap: 3px;
+  }
+  .bench-top {
+    padding-block: 3px;
+    row-gap: 1px;
   }
   .bench-head .bench-location,
   .bench-foot [aria-label='Test with raider'] .icon {
@@ -987,6 +1038,80 @@
   }
   .bench-log {
     margin-top: 6px;
+  }
+}
+/* Make room for the joint and the playback controls at the narrowest widths.
+   Keep all controls at the same minimum touch size as the rest of the yard. */
+@media (max-width: 390px) and (orientation: portrait) {
+  .bench-rack .bench-detail.vellum {
+    padding-block: 4px;
+  }
+  .bench-rack .bench-data {
+    padding-bottom: 2px;
+    margin-bottom: 3px;
+  }
+  .bench-rack .bench-stack {
+    gap: 3px;
+  }
+  .bench-rack .bench-tabs {
+    padding-block: 3px;
+  }
+  .trap-designer .bench-foot[data-test] {
+    padding-inline: 6px;
+    column-gap: 2px;
+  }
+  .trap-designer .bench-foot[data-test] .btn:not(:has(.icon:only-child)) {
+    padding-inline: 6px;
+  }
+}
+/* Separate the camera controls from the drawing surface on a small board.
+   Resizing the actual canvas keeps touch, projection and snap tests in sync. */
+@container workbench (width < 715px) or (height < 345px) {
+  .bench-zoom {
+    position: static;
+    flex-direction: column;
+    background: #202e30;
+    overflow: auto;
+    justify-content: safe center;
+    padding: 3px;
+    border-left: 1px solid var(--seam);
+  }
+  .bench-zoom .icon {
+    display: none;
+  }
+  .trap-designer .bench-zoom .btn {
+    padding-inline: 6px;
+    min-width: 44px;
+    flex-shrink: 0;
+  }
+}
+@container workbench (height < 190px) {
+  .bench-zoom {
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    align-content: safe center;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) and (max-height: 700px) {
+  .trap-designer,
+  .trap-designer:has(.bench-rack[data-detail]) {
+    grid-template-rows: auto minmax(0, 1fr) clamp(146px, 29dvh, 185px);
+  }
+}
+/* Mark more content without darkening the last row of a short inspector. */
+@supports (animation-timeline: scroll(self)) {
+  .bench-rack {
+    animation: rack-more auto linear;
+    animation-timeline: scroll(self);
+  }
+  @keyframes rack-more {
+    0%,
+    99% {
+      mask-image: linear-gradient(#000 calc(100% - 14px), transparent);
+    }
+    100% {
+      mask-image: none;
+    }
   }
 }
 /* Guidance marks controls and empty space. Pointer events still go to the board. */

@@ -119,7 +119,11 @@ export function Pointer({ s }: { s: Scenario }) {
       else if (g.tool === 'fasten') { if (tie(e)) live.busy = true; }
       else if (g.tool === 'erase') { const id = under(e); if (id) { live.busy = true; erase(id); } }
     };
+    // A blueprint waiting for Place belongs to the tap or keyboard nudge.
+    // Moving a mouse to that button on a hybrid screen must not re-aim it.
+    const pendingPlan = () => live.pending && G().tool === 'logroll' && !!G().wall.plan;
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' && pendingPlan() && !down.current) return;
       if (e.pointerType === 'touch') { touchMove(e); return; } const g = G(), d = down.current; over.current = true; mouse = e; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true; if (!building()) { if (d?.moved && live.busy) frameTo(d, e); return; }
       if (isPlacing(g.tool)) { if (d && !from.current) return; aim.current = pickBuild(rayFrom(e, el, camera), g.bp, s); refresh(); return; } if (g.tool === 'fasten') { const c = joint(e); live.joint = c ? pairKey(c.a, c.b) : null; el.style.cursor = c ? 'pointer' : ''; return; }
       if (d?.id && d.moved) drag(e, d.id);
@@ -127,9 +131,15 @@ export function Pointer({ s }: { s: Scenario }) {
     const onUp = (e: PointerEvent) => {
       if (e.pointerType === 'touch') { touchUp(e); return; } const g = G(), d = down.current, f = from.current; down.current = null; from.current = null; live.busy = false; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); if (e.button !== 0 || !d) return;
       if (!building()) { if (box) { frameTo(null); if (g.rec) choose([...new Set([...squadOf(g), ...inside(d, { x: e.clientX, y: e.clientY }).map(b => b.id)])]); } else if (!d.moved) pick(e); return; }
-      if (live.hide) { drop(); return; } if (f && isPlacing(g.tool)) { build(); refresh(); }
+      if (live.hide) { drop(); return; }
+      if (f && isPlacing(g.tool)) {
+        // Leave the new assembly visible. Preview another copy only when
+        // the pointer moves, so a successful build doesn't read as an overlap.
+        if (build() && g.tool === 'logroll' && g.wall.plan) aim.current = null;
+        refresh();
+      }
     };
-    const stop = (e: PointerEvent) => { frameTo(null); if (e.pointerType === 'touch') { fingers.delete(e.pointerId); if (!many) undo(); if (!fingers.size) many = live.busy = false; return; } down.current = null; from.current = null; live.busy = false; live.hide = null; show([]); }, leave = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.current = false; live.joint = null; if (!from.current && !live.hide) show([]); };
+    const stop = (e: PointerEvent) => { frameTo(null); if (e.pointerType === 'touch') { fingers.delete(e.pointerId); if (!many) undo(); if (!fingers.size) many = live.busy = false; return; } down.current = null; from.current = null; live.busy = false; live.hide = null; show([]); }, leave = (e: PointerEvent) => { if (e.pointerType === 'touch') return; over.current = false; live.joint = null; if (!from.current && !live.hide && !pendingPlan()) show([]); };
     // Shift and scroll moves the piece up and down instead of the camera. Some systems turn that into sideways scrolling, so both count.
     let rolled = 0, rollAt = 0; const wheel = (e: WheelEvent) => {
       if (!e.shiftKey || !liftable()) return; e.preventDefault(); e.stopImmediatePropagation(); const now = performance.now(), d = e.deltaY || e.deltaX; if (!d) return; if (now - rollAt > 250) rolled = Math.sign(d) * 60; else rolled += d; if (Math.abs(rolled) < 60 || (now - rollAt < 70)) return; rollAt = now; raise(rolled < 0 ? 0.25 : -0.25); rolled = 0;

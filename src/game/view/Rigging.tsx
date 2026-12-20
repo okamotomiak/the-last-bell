@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
-import { alive, frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeVersions } from '../recording.ts';
+import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeReleased, ropeVersions } from '../recording.ts';
 import { player, useGame } from '../store.ts';
 import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
@@ -115,10 +115,10 @@ export function RiggingView() {
     const r = recording?.frames.length ? recording : null,
       t = player.cursor,
       fi = r ? frameAt(r, t) : 0,
-      slots = r ? indexOf(r).slot : null;
+      idx = r ? indexOf(r) : null;
     const read = (id: string) => {
-      const slot = slots?.get(id);
-      return !!(r && slot !== undefined && alive(r.bodies[slot], t) && pose(r, slot, t, fi, xf));
+      const slot = idx?.liveSlot(id, t);
+      return !!(r && slot !== undefined && pose(r, slot, t, fi, xf));
     };
     const here = (p: Piece): V3 | undefined => (!r ? at(p) : read(p.id) ? [xf[0], xf[1], xf[2]] : undefined);
     if (overlay && (r || stress))
@@ -135,7 +135,7 @@ export function RiggingView() {
           r ? q.fromArray(xf, 3).multiply(p.kind === 'beam' || p.kind === 'brace' ? unroll : identity) : q.fromArray(pieceQ(p)),
         );
       }
-    const events = r ? indexOf(r).ties : null;
+    const events = idx?.ties;
     const stroke = (a: Vector3, b: Vector3, diameter: number, c: string) => segment(rod, a, b, diameter, c);
     // Paused command ticks can fall just after the last sampled physics frame.
     const routeTick = r && phase === 'run' && t >= headTick(r) ? Math.max(t, r.cableEdits?.at(-1)?.tick ?? t) : t;
@@ -151,7 +151,7 @@ export function RiggingView() {
         gate = data.pieces.get(rig?.lift ?? '');
       const released =
           latch || cable || rig?.wire
-            ? log?.some((e) => e.type === 'release' && e.tick >= born && e.tick <= t)
+            ? ropeReleased(log, born, t)
             : latest?.type === 'release',
         a = here(p);
       if (!a) continue;

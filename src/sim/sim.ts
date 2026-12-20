@@ -383,7 +383,12 @@ export class Simulation {
     this.bp.fastenings.push(f);
     if (!l.cable) remember(this, l);
     if (f.rig) this.rigging.install(f.id, f.rig);
-    this.out.built.push({ pieces: [], fastenings: [f], untied: [] });
+    // Rebuild retires the old host and reuses its cable id in the same
+    // command. Keep the old release in history, but distinguish it from a
+    // break occurring *after* installation, even within this physics tick.
+    if (l.cable) for (const e of this.out.events)
+      if (e.tick === this.tick && e.type === 'release' && e.tie === f.id) e.replaced = true;
+    this.out.built.push({ ...(l.cable ? { tick: this.tick } : {}), pieces: [], fastenings: [f], untied: [] });
   }
   untie(a: string, z: string, id?: string) {
     const l = this.links.find(l => {
