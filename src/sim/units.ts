@@ -4,6 +4,7 @@ import { UNIT_SPEC, isBlade, isBow, label, type RaiderType, type Unit, type Unit
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
 import { CELL, RADII, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
+import { SHIELDS } from './shields.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
 import type { Q4 } from './model.ts';
 import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
@@ -229,10 +230,19 @@ export class Units {
         this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap) { this.show(u); continue; }
       if (u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
-      if (u.side === 'raid' && !u.sweep) this.grab(u); if(u.side==='home'&&u.type==='warg')this.ally(u);else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
+      if (u.side === 'raid' && !u.sweep) this.grab(u); if(u.side==='home'&&u.type==='warg')this.ally(u);else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u); this.cover(u);
       if (S.tick >= u.next) { if (u.state !== 'capture' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
       this.show(u);
     }
+  }
+  /** A big shield (bearers, guards; a footman's small round one stays at his side) under fire is held at the shooter: braced standing, raised on the move, or tipped over a friend's shield against archers up high, so a close group makes a roof. */
+  private cover(u: Person) {
+    const S = this.sim, t = u.mem.st as number | undefined; if (!SHIELDS[u.type] || u.type === 'footman' || u.pose !== ANIM.move || t === undefined || S.tick - t > 6 * HZ || !able(u) || u.climb || u.seat || u.engine) return;
+    const sx = u.mem.sx as number, sz = u.mem.sz as number, dx = sx - u.x, dz = sz - u.z, d = Math.hypot(dx, dz) || 1;
+    const roof = u.side === 'raid' && (u.mem.sy as number) - this.feet(u) > 1.5 && this.list.some(o => o !== u && o.side === u.side && SHIELDS[o.type] && o.type !== 'footman' && able(o) && Math.hypot(o.x - u.x, o.z - u.z) < 1.5 && ((o.x - u.x) * dx + (o.z - u.z) * dz) / d > 0.4);
+    u.pose = roof ? ANIM.roof : Math.hypot(u.vx, u.vz) < 0.6 ? ANIM.shield : ANIM.wall; u.poseT = 0.5; u.face = [sx, u.mem.sy as number, sz];
+    if (u.side !== 'raid' || u.mem.job === 'screen') return; let k: Person | null = null, kd = 5; for (const o of this.list) { const e = o !== u && o.side === 'raid' && SHIELDS[o.type] && o.type !== 'footman' && able(o) && (o.x - u.x) * u.vx + (o.z - u.z) * u.vz >= 0 ? Math.hypot(o.x - u.x, o.z - u.z) : 9; if (e < kd) { kd = e; k = o; } }
+    if (k && kd > 1.1) { u.mem.kx = k.x; u.mem.kz = k.z; u.mem.kt = S.tick; } // close up on the nearest shield level or ahead: never hold back to wait
   }
   private show(u: Person) { u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); u.b.aux = u.pose + clamp(u.poseT, 0, 0.99); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m) }); }
 
@@ -335,13 +345,15 @@ export class Units {
     }
     // tired legs slow down, and come back with rest
     const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
     u.slow = 1; let pressure = 0;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);
     if (!u.seat && !thin) for (const o of this.list) {
       if (o === u || o.b.gone || o.state === 'down' || o.state === 'fallen') continue; const dx = p.x - o.x, dz = p.z - o.z; if (dx > 1.5 || dx < -1.5 || dz > 1.5 || dz < -1.5) continue; const d = Math.hypot(dx, dz), min = u.r + o.r + 0.22; if (d > 1.5 || d < 1e-3 || Math.abs(p.y - o.y) > 1.2) continue;
       if (d < min) { const f = (min - d) / min; pressure += f; ax += (dx / d) * f * 2.2; az += (dz / d) * f * 2.2; }
-      const ahead = -(dx * wx + dz * wz) / d; if (ahead > 0.75 && d < 1) { const lead = o.vx * wx + o.vz * wz, x = dx * wz - dz * wx; sp = Math.min(sp, Math.max(0.5, lead + (d - min) * 2)); if (lead < 0.4) { const s = (Math.abs(x) < 0.06 ? u.lean : Math.sign(x)) * 1.1; ax += wz * s; az -= wx * s; } } // round someone who stands still
+      const ahead = -(dx * wx + dz * wz) / d; if (ahead > 0.75 && d < 1 && o.id !== u.mem.ward) { const lead = o.vx * wx + o.vz * wz, x = dx * wz - dz * wx; sp = Math.min(sp, Math.max(0.5, lead + (d - min) * 2)); if (lead < 0.4) { const s = (Math.abs(x) < 0.06 ? u.lean : Math.sign(x)) * 1.1; ax += wz * s; az -= wx * s; } } // round someone who stands still
     }
+    if (S.tick - Number(u.mem.kt ?? -9) <= 1) { const dx = (u.mem.kx as number) - p.x, dz = (u.mem.kz as number) - p.z, d = Math.hypot(dx, dz) || 1, side = (dx * wz - dz * wx) / d; ax += wz * side * 0.9; az -= wx * side * 0.9; } // under fire, shields close up sideways, never faster (cover)
     if (this.high(u) || (u.side === 'home' && !u.path.length)) { ax = 0; az = 0; } // nobody gets nudged off a wall
     if (u.stuck > 0 && !thin) { u.stuck--; const t = wx; wx = wx * 0.4 - wz * u.lean * 0.9; wz = wz * 0.4 + t * u.lean * 0.9; }
     // Give way under pressure. A wet step or a landing takes a moment to regain traction.
@@ -355,7 +367,7 @@ export class Units {
     let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
-    const hs = Math.hypot(lv.x, lv.z), look = u.sweep ? [Math.sin(u.sweep.yaw), 0, Math.cos(u.sweep.yaw)] : u.face && hs < 0.6 ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
+    const hs = Math.hypot(lv.x, lv.z), look = u.sweep ? [Math.sin(u.sweep.yaw), 0, Math.cos(u.sweep.yaw)] : u.face && (hs < 0.6 || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * 0.15;
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < 0.15) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
@@ -396,14 +408,9 @@ export class Units {
     const hard = f.J / u.mass, by = f.by; S.later(() => { if (hard > 5.5) this.hurt(u, Math.ceil((hard - 3) / 2.5), by, `Struck by ${label(by)}`, 'blow', undefined, [lv.x, lv.y, lv.z]); if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by); });
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
-    const u = this.byBody.get(b); if (!u || u.state === 'down') return; const f: V3 = [Math.sin(u.yaw), 0, Math.cos(u.yaw)], front = -(dir[0] * f[0] + dir[2] * f[2]) / Math.max(0.01, len(dir));
+    const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
     const bolt = this.find(by)?.type === 'crossbow'; if (bolt) return this.hurt(u, 2, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
-    if (dir[1] < -0.25 * len(dir)) return this.hurt(u, 1, by, how, 'arrow', undefined, dir); // falling steeply, from a deck or a wall top: over any shield
-    if (this.sim.s.posts && u.side === 'home' && this.crenel(u) && this.sim.rand(this.sim.tick * 17 + u.i, 73) < 0.7) return; // ducked behind a timber shield
-    if ((u.type === 'shield' || isBlade(u.type)) && front > 0.35 && able(u)) { u.stress += 0.05; this.caught(u, by, dir); return; } // caught on the shield
-    // a shield bearer close in front of them catches most of what was meant for them
-    const L = Math.hypot(dir[0], dir[2]) || 1, s = u.side === 'raid' && this.list.find(o => { const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); return o.type === 'shield' && o !== u && able(o) && d < 1.5 && -(dx * dir[0] + dz * dir[2]) / L > 0.7 * d && -(Math.sin(o.yaw) * dir[0] + Math.cos(o.yaw) * dir[2]) / L > 0.35; });
-    if (s && this.sim.rand(this.sim.tick * 13 + u.i, 71) < 0.8) { s.stress += 0.03; this.caught(s, by, dir); return; }
+    if (this.sim.s.posts && u.side === 'home' && dir[1] > -0.25 * len(dir) && this.crenel(u) && this.sim.rand(this.sim.tick * 17 + u.i, 73) < 0.7) return; // ducked behind a timber shield, unless the arrow falls steeply from above
     this.hurt(u, 1, by, how, 'arrow', undefined, dir);
   }
   /** Standing between timber shields that come up past their chest. */
@@ -482,7 +489,7 @@ export class Units {
     for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }
     spread *= this.combat(u).spread;
     const h = Math.hypot(vel0![0], vel0![2]), a = g(1) * spread, b = g(5) * spread, c = vel0!, out: V3 = [c[0] * Math.cos(a) - c[2] * Math.sin(a), c[1] + h * b, c[2] * Math.cos(a) + c[0] * Math.sin(a)];
-    S.shots.loose(u.id, u.side, from, mul(out, ARROW.speed / len(out)), fire); return true;
+    S.shots.loose(u.id, u.side, from, mul(out, ARROW.speed / len(out)), fire); S.shots.alert(u.side, from, to); return true; // whoever it is meant for sees it coming
   }
   /** Under the eyes of enough archers nobody strolls. */
   private exposed(x: number, z: number) { const c = this.sim.nav.cell(x, z); return c >= 0 && this.war.seen(c) >= (this.sim.s.rush ?? 99); }
@@ -491,6 +498,8 @@ export class Units {
   quit(u: Person) { if (!u.engine) return; const e = this.sim.engines.find(u.engine); if (e) { const i = e.crew.indexOf(u.id); if (i >= 0) e.crew.splice(i, 1); } u.engine = null; u.seat = null; }
   /** The way something came, seen from the body it hit. */
   private way(u: Person, d: V3) { return { yaw: wrap(Math.atan2(d[0], d[2]) - u.yaw), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }; }
+  /** An arrow stuck in their shield: no harm, a little fright. */
+  blocked(u: Person, by: string, dir: V3) { if (u.b.gone) return; u.stress += 0.05; this.caught(u, by, dir); }
   private caught(u: Person, by: string, dir: V3) { this.sim.wound({ tick: this.sim.tick, id: u.id, part: 'shield', how: 'arrow', by, ...this.way(u, dir) }); }
   /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3) {
@@ -508,9 +517,9 @@ export class Units {
   private calm(u: Person) { return this.sim.tick - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1; }
   drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); this.hurt(u, 99, 'water', 'Fell into the moat'); }
   /** Frightens raiders near p. */
-  scare(p: V3, radius: number, amount: number, except?: Person) { for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1); this.waver(o); } }
+  scare(p: V3, radius: number, amount: number, except?: Person) { for (const o of this.list) if (o !== except && o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) { o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1); this.waver(o); } }
   /** Something flew past close enough to feel. Counts once per stone or arrow. */
-  whizz(p: V3, radius: number, amount: number, id: string, hit?: string) { for (const o of this.list) if (o.side === 'raid' && o.id !== hit && !o.engine && o.mem.whizz !== id && able(o) && Math.abs(o.y - p[1]) < radius + 0.6 && Math.hypot(o.x - p[0], o.z - p[2]) < radius) { o.mem.whizz = id; o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1); this.waver(o); } }
+  whizz(p: V3, radius: number, amount: number, id: string, hit?: string) { for (const o of this.list) if (o.side === 'raid' && o.id !== hit && !o.engine && o.mem.whizz !== id && able(o) && Math.abs(o.y - p[1]) < radius + 0.6 && Math.hypot(o.x - p[0], o.z - p[2]) < radius) { o.mem.whizz = id; o.stress += amount * this.calm(o) * (o.mem.job === 'chop' || o.mem.job === 'stand' ? 0.3 : 1) * (o.pose === ANIM.wall || o.pose === ANIM.roof || o.pose === ANIM.shield ? 0.5 : 1); this.waver(o); } }
   private waver(u: Person) {
     if (u.side !== 'raid' || u.stress <= u.nerve || u.state === 'retreat' || !able(u)) return; this.quit(u); u.sweep = undefined; u.goal = null; u.pathOpt = {}; u.plannedAt = -1; u.pose = 0; u.cap = 0; u.mem.job = '';
     u.b.col.setCollisionGroups(THIN); // squeezes past the others, or two streams lock up in a narrow gap

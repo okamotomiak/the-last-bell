@@ -34,11 +34,11 @@ test('pages are complete and plainly written', () => {
 });
 
 for (const [id, d] of Object.entries(DEMOS)) test(`demo: ${id}`, () => {
-  let caught = 0, hurt = false;
-  const r = run(d.blueprint, d.scenario, d.options, sim => { if (d.catches && !hurt) { for (const w of (sim as unknown as { out: { wounds: Wound[] } }).out.wounds) if (d.catches.test(w.id)) { if (w.part === 'shield') caught++; else hurt = true; } } }, d.end);
+  let caught = 0, hurt = 0;
+  const r = run(d.blueprint, d.scenario, d.options, sim => { if (d.catches) { for (const w of (sim as unknown as { out: { wounds: Wound[] } }).out.wounds) if (d.catches.test(w.id)) { if (w.part === 'shield') caught++; else hurt++; } } }, d.end);
   try {
     const t = first(r.events, d.key.type, d.key.id, d.key.words); assert.ok(t < Infinity, `${d.key.type} never happened`);
-    if (d.catches) assert.ok(caught > 0, 'no arrow was caught');
+    if (d.catches) assert.ok(caught > hurt, `${caught} arrows caught, ${hurt} got through`);
     for (const p of d.blueprint.pieces) { if (d.stands?.test(p.id)) assert.ok(far(r.sim, p.id) < 0.25, `${p.id} should still stand`); if (d.falls?.test(p.id)) assert.ok(far(r.sim, p.id) > 0.25, `${p.id} should have fallen`); }
     assert.ok(r.ms < 20000, `took ${Math.round(r.ms)} ms`);
     for (const p of d.blueprint.pieces) { const b = r.sim.body(p.id); if (b && !b.gone && !isTrap(p.kind) && b.kind !== 'building' && b.kind !== 'gate' && b.kind !== 'bridge' && b.kind !== 'stairs' && b.rb.mass() > 0) assert.ok(Math.abs(b.rb.mass() / weight(p.kind) - 1) < 0.03, `${p.kind}: page says ${weight(p.kind)}, weighs ${b.rb.mass()}`); }
@@ -52,7 +52,10 @@ const sprung = (r: ReturnType<typeof run>, w: RegExp, id = /./) => r.events.filt
 test('a pit holds two, a snare one, and a log roll goes once', () => {
   const pit = raid('pit', 6, 15); assert.equal(sprung(pit, /swallowed/).length, 2); pit.sim.free();
   const snare = raid('snare', 5, 12); assert.equal(sprung(snare, /caught/).length, 1); snare.sim.free();
-  const logs = raid('logroll', 8, 12); assert.equal(sprung(logs, /released three logs/).length, 1); logs.sim.free();
+  const logs = raid('logroll', 8, 12); assert.equal(sprung(logs, /released three logs/).length, 1);
+  // the logs roll on through the crowd, and whoever they reach goes down badly hurt
+  const hit = logs.events.filter(e => e.type === 'hurt' && e.other === 'logroll-1').length, far = logs.sim.bodies.filter(b => b.parent === 'logroll-1').map(b => Math.hypot(logs.sim.pos(b)[0], logs.sim.pos(b)[2] + 1.5));
+  assert.ok(hit >= 6, `${hit} hurt`); assert.ok(far.length === 3 && far.every(d => d > 10), `${far}`); logs.sim.free();
 });
 test('caltrops wear out after ten', () => {
   // one way through and only one patch, so nobody can walk round it

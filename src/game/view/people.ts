@@ -415,7 +415,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   else if (code === ANIM.capture) { const a = Math.sin(time * 4.4 + seed * 9); J[RX] = -2.55 + a * 0.35; J[LX] = -2.3 + a * 0.35; J[RE] = -0.5 - a * 0.3; J[LE] = -0.7 - a * 0.3; J[RZ] = 0.12; J[LZ] = -0.12; J[TP] = 0.05 + a * 0.13; J[HY] = -0.05 - a * 0.04; J[RK] = J[LK] = 0.22 + a * 0.16; J[RH] = J[LH] = -0.12 - a * 0.08; J[HP] = -0.35; }
   else if (code === ANIM.carry) { J[RX] = -2.75; J[LX] = -2.75; J[RE] = J[LE] = -0.35; J[TP] = 0.08 + 0.05 * amp; J[HP] = 0.05; }
   else if (code === ANIM.repair) { const beat = (p * 2) % 1, h = seg(beat, .05, .59) * (1 - seg(beat, .62, .83)); J[HY] = -.36 + .04 * h; J[RH] = -0.1; J[RK] = 1.5; J[LH] = -1.45; J[LK] = 1.45; J[TP] = .38 - .21 * h; J[TY] = .16 * h; J[RX] = -.94 - h * .57; J[RE] = -.68 - h * .54; J[WR] = 1.68 - h * .31; J[RZ] = -.25; J[LX] = -1.05; J[LE] = -0.5; J[HP] = 0.1; }
-  else if (code === ANIM.shield) { J[HY] = -0.2; J[RH] = -0.5; J[LH] = -0.85; J[RK] = 1.15; J[LK] = 1.05; J[TP] = 0.28; J[HP] = big ? 0.1 : -0.15; J[SX] = big ? 0.16 : 0.1; J[SYY] = big ? 0.29 : 0.34; J[SZ] = big ? 0.57 : 0.48; J[SR] = 0; J[LX] = -1.2; J[LE] = -0.9; J[LZ] = -0.25; }
+  else if (code === ANIM.shield) { J[HY] = -0.2; J[RH] = -0.5; J[LH] = -0.85; J[RK] = 1.15; J[LK] = 1.05; J[TP] = 0.28; J[HP] = big ? 0.1 : -0.15; J[SX] = 0.02; J[SYY] = big ? 0.29 : 0.34; J[SZ] = big ? 0.57 : 0.48; J[SR] = 0; J[LX] = -1.2; J[LE] = -0.9; J[LZ] = -0.25; }
   else if (code === ANIM.crank) {
     const a = p * PI * 2, pull = Math.sin(a), side = Math.cos(a);
     J[TP] = .37 + pull * .12; J[TY] = .22 * side; J[TR] = -.08 * side;
@@ -976,6 +976,7 @@ export class PeopleArt {
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string) {
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = null;
+    const raise = code === ANIM.wall || code === ANIM.roof ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
     if (type === 'warg') {
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type));
       return;
@@ -987,6 +988,7 @@ export class PeopleArt {
     const landed = down ? collapse(type, prog, feet, seed) : 0;
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     if (!down) setPose(type, job ? ANIM.move : code, prog, w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    if (!down && raise) { const big = type === 'shield', over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; } // as shields.ts holds them
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
     if (code === ANIM.capture && bell) {
@@ -1104,7 +1106,7 @@ export class PeopleArt {
         // Tip the lower rim away from the advancing boot. Limit the tilt
         // near the helmet as the bearer leans forward to strike or block.
         const tilt = code === ANIM.move ? Math.min(0.46, P[TP] + 0.16) : Math.min(0.32, P[TP] + 0.07);
-        joint(SH, PV, P[SX], P[SYY], P[SZ], tower ? -tilt : 0, P[SR]);
+        joint(SH, PV, P[SX], P[SYY], P[SZ], raise === ANIM.roof ? -PI / 6 : tower ? -tilt : 0, P[SR]);
       }
       if (landed && floor !== undefined && holding) {
         // Turn the board flat around its handle before solving the elbow.

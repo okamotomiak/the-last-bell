@@ -38,8 +38,8 @@ function seated(bp: Blueprint, s: Scenario): Blueprint {
   return { ...bp, units };
 }
 export const RAMPART: Record<string, [z: number, archers: number, braced?: boolean, shields?: boolean, gate?: boolean]> = {
-  'The Burning Fields': [-1.5, 13, true, true],
-  'Greywater Ford': [-1.5, 7, true, true],
+  'The Burning Fields': [-0.5, 13, true, true],
+  'Greywater Ford': [-2.5, 7, false, true], // unbraced: braces would reach the starting stone pile
   'The Wolf Road': [-1.5, 16, true, true],
   'Stair Village': [-1.5, 16, true, true],
   'Sodden Moor': [-1.5, 10, true, true, true],
@@ -63,6 +63,7 @@ export function defense(s: Scenario) {
       // archers on the two stone towers, guards beside a gate at the foot of the bridge
       pieces.push(['gate', 0, 0]);
       for (const side of [-1, 1]) units.push(['archer', side * 2.48, -0.68], ['archer', side * 3.5, -0.68], ['guard', side * 0.78, -0.66]);
+      units.push(['guard', 0, -1.2]); // and one behind it, since shield bearers lock shields
       break;
     case 'Hearth Abbey':
       // two archers on stone perches beside each path round the rock, and a second guard on a perch to match the one already there

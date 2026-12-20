@@ -41,10 +41,10 @@ test('a guard only heaves rocks at someone a rock can reach', () => {
     if (out) assert.ok(tip < 240, `${tip} ticks heaving at nobody`); else assert.ok(used > 2, `${used} rocks`); r.sim.free();
   }
 });
-test('a guard at a ballista leaves it when told to fall back, or to fight', () => {
+test('a guard at a ballista leaves it when told to fall back, and stays at it while a raider keeps a few steps off', () => {
   for (const how of ['back', 'fight']) {
     const b = bp([...posts(-2.4), ['ballista', 0, -4]]); man(b, 'guard', 0, -5.1); let at = 0;
-    const r = run(b, yard([G('shield', 1, 999)], { duration: 20 }), {}, s => { if (s.tick === 390) at = s.engines.list[0].crew.length; if (s.tick === 400) { if (how === 'back') s.orders.stance = 'back'; else s.units.recruit('footman', 2.6, -5.4).hp = 99; } still(s); if (s.tick === 620) { assert.equal(s.engines.list[0].crew.length, 0, how); const u = s.units.home[0], B = s.s.bell; if (how === 'back') assert.ok(Math.hypot(u.x - B[0], u.z - B[2]) < 2.2); } }, 20);
+    const r = run(b, yard([G('shield', 1, 999)], { duration: 20 }), {}, s => { if (s.tick === 390) at = s.engines.list[0].crew.length; if (s.tick === 400) { if (how === 'back') s.orders.stance = 'back'; else s.units.recruit('footman', 2.6, -5.4).hp = 99; } still(s); if (s.tick === 620) { assert.equal(s.engines.list[0].crew.length, how === 'back' ? 0 : 1, how); const u = s.units.home[0], B = s.s.bell; if (how === 'back') assert.ok(Math.hypot(u.x - B[0], u.z - B[2]) < 2.2); } }, 20);
     assert.equal(at, 1, 'the guard was working it'); r.sim.free();
   }
 });

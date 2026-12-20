@@ -365,11 +365,11 @@ piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
 });
 piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
   what: 'Mount the rack on a wall edge for manual release. Ground racks also have a trip line.',
-  how: ['The logs roll straight ahead at running speed and sweep legs from under everyone in the lane. Knocked down, people are helpless for a moment, and frightened.', 'They keep rolling until something stops them. That can be a raider, a wall or one of your own guards.'],
+  how: ['The logs roll straight ahead at running speed and sweep legs from under everyone in the lane. Each person they reach is knocked down and badly hurt.', 'People do not stop them: they roll on through the crowd until a wall or rising ground does.'],
   steps: ['Aim Log roll at a wall face or the edge of a deck. Rest both hooks on level timber or stone.', 'Leave a path behind the rack. Select it during battle and choose Release. The nearest available guard or mason walks over and pulls the cord.', 'Cancel release to call them back. If the wall falls, the logs fall too.', 'On open ground, turn the trip line [with {turn}|] toward the raiders. Keep your people clear.'],
   good: ['A tight group in a narrow way', 'A first shock, with archers ready behind it', 'Breaking their nerve early'],
   bad: ['Anyone who comes from the side', 'Your own wall in front of it'],
-  uses: { label: 'Used once', note: 'All three logs go together.', own: 'The logs knock down anyone in the way, your own people as well.', safe: false }, also: ['morale', 'archer', 'oil'],
+  uses: { label: 'Used once', note: 'All three logs go together.', own: 'The logs knock down and hurt anyone in the way, your own people as well.', safe: false }, also: ['morale', 'archer', 'oil'],
   know: { text: 'Rolling things downhill is very old. In 401 BC, Xenophon’s Greek army was held up on a mountain road by tribesmen who rolled boulders down on it all night, some as big as a cartload.', source: 'Xenophon, Anabasis, Perseus Digital Library', url: 'https://cts.perseids.org/read/greekLit/tlg0032/tlg006/perseus-eng2/4.2.1-4.2.8' },
 });
 
@@ -480,10 +480,10 @@ raider('axeman', [['Fresh post', chop('log')], ['Gate', chop('gate')]], {
 });
 raider('shield', [], {
   what: 'A slow, sturdy raider behind a big shield. Arrows from the front stick in the wood.',
-  how: ['He walks ahead of somebody who needs cover and takes the arrows for both of them. Every arrow he catches stays in his shield.', 'The shield guards his front. Arrows from the side, from behind or falling steeply get past it.'],
-  steps: ['He picks a friend to cover. Axemen at work come first, then ladder carriers.', 'He walks in front of him toward your wall.', 'He fights like the rest when he gets there.'],
+  how: ['He walks ahead of somebody who needs cover and takes the arrows for both of them. Every arrow he catches stays in his shield.', 'The shield guards his front. Once an arrow comes at him he turns the shield toward the archer. Arrows from a second archer off to one side, or from behind, still get past it.', 'Under fire, shield bearers close up into a wall. Those behind hold theirs up over the shield in front, so arrows from high on a wall stick in wood too.'],
+  steps: ['He picks a friend to cover. Axemen at work come first, then ladder carriers and the crews of siege engines.', 'He walks in front of him toward your wall.', 'He fights like the rest when he gets there.'],
   good: ['Archers wasting arrows on him', 'An axeman working safely behind him'],
-  bad: ['Archers high up, or off to one side', 'A pit. His shield does not help', 'Stones and bolts', 'A guard in a narrow gap'], also: ['archer', 'plank', 'pit'],
+  bad: ['Archers shooting from two sides at once', 'A pit. His shield does not help', 'Stones and bolts', 'A guard in a narrow gap'], also: ['archer', 'plank', 'pit'],
   know: { text: 'Medieval crossbowmen used a shield as tall as a person, called a pavise. It had a prop at the back, so it stood by itself while they reloaded behind it.', source: 'The Metropolitan Museum of Art', url: 'https://www.metmuseum.org/art/collection/search/23333' },
 });
 raider('ladder', [['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great castle`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {

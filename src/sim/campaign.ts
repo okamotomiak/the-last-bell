@@ -154,7 +154,7 @@ const fields = mission(
     brief:
       'Six carts are on the road. Torch bearers can ignite oil and timber. Lay oil well ahead of your line. Leave room for archers behind the stone and hold for 42 seconds.',
     seed: 1151,
-    budget: 240,
+    budget: 254,
     duration: 42,
     convoy: 6,
     allowed: [...stone, 'caltrops', 'oil', 'pit'],
