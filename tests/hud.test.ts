@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BUILDS, buildCost } from '../src/sim/fortifications.ts';
+import { SPEC } from '../src/sim/model.ts';
+import { listPrice } from '../src/game/editing.ts';
+
+test('a build tile shows what placing it really costs, ties included', () => {
+  for (const t of Object.keys(BUILDS) as (keyof typeof BUILDS)[]) assert.ok(listPrice(t) >= buildCost(t), t);
+  assert.ok(listPrice('timberWall') > buildCost('timberWall'), 'the timber wall needs ties');
+  assert.ok(listPrice('post') > SPEC.post.cost, 'a post is tied to the ground');
+  assert.equal(listPrice('stone'), SPEC.stone.cost, 'a dry stone needs no tie');
+});
+
+test('every raider has a woodcut portrait', async () => {
+  const { PORTRAITS } = await import('../src/game/portraits.ts'), { existsSync } = await import('node:fs');
+  for (const t of PORTRAITS) assert.ok(existsSync(new URL(`../public/ui/raiders/${t}.webp`, import.meta.url)), t);
+});
+
+test('every painted icon, medal and frame is in public/ui', async () => {
+  const { ICONS } = await import('../src/game/portraits.ts'), { existsSync } = await import('node:fs');
+  const files = [...ICONS.map(t => `icons/${t}.webp`), ...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].map(g => `medals/${g}.webp`), 'dock.webp', 'tile.webp', 'plaque.webp', 'paper.webp', 'button.webp'];
+  for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
+});

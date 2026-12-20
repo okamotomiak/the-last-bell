@@ -231,7 +231,7 @@ export class Simulation {
     if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', sizeOf(p), at, q, false, { ...o, mode: 'kinematic' });
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
-    return this.make(p.id, null, S.shape as BodyKind, S.size, at, q, false, o);
+    return this.make(p.id, null, S.shape as BodyKind, S.size, at, q, false, S.mass ? { ...o, mass: S.mass } : o);
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
     const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : 0.1).setLinearDamping(0.02);
@@ -239,7 +239,7 @@ export class Simulation {
     const rb = this.w.createRigidBody(d), wood = this.grip(this.T.woodFriction), stone = this.grip(this.T.stoneFriction); let c: RAPIER.ColliderDesc;
     if (opt.shape) c = opt.shape;
     else if (kind === 'log') c = R.ColliderDesc.cylinder(dims[1] / 2, dims[0]).setDensity(600).setFriction(wood);
-    else if (kind === 'board') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2).setDensity(600).setFriction(wood);
+    else if (kind === 'board') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2)[opt.mass ? 'setMass' : 'setDensity'](opt.mass ?? 600).setFriction(wood);
     else if (kind === 'stone') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2).setDensity(2100).setFriction(stone);
     else if (kind === 'wedge') {
       const o = ARCH.outerChord / 2, i = o * ARCH.taper, h = dims[1] / 2, z = dims[2] / 2;

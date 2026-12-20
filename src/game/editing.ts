@@ -1,7 +1,7 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
   cableError, fasteningMembers, wireError,
-  suspensionError, type Fastening, ARCH, RACK, RISE, boxObb, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  suspensionError, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
   type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
@@ -9,6 +9,7 @@ import { previewTrap, type TrapPlan } from './trapPlans.ts';
 import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
 import { BUILDS, isBuild, timber, type Build, type Part } from '../sim/fortifications.ts';
+import { SCENARIOS } from '../sim/scenarios.ts';
 export type Tool = Build | 'select' | Kind | UnitKind | 'arch' | 'fasten' | 'erase';
 export const isPieceTool = (t: Tool): t is Kind => Object.hasOwn(SPEC, t);
 export const isUnitTool = (t: Tool): t is UnitKind => Object.hasOwn(UNIT_SPEC, t);
@@ -376,3 +377,18 @@ export const cycleFastening = (a: string, z: string): Edit => b => {
   return { ...b, fastenings: next ? b.fastenings.map(x => (x === f ? { ...f, kind: next, ...(f.rig && {rig: undefined}) } : x)) : b.fastenings.filter(x => x !== f) };
 };
 export const rectOf = (r: Rect, y = 0.04): V3[] => [[r.x0, y, r.z0], [r.x1, y, r.z0], [r.x1, y, r.z1], [r.x0, y, r.z1], [r.x0, y, r.z0]];
+export const FLAT: Scenario = { ...SCENARIOS.sandbox, terrain: [] }; const alone = new Map<Tool, Blueprint>();
+/** This tool placed alone on flat, empty ground, with its automatic ties. */
+export function placedAlone(t: Tool): Blueprint {
+  if (!alone.has(t)) { const empty = { pieces: [], units: [], fastenings: [], rubble: [] } as unknown as Blueprint, at: Spot = { x: 0, z: 0, yaw: 0, roll: 0 };
+    alone.set(t, isPlacing(t) ? place(ghosts({ tool: t, yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL }, at, at, empty, FLAT), FLAT)(empty) : empty); }
+  return alone.get(t)!;
+}
+/** What placing it there costs, ties included: the price on its tile. */
+export function listPrice(t: Tool, wall: Wall = WALL, fastenWith: FastenKind = 'rope') {
+  if (!isPlacing(t) || (fastenWith === 'rope' && wall === WALL)) return cost(placedAlone(t));
+  const empty = { ...FLAT.starter, pieces: [], units: [], fastenings: [], rubble: [] };
+  const at: Spot = { x: 0, z: 0, yaw: 0, roll: 0 };
+  const brush = { tool: t, yaw: 0, roll: null, lift: 0, fastenWith, wall };
+  return cost(place(ghosts(brush, at, at, empty, FLAT), FLAT, fastenWith)(empty));
+}

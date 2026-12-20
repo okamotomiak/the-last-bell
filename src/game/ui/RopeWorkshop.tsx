@@ -51,12 +51,7 @@ export function RopeTile() {
       aria-pressed={active}
       onClick={() => (active ? close() : openRopes())}
     >
-      <svg width="30" height="26" viewBox="0 0 32 28" fill="none" stroke="currentColor" strokeWidth="2.3">
-        <path d="M5 6Q10 35 26 7" />
-        <circle cx="5" cy="6" r="3" />
-        <circle cx="26" cy="7" r="4" />
-        <path d="M26 11V24M22 24H30" />
-      </svg>
+      <img src="/ui/icons/rope.webp" alt="" width={30} height={30} draggable={false} />
       <span>Ropes</span>
     </button>
   );

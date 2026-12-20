@@ -114,7 +114,7 @@ export function TrapTile() {
         }
       }}
     >
-      <Icon n="copy" size={25} />
+      <img src="/ui/icons/plans.webp" alt="" width={40} height={40} draggable={false} />
       <span>Plans</span>
       <i>{plans.length} saved</i>
     </button>

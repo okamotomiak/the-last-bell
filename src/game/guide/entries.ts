@@ -49,7 +49,7 @@ export type Group = keyof typeof GROUPS;
 const PI = Math.PI, WOOD = 600, STONE = 2100; // kg in a cubic metre, checked against the simulation by the test
 /** kg */
 export function weight(k: Kind): number {
-  const s = SPEC[k], [x, y, z] = s.size; if (s.mat === 'engine') return ENGINE[k as EngineType].mass;
+  const s = SPEC[k], [x, y, z] = s.size; if (s.mat === 'engine') return ENGINE[k as EngineType].mass; if (s.mass) return s.mass;
   if (s.shape === 'log') return PI * (y > x ? x / 2 : y / 2) ** 2 * Math.max(x, y) * WOOD;
   if (s.shape === 'wedge') return (ARCH.outerChord * (1 + ARCH.taper)) / 2 * y * z * STONE;
   return x * y * z * (s.mat === 'stone' ? STONE : WOOD);
