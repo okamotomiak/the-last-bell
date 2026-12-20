@@ -1,0 +1,17 @@
+/* Medieval HUD: slate panels with bronze edges, parchment cards. Remove the import in layout.tsx to undo. */
+:root {
+  --color-pitch: #191e22; --color-pitch2: #262d32; --color-line: #4b4a40;
+  --color-chalk: #f0e6d2; --color-ochre: #e6be67;
+  --brass: #8b6d43; --rule: #5d482b;
+  --parchment: #e2d3b3; --parchment-edge: #bca67f; --ink: #2d2218; --ink-soft: #6b4f2e;
+}
+.vellum {
+  background: var(--parchment) url('/ui/parchment.webp') center / 320px; color: var(--ink);
+  border: 1.5px solid var(--brass);
+  box-shadow: inset 0 0 0 1px #fff3, 0 6px 18px #0007;
+}
+.vellum h2, .vellum h3, .vellum b, .vellum strong { color: var(--ink); }
+.vellum .dim, .vellum small, .vellum h3, .vellum .num { color: var(--ink-soft); }
+.vellum .btn, .vellum .seg, .vellum .about { background: var(--color-pitch2); color: var(--color-chalk); }
+.vellum hr { border-color: var(--parchment-edge); }
+.vellum .good { color: #2f6b3d; } .vellum .bad { color: #9c2a1c; } .vellum .warm { color: #8a5a12; }
