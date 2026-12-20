@@ -42,6 +42,8 @@ export function outcome(s: Scenario) {
       ? 'The column crossed the Greywater'
       : 'The last cart is through';
 }
+/** Open fields build edge to edge, so a wall can close them (defenders need posts). */
+const wide = { build: { x0: -10, x1: 10, z0: -4.7, z1: 3 } };
 const rock = (x: number, z: number, width: number, length: number, height: number): Box => ({
   c: [x, height / 2, z],
   h: [width / 2, height / 2, length / 2],
@@ -71,7 +73,7 @@ function mission(data: Yard, pieces: Put[], people: PutUnit[] = []): Scenario {
     posts: true,
     repel: false,
     yard: { x0: -10, x1: 10, z0: -10, z1: 12 },
-    build: { x0: -10, x1: 10, z0: -4.7, z1: 3 },
+    build: { x0: -6, x1: 6, z0: -4.7, z1: 3 },
     entry: { x0: -6, x1: 6, z0: 8, z1: 11 },
     bell: [0, 0, -6.2],
     ring: 1.7,
@@ -157,7 +159,7 @@ const fields = mission(
     convoy: 6,
     allowed: [...stone, 'caltrops', 'oil', 'pit'],
     terrain: [rock(-7.47, -2.15, 5.06, 7.8, 1.2), rock(7.47, -2.15, 5.06, 7.8, 1.2)],
-    build: { x0: -10, x1: 10, z0: -4.9, z1: 5.1 },
+    build: { x0: -4.94, x1: 4.94, z0: -4.9, z1: 5.1 },
     groups: [
       { t: 0, type: 'torch', count: 3 },
       { t: 1, count: 4 },
@@ -175,6 +177,7 @@ const ford = mission(
   {
     id: ACT_ONE[3],
     name: 'Greywater Ford',
+    ...wide,
     lesson: 'Outlast the volleys',
     brief:
       'Hold the bell for 48 seconds. Seven carts must reach the far bank. Spread out your archers and keep a second line behind the first. The catapult can hit its own men.',
@@ -329,6 +332,8 @@ const stair = defense(
     [35, 3, 'warg'],
   ],
   [['gate', 0, -0.94]],
+  [],
+  wide,
 );
 const moor = defense(
   7,
@@ -350,6 +355,8 @@ const moor = defense(
     [37, 5, 'warg'],
   ],
   row('stone', 5, -1.84, 0.92, 1.12),
+  [],
+  wide,
 );
 const bridge = defense(
   8,
@@ -400,6 +407,8 @@ const ash = defense(
     ['caltrops', -2.17, 2],
     ['caltrops', 2.17, 2],
   ],
+  [],
+  wide,
 );
 const camp = defense(
   10,
@@ -431,7 +440,7 @@ const gates = defense(
     ['gate', 3.42, -0.65],
   ],
   [],
-  { bell: [-3.42, 0, -6.2], watchBell: [3.42, 0, -6.2] },
+  { ...wide, bell: [-3.42, 0, -6.2], watchBell: [3.42, 0, -6.2] },
 );
 const tower = defense(
   12,

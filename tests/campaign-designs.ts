@@ -5,10 +5,11 @@ import { surfaceAt, unitError, type Blueprint, type Scenario, type Unit } from '
 /** Defenders need posts: a braced timber wall with a deck walk across every open stretch of the field at depth z, the ends closed with posts. Archers and two guards stand along the decks. */
 function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archers: number, braced = true) {
   const open = (x: number) => surfaceAt(x, z, [], s.terrain) < 0.05 && surfaceAt(x, z - 1.3, [], s.terrain) < 0.05, runs: [number, number][] = [];
-  for (let x = s.build.x0 + 0.1, from: number | null = null; x <= s.build.x1 - 0.09; x += 0.1) {
-    if (open(x) && from === null) from = x;
-    if ((!open(x) || x > s.build.x1 - 0.15) && from !== null) { runs.push([from + 0.15, (open(x) ? x : x - 0.1) - 0.15]); from = null; }
+  let from: number | null = null, last = 0;
+  for (let x = s.build.x0 + 0.1; x < s.build.x1 - 0.05; x += 0.1) {
+    if (open(x)) { from ??= x; last = x; } else if (from !== null) { runs.push([from + 0.15, last - 0.15]); from = null; }
   }
+  if (from !== null) runs.push([from + 0.15, last - 0.15]);
   const decks: [number, number][] = [];
   for (const [a, b] of runs) {
     const groups = Math.floor((b - a) / 2.52), cx = (a + b) / 2, half = (groups * 2.52) / 2;
