@@ -7,6 +7,9 @@ import { newRecording, pose, POSE, readable } from '../src/game/recording.ts';
 import { cableFor } from '../src/sim/cablePhysics.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { cost, pieceCost, parseBlueprint, placementError, type Piece, type Blueprint } from '../src/sim/model.ts';
+import { drawingSpace, fitView, viewpoint } from '../src/game/ui/designerSpace.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { plan } from '../src/sim/layout.ts';
 import { priceOf } from '../src/sim/village.ts';
 
 const post: Piece = {id:'post-1', kind:'post', x:0, y:1.2, z:0, yaw:0};
@@ -65,6 +68,36 @@ test('editor, collision checks, import and replay agree beyond normal post and f
   assert.equal(sim.body('post-1')!.dims[1],160);
   assert.match(placementError({...post,x:5},[{...log,cut:[12,.3,.3]}],bench)??'',/Overlaps/);
   assert.equal(placementError({...post,y:11},[],bench),'Too high');
+});
+test('fit, pick the high eye, rotate into Sandbox and play back both standard and extended positions', t => {
+  const yard = SCENARIOS.sandbox;
+  for (const height of [12, 160]) {
+    const p: Piece = { ...post, cut: [.4, height, .4], y: height / 2 };
+    const frame = setPart(blank(), p);
+    if (typeof frame === 'string') assert.fail(frame);
+    const state = fitView(viewpoint('Angle'), frame.pieces, 1000, 600);
+    for (const yaw of [0.48, 1.28]) {
+      const space = drawingSpace(1000, 600, { ...state, yaw }, height);
+      const pt = space.screen([0, height * .96, 0]);
+      assert.ok(pt.y > 0 && pt.y < 300);
+      assert.equal(space.hit(pt, frame.pieces)?.id, p.id);
+      assert.deepEqual(space.knot(pt, frame.pieces, true), { id: p.id, point: [0, Math.round(height * 46) / 100, 0] });
+    }
+    const preview = previewTrap(designPlan(frame, 'Lookout'), { x: 2, z: 1, yaw: 90 }, plan(yard, [], null), yard);
+    assert.equal(preview.error, null);
+    assert.equal(cost(preview.next), cost(frame));
+    const sim = new Simulation(RAPIER, preview.next, yard);
+    t.after(() => sim.free());
+    const body = sim.body('post-1')!;
+    assert.equal(body.dims[1], height);
+    assert.ok(Math.abs(body.rb.collider(0).halfHeight() - height / 2) < .001);
+    const recording = newRecording(1, preview.next, yard);
+    const batch = sim.drain();
+    Object.assign(recording, { frames: batch.frames, bodies: batch.bodies });
+    const output = new Float32Array(POSE);
+    assert.ok(pose(recording, body.slot, 0, 0, output));
+    assert.deepEqual(Array.from(output.slice(0, 3)), [2, height / 2, 1]);
+  }
 });
 test('bad files cannot change shape or gain invalid dimensions',()=>{
   for(const invalid of [{cut:[1,2,3]}, {cut:[0,2,0]}, {cut:[1,Infinity,1]}, {sawn:true}, {cut:[1,2,1],postHeight:2.4}]) {
