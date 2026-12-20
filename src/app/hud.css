@@ -129,3 +129,30 @@
 .tag { background: none; box-shadow: 0 3px 4px #0006; border-radius: 0; border: 0; border-image: url('/ui/sign.webp') 30 22 fill / 8px 7px stretch; padding: 4px 12px; color: #fff1d6; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .tag.danger { background: none; border-image-source: url('/ui/sign_red.webp'); }
 .tag.good { background: none; color: #d8ffcf; }
+
+/* Readability on paper: text styled for dark panels turns to ink on parchment; slate and bronze controls inside keep their own light text.
+   scripts/readability-sweep.mjs measures every screen against the real pixels; run it after restyling. */
+:root { --ink-soft: #5c4126; }
+.vellum.vellum :is(p, dt, li, h3, h4, label, small, span, summary, .step, .rig-open, .stress-tip):not(:is(.btn, .go, .tile, .mode, .cmd, .card, .tag, .seg, kbd, .chain .step) *, .btn, .go, .tile, .mode, .cmd, .card, .tag, .chain .step, .good, .bad, .warm, .num) { color: var(--ink); }
+.vellum.vellum :is(.dim, small, .sky, .figures):not(:is(.btn, .go, .tile, .mode, .cmd, .card, .tag, .chain .step) *) { color: var(--ink-soft); }
+.vellum :is(.rig-open, .stress-key b) { color: #7a3f0c; }
+.vellum :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=color])) { background: #f8efd9; color: var(--ink); border: 1px solid var(--parchment-edge); box-shadow: inset 0 1px 3px #0002; }
+.vellum :is(textarea, input)::placeholder { color: #8a7253; }
+/* The main action: cream letters with a dark edge, so they hold on every part of the bronze. */
+.go:not(:disabled), .go:not(:disabled) :is(small, kbd), .tile.designer-tile, .tile.designer-tile span { color: #fff3d6; text-shadow: 0 1px 2px #000, 0 0 4px #000c; }
+.go:not(:disabled) small { color: #ffe3ae; }
+.go kbd { border-color: #ffe3ae99; }
+/* Keys on slate stay readable. */
+:is(.btn, .tile, .mode) kbd { color: #fff3da; border-color: #d6bf94; opacity: 1; text-shadow: 0 1px 2px #000; }
+/* Copy piece is a slate plaque like the tools around it. */
+.inspect .tools .copy-piece { border: 0; background: none; border-image: var(--art-plaque); color: var(--color-chalk); }
+.inspect .tools .copy-piece:hover { border-image: var(--art-plaque-hv); }
+/* The trap designer heads the build bar in bronze. */
+.fixed-tools .tile.designer-tile { border-image: var(--art-go); min-width: 96px; padding-bottom: 10px; }
+.fixed-tools .tile.designer-tile:hover { border-image: var(--art-go-hv); }
+.fixed-tools .tile.designer-tile:active { border-image: var(--art-go-on); }
+.fixed-tools .tile.designer-tile img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 1px 2px #000); }
+.fixed-tools .tile.designer-tile span { font-weight: 700; line-height: 1.05; text-align: center; }
+.adjust.fasten-more { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.adjust.fasten-more > span { color: var(--color-chalk); text-shadow: 0 1px 2px #000; }
+.adjust.fasten-more .btn img { width: 22px; height: 22px; object-fit: contain; }

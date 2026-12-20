@@ -101,6 +101,10 @@ export async function armPlan(plan:TrapPlan){
   choose(plan);
 }
 
+/** The trap designer's own place at the head of the build bar: bronze, so it reads as a destination, not a piece. */
+export const DesignerTile = () => <button type="button" className="tile designer-tile" aria-label="Trap designer" title="Design and test a trap" onClick={()=>openDesigner()}>
+  <img src="/ui/icons/designer.webp" alt="" width={34} height={34} draggable={false}/><span>Trap designer</span></button>;
+
 export function TrapTile({designer=true}:{designer?:boolean}) {
   const plans = usePlans((s) => s.plans);
   const on = useGame((g) => g.tool === 'logroll' && !!g.wall.plan);
