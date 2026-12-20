@@ -37,6 +37,14 @@ export class Realm {
   /** People who were in the yard when it was saved come back where they stood. Runs once everything else exists. */
   wake() {
     const S = this.sim; this.repeatScars();
+    if (this.s.spills) {
+      const casks = this.s.raidPattern?.pieces ?? S.bp.pieces;
+      for (const spill of this.s.spills) {
+        const cask = casks.find(p => p.id === spill.cask && p.gear?.kind === 'pitch');
+        if (cask) S.traps.restoreSpill(cask,spill);
+      }
+      delete this.s.spills;
+    }
     if(this.s.waiting){this.queue=this.s.waiting;delete this.s.waiting;}
     for(const key of this.s.raidPattern?.released??[])S.openedCatches.add(key);
     if(this.s.raidPattern)this.raidIds=new Set(this.s.raidPattern.pieces.map(p=>p.id));
@@ -758,6 +766,8 @@ export class Realm {
   /** Everything needed to carry on later. */
   save(): Village {
     const S = this.sim, s = structuredClone(this.s); for (const u of S.units.list) { const n = Number(u.mem.load ?? 0), site = s.sites[u.mem.from as string]; if (!n || u.b.gone || u.state === 'down') continue; if (u.side === 'raid') s.stock[u.mem.good as Good] += n; else if (site) site.waiting = (site.waiting ?? 0) + n; } // nobody carries anything in a save
+    const spills = S.traps.spills();
+    if (spills.length) s.spills = spills;
     s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined })); if(s.raidPattern){
       s.waiting=structuredClone(this.queue);
       s.raidPattern.released=[...S.openedCatches];

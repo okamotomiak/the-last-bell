@@ -1,7 +1,7 @@
 // Workshop hardware is driven by the fixed-step simulation. The designer,
 // the yard and Long Siege all have a single authority for the moving leaf,
 // the switch contact and the one-use release. No render-time triggers.
-import { pieceLabel, pieceQ, obb, overlaps, type Piece, type V3, type Blueprint } from './model.ts';
+import { pieceLabel, pieceQ, obb, overlaps, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
 import { add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
 import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
@@ -19,7 +19,7 @@ import {
   type Gear,
 } from './fittings.ts';
 
-type Mechanism = { p: Piece; g: Gear; b: Body; state: GearState; along: V3; heat: Map<string, number> };
+type Mechanism = { feet?: string[] | null; p: Piece; g: Gear; b: Body; state: GearState; along: V3; heat: Map<string, number> };
 type Job = { m: Mechanism; progress: number; until: number };
 
 function lineDistance(p: V3, a: V3, b: V3) {
@@ -192,6 +192,23 @@ export class Mechanisms {
         this.report(w.m, 'refused', 'cancel', 'was left unattended');
       }
     for (const m of this.parts.values()) {
+      // Check once after all pieces in the assembly have spawned. A gate
+      // travels away from its home, but the track still needs its footing.
+      const sim = this.sim;
+      if (m.feet === undefined) m.feet = fixtureFeet(m.p, sim.bp.pieces, sim.s.terrain)?.map((q) => q.id) ?? null;
+      if (
+        m.feet &&
+        !m.feet.some((id) => {
+          const support = sim.body(id);
+          return support && dist(sim.pos(support), support.home) < 0.13;
+        })
+      ) {
+        m.state.jam = 'Lost support';
+        this.report(m, 'jam', 'jam', 'lost its support');
+        if (triggers(m.g.kind)) sim.remove(m.b);
+        else sim.damage(m.b, 1, m.feet[0] ?? m.b.id, 'Undermined');
+        continue;
+      }
       if (!movingGear(m.g.kind) || m.p.inactive) continue;
       const { state: a, g, b } = m,
         s = this.sim;
@@ -280,7 +297,7 @@ export class Mechanisms {
         if (c.line) {
           const line = s.links.find((l) => l.id === c.to && l.cable);
           if (line && !s.payOut(line, b.id, 'Trigger cord pulled'))
-            s.release(line, b.id, s.flex(line), 'Released by a trigger cord',true);
+            s.release(line, b.id, s.flex(line), 'Released by a trigger cord', true);
         } else {
           const to = this.parts.get(c.to);
           if (to) this.fire(to, b.id);

@@ -1,5 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
-import { cordIssue, gearIssue, hardwareCost, fittings, type Gear, type GearState } from './fittings.ts';
+import { cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
@@ -364,6 +364,21 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
     }
   return y + half;
 }
+/** A contact switch has its own bracket. Barrels can fall. Other fittings
+ * need solid ground or a real supporting piece under their mounting plate.
+ * null means self-supported. An empty list means the base is in midair. */
+export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] | null {
+  if (!p.gear || p.inactive || p.gear.kind === 'contact' || liquid(p.gear.kind)) return null;
+  const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
+  if (base <= groundUnder(shape, terrain) + .025) return null;
+  return pieces.filter(q => {
+    if (q === p || q.id === p.id || q.inactive || q.gear || q.sling || q.tree || isTrap(q.kind)) return false;
+    const host = obb(q);
+    return Math.abs(host.c[1] + aabbHalf(host)[1] - base) <= .025 && overlaps(flat(shape),flat(host));
+  });
+}
+export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
+  fixtureFeet(p,pieces,terrain)?.length === 0 ? 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
 /** Height of the top surface at a point, for placing people. */
 export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[]): number {
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
@@ -695,6 +710,10 @@ export function suspensionError(pieces: Piece[]): string | null {
 export function runError(b: Blueprint, s: Scenario): string | null {
   const unsupported = suspensionError(b.pieces);
   if (unsupported) return unsupported;
+  for (const part of b.pieces) if (part.gear) {
+    const why = footError(part,b.pieces,s.terrain);
+    if (why) return why;
+  }
   if (b.pieces.some(p => p.mounted && !hooked(p, b.pieces, s.terrain))) return 'Reattach or remove the unsupported log roll';
   if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
   if (b.pieces.reduce((sum,p)=>sum+stoneUnits(p),0) > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;

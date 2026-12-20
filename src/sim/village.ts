@@ -3,7 +3,8 @@ import { hardwareCost,contents } from './fittings.ts';
 import { horde, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
-import { ENGINE } from './tune.ts';
+import { ENGINE, HZ } from './tune.ts';
+import type { OilSpill } from './traps.ts';
 import {
   parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
@@ -169,6 +170,7 @@ export interface Village {
   repairs?: Record<string, number>;
   /** Separate from ordinary Rebuild. Survives overlapping raids. */
   raidPattern?: RaidPattern;
+  spills?: OilSpill[];
   waiting?: {type:RaiderType;tough:number}[];
   pending?:ResetBill[];
   /** the castle as it stood when the last wave came, to put back what broke */
@@ -246,6 +248,17 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
     raidPattern={pieces:plan.pieces,fastenings:plan.fastenings};
     if(Array.isArray(saved.released))raidPattern.released=saved.released.filter(k=>plan.fastenings.some(f=>f.id===k));
   }
+  const spills: OilSpill[] = [];
+  if (Array.isArray(v.spills)) {
+    const casks = new Set((raidPattern?.pieces ?? pieces).filter(p => p.gear?.kind === 'pitch').map(p => p.id));
+    for (const entry of v.spills) {
+      if (!entry || !casks.has(entry.cask) || !Array.isArray(entry.point) || entry.point.length !== 3 ||
+          !entry.point.every(Number.isFinite) || !Number.isInteger(entry.remaining) ||
+          !num(entry.remaining,0,14*HZ) || typeof entry.seen !== 'boolean') continue;
+      casks.delete(entry.cask);
+      spills.push({...entry,point:[...entry.point]});
+    }
+  }
   const waiting=Array.isArray(v.waiting)?v.waiting.filter(w=>w&&Object.hasOwn(RAID,w.type)&&num(w.tough)).slice(0,1200):undefined;
-  return { village: { ...v, ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }

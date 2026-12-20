@@ -7,6 +7,7 @@ import {
   canFasten,
   contacts,
   fastenKinds,
+  footError,
   isStone,
   obb,
   pairKey,
@@ -109,6 +110,10 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
     }
     if (p.y < h || Math.abs(pos[1] - h) < (snap ? 0.22 : 0.04)) p.y = h;
   }
+  if (p.gear && footError(p, bp.pieces, [])) {
+    const under = bp.pieces.filter(q => !q.gear && !q.tree && !q.sling && q.y < p.y);
+    p.y = restY(p, under, []);
+  }
   p.y = round(p.y);
   return p;
 }
@@ -118,7 +123,7 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
 export function setPart(bp: Blueprint, p: Piece, foot = true): Blueprint | string {
   const previous = bp.pieces.find((q) => q.id === p.id);
   if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
-  const issue = placementError(p, bp.pieces, bench);
+  const issue = placementError(p, bp.pieces, bench) || footError(p,bp.pieces,[]);
   if (issue) return issue;
   const pieces = previous ? bp.pieces.map((q) => (q === previous ? p : q)) : [...bp.pieces, p];
   const ties: Fastening[] = [];

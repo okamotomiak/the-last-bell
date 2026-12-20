@@ -5,6 +5,7 @@ import {
   contacts,
   cutError,
   fasteningMembers,
+  footError,
   horizontalLog,
   isWood,
   knotAt,
@@ -301,6 +302,11 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
     const issue = placementError(p, pieces, bench);
     if (issue) return problem(bp, issue, id);
   }
+  for (const p of pieces)
+    if (p.gear) {
+      const issue = footError(p, pieces, []);
+      if (issue) return problem(bp, issue, p.id);
+    }
   const touching = new Set(contacts(pieces, []).map((s) => pairKey(s.a, s.b)));
   for (const f of ties)
     if (

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { blank, stock, designPlan } from '../src/game/designer.ts';
 import { DesignTest } from '../src/game/designerTest.ts';
-import { previewTrap } from '../src/game/trapPlans.ts';
+import { extractTrap, previewTrap } from '../src/game/trapPlans.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { assessTraps, captureTraps, resetTotal } from '../src/sim/trapRestoration.ts';
 import { type Fitting } from '../src/sim/fittings.ts';
@@ -55,6 +55,70 @@ function clear(sim: Simulation) {
   }
   assert.fail('Raid has not cleared');
 }
+test('A saved workbench keeps unattached signal targets and plain sawn stock, never neighbouring traps', () => {
+  const bp = blank(),
+    trip = part(bp, 'trip', -2, 0),
+    bow = part(bp, 'bow', 2, 0);
+  const beam: Piece = {
+    id: 'beam-1',
+    kind: 'beam',
+    cut: [1.5, 0.25, 0.3],
+    x: 0,
+    y: 0.125,
+    z: 2,
+    yaw: 0,
+    sawn: true,
+    assembly: 'rig-1',
+  };
+  bp.pieces.push(beam);
+  trip.gear!.cords = [{ to: bow.id }];
+  part(bp, 'alarm', 4, 0, 2);
+  for (const p of [trip, bow, beam]) {
+    const plan = extractTrap(bp, p.id, 'Lookout');
+    assert.ok(plan?.workshop && plan.resetAfterRaid);
+    assert.deepEqual(
+      plan.pieces.map((q) => q.id),
+      [trip.id, bow.id, beam.id],
+    );
+    assert.equal(plan.pieces[0].gear?.cords?.[0].to, bow.id);
+  }
+  beam.assembly = 'rig-3';
+  assert.equal(extractTrap(bp, beam.id, 'Drawbar')?.pieces.length, 1);
+});
+test('Long Siege reload keeps slick position and remaining fire without replaying the spill', () => {
+  const { village, blueprint } = newVillage('normal', 99);
+  village.next = 0.01;
+  const oil = part(blueprint, 'pitch', 2, 4);
+  let sim = new Simulation(R, blueprint, longScenario(village));
+  try {
+    next(sim);
+    sim.machines.tryPart(oil.id);
+    const saved = sim.traps.spills();
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].remaining, 0);
+    const reload = () => {
+      const loaded = carry(sim);
+      sim.free();
+      sim = loaded;
+    };
+    reload();
+    assert.deepEqual(sim.traps.spills(), saved);
+    assert.ok(sim.traps.torch(saved[0].point, 'test'));
+    next(sim, 16);
+    const burning = sim.traps.spills()[0];
+    assert.ok(burning.remaining > 0);
+    reload();
+    assert.deepEqual(sim.traps.spills(), [burning]);
+    assert.equal(sim.body('slick-' + oil.id)?.fire, 1);
+    next(sim, 3);
+    assert.equal(sim.traps.spills()[0].remaining, burning.remaining - 3);
+    assert.equal(sim.drain().events.filter((e) => e.device === 'slick').length, 0);
+    clear(sim);
+    assert.deepEqual(sim.traps.spills(), []);
+  } finally {
+    sim.free();
+  }
+});
 test('A trip line fires a single physical bolt. Crossbow can hit, miss or hit a wall', () => {
   for (const what of ['hit', 'miss', 'wall']) {
     const bp = blank(),

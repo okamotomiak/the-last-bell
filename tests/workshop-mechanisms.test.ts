@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
-import { blank, stock, bench, designPlan, openDesign } from '../src/game/designer.ts';
+import { blank, stock, bench, designPlan, openDesign, locate } from '../src/game/designer.ts';
 import { mirror, signal } from '../src/game/workshopEdits.ts';
 import { previewTrap, validTrapPlan } from '../src/game/trapPlans.ts';
 import { DesignTest, applyTest } from '../src/game/designerTest.ts';
@@ -9,7 +9,7 @@ import { indexOf, newRecording } from '../src/game/recording.ts';
 import { trapEvents, marksOf } from '../src/game/story.ts';
 import { gearIssue } from '../src/sim/fittings.ts';
 import { SETTLE } from '../src/sim/tune.ts';
-import { sizeOf, type Blueprint, type Piece } from '../src/sim/model.ts';
+import { sizeOf, runError, type Blueprint, type Piece } from '../src/sim/model.ts';
 import { type Fitting, type Gear, cordId, weightOfGear } from '../src/sim/fittings.ts';
 import { testBuild } from '../src/sim/stress.ts';
 await R.init();
@@ -33,6 +33,26 @@ function gate() {
   connect(bp, sw, alarm);
   return { bp, g, sw, alarm };
 }
+test('Fixed hardware seats on a platform, cannot be placed unsupported and falls apart if the platform fails', () => {
+  const bp = blank();
+  const deck: Piece = { id: 'stone-1', kind: 'stone', x: 0, z: 0, y: 0.25, yaw: 0, cut: [1.8, 0.5, 0.85] };
+  bp.pieces = [deck];
+  const bow = locate(bp, stock(bp, 'bow'), [0, 3, 0], true);
+  assert.equal(bow.y, 1.03);
+  bp.pieces.push(bow);
+  assert.equal(runError(bp, bench), null);
+  assert.match(runError({ ...bp, pieces: [bow] }, bench)!, /support/);
+  const trial = new DesignTest(R, bp);
+  try {
+    trial.advance(10);
+    assert.ok(trial.sim.body(bow.id));
+    trial.sim.remove(trial.sim.body(deck.id)!);
+    trial.advance(12);
+    assert.ok(!trial.sim.body(bow.id));
+  } finally {
+    trial.free();
+  }
+});
 test('The replay list and timeline follow the trigger, bolt and only its actual victim', () => {
   const bp = blank();
   const wire = part(bp, 'trip', 0, 1),
@@ -139,9 +159,19 @@ test('Contact requires physical arrival. Short stop, broken cord, obstruction or
     if (what === 'loose') g.gear!.latch = false;
     if (what === 'winch') g.gear!.winch = false;
     if (what === 'block') {
-      const block = part(bp, 'slide', -3, 0, { follow: false }, 4.5);
-      block.cut = [2, 0.4, 1];
-      block.y = 3.8;
+      alarm.x = -6.5;
+      // An actual lintel across two stone piers blocks the leaf midway.
+      for (const [i, x] of [-4.78, -1.22].entries())
+        bp.pieces.push({
+          id: 'stone-' + (1 + i),
+          kind: 'stone',
+          x,
+          y: 1.8,
+          z: 0,
+          yaw: 0,
+          cut: [0.76, 3.6, 1],
+        });
+      bp.pieces.push({ id: 'stone-3', kind: 'stone', x: -3, y: 3.8, z: 0, yaw: 0, cut: [4.2, 0.4, 1] });
     }
     const t = new DesignTest(R, bp),
       s = t.sim,
@@ -156,6 +186,7 @@ test('Contact requires physical arrival. Short stop, broken cord, obstruction or
       const rings = rec.events.filter((e) => e.device === 'alarm');
       assert.equal(rings.length, ['ring', 'loose'].includes(what) ? 1 : 0, what);
       if (what === 'loose') assert.equal(s.body(g.id)!.aux, 0);
+      if (what === 'block') assert.match(s.machines.state(g.id)?.jam ?? '', /Obstructed by stone-3/);
       if (['block', 'broken'].includes(what)) assert.ok(s.body(g.id)!.aux > 0 && s.body(g.id)!.aux < 0.9);
       if (rings.length) {
         const b = rec.bodies.find((b) => b.id === alarm.id)!;

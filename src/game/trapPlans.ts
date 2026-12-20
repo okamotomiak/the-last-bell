@@ -92,7 +92,11 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   const joint = bp.fastenings.find(f => f.cable && fasteningMembers(f).includes(selectedId)) ??
     bp.fastenings.find(f => f.rig && [f.a, f.b, f.rig.lift, f.rig.weight].includes(selectedId));
   let { x, z } = selected;
-  if (load?.sling) {
+  if (selected.assembly) {
+    // Keep the exact authored group, including disconnected signal targets.
+    // A neighbouring foundation does not belong to the saved design.
+    for (const p of bp.pieces) if (p.assembly === selected.assembly && !add(p.id)) return null;
+  } else if (load?.sling) {
     const left = add(load.sling.left), right = add(load.sling.right);
     if (!left || !right || !add(load.id)) return null;
     x = (left.x + right.x) / 2;
@@ -102,7 +106,8 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
     if (!timber || (joint.b !== 'ground' && !add(joint.b))) return null;
     x = timber.x;
     z = timber.z;
-  } else if(selected.assembly||selected.gear){for(const p of bp.pieces)if(p===selected||selected.assembly&&p.assembly===selected.assembly)add(p.id);
+  } else if (selected.gear) {
+    add(selected.id);
   } else if (isTrap(selected.kind)) {
     add(selected.id);
     if (selected.mounted) {
@@ -116,6 +121,7 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   const internal = (f: Fastening) => fasteningMembers(f).every(id => members.has(id));
   // Map iteration also visits newly added feet, latch posts and pulley parts.
   for (const p of members.values()) {
+    if (selected.assembly) break;
     if (p.sling) {
       add(p.sling.left);
       add(p.sling.right);
@@ -151,7 +157,11 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
     return copy;
   });
   const fastenings = structuredClone(bp.fastenings.filter(internal));
-  const plan = { name: title(name), pieces, fastenings };
+  const plan: TrapPlan = { name: title(name), pieces, fastenings };
+  if (selected.assembly) {
+    plan.workshop = true;
+    plan.resetAfterRaid = true;
+  }
   return validTrapPlan(plan) ? plan : null;
 }
 
