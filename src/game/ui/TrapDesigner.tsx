@@ -7,10 +7,10 @@ import { HZ } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { Cost } from './Long.tsx';
-import { ropeReleased, ropeVersions, indexOf } from '../recording.ts';
+import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.ts';
 import { blank, canOpen, designPlan, openDesign, scoutError, parts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
-import { testLimit } from '../designerTest.ts';
+import { testLimit, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
 import { removePiece } from '../editing.ts';
 import { lengthOf } from '../ropeEditor.ts';
@@ -92,6 +92,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const commands = useRef<BenchCommand | null>(null);
   const [fit, refit] = useState(request.plan ? 1 : 0),
     [scout, setScout] = useState<V3>(spawn);
+  const [opponent, send] = useState<Opponent>('scout');
   const [cutting, scissors] = useState(false),
     [withScout, arrive] = useState(true);
   const [note, say] = useState({ text: startError, bad: !!startError });
@@ -277,6 +278,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     setScout(spawn);
     latch(true);
     arrive(true);
+    send('scout');
     show(undefined);
     if (plan) refit((i) => i + 1);
   }
@@ -359,7 +361,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     activate('select');
     arrive(raider);
     scissors(false);
-    test.start(bp, raider ? scout : undefined);
+    test.start(bp, raider ? scout : undefined, opponent);
   }
   function stop() {
     test.stop();
@@ -464,6 +466,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         (e.rope === 'paid' || ['release', 'split', 'shatter', 'hurt', 'down', 'fall', 'fracture'].includes(e.type)),
     ) ?? [];
   const recent = visible.at(-1);
+  const first = film ? firstFailure(film.rec) : null;
+  const failure = first && first.type !== 'shift' ? first : undefined;
   function testHint() {
     if (finished && film.tick === film.end) return 'Test finished. Rewind to review or restart to try again.';
     if (cutting) return 'Pick a red wire to release slack, or a rope to sever it.';
@@ -570,6 +574,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             bp,
             coach,
             film,
+            failure,
             tool,
             brush,
             selected,
@@ -716,6 +721,17 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 Clear
               </button>
               <span className="bench-spacer" />
+              <select
+                className="opponent"
+                aria-label="Test enemy"
+                value={opponent}
+                onChange={(e) => send(e.target.value as Opponent)}
+              >
+                <option value="scout">Soldier</option>
+                <option value="squad">Squad</option>
+                <option value="zombies">Zombies</option>
+                <option value="troll">Troll</option>
+              </select>
               <button className="btn" aria-label="Raider start" aria-pressed={tool === 'entry'} onClick={() => activate('entry')}>
                 <Icon n="footman" size={20} />
                 <span>
@@ -727,7 +743,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </button>
               <button className="btn bench-strong" aria-label="Test with raider" disabled={!built} onClick={() => run(true)}>
                 <Icon n="play" size={21} />
-                Test <span className="bench-wide">with raider</span>
+                Test <span className="bench-wide">{opponent === 'scout' ? 'with raider' : opponent}</span>
               </button>
             </>
           )}
@@ -772,7 +788,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <>
             <h2>Test run</h2>
             <p>
-              {withScout ? 'One raider' : 'Gravity only'} · {testLimit / HZ} s
+              {withScout ? (opponent === 'scout' ? 'One raider' : opponent[0].toUpperCase() + opponent.slice(1)) : 'Gravity only'}{' '}
+              · {testLimit / HZ} s
             </p>
             <small>
               {finished
@@ -780,6 +797,21 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 : (cables.length ? 'Pause to cut a line. ' : '') +
                   'Rewind to inspect the motion. Edit restores your original build.'}
             </small>
+            {failure && (
+              <div className="bench-stack">
+                <button
+                  type="button"
+                  className="btn first-failure"
+                  onClick={() => {
+                    test.seek(failure.tick - 30);
+                    select(failure.tie ?? failure.id);
+                  }}
+                >
+                  First failure · {(failure.tick / HZ).toFixed(2)} s
+                </button>
+                <small>{failure.inferred ?? failure.observed}</small>
+              </div>
+            )}
             <div className="bench-log">
               {visible.slice(-7).map((e, i) => (
                 <button

@@ -7,6 +7,7 @@ import { adjustSwing, snapBraces, swingSettings } from '../swing.ts';
 import { openRopes } from './RopeWorkshop.tsx';
 import { preview } from '../preview.ts';
 import { type Piece, type Scenario, controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
+import { readStress, type StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { order, player, useGame } from '../store.ts';
 import { namesIn } from '../names.ts';
@@ -106,10 +107,17 @@ function swingMessage(stress: Stress, selected: string | null, bp: Blueprint) {
 }
 
 // Keep the proposed swing out of the blueprint, undo history and raid worker.
-export const useStress = create<{ source?: Blueprint; result?: Stress | null; focus?: string }>(() => ({}));
+export const useStress = create<{ source?: Blueprint; result?: Stress | null; focus?: string; mode:StressMode }>(() => ({mode:'live'}));
 const percent = (v: number) => Math.round(100 * v) + '%';
 const status = (v: number) => (v >= 0.6 ? 'Strained' : v >= 0.3 ? 'Bearing weight' : 'Steady');
+export function StressScale({mode,set}:{mode:StressMode;set:(m:StressMode)=>void}){
+  return <div className="stress-scale" title="Estimated distribution between measured loads. Castle colors show the remaining stonework and mortar strain.">
+    <div>{(['live','peak'] as const).map(m=><button key={m} type="button" aria-pressed={m===mode} className="btn" onClick={()=>set(m)}>{m==='live'?'Live':'Peak'}</button>)}</div>
+    <div className="stress-ramp"/><div>Light load <strong>Limit</strong></div>
+  </div>
+}
 export function LoadKey() {
+  const mode=useStress(g=>g.mode);
   const { bp, phase, overlay, rec, cinema, pref, sel } = usePick('bp', 'phase', 'overlay', 'rec', 'cinema', 'pref', 'sel');
   const stress = useStress((g) => (g.source === bp ? g.result : undefined));
   const build = phase === 'build';
@@ -146,13 +154,8 @@ export function LoadKey() {
       <button className="stress-close" aria-label="Hide stress" onClick={() => pref({ overlay: false })}>
         ×
       </button>
-      <b>{!build ? 'Live load' : stress ? stress.swings?.size ? bp.pieces.some(p=>p.sling?.deadfall) ? 'Test release' : 'Test swing' : 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
-      <span>
-        <i />
-        Steady <i />
-        Loaded <i />
-        At risk
-      </span>
+      <b>{!build ? 'Structural stress' : stress ? stress.swings?.size ? bp.pieces.some(p=>p.sling?.deadfall) ? 'Test release' : 'Test swing' : 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
+      <StressScale mode={mode} set={mode=>useStress.setState({mode})}/>
       {build && stress && swingMessage(stress,sel,bp)}
       {build && stress && !stress.swings?.size && !sel && stress.slipped.size > 0 && (
         <small>{label([...stress.slipped][0])} moves under its own weight</small>
@@ -191,7 +194,7 @@ export function Ropes({ id }: { id: string }) {
   const tick = player.cursor;
   const b = r?.bodies.find((b) => b?.id === id),
     xf = new Float32Array(POSE);
-  const load = r && b && alive(b, tick) && pose(r, b.slot, tick, frameAt(r, tick), xf) ? xf[7] : stress?.pieces.get(id);
+  const load = r && b && alive(b, tick) && pose(r, b.slot, tick, frameAt(r, tick), xf) ? readStress(r,tick,useStress.getState().mode).body(id,b.slot) : stress?.pieces.get(id);
   const line = f && r ? (indexOf(r).ties.get(f.id) ?? []).filter((e) => e.tick <= tick) : [],
     last = line.at(-1);
   const broken = line.findLast((e) => e.type === 'release');

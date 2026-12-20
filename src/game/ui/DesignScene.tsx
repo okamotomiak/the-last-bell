@@ -12,6 +12,9 @@ import { loadRetinue } from '../view/retinue.ts';
 import { loadStonewatch } from '../view/stonewatch.ts';
 import { cableRoute, drawCable } from '../view/cableArt.ts';
 import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
+import type { Stress } from '../../sim/stress.ts';
+import { loadLayer } from '../view/heat.ts';
+import { heatColor, type StressMode } from '../stressRead.ts';
 import type { Space } from './designerSpace.ts';
 
 export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
@@ -65,6 +68,8 @@ type Props = {
   routes: Routes;
   film?: Film;
   moving?: boolean;
+  heat?: StressMode;
+  trial?: Stress;
 };
 
 function sceneFor(canvas: HTMLCanvasElement) {
@@ -88,11 +93,7 @@ function sceneFor(canvas: HTMLCanvasElement) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.01;
   floor.receiveShadow = true;
-  const cord = new T.InstancedMesh(
-    new T.CylinderGeometry(0.5, 0.5, 1, 9),
-    new T.MeshStandardMaterial({ roughness: 0.76 }),
-    2048,
-  );
+  const cord = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.5, 1, 9), new T.MeshStandardMaterial({ roughness: 0.76 }), 2048);
   cord.frustumCulled = false;
   scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group);
   let active = true,
@@ -157,8 +158,7 @@ function sceneFor(canvas: HTMLCanvasElement) {
       variant++;
       if (rec) {
         const slot = indexOf(rec).slot.get(p.id);
-        tree.visible =
-          slot !== undefined && alive(rec.bodies[slot], tick) && pose(rec, slot, tick, frameAt(rec, tick), treePose);
+        tree.visible = slot !== undefined && alive(rec.bodies[slot], tick) && pose(rec, slot, tick, frameAt(rec, tick), treePose);
         if (tree.visible) {
           tree.position.fromArray(treePose);
           tree.quaternion.fromArray(treePose, 3);
@@ -176,10 +176,11 @@ function sceneFor(canvas: HTMLCanvasElement) {
         trees.delete(id);
       }
   }
+  let colorLayer: ReturnType<typeof loadLayer> | undefined, source: Blueprint | undefined;
   let width = 0,
     height = 0;
   return {
-    draw({ space, bp, ghost, invalid, selected, film, routes, moving }: Props, ties: ReturnType<typeof makeTies>) {
+    draw({ space, bp, ghost, invalid, selected, film, routes, moving, heat, trial }: Props, ties: ReturnType<typeof makeTies>) {
       redraw = () => {
         const { camera, w, h } = space;
         if (width !== w || height !== h) {
@@ -208,9 +209,30 @@ function sceneFor(canvas: HTMLCanvasElement) {
           hide: null,
           lens: null,
         });
+        if (heat && source !== bp) {
+          if (colorLayer) {
+            scene.remove(colorLayer.group);
+            colorLayer.dispose();
+          }
+          colorLayer = loadLayer(bp, bench);
+          scene.add(colorLayer.group);
+          source = bp;
+        }
+        if (colorLayer) colorLayer.group.visible = !!heat;
+        const loads = heat ? colorLayer?.draw(rec, tick, heat, trial) : undefined;
         cord.count = 0;
         for (const { route, wire, f, points } of routes) {
-          drawCable(route, draw, selected === f.id ? '#ffd777' : '#dfb377');
+          drawCable(
+            route,
+            draw,
+            loads
+              ? heatColor(loads.tie(f.id))
+              : selected === f.id
+                ? '#ffd777'
+                : f.cable?.material === 'chain'
+                  ? '#afbcca'
+                  : '#dfb377',
+          );
           if (!wire) continue;
           const [a, b] = wire,
             start = points[0],
@@ -230,6 +252,7 @@ function sceneFor(canvas: HTMLCanvasElement) {
       active = false;
       for (const tree of trees.values()) disposeSuspensionArt(tree);
       trees.clear();
+      colorLayer?.dispose();
       painter.dispose();
       floor.geometry.dispose();
       floor.material.dispose();

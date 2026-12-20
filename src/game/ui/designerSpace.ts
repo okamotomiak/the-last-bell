@@ -1,6 +1,8 @@
 import { Box3, OrthographicCamera, Quaternion, Ray, Raycaster, Vector2, Vector3 } from 'three';
 import { centre, eyes, half } from '../designer.ts';
 import { knotAt, pieceQ, sizeOf, type Piece, type V3 } from '../../sim/model.ts';
+import { add, rot } from '../../sim/math.ts';
+import type { Q4 } from '../../sim/model.ts';
 import type { Knot } from '../ropeEditor.ts';
 
 export type Viewpoint = 'Angle' | 'Front' | 'Side' | 'Top';
@@ -114,12 +116,15 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
     }
     return best;
   };
-  const outline = (p: Piece) => {
+  const outline = (p: Piece, at?: V3, q?: Q4) => {
     const corners: XY[] = [];
     const dims = sizeOf(p);
     for (const x of [-0.5, 0.5])
       for (const y of [-0.5, 0.5])
-        for (const z of [-0.5, 0.5]) corners.push(screen(knotAt(p, [x * dims[0], y * dims[1], z * dims[2]])));
+        for (const z of [-0.5, 0.5]) {
+          const local: V3 = [x * dims[0], y * dims[1], z * dims[2]];
+          corners.push(screen(at && q ? add(at, rot(q, local)) : knotAt(p, local)));
+        }
     const side = (pts: XY[]) => {
       const side: XY[] = [];
       for (const p of pts) {

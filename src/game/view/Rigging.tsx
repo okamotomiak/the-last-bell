@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
@@ -8,6 +8,8 @@ import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeReleased, rop
 import { player, useGame } from '../store.ts';
 import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
+import { loadLayer } from './heat.ts';
+import { heatColor as tint } from '../stressRead.ts';
 import { latchFor } from './suspensionArt.ts';
 import { deadfallSides } from './deadfall.ts';
 import { cableRoute, drawCable } from './cableArt.ts';
@@ -19,15 +21,12 @@ const Y = new Vector3(0, 1, 0),
   scale = new Vector3(),
   mat = new Matrix4(),
   color = new Color();
-const unroll = new Quaternion(...ZUP).invert(),
-  identity = new Quaternion();
 const X = new Vector3(1, 0, 0),
   xf = new Float32Array(POSE);
 const brass = '#ffbe53',
   hemp = '#deb56b',
   wood = '#6b4026',
   iron = '#343538';
-const tint = (load: number) => (load >= 0.6 ? '#fa4426' : load >= 0.3 ? '#ffbb1b' : '#4ada82');
 const orientation = (p: Piece) => (horizontalLog(p) ? qmul(pieceQ(p), ZUP) : pieceQ(p));
 const at = (p: Piece): V3 => [p.x, p.y, p.z];
 const up = (a: V3, offset: number): V3 => [a[0], a[1] + offset, a[2]];
@@ -61,8 +60,8 @@ export function RiggingView() {
     bp = recording?.blueprint ?? plan;
   const focus = useStress((g) => g.focus),
     stress = useStress((g) => (g.source === bp ? g.result : undefined));
-  const heat = useRef<InstancedMesh>(null!),
-    lines = useRef<InstancedMesh>(null!),
+  const mode = useStress((g) => g.mode);
+  const lines = useRef<InstancedMesh>(null!),
     solids = useRef<InstancedMesh>(null!);
   const data = useMemo(() => {
     const site = recording?.scenario ?? useGame.getState().scenario(),
@@ -105,12 +104,16 @@ export function RiggingView() {
     });
     return { site, pieces, ropes, cables: ropes.filter((entry) => entry.cable).length, all: bp.pieces.filter(section) };
   }, [bp, recording, focus, overlay, rev]);
+  const heat = useMemo(
+    () => (overlay ? loadLayer(bp, data.site) : null),
+    [overlay, bp, data.site, bp.pieces.length, bp.fastenings.length],
+  );
+  useEffect(() => () => heat?.dispose(), [heat]);
   useFrame(() => {
-    const h = heat.current,
-      rod = lines.current,
+    const rod = lines.current,
       box = solids.current;
-    if (!h || !rod || !box) return;
-    h.count = rod.count = box.count = 0;
+    if (!rod || !box) return;
+    rod.count = box.count = 0;
     if (!overlay && !data.ropes.length) return;
     const r = recording?.frames.length ? recording : null,
       t = player.cursor,
@@ -121,20 +124,7 @@ export function RiggingView() {
       return !!(r && slot !== undefined && pose(r, slot, t, fi, xf));
     };
     const here = (p: Piece): V3 | undefined => (!r ? at(p) : read(p.id) ? [xf[0], xf[1], xf[2]] : undefined);
-    if (overlay && (r || stress))
-      for (const p of data.all) {
-        const pos = here(p);
-        if (!pos) continue;
-        const load = r ? xf[7] : (stress?.pieces.get(p.id) ?? 0);
-        const [a, b, c] = sizeOf(p);
-        add(
-          h,
-          pos,
-          [a + 0.05, b + 0.05, c + 0.05],
-          tint(load),
-          r ? q.fromArray(xf, 3).multiply(horizontalLog(p) ? unroll : identity) : q.fromArray(pieceQ(p)),
-        );
-      }
+    const loads = heat?.draw(r, t, mode, stress);
     const events = idx?.ties;
     const stroke = (a: Vector3, b: Vector3, diameter: number, c: string) => segment(rod, a, b, diameter, c);
     // Paused command ticks can fall just after the last sampled physics frame.
@@ -149,13 +139,10 @@ export function RiggingView() {
       const point = rig === f.rig ? current : controlAt(p, data.site, rig);
       const weight = data.pieces.get(rig?.weight ?? ''),
         gate = data.pieces.get(rig?.lift ?? '');
-      const released =
-          latch || cable || rig?.wire
-            ? ropeReleased(log, born, t)
-            : latest?.type === 'release',
+      const released = latch || cable || rig?.wire ? ropeReleased(log, born, t) : latest?.type === 'release',
         a = here(p);
       if (!a) continue;
-      const load = r ? xf[7] : (stress?.ties.get(f.id) ?? 0);
+      const load = loads?.tie(f.id, r ? xf[7] : 0) ?? 0;
       const fire = r ? xf[8] : 0;
       // A sling's retaining rope is on the load. Its small trigger line
       // connects to the handle, following the rear post as it moves.
@@ -179,7 +166,11 @@ export function RiggingView() {
             cable.via.pos.copy(cable.via.local).applyQuaternion(q.fromArray(xf, 3)).add(from.fromArray(xf));
           }
         }
-        drawCable(cable, stroke, overlay ? tint(load) : fire > 0.15 ? '#643921' : selected ? brass : hemp);
+        drawCable(
+          cable,
+          stroke,
+          overlay ? tint(load) : fire > 0.15 ? '#643921' : selected ? brass : f.cable?.material === 'chain' ? '#a6b3b7' : hemp,
+        );
         if (overlay || selected) add(box, cable.b.pos.toArray(), [0.19, 0.19, 0.19], overlay ? tint(load) : brass);
       } else if (f.b !== 'ground' && r && !read(f.b)) continue;
       if (weight && gate) {
@@ -270,7 +261,7 @@ export function RiggingView() {
         cord(tip);
       }
     }
-    for (const mesh of [h, rod, box])
+    for (const mesh of [rod, box])
       if (mesh.count) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -279,10 +270,7 @@ export function RiggingView() {
   const count = Math.max(1, data.ropes.length);
   return (
     <>
-      <instancedMesh ref={heat} args={[undefined, undefined, Math.max(1, data.all.length)]} frustumCulled={false} renderOrder={5}>
-        <boxGeometry />
-        <meshBasicMaterial transparent depthWrite={false} opacity={0.52} toneMapped={false} />
-      </instancedMesh>
+      {heat && <primitive object={heat.group} dispose={null} />}
       <instancedMesh ref={lines} args={[undefined, undefined, count * 24 + data.cables * 32]} frustumCulled={false}>
         <cylinderGeometry args={[0.5, 0.5, 1, 10]} />
         <meshStandardMaterial roughness={0.74} />

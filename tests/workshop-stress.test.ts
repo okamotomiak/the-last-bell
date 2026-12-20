@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import R from '@dimforge/rapier3d-compat';
+import { blank, stock, bench } from '../src/game/designer.ts';
+import { connect } from '../src/game/ropeEditor.ts';
+import { DesignTest, applyTest } from '../src/game/designerTest.ts';
+import { newRecording } from '../src/game/recording.ts';
+import { readStress } from '../src/game/stressRead.ts';
+import { type Piece } from '../src/sim/model.ts';
+import { testBuild } from '../src/sim/stress.ts';
+import { QS, STRIDE, SETTLE } from '../src/sim/tune.ts';
+await R.init();
+function suspended(w: number, m: 'rope' | 'chain', slack: number, read = false) {
+  const bp = blank();
+  const p = { ...stock(bp, 'sawn'), x: 0, y: 5 },
+    q: Piece = { ...stock(bp, 'stone'), y: 3, cut: [w, w, w] };
+  bp.pieces = [p, q];
+  const line = connect(bp, { id: p.id, point: [0, -0.15, 0] }, { id: q.id, point: [0, 0, 0] });
+  line.cable!.material = m;
+  line.cable!.slack = slack;
+  bp.fastenings = [line];
+  const t = new DesignTest(R, bp),
+    s = t.sim;
+  // Isolate the line with a fixed test fixture. Identical payload and length.
+  s.body(p.id)!.rb.setBodyType(R.RigidBodyType.Fixed, true);
+  const rec = newRecording(1, bp, bench);
+  try {
+    for (let i = 0; i < 250; i += 5) {
+      const out = t.advance(5);
+      applyTest(rec, out);
+      if (read) {
+        readStress(rec, i, 'live');
+        readStress(rec, i + 5, 'peak');
+      }
+    }
+    return rec;
+  } finally {
+    t.free();
+  }
+}
+test('A taut rope strains over time, the same mass on chain holds. Rewind restores load and fatigue', () => {
+  const r = suspended(0.91, 'rope', 0),
+    c = suspended(0.91, 'chain', 0);
+  const release = r.events.find((e) => e.type === 'release')!;
+  assert.match(release.observed, /sustained/);
+  assert.ok(release.tick > 60 && release.tick < 160);
+  assert.ok(!c.events.some((e) => e.type === 'release'));
+  const id = release.tie!;
+  const late = readStress(r, 80, 'live');
+  assert.ok(late.fatigue(id) > 0.5 && late.tie(id) > 1);
+  assert.ok(readStress(r, 10, 'live').fatigue(id) < 0.3);
+  assert.ok(readStress(r, 160, 'peak').tie(id) > 1);
+  assert.equal(readStress(r, 0, 'peak').tie(id), 0);
+  assert.ok(readStress(c, 200, 'peak').tie(id) < 1);
+});
+test('A sudden catch can break a rope that supported the same load at rest, without changing the chain result', () => {
+  const shock = suspended(0.7, 'rope', 1.7);
+  assert.ok(shock.events.some((e) => e.type === 'release' && e.observed.includes('sudden pull')));
+  assert.ok(!suspended(0.7, 'rope', 0).events.some((e) => e.type === 'release'));
+  assert.ok(!suspended(0.7, 'chain', 1.7).events.some((e) => e.type === 'release'));
+  assert.deepEqual(suspended(0.7, 'rope', 1.7, true).frames, shock.frames);
+});
+test('A peak between frame samples is visible at its tick only. Live and Peak scrub independently', () => {
+  const rec = newRecording(0, blank(), bench);
+  const xf = new Int16Array(STRIDE);
+  xf[7] = QS / 10;
+  rec.frames.push({ tick: 0, n: 1, xf }, { tick: 3, n: 1, xf, spikes: [2, 0, 0.87] }, { tick: 6, n: 1, xf });
+  const v = (t: number) => readStress(rec, t, 'peak').body('post-1', 0);
+  assert.equal(v(1), 0.1);
+  assert.equal(v(2), 0.87);
+  assert.equal(v(6), 0.87);
+  assert.equal(v(0), 0.1);
+  assert.equal(readStress(rec, 6, 'live').body('post-1', 0), 0.1);
+});
+test('Very tall and narrow cut posts buckle. A thick post at the same height stays up', () => {
+  for (const width of [0.19, 0.9]) {
+    const b = blank();
+    b.pieces = [{ ...stock(b, 'post'), postHeight: undefined, cut: [width, 10, width], y: 5 }];
+    b.fastenings = [{ id: 'foot-1', kind: 'iron', a: 'post-1', b: 'ground' }];
+    const t = new DesignTest(R, b);
+    try {
+      const output = t.advance(120);
+      assert.equal(
+        output.data.events.some((e) => e.type === 'split'),
+        width < 0.2,
+      );
+    } finally {
+      t.free();
+    }
+  }
+});
+test('A path preview uses a private trial and does not change the blueprint', () => {
+  const bp = blank();
+  bp.pieces = [{ ...stock(bp, 'stone'), y: 2 }];
+  const before = structuredClone(bp),
+    trial = testBuild(R, bp, bench, ['stone-1']);
+  assert.ok((trial.trails!.get('stone-1')?.length ?? 0) > 1);
+  assert.deepEqual(before, bp);
+});
+test('All four workshop presets spawn the requested army on ordinary ground', () => {
+  for (const mode of ['scout', 'squad', 'zombies', 'troll'] as const) {
+    const t = new DesignTest(R, blank(), [0, 0, 4.5], mode);
+    try {
+      t.advance(SETTLE + 2);
+      const people = t.sim.bodies.filter((b) => b.kind === 'unit');
+      assert.equal(people.length, mode === 'squad' || mode === 'zombies' ? 8 : 1);
+      assert.equal(people[0].type, mode === 'zombies' ? 'zombie' : mode === 'troll' ? 'troll' : 'footman');
+    } finally {
+      t.free();
+    }
+  }
+});

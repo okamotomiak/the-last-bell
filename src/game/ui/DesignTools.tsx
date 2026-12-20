@@ -16,6 +16,8 @@ import {
 } from '../../sim/model.ts';
 import { brushPart, measures, sized, shiftParts, resizeParts, turnPart, type Change } from '../workshopEdits.ts';
 import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
+import { lineRating } from '../../sim/cablePhysics.ts';
+import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
 import { knots, setLine, lengthOf } from '../ropeEditor.ts';
@@ -257,15 +259,17 @@ export function Selection({
           bp.pieces.find((p) => p.id === id),
         );
   if (f?.cable) {
-    const load = film?.tension[f.id];
+    const gauge = film && readStress(film.rec, film.tick, 'live');
+    const rating = lineRating(f.cable.material, TUNE.rope.limit);
+    const load = gauge ? gauge.tie(f.id, (film?.tension[f.id] ?? 0) / rating) * rating : undefined;
     const feel =
       load === undefined
         ? ''
         : load < 1
           ? 'Loose'
-          : load > TUNE.rope.limit * 0.75
+          : load > rating * 0.75
             ? 'Straining'
-            : load > TUNE.rope.limit * 0.35
+            : load > rating * 0.35
               ? 'Heavy pull'
               : 'Light pull';
     const c = f.cable;
@@ -280,10 +284,16 @@ export function Selection({
             .map((k) => label(k.id))
             .join(' → ')}
         </b>
+        <small>Holds {(rating / 1000).toFixed(1)} kN before strain</small>
         {c.via && <small>Both sides share one length of rope.</small>}
         {film ? (
-          film.tick === film.end && load !== undefined ? (
-            <b title={Math.round(load) + ' N'}>{feel}</b>
+          load !== undefined ? (
+            <>
+              <b title={Math.round(load) + ' N'}>
+                {feel} · {Math.round((load / rating) * 100)}% of limit
+              </b>
+              {!!gauge?.fatigue(f.id) && <small>Strain · {Math.ceil(gauge.fatigue(f.id) * 100)}%</small>}
+            </>
           ) : (
             <small>Return to Live to read the pull.</small>
           )

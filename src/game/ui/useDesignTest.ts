@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Blueprint, V3 } from '../../sim/model.ts';
 import { HZ, SAMPLE } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
-import { applyTest, testLimit, type Feedback, type Snip } from '../designerTest.ts';
-import { newRecording, type Recording } from '../recording.ts';
+import { applyTest, testLimit, type Feedback, type Snip, type Opponent } from '../designerTest.ts';
+import { newRecording, firstFailure, type Recording } from '../recording.ts';
 import type { Film } from './DesignScene.tsx';
 
 /** Message-driven stepping lets the player pause at a contact, cut a
@@ -35,8 +35,10 @@ export function useDesignTest(error: (message: string) => void) {
   }, [present]);
   useEffect(() => () => job.current?.terminate(), []);
   const start = useCallback(
-    (bp: Blueprint, scout?: V3) => {
+    (bp: Blueprint, scout?: V3, opponent?: Opponent) => {
       stop();
+      rate(1);
+      let slow = false;
       const rec: Recording = newRecording(1, bp, bench);
       const fail = () => {
         stop();
@@ -55,6 +57,13 @@ export function useDesignTest(error: (message: string) => void) {
           }
           const first = !live.current;
           applyTest(rec, data);
+          if (!slow && data.data.events.length) {
+            const failure = firstFailure(rec);
+            if (failure && failure.type !== 'shift' && !failure.inferred?.includes('You cut')) {
+              slow = true;
+              rate(0.25);
+            }
+          }
           const q = queued.current;
           queued.current = {};
           present({ rec, end: data.tick, tick: q.seek ?? data.tick, tension: data.tension });
@@ -75,7 +84,7 @@ export function useDesignTest(error: (message: string) => void) {
         worker.onerror = () => {
           if (job.current === worker) fail();
         };
-        worker.postMessage({ start: bp, scout });
+        worker.postMessage({ start: bp, scout, opponent });
       } catch {
         fail();
       }

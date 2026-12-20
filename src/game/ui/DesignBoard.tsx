@@ -40,6 +40,13 @@ import {
   type Stock,
 } from '../designer.ts';
 import { connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
+import { bench as testSite } from '../designer.ts';
+import { StressScale } from './Ropes.tsx';
+import { ZUP, qinv, qmul } from '../../sim/math.ts';
+import { horizontalLog } from '../../sim/model.ts';
+import type { StressMode } from '../stressRead.ts';
+import type { Stress } from '../../sim/stress.ts';
+import type { SimEvent } from '../../sim/tune.ts';
 import { DesignScene, linesAt, type Film } from './DesignScene.tsx';
 import {
   drawingSpace,
@@ -83,6 +90,7 @@ export type DesignBoardProps = {
   remove: (id: string) => void;
   activate: (t: Tool, id?: string) => void;
   view: ViewState;
+  failure?: SimEvent;
   camera: (s: ViewState) => void;
   changeView: (v: Viewpoint) => void;
   plane: number;
@@ -178,6 +186,32 @@ export function DesignBoard(props: DesignBoardProps) {
     remove,
   } = props;
   const host = useRef<HTMLDivElement>(null);
+  const [heat, showLoad] = useState<StressMode>(),
+    [path, showPath] = useState(false);
+  const [trial, showTrial] = useState<Stress>();
+  const targets = path ? props.ids.join('|') : '';
+  useEffect(() => {
+    showTrial(undefined);
+    if (film || (!heat && !targets) || !bp.pieces.length) return;
+    let worker: Worker | undefined;
+    const t = setTimeout(() => {
+      try {
+        worker = new Worker(new URL('../../sim/stress.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = (e) => {
+          showTrial(e.data ?? undefined);
+          worker?.terminate();
+        };
+        worker.onerror = () => warn('Load preview unavailable. Try a test instead.');
+        worker.postMessage({ bp, scenario: testSite, path: targets ? targets.split('|') : undefined });
+      } catch {
+        warn('Load preview unavailable. Try a test instead.');
+      }
+    }, 145);
+    return () => {
+      clearTimeout(t);
+      worker?.terminate();
+    };
+  }, [!!heat, bp, !!film, targets, warn]);
   const [dim, resize] = useState({ w: 800, h: 540 });
   const [cursor, pointAt] = useState<XY>(),
     [drag, grab] = useState<Drag>();
@@ -637,6 +671,8 @@ export function DesignBoard(props: DesignBoardProps) {
         <Grid space={frame} view={view.view} plane={plane} />
         <DesignScene
           space={frame}
+          heat={heat}
+          trial={trial}
           bp={display}
           routes={moving ? linesAt(display, null, 0) : routes}
           ghost={ghost}
@@ -646,6 +682,34 @@ export function DesignBoard(props: DesignBoardProps) {
           invalid={invalid}
         />
         <svg className="design-overlay" aria-hidden="true">
+          {!film &&
+            path &&
+            trial?.trails &&
+            props.ids.map((id) => {
+              const p = bp.pieces.find((p) => p.id === id),
+                trail = trial.trails?.get(id);
+              if (!p || !trail || trail.length < 2) return null;
+              return (
+                <g key={id} className="motion-path">
+                  {trail.map(({ at, q }, i) => {
+                    const turn = horizontalLog(p) ? qmul(q, qinv(ZUP)) : q;
+                    return (
+                      <polygon key={i} points={frame.outline(p, at, turn)} opacity={0.25 + (0.65 * (i + 1)) / trail.length} />
+                    );
+                  })}
+                  <polyline points={dots(trail.map((v) => screen(v.at)))} />
+                </g>
+              );
+            })}
+          {film && props.failure && Math.abs(film.tick - props.failure.tick) <= 42 && (
+            <g
+              className="fault-ring"
+              transform={'translate(' + screen(props.failure.pos).x + ' ' + screen(props.failure.pos).y + ')'}
+            >
+              <circle r={18} />
+              <circle r={6} />
+            </g>
+          )}
           {!film && coach?.outline && <polygon points={frame.outline(coach.outline)} className="bench-stencil" />}
           {!film && coach?.path && (
             <g className="bench-hint">
@@ -773,6 +837,33 @@ export function DesignBoard(props: DesignBoardProps) {
                 ? sizeOf(ghost)[0].toFixed(2) + ' m · ' + (pieceCost(ghost) + 2 * FASTEN_COST.iron) + ' credits with iron'
                 : centre(ghost).map(fixed).join('  ·  ') + ' m'}
           </span>
+        )}
+      </div>
+      <div className="designer-stress">
+        {heat && <StressScale mode={heat} set={showLoad} />}
+        <div className="bench-row">
+          <button className="btn" aria-pressed={!!heat} onClick={() => showLoad(heat ? undefined : 'live')}>
+            Stress
+          </button>
+          {!film && props.ids.length > 0 && tool === 'select' && (
+            <button
+              className="btn"
+              title="Predict a release after the frame settles"
+              aria-pressed={path}
+              onClick={() => showPath(!path)}
+            >
+              Path
+            </button>
+          )}
+        </div>
+        {targets && !film && (
+          <small>
+            {!trial
+              ? 'Testing…'
+              : Array.from(trial.trails?.values() ?? []).some((t) => t.length > 1)
+                ? 'After release'
+                : 'No travel'}
+          </small>
         )}
       </div>
       <div className="bench-zoom" role="group" aria-label="Grid controls">

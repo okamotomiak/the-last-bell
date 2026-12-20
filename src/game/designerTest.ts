@@ -9,12 +9,15 @@ import { bench } from './designer.ts';
 // Only the floor, weather and entry are controlled. No test-only forces.
 export const testLimit = 30 * HZ;
 export type Snip = { kind: 'cord' | 'rope'; id: string };
-export type TestCommand = { start: Blueprint; scout?: V3 } | { steps: number; snip?: Snip };
+export type Opponent = 'scout' | 'squad' | 'zombies' | 'troll';
+export type TestCommand = { start: Blueprint; scout?: V3; opponent?: Opponent } | { steps: number; snip?: Snip };
 export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number> };
 export class DesignTest {
   sim: Simulation;
   start?: V3;
-  constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3) {
+  opponent: Opponent;
+  constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3, opponent: Opponent = 'scout') {
+    this.opponent = opponent;
     this.sim = new Simulation(R, structuredClone(bp), bench);
     this.start = scout;
   }
@@ -40,7 +43,31 @@ export class DesignTest {
         // now be occupying what was a clear entry on the drawing grid.
         blocked = !!s.w.intersectionWithShape({ x, y: 0.98, z }, { x: 0, y: 0, z: 0, w: 1 }, new s.R.Capsule(0.62, 0.34));
         if (blocked) message = 'A part fell onto the raider start. Edit and move the start to clear ground.';
-        else s.units.recruit('footman', x, z);
+        else {
+          const type = this.opponent === 'troll' ? 'troll' : this.opponent === 'zombies' ? 'zombie' : 'footman';
+          s.units.recruit(type, x, z);
+          if (this.opponent === 'squad' || this.opponent === 'zombies') {
+            for (const [u, v] of [
+              [1, 0],
+              [-1, 0],
+              [-0.5, 0.94],
+              [0.5, 0.94],
+              [1.5, 0.94],
+              [-1.5, 0.94],
+              [0, 1.89],
+            ]) {
+              if (Math.abs(x + u) > 9.7 || Math.abs(z + v) > 6.9) continue;
+              if (
+                !s.w.intersectionWithShape(
+                  { x: x + u, y: 0.98, z: z + v },
+                  { x: 0, y: 0, z: 0, w: 1 },
+                  new s.R.Capsule(0.62, 0.34),
+                )
+              )
+                s.units.recruit(type, x + u, z + v);
+            }
+          }
+        }
       }
       s.step();
     }
