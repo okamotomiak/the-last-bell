@@ -53,3 +53,15 @@ test('campaign: nobody holds open ground or bare rock without something built', 
     for (const kind of ['archer', 'guard'] as const) assert.ok(unitError({ id: `${kind}-1`, kind, x, y: surfaceAt(x, z, [], c.terrain), z, yaw: 0 }, [], [], c), `${c.name} ${kind} at ${x}, ${z}`);
   }
 });
+test('raiders pull a loose pile out from under an archer, but a braced deck holds', async () => {
+  const { yard, man, D, run } = await import('./people.lab.ts'), { timber } = await import('../src/sim/fortifications.ts');
+  const pile = [['stone', 0, -1.5], ['stone', 0, -1.5]] as const, wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]);
+  const up = (puts: readonly (readonly unknown[])[], posts: boolean) => {
+    const b = D('timber', puts as never), y = yard([{ t: 0, count: 6 }], { duration: 30, posts });
+    man(b, 'archer', 0.3, -1.5, surfaceAt(0.3, -1.5, b.pieces, y.terrain)); b.units[0].hp = 999;
+    const r = run(b, y), a = r.sim.units.home[0]; return a.state !== 'down' && r.sim.units.feet(a) > 0.9;
+  };
+  assert.equal(up(pile, false), true, 'older yards: raiders leave the pile alone');
+  assert.equal(up(pile, true), false, 'with posts: the pile is pulled out from under the archer');
+  assert.equal(up(wall, true), true, 'with posts: a tied, braced deck holds');
+});

@@ -1,6 +1,6 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
-import { isBlade, isBow, label, type V3 } from './model.ts';
+import { isBlade, isBow, label, surfaceAt, type V3 } from './model.ts';
 import { hash, rot, v } from './math.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { ANIM, ENGINE, HZ, SETTLE, type AgentState } from './tune.ts';
@@ -273,6 +273,7 @@ function think(us: Units, W: War, u: Person) {
   if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
   const open = W.reach(u); if (us.ladders.think(u, open)) return;
+  if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;
     if (open) return advance(us, W, u);
@@ -357,6 +358,26 @@ function raze(us: Units, W: War, u: Person, open: boolean): boolean {
   return false;
 }
 
+const PULL = new Set(['footman', 'axeman', 'orc', 'troll', 'zombie', 'crew']);
+/** Where defenders need posts, a raider who passes close under one pulls at what holds them up: a loose pile gives way, a tied and braced frame stands. */
+function undermine(us: Units, W: War, u: Person): boolean {
+  const S = us.sim, t = S.tick; if (!PULL.has(u.type)) return false;
+  if (u.mem.job === 'pull') { const b = S.body(u.mem.piece as string); if (b && !b.gone && t - (u.mem.chose as number) < 480) return true; u.mem.job = ''; }
+  const o = us.list.find(o => o.side === 'home' && able(o) && Math.hypot(o.x - u.x, o.z - u.z) < 3 && us.feet(o) > surfaceAt(o.x, o.z, [], S.s.terrain) + 0.6), b = o && holds(us, o);
+  if (!o || !b) return false;
+  const comp = W.at(u), c = W.beside(u, b, [u.x, 0, u.z], k => W.comp[k] === comp); if (c < 0) return false;
+  u.mem.job = 'pull'; u.mem.piece = b.id; u.mem.chose = t; us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.15, why: `Going for ${label(b.id)}` }, {});
+  us.note(u, 'breach', `Pulling at ${label(b.id)} under ${label(o.id)}`); return true;
+}
+/** What someone stands on, or, when that is out of reach, the grounded piece nearest them that carries it. */
+function holds(us: Units, o: Person): Body | undefined {
+  const S = us.sim, f = us.feet(o) - 0.05, low = (b: Body) => S.pos(b)[1] - b.dims[1] / 2, list = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && isPiece(b));
+  const top = list.find(b => { const q = nearest(S, b, [o.x, f, o.z]); return Math.hypot(q[0] - o.x, q[1] - f, q[2] - o.z) < 0.12; });
+  if (!top || low(top) < 1.2) return top;
+  const d = (b: Body) => Math.hypot(S.pos(b)[0] - o.x, S.pos(b)[2] - o.z);
+  return list.filter(b => low(b) < 0.15 && d(b) < 1.8).sort((a, b) => d(a) - d(b))[0];
+}
+
 /** Finds the piece that opens the cheapest way and walks up beside it. */
 function chop(us: Units, W: War, u: Person): boolean {
   const S = us.sim, t = S.tick, n = S.nav, B = us.objective(u); let b = u.mem.job === 'chop' || u.mem.job === 'standoff' ? S.body(u.mem.piece as string) : undefined;
@@ -431,6 +452,10 @@ function act(us: Units, W: War, u: Person) {
       const force = u.type !== 'troll' ? .9 : b.kind === 'stone' || b.kind === 'wedge' ? 1.65 : 3.8;
       if (S.damage(b, force / chopTime(b, 0) * S.T.chopRate, u.id, u.type === 'troll' ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
     }); // low on a standing post, high on a hanging one
+  } else if (j === 'pull') {
+    const b = S.body(u.mem.piece as string); if (!b || b.gone) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.2) return;
+    us.root(u); u.face = q; us.note(u, 'breach', `Pulling at ${label(b.id)}`);
+    us.swing(u, 60, ANIM.strike, () => heave(b, u, u.type === 'troll' ? 3 : 1.2)); // shoves it away from them
   } else if (j === 'raze') {
     const b = S.body(u.mem.piece as string); if (!b) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.25) return; us.root(u); u.face = q; if (u.mem.loot) { us.note(u, 'breach', `Grabbing what lies on ${label(b.id)}`); us.swing(u, 70, ANIM.repair, () => { u.mem.job = ''; S.realm!.steal(u); }); return; } us.note(u, 'breach', `${u.type === 'torch' ? 'Setting fire to' : 'Wrecking'} ${label(b.id)}`);
     if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (u.type === 'troll' ? 2.5 : u.type === 'axeman' || u.type === 'orc' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });
