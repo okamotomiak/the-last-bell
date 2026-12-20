@@ -260,3 +260,12 @@ test('a sized stone wall goes down in staggered courses and stands; a timber wal
   const decked = ghosts({ tool: 'timberWall', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, braces: false, deck: true } }, at, at, bp, s);
   assert.deepEqual(decked.map(g => g.piece!.kind).sort(), ['beam', 'plank', 'post', 'post', 'post', 'post']);
 });
+
+test('wood crenels stand on a braced deck: a timber shield weighs what boards do, not a solid block', async () => {
+  const { yard, D, run } = await import('./people.lab.ts'), { timber, BUILDS } = await import('../src/sim/fortifications.ts');
+  const wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]);
+  const crenels = BUILDS.woodCrenels.parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]);
+  const r = run(D('timber', [...wall, ...crenels] as never), yard([], { duration: 4 }));
+  assert.equal(r.events.filter((e) => e.type === 'release').length, 0, 'no tie gives way');
+  assert.ok(r.sim.body('merlon-1')!.rb.mass() < 60, 'a timber shield is boards, not a solid block');
+});

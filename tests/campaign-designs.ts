@@ -53,7 +53,14 @@ export const RAMPART: Record<string, [z: number, archers: number, braced?: boole
 export function defense(s: Scenario) {
   const units: PutUnit[] = s.starter.units.map(({ kind, x, z }) => [kind, x, z]);
   const pieces: Put[] = s.starter.pieces.map(({ kind, x, z, yaw }) => [kind, x, z, yaw]);
-  if (RAMPART[s.name]) return rampart(s, pieces, units, ...RAMPART[s.name]);
+  if (RAMPART[s.name]) {
+    const d = rampart(s, pieces, units, ...RAMPART[s.name]);
+    if (s.name === 'The Troll Bridge') { // wargs slip past the gate: one archer stands guard between it and the bell instead
+      const i = d.units.findIndex((u) => u.kind === 'archer'), [bx, , bz] = s.bell!;
+      d.units[i] = { ...d.units[i], kind: 'guard', id: 'guard-' + (d.units.length + 1), x: bx, z: bz + 0.85, y: 0 };
+    }
+    return d;
+  }
   switch (s.name) {
     case 'The Postern Gate':
       for (const side of [-1, 1]) for (const x of [2.27, 3.04]) pieces.push(['post', side * x, -1.5]);
