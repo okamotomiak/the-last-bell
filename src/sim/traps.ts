@@ -262,12 +262,12 @@ export class Traps {
     }
   }
 
-  /** Raiders a rolling log reaches go down, badly hurt, once for each rack. Back to solid once it stops. */
+  /** Whoever a rolling log reaches goes down, badly hurt, once for each rack: raiders and your own people alike, but not whoever pulled the cord. Back to solid once it stops. */
   private roll(b: Body): boolean {
     const S = this.sim, lv = b.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp < 0.4) { b.col.setCollisionGroups(0xffffffff); return false; } if (sp < 1) return true;
     const c = S.pos(b), a = rot(S.rotation(b), [0, b.dims[1] / 2, 0]), A = a[0] * a[0] + a[2] * a[2] || 1, by = b.parent!;
     for (const u of S.units.list) {
-      if (u.side !== 'raid' || u.b.gone || u.state === 'down' || u.mem.log === by) continue; const p = S.pos(u.b); if (Math.abs(p[1] - u.hh - u.r - (c[1] - b.dims[0])) > 0.6) continue;
+      if (u.b.gone || u.state === 'down' || u.mem.log === by || u.mem.job === 'logs') continue; const p = S.pos(u.b); if (Math.abs(p[1] - u.hh - u.r - (c[1] - b.dims[0])) > 0.6) continue;
       const k = clamp(((p[0] - c[0]) * a[0] + (p[2] - c[2]) * a[2]) / A, -1, 1); if (Math.hypot(c[0] + a[0] * k - p[0], c[2] + a[2] * k - p[2]) > b.dims[0] + u.r) continue;
       u.mem.log = by; S.units.hurt(u, 2, by, 'Crushed by a rolling log', 'blow', undefined, [lv.x, lv.y, lv.z]);
       if (u.hp > 0 && u.state !== 'fallen' && u.state !== 'recovering') S.units.topple(u, 'Bowled over by a rolling log', by);
