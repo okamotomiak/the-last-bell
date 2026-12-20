@@ -19,6 +19,6 @@ test('every raider has a woodcut portrait', async () => {
 test('every painted icon, medal and frame is in public/ui', async () => {
   const { ICONS } = await import('../src/game/portraits.ts'), { existsSync } = await import('node:fs');
   const names = [...ICONS, 'designer', 'trap-deck', 'trap-panel', 'tripwire', 'plans', 'rope', 'pulley', 'tree'];
-  const files = [...names.map(t => `icons/${t}.webp`), ...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
+  const files = [...names.map(t => `icons/${t}.webp`), ...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', 'sign.webp', 'sign_red.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
   for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
 });
