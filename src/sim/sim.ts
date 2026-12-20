@@ -33,6 +33,9 @@ type Joint = RAPIER.ImpulseJoint;
 export interface Blow { J: number; perp: number; at: V3; by: string; incoming?: V3 }
 export interface Body extends BodyMeta {
   slender?:number; buckling?:number; highest?:number;
+  /** Cross-section relative to stock for cut timber only. The iron foot
+   * and the ropes still have their own, unchanged breaking loads. */
+  timberSection?: number;
   /** The first owner survives fragment splitting and save/load. */
   origin?:string; salvaged?:boolean;
   rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number;
@@ -165,7 +168,20 @@ export class Simulation {
   bodyOf(col: RAPIER.Collider): Body | undefined { return this.byCol.get(col.handle); }
   pos(b: Body): V3 { return arr(b.rb.translation()); }
   rotation(b: Body): Q4 { return qa(b.rb.rotation()); }
-  emit(type: EvType, id: string, observed: string, pos: V3, extra: Partial<SimEvent> = {}) { this.out.events.push({ tick: this.tick, type, id, observed, pos, contacts: [], ...extra }); }
+  /** Fittings reuse structural IDs for placement. An impact still belongs
+   * to the named fitting even if it vanished before the event was queued. */
+  emit(type: EvType, id: string, observed: string, pos: V3, extra: Partial<SimEvent> = {}) {
+    let inferred = extra.inferred;
+    for (const key of [id,extra.other]) {
+      if (!key || !/^(merlon|plank|beam)-\d+$/.test(key)) continue;
+      const part = this.body(key)?.fitting ?? this.bp.pieces.find(p => p.id === key);
+      if (!part?.gear && !(part?.kind === 'beam' && part.cut)) continue;
+      const from = label(key), to = pieceLabel(key,part);
+      observed = observed.replaceAll(from,to);
+      if (inferred) inferred = inferred.replaceAll(from,to);
+    }
+    this.out.events.push({ tick: this.tick, type, id, observed, pos, contacts: [], ...extra, ...(inferred && {inferred}) });
+  }
   note(n: AgentNote) { this.out.notes.push(n); }
   aim(n: AimNote) { this.out.aims.push(n); }
   shot(s: Shot) { this.out.shots.push(s); }
@@ -252,7 +268,11 @@ export class Simulation {
     if (shapeOfPart(p) === 'log') {
       const upright = p.kind === 'post', radius = dims[upright ? 0 : 1]/2;
       const log=this.make(p.id, null, 'log', [radius, dims[upright ? 1 : 0], radius], at, upright ? q : qmul(q, ZUP), false, o);
-      if(p.cut&&upright)log.slender=dims[1]/dims[0];
+      if (p.cut) {
+        const axis = upright ? 0 : 1;
+        log.timberSection = (dims[axis] / S.size[axis]) ** 2;
+        if (upright) log.slender = dims[1] / dims[0];
+      }
       return log;
     }
     if (S.shape === 'gate' || S.shape === 'bridge') {
@@ -264,7 +284,12 @@ export class Simulation {
     if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', sizeOf(p), at, q, false, { ...o, mode: 'kinematic' });
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
-    return this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : o);
+    const body = this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : o);
+    if (p.cut && body.kind === 'board') {
+      const axis = p.kind === 'merlon' ? 0 : 1;
+      body.timberSection = (dims[axis] * dims[2]) / (S.size[axis] * S.size[2]);
+    }
+    return body;
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
     const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : 0.1).setLinearDamping(0.02);
@@ -787,7 +812,8 @@ export class Simulation {
       }
       if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
-      const lim = (wood ? T.splitLog * T.woodStrength * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength : T.crushStone * T.stoneStrength) * weak;
+      const section = b.timberSection ?? 1;
+      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength * section : T.crushStone * T.stoneStrength) * weak;
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
@@ -818,7 +844,7 @@ export class Simulation {
         }
         const support=held || !!(b.fresh || b.crush);
         const slender=b.slender*(braced?.58:1);
-        const ratio=support ? (slender/27)**2*(b.dims[1]/10.8 + b.crush/this.T.crushLog)/this.T.woodStrength : 0;
+        const ratio=support ? (slender/27)**2*(b.dims[1]/10.8 + b.crush/(this.T.crushLog*(b.timberSection??1)))/this.T.woodStrength : 0;
         b.load=Math.max(b.load,ratio);
         b.buckling=ratio>=1?(b.buckling??0)+Math.min(4,ratio):Math.max(0,(b.buckling??0)-1);
         if(b.buckling>this.T.overloadTicks) this.breaks.push(()=>{if(!b.gone)this.split(b,this.pos(b),'bending',ratio*this.T.bendLog,'The tall post buckled under its load');});
@@ -852,7 +878,7 @@ export class Simulation {
         continue;
       }
       // a fastening stronger than the wood moves the failure into the wood
-      const M = q * l.limit, thin = (b: Body) => bend * (b.dims[0] < 0.18 ? 0.8 : 1) * (1 - 0.8 * b.wear);
+      const M = q * l.limit, thin = (b: Body) => bend * (b.timberSection ?? 1) * (b.dims[0] < 0.18 ? 0.8 : 1) * (1 - 0.8 * b.wear);
       if (!l.pivot && this.tick > 20 && M > bend * 0.2 && l.kind !== 'mortar') { const w = [l.b, l.a].find(b => b && !b.frame && b.kind === 'log' && !b.gone && b.dims[1] > 1.9 && M > thin(b)); if (w) { const at = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)), by = w.fresh?.by ?? 'bending'; this.breaks.push(() => this.split(w, at, by, M, 'Bent past its limit, the fastening held')); continue; } }
       l.over = q > T.sustained ? l.over + 1 : 0;
       if (this.realm && !l.b.frame && this.tick > 20 && l.over === 6) {
@@ -897,6 +923,7 @@ export class Simulation {
     const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean]): [Body, number] => {
       const mid = (lo + hi) / 2, off: V3 = ax === 1 ? [0, mid, 0] : [mid, 0, 0], o = rot(q, off), dims = [...b.dims] as V3; dims[ax] = hi - lo;
       const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
+      if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
     const [lo, ml] = half(-L / 2, cut, 'a', [b.cut[0], true]), [hi, mh] = half(cut, L / 2, 'b', [true, b.cut[1]]);

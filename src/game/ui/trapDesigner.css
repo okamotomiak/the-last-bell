@@ -185,6 +185,8 @@
 .cord-ends { border-top:1px solid #896939; padding-top:4px; }
 .bolt-lane {fill:none;stroke:#c7f6e2;stroke-width:2;filter:drop-shadow(0 1px 1px #132620);}
 .bolt-lane polyline:first-child {stroke-dasharray:4 5;opacity:.85;}
+.cord-target text { fill:#ffeabb; font-size:18px; font-weight:700; stroke:#192424; stroke-width:5px; stroke-linejoin:round; paint-order:stroke; }
+.cord-target polygon.part-rim { stroke-width:3; fill:#ffd36c44; }
 .signal-route polyline { fill:none; stroke:#ffcb6b; stroke-width:2.4; stroke-dasharray:7 3; filter:drop-shadow(0 1px 1px #20140f); }
 .signal-route circle { fill:#ffcb6b; stroke:#441804; stroke-width:1.5; }
 @media (max-width: 860px),(max-height: 570px) { .bench-rack[data-detail]:not([data-test]) .part-tabs { display:none; } }

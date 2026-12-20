@@ -19,7 +19,16 @@ import {
   type Gear,
 } from './fittings.ts';
 
-type Mechanism = { feet?: string[] | null; p: Piece; g: Gear; b: Body; state: GearState; along: V3; heat: Map<string, number> };
+type Mechanism = {
+  blockedUntil?: number;
+  feet?: string[] | null;
+  p: Piece;
+  g: Gear;
+  b: Body;
+  state: GearState;
+  along: V3;
+  heat: Map<string, number>;
+};
 type Job = { m: Mechanism; progress: number; until: number };
 
 function lineDistance(p: V3, a: V3, b: V3) {
@@ -93,6 +102,7 @@ export class Mechanisms {
       this.report(m, 'jam', 'jam', 'needs a winch');
       return;
     }
+    m.blockedUntil = undefined;
     state.want = open ? g.stop : 0;
     state.jam = undefined;
     this.report(m, 'gate', 'move', g.kind === 'cart' ? 'rolling' : open ? 'opening' : 'closing');
@@ -234,23 +244,32 @@ export class Mechanisms {
           b.rb,
           (c) => !c.isSensor(),
         );
-        if (hit) jam = 'Obstructed by ' + (s.bodyOf(hit)?.id ?? 'terrain');
+        if (hit) {
+          const blocker = s.bodyOf(hit);
+          jam = 'Obstructed by ' + (blocker ? pieceLabel(blocker.id, blocker.fitting) : 'terrain');
+        }
       }
       if (jam) {
-        if (a.jam !== jam) {
+        // In a crowd the collider can change on every tick. Record one
+        // obstruction until the track is actually clear. Movement itself
+        // continues on the first free tick, even in a gap this short.
+        m.blockedUntil = s.tick + Math.round(0.2 * HZ);
+        if (a.jam !== jam && !(a.jam?.startsWith('Obstructed') && jam.startsWith('Obstructed'))) {
           a.jam = jam;
-          this.report(m, 'jam', 'jam', jam.toLowerCase());
+          this.report(m, 'jam', 'jam', jam[0].toLowerCase() + jam.slice(1));
         }
         continue;
       }
-      if (a.jam) {
+      const reached = Math.abs(next - want) < 1e-7;
+      if (a.jam && (reached || s.tick >= (m.blockedUntil ?? 0))) {
         a.jam = undefined;
-        this.report(m, 'gate', 'move', 'moving again');
+        m.blockedUntil = undefined;
+        if (!reached) this.report(m, 'gate', 'move', 'moving again');
       }
       a.at = next;
       b.aux = next / g.stop!;
       b.rb.setNextKinematicTranslation(v(pos));
-      if (Math.abs(next - want) < 1e-7) {
+      if (reached) {
         a.at = want;
         if (!cart && want > 0 && !g.latch) {
           a.want = 0;

@@ -27,6 +27,11 @@ const ev = (type: SimEvent['type'], observed = ''): SimEvent => ({ tick: 1, type
 
 test('the captain calls the moments that matter, and only those', () => {
   assert.equal(cueOf(ev('wave', 'Wave 4, a large one'), undefined, true), 'big');
+  const cart = { id: 'merlon-4', kind: 'merlon' as const, x: 0, y: 1, z: 0, yaw: 0, gear: { kind: 'cart' as const } };
+  const stop = { ...ev('jam'), device: 'jam' as const };
+  assert.equal(cueOf(stop, { kind: 'gate', type: 'merlon', fitting: cart }, false), null);
+  assert.equal(cueOf(stop, { kind: 'gate', type: 'merlon', fitting: { ...cart, gear: { kind: 'slide' } } }, false), 'jam');
+  assert.equal(cueOf(ev('jam'), undefined, true), 'jam');
   assert.equal(cueOf(ev('spawn'), undefined, true), null);
   assert.equal(cueOf(ev('spawn'), undefined, false), 'wave');
   assert.equal(cueOf(ev('chop'), { kind: 'engine', type: 'ram', side: 'raid' }, false), 'ram');

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { blank, stock, bench, designPlan, openDesign, locate } from '../src/game/designer.ts';
+import { drawingSpace, viewpoint } from '../src/game/ui/designerSpace.ts';
 import { mirror, signal } from '../src/game/workshopEdits.ts';
 import { previewTrap, validTrapPlan } from '../src/game/trapPlans.ts';
 import { DesignTest, applyTest } from '../src/game/designerTest.ts';
@@ -33,6 +34,14 @@ function gate() {
   connect(bp, sw, alarm);
   return { bp, g, sw, alarm };
 }
+test('The cord tool sees a contact switch and a gate under the same top-view cursor in connection order', () => {
+  const { bp, g, sw } = gate();
+  const space = drawingSpace(1100, 700, viewpoint('Top'), 5);
+  const cursor = space.screen([g.x, 0, g.z]);
+  assert.equal(space.hit(cursor, bp.pieces)?.id, sw.id);
+  assert.equal(space.signalHit(cursor, bp.pieces, false)?.id, sw.id);
+  assert.equal(space.signalHit(cursor, bp.pieces, true)?.id, g.id);
+});
 test('Fixed hardware seats on a platform, cannot be placed unsupported and falls apart if the platform fails', () => {
   const bp = blank();
   const deck: Piece = { id: 'stone-1', kind: 'stone', x: 0, z: 0, y: 0.25, yaw: 0, cut: [1.8, 0.5, 0.85] };
@@ -47,8 +56,10 @@ test('Fixed hardware seats on a platform, cannot be placed unsupported and falls
     trial.advance(10);
     assert.ok(trial.sim.body(bow.id));
     trial.sim.remove(trial.sim.body(deck.id)!);
-    trial.advance(12);
+    const { events } = trial.advance(12).data;
     assert.ok(!trial.sim.body(bow.id));
+    const failure = events.find((e) => e.id === bow.id && e.type === 'split');
+    assert.match(failure?.observed ?? '', /^Crossbow 01 /);
   } finally {
     trial.free();
   }
@@ -186,7 +197,7 @@ test('Contact requires physical arrival. Short stop, broken cord, obstruction or
       const rings = rec.events.filter((e) => e.device === 'alarm');
       assert.equal(rings.length, ['ring', 'loose'].includes(what) ? 1 : 0, what);
       if (what === 'loose') assert.equal(s.body(g.id)!.aux, 0);
-      if (what === 'block') assert.match(s.machines.state(g.id)?.jam ?? '', /Obstructed by stone-3/);
+      if (what === 'block') assert.match(s.machines.state(g.id)?.jam ?? '', /Obstructed by Stone 03/);
       if (['block', 'broken'].includes(what)) assert.ok(s.body(g.id)!.aux > 0 && s.body(g.id)!.aux < 0.9);
       if (rings.length) {
         const b = rec.bodies.find((b) => b.id === alarm.id)!;
@@ -196,6 +207,35 @@ test('Contact requires physical arrival. Short stop, broken cord, obstruction or
     } finally {
       t.free();
     }
+  }
+});
+test('Brief gaps in an obstruction allow motion without flooding the replay with jam events', () => {
+  const bp = blank(),
+    cart = part(bp, 'cart', 0, 0);
+  bp.pieces.push({ id: 'stone-1', kind: 'stone', x: 0, y: 0.25, z: 0.58, yaw: 0 });
+  const t = new DesignTest(R, bp);
+  try {
+    const s = t.sim,
+      block = s.body('stone-1')!;
+    block.rb.setBodyType(R.RigidBodyType.Fixed, true);
+    t.advance(100);
+    s.machines.tryPart(cart.id);
+    const events = t.advance(16).data.events;
+    const initial = s.body(cart.id)!.aux;
+    for (let i = 0; i < 12; i++) {
+      const z = s.pos(s.body(cart.id)!)[2] + 0.48;
+      block.rb.setTranslation({ x: i % 2 ? 0 : 4, y: 0.25, z }, true);
+      events.push(...t.advance(3).data.events);
+    }
+    assert.ok(s.body(cart.id)!.aux > initial, 'a clear tick still moves the cart');
+    block.rb.setTranslation({ x: 4, y: 0.25, z: 1 }, true);
+    events.push(...t.advance(150).data.events);
+    assert.equal(events.filter((e) => e.device === 'jam').length, 1);
+    assert.equal(events.filter((e) => e.observed.includes('moving again')).length, 1);
+    assert.equal(s.body(cart.id)!.aux, 1);
+    assert.equal(s.machines.state(cart.id)?.jam, undefined);
+  } finally {
+    t.free();
   }
 });
 test('Weight and wheel damage change travel time. Traced path shows the correct motion', () => {

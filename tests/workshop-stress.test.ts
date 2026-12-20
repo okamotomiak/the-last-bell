@@ -89,6 +89,36 @@ test('Very tall and narrow cut posts buckle. A thick post at the same height sta
     }
   }
 });
+test('With identical grip points a thicker frame survives the bench load, leaving the line as the weak part', () => {
+  for (const d of [0.225, 0.75])
+    for (const material of ['rope', 'chain'] as const) {
+      const bp = blank();
+      for (const x of [-1, 1]) {
+        const p: Piece = { ...stock(bp, 'post'), postHeight: undefined, x, y: 2, cut: [d, 4, d] };
+        bp.pieces.push(p);
+        bp.fastenings.push({ id: 'foot-' + bp.pieces.length, kind: 'iron', a: p.id, b: 'ground' });
+      }
+      const stone: Piece = { ...stock(bp, 'stone'), y: 1.5, cut: [1.1, 1.1, 1.1] };
+      bp.pieces.push(stone);
+      for (const post of bp.pieces.slice(0, 2)) {
+        const f = connect(bp, { id: post.id, point: [0, 1.84, 0] }, { id: stone.id, point: [post.x * 0.506, 0, 0] });
+        f.cable!.material = material;
+        bp.fastenings.push(f);
+      }
+      const t = new DesignTest(R, bp);
+      try {
+        const events = t.advance(330).data.events;
+        if (d < 0.3) assert.ok(events.some((e) => e.type === 'split' && e.id.startsWith('post-')));
+        else if (material === 'rope') assert.ok(events.some((e) => e.type === 'release' && e.observed.includes('sustained')));
+        else {
+          assert.ok(!events.some((e) => e.type === 'release' || e.type === 'split'));
+          assert.ok(t.sim.pos(t.sim.body(stone.id)!)[1] > 1.35);
+        }
+      } finally {
+        t.free();
+      }
+    }
+});
 test('A path preview uses a private trial and does not change the blueprint', () => {
   const bp = blank();
   bp.pieces = [{ ...stock(bp, 'stone'), y: 2 }];

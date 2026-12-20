@@ -91,7 +91,7 @@ const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: 
   breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`],
   'ladder-up': [6, 2, e => e.crossing ? 'A ladder spans the moat' : 'A ladder is up against your wall'],
   climb: [3, 2, e => e.crossing ? `${label(e.id)} is crossing the moat` : `${label(e.id)} is climbing in`],
-  'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)-/.test(e.id) ? `${label(e.id)} is on fire` : null)],
+  'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)-/.test(e.id) ? (e.observed.endsWith(' caught fire') ? e.observed.slice(0, -12) : label(e.id)) + ' is on fire' : null)],
   chop: [4, 1, e => (e.id.startsWith('ram') ? `${label(e.id)} is striking ${label(e.other ?? 'your wall')}` : e.observed)],
 };
 /** The one thing to watch right now. */

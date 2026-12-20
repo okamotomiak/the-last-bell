@@ -6,7 +6,7 @@ import { order, useGame } from '../store.ts';
 import { Icon } from './icons.tsx';
 
 export const billText = (bill: ResetBill, village: boolean) =>
-  village ? priceText(bill.stock) : bill.credits + ' credits' + (bill.stones ? ' · ' + bill.stones + ' stone' : '');
+  village ? priceText(bill.stock) : bill.credits + (bill.credits === 1 ? ' credit' : ' credits') + (bill.stones ? ' · ' + bill.stones + ' stone' : '');
 
 export function TrapResets({ village, survival }: { village?: Ledger; survival?: SurvivalState }) {
   const reset = useGame((s) => s.resetTrap),

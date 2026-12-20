@@ -4,6 +4,7 @@ import { knotAt, pieceQ, sizeOf, type Piece, type V3 } from '../../sim/model.ts'
 import { add, rot } from '../../sim/math.ts';
 import type { Q4 } from '../../sim/model.ts';
 import type { Knot } from '../ropeEditor.ts';
+import { triggers } from '../../sim/fittings.ts';
 
 export type Viewpoint = 'Angle' | 'Front' | 'Side' | 'Top';
 export type XY = { x: number; y: number };
@@ -142,7 +143,14 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
     corners.sort((a, b) => a.x - b.x || a.y - b.y);
     return [...side(corners), ...side(corners.reverse())].map((p) => p.x + ',' + p.y).join(' ');
   };
-  return { w, h, scale, axis, camera, screen, world, hit, grips, knot, outline };
+  // A contact switch sits above a gate in plan view. The first click
+  // must find the switch, the second must reach the leaf underneath.
+  const signalHit = (pt: XY, objects: Piece[], destination: boolean) =>
+    hit(
+      pt,
+      objects.filter((p) => p.gear && triggers(p.gear.kind) !== destination),
+    );
+  return { w, h, scale, axis, camera, screen, world, hit, signalHit, grips, knot, outline };
 }
 export type Space = ReturnType<typeof drawingSpace>;
 export function fitView(state: ViewState, parts: Piece[], w: number, h: number): ViewState {

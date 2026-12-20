@@ -14,7 +14,7 @@ import {
 } from '../workshopEdits.ts';
 import {
   FASTEN_COST,
-  pieceCost,pieceQ,
+  pieceCost,pieceQ,pieceLabel,
   sizeOf,
   isWood,
   knotAt,
@@ -245,6 +245,7 @@ export function DesignBoard(props: DesignBoardProps) {
   );
   const focus = lines.find((l) => l.f.id === selected);
   const timber = bp.pieces.find((p) => p.id === selected);
+  const cordTarget = !film && tool==='signal' && cursor ? frame.signalHit(cursor,bp.pieces,!!timber) : undefined;
   const control = !!film;
   const stockTool = parts.some((k) => k === tool);
   const jointsAt = useMemo(() => joints(bp).map((j) => ({ ...j, at: screen(j.p) })), [frame, bp]);
@@ -524,8 +525,8 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (tool === 'signal') {
-      const p = hit(pt, bp.pieces);
-      if (!timber || triggers(p?.gear?.kind)) {
+      const p = frame.signalHit(pt, bp.pieces, !!timber);
+      if (!timber) {
         if (!p || !triggers(p.gear?.kind)) return warn('Start with a plate, trip line, lever or contact switch.');
         activate('signal', p.id);
         return;
@@ -752,7 +753,15 @@ export function DesignBoard(props: DesignBoardProps) {
               }),
             )}
           {!film && tool === 'signal' && timber && cursor && (
-            <polyline className="bench-stencil" points={dots([screen(centre(timber)), cursor])} />
+            <polyline className="bench-stencil" points={dots([screen(centre(timber)), cordTarget ? screen(centre(cordTarget)) : cursor])} />
+          )}
+          {cursor && cordTarget && (
+            <g className="cord-target">
+              <polygon className="part-rim" points={frame.outline(cordTarget)}/>
+              <text x={Math.max(85, Math.min(cursor.x, dim.w-85))} y={cursor.y>64 ? cursor.y-27 : cursor.y+44} textAnchor="middle">
+                {pieceLabel(cordTarget.id,cordTarget)}
+              </text>
+            </g>
           )}
           {!film && coach?.outline && <polygon points={frame.outline(coach.outline)} className="bench-stencil" />}
           {!film && coach?.path && (

@@ -217,6 +217,7 @@ export function pieceLabel(id: string, piece?: Piece) {
 }
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
+  if (/^slick-plank-\d+$/.test(id)) return 'Oil slick ' + id.slice(12).padStart(2,'0');
   if (/^(ashlar|chip)-/.test(id)) return 'Loose stone';
   if (id === 'bell') return 'Bell';
   if (id === 'east-bell') return 'East bell';
