@@ -65,8 +65,8 @@ const lipA = new Vector3(),
 const hubA = new Vector3(),
   hubB = new Vector3();
 const oak = '#865232',
-  iron = '#443d36',
-  bronze = '#deaa60';
+  iron = '#443d36';
+export const bronze = '#deaa60';
 
 const down = new Vector3(0, -1, 0),
   side = new Vector3(),

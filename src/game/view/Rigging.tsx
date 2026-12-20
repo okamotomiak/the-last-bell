@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
 import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeReleased, ropeVersions } from '../recording.ts';
@@ -10,7 +10,7 @@ import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
 import { latchFor } from './suspensionArt.ts';
 import { deadfallSides } from './deadfall.ts';
-import { cableRoute, drawCable, drawCut } from './cableArt.ts';
+import { bronze, cableRoute, drawCable, drawCut } from './cableArt.ts';
 import { HZ } from '../../sim/tune.ts';
 
 const Y = new Vector3(0, 1, 0),
@@ -32,10 +32,14 @@ const tint = (load: number) => (load >= 0.6 ? '#fa4426' : load >= 0.3 ? '#ffbb1b
 const orientation = (p: Piece) => (p.kind === 'beam' || p.kind === 'brace' ? qmul(pieceQ(p), ZUP) : pieceQ(p));
 const at = (p: Piece): V3 => [p.x, p.y, p.z];
 const up = (a: V3, offset: number): V3 => [a[0], a[1] + offset, a[2]];
+// Anything thinner than a hand's width is rope, except the bronze spokes of a pulley.
+const corded = (mesh: InstancedMesh, w: number, c: string) =>
+  (mesh.geometry.getAttribute('twist') as InstancedBufferAttribute | undefined)?.setX(mesh.count, w < 0.07 && c !== bronze ? 1 : 0);
 function add(mesh: InstancedMesh, p: V3, size: V3, c: string, turn?: Quaternion) {
   if (mesh.count >= mesh.instanceMatrix.count) return;
   mat.compose(from.fromArray(p), turn ?? q.identity(), scale.fromArray(size));
   mesh.setMatrixAt(mesh.count, mat);
+  corded(mesh, size[0], c);
   mesh.setColorAt(mesh.count++, color.set(c));
 }
 function span(mesh: InstancedMesh, a: V3, b: V3, w: number, c: string) {
@@ -51,7 +55,21 @@ function segment(mesh: InstancedMesh, start: Vector3, end: Vector3, w: number, c
   if (length < 0.001) return;
   mat.compose(from.lerpVectors(start, end, 0.5), q.setFromUnitVectors(Y, to.normalize()), scale.set(w, length, w));
   mesh.setMatrixAt(mesh.count, mat);
+  corded(mesh, w, c);
   mesh.setColorAt(mesh.count++, color.set(c));
+}
+// Rope gets three strands twisted around it, one turn every four widths.
+// Worked out from the piece's own shape, so it needs no texture.
+function strands(s: WebGLProgramParametersWithUniforms) {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float twist;\nvarying vec4 vRope;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRope = vec4(position.xz, position.y * length(instanceMatrix[1].xyz) / (4.0 * length(instanceMatrix[0].xyz)), twist);');
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec4 vRope;')
+    .replace(
+      '#include <color_fragment>',
+      '#include <color_fragment>\nif (vRope.w > 0.5) { float s = fract(3.0 * (vRope.z + atan(vRope.x, vRope.y) / 6.2832)); diffuseColor.rgb *= mix(0.55, 1.08, smoothstep(0.0, 0.35, s) * smoothstep(1.0, 0.65, s)); }',
+    );
 }
 const section = (p: Piece) => ['beam', 'post', 'plank', 'brace', 'stone', 'block', 'merlon', 'wedge'].includes(p.kind);
 
@@ -280,19 +298,24 @@ export function RiggingView() {
     for (const mesh of [h, rod, box])
       if (mesh.count) {
         mesh.instanceMatrix.needsUpdate = true;
+        const twist = mesh.geometry.getAttribute('twist');
+        if (twist) twist.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
   });
   const count = Math.max(1, data.ropes.length);
+  const room = count * 24 + data.cables * 32;
   return (
     <>
       <instancedMesh ref={heat} args={[undefined, undefined, Math.max(1, data.all.length)]} frustumCulled={false} renderOrder={5}>
         <boxGeometry />
         <meshBasicMaterial transparent depthWrite={false} opacity={0.52} toneMapped={false} />
       </instancedMesh>
-      <instancedMesh ref={lines} args={[undefined, undefined, count * 24 + data.cables * 32]} frustumCulled={false}>
-        <cylinderGeometry args={[0.5, 0.5, 1, 10]} />
-        <meshStandardMaterial roughness={0.74} />
+      <instancedMesh ref={lines} args={[undefined, undefined, room]} frustumCulled={false}>
+        <cylinderGeometry args={[0.5, 0.5, 1, 10]}>
+          <instancedBufferAttribute key={room} attach="attributes-twist" args={[new Float32Array(room), 1]} />
+        </cylinderGeometry>
+        <meshStandardMaterial roughness={0.74} onBeforeCompile={strands} />
       </instancedMesh>
       <instancedMesh ref={solids} args={[undefined, undefined, count * 12]} frustumCulled={false}>
         <boxGeometry />
