@@ -3,7 +3,7 @@ import { horde, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
 import { ENGINE } from './tune.ts';
 import {
-  BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
+  cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
   riseShare,
 } from './model.ts';
@@ -182,7 +182,7 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');
   const here = <T extends { type: string; x: number; z: number; hp: number }>(l: T[], kinds: object): T[] => (Array.isArray(l) ? l : []).filter(r => r && Object.hasOwn(kinds, r.type) && num(r.x, -40, 40) && num(r.z, -40, 60) && num(r.hp, 0, 1e4));
   const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, LONG, [], 'restore')) continue; seen.add(p.id); pieces.push(p); }
-  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } return { ...u, wounds }; });
+  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)).map(f => f.rig ? {...f, rig: f.kind === 'rope' ? cleanRig(f.rig) : undefined} : f), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } return { ...u, wounds }; });
   const used = { ...v.used }; if (!v.piles && !pieces.some(p => p.kind === 'pile')) { // a siege from before stockpiles gets one for free, if there is room near the bell
     const [bx, , bz] = LONG.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, LONG, b.rubble)) continue; pieces.push(p); break; } }
   const armed = (o?: Site): Partial<Site> => { const queue = (Array.isArray(o?.queue) ? o.queue : []).filter(k => Object.hasOwn(ARMS, k)).slice(0, LINE), flag = Array.isArray(o?.flag) && o.flag.length === 3 && o.flag.every(n => num(n, -60, 60)) ? o.flag : undefined; return { queue, flag, left: queue.length && num(o?.left, 0, 60) ? o.left : undefined }; };

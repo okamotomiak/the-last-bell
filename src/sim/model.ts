@@ -18,7 +18,26 @@ export type Q4 = [number, number, number, number];
 
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
 export interface Piece { mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
-export interface Fastening { id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
+/** An optional release on a real fastening. Offsets are relative to the first timber. */
+export interface Rig {
+  mode: 'cord' | 'lever' | 'wire' | 'plate' | 'weak';
+  dx: number; dz: number; threshold: number;
+  lift?: string; weight?: string; lower?: true;
+}
+export const simpleCord: Rig = { mode: 'cord', dx: 0, dz: -1.25, threshold: 150 };
+export function cleanRig(r?: Rig): Rig | undefined {
+  if (!r || !['cord','lever','wire','plate','weak'].includes(r.mode)) return;
+  const clip = (n: number, lo: number, hi: number, fallback: number) => Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+  return { mode: r.mode, dx: clip(r.dx,-6,6,0), dz: clip(r.dz,-6,6,-1.25),
+    threshold: r.mode === 'weak' ? clip(r.threshold,5,95,50) : clip(r.threshold,50,400,150),
+    ...(r.lower === true && {lower: true}), ...(typeof r.lift === 'string' && { lift: r.lift }), ...(typeof r.weight === 'string' && { weight: r.weight }) };
+}
+export function controlAt(p: Piece, s: Scenario, rig = simpleCord): V3 {
+  const x = Math.max(s.build.x0, Math.min(s.build.x1, p.x + rig.dx));
+  const z = Math.max(s.build.z0, Math.min(s.build.z1, p.z + rig.dz));
+  return [x, surfaceAt(x,z,[],s.terrain) + (rig.mode === 'wire' ? .24 : rig.mode === 'plate' ? .045 : 1.05), z];
+}
+export interface Fastening { rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
 /** Something left lying or leaning after a survival wave, at any angle. */
@@ -379,7 +398,8 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!touching.has(k) || seen.has(k)) fail('A fastening joins pieces that do not touch');
     if (!fastenKinds(ids.get(f.a), ids.get(f.b)).includes(f.kind)) fail('That fastening does not suit those pieces');
     seen.add(k);
-    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind });
+    const rig = f.kind === 'rope' && cleanRig(f.rig);
+    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(rig && { rig }) });
   }
   const units: Unit[] = [];
   if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 60)) fail('Bad defender list');

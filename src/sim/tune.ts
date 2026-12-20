@@ -48,7 +48,7 @@ export type EvType =
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge';
-export interface SimEvent { /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
+export interface SimEvent { previousRig?: import('./model.ts').Rig | null; pulleyOpen?: boolean; tie?: string; rope?: 'walking' | 'cutting' | 'pulling' | 'reinforcing' | 'cancelled' | 'reinforced' | 'ready'; /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }
 export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
@@ -71,6 +71,8 @@ export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd
 export type RoadOrder = 'rally' | 'patch' | 'toll';
 export type Command =
   | { type:'road'; action:RoadOrder }
+  | { type: 'rope'; id: string; action: 'cut' | 'cancel' | 'reinforce' }
+  | { type: 'rig'; id: string; rig?: import('./model.ts').Rig }
   | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
   | /** own soldiers to a new post, in the Long Siege and Survival */ { type: 'move'; ids: string[]; x: number; y: number; z: number }

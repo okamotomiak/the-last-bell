@@ -10,6 +10,7 @@ import { Nav, type Solid } from './nav.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
+import { Rigging } from './rigging.ts';
 import { Traps } from './traps.ts';
 import { Fire } from './fire.ts';
 import { Shots } from './shots.ts';
@@ -57,7 +58,7 @@ const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 export class Simulation {
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; watch?: Body; private watchHook?: Link | null; bellLost: string | null = null;
-  units: Units; engines: Engines; traps: Traps; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
+  units: Units; engines: Engines; traps: Traps; rigging: Rigging; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
@@ -125,7 +126,7 @@ export class Simulation {
     };
     ({ bell: this.bell, hook: this.hook } = buildBell(s.bell));
     if (s.watchBell) ({bell: this.watch, hook: this.watchHook} = buildBell(s.watchBell, 'east-'));
-    this.shots = new Shots(this); this.fire = new Fire(this); this.traps = new Traps(this); this.engines = new Engines(this); this.units = new Units(this);
+    this.shots = new Shots(this); this.fire = new Fire(this); this.traps = new Traps(this); this.engines = new Engines(this); this.units = new Units(this); this.rigging = new Rigging(this);
     this.rebuildNav(); if (s.village) { this.realm = new Realm(this, s.village); this.realm.wake(); } this.frame();
   }
   private blank(): Out { return { bodies: [] as BodyMeta[], frames: [] as Frame[], events: [] as SimEvent[], notes: [] as AgentNote[], aims: [] as AimNote[], shots: [] as Shot[], wounds: [] as Wound[], moods: [] as Mood[], commands: [] as { tick: number; cmd: Command }[], built: [] }; }
@@ -176,6 +177,8 @@ export class Simulation {
       }
       this.forceFrame=true;
     }
+    else if (cmd.type === 'rope') this.rigging.order(cmd.id, cmd.action);
+    else if (cmd.type === 'rig') this.rigging.configure(cmd.id, cmd.rig);
     else if (cmd.type === 'releaseLogs') this.traps.order(cmd.id, cmd.cancel);
     else if (cmd.type === 'target') { o.target = cmd.id; say(cmd.id ? `Order: focus on ${label(cmd.id)}` : 'Order: choose your own targets'); }
     else if (cmd.type === 'move') { if (this.s.village || this.s.id === 'survival') march(this.units, cmd.ids, cmd.x, cmd.y, cmd.z); this.forceFrame = true; }
@@ -183,7 +186,10 @@ export class Simulation {
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
     else if (cmd.type !== 'gate') { this.realm?.command(cmd); this.forceFrame = true; }
-    else for (const m of this.movers) if (!m.b.gone && (cmd.id === null || m.b.id === cmd.id)) { if (cmd.open) this.realm?.jams.delete(m.b.id); m.want = cmd.open ? 1 : 0; this.emit('gate', m.b.id, `${label(m.b.id)} ${m.kind === 'gate' ? (cmd.open ? 'opening' : 'closing') : cmd.open ? 'lowering' : 'rising'}`, this.pos(m.b)); }
+    else this.driveGate(cmd);
+  }
+  driveGate(cmd: {id: string | null; open: boolean}) {
+    for (const m of this.movers) if (!m.b.gone && (cmd.id === null || m.b.id === cmd.id)) { if (cmd.open) this.realm?.jams.delete(m.b.id); m.want = cmd.open ? 1 : 0; this.emit('gate', m.b.id, `${label(m.b.id)} ${m.kind === 'gate' ? (cmd.open ? 'opening' : 'closing') : cmd.open ? 'lowering' : 'rising'}`, this.pos(m.b)); }
   }
   gateOpen(id: string) { return this.movers.find(m => m.b.id === id)?.open ?? 1; }
 
@@ -338,7 +344,7 @@ export class Simulation {
   restart() {
     Object.assign(this.bp, this.survey()); this.frame(); this.past.push(this.out); this.out = this.blank(); this.out.fresh = structuredClone(this.bp);
     this.bodies = this.bodies.filter(b => !b.gone); this.bodies.forEach((b, i) => { b.slot = i; b.rest.clear(); this.out.bodies.push(this.meta(b)); }); this.last = null;
-    this.units.again(); this.traps.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
+    this.units.again(); this.traps.resume(); this.rigging.resume(); this.engines.list = this.engines.list.filter(e => !e.b.gone); this.shots.again(); this.realm?.repeatScars(); if (this.orders.target) this.out.commands.push({ tick: this.tick, cmd: { type: 'target', id: this.orders.target } }); this.frame();
   }
 
   // ---- fastenings ----
@@ -374,10 +380,11 @@ export class Simulation {
   release(l: Link, by: string | null, load: number, why?: string) {
     const i = this.links.indexOf(l); if (i < 0) return; this.links.splice(i, 1);
     this.w.removeImpulseJoint(l.joint, true); this.forceFrame = true;
+    if (l.kind === 'rope') this.rigging.released(l);
     const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)); if (l.b.frame) this.damaged = true;
     if (l.kind === 'hook') { if (l === this.watchHook) this.watchHook = null; else this.hook = null; this.bellLost = l.b === this.watch ? 'The east bell broke loose' : 'The bell broke loose'; this.emit('bell-detached', l.b.id, 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
     const A = l.a ? label(l.a.id) : 'the ground', noun = l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
-    this.emit('release', l.b.id, `${noun}: ${label(l.b.id)} from ${A}`, pos, { other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
+    this.emit('release', l.b.id, `${noun}: ${label(l.b.id)} from ${A}`, pos, { tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
       inferred: why ?? (l.over > this.T.sustainedTicks ? 'Held too much bending load for too long' : by && by !== 'ground' ? `Bending load after ${label(by)} made contact` : 'Bending load passed along the structure') });
   }
 
@@ -391,7 +398,7 @@ export class Simulation {
     this.readContacts(); this.readLinks(); this.shots.step(); this.fire.step();
     const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0;
     if (this.tick % 12 === 0 || broke) this.rebuildNav();
-    this.traps.after(); this.engines.after(); this.units.after(); this.realm?.after();
+    this.traps.after(); this.rigging.after(); this.engines.after(); this.units.after(); this.realm?.after();
     if (this.tick % SAMPLE === 0) this.watchShifts();
     this.judge();
     if (this.tick % SAMPLE === 0 || this.forceFrame) { this.frame(); this.forceFrame = false; }

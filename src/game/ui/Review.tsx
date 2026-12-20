@@ -1,4 +1,5 @@
 'use client';
+import { Ropes } from './Ropes.tsx';
 import { toRoad } from '../campaign/navigation.ts';
 import { ABBEY, carts, chapter } from '../../sim/campaign.ts';
 import { timeOf } from '../../sim/tune.ts';
@@ -106,6 +107,7 @@ export function Picked({ children }: { children?: ReactNode }) {
       {b?.kind === 'engine' && b.type ? (b.born <= c
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
         : <p>Not in the yard yet</p>) : <p>{name && <span className="dim">{label(sel)} · </span>}{typeof line === 'string' ? namesIn(line, r) : line}</p>}
+      <Ropes key={root} id={root} />
       {rack && !empty && phase === 'run' && !r.result && alive(b, c) &&
         <button type="button" className="btn" onClick={() => order({ type: 'releaseLogs', id: sel, cancel: assigned })}>
           <Icon n={assigned ? 'close' : 'logroll'} size={20} />{assigned ? 'Cancel release' : 'Release'}

@@ -1,0 +1,332 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { create } from 'zustand';
+import { controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
+import type { Stress } from '../../sim/stress.ts';
+import { order, player, useGame } from '../store.ts';
+import { namesIn } from '../names.ts';
+import { jump } from '../actions.ts';
+import { alive, frameAt, indexOf, pose, POSE, rigAt } from '../recording.ts';
+import { usePick, useTick } from './bits.tsx';
+
+export const useStress = create<{ source?: Blueprint; result?: Stress | null; focus?: string }>(() => ({}));
+const percent = (v: number) => Math.round(100 * v) + '%';
+const status = (v: number) => (v >= 0.6 ? 'Strained' : v >= 0.3 ? 'Bearing weight' : 'Steady');
+export function LoadKey() {
+  const { bp, phase, overlay, rec, cinema, pref, sel } = usePick('bp', 'phase', 'overlay', 'rec', 'cinema', 'pref', 'sel');
+  const stress = useStress((g) => (g.source === bp ? g.result : undefined));
+  const build = phase === 'build';
+  useEffect(() => {
+    if (!overlay || !build) return;
+    let worker: Worker | undefined;
+    const timer = setTimeout(() => {
+      const done = (result: Stress | null) => {
+        useStress.setState({ source: bp, result });
+        worker?.terminate();
+      };
+      try {
+        worker = new Worker(new URL('../../sim/stress.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = (e) => done(e.data);
+        worker.onerror = () => done(null);
+        worker.postMessage({ bp, scenario: useGame.getState().scenario() });
+      } catch {
+        done(null);
+      }
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      worker?.terminate();
+    };
+  }, [overlay, build, bp]);
+  if (!overlay || cinema) return null;
+  const fail =
+    phase === 'review' &&
+    rec?.events.find(
+      (e) => ['release', 'split', 'fracture'].includes(e.type) && rec.blueprint.pieces.some((p) => p.id === e.id),
+    );
+  return (
+    <section className="stress-key panel" aria-label="Structural stress">
+      <button className="stress-close" aria-label="Hide stress" onClick={() => pref({ overlay: false })}>
+        ×
+      </button>
+      <b>{!build ? 'Live load' : stress ? 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
+      <span>
+        <i />
+        Steady <i />
+        Loaded <i />
+        At risk
+      </span>
+      {build && stress && !sel && stress.slipped.size > 0 && (
+        <small>{label([...stress.slipped][0])} moves under its own weight</small>
+      )}
+      {fail && (
+        <button className="btn" onClick={() => jump(fail)}>
+          First failure · {label(fail.id)}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Ropes({ id }: { id: string }) {
+  useTick();
+  const { bp: plan, rec, phase, edit, overlay, pref } = usePick('bp', 'rec', 'phase', 'edit', 'overlay', 'pref');
+  const [choice, choose] = useState('');
+  const [show, expand] = useState(false);
+  const build = phase === 'build',
+    r = build ? null : rec,
+    bp = r?.blueprint ?? plan;
+  const stress = useStress((g) => (g.source === bp ? g.result : undefined));
+  const p = bp.pieces.find((p) => p.id === id);
+  const ties = bp.fastenings.filter((f) => f.kind === 'rope' && (f.a === id || f.b === id));
+  const f = ties.find((t) => t.id === choice) ?? ties.find((t) => t.rig) ?? ties[0];
+  const pick = show ? f?.id : undefined;
+  useEffect(() => {
+    useStress.setState({ focus: pick });
+    return () => {
+      useStress.setState({ focus: undefined });
+    };
+  }, [pick]);
+  if (!p || p.fixed || !['post', 'beam', 'brace', 'plank', 'stone', 'block', 'merlon', 'wedge'].includes(p.kind))
+    return null;
+  const tick = player.cursor;
+  const b = r?.bodies.find((b) => b?.id === id),
+    xf = new Float32Array(POSE);
+  const load = r && b && alive(b, tick) && pose(r, b.slot, tick, frameAt(r, tick), xf) ? xf[7] : stress?.pieces.get(id);
+  const line = f && r ? (indexOf(r).ties.get(f.id) ?? []).filter((e) => e.tick <= tick) : [],
+    last = line.at(-1);
+  const broken = line.findLast((e) => e.type === 'release');
+  const joined = f && bp.pieces.find((p) => p.id === f.a),
+    peer = f && bp.pieces.find((p) => p.id === (f.a === id ? f.b : f.a));
+  const lost =
+    broken ||
+    (r &&
+      f &&
+      [f.a, f.b].some((k) => {
+        const m = r.bodies.find((b) => b?.id === k);
+        return m && !alive(m, tick);
+      }));
+  const raised = line.some((e) => e.rope === 'reinforced');
+  const busy = !!last?.rope && ['walking', 'pulling', 'cutting', 'reinforcing'].includes(last.rope);
+  const canRun = phase === 'run' && !r?.result && !lost;
+  const config = build || (canRun && !!r?.scenario.village && !busy);
+  const rig = f && r ? rigAt(f, indexOf(r).ties.get(f.id), tick) : f?.rig,
+    opts = rig ?? simpleCord;
+  const scenario = r?.scenario ?? useGame.getState().scenario();
+  const point = joined && controlAt(joined, scenario, rig);
+  const wet = point && scenario.moats?.some((m) => inRect(m, point[0], point[2]));
+  const change = (rig?: Rig) => {
+    if (build) edit((b) => ({ ...b, fastenings: b.fastenings.map((t) => (t.id === f.id ? { ...t, rig } : t)) }));
+    else order({ type: 'rig', id: f.id, rig });
+  };
+  const update = (patch: Partial<Rig>) => change({ ...opts, ...patch });
+  const weights = bp.pieces.filter((p) => !p.fixed && ['stone', 'block'].includes(p.kind));
+  const gates = bp.pieces.filter((p) => !p.fixed && ['gate', 'bridge'].includes(p.kind));
+  const send = (action: 'cut' | 'cancel' | 'reinforce') => order({ type: 'rope', id: f.id, action });
+  return (
+    <>
+      <button type="button" className="btn stress-toggle" aria-pressed={overlay} onClick={() => pref({ overlay: !overlay })}>
+        {overlay && load != null ? status(load) + ' · ' + percent(load) : overlay ? 'Hide stress' : 'Show stress'}
+      </button>
+      {overlay && (stress?.slipped.has(id) || (load ?? 0) >= 0.3) && (
+        <small className="stress-tip">
+          {p.kind === 'stone' || p.kind === 'block' || p.kind === 'wedge'
+            ? 'Widen the footing under this stone.'
+            : p.kind === 'post'
+              ? 'Brace the post against the ground.'
+              : 'Brace the free end or add a post below.'}
+        </small>
+      )}
+      {f && joined && (
+        <section className="rig-controls">
+          <button type="button" className="rig-open" aria-expanded={show} onClick={() => expand(!show)}>
+            {show ? '▾' : '▸'} Ropes & releases {ties.length > 1 ? '· ' + ties.length : ''}
+          </button>
+          {show && (
+            <>
+              <label>
+                Rope
+                <select aria-label="Rope connection" value={f.id} onChange={(e) => choose(e.target.value)}>
+                  {ties.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      To {label(t.a === id ? t.b : t.a)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {overlay && stress?.ties.has(f.id) && <small>Joint load · {percent(stress.ties.get(f.id)!)}</small>}
+              {config && (
+                <>
+                  <label>
+                    Release
+                    <select
+                      aria-label="Release"
+                      value={rig?.mode ?? ''}
+                      onChange={(e) => {
+                        const mode = e.target.value as Rig['mode'];
+                        if (!mode) change();
+                        else
+                          update({
+                            mode,
+                            threshold: mode === 'weak' ? 50 : 150,
+                            dz: ['wire', 'plate'].includes(mode) ? 1.25 : -1.25,
+                          });
+                      }}
+                    >
+                      <option value="">Plain rope</option>
+                      <option value="cord">Cut cord</option>
+                      <option value="lever">Lever</option>
+                      <option value="wire">Tripwire</option>
+                      <option value="plate">Pressure plate</option>
+                      <option value="weak">Breakaway</option>
+                    </select>
+                  </label>
+                  {rig && (
+                    <>
+                      {(rig.mode === 'plate' || rig.mode === 'weak') && (
+                        <label>
+                          {rig.mode === 'plate' ? 'Weight' : 'Load'}
+                          <select value={rig.threshold} onChange={(e) => update({ threshold: +e.target.value })}>
+                            {(rig.mode === 'plate'
+                              ? [50, 100, 150, 200, 250, 300, 400]
+                              : [5, 10, 20, 30, 40, 45, 50, 60, 70, 80, 90, 95]
+                            ).map((n) => (
+                              <option key={n} value={n}>
+                                {n}
+                                {rig.mode === 'plate' ? ' kg' : '%'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {rig.mode !== 'weak' &&
+                        (['dx', 'dz'] as const).map((k) => (
+                          <label key={k}>
+                            {k === 'dx' ? 'Across' : 'Forward'}{' '}
+                            <input
+                              aria-label={k === 'dx' ? 'Across' : 'Forward'}
+                              type="range"
+                              min="-6"
+                              max="6"
+                              step=".25"
+                              value={rig[k]}
+                              onChange={(e) => update({ [k]: +e.target.value })}
+                            />
+                            <output>{(k === 'dx' ? point![0] - joined.x : point![2] - joined.z).toFixed(2)}</output>
+                          </label>
+                        ))}
+                      {wet && <small role="alert">Move the release onto dry land.</small>}
+                      {gates.length > 0 && weights.length > 0 && (
+                        <>
+                          <label>
+                            Pulley
+                            <select
+                              value={rig.lift ?? ''}
+                              onChange={(e) =>
+                                update({
+                                  lift: e.target.value || undefined,
+                                  weight: e.target.value ? weights[0].id : undefined,
+                                })
+                              }
+                            >
+                              <option value="">None</option>
+                              {gates.map((g) => (
+                                <option key={g.id} value={g.id}>
+                                  {label(g.id)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {rig.lift && (
+                            <>
+                              <label>
+                                Motion
+                                <select
+                                  value={rig.lower ? 'lower' : 'lift'}
+                                  onChange={(e) => update({ lower: e.target.value === 'lower' ? true : undefined })}
+                                >
+                                  <option value="lift">Raise</option>
+                                  <option value="lower">Lower</option>
+                                </select>
+                              </label>
+                              <label>
+                                Weight
+                                <select value={rig.weight ?? ''} onChange={(e) => update({ weight: e.target.value })}>
+                                  {weights.map((w) => (
+                                    <option key={w.id} value={w.id}>
+                                      {label(w.id)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <small>
+                                The stone must fall 0.55 m to {rig.lower ? 'lower' : 'raise'} {label(rig.lift)}.
+                              </small>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+              {lost ? (
+                <small>
+                  {(r && broken?.inferred ? namesIn(broken.inferred, r, true) : null) ?? 'This rope has come loose.'}
+                </small>
+              ) : (
+                <>
+                  <small>
+                    {busy || last?.type === 'refused'
+                      ? r && last
+                        ? namesIn(last.observed, r, true)
+                        : last?.observed
+                      : opts.mode === 'plate'
+                        ? 'Combined raider weight releases this joint.'
+                        : opts.mode === 'wire'
+                          ? 'The first raider across the wire releases the rope.'
+                          : opts.mode === 'weak'
+                            ? 'Breaks at the chosen bending load.'
+                            : opts.mode === 'lever'
+                              ? 'A guard or mason must reach the lever.'
+                              : 'A guard or mason walks to the cord and cuts it.'}
+                  </small>
+                  {canRun && (
+                    <div className="tools">
+                      {busy ? (
+                        <button className="btn" onClick={() => send('cancel')}>
+                          Cancel order
+                        </button>
+                      ) : (
+                        <>
+                          <button className="btn" onClick={() => send('cut')}>
+                            {rig?.mode === 'lever' ? 'Pull lever' : 'Cut rope'}
+                          </button>
+                          {!raised && (
+                            <button
+                              className="btn"
+                              title="Send a mason to strengthen the joint by half"
+                              onClick={() => send('reinforce')}
+                            >
+                              Reinforce
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {raised && <small>Reinforced · 50% stronger</small>}
+                  {build && (
+                    <small>
+                      Releases {label(id)} from {peer ? label(peer.id) : 'the ground'}. Other ties stay in place.
+                    </small>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

@@ -107,7 +107,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   } else if (m.t === 'command') {
     if (m.run !== run || !sim || sim.ended) return;
     sim.command(m.cmd);
-    if (!sim.realm && m.cmd.type !== 'releaseLogs') { if (m.cmd.type === 'move') { sim.flush(); if (!busy) pump(); } return; } // an answer to show, also while paused
+    if (!sim.realm && m.cmd.type !== 'releaseLogs' && m.cmd.type !== 'rope') { if (m.cmd.type === 'move') { sim.flush(); if (!busy) pump(); } return; } // an answer to show, also while paused
     // Building and pull-cord assignments should show even while paused.
     heard++;
     told = true;

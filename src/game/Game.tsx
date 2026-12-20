@@ -7,6 +7,8 @@ import { isBuilding, label } from '../sim/model.ts';
 import { clearYard, command, copy, duplicate, exportJson, faster, importFile, lastUsed, leap, look, nextThreat, pickTool, raise, remove, reset, step, tilt, toggle, turn } from './actions.ts';
 import { Bench } from './Bench.tsx';
 import { mountMusic } from './music.ts';
+import { RiggingView } from './view/Rigging.tsx';
+import { LoadKey } from './ui/Ropes.tsx';
 import Scene from './Scene.tsx';
 import { modeOf, open4work, saveNow, useGame } from './store.ts';
 import { B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
@@ -37,7 +39,7 @@ function Top() {
       <div className="right">
         {phase === 'build' && <><B n="undo" label="Undo" text="Undo" className="history" k="Ctrl Z" disabled={!past.length} go={undo} /><B n="redo" label="Redo" text="Redo" className="history" k="Ctrl Shift Z" disabled={!future.length} go={redo} /></>}
         {m === 'long' && phase === 'run' && <B n="undo" label="Take back what you just built" k="Ctrl Z" go={undo} />}
-        <Menu n="eye" label="View"><Item n="home" k="yard" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check>{phase !== 'build' && <Check on={overlay} go={v => pref({ overlay: v })}>Show the load on each piece</Check>}{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
+        <Menu n="eye" label="View"><Item n="home" k="yard" go={() => set({ home: home + 1, cinema: false })}>Whole yard</Item><Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check><Check on={overlay} go={v => pref({ overlay: v })}>Structural stress</Check>{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
         <button type="button" className="btn help" aria-label="Keys and help" title="Keys and help (?)" onClick={() => set({ dialog: 'keys', ...(phase === 'run' ? { playing: false } : {}) })}>?</button>
         <Menu n="menu" label="More">
           {campaign && <Item n="scroll" go={()=>toRoad()}>Campaign map</Item>}{phase === 'build' && <>{m !== 'survival' && <><Item n="scroll" go={() => set({ dialog: 'drafts' })}>Drafts</Item><Item n="undo" go={reset}>Back to the starter</Item></>}<Item n="erase" go={clearYard}>{m === 'survival' ? 'Sell everything' : 'Clear the yard'}</Item><Item n="lower" go={exportJson}>Export</Item><Item n="raise" go={() => file.current?.click()}>Import</Item>{last && <Item n="play" go={() => watch(last)}>Watch the last run</Item>}<hr /></>}
@@ -101,7 +103,7 @@ export default function Game() {
   return (
     <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-mode={modeOf(sid)}>
       {play && <Top />}
-      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway /><Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>}
+      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <RiggingView />}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
       {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}<Toast /><Bench />

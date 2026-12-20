@@ -537,11 +537,18 @@ export class Painter {
   private fallStart = new Float32Array(POSE);
   private rackPose = new Float32Array(POSE);
   private handle = new THREE.Matrix4();
+  private cutting = false;
   private pullGrip(id: string, r: Recording, idx: Index, tick: number) {
+    this.cutting = false;
     // Use the recorded order, including resumed orders, rather than guessing
     // which of two adjacent racks the worker has been sent to.
     for (let i = since(r.events, Math.floor(tick) + 1) - 1; i >= 0; i--) {
       const e = r.events[i];
+      if (e.other === id && (e.rope === 'cutting' || e.rope === 'pulling')) {
+        this.cutting = e.rope === 'cutting';
+        const x = e.pos[0] + (this.cutting ? 0 : .24 - .48 * Math.min(1, (tick - e.tick) / 38));
+        return this.handle.identity().setPosition(x, e.pos[1] + (this.cutting ? 0 : .08), e.pos[2]);
+      }
       if (e.other !== id || e.rack !== 'pulling') continue;
       const slot = idx.slot.get(e.id), a = this.rackPose;
       if (slot === undefined || !pose(r, slot, tick, frameAt(r, tick), a)) return;
@@ -630,7 +637,7 @@ export class Painter {
     this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
-      code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id);
+      code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting);
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
   }

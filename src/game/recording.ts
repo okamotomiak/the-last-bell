@@ -64,6 +64,12 @@ export function frameAt(r: Recording, tick: number): number {
   }
   return lo;
 }
+// A Long Siege can move or remove a release while the recording is running.
+// The first subsequent edit holds exactly the setting at the playhead.
+export function rigAt(f: Fastening, log: readonly SimEvent[] | undefined, tick: number) {
+  const next = log?.find(e => e.tick > tick && e.previousRig !== undefined);
+  return next ? next.previousRig ?? undefined : f.rig;
+}
 export const alive = (b: BodyMeta, tick: number) => b.born <= tick && tick < b.died;
 /** True for a recording this version can draw. Older saves used another frame format. */
 export const readable = (r: Recording | null | undefined): r is Recording => !!r?.frames?.length && r.frames[0].xf instanceof Int16Array && Array.isArray(r.shots) && Array.isArray(r.aims);
@@ -123,6 +129,7 @@ export class Index {
   kids = new Map<number, number[]>();
   /** "a|b" of the original pieces → tick their fastening let go */
   released = new Map<string, number>();
+  ties = new Map<string, SimEvent[]>();
   /** original piece → spans of fire as [from, to] ticks */
   fires = new Map<string, [number, number][]>();
   shots = new Map<number, Shot>();
@@ -208,6 +215,10 @@ export class Index {
           if(events)events.push(e);
           else this.engineDamage.set(id,[e]);
         }
+      }
+      if (e.tie) {
+        const events = this.ties.get(e.tie);
+        if (events) events.push(e); else this.ties.set(e.tie, [e]);
       }
       if (e.type === 'release' && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
       else if (e.type === 'ignite') this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]);

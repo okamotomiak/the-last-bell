@@ -98,7 +98,7 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
   const ties = (Array.isArray(raw.fastenings) ? raw.fastenings : []).filter(f => {
     if (!f || typeof f.id !== 'string' || !kind.has(f.a) || (f.b !== 'ground' && !kind.has(f.b))) return false;
     const a = kind.get(f.a), b = f.b === 'ground' ? undefined : kind.get(f.b), k = pairKey(f.a, f.b); if (seen.has(k) || (b && isWood(a) !== isWood(b)) || !fastenKinds(a, b).includes(f.kind)) return false; seen.add(k); return true;
-  }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind }));
+  }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.rig && f.kind === 'rope' && {rig: f.rig}) }));
   const bp = { ...head, pieces, units, rubble: [], fastenings: pruneFastenings(pieces, ties, s.terrain) };
   try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: s.fixed ? s.starter.fastenings : [] }; }
 }

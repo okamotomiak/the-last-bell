@@ -127,3 +127,30 @@
   .stage .picked .moodlets { gap:.2rem; padding-top:.25rem; }
   .picked:has(.moodlets) .condition { grid-template-columns:28% 9px minmax(0,1fr); }
 }
+
+/* Structural view and release controls in the existing inspector */
+.stage .stress-key {
+  position:absolute; z-index:5; right:var(--gap); bottom:var(--gap);
+  display:grid; gap:4px; padding:8px 12px; color:#fff2d7; font-variant-numeric:tabular-nums;
+  max-width:min(270px,48vw); pointer-events:auto;
+}
+.stress-key b, .rig-open, .stress-tip { color:#ffc777; }
+.stress-key .stress-close { position:absolute; top:3px; right:7px; padding:1px 6px; color:#ffc777; font-size:1.25em; }
+.stress-key span { display:flex; align-items:center; gap:5px; font-size:.92em; }
+.stress-key i { background:#4ada82; width:.62em; height:.62em; transform:rotate(45deg); margin-inline:3px; }
+.stress-key i:nth-child(2) { background:#ffbb1b; }
+.stress-key i:nth-child(3) { background:#fa4426; }
+.stage .inspect :is(.rig-controls,.stress-toggle,.stress-tip) { flex-shrink:0; }
+.stage .inspect .stress-toggle[aria-pressed=true] { color:#251a0f; background:#efb35d; border-color:#ca8a3c; }
+.rig-controls { display:grid; gap:7px; padding:6px 0; border-block:1px solid #786046; min-width:0; }
+.rig-controls .rig-open { text-align:left; padding:3px 0; font-weight:bold; cursor:pointer; }
+.rig-controls label { display:flex; gap:6px; align-items:center; justify-content:space-between; font-variant-numeric:tabular-nums; }
+.rig-controls select { font:inherit; background:#131f21; color:#fff4d6; border:1px solid #807253; padding:4px; min-width:0; max-width:68%; }
+.rig-controls input[type=range] { min-width:40px; width:45%; flex:1; accent-color:#e9ab55; }
+.rig-controls output { min-width:2.5em; text-align:right; }
+.rig-controls small { color:#e3d9bb; line-height:1.22; }
+.rig-controls [role=alert] { color:#ff997a; }
+.stage .rig-controls .tools .btn { flex:1; padding:5px; }
+.stage:has(.inspect:not(.picked)) .stress-key { left:var(--gap); right:auto; }
+.shell[data-phase=run] .stress-key { bottom:auto; top:var(--gap); }
+@media (max-width:700px) { .stage .stress-key { font-size:14px; padding:6px; } .stress-key span { flex-wrap:wrap; } }

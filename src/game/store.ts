@@ -405,7 +405,14 @@ function receive(m: FromWorker) {
   }
   for (const b of m.bodies) r.bodies[b.slot] = b;
   for (const f of m.frames) r.frames.push(f);
-  for (const e of m.events) r.events.push(e);
+  for (const e of m.events) {
+    r.events.push(e);
+    if (e.pulleyOpen !== undefined && e.other) {
+      const orders = useGame.getState().orders, open = orders.open.filter(id => id !== e.other);
+      if (e.pulleyOpen) open.push(e.other);
+      s.set({ orders: { ...orders, open } });
+    }
+  }
   for (const n of m.notes) r.notes.push(n);
   for (const a of m.aims) r.aims.push(a);
   for (const x of m.shots) r.shots.push(x);

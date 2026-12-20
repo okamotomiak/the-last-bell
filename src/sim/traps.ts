@@ -43,6 +43,7 @@ export class Traps {
     this.traps.delete(id);
   }
 
+  busy(u: Person) { return this.operators.has(u); }
   private clear(t: Trap) {
     if (!t.task) return;
     const { u } = t.task;
@@ -69,7 +70,7 @@ export class Traps {
     // can use the hanging cord only if it actually reaches their side.
     const handles = b.cord === undefined ? [point(0.55, -0.3)] : [point(RACK.cord, b.cord), point(0.88, -0.35)];
     const people = S.units.home.filter(u => !tried.has(u) && (u.type === 'guard' || u.type === 'mason') && able(u) &&
-      !this.operators.has(u) && !u.engine && !u.seat && !u.climb && u.state !== 'fight' && u.state !== 'dodge');
+      !this.operators.has(u) && !S.rigging.busy(u) && !u.engine && !u.seat && !u.climb && u.state !== 'fight' && u.state !== 'dodge');
     let best = Infinity, task: Task | undefined;
     const opt = { links: false, fear: 0 };
     for (const u of people) for (const latch of handles) {

@@ -247,6 +247,6 @@ export const applyGhost = (g: Ghost, sc: Scenario): Edit => (g.piece ? movePiece
 export const cycleFastening = (a: string, z: string): Edit => b => {
   const k = pairKey(a, z), kindOf = (id: string) => b.pieces.find(p => p.id === id)?.kind, kinds = fastenKinds(kindOf(a), z === 'ground' ? undefined : kindOf(z)), f = b.fastenings.find(x => pairKey(x.a, x.b) === k), next = kinds[f ? kinds.indexOf(f.kind) + 1 : 0];
   if (!f) return { ...b, fastenings: [...b.fastenings, { id: `f-${Date.now().toString(36)}`, a, b: z, kind: next }] };
-  return { ...b, fastenings: next ? b.fastenings.map(x => (x === f ? { ...f, kind: next } : x)) : b.fastenings.filter(x => x !== f) };
+  return { ...b, fastenings: next ? b.fastenings.map(x => (x === f ? { ...f, kind: next, ...(f.rig && {rig: undefined}) } : x)) : b.fastenings.filter(x => x !== f) };
 };
 export const rectOf = (r: Rect, y = 0.04): V3[] => [[r.x0, y, r.z0], [r.x1, y, r.z0], [r.x1, y, r.z1], [r.x0, y, r.z1], [r.x0, y, r.z0]];
