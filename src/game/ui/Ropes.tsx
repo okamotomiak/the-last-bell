@@ -1,13 +1,47 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
+import { lockOf } from '../../sim/village.ts';
+import { attached, place, suspensionPreview, wireOffset } from '../editing.ts';
+import { hungPiece, type Load } from '../../sim/suspension.ts';
+import { nextId, type Piece, type Scenario, controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { order, player, useGame } from '../store.ts';
 import { namesIn } from '../names.ts';
 import { jump } from '../actions.ts';
 import { alive, frameAt, indexOf, pose, POSE, rigAt } from '../recording.ts';
 import { usePick, useTick } from './bits.tsx';
+
+function Hang({post,bp,site}:{post:Piece;bp:Blueprint;site:Scenario}) {
+  const [second,choose] = useState(''), [angle,pull] = useState(62);
+  const known = useGame(g=>g.ledger?.known);
+  const options = (['beam','stone','plank'] as const).filter(k=>site.allowed.includes(k) && (!known || !lockOf(k,known)));
+  const [load,pick] = useState<Load>(options[0]);
+  const others = bp.pieces.filter(t=>t.kind==='post' && !t.fixed && t.id!==post.id && !attached(t.id,bp))
+    .sort((a,b)=>Math.abs(Math.hypot(a.x-post.x,a.z-post.z)-4.9)-Math.abs(Math.hypot(b.x-post.x,b.z-post.z)-4.9));
+  if (!options.length || !others.length) return null;
+  const other = others.find(t=>t.id===second) ?? others[0];
+  const p = hungPiece(nextId(load,bp.pieces),load,post,other,angle);
+  const ghosts = suspensionPreview([p],bp,site);
+  const issue = ghosts[0].error;
+  return <section className="rig-controls">
+    <label>Hang from<select aria-label="Second anchor" value={other.id} onChange={e=>choose(e.target.value)}>
+      {others.map(o=><option key={o.id} value={o.id}>{o.tree?'Tree '+o.id.split('-')[1]:label(o.id)} · {Math.hypot(o.x-post.x,o.z-post.z).toFixed(1)} m</option>)}
+    </select></label>
+    <label>Load<select aria-label="Suspended load" value={load} onChange={e=>pick(e.target.value as Load)}>
+      {options.map(k=><option key={k} value={k}>{k==='beam'?'Log':k==='stone'?'Stone':'Deck'}</option>)}
+    </select></label>
+    <label>Pull back<select aria-label="Pull back" value={angle} onChange={e=>pull(+e.target.value)}>
+      <option value={62}>High</option><option value={38}>Low</option>
+    </select></label>
+    {issue && <small>{issue}</small>}
+    <button type="button" className="btn" disabled={!!issue} onClick={()=>{
+      const game=useGame.getState();
+      game.edit(place(ghosts,site));
+      if(useGame.getState().bp.pieces.some(q=>q.id===p.id)) game.set({sel:p.id});
+    }}>Hang between anchors</button>
+  </section>;
+}
 
 export const useStress = create<{ source?: Blueprint; result?: Stress | null; focus?: string }>(() => ({}));
 const percent = (v: number) => Math.round(100 * v) + '%';
@@ -71,6 +105,7 @@ export function LoadKey() {
 export function Ropes({ id }: { id: string }) {
   useTick();
   const { bp: plan, rec, phase, edit, overlay, pref } = usePick('bp', 'rec', 'phase', 'edit', 'overlay', 'pref');
+  const known = useGame(g=>g.ledger?.known);
   const [choice, choose] = useState('');
   const [show, expand] = useState(false);
   const build = phase === 'build',
@@ -125,6 +160,8 @@ export function Ropes({ id }: { id: string }) {
   const send = (action: 'cut' | 'cancel' | 'reinforce') => order({ type: 'rope', id: f.id, action });
   return (
     <>
+      {(build || (canRun && scenario.village && known && !lockOf('logroll',known))) && p.kind==='post' && plan.pieces.some(t=>t.id===id) && !attached(p.id,plan) && !scenario.fixed && scenario.allowed.includes('logroll') &&
+        <Hang post={p} bp={plan} site={scenario} />}
       <button type="button" className="btn stress-toggle" aria-pressed={overlay} onClick={() => pref({ overlay: !overlay })}>
         {overlay && load != null ? status(load) + ' · ' + percent(load) : overlay ? 'Hide stress' : 'Show stress'}
       </button>
@@ -149,7 +186,7 @@ export function Ropes({ id }: { id: string }) {
                 <select aria-label="Rope connection" value={f.id} onChange={(e) => choose(e.target.value)}>
                   {ties.map((t) => (
                     <option key={t.id} value={t.id}>
-                      To {label(t.a === id ? t.b : t.a)}
+                      {p.sling ? 'Release cord' : 'To '+label(t.a === id ? t.b : t.a)}
                     </option>
                   ))}
                 </select>
@@ -169,7 +206,8 @@ export function Ropes({ id }: { id: string }) {
                           update({
                             mode,
                             threshold: mode === 'weak' ? 50 : 150,
-                            dz: ['wire', 'plate'].includes(mode) ? 1.25 : -1.25,
+                            ...(p.sling && ['wire','plate'].includes(mode) ? wireOffset(p,bp.pieces) :
+                              {dx:p.sling?0:opts.dx, dz: ['wire', 'plate'].includes(mode) ? 1.25 : -1.25}),
                           });
                       }}
                     >
@@ -178,7 +216,7 @@ export function Ropes({ id }: { id: string }) {
                       <option value="lever">Lever</option>
                       <option value="wire">Tripwire</option>
                       <option value="plate">Pressure plate</option>
-                      <option value="weak">Breakaway</option>
+                      {!p.sling && <option value="weak">Breakaway</option>}
                     </select>
                   </label>
                   {rig && (
@@ -208,7 +246,7 @@ export function Ropes({ id }: { id: string }) {
                               type="range"
                               min="-6"
                               max="6"
-                              step=".25"
+                              step={p.sling ? .01 : .25}
                               value={rig[k]}
                               onChange={(e) => update({ [k]: +e.target.value })}
                             />
@@ -302,7 +340,7 @@ export function Ropes({ id }: { id: string }) {
                           <button className="btn" onClick={() => send('cut')}>
                             {rig?.mode === 'lever' ? 'Pull lever' : 'Cut rope'}
                           </button>
-                          {!raised && (
+                          {!raised && !p.sling && (
                             <button
                               className="btn"
                               title="Send a mason to strengthen the joint by half"
@@ -318,7 +356,7 @@ export function Ropes({ id }: { id: string }) {
                   {raised && <small>Reinforced · 50% stronger</small>}
                   {build && (
                     <small>
-                      Releases {label(id)} from {peer ? label(peer.id) : 'the ground'}. Other ties stay in place.
+                      {p.sling ? 'Releases the swing, leaving both suspension ropes intact.' : 'Releases '+label(id)+' from '+(peer ? label(peer.id) : 'the ground')+'. Other ties stay in place.'}
                     </small>
                   )}
                 </>

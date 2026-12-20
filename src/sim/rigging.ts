@@ -7,7 +7,7 @@ import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE } from './tune.ts';
 
 type Work = { link: Link; at: V3; mason: boolean; lever: boolean; progress: number; until: number; tried: Set<Person> };
-type Catch = { rig: Rig; at: V3; heat: number };
+type Catch = { rig: Rig; at: V3; heat: number; yaw: number };
 const anchor = (s: Simulation, l: Link) => add(s.pos(l.b), rot(s.rotation(l.b), l.pb));
 export class Rigging {
   private S: Simulation;
@@ -28,12 +28,12 @@ export class Rigging {
     if (!p || p.fixed || !l || s.bp.pieces.some((x) => x.id === f.b && x.fixed)) return;
     return { p, l, f };
   }
-  private install(id: string, rig?: Rig) {
+  install(id: string, rig?: Rig) {
     const spot = this.member(id);
     if (!spot || this.assigned(spot.l)) return;
     const { p, l } = spot;
     if (!rig) this.catches.delete(l);
-    else this.catches.set(l, { rig, at: controlAt(p, this.S.s, rig), heat: this.catches.get(l)?.heat ?? 0 });
+    else this.catches.set(l, { rig, yaw: p.sling ? p.yaw * Math.PI / 180 : 0, at: controlAt(p, this.S.s, rig), heat: this.catches.get(l)?.heat ?? 0 });
     return spot;
   }
   configure(id: string, raw?: Rig) {
@@ -278,14 +278,15 @@ export class Rigging {
       }
       if (mode !== 'wire' && mode !== 'plate') continue;
       if (s.s.moats?.some((m) => inRect(m, x, z))) continue;
+      const yaw = mode === 'wire' ? c.yaw : 0, cos = Math.cos(yaw), sin = Math.sin(yaw);
       let mass = 0;
       for (const u of s.units.list) {
         if (
           u.side !== 'raid' ||
           !able(u) ||
           u.climb ||
-          Math.abs(u.x - x) > (mode === 'wire' ? 1.25 : 0.93) ||
-          Math.abs(u.z - z) > (mode === 'wire' ? 0.23 : 0.82) ||
+          Math.abs((u.x - x)*cos - (u.z - z)*sin) > (mode === 'wire' ? 1.25 : 0.93) ||
+          Math.abs((u.x - x)*sin + (u.z - z)*cos) > (mode === 'wire' ? 0.23 : 0.82) ||
           Math.abs(s.units.feet(u) - y) > 0.4
         )
           continue;

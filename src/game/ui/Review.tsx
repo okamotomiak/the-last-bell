@@ -6,7 +6,7 @@ import { timeOf } from '../../sim/tune.ts';
 import { humanName, namesIn } from '../names.ts';
 import { moodletsAt, signs, type MoodIcon } from '../moodlets.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cost, isBow, isTrap, isKind, label, type EngineType, type UnitKind } from '../../sim/model.ts';
+import { cost, isBow, isTrap, isKind, label, pieceLabel, type EngineType, type UnitKind } from '../../sim/model.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump } from '../actions.ts';
@@ -103,7 +103,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
     <aside className="panel inspect picked" data-away={away} aria-label="Selected">
-      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b className={name ? 'folk-name' : undefined}>{name ?? label(sel)}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
+      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
       {b?.kind === 'engine' && b.type ? (b.born <= c
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
         : <p>Not in the yard yet</p>) : <p>{name && <span className="dim">{label(sel)} · </span>}{typeof line === 'string' ? namesIn(line, r) : line}</p>}

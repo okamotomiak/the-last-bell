@@ -17,7 +17,8 @@ export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
 /** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
-export interface Piece { mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+export type Suspension = { left: string; right: string };
+export interface Piece { tree?: true; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
   mode: 'cord' | 'lever' | 'wire' | 'plate' | 'weak';
@@ -164,6 +165,11 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
 const SPOKEN: Record<string, string> = { pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
+export function pieceLabel(id: string, piece?: Piece) {
+  const name = piece?.tree ? 'Tree anchor' : piece?.sling ? 'Swinging ' +
+    (piece.kind === 'beam' ? 'log' : SPEC[piece.kind].name.toLowerCase()) : '';
+  return name ? name + ' ' + id.split('-')[1].padStart(2,'0') : label(id);
+}
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (/^(ashlar|chip)-/.test(id)) return 'Loose stone';
@@ -185,8 +191,10 @@ export const pieceQ = (p: Pick<Piece, 'yaw' | 'roll'>): Q4 => {
 /** Stairs come in any number of 0.4 m steps; everything else is the size its kind says. */
 export const RISE = { min: 2, max: 10, step: 0.4 } as const;
 /** Stairs are priced by their steps, against the six of a standard flight. */
-export const riseShare = (p: Pick<Piece, 'kind' | 'rise'>) => (p.kind === 'stairs' && p.rise ? p.rise / 6 : 1);
-export const sizeOf = (p: Pick<Piece, 'kind' | 'rise'>): V3 => p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size;
+export const riseShare = (p: Pick<Piece, 'kind' | 'rise' | 'tree' | 'sling'>) => p.tree ? 2 : p.sling && p.kind === 'beam' ? 3 : (p.kind === 'stairs' && p.rise ? p.rise / 6 : 1);
+export const sizeOf = (p: Pick<Piece, 'kind' | 'rise' | 'tree' | 'sling'>): V3 =>
+  p.tree ? [.46, 4.8, .46] : p.sling && p.kind === 'beam' ? [3.2, .62, .62] :
+  p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size;
 export function obb(p: Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'yaw' | 'roll' | 'rise'>): OBB {
   const s = sizeOf(p), q = pieceQ(p);
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
@@ -263,7 +271,7 @@ export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[])
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
   let y = groundUnder(o, terrain);
   for (const q of pieces) {
-    if (isTrap(q.kind) || Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2) continue;
+    if (q.tree || isTrap(q.kind) || Math.abs(q.x - x) > 2 || Math.abs(q.z - z) > 2) continue;
     for (const b of solids(q)) if (overlaps(o, flat(b))) y = Math.max(y, b.c[1] + aabbHalf(b)[1]);
   }
   return y;
@@ -273,11 +281,16 @@ export interface ContactSpot { a: string; b: string; p: V3 }
 export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
   const out: ContactSpot[] = [], bs = pieces.map(obb), hs = bs.map(aabbHalf);
   for (let i = 0; i < pieces.length; i++) {
-    if (isTrap(pieces[i].kind)) continue;
+    if (isTrap(pieces[i].kind) || pieces[i].tree) continue;
+    // The trigger is a removable hold-back, independent of both load-bearing lines.
+    if (pieces[i].sling) {
+      out.push({ a: pieces[i].id, b: 'ground', p: [...bs[i].c] });
+      continue;
+    }
     const base = bs[i].c[1] - hs[i][1];
     if (Math.abs(base - groundUnder(bs[i], terrain)) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: [bs[i].c[0], base, bs[i].c[2]] });
     for (let j = i + 1; j < pieces.length; j++) {
-      if (isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
+      if (pieces[j].tree || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
       const p = touch(bs[i], bs[j]);
       if (p) out.push({ a: pieces[i].id, b: pieces[j].id, p });
     }
@@ -321,6 +334,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
   if (p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01)
     return trap ? 'Outside the yard' : 'Outside the build area';
+  if (p.tree && (p.kind !== 'post' || p.sling || p.roll || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
   if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
   if (p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';
   const base = p.y - h[1];
@@ -382,6 +396,15 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     if (p.mounted === true) q.mounted = true;
+    if (p.tree === true) {
+      if (s.fixed || !s.allowed.includes('logroll') || p.kind !== 'post') fail('Tree anchors are unavailable here');
+      q.tree = true;
+    }
+    if (p.sling) {
+      if (s.fixed || !s.allowed.includes('logroll') || !['beam','stone','plank'].includes(p.kind) ||
+          typeof p.sling.left !== 'string' || typeof p.sling.right !== 'string') fail('Invalid suspended load');
+      q.sling = { left: p.sling.left, right: p.sling.right };
+    }
     if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge') fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
     if (p.rise !== undefined) { if (p.kind !== 'stairs' || !Number.isInteger(p.rise) || p.rise < RISE.min || p.rise > RISE.max) fail(`Bad step count for ${p.id}`); q.rise = p.rise; }
     if (p.wear) q.wear = Math.min(0.95, Math.max(0, p.wear));
@@ -390,13 +413,18 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     ids.set(p.id, p.kind);
     pieces.push(q);
   }
+  const unsupported = suspensionError(pieces);
+  if (unsupported) fail(unsupported);
+  const suspended = new Set(pieces.filter(p => p.sling).map(p => p.id));
   const touching = new Set(contacts(pieces, s.terrain).filter(c => canFasten(c, i => ids.get(i))).map(c => pairKey(c.a, c.b)));
   const seen = new Set<string>(), fastenings: Fastening[] = [];
   if (s.fixed) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
     if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const k = pairKey(f.a, f.b);
     if (!touching.has(k) || seen.has(k)) fail('A fastening joins pieces that do not touch');
-    if (!fastenKinds(ids.get(f.a), ids.get(f.b)).includes(f.kind)) fail('That fastening does not suit those pieces');
+    if (suspended.has(f.a) || suspended.has(f.b)) {
+      if (f.b !== 'ground' || f.kind !== 'rope') fail('Suspended loads need a release rope');
+    } else if (!fastenKinds(ids.get(f.a), ids.get(f.b)).includes(f.kind)) fail('That fastening does not suit those pieces');
     seen.add(k);
     const rig = f.kind === 'rope' && cleanRig(f.rig);
     fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(rig && { rig }) });
@@ -413,8 +441,33 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
   }
   return { version: 2, scenario: b.scenario, scenarioVersion: b.scenarioVersion, seed: s.seed, pieces, fastenings, units, rubble: [] }; // the yard decides its luck, not the file
 }
+/** Check both ends on import and after editing. A supported load can be left
+ * unlatched to swing at the start, but must never dangle from a missing tree. */
+export function suspensionError(pieces: Piece[]): string | null {
+  const occupied = new Set<string>();
+  for (const p of pieces) {
+    if (!p.sling) continue;
+    if (!['beam','stone','plank'].includes(p.kind) || p.tree || p.mounted) return 'Invalid suspended load';
+    const {left, right} = p.sling;
+    const a = pieces.find(t => t.id === left), b = pieces.find(t => t.id === right);
+    if (!a || !b || left === right || a.kind !== 'post' || b.kind !== 'post' || a.fixed || b.fixed)
+      return 'Choose two different tree anchors or posts';
+    if (occupied.has(left) || occupied.has(right)) return 'An anchor can support one swing at a time';
+    occupied.add(left); occupied.add(right);
+    const span = Math.hypot(b.x - a.x, b.z - a.z);
+    if (span < sizeOf(p)[0] + .6 || span > 7 || Math.abs((a.y + sizeOf(a)[1]/2) - (b.y + sizeOf(b)[1]/2)) > .55)
+      return 'Pick level anchors with room for the load, up to 7 m apart';
+    const x = (a.x+b.x)/2, z = (a.z+b.z)/2;
+    if (p.y >= Math.min(a.y + sizeOf(a)[1]/2, b.y + sizeOf(b)[1]/2) - .28 ||
+        Math.hypot(p.x - x, p.z - z) > 5) return 'Keep the load below and close to its anchors';
+  }
+  return null;
+}
+
 /** Reasons a blueprint may be saved but not run. */
 export function runError(b: Blueprint, s: Scenario): string | null {
+  const unsupported = suspensionError(b.pieces);
+  if (unsupported) return unsupported;
   if (b.pieces.some(p => p.mounted && !hooked(p, b.pieces, s.terrain))) return 'Reattach or remove the unsupported log roll';
   if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
   if (b.pieces.filter(p => isStone(p.kind) && !p.fixed).length > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;

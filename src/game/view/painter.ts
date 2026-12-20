@@ -4,7 +4,7 @@ import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
-import { RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { sizeOf, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
 import type { Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
@@ -44,8 +44,8 @@ const blockTint = new THREE.Color();
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
-  const s = SPEC[p.kind], q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
-  return { meta: { ...meta(p.id, s.shape, log ? (post ? [0.2, s.size[1], 0.2] : [s.size[1] / 2, s.size[0], s.size[1] / 2]) : s.size, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
+  const s = SPEC[p.kind], dims = sizeOf(p), q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
+  return { meta: { ...meta(p.id, s.shape, log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : s.size, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
 const HALF = 0.87, tilt = new THREE.Quaternion();
 export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -73,7 +73,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
   const byId = new Map(bp.pieces.map(p => [p.id, p])), spot = new Map(contacts(bp.pieces, terrain).map(c => [pairKey(c.a, c.b), c.p])), one = new THREE.Vector3(1, 1, 1);
   const frame = (p: Piece) => { const t = pieceThing(p).pose; return new THREE.Matrix4().compose(new THREE.Vector3(t[0], t[1], t[2]), new THREE.Quaternion(t[3], t[4], t[5], t[6]), one); };
   return bp.fastenings.flatMap(f => {
-    const p = spot.get(pairKey(f.a, f.b)), a = byId.get(f.a), b = f.b === 'ground' ? null : byId.get(f.b); if (!p || !a || b === undefined) return [];
+    const p = spot.get(pairKey(f.a, f.b)), a = byId.get(f.a), b = f.b === 'ground' ? null : byId.get(f.b); if (!p || !a || a.sling || b === undefined) return [];
     const parts: TiePart[] = [], P = new THREE.Vector3(...p), iron = f.kind === 'iron';
     if (f.kind === 'mortar') {
       const m = frame(a), inv = m.clone().invert(), l = P.clone().applyMatrix4(inv), box = new THREE.Matrix4();
@@ -242,6 +242,8 @@ export class Painter {
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
   private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
+    const piece = this.map.get(b.id);
+    if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
     pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);

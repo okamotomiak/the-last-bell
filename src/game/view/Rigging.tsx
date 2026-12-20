@@ -186,16 +186,18 @@ export function RiggingView() {
         continue;
       }
       if (mode === 'wire' || mode === 'plate') {
-        const end: V3 = [x - (mode === 'wire' ? 1.22 : 0.94), y, z];
+        const yaw = p.sling && mode === 'wire' ? p.yaw * Math.PI / 180 : 0;
+        const edge = (k:number,h=0): V3 => [x+k*Math.cos(yaw),y+h,z-k*Math.sin(yaw)];
+        const end = edge(mode === 'wire' ? -1.22 : -.94);
         const heel: V3 = [start[0], y - (mode === 'wire' ? 0.21 : 0), start[2]];
         rope(start, heel);
         rope(heel, [end[0], heel[1], end[2]]);
         if (mode === 'wire') {
           for (const k of [-1.22, 1.22]) {
-            add(box, [x + k, y - 0.02, z], [0.1, 0.52, 0.1], wood);
-            add(box, [x + k, y + 0.18, z], [0.13, 0.065, 0.13], brass);
+            add(box, edge(k,-.02), [0.1, 0.52, 0.1], wood);
+            add(box, edge(k,.18), [0.13, 0.065, 0.13], brass);
           }
-          rope(end, [x + 1.22, y, z]);
+          rope(end, edge(1.22));
         } else {
           add(box, point, [1.92, 0.085, 1.67], iron);
           for (let i = -2; i <= 2; i++) add(box, [x + 0.36 * i, y + 0.06, z], [0.344, 0.065, 1.5], i % 2 ? wood : '#996039');

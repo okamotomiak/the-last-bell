@@ -1,0 +1,61 @@
+// The latch and the two stays have different jobs. Cutting the latch leaves
+// two tension-only constraints on the free rigid body. No scripted swing path.
+import { add, dist, qinv, qmul, rot, sub, ZUP } from './math.ts';
+import { pieceQ, sizeOf, type Piece, type V3 } from './model.ts';
+import type { Simulation } from './sim.ts';
+
+export type Load = 'beam' | 'stone' | 'plank';
+export const slope = (l: Piece, r: Piece) => Math.atan2(l.z - r.z, r.x - l.x);
+export const rotationOf = (p: Piece) => p.kind === 'beam' ? qmul(pieceQ(p), ZUP) : pieceQ(p);
+export const positionOf = (p: Piece): V3 => [p.x,p.y,p.z];
+const height = (p: Piece) => sizeOf(p)[1] / 2 - (p.tree ? .32 : .14);
+const vector = ([x,y,z]: V3) => ({x,y,z});
+
+export function linesFor(load: Piece, pieces: Piece[]) {
+  if (!load.sling) return [];
+  const a = pieces.find(p => p.id === load.sling!.left);
+  const b = pieces.find(p => p.id === load.sling!.right);
+  if (!a || !b || a.kind !== 'post' || b.kind !== 'post' || a === b) return [];
+  const span = Math.hypot(b.x-a.x,b.z-a.z);
+  if (span < .1) return [];
+  const grip = sizeOf(load)[0] * .34;
+  return [a,b].map((anchor,i) => {
+    const sign = i ? 1 : -1;
+    const inset = anchor.tree ? Math.min(1.48, span/2 - grip) : 0;
+    const pivot: V3 = [anchor.x - sign * inset * (b.x-a.x)/span,
+      anchor.y + height(anchor), anchor.z - sign * inset * (b.z-a.z)/span];
+    const local = rot(qinv(pieceQ(anchor)), sub(pivot, positionOf(anchor)));
+    const hand: V3 = load.kind === 'beam' ? [0, -sign*grip, 0] : [sign*grip,0,0];
+    const end = add(positionOf(load),rot(rotationOf(load),hand));
+    return { anchor, pivot, local, hand, end, length: dist(pivot,end) };
+  });
+}
+
+/** Called only after both roots have entered the world. Rapier also removes
+ * a line if its tree breaks, leaving the other end free to twist. */
+export function suspend(sim: Simulation, p: Piece) {
+  const load = sim.body(p.id);
+  if (!load) return;
+  for (const line of linesFor(p,sim.bp.pieces)) {
+    const tree = sim.body(line.anchor.id);
+    if (!tree) continue;
+    const rope = sim.R.JointData.rope(line.length,vector(line.local),vector(line.hand));
+    sim.w.createImpulseJoint(rope,tree.rb,load.rb,true);
+  }
+  load.rb.enableCcd(true);
+  load.rb.setLinearDamping(.16);
+  load.rb.setAngularDamping(.85);
+}
+
+/** Set the desired low point first, then pull the load back along the arc.
+ * The first selected anchor determines the direction of travel. */
+export function hungPiece(id: string, kind: Load, left: Piece, right: Piece, angle=62, clearance=.94): Piece {
+  const yaw = slope(left,right);
+  const top = (left.y + height(left) + right.y + height(right)) / 2;
+  const floor = Math.max(left.y - sizeOf(left)[1]/2,right.y - sizeOf(right)[1]/2);
+  const drop = Math.max(.4,top - floor - clearance);
+  const theta = angle*Math.PI/180, back = drop*Math.sin(theta);
+  return { id, kind, sling: {left:left.id,right:right.id}, yaw: yaw*180/Math.PI,
+    x: (left.x+right.x)/2 - Math.sin(yaw)*back, y: top-drop*Math.cos(theta),
+    z: (left.z+right.z)/2 - Math.cos(yaw)*back };
+}

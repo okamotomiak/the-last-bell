@@ -1,9 +1,10 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
-  ARCH, RACK, RISE, boxObb, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  suspensionError, type Fastening, ARCH, RACK, RISE, boxObb, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
   type Blueprint, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
+import { hungPiece, type Load } from '../sim/suspension.ts';
 import { BUILDS, isBuild, timber, type Build, type Part } from '../sim/fortifications.ts';
 export type Tool = Build | 'select' | Kind | UnitKind | 'arch' | 'fasten' | 'erase';
 export const isPieceTool = (t: Tool): t is Kind => Object.hasOwn(SPEC, t);
@@ -15,7 +16,7 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
+export interface Wall { swing?: Load; tree?: boolean; wide: number; high: number; stagger: boolean; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number }
 export const WALL: Wall = { wide: 1, high: 1, stagger: true, posts: 4, braces: true, deck: false, steps: 0 };
 /** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
 const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
@@ -87,6 +88,8 @@ function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, y
 }
 /** Where the tool lands for a cursor position, after snapping. */
 export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
+  if ((b.tool === 'logroll' && b.wall?.swing) || (b.tool === 'post' && b.wall?.tree))
+    return {x: b.free ? a.x : grid(a.x, GRID), z: b.free ? a.z : grid(a.z, GRID), yaw:b.yaw, roll:0};
   const hit = a.id ? bp.pieces.find(p => p.id === a.id && p.id !== skip) : undefined, side = Math.abs(a.n[1]) < 0.5, roll = b.roll ?? 0;
   if (isUnitTool(b.tool)) return { x: r3(grid(a.x + (side ? a.n[0] * 0.35 : 0))), z: r3(grid(a.z + (side ? a.n[2] * 0.35 : 0))), yaw: b.yaw, roll: 0, y: side ? undefined : r3(a.y) };
   if (b.tool === 'logroll') {
@@ -124,6 +127,19 @@ export function restUnder(p: Piece, all: Piece[], terrain: Scenario['terrain']):
   const low = Math.min(...roof.map(q => q.y - half(q))); return restY(p, all.filter(q => q.y + half(q) < low - 0.04), terrain);
 }
 export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
+  if ((b.tool === 'logroll' && b.wall?.swing) || (b.tool === 'post' && b.wall?.tree)) {
+    const kind = b.tool === 'logroll' ? b.wall.swing : undefined;
+    const all = [...bp.pieces], a = rad(from.yaw);
+    const trees = (kind ? [-2.45, 2.45] : [0]).map(offset => {
+      const tree: Piece = {id:nextId('post',all),kind:'post',tree:true,yaw:from.yaw,y:0,
+        x:r3(from.x + Math.cos(a)*offset), z:r3(from.z - Math.sin(a)*offset)};
+      tree.y = r3(restY(tree,[],sc.terrain));
+      all.push(tree);
+      return tree;
+    });
+    if (kind) trees.push(hungPiece(nextId(kind,all),kind,trees[0],trees[1]));
+    return suspensionPreview(trees,bp,sc);
+  }
   const under = b.lift < 0; if (under) b = { ...b, lift: 0 };
   let dx = to.x - from.x, dz = to.z - from.z; if (!b.free) { if (Math.abs(dz) < Math.abs(dx) * 0.2) dz = 0; else if (Math.abs(dx) < Math.abs(dz) * 0.2) dx = 0; } /* a nearly straight row is meant to be straight */ const L = Math.hypot(dx, dz), out: Ghost[] = [];
   if (b.tool === 'logroll' && from.mounted) {
@@ -151,6 +167,28 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   }
   return out;
 }
+export function suspensionPreview(parts: Piece[], bp: Blueprint, sc: Scenario): Ghost[] {
+  const all = [...bp.pieces];
+  let error: string | null = sc.fixed || !sc.allowed.includes('logroll') ? 'No suspended traps here' : null;
+  for (const p of parts) {
+    if (!sc.allowed.includes(p.kind)) error ??= 'Load unavailable in this yard';
+    error ??= placementError(p,all,sc,bp.rubble);
+    all.push(p);
+  }
+  error ??= suspensionError(all);
+  if (parts.some(p => p.kind === 'stone') && all.filter(p => isStone(p.kind) && !p.fixed).length > sc.stoneSupply)
+    error ??= 'Not enough stone';
+  return parts.map(piece => ({piece,error}));
+}
+
+export function wireOffset(p: Piece, pieces: Piece[]) {
+  const a = pieces.find(q=>q.id===p.sling?.left)!, b = pieces.find(q=>q.id===p.sling?.right)!;
+  // Let the first rank approach while the longer log is accelerating.
+  const lead = p.kind === 'beam' && a.tree && b.tree ? 1.7 : 1.2;
+  return {dx:r3((a.x+b.x)/2 - p.x + Math.sin(rad(p.yaw))*lead), dz:r3((a.z+b.z)/2 - p.z + Math.cos(rad(p.yaw))*lead)};
+}
+export const attached = (id: string, bp: Blueprint) => bp.pieces.some(p=> p.sling && (p.id===id || p.sling.left===id || p.sling.right===id));
+
 // Validate the entire assembly before offering even one piece. Use the same
 // footing and overlap checks as single placements, including rubble and moats.
 function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
@@ -201,7 +239,14 @@ export function seat(b: Blueprint, sc: Scenario): Blueprint {
   }
   return same ? b : { ...b, units };
 }
-const tie = (ids: string[], pieces: Piece[], have: Blueprint['fastenings'], sc: Scenario, kind: FastenKind) => { const kinds = new Map(pieces.map(p => [p.id, p.kind])), stone = ids.filter(i => isStone(kinds.get(i))), wood = ids.filter(i => !isStone(kinds.get(i))), a = autoFasten(wood, pieces, have, sc.terrain, kind === 'iron' ? 'iron' : 'rope'); return [...a, ...autoFasten(stone, pieces, [...have, ...a], sc.terrain, kind === 'mortar' ? 'mortar' : 'rope')]; };
+const tie = (ids: string[], pieces: Piece[], have: Blueprint['fastenings'], sc: Scenario, kind: FastenKind) => {
+  const suspended = pieces.filter(p => p.sling && ids.includes(p.id));
+  ids = ids.filter(id => !suspended.some(p=>p.id===id));
+  const releases: Fastening[] = suspended.filter(p => !have.some(f=>f.a===p.id)).map(p => ({
+    id:'hold-'+p.id, a:p.id, b:'ground', kind:'rope',
+    rig:{mode:'wire',threshold:150,...wireOffset(p,pieces)},
+  }));
+  const kinds = new Map(pieces.map(p => [p.id, p.kind])), stone = ids.filter(i => isStone(kinds.get(i))), wood = ids.filter(i => !isStone(kinds.get(i))), a = autoFasten(wood, pieces, have, sc.terrain, kind === 'iron' ? 'iron' : 'rope'); return [...releases, ...a, ...autoFasten(stone, pieces, [...have, ...a], sc.terrain, kind === 'mortar' ? 'mortar' : 'rope')]; };
 /** True when an edit leaves the castle that came with the yard alone. */
 export const spares = (was: Blueprint, now: Blueprint) => { const left = new Set(now.pieces); return was.pieces.every(p => !p.fixed || left.has(p)) && (!was.pieces.some(p => p.fixed) || now.fastenings.length === was.fastenings.length && now.fastenings.every((f, i) => f.kind === was.fastenings[i].kind)); };
 /** Adds everything in a ghost that has no error. */
@@ -209,18 +254,21 @@ export const place = (g: Ghost[], sc: Scenario, kind: FastenKind = 'rope'): Edit
   const add = g.filter(x => !x.error), ps = add.flatMap(x => (x.piece ? [x.piece] : [])), us = add.flatMap(x => (x.unit ? [x.unit] : [])); if (!add.length) return b;
   const pieces = [...b.pieces, ...ps]; return seat({ ...b, pieces, units: [...(b.units ?? []), ...us], fastenings: ps.length ? [...b.fastenings, ...tie(ps.map(p => p.id), pieces, b.fastenings, sc, kind)] : b.fastenings }, sc);
 };
-export const removePiece = (id: string, sc?: Scenario): Edit => b => { const n = { ...b, pieces: b.pieces.filter(p => p.id !== id), units: (b.units ?? []).filter(u => u.id !== id), fastenings: b.fastenings.filter(f => f.a !== id && f.b !== id) }; return sc ? seat(n, sc) : n; };
+export const removePiece = (id: string, sc?: Scenario): Edit => b => { const removed = new Set([id,...b.pieces.filter(p => p.sling && [p.sling.left,p.sling.right].includes(id)).map(p=>p.id)]);
+  const n = { ...b, pieces: b.pieces.filter(p => !removed.has(p.id)), units: (b.units ?? []).filter(u => u.id !== id), fastenings: b.fastenings.filter(f => !removed.has(f.a) && !removed.has(f.b)) }; return sc ? seat(n, sc) : n; };
 /** Swaps in a changed piece, keeps joints that still touch, with the kind they had, and ties new contacts. */
 export const movePiece = (p: Piece, sc: Scenario, kind: FastenKind = 'rope'): Edit => b => { const pieces = b.pieces.map(q => (q.id === p.id ? p : q)), kept = pruneFastenings(pieces, b.fastenings, sc.terrain); return seat({ ...b, pieces, fastenings: [...kept, ...tie([p.id], pieces, kept, sc, kind)] }, sc); };
 export const moveUnit = (u: Unit): Edit => b => ({ ...b, units: (b.units ?? []).map(v => (v.id === u.id ? u : v)) });
 /** Turns or tilts a placed piece or defender. Returns the changed copy with any reason it cannot stay. */
 export function turned(id: string, by: { yaw?: number; roll?: number; lift?: number }, bp: Blueprint, sc: Scenario): Ghost | null {
   const u = bp.units?.find(v => v.id === id); if (u) return { unit: { ...u, yaw: (u.yaw + (by.yaw ?? 0) + 360) % 360 }, error: null };
-  const p = bp.pieces.find(v => v.id === id); if (!p) return null; const q = { ...p, yaw: (p.yaw + (by.yaw ?? 0) + 360) % 360 }; if (by.roll && (p.kind === 'brace' || p.kind === 'wedge')) q.roll = ((p.roll ?? 0) + by.roll) % 360;
+  const p = bp.pieces.find(v => v.id === id); if (!p || attached(id,bp)) return null; const q = { ...p, yaw: (p.yaw + (by.yaw ?? 0) + 360) % 360 }; if (by.roll && (p.kind === 'brace' || p.kind === 'wedge')) q.roll = ((p.roll ?? 0) + by.roll) % 360;
   const was = p.y - restY(p, bp.pieces, sc.terrain); q.y = r3(Math.max(aabbHalf(obb(q))[1], by.lift ? p.y + by.lift : Math.abs(was) < 0.05 ? restY(q, bp.pieces, sc.terrain) : p.y)); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
 }
 /** What a piece stands on and how high it hangs above that, in words. */
 export function standing(p: Piece, pieces: Piece[], sc: Scenario): string {
+  if (p.sling) return 'Hanging from two ropes';
+  if (p.tree) return 'Rooted tree anchor';
   if (isTrap(p.kind)) return ''; const me = { ...p, id: p.id || 'hand' }, near = pieces.filter(q => q.id !== me.id && Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5), up = me.y - restY(me, near, sc.terrain);
   const touch = contacts([...near, me], sc.terrain).filter(c => c.a === me.id || c.b === me.id).map(c => (c.a === me.id ? c.b : c.a)), name = (id?: string) => { const q = near.find(x => x.id === id); return q && SPEC[q.kind].name.toLowerCase(); };
   if (up > 0.02) return `Raised +${up.toFixed(2)} m · ${touch.length ? `held by ${name(touch[0]) ?? 'the ground'}` : 'no support'}`;
@@ -229,12 +277,12 @@ export function standing(p: Piece, pieces: Piece[], sc: Scenario): string {
 /** A small step sideways. It never climbs onto what it bumps into, but comes down when the ground under it ends. */
 export function nudged(id: string, dx: number, dz: number, bp: Blueprint, sc: Scenario): Ghost | null {
   const u = bp.units?.find(v => v.id === id); if (u) { const x = r3(u.x + dx), z = r3(u.z + dz), v = { ...u, x, z, y: r3(surfaceAt(x, z, bp.pieces, sc.terrain)) }; return { unit: v, error: unitError(v, bp.pieces, bp.units, sc) }; }
-  const p = bp.pieces.find(v => v.id === id); if (!p) return null; const q = { ...p, x: r3(p.x + dx), z: r3(p.z + dz) }, held = Math.abs(p.y - restY(p, bp.pieces, sc.terrain)) < 0.05; if (held && !p.mounted) q.y = r3(Math.min(p.y, restY(q, bp.pieces, sc.terrain))); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
+  const p = bp.pieces.find(v => v.id === id); if (!p || attached(id,bp)) return null; const q = { ...p, x: r3(p.x + dx), z: r3(p.z + dz) }, held = Math.abs(p.y - restY(p, bp.pieces, sc.terrain)) < 0.05; if (held && !p.mounted) q.y = r3(Math.min(p.y, restY(q, bp.pieces, sc.terrain))); return { piece: q, error: placementError(q, bp.pieces, sc, bp.rubble) };
 }
 /** Where a dragged piece or defender would go. */
 export function dragged(id: string, a: Aim, bp: Blueprint, sc: Scenario, free = false): Ghost | null {
   const u = bp.units?.find(v => v.id === id); if (u) { const s = spotFor({ tool: u.kind, yaw: u.yaw, roll: null, lift: 0, fastenWith: 'rope' }, a, bp, sc, id), v = { ...u, x: s.x, z: s.z, y: s.y ?? r3(surfaceAt(s.x, s.z, bp.pieces, sc.terrain)) }; return { unit: v, error: unitError(v, bp.pieces, bp.units, sc) }; }
-  const p = bp.pieces.find(v => v.id === id); if (!p) return null; if (p.kind === 'logroll') {
+  const p = bp.pieces.find(v => v.id === id); if (!p || attached(id,bp)) return null; if (p.kind === 'logroll') {
     const s = spotFor({ tool: p.kind, yaw: p.yaw, roll: null, lift: 0, fastenWith: 'rope', free }, a, bp, sc, id);
     const q: Piece = { ...p, x: s.x, z: s.z, yaw: s.yaw, mounted: s.mounted };
     q.y = s.y ?? r3(restY(q, bp.pieces, sc.terrain));
@@ -245,6 +293,7 @@ export function dragged(id: string, a: Aim, bp: Blueprint, sc: Scenario, free = 
 export const applyGhost = (g: Ghost, sc: Scenario): Edit => (g.piece ? movePiece(g.piece, sc) : g.unit ? moveUnit(g.unit) : b => b);
 /** Steps a joint through none and each kind that suits the pair. */
 export const cycleFastening = (a: string, z: string): Edit => b => {
+  if (b.pieces.some(p => p.sling && (p.id === a || p.id === z))) return b;
   const k = pairKey(a, z), kindOf = (id: string) => b.pieces.find(p => p.id === id)?.kind, kinds = fastenKinds(kindOf(a), z === 'ground' ? undefined : kindOf(z)), f = b.fastenings.find(x => pairKey(x.a, x.b) === k), next = kinds[f ? kinds.indexOf(f.kind) + 1 : 0];
   if (!f) return { ...b, fastenings: [...b.fastenings, { id: `f-${Date.now().toString(36)}`, a, b: z, kind: next }] };
   return { ...b, fastenings: next ? b.fastenings.map(x => (x === f ? { ...f, kind: next, ...(f.rig && {rig: undefined}) } : x)) : b.fastenings.filter(x => x !== f) };

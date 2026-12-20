@@ -1,6 +1,6 @@
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
-import { FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, placementError, pruneFastenings,
+import { suspensionError, riseShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import type { Survey } from './sim.ts';
@@ -197,9 +197,9 @@ function brokenBy(bp: Blueprint, loose: Fastening[], survey: Survey) {
 /** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits and stone go. */
 export function rebuild(s: SurvivalState): SurvivalState {
   if (s.over) return s;
-  let cur = repair(salvage(s)); const sc = survivalScenario(s), todo = [...(s.broken?.pieces ?? [])].sort((a, b) => a.y - b.y), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
+  let cur = repair(salvage(s)); const sc = survivalScenario(s), todo = [...(s.broken?.pieces ?? [])].sort((a, b) => Number(!!a.sling)-Number(!!b.sling) || a.y - b.y), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
   for (const p of todo) {
-    const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)); if (have.has(p.id) || placementError(p, bp.pieces, sc, bp.rubble)) { left.push(p); continue; }
+    const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)); if (have.has(p.id) || (p.sling && suspensionError([...bp.pieces,p])) || placementError(p, bp.pieces, sc, bp.rubble)) { left.push(p); continue; }
     have.add(p.id); const tied = new Set(bp.fastenings.map(f => pairKey(f.a, f.b))), on = (id: string) => id === 'ground' || have.has(id), add = ties.filter(f => on(f.a) && on(f.b) && (f.a === p.id || f.b === p.id) && !tied.has(pairKey(f.a, f.b)));
     const r = buy(cur, { ...bp, pieces: [...bp.pieces, p], fastenings: [...bp.fastenings, ...add] }); if (typeof r === 'string') left.push(p); else cur = r;
   }
@@ -214,7 +214,7 @@ function quote(s: SurvivalState, after: Blueprint) {
   let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
   for (const p of s.blueprint.pieces) {
     if (keep.has(p.id) || (!old.has(p.id) && !p.wear)) continue;
-    credits -= SPEC[p.kind].cost / 2;
+    credits -= SPEC[p.kind].cost * (p.tree || p.sling ? riseShare(p) : 1) / 2;
     if (isStone(p.kind)) stones--;
   }
   // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure

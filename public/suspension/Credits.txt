@@ -1,0 +1,11 @@
+The Last Bell — suspension artwork
+
+Bark Brown 01 by Rob Tuytel, Poly Haven. CC0 1.0.
+https://polyhaven.com/a/bark_brown_01
+https://creativecommons.org/publicdomain/zero/1.0/
+The 1K diffuse and OpenGL normal maps were downsampled and compressed for gameplay.
+
+The anchor trees reuse Edrun’s broadleaf sprays from the canopy atlas.
+See /campaign/VERGES-CREDITS.txt for the original plant credits.
+
+The cut timber, cordage, ironwork and branch geometry are original game art.

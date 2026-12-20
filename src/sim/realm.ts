@@ -1,6 +1,6 @@
 // The Long Siege while it runs: stores, villagers, buildings, ideas and the waves that never stop.
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
-import { SPEC, sizeOf, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
+import { suspensionError, SPEC, sizeOf, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, hash, qmul, rot, v } from './math.ts';
 import { ANIM, HZ, type Command } from './tune.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
@@ -101,8 +101,10 @@ export class Realm {
     }
   }
   private build(pieces: Piece[], ties: Parameters<Simulation['tie']>[0][], units: Unit[]) {
-    const S = this.sim, s = this.s; if (S.result) return; if (units.length) return this.no(this.whole('barracks') ? 'Order soldiers at the barracks' : 'Build a barracks first'); const lock = pieces.map(p => lockOf(p.kind, s.known)).find(Boolean) ?? ties.map(f => tieLock(f.kind, s.known)).find(Boolean); if (lock) return this.no(`${lock.name} has to be worked out first`);
+    const S = this.sim, s = this.s; if (S.result) return; if (units.length) return this.no(this.whole('barracks') ? 'Order soldiers at the barracks' : 'Build a barracks first'); const lock = pieces.map(p => lockOf(p.kind, s.known) ?? (p.sling || p.tree ? lockOf('logroll',s.known) : null)).find(Boolean) ?? ties.map(f => tieLock(f.kind, s.known)).find(Boolean); if (lock) return this.no(`${lock.name} has to be worked out first`);
     const now = S.survey(), all = [...now.pieces]; for (const p of pieces) { const e = S.body(p.id) ? 'That name is taken' : placementError(p, all, S.s, now.rubble) ?? (isTrap(p.kind) ? null : this.crowded(p)); if (e) return this.no(e, [p.x, p.y, p.z]); all.push(p); }
+    const invalid = suspensionError(all);
+    if (invalid) return this.no(invalid);
     if (!this.pay(priceOf({ pieces, fastenings: ties }))) return;
     for (const p of pieces) { S.raise(p); this.bought.set(p.id, S.tick); s.used[p.kind] = Math.max(s.used[p.kind] ?? 0, +p.id.split('-')[1]); if (isBuilding(p.kind)) { this.s.sites[p.id] = { done: 0, want: SITE[p.kind].hands }; this.found(p, 0); } }
     for (const f of ties) if (f.b !== 'ground' ? S.body(f.a) && S.body(f.b) : S.body(f.a)) S.tie(f); S.built(pieces, []);
@@ -121,8 +123,8 @@ export class Realm {
     const S = this.sim; if (S.result || !this.s.castle) return; const now = S.survey(), keep = new Set(now.pieces.map(p => p.id));
     for (const b of [...S.bodies]) if (!b.gone && !b.frame && isPiece(b) && b.side !== 'raid' && !keep.has(b.id)) this.sell(b.id, true);
     this.mend(null); const after = S.survey(), all = [...after.pieces], have = new Set(all.map(p => p.id)), on = (id: string) => id === 'ground' || have.has(id), take: Piece[] = [], ties: typeof this.s.castle.ties = [], stock = { ...this.s.stock };
-    for (const p of this.broke().sort((a, b) => a.y - b.y)) {
-      if (S.body(p.id) && !S.body(p.id)!.gone || placementError(p, all, S.s, after.rubble) || (!isTrap(p.kind) && this.crowded(p))) continue;
+    for (const p of this.broke().sort((a, b) => Number(!!a.sling)-Number(!!b.sling) || a.y - b.y)) {
+      if (S.body(p.id) && !S.body(p.id)!.gone || (p.sling && suspensionError([...all,p])) || placementError(p, all, S.s, after.rubble) || (!isTrap(p.kind) && this.crowded(p))) continue;
       have.add(p.id); const mine = this.s.castle.ties.filter(f => (f.a === p.id || f.b === p.id) && on(f.a) && on(f.b)), price = priceOf({ pieces: [p], fastenings: mine });
       if (short(stock, price)) { have.delete(p.id); continue; } for (const k of GOODS) stock[k] -= price[k] ?? 0; take.push(p); ties.push(...mine); all.push(p);
     }
@@ -132,7 +134,9 @@ export class Realm {
     if (!quiet && this.s.castle) this.s.castle.pieces = this.s.castle.pieces.filter(p => p.id !== id); // taken down on purpose, so not put back
     const S = this.sim, u = S.units.find(id); if (u) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z, u.b.nameId ?? u.id); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
     const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || b.kind === 'unit' || b.side === 'raid') return; const kind = b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
-    const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) : PRICE[kind];
+    const original = S.bp.pieces.find(p=>p.id===id);
+    const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) :
+      original?.tree || original?.sling ? priceOf({pieces:[original]}) : PRICE[kind];
     if (fresh) this.refund(cost); else if (!isWreck(b.id)) this.gain(times(cost, REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
   }
   /** How much of a whole piece a broken part is. */
