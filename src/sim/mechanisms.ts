@@ -2,12 +2,13 @@
 // the yard and Long Siege all have a single authority for the moving leaf,
 // the switch contact and the one-use release. No render-time triggers.
 import { pieceLabel, pieceQ, obb, overlaps, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
-import { add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
+import { len, arr, add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
 import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
 import type { Simulation, Body } from './sim.ts';
 import {
   journey,
+  flatbed,
   boltAngle,
   cordStart,
   cordEnd,
@@ -22,6 +23,8 @@ import {
 
 type Mechanism = {
   blockedUntil?: number;
+  rail?: Body['rb'];
+  stalled?: number;
   feet?: string[] | null;
   p: Piece;
   g: Gear;
@@ -40,6 +43,8 @@ function lineDistance(p: V3, a: V3, b: V3) {
 export class Mechanisms {
   private sim: Simulation;
   private parts = new Map<string, Mechanism>();
+  private riders = new Set<Body>();
+  onCart(body: Body) { return this.riders.has(body); }
   private operators = new Map<Person, Job>();
   constructor(sim: Simulation) {
     this.sim = sim;
@@ -77,6 +82,7 @@ export class Mechanisms {
     const m = this.parts.get(b.id);
     if (m?.b !== b) return;
     for (const [u, w] of this.operators) if (w.m === m) this.clear(u);
+    if (m.rail) this.sim.w.removeRigidBody(m.rail);
     this.parts.delete(b.id);
   }
   private report(
@@ -204,7 +210,74 @@ export class Mechanisms {
     }
     return true;
   }
+  /** A flatbed is held until release. Rapier constrains only its route,
+   * leaving acceleration, payload, towing and impacts to the same solver.
+   * The deck stays level on its carriage. Legacy shields keep their drive. */
+  private roll(m: Mechanism) {
+    const s = this.sim, { b, g, state, along } = m, rb = b.rb;
+    const run = g.stop!, ratio = len(along), axis = mul(along, 1/ratio);
+    if (!m.rail) {
+      const q = pieceQ(m.p);
+      m.rail = s.w.createRigidBody(s.R.RigidBodyDesc.fixed().setTranslation(...b.home).setRotation(qo(q)));
+      rb.setBodyType(s.R.RigidBodyType.Dynamic,true);
+      rb.enableCcd(true);
+      const origin = v([0,0,0]);
+      const guide = s.R.JointData.prismatic(origin, origin, v(rot(qinv(q),axis)));
+      guide.limitsEnabled = true;
+      guide.limits = [0, run * ratio];
+      s.w.createImpulseJoint(guide, m.rail, rb, true);
+    }
+    const at = clamp(dot(sub(s.pos(b), b.home),axis)/ratio, 0, run);
+    const end = run-at < .003;
+    const broken = b.wear >= (g.armor ? .82 : .62);
+    if (broken || end) {
+      state.at = broken ? at : run;
+      b.aux = state.at / run;
+      rb.setLinvel(v([0,0,0]),true);
+      rb.setBodyType(s.R.RigidBodyType.KinematicPositionBased,true);
+      rb.setTranslation(v(add(b.home,mul(along,state.at))),true);
+      s.w.removeRigidBody(m.rail);
+      m.rail = undefined;
+      if (broken) {
+        state.jam = 'Broken wheel';
+        state.want = undefined;
+        this.report(m,'jam','jam','broke a wheel');
+      } else {
+        state.jam = undefined;
+        this.report(m,'gate','stop','reached the stop');
+      }
+      return;
+    }
+    state.at = at;
+    b.aux = at/run;
+    const speed = dot(arr(rb.linvel()), axis);
+    // A finite push on level track, gravity alone on a grade.
+    if (!g.drop) {
+      const limit = 1.9 * Math.min(1, Math.sqrt(340 / rb.mass()));
+      const push = Math.min(1500/HZ, Math.max(0,limit-speed)*rb.mass());
+      if (push) rb.applyImpulse(v(mul(axis,push)),true);
+    }
+    m.stalled = speed > .02 ? 0 : (m.stalled ?? 0) + 1;
+    if (speed > .1) {
+      if (state.jam && s.tick >= (m.blockedUntil ?? 0)) {
+        state.jam = undefined;
+        this.report(m,'gate','move','moving again');
+      }
+    } else if (m.stalled >= 9 && b.fresh && b.fresh.by !== 'ground' && b.fresh.at[1] < s.pos(b)[1] + b.dims[1]*.45) {
+      m.blockedUntil = s.tick + 12;
+      if (!state.jam) {
+        state.jam = 'Obstructed by ' + pieceLabel(b.fresh.by,s.body(b.fresh.by)?.fitting);
+        this.report(m,'jam','jam',state.jam);
+      }
+    }
+    // Register horizontal contact velocities for the existing impact rules.
+    s.w.contactPairsWith(b.col, c => {
+      const rider = s.bodyOf(c);
+      if (rider && rider.rb.isDynamic()) this.riders.add(rider);
+    });
+  }
   before() {
+    this.riders.clear();
     for (const [u, w] of this.operators)
       if (!able(u) || w.m.b.gone || w.until < this.sim.tick) {
         this.clear(u);
@@ -217,10 +290,10 @@ export class Mechanisms {
       if (m.feet === undefined) m.feet = fixtureFeet(m.p, sim.bp.pieces, sim.s.terrain)?.map((q) => q.id) ?? null;
       if (
         m.feet &&
-        !m.feet.some((id) => {
+        (!m.feet.length || !m.feet[m.g.drop || m.g.endHeight ? 'every' : 'some']((id) => {
           const support = sim.body(id);
           return support && dist(sim.pos(support), support.home) < 0.13;
-        })
+        }))
       ) {
         m.state.jam = 'Lost support';
         this.report(m, 'jam', 'jam', 'lost its support');
@@ -232,6 +305,10 @@ export class Mechanisms {
       const { state: a, g, b } = m,
         s = this.sim;
       if (a.want === undefined || a.want === a.at) continue;
+      if (flatbed(g)) {
+        this.roll(m);
+        continue;
+      }
       const at = a.at ?? 0,
         want = a.want;
       const cart = g.kind === 'cart';
@@ -429,6 +506,11 @@ export class Mechanisms {
     let hazards: Body[] | undefined;
     for (const m of this.parts.values()) {
       const { g, p, b, state } = m;
+      if (m.rail && !b.gone) {
+        state.at = clamp(dot(sub(s.pos(b),b.home),m.along)/dot(m.along,m.along),0,g.stop!);
+        b.aux = state.at/g.stop!;
+        if (state.at === g.stop) this.roll(m);
+      }
       if (b.gone || state.used || p.inactive) continue;
       if (liquid(g.kind)) {
         const hit = b.fresh,

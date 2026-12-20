@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   MAX_SLACK,
   FASTEN_COST,
-  pieceCost,
+  pieceCost, cost,
   sizeOf,
   linePath,
   fasteningCost,
@@ -15,7 +15,7 @@ import {
   type V3,
 } from '../../sim/model.ts';
 import { brushPart, measures, sized, shiftParts, resizeParts, turnPart, type Change } from '../workshopEdits.ts';
-import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
+import { blank, bench, locate, setPart, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
@@ -26,7 +26,7 @@ import type { Brush, Tool } from './DesignBoard.tsx';
 import type { Film } from './DesignScene.tsx';
 
 import {
-  fittings,
+  fittings, supportRows,
   type Fitting,
   type Gear,
   fitGear,
@@ -176,7 +176,7 @@ export function changeCut(brush: Brush, axis: 0 | 1 | 2, n: number) {
   const cut = sized(brushPart(blank(), brush), axis, n).cut!;
   return { ...brush, cuts: { ...brush.cuts, [brush.stock]: cut }, ...(brush.stock === 'post' && { postHeight: cut[1] }) };
 }
-function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void }) {
+function GearSettings({ p, update, placing = false }: { p: Piece; placing?: boolean; update: (gear: Gear) => void }) {
   const g = p.gear!;
   const patch = (changes: Partial<Gear>) => update({ ...g, ...changes });
   const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch', name: string) => (
@@ -194,7 +194,8 @@ function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void })
     water: 'Tip or break to douse fires. A cord adds a tipping stand. Leave room in front.',
     pitch: 'Tip or break to spill oil. A cord adds a tipping stand. Leave room in front.',
     bow: 'One shot per raid. A fire bolt can ignite wood or spilled oil where it lands.',
-    cart: 'The cart follows the arrows. Iron armor trades speed for protection.',
+    cart: g.drop === undefined ? 'Moving cover. Iron armor trades speed for protection.'
+      : 'Use Top to place a loose stone or log on the bed. Join a log to keep it on. Attach rope to tow. Use a cord to release.',
     slide: 'The winch moves the gate. The latch holds it open. Triggered gates are spent for the raid.',
   };
   return (
@@ -215,13 +216,19 @@ function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void })
       )}
       {movingGear(g.kind) && (
         <>
+          {g.drop !== undefined && !placing ? <small>Track {g.travel} m · drop {g.drop} m · end {g.endHeight ?? 0} m high. Set the slope before placing.</small> :
           <NumberStep
             label={g.kind === 'cart' ? 'Track' : 'Rail'}
             value={g.travel!}
             min={0.1}
             max={30}
-            change={(travel) => patch({ travel, stop: Math.min(travel, g.stop!) })}
-          />
+            change={(travel) => patch({ travel, stop: g.stop === g.travel ? travel : Math.min(travel, g.stop!), ...(g.drop !== undefined && {drop:Math.min(Math.floor(.75 * travel * 100)/100,g.drop)}) })}
+          />}
+          {placing && g.drop !== undefined && <>
+            <NumberStep label="Rail drop" value={g.drop} min={0} max={Math.floor(.75 * g.travel! * 100)/100} change={drop => patch({drop})} />
+            <NumberStep label="End height" value={g.endHeight ?? 0} min={0} max={Infinity} change={endHeight => patch({endHeight})} />
+            <small>{supportRows(g) ? 'Includes ' + 2 * supportRows(g) + ' iron-footed posts in the yard price.' : 'Raise the start with Rail drop to build a downhill track.'}</small>
+          </>}
           <NumberStep label="End stop" value={g.stop!} min={0.1} max={g.travel!} change={(stop) => patch({ stop })} />
         </>
       )}
@@ -301,12 +308,13 @@ function SignalSettings({
 export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) => void }) {
   const { stock, yaw, roll, foot } = brush;
   const p = brushPart(blank(), brush),
+    ramp = p.gear && supportRows(p.gear) ? setPart(blank(), locate(blank(),p,[0,0,0],true,true)) : null,
     fit = stock === 'brace' && !brush.manual;
   return (
     <div className="bench-stack">
       {!p.tree && !fit && (
         <b>
-          {mass(p)} kg · {pieceCost(p)} credits
+          {mass(p)} kg · {ramp && typeof ramp !== 'string' ? cost(ramp) : pieceCost(p)} credits
           {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST.iron + ' foot' : ''}
         </b>
       )}
@@ -316,7 +324,7 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
           Fit both ends with iron
         </label>
       )}
-      {p.gear && <GearSettings p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
+      {p.gear && <GearSettings placing p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
       <Dimensions p={p} fit={fit} change={(i, n) => set(changeCut(brush, i, n))} />
       {!fit && ['post', 'brace'].includes(stock) && (
         <label className="bench-check">
@@ -555,12 +563,12 @@ export function Selection({
               <button className="btn" onClick={() => update(fitGear('slide'))}>
                 Fit rails
               </button>
-              <button className="btn" onClick={() => update(fitGear('cart'))}>
+              <button className="btn" onClick={() => update({ ...fitGear('cart'),drop:undefined })}>
                 Fit axle
               </button>
             </div>
           )}
-          {movingGear(p.gear?.kind) && (
+          {movingGear(p.gear?.kind) && p.gear?.drop === undefined && (
             <button className="btn" onClick={() => update()}>
               Return to panel
             </button>

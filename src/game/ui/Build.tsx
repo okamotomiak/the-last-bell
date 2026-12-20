@@ -164,7 +164,7 @@ function hardwareHint(g: Gear) {
     case 'contact': return 'A moving gate or cart must reach the switch to pull the cord.';
     case 'slide': return (g.follow ? 'Follows gate orders.' : 'Independent gate.') +
       ' Moves ' + g.stop + ' m ' + g.rail + '. ' + (!g.winch ? 'Needs a winch.' : !g.latch ? 'Falls shut without a latch.' : 'The latch holds it open.');
-    case 'cart': return (g.armor ? 'Armored cover.' : 'Wheeled cover.') + ' Follows its rails for up to ' + g.stop + ' m.';
+    case 'cart': return g.drop !== undefined ? 'Open cart · ' + g.drop + ' m drop · stop at ' + g.stop + ' m.' : (g.armor ? 'Armored cover.' : 'Wheeled cover.') + ' Follows its rails for up to ' + g.stop + ' m.';
     case 'alarm': return 'Rings and raises a red flag when the cord pulls.';
     case 'bow': return g.fireBolt ? 'One fire bolt. Can light wood or spilled oil on impact.' : 'Fires one bolt when the cord pulls. Reloads free between raids.';
     case 'pitch': return 'Tips or breaks to spill oil. A flame can light the slick.';

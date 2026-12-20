@@ -97,7 +97,7 @@ export function loadWorkshop(install:(name:typeof workshop[number],model:Model)=
   }
 }
 
-const trolleyParts = ['Trolley','Planks','CartWheel','Caster'] as const;
+const trolleyParts = ['Trolley','Flatbed','Planks','CartWheel','Caster'] as const;
 type CartPack = Record<(typeof trolleyParts)[number], Model>;
 let cartPack: Promise<CartPack> | undefined;
 export function loadCart() {

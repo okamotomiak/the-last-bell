@@ -214,7 +214,9 @@ test('Contact requires physical arrival. Short stop, broken cord, obstruction or
 });
 test('Brief gaps in an obstruction allow motion without flooding the replay with jam events', () => {
   const bp = blank(),
-    cart = part(bp, 'cart', 0, 0);
+    // A saved upright cart fits in the narrow gap in this original fixture.
+    cart = part(bp, 'cart', 0, 0, { drop: undefined, stop:4 }, .85);
+  cart.cut = [2,1.7,.46];
   bp.pieces.push({ id: 'stone-1', kind: 'stone', x: 0, y: 0.25, z: 0.58, yaw: 0 });
   const t = new DesignTest(R, bp);
   try {

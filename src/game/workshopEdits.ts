@@ -31,6 +31,7 @@ import { triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type 
 export type Measure = [label: string, axis: Axis, step: number];
 export function measures(p: Piece): Measure[] {
   if (p.tree) return [];
+  if (p.gear?.drop !== undefined) return (p.gear.drop || p.gear.endHeight) ? [] : [['Bed width', 0, .1], ['Bed length', 2, .1]];
   if (p.gear && !movingGear(p.gear.kind))
     return p.gear.kind === 'trip'
       ? [['Length', 0, 0.25]]

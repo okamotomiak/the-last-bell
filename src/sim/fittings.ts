@@ -4,7 +4,7 @@ import type { Fastening, Piece, V3, Q4 } from './model.ts';
 import { add, rot, yawQ } from './math.ts';
 export const fittings = {
   slide: { label: 'Rail gate', kind: 'merlon', size: [2.6, 2.35, 0.28], extra: 9 },
-  cart: { label: 'Wheel cart', kind: 'merlon', size: [2, 1.7, 0.46], extra: 7 },
+  cart: { label: 'Wheel cart', kind: 'merlon', size: [1.5, 0.56, 1.6], extra: 7 },
   plate: { label: 'Plate', kind: 'plank', size: [2, 0.09, 1.3], extra: 3 },
   lever: { label: 'Lever', kind: 'plank', size: [0.52, 0.74, 0.42], extra: 3 },
   trip: { label: 'Trip line', kind: 'plank', size: [2.5, 0.07, 0.12], extra: 2 },
@@ -22,6 +22,9 @@ export interface Gear {
   // Travel is measured along the chosen local rail. The end stop is
   // independent of the rail length, so the switch can be missed.
   rail?: 'up' | 'left' | 'right';
+  // Horizontal run. Absent drop identifies the original upright moving cover.
+  drop?: number;
+  endHeight?: number;
   travel?: number;
   stop?: number;
   follow?: boolean;
@@ -50,7 +53,7 @@ export const gateOrder = (p: Piece) =>
 export const fittingTools = Object.keys(fittings) as Fitting[];
 export function fitGear(k: Fitting): Gear {
   if (k === 'slide') return { kind: k, rail: 'up', travel: 3, stop: 2.4, winch: true, latch: true, follow: false };
-  if (k === 'cart') return { kind: k, travel: 5, stop: 4, armor: false };
+  if (k === 'cart') return { kind: k, drop: 0, travel: 5, stop: 5, armor: false };
   return { kind: k, ...(k === 'plate' && { threshold: 65 }) };
 }
 export function withGear(p: Piece, k: Fitting): Piece {
@@ -67,11 +70,28 @@ export const weightOfGear = (p: Piece) => {
   if (movingGear(g.kind)) return Math.round(210 * d[0] * d[1] * d[2] + (g.armor ? 230 : 0));
   return { alarm: 44, bow: 53, plate: 18, lever: 11, contact: 4, trip: 2 }[g.kind as 'alarm'] ?? 24;
 };
+export const flatbed = (g?: Gear) => g?.kind === 'cart' && g.drop !== undefined;
+export const grade = (g: Gear) => (g.drop || 0) / (g.travel || 1);
+// Outboard legs keep the deck clear. Each pair is a pair of ordinary
+// posts in the design, so copying, turning and repairing use normal IDs.
+export const supportRows = (g: Gear) => flatbed(g) && (g.drop || g.endHeight)
+  ? Math.ceil(g.travel! / 3.5) + (g.endHeight ? 1 : 0) : 0;
+export function trestles(p: Piece): V3[] {
+  const g = p.gear!;
+  if (!supportRows(g)) return [];
+  const feet: V3[] = [], count = Math.ceil(g.travel! / 3.5);
+  for (let i = 0; i < supportRows(g); i++) for (const side of [-1, 1]) {
+    const center: V3 = [p.x, p.y - p.cut![1]/2, p.z];
+    feet.push(add(center, rot(yawQ(p.yaw * Math.PI/180),
+      [side * (p.cut![0]/2 + .19), -g.drop! * i/count, g.travel! * i/count])));
+  }
+  return feet;
+}
 export function journey(p: Piece): V3 {
   const g = p.gear!;
   return rot(
     yawQ((p.yaw * Math.PI) / 180),
-    g.kind === 'cart' ? [0, 0, 1] : g.rail === 'left' ? [-1, 0, 0] : g.rail === 'right' ? [1, 0, 0] : [0, 1, 0],
+    g.kind === 'cart' ? [0, -grade(g), 1] : g.rail === 'left' ? [-1, 0, 0] : g.rail === 'right' ? [1, 0, 0] : [0, 1, 0],
   );
 }
 export function cordStart(p: Piece): V3 {
@@ -118,6 +138,10 @@ export function gearIssue(p: Piece) {
     (!Number.isFinite(g.travel) || !Number.isFinite(g.stop) || g.stop! < 0.1 || g.stop! > g.travel! || g.travel! > 30)
   )
     return 'Move the stop inside the guide rail';
+  if (g.endHeight !== undefined && (!flatbed(g) || !Number.isFinite(g.endHeight) || g.endHeight < 0 || (g.endHeight > 0 && g.endHeight < .05)))
+    return 'Choose a valid height for the end of the track';
+  if (g.drop !== undefined && (!flatbed(g) || !Number.isFinite(g.drop) || g.drop < 0 || grade(g) > .750001 || (g.drop > 0 && !g.endHeight && g.drop/Math.ceil(g.travel! / 3.5) < .049999)))
+    return 'Allow 5 cm per support row and up to 0.75 m drop per metre of track';
   if (g.kind === 'plate' && (!Number.isFinite(g.threshold) || g.threshold! < 1 || g.threshold! > 5000))
     return 'Choose a plate load between 1 and 5000 kg';
   if (

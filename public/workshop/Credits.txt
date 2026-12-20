@@ -16,6 +16,6 @@ Extracted one wheel for independent rotation on a custom two-axle chassis.
 
 Trolley.glb — Antique Luggage Carts Type C by Mad_Lobster_Workshop
 https://sketchfab.com/3d-models/antique-luggage-carts-type-c-813a160ac0ba41eeb302ce395a73eb65
-Selected one timber cart, simplified and separated the wheel meshes, relocated the stakes and reused the planks for moving cover.
+Selected one timber cart, simplified and separated the wheel meshes, made an open chassis and kept the upright panel for legacy moving cover.
 
 All textures resampled and compressed for this edition.

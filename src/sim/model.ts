@@ -1,5 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
-import { cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
+import { trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
@@ -371,6 +371,20 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
 export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] | null {
   if (!p.gear || p.inactive || p.gear.kind === 'contact' || liquid(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
+  if (p.gear.drop || p.gear.endHeight) {
+    if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - .025) return [];
+    const legs: Piece[] = [];
+    for (const [x, y, z] of trestles(p)) {
+      const support = pieces.find(q => {
+        if (q.gear || q.tree || q.sling || q.inactive || isTrap(q.kind)) return false;
+        const box = obb(q), h = aabbHalf(box);
+        return Math.abs(q.y + h[1] - y) < .03 && Math.abs(q.x-x) < h[0]+.015 && Math.abs(q.z-z) < h[2]+.015;
+      });
+      if (!support) return [];
+      legs.push(support);
+    }
+    return legs;
+  }
   if (base <= groundUnder(shape, terrain) + .025) return null;
   return pieces.filter(q => {
     if (q === p || q.id === p.id || q.inactive || q.gear || q.sling || q.tree || isTrap(q.kind)) return false;
@@ -379,7 +393,7 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
   });
 }
 export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
-  fixtureFeet(p,pieces,terrain)?.length === 0 ? 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
+  fixtureFeet(p,pieces,terrain)?.length === 0 ? (p.gear?.drop || p.gear?.endHeight) ? 'Restore the posts under the sloped rails' : 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
 /** Height of the top surface at a point, for placing people. */
 export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[]): number {
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };

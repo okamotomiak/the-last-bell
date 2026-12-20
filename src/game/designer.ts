@@ -30,7 +30,7 @@ import { SIEGE0, siegeScenario } from './siege.ts';
 import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
-import { fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
+import { trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
 export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
 export const parts = [...timberParts,...fittingTools] as const;
 export type Stock = (typeof parts)[number];
@@ -110,6 +110,10 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
     }
     if (p.y < h || Math.abs(pos[1] - h) < (snap ? 0.22 : 0.04)) p.y = h;
   }
+  if ((p.gear?.drop || p.gear?.endHeight) && !bp.pieces.some(q => q.id === p.id)) {
+    p.y = round(h + (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0));
+    return p;
+  }
   if (p.gear && footError(p, bp.pieces, [])) {
     const under = bp.pieces.filter(q => !q.gear && !q.tree && !q.sling && q.y < p.y);
     p.y = restY(p, under, []);
@@ -123,6 +127,18 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
 export function setPart(bp: Blueprint, p: Piece, foot = true): Blueprint | string {
   const previous = bp.pieces.find((q) => q.id === p.id);
   if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
+  if (!previous && (p.gear?.drop || p.gear?.endHeight)) {
+    const bad = placementError(p, bp.pieces, bench);
+    if (bad) return bad;
+    for (const [x,y,z] of trestles(p)) {
+      const leg: Piece = {id: freshId('post', bp.pieces), kind:'post', x:round(x), y:round(y/2), z:round(z), yaw:p.yaw,
+        cut:[.24,round(y),.24]};
+      const next = setPart(bp,leg,true);
+      if (typeof next === 'string') return 'Rail support · ' + next;
+      bp = next;
+    }
+    if (bp.pieces.length >= workLimit) return 'Make room for the rail supports.';
+  }
   const issue = placementError(p, bp.pieces, bench) || footError(p,bp.pieces,[]);
   if (issue) return issue;
   const pieces = previous ? bp.pieces.map((q) => (q === previous ? p : q)) : [...bp.pieces, p];

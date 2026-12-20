@@ -243,6 +243,13 @@ export class Simulation {
       const kind=p.gear.kind,d=sizeOf(p),mass=weightOfGear(p);
       const sensor=triggers(kind),fluid=liquid(kind);
       const shape=fluid?this.R.ColliderDesc.cylinder(d[1]/2,d[0]/2).setFriction(.76):this.R.ColliderDesc.cuboid(d[0]/2,d[1]/2,d[2]/2).setSensor(sensor);
+      // Wheels are guided by the rail joint. Leave a little clearance at
+      // ground level so deck grip doesn't also act as a brake on the wheels.
+      if (p.gear.drop !== undefined) {
+        const clearance=Math.min(.03,d[1]*.15);
+        shape.setTranslation(0,clearance/2,0).setFriction(this.grip(.92));
+        (shape.shape as RAPIER.Cuboid).halfExtents.y-=clearance/2;
+      }
       const b=this.make(p.id,null,sensor?'trap':movingGear(kind)?'gate':'board',d,at,q,false,
         {...o,mode:fluid?'dynamic':'kinematic',shape:shape.setMass(mass),mass,fitting:p});
       this.machines.mount(p,b);
@@ -750,7 +757,7 @@ export class Simulation {
     for (const b of this.bodies) {
       if (b.gone || !isPiece(b) || !b.rb.isMoving()) continue;
       const velocity = b.rb.linvel();
-      if (-velocity.y >= Math.max(0.9, Math.hypot(velocity.x, velocity.z)) || this.hanging.has(b.id))
+      if (this.machines.onCart(b) || -velocity.y >= Math.max(0.9, Math.hypot(velocity.x, velocity.z)) || this.hanging.has(b.id))
         this.loads.set(b, { linear: arr(velocity), spin: arr(b.rb.angvel()) });
     }
     for (const { a, b } of this.cables) for (const { body } of [a, b]) {

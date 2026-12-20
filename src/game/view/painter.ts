@@ -157,9 +157,10 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
-    loadCart().then(({Trolley,Planks,CartWheel,Caster}) => {
+    loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
+      this.b.cartBase.install(Flatbed);
       this.b.cartBed.install(Planks);
       this.b.cartWheel.install(CartWheel);
       this.b.cartCaster.install(Caster);
