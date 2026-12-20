@@ -24,7 +24,9 @@ export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece
   const right = via ? via.pos.distanceTo(b.pos) : 0;
   // Which way the line hung when built: a cut end swings down from there.
   const hang = a.pos.clone().sub(via?.pos ?? b.pos).normalize();
-  return { a, b, via, left, right, hang, length: left + right + (cable.slack ?? 0) };
+  const axle = via && new Vector3().crossVectors(hang, b.pos.clone().sub(via.pos));
+  if (axle && axle.lengthSq() < 1e-6) axle.crossVectors(hang, Math.abs(hang.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0));
+  return { a, b, via, left, right, hang, axle: axle?.normalize(), length: left + right + (cable.slack ?? 0) };
 }
 type Route = NonNullable<ReturnType<typeof cableRoute>>;
 type Stroke = (a: Vector3, b: Vector3, width: number, tint: string) => void;
@@ -89,8 +91,9 @@ function dangle(draw: Stroke, from: Vector3, rest: Vector3, length: number, secs
     prev.copy(next);
   }
 }
-/** A cut cable: one end hangs from what still holds it, a short end from the load. */
+/** A cut cable: the pulley stays, one end hangs from what still holds it, a short end from the load. */
 export function drawCut(route: Route, secs: number, draw: Stroke, color: string) {
+  if (route.via && route.axle) sheave(draw, route.via.pos, route.axle, back.copy(route.hang), 0);
   dangle(draw, route.via?.pos ?? route.b.pos, route.hang, Math.min(2.5, Math.max(0.3, route.left / 2)), secs, color);
   dangle(draw, route.a.pos, back.copy(route.hang).negate(), 0.45, secs, color);
 }
@@ -137,8 +140,10 @@ export function drawCable(route: Route, draw: Stroke, color: string) {
     draw(prev, next, 0.054, color);
     prev.copy(next);
   }
-  // The two cheek plates sit either side of the rope groove.
-  const turn = (d1 - route.left - (d2 - route.right)) / 0.358;
+  sheave(draw, pivot, axis, left, (d1 - route.left - (d2 - route.right)) / 0.358);
+}
+// The two cheek plates sit either side of the rope groove.
+function sheave(draw: Stroke, pivot: Vector3, axis: Vector3, left: Vector3, turn: number) {
   draw(hubA.copy(pivot).addScaledVector(axis, -0.044), hubB.copy(pivot).addScaledVector(axis, 0.044), 0.357, iron);
   for (const side of [-1, 1]) {
     draw(hubA.copy(pivot).addScaledVector(axis, side * 0.038), hubB.copy(pivot).addScaledVector(axis, side * 0.07), 0.414, oak);
