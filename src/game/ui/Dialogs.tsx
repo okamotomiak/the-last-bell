@@ -51,7 +51,7 @@ function Drafts({ close }: { close: () => void }) {
 }
 function LearnTraps() {
   const ok=useGame(g=>g.phase==='build'&&!g.ground&&!g.arrival&&(g.screen==='play'||g.screen==='title'));
-  return ok ? <button type="button" className="item" onClick={practiceTraps}><Icon n="fasten" size={23} /><span>Trap lessons · Practice without changing your yard</span></button> : null;
+  return ok ? <button type="button" className="item" onClick={() => practiceTraps()}><img src="/ui/icons/rope.webp" alt="" width={23} height={23}/><span>Trap lessons · Practice without changing your yard</span></button> : null;
 }
 function Help({ close }: { close: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches;

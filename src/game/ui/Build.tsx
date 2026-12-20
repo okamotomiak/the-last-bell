@@ -66,6 +66,7 @@ function Tile({ t, left, kits }: { t: Tool; left: number; kits: boolean }) {
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
 export function Dock() {
+  const practice = useGame(g => !!g.practice);
   const drawing = useDrawing();
   const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), [far, setFar] = useState<'next' | 'back' | null>(null);
   useEffect(() => { const r = rail.current; if (!r) return; const look = () => setFar(r.scrollWidth <= r.clientWidth + 2 ? null : r.scrollLeft + r.clientWidth < r.scrollWidth - 30 ? 'next' : 'back'), o = new ResizeObserver(look); o.observe(r); look(); r.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); r.removeEventListener('scroll', look); }; }, [s]);
@@ -92,12 +93,12 @@ export function Dock() {
         {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} kits={t==='logroll' && !s.fixed && s.allowed.includes('post') && s.allowed.includes('beam')} />)}{g.kinds.includes('logroll') && <TrapTile />}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
-      <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
+      {!practice && <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>}
     </section>
   );
 }
 /** Opens this object's page in the field guide. */
-export const About = ({ id }: { id: string }) => (id === 'erase' || !canRead() ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
+export const About = ({ id }: { id: string }) => (useGame(g=>!!g.practice) || id === 'erase' || !canRead() ? null : <button type="button" className="about" onClick={() => openGuide(id)}>About this</button>);
 /** What the chosen tool does, or what the ghost would cost, or why it cannot stand there. */
 function KitHint() {
   const s=useScenario();
@@ -170,7 +171,7 @@ export function Adjust() {
     </div>
   );
 }
-function Inspector() {
+export function Inspector() {
   const { sel, bp, sv, sid, edit, mend, heal, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'heal', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
   const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect vellum" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for {salvageValue(r) < 1 ? "under 1" : Math.round(salvageValue(r))} credits</button>}</aside>;
   if (!kind) return null; const name = u && humanName(u), a = about(kind)!, joints = p ? bp.fastenings.filter(f => f.a === sel || f.b === sel) : [], wood = p && isWood(p.kind), fix = live && sv && p ? repairCost(sv, p.id) : 0;

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { attached, place, wireOffset } from '../editing.ts';
@@ -120,6 +120,10 @@ function HangPreview({ p, post, cargo, invalid }: { p: Piece; post?: Piece; carg
 
 function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }) {
   const [drop, setDrop] = useState<Deadfall>();
+  const hangButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (drop && useGame.getState().practice) hangButton.current?.scrollIntoView({block:'nearest'});
+  }, [drop]);
   const [count, setCount] = useState(3);
   const [rear, setRear] = useState('');
   const sv = useGame(g => g.sv);
@@ -220,6 +224,8 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
       <button
         type="button"
         className="btn"
+        ref={hangButton}
+        data-hang={mode}
         disabled={invalid}
         onClick={() => {
           const game = useGame.getState();

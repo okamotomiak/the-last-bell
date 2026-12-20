@@ -83,10 +83,17 @@ for (const t of ['select', 'post', 'beam', 'stone', 'fasten', 'erase', 'archer',
 const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext']);
 function keys(e: KeyboardEvent) {
   const el = e.target as HTMLElement, g = useGame.getState(), alt = e.altKey && !e.getModifierState('AltGraph'), mod = (e.metaKey || e.ctrlKey) && !e.getModifierState('AltGraph'), k = e.key.toLowerCase();
-  if (g.practice || e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
-  if (k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
+  if (e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
+  if (!g.practice && k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
   if (g.screen !== 'play' || g.dialog || typing(el) || alt) return;
   if (mod) { if (g.ground || g.leaving || g.ending || !open4work(g) || !(k === 'z' || (k === 'y' && e.ctrlKey))) return; e.preventDefault(); if (k === 'y' || e.shiftKey) g.redo(); else g.undo(); return; }
+  if (g.practice) {
+    if (k === 'escape' && (g.tool !== 'select' || g.sel)) { e.preventDefault(); escape(); return; }
+    if (nudgeKey(e)) return;
+    const action = meaning(e, here(g), g.own, g.single);
+    if (action && ['select','post','beam','stone','fasten','erase','turn','raise','lower','tilt','snap','remove','last','copy','pick','away'].includes(action) && (!e.repeat || HELD.has(action))) DO[action]?.(e);
+    return;
+  }
   if (k === 'escape') { if (!e.repeat) escape(); return; } if (g.leaving || g.ending || el.closest('.menu[open]')) return;
   if (e.code === 'Space') { // on a button it presses that button. In the yard it pauses a siege, and never starts one
     if (el.closest('button, summary, a, input')) return; e.preventDefault(); if (e.repeat) return; if (g.phase === 'build') g.say('Press the start button when you are ready.'); else toggle(); return;

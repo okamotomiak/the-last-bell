@@ -67,3 +67,13 @@
 .fixed-tools .tile[aria-pressed='true'] { background: none; box-shadow: none; color: var(--color-chalk); border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; }
 .dock .go.start { padding-inline: 16px; max-width: none; white-space: nowrap; }
 @media (max-height: 560px), (max-width: 740px) { .rail .tile { height: 64px; padding-top: 3px; } .rail .tile img { width: 30px; height: 30px; } .vellum, .panel.vellum { border-image-width: 22px; border-image-outset: 8px; } }
+
+/* The painted surface stays dark when selected. Keep its label legible. */
+.rail .tile[aria-pressed='true'] span { color: #ffda90; }
+.fixed-tools .rope-tile img { width: 27px; height: 27px; object-fit: contain; }
+@media(max-height:600px),(max-width:900px){
+  .fixed-tools .rope-tile img { width: 22px; height: 22px; }
+}
+/* Let clicks through the gaps when the build controls wrap over the yard. */
+.above .adjust, .above .hand { pointer-events:none; }
+.above .adjust > :not(.hand), .above .hand > * { pointer-events:auto; }

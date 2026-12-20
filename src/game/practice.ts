@@ -4,12 +4,20 @@ import { practiceYard } from './trapLessons.ts';
 
 // Borrow the renderer, keeping the original build and undo stack by reference.
 // The practice controls never open a scenario or start the battle worker.
-export function practiceTraps() {
+export function practiceTraps(onReturn?: () => void) {
   const g = useGame.getState();
   if (g.practice || g.phase !== 'build' || g.ground || g.arrival || g.leaving) return;
   const site = practiceYard();
   const {
     screen,
+    yaw,
+    roll,
+    lift,
+    fastenWith,
+    wall,
+    stand,
+    snap,
+    isolate,
     sid,
     bp,
     past,
@@ -37,6 +45,14 @@ export function practiceTraps() {
     g.set({
       practice: undefined,
       screen,
+      yaw,
+      roll,
+      lift,
+      fastenWith,
+      wall,
+      stand,
+      snap,
+      isolate,
       sid,
       bp,
       past,
@@ -60,6 +76,7 @@ export function practiceTraps() {
       toast,
       home: useGame.getState().home + 1,
     });
+    onReturn?.();
   };
   g.set({
     practice: { site, leave },
@@ -75,6 +92,7 @@ export function practiceTraps() {
     side: false,
     overlay: false,
     cinema: false,
+    isolate: false,
     coach: -1,
     news: null,
     tag: null,
