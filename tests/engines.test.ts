@@ -94,10 +94,10 @@ test('free aim opens a log wall in a few shots, and catapult and ballista need m
   const logs = D('sandbox', row('post', 9, -3.1, 0.775, 0)), wall = D('sandbox', heap(3));
   for (const [t, z] of [['catapult', 13], ['trebuchet', 24], ['ballista', 13]] as const) { const a = first(t, logs, z), b = first(t, wall, z); console.log(`# ${t}: logs ${a.at} shots, stone ${b.at} shots, ${a.ms.toFixed(3)} ms a tick`); assert.ok(a.at >= 1 && a.at <= 5, `${t} logs ${a.at}`); assert.ok(b.at >= 1 && b.at <= 14, `${t} stone ${b.at}`); if (t === 'trebuchet') assert.ok(b.at >= a.at, `${t}: stone ${b.at}, logs ${a.at}`); else assert.ok(b.at > a.at, `${t}: stone ${b.at}, logs ${a.at}`); } // a trebuchet stone is too heavy for either
 });
-test('a home mangonel wrecks engines in about 3, 5 and 2 hits, and leaves burnable rubble', () => {
+test('a home mangonel wrecks engines in about 2, 3 and 1 hits, and leaves burnable rubble', () => {
   // Let the durability test run until the wreck, even if losing an arm has
   // already sent the raiders away and would normally end the battle.
-  for (const [type, lo, hi] of [['catapult', 3, 4], ['trebuchet', 4, 6], ['ballista', 2, 3]] as const) {
+  for (const [type, lo, hi] of [['catapult', 2, 3], ['trebuchet', 2, 4], ['ballista', 1, 2]] as const) {
     const bp = armed('mangonel'), id = `${type}-1`;
     // Keep the loader working when the dismounted crew counterattacks.
     bp.units.push({ id: 'guard-2', kind: 'guard', x: 1, y: 0, z: 2, yaw: 0 });
@@ -112,15 +112,15 @@ test('a home mangonel wrecks engines in about 3, 5 and 2 hits, and leaves burnab
     assert.ok(r.sim.units.raiders.every(u => u.engine === null && u.seat === null), 'crew let go'); assert.ok(of(r.events, 'fired').length >= hits);
   }
 });
-test('rams stand about 4 stones and towers 6, and a tower struck hard enough goes over', () => {
-  for (const [type, lo, hi] of [['ram', 3, 5], ['tower', 5, 7]] as const) { const r = run(armed('mangonel'), { ...box, duration: 90, engines: [spec(type, 1, 14, { crew: 0 })] }), n = of(r.events, 'hurt', `${type}-1`).length + 1; assert.ok(of(r.events, 'wrecked').length, show(r.events)); assert.ok(n >= lo && n <= hi, `${type} took ${n}`); }
+test('rams stand about 3 stones and towers 4, and a tower struck hard enough goes over', () => {
+  for (const [type, lo, hi] of [['ram', 2, 4], ['tower', 3, 5]] as const) { const r = run(armed('mangonel'), { ...box, duration: 90, engines: [spec(type, 1, 14, { crew: 0 })] }), n = of(r.events, 'hurt', `${type}-1`).length + 1; assert.ok(of(r.events, 'wrecked').length, show(r.events)); assert.ok(n >= lo && n <= hi, `${type} took ${n}`); }
   const sim = new Simulation(RAPIER, empty, { ...box, engines: [spec('tower', 0, 5, { crew: 0, hp: 50 })] }); for (let i = 0; i < 300; i++) { if (i === 100) engine(sim, 'tower-1').b.rb.applyImpulseAtPoint({ x: 0, y: 0, z: 12000 }, { x: 0, y: 4.5, z: 5 }, true); sim.step(); } assert.match(of(sim.drain().events, 'wrecked')[0]?.inferred ?? '', /tipped over/);
 });
 test('engines trade blows: catapult and mangonel can each wreck the other', () => {
   const r = run(armed('mangonel'), { ...box, duration: 60, engines: [spec('catapult', 1, 14, { aim: 'engine', hp: 9 })] }); assert.match(of(r.events, 'wrecked', 'mangonel-1')[0]?.inferred ?? '', /Catapult 01/);
 });
 test('home ballista: flat, on time, in its arc, and never through its own wall', () => {
-  const s: Scenario = { ...box, duration: 24, engines: [spec('catapult', 2, 14, { aim: 'bell' })] }, open = run(armed('ballista'), s); assert.ok(of(open.events, 'fired').length >= 3); assert.ok(of(open.events, 'wrecked', 'catapult-1').length + of(open.events, 'part', 'catapult-1').length, 'three bolts are enough to stop it');
+  const s: Scenario = { ...box, duration: 24, engines: [spec('catapult', 2, 14, { aim: 'bell' })] }, open = run(armed('ballista'), s); assert.ok(of(open.events, 'fired').length >= 2); assert.ok(of(open.events, 'wrecked', 'catapult-1').length + of(open.events, 'part', 'catapult-1').length, 'two bolts are enough to stop it');
   const wall = armed('ballista'), shut = run({ ...wall, pieces: [...wall.pieces, ...D('sandbox', heap(5)).pieces] }, s); assert.equal(of(shut.events, 'fired').length, 0); const said = of(shut.events, 'blocked', 'ballista-1'); assert.ok(said.length >= 1 && said.every((e, i) => !i || e.tick - said[i - 1].tick >= 1200), 'says so, at most every 20 s');
   const turned = armed('ballista'); turned.pieces[0].yaw = 90; turned.units[0] = { ...turned.units[0], x: -1.2, z: -2 }; assert.equal(of(run(turned, s).events, 'fired').length, 0, 'out of its arc');
 });
@@ -201,10 +201,25 @@ test('a fire arrow rarely takes hold on a siege tower, the crew beat out a small
 });
 
 test('stones break the part of an engine they hit: a tower without its top cannot dock, a ram without its beam cannot batter, an engine without its arm cannot shoot until it is mended', () => {
-  const pelt = (type: EngineSpec['type'], up: number, ahead: number, n: number, each?: (s: Simulation) => void) => { // stones of 60 kg from the right, at one height
-    const r = run(D('timber', stones(5)), { ...alcove, duration: 45, engines: [spec(type, 0.5, 11)] }, {}, s => { each?.(s); const e = s.engines.find(`${type}-1`); if (e?.alive && s.tick >= 150 && s.tick < 150 + 40 * n && (s.tick - 150) % 40 === 0) { const p = s.pos(e.b), q = s.rotation(e.b), f = rot(q, [0, 0, 1]); s.boulder([p[0] + 2.6 + f[0] * ahead, p[1] + up, p[2] + f[2] * ahead], [-9, 0.8, 0], 60, 'home'); } });
+  const pelt = (type: EngineSpec['type'], up: number, ahead: number, n: number, each?: (s: Simulation) => void, hp = 1) => { // stones of 60 kg from the right, at one height
+    const r = run(D('timber', stones(5)), { ...alcove, duration: 45, engines: [spec(type, 0.5, 11, { hp })] }, {}, s => { each?.(s); const e = s.engines.find(`${type}-1`); if (e?.alive && s.tick >= 150 && s.tick < 150 + 40 * n && (s.tick - 150) % 40 === 0) { const p = s.pos(e.b), q = s.rotation(e.b), f = rot(q, [0, 0, 1]); s.boulder([p[0] + 2.6 + f[0] * ahead, p[1] + up, p[2] + f[2] * ahead], [-9, 0.8, 0], 60, 'home'); } });
     const e = r.sim.engines.find(`${type}-1`), out = { parts: of(r.events, 'part').map(x => x.observed), docked: of(r.events, 'docked').length, hits: of(r.events, 'chop', `${type}-1`).length, fired: of(r.events, 'fired', `${type}-1`).length, alive: !!e?.alive, lost: e?.b.lost, wood: r.sim.bodies.filter(b => b.parent === `${type}-1` && !b.gone).length, bad: r.sim.bodies.some(b => !b.gone && r.sim.pos(b).some(x => !Number.isFinite(x) || Math.abs(x) > 80)) }; r.sim.free(); return out; };
-  const top = pelt('tower', 1.9, 0, 4), low = pelt('tower', -2.1, 0, 4), roof = pelt('ram', 0.75, 0, 3), beam = pelt('ram', 0, 1.45, 3), arm = pelt('catapult', 0.4, 0, 2); console.log('# ' + JSON.stringify({ top, low, roof, beam, arm }));
+  const top = pelt('tower', 1.9, 0, 4), low = pelt('tower', -2.1, 0, 4), roof = pelt('ram', 0.75, 0, 3), beam = pelt('ram', 0, 1.45, 3), arm = pelt('catapult', 0.4, 0, 2, undefined, 1.5); // stones hit engines hard: a sturdier one, so the arm goes before the rest console.log('# ' + JSON.stringify({ top, low, roof, beam, arm }));
   assert.match(top.parts[0], /top floor/); assert.equal(top.docked, 0); assert.ok(top.alive && top.wood >= 4); assert.match(low.parts[0], /wheels/); assert.match(roof.parts[0], /roof/); assert.match(beam.parts.join(), /beam/); assert.equal(beam.hits, 0); assert.match(arm.parts[0], /arm/); for (const x of [top, low, roof, beam, arm]) assert.ok(!x.bad);
   const sim = new Simulation(RAPIER, armed('mangonel'), box), m = engine(sim, 'mangonel-1'); m.b.lost = 1; assert.ok(sim.engines.lame(m)); m.b.wear = 0; sim.engines.mended(m.b); assert.ok(!sim.engines.lame(m)); sim.free();
+});
+test('engines fight engines: a bolt goes through everyone in line, a stone bursts into chips, crews stay at their engine, and an engine under fire answers', () => {
+  const sim = new Simulation(RAPIER, armed('ballista'), { ...box, engines: [spec('catapult', 1, 14, { crew: 0 })] }), T = (sim.engines as unknown as { throwing: { track(b: unknown, by: string, acc: V3): void } }).throwing;
+  const line = [6, 7, 8, 9].map(z => sim.units.recruit('footman', 0, z)), near = [4.6, 5.5, 7].map(x => sim.units.recruit('footman', x, 11)), guard = sim.units.find('guard-1')!; let close: Person | null = null;
+  const hold = () => [...line, ...near, ...(close ? [close] : [])].forEach(u => { if (u.state === 'down') return; const z = line.includes(u) ? 6 + line.indexOf(u) : u === close ? -3.2 : 11, x = u === close ? 2.5 : line.includes(u) ? 0 : u.x; u.b.rb.setTranslation({ x, y: u.y, z }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.x = x; u.z = z; u.stress = 0; });
+  for (let i = 0; i < 90; i++) { hold(); sim.step(); }
+  assert.equal(guard.engine, 'ballista-1', 'the guard works the ballista'); const crewed = guard.engine; close = sim.units.recruit('footman', 2.5, -3.2);
+  const bolt = sim.make('bolt-t', 'ballista-1', 'bolt', [0.05, 1.3, 0.05], [0, 1.15, 3], [0, 0, 0, 1], false, { mass: 18, side: 'home' }); bolt.rb.setLinvel({ x: 0, y: 0.6, z: 38 }, true); T.track(bolt, 'ballista-1', [0, 0, 0]);
+  const stone = sim.boulder([4, 4, 11], [0, -6, 0], 140, 'raid', 'catapult-1'); T.track(stone, 'catapult-1', [0, 0, 0]);
+  for (let i = 0; i < 90; i++) { hold(); sim.step(); }
+  assert.deepEqual(line.map(u => u.state === 'down'), [true, true, true, true], 'all four in line');
+  assert.deepEqual(near.map(u => u.maxHp - u.hp), [2, 1, 0], 'chips: hard close by, less further out, none past reach'); assert.ok(sim.drain().events.some(e => e.type === 'shatter'));
+  assert.equal(guard.engine, crewed, 'a raider a few steps off does not pull the crew away'); sim.free();
+  let answered = false; const r = run(armed('mangonel'), { ...box, duration: 30, engines: [spec('catapult', 1, 14, { aim: 'bell' })] }, {}, s => { const c = s.engines.find('catapult-1'), m = s.engines.find('mangonel-1'); if (m && m.shots > 0 && c?.pick?.who === 'mangonel-1') answered = true; });
+  assert.ok(answered, show(r.events));
 });

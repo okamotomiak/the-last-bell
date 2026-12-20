@@ -8,7 +8,7 @@ import type { Engine, Engines, Lane } from './engines.ts';
 
 /** A chosen shot. The crew can still change its aim until release. */
 export interface Pick { who: string | null; to: V3; T: number; noted: V3 }
-interface Flying { b: Body; by: string; acc: V3; vel: V3; people: number; hit: number }
+interface Flying { b: Body; by: string; acc: V3; vel: V3; people: number; hit: number; through?: Set<string> }
 interface Kit { cad: number; mass: number; /** ticks between choosing and loosing */ lead: number; /** steepness of the throw, best first, or a flat speed */ pitch: number[]; speed: number; min: number; max: number; arc: number; wide: number; up: number; r: number }
 const rad = Math.PI / 180;
 export const KIT: Partial<Record<EngineType, Kit>> = {
@@ -104,7 +104,7 @@ export class Throw {
   private choose(e: Engine, K: Kit): Pick | null {
     const last = e.last ? this.S.body(e.last) : undefined; if (last && !isWooden(last) && isPiece(last) && dist(this.S.pos(last), last.home) < 0.3) e.baffled = Math.min(5, e.baffled + 1);
     if (e.side === 'raid' && last && isPiece(last) && e.mark) this.learn(e, last); e.last = null;
-    const list = e.side === 'home' ? this.homeTargets(e, K) : this.raidTargets(e), from0 = this.S.pos(e.b); let blocked = false;
+    const list = e.side === 'home' ? this.homeTargets(e, K) : this.raidTargets(e, K), from0 = this.S.pos(e.b); let blocked = false;
     for (const t of list.slice(0, 8)) {
       if (e.avoid && dist(e.avoid, t.p) < 2.5) continue; const D = Math.hypot(t.p[0] - from0[0], t.p[2] - from0[2]); const reach = 'target' in t ? 72 : K.max;
       if (D < K.min || D > reach) continue;
@@ -148,7 +148,7 @@ export class Throw {
   private knots(L: Person[]) { const U = this.S.units, P = L.map(u => U.at(u)); return L.map((u, i) => ({ b: u.b as Body | null, p: P[i], n: P.filter(q => dist(q, P[i]) < 1.8).length + (u.type === 'captain' ? 1 : 0) })).sort((a, b) => b.n - a.n); }
   /** Pieces still doing their job, with how much rests above them. */
   standing() { const S = this.S; return S.bodies.filter(b => !b.gone && !b.frame && !b.parent?.startsWith('masonry-') && b.side !== 'raid' && ((isPiece(b) && (!b.shifted || b.rb.translation().y > 0.75) && !(b.parent && this.E.find(b.parent))) || b.kind === 'gate' || (b.kind === 'bridge' && b.aux < 0.5))); }
-  private raidTargets(e: Engine): { b: Body | null; p: V3 }[] {
+  private raidTargets(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
     const S = this.S, at = S.pos(e.b), want = e.spec?.aim ?? 'wall', out: { b: Body | null; p: V3 }[] = [], home = () => this.people('home');
     // Crews range in on a stretch of wall, then alternate with shots at the
     // defenders and the inner stronghold. Every throw still flies through Rapier.
@@ -175,7 +175,9 @@ export class Throw {
     };
     // a wall that held them off still shields the bell: with nobody in sight they start on it again
     if (this.duds.size && this.standing().length && !walls().length && !home().length) { this.duds.clear(); this.beaten.clear(); }
-    for (const a of new Set([want, 'wall', 'unit', ...(this.standing().length ? [] : ['bell'])])) { const L = by[a]().slice(0, 5); out.push(...L); if (out.length >= 5) break; }
+    // an engine of theirs that is shooting and in reach is answered first
+    const duel = this.E.list.some(o => o.side === 'home' && o.alive && o.type !== 'rocks' && o.shots > 0 && Math.hypot(S.pos(o.b)[0] - at[0], S.pos(o.b)[2] - at[2]) <= K.max);
+    for (const a of new Set([...(duel ? ['engine'] : []), want, 'wall', 'unit', ...(this.standing().length ? [] : ['bell'])])) { const L = by[a]().slice(0, 5); out.push(...L); if (out.length >= 5) break; }
     return out;
   }
   private homeTargets(e: Engine, K: Kit): { b: Body; p: V3 }[] {
@@ -237,19 +239,44 @@ export class Throw {
     for (const f of this.air) {
       const b = f.b; if (b.gone) { done.add(f); continue; } if (f.hit) { if (S.tick - f.hit > 360) { done.add(f); if (b.kind === 'bolt') S.later(() => S.remove(b)); } continue; }
       const y = b.rb.translation().y; if (y < -3 || (y < -0.4 && (S.s.moats ?? []).some(m => inRect(m, b.rb.translation().x, b.rb.translation().z)))) { f.hit = S.tick; continue; }
-      const c = b.fresh; if (!c || c.J < 20) continue; const o = S.body(c.by), bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : 'a rock from above';
+      const bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : 'a rock from above';
+      if (bolt && f.people) this.onward(f, from); // already through someone: on through whoever else stands in line
+      const c = b.fresh; if (!c || c.J < 20) continue; const o = S.body(c.by);
       if (o?.kind === 'unit') {
-        const u = S.units.of(o); if (!u || (!bolt && b.mass! > 30)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); continue; }
-        S.units.hurt(u, bolt ? 3 : 2, f.by, `Hit by ${from}`, bolt ? 'bolt' : 'blow', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
-        if (bolt && !f.people++) { b.rb.setLinvel(v(mul(f.vel, 0.7)), true); b.col.setCollisionGroups(0xfffffffc); } else f.hit = S.tick; continue;
+        const u = S.units.of(o); if (!u || (!bolt && b.mass! > 30)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); this.shatter(f); continue; }
+        if (bolt) { this.pierce(f, u, from); b.col.setCollisionGroups(0xfffffffc); continue; } // from here on people are found by hand, below
+        S.units.hurt(u, 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
       }
-      f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt || !o || o.kind === 'engine') continue;
+      f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt) this.shatter(f); if (!bolt || !o || o.kind === 'engine') continue;
       const d = mul(f.vel, 1 / (len(f.vel) || 1)), why = `Split by ${from}`;
       if (isRigid(o)) S.damage(o, 0.12 / S.T.woodStrength, f.by, 'Struck', c.at);
       else if (isPiece(o) && isWooden(o)) { if (o.frame || S.T.woodStrength > 1.6) S.damage(o, 0.3 / S.T.woodStrength, f.by, 'Struck', c.at); else if (!S.split(o, c.at, f.by, c.J, why)) S.damage(o, 0.6, f.by, 'Struck', c.at); }
       else if (isPiece(o)) o.rb.applyImpulseAtPoint(v(mul(d, 420)), v(c.at), true);
     }
     if (done.size) this.air = this.air.filter(f => !done.has(f));
+  }
+  /** A bolt kills whoever it goes through, loses a little speed, and flies on. */
+  private pierce(f: Flying, u: Person, from: string) {
+    const S = this.S; (f.through ??= new Set()).add(u.id); f.people++; S.units.hurt(u, Math.max(3, Math.min(u.hp, 5)), f.by, `Hit by ${from}`, 'bolt', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
+    f.vel = mul(f.vel, 0.85); f.b.rb.setLinvel(v(f.vel), true); if (len(f.vel) < 12) { f.hit = S.tick; f.b.rb.setLinearDamping(0.02); }
+  }
+  /** People the bolt passed this tick, found by hand once it no longer collides with them. */
+  private onward(f: Flying, from: string) {
+    const p = this.S.pos(f.b), d = mul(f.vel, 1 / HZ), q = sub(p, d), L2 = d[0] * d[0] + d[2] * d[2] || 1;
+    for (const u of this.S.units.list) {
+      if (f.hit || u.b.gone || u.state === 'down' || f.through?.has(u.id)) continue;
+      const k = clamp(((u.x - q[0]) * d[0] + (u.z - q[2]) * d[2]) / L2, 0, 1), y = q[1] + d[1] * k;
+      if (Math.hypot(q[0] + d[0] * k - u.x, q[2] + d[2] * k - u.z) < u.r + 0.08 && Math.abs(y - u.y) < u.hh + u.r) this.pierce(f, u, from);
+    }
+  }
+  /** A thrown stone bursts where it strikes: chips fly and cut whoever stands near. */
+  private shatter(f: Flying) {
+    const S = this.S, e = this.E.find(f.by); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel') || f.people) return; f.people = 1; // once
+    const p = S.pos(f.b), r = 1.2 + f.b.mass! / 175; S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
+    for (const u of S.units.list) {
+      if (u.b.gone || u.state === 'down') continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
+      S.units.hurt(u, d < r / 2 ? 2 : 1, e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
+    }
   }
 }
 /** Turns a bolt's long axis (y) along d. */

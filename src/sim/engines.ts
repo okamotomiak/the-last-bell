@@ -47,7 +47,7 @@ export { HANDS };
 /** What can break off, one bit each: 1, 2, 4. A part goes when hits on it add up to BREAK of the engine's strength. */
 export const PARTS: Record<EngineType, string[]> = { tower: ['its top floor and ramp', 'the hides on its front', 'two wheels'], ram: ['its roof', 'its beam', 'two wheels'], catapult: ['its arm'], trebuchet: ['its arm'], ballista: ['its bow'], mangonel: ['its arm'], rocks: [] };
 const BREAK = 0.5, /** an arm is all an engine has, so it holds longer */ ARM = 0.7;
-const HIT = 470; // N s that count as one hit
+const HIT = 470, SHOT = 1.5; // N s that count as one hit; a stone or bolt striking an engine square does half again what its push alone would
 export const ROCKS = { n: 8, mass: 28, reach: 2.2, drop: 1.2, gap: 72 };
 
 export class Engines {
@@ -171,7 +171,7 @@ export class Engines {
   struck(b: Body, f: Blow) {
     const e = this.byBody.get(b), S = this.sim; if (!e?.alive || S.tick < 20) return; const o = S.body(f.by), shot = o?.kind === 'boulder' || o?.kind === 'bolt'; if ((shot && o!.parent === e.id) || o?.kind === 'unit') return;
     // stones and bolts count in full. The floor only counts after a real drop, so a stone landing on top is not felt twice. Falling logs must be heavy
-    const under = f.by === 'ground' || f.at[1] < S.pos(b)[1] - b.dims[1] / 2 + 0.12, J = shot ? (f.J > 150 ? f.J : 0) : under ? (e.drop < -2.5 ? f.J * 0.6 : 0) : f.J - 250 - ENGINE[e.type].mass * 0.6; if (J <= 0) return;
+    const under = f.by === 'ground' || f.at[1] < S.pos(b)[1] - b.dims[1] / 2 + 0.12, J = shot ? (f.J > 150 ? f.J * SHOT : 0) : under ? (e.drop < -2.5 ? f.J * 0.6 : 0) : f.J - 250 - ENGINE[e.type].mass * 0.6; if (J <= 0) return;
     const from = shot && o!.parent ? o!.parent : f.by, how = shot ? `Struck by a ${o!.kind === 'bolt' ? 'bolt' : 'stone'}${o!.parent ? ` from ${label(o!.parent)}` : ''}` : under ? 'Fell' : `Struck by ${label(f.by)}`;
     if (this.harm(e, J / HIT, from, how)) return; if (!under) this.weaken(e, this.partAt(e, f.at), J / HIT, from, how, f.at);
     if (J > HIT * 0.4) S.emit('hurt', e.id, `${label(e.id)} was damaged`, f.at, { other: from, inferred: how, power: f.J });
