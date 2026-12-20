@@ -412,10 +412,19 @@ export class Units {
   }
 
   // ---- harm ----
-  struck(b: Body, f: Blow) {
-    const u = this.byBody.get(b); if (!u || u.state === 'down') return; const S = this.sim, o = S.body(f.by); if (!o || o.kind === 'unit' || o.kind === 'trap') return;
-    const lv = o.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp < 0.9 || f.J < u.mass * S.T.balance) return; // walking into something still is not a blow
-    const hard = f.J / u.mass, by = f.by; S.later(() => { if (hard > 5.5) this.hurt(u, Math.ceil((hard - 3) / 2.5), by, `Struck by ${label(by)}`, 'blow', undefined, [lv.x, lv.y, lv.z]); if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by); });
+  struck(b: Body, f: Blow): boolean {
+    const u = this.byBody.get(b); if (!u || u.state === 'down') return false;
+    const S = this.sim, o = S.body(f.by); if (!o || o.kind === 'unit' || o.kind === 'trap') return false;
+    const velocity = f.incoming ?? arr(o.rb.linvel());
+    // Contact impulse already includes mass, drop speed and the angle of impact.
+    // Keep the existing projectile thresholds. Light debris can do a single HP.
+    const hard = f.J / u.mass, by = f.by;
+    if (len(velocity) < 0.9 || hard < S.T.balance) return false;
+    S.later(() => {
+      if (hard > (f.incoming ? 3 : 5.5)) this.hurt(u, Math.ceil((hard - 3) / 2.5), by, `Struck by ${label(by)}`, 'blow', undefined, velocity);
+      if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by);
+    });
+    return true;
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)

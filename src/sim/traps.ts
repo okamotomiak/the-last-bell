@@ -1,6 +1,6 @@
 // Traps the defender lays before a siege.
 import { RACK, rackSupport, surfaceAt, type Kind, SPEC, isTrap, label, pieceQ, type Piece, type Q4, type V3 } from './model.ts';
-import { ZUP, add, clamp, qmul, rot, v } from './math.ts';
+import { ZUP, add, arr, clamp, dot, len, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
 import { able, type Person } from './units.ts';
@@ -16,7 +16,7 @@ export class Traps {
   sim: Simulation;
   private traps = new Map<string, Trap>();
   /** Logs off a rack still rolling. They pass through people and bowl them over by hand (roll), so a crowd cannot stop them. */
-  private logs: { body: Body; operator?: Person }[] = [];
+  private logs: { body: Body; hit: Set<Person>; operator?: Person }[] = [];
   private falling = new Map<Body, number>();
   private slip = new Map<Person, number>();
   private scorch = new Map<Person, number>();
@@ -176,7 +176,7 @@ export class Traps {
         const { tried } = t.task; this.clear(t); this.order(t.b.id, false, tried);
       }
     }
-    this.logs = this.logs.filter(({ body, operator }) => !body.gone && this.roll(body, operator));
+    this.logs = this.logs.filter(({ body, hit, operator }) => !body.gone && this.roll(body, hit, operator));
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down') continue;
       const p = S.pos(u.b), feet = p[1] - u.hh - u.r, walking = u.side === 'raid' && able(u);
@@ -255,22 +255,40 @@ export class Traps {
     const text = u ? label(u.id) + (manual ? ' pulled the cord and released three logs' : ' tripped the line and released three logs') : 'The rack lost its support and the logs fell';
     S.emit('trap', b.id, text, b.home, { other: u?.id, rack: u ? 'spent' : 'lost' });
     const speed = !u ? 0.2 : b.cord === undefined ? 5 : 2.6;
+    const hit = new Set<Person>();
     for (let i = 0; i < 3; i++) {
       const p = add(b.home, rot(q, [0, (i === 2 ? 0.62 : 0.225) - b.dims[1] / 2, [0.23, -0.23, 0][i]]));
       const log = S.make(b.id + 'abc'[i], b.id, 'log', [0.22, 2.3, 0.22], p, qmul(q, ZUP), false);
       log.rb.setLinvel(v(rot(q, [0, 0, speed])), true);
-      log.rb.setAngvel(v(rot(q, [speed / 0.22, 0, 0])), true); log.col.setCollisionGroups(0xfffffff4); this.logs.push({ body: log, operator: manual ? u : undefined }); // keeps rolling, through people
+      log.rb.setAngvel(v(rot(q, [speed / 0.22, 0, 0])), true); log.col.setCollisionGroups(0xfffffff4);
+      this.logs.push({ body: log, hit, operator: manual ? u : undefined });
     }
   }
 
-  /** Whoever a rolling log reaches goes down, badly hurt, once for each rack: raiders and your own people alike, but not whoever pulled the cord. Back to solid once it stops. */
-  private roll(b: Body, operator?: Person): boolean {
-    const S = this.sim, lv = b.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z); if (sp < 0.4) { b.col.setCollisionGroups(0xffffffff); return false; } if (sp < 1) return true;
+  /** Rack logs pass through units, so there is no solver impulse to read.
+   * Count one contact per person per rack, sparing the operator. */
+  private roll(b: Body, hit: Set<Person>, operator?: Person): boolean {
+    const S = this.sim, velocity = arr(b.rb.linvel()), speed = len(velocity);
+    // A rack that lost its support can start almost at rest in midair.
+    if (speed < 0.4 && S.tick > b.born && velocity[1] > -0.05) { b.col.setCollisionGroups(0xffffffff); return false; }
+    if (speed < 1) return true;
     const c = S.pos(b), a = rot(S.rotation(b), [0, b.dims[1] / 2, 0]), A = a[0] * a[0] + a[2] * a[2] || 1, by = b.parent!;
     for (const u of S.units.list) {
-      if (u.b.gone || u.state === 'down' || u.mem.log === by || u === operator) continue; const p = S.pos(u.b); if (Math.abs(p[1] - u.hh - u.r - (c[1] - b.dims[0])) > 0.6) continue;
-      const k = clamp(((p[0] - c[0]) * a[0] + (p[2] - c[2]) * a[2]) / A, -1, 1); if (Math.hypot(c[0] + a[0] * k - p[0], c[2] + a[2] * k - p[2]) > b.dims[0] + u.r) continue;
-      u.mem.log = by; S.units.hurt(u, 2, by, 'Crushed by a rolling log', 'blow', undefined, [lv.x, lv.y, lv.z]);
+      if (u.b.gone || u.state === 'down' || hit.has(u) || u === operator) continue;
+      const p = S.pos(u.b), k = clamp(((p[0] - c[0]) * a[0] + (p[2] - c[2]) * a[2]) / A, -1, 1);
+      const y = c[1] + a[1] * k;
+      const normal: V3 = [p[0] - c[0] - a[0] * k, clamp(y, p[1] - u.hh, p[1] + u.hh) - y, p[2] - c[2] - a[2] * k];
+      const gap = len(normal);
+      if (gap > b.dims[0] + u.r) continue;
+      // Only travel into the person counts. Spin around the log's axle
+      // doesn't add speed, nor does a previous drop after the log lands.
+      const approach = gap < 0.1 ? speed : dot(velocity, normal) / gap;
+      const strength = approach * (b.rb.mass() / u.mass) ** 0.75;
+      if (strength < S.T.balance) continue;
+      hit.add(u);
+      // A standard rack at running speed still deals two HP to ordinary troops.
+      const damage = Math.max(1, Math.round(strength / 4.25));
+      S.units.hurt(u, damage, by, 'Crushed by a rolling log', 'blow', undefined, velocity);
       if (u.hp > 0 && u.state !== 'fallen' && u.state !== 'recovering') S.units.topple(u, 'Bowled over by a rolling log', by);
     }
     return true;

@@ -365,7 +365,7 @@ piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
 });
 piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
   what: 'Mount the rack on a wall edge for manual release. Ground racks also have a trip line.',
-  how: ['The logs roll straight ahead at running speed and sweep legs from under everyone in the lane. Each person they reach is knocked down and badly hurt.', 'People do not stop them: they roll on through the crowd until a wall or rising ground does.'],
+  how: ['Faster, heavier logs hit harder. A log falling from a wall can strike on the way down. A glancing hit does less damage.', 'People do not stop the logs. They roll through a crowd until a wall or rising ground stops them. Each rack can hurt the same person only once.'],
   steps: ['For a deadfall, choose Trap kits and change Trap type to Drop grate or Rock chute. Set the stone count, then select the deck to edit its release. You can also hang either load between two existing posts.', 'Choose Log roll and aim it at a wall face or the edge of a deck. Rest both hooks on level timber or stone.', 'Leave a path behind the rack. Select it during battle and choose Release. The nearest available guard or mason walks over and pulls the cord.', 'Cancel release to call them back. If the wall falls, the logs fall too.', 'On open ground, turn the trip line [with {turn}|] toward the raiders. Keep your people clear.'],
   good: ['A tight group in a narrow way', 'A first shock, with archers ready behind it', 'Breaking their nerve early'],
   bad: ['Anyone who comes from the side', 'Your own wall in front of it'],

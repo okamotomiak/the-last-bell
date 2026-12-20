@@ -6,7 +6,7 @@ import { outcome } from './campaign.ts';
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ARCH, CALM, MOAT, SPEC, sizeOf, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
-import { ZUP, add, arr, axisQ, ballistic, dist, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
+import { ZUP, add, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
 import { Nav, type Solid } from './nav.ts';
@@ -26,7 +26,7 @@ export * from './tune.ts';
 export type RB = RAPIER.RigidBody;
 type Joint = RAPIER.ImpulseJoint;
 /** The hardest fresh blow a body took this tick. J impulse in N s, perp how much of it bends, by the id that struck. */
-export interface Blow { J: number; perp: number; at: V3; by: string }
+export interface Blow { J: number; perp: number; at: V3; by: string; incoming?: V3 }
 export interface Body extends BodyMeta {
   rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number;
   rest: Map<number, { F: number; t: number }>; fresh: Blow | null; sustain: number; gone: boolean;
@@ -520,6 +520,7 @@ export class Simulation {
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
     this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moveGates(); this.float();
     if (this.cables.size) solveCables(this, this.cables);
+    this.sampleLoads();
     this.w.step(this.eq); this.tick++;
     this.readContacts(); this.readLinks(); this.shots.step(); this.fire.step();
     const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0;
@@ -532,7 +533,30 @@ export class Simulation {
   }
 
   // ---- damage ----
+  // The solver can stop a heavy drop almost completely in one step. Keep
+  // incoming motion only for falling pieces and loads that can swing sideways.
+  // A wall buckling sideways still uses the ordinary structural collision rule.
+  private loads = new Map<Body, { linear: V3; spin: V3 }>();
+  private sampleLoads() {
+    this.loads.clear();
+    if (!this.units.list.length) return;
+    for (const b of this.bodies) {
+      if (b.gone || !isPiece(b) || !b.rb.isMoving()) continue;
+      const velocity = b.rb.linvel();
+      if (-velocity.y >= Math.max(0.9, Math.hypot(velocity.x, velocity.z)) || this.hanging.has(b.id))
+        this.loads.set(b, { linear: arr(velocity), spin: arr(b.rb.angvel()) });
+    }
+    for (const { a, b } of this.cables) for (const { body } of [a, b]) {
+      if (!body.gone && isPiece(body) && !this.loads.has(body) && body.rb.isMoving())
+        this.loads.set(body, { linear: arr(body.rb.linvel()), spin: arr(body.rb.angvel()) });
+    }
+  }
+
+  // A pinned person's floor reaction can exceed the blow from above. Rank moving
+  // pieces separately, leaving the original contacts intact for structural loads.
+  private pieceHits = new Map<Body, Blow>();
   private readContacts() {
+    this.pieceHits.clear();
     const dt = 1 / HZ; for (const b of this.bodies) { if (b.gone) continue; b.fresh = null; b.crush = 0; b.load *= 0.9; }
     this.eq.drainContactForceEvents(e => {
       const a = this.byCol.get(e.collider1()), b = this.byCol.get(e.collider2()), F = e.totalForceMagnitude(), dir = arr(e.maxForceDirection());
@@ -542,6 +566,14 @@ export class Simulation {
         if (!y && this.fortress && J > 380) this.fortress.hit(oc, x, J);
         const axis = rot(this.rotation(x), x.kind === 'stone' ? [1, 0, 0] : [0, 1, 0]), along = Math.abs(dir[0] * axis[0] + dir[1] * axis[1] + dir[2] * axis[2]), perp = x.kind === 'log' ? Math.sqrt(Math.max(0, 1 - along * along)) * 0.95 + 0.05 : 1;
         if (y) x.crush += was * perp;
+        const motion = x.kind === 'unit' && y && this.loads.get(y);
+        if (y && motion && J >= (x.mass ?? 0) * this.T.balance && J > (this.pieceHits.get(x)?.J ?? 0)) {
+          const at = this.contactAt(x, y), [rx, ry, rz] = sub(at, this.pos(y)), [wx, wy, wz] = motion.spin;
+          // A swinging beam's end moves faster than its centre. A brush along
+          // the surface or a person walking into a still prop isn't a strike.
+          const incoming = add(motion.linear, [wy * rz - wz * ry, wz * rx - wx * rz, wx * ry - wy * rx]);
+          if (Math.abs(dot(incoming, dir)) >= 0.9) this.pieceHits.set(x, { J, perp, at, by: y.id, incoming });
+        }
         if (!x.fresh || J * perp > x.fresh.J * x.fresh.perp) x.fresh = { J, perp, at: this.contactAt(x, y), by: y ? y.id : 'ground' };
       };
       hit(a, b, e.collider2()); hit(b, a, e.collider1());
@@ -550,7 +582,14 @@ export class Simulation {
     for (const b of this.bodies) {
       if (b.gone) continue; const f = b.fresh;
       if (this.realm && f && f.by === 'ground' && f.J > 230 && (b.kind === 'boulder' || (b.shifted && b.kind === 'stone'))) this.realm.mark(f.at, 'dent');
-      if (b.kind === 'unit') { if (f && f.by !== 'ground') this.units.struck(b, f); continue; }
+      if (b.kind === 'unit') {
+        const hit = this.pieceHits.get(b), other = f && this.body(f.by);
+        // A floor, a stationary support or another person may push back
+        // harder than the load. Only an actual stronger hit takes priority.
+        if (f && other && !this.loads.has(other) && (!hit || f.J > hit.J) && this.units.struck(b, f)) continue;
+        if (hit) this.units.struck(b, hit);
+        continue;
+      }
       if (b.kind === 'engine') { if (f) this.engines.struck(b, f); continue; }
       if (b.kind === 'ladder') { if (f) this.units.ladders.struck(b, f); continue; }
       if (b.kind === 'bell') { const h = b === this.watch ? this.watchHook : this.hook; if (f && h && f.J > h.limit) { const by = f.by; this.breaks.push(() => this.release(h, by, f.J)); } continue; }
