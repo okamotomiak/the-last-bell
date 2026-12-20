@@ -5,11 +5,11 @@ import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
-import { RopeTile, exitRopes, useDrawing } from './RopeWorkshop.tsx';
+import { exitRopes, useDrawing } from './RopeWorkshop.tsx';
 import { dropTitle, dropHint } from '../deadfalls.ts';
 import { TIE, tieLock, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
-import { TrapTile } from './TrapPlans.tsx';
+import { DesignerTile, TrapTile } from './TrapPlans.tsx';
 import { pickTool } from '../actions.ts';
 import { BUILDS, isBuild } from '../../sim/fortifications.ts';
 import type { Tool } from '../editing.ts';
@@ -19,7 +19,7 @@ import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
 import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
 import { GROUPS } from '../siege.ts';
-import { choose, useInSight } from './Build.tsx';
+import { FastenMore, choose, useInSight } from './Build.tsx';
 import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
 import { Picked } from './Review.tsx';
@@ -98,7 +98,6 @@ function mending(r: Recording, L: Ledger, only?: string): Price {
 }
 export function LongDock() {
   const drawing = useDrawing();
-  const paused = useGame(g=>!g.playing);
   useTick(); const { tool, ledger: L, rec: r, ideas, set } = usePick('tool', 'ledger', 'rec', 'ideas', 'set'), [cat, setCat] = useState<Cat>('Village'), rail = useRef<HTMLDivElement>(null); useEffect(() => { const k = CATS.find(x => x.kinds.includes(tool)); if (k) setCat(k.name); }, [tool]); useInSight(rail, tool); if (!L || !r) return <section className="dock long" />;
   const jam = L.jams?.find(j => !j.clearing) ?? L.jams?.[0];
   const fix = mending(r, L), worn = !!GOODS.find(g => (fix[g] ?? 0) >= 0.5), next = IDEAS.some(i => openTo(i, L.known)) && !L.study && Object.entries(L.sites).some(([id, s]) => id.startsWith('study') && s.done >= 1), all = small();
@@ -107,7 +106,7 @@ export function LongDock() {
       <Transport />
       <div className="fixed-tools" role="toolbar" aria-label="Tools">
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t && !drawing} title={name} onClick={() => {exitRopes();pickTool(t)}}><Icon n={t} size={24} /><span>{name}</span></button>)}
-        {paused && <RopeTile/>}
+        <DesignerTile />
         {jam && <button type="button" className="tile" data-call="true" title={`${jam.gate} is blocked. Send a villager to move the debris.`} disabled={jam.clearing} onClick={() => order({ type: 'clear', id: jam.gate })}><Icon n="erase" size={22} /><span>{jam.clearing ? 'Clearing' : 'Clear gate'}</span><i>{jam.gate}</i></button>}
         <button type="button" className="tile" disabled={!worn} title={worn ? `Mend everything that is worn, ${priceText(fix)}` : 'Nothing is worn'} onClick={() => order({ type: 'mend', id: null })}><Icon n="repair" size={24} /><span>Repair{Object.keys(L.repairs ?? {}).length ? ` (${Object.keys(L.repairs!).length})` : ''}</span>{worn && <i><Cost p={fix} have={L.stock} size={12} /></i>}</button>
         {L.broke > 0 && <button type="button" className="tile" data-call="true" title={`Clear the rubble, mend what is worn and put back ${L.broke} broken piece${L.broke > 1 ? 's' : ''}, as far as the stores go`} onClick={() => order({ type: 'rebuild' })}><Icon n="repair" size={24} /><span>Rebuild ({L.broke})</span><i><Cost p={L.again} have={L.stock} size={12} /></i></button>}
@@ -115,7 +114,7 @@ export function LongDock() {
       </div>
       <div className="shelves">
         <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
-        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => <Tile key={t} t={t} L={L} />)}{k.kinds.includes('logroll') && <TrapTile/>}</div></div>)}</div>
+        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => <Tile key={t} t={t} L={L} />)}{k.kinds.includes('logroll') && <TrapTile designer={false} />}</div></div>)}</div>
       </div>
     </section>
   );
@@ -201,8 +200,8 @@ function FirstSteps({ L }: { L: Ledger }) {
   </aside>;
 }
 export function LongRun() {
-  const { rec: r, ledger: L, playing, ideas } = usePick('rec', 'ledger', 'playing', 'ideas'); if (!r || !L || r.result) return null;
-  return <><Picked><Handle r={r} L={L} /></Picked>{!ideas && <FirstSteps L={L} />}<Crier r={r} />{!playing && <p className="panel paused" role="status"><Icon n="pause" size={18} /> Paused. You can still build and choose ideas.</p>}<Ideas /></>;
+  const { rec: r, ledger: L, playing, ideas, tool } = usePick('rec', 'ledger', 'playing', 'ideas', 'tool'), drawing = useDrawing(); if (!r || !L || r.result) return null;
+  return <><Picked><Handle r={r} L={L} /></Picked>{!ideas && <FirstSteps L={L} />}<Crier r={r} />{!playing && <p className="panel paused" role="status"><Icon n="pause" size={18} /> Paused. You can still build and choose ideas.</p>}{!playing && !drawing && tool === 'fasten' && <div className="above"><FastenMore /></div>}<Ideas /></>;
 }
 
 // ---- before and after ----

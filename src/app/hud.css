@@ -151,3 +151,12 @@
 .adjust.fasten-more { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .adjust.fasten-more > span { color: var(--color-chalk); text-shadow: 0 1px 2px #000; }
 .adjust.fasten-more .btn img { width: 22px; height: 22px; object-fit: contain; }
+/* Long Siege: idea cards and group tabs on the same painted slots as the rest. */
+.ideas-sheet .idea { background: none; border-radius: 0; box-shadow: none; border-image: var(--art-tile); padding: 12px 14px; }
+.ideas-sheet .idea[data-state='now'] { border-image: var(--art-tile-on); }
+.ideas-sheet .idea[data-state='known'] h4 { color: var(--color-ochre); }
+.dock.long .tab-of { padding-inline: 14px; min-height: 32px; }
+@media (max-height: 560px), (max-width: 740px) { .dock.long .tab-of { padding-inline: 10px; } }
+.panel.vellum :is(.btn, .go, .tile, .cmd) .num { color: inherit; }
+.stage:has(> .picked) > .paused { left: auto; right: var(--gap); transform: none; }
+.ideas-sheet .idea[data-state='shut'] :is(h4, p) { color: #a9b2b3; }

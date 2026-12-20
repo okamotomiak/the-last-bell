@@ -57,7 +57,13 @@ const SHOTS = [
     await p.waitForFunction(`(() => { const s = ${g()}; return s.sid === 'survival' && s.screen === 'play' && s.phase === 'build'; })()`, null, { timeout: 30000 });
     await p.evaluate(`(() => { const s = ${g()}; s.set({ tool: 'select', sel: null }); s.start(); s.set({ speed: 4 }); })()`);
     await p.waitForFunction(`!!document.querySelector('.ending')`, null, { timeout: 120000 }); }],
-  ['designer', async p => { await p.evaluate(`${g()}.build()`); await p.waitForTimeout(800); await p.evaluate(`document.querySelector('.designer-tile').click()`); }],
+  ['long-play', async p => { await p.evaluate(`${g()}.beginLong('easy')`);
+    await p.waitForFunction(`(() => { const s = ${g()}; return s.sid === 'long' && s.screen === 'play' && !!s.ledger; })()`, null, { timeout: 30000 });
+    await p.evaluate(`${g()}.set({ playing: false })`); await p.waitForTimeout(800); }],
+  ['long-ideas', async p => p.evaluate(`${g()}.set({ ideas: true })`)],
+  ['long-inspect', async p => p.evaluate(`(() => { const s = ${g()}; s.set({ ideas: false, sel: Object.keys(s.ledger.sites)[0] ?? null }); })()`)],
+  ['long-fasten', async p => p.evaluate(`${g()}.set({ sel: null, tool: 'fasten' })`)],
+  ['designer', async p => { await p.evaluate(`${g()}.set({ tool: 'select' })`); await p.waitForTimeout(300); await p.evaluate(`document.querySelector('.designer-tile').click()`); }],
 ];
 
 const browser = await chromium.launch({ channel: 'chrome' });

@@ -128,9 +128,10 @@ export function Tip() {
 }
 const Count = ({ label, n, min, max, go }: { label: string; n: number; min: number; max: number; go: (n: number) => void }) => <div className="count" role="group" aria-label={label}><span>{label}</span><button type="button" className="btn" aria-label={`${label}: fewer`} disabled={n <= min} onClick={() => go(n - 1)}>−</button><output>{n}</output><button type="button" className="btn" aria-label={`${label}: more`} disabled={n >= max} onClick={() => go(n + 1)}>+</button></div>;
 /** Beside the thumb: what can be done with the piece in hand. */
+export const FastenMore = () => <div className="adjust fasten-more"><span>Click where two pieces meet to tie them.</span>
+  <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/icons/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
 export function Adjust() {
-  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }); if (tool === 'fasten') return drawing || s.fixed || (phase === 'run' && playing) ? null : <div className="adjust fasten-more"><span>Click where two pieces meet to tie them.</span>
-      <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/icons/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
+  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }); if (tool === 'fasten') return drawing || s.fixed || (phase === 'run' && playing) ? null : <FastenMore />;
     if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
