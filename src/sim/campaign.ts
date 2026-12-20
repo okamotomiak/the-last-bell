@@ -460,6 +460,8 @@ const tower = defense(
   ],
   [['knight', 0, -1.25]],
 );
+// Defenders need posts, and a battle is won by its castle, not a crowd: at most about two more defenders than its castle needs.
+for (const [s, n] of [[postern, 3], [mill, 9], [fields, 10], [ford, 12], [abbey, 8], [forest, 11], [stair, 12], [moor, 14], [bridge, 11], [ash, 14], [camp, 11], [gates, 14], [tower, 11]] as const) s.crew = n;
 export const CAMPAIGN: Record<string, Scenario> = Object.fromEntries(
   [postern, mill, fields, ford, abbey, forest, stair, moor, bridge, ash, camp, gates, tower].map((s) => [s.id, s]),
 );
