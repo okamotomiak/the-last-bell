@@ -27,6 +27,7 @@ import { PeopleArt, newWalk, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
+import { hardware,drawGear } from './gearArt.ts';
 
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
 export interface Thing { meta: BodyMeta & { cargo?: string; grate?: boolean }; pose: Float32Array; wear?: number; tone?: number }
@@ -45,6 +46,7 @@ const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['typ
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
   const s = SPEC[p.kind], dims = sizeOf(p), q = pieceQ(p), log = shapeOfPart(p) === 'log', post = p.kind === 'post';
+  if(p.gear)return {meta:{...meta(p.id,'board',dims,p.kind),fitting:p},pose:at([p.x,p.y,p.z],q),wear:p.wear,tone};
   if (p.cargo) return { meta: { ...meta(p.id, 'stone', dims, p.kind), cargo: p.cargo }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
@@ -120,6 +122,7 @@ export class Painter {
   private crowns = new Set<string>();
   private fitted = new Set<string>();
   private b = {
+    ...hardware(),
     drum: new Batch(new THREE.BufferGeometry()), snarePost: new Batch(G.snareGeo(false,false)),
     peg: new Batch(new THREE.BufferGeometry()), mount: new Batch(new THREE.BufferGeometry()),
     caltrop: new Batch(new THREE.BufferGeometry(),{cap:96,cast:false}),
@@ -266,6 +269,7 @@ export class Painter {
       pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
     }
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
+    if(b.fitting){drawGear(B,b,P,Q,s,this.idx);if(lit)this.blaze(b.id,lit,d,seed);return;}
     switch (b.kind) {
       case 'log': {
         if(b.parent && b.id.endsWith('h') && !pen.sel && !s.overlay && this.idx && s.rec) {

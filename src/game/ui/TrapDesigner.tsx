@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
 import { shiftParts, turnPart, mirror, type Change } from '../workshopEdits.ts';
-import { cost, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
+import { cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { Cost } from './Long.tsx';
 import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.ts';
-import { blank, canOpen, designPlan, openDesign, scoutError, parts, type Stock } from '../designer.ts';
+import { blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { testLimit, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
@@ -25,8 +25,9 @@ import { viewpoint, type Viewpoint } from './designerSpace.ts';
 import { useDesignTest } from './useDesignTest.ts';
 import './trapDesigner.css';
 
+import { cordId, fittingTools, fittings, pruneCords } from '../../sim/fittings.ts';
 const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
-const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire'];
+const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal'];
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
 const spawn: V3 = [0, 0, 4.5];
 type Panel = 'files' | 'name' | 'lessons' | 'discard' | 'delete';
@@ -108,6 +109,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     { film } = test,
     testing = !!film || test.busy;
   const finished = !!film && film.end >= testLimit;
+  const [mechanisms, switchRack] = useState(false);
   const stock = parts.some((k) => k === tool);
   const part = bp.pieces.find((p) => p.id === selected);
   const ids = part ? [part.id, ...(group ?? []).filter((id) => id !== part.id && bp.pieces.some((p) => p.id === id))] : [];
@@ -170,6 +172,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   function activate(t: Tool, id?: string) {
     const f = id ?? (t === 'wire' || t === 'pulley' ? rope?.id : undefined);
+    if (parts.some((k) => k === t)) switchRack(Object.hasOwn(fittings, t));
     pick(t);
     markLimit(undefined);
     reflectAt(undefined);
@@ -193,10 +196,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       if (undoStack.current.length > 120) undoStack.current.shift();
       redoStack.current = [];
     }
+    const remaining = next.fastenings;
     const freed =
       id &&
       bp.pieces.some((p) => p.id === id) &&
-      bp.fastenings.some((f) => !f.cable && (f.a === id || f.b === id) && !next.fastenings.some((n) => n.id === f.id));
+      bp.fastenings.some((f) => !f.cable && (f.a === id || f.b === id) && !remaining.some((n) => n.id === f.id));
+    if (next.pieces.some((p) => p.gear?.cords?.length)) next = { ...next, pieces: pruneCords(next.pieces, next.fastenings) };
     set({ bp: next, selected: id, group: id && ids.includes(id) ? ids : undefined });
     markLimit(undefined);
     reflectAt(undefined);
@@ -238,11 +243,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     inspect(false);
   }
   function copy(p: Piece) {
-    const k = p.tree ? 'tree' : p.sawn ? 'sawn' : (p.kind as Stock);
+    const k = p.gear?.kind ?? (p.tree ? 'tree' : p.sawn ? 'sawn' : (p.kind as Stock));
     activate(k);
     configure({
       ...brush,
       stock: k,
+      ...(p.gear && { settings: { ...brush.settings, [k]: { ...p.gear, cords: undefined } } }),
       postHeight: k === 'post' ? sizeOf(p)[1] : brush.postHeight,
       cuts: { ...brush.cuts, [k]: sizeOf(p) },
       manual: k === 'brace',
@@ -253,6 +259,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     });
   }
   function restore(plan?: TrapPlan, lesson?: Lesson) {
+    switchRack(false);
     const next = plan ? openDesign(plan) : blank();
     if (typeof next === 'string') {
       warn(next);
@@ -452,6 +459,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       : pending.stake
         ? 'Set the second end across the raider’s path.'
         : 'Draw the wire on the ground. Drag across the path or tap both ends.',
+    signal: part
+      ? 'Now pick a mechanism or a rope. Adjust the cord from the trigger.'
+      : 'Pick a plate, lever, trip line or contact switch first.',
     link: 'Pick the second rope. Both will let out slack on the same crossing.',
     pulley: rope ? 'Place the wheel on a third part. Both sides share one rope.' : 'Choose the rope to run through the wheel.',
     joint: 'Tap a square to change how parts meet. Iron holds, a pin swivels, a lash can give way.',
@@ -463,7 +473,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     film?.rec.events.filter(
       (e) =>
         e.tick <= film.tick &&
-        (e.rope === 'paid' || ['release', 'split', 'shatter', 'hurt', 'down', 'fall', 'fracture'].includes(e.type)),
+        (e.device || e.rope === 'paid' || ['release', 'split', 'shatter', 'hurt', 'down', 'fall', 'fracture'].includes(e.type)),
     ) ?? [];
   const recent = visible.at(-1);
   const first = film ? firstFailure(film.rec) : null;
@@ -778,8 +788,31 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         )}
         {!testing && (
           <>
-            <h2>Parts</h2>
-            <div className="bench-parts">{parts.map(toolButton)}</div>
+            <div className="bench-row part-tabs">
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={!mechanisms}
+                onClick={() => {
+                  switchRack(false);
+                  activate('select');
+                }}
+              >
+                Materials
+              </button>
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={mechanisms}
+                onClick={() => {
+                  switchRack(true);
+                  activate('select');
+                }}
+              >
+                Mechanisms
+              </button>
+            </div>
+            <div className="bench-parts">{(mechanisms ? fittingTools : timberParts).map(toolButton)}</div>
             <h2>Tools</h2>
             <div className="bench-tools">{tools.map(toolButton)}</div>
           </>
@@ -812,6 +845,52 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 <small>{failure.inferred ?? failure.observed}</small>
               </div>
             )}
+            {film &&
+              film.tick === film.end &&
+              !finished &&
+              bp.pieces.map((p) => {
+                const g = p.gear;
+                if (!g || !['lever', 'slide', 'cart', 'contact', 'plate', 'trip'].includes(g.kind)) return null;
+                const used = film.rec.events.findLast((e) => e.id === p.id && e.mechanism)?.mechanism;
+                if (used?.used) return null;
+                const name = pieceLabel(p.id, p);
+                return (
+                  <div key={p.id} className="bench-stack">
+                    {g.kind === 'slide' ? (
+                      <div className="bench-row">
+                        {(['open', 'close'] as const).map((kind) => (
+                          <button key={kind} className="btn" onClick={() => test.cut({ kind, id: p.id })}>
+                            {kind === 'open' ? 'Open' : 'Shut'} {name}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <button type="button" className="btn" onClick={() => test.cut({ kind: 'test', id: p.id })}>
+                        {g.kind === 'lever' ? 'Pull ' : g.kind === 'cart' ? 'Roll ' : 'Test '}
+                        {name}
+                      </button>
+                    )}
+                    {g.cords
+                      ?.filter((c) => !used?.cuts?.includes(cordId(c)))
+                      .map((c) => (
+                        <button
+                          type="button"
+                          className="btn"
+                          key={cordId(c)}
+                          onClick={() => test.cut({ kind: 'sever', id: p.id, target: cordId(c) })}
+                        >
+                          Cut cord to{' '}
+                          {c.line
+                            ? 'rope'
+                            : pieceLabel(
+                                c.to,
+                                bp.pieces.find((q) => q.id === c.to),
+                              )}
+                        </button>
+                      ))}
+                  </div>
+                );
+              })}
             <div className="bench-log">
               {visible.slice(-7).map((e, i) => (
                 <button

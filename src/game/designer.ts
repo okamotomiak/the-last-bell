@@ -29,7 +29,9 @@ import { SIEGE0, siegeScenario } from './siege.ts';
 import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
-export const parts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+import { fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
+export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+export const parts = [...timberParts,...fittingTools] as const;
 export type Stock = (typeof parts)[number];
 export const bench: Scenario = {
   ...siegeScenario({ ...SIEGE0, large: true, engines: [] }),
@@ -66,7 +68,12 @@ function freshId(root: string, taken: { id: string }[]) {
 }
 
 export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll = 45): Piece {
-  const kind = k === 'tree' ? 'post' : k === 'sawn' ? 'beam' : k;
+  if(Object.hasOwn(fittings,k)){
+    const type=k as Fitting;
+    const piece=withGear(stock(bp,fittings[type].kind,yaw),type);
+    return piece;
+  }
+  const kind = k === 'tree' ? 'post' : k === 'sawn' ? 'beam' : k as Piece['kind'];
   return {
     id: freshId(kind, bp.pieces),
     kind,

@@ -1,4 +1,6 @@
 'use client';
+import {indexOf as replayIndex} from '../recording.ts';
+import {weightOfGear} from '../../sim/fittings.ts';
 import { SaveTrap } from './TrapPlans.tsx';
 import { Ropes } from './Ropes.tsx';
 import { toRoad } from '../campaign/navigation.ts';
@@ -93,23 +95,31 @@ export function Picked({ children }: { children?: ReactNode }) {
       <Icon n="eye" size={20} /> Inspect {namesIn(label(sel), r)}
     </button>;
   }
-  const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
+  const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies[replayIndex(r).liveSlot(sel,c)??-1]??r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
   const name = person ? humanName(b) : null;
+  const fitting=b?.fitting,g=fitting?.gear,evt=b&&g&&replayIndex(r).mechanismAt(b,c);
+  const motion=evt?.mechanism??fitting?.motion;
+  const official=g&&b&&phase==='run'&&!r.result&&alive(b,c)&&!fitting?.inactive&&!motion?.used;
+  const raised=!!motion?.want;
   const rack = b?.kind === 'trap' && b.type === 'logroll' && b.id === sel;
   const status = rack ? mine.findLast(e => e.id === sel && e.rack && (phase === 'run' || e.tick <= c)) : undefined;
   const assigned = status?.rack === 'walking' || status?.rack === 'pulling';
   const empty = status?.rack === 'spent' || status?.rack === 'lost' || (rack && logsSpent(r, b.slot, c));
-  if (rack) line = status?.observed ?? (empty ? 'Logs released' : b.cord !== undefined ? 'Wall rack ready. A guard or mason must reach the pull cord.' : 'Trip line armed. You can also send a guard or mason.');
+  if(g&&b&&alive(b,c))line=fitting?.inactive?'Awaiting restoration':evt?.observed??(motion?.used?'Spent this raid':'Ready');
+  else if (rack) line = status?.observed ?? (empty ? 'Logs released' : b.cord !== undefined ? 'Wall rack ready. A guard or mason must reach the pull cord.' : 'Trip line armed. You can also send a guard or mason.');
   else if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (b.type === 'villager' && n.state === 'guard' ? n.reason : DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
   else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected">
-      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
+      <header><Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} /><b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
       {b?.kind === 'engine' && b.type ? (b.born <= c
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
         : <p>Not in the yard yet</p>) : <p>{name && <span className="dim">{label(sel)} · </span>}{typeof line === 'string' ? namesIn(line, r) : line}</p>}
       {b && !person && <SaveTrap key={'save-' + root} id={root} bp={r.blueprint} />}
       <Ropes key={root} id={root} />
+      {fitting&&g&&<small className="dim">{weightOfGear({...fitting,motion})} kg{g.kind==='plate'?' · Trips at '+g.threshold+' kg':''}{motion?.used?' · Spent this raid':''}{motion?.jam?' · '+motion.jam:''}</small>}
+      {official&&g?.kind==='lever'&&<button type="button" className="btn" onClick={()=>order({type:'lever',id:sel,cancel:evt?.device==='walk'})}>{evt?.device==='walk'?'Cancel lever order':'Send guard or mason'}</button>}
+      {official&&g?.kind==='slide'&&<button type="button" className="btn" onClick={()=>order({type:'gate',id:sel,open:!raised})}>{raised?'Shut this gate':'Open this gate'}</button>}
       {rack && !empty && phase === 'run' && !r.result && alive(b, c) &&
         <button type="button" className="btn" onClick={() => order({ type: 'releaseLogs', id: sel, cancel: assigned })}>
           <Icon n={assigned ? 'close' : 'logroll'} size={20} />{assigned ? 'Cancel release' : 'Release'}

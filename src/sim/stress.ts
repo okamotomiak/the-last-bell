@@ -99,6 +99,7 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario, path?: st
         // Check every armed rig before cutting any catches. A missing catch on
         // a saved free-swinging load is intentional, not an early failure.
         scanDamage();
+        if(path?.length)for(const id of path)if(['slide','cart'].includes(sim.body(id)?.fitting?.gear?.kind??''))sim.machines.tryPart(id);
         if (path?.length) for (const f of b.fastenings) if (f.rig?.payout) sim.rigging.cutWire(f.id);
         for (const line of lines) {
           const { hold, load } = line;

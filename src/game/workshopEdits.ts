@@ -26,9 +26,19 @@ import { lengthOf, wireShift, type Knot } from './ropeEditor.ts';
 
 type Axis = 0 | 1 | 2;
 const axes = [0, 1, 2] as const;
+import { triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
 export type Measure = [label: string, axis: Axis, step: number];
 export function measures(p: Piece): Measure[] {
   if (p.tree) return [];
+  if (p.gear && !movingGear(p.gear.kind))
+    return p.gear.kind === 'trip'
+      ? [['Length', 0, 0.25]]
+      : p.gear.kind === 'plate'
+        ? [
+            ['Length', 0, 0.25],
+            ['Width', 2, 0.25],
+          ]
+        : [];
   if (p.kind === 'post')
     return [
       ['Post height', 1, 0.2],
@@ -68,12 +78,14 @@ export type StockBrush = {
   roll: number;
   foot: boolean;
   cuts?: Cuts;
+  settings?: Partial<Record<Fitting, Gear>>;
   manual?: boolean;
   lift?: number;
 };
 export function brushPart(bp: Blueprint, b: StockBrush) {
   const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
   if (p.tree) return p;
+  if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
   delete p.postHeight;
   return p;
@@ -376,13 +388,15 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     used = new Set(bp.pieces.map((p) => p.id));
   const copy = src.map((p) => {
     let n = 1;
-    while (used.has(p.kind + '-' + n)) n++;
-    const id = p.kind + '-' + n;
+    const label = p.kind;
+    while (used.has(label + '-' + n)) n++;
+    const id = label + '-' + n;
     map.set(p.id, id);
     used.add(id);
     return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }) };
   });
   const links: Fastening[] = [];
+  const joints = new Map<string, string>();
   let outside = 0;
   const taken = new Set(bp.fastenings.map((f) => f.id));
   for (const f of bp.fastenings) {
@@ -397,6 +411,7 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     while (taken.has('mirror-' + n)) n++;
     t.id = 'mirror-' + n;
     taken.add(t.id);
+    joints.set(f.id, t.id);
     t.a = map.get(f.a)!;
     t.b = map.get(f.b) ?? ground;
     if (t.cable) {
@@ -416,6 +431,14 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     }
     links.push(t);
   }
+  for (const p of copy)
+    if (p.gear) {
+      const old = p.gear;
+      p.gear = remapGear(old, map, joints, ([x, y, z]) => [-x, y, z], true);
+      outside += (old.cords?.length ?? 0) - (p.gear.cords?.length ?? 0);
+    }
+  for (const p of bp.pieces)
+    if (!map.has(p.id)) for (const c of p.gear?.cords ?? []) if ((c.line ? joints : map).has(c.to)) outside++;
   const all = [...bp.pieces, ...copy];
   const issue =
     all.length > workLimit
@@ -433,4 +456,20 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
           )
           .find(Boolean);
   return { copy, links, outside, issue: issue ?? undefined };
+}
+
+export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint | string {
+  const next = { ...p, gear },
+    pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));
+  const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, bench);
+  return why ?? { ...bp, pieces };
+}
+export function signal(bp: Blueprint, source: Piece, target: Cord): Blueprint | string {
+  const g = source.gear;
+  if (!g || !triggers(g.kind)) return 'First pick a trip line, pressure plate, lever or contact switch.';
+  if (g.cords?.some((c) => cordId(c) === cordId(target)))
+    return 'Already linked. Select the trigger to reroute or remove the cord.';
+  if (!target.line && !bp.pieces.some((p) => p.id === target.to && p.gear && !triggers(p.gear.kind)))
+    return 'Choose a mechanism or a rope to release.';
+  return configureGear(bp, source, { ...g, cords: [...(g.cords ?? []), target] });
 }

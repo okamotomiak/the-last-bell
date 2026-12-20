@@ -106,7 +106,7 @@ export class Rigging {
         !able(u) ||
         (u.type !== 'mason' && (mason || u.type !== 'guard')) ||
         this.busy(u) ||
-        s.traps.busy(u) ||
+        s.traps.busy(u) || s.machines.busy(u) ||
         u.engine ||
         u.seat ||
         u.climb ||

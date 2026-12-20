@@ -185,6 +185,10 @@ export class Index {
   /** "a|b" of the original pieces → tick their fastening let go */
   released = new Map<string, number>();
   ties = new Map<string, SimEvent[]>();
+  devices = new Map<string,SimEvent[]>();
+  mechanismAt(b:BodyMeta,tick:number){
+    return this.devices.get(b.id)?.findLast(e=>e.tick>=b.born&&e.tick<=tick&&e.mechanism);
+  }
   /** original piece → spans of fire as [from, to] ticks */
   fires = new Map<string, [number, number][]>();
   shots = new Map<number, Shot>();
@@ -264,6 +268,10 @@ export class Index {
     }
     for (; this.ne < r.events.length; this.ne++) {
       const e = r.events[this.ne];
+      if(e.device){
+        const list=this.devices.get(e.id);
+        if(list)list.push(e);else this.devices.set(e.id,[e]);
+      }
       if(e.type==='part'||e.type==='wrecked'||e.type==='repair'){
         const id = e.type==='repair' ? e.other ?? e.id : e.id;
         const k = this.slot.get(id);
@@ -277,7 +285,7 @@ export class Index {
         const events = this.ties.get(e.tie);
         if (events) events.push(e); else this.ties.set(e.tie, [e]);
       }
-      if (e.type === 'release' && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
+      if (e.type === 'release' && !e.device && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
       else if (e.type === 'ignite') this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]);
       else if (e.type === 'doused' || e.type === 'burnt') {
         const f = this.fires.get(rootId(e.id))?.at(-1);

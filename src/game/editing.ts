@@ -295,6 +295,7 @@ export const place = (g: Ghost[], sc: Scenario, kind: FastenKind = 'rope'): Edit
   }
   return seat({ ...b, pieces, units: [...(b.units ?? []), ...us], fastenings: ps.length ? [...b.fastenings, ...tie(ps.map(p => p.id), pieces, b.fastenings, sc, kind)] : b.fastenings }, sc);
 };
+import { pruneCords } from '../sim/fittings.ts';
 export const removePiece = (id: string, sc?: Scenario): Edit => b => {
   // The rack and its fitted stones form one removable load. Leave unaffected posts in the yard.
   const removed = new Set([id]);
@@ -308,7 +309,7 @@ export const removePiece = (id: string, sc?: Scenario): Edit => b => {
     const { mode, dx, dz, threshold } = f.rig;
     return { ...f, rig: { mode, dx, dz, threshold } };
   });
-  const n = { ...b, pieces: b.pieces.filter(p => !removed.has(p.id)), units: (b.units ?? []).filter(u => u.id !== id), fastenings };
+  const n = { ...b, pieces: pruneCords(b.pieces.filter(p => !removed.has(p.id)),fastenings), units: (b.units ?? []).filter(u => u.id !== id), fastenings };
   return sc ? seat(n, sc) : n;
 };
 /** A cable follows a moved endpoint or guide. Never silently cut the line by

@@ -1,0 +1,195 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import R from '@dimforge/rapier3d-compat';
+import { blank, stock, bench, designPlan, openDesign } from '../src/game/designer.ts';
+import { mirror, signal } from '../src/game/workshopEdits.ts';
+import { previewTrap, validTrapPlan } from '../src/game/trapPlans.ts';
+import { DesignTest, applyTest } from '../src/game/designerTest.ts';
+import { indexOf, newRecording } from '../src/game/recording.ts';
+import { SETTLE } from '../src/sim/tune.ts';
+import { sizeOf, type Blueprint, type Piece } from '../src/sim/model.ts';
+import { type Fitting, type Gear, cordId, weightOfGear } from '../src/sim/fittings.ts';
+import { testBuild } from '../src/sim/stress.ts';
+await R.init();
+function part(bp: Blueprint, k: Fitting, x: number, z: number, opt: Partial<Gear> = {}, y?: number) {
+  const p = stock(bp, k);
+  Object.assign(p.gear!, opt);
+  Object.assign(p, { x, z, y: y ?? sizeOf(p)[1] / 2 });
+  bp.pieces.push(p);
+  return p;
+}
+function connect(bp: Blueprint, a: Piece, b: Piece) {
+  const next = signal(bp, a, { to: b.id });
+  assert.notEqual(typeof next, 'string');
+  Object.assign(bp, next);
+}
+function gate() {
+  const bp = blank(),
+    g = part(bp, 'slide', -3, 0, { follow: true }),
+    sw = part(bp, 'contact', -3, 0, {}, 4.52),
+    alarm = part(bp, 'alarm', -5, 0);
+  connect(bp, sw, alarm);
+  return { bp, g, sw, alarm };
+}
+test('Saved mirror has its own trigger and the rotated blueprint retains a routed cord and a local rail', () => {
+  const { bp, sw, g, alarm } = gate();
+  const c = bp.pieces[1].gear!.cords![0];
+  c.via = [-0.5, -1, 0.5];
+  const reflected = mirror(
+    bp,
+    bp.pieces.map((p) => p.id),
+    0,
+  );
+  assert.equal(reflected.outside, 0);
+  assert.equal(reflected.issue, undefined);
+  assert.equal(reflected.copy[1].gear!.cords![0].to, reflected.copy[2].id);
+  assert.deepEqual(reflected.copy[1].gear!.cords![0].via, [0.5, -1, 0.5]);
+  assert.equal(mirror(bp, [alarm.id], 0).outside, 1);
+  bp.pieces.push(...reflected.copy);
+  const plan = JSON.parse(JSON.stringify(designPlan(bp, 'The sentries')));
+  assert.ok(validTrapPlan(plan));
+  assert.equal(typeof openDesign(plan), 'object');
+  const { next, error } = previewTrap(plan, { x: 0, z: 0, yaw: 90 }, blank(), bench);
+  assert.equal(error, null);
+  const f = next.pieces[1].gear!.cords![0];
+  assert.deepEqual(f.via, [0.5, -1, 0.5]);
+  assert.equal(f.to, next.pieces[2].id);
+  assert.equal(next.pieces[0].gear?.follow, true);
+  const t = new DesignTest(R, bp);
+  try {
+    t.advance(SETTLE);
+    t.sim.command({ type: 'gate', id: g.id, open: true });
+    const msg = t.advance(180).data.events;
+    assert.equal(msg.filter((e) => e.device === 'alarm').length, 1);
+    assert.ok(t.sim.machines.state(sw.id)?.used);
+    assert.equal(t.sim.machines.state(reflected.copy[1].id)?.used, undefined);
+  } finally {
+    t.free();
+  }
+});
+test('Group orders operate a standard gate and the consenting rail only. One-shot latch remains spent', () => {
+  const { bp, g } = gate(),
+    other = part(bp, 'slide', 2, 0),
+    tread = part(bp, 'trip', 2, 2);
+  bp.pieces.push({ id: 'gate-1', kind: 'gate', x: 6, y: 1.1, z: 0, yaw: 0 });
+  connect(bp, tread, other);
+  const t = new DesignTest(R, bp),
+    s = t.sim;
+  try {
+    t.advance(100);
+    s.command({ type: 'gate', id: null, open: true });
+    t.advance(190);
+    assert.equal(s.body(g.id)?.aux, 1);
+    assert.equal(s.body(other.id)?.aux, 0);
+    assert.equal(s.body('gate-1')?.aux, 1);
+    t.advance(170, { kind: 'test', id: tread.id });
+    s.command({ type: 'gate', id: null, open: false });
+    s.command({ type: 'gate', id: other.id, open: false });
+    t.advance(170);
+    assert.equal(s.body(g.id)?.aux, 0);
+    assert.equal(s.body(other.id)?.aux, 1);
+    assert.equal(s.body('gate-1')?.aux, 0);
+  } finally {
+    t.free();
+  }
+});
+test('Contact requires physical arrival. Short stop, broken cord, obstruction or a damaged rail prevent ringing', () => {
+  for (const what of ['ring', 'short', 'sever', 'block', 'broken', 'loose', 'winch']) {
+    const { bp, g, sw, alarm } = gate();
+    if (what === 'short') g.gear!.stop = 1.5;
+    if (what === 'loose') g.gear!.latch = false;
+    if (what === 'winch') g.gear!.winch = false;
+    if (what === 'block') {
+      const block = part(bp, 'slide', -3, 0, { follow: false }, 4.5);
+      block.cut = [2, 0.4, 1];
+      block.y = 3.8;
+    }
+    const t = new DesignTest(R, bp),
+      s = t.sim,
+      rec = newRecording(1, bp, bench);
+    try {
+      applyTest(rec, t.advance(100));
+      if (what === 'sever') s.machines.sever(sw.id, 'part:' + alarm.id);
+      s.command({ type: 'gate', id: g.id, open: true });
+      applyTest(rec, t.advance(36));
+      if (what === 'broken') s.damage(s.body(g.id)!, 0.7, 'troll-1', 'Damage');
+      applyTest(rec, t.advance(200));
+      const rings = rec.events.filter((e) => e.device === 'alarm');
+      assert.equal(rings.length, ['ring', 'loose'].includes(what) ? 1 : 0, what);
+      if (what === 'loose') assert.equal(s.body(g.id)!.aux, 0);
+      if (['block', 'broken'].includes(what)) assert.ok(s.body(g.id)!.aux > 0 && s.body(g.id)!.aux < 0.9);
+      if (rings.length) {
+        const b = rec.bodies.find((b) => b.id === alarm.id)!;
+        assert.equal(indexOf(rec).mechanismAt(b, rings[0].tick - 1), undefined);
+        assert.equal(indexOf(rec).mechanismAt(b, rings[0].tick)?.mechanism?.used, true);
+      }
+    } finally {
+      t.free();
+    }
+  }
+});
+test('Weight and wheel damage change travel time. Traced path shows the correct motion', () => {
+  const bp = blank(),
+    cart = part(bp, 'cart', 1.5, 0),
+    iron = part(bp, 'cart', -1.5, 0, { armor: true });
+  const t = new DesignTest(R, bp);
+  try {
+    const s = t.sim;
+    t.advance(100);
+    s.machines.tryPart(cart.id);
+    s.machines.tryPart(iron.id);
+    t.advance(35);
+    assert.ok(s.body(cart.id)!.aux > s.body(iron.id)!.aux);
+    const before = s.body(cart.id)!.aux;
+    s.damage(s.body(cart.id)!, 0.72, 'ram-1', 'Strike');
+    t.advance(110);
+    assert.equal(before, s.body(cart.id)!.aux);
+    assert.match(s.machines.state(cart.id)!.jam!, /wheel/);
+    const trail = testBuild(R, bp, bench, [cart.id]).trails!.get(cart.id)!;
+    assert.ok(trail.at(-1)!.at[2] > 3.75);
+  } finally {
+    t.free();
+  }
+});
+test('Pressure respects actual raider mass. A single soldier stays below the squad threshold', () => {
+  for (const opponent of ['scout', 'squad', 'troll'] as const) {
+    const bp = blank(),
+      plate = part(bp, 'plate', 0, 0.25, { threshold: 145 }),
+      alarm = part(bp, 'alarm', 3, 0);
+    plate.cut = [4, 0.09, 3];
+    connect(bp, plate, alarm);
+    const t = new DesignTest(R, bp, [0, 0, 4.5], opponent);
+    try {
+      const events = t.advance(300).data.events;
+      assert.equal(events.filter((e) => e.device === 'alarm').length, opponent === 'scout' ? 0 : 1, opponent);
+    } finally {
+      t.free();
+    }
+  }
+});
+test('A defender has to reach the lever. Cancelling and lack of an operator produce no action', () => {
+  for (const choice of ['pull', 'cancel', 'empty']) {
+    const bp = blank(),
+      lever = part(bp, 'lever', 0, 0),
+      alarm = part(bp, 'alarm', 2, 0);
+    connect(bp, lever, alarm);
+    if (choice !== 'empty') bp.units = [{ id: 'guard-1', kind: 'guard', x: -3, y: 0, z: 0, yaw: 0 }];
+    const t = new DesignTest(R, bp),
+      s = t.sim;
+    try {
+      t.advance(SETTLE);
+      s.command({ type: 'lever', id: lever.id });
+      t.advance(12);
+      assert.ok(!s.machines.state(lever.id)?.used);
+      if (choice === 'cancel') s.command({ type: 'lever', id: lever.id, cancel: true });
+      const events = t.advance(300).data.events;
+      assert.equal(
+        events.filter((e) => e.device === 'alarm').length,
+        choice === 'pull' ? 1 : 0,
+        choice + JSON.stringify(events.slice(-3)),
+      );
+    } finally {
+      t.free();
+    }
+  }
+});

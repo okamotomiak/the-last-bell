@@ -1,0 +1,399 @@
+// Workshop hardware is driven by the fixed-step simulation. The designer,
+// the yard and Long Siege all have a single authority for the moving leaf,
+// the switch contact and the one-use release. No render-time triggers.
+import { pieceLabel, pieceQ, obb, overlaps, type Piece, type V3, type Blueprint } from './model.ts';
+import { add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
+import { able, type Person } from './units.ts';
+import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
+import type { Simulation, Body } from './sim.ts';
+import {
+  journey,
+  cordStart,
+  cordEnd,
+  cordId,
+  movingGear,
+  triggers,
+  liquid,
+  weightOfGear,
+  type GearState,
+  type Gear,
+} from './fittings.ts';
+
+type Mechanism = { p: Piece; g: Gear; b: Body; state: GearState; along: V3; heat: Map<string, number> };
+type Job = { m: Mechanism; progress: number; until: number };
+
+function lineDistance(p: V3, a: V3, b: V3) {
+  const v = sub(b, a);
+  return dist(p, add(a, mul(v, clamp(dot(sub(p, a), v) / Math.max(0.0001, dot(v, v)), 0, 1))));
+}
+
+export class Mechanisms {
+  private sim: Simulation;
+  private parts = new Map<string, Mechanism>();
+  private operators = new Map<Person, Job>();
+  constructor(sim: Simulation) {
+    this.sim = sim;
+  }
+  get active() {
+    return this.parts.size > 0;
+  }
+  busy(u: Person) {
+    return this.operators.has(u);
+  }
+  state(id: string) {
+    const m = this.parts.get(id);
+    return m && !m.b.gone ? { ...m.state } : undefined;
+  }
+  mount(p: Piece, b: Body) {
+    const g = p.gear!,
+      state: GearState = { ...p.motion },
+      along = journey(p);
+    this.parts.set(b.id, { p, g, b, state, along, heat: new Map() });
+    if (movingGear(g.kind)) {
+      state.at = clamp(state.at ?? 0, 0, g.stop!);
+      b.aux = state.at / g.stop!;
+      b.rb.setTranslation(v(add(b.home, mul(along, state.at))), true);
+    } else if (triggers(g.kind)) b.aux = state.used ? 1 : 0;
+  }
+  remove(b: Body) {
+    const m = this.parts.get(b.id);
+    if (m?.b !== b) return;
+    for (const [u, w] of this.operators) if (w.m === m) this.clear(u);
+    this.parts.delete(b.id);
+  }
+  private report(
+    m: Mechanism,
+    type: SimEvent['type'],
+    action: NonNullable<SimEvent['device']>,
+    text: string,
+    other?: string,
+    power?: number,
+  ) {
+    const s = this.sim;
+    s.emit(type, m.b.id, pieceLabel(m.b.id, m.p) + ' ' + text, s.pos(m.b), {
+      device: action,
+      other,
+      power,
+      mechanism: { ...m.state },
+    });
+  }
+  /** Commands may reverse a working entrance. A tripped latch always stays
+   * spent until the next raid, even if the panel stopped halfway. */
+  order(id: string | null, open: boolean) {
+    for (const m of this.parts.values()) {
+      if (m.g.kind !== 'slide' || (id === null ? !m.g.follow : id !== m.b.id)) continue;
+      if (m.state.used || m.p.inactive) continue;
+      this.travel(m, open);
+    }
+  }
+  private travel(m: Mechanism, open: boolean) {
+    const { g, state } = m;
+    if (g.kind === 'slide' && open && !g.winch) {
+      state.jam = 'Missing winch';
+      this.report(m, 'jam', 'jam', 'needs a winch');
+      return;
+    }
+    state.want = open ? g.stop : 0;
+    state.jam = undefined;
+    this.report(m, 'gate', 'move', g.kind === 'cart' ? 'rolling' : open ? 'opening' : 'closing');
+  }
+  /** A reachable lever is operated by one actual defender. */
+  summon(id: string, cancel = false) {
+    const s = this.sim,
+      m = this.parts.get(id);
+    if (!m || m.g.kind !== 'lever' || m.state.used || m.p.inactive) return;
+    for (const [u, w] of this.operators)
+      if (w.m === m) {
+        if (cancel) {
+          this.clear(u);
+          this.report(m, 'order', 'cancel', 'order cancelled');
+        }
+        return;
+      }
+    if (cancel) return;
+    const [x, y, z] = s.pos(m.b),
+      opts = { links: false, fear: 0 };
+    let best = Infinity,
+      chosen: Person | undefined;
+    for (const u of s.units.home) {
+      if (
+        !able(u) ||
+        !['guard', 'mason'].includes(u.type) ||
+        u.engine ||
+        u.seat ||
+        u.climb ||
+        u.state === 'dodge' ||
+        u.state === 'fight' ||
+        this.busy(u) ||
+        s.traps.busy(u) ||
+        s.rigging.busy(u)
+      )
+        continue;
+      const d = Math.hypot(x - u.x, z - u.z);
+      const close = d <= 1.12 && Math.abs(s.units.feet(u) + 0.8 - y) < 1;
+      if (!close && s.units.perched(u)) continue;
+      const path = close ? null : s.nav.path(u.x, u.z, x, z, 0.6, u.size, u.seed, opts);
+      if (path && (!path.ok || Math.abs(s.nav.height[path.cells.at(-1)!] + 0.8 - y) > 1)) continue;
+      const distance = path ? path.cells.length * 0.4 + d * 0.01 : d;
+      if (distance < best) {
+        best = distance;
+        chosen = u;
+      }
+    }
+    if (!chosen) {
+      this.report(m, 'refused', 'cancel', 'needs a guard or mason in reach');
+      return;
+    }
+    this.operators.set(chosen, { m, progress: 0, until: s.tick + Math.ceil((best * 2 + 6) * HZ) });
+    chosen.mem.job = 'logs';
+    chosen.face = null;
+    s.units.go(chosen, null);
+    s.units.go(chosen, { x, z, r: 0.6, why: 'Going to the lever' }, opts);
+    s.units.note(chosen, 'return', 'Going to the lever');
+    this.report(m, 'order', 'walk', 'awaiting a defender', chosen.id);
+  }
+  private clear(u: Person) {
+    this.operators.delete(u);
+    u.mem.job = '';
+    u.face = null;
+    this.sim.units.go(u, null);
+    if (able(u)) {
+      u.pose = ANIM.move;
+      this.sim.units.note(u, 'guard', 'Back on watch');
+    }
+  }
+  operate(u: Person) {
+    const w = this.operators.get(u);
+    if (!w) return false;
+    const s = this.sim,
+      m = w.m,
+      at = s.pos(m.b);
+    if (Math.hypot(at[0] - u.x, at[2] - u.z) > 1.12 || Math.abs(s.units.feet(u) + 0.8 - at[1]) > 1) return true;
+    if (!w.progress) {
+      s.units.go(u, null);
+      s.units.note(u, 'work', 'Pulling the lever');
+    }
+    u.face = at;
+    s.units.root(u);
+    w.progress += u.grip / (0.68 * HZ);
+    u.pose = ANIM.pull;
+    u.poseT = Math.min(0.99, w.progress);
+    if (w.progress >= 1) {
+      this.clear(u);
+      this.fire(m, u.id);
+      return false;
+    }
+    return true;
+  }
+  before() {
+    for (const [u, w] of this.operators)
+      if (!able(u) || w.m.b.gone || w.until < this.sim.tick) {
+        this.clear(u);
+        this.report(w.m, 'refused', 'cancel', 'was left unattended');
+      }
+    for (const m of this.parts.values()) {
+      if (!movingGear(m.g.kind) || m.p.inactive) continue;
+      const { state: a, g, b } = m,
+        s = this.sim;
+      if (a.want === undefined || a.want === a.at) continue;
+      const at = a.at ?? 0,
+        want = a.want;
+      const cart = g.kind === 'cart';
+      const speed = (cart ? 1.9 : 1.52) * Math.min(1, Math.sqrt(340 / (b.mass ?? 340)));
+      const step = speed / HZ;
+      const next = at + clamp(want - at, -step, step);
+      const pos = add(b.home, mul(m.along, next)),
+        d = b.dims;
+      let jam: string | undefined;
+      if (b.wear >= (g.armor ? 0.82 : 0.62)) jam = cart ? 'Broken wheel' : 'Damaged rail';
+      else {
+        const hit = s.w.intersectionWithShape(
+          v(pos),
+          qo(pieceQ(m.p)),
+          new s.R.Cuboid(...(d.map((n) => Math.max(0.008, n * 0.5 - 0.012)) as V3)),
+          undefined,
+          undefined,
+          b.col,
+          b.rb,
+          (c) => !c.isSensor(),
+        );
+        if (hit) jam = 'Obstructed by ' + (s.bodyOf(hit)?.id ?? 'terrain');
+      }
+      if (jam) {
+        if (a.jam !== jam) {
+          a.jam = jam;
+          this.report(m, 'jam', 'jam', jam.toLowerCase());
+        }
+        continue;
+      }
+      if (a.jam) {
+        a.jam = undefined;
+        this.report(m, 'gate', 'move', 'moving again');
+      }
+      a.at = next;
+      b.aux = next / g.stop!;
+      b.rb.setNextKinematicTranslation(v(pos));
+      if (Math.abs(next - want) < 1e-7) {
+        a.at = want;
+        if (!cart && want > 0 && !g.latch) {
+          a.want = 0;
+          this.report(m, 'gate', 'move', 'has no latch and is closing');
+        } else this.report(m, 'gate', 'stop', cart ? 'reached the stop' : want ? 'latched open' : 'shut');
+      }
+    }
+  }
+  /** Only the bench and movement preview can pull a device directly. */
+  tryPart(id: string) {
+    const m = this.parts.get(id);
+    if (m) this.fire(m);
+  }
+  sever(id: string, to: string) {
+    const m = this.parts.get(id);
+    if (!m || m.state.used || m.state.cuts?.includes(to) || !m.g.cords?.some((c) => cordId(c) === to)) return false;
+    m.state.cuts = [...(m.state.cuts ?? []), to];
+    this.report(m, 'release', 'cut', 'lost a trigger cord', to);
+    return true;
+  }
+  private fire(m: Mechanism, other?: string, power?: number) {
+    const { p, g, state, b } = m,
+      s = this.sim;
+    if (b.gone || state.used || p.inactive) return;
+    state.used = true;
+    if (triggers(g.kind)) {
+      b.aux = 1;
+      this.report(
+        m,
+        'trap',
+        'trip',
+        g.kind === 'plate'
+          ? 'pressed at ' + Math.round(power ?? 0) + ' kg'
+          : g.kind === 'contact'
+            ? 'made contact'
+            : g.kind === 'lever'
+              ? 'pulled'
+              : 'tripped',
+        other,
+        power,
+      );
+      for (const c of g.cords ?? []) {
+        if (state.cuts?.includes(cordId(c))) continue;
+        if (c.line) {
+          const line = s.links.find((l) => l.id === c.to && l.cable);
+          if (line && !s.payOut(line, b.id, 'Trigger cord pulled'))
+            s.release(line, b.id, s.flex(line), 'Released by a trigger cord');
+        } else {
+          const to = this.parts.get(c.to);
+          if (to) this.fire(to, b.id);
+        }
+      }
+    } else if (movingGear(g.kind)) this.travel(m, (state.at ?? 0) < g.stop! * 0.5);
+    else if (g.kind === 'alarm') {
+      this.report(m, 'trap', 'alarm', 'rang and raised the flag', other);
+    } else if (g.kind === 'bow') {
+      const q = s.rotation(b),
+        from = add(s.pos(b), rot(q, [0, 0.39, 0.5]));
+      s.shots.loose(b.id, 'home', from, rot(q, [0, 0, 34]));
+      this.report(m, 'fired', 'bolt', 'fired a bolt', other);
+    } else if (liquid(g.kind)) {
+      this.spill(m, other);
+    }
+  }
+  private spill(m: Mechanism, by?: string) {
+    const { b, p, g } = m,
+      s = this.sim,
+      at = s.pos(b);
+    b.mass = weightOfGear({ ...p, motion: { used: true } });
+    b.col.setMass(b.mass);
+    b.rb.recomputeMassPropertiesFromColliders();
+    b.rb.wakeUp();
+    if (g.kind === 'pitch') {
+      const id = 'slick-' + p.id;
+      const floor = Math.max(0, at[1] - 0.5);
+      if (!s.body(id)) s.traps.lay({ id, kind: 'oil', x: at[0], y: floor + 0.03, z: at[2], yaw: p.yaw });
+      this.report(m, 'trap', 'slick', 'spilled oil', by);
+      if (b.fire || s.bodies.some((q) => !q.gone && q.fire > 0.1 && dist(at, s.pos(q)) < 1.6))
+        s.traps.torch([at[0], floor, at[2]], p.id);
+    } else {
+      this.report(m, 'splash', 'water', 'spilled water', by);
+      for (const q of s.bodies)
+        if (!q.gone && q.fire > 0 && dist(s.pos(q), at) < 2.4 + Math.min(1.2, Math.max(...q.dims) * 0.4))
+          s.fire.douse(q, 1, b.id);
+    }
+  }
+  private checkCords(m: Mechanism, hazards: Body[]) {
+    const s = this.sim,
+      from = cordStart(m.p);
+    for (const c of m.g.cords ?? []) {
+      const key = cordId(c);
+      if (m.state.cuts?.includes(key)) continue;
+      const end = c.line ? cordEnd(c, s.bp.pieces, s.bp.fastenings) : this.parts.get(c.to)?.b.home;
+      if (!end) {
+        this.sever(m.b.id, key);
+        continue;
+      }
+      const via = c.via ? add(from, c.via) : end;
+      let hot = false;
+      for (const b of hazards) {
+        const pos = s.pos(b);
+        const distance = Math.min(lineDistance(pos, from, via), lineDistance(pos, via, end));
+        if (distance > (b.fire > 0.2 ? 0.6 : 0.12) + Math.min(0.55, Math.max(...b.dims) * 0.42)) continue;
+        if (b.fire > 0.2) hot = true;
+        else {
+          this.sever(m.b.id, key);
+          break;
+        }
+      }
+      const heat = Math.max(0, (m.heat.get(key) ?? 0) + (hot ? 3 : -1));
+      m.heat.set(key, heat);
+      if (heat >= HZ * 0.75) this.sever(m.b.id, key);
+    }
+  }
+  after() {
+    const s = this.sim;
+    let hazards: Body[] | undefined;
+    for (const m of this.parts.values()) {
+      const { g, p, b, state } = m;
+      if (b.gone || state.used || p.inactive) continue;
+      if (liquid(g.kind) && (b.fire > 0.4 || b.wear > 0.65)) {
+        this.fire(m);
+        continue;
+      }
+      if (!triggers(g.kind)) continue;
+      if (g.cords?.length && s.tick % 3 === 0) {
+        hazards ??= s.bodies.filter(
+          (q) =>
+            !q.gone &&
+            (q.fire > 0.2 ||
+              ((q.kind === 'boulder' || q.kind === 'stone' || (!!q.parent && q.kind === 'board')) && q.rb.linvel().y < -3)),
+        );
+        this.checkCords(m, hazards);
+      }
+      if (g.kind === 'contact') {
+        for (const q of this.parts.values()) {
+          if (!movingGear(q.g.kind) || q.b.gone || !q.state.at) continue;
+          const leaf = obb(q.p);
+          leaf.c = s.pos(q.b);
+          if (overlaps(obb(p), leaf)) {
+            this.fire(m, q.b.id);
+            break;
+          }
+        }
+      }
+      if ((g.kind !== 'trip' && g.kind !== 'plate') || s.tick < SETTLE) continue;
+      let mass = 0;
+      const d = b.dims,
+        inv = qinv(pieceQ(p));
+      for (const u of s.units.list) {
+        if (u.side !== 'raid' || !able(u) || u.climb) continue;
+        const [x, y, z] = rot(inv, sub([u.x, s.units.feet(u), u.z], b.home));
+        if (Math.abs(x) > d[0] / 2 + 0.08 || Math.abs(z) > d[2] / 2 + (g.kind === 'trip' ? 0.16 : 0.05) || Math.abs(y) > 0.38)
+          continue;
+        mass += u.mass;
+        if (g.kind === 'trip' || mass >= g.threshold!) {
+          this.fire(m, u.id, mass);
+          break;
+        }
+      }
+    }
+  }
+}

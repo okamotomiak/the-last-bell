@@ -197,7 +197,7 @@ export function order(cmd: Command) {
   const s = useGame.getState(), o = { ...s.orders }; if (s.phase !== 'run' || s.rec?.result) return false;
   send({ t: 'command', run: runId, cmd }); told++;
   if (cmd.type === 'target') o.target = cmd.id; else if (cmd.type === 'stance') o.stance = cmd.stance; else if (cmd.type === 'sally') o.sally = cmd.on; else if (cmd.type === 'fire') o.fire = cmd.on;
-  else if (cmd.type === 'gate') { const all = cmd.id ? [cmd.id] : s.bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id); o.open = cmd.open ? [...new Set([...o.open, ...all])] : o.open.filter(i => !all.includes(i)); }
+  else if (cmd.type === 'gate') { const all = cmd.id ? [cmd.id] : s.bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id); o.open = cmd.open ? [...new Set([...o.open, ...all])] : o.open.filter(i => !all.includes(i)); }
   s.set({ orders: o, ...(cmd.type === 'target' ? { aiming: false } : {}) }); return true;
 }
 /** True while the yard can be built in: before a siege, and all the way through a long one. */

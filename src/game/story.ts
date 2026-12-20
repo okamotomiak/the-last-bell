@@ -67,7 +67,7 @@ export function weatherWords(s: Scenario): string | null {
 /** Which orders make sense for what the player has. */
 export function ordersFor(bp: Pick<Blueprint, 'pieces' | 'units'>) {
   const has = (k: string) => bp.pieces.some(p => p.kind === k) || (bp.units ?? []).some(u => u.kind === k);
-  return { target: has('archer') || has('crossbow') || has('guard') || has('knight') || has('ballista') || has('mangonel'), stance: (bp.units ?? []).length > 0, sally: has('guard') || has('knight'), fire: has('archer') || has('crossbow'), gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge').map(p => p.id) };
+  return { target: has('archer') || has('crossbow') || has('guard') || has('knight') || has('ballista') || has('mangonel'), stance: (bp.units ?? []).length > 0, sally: has('guard') || has('knight'), fire: has('archer') || has('crossbow'), gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id) };
 }
 
 // ---- during ----

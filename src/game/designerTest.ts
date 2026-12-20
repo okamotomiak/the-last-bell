@@ -8,7 +8,7 @@ import { bench } from './designer.ts';
 // Same engine, contacts, freely moving bodies and pathfinding as a siege.
 // Only the floor, weather and entry are controlled. No test-only forces.
 export const testLimit = 30 * HZ;
-export type Snip = { kind: 'cord' | 'rope'; id: string };
+export type Snip = { kind: 'cord' | 'rope'|'test'|'open'|'close'|'sever'; id: string; target?:string };
 export type Opponent = 'scout' | 'squad' | 'zombies' | 'troll';
 export type TestCommand = { start: Blueprint; scout?: V3; opponent?: Opponent } | { steps: number; snip?: Snip };
 export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number> };
@@ -25,7 +25,10 @@ export class DesignTest {
     const s = this.sim;
     let message: string | undefined;
     let blocked = false;
-    if (cut) {
+    if(cut?.kind==='test')s.machines.tryPart(cut.id);
+    else if(cut?.kind==='sever'&&cut.target)s.machines.sever(cut.id,cut.target);
+    else if(cut?.kind==='open'||cut?.kind==='close')s.driveGate({id:cut.id,open:cut.kind==='open'});
+    else if (cut) {
       const link = s.links.find((q) => q.id === cut.id && q.cable);
       if (!link) message = 'That rope has already gone.';
       else if (cut.kind === 'cord') {

@@ -30,7 +30,7 @@ export class Shots {
   }
   /** Crews keep the shield on their back between turns of the crank. The first shield of the other side this step of the flight meets before `before` (0 to 1), if any. Crossbow bolts go through shields. */
   private shield(s: Shot, p: V3, d: V3, L: number, before: number): { u: Person; t: number } | null {
-    const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow') return null; let best: { u: Person; t: number } | null = null;
+    const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow'||S.body(s.by)?.fitting?.gear?.kind==='bow') return null; let best: { u: Person; t: number } | null = null;
     const mx = p[0] + d[0] / 2, mz = p[2] + d[2] / 2;
     for (const u of U.list) {
       if (u.side === s.side || !SHIELDS[u.type] || !able(u)) continue; const q = U.at(u); if (Math.hypot(q[0] - mx, q[2] - mz) > L / 2 + 1.5) continue;

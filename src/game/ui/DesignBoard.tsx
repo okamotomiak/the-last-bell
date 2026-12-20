@@ -63,7 +63,10 @@ import type { Coach } from '../trapLessons.ts';
 import type { Snip } from '../designerTest.ts';
 import { Icon } from './icons.tsx';
 
-export type Tool = Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
+import { triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
+import { signal } from '../workshopEdits.ts';
+export type Tool =
+  'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
 export type Brush = StockBrush;
 export type Pending = { knot?: Knot; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
@@ -520,6 +523,19 @@ export function DesignBoard(props: DesignBoardProps) {
       }
       return;
     }
+    if (tool === 'signal') {
+      const p = hit(pt, bp.pieces);
+      if (!timber || triggers(p?.gear?.kind)) {
+        if (!p || !triggers(p.gear?.kind)) return warn('Start with a plate, trip line, lever or contact switch.');
+        activate('signal', p.id);
+        return;
+      }
+      const f = lineAt(pt);
+      const to = p?.gear ? { to: p.id } : f ? { to: f.line.id, line: true as const } : undefined;
+      if (!to) return warn('Click a mechanism or the middle of a rope.');
+      if (edit(signal(bp, timber, to), timber.id)) activate('select', timber.id);
+      return;
+    }
     if (tool === 'entry') {
       const loc = floor(pt);
       if (Math.abs(loc[0]) > 10 || Math.abs(loc[2]) > 7) return warn('Choose a spot inside the grid.');
@@ -709,6 +725,26 @@ export function DesignBoard(props: DesignBoardProps) {
               <circle r={18} />
               <circle r={6} />
             </g>
+          )}
+          {!film &&
+            display.pieces.flatMap((p) =>
+              (p.gear?.cords ?? []).map((c) => {
+                const a = cordStart(p),
+                  b = cordEnd(c, display.pieces, display.fastenings);
+                if (!b) return null;
+                const via = c.via ? add(a, c.via) : null;
+                return (
+                  <g className="signal-route" key={p.id + '-' + c.to}>
+                    <polyline points={dots([a, ...(via ? [via] : []), b].map(screen))} />
+                    {[a, ...(via ? [via] : []), b].map((v, i) => (
+                      <circle key={i} cx={screen(v).x} cy={screen(v).y} r={4} />
+                    ))}
+                  </g>
+                );
+              }),
+            )}
+          {!film && tool === 'signal' && timber && cursor && (
+            <polyline className="bench-stencil" points={dots([screen(centre(timber)), cursor])} />
           )}
           {!film && coach?.outline && <polygon points={frame.outline(coach.outline)} className="bench-stencil" />}
           {!film && coach?.path && (

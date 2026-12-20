@@ -1,3 +1,4 @@
+import { hardwareCost,contents } from './fittings.ts';
 import { horde, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
@@ -73,7 +74,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = lockOf(p.kind, known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
+    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(p.kind, known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {
@@ -96,7 +97,7 @@ export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[
 export function materialPrice(p: Piece) {
   const result=times(PRICE[p.kind],riseShare(p));
   if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
-  return result;
+  return p.gear?add(add(result,{wood:hardwareCost(p.gear)}),contents(p.gear.kind)):result;
 }
 export function tiePrice(f: Fastening,pieces: Piece[]): Price {
   if (!f.cable?.material) return TIE[f.kind];

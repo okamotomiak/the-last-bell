@@ -1,4 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
+import { cordIssue, gearIssue, hardwareCost, fittings, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, axisQ, dot, qmul, rot, sub, yawQ } from './math.ts';
@@ -20,6 +21,9 @@ export type Q4 = [number, number, number, number];
 export type Deadfall = 'grate' | 'chute';
 export type Suspension = { left: string; right: string; rear?: string; deadfall?: Deadfall };
 export interface Piece {
+  gear?:Gear; motion?:GearState; inactive?:true;
+  /** Stable placed assembly, independent of the editable library entry. */
+  assembly?:string; designName?:string;
   /** Local full extents for a cut part. Absent in the regular palette and legacy blueprints. */
   cut?: V3;
   /** Existing beams are round logs. Only newly milled beams have this flag. */
@@ -206,7 +210,7 @@ const SPOKEN: Record<string, string> = { orcbow: 'Orc archer', pile: 'Stockpile'
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
-  const name = piece?.cut && piece.kind === 'beam' ? (piece.sawn ? 'Beam' : 'Log') : piece?.cargo ? 'Boulder' : piece?.sling?.deadfall === 'grate' ? 'Drop grate' :
+  const name = piece?.gear ? fittings[piece.gear.kind].label : piece?.cut && piece.kind === 'beam' ? (piece.sawn ? 'Beam' : 'Log') : piece?.cargo ? 'Boulder' : piece?.sling?.deadfall === 'grate' ? 'Drop grate' :
     piece?.sling?.deadfall === 'chute' ? 'Rock chute' : piece?.tree ? 'Tree anchor' : piece?.sling ? 'Swinging ' +
     (piece.kind === 'beam' ? 'log' : SPEC[piece.kind].name.toLowerCase()) : '';
   return name ? name + ' ' + id.split('-')[1].padStart(2,'0') : label(id);
@@ -250,7 +254,7 @@ export function volumeShare(p: Sizing) {
   const stock = SPEC[p.kind];
   return volume(sizeOf(p), shapeOfPart(p)==='log') / volume(stock.size, stock.shape==='log');
 }
-export const pieceCost = (p: Sizing) => Math.max(1, Math.ceil(SPEC[p.kind].cost * riseShare(p) - 1e-9));
+export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * riseShare(p) - 1e-9));
 export const stoneUnits = (p: Piece) => isStone(p.kind) && !p.fixed ? Math.max(1,Math.ceil(riseShare(p)-1e-9)) : 0;
 export function linePath(f: Fastening, pieces: Piece[]) {
   const c=f.cable;
@@ -424,7 +428,7 @@ export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
 }
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
 export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: Rubble[] = [], mode: 'place' | 'restore' = 'place'): string | null {
-  const invalid = cutError(p);
+  const invalid = cutError(p) || gearIssue(p);
   if (invalid) return invalid;
   if (p.postHeight !== undefined && (p.kind !== 'post' || p.tree || !POST_HEIGHTS.some(h => h === p.postHeight))) return 'Invalid post height';
   const o = obb(p), h = aabbHalf(o), trap = isTrap(p.kind);
@@ -543,10 +547,15 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!s.allowed.includes(p.kind)) fail(`${SPEC[p.kind].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
-    const badCut = cutError(p);
+    const badCut = cutError(p) || gearIssue(p);
     if (badCut) fail(badCut);
     if (p.cut) q.cut = [...p.cut];
     if (p.sawn) q.sawn = true;
+    if(p.gear) q.gear=structuredClone(p.gear);
+    if(typeof p.assembly==='string' && /^rig-\d{1,10}$/.test(p.assembly)){
+      q.assembly=p.assembly;
+      if(typeof p.designName==='string')q.designName=p.designName.slice(0,40);
+    }
     if (p.mounted === true) q.mounted = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
@@ -621,6 +630,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (err) fail(`${label(u.id)}: ${err}`);
     units.push(v);
   }
+  const badCord=cordIssue(pieces,fastenings); if(badCord)fail(badCord);
   return { version: 2, scenario: b.scenario, scenarioVersion: b.scenarioVersion, seed: s.seed, pieces, fastenings, units, rubble: [] }; // the yard decides its luck, not the file
 }
 /** Check both ends on import and after editing. A supported load can be left
