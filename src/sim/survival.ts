@@ -213,8 +213,10 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   }
   const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
   const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length };
-  const next = balance({ ...s, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
-    over: !won, won: s.won || (won && s.wave === 10), stones,pending,lastReset,
+  // Preserve the pre-workshop save shape when there is no invoice.
+  const {pending: _previousBills, lastReset: _previousReset, ...base} = s;
+  const next = balance({ ...base, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
+    over: !won, won: s.won || (won && s.wave === 10), stones, ...(pending && {pending}), ...(lastReset && {lastReset}),
     carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, credits);
   return { ...next, best: Math.max(s.best, next.score) };
 }

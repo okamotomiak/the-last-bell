@@ -139,7 +139,7 @@ export function freezeIssue(before: Pattern, after: Pattern) {
 // never applied as a debit. Malformed invoices cannot credit the player.
 export function readBills(raw: ResetBill[] | undefined, bp: Pattern): ResetBill[] | undefined {
   const locked = bp.pieces.filter((p) => p.inactive);
-  if (!locked.length && !raw?.length) return;
+  if (!locked.length && raw === undefined) return;
   const ids = new Set(locked.map((p) => p.assembly));
   const fail = (): never => {
     throw Error('Invalid trap restoration record.');

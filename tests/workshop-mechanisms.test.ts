@@ -6,6 +6,8 @@ import { mirror, signal } from '../src/game/workshopEdits.ts';
 import { previewTrap, validTrapPlan } from '../src/game/trapPlans.ts';
 import { DesignTest, applyTest } from '../src/game/designerTest.ts';
 import { indexOf, newRecording } from '../src/game/recording.ts';
+import { trapEvents, marksOf } from '../src/game/story.ts';
+import { gearIssue } from '../src/sim/fittings.ts';
 import { SETTLE } from '../src/sim/tune.ts';
 import { sizeOf, type Blueprint, type Piece } from '../src/sim/model.ts';
 import { type Fitting, type Gear, cordId, weightOfGear } from '../src/sim/fittings.ts';
@@ -31,6 +33,43 @@ function gate() {
   connect(bp, sw, alarm);
   return { bp, g, sw, alarm };
 }
+test('The replay list and timeline follow the trigger, bolt and only its actual victim', () => {
+  const bp = blank();
+  const wire = part(bp, 'trip', 0, 1),
+    bow = part(bp, 'bow', -3, 1);
+  bow.yaw = 90;
+  connect(bp, wire, bow);
+  const trial = new DesignTest(R, bp, [0, 0, 4.5]);
+  const rec = newRecording(1, bp, bench);
+  try {
+    applyTest(rec, trial.advance(252));
+    rec.ended = true;
+    const events = trapEvents(rec);
+    assert.deepEqual(
+      events.filter((e) => e.device).map((e) => e.device),
+      ['trip', 'bolt'],
+    );
+    assert.ok(events.some((e) => (e.type === 'hurt' || e.type === 'down') && e.other === bow.id));
+    assert.ok(marksOf(rec).some((e) => e.device === 'trip'));
+    const hit = events.at(-1)!;
+    rec.events.push({ ...hit, type: 'hurt', other: 'archer-1' });
+    assert.deepEqual(trapEvents(rec), events);
+  } finally {
+    trial.free();
+  }
+});
+
+test('Reject corrupt moving state and refuse a spent blueprint in the library', () => {
+  const { bp, g, sw } = gate();
+  for (const at of [Infinity, NaN, -0.1, 90]) assert.ok(gearIssue({ ...g, motion: { at } }));
+  assert.ok(gearIssue({ ...sw, motion: { cuts: ['part:missing'] } }));
+  assert.equal(gearIssue({ ...g, motion: { at: 0.72, want: 2.4 } }), undefined);
+  const plan = designPlan(bp, 'Alarm');
+  assert.ok(validTrapPlan(plan));
+  plan.pieces[0].motion = { used: true };
+  assert.equal(validTrapPlan(plan), false);
+});
+
 test('Saved mirror has its own trigger and the rotated blueprint retains a routed cord and a local rail', () => {
   const { bp, sw, g, alarm } = gate();
   const c = bp.pieces[1].gear!.cords![0];

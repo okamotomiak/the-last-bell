@@ -74,6 +74,11 @@
 :is(.btn, .mode, .yards button, .chain .step, .army-picker button, .tab-of, .g-tools > .btn):not(:where(.top .btn, .title-links .btn, .quiet, .about, .tab, summary, :disabled)):hover { background: none; border-image: var(--art-plaque-hv); }
 :is(.btn, .chain .step, .army-picker button, .tab-of, .road-tools .btn, .g-top .btn)[aria-pressed='true'], .yards [data-current='true'], .yards button[aria-pressed='true'], .mode:focus-visible { background: none; box-shadow: none; border-image: var(--art-plaque-on); color: #ffd98a; text-shadow: 0 1px 2px #000; }
 .seg { background: none; box-shadow: none; gap: 4px; }
+.vellum .events .step[data-late='true'] { color: #654721; }
+.vellum .events .step:is(:hover, :focus-visible) { background: #56391020; color: #2e1d0c; }
+.vellum .events .step[data-late='false'] { box-shadow: inset 2px 0 #846222; }
+.review .seg[aria-label='Show events'] { flex-wrap: wrap; }
+.review .seg[aria-label='Show events'] .btn { flex: 1 1 auto; min-width: max-content; padding-inline: 7px; }
 .seg > .btn, .guide .seg > .btn { padding-inline: 13px; min-width: max-content; }
 .go small { text-shadow: none; color: #2a1806; font-weight: 600; opacity: 1; }
 .btn.danger:not(:disabled) { color: #ff9c86; }

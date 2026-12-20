@@ -1,4 +1,5 @@
 'use client';
+import { weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
 import { dropTitle, dropHint } from '../deadfalls.ts';
 import { TrapPicker, TrapTile, SaveTrap } from './TrapPlans.tsx';
 import { RopeTile, exitRopes, useDrawing } from './RopeWorkshop.tsx';
@@ -153,21 +154,43 @@ export function Adjust() {
     </div>
   );
 }
+function hardwareHint(g: Gear) {
+  switch (g.kind) {
+    case 'lever': return 'Select during a siege to send a guard or mason to pull the lever.';
+    case 'plate': return 'Presses when raiders on it weigh at least ' + g.threshold + ' kg together.';
+    case 'trip': return 'A raider crossing the red line pulls every attached cord.';
+    case 'contact': return 'A moving gate or cart must reach the switch to pull the cord.';
+    case 'slide': return (g.follow ? 'Follows gate orders.' : 'Independent gate.') +
+      ' Moves ' + g.stop + ' m ' + g.rail + '. ' + (!g.winch ? 'Needs a winch.' : !g.latch ? 'Falls shut without a latch.' : 'The latch holds it open.');
+    case 'cart': return (g.armor ? 'Armored cover.' : 'Wheeled cover.') + ' Follows its rails for up to ' + g.stop + ' m.';
+    case 'alarm': return 'Rings and raises a red flag when the cord pulls.';
+    case 'bow': return 'Fires one bolt straight ahead when the cord pulls. Reloads free between raids.';
+    case 'pitch': return 'Spills oil on release. A flame can light the slick.';
+    case 'water': return 'Empties on release and puts out nearby fires.';
+  }
+}
 export function Inspector() {
   const { sel, bp, sv, sid, edit, mend, heal, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'heal', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
   const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect vellum" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for {salvageValue(r) < 1 ? "under 1" : Math.round(salvageValue(r))} credits</button>}</aside>;
   if (!kind) return null; const name = u && humanName(u), a = about(kind)!, joints = p ? bp.fastenings.filter(f => f.a === sel || f.b === sel) : [], wood = p && isWood(p.kind), fix = live && sv && p ? repairCost(sv, p.id) : 0;
-  const pic = p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : painted(kind);
+  const fitting = p?.gear;
+  const connections = fitting && (triggers(fitting.kind)
+    ? (fitting.cords ?? []).map(c => c.line ? 'Release line' : pieceLabel(c.to, bp.pieces.find(q => q.id === c.to)))
+    : bp.pieces.filter(q => q.gear?.cords?.some(c => c.to === sel && !c.line)).map(q => pieceLabel(q.id, q)));
+  const pic = fitting ? '/ui/icons/shop-' + fitting.kind + '.webp' : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : painted(kind);
   const linked = p && attached(p.id,bp);
   const ties = wood && !p?.sling ? joints.filter(f => !f.cable && f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.some(f=>!f.cable) : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };
   return (
     <aside className="panel inspect vellum" aria-label="Selected">
       <header>{pic ? <img className="pic" src={pic} alt="" width={44} height={44} draggable={false} /> : <Icon n={kind} />}<b className={name ? 'folk-name' : undefined}>{name ? <>{name}<small>{label(sel)}</small></> : pieceLabel(sel,p)}</b>{!p?.fixed && <span className="num">{p ? pieceCost(p) : toolCost(kind)}</span>}<B n="close" label="Close" go={() => set({ sel: null })} /></header>
-      <p className="dim">{p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'A rooted anchor. Choose Ropes to tie a line or add a pulley.' : p?.cargo ? 'Loose boulder. Select the deck to adjust the release.' : p?.sling?.deadfall ? dropHint(p.sling.deadfall) : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? sizeOf(p)[1] + ' m post. ' + a.line : a.line}</p>
-      {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
-      {!p?.tree && !p?.sling && !p?.cargo && <About id={kind} />}
-      {p && !p.sling && !p.tree && !p.cargo && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${f.cable?.material==='chain'?'Chain':FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
+      {p?.designName && <small>{p.designName}{p.inactive ? ' · Awaiting restoration' : ''}</small>}
+      <p className="dim">{fitting ? hardwareHint(fitting) : p?.kind === 'beam' && p.cut ? (p.sawn ? 'Rectangular beam. Rests on a flat face.' : 'Round log. Rolls on a slope.') : p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'A rooted anchor. Choose Ropes to tie a line or add a pulley.' : p?.cargo ? 'Loose boulder. Select the deck to adjust the release.' : p?.sling?.deadfall ? dropHint(p.sling.deadfall) : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? sizeOf(p)[1] + ' m post. ' + a.line : a.line}</p>
+      {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(fitting ? weightOfGear(p) : p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
+      {p?.cut && !fitting && <p className="figures">Size <b>{sizeOf(p).map(v => +v.toFixed(3)).join(' × ')} m</b></p>}
+      {fitting && <p className="joints">{connections?.length ? (triggers(fitting.kind) ? 'Pulls ' : 'Linked to ') + connections.join(', ') : fitting.kind === 'slide' ? 'Operated by gate orders' : 'No trigger cord'}</p>}
+      {!fitting && !p?.tree && !p?.sling && !p?.cargo && !(p?.kind === 'beam' && p.cut) && <About id={kind} />}
+      {p && (!fitting || joints.length > 0) && !p.sling && !p.tree && !p.cargo && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${f.cable?.material==='chain'?'Chain':FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {p && !p.fixed && <SaveTrap key={'save-' + p.id} id={p.id} bp={bp} />}
       {p && <Ropes key={p.id} id={p.id} />}
       {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}

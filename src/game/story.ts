@@ -83,6 +83,10 @@ export function raidersLeft(r: Recording, tick: number) {
 }
 export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {
+  trap: [2.3, 1, e => e.device === 'alarm' || e.device === 'slick' ? e.observed : null],
+  jam: [3.5, 1, e => e.device ? e.observed : null],
+  fired: [1.6, 1, e => e.device === 'bolt' ? e.observed : null],
+  splash: [1.7, 1, e => e.device === 'water' ? e.observed : null],
   fracture: [4, 2, e => e.masonry ? e.observed : null],
   breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`],
   'ladder-up': [6, 2, e => e.crossing ? 'A ladder spans the moat' : 'A ladder is up against your wall'],
@@ -117,11 +121,32 @@ export function foesToWatch(r: Recording, tick: number): string[] {
   }
   list.sort((a, b) => a.rank - b.rank || a.d - b.d); const real = list.filter(x => x.rank < 5); return (real.length ? real : list.slice(0, 1)).map(x => x.id);
 }
+/** Keep actual triggers and their recorded effects together. A nearby
+ * injury alone is never evidence that the trap struck somebody. */
+export function trapEvents(r: Recording) {
+  const parts = new Set(r.blueprint.pieces.filter(p => p.gear || p.assembly || p.sling).map(p => p.id));
+  const end = (r.result?.tick ?? Infinity) + 2;
+  return r.events.filter(e => {
+    if (e.tick > end || e.type === 'spawn') return false;
+    if (e.device || e.rack || e.rope === 'paid' || e.type === 'trap') return true;
+    if (e.type === 'hurt' || e.type === 'down' || e.type === 'fall') return !!e.other && parts.has(rootId(e.other));
+    return (isFailure(e) || e.type === 'ignite' || e.type === 'burnt' || e.type === 'doused') &&
+      (parts.has(rootId(e.id)) || !!e.other && parts.has(rootId(e.other)));
+  });
+}
 const MARKED: EvType[] = ['ignite', 'capture-start', 'split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'captured', 'win', 'lose', 'breach', 'docked', 'wrecked', 'part', 'climb', 'order'], WEIGHT: Partial<Record<EvType, number>> = { lose: 9, captured: 9, win: 9, 'bell-fell': 8, 'bell-detached': 8, breach: 7, docked: 6, wrecked: 6, split: 5, fracture: 5, burnt: 5, climb: 4, release: 4, order: 3 };
 /** The big events on the timeline. Marks closer than a finger share one place, and the weightiest shows. */
 export function marksOf(r: Recording) {
   const span = ((r.ended ? headTick(r) : tickOf(r.scenario.duration)) - (r.frames[0]?.tick ?? 0)) / 45, out: SimEvent[] = [];
-  for (const e of r.events) { if (!MARKED.includes(e.type)) continue; const p = out.at(-1); if (p && e.tick - p.tick < span) { if ((WEIGHT[e.type] ?? 0) > (WEIGHT[p.type] ?? 0)) out[out.length - 1] = e; } else out.push(e); } return out;
+  const weight = (e: SimEvent) => e.device === 'jam' ? 5 : e.device || e.rope === 'paid' ? 3 : WEIGHT[e.type] ?? 0;
+  for (const e of r.events) {
+    if (!MARKED.includes(e.type) && !e.device && e.rope !== 'paid') continue;
+    const p = out.at(-1);
+    if (p && e.tick - p.tick < span) {
+      if (weight(e) > weight(p)) out[out.length - 1] = e;
+    } else out.push(e);
+  }
+  return out;
 }
 const DULL = new Set<SimEvent['type']>(['muster', 'reroute', 'blocked', 'shift', 'dodge', 'spawn', 'recover', 'fall']), STUCK = new Set(['muster', 'wait', 'down', 'fallen']);
 /** True when nobody can get in and nobody is doing anything about it: no shots, no blows, no orders for a while, nor in what is already worked out ahead.

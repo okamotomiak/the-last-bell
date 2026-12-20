@@ -87,7 +87,7 @@ export function cordEnd(c: Cord, pieces: Piece[], ties: Fastening[]): V3 | undef
 }
 export function gearIssue(p: Piece) {
   const g = p.gear;
-  if (g === undefined) return;
+  if (g === undefined) return p.motion === undefined ? undefined : 'Missing mechanism';
   if (
     !g ||
     typeof g.kind !== 'string' ||
@@ -128,6 +128,23 @@ export function gearIssue(p: Piece) {
       new Set(g.cords.map(cordId)).size !== g.cords.length)
   )
     return 'Invalid trigger cord';
+  if (p.motion !== undefined) {
+    const a = p.motion;
+    if (
+      !a ||
+      typeof a !== 'object' ||
+      Array.isArray(a) ||
+      (a.used !== undefined && typeof a.used !== 'boolean') ||
+      (a.jam !== undefined && (typeof a.jam !== 'string' || a.jam.length > 180)) ||
+      [a.at, a.want].some((v) => v !== undefined && (!movingGear(g.kind) || !Number.isFinite(v) || v < 0 || v > g.stop!)) ||
+      (a.cuts !== undefined &&
+        (!Array.isArray(a.cuts) ||
+          a.cuts.length > (g.cords?.length ?? 0) ||
+          new Set(a.cuts).size !== a.cuts.length ||
+          a.cuts.some((k) => !g.cords?.some((c) => cordId(c) === k))))
+    )
+      return 'Invalid saved mechanism state';
+  }
   return;
 }
 export function cordIssue(pieces: Piece[], ties: Fastening[]) {
