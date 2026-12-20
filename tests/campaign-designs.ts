@@ -43,7 +43,7 @@ export const RAMPART: Record<string, [z: number, archers: number, braced?: boole
   'The Wolf Road': [-1.5, 16, true, true],
   'Stair Village': [-1.5, 16, true, true],
   'Sodden Moor': [-1.5, 10, true, true, true],
-  'The Troll Bridge': [-1.6, 5, true, false, true], // level beside the gate, with a fifth archer in place of the screens
+  'The Troll Bridge': [-1.6, 5, true, false, true], // keep all five archers on the deck to stop the wargs before they reach the bell
   'Ashen Village': [1, 10],
   'Varen’s Camp': [-1.5, 6],
   'The Two Gates': [-3, 10, false], // behind the rock; braces would reach the bells' rings
@@ -53,14 +53,7 @@ export const RAMPART: Record<string, [z: number, archers: number, braced?: boole
 export function defense(s: Scenario) {
   const units: PutUnit[] = s.starter.units.map(({ kind, x, z }) => [kind, x, z]);
   const pieces: Put[] = s.starter.pieces.map(({ kind, x, z, yaw }) => [kind, x, z, yaw]);
-  if (RAMPART[s.name]) {
-    const d = rampart(s, pieces, units, ...RAMPART[s.name]);
-    if (s.name === 'The Troll Bridge') { // wargs slip past the gate: one archer stands guard between it and the bell instead
-      const i = d.units.findIndex((u) => u.kind === 'archer'), [bx, , bz] = s.bell!;
-      d.units[i] = { ...d.units[i], kind: 'guard', id: 'guard-' + (d.units.length + 1), x: bx, z: bz + 0.85, y: 0 };
-    }
-    return d;
-  }
+  if (RAMPART[s.name]) return rampart(s, pieces, units, ...RAMPART[s.name]);
   switch (s.name) {
     case 'The Postern Gate':
       for (const side of [-1, 1]) for (const x of [2.27, 3.04]) pieces.push(['post', side * x, -1.5]);
