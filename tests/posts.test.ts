@@ -65,3 +65,16 @@ test('raiders pull a loose pile out from under an archer, but a braced deck hold
   assert.equal(up(pile, true), false, 'with posts: the pile is pulled out from under the archer');
   assert.equal(up(wall, true), true, 'with posts: a tied, braced deck holds');
 });
+test('an archer between timber shields ducks behind them, so most raider arrows are caught', async () => {
+  const { yard, man, D, run } = await import('./people.lab.ts'), { timber } = await import('../src/sim/fortifications.ts');
+  const wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]), shields = [['merlon', -0.75, -1.5], ['merlon', 0.75, -1.5]];
+  const hits = (puts: unknown[], posts = true) => {
+    const b = D('timber', puts as never), y = yard([{ t: 0, count: 6, type: 'bowman' }], { duration: 30, posts });
+    man(b, 'archer', 0, -1.5, surfaceAt(0, -1.5, b.pieces, y.terrain)); b.units[0].hp = 999;
+    const a = run(b, y).sim.units.home[0]; return 999 - a.hp;
+  };
+  const open = hits(wall), covered = hits([...wall, ...shields]);
+  assert.ok(open >= 4, `in the open the archer is hit (${open})`);
+  assert.ok(covered <= open / 2, `behind shields at most half as often (${covered} vs ${open})`);
+  assert.ok(hits([...wall, ...shields], false) > covered, 'older yards keep the old rule');
+});

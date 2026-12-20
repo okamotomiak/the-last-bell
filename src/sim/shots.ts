@@ -30,7 +30,8 @@ export class Shots {
     const S = this.sim;
     for (const s of this.live) {
       const t = (S.tick - s.born) / HZ, p0 = at(s, Math.max(0, t - 1 / HZ)), p1 = at(s, t), d = sub(p1, p0), L = len(d);
-      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || (b.kind === 'unit' && b.side === s.side))); });
+      const o = at(s, 0), crenel = S.s.posts && s.side === 'home'; // where defenders need posts, archers shoot out between their own shields
+      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || (b.kind === 'unit' && b.side === s.side) || (crenel && b.kind === 'board' && b.id.startsWith('merlon') && Math.hypot(S.pos(b)[0] - o[0], S.pos(b)[2] - o[2]) < 1.2))); });
       if (s.side === 'home') S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
       if (!h && t < ARROW.life && p1[1] > -2) continue;
       s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s);

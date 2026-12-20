@@ -398,12 +398,15 @@ export class Units {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; const f: V3 = [Math.sin(u.yaw), 0, Math.cos(u.yaw)], front = -(dir[0] * f[0] + dir[2] * f[2]) / Math.max(0.01, len(dir));
     const bolt = this.find(by)?.type === 'crossbow'; if (bolt) return this.hurt(u, 2, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir); // straight through a shield
     if (dir[1] < -0.25 * len(dir)) return this.hurt(u, 1, by, how, 'arrow', undefined, dir); // falling steeply, from a deck or a wall top: over any shield
+    if (this.sim.s.posts && u.side === 'home' && this.crenel(u) && this.sim.rand(this.sim.tick * 17 + u.i, 73) < 0.7) return; // ducked behind a timber shield
     if ((u.type === 'shield' || isBlade(u.type)) && front > 0.35 && able(u)) { u.stress += 0.05; this.caught(u, by, dir); return; } // caught on the shield
     // a shield bearer close in front of them catches most of what was meant for them
     const L = Math.hypot(dir[0], dir[2]) || 1, s = u.side === 'raid' && this.list.find(o => { const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); return o.type === 'shield' && o !== u && able(o) && d < 1.5 && -(dx * dir[0] + dz * dir[2]) / L > 0.7 * d && -(Math.sin(o.yaw) * dir[0] + Math.cos(o.yaw) * dir[2]) / L > 0.35; });
     if (s && this.sim.rand(this.sim.tick * 13 + u.i, 71) < 0.8) { s.stress += 0.03; this.caught(s, by, dir); return; }
     this.hurt(u, 1, by, how, 'arrow', undefined, dir);
   }
+  /** Standing between timber shields that come up past their chest. */
+  crenel(u: Person) { const f = this.feet(u); return this.sim.bodies.some(b => !b.gone && b.id.startsWith('merlon') && Math.hypot(this.sim.pos(b)[0] - u.x, this.sim.pos(b)[2] - u.z) < 1.1 && this.sim.pos(b)[1] + b.dims[1] / 2 > f + 0.8); }
   // ---- fighting ----
   private nerve(u: Person) { return nerveLeft(u.stress, u.side === 'raid' ? u.nerve : 5); }
 
