@@ -37,3 +37,4 @@
 .news.raid-card { left: auto; right: var(--gap); bottom: auto; top: calc(var(--gap) + 52px); max-width: 320px; gap: 12px; }
 .news.raid-card .portrait { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; object-fit: cover; flex: none; }
 .news.raid-card small { color: #8a2a22; font-size: 0.8rem; }
+.panel.vellum .sky { color: var(--ink-soft); font-style: italic; }
