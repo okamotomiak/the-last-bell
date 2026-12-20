@@ -46,7 +46,7 @@
 }
 .top, .dock { background: none; border: 0; box-shadow: none; border-image: url('/ui/dock.webp') 46 fill / 16px stretch; }
 .rail .tile { background: none; border: 0; border-radius: 0; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; }
-.rail .tile[aria-pressed='true'] { background: none; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; }
+.rail .tile[aria-pressed='true'] { background: none; border-image: url('/ui/tile.webp') 46 fill / 9px stretch; outline: 2px solid var(--color-ochre); outline-offset: -2px; color: var(--color-chalk); }
 .rail .tile { height: 84px; padding-top: 5px; }
 .rail .tile img { width: 42px; height: 42px; }
 .rail .tile span { position: relative; z-index: 1; text-shadow: 0 1px 2px #000; }
@@ -68,8 +68,6 @@
 .dock .go.start { padding-inline: 16px; max-width: none; white-space: nowrap; }
 @media (max-height: 560px), (max-width: 740px) { .rail .tile { height: 64px; padding-top: 3px; } .rail .tile img { width: 30px; height: 30px; } .vellum, .panel.vellum { border-image-width: 22px; border-image-outset: 8px; } }
 
-/* The painted surface stays dark when selected. Keep its label legible. */
-.rail .tile[aria-pressed='true'] span { color: #ffda90; }
 .fixed-tools .rope-tile img { width: 27px; height: 27px; object-fit: contain; }
 @media(max-height:600px),(max-width:900px){
   .fixed-tools .rope-tile img { width: 22px; height: 22px; }
