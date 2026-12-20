@@ -69,7 +69,7 @@ export function Dock() {
         </div>}
         {([['select', 'Select'], ['fasten', 'Fasten'], ['erase', 'Remove']] as const).filter(([t]) => allowed(t, s)).map(([t, name]) => <button type="button" key={t} className="tile" aria-pressed={tool === t} title={name} onClick={() => pickTool(t)}><Icon n={t} size={26} /><span>{name}</span><Kbd k={t} /></button>)}</div>
       {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
-        onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
+        onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}${g.kinds.includes(tool) ? '_on' : ''}.webp`} alt="" width={36} height={36} draggable={false} /><img className="hover" src={`/ui/medals/${g.name}_hover.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
         {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} over={toolCost(t) > left} />)}</div></div>)}
       </div>

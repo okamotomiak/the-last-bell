@@ -12,8 +12,8 @@
 .g-list { grid-area: 2 / 1; position: relative; z-index: 4; padding: 2px 8px calc(16px + var(--b)) calc(8px + var(--l)); background: var(--color-pitch); }
 .g-list h2 { position: sticky; top: -2px; z-index: 1; padding: 12px 8px 5px; background: var(--color-pitch); color: var(--color-ochre); font-size: 1.05rem; }
 .g-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 4px 10px; border-radius: 4px; text-align: left; line-height: 1.1; }
-.g-list button:hover { background: var(--color-pitch2); } .g-list button .icon { color: var(--color-dim); flex: none; }
-.g-list [aria-current] { background: var(--paper) !important; color: var(--ink); font-weight: 700; } .g-list [aria-current] .icon { color: var(--link); }
+.g-list button:hover { border-image: var(--art-plaque-hv); } .g-list button .icon { color: var(--color-dim); flex: none; }
+.g-list [aria-current] { border-image: var(--art-plaque-on) !important; color: #ffd98a; font-weight: 700; text-shadow: 0 1px 2px #000; } .g-list [aria-current] .icon { color: #ffd98a; }
 
 .g-view { grid-area: 2 / 2; position: relative; z-index: 3; min-width: 0; pointer-events: none; }
 .g-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--color-pitch2); color: var(--color-dim); }

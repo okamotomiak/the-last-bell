@@ -36,7 +36,7 @@ export function Between() {
 export function Ending() {
   const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[scoreKey(sv.difficulty, sv.army)];
   return (
-    <div className="ending"><div className="panel rise" role="dialog" aria-label={ending === 'won' ? 'You held ten waves' : 'The siege is over'}>
+    <div className="ending"><div className="panel rise vellum" role="dialog" aria-label={ending === 'won' ? 'You held ten waves' : 'The siege is over'}>
       <ResultBell won={ending === 'won'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>
       <p>{ending === 'won' ? 'Ten waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
       <dl><div><dt>Score</dt><dd className="num">{Math.round(sv.score)}</dd></div><div><dt>Raiders down</dt><dd className="num">{down}</dd></div><div><dt>Engines wrecked</dt><dd className="num">{wrecked}</dd></div><div><dt>Best</dt><dd className="num">{best?.score ?? 0}</dd></div></dl>
@@ -48,7 +48,7 @@ export function Ending() {
 export function Leaving() {
   const { leaving, stay, leave, resume } = usePick('leaving', 'stay', 'leave', 'resume'); if (!leaving) return null;
   return (
-    <div className="ending"><div className="panel rise" role="dialog" aria-label="Leave this wave?">
+    <div className="ending"><div className="panel rise vellum" role="dialog" aria-label="Leave this wave?">
       <h2>Leave this wave?</h2><p>It starts over when you come back, with the castle you sent into it. You can build again once it is fought.</p>
       <div className="row2"><button type="button" className="go" autoFocus onClick={stay}>{resume ? 'Keep fighting' : 'Stay here'}</button><button type="button" className="btn" onClick={() => leave(leaving)}>Leave</button></div>
     </div></div>
