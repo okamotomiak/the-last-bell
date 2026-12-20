@@ -9,7 +9,7 @@ function end(piece: Piece, point: V3) {
   // Rapier stores the long axis of a horizontal log along Y. The editor
   // uses the original piece axes, even on a rolled brace.
   if (piece.kind === 'beam' || piece.kind === 'brace') local.applyQuaternion(unroll);
-  return { piece, local, pos };
+  return { piece, local, pos, tied: false };
 }
 export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece>) {
   const cable = f.cable,
@@ -98,6 +98,38 @@ export function drawCut(route: Route, secs: number, draw: Stroke, color: string)
   dangle(draw, route.a.pos, back.copy(route.hang).negate(), 0.45, secs, color);
 }
 
+const axes = [new Vector3(), new Vector3(), new Vector3()],
+  corner = new Vector3(),
+  ring = new Vector3();
+/** A line knotted round the middle of a piece rather than to a point on it:
+ * one loop round a long piece, two crossed loops round a squat one like a
+ * stone, and the line leaves from a knot on the side it pulls toward. The
+ * end moves to that knot. */
+export function lash(tie: Route['a'], centre: Vector3, frame: Quaternion, size: V3, toward: Vector3, draw: Stroke, color: string) {
+  if (tie.local.length() > 0.25 * Math.min(...size)) return;
+  tie.tied = true;
+  dir.subVectors(toward, centre).normalize();
+  for (let i = 0; i < 3; i++) axes[i].set(+(i === 0), +(i === 1), +(i === 2)).applyQuaternion(frame);
+  const across = (i: number) => Math.abs(axes[i].dot(dir));
+  const [pull, ...rest] = [0, 1, 2].sort((i, j) => across(j) - across(i));
+  const [n1, n2] = rest.sort((i, j) => size[j] - size[i]);
+  const k = axes[pull].dot(dir) < 0 ? axes[pull].negate() : axes[pull],
+    hk = size[pull] / 2 + 0.025;
+  // Each loop runs round the piece in the plane of the pull and one of the other sides.
+  for (const other of size[n1] < 1.5 * size[n2] ? [n2, n1] : [n2]) {
+    const m = axes[other], hm = size[other] / 2 + 0.025, c = 0.3 * Math.min(hk, hm);
+    const pts: [number, number][] = [[hm - c, hk], [hm, hk - c], [hm, c - hk], [hm - c, -hk], [c - hm, -hk], [-hm, c - hk], [-hm, hk - c], [c - hm, hk]];
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+      corner.copy(centre).addScaledVector(m, x1).addScaledVector(k, y1);
+      ring.copy(centre).addScaledVector(m, x2).addScaledVector(k, y2);
+      draw(corner, ring, 0.054, color);
+    }
+  }
+  tie.pos.copy(centre).addScaledVector(k, hk);
+  draw(corner.copy(tie.pos).addScaledVector(k, -0.02), ring.copy(tie.pos).addScaledVector(k, 0.06), 0.1, color);
+}
+
 /** The axle is normal to the current rope plane. Wheel rotation comes
  * from rope travel, without any wall-clock or accumulated animation state. */
 export function drawCable(route: Route, draw: Stroke, color: string) {
@@ -107,7 +139,8 @@ export function drawCable(route: Route, draw: Stroke, color: string) {
   const d1 = a.distanceTo(pivot ?? b),
     d2 = pivot?.distanceTo(b) ?? 0;
   const slack = Math.max(0, route.length - d1 - d2);
-  for (const tip of [a, b]) {
+  for (const { pos: tip, tied } of [route.a, route.b]) {
+    if (tied) continue;
     prev.subVectors(pivot ?? (tip === a ? b : a), tip).normalize();
     draw(tip, next.copy(tip).addScaledVector(prev, 0.115), 0.114, iron);
     draw(next, prev.multiplyScalar(0.155).add(tip), 0.125, bronze);
