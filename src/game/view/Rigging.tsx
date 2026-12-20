@@ -10,7 +10,8 @@ import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
 import { latchFor } from './suspensionArt.ts';
 import { deadfallSides } from './deadfall.ts';
-import { cableRoute, drawCable } from './cableArt.ts';
+import { cableRoute, drawCable, drawCut } from './cableArt.ts';
+import { HZ } from '../../sim/tune.ts';
 
 const Y = new Vector3(0, 1, 0),
   q = new Quaternion(),
@@ -169,7 +170,7 @@ export function RiggingView() {
       const mode = rig?.mode ?? 'cord',
         selected = f.id === focus;
       if (cable) {
-        if (released) continue;
+        if (released && !r) continue;
         if (r) {
           cable.a.pos.fromArray(start);
           if (!read(f.b)) continue;
@@ -179,6 +180,12 @@ export function RiggingView() {
             cable.via.pos.copy(cable.via.local).applyQuaternion(q.fromArray(xf, 3)).add(from.fromArray(xf));
           }
         }
+        const cut = released ? log?.find((e) => e.type === 'release' && (e.tick > born || (e.tick === born && !e.replaced))) : undefined;
+        if (cut) {
+          drawCut(cable, (t - cut.tick) / HZ, stroke, fire > 0.15 ? '#643921' : hemp);
+          continue;
+        }
+        if (released) continue;
         drawCable(cable, stroke, overlay ? tint(load) : fire > 0.15 ? '#643921' : selected ? brass : hemp);
         if (overlay || selected) add(box, cable.b.pos.toArray(), [0.19, 0.19, 0.19], overlay ? tint(load) : brass);
       } else if (f.b !== 'ground' && r && !read(f.b)) continue;

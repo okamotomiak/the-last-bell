@@ -22,7 +22,9 @@ export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece
   const via = mount && cable.via && end(mount, cable.via.point);
   const left = a.pos.distanceTo(via?.pos ?? b.pos);
   const right = via ? via.pos.distanceTo(b.pos) : 0;
-  return { a, b, via, left, right, length: left + right + (cable.slack ?? 0) };
+  // Which way the line hung when built: a cut end swings down from there.
+  const hang = a.pos.clone().sub(via?.pos ?? b.pos).normalize();
+  return { a, b, via, left, right, hang, length: left + right + (cable.slack ?? 0) };
 }
 type Route = NonNullable<ReturnType<typeof cableRoute>>;
 type Stroke = (a: Vector3, b: Vector3, width: number, tint: string) => void;
@@ -63,6 +65,35 @@ const hubA = new Vector3(),
 const oak = '#865232',
   iron = '#443d36',
   bronze = '#deaa60';
+
+const down = new Vector3(0, -1, 0),
+  side = new Vector3(),
+  dir = new Vector3(),
+  back = new Vector3();
+// A loose end swings like a pendulum and settles, each piece a little
+// behind the one above. It depends only on the time since the cut, so a
+// rewind draws the same frame.
+function dangle(draw: Stroke, from: Vector3, rest: Vector3, length: number, secs: number, color: string) {
+  side.set(rest.x, 0, rest.z);
+  if (side.lengthSq() < 1e-6) side.copy(across);
+  side.normalize();
+  const swing = Math.acos(Math.max(-1, Math.min(1, -rest.y)));
+  prev.copy(from);
+  for (let i = 1; i <= 4; i++) {
+    const s = Math.max(0, secs - 0.05 * i),
+      angle = swing * Math.exp(-1.4 * s) * Math.cos(3.6 * s);
+    dir.copy(down).multiplyScalar(Math.cos(angle)).addScaledVector(side, Math.sin(angle));
+    next.copy(prev).addScaledVector(dir, length / 4);
+    next.y = Math.max(next.y, 0.03);
+    draw(prev, next, 0.054, color);
+    prev.copy(next);
+  }
+}
+/** A cut cable: one end hangs from what still holds it, a short end from the load. */
+export function drawCut(route: Route, secs: number, draw: Stroke, color: string) {
+  dangle(draw, route.via?.pos ?? route.b.pos, route.hang, Math.min(2.5, Math.max(0.3, route.left / 2)), secs, color);
+  dangle(draw, route.a.pos, back.copy(route.hang).negate(), 0.45, secs, color);
+}
 
 /** The axle is normal to the current rope plane. Wheel rotation comes
  * from rope travel, without any wall-clock or accumulated animation state. */
