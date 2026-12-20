@@ -1105,7 +1105,7 @@ export class PeopleArt {
         // Tip the lower rim away from the advancing boot. Limit the tilt
         // near the helmet as the bearer leans forward to strike or block.
         const tilt = code === ANIM.move ? Math.min(0.46, P[TP] + 0.16) : Math.min(0.32, P[TP] + 0.07);
-        joint(SH, PV, P[SX], P[SYY], P[SZ], raise === ANIM.roof ? PI / 6 : tower ? -tilt : 0, P[SR]);
+        joint(SH, PV, P[SX], P[SYY], P[SZ], raise === ANIM.roof ? -PI / 6 : tower ? -tilt : 0, P[SR]);
       }
       if (landed && floor !== undefined && holding) {
         // Turn the board flat around its handle before solving the elbow.
