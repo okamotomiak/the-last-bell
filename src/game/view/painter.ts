@@ -6,7 +6,7 @@ import { fitKit } from './field-kit.ts';
 import * as THREE from 'three';
 import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
-import { barrelStave, loadWorkshop, type Stonewatch } from './stonewatch.ts';
+import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM } from '../../sim/tune.ts';
@@ -157,6 +157,14 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
+    loadCart().then(({Trolley,Planks,CartWheel,Caster}) => {
+      if (!active()) return;
+      this.b.cartFrame.install(Trolley);
+      this.b.cartBed.install(Planks);
+      this.b.cartWheel.install(CartWheel);
+      this.b.cartCaster.install(Caster);
+      redraw?.();
+    }).catch(error => console.warn('Using built-in wheel cart', error));
     loadWorkshop((name,model)=>{
       if (!active()) return;
       const batch=name==='Bow'?this.b.bowHead:name==='Wheel'?this.b.wheel:this.b.cask;

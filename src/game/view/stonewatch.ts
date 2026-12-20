@@ -97,6 +97,15 @@ export function loadWorkshop(install:(name:typeof workshop[number],model:Model)=
   }
 }
 
+const trolleyParts = ['Trolley','Planks','CartWheel','Caster'] as const;
+type CartPack = Record<(typeof trolleyParts)[number], Model>;
+let cartPack: Promise<CartPack> | undefined;
+export function loadCart() {
+  return cartPack ??= new GLTFLoader().loadAsync('/workshop/Trolley.glb')
+    .then(({scene}) => prepareParts(scene, trolleyParts))
+    .catch(error => { cartPack = undefined; throw error; });
+}
+
 let pack: Promise<Stonewatch> | undefined;
 export function loadStonewatch() {
   return pack ??= new GLTFLoader().loadAsync('/stonewatch.glb').then(gltf => prepareModels(gltf.scene)).catch(error => {

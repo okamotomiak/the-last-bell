@@ -45,6 +45,11 @@ export const hardware = () => ({
   }),
   forge: batch((k) => k.box(1, 1, 1, { s: 'iron', tint: true }, 0.047)),
   line: new Batch(cordGeo(), { cap: 100, cast: false }),
+  // The four pieces are installed together. Use the old cart until ready.
+  cartFrame: batch((k) => k.box(1, 1, 1, timber)),
+  cartBed: batch((k) => k.box(1, 1, 1, timber)),
+  cartWheel: batch((k) => k.box(1, 1, 1, iron)),
+  cartCaster: batch((k) => k.box(1, 1, 1, iron)),
   wheel: batch((k) => {
     k.wheel(0.265, 0.116);
     k.pole(0.086, 0.086, 0.194, 12, { ...brass, r: [0, 0, H] });
@@ -108,8 +113,7 @@ export const hardware = () => ({
     for (const y of [-0.41, -0.16, 0.16, 0.41]) {
       const r = 0.407 - Math.abs(y) * 0.095;
       k.pole(r, r, 0.067, 16, { ...iron, at: [0, y, 0] });
-      for (let i = 0; i < 8; i++)
-        k.ball(0.014, { ...brass, at: [r * Math.sin((i * PI) / 4), y, r * Math.cos((i * PI) / 4)] }, 0);
+      for (let i = 0; i < 8; i++) k.ball(0.014, { ...brass, at: [r * Math.sin((i * PI) / 4), y, r * Math.cos((i * PI) / 4)] }, 0);
     }
     k.pole(0.309, 0.31, 0.018, 16, { ...timber, c: C.dark, at: [0, 0.49, 0] });
     k.pole(0.065, 0.078, 0.09, 10, { ...brass, at: [0, -0.23, 0.395], r: [H, 0, 0] });
@@ -206,9 +210,50 @@ export function drawGear(
   if (kind === 'slide' || kind === 'cart') {
     const cart = kind === 'cart',
       gap = cart ? Math.min(0.29, h * 0.23) : 0;
-    B.panel.put(joint(M, D, 0, gap / 2, 0).scale(scale.set(w, h - gap, d)));
-    if (g.armor) B.plateArmor.put(M);
-    if (cart) {
+    if (cart && Array.isArray(B.cartFrame.mesh.material)) {
+      // The two side hubs and two smaller end casters are independent
+      // meshes in the cart's local coordinates. Derive spin from the
+      // recorded travel so stop, reverse and seek never accumulate error.
+      const sx = w / 1.088,
+        sy = h / 1.3743,
+        sz = (d + 0.9) / 1.355;
+      const bed = 0.444 * sy,
+        foot = -h / 2,
+        mid = bed / 2;
+      const chassis = joint(Hinge, D, 0, foot, 0).scale(scale.set(sx, sy, sz));
+      B.cartFrame.put(chassis);
+      B.cartBed.put(chassis);
+      for (const sign of sides) {
+        const lean = sign === 1 && state?.jam === 'Broken wheel' ? 0.55 : 0;
+        // Move the hubs with the stretched bed, but keep both wheel
+        // profiles circular when the player changes the cart dimensions.
+        const axle = joint(M, D, sign * 0.3977 * sx, foot + 0.16505 * sy, -0.00075 * sz, at / (0.16505 * sy), 0, lean);
+        B.cartWheel.put(axle.scale(scale.set(sx, sy, sy)));
+        const swivel = joint(M, D, -0.00045 * sx, foot + 0.1087 * sy, sign * 0.56865 * sz, at / (0.1087 * sy));
+        B.cartCaster.put(swivel.scale(scale.set(sx, sy, sy)));
+      }
+      // Reuse the cart's weathered planks between the stakes at the
+      // original moving cover plane. The deck remains visible on both sides.
+      const depth = d * 0.62;
+      B.cartBed.put(
+        joint(M, D, 0, mid + 0.01 * (h - bed), (0.425 * depth) / 0.048, -H).scale(
+          scale.set(w * 0.735, depth / 0.048, (h - bed) * 0.825),
+        ),
+      );
+      for (const sign of sides) {
+        box(D, sign * 0.417 * w, foot + bed, 0, 0.1 * w, 0.14, d * 0.88, ironColor, true);
+        box(D, 0, mid + sign * (h - bed) * 0.35, 0, w * 0.88, 0.059, d * 0.72, ironColor, true);
+      }
+      if (g.armor) B.plateArmor.put(joint(M, D, 0, mid, 0).scale(scale.set(w, h - bed, d)));
+      for (const lane of [-1, 0, 1]) {
+        const x = lane * 0.3977 * sx,
+          end = lane === 0 ? 0.56865 * sz + 0.1087 * sy : 0.166 * sy;
+        box(A, x, foot - 0.008, g.travel! / 2, 0.09, 0.018, g.travel! + 2 * end + 0.22, post);
+        box(A, x, foot + 0.046, g.stop! + end + 0.05, 0.126, 0.11, 0.1, brassColor, true);
+      }
+    } else if (cart) {
+      B.panel.put(joint(M, D, 0, gap / 2, 0).scale(scale.set(w, h - gap, d)));
+      if (g.armor) B.plateArmor.put(M);
       const radius = Math.min(0.28, h * 0.21),
         y = radius - h / 2,
         base = d / 2 + radius * 0.85;
@@ -217,9 +262,7 @@ export function drawGear(
         box(D, 0, y, z, w + 0.17, 0.092, 0.102, ironColor, true);
         for (const side of sides) {
           const bad = sign === 1 && side === 1 && state?.jam === 'Broken wheel';
-          B.wheel.put(
-            joint(M, D, side * (w / 2 + 0.064), y, z, at / radius, side < 0 ? PI : 0, bad ? 0.43 : 0, radius / 0.28),
-          );
+          B.wheel.put(joint(M, D, side * (w / 2 + 0.064), y, z, at / radius, side < 0 ? PI : 0, bad ? 0.43 : 0, radius / 0.28));
         }
         const x = sign * (w / 2 + 0.064);
         box(D, sign * w * 0.41, y + 0.045, 0, 0.135, 0.15, base * 2 + 0.2, post);
@@ -228,6 +271,8 @@ export function drawGear(
         box(A, x, -h / 2 + 0.085, g.stop! + base + radius, 0.154, 0.19, 0.16, brassColor, true);
       }
     } else {
+      B.panel.put(joint(M, D, 0, 0, 0).scale(scale.set(w, h, d)));
+      if (g.armor) B.plateArmor.put(M);
       const up = g.rail === 'up',
         sign = g.rail === 'left' ? -1 : 1,
         L = g.travel!,
