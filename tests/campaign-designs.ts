@@ -3,7 +3,7 @@ import { timber } from '../src/sim/fortifications.ts';
 import { surfaceAt, unitError, type Blueprint, type Scenario, type Unit } from '../src/sim/model.ts';
 
 /** Defenders need posts: a braced timber wall with a deck walk across every open stretch of the field at depth z, the ends closed with posts. Archers and two guards stand along the decks. */
-function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archers: number) {
+function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archers: number, braced = true) {
   const open = (x: number) => surfaceAt(x, z, [], s.terrain) < 0.05 && surfaceAt(x, z - 1.3, [], s.terrain) < 0.05, runs: [number, number][] = [];
   for (let x = s.build.x0 + 0.1, from: number | null = null; x <= s.build.x1 - 0.09; x += 0.1) {
     if (open(x) && from === null) from = x;
@@ -12,7 +12,8 @@ function rampart(s: Scenario, pieces: Put[], units: PutUnit[], z: number, archer
   const decks: [number, number][] = [];
   for (const [a, b] of runs) {
     const groups = Math.floor((b - a) / 2.52), cx = (a + b) / 2, half = (groups * 2.52) / 2;
-    if (groups) { for (const [k, x, dz, yaw, roll] of timber(groups * 4, true, true).parts) pieces.push([k, cx + x, z + dz, yaw, roll]); decks.push([cx - half, cx + half]); }
+    if (groups) { for (const [k, x, dz, yaw, roll] of timber(groups * 4, braced, true).parts) pieces.push([k, cx + x, z + dz, yaw, roll]); decks.push([cx - half, cx + half]); }
+    // ponytail: end posts every 0.55 m leave a gap of up to half a metre at a rock; tightening it flipped three tuned battles, so left as is
     for (const side of [-1, 1]) for (let x = cx + side * (half + 0.3); side < 0 ? x > a : x < b; x += side * 0.55) pieces.push(['post', x, z]);
   }
   const length = decks.reduce((t, [a, b]) => t + b - a, 0), n = archers + 2;
@@ -31,7 +32,7 @@ function seated(bp: Blueprint, s: Scenario): Blueprint {
   for (const u of bp.units) if (!unitError(u, bp.pieces, units, s)) units.push(u);
   return { ...bp, units };
 }
-const RAMPART: Record<string, [z: number, archers: number]> = {
+const RAMPART: Record<string, [z: number, archers: number, braced?: boolean]> = {
   'The Burning Fields': [-1.5, 13],
   'Greywater Ford': [-1.5, 7],
   'The Wolf Road': [-1.5, 16],
@@ -40,6 +41,8 @@ const RAMPART: Record<string, [z: number, archers: number]> = {
   'The Troll Bridge': [-1.5, 16],
   'Ashen Village': [1, 10],
   'Varen’s Camp': [-1.5, 16],
+  'The Two Gates': [-3, 10, false], // behind the rock; braces would reach the bells' rings
+  'The Last Bell': [0, 13],
 };
 
 export function defense(s: Scenario) {

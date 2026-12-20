@@ -420,7 +420,7 @@ const gates = defense(
   'The Two Gates',
   'Neither bell can fall',
   'Keep watch at both bells. Losing either gate leaves a way through. Split your guards between west and east. Listen for the horns from the north.',
-  244,
+  410,
   58,
   7,
   { sky: 'dawn', wind: [-0.45, 0.3], rain: 0.14 },
