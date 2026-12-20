@@ -1,6 +1,6 @@
 import {
-  FASTEN_COST, SPEC, TOUCH, aabbHalf, cleanRig, controlAt, groundUnder, hooked, isKind, isTrap, nextId, obb,
-  parseBlueprint, placementError, runError, suspensionError, touch, unitError,
+  FASTEN_COST, SPEC, TOUCH, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked,
+  isKind, isTrap, nextId, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
 import type { Ghost, Spot } from './editing.ts';
@@ -32,12 +32,23 @@ function valid(plan: TrapPlan) {
     ids.set(p.id, p);
   }
   if (suspensionError(plan.pieces)) return false;
-  if (!plan.pieces.some(p => p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig)) return false;
+  for (const p of plan.pieces) {
+    if (p.cargo !== undefined && (p.kind !== 'stone' || !ids.get(p.cargo)?.sling?.deadfall)) return false;
+    if (p.sling?.deadfall) {
+      if (ids.get(p.sling.left)?.tree || ids.get(p.sling.right)?.tree) return false;
+      if (!plan.pieces.some(q => q.cargo === p.id)) return false;
+      if (!plan.fastenings.some(f => f?.a === p.id && f.b === 'ground' && f.kind === 'rope')) return false;
+    }
+  }
+  if (!plan.pieces.some(p => p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
   return plan.fastenings.every(f => {
     if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
+    if (ids.get(f.a)?.cargo || ids.get(f.b)?.cargo) return false;
+    if (f.cable && cableError(f, plan.pieces)) return false;
     const r = f.rig;
     if (!r) return true;
     if (f.kind !== 'rope' || cleanRig(r)?.threshold !== r.threshold || ![r.dx, r.dz, r.threshold].every(Number.isFinite)) return false;
+    if (r.wire && (r.mode !== 'wire' || !Array.isArray(r.wire) || r.wire.length !== 4 || !r.wire.every(Number.isFinite))) return false;
     if (r.lift === undefined && r.weight === undefined) return true;
     return ['gate', 'bridge'].includes(ids.get(r.lift ?? '')?.kind ?? '') &&
       ['stone', 'block'].includes(ids.get(r.weight ?? '')?.kind ?? '');
@@ -68,9 +79,10 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
     }
     return false;
   };
-  const load = bp.pieces.find(p => p.sling && [p.id, p.sling.left, p.sling.right, p.sling.rear].includes(selected.id)) ??
+  const load = bp.pieces.find(p => p.sling && (p.id === selected.cargo || [p.id, p.sling.left, p.sling.right, p.sling.rear].includes(selected.id))) ??
     bp.pieces.find(p => p.sling && [p.sling.left, p.sling.right, p.sling.rear].some(supports));
-  const joint = bp.fastenings.find(f => f.rig && [f.a, f.b, f.rig.lift, f.rig.weight].includes(selectedId));
+  const joint = bp.fastenings.find(f => f.cable && fasteningMembers(f).includes(selectedId)) ??
+    bp.fastenings.find(f => f.rig && [f.a, f.b, f.rig.lift, f.rig.weight].includes(selectedId));
   let { x, z } = selected;
   if (load?.sling) {
     const left = add(load.sling.left), right = add(load.sling.right);
@@ -92,22 +104,28 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
     }
   } else return null;
 
-  const internal = (f: Fastening) => members.has(f.a) && (f.b === 'ground' || members.has(f.b));
+  const internal = (f: Fastening) => fasteningMembers(f).every(id => members.has(id));
   // Map iteration also visits newly added feet, latch posts and pulley parts.
   for (const p of members.values()) {
     if (p.sling) {
       add(p.sling.left);
       add(p.sling.right);
       add(p.sling.rear);
+      if (p.sling.deadfall) for (const stone of bp.pieces) if (stone.cargo === p.id) add(stone.id);
     }
     for (const f of bp.fastenings) {
+      // Follow authored ropes in either direction, including a pulley selected
+      // midway along the cable. Ordinary side ties still stop at the trap.
+      if (f.cable && fasteningMembers(f).includes(p.id)) {
+        for (const id of fasteningMembers(f)) if (!add(id)) return null;
+      }
       if (!f.rig || !internal(f)) continue;
       add(f.rig.lift);
       add(f.rig.weight);
     }
-    if (p.sling || p.tree || isTrap(p.kind)) continue;
+    if (p.sling || p.cargo || p.tree || isTrap(p.kind)) continue;
     for (const q of bp.pieces) {
-      if (members.has(q.id) || !eligible(q) || q.sling || q.tree || isTrap(q.kind)) continue;
+      if (members.has(q.id) || !eligible(q) || q.sling || q.cargo || q.tree || isTrap(q.kind)) continue;
       const foot = Math.abs(base(p) - top(q)) < TOUCH;
       const brace = p.kind === 'post' && q.kind === 'brace';
       const payload = (p.kind === 'plank' || p.kind === 'beam') && (q.kind === 'stone' || q.kind === 'block') &&
@@ -123,8 +141,7 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
     if (p.sling) copy.sling = { ...p.sling };
     return copy;
   });
-  const fastenings = bp.fastenings.filter(internal)
-    .map(f => ({ ...f, ...(f.rig && { rig: { ...f.rig } }) }));
+  const fastenings = structuredClone(bp.fastenings.filter(internal));
   const plan = { name: title(name), pieces, fastenings };
   return valid(plan) ? plan : null;
 }
@@ -146,9 +163,10 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   const floor = foot ? groundUnder(obb(foot), sc.terrain) : 0;
   let error: string | null = null;
   for (const p of pieces) {
+    if (p.cargo) p.cargo = ids.get(p.cargo)!;
     if (p.sling) {
       const { left, right, rear } = p.sling;
-      p.sling = { left: ids.get(left)!, right: ids.get(right)!, ...(rear && { rear: ids.get(rear)! }) };
+      p.sling = { ...p.sling, left: ids.get(left)!, right: ids.get(right)!, ...(rear && { rear: ids.get(rear)! }) };
     }
     if (!p.sling && !p.mounted && Math.abs(base(p)) < TOUCH && Math.abs(groundUnder(obb(p), sc.terrain) - floor) >= TOUCH)
       error ??= 'Choose level ground for the trap';
@@ -157,19 +175,36 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   const taken = new Set(bp.fastenings.map(f => f.id));
   const fastenings = plan.fastenings.map(f => {
     const timber = pieces.find(p => p.id === ids.get(f.a))!;
-    const stem = (timber.sling ? 'hold-' : 'tie-') + timber.id;
+    const stem = (timber.sling ? 'hold-' : f.cable ? 'cable-' : 'tie-') + timber.id;
     let id = stem;
     for (let i = 2; taken.has(id); i++) id = stem + '-' + i;
     taken.add(id);
     const tie: Fastening = { id, a: timber.id, b: f.b === 'ground' ? 'ground' : ids.get(f.b)!, kind: f.kind };
+    if (f.cable) {
+      // Attachment points are in each part's local frame, so yaw has already
+      // rotated them. Only their parent identifiers change.
+      tie.cable = structuredClone(f.cable);
+      const via = tie.cable.via;
+      if (via) via.id = ids.get(via.id)!;
+    }
     if (f.rig) {
       const { dx, dz, lift, weight } = f.rig;
       const rig = { ...f.rig, dx: round(dx * c + dz * s), dz: round(dz * c - dx * s) };
       if (lift && weight) { rig.lift = ids.get(lift)!; rig.weight = ids.get(weight)!; }
-      if (Math.max(Math.abs(rig.dx), Math.abs(rig.dz)) > 6) error ??= 'Turn the trap to keep its release in reach';
-      const [x, , z] = controlAt(timber, sc, rig);
-      if (rig.mode !== 'weak' && Math.hypot(x - timber.x - rig.dx, z - timber.z - rig.dz) > 0.001)
-        error ??= 'Keep the release inside the build area';
+      if (rig.wire) {
+        // Wire endpoints, unlike the rope grips, are world-axis offsets from A.
+        const [x1, z1, x2, z2] = rig.wire;
+        rig.wire = [round(x1 * c + z1 * s), round(z1 * c - x1 * s),
+          round(x2 * c + z2 * s), round(z2 * c - x2 * s)];
+        rig.dx = (rig.wire[0] + rig.wire[2]) / 2;
+        rig.dz = (rig.wire[1] + rig.wire[3]) / 2;
+        error ??= wireError(timber, sc, rig);
+      } else {
+        if (Math.max(Math.abs(rig.dx), Math.abs(rig.dz)) > 6) error ??= 'Turn the trap to keep its release in reach';
+        const [x, , z] = controlAt(timber, sc, rig);
+        if (rig.mode !== 'weak' && Math.hypot(x - timber.x - rig.dx, z - timber.z - rig.dz) > 0.001)
+          error ??= 'Keep the release inside the build area';
+      }
       tie.rig = rig;
     }
     return tie;

@@ -29,7 +29,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
 
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
-export interface Thing { meta: BodyMeta; pose: Float32Array; wear?: number; tone?: number }
+export interface Thing { meta: BodyMeta & { cargo?: string; grate?: boolean }; pose: Float32Array; wear?: number; tone?: number }
 /** tone: 0 normal, 1 allowed, 2 not allowed */
 export interface Flame { source?: string; stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
 export interface PaintState {
@@ -45,6 +45,8 @@ const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['typ
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
   const s = SPEC[p.kind], dims = sizeOf(p), q = pieceQ(p), log = s.shape === 'log', post = p.kind === 'post';
+  if (p.cargo) return { meta: { ...meta(p.id, 'stone', dims, p.kind), cargo: p.cargo }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
+  if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   return { meta: { ...meta(p.id, s.shape, log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : s.size, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
 const HALF = 0.87, tilt = new THREE.Quaternion();
@@ -73,6 +75,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
   const byId = new Map(bp.pieces.map(p => [p.id, p])), spot = new Map(contacts(bp.pieces, terrain).map(c => [pairKey(c.a, c.b), c.p])), one = new THREE.Vector3(1, 1, 1);
   const frame = (p: Piece) => { const t = pieceThing(p).pose; return new THREE.Matrix4().compose(new THREE.Vector3(t[0], t[1], t[2]), new THREE.Quaternion(t[3], t[4], t[5], t[6]), one); };
   return bp.fastenings.flatMap(f => {
+    if (f.cable) return [];
     const p = spot.get(pairKey(f.a, f.b)), a = byId.get(f.a), b = f.b === 'ground' ? null : byId.get(f.b); if (!p || !a || a.sling || b === undefined) return [];
     const parts: TiePart[] = [], P = new THREE.Vector3(...p), iron = f.kind === 'iron';
     if (f.kind === 'mortar') {
@@ -248,7 +251,7 @@ export class Painter {
   private flame = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.flames, this.nFlames++, x, y, z, k, r, seed);
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
-  private body(b: BodyMeta, a: Float32Array, speed: number, wear: number | undefined, tone: number) {
+  private body(b: Thing['meta'], a: Float32Array, speed: number, wear: number | undefined, tone: number) {
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
@@ -306,8 +309,20 @@ export class Painter {
           B.splinter.put(M2.compose(V, q2, S.set(d[0], Math.min(inset * .73, d[0] * .42), d[0]))); }
         this.burnAlong(lit, 1, length, d[0], seed); break;
       }
-      case 'board': { M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j); (b.type === 'merlon' && !b.parent ? B.merlon : d[2] > 0.7 ? B.deck : B.slab).put(M); this.burnAlong(lit, 0, d[0], 0.2, seed); break; }
+      case 'board': {
+        if (!b.grate && (tone || piece?.sling?.deadfall !== 'grate')) {
+          M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j);
+          (b.type === 'merlon' && !b.parent ? B.merlon : d[2] > 0.7 ? B.deck : B.slab).put(M);
+        }
+        this.burnAlong(lit, 0, d[0], 0.2, seed); break;
+      }
       case 'stone': {
+        // The balls use their own recorded rigid body, never a projectile's launch offset.
+        if (piece?.cargo || b.cargo || (b.parent && this.map.get(root)?.cargo)) {
+          pen.tint(C.boulder, 0.9 + seed * 0.2);
+          B.boulder.put(M.compose(P, Q, S.set(...d).multiplyScalar(.5)));
+          break;
+        }
         if (b.id.startsWith('ashlar-')) {
           const [,section,key] = b.id.split('-');
           pen.seed = hash(+section, +key);

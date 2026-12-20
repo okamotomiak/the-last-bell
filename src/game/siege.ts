@@ -2,7 +2,7 @@ import { chapter } from '../sim/campaign.ts';
 import { campaignYard, type Journey } from './campaign/journey.ts';
 // The siege a player sets up in Sandbox and Simulator, and reading saved or shared designs of any age. Pure, no store.
 import {
-  fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
+  cableError, wireError, cleanRig, fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
   type Blueprint, type Box, type EngineSpec, type Kind, type Piece, type Scenario, type Unit, type Weather,
 } from '../sim/model.ts';
 import type { Build } from '../sim/fortifications.ts';
@@ -92,13 +92,28 @@ export function readSiege(raw: unknown): Siege {
 export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
   const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: s.seed }, pieces: Piece[] = s.fixed ? s.starter.pieces.filter(p => p.fixed) : [], units: Unit[] = [], map = { [s.id]: s };
   const alone = (p: Piece | null, u?: unknown) => { try { return parseBlueprint({ ...head, pieces: p ? (p.mounted ? [...pieces, p] : [p]) : [], fastenings: [], units: u ? [{ ...(u as Unit) }] : [] }, map); } catch { return null; } };
-  for (const p of (Array.isArray(raw.pieces) ? raw.pieces : []).slice(0, 1200)) { const q = p?.fixed ? null : alone(p)?.pieces.at(-1); if (q && !pieces.some(o => o.id === q.id) && !placementError(q, pieces, s)) pieces.push(q); }
+  const candidates = (Array.isArray(raw.pieces) ? raw.pieces : []).slice(0, 1200);
+  // Validate supports first, then each dependent assembly together. A single
+  // floating deck or boulder fails validation when read in isolation.
+  for (const p of candidates) { const q = p?.fixed || p?.sling || p?.cargo ? null : alone(p)?.pieces.at(-1); if (q && !pieces.some(o => o.id === q.id) && !placementError(q, pieces, s)) pieces.push(q); }
+  for (const deck of candidates.filter(p => p?.sling && !p.fixed)) {
+    const load = [deck, ...candidates.filter(p => p?.cargo === deck.id)];
+    try {
+      const fitted = parseBlueprint({ ...head, pieces: [...pieces, ...load], fastenings: [] }, map);
+      pieces.push(...fitted.pieces.slice(pieces.length));
+    } catch { /* Only discard the assembly whose anchors no longer fit. */ }
+  }
   for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, 40)) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
   const kind = new Map(pieces.map(p => [p.id, p.kind])), seen = new Set<string>();
   const ties = (Array.isArray(raw.fastenings) ? raw.fastenings : []).filter(f => {
     if (!f || typeof f.id !== 'string' || !kind.has(f.a) || (f.b !== 'ground' && !kind.has(f.b))) return false;
+    if (f.rig?.wire) {
+      const rig = cleanRig(f.rig);
+      if (!rig?.wire || wireError(pieces.find(p=>p.id===f.a)!, s, rig)) return false;
+    }
+    if (f.cable) return !cableError(f, pieces);
     const a = kind.get(f.a), b = f.b === 'ground' ? undefined : kind.get(f.b), k = pairKey(f.a, f.b); if (seen.has(k) || (b && isWood(a) !== isWood(b)) || !fastenKinds(a, b).includes(f.kind)) return false; seen.add(k); return true;
-  }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.rig && f.kind === 'rope' && {rig: f.rig}) }));
+  }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.cable && {cable:f.cable}), ...(f.rig && f.kind === 'rope' && {rig: f.rig}) }));
   const bp = { ...head, pieces, units, rubble: [], fastenings: pruneFastenings(pieces, ties, s.terrain) };
   try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: s.fixed ? s.starter.fastenings : [] }; }
 }

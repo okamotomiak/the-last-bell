@@ -1,3 +1,5 @@
+import { catchDeck } from './deadfall.ts';
+import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
 import { suspend, linesFor, retainerFor } from './suspension.ts';
 import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
@@ -40,11 +42,12 @@ export interface Body extends BodyMeta {
   lost?: number;
 }
 interface Retainer {
+  joints?: Joint[];
   length: number;
   tension: number;
   supports: { body: Body; local: V3; pivot: V3 }[];
 }
-export interface Link { retainer?: Retainer; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
+export interface Link { retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   nameId?: string;
@@ -97,10 +100,7 @@ export class Simulation {
     for (const p of bp.pieces) if (['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from }).shifted = true;
     for (const p of bp.pieces) if (p.sling) suspend(this, p);
-    for (const f of bp.fastenings) {
-      const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b); if (!a || b === undefined) continue;
-      this.link(f.id, b, a, this.meet(b, a), f.kind);
-    }
+    for (const f of bp.fastenings) this.connect(f);
     const buildBell = (B: V3, prefix = '') => {
       const post = (i: number) =>
         this.make(
@@ -202,8 +202,17 @@ export class Simulation {
 
   // ---- bodies ----
   private readonly hanging = new Set<string>();
+  private readonly cables = new Set<Cable>();
   private place(p: Piece) {
     const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear };
+    if (p.cargo) {
+      const dims = sizeOf(p);
+      const shape = this.R.ColliderDesc.ball(dims[0]/2).setDensity(2100).setFriction(this.grip(this.T.stoneFriction));
+      const b = this.make(p.id, null, 'stone', dims, at, q, false, {...o,shape});
+      b.rb.enableCcd(true);
+      b.rb.setAngularDamping(.38);
+      return b;
+    }
     if (p.tree) return this.make(p.id, null, 'log', [.23, 4.8, .23], at, q, false, {...o, mode: 'kinematic'});
     if (p.sling) {
       this.hanging.add(p.id);
@@ -340,6 +349,12 @@ export class Simulation {
   }
   /** Takes a body out of the world. Its joints go with it unless the caller saved them first. */
   private loseSupport(b: Body) {
+    // Unlike a contact fastening, a cable has no trustworthy replacement
+    // attachment after a host splits. Clear it before any fragments inherit it.
+    if (this.cables.size) for (const l of [...this.links]) {
+      if (l.cable && (l.a === b || l.b === b || l.cable.via?.body === b))
+        this.release(l, b.id, l.cable.tension, label(b.id) + ' no longer supports the rope');
+    }
     if (!this.hanging.size || b.type !== 'post') return;
     for (const l of [...this.links]) if (l.retainer?.supports.some(s => s.body === b))
       this.release(l, b.id, 0, label(b.id) + ' broke away before the trigger');
@@ -347,16 +362,37 @@ export class Simulation {
   remove(b: Body) {
     if (b.gone) return;
     this.loseSupport(b);
-    for (const l of this.links.filter(l => l.a === b || l.b === b)) { this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); }
+    for (const l of this.links.filter(l => l.a === b || l.b === b)) { this.links.splice(this.links.indexOf(l), 1); this.detach(l); }
     b.gone = true; b.died = this.tick; for (let i = 0; i < b.rb.numColliders(); i++) this.byCol.delete(b.rb.collider(i).handle); if (this.byId.get(b.id) === b) this.byId.delete(b.id);
     this.w.removeRigidBody(b.rb); this.out.bodies.push(this.meta(b)); this.forceFrame = true;
   }
 
   // ---- building while it runs ----
   /** Puts a piece up in the middle of everything. Only call between physics steps. */
-  raise(p: Piece) { this.bp.pieces.push(p); if (isTrap(p.kind)) this.traps.lay(p); else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
-  tie(f: Fastening) { const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b); if (!a || b === undefined) return; this.bp.fastenings.push(f); remember(this, this.link(f.id, b, a, this.meet(b, a), f.kind)); if (f.rig) this.rigging.install(f.id, f.rig); this.out.built.push({ pieces: [], fastenings: [f], untied: [] }); }
-  untie(a: string, z: string) { const l = this.links.find(l => (l.b.id === a && (l.retainer ? 'ground' : l.a?.id ?? 'ground') === z) || (l.b.id === z && l.a?.id === a)); if (!l) return; this.links.splice(this.links.indexOf(l), 1); this.w.removeImpulseJoint(l.joint, true); forget(this, l.id); this.bp.fastenings = this.bp.fastenings.filter(f => f.id !== l.id); this.out.built.push({ pieces: [], fastenings: [], untied: [l.id] }); }
+  raise(p: Piece) { this.bp.pieces = this.bp.pieces.filter(q => q.id !== p.id); this.bp.pieces.push(p); if (isTrap(p.kind)) this.traps.lay(p); else { const b = this.place(p); if (p.sling) suspend(this,p); if (b.kind === 'engine') this.engines.mount(b); } this.forceFrame = true; }
+  tie(f: Fastening) {
+    if (f.cable && this.links.some(l => l.id === f.id)) return;
+    const l = this.connect(f);
+    if (!l) return;
+    this.bp.fastenings = this.bp.fastenings.filter(q => q.id !== f.id);
+    this.bp.fastenings.push(f);
+    if (!l.cable) remember(this, l);
+    if (f.rig) this.rigging.install(f.id, f.rig);
+    this.out.built.push({ pieces: [], fastenings: [f], untied: [] });
+  }
+  untie(a: string, z: string, id?: string) {
+    const l = this.links.find(l => {
+      if (id === undefined ? !!l.cable : l.id !== id) return false;
+      const end = l.retainer ? 'ground' : l.a?.id ?? 'ground';
+      return (l.b.id === a && end === z) || (l.b.id === z && end === a);
+    });
+    if (!l) return;
+    this.links.splice(this.links.indexOf(l), 1);
+    this.detach(l);
+    forget(this, l.id);
+    this.bp.fastenings = this.bp.fastenings.filter(f => f.id !== l.id);
+    this.out.built.push({ pieces: [], fastenings: [], untied: [l.id] });
+  }
   /** Tells the recording what went up, so its ropes and frames are drawn. */
   built(pieces: Piece[], fastenings: Fastening[]) { this.out.built.push({ pieces, fastenings, untied: [] }); }
   /** Takes something down for good, whatever kind it is. */
@@ -370,6 +406,17 @@ export class Simulation {
   }
 
   // ---- fastenings ----
+  private connect(f: Fastening) {
+    if (f.cable) {
+      const rope = cableFor(this, f);
+      if (!rope) return;
+      // The first editor selection is the controllable end (Link.b).
+      return this.link(f.id, rope.b.body, rope.a.body, [0, 0, 0], 'rope', rope);
+    }
+    const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b);
+    if (!a || b === undefined) return;
+    return this.link(f.id, b, a, this.meet(b, a), f.kind);
+  }
   /** Where two pieces meet, good enough as a joint anchor. */
   private meet(a: Body | null, b: Body): V3 {
     const half = (o: Body): V3 => (o.kind === 'log' ? [0, o.dims[1] / 2, 0] : o.kind === 'wedge' ? [0, 0, 0] : [o.dims[0] / 2, 0, o.kind === 'board' ? o.dims[2] / 2 - 0.05 : 0]);
@@ -381,12 +428,20 @@ export class Simulation {
   }
   /** Half the height a body covers as it was first placed. */
   private reach(b: Body) { const q = qa(b.rb.rotation()), h = b.kind === 'log' ? [b.dims[0], b.dims[1] / 2, b.dims[0]] : b.dims.map(x => x / 2); return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].reduce((s, a, i) => s + Math.abs(rot(q, a as V3)[1]) * h[i], 0); }
-  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind']): Link {
+  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind'], cable?: Cable): Link {
     const pose = (o: Body | null): [V3, Q4] => (o ? [this.pos(o), this.rotation(o)] : [[0, 0, 0], [0, 0, 0, 1]]), [ta, qA] = pose(a), [tb, qB] = pose(b);
     const t = kind === 'hook' ? { k: 0, limit: this.T.bellHook } : { k: this.T[kind].k, limit: this.T[kind].limit * (kind === 'frame' ? 1 : this.T.fastenStrength) };
-    const l: Link = { id, a, b, pa: rot(qinv(qA), sub(at, ta)), pb: rot(qinv(qB), sub(at, tb)), fa: qinv(qA), fb: qinv(qB), k: t.k, limit: t.limit, joint: null!, over: 0, kind };
+    const l: Link = { id, a, b, pa: cable?.b.local ?? rot(qinv(qA), sub(at, ta)), pb: cable?.a.local ?? rot(qinv(qB), sub(at, tb)), fa: qinv(qA), fb: qinv(qB), k: t.k, limit: t.limit, over: 0, kind };
+    if (cable) l.cable = cable;
     if (!a && kind === 'rope' && this.hanging.has(b.id)) {
       const p = this.bp.pieces.find(p => p.id === b.id)!;
+      if (p.sling?.deadfall) {
+        const catchment = catchDeck(this,p,b);
+        l.retainer = catchment;
+        l.joint = catchment.joints[0];
+        this.links.push(l);
+        return l;
+      }
       const line = retainerFor(p, this.bp.pieces, this.s.terrain);
       const stays = linesFor(p, this.bp.pieces);
       const supports = [...stays, line].flatMap(({anchor, local, pivot}) => {
@@ -406,7 +461,23 @@ export class Simulation {
     }
     this.attach(l); this.links.push(l); return l;
   }
+  private detach(l: Link) {
+    if (l.cable) this.cables.delete(l.cable);
+    // Releasing a deck clears every rope in this step, leaving only the
+    // independent chute pivots. A broken anchor may already be gone.
+    if (l.retainer?.joints) {
+      for (const joint of l.retainer.joints) if (joint.isValid()) this.w.removeImpulseJoint(joint, true);
+    } else if (l.joint) this.w.removeImpulseJoint(l.joint, true);
+  }
   private attach(l: Link) {
+    if (l.cable) {
+      this.cables.add(l.cable);
+      // A redirect has one shared length, solved before each world step.
+      if (l.cable.via) return;
+      const rope = this.R.JointData.rope(l.cable.length, v(l.pa), v(l.pb));
+      l.joint = this.w.createImpulseJoint(rope, l.cable.b.body.rb, l.cable.a.body.rb, true);
+      return;
+    }
     if (l.retainer) {
       const rope = this.R.JointData.rope(l.retainer.length, v(l.pa), v(l.pb));
       l.joint = this.w.createImpulseJoint(rope, l.a?.rb ?? this.ground, l.b.rb, true);
@@ -421,7 +492,9 @@ export class Simulation {
   }
   /** Bending load carried by a fastening: spring stiffness times measured flex. */
   flex(l: Link): number {
+    if (l.cable) return l.cable.tension;
     if (l.retainer) {
+      if (l.retainer.joints) return l.retainer.tension;
       const point = l.a ? add(this.pos(l.a), rot(this.rotation(l.a), l.pa)) : l.pa;
       return dist(point, this.pos(l.b)) < l.retainer.length - .02 ? 0 : l.retainer.tension;
     }
@@ -430,7 +503,8 @@ export class Simulation {
   }
   release(l: Link, by: string | null, load: number, why?: string) {
     const i = this.links.indexOf(l); if (i < 0) return; this.links.splice(i, 1);
-    this.w.removeImpulseJoint(l.joint, true); this.forceFrame = true;
+    this.detach(l); this.forceFrame = true;
+    if (l.cable) forget(this, l.id);
     if (l.kind === 'rope') this.rigging.released(l);
     const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)); if (l.b.frame) this.damaged = true;
     if (l.kind === 'hook') { if (l === this.watchHook) this.watchHook = null; else this.hook = null; this.bellLost = l.b === this.watch ? 'The east bell broke loose' : 'The bell broke loose'; this.emit('bell-detached', l.b.id, 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
@@ -445,6 +519,7 @@ export class Simulation {
     for (const c of this.script) if (c.tick === this.tick) this.command(c.cmd);
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
     this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moveGates(); this.float();
+    if (this.cables.size) solveCables(this, this.cables);
     this.w.step(this.eq); this.tick++;
     this.readContacts(); this.readLinks(); this.shots.step(); this.fire.step();
     const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0;
@@ -509,6 +584,13 @@ export class Simulation {
     for (const l of this.links) {
       if (l.kind === 'hook') continue;
       const q = this.flex(l) / l.limit; l.b.load = Math.max(l.b.load, q); if (l.a) l.a.load = Math.max(l.a.load, q);
+      if (l.cable) {
+        const mount = l.cable.via?.body;
+        if (mount) mount.load = Math.max(mount.load, q);
+        // Rope tension is not a bending moment. Forces reach other joints
+        // through the moving bodies, which can flex and fail as normal.
+        continue;
+      }
       if (l.retainer) {
         // An overturned mounting pulls the catch free, even during settling.
         const lost = l.retainer.supports.find(({body, local, pivot}) =>
@@ -557,7 +639,7 @@ export class Simulation {
       if (latch) this.release(latch,by,power,'The suspended load broke apart');
     }
     const lv = arr(b.rb.linvel()), wv = arr(b.rb.angvel()), near = this.touching(b), mine = this.links.filter(l => l.a === b || l.b === b);
-    for (const l of mine) this.links.splice(this.links.indexOf(l), 1), this.w.removeImpulseJoint(l.joint, true);
+    for (const l of mine) this.links.splice(this.links.indexOf(l), 1), this.detach(l);
     this.remove(b);
     const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean]): [Body, number] => {
       const mid = (lo + hi) / 2, off: V3 = ax === 1 ? [0, mid, 0] : [mid, 0, 0], o = rot(q, off), dims = [...b.dims] as V3; dims[ax] = hi - lo;
@@ -583,7 +665,11 @@ export class Simulation {
         // A taut swing settles below the authored pose. Don't report the
         // normal flex as a slide while the catch and supports are intact.
         if (this.hanging.size && this.links.some(l => l.retainer && (l.b === b || l.retainer.supports.some(s => s.body === b)))) continue;
-        b.shifted = true; this.emit('shift', b.id, `${label(b.id)} ${b.home[1] - p[1] > 0.3 ? 'dropped' : tilt < 0.97 ? 'tipped' : 'slid'}`, p, { contacts: this.touching(b) }); }
+        b.shifted = true;
+        // Raiders still notice moving hazards. Ordinary motion of a tethered
+        // load, though, is not a structural failure to announce in the replay.
+        if (this.cables.size && this.links.some(l => l.cable && (l.a === b || l.b === b))) continue;
+        this.emit('shift', b.id, `${label(b.id)} ${b.home[1] - p[1] > 0.3 ? 'dropped' : tilt < 0.97 ? 'tipped' : 'slid'}`, p, { contacts: this.touching(b) }); }
     }
   }
   /** Throws a stone. Returns its body. */
@@ -663,16 +749,21 @@ export class Simulation {
   survey(): Survey {
     // Keep the authored starting pose of an intact, preloaded assembly.
     const armed = new Set(this.links.flatMap(l => l.retainer ? [l.b.id, ...l.retainer.supports.map(s => s.body.id)] : []));
+    for (const cable of this.cables) {
+      armed.add(cable.a.body.id);
+      armed.add(cable.b.body.id);
+      if (cable.via) armed.add(cable.via.body.id);
+    }
     const pieces: Piece[] = [], rubble: Rubble[] = [], ok = new Set<string>(), orig = new Map(this.bp.pieces.map(p => [p.id, p])); let n = 0;
     for (const b of this.bodies) {
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
-      const held = !o?.sling || armed.has(b.id);
-      if (o && held && !(b.type === 'logroll' && b.aux) && (armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
+      const held = o?.cargo ? armed.has(o.cargo) && dist(p,b.home) < .4 : !o?.sling || armed.has(b.id);
+      if (o && held && !(b.type === 'logroll' && b.aux) && (o.cargo || armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) rubble.push({ id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
     }
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);
     const alive = new Set(this.links.map(l => l.id));
-    return { pieces, rubble, units: this.units.survivors(), fastenings: this.bp.fastenings.filter(f => alive.has(f.id) && ok.has(f.a) && (f.b === 'ground' || ok.has(f.b))) };
+    return { pieces, rubble, units: this.units.survivors(), fastenings: this.bp.fastenings.filter(f => alive.has(f.id) && ok.has(f.a) && (f.b === 'ground' || ok.has(f.b)) && (!f.cable?.via || ok.has(f.cable.via.id))) };
   }
 
   private exchanges?: Exchange[];

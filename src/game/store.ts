@@ -3,8 +3,8 @@ import { chapter } from '../sim/campaign.ts';
 import { JOURNEY_KEY, campaignYard, firstJourney, readJourney, reached, victory, type Journey } from './campaign/journey.ts';
 import { create } from 'zustand';
 import { CHALLENGES, SCENARIOS } from '../sim/scenarios.ts';
-import { SPEC, cost, isStone, label, pairKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
-import { SETTLE, HZ, timeOf, type Command } from '../sim/tune.ts';
+import { SPEC, cost, isStone, label, pairKey, fasteningKey, runError, used, type Blueprint, type Box, type FastenKind, type Scenario, type V3 } from '../sim/model.ts';
+import { SETTLE, HZ, timeOf, ropeKey, type Command, type RopeEdit } from '../sim/tune.ts';
 import { dialsToOptions } from '../sim/simulator.ts';
 import { applyResult, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, longScenario, newVillage, priceOf, readLong, short, type Ledger, type Level, type Village } from '../sim/village.ts';
@@ -207,18 +207,33 @@ export const open4work = (s: Pick<State, 'phase' | 'sid' | 'rec'>) => s.phase ==
 /** Writes a running long siege down now instead of at the next ten seconds. */
 export const saveNow = () => { const s = useGame.getState(); if (modeOf(s.sid) === 'long' && (aside.rec ? !aside.rec.result : s.phase === 'run' && !s.rec?.result)) send({ t: 'save' }); };
 /** Orders sent in the Long Siege, so an older picture of the yard never undoes what was just built. */
-let told = 0, incoming: Recording | null = null, built: { ids: string[]; at: number }[] = [];
+let told = 0, incoming: Recording | null = null, built: { ids: string[]; at: number; rope?: RopeEdit }[] = [];
+let ropePending = false;
 const wholeYard = (b: Blueprint): Blueprint => ({ ...b, units: b.units.filter(u => u.kind !== 'villager') });
 /** The Long Siege: a change of the plan becomes an order, and shows at once. */
 function raiseIt(s: State, bp: Blueprint) {
+  if (ropePending) return s.say('Wait for the last rope edit');
   const was = new Map(s.bp.pieces.map(p => [p.id, p])), now = new Set(bp.pieces.map(p => p.id)), men = new Set(s.bp.units.map(u => u.id)), still = new Set(bp.units.map(u => u.id)), pieces = bp.pieces.filter(p => !was.has(p.id)), units = bp.units.filter(u => !men.has(u.id)), L = s.ledger; if (!L || s.rec?.result) return;
-  const gone = pieces.length || units.length ? [] : [...s.bp.pieces.filter(p => !now.has(p.id)), ...s.bp.units.filter(u => !still.has(u.id))].map(x => x.id), had = new Map(s.bp.fastenings.map(f => [pairKey(f.a, f.b), f])), has = new Set(bp.fastenings.map(f => pairKey(f.a, f.b))), ties = bp.fastenings.filter(f => had.get(pairKey(f.a, f.b))?.kind !== f.kind);
+  const gone = pieces.length || units.length ? [] : [...s.bp.pieces.filter(p => !now.has(p.id)), ...s.bp.units.filter(u => !still.has(u.id))].map(x => x.id), had = new Map(s.bp.fastenings.map(f => [fasteningKey(f), f])), has = new Set(bp.fastenings.map(fasteningKey)), ties = bp.fastenings.filter(f => had.get(fasteningKey(f))?.kind !== f.kind);
   if (pieces.length || units.length) {
     const price = priceOf({ pieces, units, fastenings: ties }), lack = short(L.stock, price); if (lack) return s.say(`Not enough ${lack}`); if (units.length > L.villagers - (L.hiding ? L.villagers : 0)) return s.say(L.hiding ? 'The villagers are hiding. Wait until the yard is safe.' : 'No villager is left to take up arms');
     if (!order({ type: 'build', pieces, units, fastenings: ties })) return; built.push({ ids: [...pieces, ...units].map(x => x.id), at: player.cursor }); for (const x of [...pieces, ...units]) used[x.kind] = Math.max(used[x.kind] ?? 0, +x.id.split('-')[1]);
     const stock = { ...L.stock }; for (const k of ['wood', 'stone', 'food'] as const) stock[k] -= price[k] ?? 0; return s.set({ bp, ledger: { ...L, stock } });
   }
   if (gone.length) { for (const id of gone) order({ type: 'sell', id }); return s.set({ bp }); }
+  const changed = bp.fastenings.filter(f => {
+    const old = had.get(fasteningKey(f));
+    return (f.cable || (f.kind === 'rope' && old?.kind === 'rope')) && ropeKey(f) !== ropeKey(old);
+  });
+  const removed = s.bp.fastenings.filter(f => !has.has(fasteningKey(f)));
+  if (changed.length || removed.some(f => f.cable)) {
+    if (s.phase !== 'run' || s.playing) return s.say('Pause to edit ropes');
+    if (changed.length + removed.length !== 1 || ties.some(f => !f.cable)) return s.say('Edit one rope at a time');
+    const after = changed[0] ?? null, before = after ? had.get(fasteningKey(after)) ?? null : removed[0];
+    // The worker owns the live physics pose. Only its reply can confirm this edit.
+    ropePending = order({ type: 'editRope', at: Math.max(1, asked), before, after });
+    return;
+  }
   for (const f of ties) order({ type: 'tie', a: f.a, b: f.b, kind: f.kind }); for (const [k, f] of had) if (!has.has(k)) order({ type: 'tie', a: f.a, b: f.b, kind: null }); s.set({ bp });
 }
 const LOCKED = 'The raiders are already on the road. Fight this wave first.';
@@ -284,7 +299,24 @@ export const useGame = create<State>((set, get) => {
       if (!spares(s.bp, bp)) return s.say(FIXED);
       remember({ bp }, tag);
     },
-    undo: () => { const s = get(), b = s.past.at(-1); if (s.ground) return; if (modeOf(s.sid) === 'long') { const l = built.pop(); if (!l || player.cursor - l.at > 9.5 * HZ) { built = []; return s.say('Too late to take that back. Remove it for half its price.'); } for (const id of l.ids) order({ type: 'sell', id }); return; } if (b && !s.locked) restore(b, { past: s.past.slice(0, -1), future: [snap(), ...s.future] }); },
+    undo: () => {
+      const s = get(), b = s.past.at(-1);
+      if (s.ground || ropePending) return;
+      if (modeOf(s.sid) === 'long') {
+        const edit = built.at(-1)?.rope;
+        if (edit) {
+          if (s.playing) return s.say('Pause to undo a rope edit');
+          if (edit.at !== Math.max(1, asked)) { built.pop(); return s.say('The siege moved on. Edit the rope again while paused.'); }
+          ropePending = order({ ...edit, before: edit.after, after: edit.before, undo: true });
+          return;
+        }
+        const l = built.pop();
+        if (!l || player.cursor - l.at > 9.5 * HZ) { built = []; return s.say('Too late to take that back. Remove it for half its price.'); }
+        for (const id of l.ids) order({ type: 'sell', id });
+        return;
+      }
+      if (b && !s.locked) restore(b, { past: s.past.slice(0, -1), future: [snap(), ...s.future] });
+    },
     redo: () => { const s = get(), b = s.future[0]; if (b && !s.locked && !s.ground) restore(b, { future: s.future.slice(1), past: [...s.past, snap()] }); },
     open: async (id, show = true) => {
       const n=chapter(id)
@@ -298,7 +330,7 @@ export const useGame = create<State>((set, get) => {
         if (!long) { set({ screen: show ? 'long' : 'title', ...(show ? {} : { sid: 'timber', bp: SCENARIOS.timber.starter }) }); return; } bp = wholeYard(long.blueprint); Object.assign(used, long.village.used);
       } else if (raw) try { const d = readDesign(raw, own, get().journey); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
       const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
-      row = ''; set({ sid: id, bp, sv, long, wall:{...get().wall, plan:undefined, swing:undefined, tree:false, postHeight:undefined}, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
+      row = ''; set({ sid: id, bp, sv, long, wall:{...get().wall, plan:undefined, swing:undefined, deadfall:undefined, tree:false, postHeight:undefined}, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, tag: null, panel: !small(), screen: show ? 'play' : 'title' });
       if(show&&n){
         const {journey,checkpoint}=get()
         checkpoint({stop:n,screen:'yard',page:0,begun:journey.begun.includes(n)?journey.begun:[...journey.begun,n]})
@@ -313,7 +345,7 @@ export const useGame = create<State>((set, get) => {
         worker.onerror = () => { get().say('The siege stopped unexpectedly. Your castle is safe.'); broken(); worker?.terminate(); worker = null; };
       }
       const rec = newRecording(++runId, structuredClone(long?.blueprint ?? s.bp), sc), sim = modeOf(s.sid) === 'simulator'; if (sim) rec.rules = dialWords(s.dials); const other = s.lab[s.slot === 'a' ? 'b' : 'a'];
-      asked = told = 0; incoming = null; built = []; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
+      asked = told = 0; incoming = null; built = []; ropePending = false; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
       // the second run gets the orders of the first, so only the dials differ
       const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
       send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
@@ -418,7 +450,18 @@ function receive(m: FromWorker) {
   for (const x of m.shots) r.shots.push(x);
   for (const x of m.wounds) r.wounds!.push(x);
   for (const x of m.moods) r.moods!.push(x);
-  for (const c of m.commands) r.commands.push(c);
+  for (const c of m.commands) {
+    r.commands.push(c);
+    const cmd = c.cmd;
+    if (cmd.type !== 'editRope') continue;
+    ropePending = false;
+    const accepted = m.built.some(op => cmd.after
+      ? op.fastenings.some(f => ropeKey(f) === ropeKey(cmd.after))
+      : op.untied.includes(cmd.before!.id));
+    if (!accepted) continue;
+    if (cmd.undo) built.pop();
+    else built.push({ ids: [], at: player.cursor, rope: cmd });
+  }
   if (m.built.length) { addBuilt(r, m.built); s.set({ rev: s.rev + 1 }); }
   if (m.ledger) { const late = (m.heard ?? 0) < told; if (!late) { for (const [k, n] of Object.entries(m.ledger.used)) used[k] = Math.max(used[k] ?? 0, n); s.set({ ledger: m.ledger, ...(m.live ? { bp: wholeYard({ ...s.bp, ...m.live }) } : {}) }); } }
   for (const e of m.events) if (e.type === 'refused') s.say(e.observed); else if (e.type === 'moved' || e.type === 'noway') player.sent = { p: e.pos, ok: e.type === 'moved', text: e.type === 'noway' ? e.observed : '', at: performance.now() };

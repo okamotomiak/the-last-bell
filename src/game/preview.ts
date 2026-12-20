@@ -13,7 +13,7 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   const valid = list.filter(x => !x.error), n = valid.length, error = list.find(x => x.error)?.error ?? null;
   if (!n) return { n, error, price: '', detail: '' };
   const swing = valid.find(g=>g.piece?.sling);
-  const rack = valid[0].assembly ? 'Saved trap · ' + n + ' pieces' : swing ? 'Two anchors · Tripwire · Select the load to change its release' : valid[0].piece?.tree ? 'Select a tree to hang a load' : valid[0].piece?.kind === 'logroll' ? valid[0].piece.mounted ? 'Wall rack · Select and release in battle' : 'Ground rack · Trip line' : '';
+  const rack = valid[0].assembly ? 'Saved trap · ' + n + ' pieces' : swing?.piece?.sling?.deadfall ? (swing.piece.sling.deadfall === 'chute' ? 'Tips forward' : 'Drops straight down') + ' · Tripwire · Select the deck to change release' : swing ? 'Two anchors · Tripwire · Select the load to change its release' : valid[0].piece?.tree ? 'Select a tree to hang a load' : valid[0].piece?.kind === 'logroll' ? valid[0].piece.mounted ? 'Wall rack · Select and release in battle' : 'Ground rack · Trip line' : '';
   const after = (moving ? applyGhost(valid[0], s) : place(valid, s, kind))(bp);
   const prefix = n > 1 ? `${n} for ` : '';
   if (s.village) {

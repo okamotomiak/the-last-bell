@@ -1,6 +1,6 @@
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
-import { suspensionError, riseShare, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, pairKey, parseBlueprint, placementError, pruneFastenings,
+import { cableError, fasteningKey, fasteningMembers, suspensionError, riseShare, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import type { Survey } from './sim.ts';
@@ -165,15 +165,16 @@ function balance(s: SurvivalState, credits: number): SurvivalState {
 }
 
 function missingTies(bp: Blueprint, original: Fastening[]) {
-  const tied = new Set(bp.fastenings.map(f => pairKey(f.a, f.b)));
-  const missing = original.filter(f => !tied.has(pairKey(f.a, f.b)));
+  const tied = new Set(bp.fastenings.map(fasteningKey));
+  const missing = original.filter(f => !tied.has(fasteningKey(f)));
   return missing.length ? pruneFastenings(bp.pieces, missing, terrain()) : [];
 }
 
 interface WaveResult { won: boolean; reason: string; tick: number; events: SimEvent[]; survey: Survey; frameIntact?: boolean }
 export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState {
   if (s.over) return s;
-  const { won, reason, tick, events, survey } = result, bp = s.blueprint;
+  const { won, reason, tick, events } = result, bp = s.blueprint;
+  const survey = supportedLoads(result.survey);
   const down = new Set<string>(), wrecked = new Set<string>(), home = new Set(bp.pieces.map(p => p.id));
   let intact = result.frameIntact ?? true;
   for (const e of events) {
@@ -191,26 +192,73 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   return { ...next, best: Math.max(s.best, next.score) };
 }
 
+/** A released load isn't a foundation for rebuilding. Keep loose cargo only
+ * while both supports and the deck's actual hold-back survived the survey. */
+function supportedLoads(survey: Survey): Survey {
+  if (!survey.pieces.some(p => p.cargo || p.sling?.deadfall)) return survey;
+  const ids = new Set(survey.pieces.map(p => p.id));
+  const held = new Set(survey.fastenings.filter(f => f.kind === 'rope' && f.b === 'ground').map(f => f.a));
+  const decks = new Set(survey.pieces.filter(p => p.sling?.deadfall && held.has(p.id) &&
+    ids.has(p.sling.left) && ids.has(p.sling.right)).map(p => p.id));
+  const pieces = survey.pieces.filter(p => p.cargo ? decks.has(p.cargo) : !p.sling?.deadfall || decks.has(p.id));
+  if (pieces.length === survey.pieces.length) return survey;
+  const keep = new Set(pieces.map(p => p.id));
+  return { ...survey, pieces, fastenings: survey.fastenings.filter(f => fasteningMembers(f).every(id => keep.has(id))) };
+}
+
 function brokenBy(bp: Blueprint, loose: Fastening[], survey: Survey) {
   const left = new Set(survey.pieces.map(p => p.id)), pieces = bp.pieces.filter(p => !left.has(p.id)).map(({ wear: _, ...p }) => p), gone = new Set(pieces.map(p => p.id));
-  return { pieces, fastenings: [...bp.fastenings, ...loose].filter(f => gone.has(f.a) || gone.has(f.b)) };
+  return { pieces, fastenings: [...bp.fastenings, ...loose].filter(f => fasteningMembers(f).some(id => gone.has(id))) };
 }
+/** Both economies rebuild footings first, then pay for a rack and its loose
+ * stones together. A single lost stone can still go back on an intact deck. */
+export function rebuildBatches(broken: Piece[]): Piece[][] {
+  const ordered = [...broken].sort((a, b) => Number(!!a.sling) - Number(!!b.sling) || a.y - b.y);
+  const decks = new Set(ordered.filter(p => p.sling?.deadfall).map(p => p.id));
+  return ordered.filter(p => !p.cargo || !decks.has(p.cargo))
+    .map(p => p.sling?.deadfall ? [p, ...ordered.filter(q => q.cargo === p.id)] : [p]);
+}
+
 /** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits and stone go. */
 export function rebuild(s: SurvivalState): SurvivalState {
   if (s.over) return s;
-  let cur = repair(salvage(s)); const sc = survivalScenario(s), todo = [...(s.broken?.pieces ?? [])].sort((a, b) => Number(!!a.sling)-Number(!!b.sling) || a.y - b.y), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
-  for (const p of todo) {
-    const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)); if (have.has(p.id) || (p.sling && suspensionError([...bp.pieces,p])) || placementError(p, bp.pieces, sc, bp.rubble)) { left.push(p); continue; }
-    have.add(p.id); const tied = new Set(bp.fastenings.map(f => pairKey(f.a, f.b))), on = (id: string) => id === 'ground' || have.has(id), add = ties.filter(f => on(f.a) && on(f.b) && (f.a === p.id || f.b === p.id) && !tied.has(pairKey(f.a, f.b)));
-    const r = buy(cur, { ...bp, pieces: [...bp.pieces, p], fastenings: [...bp.fastenings, ...add] }); if (typeof r === 'string') left.push(p); else cur = r;
+  let cur = repair(salvage(s));
+  const sc = survivalScenario(s), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
+  for (const batch of rebuildBatches(s.broken?.pieces ?? [])) {
+    const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)), pieces = [...bp.pieces];
+    for (const p of batch) {
+      if (have.has(p.id) || placementError(p, pieces, sc, bp.rubble)) break;
+      pieces.push(p);
+      have.add(p.id);
+    }
+    if (pieces.length !== bp.pieces.length + batch.length ||
+        (batch.some(p => p.sling || p.cargo) && suspensionError(pieces))) { left.push(...batch); continue; }
+    const tied = new Set(bp.fastenings.map(fasteningKey));
+    const add = ties.filter(f => {
+      const members = fasteningMembers(f);
+      return members.every(id => have.has(id)) && batch.some(p => members.includes(p.id)) && !tied.has(fasteningKey(f));
+    });
+    const r = buy(cur, { ...bp, pieces, fastenings: [...bp.fastenings, ...add] });
+    if (typeof r === 'string') left.push(...batch); else cur = r;
   }
   const gone = new Set(left.map(p => p.id));
-  return { ...cur, broken: left.length ? { pieces: left, fastenings: ties.filter(f => gone.has(f.a) || gone.has(f.b)) } : undefined };
+  return { ...cur, broken: left.length ? { pieces: left, fastenings: ties.filter(f => fasteningMembers(f).some(id => gone.has(id))) } : undefined };
 }
 export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 
 function quote(s: SurvivalState, after: Blueprint) {
   if (s.over) return 'The siege is over.';
+  for (const f of after.fastenings) if (f.cable) {
+    const error = cableError(f, after.pieces);
+    if (error) return error;
+  }
+  if (after.pieces.some(p => p.cargo || p.sling?.deadfall)) {
+    const invalid = suspensionError(after.pieces);
+    if (invalid) return invalid;
+    for (const p of after.pieces) if (p.sling?.deadfall &&
+      !after.fastenings.some(f => f.a === p.id && f.b === 'ground' && f.kind === 'rope'))
+      return 'A deadfall needs a release rope.';
+  }
   const old = new Set(s.carried), keep = new Set(after.pieces.map(p => p.id));
   let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
   for (const p of s.blueprint.pieces) {
@@ -234,7 +282,19 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
   const q = quote(s, after);
   if (typeof q === 'string') return q;
   const ids = new Set(after.pieces.map(p => p.id));
-  return balance({ ...s, stones: q.stones, blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
+  let broken = s.broken;
+  // A player can take down an old support while a spent rack is still on
+  // the rebuild list. Retire that job without losing other pending repairs.
+  if (broken && (broken.pieces.some(p => p.cargo || p.sling?.deadfall) || broken.fastenings.some(f => f.cable))) {
+    const sold = new Set(s.blueprint.pieces.filter(p => !ids.has(p.id)).map(p => p.id));
+    if (sold.size) {
+      for (const p of broken.pieces) if (p.sling?.deadfall &&
+        (sold.has(p.sling.left) || sold.has(p.sling.right))) sold.add(p.id);
+      const pieces = broken.pieces.filter(p => !sold.has(p.id) && !(p.cargo && sold.has(p.cargo)));
+      broken = pieces.length ? { pieces, fastenings: broken.fastenings.filter(f => !fasteningMembers(f).some(id => sold.has(id))) } : undefined;
+    }
+  }
+  return balance({ ...s, ...(s.broken && { broken }), stones: q.stones, blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
     loose: missingTies(after, s.loose ?? []) }, q.credits);
 }
 
@@ -242,7 +302,7 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
 const mend = (p: Piece) => Math.ceil(Math.min(p.wear ?? 0, 0.5) * pieceValue(p));
 function repairs(s: SurvivalState, id?: string | null) {
   const pieces = s.blueprint.pieces.filter(p => (!id || p.id === id) && p.wear);
-  const ties = missingTies(s.blueprint, s.loose ?? []).filter(f => !id || f.a === id || f.b === id || f.id === id);
+  const ties = missingTies(s.blueprint, s.loose ?? []).filter(f => !id || f.id === id || fasteningMembers(f).includes(id));
   return { pieces, ties };
 }
 function price({ pieces, ties }: ReturnType<typeof repairs>) {

@@ -54,9 +54,22 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
     const travel = new Map<string, number>();
     const broken = new Set<string>();
     const scanDamage = () => {
+      // A counterweight and its load can trade height while the support stays
+      // put. Keep checking the pulley mount and anything fastened to the build.
+      const mobile = new Set<string>();
+      for (const l of sim.links) if (l.cable) {
+        mobile.add(l.cable.a.body.id);
+        mobile.add(l.cable.b.body.id);
+      }
+      if (mobile.size) for (const f of b.fastenings) {
+        if (!f.cable) {
+          mobile.delete(f.a);
+          mobile.delete(f.b);
+        } else if (f.cable.via) mobile.delete(f.cable.via.id);
+      }
       for (const p of b.pieces) {
         const body = sim.body(p.id);
-        const shifted = body?.shifted && !p.sling && !['gate', 'bridge'].includes(body.kind);
+        const shifted = body?.shifted && !p.sling && !p.cargo && !mobile.has(p.id) && !['gate', 'bridge'].includes(body.kind);
         if (!body || body.gone || (shifted && (!travel.has(p.id) || lostFooting(sim, body)))) {
           slipped.add(p.id);
           pieces.set(p.id, 1);
@@ -113,7 +126,12 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario): Stress {
       // A tall post can sway at the tip while its centre stays put. Use the
       // same 18 cm displacement warning as the solver and the overlay's 60% band.
       const strained = drift >= 0.18 || supports.some(({ anchor }) => (pieces.get(anchor.id) ?? 0) >= 0.6);
-      const state = early || failed(line) ? 'failed' : strained ? 'strained' : 'held';
+      // A falling grate may break on impact. The preview rates the
+      // supports, not the deliberately spent deck or its loose stones.
+      const lost = load.sling?.deadfall
+        ? supports.some(({ anchor }) => slipped.has(anchor.id) || broken.has(anchor.id))
+        : failed(line);
+      const state = early || lost ? 'failed' : strained ? 'strained' : 'held';
       swings.set(load.id, { state, drift, ...(early && { early }) });
     }
     return { pieces, ties, slipped, swings };

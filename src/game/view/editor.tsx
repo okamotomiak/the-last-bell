@@ -3,6 +3,7 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { tieLock } from '../../sim/village.ts';
 import { preview } from '../preview.ts';
 import { SPEC, sizeOf, canFasten, contacts, isStone, pairKey, type Scenario } from '../../sim/model.ts';
 import { GRID, applyGhost, cycleFastening, dragged, ghosts, isPlacing, nudged, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
@@ -42,11 +43,15 @@ type Down = { x: number; y: number; id: string | null; moved: boolean; /** from 
 export function Pointer({ s }: { s: Scenario }) {
   const { camera, gl } = useThree(), tool = useGame(q => q.tool), yaw = useGame(q => q.yaw), roll = useGame(q => q.roll), lift = useGame(q => q.lift), snap = useGame(q => q.snap), fastening = useGame(q => q.fastenWith), wall = useGame(q => q.wall), bp = useGame(q => q.bp), phase = useGame(q => q.phase), aim = useRef<Aim | null>(null), from = useRef<Spot | null>(null), down = useRef<Down | null>(null), over = useRef(false), again = useRef<() => void>(() => {});
   useEffect(() => {
-    const el = gl.domElement, G = () => useGame.getState(), building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: g.fastenWith, free: !g.snap, wall: g.wall }; };
+    const el = gl.domElement, G = () => useGame.getState();
+    const tieFor = (g: ReturnType<typeof G>) => g.tool === 'logroll' && g.wall.deadfall
+      ? !g.ledger || !tieLock('iron',g.ledger.known) ? 'iron' : 'rope'
+      : g.fastenWith;
+    const building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: tieFor(g), free: !g.snap, wall: g.wall }; };
     bindGround(camera);
     const show = (list: typeof live.ghosts) => {
       live.ghosts = list;
-      const g = G(), t = g.tag, tag = preview(list, g.bp, s, g.fastenWith, !!live.hide, g.sv);
+      const g = G(), t = g.tag, tag = preview(list, g.bp, s, tieFor(g), !!live.hide, g.sv);
       if (t?.compare !== tag?.compare || t?.n !== tag?.n || t?.price !== tag?.price || t?.breakdown !== tag?.breakdown || t?.detail !== tag?.detail || t?.error !== tag?.error) g.set({ tag });
       const p = list[0]?.piece; let stand = p && list.length === 1 ? standing(p, g.bp.pieces, s) : ''; if (stand.startsWith('On top of') && !g.lift) stand += ' · Lower to go under'; else if (g.lift < 0) stand = 'Under · ' + stand; if (g.stand !== stand) g.set({ stand });
     };
@@ -57,7 +62,7 @@ export function Pointer({ s }: { s: Scenario }) {
     /** What a press would take away. While a siege runs that includes broken parts, so it asks the recording. */
     const under = (e: { clientX: number; clientY: number }) => { const g = G(), r = rayFrom(e, el, camera), id = g.phase === 'run' && g.rec ? pickBody(r, g.rec, player.cursor) : pickBuild(r, g.bp, s)?.id; return id && !(g.phase === 'run' && g.rec?.bodies.some(b => b?.id === id && b.side === 'raid')) ? id : null; };
     /** Puts down what can stand. True when something was built. */
-    const build = () => { const g = G(), list = live.ghosts, ok = list.filter(x => !x.error), stones = g.bp.pieces.filter(p => isStone(p.kind)).length, more = ok.filter(x => x.piece && isStone(x.piece.kind)).length; if (!ok.length) { if (list[0]?.error) g.say(list[0].error); return false; } if (more && stones + more > s.stoneSupply) { g.say(`Only ${s.stoneSupply} stones in supply`); return false; } g.edit(place(ok, s, g.fastenWith)); play('place', 0.6); return true; };
+    const build = () => { const g = G(), list = live.ghosts, ok = list.filter(x => !x.error), stones = g.bp.pieces.filter(p => isStone(p.kind)).length, more = ok.filter(x => x.piece && isStone(x.piece.kind)).length; if (!ok.length) { if (list[0]?.error) g.say(list[0].error); return false; } if (more && stones + more > s.stoneSupply) { g.say(`Only ${s.stoneSupply} stones in supply`); return false; } g.edit(place(ok, s, tieFor(g))); play('place', 0.6); return true; };
     const drag = (e: { clientX: number; clientY: number }, id: string) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), r = rayFrom(e, el, camera); if (p?.fixed) return; let a: Aim | null; if (p && p.kind !== 'logroll') { const at = r.intersectPlane(F.set(P.set(0, 1, 0), -(p.y - sizeOf(p)[1] / 2)), new THREE.Vector3()); a = at && { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; } else a = pickBuild(r, g.bp, s, id); if (!a) return; const m = dragged(id, a, g.bp, s, !g.snap); if (m) { live.hide = id; show([m]); } };
     const drop = () => { const g = G(), m = live.ghosts[0]; live.hide = null; show([]); if (m?.error) g.say(m.error); else if (m) { g.edit(applyGhost(m, s)); play('place', 0.5); } };
 

@@ -1,3 +1,4 @@
+import { wireShift } from './ropeEditor.ts';
 import {
   nextId,
   POST_HEIGHTS,
@@ -118,9 +119,9 @@ export function adjustSwing(p: Piece, bp: Blueprint, sc: Scenario): Blueprint | 
     ) ?? suspensionError(pieces);
   if (issue) return issue;
   const fastenings = bp.fastenings.map((f) =>
-    f.a === p.id && f.rig ? { ...f, rig: { ...f.rig, dx: f.rig.dx + old.x - p.x, dz: f.rig.dz + old.z - p.z } } : f,
+    f.a === p.id && f.rig ? { ...f, rig: wireShift(f.rig,old.x-p.x,old.z-p.z) } : f,
   );
-  if (fastenings.some((f) => f.a === p.id && f.rig && Math.max(Math.abs(f.rig.dx), Math.abs(f.rig.dz)) > 6))
+  if (fastenings.some((f) => f.a === p.id && f.rig && !f.rig.wire && Math.max(Math.abs(f.rig.dx), Math.abs(f.rig.dz)) > 6))
     return 'Move the release closer before lengthening the ropes.';
   return seat({ ...bp, pieces, fastenings }, sc);
 }

@@ -1,0 +1,148 @@
+.rope-work {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  overflow: hidden;
+  color: var(--color-cream);
+}
+.rope-work[data-grid='true'] {
+  background: #192421;
+}
+.rope-board {
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  display: block;
+}
+.rope-board * {
+  pointer-events: none;
+}
+.rope-work .rig-axis {
+  fill: #ddd3b7;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.rope-head,
+.rope-bottom {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+}
+.rope-head {
+  top: 8px;
+  border-bottom: 2px solid #b59158;
+}
+.rope-bottom {
+  bottom: 8px;
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  justify-content: center;
+}
+.rope-bottom .panel:empty {
+  display: none;
+}
+.rope-work .panel {
+  padding: 6px 8px;
+  background: #1c2626f7;
+}
+.rope-work .btn,
+.rope-work .go,
+.rope-work select {
+  min-height: 34px;
+  min-width: 34px;
+  padding: 4px 10px;
+  font-size: 17px;
+}
+.rope-work .btn[aria-pressed='true'] {
+  background: #efb455;
+  color: #2b2112;
+  box-shadow: inset 0 0 0 2px #ffdc92;
+}
+.rope-work select {
+  background: #11191a;
+  color: #ffdea1;
+  border: 1px solid #776247;
+  max-width: min(210px, 36vw);
+}
+.rope-work label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rope-work input[type='range'] {
+  width: min(100px, 13vw);
+  accent-color: #ffc562;
+}
+.rope-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.rope-row .num,
+.rope-row label {
+  margin: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.rope-help {
+  margin-top: 4px;
+  color: #f3e7ce;
+  line-height: 1.25;
+  text-align: center;
+  font-size: 17px;
+}
+.rope-help.bad {
+  color: #ffab84;
+}
+.rope-work .rope-scrub input[type='range'] {
+  width: min(500px, 45vw);
+}
+.rope-work .rope-scrub {
+  font-variant-numeric: tabular-nums;
+}
+.rope-save {
+  flex-shrink: 0;
+  max-width: min(300px, 40vw);
+}
+.rope-save .rig-controls {
+  margin: 0;
+}
+.rope-tile svg {
+  color: #efb455;
+}
+.rope-tile[aria-pressed='true'] svg {
+  color: #40270b;
+}
+.stage:has(.rope-work) :is(.above, .coach, .news, .stress-key, .yard.panel, .inspect) {
+  display: none;
+}
+@media (max-width: 900px), (max-height: 600px) {
+  .rope-work .btn,
+  .rope-work .go,
+  .rope-work select,
+  .rope-work .rope-help {
+    font-size: 15px;
+    padding: 3px 6px;
+    min-height: 28px;
+  }
+  .rope-work .panel {
+    padding: 4px;
+  }
+  .rope-work .rope-help {
+    padding: 0;
+    min-height: 0;
+  }
+  .rope-head {
+    top: 2px;
+  }
+  .rope-bottom {
+    bottom: 2px;
+  }
+  .rope-row {
+    gap: 3px;
+  }
+}

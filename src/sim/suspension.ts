@@ -1,5 +1,6 @@
 // The latch and the two stays have different jobs. Cutting the latch leaves
 // two tension-only constraints on the free rigid body. No scripted swing path.
+import { tipJoint } from './deadfall.ts';
 import { add, dist, qinv, qmul, rot, sub, ZUP } from './math.ts';
 import { groundUnder, obb, type Box, pieceQ, sizeOf, type Piece, type V3 } from './model.ts';
 import type { Simulation } from './sim.ts';
@@ -36,6 +37,11 @@ export function linesFor(load: Piece, pieces: Piece[]) {
 export function suspend(sim: Simulation, p: Piece) {
   const load = sim.body(p.id);
   if (!load) return;
+  if (p.sling?.deadfall) {
+    tipJoint(sim,p,load);
+    load.rb.enableCcd(true);
+    return;
+  }
   for (const line of linesFor(p,sim.bp.pieces)) {
     const tree = sim.body(line.anchor.id);
     if (!tree) continue;

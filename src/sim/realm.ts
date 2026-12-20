@@ -1,8 +1,11 @@
 // The Long Siege while it runs: stores, villagers, buildings, ideas and the waves that never stop.
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
-import { suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
-import { add as plus, axisQ, hash, qmul, rot, v } from './math.ts';
-import { ANIM, HZ, type Command } from './tune.ts';
+import { cableError, fasteningKey, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
+import { add as plus, axisQ, dist, hash, qmul, rot, v } from './math.ts';
+import { rebuildBatches } from './survival.ts';
+import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
+import { cleanRig, knotAt } from './model.ts';
+import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, FOLK, type Person } from './units.ts';
 import { march, standing } from './defenders.ts';
@@ -67,6 +70,7 @@ export class Realm {
   command(c: Command) {
     const S = this.sim, s = this.s; this.dirty = true;
     if (c.type === 'build') this.build(c.pieces, c.fastenings, c.units);
+    else if (c.type === 'editRope') this.editRope(c);
     else if (c.type === 'sell') this.sell(c.id);
     else if (c.type === 'clear') {
       const jam = this.jams.get(c.id);
@@ -96,18 +100,111 @@ export class Realm {
       if (s.study) { const was = IDEAS.find(i => i.id === s.study!.id)!; this.refund(times(was.price, s.study.left / was.secs)); s.study = null; }
       const i = IDEAS.find(x => x.id === c.id); if (!i) return; if (!open(i, s.known)) return this.no(`${i.name} needs something else first`); if (!this.whole('study')) return this.no('Build a workshop first'); if (this.pay(i.price)) s.study = { id: i.id, left: i.secs };
     } else if (c.type === 'tie') {
+      if (S.bp.pieces.some(p => (p.cargo || p.sling?.deadfall) && (p.id === c.a || p.id === c.b))) return;
       const a = S.body(c.a), b = c.b === 'ground' ? null : S.body(c.b); if (!a || b === undefined) return; const lock = c.kind && tieLock(c.kind, s.known); if (lock) return this.no(`${lock.name} has to be worked out first`); if (c.kind && !this.pay(TIE[c.kind])) return;
       S.untie(c.a, c.b); if (c.kind) S.tie({ id: `f-${c.a}-${c.b}`, a: c.a, b: c.b, kind: c.kind });
     }
   }
+  /** Paused only. Validate every host before disturbing an existing joint.
+   * Redirects are physical anchors too, even though they aren't tie ends. */
+  private editRope({ at, before, after }: RopeEdit) {
+    const S = this.sim, id = before?.id ?? after?.id;
+    if (S.result || S.tick !== at) return this.no('Pause and wait for the yard to settle');
+    const old = S.bp.fastenings.find(f => f.id === id);
+    if (!id || S.s.fixed || ropeKey(old) !== ropeKey(before) || ropeKey(old) === ropeKey(after) ||
+        (old && old.kind !== 'rope') || (after && (after.id !== id || after.kind !== 'rope')) ||
+        (!old && S.links.some(l => l.id === id))) return this.no('Check the rope again before editing it');
+    if (old && !S.rigging.canEdit(id)) return this.no('This rope is gone, reinforced or in use');
+    const releaseOnly = old && after && ropeKey({ ...old, rig: undefined }) === ropeKey({ ...after, rig: undefined });
+    if (!releaseOnly && ((old && !old.cable) || (after && !after.cable))) return this.no('Use Fasten to change a joint');
+    const { pieces } = S.survey(), rig = cleanRig(after?.rig);
+    if (after?.rig) {
+      if (!rig || ropeKey({ ...after, rig }) !== ropeKey(after)) return this.no('Check the release settings');
+      const host = pieces.find(p => p.id === after.a);
+      if (!host) return this.no('The release needs a support');
+      const error = wireError(host, S.s, rig);
+      if (error) return this.no(error);
+      if ((rig.lift && !pieces.some(p => p.id === rig.lift && (p.kind === 'gate' || p.kind === 'bridge'))) ||
+          (rig.weight && !pieces.some(p => p.id === rig.weight && (p.kind === 'stone' || p.kind === 'block'))))
+        return this.no('Check the pulley and weight');
+    }
+    for (const f of [old, after]) {
+      if (!f) continue;
+      const error = f.cable && cableError(f, pieces);
+      if (error) return this.no(error);
+      for (const key of fasteningMembers(f)) {
+        const p = pieces.find(p => p.id === key), b = S.body(key);
+        if (!p || p.fixed || !b || b.gone) return this.no('Choose an intact support');
+        const lock = lockOf(p.kind, this.s.known) ?? (p.tree || p.sling ? lockOf('logroll', this.s.known) : null);
+        if (lock) return this.no(lock.name + ' has to be worked out first');
+        const speed = b.rb.linvel(), spin = b.rb.angvel();
+        if (b.shifted || b.fire > .02 || dist(S.pos(b), b.home) > .08 ||
+            Math.hypot(speed.x, speed.y, speed.z, spin.x, spin.y, spin.z) > .2)
+          return this.no('Choose a steady support away from fire');
+      }
+      if (f.cable) {
+        const line = cableFor(S, f);
+        if (!line) return this.no('Check the rope anchors');
+        for (const anchor of [line.a, line.b, line.via]) {
+          if (!anchor) continue;
+          const { body, local } = anchor, p = pieces.find(p => p.id === body.id)!;
+          const knot = body.id === f.a ? f.cable.a : body.id === f.b ? f.cable.b : f.cable.via!.point;
+          if (dist(knotAt(p, knot), plus(S.pos(body), rot(S.rotation(body), local))) > .08)
+            return this.no('That anchor has moved');
+        }
+      }
+    }
+    if (!old && !this.pay(TIE.rope)) return;
+    if (releaseOnly) S.rigging.configure(id, rig);
+    else {
+      if (old) {
+        // Unhook the control before removing its joint. Editing isn't a pull.
+        S.rigging.install(id);
+        S.untie(old.a, old.b, id);
+      }
+      if (after) S.tie(after);
+    }
+    const castle = this.s.castle;
+    if (castle) {
+      castle.ties = castle.ties.filter(f => f.id !== id);
+      if (after && fasteningMembers(after).every(key => castle.pieces.some(p => p.id === key))) castle.ties.push(after);
+    }
+  }
   private build(pieces: Piece[], ties: Parameters<Simulation['tie']>[0][], units: Unit[]) {
     const S = this.sim, s = this.s; if (S.result) return; if (units.length) return this.no(this.whole('barracks') ? 'Order soldiers at the barracks' : 'Build a barracks first'); const lock = pieces.map(p => lockOf(p.kind, s.known) ?? (p.sling || p.tree ? lockOf('logroll',s.known) : null)).find(Boolean) ?? ties.map(f => tieLock(f.kind, s.known)).find(Boolean); if (lock) return this.no(`${lock.name} has to be worked out first`);
-    const now = S.survey(), all = [...now.pieces]; for (const p of pieces) { const e = S.body(p.id) ? 'That name is taken' : placementError(p, all, S.s, now.rubble) ?? (isTrap(p.kind) ? null : this.crowded(p)); if (e) return this.no(e, [p.x, p.y, p.z]); all.push(p); }
+    const now = S.survey(), all = [...now.pieces];
+    if (pieces.some(p => p.sling?.deadfall || p.cargo)) {
+      const order = (p: Piece) => p.cargo ? 2 : p.sling ? 1 : 0;
+      pieces = [...pieces].sort((a, b) => order(a) - order(b));
+      for (const p of pieces) {
+        if (p.sling?.deadfall && (!pieces.some(q => q.cargo === p.id) ||
+            !ties.some(f => f.a === p.id && f.b === 'ground' && f.kind === 'rope')))
+          return this.no('A deadfall needs stones and a release rope');
+        if (p.cargo && ties.some(f => f.a === p.id || f.b === p.id)) return this.no('Leave the stones loose on the deck');
+      }
+    }
+    for (const p of pieces) { const e = S.body(p.id) ? 'That name is taken' : placementError(p, all, S.s, now.rubble) ?? (isTrap(p.kind) ? null : this.crowded(p)); if (e) return this.no(e, [p.x, p.y, p.z]); all.push(p); }
     const invalid = suspensionError(all);
     if (invalid) return this.no(invalid);
+    for (const f of ties) {
+      if (f.cable) {
+        const error = cableError(f, all);
+        if (error) return this.no(error);
+        const ids = fasteningMembers(f);
+        if (!pieces.some(p => ids.includes(p.id))) return this.no('Place the rope with its trap blueprint');
+        if (now.fastenings.some(q => q.id === f.id) || ties.some(q => q !== f && q.id === f.id))
+          return this.no('That rope is already in use');
+      }
+      if (f.rig?.wire) {
+        const end = all.find(p => p.id === f.a);
+        if (!end) return this.no('The tripwire needs a support');
+        const error = wireError(end, S.s, f.rig);
+        if (error) return this.no(error);
+      }
+    }
     if (!this.pay(priceOf({ pieces, fastenings: ties }))) return;
     for (const p of pieces) { S.raise(p); this.bought.set(p.id, S.tick); s.used[p.kind] = Math.max(s.used[p.kind] ?? 0, +p.id.split('-')[1]); if (isBuilding(p.kind)) { this.s.sites[p.id] = { done: 0, want: SITE[p.kind].hands }; this.found(p, 0); } }
-    for (const f of ties) if (f.b !== 'ground' ? S.body(f.a) && S.body(f.b) : S.body(f.a)) S.tie(f); S.built(pieces, []);
+    for (const f of ties) if (fasteningMembers(f).every(id => S.body(id))) S.tie(f); S.built(pieces, []);
     if (pieces.length) { const p = pieces[0]; S.emit('built', p.id, pieces.length > 1 ? `${pieces.length} pieces went up` : `${label(p.id)} went up`, [p.x, p.y, p.z]); } this.clear(pieces); S.refresh(); this.assign();
   }
   /** Nobody gets walled into a piece: raiders in the way stop it, your own people step aside. */
@@ -117,21 +214,73 @@ export class Realm {
   /** Sets someone down on the nearest free ground. */
   private put(u: Person, x: number, z: number) { const n = this.sim.nav, c = n.nearestFree(Math.max(0, n.cell(x, z)), 1); u.b.rb.setTranslation({ x: n.x(c), y: Math.max(0, n.height[c]) + u.hh + u.r + 0.02, z: n.z(c) }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.x = n.x(c); u.z = n.z(c); u.path = []; u.plannedAt = -1; u.next = this.sim.tick + 1; }
   /** Pieces of the castle that stood when the last wave came and are gone or knocked over now. */
-  private broke(): Piece[] { const S = this.sim; return (this.s.castle?.pieces ?? []).filter(p => { const b = S.body(p.id); return !b || b.gone || b.shifted; }); }
+  private broke(): Piece[] {
+    const S = this.sim;
+    let armed: Set<string> | undefined;
+    const supported = new Set<string>();
+    for (const l of S.links) if (l.cable) {
+      supported.add(l.cable.a.body.id);
+      supported.add(l.cable.b.body.id);
+      if (l.cable.via) supported.add(l.cable.via.body.id);
+    }
+    return (this.s.castle?.pieces ?? []).filter(p => {
+      const b = S.body(p.id);
+      if (!b || b.gone) return true;
+      if (!p.cargo && !p.sling?.deadfall) return b.shifted && !supported.has(p.id);
+      // Match survey(): the chute stays on its hinges after its catch is spent.
+      armed ??= new Set(S.links.filter(l => l.retainer).map(l => l.b.id));
+      return !armed.has(p.cargo ?? p.id) || (!!p.cargo && dist(S.pos(b), b.home) >= .4);
+    });
+  }
   /** Carts off what fell, mends what is worn and puts back what broke, lowest first, as far as the stores go. */
   private rebuild() {
     const S = this.sim; if (S.result || !this.s.castle) return; const now = S.survey(), keep = new Set(now.pieces.map(p => p.id));
     for (const b of [...S.bodies]) if (!b.gone && !b.frame && isPiece(b) && b.side !== 'raid' && !keep.has(b.id)) this.sell(b.id, true);
-    this.mend(null); const after = S.survey(), all = [...after.pieces], have = new Set(all.map(p => p.id)), on = (id: string) => id === 'ground' || have.has(id), take: Piece[] = [], ties: typeof this.s.castle.ties = [], stock = { ...this.s.stock };
-    for (const p of this.broke().sort((a, b) => Number(!!a.sling)-Number(!!b.sling) || a.y - b.y)) {
-      if (S.body(p.id) && !S.body(p.id)!.gone || (p.sling && suspensionError([...all,p])) || placementError(p, all, S.s, after.rubble) || (!isTrap(p.kind) && this.crowded(p))) continue;
-      have.add(p.id); const mine = this.s.castle.ties.filter(f => (f.a === p.id || f.b === p.id) && on(f.a) && on(f.b)), price = priceOf({ pieces: [p], fastenings: mine });
-      if (short(stock, price)) { have.delete(p.id); continue; } for (const k of GOODS) stock[k] -= price[k] ?? 0; take.push(p); ties.push(...mine); all.push(p);
+    this.mend(null); const after = S.survey(), all = [...after.pieces], have = new Set(all.map(p => p.id)), take: Piece[] = [], ties: typeof this.s.castle.ties = [], stock = { ...this.s.stock };
+    for (const batch of rebuildBatches(this.broke())) {
+      const checking = [...all];
+      for (const p of batch) {
+        if (S.body(p.id) || have.has(p.id) || placementError(p, checking, S.s, after.rubble) || (!isTrap(p.kind) && this.crowded(p))) break;
+        checking.push(p);
+      }
+      if (checking.length !== all.length + batch.length ||
+          (batch.some(p => p.sling || p.cargo) && suspensionError(checking))) continue;
+      const ids = new Set(batch.map(p => p.id));
+      const mine = this.s.castle.ties.filter(f => {
+        const members = fasteningMembers(f);
+        return members.some(id => ids.has(id)) && members.every(id => have.has(id) || ids.has(id)) &&
+          (!f.cable || !cableError(f, checking));
+      });
+      if (batch.some(p => p.sling?.deadfall && (!batch.some(q => q.cargo === p.id) ||
+          !mine.some(f => f.a === p.id && f.b === 'ground' && f.kind === 'rope')))) continue;
+      const price = priceOf({ pieces: batch, fastenings: mine });
+      if (short(stock, price)) continue;
+      for (const k of GOODS) stock[k] -= price[k] ?? 0;
+      for (const id of ids) have.add(id);
+      take.push(...batch); ties.push(...mine); all.push(...batch);
     }
     if (take.length) this.build(take, ties, []); else this.no(this.broke().length ? 'Not enough in store to rebuild' : 'Nothing left to rebuild');
   }
   private sell(id: string, quiet = false) {
-    if (!quiet && this.s.castle) this.s.castle.pieces = this.s.castle.pieces.filter(p => p.id !== id); // taken down on purpose, so not put back
+    if (!quiet) {
+      // Use both records: the last wave may have already spent the rack, and
+      // the player may have fitted a fresh one since that wave started.
+      const castle = this.s.castle, parts = [...this.sim.bp.pieces, ...(castle?.pieces ?? [])];
+      const decks = new Set<string>();
+      for (const p of parts) {
+        if (p.sling?.deadfall && [p.id, p.sling.left, p.sling.right].includes(id)) decks.add(p.id);
+        if (p.id === id && p.cargo) decks.add(p.cargo);
+      }
+      const removed = new Set(parts.filter(p => p.cargo && decks.has(p.cargo)).map(p => p.id));
+      for (const deck of decks) removed.add(deck);
+      removed.add(id);
+      if (castle) {
+        castle.pieces = castle.pieces.filter(p => !removed.has(p.id));
+        castle.ties = castle.ties.filter(f => !fasteningMembers(f).some(id => removed.has(id)));
+      }
+      // Dismantle the load first, or removing a support would fire it.
+      for (const other of removed) if (other !== id) this.sell(other, true);
+    }
     const S = this.sim, u = S.units.find(id); if (u) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z, u.b.nameId ?? u.id); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
     const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || b.kind === 'unit' || b.side === 'raid') return; const kind = b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
     const original = S.bp.pieces.find(p=>p.id===id);
@@ -327,7 +476,15 @@ export class Realm {
     const folk = Object.entries(w.people) as [RaiderType, number][], line: RaiderType[] = []; for (let left = true; left; ) { left = false; for (const e of folk) if (e[1] > 0) { e[1]--; line.push(e[0]); left = true; } } // all kinds mixed, shields and ladders in step with the rest
     for (const type of line) this.queue.push({ type, tough: w.tough }); w.engines.forEach((type, i) => { if (S.engines.list.filter(e => e.side === 'raid' && e.alive).length < 5) S.engines.bring(type, (i - (w.engines.length - 1) / 2) * 5.5 + (hash(s.seed + w.n, i) - 0.5) * 5, type === 'trebuchet' ? 28 : type === 'ram' || type === 'tower' ? 21 : 18.2, true); });
     const now = S.survey(), ids = new Set(now.pieces.map(p => p.id)), still = this.broke().filter(p => !ids.has(p.id)), pieces = [...now.pieces.filter(p => !isTrap(p.kind)).map(({ wear: _, ...p }) => p), ...still], mine = new Set(pieces.map(p => p.id));
-    s.castle = { pieces, ties: [...now.fastenings, ...(s.castle?.ties ?? [])].filter((f, i, l) => (mine.has(f.a) || mine.has(f.b)) && l.findIndex(g => g.a === f.a && g.b === f.b) === i) }; // as it stood when the wave came, with what is still not put back
+    // A contact tie, two independent ropes and a routed rope may all share endpoints.
+    const seen = new Set<string>();
+    const ties = [...now.fastenings, ...(s.castle?.ties ?? [])].filter(f => {
+      const key = fasteningKey(f);
+      if (seen.has(key) || !fasteningMembers(f).every(id => mine.has(id))) return false;
+      seen.add(key);
+      return true;
+    });
+    s.castle = { pieces, ties };
     S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}`, [0, 0, S.s.entry.z0], { power: line.length });
   }
   private admit() {

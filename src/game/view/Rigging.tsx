@@ -2,13 +2,15 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
-import { contacts, controlAt, pairKey, pieceQ, sizeOf, type Piece, type V3 } from '../../sim/model.ts';
+import { contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
-import { alive, frameAt, indexOf, pose, POSE, since, rigAt } from '../recording.ts';
+import { alive, frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeVersions } from '../recording.ts';
 import { player, useGame } from '../store.ts';
 import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
 import { latchFor } from './suspensionArt.ts';
+import { deadfallSides } from './deadfall.ts';
+import { cableRoute, drawCable } from './cableArt.ts';
 
 const Y = new Vector3(0, 1, 0),
   q = new Quaternion(),
@@ -42,36 +44,58 @@ function span(mesh: InstancedMesh, a: V3, b: V3, w: number, c: string) {
   q.setFromUnitVectors(Y, to.normalize());
   add(mesh, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [w, h, w], c, q);
 }
+function segment(mesh: InstancedMesh, start: Vector3, end: Vector3, w: number, c: string) {
+  if (mesh.count >= mesh.instanceMatrix.count) return;
+  const length = to.subVectors(end, start).length();
+  if (length < 0.001) return;
+  mat.compose(from.lerpVectors(start, end, 0.5), q.setFromUnitVectors(Y, to.normalize()), scale.set(w, length, w));
+  mesh.setMatrixAt(mesh.count, mat);
+  mesh.setColorAt(mesh.count++, color.set(c));
+}
 const section = (p: Piece) => ['beam', 'post', 'plank', 'brace', 'stone', 'block', 'merlon', 'wedge'].includes(p.kind);
 
 /** A single batch for each material, shared by all catches. A seek rebuilds from the recorded tick. */
 export function RiggingView() {
   const { rec, phase, bp: plan, rev, overlay } = usePick('rec', 'phase', 'bp', 'rev', 'overlay');
-  const r = phase === 'build' ? null : rec,
-    bp = r?.blueprint ?? plan;
+  const recording = phase === 'build' ? null : rec,
+    bp = recording?.blueprint ?? plan;
   const focus = useStress((g) => g.focus),
     stress = useStress((g) => (g.source === bp ? g.result : undefined));
   const heat = useRef<InstancedMesh>(null!),
     lines = useRef<InstancedMesh>(null!),
     solids = useRef<InstancedMesh>(null!);
   const data = useMemo(() => {
-    const site = r?.scenario ?? useGame.getState().scenario(),
+    const site = recording?.scenario ?? useGame.getState().scenario(),
       pieces = new Map(bp.pieces.map((p) => [p.id, p]));
-    const active = bp.fastenings.filter((f) => f.kind === 'rope' && (r || f.rig || f.id === focus || overlay || pieces.get(f.a)?.sling));
-    const spots = new Map(active.length ? contacts(bp.pieces, site.terrain).map((c) => [pairKey(c.a, c.b), c.p]) : []);
-    const ropes = active.flatMap((f) => {
+    const active = ropeVersions(bp, recording?.cableEdits).filter(
+      ({ f }) => f.cable || recording || f.rig || f.id === focus || overlay || pieces.get(f.a)?.sling,
+    );
+    const spots = new Map(
+      active.some(({ f }) => !f.cable) ? contacts(bp.pieces, site.terrain).map((c) => [pairKey(c.a, c.b), c.p]) : [],
+    );
+    const ropes = active.flatMap(({ f, from, until }) => {
       const p = pieces.get(f.a),
         meet = spots.get(pairKey(f.a, f.b));
-      if (!p || p.fixed || !meet) return [];
-      const latch = p.sling && f.b === 'ground' ? latchFor(p,bp.pieces,site.terrain) : undefined;
+      if (!p || p.fixed) return [];
+      const cable = cableRoute(f, p, pieces);
+      if (f.cable ? !cable : !meet) return [];
+      const latch = p.sling?.deadfall
+        ? deadfallSides(p, bp.pieces)[0]
+        : p.sling && f.b === 'ground'
+          ? latchFor(p, bp.pieces, site.terrain)
+          : undefined;
+      if (p.sling?.deadfall && !latch) return [];
       if (p.sling?.rear && !latch?.anchor) return [];
-      const offset = new Vector3(...meet)
-        .sub(new Vector3(...at(p)))
-        .applyQuaternion(new Quaternion(...orientation(p)).invert());
+      const offset =
+        cable?.a.local ??
+        new Vector3(...meet!).sub(new Vector3(...at(p))).applyQuaternion(new Quaternion(...orientation(p)).invert());
       return [
         {
           f,
+          from,
+          until,
           p,
+          cable,
           latch,
           offset,
           manual: controlAt(p, site),
@@ -79,8 +103,8 @@ export function RiggingView() {
         },
       ];
     });
-    return { site, pieces, ropes, all: bp.pieces.filter(section) };
-  }, [bp, r, focus, overlay, rev]);
+    return { site, pieces, ropes, cables: ropes.filter((entry) => entry.cable).length, all: bp.pieces.filter(section) };
+  }, [bp, recording, focus, overlay, rev]);
   useFrame(() => {
     const h = heat.current,
       rod = lines.current,
@@ -88,7 +112,8 @@ export function RiggingView() {
     if (!h || !rod || !box) return;
     h.count = rod.count = box.count = 0;
     if (!overlay && !data.ropes.length) return;
-    const t = player.cursor,
+    const r = recording?.frames.length ? recording : null,
+      t = player.cursor,
       fi = r ? frameAt(r, t) : 0,
       slots = r ? indexOf(r).slot : null;
     const read = (id: string) => {
@@ -107,22 +132,27 @@ export function RiggingView() {
           pos,
           [a + 0.05, b + 0.05, c + 0.05],
           tint(load),
-          r
-            ? q.fromArray(xf, 3).multiply(p.kind === 'beam' || p.kind === 'brace' ? unroll : identity)
-            : q.fromArray(pieceQ(p)),
+          r ? q.fromArray(xf, 3).multiply(p.kind === 'beam' || p.kind === 'brace' ? unroll : identity) : q.fromArray(pieceQ(p)),
         );
       }
     const events = r ? indexOf(r).ties : null;
-    for (const { p, point: current, manual, offset, f, latch } of data.ropes) {
+    const stroke = (a: Vector3, b: Vector3, diameter: number, c: string) => segment(rod, a, b, diameter, c);
+    // Paused command ticks can fall just after the last sampled physics frame.
+    const routeTick = r && phase === 'run' && t >= headTick(r) ? Math.max(t, r.cableEdits?.at(-1)?.tick ?? t) : t;
+    for (const { p, point: current, manual, offset, f, latch, cable, from: born, until } of data.ropes) {
+      if (routeTick < born || routeTick >= until) continue;
       const log = events?.get(f.id);
       const latest = log?.[since(log, Math.floor(t) + 1) - 1];
       const operating = latest?.rope === 'walking' || latest?.rope === 'cutting' || latest?.rope === 'pulling';
-      const rig = rigAt(f, log, t);
-      if (!overlay && !rig && focus !== f.id && !operating && !latch) continue;
+      const rig = Number.isFinite(born) || Number.isFinite(until) ? f.rig : rigAt(f, log, t);
+      if (!overlay && !rig && focus !== f.id && !operating && !latch && !cable) continue;
       const point = rig === f.rig ? current : controlAt(p, data.site, rig);
       const weight = data.pieces.get(rig?.weight ?? ''),
         gate = data.pieces.get(rig?.lift ?? '');
-      const released = latch ? log?.some(e => e.type === 'release' && e.tick <= t) : latest?.type === 'release',
+      const released =
+          latch || cable || rig?.wire
+            ? log?.some((e) => e.type === 'release' && e.tick >= born && e.tick <= t)
+            : latest?.type === 'release',
         a = here(p);
       if (!a) continue;
       const load = r ? xf[7] : (stress?.ties.get(f.id) ?? 0);
@@ -136,9 +166,22 @@ export function RiggingView() {
       if (!latch || latch.anchor)
         to.applyQuaternion(r ? q.fromArray(xf, 3) : q.fromArray(orientation(host))).add(from.fromArray(base));
       const start = to.toArray() as V3;
-      if (f.b !== 'ground' && r && !read(f.b)) continue;
       const mode = rig?.mode ?? 'cord',
         selected = f.id === focus;
+      if (cable) {
+        if (released) continue;
+        if (r) {
+          cable.a.pos.fromArray(start);
+          if (!read(f.b)) continue;
+          cable.b.pos.copy(cable.b.local).applyQuaternion(q.fromArray(xf, 3)).add(from.fromArray(xf));
+          if (cable.via) {
+            if (!read(cable.via.piece.id)) continue;
+            cable.via.pos.copy(cable.via.local).applyQuaternion(q.fromArray(xf, 3)).add(from.fromArray(xf));
+          }
+        }
+        drawCable(cable, stroke, overlay ? tint(load) : fire > 0.15 ? '#643921' : selected ? brass : hemp);
+        if (overlay || selected) add(box, cable.b.pos.toArray(), [0.19, 0.19, 0.19], overlay ? tint(load) : brass);
+      } else if (f.b !== 'ground' && r && !read(f.b)) continue;
       if (weight && gate) {
         const w = here(weight),
           g = here(gate);
@@ -170,8 +213,7 @@ export function RiggingView() {
       if (overlay || selected) add(box, start, [0.29, 0.29, 0.29], overlay ? tint(load) : brass);
       if (!selected && !rig && !operating && !latch) continue;
       const [x, y, z] = point;
-      const rope = (a: V3, b: V3) =>
-        span(rod, a, b, selected ? 0.042 : 0.034, fire > 0.15 ? '#643921' : selected ? brass : hemp);
+      const rope = (a: V3, b: V3) => span(rod, a, b, selected ? 0.042 : 0.034, fire > 0.15 ? '#643921' : selected ? brass : hemp);
       // Slack straightens as the timbers load up. The free fibres are tied
       // to the moving joint and use recorded strain, so a rewind restores them.
       const cord = (tip: V3) => {
@@ -194,18 +236,20 @@ export function RiggingView() {
         continue;
       }
       if (mode === 'wire' || mode === 'plate') {
-        const yaw = p.sling && mode === 'wire' ? p.yaw * Math.PI / 180 : 0;
-        const edge = (k:number,h=0): V3 => [x+k*Math.cos(yaw),y+h,z-k*Math.sin(yaw)];
-        const end = edge(mode === 'wire' ? -1.22 : -.94);
-        const heel: V3 = [start[0], y - (mode === 'wire' ? 0.21 : 0), start[2]];
+        const yaw = p.sling && mode === 'wire' ? (p.yaw * Math.PI) / 180 : 0;
+        const edge = (k: number, h = 0): V3 => [x + k * Math.cos(yaw), y + h, z - k * Math.sin(yaw)];
+        const wire = mode === 'wire' && rig?.wire ? wirePoints(p, data.site, rig) : undefined;
+        const end = wire?.[0] ?? edge(mode === 'wire' ? -1.22 : -0.94);
+        const heel: V3 = [start[0], end[1] - (mode === 'wire' ? 0.21 : 0), start[2]];
         rope(start, heel);
         rope(heel, [end[0], heel[1], end[2]]);
         if (mode === 'wire') {
-          for (const k of [-1.22, 1.22]) {
-            add(box, edge(k,-.02), [0.1, 0.52, 0.1], wood);
-            add(box, edge(k,.18), [0.13, 0.065, 0.13], brass);
+          const far = wire?.[1] ?? edge(1.22);
+          for (const tip of [end, far]) {
+            add(box, up(tip, -0.02), [0.1, 0.52, 0.1], wood);
+            add(box, up(tip, 0.18), [0.13, 0.065, 0.13], brass);
           }
-          rope(end, edge(1.22));
+          rope(end, far);
         } else {
           add(box, point, [1.92, 0.085, 1.67], iron);
           for (let i = -2; i <= 2; i++) add(box, [x + 0.36 * i, y + 0.06, z], [0.344, 0.065, 1.5], i % 2 ? wood : '#996039');
@@ -232,16 +276,11 @@ export function RiggingView() {
   const count = Math.max(1, data.ropes.length);
   return (
     <>
-      <instancedMesh
-        ref={heat}
-        args={[undefined, undefined, Math.max(1, data.all.length)]}
-        frustumCulled={false}
-        renderOrder={5}
-      >
+      <instancedMesh ref={heat} args={[undefined, undefined, Math.max(1, data.all.length)]} frustumCulled={false} renderOrder={5}>
         <boxGeometry />
         <meshBasicMaterial transparent depthWrite={false} opacity={0.52} toneMapped={false} />
       </instancedMesh>
-      <instancedMesh ref={lines} args={[undefined, undefined, count * 24]} frustumCulled={false}>
+      <instancedMesh ref={lines} args={[undefined, undefined, count * 24 + data.cables * 32]} frustumCulled={false}>
         <cylinderGeometry args={[0.5, 0.5, 1, 10]} />
         <meshStandardMaterial roughness={0.74} />
       </instancedMesh>

@@ -26,6 +26,8 @@ export interface Recording {
   moods?: Mood[];
   /** The Long Siege records in stretches: what each defender did in the earlier ones. */
   before?: Record<string, Deeds>;
+  /** Previous routes at accepted Long Siege edits. A missing route means the cable was new. */
+  cableEdits?: { tick: number; id: string; before?: Fastening }[];
   commands: { tick: number; cmd: Command }[];
   result: Result | null;
   ended: boolean;
@@ -33,8 +35,42 @@ export interface Recording {
 /** The Long Siege: something went up or was untied while it ran. */
 export function addBuilt(r: Recording, list: { pieces: Piece[]; fastenings: Fastening[]; untied: string[] }[]) {
   if (!list.length) return;
-  const b = r.blueprint, gone = new Set(list.flatMap((x) => x.untied)), ids = new Set(b.pieces.map((p) => p.id));
-  r.blueprint = { ...b, pieces: [...b.pieces, ...list.flatMap((x) => x.pieces).filter((p) => !ids.has(p.id))], fastenings: [...new Map([...b.fastenings, ...list.flatMap((x) => x.fastenings)].map((f) => [f.id, f])).values()].filter((f) => !gone.has(f.id)) };
+  const b = r.blueprint, ties = new Map(b.fastenings.map(f => [f.id, f])), ids = new Set(b.pieces.map((p) => p.id));
+  const changed = new Set<string>();
+  // A moved knot can untie and retie the same rope within a single batch.
+  for (const op of list) {
+    for (const id of op.untied) {
+      if (ties.get(id)?.cable) changed.add(id);
+      ties.delete(id);
+    }
+    for (const f of op.fastenings) {
+      if (f.cable) changed.add(f.id);
+      ties.set(f.id, f);
+    }
+  }
+  // Paused orders arrive before this batch. Rejected orders produce no
+  // build delta, so they cannot create a phantom route during a rewind.
+  for (const id of changed) {
+    const before = b.fastenings.find(f => f.id === id);
+    if (!before && !ties.has(id)) continue;
+    (r.cableEdits ??= []).push({ tick: r.commands.at(-1)?.tick ?? headTick(r), id, before });
+  }
+  r.blueprint = { ...b, pieces: [...b.pieces, ...list.flatMap((x) => x.pieces).filter((p) => !ids.has(p.id))], fastenings: [...ties.values()] };
+}
+
+/** Half-open windows let the view precompute routes once per build, including
+ * cables that were deleted later. Same-tick edits show only the final state. */
+export function ropeVersions(bp: Blueprint, edits?: Recording['cableEdits']) {
+  const versions: { f: Fastening; from: number; until: number }[] = [];
+  const starts = new Map<string, number>();
+  for (const { id, tick, before } of edits ?? []) {
+    const from = starts.get(id) ?? -Infinity;
+    if (before && from < tick) versions.push({ f: before, from, until: tick });
+    starts.set(id, tick);
+  }
+  for (const f of bp.fastenings)
+    if (f.kind === 'rope') versions.push({ f, from: starts.get(f.id) ?? -Infinity, until: Infinity });
+  return versions;
 }
 export const newRecording = (id: number, blueprint: Blueprint, scenario: Scenario): Recording => ({
   id,

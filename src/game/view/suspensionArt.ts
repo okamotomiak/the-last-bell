@@ -42,7 +42,7 @@ function surface(name: string, mat: T.MeshStandardMaterial, tint: number, normal
   });
 }
 
-function bark() {
+export function bark() {
   const mat = new T.MeshStandardMaterial({ color: 0x785339, roughness: 0.93, normalScale: new T.Vector2(0.85, 0.85) });
   surface('bark-diff', mat, 0xe7c1a3);
   surface('bark-nor_gl', mat, 0xffffff, true);
@@ -55,7 +55,7 @@ function hemp() {
   return mat;
 }
 
-function mesh(geometry: T.BufferGeometry, material: T.Material) {
+export function mesh(geometry: T.BufferGeometry, material: T.Material) {
   const part = new T.Mesh(geometry, material);
   owned.add(part);
   part.castShadow = part.receiveShadow = true;
@@ -362,12 +362,13 @@ export function binding(y: number, z?: number) {
 // the thinner trip line on the handle, even when a player turns the post.
 const drum = new T.Vector3(0, 0, 0.34);
 const hinge = new T.Vector3(0.244, 0, drum.z);
+export const handleTip = () => hinge.clone().addScaledVector(up, 0.335);
 export function latchFor(load: Piece, pieces: Piece[], terrain: Box[]) {
   const { anchor, local, pivot, hand, end, length } = retainerFor(load, pieces, terrain);
   const origin = new T.Vector3(...(anchor ? local : pivot));
   const turn = new T.Quaternion().setFromAxisAngle(up, Math.atan2(end[0] - pivot[0], end[2] - pivot[2]));
   if (anchor) turn.premultiply(new T.Quaternion(...rotationOf(anchor)).invert());
-  const trigger = hinge.clone().addScaledVector(up, 0.335).applyQuaternion(turn).add(origin);
+  const trigger = handleTip().applyQuaternion(turn).add(origin);
   const floor = groundUnder(obb({ kind: 'post', x: pivot[0], y: 0, z: pivot[2], yaw: 0 }), terrain);
   return { anchor, origin, turn, trigger, hand: new T.Vector3(...hand), length, floor, pivot, end };
 }

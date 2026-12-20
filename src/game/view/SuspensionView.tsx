@@ -13,6 +13,8 @@ import { useHangGhost } from '../ui/Ropes.tsx';
 import { usePick } from '../ui/bits.tsx';
 import { live } from './live.ts';
 import { TONE } from './marks.ts';
+import { deadfallSides, deckDetails, decorateDeck, fallPath, previewCords, previewDeck, sideRig } from './deadfall.ts';
+import { boulderGeo } from './shapes.ts';
 import {
   anchorTree,
   binding,
@@ -38,6 +40,9 @@ function arc(load: Piece, stays: ReturnType<typeof linesFor>) {
       .applyAxisAngle(axis, (-2 * angle * i) / 40)
       .add(centre),
   );
+  return guideLine(path);
+}
+function guideLine(path: T.Vector3[]) {
   return new T.Line(
     new T.BufferGeometry().setFromPoints(path),
     new T.LineDashedMaterial({
@@ -117,7 +122,7 @@ function createView(pieces: Piece[], fastenings: Fastening[], terrain: Box[]) {
   const mounts = new Map<Piece, T.Group>();
   const boughs = new Map<Piece, number[]>();
   const guides = new Map<string, ReturnType<typeof arc>>();
-  const latches = new Map<string, ReturnType<typeof retainer>>();
+  const latches = new Map<string, { draw: (elapsed: number) => void }>();
   const stays: {
     anchor: T.Group;
     load: T.Group;
@@ -142,6 +147,22 @@ function createView(pieces: Piece[], fastenings: Fastening[], terrain: Box[]) {
     if (!p.sling) continue;
     const load = mount(p),
       [x, y, z] = sizeOf(p);
+    const cord = fastenings.find((f) => f.a === p.id && f.b === 'ground' && f.kind === 'rope');
+    if (p.sling.deadfall) {
+      const lip = decorateDeck(load, p.sling.deadfall === 'chute');
+      const sides = deadfallSides(p, pieces).map((side) => sideRig(root, mount(side.anchor), load, side, !!cord));
+      const guide = guideLine(fallPath(p, terrain));
+      guides.set(p.id, guide);
+      root.add(guide);
+      // An unlatched chute still has both hinges.
+      latches.set(cord?.id ?? p.id, {
+        draw: (t) => {
+          lip.rotation.x = Math.PI * 0.68 * (cord ? T.MathUtils.smoothstep(t, 0, 0.105) : 1);
+          for (const draw of sides) draw(t);
+        },
+      });
+      continue;
+    }
     if (p.kind === 'beam') {
       const log = hangingLog(x, y / 2);
       // Physics cylinders run along Y. Their detailed replacement runs along X.
@@ -153,7 +174,6 @@ function createView(pieces: Piece[], fastenings: Fastening[], terrain: Box[]) {
     const guide = arc(p, ends);
     guides.set(p.id, guide);
     root.add(guide);
-    const cord = fastenings.find((f) => f.a === p.id && f.b === 'ground' && f.kind === 'rope');
     if (cord) {
       const site = latchFor(p, pieces, terrain);
       if (!p.sling.rear || site.anchor) {
@@ -253,6 +273,7 @@ function createView(pieces: Piece[], fastenings: Fastening[], terrain: Box[]) {
 // them using the same pivots as the simulation, in one extra draw call.
 function preview(mesh: T.InstancedMesh, ghosts: typeof live.ghosts, terrain: Box[]) {
   mesh.count = 0;
+  for (const deck of mesh.children) deck.visible = false;
   const load = ghosts.find((g) => g.piece?.sling);
   if (!load?.piece) return;
   const pieces = ghosts.flatMap((g) => (g.piece ? [g.piece] : []));
@@ -267,6 +288,13 @@ function preview(mesh: T.InstancedMesh, ghosts: typeof live.ghosts, terrain: Box
     transform.updateMatrix();
     mesh.setMatrixAt(mesh.count++, transform.matrix);
   };
+  (mesh.material as T.MeshBasicMaterial).color.copy(load.error ? TONE.ember : TONE.verd);
+  if (load.piece.sling?.deadfall) {
+    previewDeck(mesh, load.piece);
+    for (const [a, b] of previewCords(load.piece, pieces)) span(a.toArray(), b.toArray(), 0.036);
+    mesh.instanceMatrix.needsUpdate = true;
+    return;
+  }
   for (const { anchor, pivot, end } of linesFor(load.piece, pieces)) {
     if (anchor.tree) span([anchor.x, pivot[1], anchor.z], pivot, 0.13);
     span(pivot, end, 0.036);
@@ -274,16 +302,72 @@ function preview(mesh: T.InstancedMesh, ghosts: typeof live.ghosts, terrain: Box
   const { anchor, pivot, end, floor } = latchFor(load.piece, pieces, terrain);
   if (!anchor) span([pivot[0], floor, pivot[2]], [pivot[0], pivot[1] + 0.23, pivot[2]], 0.151);
   span(pivot, end, 0.046);
-  (mesh.material as T.MeshBasicMaterial).color.copy(load.error ? TONE.ember : TONE.verd);
   mesh.instanceMatrix.needsUpdate = true;
+}
+
+function DeadfallGhost({
+  piece,
+  pieces,
+  cargo,
+  terrain,
+  tone,
+}: {
+  piece: Piece;
+  pieces: Piece[];
+  cargo?: Piece[];
+  terrain: Box[];
+  tone: T.Color;
+}) {
+  const model = useMemo(() => {
+    const details = deckDetails(piece.sling?.deadfall === 'chute');
+    const cords = new T.BufferGeometry().setFromPoints(previewCords(piece, pieces).flat());
+    const guide = guideLine(fallPath(piece, terrain));
+    return { details, cords, guide, stone: boulderGeo() };
+  }, [piece, pieces, terrain]);
+  useLayoutEffect(
+    () => () => {
+      model.guide.material.dispose();
+      model.guide.geometry.dispose();
+      model.cords.dispose();
+      model.stone.dispose();
+      for (const g of Object.values(model.details)) g.dispose();
+    },
+    [model],
+  );
+  return (
+    <group>
+      <group position={positionOf(piece)} quaternion={rotationOf(piece)}>
+        {Object.entries(model.details).map(([name, g]) => (
+          <mesh key={name} geometry={g} raycast={() => {}}>
+            <meshBasicMaterial color={tone} transparent opacity={0.65} depthWrite={false} />
+          </mesh>
+        ))}
+        {piece.sling?.deadfall === 'chute' && (
+          <mesh raycast={() => {}}>
+            <boxGeometry args={sizeOf(piece)} />
+            <meshBasicMaterial color={tone} transparent opacity={0.5} depthWrite={false} />
+          </mesh>
+        )}
+      </group>
+      {cargo?.map((p) => (
+        <mesh key={p.id} position={positionOf(p)} geometry={model.stone} scale={sizeOf(p)[0] / 2} raycast={() => {}}>
+          <meshBasicMaterial color={tone} transparent opacity={0.66} depthWrite={false} />
+        </mesh>
+      ))}
+      <lineSegments geometry={model.cords} raycast={() => {}}>
+        <lineBasicMaterial color={tone} />
+      </lineSegments>
+      <primitive object={model.guide} raycast={() => {}} />
+    </group>
+  );
 }
 
 // The inspector previews all three lines and the free arc as the length changes.
 // This has no raycasting or physics and disappears on selection change.
 function HangGhost({ pieces, terrain }: { pieces: Piece[]; terrain: Box[] }) {
-  const { piece, invalid, post } = useHangGhost();
+  const { piece, invalid, post, cargo } = useHangGhost();
   const draft = useMemo(() => {
-    if (!piece) return null;
+    if (!piece || piece.sling?.deadfall) return null;
     const ends = linesFor(piece, pieces);
     if (ends.length !== 2) return null;
     const guide = arc(piece, ends);
@@ -302,9 +386,10 @@ function HangGhost({ pieces, terrain }: { pieces: Piece[]; terrain: Box[] }) {
     },
     [draft],
   );
+  const tone = invalid ? TONE.ember : TONE.verd;
+  if (piece?.sling?.deadfall) return <DeadfallGhost piece={piece} pieces={pieces} cargo={cargo} terrain={terrain} tone={tone} />;
   if (!draft || !piece) return null;
   const [x, y, z] = sizeOf(piece);
-  const tone = invalid ? TONE.ember : TONE.verd;
   const { latch, foot } = draft;
   const height = post ? sizeOf(post)[1] : foot + 0.23;
   const radius = post ? sizeOf(post)[0] / 2 : 0.151;
@@ -345,6 +430,14 @@ export function SuspensionView() {
   const ghost = useRef<T.InstancedMesh>(null!);
   const drawn = useRef<typeof live.ghosts | null>(null);
   const view = useRef<ReturnType<typeof createView> | null>(null);
+  useLayoutEffect(() => {
+    const brush = ghost.current;
+    return () => {
+      for (const deck of brush.children) if (deck instanceof T.Mesh) deck.geometry.dispose();
+      brush.clear();
+      drawn.current = null;
+    };
+  }, []);
   useLayoutEffect(() => {
     if (!pieces.some((p) => p.tree || p.sling)) return;
     const parent = host.current,

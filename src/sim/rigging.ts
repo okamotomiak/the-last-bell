@@ -1,5 +1,5 @@
 // A catch releases one existing joint. Everything above it is left to the normal solver.
-import { controlAt, cleanRig, inRect, label, type Rig, type V3 } from './model.ts';
+import { wirePoints, wireError, controlAt, cleanRig, inRect, label, type Rig, type V3 } from './model.ts';
 import { add, rot } from './math.ts';
 import { forget } from './defenders.ts';
 import type { Link, Simulation, Body } from './sim.ts';
@@ -7,7 +7,7 @@ import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE } from './tune.ts';
 
 type Work = { link: Link; at: V3; mason: boolean; lever: boolean; progress: number; until: number; tried: Set<Person> };
-type Catch = { rig: Rig; at: V3; heat: number; yaw: number };
+type Catch = { wire?: [V3,V3]; rig: Rig; at: V3; heat: number; yaw: number };
 const anchor = (s: Simulation, l: Link) => add(s.pos(l.b), rot(s.rotation(l.b), l.pb));
 export class Rigging {
   private S: Simulation;
@@ -28,12 +28,17 @@ export class Rigging {
     if (!p || p.fixed || !l || s.bp.pieces.some((x) => x.id === f.b && x.fixed)) return;
     return { p, l, f };
   }
+  canEdit(id: string) {
+    const spot = this.member(id);
+    return !!spot && !this.assigned(spot.l) && !this.reinforced.has(spot.l);
+  }
   install(id: string, rig?: Rig) {
     const spot = this.member(id);
     if (!spot || this.assigned(spot.l)) return;
     const { p, l } = spot;
+    if (rig?.wire && wireError(p,this.S.s,rig)) return;
     if (!rig) this.catches.delete(l);
-    else this.catches.set(l, { rig, yaw: p.sling ? p.yaw * Math.PI / 180 : 0, at: controlAt(p, this.S.s, rig), heat: this.catches.get(l)?.heat ?? 0 });
+    else this.catches.set(l, { rig, wire: rig?.wire && wirePoints(p,this.S.s,rig), yaw: p.sling ? p.yaw * Math.PI / 180 : 0, at: controlAt(p, this.S.s, rig), heat: this.catches.get(l)?.heat ?? 0 });
     return spot;
   }
   configure(id: string, raw?: Rig) {
@@ -277,14 +282,20 @@ export class Rigging {
         continue;
       }
       if (mode !== 'wire' && mode !== 'plate') continue;
-      if (s.s.moats?.some((m) => inRect(m, x, z))) continue;
+      if (!c.wire && s.s.moats?.some((m) => inRect(m, x, z))) continue;
       const yaw = mode === 'wire' ? c.yaw : 0, cos = Math.cos(yaw), sin = Math.sin(yaw);
       let mass = 0;
       for (const u of s.units.list) {
-        if (
-          u.side !== 'raid' ||
-          !able(u) ||
-          u.climb ||
+        if (u.side !== 'raid' || !able(u) || u.climb) continue;
+        if (c.wire) {
+          // Measure to the finite segment, including both ends. The player
+          // can draw in either direction, independent of the load's yaw.
+          const [a,b] = c.wire, dx=b[0]-a[0], dz=b[2]-a[2];
+          const t=Math.max(0,Math.min(1,((u.x-a[0])*dx+(u.z-a[2])*dz)/(dx*dx+dz*dz)));
+          if (Math.hypot(u.x-a[0]-t*dx,u.z-a[2]-t*dz)>.23 ||
+              Math.abs(s.units.feet(u)-a[1]-t*(b[1]-a[1]))>.4 ||
+              s.s.moats?.some(m=>inRect(m,u.x,u.z))) continue;
+        } else if (
           Math.abs((u.x - x)*cos - (u.z - z)*sin) > (mode === 'wire' ? 1.25 : 0.93) ||
           Math.abs((u.x - x)*sin + (u.z - z)*cos) > (mode === 'wire' ? 0.23 : 0.82) ||
           Math.abs(s.units.feet(u) - y) > 0.4

@@ -88,7 +88,7 @@ export function SaveTrap({ bp, id }: { bp: Blueprint; id: string }) {
 
 function choose(plan?: TrapPlan) {
   const game = useGame.getState();
-  game.set({ wall: { ...game.wall, plan, swing: undefined }, yaw: 0, tag: null, toast: null });
+  game.set({ wall: { ...game.wall, plan, swing: undefined, deadfall: undefined }, yaw: 0, tag: null, toast: null });
 }
 
 export function TrapTile() {

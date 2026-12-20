@@ -69,7 +69,17 @@ export interface Result { won: boolean; reason: string; tick: number; frameIntac
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
 export type RoadOrder = 'rally' | 'patch' | 'toll';
+/** A paused edit is valid only at the requested simulation tick and against
+ * the exact rope the player inspected. A null end means add or remove. */
+export type RopeEdit = { type: 'editRope'; at: number; before: Fastening | null; after: Fastening | null; undo?: boolean };
+export function ropeKey(f?: Fastening | null) {
+  if (!f) return '';
+  const c = f.cable, r = f.rig;
+  return JSON.stringify([f.id, f.a, f.b, f.kind, c?.a, c?.b, c?.via?.id, c?.via?.point, c?.slack ?? 0,
+    r?.mode, r?.dx, r?.dz, r?.threshold, r?.wire, r?.lift, r?.weight, r?.lower]);
+}
 export type Command =
+  | RopeEdit
   | { type:'road'; action:RoadOrder }
   | { type: 'rope'; id: string; action: 'cut' | 'cancel' | 'reinforce' }
   | { type: 'rig'; id: string; rig?: import('./model.ts').Rig }

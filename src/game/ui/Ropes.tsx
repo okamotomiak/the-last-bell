@@ -4,6 +4,9 @@ import { create } from 'zustand';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { attached, place, wireOffset } from '../editing.ts';
 import { adjustSwing, hangRig, snapBraces, swingSettings } from '../swing.ts';
+import { openRopes } from './RopeWorkshop.tsx';
+import { deadfallRig } from '../deadfalls.ts';
+import type { Deadfall } from '../../sim/model.ts';
 import { preview } from '../preview.ts';
 import { hungPiece, type Load } from '../../sim/suspension.ts';
 import { nextId, type Piece, type Scenario, controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
@@ -60,6 +63,12 @@ function SwingControls({ p, bp, site, build }: { p: Piece; bp: Blueprint; site: 
     b = bp.pieces.find((q) => q.id === p.sling?.right);
   if (!a || !b) return null;
   if (!build && a.tree && b.tree) return null;
+  if (p.sling?.deadfall) return (
+    <section className="rig-controls">
+      <small>{bp.pieces.filter(q => q.cargo === p.id).length} stones · {p.sling.deadfall === 'chute' ? 'The deck tips toward the tripwire.' : 'The grate drops straight down.'}</small>
+      <Supports a={a} b={b} bp={bp} site={site} />
+    </section>
+  );
   const settings = build ? swingSettings(p, a, b, site) : null;
   return (
     <section className="rig-controls">
@@ -100,16 +109,18 @@ function swingMessage(stress: Stress, selected: string | null, bp: Blueprint) {
 }
 
 // Keep the proposed swing out of the blueprint, undo history and raid worker.
-export const useHangGhost = create<{ piece?: Piece; post?: Piece; invalid?: boolean }>(() => ({}));
-function HangPreview({ p, post, invalid }: { p: Piece; post?: Piece; invalid: boolean }) {
+export const useHangGhost = create<{ piece?: Piece; post?: Piece; cargo?: Piece[]; invalid?: boolean }>(() => ({}));
+function HangPreview({ p, post, cargo, invalid }: { p: Piece; post?: Piece; cargo?: Piece[]; invalid: boolean }) {
   useLayoutEffect(() => {
-    useHangGhost.setState({ piece: p, post, invalid });
-    return () => useHangGhost.setState({ piece: undefined, post: undefined });
-  }, [p.kind, p.x, p.y, p.z, p.sling?.left, p.sling?.right, p.sling?.rear, post?.x, post?.y, post?.z, invalid]);
+    useHangGhost.setState({ piece: p, post, cargo, invalid });
+    return () => useHangGhost.setState({ piece: undefined, post: undefined, cargo: undefined });
+  }, [p.kind, p.yaw, p.sling?.deadfall, cargo?.length, p.x, p.y, p.z, p.sling?.left, p.sling?.right, p.sling?.rear, post?.x, post?.y, post?.z, invalid]);
   return null;
 }
 
 function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }) {
+  const [drop, setDrop] = useState<Deadfall>();
+  const [count, setCount] = useState(3);
   const [rear, setRear] = useState('');
   const sv = useGame(g => g.sv);
   const [length, setLength] = useState<number>();
@@ -132,12 +143,16 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
   const settings = p === initial ? base : swingSettings(p, post, other, site);
   const posts = others.filter(q => q !== other && !q.tree);
   const chosen = posts.find(q => q.id === rear);
-  const ghosts = hangRig(p, bp, site, chosen?.id);
+  const allowDrop = !post.tree && !other.tree && options.includes('stone') && options.includes('plank');
+  const mode = allowDrop ? drop : undefined;
+  const ghosts = mode ? deadfallRig(mode, post, other, bp, site, count) : hangRig(p, bp, site, chosen?.id);
   const added = ghosts.find(g => g.piece?.kind === 'post')?.piece;
-  const held = ghosts.find(g => g.piece?.sling)!.piece!;
+  const held = ghosts.find(g => g.piece?.sling)?.piece;
+  const cargo = mode ? ghosts.flatMap(g => g.piece?.cargo ? [g.piece] : []) : undefined;
   const tie = !known || !tieLock('iron', known) ? 'iron' : 'rope';
   const tag = preview(ghosts, bp, site, tie, false, sv);
   const issue = ghosts[0].error || tag?.error;
+  const invalid = !!issue || !held || (!mode && settings.max < settings.min);
   return (
     <section className="rig-controls">
       <label>
@@ -161,9 +176,11 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
         Load
         <select
           aria-label="Suspended load"
-          value={load}
+          value={mode ?? load}
           onChange={(e) => {
-            pick(e.target.value as Load);
+            const val = e.target.value;
+            if (val === 'grate' || val === 'chute') setDrop(val);
+            else {setDrop(undefined); pick(val as Load);}
             setLength(undefined);
           }}
         >
@@ -172,8 +189,15 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
               {k === 'beam' ? 'Log' : k === 'stone' ? 'Stone' : 'Deck'}
             </option>
           ))}
+          {allowDrop && <><option value="grate">Drop grate</option><option value="chute">Rock chute</option></>}
         </select>
       </label>
+      {mode ? <label>
+        Stones
+        <select aria-label="Load stones" value={count} onChange={e => setCount(+e.target.value)}>
+          {[1,2,3,4].map(n => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label> : <>
       <label>
         Pull back
         <select aria-label="Pull back" value={angle} onChange={(e) => pull(+e.target.value)}>
@@ -189,20 +213,21 @@ function Hang({ post, bp, site }: { post: Piece; bp: Blueprint; site: Scenario }
         </select>
       </label>
       {added && <small>Includes {added.postHeight} m post · {tie} footing</small>}
-      <HangPreview p={held} post={added} invalid={!!issue || settings.max < settings.min} />
       <Length settings={settings} change={setLength} />
+      </>}
+      {held && <HangPreview p={held} post={added} cargo={cargo} invalid={invalid} />}
       {issue && <small role="alert">{issue}</small>}
       <button
         type="button"
         className="btn"
-        disabled={!!issue || settings.max < settings.min}
+        disabled={invalid}
         onClick={() => {
           const game = useGame.getState();
           game.edit(place(ghosts, site, tie));
-          if (useGame.getState().bp.pieces.some((q) => q.id === p.id)) game.set({ sel: p.id });
+          if (held && useGame.getState().bp.pieces.includes(held)) game.set({ sel: held.id });
         }}
       >
-        Hang between anchors{tag?.price && ' · ' + (tag.total ?? tag.price)}
+        {mode === 'grate' ? 'Hang drop grate' : mode === 'chute' ? 'Hang rock chute' : 'Hang between anchors'}{tag?.price && ' · ' + (tag.total ?? tag.price)}
       </button>
     </section>
   );
@@ -248,7 +273,7 @@ export function LoadKey() {
       <button className="stress-close" aria-label="Hide stress" onClick={() => pref({ overlay: false })}>
         ×
       </button>
-      <b>{!build ? 'Live load' : stress ? stress.swings?.size ? 'Test swing' : 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
+      <b>{!build ? 'Live load' : stress ? stress.swings?.size ? bp.pieces.some(p=>p.sling?.deadfall) ? 'Test release' : 'Test swing' : 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
       <span>
         <i />
         Steady <i />
@@ -270,7 +295,7 @@ export function LoadKey() {
 
 export function Ropes({ id }: { id: string }) {
   useTick();
-  const { bp: plan, rec, phase, edit, overlay, pref } = usePick('bp', 'rec', 'phase', 'edit', 'overlay', 'pref');
+  const { bp: plan, rec, phase, edit, overlay, pref, playing } = usePick('bp', 'rec', 'phase', 'edit', 'overlay', 'pref','playing');
   const known = useGame(g=>g.ledger?.known);
   const [choice, choose] = useState('');
   const [show, expand] = useState(false);
@@ -311,17 +336,18 @@ export function Ropes({ id }: { id: string }) {
   const busy = !!last?.rope && ['walking', 'pulling', 'cutting', 'reinforcing'].includes(last.rope);
   const canRun = phase === 'run' && !r?.result && !lost;
   const config = build || (canRun && !!r?.scenario.village && !busy);
-  const rig = f && r ? rigAt(f, indexOf(r).ties.get(f.id), tick) : f?.rig,
+  const pausedLong = canRun && !!r?.scenario.village && !playing;
+  const rig = f && r && !pausedLong ? rigAt(f, indexOf(r).ties.get(f.id), tick) : f?.rig,
     opts = rig ?? simpleCord;
   const scenario = r?.scenario ?? useGame.getState().scenario();
   const point = joined && controlAt(joined, scenario, rig);
   const wet = point && scenario.moats?.some((m) => inRect(m, point[0], point[2]));
   const change = (rig?: Rig) => {
-    if (build) edit((b) => ({ ...b, fastenings: b.fastenings.map((t) => (t.id === f.id ? { ...t, rig } : t)) }));
+    if (build || pausedLong) edit((b) => ({ ...b, fastenings: b.fastenings.map((t) => (t.id === f.id ? { ...t, rig } : t)) }));
     else order({ type: 'rig', id: f.id, rig });
   };
   const update = (patch: Partial<Rig>) => change({ ...opts, ...patch });
-  const weights = bp.pieces.filter((p) => !p.fixed && ['stone', 'block'].includes(p.kind));
+  const weights = bp.pieces.filter((p) => !p.fixed && !p.cargo && ['stone', 'block'].includes(p.kind));
   const gates = bp.pieces.filter((p) => !p.fixed && ['gate', 'bridge'].includes(p.kind));
   const send = (action: 'cut' | 'cancel' | 'reinforce') => order({ type: 'rope', id: f.id, action });
   return (
@@ -331,7 +357,7 @@ export function Ropes({ id }: { id: string }) {
       {p.sling && (build || (canRun && scenario.village && !lost)) &&
         <SwingControls p={p} bp={build ? bp : plan} site={scenario} build={build}/>}
       <button type="button" className="btn stress-toggle" aria-pressed={overlay} onClick={() => pref({ overlay: !overlay })}>
-        {build && p.sling ? overlay ? 'Hide stress' : 'Show stress · test swing' : overlay && load != null ? status(load) + ' · ' + percent(load) : overlay ? 'Hide stress' : 'Show stress'}
+        {build && p.sling ? overlay ? 'Hide stress' : p.sling.deadfall ? 'Show stress · test drop' : 'Show stress · test swing' : overlay && load != null ? status(load) + ' · ' + percent(load) : overlay ? 'Hide stress' : 'Show stress'}
       </button>
       {overlay && !p.sling && (stress?.slipped.has(id) || (load ?? 0) >= 0.3) && (
         <small className="stress-tip">
@@ -354,11 +380,14 @@ export function Ropes({ id }: { id: string }) {
                 <select aria-label="Rope connection" value={f.id} onChange={(e) => choose(e.target.value)}>
                   {ties.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {p.sling ? 'Release cord' : 'To '+label(t.a === id ? t.b : t.a)}
+                      {t.cable ? 'Rope to '+label(t.a === id ? t.b : t.a) : p.sling ? 'Release cord' : 'To '+label(t.a === id ? t.b : t.a)}
                     </option>
                   ))}
                 </select>
               </label>
+              {(build || pausedLong) && <button type="button" className="btn" onClick={()=>openRopes(f.id)}>
+                {f.cable?'Edit rope points':'Draw tripwire'}
+              </button>}
               {overlay && stress?.ties.has(f.id) && <small>Joint load · {percent(stress.ties.get(f.id)!)}</small>}
               {config && (
                 <>
@@ -372,10 +401,10 @@ export function Ropes({ id }: { id: string }) {
                         if (!mode) change();
                         else
                           update({
-                            mode,
+                            mode, wire: undefined,
                             threshold: mode === 'weak' ? 50 : 150,
                             ...(p.sling && ['wire','plate'].includes(mode) ? wireOffset(p,bp.pieces) :
-                              {dx:p.sling?0:opts.dx, dz: ['wire', 'plate'].includes(mode) ? 1.25 : -1.25}),
+                              {dx:p.sling?0:Math.max(-6,Math.min(6,opts.dx)), dz: ['wire', 'plate'].includes(mode) ? 1.25 : -1.25}),
                           });
                       }}
                     >
@@ -405,7 +434,7 @@ export function Ropes({ id }: { id: string }) {
                           </select>
                         </label>
                       )}
-                      {rig.mode !== 'weak' &&
+                      {rig.mode !== 'weak' && !rig.wire &&
                         (['dx', 'dz'] as const).map((k) => (
                           <label key={k}>
                             {k === 'dx' ? 'Across' : 'Forward'}{' '}
@@ -524,7 +553,7 @@ export function Ropes({ id }: { id: string }) {
                   {raised && <small>Reinforced · 50% stronger</small>}
                   {build && (
                     <small>
-                      {p.sling ? 'Releases the swing, leaving both suspension ropes intact.' : 'Releases '+label(id)+' from '+(peer ? label(peer.id) : 'the ground')+'. Other ties stay in place.'}
+                      {p.sling?.deadfall === 'grate' ? 'Releases the grate and its stones.' : p.sling?.deadfall === 'chute' ? 'Tips the deck to spill its stones.' : p.sling ? 'Releases the swing, leaving both suspension ropes intact.' : 'Releases '+label(id)+' from '+(peer ? label(peer.id) : 'the ground')+'. Other ties stay in place.'}
                     </small>
                   )}
                 </>
