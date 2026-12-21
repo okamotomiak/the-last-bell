@@ -4,6 +4,7 @@ import {
   cableError,
   contacts,
   cutError,
+  deckFoot,
   fasteningMembers, wheels, withWheels,
   footError,
   horizontalLog,
@@ -385,6 +386,14 @@ export function resizeParts(bp: Blueprint, ids: string[], axis: Axis, target: nu
     }
     return constrain(bp, pieces, bp.fastenings, true, moving);
   });
+}
+// Rotate about the low edge, going through flat when swapping ends.
+export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
+  const raised = (angle: number) => {
+    const edge = deckFoot({ ...p, roll: angle });
+    return sub(knotAt({ ...p, roll: 0 }, edge), knotAt({ ...p, roll: angle }, edge));
+  };
+  return turnPart(bp, shifted({ ...p, roll }, sub(raised(roll), raised(p.roll ?? 0))));
 }
 export function turnPart(bp: Blueprint, p: Piece) {
   return constrain(

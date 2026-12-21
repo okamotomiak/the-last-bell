@@ -50,6 +50,7 @@ export function validTrapPlan(plan: TrapPlan) {
   if (!plan.workshop && !plan.pieces.some(p => p.gear||p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
   return plan.fastenings.every(f => {
     if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
+    if (f.hinge !== undefined && (f.hinge !== true || f.kind !== 'iron' || f.pivot || f.cable || f.rig)) return false;
     if (f.pivot !== undefined && (f.pivot !== true || f.kind !== 'iron' || f.cable || f.rig)) return false;
     if (ids.get(f.a)?.cargo || ids.get(f.b)?.cargo) return false;
     if (payoutError(f) || (f.cable && cableError(f, plan.pieces))) return false;
@@ -203,6 +204,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     taken.add(id);joints.set(f.id,id);
     const tie: Fastening = { id, a: timber.id, b: f.b === 'ground' ? 'ground' : ids.get(f.b)!, kind: f.kind };
     if (f.pivot) tie.pivot = true;
+    if (f.hinge) tie.hinge = true;
     if (f.cable) {
       // Attachment points are in each part's local frame, so yaw has already
       // rotated them. Only their parent identifiers change.

@@ -51,6 +51,8 @@ export type EvType =
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge';
 export interface SimEvent {
+  /** A deliberate cut or lever order remains visible in the timeline but is not a failure. */
+  manualRelease?: true;
   /** Release cue for a load failure only. Manual cuts and unfastening stay distinct. */
   rupture?: { material: 'rope' | 'chain'; ratio: number };
   device?:'walk'|'cancel'|'cut'|'move'|'stop'|'jam'|'trip'|'alarm'|'bolt'|'water'|'slick'|'reset'; mechanism?:import('./fittings.ts').GearState; replaced?: boolean; previousRig?: import('./model.ts').Rig | null; pulleyOpen?: boolean; tie?: string; rope?: 'paid' | 'walking' | 'cutting' | 'pulling' | 'reinforcing' | 'cancelled' | 'reinforced' | 'ready'; /** Horizontal ladder deployment or traversal. */ crossing?: boolean; rack?: 'ready' | 'walking' | 'pulling' | 'spent' | 'lost'; masonry?: import('./masonry.ts').MasonryState; tick: number; type: EvType; id: string; other?: string; contacts: string[]; observed: string; inferred?: string; pos: V3; power?: number }

@@ -17,7 +17,7 @@ export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'r
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
-/** roll tilts a piece about its own z axis, in degrees. Only braces and arch stones use it. */
+/** roll tilts a piece about its own z axis, in degrees. Braces, decks and arch stones use it. */
 export type Deadfall = 'grate' | 'chute';
 export type Suspension = { left: string; right: string; rear?: string; deadfall?: Deadfall };
 export interface Piece {
@@ -82,7 +82,7 @@ export function withWheels(c: Cable, path: Wheel[]): Cable {
   const {via, more, ...rest} = c;
   return {...rest, ...(path.length>0 && { via: path[0] }), ...(path.length>1 && {more:path.slice(1)})};
 }
-export interface Fastening { pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
+export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
 /** Something left lying or leaning after a survival wave, at any angle. */
@@ -582,6 +582,18 @@ export function cableError(f: Fastening, pieces: Piece[]): string | null {
   }
   return null;
 }
+export function deckFoot(p: Piece): V3 {
+  const [length, thickness] = sizeOf(p);
+  return [(p.roll ?? 0) < 0 ? length / 2 : -length / 2, -thickness / 2, 0];
+}
+function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
+  if (!f.hinge || f.b !== 'ground') return null;
+  const part = pieces.find(p => p.id === f.a);
+  if (!part || part.kind !== 'plank' || part.gear) return null;
+  const [x, y, z] = knotAt(part, deckFoot(part));
+  return s.moats?.some(m => inRect(m, x, z)) || Math.abs(surfaceAt(x,z,[],s.terrain) - y) >= TOUCH
+    ? 'Place the hinge end on solid ground' : null;
+}
 export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>): Blueprint {
   const fail = (m: string): never => { throw new Error(m); };
   const b = raw as Blueprint, num = (...n: unknown[]) => n.every(Number.isFinite);
@@ -632,7 +644,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
         q.sling.rear = p.sling.rear;
       }
     }
-    if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge') fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
+    if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge' && !(p.kind === 'plank' && !p.gear && !p.sling && Math.abs(p.roll) <= 90)) fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
     if (p.rise !== undefined) { if (p.kind !== 'stairs' || !Number.isInteger(p.rise) || p.rise < RISE.min || p.rise > RISE.max) fail(`Bad step count for ${p.id}`); q.rise = p.rise; }
     if (p.warp!==undefined){
       if(!Array.isArray(p.warp)||p.warp.length!==4||!p.warp.every(Number.isFinite)||
@@ -659,6 +671,9 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
   if (s.fixed) fastenings.push(...s.starter.fastenings); else for (const f of b.fastenings) {
     if (!f || typeof f.id !== 'string' || typeof f.a !== 'string' || typeof f.b !== 'string' || typeof f.kind !== 'string' || !Object.hasOwn(FASTEN_COST, f.kind)) fail('Bad fastening');
     const rig = f.kind === 'rope' && cleanRig(f.rig);
+    if (f.hinge !== undefined && (f.hinge !== true || f.kind !== 'iron' || f.pivot || f.cable || f.rig)) fail('Invalid hinge');
+    const issue = hingeError(pieces, f, s);
+    if (issue) fail(issue);
     if (f.pivot !== undefined && (f.pivot !== true || f.kind !== 'iron' || f.cable || f.rig)) fail('Invalid pivot');
     if (payoutError(f)) fail('Invalid tripwire payout');
     if (f.rig?.wire !== undefined && (!rig || !rig.wire || !ids.has(f.a) || wireError(pieces.find(p=>p.id===f.a)!,s,rig))) fail('Invalid tripwire');
@@ -677,7 +692,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       if (f.b !== 'ground' || f.kind !== 'rope') fail('Suspended loads need a release rope');
     } else if (!fastenKinds(ids.get(f.a), ids.get(f.b)).includes(f.kind)) fail('That fastening does not suit those pieces');
     seen.add(k);
-    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.pivot && {pivot:true}), ...(rig && { rig }) });
+    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.pivot && {pivot:true}), ...(f.hinge && {hinge:true}), ...(rig && { rig }) });
   }
   const units: Unit[] = [];
   if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 60)) fail('Bad defender list');
@@ -751,6 +766,10 @@ export function suspensionError(pieces: Piece[]): string | null {
 
 /** Reasons a blueprint may be saved but not run. */
 export function runError(b: Blueprint, s: Scenario): string | null {
+  for (const f of b.fastenings) {
+    const issue = hingeError(b.pieces, f, s);
+    if (issue) return issue;
+  }
   const unsupported = suspensionError(b.pieces);
   if (unsupported) return unsupported;
   for (const part of b.pieces) if (part.gear) {

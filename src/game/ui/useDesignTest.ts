@@ -150,7 +150,7 @@ export function useDesignTest(error: (message: string) => void) {
           applyTest(rec, data);
           if (!slow && data.data.events.length) {
             const failure = firstFailure(rec);
-            if (failure && failure.type !== 'shift' && !failure.inferred?.includes('You cut') && failure.inferred !== 'You released the chain.') {
+            if (failure && failure.type !== 'shift') {
               slow = true;
               rate(0.25);
             }

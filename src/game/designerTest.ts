@@ -36,7 +36,7 @@ export class DesignTest {
           message = s.bp.fastenings.some((f) => f.id === cut.id && s.isPaid(f))
             ? 'This wire is already open.'
             : 'No tripwire is linked to this rope.';
-      } else s.release(link, null, s.flex(link), link.cable?.material==='chain'?'You released the chain.':'You cut the rope.');
+      } else s.release(link, null, s.flex(link), link.cable?.material==='chain'?'You released the chain.':'You cut the rope.', false, 'manual');
       s.flush();
     }
     for (let i = 0; i < steps && s.tick < testLimit && !s.ended; i++) {

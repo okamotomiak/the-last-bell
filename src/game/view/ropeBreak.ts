@@ -201,10 +201,14 @@ function geometry(line: Route, rec: Recording | null, t: number, draw: Stroke, c
     !place(line.b, b, qb, rec, t, fi) ||
     line.guides.some(w=>!place(w, viaCentre, viaTurn, rec, t, fi))
   )
-    return false;
+    return;
+  // Measure between the simulated eyes before wrapping the visible knots
+  // around their posts. The wrapped section is not spare hanging rope.
+  let span = 0;
+  for (let i = 1; i < line.path.length; i++) span += line.path[i-1].pos.distanceTo(line.path[i].pos);
   knot(line.a, a, qa, line.via?.pos ?? b, draw, color);
   knot(line.b, b, qb, line.path.at(-2)!.pos, draw, color);
-  return true;
+  return span;
 }
 
 const towardA = new Vector3(),
@@ -255,12 +259,13 @@ export function drawLine(
   color: string,
 ) {
   if (!release) {
-    if (geometry(line, rec, tick, draw, color)) drawCable(line, draw, color);
+    const span = geometry(line, rec, tick, draw, color);
+    if (span !== undefined) drawCable(line, draw, color, span);
     return;
   }
   const failure = release.rupture;
   const cut = Math.max(0, release.tick - 0.01);
-  if (!geometry(line, rec, cut, silent, color)) return;
+  if (geometry(line, rec, cut, silent, color) === undefined) return;
   savedA.copy(line.a.pos);
   savedB.copy(line.b.pos);
   if (line.via) savedWheel.copy(line.via.pos);

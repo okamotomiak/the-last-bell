@@ -14,7 +14,7 @@ import {
   type Piece,
   type V3,
 } from '../../sim/model.ts';
-import { brushPart, measures, sized, shiftParts, resizeParts, turnPart, type Change } from '../workshopEdits.ts';
+import { brushPart, measures, sized, shiftParts, resizeParts, tiltDeck, turnPart, type Change } from '../workshopEdits.ts';
 import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
@@ -803,6 +803,17 @@ export function Selection({
               unit="°"
               step={15}
               change={(yaw) => move({ ...p, yaw })}
+            />
+          )}
+          {p.kind === 'plank' && !p.gear && !p.sling && contacts.some(j => j.b === 'ground' && j.tie?.hinge) && (
+            <NumberStep
+              label="Start angle"
+              value={p.roll ?? 0}
+              min={-90}
+              max={90}
+              unit="°"
+              step={5}
+              change={(angle) => apply(tiltDeck(bp, p, angle), p.id)}
             />
           )}
           {p.kind === 'brace' && (

@@ -178,7 +178,7 @@ export function lessonCue(kind: Lesson, bp: Blueprint, state: State): Coach {
         );
       return cue(tip, undefined, target);
     }
-    if (k === 'post' && !bp.fastenings.some((f) => f.a === p.id && f.b === 'ground' && f.kind === 'iron' && !f.pivot))
+    if (k === 'post' && !bp.fastenings.some((f) => f.a === p.id && f.b === 'ground' && f.kind === 'iron' && !f.pivot && !f.hinge))
       return cue('Use Move to select the post and set Joint to Ground to Iron.', 'select');
     parts[key] = p;
     step++;

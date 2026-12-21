@@ -1,5 +1,6 @@
 // The bench is a blank level. Every part, knot and joint is an ordinary game
 // object. No assembly type or procedure is stored in the plan.
+import { hingeSeat } from '../sim/hinge.ts';
 import { plan } from '../sim/layout.ts';
 import {
   aabbHalf,
@@ -203,16 +204,18 @@ export function joints(bp: Blueprint) {
     .filter((c) => canFasten(c, (id) => kinds.get(id)))
     .map((c) => {
       const tie = bp.fastenings.find((f) => !f.cable && pairKey(f.a, f.b) === pairKey(c.a, c.b));
-      return { ...c, tie, stone: isStone(kinds.get(c.a)) };
+      const p = tie?.hinge ? hingeSeat(bp.pieces.find(q => q.id === tie.a)!,
+        bp.pieces.find(q => q.id === tie.b) ?? null, c.p).at : c.p;
+      return { ...c, p, tie, stone: isStone(kinds.get(c.a)) };
     });
 }
-export type JointChoice = 'pin' | 'iron' | 'mortar' | 'free' | 'rope';
+export type JointChoice = 'hinge' | 'pin' | 'iron' | 'mortar' | 'free' | 'rope';
 export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blueprint | string {
   const at = joints(bp).find((q) => pairKey(q.a, q.b) === pairKey(spot.a, spot.b));
   if (!at) return 'Pick two touching parts.';
   const fastenings = bp.fastenings.filter((f) => f !== at.tie);
   if (choice !== 'free') {
-    const kind = choice === 'pin' ? 'iron' : choice;
+    const kind = choice === 'pin' || choice === 'hinge' ? 'iron' : choice;
     const find = (id: string) => bp.pieces.find((q) => q.id === id)?.kind;
     if (!fastenKinds(find(at.a), find(at.b)).includes(kind)) return 'This joint needs a different fastening.';
     fastenings.push({
@@ -221,6 +224,7 @@ export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blu
       b: at.b,
       kind,
       ...(choice === 'pin' && { pivot: true }),
+      ...(choice === 'hinge' && { hinge: true }),
     });
   }
   return { ...bp, fastenings };

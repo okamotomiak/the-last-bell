@@ -120,6 +120,7 @@ export function BenchHelp() {
     root.addEventListener('pointerout', leave);
     root.addEventListener('focusin', focus);
     root.addEventListener('focusout', clear);
+    root.addEventListener('change', clear);
     root.addEventListener('pointerdown', explainOnly, true);
     root.addEventListener('click', explainOnly, true);
     root.addEventListener('scroll', clear, true);
@@ -131,6 +132,7 @@ export function BenchHelp() {
       root.removeEventListener('pointerout', leave);
       root.removeEventListener('focusin', focus);
       root.removeEventListener('focusout', clear);
+      root.removeEventListener('change', clear);
       root.removeEventListener('pointerdown', explainOnly, true);
       root.removeEventListener('click', explainOnly, true);
       root.removeEventListener('scroll', clear, true);

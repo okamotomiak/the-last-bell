@@ -42,7 +42,7 @@ import {
 import { addPulley, connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
 import { bench as testSite } from '../designer.ts';
 import { BenchHelp } from './BenchHelp.tsx';
-import { jointHelp, jointHint, jointValue } from './jointHelp.ts';
+import { jointHelp, jointHint, jointValue, jointOptions } from './jointHelp.ts';
 import { StressScale } from './Ropes.tsx';
 import { ZUP, qinv, qmul } from '../../sim/math.ts';
 import { horizontalLog } from '../../sim/model.ts';
@@ -585,15 +585,8 @@ export function DesignBoard(props: DesignBoardProps) {
     if (tool === 'joint') {
       const j = jointsAt.filter((j) => gap(j.at, pt) < 22).sort((a, b) => gap(a.at, pt) - gap(b.at, pt))[0];
       if (!j) return warn('Pick a contact square where two pieces touch.');
-      const next = !j.tie
-        ? j.stone
-          ? 'mortar'
-          : 'iron'
-        : j.tie.kind === 'iron' && !j.tie.pivot
-          ? 'pin'
-          : j.tie.pivot
-            ? 'rope'
-            : 'free';
+      const choices = jointOptions(j.stone);
+      const next = choices[(choices.indexOf(jointValue(j.tie)) + 1) % choices.length];
       edit(join(bp, j, next), j.a);
       return;
     }

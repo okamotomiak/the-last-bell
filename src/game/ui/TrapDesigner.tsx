@@ -507,7 +507,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       : 'Pick a plate, lever, trip line or contact switch first.',
     link: 'Pick the second rope. Both will let out slack on the same crossing.',
     pulley: rope ? 'Add a wheel before the last knot. Mount it on a load to move with it.' : 'Choose the rope to run through the wheel.',
-    joint: 'Tap a square to cycle joints. + Unattached · I Iron Bracket · S Swivel Joint · R Rope Binding · M Mortar',
+    joint: 'Tap a square to cycle joints. + Unattached · I Iron Bracket · S Swivel Joint · H Hinge · R Rope Binding · M Mortar',
     erase: 'Pick a part, rope or wire to remove. Undo restores it.',
     entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
     pan: 'Drag the grid to pan. Pick Move when you’re ready to edit.',

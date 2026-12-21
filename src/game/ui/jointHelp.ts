@@ -10,9 +10,13 @@ export const jointHelp = {
     name: 'Iron Bracket',
     hint: 'Holds the angle between pieces. Use it for sturdy posts and fixed braces.',
   },
+  hinge: {
+    name: 'Hinge',
+    hint: 'Swings on one axle without twisting. Join the edge of a deck to a post, then hold the far end up with a rope.',
+  },
   pin: {
     name: 'Swivel Joint',
-    hint: 'Keeps one point connected while the pieces turn. Use it for a swinging arm or a tipping platform.',
+    hint: 'Turns freely in any direction around one point. Use a hinge for a platform that should only swing up and down.',
   },
   rope: {
     name: 'Rope Binding',
@@ -27,6 +31,7 @@ export const jointHelp = {
 const groundHelp: Record<JointChoice, string> = {
   free: 'The base rests on the ground. It can slide or tip when pushed.',
   iron: 'Locks the base to the ground. Brace tall posts to resist sideways loads.',
+  hinge: 'Fixes an axle to the ground. On a deck, set Start angle to raise one end before tying the rope.',
   pin: 'Keeps the base in one spot but lets the piece turn or tip around it.',
   rope: 'Ties the base to the ground. The binding gives way under less force than iron.',
   mortar: 'Bonds the bottom stone to the ground so the stack resists sliding.',
@@ -34,6 +39,6 @@ const groundHelp: Record<JointChoice, string> = {
 
 export const jointHint = (key: JointChoice, ground: boolean) => (ground ? groundHelp[key] : jointHelp[key].hint);
 
-export const jointOptions = (stone: boolean): JointChoice[] => (stone ? ['free', 'mortar'] : ['free', 'iron', 'pin', 'rope']);
+export const jointOptions = (stone: boolean): JointChoice[] => (stone ? ['free', 'mortar'] : ['free', 'iron', 'pin', 'hinge', 'rope']);
 
-export const jointValue = (tie?: Fastening): JointChoice => (tie?.pivot ? 'pin' : (tie?.kind ?? 'free'));
+export const jointValue = (tie?: Fastening): JointChoice => (tie?.hinge ? 'hinge' : tie?.pivot ? 'pin' : (tie?.kind ?? 'free'));
