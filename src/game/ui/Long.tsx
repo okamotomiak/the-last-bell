@@ -6,8 +6,7 @@ import { ArmyPicker } from './ArmyPicker.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
 import { exitRopes, useDrawing } from './RopeWorkshop.tsx';
-import { dropTitle, dropHint } from '../deadfalls.ts';
-import { TIE, tieLock, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { TrapResets } from './TrapResets.tsx';
 import { DesignerTile, TrapTile } from './TrapPlans.tsx';
@@ -79,12 +78,10 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
 const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, [kind]) => add(sum, PRICE[kind]), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
 function Tile({ t, L }: { t: Tool; L: Ledger }) {
-  const {postHeight, tree, deadfall, stones, plan, swing} = useGame(g => g.wall);
-  const drop = t === 'logroll' && deadfall && !plan ? deadfall : undefined;
-  const on = useGame(g => g.tool === t && !(t === 'logroll' && plan)), a = drop ? {name: dropTitle(drop), line: dropHint(drop)} : t==='logroll' && swing && !plan ? {name: 'Swing '+(swing==='beam'?'log':SPEC[swing].name.toLowerCase()),line:'A load held between two trees.'} : about(t)!, lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known), p = drop ?
-    [times(PRICE.post,4), PRICE.plank, times(PRICE.stone,stones ?? 3), times(tieLock('iron',L.known) ? TIE.rope : TIE.iron,2)].reduce<Price>((a,b)=>add(a,b),{})
-    : t==='logroll' && swing && !plan ? add(times(PRICE.post,4), PRICE[swing], swing==='beam'?3:1)
-    : t === 'post' ? times(PRICE.post, riseShare({kind:t,tree:tree || undefined,postHeight})) : priceOfTool(t);
+  const {postHeight, tree} = useGame(g => g.wall);
+  const on = useGame(g => g.tool === t), a = about(t)!;
+  const lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known);
+  const p = t === 'post' ? times(PRICE.post, riseShare({kind:t,tree:tree || undefined,postHeight})) : priceOfTool(t);
   if (lock) return <button type="button" className="tile shut" title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
     const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
@@ -115,7 +112,7 @@ export function LongDock() {
       </div>
       <div className="shelves">
         <div className="tabs" role="toolbar" aria-label="Kinds of things to build">{CATS.map(k => <button type="button" key={k.name} className="tab-of" aria-pressed={cat === k.name} onClick={() => { setCat(k.name); rail.current?.querySelector(`[aria-label="${k.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}><Icon n={k.icon} size={16} />{k.name}</button>)}</div>
-        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => <Tile key={t} t={t} L={L} />)}{k.kinds.includes('logroll') && <TrapTile designer={false} />}</div></div>)}</div>
+        <div ref={rail} className="rail" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>{CATS.filter(k => all || k.name === cat).map(k => <div key={k.name} className="group" role="group" aria-label={k.name}>{all && <h3>{k.name}</h3>}<div>{k.kinds.map(t => t === 'gate' || t === 'logroll' ? (all && t === 'logroll' ? null : <TrapTile key={t}/>) : <Tile key={t} t={t} L={L} />)}</div></div>)}</div>
       </div>
     </section>
   );

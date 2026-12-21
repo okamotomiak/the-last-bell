@@ -10,6 +10,8 @@ export const toolHelp: Record<Tool, string> = {
   merlon: 'An upright barrier. Select it after placing to fit sliding rails or an axle.',
   stone: 'A compact weight. Drop it from a platform or hang it as a counterweight.',
   block: 'A heavier stone puts more strain on ropes and supports. Check Stress before releasing it.',
+  gate: 'A lifting gate. Order it alone or with all gates. Keep the opening clear of debris.',
+  logroll: 'Triggers on the ground. Place the rack alone on a wall edge for a guard or mason to release.',
   slide: 'A gate that travels along a rail. Choose its direction, travel and how it opens in Settings.',
   cart: 'Carries loose cargo on rails. A slope starts it rolling unless a trigger cord holds the brake.',
   plate: 'Pulls connected cords when enough weight stands on the plate. Set Trip load to choose the threshold.',

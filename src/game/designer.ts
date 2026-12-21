@@ -34,7 +34,8 @@ import type { TrapPlan } from './trapPlans.ts';
 
 import { trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
 export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
-export const parts = [...timberParts,...fittingTools] as const;
+export const mechanismParts = ['gate', 'logroll', ...fittingTools] as const;
+export const parts = [...timberParts, ...mechanismParts] as const;
 export type Stock = (typeof parts)[number];
 export const bench: Scenario = {
   ...siegeScenario({ ...SIEGE0, large: true, engines: [] }),
@@ -97,7 +98,7 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
   p.z = grid(pos[2]);
   const h = half(p)[1];
   p.y = grid(pos[1]);
-  if (p.tree) p.y = h;
+  if (p.tree || p.kind === 'logroll' || p.kind === 'gate') p.y = h;
   else if (seat) p.y = restY(p, bp.pieces, []);
   else {
     let distance = snap ? 0.29 : 0.045;
@@ -233,6 +234,7 @@ export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blu
 // Outer eyes give broad decks two independent edges, instead of a single
 // centre line which would make it impossible to control roll.
 export function eyes(p: Piece): Knot[] {
+  if (p.kind === 'gate' || p.kind === 'logroll') return [];
   const dims = sizeOf(p),
     axis = dims[1] > dims[0] ? 1 : 0;
   const width = dims[2] > 0.44 && !p.tree;

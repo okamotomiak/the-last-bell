@@ -628,6 +628,21 @@
 .bench-file > div {
   min-width: 95px;
 }
+.bench-sheet:has(.bench-library) {
+  width: min(680px, 96vw);
+  overflow-y: auto;
+}
+.bench-library, .bench-blank { margin-top: 12px; }
+.bench-library button { flex: 1; }
+.bench-starter .bench-quote { font-weight: bold; }
+.bench-sheet .bench-starter { margin-top: 6px; padding-top: 6px; }
+.bench-sheet .bench-starter small { line-height: 1.16; }
+.bench-starter img { object-fit: contain; margin-inline-end: 5px; }
+@media (max-width: 540px) {
+  .bench-starter img { display: none; }
+  .bench-starter > div { flex-basis: 100%; }
+  .bench-starter button { flex: 1; }
+}
 .bench-file small {
   display: block;
 }

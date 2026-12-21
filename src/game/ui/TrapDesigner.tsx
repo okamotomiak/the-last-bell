@@ -1,5 +1,5 @@
 'use client';
-import { counterweightBridge } from '../hoist.ts';
+import { starterPlans } from '../starterPlans.ts';
 import { workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
@@ -10,7 +10,7 @@ import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/vill
 import { useGame } from '../store.ts';
 import { Cost } from './Long.tsx';
 import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.ts';
-import { blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, type Stock } from '../designer.ts';
+import { blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, mechanismParts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { testLimit, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
@@ -27,7 +27,7 @@ import { viewpoint, type Viewpoint } from './designerSpace.ts';
 import { useDesignTest } from './useDesignTest.ts';
 import './trapDesigner.css';
 
-import { cartBrake, cordId, fittingTools, fittings, pruneCords } from '../../sim/fittings.ts';
+import { cartBrake, cordId, pruneCords } from '../../sim/fittings.ts';
 const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
 const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal'];
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
@@ -78,7 +78,13 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     [replace, overwrite] = useState(false),
     [autoPlace, placeNext] = useState(false);
   const [lesson, guide] = useState<Lesson>();
-  const [panel, show] = useState<Panel | undefined>(request.lesson ? 'lessons' : undefined);
+  const [panel, show] = useState<Panel | undefined>(request.lesson ? 'lessons' : request.files ? 'files' : undefined);
+  const starters = useMemo(starterPlans, []);
+  const [personal, showPersonal] = useState(false);
+  const [fromBar, setFromBar] = useState(!!request.files);
+  useEffect(() => {
+    if (request.files) void loadTrapPlans().then(catalog);
+  }, [request.files]);
   const [details, inspect] = useState(false);
   const rack = useRef<HTMLElement>(null);
   const [deleting, askDelete] = useState('');
@@ -212,7 +218,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   function activate(t: Tool, id?: string) {
     chooseArea(false);
     const f = id ?? (t === 'wire' || t === 'pulley' ? rope?.id : undefined);
-    if (parts.some((k) => k === t)) switchRack(Object.hasOwn(fittings, t));
+    if (parts.some((k) => k === t)) switchRack(mechanismParts.some(k => k === t));
     pick(t);
     markLimit(undefined);
     reflectAt(undefined);
@@ -299,13 +305,14 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       foot: bp.fastenings.some((f) => f.a === p.id && f.b === 'ground'),
     });
   }
-  function restore(plan?: TrapPlan, lesson?: Lesson) {
+  function restore(plan?: TrapPlan, lesson?: Lesson, initialView: Viewpoint = 'Front') {
     switchRack(false);
     const next = plan ? openDesign(plan) : blank();
     if (typeof next === 'string') {
       warn(next);
       return;
     }
+    setFromBar(false);
     test.stop();
     guide(lesson);
     chooseArea(false);
@@ -323,7 +330,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     pick('select');
     configure(defaults);
     setPending({});
-    camera(viewpoint('Front'));
+    camera(viewpoint(initialView));
     depth(0);
     setScout(spawn);
     latch(true);
@@ -344,10 +351,20 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     leave(exitDesigner);
   }
   async function shelf() {
-    catalog(await loadTrapPlans());
+    const library = await loadTrapPlans();
+    catalog(library);
+    showPersonal(panel === 'delete' || (!!saved && library.some(p => p.name === saved.plan.name)));
     show('files');
   }
+  function blocked(plan: TrapPlan) {
+    if (yardSc && (plan.pieces.some(p => !yardSc.allowed.includes(p.kind)) ||
+        (yardSc.fixed && plan.fastenings.length))) return 'Unavailable in this yard';
+    const lock = supplies && buildLock(plan, supplies.known);
+    if (lock) return 'Needs ' + lock.name + ' in Ideas';
+  }
   async function place(plan: TrapPlan) {
+    const reason = blocked(plan);
+    if (reason) return warn(reason);
     lock(true);
     try {
       exitRopes();
@@ -423,7 +440,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   function cancel() {
     if (choosing && !panel) return chooseArea(false);
     if (panel) {
-      if (!busy) show(undefined);
+      close();
     } else if (mirrorAt !== undefined) {
       reflectAt(undefined);
     } else if (cutting) {
@@ -541,7 +558,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         ? 'Set the part on the ground or stack it on another piece.'
         : 'Click to place. Change depth to build in front or behind.'));
   const close = () => {
-    if (!busy) show(undefined);
+    if (busy) return;
+    if (fromBar && panel === 'files') exitDesigner();
+    else show(undefined);
   };
   const toolButton = (t: Tool) => <ToolChoice key={t} t={t} mark={coach?.focus === t} tool={tool} choose={() => activate(t)} />;
   return (
@@ -882,7 +901,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 Mechanisms
               </button>
             </div>
-            <div className="bench-parts">{(mechanisms ? fittingTools : timberParts).map(toolButton)}</div>
+            <div className="bench-parts">{(mechanisms ? mechanismParts : timberParts).map(toolButton)}</div>
             <h2>Tools</h2>
             <div className="bench-tools">{tools.map(toolButton)}</div>
           </>
@@ -920,6 +939,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               !finished &&
               bp.pieces.map((p) => {
                 const g = p.gear;
+                if (p.kind === 'gate') return (
+                  <div className="bench-row" key={p.id}>
+                    {(['open', 'close'] as const).map(kind => (
+                      <button key={kind} className="btn" onClick={() => test.cut({kind, id:p.id})}>
+                        {kind === 'open' ? 'Open' : 'Shut'} {pieceLabel(p.id,p)}
+                      </button>
+                    ))}
+                  </div>
+                );
                 if (!g || !['lever', 'slide', 'cart', 'contact', 'plate', 'trip'].includes(g.kind)) return null;
                 const used = film.rec.events.findLast((e) => e.id === p.id && e.mechanism)?.mechanism;
                 if (used?.used || (g.drop && !cartBrake(p.id, bp.pieces))) return null;
@@ -1096,25 +1124,31 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           )}
           {panel === 'files' && (
             <>
-              <button className="btn" onClick={() => leave(() => restore())}>
-                New design
-              </button>
-              <div className="bench-file">
-                <div>
-                  <b>Counterweight bridge</b>
-                  <small>Example · Place the hinge at the bank. Add a guard or mason near the levers. Lower once, then raise once.</small>
-                </div>
-                <button className="btn" onClick={() => leave(() => { restore(counterweightBridge()); changeView('Angle'); })}>
-                  Open example
-                </button>
+              <div className="bench-row bench-library">
+                <button className="btn" aria-pressed={!personal} onClick={() => showPersonal(false)}>Starter blueprints</button>
+                <button className="btn" aria-pressed={personal} onClick={() => showPersonal(true)}>Your plans ({plans.length})</button>
               </div>
-              {!plans.length && <p>Save a design here to use it again in any yard with enough space and supplies.</p>}
-              {plans.map((p) => (
+              {!personal && starters.map(({plan:p, hint, icon}) => {
+                const reason = blocked(p);
+                return <div className="bench-file bench-starter" key={p.name}>
+                  <img src={'/ui/icons/' + icon + '.webp'} alt="" width={46} height={46}/>
+                  <div>
+                    <b>{p.name}</b>
+                    <small>{hint}</small>
+                    <small className="bench-quote">{reason || (supplies ? priceText(priceOf(p)) : cost(p) + ' credits')}</small>
+                  </div>
+                  <button className="btn" aria-label={'Edit ' + p.name} onClick={() => leave(() => restore(structuredClone(p), undefined, 'Angle'))}>Edit</button>
+                  <button className="btn bench-strong" aria-label={'Place ' + p.name} disabled={busy || !!reason}
+                    onClick={() => leave(() => void place(structuredClone(p)))}>Place</button>
+                </div>;
+              })}
+              {personal && !plans.length && <p>Edit a starter or build from scratch. Save your design to keep a copy here.</p>}
+              {personal && plans.map((p) => (
                 <div className="bench-file" key={p.name}>
                   <div>
                     <b>{p.name}</b>
                     <small>
-                      {countLabel(p.pieces.length, 'part')} · {countLabel(p.fastenings.filter((f) => f.cable).length, 'rope')}
+                      {blocked(p) || (countLabel(p.pieces.length, 'part') + ' · ' + countLabel(p.fastenings.filter((f) => f.cable).length, 'rope'))}
                     </small>
                   </div>
                   {canOpen(p) && (
@@ -1122,7 +1156,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                       Edit
                     </button>
                   )}
-                  <button className="btn" onClick={() => leave(() => void place(p))}>
+                  <button className="btn" disabled={busy || !!blocked(p)} onClick={() => leave(() => void place(p))}>
                     Place
                   </button>
                   <button
@@ -1137,6 +1171,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   </button>
                 </div>
               ))}
+              <button className="btn bench-blank" onClick={() => leave(() => restore())}>New design</button>
             </>
           )}
           {panel === 'discard' && (

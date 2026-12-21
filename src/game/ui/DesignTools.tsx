@@ -49,6 +49,8 @@ const labels: Record<Tool, string> = {
   signal: 'Cord',
   post: 'Post',
   tree: 'Tree',
+  gate: 'Gate',
+  logroll: 'Log rack',
   beam: 'Log',
   sawn: 'Beam',
   chain: 'Chain',
@@ -521,7 +523,7 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
     <div className="bench-stack">
       {!p.tree && !fit && (
         <b>
-          {mass(p)} kg · {pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
+          {p.kind !== 'gate' && p.kind !== 'logroll' && mass(p) + ' kg · '}{pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
           {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST.iron + ' foot' : ''}
         </b>
       )}
@@ -555,6 +557,8 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
       <small>
         {fit
           ? 'Pick two supports or a post and the ground. Drag either end later with Move.'
+          : stock === 'gate' ? 'Opens and shuts on order. Keep the space above it clear. Choose Rail gate for custom travel.'
+          : stock === 'logroll' ? 'Trip on the ground, or place this rack alone on a wall edge in the yard for a guard to release.'
           : stock === 'sawn'
             ? 'A flat face for a crossbeam or track. Use Log for a round piece that rolls.'
             : stock === 'beam'
@@ -751,7 +755,7 @@ export function Selection({
   return (
     <div className="bench-stack">
       <b>
-        {label(p.id)} · {p.tree ? 'Rooted' : mass(p) + ' kg · ' + pieceCost(p) + ' credits'}
+        {label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
       </b>
       {!film && (
         <>
