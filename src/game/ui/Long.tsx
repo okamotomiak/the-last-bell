@@ -175,7 +175,7 @@ function Handle({ r, L }: { r: Recording; L: Ledger }) {
     <div className="tools">{GOODS.some(g => (fix[g] ?? 0) > 0.2) && <button type="button" className="btn" disabled={!!short(L.stock, fix)} onClick={() => order({ type: 'mend', id: sel })}><Icon n="repair" size={18} /><Cost p={fix} have={L.stock} /></button>}<button type="button" className="btn" title="Take it down. Everything comes back in the first ten seconds, half of it later." onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}><Icon n="erase" size={18} />{GOODS.some(g => (back[g] ?? 0) >= 1) ? <span>+{priceText(Object.fromEntries(GOODS.map(g => [g, Math.floor(back[g] ?? 0)])))}</span> : 'Clear'}</button></div>
   </>;
 }
-const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, jam: 5, wave: 5, learnt: 6, wrecked: 4, lost: 5, looted: 3.5, recovered: 2.5, hide: 4, born: 2.5 };
+const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, jam: 5, wave: 5, learnt: 6, rank: 4, wrecked: 4, lost: 5, looted: 3.5, recovered: 2.5, hide: 4, born: 2.5 };
 /** The last thing worth knowing, then the thing to watch. */
 function Crier({ r }: { r: Recording }) {
   useTick(); const c = player.cursor, th = threatAt(r, c); let said: ReactNode = null, tone = 'l0';

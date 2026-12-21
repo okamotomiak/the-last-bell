@@ -46,7 +46,7 @@ export interface BodyMeta {
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
-  | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
+  | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge';

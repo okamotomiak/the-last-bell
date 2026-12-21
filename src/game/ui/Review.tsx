@@ -22,7 +22,7 @@ import { MANY, squadOf } from '../squad.ts';
 import { clockAt, coarse, keep, modeOf, order, player, small, useGame } from '../store.ts';
 import { about, clock, firsts, isDown, raidersAt, starsOf, trapEvents, whyFell, type Step } from '../story.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
-import { B, Kbd, Seg, usePick, useTick } from './bits.tsx';
+import { B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { engineAt, injuriesAt } from '../condition.ts';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
@@ -196,7 +196,9 @@ function MoodSymbol({ icon }: { icon: MoodIcon }) {
 function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
   const c = player.cursor, out = isDown(r, b.id, c), hp = out ? 0 : hpAt(r, b.slot, c);
   const list = injuriesAt(r, b.id, c), thoughts = moodletsAt(r, b, c, list);
+  const held = r.events.findLast(e => e.type === 'rank' && e.id === b.id && e.tick <= c)?.power ?? r.blueprint.units.find(u => u.id === b.id)?.held;
   return <>
+    {b.side === 'home' && <Rank held={held} kind={b.type as UnitKind} />}
     {thoughts.length > 0 && <ul className="moodlets" aria-label="Moodlets">
       {thoughts.map(m => <li key={m.icon}><MoodSymbol icon={m.icon} />
         <span><strong className={m.tone}>{m.title}</strong> {m.text}</span></li>)}

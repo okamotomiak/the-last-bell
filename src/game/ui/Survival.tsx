@@ -1,6 +1,9 @@
 'use client';
 import { scoreKey } from '../../sim/armies.ts';
 import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
+import { rankName, rankOf } from '../../sim/veterans.ts';
+import { humanName } from '../names.ts';
+import { rivalSays } from '../story.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
@@ -13,6 +16,7 @@ export function Between() {
   const { sv, mend, heal, clear, restore, locked } = usePick('sv', 'mend', 'heal', 'clear', 'restore', 'locked'), s = useScenario(); if (!sv) return null;
   const h = sv.history.at(-1), next = preview(sv), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
+  const risen = h?.won ? sv.blueprint.units.filter(u => rankOf(u.held) > rankOf((u.held ?? 0) - 1)).slice(0, 4) : [], learned = rivalSays(sv);
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
@@ -29,7 +33,9 @@ export function Between() {
         <small className="dim">Select one thing in the yard to mend, heal or clear it alone.</small>
       </div>}
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
+      {risen.length > 0 && <p className="rank"><Icon n="star" size={18} /><span>{risen.map((u, i) => <span key={u.id}>{i ? ', ' : ''}<b>{humanName(u) ?? u.id}</b> is now {rankName(u.held).toLowerCase()}</span>)}.</span></p>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
+      {learned && <p className="warning rival"><Icon n="captain" size={18} /> <span>{learned}</span></p>}
       <Coming s={s} />
       <p className="dim">Score {Math.round(sv.score)}. {sv.wave <= 10 ? `${10 - sv.wave + 1} to go.` : 'Past the tenth wave, every wave counts for your best.'}</p>
     </>

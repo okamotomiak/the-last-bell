@@ -33,7 +33,7 @@ export type Identity = { id: string; nameId?: string };
 /** Stateless so a replay, an undo or a saved game always gives back the same
  * name. Two reversible shuffles keep fellow soldiers from sharing full names. */
 export function humanName({ id, nameId }: Identity) {
-  const key = typeof nameId === 'string' && /^(villager|guard|archer|mason|crossbow|knight)-\d+$/.test(nameId) ? nameId : id;
+  const key = typeof nameId === 'string' && /^(villager|guard|archer|mason|crossbow|knight|captain)-\d+$/.test(nameId) ? nameId : id;
   const m = /^([a-z]+)-(\d+)$/.exec(key);
   if (!m) return null;
   const role = roles.indexOf(m[1]);

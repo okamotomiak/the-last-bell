@@ -4,6 +4,7 @@ import { hash } from './math.ts';
 import { cableError, fasteningKey, fasteningMembers, suspensionError, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
+import { readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
 import { timeOf, type SimEvent } from './tune.ts';
 
@@ -18,9 +19,33 @@ export interface SurvivalState {
   pending?:ResetBill[];
   lastReset?:{count:number;credits:number;stones:number};
   loose?: Fastening[];
+  /** the captain who leads the raids, and what they saw your castle do last */
+  rival?: Rival;
   /** what the last wave broke beyond repair, as it stood before, so it can be put back */
   broken?: { pieces: Piece[]; fastenings: Fastening[] };
 }
+
+/** `n` counts the captains so far. Without `side` and `by` they have learned nothing yet. */
+export interface Rival { n: number; /** where most raiders fell */ side?: 'left' | 'right'; /** what stopped most of them */ by?: 'arrows' | 'blades' | 'traps' | 'walls' }
+const DEALT: [RegExp, NonNullable<Rival['by']>][] = [[/^(archer|crossbow|ballista)-/, 'arrows'], [/^(guard|knight|mason)-/, 'blades'], [/^(pit|snare|caltrops|oil|logroll|gear|trap|bow|pitch|cart|swing)/, 'traps']];
+/** What a captain takes home from a lost wave. One who falls takes it to the grave, and the next one starts from nothing. */
+function studied(was: Rival | undefined, events: SimEvent[], tick: number): Rival {
+  const n = was?.n ?? 1, downs = events.filter(e => e.type === 'down' && e.tick <= tick && RAIDER.test(e.id)); if (downs.some(e => e.id.startsWith('captain-'))) return { n: n + 1 };
+  const left = downs.filter(e => e.pos[0] < -1.5).length, right = downs.filter(e => e.pos[0] > 1.5).length, by = { arrows: 0, blades: 0, traps: 0, walls: 0 };
+  for (const e of downs) by[DEALT.find(d => d[0].test(e.other ?? ''))?.[1] ?? 'walls']++;
+  const most = (Object.keys(by) as (keyof typeof by)[]).reduce((a, b) => by[b] > by[a] ? b : a);
+  return { n, ...(Math.max(left, right) >= 3 && Math.max(left, right) > 1.4 * Math.min(left, right) && { side: left > right ? 'left' as const : 'right' as const }), ...(downs.length && { by: most }) };
+}
+/** The raiders a captain asks for once they know what stopped the last ones. */
+export const ANSWER: Record<NonNullable<Rival['by']>, Troop> = { arrows: 'shield', blades: 'bowman', traps: 'footman', walls: 'ladder' };
+/** Swaps a few of the commonest raiders, so the wave is no larger for it. */
+function answered(people: Wave['people'], r: Rival, wave: number): Wave['people'] {
+  if (!r.by) return people; const out = { ...people }, want = ANSWER[r.by];
+  const swap = (to: Troop) => { const from = (Object.keys(out) as Troop[]).filter(k => k !== to && k !== 'captain').sort((a, b) => out[b]! - out[a]!)[0]; if (from && out[from]! > 2) { out[from]!--; out[to] = (out[to] ?? 0) + 1; } };
+  if (!out.captain) swap('captain'); for (let i = 0; i < 2 + Math.ceil(wave / 4); i++) swap(want);
+  return out;
+}
+const RAIDER = /^(footman|axeman|shield|ladder|ladderman|bowman|captain|crew)-/;
 
 /** Pay for holding a wave. Parsing a save checks against the same sum. */
 const pay = (d: Difficulty, wave: number, down: number, wrecked: number) => Math.round((58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
@@ -136,7 +161,12 @@ export function survivalScenario(s: SurvivalState): Scenario {
   const groups: Group[] = horde ? Object.entries(horde)
     .sort(([a], [b]) => Number(b === 'troll') - Number(a === 'troll'))
     .map(([type, count], i) => ({ type: type as RaiderType, count, t: i * .65 }))
-    : groupsFor(w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
+    : groupsFor(s.rival ? answered(w.people, s.rival, s.wave) : w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
+  if (!horde && s.rival) for (const g of groups) {
+    if (g.type === 'captain') g.nameId = 'captain-' + s.rival.n;
+    if (s.rival.by === 'traps' && g.type !== 'footman') g.t += 5;
+    if (s.rival.by && s.rival.side && g.type === ANSWER[s.rival.by]) g.from = s.rival.side === 'left' ? 'right' : 'left';
+  }
   return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? 'The dead climb over each other. Break the crowd at the foot of your wall.' :
       army === 'fantasy' ? horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
@@ -182,7 +212,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   let intact = result.frameIntact ?? true;
   for (const e of events) {
     if (e.tick > tick) continue;
-    if (e.type === 'down' && /^(footman|axeman|shield|ladder|ladderman|bowman|captain|crew)-/.test(e.id)) down.add(e.id);
+    if (e.type === 'down' && RAIDER.test(e.id)) down.add(e.id);
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }
@@ -212,11 +242,12 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     lastReset={count:paid.length,credits:debit.credits,stones:debit.stones};
   }
   const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
+  if (won) blueprint.units = blueprint.units.map(u => ({ ...u, held: (u.held ?? 0) + 1 }));
   const entry = { wave: s.wave, won, reason, t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length };
   // Preserve the pre-workshop save shape when there is no invoice.
   const {pending: _previousBills, lastReset: _previousReset, ...base} = s;
   const next = balance({ ...base, blueprint, history: [...s.history, entry], wave: s.wave + Number(won),
-    over: !won, won: s.won || (won && s.wave === 10), stones, ...(pending && {pending}), ...(lastReset && {lastReset}),
+    over: !won, won: s.won || (won && s.wave === 10), stones, ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick) }),
     carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? [])) }, credits);
   return { ...next, best: Math.max(s.best, next.score) };
 }
@@ -458,7 +489,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
     if (wear !== undefined) p.wear = wear;
   });
   blueprint.units.forEach((u, i) => {
-    const { hp, wounds } = bp.units[i];
+    const { hp, wounds } = bp.units[i], held = readHeld(bp.units[i].held, s.wave - 1); if (held) u.held = held;
     if (!finite(u.y, 8.01) || Math.abs(u.yaw) > 1e6 || (hp !== undefined && (!finite(hp, UNIT_SPEC[u.kind].hp) || !hp)))
       throw new Error('Invalid defender position or health.');
     const w = readScars(wounds); if (hp !== undefined && Math.ceil(hp) < UNIT_SPEC[u.kind].hp) { u.hp = Math.ceil(hp); if (w?.length) u.wounds = w; } // whole hits only, and nobody in full health is wounded
@@ -469,6 +500,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
     throw new Error('Invalid list of surviving pieces.');
   const pending=readBills(s.pending,blueprint),reset=s.lastReset;
   const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)&&whole(reset.stones,1e7)?reset:undefined;
-  return { ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
+  const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && Object.hasOwn(ANSWER, r.by) && { by: r.by }) } : undefined;
+  return { ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
 }

@@ -8,6 +8,7 @@ import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
+import { HANDY, rankOf } from './veterans.ts';
 
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
 /** Every fastening as it was tied, so a mason can tie it again. */
@@ -182,8 +183,8 @@ function mason(us: Units, u: Person, due: boolean) {
   const w = u.mem.job === 'mend' ? works.get(u) : undefined; if (!w || w.b.gone || !u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.5) return;
   us.root(u); u.face = w.p; u.pose = ANIM.repair;
   if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, 0.25, u.id); if (w.b.fire < 0.02) u.mem.job = ''; return; }
-  const p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + 1); u.poseT = (p % 60) / 60;
-  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 / HZ); if (w.b.wear < 0.02) { S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
+  const quick = HANDY[rankOf(u.mem.held as number | undefined)], p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
+  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 * quick / HZ); if (w.b.wear < 0.02) { S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
   us.note(u, 'repair', `Tying ${label(w.b.id)} back in place`); if (p < REPAIR) return; const k = w.tie!, a = k.a ? S.body(k.a) : null; u.mem.job = ''; u.mem.prog = 0; if (a === undefined || !sound(S, w.b) || (a && !sound(S, a))) return;
   S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });
 }

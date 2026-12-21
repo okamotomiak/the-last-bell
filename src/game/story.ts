@@ -4,6 +4,8 @@ import { goalOf, goalText } from '../sim/goals.ts';
 import { HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
+import type { SurvivalState } from '../sim/survival.ts';
+import { humanName } from './names.ts';
 import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
 
 export interface Who { name: string; many: string; line: string }
@@ -221,3 +223,11 @@ export const isFoe = (r: Recording, id: string | null) => !!id && r.bodies.some(
 /** The simulator's rules in words, and whether two sets are the same. */
 export const sameDials = (a: Record<string, number>, b: Record<string, number>) => DIALS.every(d => (a[d.key] ?? d.def) === (b[d.key] ?? d.def));
 export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');
+
+const PLAN = { arrows: 'saw your archers do the work, so more shields come', blades: 'lost it hand to hand, so more bowmen come', traps: 'counted your traps, so footmen run ahead to spring them', walls: 'could not get past your walls, so more ladders come' } as const;
+/** What the raiders' captain has learned about this castle, or null while there is nothing to tell. */
+export function rivalSays(s: SurvivalState): string | null {
+  const r = s.rival; if (!r) return null; const name = `Captain ${humanName({ id: `captain-${r.n}` })}`;
+  if (!r.by) return r.n > 1 ? `${name} leads the raiders now. The last captain fell, and what they knew went with them.` : null;
+  return `${name} ${PLAN[r.by]}${r.side ? `${r.by === 'traps' ? ', and' : ''} from the ${r.side === 'left' ? 'right' : 'left'}, because your ${r.side} side held` : ''}. Bring the captain down and the next one starts from nothing.`;
+}

@@ -29,7 +29,7 @@ import { about, coming, raidCount, weatherWords } from '../story.ts';
 import { cancelPending, nudgeSelected, placePending, turnPending } from '../view/editor.tsx';
 import { focusSelected } from '../view/camera.tsx';
 import { calm } from '../view/live.ts';
-import { B, Kbd, Meter, Seg, usePick, useScenario } from './bits.tsx';
+import { B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
 import { EngineCondition, PersonCondition } from './Condition.tsx';
 import { Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
@@ -207,6 +207,7 @@ export function Inspector() {
         : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
+      {u && <Rank held={u.held} kind={u.kind} />}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> Repair for {fix}</button>}
       {p?.fixed ? <p>Built into the castle. It can break in battle.</p> : linked ? null : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}

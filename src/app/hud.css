@@ -171,3 +171,6 @@
 .entering > div { display: grid; gap: 4px; justify-items: center; padding: 28px 56px; }
 .entering b { font-family: var(--font-display, inherit); font-size: 1.7rem; }
 .entering span { color: var(--ink-soft); }
+
+.rank, .warning.rival { display: flex; gap: 8px; align-items: flex-start; }
+.rank .icon, .rival .icon { flex: none; margin-top: 2px; }
