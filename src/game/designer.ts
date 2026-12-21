@@ -110,7 +110,7 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
     }
     if (p.y < h || Math.abs(pos[1] - h) < (snap ? 0.22 : 0.04)) p.y = h;
   }
-  if ((p.gear?.drop || p.gear?.endHeight) && !bp.pieces.some(q => q.id === p.id)) {
+  if ((p.gear?.drop || p.gear?.endHeight || p.gear?.sections) && !bp.pieces.some(q => q.id === p.id)) {
     p.y = round(h + (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0));
     return p;
   }
@@ -122,21 +122,55 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
   return p;
 }
 
+// Track edits are a single undo step. Reuse matching supports, and never
+// remove a brace, a rope anchor or a player's modified post to make room.
+export function refitTrack(bp: Blueprint, old:Piece, next:Piece): Blueprint | string {
+  const legs=trestles(next);
+  const same=(a:V3,b:V3)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<.0001;
+  const retired=new Set<string>();
+  for(const site of trestles(old)){
+    const keep=legs.findIndex(pt=>same(pt,site));
+    if(keep>=0) {legs.splice(keep,1);continue}
+    const leg=bp.pieces.find(p=>p.kind==='post' && p.cut?.[0]===.24 && !p.fixed &&
+      Math.abs(p.cut[1]/2-p.y)<.0001 && same([p.x,2*p.y,p.z],site));
+    if(!leg || bp.fastenings.some(f=>f.b!=='ground' && [f.a,f.b,f.cable?.via?.id].includes(leg.id)) ||
+      !bp.fastenings.some(f=>f.a===leg.id && f.b==='ground' && f.kind==='iron'))
+      return 'This rail rests on custom supports. Free the connections before changing it.';
+    retired.add(leg.id);
+  }
+  if (retired.size && contacts(bp.pieces,[]).some(c=>c.b!=='ground' && (retired.has(c.a)||retired.has(c.b))))
+    return 'Move the part touching a rail support before changing it.';
+  const pieces=bp.pieces.filter(p=>!retired.has(p.id)).map(p=>p.id===old.id?next:p);
+  const plan=addLegs({...bp,pieces,fastenings:bp.fastenings.filter(f=>!retired.has(f.a))},next,legs);
+  if(typeof plan==='string') return plan;
+  for (const p of plan.pieces) if (p.gear) {
+    const why=footError(p,plan.pieces,[]);
+    if(why) return why;
+  }
+  return plan;
+}
+function addLegs(bp:Blueprint,p:Piece,legs:V3[]): Blueprint | string {
+  for (const [x,y,z] of legs) {
+    const leg: Piece = {id: freshId('post', bp.pieces), kind:'post', x:round(x), y:round(y/2), z:round(z), yaw:p.yaw,
+      cut:[.24,round(y),.24]};
+    const next = setPart(bp,leg,true);
+    if (typeof next === 'string') return 'Rail support · ' + next;
+    bp = next;
+  }
+  return bp;
+}
+
 /** Posts are the only pieces footed by default. Contact with a deck does
  * not create a bond. A stone or second deck stays loose until joined. */
 export function setPart(bp: Blueprint, p: Piece, foot = true): Blueprint | string {
   const previous = bp.pieces.find((q) => q.id === p.id);
   if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
-  if (!previous && (p.gear?.drop || p.gear?.endHeight)) {
+  if (!previous && (p.gear?.drop || p.gear?.endHeight || p.gear?.sections)) {
     const bad = placementError(p, bp.pieces, bench);
     if (bad) return bad;
-    for (const [x,y,z] of trestles(p)) {
-      const leg: Piece = {id: freshId('post', bp.pieces), kind:'post', x:round(x), y:round(y/2), z:round(z), yaw:p.yaw,
-        cut:[.24,round(y),.24]};
-      const next = setPart(bp,leg,true);
-      if (typeof next === 'string') return 'Rail support · ' + next;
-      bp = next;
-    }
+    const fitted=addLegs(bp,p,trestles(p));
+    if (typeof fitted==='string') return fitted;
+    bp=fitted;
     if (bp.pieces.length >= workLimit) return 'Make room for the rail supports.';
   }
   const issue = placementError(p, bp.pieces, bench) || footError(p,bp.pieces,[]);

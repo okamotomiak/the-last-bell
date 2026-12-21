@@ -1,5 +1,6 @@
 // The same serialized timber and its fitted hardware travel from the bench
 // into the yard. Trigger cords have their own routing, never a rigid joint.
+import { railProfile, trackIssue, type RailSection } from './rail.ts';
 import type { Fastening, Piece, V3, Q4 } from './model.ts';
 import { add, rot, yawQ } from './math.ts';
 export const fittings = {
@@ -25,6 +26,7 @@ export interface Gear {
   // Horizontal run. Absent drop identifies the original upright moving cover.
   drop?: number;
   endHeight?: number;
+  sections?: RailSection[];
   travel?: number;
   stop?: number;
   follow?: boolean;
@@ -61,7 +63,7 @@ export function withGear(p: Piece, k: Fitting): Piece {
   return { ...p, kind: f.kind, gear: fitGear(k), cut: [...f.size] };
 }
 export const cordId = (c: Cord) => (c.line ? 'line:' : 'part:') + c.to;
-export const hardwareCost = (g?: Gear) => (g ? fittings[g.kind].extra + (g.armor ? 5 : 0) + (g.cords?.length ?? 0) : 0);
+export const hardwareCost = (g?: Gear) => (g ? fittings[g.kind].extra + (Array.isArray(g.sections) ? g.sections.reduce((s,r)=>s+Math.ceil(Math.hypot(r.run,r.rise)),0) : 0) + (g.armor ? 5 : 0) + (g.cords?.length ?? 0) : 0);
 export const contents = (k: Fitting) => (k === 'pitch' ? { wood: 2, food: 2 } : k === 'water' ? { wood: 1 } : {});
 export const weightOfGear = (p: Piece) => {
   const g = p.gear!,
@@ -71,19 +73,16 @@ export const weightOfGear = (p: Piece) => {
   return { alarm: 44, bow: 53, plate: 18, lever: 11, contact: 4, trip: 2 }[g.kind as 'alarm'] ?? 24;
 };
 export const flatbed = (g?: Gear) => g?.kind === 'cart' && g.drop !== undefined;
-export const grade = (g: Gear) => (g.drop || 0) / (g.travel || 1);
+export const grade = (g: Gear) => g.sections ? 0 : (g.drop || 0) / (g.travel || 1);
 // Outboard legs keep the deck clear. Each pair is a pair of ordinary
 // posts in the design, so copying, turning and repairing use normal IDs.
-export const supportRows = (g: Gear) => flatbed(g) && (g.drop || g.endHeight)
-  ? Math.ceil(g.travel! / 3.5) + (g.endHeight ? 1 : 0) : 0;
 export function trestles(p: Piece): V3[] {
   const g = p.gear!;
-  if (!supportRows(g)) return [];
-  const feet: V3[] = [], count = Math.ceil(g.travel! / 3.5);
-  for (let i = 0; i < supportRows(g); i++) for (const side of [-1, 1]) {
-    const center: V3 = [p.x, p.y - p.cut![1]/2, p.z];
-    feet.push(add(center, rot(yawQ(p.yaw * Math.PI/180),
-      [side * (p.cut![0]/2 + .19), -g.drop! * i/count, g.travel! * i/count])));
+  if (!flatbed(g)) return [];
+  const feet: V3[] = [], center: V3 = [p.x, p.y - p.cut![1]/2, p.z];
+  for (const leg of railProfile(g).legs) for (const side of [-1,1]) {
+    feet.push(add(center, rot(yawQ(p.yaw*Math.PI/180),
+      [side*(p.cut![0]/2+.19), leg.y, leg.x])));
   }
   return feet;
 }
@@ -138,9 +137,11 @@ export function gearIssue(p: Piece) {
     (!Number.isFinite(g.travel) || !Number.isFinite(g.stop) || g.stop! < 0.1 || g.stop! > g.travel! || g.travel! > 30)
   )
     return 'Move the stop inside the guide rail';
+  const railError = trackIssue(g);
+  if (railError) return railError;
   if (g.endHeight !== undefined && (!flatbed(g) || !Number.isFinite(g.endHeight) || g.endHeight < 0 || (g.endHeight > 0 && g.endHeight < .05)))
     return 'Choose a valid height for the end of the track';
-  if (g.drop !== undefined && (!flatbed(g) || !Number.isFinite(g.drop) || g.drop < 0 || grade(g) > .750001 || (g.drop > 0 && !g.endHeight && g.drop/Math.ceil(g.travel! / 3.5) < .049999)))
+  if (g.drop !== undefined && (!flatbed(g) || !Number.isFinite(g.drop) || g.drop < 0 || grade(g) > .750001 || (!g.sections && g.drop > 0 && !g.endHeight && g.drop/Math.ceil(g.travel! / 3.5) < .049999)))
     return 'Allow 5 cm per support row and up to 0.75 m drop per metre of track';
   if (g.kind === 'plate' && (!Number.isFinite(g.threshold) || g.threshold! < 1 || g.threshold! > 5000))
     return 'Choose a plate load between 1 and 5000 kg';

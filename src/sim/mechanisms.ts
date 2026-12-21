@@ -1,6 +1,8 @@
 // Workshop hardware is driven by the fixed-step simulation. The designer,
 // the yard and Long Siege all have a single authority for the moving leaf,
 // the switch contact and the one-use release. No render-time triggers.
+import type { ImpulseJoint } from '@dimforge/rapier3d-compat';
+import { railPoint, railProfile, railRun, type RailPoint } from './rail.ts';
 import { pieceLabel, pieceQ, obb, overlaps, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
 import { len, arr, add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
 import { able, type Person } from './units.ts';
@@ -24,6 +26,10 @@ import {
 type Mechanism = {
   blockedUntil?: number;
   rail?: Body['rb'];
+  route?: RailPoint[];
+  guide?: ImpulseJoint;
+  reverse?: boolean;
+  launched?: boolean;
   stalled?: number;
   feet?: string[] | null;
   p: Piece;
@@ -71,11 +77,14 @@ export class Mechanisms {
       b.rb.setAngvel(v(spin), true);
       delete state.barrel;
     }
-    this.parts.set(b.id, { p, g, b, state, along, heat: new Map() });
+    const route = g.sections ? railProfile(g).points : undefined;
+    this.parts.set(b.id, { p, g, b, state, along, route, heat: new Map() });
     if (movingGear(g.kind)) {
       state.at = clamp(state.at ?? 0, 0, g.stop!);
       b.aux = state.at / g.stop!;
-      b.rb.setTranslation(v(add(b.home, mul(along, state.at))), true);
+      const pos = add(b.home, mul(along, state.at));
+      if (route) pos[1] += railPoint(route,state.at).y;
+      b.rb.setTranslation(v(pos), true);
     } else if (triggers(g.kind)) b.aux = state.used ? 1 : 0;
   }
   remove(b: Body) {
@@ -210,24 +219,57 @@ export class Mechanisms {
     }
     return true;
   }
+  private guide(m:Mechanism, axis:V3, ratio:number, intercept=0) {
+    const s=this.sim;
+    if (m.guide) s.w.removeImpulseJoint(m.guide,true);
+    const guide=s.R.JointData.prismatic(v([0,intercept,0]),v([0,0,0]),v(rot(qinv(pieceQ(m.p)),axis)));
+    guide.limitsEnabled=true;
+    guide.limits=[0,m.g.stop!*ratio];
+    m.guide=s.w.createImpulseJoint(guide,m.rail!,m.b.rb,true);
+  }
+
+  // A rail joint constrains one straight chord at a time. Rotate the
+  // solver's outgoing velocity onto the new tangent, keeping its sign.
+  // Gravity, impacts and rope impulses still act on the actual cart.
+  private follow(m: Mechanism) {
+    const s=this.sim, {b,state,along,g}=m, points=m.route!;
+    const from=railPoint(points,state.at ?? 0);
+    const tangent = (p:typeof from) => mul(add(along,[0,p.slope,0]),1/p.factor);
+    const delta = dot(sub(s.pos(b),b.home),along)-from.x;
+    const at = clamp(railRun(points,from.distance+delta*from.factor),0,g.stop!);
+    const to=railPoint(points,at);
+    state.at=at;
+    b.aux=at/g.stop!;
+    if (from.index!==to.index) {
+      const speed=dot(arr(b.rb.linvel()),tangent(from));
+      const pos=add(b.home,mul(along,at));
+      pos[1]+=to.y;
+      // The solver integrated the remainder on the old tangent. Account
+      // for the small height difference without adding energy at joins.
+      const dy=to.y-from.y-delta*from.slope;
+      const out=Math.sign(speed)*Math.sqrt(Math.max(0,speed*speed-2*s.T.gravity*dy));
+      b.rb.setTranslation(v(pos),true);
+      b.rb.setLinvel(v(mul(tangent(to),out)),true);
+      this.guide(m,tangent(to),to.factor,to.y-to.slope*at);
+    }
+  }
+
   /** A flatbed is held until release. Rapier constrains only its route,
    * leaving acceleration, payload, towing and impacts to the same solver.
    * The deck stays level on its carriage. Legacy shields keep their drive. */
   private roll(m: Mechanism) {
     const s = this.sim, { b, g, state, along } = m, rb = b.rb;
-    const run = g.stop!, ratio = len(along), axis = mul(along, 1/ratio);
+    const curve = m.route && railPoint(m.route,state.at ?? 0);
+    const run = g.stop!, ratio = curve?.factor ?? len(along);
+    const axis = mul(curve ? add(along,[0,curve.slope,0]) : along,1/ratio);
     if (!m.rail) {
       const q = pieceQ(m.p);
       m.rail = s.w.createRigidBody(s.R.RigidBodyDesc.fixed().setTranslation(...b.home).setRotation(qo(q)));
       rb.setBodyType(s.R.RigidBodyType.Dynamic,true);
       rb.enableCcd(true);
-      const origin = v([0,0,0]);
-      const guide = s.R.JointData.prismatic(origin, origin, v(rot(qinv(q),axis)));
-      guide.limitsEnabled = true;
-      guide.limits = [0, run * ratio];
-      s.w.createImpulseJoint(guide, m.rail, rb, true);
+      this.guide(m,axis,ratio,curve ? curve.y-curve.x*curve.slope : 0);
     }
-    const at = clamp(dot(sub(s.pos(b), b.home),axis)/ratio, 0, run);
+    const at = curve?.x ?? clamp(dot(sub(s.pos(b), b.home),axis)/ratio, 0, run);
     const end = run-at < .003;
     const broken = b.wear >= (g.armor ? .82 : .62);
     if (broken || end) {
@@ -235,7 +277,10 @@ export class Mechanisms {
       b.aux = state.at / run;
       rb.setLinvel(v([0,0,0]),true);
       rb.setBodyType(s.R.RigidBodyType.KinematicPositionBased,true);
-      rb.setTranslation(v(add(b.home,mul(along,state.at))),true);
+      const pos=add(b.home,mul(along,state.at));
+      if (m.route) pos[1]+=railPoint(m.route,state.at).y;
+      rb.setTranslation(v(pos),true);
+      m.guide=undefined;
       s.w.removeRigidBody(m.rail);
       m.rail = undefined;
       if (broken) {
@@ -251,14 +296,29 @@ export class Mechanisms {
     state.at = at;
     b.aux = at/run;
     const speed = dot(arr(rb.linvel()), axis);
-    // A finite push on level track, gravity alone on a grade.
-    if (!g.drop) {
+    // The yard push acts only at launch. Coasting or returning through
+    // a level section must never turn it into another powered launch.
+    if (curve) {
+      if (at >= .65 || curve.slope !== 0 || speed < -.03) m.launched=true;
+      if (speed < -.12 && !m.reverse) {
+        m.reverse=true;
+        this.report(m,'gate','move','rolling back');
+      } else if (speed > .12 && m.reverse) {
+        m.reverse=false;
+        this.report(m,'gate','move','rolling forward again');
+      }
+      if (m.launched && speed) {
+        const drag=Math.min(Math.abs(speed),.19/HZ);
+        rb.applyImpulse(v(mul(axis,-Math.sign(speed)*drag*rb.mass())),true);
+      }
+    }
+    if (!g.drop && !m.launched) {
       const limit = 1.9 * Math.min(1, Math.sqrt(340 / rb.mass()));
       const push = Math.min(1500/HZ, Math.max(0,limit-speed)*rb.mass());
       if (push) rb.applyImpulse(v(mul(axis,push)),true);
     }
-    m.stalled = speed > .02 ? 0 : (m.stalled ?? 0) + 1;
-    if (speed > .1) {
+    m.stalled = Math.abs(speed) > .02 ? 0 : (m.stalled ?? 0) + 1;
+    if (Math.abs(speed) > .1) {
       if (state.jam && s.tick >= (m.blockedUntil ?? 0)) {
         state.jam = undefined;
         this.report(m,'gate','move','moving again');
@@ -290,7 +350,7 @@ export class Mechanisms {
       if (m.feet === undefined) m.feet = fixtureFeet(m.p, sim.bp.pieces, sim.s.terrain)?.map((q) => q.id) ?? null;
       if (
         m.feet &&
-        (!m.feet.length || !m.feet[m.g.drop || m.g.endHeight ? 'every' : 'some']((id) => {
+        (!m.feet.length || !m.feet[m.g.drop || m.g.endHeight || m.route ? 'every' : 'some']((id) => {
           const support = sim.body(id);
           return support && dist(sim.pos(support), support.home) < 0.13;
         }))
@@ -507,8 +567,9 @@ export class Mechanisms {
     for (const m of this.parts.values()) {
       const { g, p, b, state } = m;
       if (m.rail && !b.gone) {
-        state.at = clamp(dot(sub(s.pos(b),b.home),m.along)/dot(m.along,m.along),0,g.stop!);
-        b.aux = state.at/g.stop!;
+        if (m.route) this.follow(m);
+        else state.at = clamp(dot(sub(s.pos(b),b.home),m.along)/dot(m.along,m.along),0,g.stop!);
+        b.aux = state.at!/g.stop!;
         if (state.at === g.stop) this.roll(m);
       }
       if (b.gone || state.used || p.inactive) continue;

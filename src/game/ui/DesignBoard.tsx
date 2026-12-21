@@ -690,7 +690,7 @@ export function DesignBoard(props: DesignBoardProps) {
           space={frame}
           heat={heat}
           trial={trial}
-          bp={(ghost?.gear?.drop || ghost?.gear?.endHeight) && proposal && typeof proposal !== 'string'
+          bp={(ghost?.gear?.drop || ghost?.gear?.endHeight || ghost?.gear?.sections) && proposal && typeof proposal !== 'string'
             ? {...display,pieces:proposal.pieces.slice(0,-1)} : display}
           routes={moving ? linesAt(display, null, 0) : routes}
           ghost={ghost}

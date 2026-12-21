@@ -22,7 +22,8 @@ import {
   type V3,
 } from '../sim/model.ts';
 import { add, dot, len, mul, qinv, rot, sub } from '../sim/math.ts';
-import { bench, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
+import { startHeight, firstRun } from '../sim/rail.ts';
+import { bench, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
 import { lengthOf, wireShift, type Knot } from './ropeEditor.ts';
 
 type Axis = 0 | 1 | 2;
@@ -31,7 +32,7 @@ import { triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type 
 export type Measure = [label: string, axis: Axis, step: number];
 export function measures(p: Piece): Measure[] {
   if (p.tree) return [];
-  if (p.gear?.drop !== undefined) return (p.gear.drop || p.gear.endHeight) ? [] : [['Bed width', 0, .1], ['Bed length', 2, .1]];
+  if (p.gear?.drop !== undefined) return (p.gear.drop || p.gear.endHeight || p.gear.sections) ? [] : [['Bed width', 0, .1], ['Bed length', 2, .1]];
   if (p.gear && !movingGear(p.gear.kind))
     return p.gear.kind === 'trip'
       ? [['Length', 0, 0.25]]
@@ -469,7 +470,22 @@ export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint |
   const next = { ...p, gear },
     pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));
   const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, bench);
-  return why ?? { ...bp, pieces };
+  if (why) return why;
+  if (gear?.drop !== undefined && p.gear?.drop !== undefined &&
+      (gear.sections!==p.gear.sections || firstRun(gear)!==firstRun(p.gear) ||
+       gear.drop!==p.gear.drop || gear.endHeight!==p.gear.endHeight)) {
+    const lift = startHeight(gear)-startHeight(p.gear);
+    if (Math.abs(lift)>.00001) {
+      if (bp.fastenings.some(f=>fasteningMembers(f).includes(p.id)) ||
+          contacts(bp.pieces,[]).some(c=>c.b!=='ground' && (c.a===p.id || c.b===p.id)))
+        return 'Unload the cart and free its joints before raising or lowering the start.';
+      next.y=round(p.y+lift);
+      const bad=placementError(next,pieces,bench);
+      if(bad) return bad;
+    }
+    return refitTrack(bp,p,next);
+  }
+  return { ...bp, pieces };
 }
 export function signal(bp: Blueprint, source: Piece, target: Cord): Blueprint | string {
   const g = source.gear;

@@ -371,7 +371,7 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
 export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] | null {
   if (!p.gear || p.inactive || p.gear.kind === 'contact' || liquid(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
-  if (p.gear.drop || p.gear.endHeight) {
+  if (p.gear.drop || p.gear.endHeight || (p.gear.sections && trestles(p).length)) {
     if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - .025) return [];
     const legs: Piece[] = [];
     for (const [x, y, z] of trestles(p)) {
@@ -393,7 +393,7 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
   });
 }
 export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
-  fixtureFeet(p,pieces,terrain)?.length === 0 ? (p.gear?.drop || p.gear?.endHeight) ? 'Restore the posts under the sloped rails' : 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
+  fixtureFeet(p,pieces,terrain)?.length === 0 ? (p.gear?.drop || p.gear?.endHeight || p.gear?.sections) ? 'Restore the posts under the sloped rails' : 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
 /** Height of the top surface at a point, for placing people. */
 export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[]): number {
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };

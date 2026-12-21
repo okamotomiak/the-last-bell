@@ -4,6 +4,7 @@ import { knotAt, pieceQ, sizeOf, type Piece, type V3 } from '../../sim/model.ts'
 import { add, rot } from '../../sim/math.ts';
 import type { Q4 } from '../../sim/model.ts';
 import type { Knot } from '../ropeEditor.ts';
+import { railProfile } from '../../sim/rail.ts';
 import { triggers } from '../../sim/fittings.ts';
 
 export type Viewpoint = 'Angle' | 'Front' | 'Side' | 'Top';
@@ -162,6 +163,15 @@ export function fitView(state: ViewState, parts: Piece[], w: number, h: number):
       min[i] = Math.min(min[i], centre(p)[i] - half(p)[i]);
       max[i] = Math.max(max[i], centre(p)[i] + half(p)[i]);
     }
+  for (const p of parts) if (p.gear?.sections) {
+    for (const pt of railProfile(p.gear).points) {
+      const end = knotAt(p,[0,pt.y,pt.x]);
+      for(const i of [0,1,2]) {
+        min[i]=Math.min(min[i],end[i]-half(p)[i]);
+        max[i]=Math.max(max[i],end[i]+half(p)[i]);
+      }
+    }
+  }
   min[1] = 0;
   const focus = min.map((n, i) => (n + max[i]) / 2) as V3;
   const s = drawingSpace(w, h, { ...state, focus, zoom: 1 });
