@@ -11,7 +11,7 @@ export type Own = Record<string, string>;
 const ALL: Where[] = ['build', 'siege', 'long', 'replay'], HAND: Where[] = ['build', 'long'], LIVE: Where[] = ['siege', 'long'], RUN: Where[] = ['siege', 'long', 'replay'];
 const of = (page: Page, where: Where[], list: [id: string, keys: string | string[], name: string][]): Key[] => list.map(([id, keys, name]) => ({ id, page, name, keys: [keys].flat(), in: where }));
 export const KEYS: Key[] = [
-  ...of('Moving about', ALL, [['ahead', 'W', 'Camera forward'], ['left', 'A', 'Camera left'], ['back', 'S', 'Camera back'], ['right', 'D', 'Camera right'], ['focus', 'F', 'Look at the selection'], ['yard', ['H', 'Home'], 'Look at the whole yard'], ['bell', 'J', 'Look at the bell']]),
+  ...of('Moving about', ALL, [['ahead', 'W', 'Camera forward'], ['left', 'A', 'Camera left'], ['back', 'S', 'Camera back'], ['right', 'D', 'Camera right'], ['focus', 'F', 'Look at the selection'], ['yard', ['H', 'Home'], 'Look at the whole yard'], ['bell', 'J', 'Look at the bell'], ['stress', 'L', 'Structural stress colours on and off']]),
   ...of('Build', ['build'], [['select', '1', 'Select'], ['post', '2', 'Post'], ['beam', '3', 'Beam'], ['stone', '4', 'Stone'], ['fasten', '5', 'Fasten'], ['erase', '6', 'Remove tool']]),
   ...of('Build', HAND, [['archer', '7', 'Archer'], ['guard', '8', 'Guard'], ['mason', '9', 'Mason'], ['last', '0', 'The last piece you used'],
     ['turn', 'R', 'Turn, with Shift the other way'], ['raise', ['PageUp', 'E'], 'Raise 25 cm, with Shift 5 cm'], ['lower', ['PageDown', 'Z'], 'Lower 25 cm, with Shift 5 cm'], ['tilt', 'T', 'Tilt a brace or wedge, with Shift the other way'], ['snap', 'G', 'Snapping on and off'],
