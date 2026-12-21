@@ -464,7 +464,9 @@ export class Units {
     // A workshop trap's heavy load falling, swinging or rolling into someone
     // puts them out of the fight. Everything else keeps the ordinary blow.
     const crushed = !S.rigged(o) ? 0 : crushing(o.rb.mass(), len(velocity), S.T.crush);
+    const mass = o.rb.mass();
     S.later(() => {
+      this.fling(u, velocity, mass);
       const struck = hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
       if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity);
       else if (struck) this.hurt(u, struck, by, `Struck by ${label(by)}`, 'blow', undefined, velocity);
@@ -613,6 +615,12 @@ export class Units {
     u.cap = 0; u.since = S.tick; u.stress += this.calm(u); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();
     rb.applyTorqueImpulse({ x: u.mass * (0.35 + lv.z * 0.1), y: 0, z: -u.mass * (0.1 * u.lean + lv.x * 0.1) }, true);
     if (!dead) S.emit('fall', u.id, `${label(u.id)} went down`, p, { other: by ?? undefined, inferred: why, contacts: S.touching(u.b) }); this.note(u, 'fallen', why); this.scare(p, 3, 0.35, u);
+  }
+  /** A heavy load moving sideways carries the person along its path and off their feet, like the troll's club. */
+  fling(u: Person, v: V3, m: number) {
+    const side = Math.hypot(v[0], v[2]); if (m < u.mass || side < 1.5) return;
+    const rb = u.b.rb, lv = rb.linvel(), add = Math.min(6, side * m / (m + u.mass)) - (lv.x * v[0] + lv.z * v[2]) / side; if (add <= 0) return;
+    rb.applyImpulse({ x: v[0] / side * add * u.mass, y: 0.35 * add * u.mass, z: v[2] / side * add * u.mass }, true); u.mem.flung = 1;
   }
   /** Shoves someone back: guards at a gap, raiders at a guard. */
   push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return;
