@@ -8,6 +8,9 @@ export { layout } from './layout.ts';
 
 /** The challenges in playing order: twelve yards to build in, then the castles that are already built. */
 export const CHALLENGES = ['timber', 'steps', 'lean', 'high', 'ladders', 'arch', 'traps', 'sally', 'moat', 'fire', 'duel', 'last'].filter(id => EARLY[id] ?? LATE[id]).concat(Object.keys(CASTLES));
+// Sandbox walls can reach both sides of the walkable yard. Only the
+// approaches to the bell and the raider entry need a building setback.
+const sandboxYard = { x0: -10, x1: 10, z0: -10, z1: 11 };
 export const SCENARIOS: Record<string, Scenario> = {
   ...CAMPAIGN,
   ...EARLY,
@@ -28,8 +31,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 45,
     objective: false,
     terrain: [],
-    yard: { x0: -10, x1: 10, z0: -10, z1: 11 },
-    build: { x0: -8, x1: 8, z0: -5, z1: 6 },
+    yard: sandboxYard,
+    build: { ...sandboxYard, z0: -5, z1: 6 },
     entry: { x0: -7, x1: 7, z0: 8, z1: 11 },
     bell: [0, 0, -7.5],
     ring: 1.7,
