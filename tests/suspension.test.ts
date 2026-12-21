@@ -45,7 +45,12 @@ test('rotated tree kits place atomically, price the load, and survive Sandbox ex
     assert.deepEqual(removed.pieces,[b]);
     assert.equal(removed.fastenings.length,0);
   }
-  assert.equal(place(kit('beam',0,7),yard)(empty).pieces.length,0);
+  // The former edge is now buildable. A kit straddling the actual edge
+  // must still fail as a whole, without leaving a tree or a fastening.
+  assert.equal(place(kit('beam',0,7),yard)(empty).pieces.length,3);
+  const outside = place(kit('beam',0,yard.build.x1-1),yard)(empty);
+  assert.equal(outside.pieces.length,0);
+  assert.equal(outside.fastenings.length,0);
 });
 
 test('a pair of existing posts can carry one load, only while both supports exist',()=>{
