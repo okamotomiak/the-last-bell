@@ -9,10 +9,10 @@ import { treatment } from '../trials.ts';
 import { chooseAll, MANY, squadOf } from '../squad.ts';
 import { label, pieceLabel, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
-import { canOrder, command, jump, leap, orderLimits, seek, step, toggle } from '../actions.ts';
+import { canOrder, command, jump, leap, orderLimits, rush, seek, SPEEDS, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
-import { clock, coming, isDown, isFoe, marksOf, raidersLeft, threatAt } from '../story.ts';
+import { clock, coming, isDown, isFoe, marksOf, nextWave, raidersLeft, runsOf, threatAt } from '../story.ts';
 import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
 import { live } from '../view/live.ts';
@@ -90,14 +90,19 @@ export function Orders() {
     </div>
   );
 }
+/** Only there while more raiders are due and nobody has to be watched. */
+function Rush() {
+  useTick(); const { rec: r, rush: to, ledger } = usePick('rec', 'rush', 'ledger'), on = to !== null; if (!r || !on && !nextWave(r, player.cursor, ledger)) return null;
+  return <B n="next" label={on ? 'Stop skipping ahead' : 'Skip to the next wave'} text={small() ? undefined : on ? 'Skipping' : 'Next wave'} on={on} k="rush" go={rush} className="rush" />;
+}
 export function Transport({ frames }: { frames?: boolean }) {
   const { playing, speed, set } = usePick('playing', 'speed', 'set'), slow = useKey('slower'), fast = useKey('faster'), keys = [slow && `${slow} slower`, fast && `${fast} faster`].filter(Boolean).join(', ');
-  return <div className="transport" role="toolbar" aria-label="Playback"><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} className="main" />{small() ? <button type="button" className="btn num" aria-label={`Speed ${speed}, change`} onClick={() => set({ speed: speed === 1 ? 2 : speed === 2 ? 0.25 : 1 })}>{speed === 0.25 ? '¼' : speed}×</button> : ([[0.25, '¼'], [1, '1'], [2, '2']] as const).map(([v, name]) => <button type="button" key={v} className="btn num" aria-pressed={speed === v} aria-label={`Speed ${name}`} title={`Speed ${name}${keys && ` (${keys})`}`} onClick={() => set({ speed: v })}>{name}×</button>)}{frames && <span className="frames"><B n="back" label="Back one frame" k="frameback" go={() => step(-1)} /><B n="next" label="Forward one frame" k="framenext" go={() => step(1)} /><span className="leaps"><B n="back" label="Previous event" text="Previous event" k="eventback" go={() => leap(-1)} /><B n="next" label="Next event" text="Next event" k="eventnext" go={() => leap(1)} /></span></span>}</div>;
+  return <div className="transport" role="toolbar" aria-label="Playback"><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} className="main" />{small() ? <button type="button" className="btn num" aria-label={`Speed ${speed}, change`} onClick={() => set({ speed: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] })}>{speed === 0.25 ? '¼' : speed}×</button> : ([[0.25, '¼'], [1, '1'], [2, '2'], [4, '4']] as const).map(([v, name]) => <button type="button" key={v} className="btn num" aria-pressed={speed === v} aria-label={`Speed ${name}`} title={`Speed ${name}${keys && ` (${keys})`}`} onClick={() => set({ speed: v })}>{name}×</button>)}{!frames && <Rush />}{frames && <span className="frames"><B n="back" label="Back one frame" k="frameback" go={() => step(-1)} /><B n="next" label="Forward one frame" k="framenext" go={() => step(1)} /><span className="leaps"><B n="back" label="Previous event" text="Previous event" k="eventback" go={() => leap(-1)} /><B n="next" label="Next event" text="Next event" k="eventnext" go={() => leap(1)} /></span></span>}</div>;
 }
 export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
   useTick(); const bar = useRef<HTMLDivElement>(null), drag = useRef(false), set = useGame(g => g.set), s = r.scenario, start = timeOf(r.frames[0]?.tick ?? 0), end = r.ended ? timeOf(headTick(r)) : s.duration, at = (t: number) => `${Math.max(0, Math.min(1, (t - start) / (end - start))) * 100}%`, n = r.events.length;
-  const marks = useMemo(() => marksOf(r), [r, n, end]), waves = useMemo(() => { const m = new Map<number, string[]>(); for (const c of coming(s)) if (c.t <= end) m.set(c.t, [...(m.get(c.t) ?? []), c.text]); return [...m]; }, [s, end]);
-  type Mark = typeof marks[number];
+  const marks = useMemo(() => runsOf(marksOf(r).filter(e => scrub || e.tick <= player.cursor), r.events, e => eventIcon(e) + toneOf(e), (end - start) * HZ / 9), [r, n, end, scrub, scrub || Math.floor(player.cursor / 30)]), waves = useMemo(() => { const m = new Map<number, string[]>(); for (const c of coming(s)) if (c.t <= end) m.set(c.t, [...(m.get(c.t) ?? []), c.text]); return [...m]; }, [s, end]);
+  type Mark = typeof marks[number]['e'];
   const [hover, hoverMark] = useState<Mark | null>(null), [picked, pick] = useState<Mark | null>(null);
   const active = scrub && (hover ?? (picked && Math.abs(player.cursor - picked.tick) <= HZ ? picked : null));
   useEffect(() => { hoverMark(null); pick(null); }, [r, scrub]);
@@ -115,7 +120,7 @@ export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
     <div ref={bar} onKeyDown={scrub ? key : undefined} className="line" data-scrub={scrub} {...(scrub ? { role: 'slider', tabIndex: 0, 'aria-label': 'Replay position', 'aria-valuemin': Math.round(start), 'aria-valuemax': Math.round(end), 'aria-valuenow': Math.round(now), 'aria-valuetext': clock(clockAt(player.cursor)) } : { 'aria-hidden': true })}
       onPointerDown={e => { if (!scrub || (e.target as HTMLElement).closest('button')) return; drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); set({ playing: false, cinema: false }); go(e.clientX); }} onPointerMove={e => { if (drag.current) go(e.clientX); }} onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}>
       <div className="track"><i style={{ width: at(now) }} /></div>{waves.map(([t, text]) => <u key={t} style={{ left: at(t) }} title={`${Math.round(t)} s: ${text.join(', ')}`} />)}
-      {marks.filter(e => scrub || e.tick <= player.cursor).map((e, i) => <button type="button" key={i} tabIndex={scrub ? 0 : -1} className={`mark ${toneOf(e)}`} data-lit={active === e} onPointerEnter={() => hoverMark(e)} onPointerLeave={() => hoverMark(null)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) hoverMark(e); }} onBlur={() => hoverMark(null)} style={{ left: at(timeOf(e.tick)) }} aria-label={`${namesIn(e.observed, r)} at ${clock(clockAt(e.tick))}`} disabled={!scrub} onClick={() => { pick(e); jump(e); }}><Icon n={eventIcon(e)} size={18} /></button>)}
+      {marks.map(({ e, at: inside, n: many }, i) => <button type="button" key={i} tabIndex={scrub ? 0 : -1} className={`mark ${toneOf(e)}`} data-lit={!!active && inside.includes(active)} onPointerEnter={() => hoverMark(e)} onPointerLeave={() => hoverMark(null)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) hoverMark(e); }} onBlur={() => hoverMark(null)} style={{ left: at(timeOf(e.tick)) }} aria-label={`${namesIn(e.observed, r)} at ${clock(clockAt(e.tick))}${many > 1 ? `, ${many} like it` : ''}`} disabled={!scrub} onClick={() => { const to = inside[(inside.indexOf(picked!) + 1) % inside.length]; hoverMark(null); pick(to); jump(to); }}><Icon n={eventIcon(e)} size={18} />{many > 1 && <sub className="num">{many}</sub>}</button>)}
       {active && <>
         <span className="signal" style={{ left: at(timeOf(active.tick)) }} />
         <div className="event-key" style={{ right: `clamp(0px, calc(100% - ${at(timeOf(active.tick))} - 9rem), max(0px, 100% - 18rem))` }}>

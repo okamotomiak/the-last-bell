@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newRecording, isFailure, hpAt, moodAt, readable, woundsAt, deeds, tally } from '../src/game/recording.ts';
 import { LIMIT, SIEGE0, headcount, readDesign, readSiege, siegeScenario } from '../src/game/siege.ts';
-import { about, coming, raidCount, foesToWatch, marksOf, ordersFor, raidersLeft, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
+import { about, coming, raidCount, foesToWatch, marksOf, nextWave, ordersFor, raidersLeft, runsOf, stalemate, starsOf, threatAt, whyFell } from '../src/game/story.ts';
 import { KINDS, UNIT_KINDS, type Blueprint, type Scenario } from '../src/sim/model.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
@@ -34,6 +34,14 @@ test('the keys for the next threat and the next big event find something, in ord
   const end = rec.result!.tick, foes = foesToWatch(rec, end); assert.equal(foes[0], threatAt(rec, end).id, 'whoever is at the bell comes first'); assert.equal(new Set(foes).size, foes.length);
   assert(foes.every(id => rec.bodies.some(b => b?.id === id && b.side === 'raid'))); assert(foesToWatch(rec, 1).every(id => rec.bodies.find(b => b?.id === id)!.kind === 'engine'), 'only what stands there from the start');
   const marks = marksOf(rec); assert(marks.length >= 2 && marks.length <= 46); for (let i = 1; i < marks.length; i++) assert(marks[i].tick > marks[i - 1].tick); assert(marks.some(m => ['lose', 'captured'].includes(m.type)), 'the end is one of them');
+});
+test('marks that say the same thing share a place, and none is lost', () => {
+  const marks = marksOf(rec), all = runsOf(marks, rec.events, e => e.type, Infinity); assert.deepEqual(all.flatMap(m => m.at), marks);
+  for (let i = 1; i < all.length; i++) assert.notEqual(all[i].e.type, all[i - 1].e.type); for (const m of all) assert(m.n >= m.at.length); assert.equal(runsOf(marks, [], () => 'x', 0).length, marks.length, 'far apart stays apart');
+});
+test('skipping ahead stops before the next raiders, and is not offered when nobody else is due', () => {
+  const r = { ...rec, result: null } as typeof rec; const to = nextWave(r, 100)!; assert.equal(to, 8 * 60 + 90 - 120); assert.equal(nextWave(r, to), null);
+  assert.equal(nextWave(rec, rec.result!.tick), null, 'it is over');
 });
 test('the starter wall falls and the reason runs from the first break to the bell', () => {
   assert.equal(rec.result!.won, false); const why = whyFell(rec); assert(why.length >= 2 && why.length <= 6, `${why.length} steps`);

@@ -148,6 +148,20 @@ export function marksOf(r: Recording) {
   }
   return out;
 }
+/** Neighbouring marks that say the same thing become one, with how many such events it stands for.
+ * `at` keeps the places inside it, so nothing is lost: a press steps through them. */
+export function runsOf(marks: SimEvent[], events: SimEvent[], key: (e: SimEvent) => string, gap: number) {
+  const out: { e: SimEvent; at: SimEvent[]; n: number }[] = [];
+  for (const e of marks) { const p = out.at(-1); if (p && key(p.e) === key(e) && e.tick - p.at.at(-1)!.tick <= gap) p.at.push(e); else out.push({ e, at: [e], n: 1 }); }
+  out.forEach((m, i) => { const to = out[i + 1]?.e.tick ?? Infinity, k = key(m.e); m.n = Math.max(m.at.length, events.filter(e => e.tick >= m.e.tick && e.tick < to && e.type !== 'shift' && key(e) === k).length); });
+  return out;
+}
+/** Just before the next raiders come, or null when none are due soon enough to be worth skipping to, or somebody has to be watched. */
+export function nextWave(r: Recording, tick: number, L?: { next: number; left: number; time: number } | null): number | null {
+  if (r.result && tick >= r.result.tick || capLeader(r, tick)) return null; const soon = tick + 6 * HZ;
+  if (r.scenario.village) { if (!L || L.left) return null; const to = tickOf(L.time + L.next - r.scenario.village.time) - 3 * HZ; return to > soon ? to : null; }
+  const t = Math.min(...r.scenario.groups.map(g => tickOf(g.t)).filter(x => x > soon)) - 2 * HZ; return Number.isFinite(t) && t < headTick(r) + 600 * HZ ? t : null;
+}
 const DULL = new Set<SimEvent['type']>(['muster', 'reroute', 'blocked', 'shift', 'dodge', 'spawn', 'recover', 'fall']), STUCK = new Set(['muster', 'wait', 'down', 'fallen']);
 /** True when nobody can get in and nobody is doing anything about it: no shots, no blows, no orders for a while, nor in what is already worked out ahead.
  * After ten seconds of that, archers picking off people who only wait do not count as something happening either. */

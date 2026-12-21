@@ -86,6 +86,8 @@ interface State {
   ideas: boolean;
   /** a siege nobody can win any more runs fast until something happens */
   skipping: boolean;
+  /** running fast until this tick, where the next raiders arrive */
+  rush: number | null;
   /** the player asked to watch this one at its own pace */
   patient: boolean;
   /** pieces line up with the grid and with each other */
@@ -274,7 +276,7 @@ export const useGame = create<State>((set, get) => {
     journey:firstJourney(), arrival:false,
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [],
-    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
+    rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, tag: null,
     set: p => set(p),
@@ -351,7 +353,7 @@ export const useGame = create<State>((set, get) => {
       // the second run gets the orders of the first, so only the dials differ
       const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
       send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
-      row = ''; set({ phase: 'run', arrival:false, skipping: false, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, hint: null, news: null, locked: false });
+      row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, hint: null, news: null, locked: false });
     },
     /** Back to the yard, or all the way to the title. A survival wave is never left by a slip of the finger. */
     stay: () => { const s = get(); if (s.leaving) set({ leaving: null, playing: s.resume }); },

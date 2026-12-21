@@ -10,7 +10,7 @@ import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS } from '../sim/village.ts';
 import { train } from './squad.ts';
-import { foesToWatch, isDown, isFoe, marksOf, ordersFor } from './story.ts';
+import { foesToWatch, isDown, isFoe, marksOf, nextWave, ordersFor } from './story.ts';
 
 const G = () => useGame.getState(), isUnit = (t: string): t is UnitKind => t in ARMS;
 const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
@@ -62,8 +62,10 @@ export const nextThreat = () => {
     if (g.tool === 'select' && b.kind === 'unit') player.focus = { id, slot: b.slot };
   }
 };
-const SPEEDS = [0.25, 1, 2];
-export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(2, (i < 0 ? 1 : i) + d))] }); };
+export const SPEEDS = [0.25, 1, 2, 4];
+/** Runs fast to just before the next raiders come, or stops doing that. */
+export const rush = () => { const g = G(), t = g.rec && nextWave(g.rec, player.cursor, g.ledger); if (g.rush !== null || !t) return g.set({ rush: null }); g.set({ rush: t, playing: true }); };
+export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 1 : i) + d))] }); };
 export const toggle = () => { const g = G(), r = g.rec; if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
 export const step = (d: number) => { G().set({ playing: false }); seek(Math.round(player.cursor / SAMPLE) * SAMPLE + d * SAMPLE); };
 export const again = () => { G().build(); G().start(); };

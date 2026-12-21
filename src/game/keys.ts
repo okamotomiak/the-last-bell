@@ -20,6 +20,7 @@ export const KEYS: Key[] = [
   ...of('Siege', LIVE, [['order1', '1', 'Order: focus on one target'], ['order2', '2', 'Order: fall back or hold'], ['order3', '3', 'Order: sally out or return'], ['order4', '4', 'Order: fire arrows'], ['order5', '5', 'Order: open or shut the gates']]),
   ...of('Siege', ['long'], [['ideas', 'I', 'Ideas']]),
   ...of('Siege', RUN, [['threat', 'X', 'Look at the next threat'], ['slower', '-', 'Slower'], ['faster', '=', 'Faster']]),
+  ...of('Siege', LIVE, [['rush', 'N', 'Skip to the next wave']]),
   ...of('Siege', ['siege', 'replay'], [['rebuild', 'B', 'Back to building']]),
   ...of('Replay', ['replay'], [['frameback', ',', 'One frame back'], ['framenext', '.', 'One frame forward'], ['eventback', '[', 'Event before'], ['eventnext', ']', 'Event after'], ['again', 'N', 'Run again with the same castle']]),
 ];
