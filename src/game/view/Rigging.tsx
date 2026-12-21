@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, TorusGeometry, Vector3 } from 'three';
 import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
 import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeRelease, ropeVersions } from '../recording.ts';
@@ -54,6 +54,31 @@ function segment(mesh: InstancedMesh, start: Vector3, end: Vector3, w: number, c
   (mesh.geometry.getAttribute('twist') as InstancedBufferAttribute).setX(mesh.count, +(w === 0.054 && c !== bronze && c !== '#a6b3b7'));
   mesh.setColorAt(mesh.count++, color.set(c));
 }
+// A chain is drawn as iron links, each turned a quarter from the last and
+// threaded through it. Only the line itself: pulley parts and knots keep
+// their own shapes.
+const LINK = 0.065,
+  linkAt = new Vector3(),
+  linkDir = new Vector3(),
+  linkQ = new Quaternion(),
+  quarter = new Quaternion().setFromAxisAngle(Y, Math.PI / 2),
+  linkShape = new TorusGeometry(0.028, 0.009, 5, 10).scale(1, 1.6, 1);
+function chainOf(mesh: InstancedMesh, rope: (a: Vector3, b: Vector3, w: number, c: string) => void) {
+  let next = 0,
+    n = 0;
+  return (a: Vector3, b: Vector3, w: number, c: string) => {
+    if (w !== 0.054) return rope(a, b, w, c);
+    const length = linkDir.subVectors(b, a).length();
+    if (length < 0.001) return;
+    linkQ.setFromUnitVectors(Y, linkDir.divideScalar(length));
+    for (; next < length && mesh.count < mesh.instanceMatrix.count; next += LINK) {
+      mat.compose(linkAt.copy(a).addScaledVector(linkDir, next), n++ % 2 ? q.copy(linkQ).multiply(quarter) : linkQ, scale.set(1, 1, 1));
+      mesh.setMatrixAt(mesh.count, mat);
+      mesh.setColorAt(mesh.count++, color.set(c));
+    }
+    next -= length;
+  };
+}
 const section = (p: Piece) => ['beam', 'post', 'plank', 'brace', 'stone', 'block', 'merlon', 'wedge'].includes(p.kind);
 
 /** A single batch for each material, shared by all catches. A seek rebuilds from the recorded tick. */
@@ -65,7 +90,8 @@ export function RiggingView() {
     stress = useStress((g) => (g.source === bp ? g.result : undefined));
   const mode = useStress((g) => g.mode);
   const lines = useRef<InstancedMesh>(null!),
-    solids = useRef<InstancedMesh>(null!);
+    solids = useRef<InstancedMesh>(null!),
+    chains = useRef<InstancedMesh>(null!);
   const data = useMemo(() => {
     const site = recording?.scenario ?? useGame.getState().scenario(),
       pieces = new Map(bp.pieces.map((p) => [p.id, p]));
@@ -114,9 +140,10 @@ export function RiggingView() {
   useEffect(() => () => heat?.dispose(), [heat]);
   useFrame(() => {
     const rod = lines.current,
-      box = solids.current;
-    if (!rod || !box) return;
-    rod.count = box.count = 0;
+      box = solids.current,
+      ring = chains.current;
+    if (!rod || !box || !ring) return;
+    rod.count = box.count = ring.count = 0;
     if (!overlay && !data.ropes.length) return;
     const r = recording?.frames.length ? recording : null,
       t = player.cursor,
@@ -146,7 +173,8 @@ export function RiggingView() {
       const released = latch || cable || rig?.wire ? !!release : latest?.type === 'release',
         a = here(p);
       if (cable && release) {
-        drawLine(cable,r,t,release,stroke,f.cable?.material === 'chain' ? '#a6b3b7' : hemp);
+        const chain = f.cable?.material === 'chain';
+        drawLine(cable, r, t, release, chain ? chainOf(ring, stroke) : stroke, chain ? '#a6b3b7' : hemp);
         continue;
       }
       if (!a) continue;
@@ -164,8 +192,9 @@ export function RiggingView() {
       const mode = rig?.mode ?? 'cord',
         selected = f.id === focus;
       if (cable) {
-        const baseColor = f.cable?.material === 'chain' ? '#a6b3b7' : hemp;
-        drawLine(cable, r, t, undefined, stroke,
+        const chain = f.cable?.material === 'chain',
+          baseColor = chain ? '#a6b3b7' : hemp;
+        drawLine(cable, r, t, undefined, chain ? chainOf(ring, stroke) : stroke,
           fire > 0.15 ? '#643921' : overlay ? tint(load) : selected ? brass : baseColor);
         if (overlay || selected) add(box, cable.b.pos.toArray(), [0.19, 0.19, 0.19], overlay ? tint(load) : brass);
       } else if (f.b !== 'ground' && r && !read(f.b)) continue;
@@ -257,7 +286,7 @@ export function RiggingView() {
         cord(tip);
       }
     }
-    for (const mesh of [rod, box])
+    for (const mesh of [rod, box, ring])
       if (mesh.count) {
         mesh.instanceMatrix.needsUpdate = true;
         const twist = mesh.geometry.getAttribute('twist');
@@ -275,6 +304,10 @@ export function RiggingView() {
           <instancedBufferAttribute key={room} attach="attributes-twist" args={[new Float32Array(room), 1]} />
         </cylinderGeometry>
         <meshStandardMaterial roughness={0.74} onBeforeCompile={strands} />
+      </instancedMesh>
+      <instancedMesh ref={chains} args={[undefined, undefined, data.cables * 160 + 1]} frustumCulled={false}>
+        <primitive object={linkShape} attach="geometry" dispose={null} />
+        <meshStandardMaterial roughness={0.42} metalness={0.35} />
       </instancedMesh>
       <instancedMesh ref={solids} args={[undefined, undefined, count * 12]} frustumCulled={false}>
         <boxGeometry />
