@@ -1,5 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
-import { trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
+import { buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, axisQ, dot, mul, qmul, rot, sub, yawQ } from './math.ts';
@@ -383,6 +383,41 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
 /** A contact switch has its own bracket. Barrels can fall. Other fittings
  * need solid ground or a real supporting piece under their mounting plate.
  * null means self-supported. An empty list means the base is in midair. */
+// Resolve supports from geometry, including after copying or rotating a design.
+// No reserved IDs. A replacement beam can carry the winch on the next run.
+export function railFrame(panel: Piece, pieces: Piece[]): Piece[] {
+  const frame = obb(panel), [width,height] = sizeOf(panel);
+  const top = panel.y + height/2 + (panel.gear?.travel ?? 0);
+  const inFrame = (p: Piece) => {
+    const delta = sub([p.x,p.y,p.z], frame.c);
+    return [dot(delta,frame.ax[0]), dot(delta,frame.ax[2])];
+  };
+  const uprights: Piece[] = [];
+  for (const side of [-1,1]) {
+    const post = pieces.find(p=>{
+      if (p.kind!=='post' || p.roll || p.tree || p.inactive) return false;
+      const [x,z]=inFrame(p), [d,h]=sizeOf(p);
+      const clearance=side*x-width/2-d/2;
+      return clearance>=-.02 && clearance<=.15 && Math.abs(z)<=d/2 &&
+        p.y-h/2 <= panel.y-height/2+.05 && p.y+h/2>=top-.05;
+    });
+    if (!post) return [];
+    uprights.push(post);
+  }
+  const header = pieces.find(p=>{
+    if (p.inactive || p.gear || p.roll || !(p.kind==='beam' || p.kind==='plank')) return false;
+    const shape=obb(p);
+    if (Math.abs(dot(shape.ax[0],frame.ax[0]))<.995) return false;
+    const [x,z]=inFrame(p);
+    return Math.abs(z)<=shape.h[2] && uprights.every(post=>{
+      const [d,h]=sizeOf(post);
+      return Math.abs(post.y+h/2-(p.y-shape.h[1]))<=.05 &&
+        Math.abs(inFrame(post)[0]-x) <= shape.h[0]+d/2-.05;
+    });
+  });
+  return header ? [...uprights,header] : [];
+}
+
 export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] | null {
   if (!p.gear || p.inactive || p.gear.kind === 'contact' || liquid(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
@@ -534,7 +569,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const near = (q: Piece, m: number) => { const h = aabbHalf(obb(q)); return Math.hypot(q.x - u.x, q.z - u.z) - Math.max(h[0], h[2]) <= m; };
   const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
   if (u.kind === 'archer' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
-  if (u.kind === 'guard' || u.kind === 'knight') return onTop || (up < 0.05 && built.some(q => (q.kind === 'gate' || q.kind === 'bridge') && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
+  if (u.kind === 'guard' || u.kind === 'knight') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
   return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }
 
@@ -619,7 +654,8 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (s.fixed && p?.fixed) continue;
     if (!p || typeof p.id !== 'string' || typeof p.kind !== 'string' || !Object.hasOwn(SPEC, p.kind)) fail('Bad piece');
     if (!new RegExp(`^${p.kind}-\\d{1,5}$`).test(p.id) || ids.has(p.id)) fail('Bad or repeated piece id');
-    if (!s.allowed.includes(p.kind)) fail(`${SPEC[p.kind].name}s are not available in this challenge`);
+    const required = buildKind(p);
+    if (!s.allowed.includes(required)) fail(`${SPEC[required].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     const badCut = cutError(p) || gearIssue(p);

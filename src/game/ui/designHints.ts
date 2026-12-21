@@ -118,6 +118,7 @@ const buttons: Record<string, string> = {
   'Fit both ends with iron':
     'Pick two endpoints to size and fasten the brace automatically. Turn off to choose its angle and length yourself.',
   'Reverse slope': 'Flip the diagonal so the opposite end is higher.',
+  'Mount on posts': 'Use real posts and a crossbeam to support the rails. A broken support disables the gate.',
   'Follow gate orders': 'Include this gate when you give the yard-wide open or shut order.',
   'Fit winch': 'Supply the pull that moves the gate when ordered.',
   'Fit latch': 'Hold the gate open after it reaches the stop.',

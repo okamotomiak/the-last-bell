@@ -1318,3 +1318,20 @@ polygon.bench-stencil {
 @container workbench (width < 715px) or (height < 345px) {
   .bench-reading {right:56px;bottom:8px;}
 }
+
+.cut-list { display:grid; gap:.65em; padding:.35em; align-content:start; width:100%; grid-column:1/-1; }
+.cut-list b { color:var(--color-gold, #ffca73); font-size:1.14em; }
+.cut-list ol { margin:0; padding-left:1.8em; list-style:decimal; color:#c3c7bc; }
+.cut-list .stock-choice { min-height:80px; }
+.bench-mark {
+  position:absolute; z-index:5; transform:translate(-50%,-50%); border-radius:50%;
+  width:38px; height:38px; font-weight:bold; font-size:22px; cursor:pointer;
+  color:#261804; background:#f6ba5d; border:2px solid #37200a; box-shadow:0 0 0 2px #ffe8ae;
+}
+.bench-mark:disabled { opacity:.45; pointer-events:none; z-index:4; }
+.bench-mark:is(:hover,:focus-visible) { background:#ffecbc; }
+@media(max-width:860px),(max-height:570px) {
+  .cut-list { grid-template-columns:1fr 1fr; gap:5px; font-size:15px; }
+  .cut-list ol,.cut-list small { display:none; }
+  .cut-list .stock-choice { min-height:44px; }
+}

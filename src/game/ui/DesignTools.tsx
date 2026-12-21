@@ -21,7 +21,7 @@ import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
-import { knots, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
+import { knots, rehang, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
 import { Icon } from './icons.tsx';
 import { toolHelp } from './designHints.ts';
 import { jointHelp, jointHint, jointOptions, jointValue } from './jointHelp.ts';
@@ -44,7 +44,7 @@ import {
 import { RAIL_RATE, railCost, editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
 import { configureGear } from '../workshopEdits.ts';
 const mass = (p: Piece) => (p.gear ? weightOfGear(p) : Math.round(weight(p.kind) * riseShare(p)));
-const labels: Record<Tool, string> = {
+export const labels: Record<Tool, string> = {
   ...(Object.fromEntries(Object.entries(fittings).map(([k, v]) => [k, v.label])) as Record<Fitting, string>),
   signal: 'Cord',
   post: 'Post',
@@ -393,7 +393,7 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
 function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) => void; braked?: boolean }) {
   const g = p.gear!;
   const patch = (changes: Partial<Gear>) => update({ ...g, ...changes });
-  const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch', name: string) => (
+  const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch' | 'framed', name: string) => (
     <label className="bench-check">
       <input type="checkbox" checked={!!g[key]} onChange={(e) => patch({ [key]: e.target.checked })} />
       {name}
@@ -421,11 +421,13 @@ function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) =>
         <>
           <div className="bench-row">
             {(['up', 'left', 'right'] as const).map((rail) => (
-              <button className="btn" key={rail} aria-pressed={g.rail === rail} onClick={() => patch({ rail })}>
+              <button className="btn" key={rail} aria-pressed={g.rail === rail} onClick={() => patch({ rail, framed:rail==='up'?g.framed:undefined })}>
                 {rail[0].toUpperCase() + rail.slice(1)}
               </button>
             ))}
           </div>
+          {g.rail === 'up' && check('framed', 'Mount on posts')}
+          {g.framed && <small>Place a post within 15 cm of each edge. Rest a crossbeam above both rails. Losing the frame drops the mechanism.</small>}
           {check('follow', 'Follow gate orders')}
           {check('winch', 'Fit winch')}
           {check('latch', 'Fit latch')}
@@ -728,6 +730,25 @@ export function Selection({
                 </button>
               </>
             )}
+            <details className="cord-ends">
+              <summary>Fine-tune attachment points</summary>
+              <small>Offsets in metres from the centre of each part, before turning or tilting it.</small>
+              {knots(f).map(({id,point,end},i)=>{
+                const host=bp.pieces.find(p=>p.id===id)!;
+                const dims=sizeOf(host);
+                const title=end==='a'?'Start':end==='b'?'End':'Pulley '+i;
+                return <div key={i}>
+                  <b>{title} · {pieceLabel(id,host)}</b>
+                  {point.map((v,j)=><NumberStep key={j} label={title+' '+['X','Y','Z'][j]}
+                    value={v} min={-dims[j]/2} max={dims[j]/2} step={.01}
+                    change={n=>{
+                      const next:V3=[...point];
+                      next[j]=n;
+                      change(rehang(bp,f,end,{id,point:next}));
+                    }}/>)}
+                </div>;
+              })}
+            </details>
             <button className="btn" onClick={() => activate('pulley', f.id)}>Add pulley</button>
             {knots(f).slice(1,-1).map((wheel,i)=>(
               <button key={i} className="btn" onClick={()=>change(removePulley(f,i))}>

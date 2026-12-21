@@ -75,6 +75,7 @@ export type Brush = StockBrush;
 export type Pending = { knot?: Knot; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
 export type DesignBoardProps = {
+  guide?: { parts: Piece[]; preview?: Piece; points: V3[]; target: number; place: () => void };
   yard?: Yard;
   yardTools?: React.ReactNode;
   pickArea?: (pt: Centre) => void;
@@ -243,7 +244,7 @@ export function DesignBoard(props: DesignBoardProps) {
   }
   function fitBoard() {
     if (yard && (showAll || !bp.pieces.length)) fitArea();
-    else camera(fitView(view, bp.pieces, dim.w, dim.h));
+    else camera(fitView(view, props.guide?.parts ?? bp.pieces, dim.w, dim.h));
   }
   useEffect(() => {
     if (showAll) fitArea();
@@ -258,7 +259,7 @@ export function DesignBoard(props: DesignBoardProps) {
     return () => o.disconnect();
   }, []);
   useEffect(() => {
-    if (props.fit) camera(fitView(view, bp.pieces, dim.w, dim.h));
+    if (props.fit) camera(fitView(view, props.guide?.parts ?? bp.pieces, dim.w, dim.h));
   }, [props.fit]);
   useEffect(() => {
     pointAt(undefined);
@@ -350,7 +351,7 @@ export function DesignBoard(props: DesignBoardProps) {
       : undefined;
   const display = moving?.bp ?? bp;
   const limit = moving?.limit ?? props.limit;
-  const ghost =
+  const ghost = props.guide ? props.guide.preview :
     cursor && !film && (!drag || drag.button === 0) && stockTool && !drag?.orbit
       ? fitting
         ? typeof brace === 'object'
@@ -912,6 +913,13 @@ export function DesignBoard(props: DesignBoardProps) {
             </g>
           )}
         </svg>
+        {props.guide && props.guide.target>=0 && props.guide.points.map((point,i)=>{
+          const at=screen(point), active=i===props.guide!.target;
+          return <button type="button" key={i} className="bench-mark" disabled={!active}
+            aria-label={'Place point '+(i+1)} style={{left:at.x,top:at.y}}
+            onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}
+            onClick={props.guide!.place}>{props.guide!.points.length>1 ? i+1 : '+'}</button>;
+        })}
         {!ghost && (typeof brace === 'string' || moving?.reason) && (
           <span className="draft-read bad">{typeof brace === 'string' ? brace : moving?.reason}</span>
         )}

@@ -1,7 +1,7 @@
 // The Long Siege while it runs: stores, villagers, buildings, ideas and the waves that never stop.
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
-import { cordIssue,pruneCords } from './fittings.ts';
+import { canLift, cordIssue,pruneCords } from './fittings.ts';
 import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, dist, hash, qmul, rot, v } from './math.ts';
 import { rebuildBatches } from './survival.ts';
@@ -143,7 +143,7 @@ export class Realm {
       if (!host) return this.no('The release needs a support');
       const error = wireError(host, S.s, rig);
       if (error) return this.no(error);
-      if ((rig.lift && !pieces.some(p => p.id === rig.lift && (p.kind === 'gate' || p.kind === 'bridge'))) ||
+      if ((rig.lift && !pieces.some(p => p.id === rig.lift && canLift(p))) ||
           (rig.weight && !pieces.some(p => p.id === rig.weight && (p.kind === 'stone' || p.kind === 'block'))))
         return this.no('Check the pulley and weight');
     }

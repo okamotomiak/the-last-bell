@@ -4,7 +4,7 @@
 import type { ImpulseJoint } from '@dimforge/rapier3d-compat';
 import { trackFor } from './railCrossing.ts';
 import { railPoint, railProfile, railRun, type RailPoint } from './rail.ts';
-import { label, pieceLabel, pieceQ, obb, overlaps, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
+import { label, pieceLabel, pieceQ, obb, overlaps, railFrame, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
 import { len, arr, add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
 import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
@@ -376,12 +376,13 @@ export class Mechanisms {
       // Check once after all pieces in the assembly have spawned. A gate
       // travels away from its home, but the track still needs its footing.
       const sim = this.sim;
+      if (m.g.framed && m.feet === undefined) m.feet = railFrame(m.p,sim.bp.pieces).map(q=>q.id);
       if (m.feet === undefined) m.feet = fixtureFeet(m.p, sim.bp.pieces, sim.s.terrain)?.map((q) => q.id) ?? null;
       if (
         m.feet &&
-        (!m.feet.length || !m.feet[m.g.drop || m.g.endHeight || m.route ? 'every' : 'some']((id) => {
+        (!m.feet.length || !m.feet[m.g.framed || m.g.drop || m.g.endHeight || m.route ? 'every' : 'some']((id) => {
           const support = sim.body(id);
-          return support && dist(sim.pos(support), support.home) < 0.13;
+          return support && !support.gone && dist(sim.pos(support), support.home) < 0.13;
         }))
       ) {
         m.state.jam = 'Lost support';

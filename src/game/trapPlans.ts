@@ -1,4 +1,4 @@
-import { cordIssue, remapGear } from '../sim/fittings.ts';
+import { canLift, cordIssue, remapGear } from '../sim/fittings.ts';
 import {
   wheels, FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
@@ -59,7 +59,7 @@ export function validTrapPlan(plan: TrapPlan) {
     if (f.kind !== 'rope' || cleanRig(r)?.threshold !== r.threshold || ![r.dx, r.dz, r.threshold].every(Number.isFinite)) return false;
     if (r.wire && (r.mode !== 'wire' || !Array.isArray(r.wire) || r.wire.length !== 4 || !r.wire.every(Number.isFinite))) return false;
     if (r.lift === undefined && r.weight === undefined) return true;
-    return ['gate', 'bridge'].includes(ids.get(r.lift ?? '')?.kind ?? '') &&
+    return canLift(ids.get(r.lift ?? '')) &&
       ['stone', 'block'].includes(ids.get(r.weight ?? '')?.kind ?? '');
   });
 }
