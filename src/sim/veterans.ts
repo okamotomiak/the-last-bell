@@ -3,6 +3,8 @@ import { isBlade, isBow, type UnitKind } from './model.ts';
 export const RANKS = [{ at: 0, name: '' }, { at: 2, name: 'Seasoned' }, { at: 5, name: 'Veteran' }] as const;
 export const rankOf = (held = 0) => held >= RANKS[2].at ? 2 : held >= RANKS[1].at ? 1 : 0;
 export const rankName = (held?: number) => RANKS[rankOf(held)].name;
+/** For a sentence: somebody is now ... */
+export const rankWord = (held?: number) => ['', 'seasoned', 'a veteran'][rankOf(held)];
 /** How a rank changes a fight: less time between blows or shots, a smaller aiming error, more blows that land. */
 export const DRILL = [{ time: 1, spread: 1, hit: 1 }, { time: 0.95, spread: 0.88, hit: 1.08 }, { time: 0.9, spread: 0.76, hit: 1.16 }] as const;
 /** How much faster a mason works. */

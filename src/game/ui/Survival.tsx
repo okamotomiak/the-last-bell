@@ -1,7 +1,7 @@
 'use client';
 import { scoreKey } from '../../sim/armies.ts';
 import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
-import { rankName, rankOf } from '../../sim/veterans.ts';
+import { rankOf, rankWord } from '../../sim/veterans.ts';
 import { humanName } from '../names.ts';
 import { rivalSays } from '../story.ts';
 import { useGame } from '../store.ts';
@@ -33,7 +33,7 @@ export function Between() {
         <small className="dim">Select one thing in the yard to mend, heal or clear it alone.</small>
       </div>}
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
-      {risen.length > 0 && <p className="rank"><Icon n="star" size={18} /><span>{risen.map((u, i) => <span key={u.id}>{i ? ', ' : ''}<b>{humanName(u) ?? u.id}</b> is now {rankName(u.held).toLowerCase()}</span>)}.</span></p>}
+      {risen.length > 0 && <p className="rank"><Icon n="star" size={18} /><span>{risen.map((u, i) => <span key={u.id}>{i ? ', ' : ''}<b>{humanName(u) ?? u.id}</b> is now {rankWord(u.held)}</span>)}.</span></p>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
       {learned && <p className="warning rival"><Icon n="captain" size={18} /> <span>{learned}</span></p>}
       <Coming s={s} />

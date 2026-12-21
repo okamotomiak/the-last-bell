@@ -12,7 +12,7 @@ import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, FOLK, type Person } from './units.ts';
 import { march, standing } from './defenders.ts';
 import { limpOf, gripOf } from './wounds.ts';
-import { rankName, rankOf } from './veterans.ts';
+import { rankOf, rankWord } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
@@ -601,7 +601,7 @@ export class Realm {
     // whoever stood through the wave before this one is the better for it
     if (s.wave) for (const u of S.units.home) if (u.type !== 'villager' && !u.b.gone && u.state !== 'down' && S.tick - (this.bought.get(u.id) ?? -1e9) > 30 * HZ) {
       const was = rankOf(u.mem.held as number | undefined), held = (u.mem.held = ((u.mem.held as number) ?? 0) + 1);
-      if (rankOf(held) > was) S.emit('rank', u.id, `${label(u.id)} is now ${rankName(held).toLowerCase()}`, [u.x, u.y, u.z], { power: held });
+      if (rankOf(held) > was) S.emit('rank', u.id, `${label(u.id)} is now ${rankWord(held)}`, [u.x, u.y, u.z], { power: held });
     }
     s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army); if (!this.since) this.since = S.tick;
     const folk = Object.entries(w.people) as [RaiderType, number][], line: RaiderType[] = []; for (let left = true; left; ) { left = false; for (const e of folk) if (e[1] > 0) { e[1]--; line.push(e[0]); left = true; } } // all kinds mixed, shields and ladders in step with the rest
