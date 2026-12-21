@@ -1,4 +1,5 @@
 import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
+import { hingeSeat } from './hinge.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
@@ -7,7 +8,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -60,7 +61,7 @@ interface Retainer {
   tension: number;
   supports: { body: Body; local: V3; pivot: V3 }[];
 }
-export interface Link { pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
+export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart'];
@@ -516,7 +517,15 @@ export class Simulation {
     }
     const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b);
     if (!a || b === undefined) return;
-    return this.link(f.id, b, a, this.meet(b, a), f.kind, undefined, f.kind === 'iron' && !!f.pivot);
+    const stock = !b && this.bp.pieces.find(p => p.id === f.a);
+    const at = stock && usesEdgeFoot(stock) ? groundSeat(obb(stock)) : this.meet(b, a);
+    if (f.hinge && f.kind === 'iron') {
+      const first = this.bp.pieces.find(p => p.id === f.a)!;
+      const second = this.bp.pieces.find(p => p.id === f.b) ?? null;
+      const seat = hingeSeat(first, second, at);
+      return this.link(f.id, b, a, seat.at, 'iron', undefined, true, seat.frame);
+    }
+    return this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot);
   }
   /** Where two pieces meet, good enough as a joint anchor. */
   private meet(a: Body | null, b: Body): V3 {
@@ -529,7 +538,7 @@ export class Simulation {
   }
   /** Half the height a body covers as it was first placed. */
   private reach(b: Body) { const q = qa(b.rb.rotation()), h = b.kind === 'log' ? [b.dims[0], b.dims[1] / 2, b.dims[0]] : b.dims.map(x => x / 2); return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].reduce((s, a, i) => s + Math.abs(rot(q, a as V3)[1]) * h[i], 0); }
-  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind'], cable?: Cable, pivot = false): Link {
+  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind'], cable?: Cable, pivot = false, axle?: Q4): Link {
     const pose = (o: Body | null): [V3, Q4] => (o ? [this.pos(o), this.rotation(o)] : [[0, 0, 0], [0, 0, 0, 1]]), [ta, qA] = pose(a), [tb, qB] = pose(b);
     const t = kind === 'hook' ? { k: 0, limit: this.T.bellHook } : { k: this.T[kind].k, limit: this.T[kind].limit * (kind === 'frame' ? 1 : this.T.fastenStrength) };
     const l: Link = { id, a, b, pa: cable?.b.local ?? rot(qinv(qA), sub(at, ta)), pb: cable?.a.local ?? rot(qinv(qB), sub(at, tb)), fa: qinv(qA), fb: qinv(qB), k: t.k, limit: t.limit, over: 0, kind };
@@ -537,6 +546,13 @@ export class Simulation {
     // A pin shares a point but applies no aligning torque. Two pins on
     // different supports define an axle without prescribing what rotates.
     if (pivot) { l.k = 0; l.pivot = true; this.pins ??= new PinLoad() }
+    if (axle) {
+      // The axle bears on two iron cheeks. Both share the pin reaction.
+      l.limit *= 2;
+      l.hinge = true;
+      l.fa = qmul(l.fa, axle);
+      l.fb = qmul(l.fb, axle);
+    }
     if (!a && kind === 'rope' && this.hanging.has(b.id)) {
       const p = this.bp.pieces.find(p => p.id === b.id)!;
       if (p.sling?.deadfall) {
@@ -585,6 +601,29 @@ export class Simulation {
     if (l.retainer) {
       const rope = this.R.JointData.rope(l.retainer.length, v(l.pa), v(l.pb));
       l.joint = this.w.createImpulseJoint(rope, l.a?.rb ?? this.ground, l.b.rb, true);
+      return;
+    }
+    if (l.hinge) {
+      // Rapier's revolute joint frees local X. Local frames must agree in
+      // world space even for a raised deck or a rotated post.
+      const joint = this.R.JointData.revolute(v(l.pa), v(l.pb), v([1,0,0]));
+      const pin = this.w.createImpulseJoint(joint, l.a?.rb ?? this.ground, l.b.rb, true);
+      pin.setLocalFrame1(v(l.pa), qo(l.fa));
+      pin.setLocalFrame2(v(l.pb), qo(l.fb));
+      // Avoid a second contact constraint fighting the axle at the seam.
+      // A quarter turn each way keeps the leaf from folding through its post.
+      const raw = (pin as unknown as { rawSet: RawJoints }).rawSet;
+      const deck = !l.a && this.bp.pieces.find(p => p.id === l.b.id && p.kind === 'plank' && !p.gear);
+      const right = Math.PI / 2;
+      if (deck) {
+        // The stop is vertical in the yard, not 90° beyond the saved pose.
+        // Bearing drag only. Zero stiffness leaves the angle entirely load-driven.
+        const angle = (deck.roll ?? 0) * Math.PI / 180;
+        raw.jointSetLimits(pin.handle, 3, (angle < 0 ? -right : 0) - angle, (angle < 0 ? 0 : right) - angle);
+        raw.jointConfigureMotorPosition(pin.handle, 3, 0, 0, 5.5);
+      } else raw.jointSetLimits(pin.handle, 3, -right, right);
+      pin.setContactsEnabled(!l.a);
+      l.joint = pin;
       return;
     }
     const j = this.w.createImpulseJoint(this.R.JointData.spherical(v(l.pa), v(l.pb)), l.a ? l.a.rb : this.ground, l.b.rb, true);
@@ -718,7 +757,8 @@ export class Simulation {
     return true;
   }
   readonly openedCatches=new Set<string>();
-  release(l: Link, by: string | null, load: number, why?: string, reusable=false, rupture?: SimEvent['rupture']) {
+  release(l: Link, by: string | null, load: number, why?: string, reusable=false, cause?: SimEvent['rupture'] | 'manual') {
+    const rupture = cause === 'manual' ? undefined : cause;
     const i = this.links.indexOf(l); if (i < 0) return; this.links.splice(i, 1);
     if(reusable)this.openedCatches.add(l.id);
     this.detach(l); this.forceFrame = true;
@@ -729,8 +769,10 @@ export class Simulation {
     if (l.kind === 'rope') this.rigging.released(l);
     const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.cable?.a.local??l.pb)); if (l.b.frame) this.damaged = true;
     if (l.kind === 'hook') { if (l === this.watchHook) this.watchHook = null; else this.hook = null; this.bellLost = l.b === this.watch ? 'The east bell broke loose' : 'The bell broke loose'; this.emit('bell-detached', l.b.id, 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
-    const A = l.a ? label(l.a.id) : 'the ground', noun = rupture && why ? why :l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
-    this.emit('release', l.b.id, this.hanging.has(l.b.id) ? pieceLabel(l.b.id,this.bp.pieces.find(p=>p.id===l.b.id)) + ' released' : `${noun}: ${label(l.b.id)} from ${A}`, pos, { ...(rupture && { rupture }), tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
+    const A = l.a ? label(l.a.id) : 'the ground', noun = rupture && why ? why :
+      l.hinge ? 'Hinge broke' : l.cable ? (l.cable.material === 'chain' ? 'Chain released' : 'Rope released') :
+      l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
+    this.emit('release', l.b.id, this.hanging.has(l.b.id) ? pieceLabel(l.b.id,this.bp.pieces.find(p=>p.id===l.b.id)) + ' released' : `${noun}: ${label(l.b.id)} from ${A}`, pos, { ...(cause === 'manual' && {manualRelease: true}), ...(rupture && { rupture }), tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
       inferred: why ?? (l.over > this.T.sustainedTicks ? 'Held too much bending load for too long' : by && by !== 'ground' ? `Bending load after ${label(by)} made contact` : 'Bending load passed along the structure') });
   }
 
@@ -1229,6 +1271,7 @@ export interface Out {
   fresh?: Blueprint; ledger?: Ledger; live?: Survey;
 }
 interface RawJoints {
+  jointSetLimits(h: number, axis: number, min: number, max: number): void;
   jointConfigureMotorModel(h: number, axis: number, model: number): void;
   jointConfigureMotorPosition(h: number, axis: number, target: number, k: number, c: number): void;
 }

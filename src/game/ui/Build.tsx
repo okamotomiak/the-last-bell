@@ -48,17 +48,15 @@ const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: '
 
 const swingIcon = (k: string) => k === 'beam' ? 'swing' : k === 'stone' ? 'swing-stone' : 'swing-deck';
 function Tile({ t, left }: { t: Tool; left: number }) {
-  const on = useGame(g => g.tool === t && !(t === 'logroll' && g.wall.plan)), a = about(t)!;
-  const {tree,swing,postHeight,deadfall,stones} = useGame(g=>g.wall);
-  const anchor = t==='post' && tree, load = t==='logroll' ? swing : undefined;
-  const drop = t==='logroll' && deadfall;
-  const shown = drop ? dropTitle(drop) : load ? 'Swing '+(load==='beam'?'log':SPEC[load].name.toLowerCase()) : anchor ? 'Tree anchor' : a.name;
+  const on = useGame(g => g.tool === t), a = about(t)!;
   const wall = useGame(g=>g.wall), fasten = useGame(g=>g.fastenWith);
-  const credits = useMemo(() => listPrice(t, t==='logroll' && wall.plan ? {...wall,plan:undefined} : wall, fasten), [wall,fasten,t]);
-  const icon = drop || (load ? swingIcon(load) : anchor ? 'tree' : t);
+  const anchor = t === 'post' && wall.tree;
+  const shown = anchor ? 'Tree anchor' : a.name;
+  const credits = useMemo(() => listPrice(t, wall, fasten), [wall,fasten,t]);
+  const icon = anchor ? 'tree' : t;
   const [pic, setPic] = useState<string | null>(painted(icon));
   useEffect(() => setPic(painted(icon) ?? thumb(t)), [icon,t]);
-  const price = `${shown}, ${credits} credits on flat ground, ties included. ${drop ? dropHint(drop) : load ? 'Two trees, a hanging load and a tripwire.' : anchor ? 'Supports a hanging load.' : a.line}`;
+  const price = `${shown}, ${credits} credits on flat ground, ties included. ${anchor ? 'Supports a hanging load.' : a.line}`;
   return <button type="button" className="tile" data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
     {pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />}
     <span>{shown}</span><i className="num">{credits}</i><Kbd k={t} />
@@ -73,11 +71,15 @@ export function Dock() {
   const [recent, remember] = useState<Tool[]>([]);
   useEffect(() => useGame.subscribe((next, prev) => {
     if (prev.sid !== next.sid) return remember([]);
+    if (prev.tool === 'gate' || prev.tool === 'logroll') return;
     if (next.bp === prev.bp || next.future.length || prev.future.length > next.future.length || !isPlacing(prev.tool)) return;
     if (next.bp.pieces.length + next.bp.units.length > prev.bp.pieces.length + prev.bp.units.length)
       remember(old => [prev.tool, ...old.filter(t => t !== prev.tool)].slice(0, 3));
   }), []);
-  const groups = PALETTE.map(g => ({ ...g, kinds: g.kinds.filter(k => allowed(k, s)) })).filter(g => g.kinds.length);
+  const showPlans = allowed('gate', s) || allowed('logroll', s);
+  const groups = PALETTE.map(g => ({
+    ...g, kinds: g.kinds.filter(k => k !== 'gate' && k !== 'logroll' && allowed(k, s)),
+  })).filter(g => g.kinds.length);
   useInSight(rail, tool); const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
   return (
     <section className="dock" aria-label="Pieces">
@@ -90,7 +92,8 @@ export function Dock() {
       {groups.length > 1 && <nav className="medals" aria-label="Jump to">{groups.map(g => <button type="button" key={g.name} className="medal" title={g.name} aria-label={'Jump to ' + g.name} aria-current={g.kinds.includes(tool)}
         onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}${g.kinds.includes(tool) ? '_on' : ''}.webp`} alt="" width={36} height={36} draggable={false} /><img className="hover" src={`/ui/medals/${g.name}_hover.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
-        {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} />)}{g.kinds.includes('logroll') && <TrapTile designer={false} />}</div></div>)}
+        {showPlans && <TrapTile/>}
+        {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} />)}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
       <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>

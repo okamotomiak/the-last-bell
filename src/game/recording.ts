@@ -307,6 +307,7 @@ export class Index {
         const events = this.ties.get(e.tie);
         if (events) events.push(e); else this.ties.set(e.tie, [e]);
       }
+      if (e.type === 'release' && e.tie) this.released.set('hinge:' + e.tie, e.tick);
       if (e.type === 'release' && !e.device && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
       else if (e.type === 'ignite') this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]);
       else if (e.type === 'doused' || e.type === 'burnt') {
@@ -481,7 +482,7 @@ export function since(list: { tick: number }[], tick: number) {
 }
 export const noteAt = (r: Recording, id: string, tick: number, withRoute = false) => indexOf(r).note(id, tick, withRoute);
 const FAIL: EvType[] = ['split', 'fracture', 'release', 'bell-detached', 'shift'];
-export const isFailure = (e: SimEvent) => FAIL.includes(e.type);
+export const isFailure = (e: SimEvent) => FAIL.includes(e.type) && !e.manualRelease;
 /** Breaks in the castle. An enemy engine falling apart is good news, not a failure. */
 const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !isWreck(e.id) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
 export const firstFailure = (r: Recording) => { const f = r.events.filter(ours(r)); return f.find((e) => e.type !== 'shift') ?? f[0] ?? null; };

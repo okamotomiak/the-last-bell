@@ -213,7 +213,7 @@ export class Rigging {
         s.emit('repair', l.b.id, label(u.id) + ' reinforced the rope', w.at, { tie: l.id, other: u.id, rope: 'reinforced' });
       } else {
         forget(s, l.id);
-        s.release(l, u.id, s.flex(l), label(u.id) + (w.lever ? ' pulled the lever' : ' cut the rope'),w.lever);
+        s.release(l, u.id, s.flex(l), label(u.id) + (w.lever ? ' pulled the lever' : ' cut the rope'), w.lever, 'manual');
       }
     }
     return true;

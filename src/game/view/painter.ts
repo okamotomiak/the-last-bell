@@ -1,3 +1,4 @@
+import { hingeSeat } from '../../sim/hinge.ts';
 import { trackFor, railPose, type Track } from '../../sim/railCrossing.ts';
 import {TimberArt} from './timberArt.ts';
 import {anchorShift,timberAt} from '../recording.ts';
@@ -73,7 +74,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
 }
 
 // ---- fastenings, each fixed to the piece it hugs ----
-type TieShape = 'rope' | 'strap' | 'footRope' | 'footIron' | 'mound' | 'loopRope' | 'loopIron' | 'mortar';
+type TieShape = 'hinge' | 'rope' | 'strap' | 'footRope' | 'footIron' | 'mound' | 'loopRope' | 'loopIron' | 'mortar';
 interface TiePart { groundY?: number; host: string; shape: TieShape; along: number; local: THREE.Matrix4 }
 export interface Tie { key: string; parts: TiePart[] }
 export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
@@ -83,6 +84,16 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
     if (f.cable) return [];
     const p = spot.get(pairKey(f.a, f.b)), a = byId.get(f.a), b = f.b === 'ground' ? null : byId.get(f.b); if (!p || !a || a.sling || b === undefined) return [];
     const parts: TiePart[] = [], P = new THREE.Vector3(...p), iron = f.kind === 'iron';
+    if (f.hinge) {
+      // Keep the barrel attached to the leaf. Its support may be split
+      // into several pieces during a siege, or the rope alone may be cut.
+      const { leaf, at } = hingeSeat(a, b, p);
+      P.set(...at);
+      const span = leaf.kind === 'plank' ? sizeOf(leaf)[2] + .08 : .48;
+      const local = new THREE.Matrix4().compose(P, new THREE.Quaternion(...pieceQ(leaf)),
+        new THREE.Vector3(1, 1, span)).premultiply(frame(leaf).invert());
+      parts.push({ host: leaf.id, shape: 'hinge', along: local.elements[shapeOfPart(leaf) === 'log' ? 13 : 12], local });
+    }
     if (f.kind === 'mortar') {
       const m = frame(a), inv = m.clone().invert(), l = P.clone().applyMatrix4(inv), box = new THREE.Matrix4();
       if (b && a.kind === 'wedge' && b.kind === 'wedge') { const s = Math.sign(l.x) || 1; box.compose(new THREE.Vector3(s * 0.343, 0, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * 0.225), new THREE.Vector3(0.05, 0.494, 0.492)); }
@@ -100,14 +111,14 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));
       // A diagonal brace needs a level shoe. Tilting the pegs with the
       // timber used to leave the upper pair hovering over the soil.
-      if (foot && h.kind === 'brace') {
+      if (foot && (h.kind === 'brace' || h.roll)) {
         parts.push({host: h.id, shape: iron ? 'footIron' : 'footRope', along: y, local, groundY: p[1]});
         parts.push({host: h.id, shape: 'mound', along: y, local, groundY: p[1]});
         continue;
       }
       parts.push({ host: h.id, shape: foot ? (iron ? 'footIron' : 'footRope') : iron ? 'strap' : 'rope', along: y, local }); if (foot && post) parts.push({ host: h.id, shape: 'mound', along: y, local });
     }
-    return [{ key: [f.a, f.b].sort().join('|'), parts }];
+    return [{ key: f.hinge ? 'hinge:' + f.id : [f.a, f.b].sort().join('|'), parts }];
   });
 }
 
@@ -136,7 +147,7 @@ export class Painter {
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
-    rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
+    rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
     caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),

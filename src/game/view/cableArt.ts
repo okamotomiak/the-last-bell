@@ -162,11 +162,11 @@ export function lash(
 
 /** The axle is normal to the current rope plane. Wheel rotation comes
  * from rope travel, without any wall-clock or accumulated animation state. */
-export function drawCable(route: Route, draw: Stroke, color: string) {
+export function drawCable(route: Route, draw: Stroke, color: string, physicalSpan?: number) {
   const {path,rollers}=route;
   let length=0;
   for(let i=1;i<path.length;i++)length+=path[i].pos.distanceTo(path[i-1].pos);
-  const slack=Math.max(0,route.length-length);
+  const slack=Math.max(0,route.length-(physicalSpan ?? length));
   for(const i of [0,path.length-1]){
     const {pos:tip,tied}=path[i];
     if(tied)continue;

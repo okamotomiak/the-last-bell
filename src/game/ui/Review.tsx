@@ -1,6 +1,7 @@
 'use client';
 import {indexOf as replayIndex} from '../recording.ts';
 import {weightOfGear} from '../../sim/fittings.ts';
+import { bridgeHoist } from '../hoist.ts';
 import { SaveTrap } from './TrapPlans.tsx';
 import { Ropes } from './Ropes.tsx';
 import { toRoad } from '../campaign/navigation.ts';
@@ -13,7 +14,7 @@ import { cost, isBow, isTrap, isKind, label, pieceLabel, type EngineType, type U
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump } from '../actions.ts';
-import { alive, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, type Recording } from '../recording.ts';
+import { alive, ropeReleased, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
 import { treatment } from '../trials.ts';
 import { MANY, squadOf } from '../squad.ts';
@@ -91,6 +92,33 @@ function Runs({ r }: { r: Recording }) {
     </>
   );
 }
+function BridgeOrder({r, deck, tick}: {r: Recording; deck: string; tick: number}) {
+  const rig = useMemo(() => bridgeHoist(r.blueprint, deck), [r.blueprint, deck, r.blueprint.fastenings, r.blueprint.pieces]);
+  if (!rig) return null;
+  const index = replayIndex(r);
+  const cut = (id: string) => ropeReleased(index.ties.get(id), -Infinity, tick);
+  if (cut(rig.axle.id) || cut(rig.haul.id) || index.liveSlot(rig.weight.id, tick) == null)
+    return <small>Bridge hoist broken</small>;
+  const lower = rig.lower && !cut(rig.lower.line.id) ? rig.lower : undefined;
+  const action = lower ?? rig.raise;
+  if (cut(action.line.id)) return <small>Counterweight released · spent this raid</small>;
+  const id = action.lever.id;
+  const body = r.bodies[index.liveSlot(id, tick) ?? -1];
+  if (!body || body.fitting?.inactive) return <small>Bridge lever unavailable</small>;
+  const event = index.mechanismAt(body,tick);
+  const motion = event?.mechanism ?? body.fitting?.motion;
+  const busy = event?.device === 'walk';
+  if (motion?.used || motion?.cuts?.includes('line:' + action.line.id))
+    return <small>Bridge lever disconnected</small>;
+  return <section className="rig-controls">
+    <button type="button" className="btn" onClick={() => order({type:'lever', id, cancel:busy})}>
+      {busy ? 'Cancel lever order' : lower ? 'Lower bridge' : 'Raise bridge'}
+    </button>
+    <small>{busy ? 'Defender on the way' : event?.type === 'refused' ? 'No free guard or mason can reach the lever.'
+      : lower ? 'Send a guard or mason to release the deck.' : 'Drop the counterweight to pull the deck up. One lift per raid.'}</small>
+  </section>;
+}
+
 /** The story of one piece or person, up to where the replay stands. */
 export function Picked({ children }: { children?: ReactNode }) {
   useTick(); const { sel, rec: r, set, phase, isolate, panel } = usePick('sel', 'rec', 'set', 'phase', 'isolate', 'panel');
@@ -127,6 +155,7 @@ export function Picked({ children }: { children?: ReactNode }) {
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
         : <p>Not in the yard yet</p>) : <p>{name && <span className="dim">{label(sel)} · </span>}{typeof line === 'string' ? namesIn(line, r) : line}</p>}
       {b && !person && <SaveTrap key={'save-' + root} id={root} bp={r.blueprint} />}
+      {phase === 'run' && !r.result && b?.type === 'plank' && !g && alive(b,c) && <BridgeOrder r={r} deck={sel} tick={c} />}
       <Ropes key={root} id={root} />
       {fitting&&g&&<small className="dim">{weightOfGear({...fitting,motion})} kg{g.kind==='plate'?' · Trips at '+g.threshold+' kg':''}{motion?.used?' · Spent this raid':''}{motion?.jam?' · '+motion.jam:''}</small>}
       {official&&g?.kind==='lever'&&<button type="button" className="btn" onClick={()=>order({type:'lever',id:sel,cancel:evt?.device==='walk'})}>{evt?.device==='walk'?'Cancel lever order':'Send guard or mason'}</button>}

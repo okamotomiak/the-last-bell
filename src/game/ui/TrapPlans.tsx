@@ -1,18 +1,13 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
-import { create } from 'zustand';
-import { cost, type Blueprint } from '../../sim/model.ts';
+import { useMemo, useState } from 'react';
+import { cost, SPEC, type Blueprint } from '../../sim/model.ts';
 import { constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { pickTool } from '../actions.ts';
-import { deleteTrapPlan, extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
+import { extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
 import { openDesigner } from '../designMode.ts';
+import { canOpen } from '../designer.ts';
 import { Icon } from './icons.tsx';
-
-const usePlans = create<{ plans: TrapPlan[] }>(() => ({ plans: [] }));
-async function refresh() {
-  usePlans.setState({ plans: await loadTrapPlans() });
-}
 
 export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSaved?: (name:string)=>void }) {
   const [name, setName] = useState<string | null>(null);
@@ -35,7 +30,6 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
       const exists = (await loadTrapPlans()).some((p) => p.name.toLowerCase() === name.trim().toLowerCase());
       if (exists && !confirm) return setConfirm(true);
       if (!(await saveTrapPlan({ ...shape, name: name.trim() }))) return say('Could not save the trap in this browser.');
-      await refresh();
       setName(null);
       setConfirm(false);
       onSaved?.(name.trim());
@@ -88,104 +82,55 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
   );
 }
 
-function choose(plan?: TrapPlan) {
+export async function armPlan(plan: TrapPlan) {
+  const g = useGame.getState();
+  if (g.screen === 'title') await g.open('sandbox');
+  // The original brush handles snapping, wall hooks, costs and repeating
+  // placement. Keep the full blueprint for an assembly or a raised part.
+  const p = plan.pieces[0];
+  const single = plan.pieces.length === 1 && !plan.fastenings.length && !p.mounted &&
+    !p.x && !p.z && !p.roll && p.y === SPEC[p.kind].size[1] / 2;
+  const native = single && (p.kind === 'gate' || p.kind === 'logroll') ? p.kind : undefined;
+  pickTool(native ?? 'logroll');
   const game = useGame.getState();
-  game.set({ wall: { ...game.wall, plan, swing: undefined, deadfall: undefined }, yaw: 0, tag: null, toast: null });
-}
-
-export async function armPlan(plan:TrapPlan){
-  await refresh();
-  const g=useGame.getState();
-  if(g.screen==='title')await g.open('sandbox');
-  pickTool('logroll');
-  choose(plan);
+  game.set({
+    wall: { ...game.wall, plan: native ? undefined : plan, swing: undefined, deadfall: undefined },
+    yaw: native ? p.yaw : 0, tag: null, toast: null,
+  });
 }
 
 /** The trap designer's own place at the head of the build bar: bronze, so it reads as a destination, not a piece. */
 export const DesignerTile = () => <button type="button" className="tile designer-tile" aria-label="Trap designer" title="Design and test a trap" onClick={()=>openDesigner()}>
   <img src="/ui/icons/designer.webp" alt="" width={34} height={34} draggable={false}/><span>Trap designer</span></button>;
 
-export function TrapTile({designer=true}:{designer?:boolean}) {
-  const plans = usePlans((s) => s.plans);
-  const on = useGame((g) => g.tool === 'logroll' && !!g.wall.plan);
-  useEffect(() => {
-    void refresh();
-  }, []);
-  return <>{designer && <button type="button" className="tile" aria-label="Trap designer" onClick={()=>openDesigner()}>
-    <img src="/ui/icons/designer.webp" alt="" width={40} height={40} draggable={false}/><span>Designer</span><i>Build a trap</i>
-    </button>}{plans.length>0 && (
-    <button
-      type="button"
-      className="tile"
-      title="Saved trap blueprints"
-      aria-pressed={on}
-      aria-label="Saved trap blueprints"
-      onClick={() => {
-        if (on) pickTool('select');
-        else {
-          pickTool('logroll');
-          choose(plans[0]);
-        }
-      }}
-    >
+export function TrapTile() {
+  const on = useGame(g => g.tool === 'gate' || g.tool === 'logroll');
+  return (
+    <button type="button" className="tile" aria-pressed={on} aria-label="Plans"
+      title="Place a gate, log roll or trap. Edit a starter or open a saved blueprint."
+      onClick={() => openDesigner({files:true})}>
       <img src="/ui/icons/plans.webp" alt="" width={40} height={40} draggable={false} />
       <span>Plans</span>
-      <i>{plans.length} saved</i>
+      <i>Gates &amp; traps</i>
     </button>
-  )}</>;
+  );
 }
 
 export function TrapPicker() {
-  const plans = usePlans((s) => s.plans);
-  const plan = useGame((g) => g.wall.plan);
-  const supplies = useGame((g) => g.ledger);
-  const [removing, remove] = useState(false);
-  if (!plans.length) return null;
-  const issue = plan && supplies && constructionIssue(plan, supplies);
-  const drop = async () => {
-    if (!removing) return remove(true);
-    if (!plan || !(await deleteTrapPlan(plan.name))) return useGame.getState().say('Could not delete this plan.');
-    choose();
-    remove(false);
-    await refresh();
-  };
+  const plan = useGame(g => g.wall.plan);
+  const supplies = useGame(g => g.ledger);
+  if (!plan) return null;
+  const issue = supplies && constructionIssue(plan, supplies);
   return (
     <div className="choose panel trap-picker">
-      <label>
-        Saved traps
-        <select
-          aria-label="Saved traps"
-          value={plan?.name ?? ''}
-          onChange={(e) => {
-            choose(plans.find((p) => p.name === e.target.value));
-            remove(false);
-          }}
-        >
-          <option value="">Standard traps</option>
-          {plans.map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {plan && (
-        <div className="tools">
-          <small className={issue && !removing ? 'bad' : undefined}>
-            {removing ? 'Delete this plan?' : issue || (supplies ? priceText(priceOf(plan)) :
-              plan.pieces.length + (plan.pieces.length === 1 ? ' piece' : ' pieces') + ' · ' + cost(plan) + ' credits')}
-          </small>
-          {plan.workshop&&!removing&&<button type="button" className="btn" onClick={()=>openDesigner({plan})}>Edit design</button>}
-          <button type="button" className="btn" onClick={drop}>
-            {removing ? 'Yes, delete' : 'Delete'}
-          </button>
-          {removing && (
-            <button type="button" className="btn" onClick={() => remove(false)}>
-              Cancel
-            </button>
-          )}
-        </div>
-      )}
+      <b>{plan.name}</b>
+      <div className="tools">
+        <small className={issue ? 'bad' : undefined}>
+          {issue || (supplies ? priceText(priceOf(plan)) : cost(plan) + ' credits')}
+        </small>
+        {canOpen(plan) && <button className="btn" onClick={() => openDesigner({plan})}>Edit design</button>}
+        <button className="btn" onClick={() => openDesigner({files:true})}>Change plan</button>
+      </div>
     </div>
   );
 }

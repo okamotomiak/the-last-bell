@@ -14,7 +14,8 @@ import {
   type Piece,
   type V3,
 } from '../../sim/model.ts';
-import { brushPart, measures, sized, shiftParts, resizeParts, turnPart, type Change } from '../workshopEdits.ts';
+import { canTilt } from '../../sim/model.ts';
+import { brushPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
 import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
@@ -22,6 +23,8 @@ import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
 import { knots, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
 import { Icon } from './icons.tsx';
+import { toolHelp } from './designHints.ts';
+import { jointHelp, jointHint, jointOptions, jointValue } from './jointHelp.ts';
 import type { Brush, Tool } from './DesignBoard.tsx';
 import type { Film } from './DesignScene.tsx';
 
@@ -46,6 +49,8 @@ const labels: Record<Tool, string> = {
   signal: 'Cord',
   post: 'Post',
   tree: 'Tree',
+  gate: 'Gate',
+  logroll: 'Log rack',
   beam: 'Log',
   sawn: 'Beam',
   chain: 'Chain',
@@ -83,6 +88,7 @@ export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; cho
       type="button"
       className="stock-choice"
       aria-label={labels[t]}
+      aria-description={toolHelp[t]}
       data-focus={mark || undefined}
       data-stock={t}
       aria-pressed={tool === t}
@@ -259,6 +265,8 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
               <circle cx={x} cy={y} r="4" fill="#192524" stroke="#f5cd83" strokeWidth="2" />
               <rect
                 x={x}
+                data-label={'Section ' + (i+1)}
+                aria-description="Select this stretch of rail to edit its length and slope. The red mark shows the cart stop."
                 width={(218 * s.run) / length}
                 height="76"
                 fill="transparent"
@@ -515,7 +523,7 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
     <div className="bench-stack">
       {!p.tree && !fit && (
         <b>
-          {mass(p)} kg · {pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
+          {p.kind !== 'gate' && p.kind !== 'logroll' && mass(p) + ' kg · '}{pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
           {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST.iron + ' foot' : ''}
         </b>
       )}
@@ -532,10 +540,14 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
           <input type="checkbox" checked={foot} onChange={(e) => set({ ...brush, foot: e.target.checked })} /> Fix foot with iron
         </label>
       )}
-      {!fit && !['tree', 'post'].includes(stock) && (
+      {!fit && stock !== 'tree' && (
         <button className="btn" onClick={() => set({ ...brush, yaw: (yaw + 90) % 360 })}>
           <Icon n="turn" size={20} /> Turn · {yaw}°
         </button>
+      )}
+      {!fit && canTilt(p) && (
+        <NumberStep label="Tilt" value={p.roll ?? 0} min={-90} max={90} unit="°" step={5}
+          change={(angle) => set({ ...brush, ...(stock === 'brace' ? {roll: angle} : {tilt: angle}) })} />
       )}
       {!fit && stock === 'brace' && (
         <button className="btn" onClick={() => set({ ...brush, roll: -roll })}>
@@ -545,6 +557,8 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
       <small>
         {fit
           ? 'Pick two supports or a post and the ground. Drag either end later with Move.'
+          : stock === 'gate' ? 'Opens and shuts on order. Keep the space above it clear. Choose Rail gate for custom travel.'
+          : stock === 'logroll' ? 'Trip on the ground, or place this rack alone on a wall edge in the yard for a guard to release.'
           : stock === 'sawn'
             ? 'A flat face for a crossbeam or track. Use Log for a round piece that rolls.'
             : stock === 'beam'
@@ -741,7 +755,7 @@ export function Selection({
   return (
     <div className="bench-stack">
       <b>
-        {label(p.id)} · {p.tree ? 'Rooted' : mass(p) + ' kg · ' + pieceCost(p) + ' credits'}
+        {label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
       </b>
       {!film && (
         <>
@@ -789,7 +803,7 @@ export function Selection({
               />
             ),
           )}
-          {p.kind !== 'post' && (
+          {!p.tree && (
             <NumberStep
               label="Turn"
               value={p.yaw}
@@ -800,38 +814,52 @@ export function Selection({
               change={(yaw) => move({ ...p, yaw })}
             />
           )}
-          {p.kind === 'brace' && (
+          {canTilt(p) && (
             <NumberStep
-              label="Tilt"
+              label={p.kind === 'plank' && contacts.some(j => j.b === 'ground' && j.tie?.hinge) ? 'Start angle' : 'Tilt'}
               value={p.roll ?? 0}
               min={-90}
               max={90}
               unit="°"
               step={5}
-              change={(roll) => move({ ...p, roll })}
+              change={(angle) => apply(tiltPart(bp, p, angle), p.id)}
             />
           )}
-          {contacts.map((j) => (
-            <label key={j.a + j.b} className="bench-joint">
-              {label(j.a === p.id ? j.b : j.a)}
-              <select
-                aria-label={'Joint to ' + label(j.a === p.id ? j.b : j.a)}
-                value={j.tie?.pivot ? 'pin' : (j.tie?.kind ?? 'free')}
-                onChange={(e) => edit(join(bp, j, e.target.value as JointChoice), p.id)}
-              >
-                <option value="free">Loose</option>
-                {j.stone ? (
-                  <option value="mortar">Mortar</option>
-                ) : (
-                  <>
-                    <option value="iron">Iron</option>
-                    <option value="pin">Pin · swivel</option>
-                    <option value="rope">Lash</option>
-                  </>
-                )}
-              </select>
-            </label>
-          ))}
+          {contacts.map((j) => {
+            const target = label(j.a === p.id ? j.b : j.a);
+            const value = jointValue(j.tie);
+            const hint = jointHint(value, j.b === 'ground');
+            return (
+              <label key={j.a + j.b} className="bench-joint" data-label={target} aria-description={hint}>
+                {target}
+                <select
+                  aria-label={'Joint to ' + target}
+                  aria-description={hint}
+                  value={value}
+                  onChange={(e) => edit(join(bp, j, e.target.value as JointChoice), p.id)}
+                >
+                  {jointOptions(j.stone).map((key) => (
+                    <option key={key} value={key} title={jointHint(key, j.b === 'ground')}>
+                      {jointHelp[key].name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
+          {contacts.some(j=>j.b==='ground') && <small className="ground-tip">
+            {jointHint(jointValue(contacts.find(j=>j.b==='ground')?.tie),true)}
+          </small>}
+          {contacts.length > 0 && (
+            <details className="bench-joint-help">
+              <summary>Which joint should I use?</summary>
+              {Array.from(new Set(contacts.flatMap((j) => jointOptions(j.stone)))).map((key) => (
+                <p key={key}>
+                  <strong>{jointHelp[key].name}</strong> {jointHint(key,contacts.every(j=>j.b==='ground'))}
+                </p>
+              ))}
+            </details>
+          )}
           {ties.map((f) => (
             <button key={f.id} className="btn" onClick={() => activate('select', f.id)}>
               {f.rig?.wire ? 'Linked ' : ''}

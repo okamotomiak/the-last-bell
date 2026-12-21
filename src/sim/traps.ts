@@ -320,6 +320,7 @@ export class Traps {
       hit.add(u);
       // A standard rack at running speed still deals two HP to ordinary troops.
       const damage = Math.max(1, Math.round(strength / 4.25), crushing(b.rb.mass(), approach, S.T.crush));
+      S.units.fling(u, velocity, b.rb.mass());
       S.units.hurt(u, damage, by, 'Crushed by a rolling log', 'blow', undefined, velocity);
       if (u.hp > 0 && u.state !== 'fallen' && u.state !== 'recovering') S.units.topple(u, 'Bowled over by a rolling log', by);
     }

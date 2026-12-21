@@ -1,5 +1,6 @@
 // The bench is a blank level. Every part, knot and joint is an ordinary game
 // object. No assembly type or procedure is stored in the plan.
+import { hingeSeat } from '../sim/hinge.ts';
 import { plan } from '../sim/layout.ts';
 import {
   aabbHalf,
@@ -33,7 +34,8 @@ import type { TrapPlan } from './trapPlans.ts';
 
 import { trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
 export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
-export const parts = [...timberParts,...fittingTools] as const;
+export const mechanismParts = ['gate', 'logroll', ...fittingTools] as const;
+export const parts = [...timberParts, ...mechanismParts] as const;
 export type Stock = (typeof parts)[number];
 export const bench: Scenario = {
   ...siegeScenario({ ...SIEGE0, large: true, engines: [] }),
@@ -96,7 +98,7 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
   p.z = grid(pos[2]);
   const h = half(p)[1];
   p.y = grid(pos[1]);
-  if (p.tree) p.y = h;
+  if (p.tree || p.kind === 'logroll' || p.kind === 'gate') p.y = h;
   else if (seat) p.y = restY(p, bp.pieces, []);
   else {
     let distance = snap ? 0.29 : 0.045;
@@ -203,16 +205,18 @@ export function joints(bp: Blueprint) {
     .filter((c) => canFasten(c, (id) => kinds.get(id)))
     .map((c) => {
       const tie = bp.fastenings.find((f) => !f.cable && pairKey(f.a, f.b) === pairKey(c.a, c.b));
-      return { ...c, tie, stone: isStone(kinds.get(c.a)) };
+      const p = tie?.hinge ? hingeSeat(bp.pieces.find(q => q.id === tie.a)!,
+        bp.pieces.find(q => q.id === tie.b) ?? null, c.p).at : c.p;
+      return { ...c, p, tie, stone: isStone(kinds.get(c.a)) };
     });
 }
-export type JointChoice = 'pin' | 'iron' | 'mortar' | 'free' | 'rope';
+export type JointChoice = 'hinge' | 'pin' | 'iron' | 'mortar' | 'free' | 'rope';
 export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blueprint | string {
   const at = joints(bp).find((q) => pairKey(q.a, q.b) === pairKey(spot.a, spot.b));
   if (!at) return 'Pick two touching parts.';
   const fastenings = bp.fastenings.filter((f) => f !== at.tie);
   if (choice !== 'free') {
-    const kind = choice === 'pin' ? 'iron' : choice;
+    const kind = choice === 'pin' || choice === 'hinge' ? 'iron' : choice;
     const find = (id: string) => bp.pieces.find((q) => q.id === id)?.kind;
     if (!fastenKinds(find(at.a), find(at.b)).includes(kind)) return 'This joint needs a different fastening.';
     fastenings.push({
@@ -221,6 +225,7 @@ export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blu
       b: at.b,
       kind,
       ...(choice === 'pin' && { pivot: true }),
+      ...(choice === 'hinge' && { hinge: true }),
     });
   }
   return { ...bp, fastenings };
@@ -229,6 +234,7 @@ export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blu
 // Outer eyes give broad decks two independent edges, instead of a single
 // centre line which would make it impossible to control roll.
 export function eyes(p: Piece): Knot[] {
+  if (p.kind === 'gate' || p.kind === 'logroll') return [];
   const dims = sizeOf(p),
     axis = dims[1] > dims[0] ? 1 : 0;
   const width = dims[2] > 0.44 && !p.tree;

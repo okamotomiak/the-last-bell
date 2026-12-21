@@ -1,12 +1,13 @@
 'use client';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as T from 'three';
-import type { Blueprint, Piece, V3 } from '../../sim/model.ts';
+import type { Yard } from '../designYard.ts';
+import type { Blueprint, Piece, Scenario, V3 } from '../../sim/model.ts';
 import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
 import { anchorShift, alive, frameAt, indexOf, POSE, pose, ropeRelease, ropeVersions, type Recording } from '../recording.ts';
-import { Painter, pieceThing, makeTies } from '../view/painter.ts';
+import { Painter, pieceThing, stillThings, makeTies } from '../view/painter.ts';
 import { loadKit } from '../view/field-kit.ts';
 import { loadRetinue } from '../view/retinue.ts';
 import { loadStonewatch } from '../view/stonewatch.ts';
@@ -19,7 +20,7 @@ import { loadLayer } from '../view/heat.ts';
 import { heatColor, type StressMode } from '../stressRead.ts';
 import type { Space } from './designerSpace.ts';
 
-export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
+export function linesAt(bp: Blueprint, rec: Recording | null, tick: number, sc: Scenario = bench) {
   const pieces = new Map(bp.pieces.map((p) => [p.id, p]));
   const routes = rec
     ? ropeVersions(rec.blueprint, rec.cableEdits).filter((q) => q.from <= tick && q.until > tick)
@@ -46,7 +47,7 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
         end.pos.applyQuaternion(rot.fromArray(xf, 3)).add(pt.fromArray(xf));
       }
     const points = ends.map((a) => a.pos.toArray() as V3);
-    const wire = f.rig?.wire ? wirePoints(first, bench, f.rig) : undefined;
+    const wire = f.rig?.wire ? wirePoints(first, sc, f.rig) : undefined;
     const segments: [V3, V3][] = [];
     if (!release) drawCable(
       route,
@@ -66,6 +67,7 @@ export interface Film {
   tension: Record<string, number>;
 }
 type Props = {
+  background?: Scenario;
   space: Space;
   bp: Blueprint;
   ghost?: Piece;
@@ -78,12 +80,12 @@ type Props = {
   trial?: Stress;
 };
 
-function sceneFor(canvas: HTMLCanvasElement, capacity: number) {
+function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scenario) {
   const r = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
-  r.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  r.setPixelRatio(background ? 1 : Math.min(devicePixelRatio, 1.6));
   r.toneMapping = T.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.14;
-  r.shadowMap.enabled = true;
+  r.shadowMap.enabled = !background;
   r.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(),
     painter = new Painter();
@@ -108,6 +110,20 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number) {
   scene.add(chains);
   cord.frustumCulled = false;
   scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group);
+  // In the planning layer show the exact solid bounds of raised ground.
+  const land = background && new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(),
+    background.terrain.length + (background.moats?.length ?? 0));
+  if (land && background) {
+    land.count = 0;
+    const box = (at:V3, size:V3, tint:string) => {
+      land.setMatrixAt(land.count,new T.Matrix4().makeScale(...size).setPosition(...at));
+      land.setColorAt(land.count++,new T.Color(tint));
+    };
+    for (const t of background.terrain) box(t.c,[t.h[0]*2,t.h[1]*2,t.h[2]*2],t.as?'#aaa593':'#858862');
+    for (const m of background.moats ?? []) box([(m.x0+m.x1)/2,-.06,(m.z0+m.z1)/2],[m.x1-m.x0,.1,m.z1-m.z0],'#3186ab');
+    scene.add(land);
+    floor.visible=false;
+  }
   let active = true,
     redraw = () => {};
   painter.workshop(()=>active,()=>redraw());
@@ -205,7 +221,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number) {
         const tick = film?.tick ?? 0;
         const rec = film?.rec?.frames.length ? film.rec : null;
         drawTrees(bp, rec, tick, moving ? ghost?.id : undefined);
-        const still = rec ? [] : bp.pieces.filter((p) => !moving || p.id !== ghost?.id).map((p) => pieceThing(p));
+        const still = rec ? [] : background ? stillThings(bp, background) : bp.pieces.filter((p) => !moving || p.id !== ghost?.id).map((p) => pieceThing(p));
         painter.paint({
           time: tick / HZ,
           dt: 1 / 60,
@@ -273,6 +289,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number) {
       trees.clear();
       colorLayer?.dispose();
       painter.dispose();
+      if (land) { land.dispose(); land.geometry.dispose(); land.material.dispose(); }
       floor.geometry.dispose();
       floor.material.dispose();
       light.shadow.dispose();
@@ -289,19 +306,40 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number) {
 export function DesignScene(props: Props) {
   const el = useRef<HTMLCanvasElement>(null);
   const art = useRef<ReturnType<typeof sceneFor> | null>(null);
-  const ties = useMemo(() => makeTies(props.bp, []), [props.bp]);
+  const ties = useMemo(() => makeTies(props.bp, props.background?.terrain ?? []), [props.bp, props.background]);
   // Keep the normal allocation for small builds. Grow in buckets for large
   // assemblies so the renderer doesn't silently cut off the end of a line.
   const spans = props.routes.reduce((n, r) => n + r.route.path.length - 1, 0);
   const capacity = 12288 * 2 ** Math.ceil(Math.log2(Math.max(1, spans * 80 / 12288)));
   useLayoutEffect(() => {
-    const scene = sceneFor(el.current!, capacity);
+    const scene = sceneFor(el.current!, capacity, props.background);
     art.current = scene;
     return () => {
       art.current = null;
       scene.dispose();
     };
-  }, [capacity]);
+  }, [capacity, props.background]);
   useLayoutEffect(() => art.current?.draw(props, ties), [props, ties]);
-  return <canvas ref={el} aria-label="3D working model" />;
+  return <canvas ref={el} className={props.background ? 'yard-layer' : undefined}
+    aria-label={props.background ? 'Existing yard' : '3D working model'} />;
 }
+
+// Cache the static pass across cursor moves. Independent IDs, depth and
+// picking keep the draft accessible even behind an existing wall.
+export const YardLayer = memo(function YardLayer({yard,space}:{yard:Yard;space:Space}) {
+  const {bp,sc,centre,floor}=yard;
+  const routes=useMemo(()=>linesAt(bp,null,0,sc),[bp,sc]);
+  const camera=space.camera.clone();
+  camera.position.add(new T.Vector3(centre.x,floor,centre.z));
+  camera.updateMatrixWorld();
+  const {x0,x1,z0,z1}=sc.build;
+  const boundary=[[x0,z0],[x0,z1],[x1,z1],[x1,z0]].map(([x,z])=>{
+    const pt=space.screen([x-centre.x,-floor,z-centre.z]);
+    return pt.x+','+pt.y;
+  }).join(' ');
+  return <>
+    <DesignScene background={sc} bp={bp} space={{...space,camera}} routes={routes}/>
+    <svg className="design-overlay" aria-hidden="true"><polygon points={boundary}
+      fill="#d8c480" fillOpacity=".045" stroke="#eed293" strokeDasharray="8 5" strokeWidth="1.6"/></svg>
+  </>;
+});

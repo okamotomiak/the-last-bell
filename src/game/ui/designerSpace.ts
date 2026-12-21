@@ -161,7 +161,9 @@ export function fitView(state: ViewState, parts: Piece[], w: number, h: number):
   for (const p of parts)
     for (const i of [0, 1, 2]) {
       min[i] = Math.min(min[i], centre(p)[i] - half(p)[i]);
-      max[i] = Math.max(max[i], centre(p)[i] + half(p)[i]);
+      // The gate's collider is the leaf. Its frame and full travel extend above it.
+      const top = p.kind === 'gate' && i === 1 ? p.y - half(p)[1] + 5.5 : centre(p)[i] + half(p)[i];
+      max[i] = Math.max(max[i], top);
     }
   for (const p of parts) if (p.gear && flatbed(p.gear)) {
     for (const pt of railProfile(p.gear).points) {

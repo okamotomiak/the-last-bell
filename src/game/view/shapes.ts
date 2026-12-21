@@ -146,6 +146,14 @@ export const footRopeGeo = () => kit(k => { for (let i = 0; i < 3; i++) coil(k, 
 export const footIronGeo = () => kit(k => { band(k, 0.14, 0.018, { s: 'iron', c: COL.iron }); studs(k, 8, 0.09, 0.02); for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2 + 0.78, g = new THREE.BoxGeometry(0.16, 0.03, 0.09).toNonIndexed().rotateY(-a).getAttribute('position'), pts: number[][] = []; for (let j = 0; j < g.count; j++) pts.push([Math.cos(a), 0, Math.sin(a), g.getX(j) + Math.cos(a) * 0.08, g.getY(j) + 0.02, g.getZ(j) + Math.sin(a) * 0.08]); k.raw(pts, { s: 'iron', c: COL.ironL }); } });
 /** Ring of loose earth where a post goes into the ground. */
 export const moundGeo = () => kit(k => { const n = 9, q = (i: number, e: number) => { const a = (i / n) * PI * 2, w = 0.15 + 0.07 * hash(i % n, 3); return e ? [Math.cos(a), 0, Math.sin(a), Math.cos(a) * w, -0.02, Math.sin(a) * w] : [Math.cos(a) * 0.9, 0, Math.sin(a) * 0.9, 0, 0.07, 0]; }; for (let i = 0; i < n; i++) k.raw([q(i, 1), q(i, 0), q(i + 1, 0), q(i, 1), q(i + 1, 0), q(i + 1, 1)], { s: 'ground', c: '#7d6a4b' }); });
+export const hingeGeo = () => kit(k => {
+  k.bar([0, 0, -.5], [0, 0, .5], .055, { s: 'iron', c: '#37312c' });
+  for (const side of [-1, 1]) {
+    k.bar([0, 0, side * .26], [0, 0, side * .46], .081, { s: 'iron', c: COL.iron });
+    k.bar([0, 0, side * .45], [0, 0, side * .49], .086, { s: 'iron', c: '#af8244' });
+    k.bar([0, 0, side * .49], [0, 0, side * .52], .047, { s: 'iron', c: '#696259' });
+  }
+});
 export const loopGeo = (iron: boolean) => kit(k => { if (iron) k.box(0, 1, 1, { s: 'iron', c: COL.iron }, -0.018, true); else for (const x of [-0.04, 0, 0.04]) { const b = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let i = 0; i < b.count; i++) pts.push([0, b.getY(i), b.getZ(i), x + b.getX(i) * 0.034, Math.sign(b.getY(i)) * 0.02, Math.sign(b.getZ(i)) * 0.02]); k.raw(pts, { s: 'rope', c: x ? COL.rope : '#bfa573' }); } });
 export const mortarGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: COL.mortar }, 0.002, true));
 export const linkGeo = () => kit(k => {
