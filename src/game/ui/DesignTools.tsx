@@ -14,7 +14,8 @@ import {
   type Piece,
   type V3,
 } from '../../sim/model.ts';
-import { brushPart, measures, sized, shiftParts, resizeParts, tiltDeck, turnPart, type Change } from '../workshopEdits.ts';
+import { canTilt } from '../../sim/model.ts';
+import { brushPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
 import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
@@ -537,10 +538,14 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
           <input type="checkbox" checked={foot} onChange={(e) => set({ ...brush, foot: e.target.checked })} /> Fix foot with iron
         </label>
       )}
-      {!fit && !['tree', 'post'].includes(stock) && (
+      {!fit && stock !== 'tree' && (
         <button className="btn" onClick={() => set({ ...brush, yaw: (yaw + 90) % 360 })}>
           <Icon n="turn" size={20} /> Turn · {yaw}°
         </button>
+      )}
+      {!fit && canTilt(p) && (
+        <NumberStep label="Tilt" value={p.roll ?? 0} min={-90} max={90} unit="°" step={5}
+          change={(angle) => set({ ...brush, ...(stock === 'brace' ? {roll: angle} : {tilt: angle}) })} />
       )}
       {!fit && stock === 'brace' && (
         <button className="btn" onClick={() => set({ ...brush, roll: -roll })}>
@@ -794,7 +799,7 @@ export function Selection({
               />
             ),
           )}
-          {p.kind !== 'post' && (
+          {!p.tree && (
             <NumberStep
               label="Turn"
               value={p.yaw}
@@ -805,26 +810,15 @@ export function Selection({
               change={(yaw) => move({ ...p, yaw })}
             />
           )}
-          {p.kind === 'plank' && !p.gear && !p.sling && contacts.some(j => j.b === 'ground' && j.tie?.hinge) && (
+          {canTilt(p) && (
             <NumberStep
-              label="Start angle"
+              label={p.kind === 'plank' && contacts.some(j => j.b === 'ground' && j.tie?.hinge) ? 'Start angle' : 'Tilt'}
               value={p.roll ?? 0}
               min={-90}
               max={90}
               unit="°"
               step={5}
-              change={(angle) => apply(tiltDeck(bp, p, angle), p.id)}
-            />
-          )}
-          {p.kind === 'brace' && (
-            <NumberStep
-              label="Tilt"
-              value={p.roll ?? 0}
-              min={-90}
-              max={90}
-              unit="°"
-              step={5}
-              change={(roll) => move({ ...p, roll })}
+              change={(angle) => apply(tiltPart(bp, p, angle), p.id)}
             />
           )}
           {contacts.map((j) => {

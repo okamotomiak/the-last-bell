@@ -111,7 +111,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));
       // A diagonal brace needs a level shoe. Tilting the pegs with the
       // timber used to leave the upper pair hovering over the soil.
-      if (foot && h.kind === 'brace') {
+      if (foot && (h.kind === 'brace' || h.roll)) {
         parts.push({host: h.id, shape: iron ? 'footIron' : 'footRope', along: y, local, groundY: p[1]});
         parts.push({host: h.id, shape: 'mound', along: y, local, groundY: p[1]});
         continue;

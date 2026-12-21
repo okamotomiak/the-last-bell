@@ -1,9 +1,10 @@
 'use client';
+import { counterweightBridge } from '../hoist.ts';
 import { workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
-import { shiftParts, turnPart, mirror, type Change } from '../workshopEdits.ts';
-import { cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
+import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
+import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
@@ -221,7 +222,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     const next = f ?? (t === 'select' ? selected : undefined);
     set((current) => ({ ...current, selected: next, group: next === selected ? group : undefined }));
     inspect(t === 'select' && !!next);
-    if (parts.some((k) => k === t)) configure({ ...brush, stock: t as Stock, lift: 0 });
+    if (parts.some((k) => k === t)) configure({ ...brush, stock: t as Stock, tilt: t === brush.stock ? brush.tilt : undefined, lift: 0 });
     if (t === 'entry' || (t === 'wire' && f)) changeView('Top');
   }
   function edit(next: Blueprint | string, id?: string) {
@@ -293,7 +294,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       manual: k === 'brace',
       lift: 0,
       yaw: p.yaw,
-      roll: p.roll ?? 45,
+      roll: k === 'brace' ? p.roll ?? 45 : brush.roll,
+      tilt: k === 'brace' ? undefined : p.roll,
       foot: bp.fastenings.some((f) => f.a === p.id && f.b === 'ground'),
     });
   }
@@ -470,7 +472,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       } else if (action === 'tilt') {
         const tilt = (roll: number) => Math.max(-90, Math.min(90, roll + (e.shiftKey ? -5 : 5)));
         if (stock && tool === 'brace') configure({ ...brush, manual: true, roll: tilt(brush.roll) });
-        else if (part?.kind === 'brace') apply(turnPart(bp, { ...part, roll: tilt(part.roll ?? 0) }), part.id);
+        else if (stock && canTilt(brushPart(bp, brush))) configure({ ...brush, tilt: tilt(brush.tilt ?? 0) });
+        else if (!stock && part && canTilt(part)) apply(tiltPart(bp, part, tilt(part.roll ?? 0)), part.id);
       } else if (action === 'remove' && selected) remove(selected);
       else if (action === 'copy' && part) copy(part);
       else if (action === 'snap') latch(!snap);
@@ -1096,6 +1099,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               <button className="btn" onClick={() => leave(() => restore())}>
                 New design
               </button>
+              <div className="bench-file">
+                <div>
+                  <b>Counterweight bridge</b>
+                  <small>Example · Place the hinge at the bank. Add a guard or mason near the levers. Lower once, then raise once.</small>
+                </div>
+                <button className="btn" onClick={() => leave(() => { restore(counterweightBridge()); changeView('Angle'); })}>
+                  Open example
+                </button>
+              </div>
               {!plans.length && <p>Save a design here to use it again in any yard with enough space and supplies.</p>}
               {plans.map((p) => (
                 <div className="bench-file" key={p.name}>

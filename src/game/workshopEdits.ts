@@ -1,6 +1,7 @@
 // Editor constraints work in blueprint space. Simulation forces are never used
 // to move a running structure. A successful edit is one immutable undo step.
 import {
+  canTilt,
   cableError,
   contacts,
   cutError,
@@ -23,6 +24,7 @@ import {
   type V3,
 } from '../sim/model.ts';
 import { add, dot, len, mul, qinv, rot, sub } from '../sim/math.ts';
+import { hingeSeat } from '../sim/hinge.ts';
 import { startHeight, firstRun } from '../sim/rail.ts';
 import { bench, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
 import { knots, lengthOf, wireShift, type Knot } from './ropeEditor.ts';
@@ -80,6 +82,7 @@ export type StockBrush = {
   yaw: number;
   postHeight: number;
   roll: number;
+  tilt?: number;
   foot: boolean;
   cuts?: Cuts;
   settings?: Partial<Record<Fitting, Gear>>;
@@ -91,6 +94,7 @@ export function brushPart(bp: Blueprint, b: StockBrush) {
   if (p.tree) return p;
   if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
+  if (canTilt(p) && p.kind !== 'brace' && b.tilt) p.roll = b.tilt;
   delete p.postHeight;
   return p;
 }
@@ -395,7 +399,29 @@ export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
   };
   return turnPart(bp, shifted({ ...p, roll }, sub(raised(roll), raised(p.roll ?? 0))));
 }
+export function tiltPart(bp: Blueprint, p: Piece, roll: number): Change {
+  if (!canTilt(p) || !Number.isFinite(roll) || Math.abs(roll) > 90)
+    return problem(bp, 'Choose a structural part and an angle between −90° and 90°.', p.id);
+  const axle = bp.fastenings.find(f => f.hinge && (f.a === p.id || f.b === p.id));
+  if (axle?.b === ground && p.kind === 'plank') return tiltDeck(bp, p, roll);
+  const next = { ...p, roll };
+  if (axle && axle.b !== ground) {
+    const a = bp.pieces.find(q => q.id === axle.a)!;
+    const b = bp.pieces.find(q => q.id === axle.b)!;
+    const seat = hingeSeat(a, b, centre(p));
+    if (seat.leaf === p)
+      return turnPart(bp, shifted(next, sub(seat.at, knotAt(next, local(p, seat.at)))));
+  }
+  if (Math.abs(p.y - half(p)[1]) < .001) next.y = round(half(next)[1]);
+  return turnPart(bp, next);
+}
 export function turnPart(bp: Blueprint, p: Piece) {
+  const old = bp.pieces.find(q => q.id === p.id);
+  if (old?.kind === 'post' && !old.tree && Math.abs(old.y - half(old)[1]) < .001) {
+    const foot: V3 = [0, -sizeOf(old)[1]/2, 0];
+    const [dx,,dz] = sub(knotAt(old, foot), knotAt(p, foot));
+    p = shifted(p, [dx,0,dz]);
+  }
   return constrain(
     bp,
     bp.pieces.map((q) => (q.id === p.id ? p : q)),
@@ -482,6 +508,7 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
 }
 
 export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint | string {
+  if (gear && p.roll) return 'Set Tilt to 0° before fitting a track.';
   const next = { ...p, gear },
     pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));
   const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, bench);

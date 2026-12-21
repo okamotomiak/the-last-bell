@@ -8,7 +8,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, canTilt, groundSeat, obb, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -517,7 +517,8 @@ export class Simulation {
     }
     const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b);
     if (!a || b === undefined) return;
-    const at = this.meet(b, a);
+    const stock = !b && this.bp.pieces.find(p => p.id === f.a);
+    const at = stock && stock.roll && canTilt(stock) ? groundSeat(obb(stock)) : this.meet(b, a);
     if (f.hinge && f.kind === 'iron') {
       const first = this.bp.pieces.find(p => p.id === f.a)!;
       const second = this.bp.pieces.find(p => p.id === f.b) ?? null;
@@ -612,7 +613,15 @@ export class Simulation {
       // Avoid a second contact constraint fighting the axle at the seam.
       // A quarter turn each way keeps the leaf from folding through its post.
       const raw = (pin as unknown as { rawSet: RawJoints }).rawSet;
-      raw.jointSetLimits(pin.handle, 3, -Math.PI / 2, Math.PI / 2);
+      const deck = !l.a && this.bp.pieces.find(p => p.id === l.b.id && p.kind === 'plank' && !p.gear);
+      const right = Math.PI / 2;
+      if (deck) {
+        // The stop is vertical in the yard, not 90° beyond the saved pose.
+        // Bearing drag only. Zero stiffness leaves the angle entirely load-driven.
+        const angle = (deck.roll ?? 0) * Math.PI / 180;
+        raw.jointSetLimits(pin.handle, 3, (angle < 0 ? -right : 0) - angle, (angle < 0 ? 0 : right) - angle);
+        raw.jointConfigureMotorPosition(pin.handle, 3, 0, 0, 5.5);
+      } else raw.jointSetLimits(pin.handle, 3, -right, right);
       pin.setContactsEnabled(!l.a);
       l.joint = pin;
       return;
