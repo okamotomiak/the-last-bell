@@ -1085,7 +1085,7 @@ export class Simulation {
     for (const b of this.bodies) {
       if (b.gone || b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'trap' || b.kind === 'bolt') continue;
       if (b.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined) {
-        const t = trackFor(b.fitting, b.dims);
+        const t = trackFor(b.fitting, b.dims, this.machines.state(b.id)?.brokenRails);
         this.cartTracks.push(t);
         for (const strip of t.solids) solids.push(strip);
       }

@@ -7,6 +7,8 @@ import { pen } from '../src/game/view/batch.ts';
 import { blank, locate, stock, setPart } from '../src/game/designer.ts';
 import { siegeScenario, SIEGE0 } from '../src/game/siege.ts';
 import { railPose, trackFor } from '../src/sim/railCrossing.ts';
+import { cost } from '../src/sim/model.ts';
+import { railCost } from '../src/sim/rail.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
 
@@ -19,30 +21,61 @@ function setup(height: number) {
   return result;
 }
 
-for (const [height,action] of [[.28,'step'],[1.55,'duck'],[.94,'detour'],[2.45,'walk']] as const) {
+for (const [height,action] of [[.28,'step'],[1.55,'duck'],[.94,'vault'],[2.45,'walk']] as const) {
   test(`Five raiders ${action} at ${height} m rails with the supports intact`, () => {
     const sc = siegeScenario({...SIEGE0,engines:[],bell:true,people:{...SIEGE0.people,footman:5}});
     const sim = new Simulation(RAPIER,setup(height),sc);
     try {
-      const crossed = new Set<string>();
+      const crossed = new Set<string>(), airborne = new Set<string>();
       for(let i=0;i<650 && crossed.size<5;i++) {
         sim.step();
         for(const u of sim.units.list) {
+          if (u.vault && u.y>1.6) airborne.add(u.id);
           if (u.side!=='raid' || u.z>0 || crossed.has(u.id)) continue;
           crossed.add(u.id);
-          assert.equal(Math.abs(u.x)>4.5,action==='detour');
+          assert.ok(Math.abs(u.x)<4.5);
           const pose = railPose(sim.cartTracks,u.x,0,u.z,0,-1,1.74);
           if (action==='step' || action==='duck') {
             assert.equal(pose?.duck,action==='duck');
             assert.equal(pose?.weight,1);
-          } else assert.equal(pose,undefined);
+          } else if (action==='vault') assert.ok(pose?.vault);
+          else assert.equal(pose,undefined);
         }
       }
       assert.equal(crossed.size,5);
+      assert.equal(airborne.size,action==='vault'?5:0);
       assert.equal(sim.cartTracks.length,1);
     } finally { sim.free(); }
   });
 }
+
+test('Track timber includes the first run and charges by sloped length, independent of joints',()=>{
+  const bp=setup(.94), p=bp.pieces.find(p=>p.gear)!;
+  assert.equal(railCost(p.gear!),36);
+  assert.equal(railCost({...p.gear!,sections:[{run:3,rise:0}]}),36);
+  assert.equal(railCost({...p.gear!,travel:4,drop:3}),20);
+  const before=cost(bp);
+  p.gear!.travel!+=2;
+  assert.equal(cost(bp),before+8);
+});
+
+test('Three axe blows open just one bay and the axeman uses it. Earlier replay events stay intact',()=>{
+  const bp=setup(.94), p=bp.pieces.find(p=>p.gear)!;
+  const sc=siegeScenario({...SIEGE0,engines:[],bell:true,people:{...SIEGE0.people,footman:0,axeman:1}});
+  const sim=new Simulation(RAPIER,bp,sc);
+  try {
+    for(let i=0;i<800&&!sim.ended;i++)sim.step();
+    const hits=sim.drain().events.filter(e=>e.id===p.id && e.type==='chop');
+    assert.equal(hits.length,3);
+    assert.equal(hits[0].mechanism?.brokenRails,undefined);
+    const broken=hits[2].mechanism!.brokenRails!;
+    assert.equal(broken.length,1);
+    assert.ok(sim.units.list.some(u=>u.z<-1.6));
+    assert.equal(sim.cartTracks.length,1);
+    for(const [i,x] of [-3,0,3].entries())
+      assert.equal(Boolean(railPose(sim.cartTracks,x,0,0,0,-1,1.74)),i!==broken[0]);
+  } finally {sim.free();}
+});
 
 test('Crossing follows the grade, yaw and local floor, including on reverse playback', () => {
   const p = setup(1.6).pieces.find(p=>p.gear)!;

@@ -37,6 +37,7 @@ export interface Person {
   size: number; r: number; hh: number; mass: number; seed: number; state: AgentState; reason: string; since: number;
   /** Where the brain wants to be. null means stay put, except raiders, who head for the bell. */
   goal: Goal | null; path: number[]; pi: number; ok: boolean; pathCost: number; pathOpt: PathOptions; plannedAt: number;
+  vault?: {start: number; duration: number; floor:number; rise:number; dx:number; dz:number};
   next: number; decide: number; pace: number; face: V3 | null; yaw: number; pose: number; poseT: number;
   cap: number; stress: number; nerve: number; stamina: number; stuck: number; px: number; pz: number; lean: number; air: number; told: number; lost: number;
   /** A fixed standing place that may move, such as a spot behind a ram. While set and near, they walk straight to it. */
@@ -231,7 +232,7 @@ export class Units {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
         }
         this.tryRise(u); this.show(u); continue; }
-      if (u.state === 'recovering' || u.state === 'climb' || u.leap) { this.show(u); continue; }
+      if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault) { this.show(u); continue; }
       if (u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
       if (!u.resolve?.reaction || !react(this, u)) {
         if (u.side === 'raid' && !u.sweep) this.grab(u);
@@ -298,8 +299,27 @@ export class Units {
   }
 
   // ---- moving ----
+  // Follow the takeoff and landing line, keeping the live capsule on the
+  // same arc as the recorded pose. Horizontal steering stays collision-limited.
+  private vaultRail(u: Person) {
+    const a=u.vault!, rb=u.b.rb, p=rb.translation(), age=this.sim.tick-a.start;
+    const phase=Math.min(1,age/a.duration);
+    const y=a.floor + a.rise * Math.sin(Math.PI*phase) ** 1.4;
+    const speed=HZ/a.duration;
+    rb.setTranslation({x:p.x,y,z:p.z},true);
+    rb.setLinvel({x:a.dx*speed,y:0,z:a.dz*speed},true);
+    u.yaw=Math.atan2(a.dx,a.dz);
+    rb.setRotation(qo(yawQ(u.yaw)),true);
+    u.pose=ANIM.vault; u.poseT=phase; u.air=0;
+    if (phase>=1) {
+      u.vault=undefined; u.next=this.sim.tick; u.plannedAt=-1;
+      u.stamina=Math.max(0,u.stamina-.06);
+    }
+  }
+
   private drive(u: Person) {
-    if (u.mem.hidden) return; const S = this.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(); if (u.state === 'fallen' || u.state === 'down') return;
+    if (u.mem.hidden) return; const S = this.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(); if (u.state === 'fallen' || u.state === 'down') { u.vault=undefined; return; }
+    if(u.vault) return this.vaultRail(u);
     if (u.state === 'recovering') {
       const k = Math.min(1, (S.tick - u.since) / 42), f = u.from!, s = k * k * (3 - 2 * k), q1 = yawQ(u.yaw); let d = 0; for (let i = 0; i < 4; i++) d += f.q[i] * q1[i];
       const q = f.q.map((x, i) => x * (1 - s) + (d < 0 ? -q1[i] : q1[i]) * s) as Q4, m = Math.hypot(...q); rb.setRotation(qo(q.map(x => x / m) as Q4), true); const g = S.floor(p.x, p.z, f.p[1] - 0.3);
@@ -359,7 +379,21 @@ export class Units {
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
     if (S.cartTracks.length && u.type !== 'warg' && u.type !== 'troll') {
       const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
-      if (crossing) sp *= 1 - crossing.weight * (crossing.duck ? .41 : .36);
+      if (crossing?.vault && !u.seat && !u.hold && (wx || wz)) {
+        const {track,across,spacing,height}=crossing;
+        const toward=wx*track.co-wz*track.si;
+        if (toward*across<0 && Math.abs(across)>spacing && Math.abs(toward)>.32 && Math.abs(across)<spacing+.77) {
+          // Align to the path through the gap, away from the trestle feet.
+          const dist=Math.abs(across)+spacing+.76, sign=Math.sign(toward);
+          const dx=sign*track.co*dist, dz=-sign*track.si*dist;
+          const landing=n.node(p.x+dx,p.z+dz,feet);
+          if (landing>=0 && here>=0 && n.clear(here,landing,u.size) && Math.abs(n.height[landing]-feet)<.32) {
+            u.vault={start:S.tick,duration:Math.round(HZ*dist/Math.max(1.18,sp*.8)),floor:p.y,
+              rise:height+.09,dx,dz};
+            return this.vaultRail(u);
+          }
+        }
+      } else if (crossing) sp *= 1 - crossing.weight * (crossing.duck ? .41 : .36);
     }
     u.slow = 1; let pressure = 0;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);

@@ -201,7 +201,7 @@ export class Painter {
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
       if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && alive(b,s.tick))
-        this.cartTracks.push(trackFor(b.fitting,b.dims));
+        this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
     this.s = s; this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }

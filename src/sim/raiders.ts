@@ -2,6 +2,7 @@
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
 import { isBlade, isBow, label, surfaceAt, type V3 } from './model.ts';
 import { hash, rot, v } from './math.ts';
+import { railPose } from './railCrossing.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { ANIM, ENGINE, HZ, SETTLE, type AgentState } from './tune.ts';
 import { isPiece, isRigid, type Body, type Simulation } from './sim.ts';
@@ -427,6 +428,27 @@ function topple(S: Simulation, b: Body, u: Person) { const a = S.body(b.id + 'a'
 
 function act(us: Units, W: War, u: Person) {
   const S = us.sim, t = S.tick, j = u.mem.job;
+  if (u.type==='axeman' && S.cartTracks.length && j!=='fight' && j!=='chop' && !u.engine && !u.climb && !u.seat) {
+    const fx=Math.sin(u.yaw), fz=Math.cos(u.yaw);
+    const rail=railPose(S.cartTracks,u.x,u.y-u.hh-u.r,u.z,fx,fz,1.74);
+    if (rail?.vault) {
+      const {track,across,spacing,bay,height}=rail;
+      const gap=Math.abs(across)-spacing, dir=-Math.sign(across);
+      const b=S.body(track.id);
+      if(b && gap>.04 && gap<.88 && (fx*track.co-fz*track.si)*dir>.32 &&
+          !S.machines.state(track.id)?.brokenRails?.includes(bay)) {
+        const pos:V3=[u.x+dir*track.co*gap,u.y-u.hh-u.r+height,u.z-dir*track.si*gap];
+        u.face=pos;
+        us.root(u);
+        us.note(u,'breach','Chopping rail section '+(bay+1));
+        us.swing(u,54,ANIM.strike,()=>{
+          S.exchange({tick:t,from:u.b.slot,to:b.slot,result:'chop',bash:false,pos});
+          S.machines.chopRail(track.id,bay,u.id,pos);
+        });
+        return;
+      }
+    }
+  }
   if (j === 'fight') {
     const f = us.find(u.mem.foe as string);
     if (!f || f.b.gone || f.state === 'down') return;

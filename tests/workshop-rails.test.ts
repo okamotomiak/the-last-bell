@@ -25,6 +25,19 @@ function route(rise: number, stop = 8) {
   c.gear = { ...editRails({ ...c.gear!, drop: 1.75 }, 3, sections(rise)), stop };
   return checked(setPart(bp, locate(bp, c, [0, 0, -4], true, true)));
 }
+test('An approaching cart stops short of a missing section on a joined route',()=>{
+  const bp=route(1), p=cart(bp);
+  p.motion={brokenRails:[1]};
+  const testRun=new DesignTest(R,bp);
+  try {
+    testRun.advance(SETTLE+240);
+    const state=testRun.sim.machines.state(p.id)!;
+    assert.equal(state.jam,'Broken track');
+    assert.ok(state.at! > 2 && state.at! < 3);
+    assert.ok(gearIssue({...p,motion:{brokenRails:[3]}}));
+  } finally {testRun.free();}
+});
+
 test('A joined rail has a level middle, continuous distance and valid support pairs', () => {
   const bp = route(1),
     c = cart(bp),

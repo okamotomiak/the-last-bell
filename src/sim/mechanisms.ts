@@ -2,8 +2,9 @@
 // the yard and Long Siege all have a single authority for the moving leaf,
 // the switch contact and the one-use release. No render-time triggers.
 import type { ImpulseJoint } from '@dimforge/rapier3d-compat';
+import { trackFor } from './railCrossing.ts';
 import { railPoint, railProfile, railRun, type RailPoint } from './rail.ts';
-import { pieceLabel, pieceQ, obb, overlaps, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
+import { label, pieceLabel, pieceQ, obb, overlaps, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
 import { len, arr, add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
 import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
@@ -63,6 +64,24 @@ export class Mechanisms {
   busy(u: Person) {
     return this.operators.has(u);
   }
+  private railHits = new WeakMap<Mechanism, Map<number, number>>();
+  chopRail(id:string, bay:number, by:string, pos:V3) {
+    const m=this.parts.get(id);
+    if (!m || !flatbed(m.g) || m.state.brokenRails?.includes(bay)) return;
+    let hits=this.railHits.get(m);
+    if (!hits) { hits=new Map(); this.railHits.set(m,hits); }
+    const n=(hits.get(bay) ?? 0)+1;
+    hits.set(bay,n);
+    if (n>=3) m.state.brokenRails=[...(m.state.brokenRails ?? []),bay];
+    this.sim.emit('chop',id,label(by)+(n>=3?' broke rail section ':' struck rail section ')+(bay+1),pos,
+      {other:by,power:n,device:'cut',mechanism:{...m.state}});
+    if (n>=3) {
+      const tracks=this.sim.cartTracks;
+      const i=tracks.findIndex(t=>t.id===id);
+      if(i>=0) tracks[i]=trackFor(m.p,m.b.dims,m.state.brokenRails);
+    }
+  }
+
   state(id: string) {
     const m = this.parts.get(id);
     return m && !m.b.gone ? { ...m.state } : undefined;
@@ -123,6 +142,7 @@ export class Mechanisms {
   }
   private travel(m: Mechanism, open: boolean) {
     const { g, state } = m;
+    if (state.jam==='Broken track') return;
     if (g.kind === 'slide' && open && !g.winch) {
       state.jam = 'Missing winch';
       this.report(m, 'jam', 'jam', 'needs a winch');
@@ -374,7 +394,7 @@ export class Mechanisms {
       const { state: a, g, b } = m,
         s = this.sim;
       if (flatbed(g)) {
-        if (a.at === g.stop || a.jam === 'Broken wheel') continue;
+        if (a.at === g.stop || a.jam === 'Broken wheel' || a.jam==='Broken track') continue;
         if (a.want === undefined) {
           // Wait for the whole assembly (including incoming cords) and
           // loose cargo to settle before the first playable physics step.
@@ -588,10 +608,31 @@ export class Mechanisms {
     for (const m of this.parts.values()) {
       const { g, p, b, state } = m;
       if (m.rail && !b.gone) {
+        const prev=state.at ?? 0;
         if (m.route) this.follow(m);
         else state.at = clamp(dot(sub(s.pos(b),b.home),m.along)/dot(m.along,m.along),0,g.stop!);
         b.aux = state.at!/g.stop!;
-        if (state.at === g.stop) this.roll(m);
+        if (state.brokenRails?.length) {
+          const {stations}=railProfile(g);
+          const margin=Math.min(.34,b.dims[2]*.22);
+          for (const i of state.brokenRails) {
+            const lo=stations[i]-margin, hi=stations[i+1]+margin;
+            if (Math.min(prev,state.at!)>hi || Math.max(prev,state.at!)<lo) continue;
+            state.at=clamp(prev<=lo?lo:prev>=hi?hi:prev,0,g.stop!);
+            const pos=add(b.home,mul(m.along,state.at));
+            if (m.route) pos[1]+=railPoint(m.route,state.at).y;
+            b.rb.setLinvel(v([0,0,0]),true);
+            b.rb.setBodyType(s.R.RigidBodyType.KinematicPositionBased,true);
+            b.rb.setTranslation(v(pos),true);
+            b.aux=state.at/g.stop!;
+            s.w.removeRigidBody(m.rail);
+            m.guide=undefined; m.rail=undefined;
+            state.jam='Broken track'; state.want=undefined;
+            this.report(m,'jam','jam','stopped at a broken rail');
+            break;
+          }
+        }
+        if (m.rail && state.at === g.stop) this.roll(m);
       }
       if (b.gone || state.used || p.inactive) continue;
       if (liquid(g.kind)) {

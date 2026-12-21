@@ -4,6 +4,7 @@
 // recoverable even when the normal wall survey puts it in the rubble pile.
 import { fasteningCost, fasteningMembers, pieceCost, stoneUnits, type Piece, type Fastening } from './model.ts';
 import { add, materialPrice, tiePrice, type Price } from './village.ts';
+import { railCost, railProfile } from './rail.ts';
 import { contents, liquid } from './fittings.ts';
 import type { Survey } from './sim.ts';
 
@@ -100,6 +101,12 @@ export function assessTraps(plan: RaidPattern, after: Survey): ResetBill[] {
       if (!live) continue;
       if (liquid(p.gear?.kind) && live.motion?.used) refill.push(p.id);
       cuts += live.motion?.cuts?.length ?? 0;
+      // Cuts are replacement wood credits. Charge only for missing spans.
+      if (p.gear && live.motion?.brokenRails?.length) {
+        const {stations}=railProfile(p.gear);
+        const metres=live.motion.brokenRails.reduce((sum,i)=>sum+stations[i+1]-stations[i],0);
+        cuts+=Math.ceil(railCost(p.gear)*metres/p.gear.travel!-1e-7);
+      }
     }
     const ties = group.fastenings.filter((f) => !held.has(f.id)).map((f) => f.id);
     return price(group, { rigs, lost, ties, refill, cuts });
@@ -163,7 +170,7 @@ export function readBills(raw: ResetBill[] | undefined, bp: Pattern): ResetBill[
       ) ||
       !Number.isSafeInteger(b.cuts) ||
       b.cuts < 0 ||
-      b.cuts > g.pieces.reduce((n, p) => n + (p.gear?.cords?.length ?? 0), 0)
+      b.cuts > g.pieces.reduce((n, p) => n + (p.gear?.cords?.length ?? 0) + (p.gear ? railCost(p.gear) : 0), 0)
     )
       return fail();
     return price(g, { rigs: b.rigs, lost: b.lost, ties: b.ties, refill: b.refill, cuts: b.cuts });

@@ -1,6 +1,6 @@
 // The same serialized timber and its fitted hardware travel from the bench
 // into the yard. Trigger cords have their own routing, never a rigid joint.
-import { railProfile, trackIssue, type RailSection } from './rail.ts';
+import { railCost, railProfile, trackIssue, type RailSection } from './rail.ts';
 import type { Fastening, Piece, V3, Q4 } from './model.ts';
 import { add, rot, yawQ } from './math.ts';
 export const fittings = {
@@ -45,6 +45,7 @@ export interface GearState {
   want?: number;
   jam?: string;
   cuts?: string[];
+  brokenRails?: number[];
 }
 export const boltAngle = (g: Gear) => (g.lowAim ? Math.PI / 18 : 0);
 export const triggers = (k?: Fitting) => k === 'plate' || k === 'lever' || k === 'trip' || k === 'contact';
@@ -63,7 +64,7 @@ export function withGear(p: Piece, k: Fitting): Piece {
   return { ...p, kind: f.kind, gear: fitGear(k), cut: [...f.size] };
 }
 export const cordId = (c: Cord) => (c.line ? 'line:' : 'part:') + c.to;
-export const hardwareCost = (g?: Gear) => (g ? fittings[g.kind].extra + (Array.isArray(g.sections) ? g.sections.reduce((s,r)=>s+Math.ceil(Math.hypot(r.run,r.rise)),0) : 0) + (g.armor ? 5 : 0) + (g.cords?.length ?? 0) : 0);
+export const hardwareCost = (g?: Gear) => (g ? fittings[g.kind].extra + railCost(g) + (g.armor ? 5 : 0) + (g.cords?.length ?? 0) : 0);
 export const contents = (k: Fitting) => (k === 'pitch' ? { wood: 2, food: 2 } : k === 'water' ? { wood: 1 } : {});
 export const weightOfGear = (p: Piece) => {
   const g = p.gear!,
@@ -190,6 +191,9 @@ export function gearIssue(p: Piece) {
       (a.used !== undefined && typeof a.used !== 'boolean') ||
       (a.jam !== undefined && (typeof a.jam !== 'string' || a.jam.length > 180)) ||
       [a.at, a.want].some((v) => v !== undefined && (!movingGear(g.kind) || !Number.isFinite(v) || v < 0 || v > g.stop!)) ||
+      (a.brokenRails !== undefined && (!flatbed(g) || !Array.isArray(a.brokenRails) ||
+        a.brokenRails.length > 70 || new Set(a.brokenRails).size !== a.brokenRails.length ||
+        a.brokenRails.some(i=>!Number.isInteger(i) || i<0 || i>=railProfile(g).stations.length-1))) ||
       (a.cuts !== undefined &&
         (!Array.isArray(a.cuts) ||
           a.cuts.length > (g.cords?.length ?? 0) ||

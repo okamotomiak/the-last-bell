@@ -38,7 +38,7 @@ import {
   cordEnd,
   cordId,
 } from '../../sim/fittings.ts';
-import { editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
+import { RAIL_RATE, railCost, editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
 import { configureGear } from '../workshopEdits.ts';
 const mass = (p: Piece) => (p.gear ? weightOfGear(p) : Math.round(weight(p.kind) * riseShare(p)));
 const labels: Record<Tool, string> = {
@@ -343,6 +343,7 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
         </>
       )}
       <small>
+        Track timber · {railCost(g)} credits at {RAIL_RATE}/m<br />
         {start} → {end} m · {span.rise ? (span.rise > 0 ? 'rise ' : 'drop ') + Math.abs(span.rise) + ' m' : 'level'}
       </small>
       <div className="bench-row track-grade">
@@ -374,7 +375,7 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
       )}
       <small>
         {index === 0 && !extra.length
-          ? 'Rail drop raises the start. Add a rail at the far end.'
+          ? 'Raiders can vault waist-high rails. Axemen can break the track between posts.'
           : 'Each rail starts where the last one ends. A steep climb can send the cart back.'}
       </small>
     </section>

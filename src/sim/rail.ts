@@ -87,7 +87,32 @@ export function railProfile(g: Gear) {
   });
   stations.push(x);
   const legs = stations.map((at) => railPoint(points, at)).filter((p) => startHeight(g) + p.y >= 0.05 - 1e-6);
-  return { points, legs };
+  return { points, legs, stations };
+}
+
+export const RAIL_RATE = 4;
+export function railCost(g: Gear) {
+  if (g.kind !== 'cart' || g.drop === undefined) return 0;
+  // Round once for the entire track, including its first span.
+  return Math.ceil(RAIL_RATE * spans(g).reduce((sum,s)=>sum+Math.hypot(s.run,s.rise),0)-1e-7);
+}
+
+export function bayAt(stations: number[], x: number) {
+  let i=0;
+  while (i+2<stations.length && stations[i+1]<=x) i++;
+  return i;
+}
+
+// Split visual chords at the trestles without changing the cart solver's tangents.
+export function railDeck(g: Gear) {
+  const profile=railProfile(g);
+  const points=profile.points.slice();
+  for (const x of profile.stations.slice(1,-1)) {
+    const p=railPoint(profile.points,x);
+    if (x-profile.points[p.index].x>1e-6 && profile.points[p.index+1].x-x>1e-6) points.push(p);
+  }
+  points.sort((a,b)=>a.x-b.x);
+  return {...profile,points};
 }
 
 // Preserve distance through a bend, including ticks that cross more than
