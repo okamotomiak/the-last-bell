@@ -22,6 +22,8 @@ import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
 import { knots, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
 import { Icon } from './icons.tsx';
+import { toolHelp } from './designHints.ts';
+import { jointHelp, jointHint, jointOptions, jointValue } from './jointHelp.ts';
 import type { Brush, Tool } from './DesignBoard.tsx';
 import type { Film } from './DesignScene.tsx';
 
@@ -83,6 +85,7 @@ export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; cho
       type="button"
       className="stock-choice"
       aria-label={labels[t]}
+      aria-description={toolHelp[t]}
       data-focus={mark || undefined}
       data-stock={t}
       aria-pressed={tool === t}
@@ -259,6 +262,8 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
               <circle cx={x} cy={y} r="4" fill="#192524" stroke="#f5cd83" strokeWidth="2" />
               <rect
                 x={x}
+                data-label={'Section ' + (i+1)}
+                aria-description="Select this stretch of rail to edit its length and slope. The red mark shows the cart stop."
                 width={(218 * s.run) / length}
                 height="76"
                 fill="transparent"
@@ -811,27 +816,41 @@ export function Selection({
               change={(roll) => move({ ...p, roll })}
             />
           )}
-          {contacts.map((j) => (
-            <label key={j.a + j.b} className="bench-joint">
-              {label(j.a === p.id ? j.b : j.a)}
-              <select
-                aria-label={'Joint to ' + label(j.a === p.id ? j.b : j.a)}
-                value={j.tie?.pivot ? 'pin' : (j.tie?.kind ?? 'free')}
-                onChange={(e) => edit(join(bp, j, e.target.value as JointChoice), p.id)}
-              >
-                <option value="free">Loose</option>
-                {j.stone ? (
-                  <option value="mortar">Mortar</option>
-                ) : (
-                  <>
-                    <option value="iron">Iron</option>
-                    <option value="pin">Pin · swivel</option>
-                    <option value="rope">Lash</option>
-                  </>
-                )}
-              </select>
-            </label>
-          ))}
+          {contacts.map((j) => {
+            const target = label(j.a === p.id ? j.b : j.a);
+            const value = jointValue(j.tie);
+            const hint = jointHint(value, j.b === 'ground');
+            return (
+              <label key={j.a + j.b} className="bench-joint" data-label={target} aria-description={hint}>
+                {target}
+                <select
+                  aria-label={'Joint to ' + target}
+                  aria-description={hint}
+                  value={value}
+                  onChange={(e) => edit(join(bp, j, e.target.value as JointChoice), p.id)}
+                >
+                  {jointOptions(j.stone).map((key) => (
+                    <option key={key} value={key} title={jointHint(key, j.b === 'ground')}>
+                      {jointHelp[key].name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
+          {contacts.some(j=>j.b==='ground') && <small className="ground-tip">
+            {jointHint(jointValue(contacts.find(j=>j.b==='ground')?.tie),true)}
+          </small>}
+          {contacts.length > 0 && (
+            <details className="bench-joint-help">
+              <summary>Which joint should I use?</summary>
+              {Array.from(new Set(contacts.flatMap((j) => jointOptions(j.stone)))).map((key) => (
+                <p key={key}>
+                  <strong>{jointHelp[key].name}</strong> {jointHint(key,contacts.every(j=>j.b==='ground'))}
+                </p>
+              ))}
+            </details>
+          )}
           {ties.map((f) => (
             <button key={f.id} className="btn" onClick={() => activate('select', f.id)}>
               {f.rig?.wire ? 'Linked ' : ''}

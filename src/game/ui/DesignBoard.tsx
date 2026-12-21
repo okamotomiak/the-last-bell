@@ -41,13 +41,17 @@ import {
 } from '../designer.ts';
 import { addPulley, connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
 import { bench as testSite } from '../designer.ts';
+import { BenchHelp } from './BenchHelp.tsx';
+import { jointHelp, jointHint, jointValue } from './jointHelp.ts';
 import { StressScale } from './Ropes.tsx';
 import { ZUP, qinv, qmul } from '../../sim/math.ts';
 import { horizontalLog } from '../../sim/model.ts';
 import type { StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import type { SimEvent } from '../../sim/tune.ts';
-import { DesignScene, linesAt, type Film } from './DesignScene.tsx';
+import type { Yard, Centre } from '../designYard.ts';
+import { yardFit } from '../designYard.ts';
+import { DesignScene, YardLayer, linesAt, type Film } from './DesignScene.tsx';
 import {
   drawingSpace,
   fitView,
@@ -71,6 +75,9 @@ export type Brush = StockBrush;
 export type Pending = { knot?: Knot; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
 export type DesignBoardProps = {
+  yard?: Yard;
+  yardTools?: React.ReactNode;
+  pickArea?: (pt: Centre) => void;
   bp: Blueprint;
   coach?: Coach;
   film?: Film;
@@ -223,6 +230,27 @@ export function DesignBoard(props: DesignBoardProps) {
   const top = useMemo(() => Math.max(0, ...bp.pieces.map((p) => p.y + half(p)[1])), [bp]);
   const frame = useMemo(() => drawingSpace(dim.w, dim.h, view, top), [view, dim, top]);
   const { world, screen, hit, axis } = frame;
+  const yard = props.yard;
+  const showAll = !!props.pickArea;
+  function fitArea() {
+    if (!yard) return;
+    const b = yard.sc.build;
+    const x = (b.x0 + b.x1) / 2 - yard.centre.x;
+    const z = (b.z0 + b.z1) / 2 - yard.centre.z;
+    // Leave room to tap the far edge below the yard controls.
+    const scale = Math.min(dim.w / (b.x1 - b.x0 + 1), Math.max(50, dim.h - 122) / (b.z1 - b.z0 + 1));
+    camera({ ...viewpoint('Top', scale / Math.min(dim.w / 9.2, dim.h / 7.5)), focus: [x, 0, z - 10 / scale] });
+  }
+  function fitBoard() {
+    if (yard && (showAll || !bp.pieces.length)) fitArea();
+    else camera(fitView(view, bp.pieces, dim.w, dim.h));
+  }
+  useEffect(() => {
+    if (showAll) fitArea();
+  }, [showAll, dim.w, dim.h]);
+  useEffect(() => {
+    if (yard && !bp.pieces.length) fitArea();
+  }, [!!yard]);
   useEffect(() => {
     const el = host.current!;
     const o = new ResizeObserver(() => resize({ w: Math.max(1, el.clientWidth), h: Math.max(1, el.clientHeight) }));
@@ -331,7 +359,9 @@ export function DesignBoard(props: DesignBoardProps) {
         : getPiece(cursor)
       : undefined;
   const proposal = ghost && setPart(bp, ghost, brush.foot);
-  const invalid = typeof proposal === 'string';
+  const yardError = props.yard && proposal && typeof proposal !== 'string'
+    ? yardFit(proposal,props.yard.bp,props.yard.sc,props.yard.centre).error : null;
+  const invalid = typeof proposal === 'string' || !!yardError;
   props.commands.current = (key, fine) => {
     const mouse = cursor ?? { x: dim.w / 2, y: dim.h / 2 };
     if (key === 'pick' && cursor) {
@@ -352,7 +382,7 @@ export function DesignBoard(props: DesignBoardProps) {
       return true;
     }
     if (key === 'yard') {
-      camera(fitView(view, bp.pieces, dim.w, dim.h));
+      fitBoard();
       return true;
     }
     const dir: Record<string, XY> = {
@@ -661,6 +691,7 @@ export function DesignBoard(props: DesignBoardProps) {
   const scoutAt = screen(scout);
   return (
     <div className="bench-viewport">
+      {props.yardTools}
       <div
         className="design-field"
         ref={host}
@@ -685,6 +716,7 @@ export function DesignBoard(props: DesignBoardProps) {
             : zoom(view.zoom * Math.exp(-e.deltaY * 0.0014))
         }
       >
+        {props.yard && <YardLayer space={frame} yard={props.yard}/>}
         <Grid space={frame} view={view.view} plane={plane} />
         <DesignScene
           space={frame}
@@ -850,7 +882,8 @@ export function DesignBoard(props: DesignBoardProps) {
           {!film &&
             tool === 'joint' &&
             jointsAt.map((j) => (
-              <g key={j.a + j.b} transform={'translate(' + j.at.x + ' ' + j.at.y + ')'}>
+              <g key={j.a + j.b} pointerEvents="auto" data-label={(j.b==='ground'?'Ground · ':'')+jointHelp[jointValue(j.tie)].name}
+                aria-description={jointHint(jointValue(j.tie),j.b==='ground')+' Tap to change it.'} transform={'translate(' + j.at.x + ' ' + j.at.y + ')'}>
                 <rect
                   x={-11}
                   y={-11}
@@ -861,7 +894,7 @@ export function DesignBoard(props: DesignBoardProps) {
                   strokeWidth="2"
                 />
                 <text y={5} fontSize={15} fontWeight="bold" textAnchor="middle" fill={j.tie ? '#291e12' : '#ffffed'}>
-                  {j.tie?.pivot ? 'P' : j.tie ? j.tie.kind[0].toUpperCase() : '+'}
+                  {j.tie ? jointHelp[jointValue(j.tie)].name[0] : '+'}
                 </text>
               </g>
             ))}
@@ -891,13 +924,21 @@ export function DesignBoard(props: DesignBoardProps) {
         )}
         {ghost && (
           <span className={'draft-read' + (invalid ? ' bad' : '')}>
-            {invalid
+            {typeof proposal === 'string'
               ? proposal
+              : yardError ? 'Yard · ' + yardError
               : fitting
                 ? sizeOf(ghost)[0].toFixed(2) + ' m · ' + (pieceCost(ghost) + 2 * FASTEN_COST.iron) + ' credits with iron'
                 : centre(ghost).map(fixed).join('  ·  ') + ' m'}
           </span>
         )}
+        {props.pickArea && props.yard && <div className="yard-pick" onPointerDown={e=>{
+          e.stopPropagation();
+          if (e.button!==0) return;
+          const r=e.currentTarget.getBoundingClientRect();
+          const [x,,z]=world({x:e.clientX-r.left,y:e.clientY-r.top});
+          props.pickArea!({x:x+props.yard!.centre.x,z:z+props.yard!.centre.z});
+        }} onPointerUp={e=>e.stopPropagation()} onPointerMove={e=>e.stopPropagation()}/>}
       </div>
       <div className="designer-stress">
         {heat && <StressScale mode={heat} set={showLoad} />}
@@ -908,7 +949,7 @@ export function DesignBoard(props: DesignBoardProps) {
           {!film && props.ids.length > 0 && tool === 'select' && (
             <button
               className="btn"
-              title="Predict a release after the frame settles"
+              aria-description="Show where the selected part should travel after the frame settles and releases."
               aria-pressed={path}
               onClick={() => showPath(!path)}
             >
@@ -927,10 +968,11 @@ export function DesignBoard(props: DesignBoardProps) {
         )}
       </div>
       <div className="bench-zoom" role="group" aria-label="Grid controls">
+        <BenchHelp/>
         <button className="btn" aria-label="Zoom out" onClick={() => zoom(view.zoom / 1.2)}>
           −
         </button>
-        <button className="btn" aria-label="Fit design" onClick={() => camera(fitView(view, bp.pieces, dim.w, dim.h))}>
+        <button className="btn" aria-label="Fit design" onClick={fitBoard}>
           Fit
         </button>
         <button className="btn" aria-label="Zoom in" onClick={() => zoom(view.zoom * 1.2)}>

@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { workCentre, yardFit, type Centre } from '../designYard.ts';
+import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
 import { shiftParts, turnPart, mirror, type Change } from '../workshopEdits.ts';
 import { cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
@@ -30,7 +31,7 @@ const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
 const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal'];
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
 const spawn: V3 = [0, 0, 4.5];
-type Panel = 'files' | 'name' | 'lessons' | 'discard' | 'delete';
+type Panel = 'here' | 'files' | 'name' | 'lessons' | 'discard' | 'delete';
 type Draft = { bp: Blueprint; selected?: string; group?: string[] };
 const countLabel = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
 
@@ -131,7 +132,43 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const built = bp.pieces.length > 0,
     dirty = saved ? saved.bp !== bp : built;
   const supplies = useGame((g) => (g.screen === 'play' ? g.ledger : null));
+  const yardBP=useGame(g=>g.screen==='play' ? g.bp : null);
+  const scenario=useGame(g=>g.scenario);
+  const yardSc=useMemo(()=>yardBP ? scenario() : undefined,[yardBP,scenario]);
+  const [centre,setCentre]=useState<Centre>();
+  const [choosing,chooseArea]=useState(false);
+  const [yardVisible,setYardVisible]=useState(false);
+  const showYard=!!(yardVisible && centre && yardSc && !lesson && !testing);
+  const fitHere=useMemo(()=>showYard && built ?
+    yardFit(bp,yardBP!,yardSc!,centre!,supplies ?? undefined,name.trim() || 'Workshop trap') : null,
+    [showYard,bp,built,yardBP,yardSc,centre,supplies,name]);
+  const floor=fitHere?.floor ?? 0;
+  const yard=useMemo(()=>showYard ? {sc:yardSc!,bp:yardBP!,centre:centre!,floor} : undefined,
+    [showYard, yardSc,yardBP,centre,floor]);
   const price = supplies && priceOf(bp);
+  function switchYard() {
+    if (!yardSc) return;
+    chooseArea(false);
+    setYardVisible(!yardVisible);
+    if(!centre) {
+      setCentre(workCentre(yardSc));
+      camera(viewpoint('Top',.52));
+    }
+    message('');
+  }
+  function placeHere() {
+    if (!yard || !built) return;
+    const g=useGame.getState();
+    const result=yardFit(bp,g.bp,g.scenario(),yard.centre,g.ledger ?? undefined,name.trim() || 'Workshop trap');
+    show(undefined);
+    if(result.error) return warn(result.error);
+    const original=g.bp;
+    g.edit(base=>base===original ? result.next : base);
+    if (useGame.getState().bp===original) return warn(useGame.getState().toast || 'This yard cannot accept that trap right now.');
+    exitRopes();
+    g.set({tool:'select',sel:null,wall:{...g.wall,plan:undefined}});
+    exitDesigner();
+  }
   const issue = supplies && constructionIssue(bp, supplies);
   const need = issue?.startsWith('Needs ') ? issue + ' · Unlock in Ideas' : issue;
   // Unchecking Fix foot affects only future placements. Existing feet can be changed with Join.
@@ -157,6 +194,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (rack.current) rack.current.scrollTop = 0;
   }, [details, selected, tool, testing]);
   function changeView(v: Viewpoint) {
+    chooseArea(false);
     if (v !== view.view) {
       camera(viewpoint(v, v === 'Top' ? 0.75 : 1));
       depth(0);
@@ -171,6 +209,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     inspect(!!id && tool === 'select' && !more);
   }
   function activate(t: Tool, id?: string) {
+    chooseArea(false);
     const f = id ?? (t === 'wire' || t === 'pulley' ? rope?.id : undefined);
     if (parts.some((k) => k === t)) switchRack(Object.hasOwn(fittings, t));
     pick(t);
@@ -267,6 +306,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     }
     test.stop();
     guide(lesson);
+    chooseArea(false);
+    if(lesson) setYardVisible(false);
     inspect(false);
     set({ bp: next });
     markLimit(undefined);
@@ -358,6 +399,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   function run(raider = withScout) {
     if (!built || test.busy) return;
+    chooseArea(false);
     const issue = raider && scoutError(bp, scout);
     if (issue) {
       if (testing) test.stop();
@@ -377,6 +419,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     activate('select');
   }
   function cancel() {
+    if (choosing && !panel) return chooseArea(false);
     if (panel) {
       if (!busy) show(undefined);
     } else if (mirrorAt !== undefined) {
@@ -464,7 +507,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       : 'Pick a plate, lever, trip line or contact switch first.',
     link: 'Pick the second rope. Both will let out slack on the same crossing.',
     pulley: rope ? 'Add a wheel before the last knot. Mount it on a load to move with it.' : 'Choose the rope to run through the wheel.',
-    joint: 'Tap a square to change how parts meet. Iron holds, a pin swivels, a lash can give way.',
+    joint: 'Tap a square to cycle joints. + Unattached · I Iron Bracket · S Swivel Joint · R Rope Binding · M Mortar',
     erase: 'Pick a part, rope or wire to remove. Undo restores it.',
     entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
     pan: 'Drag the grid to pan. Pick Move when you’re ready to edit.',
@@ -540,7 +583,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <button
             className="btn bench-strong"
             aria-label="Place in yard"
-            title={need ? need + '. You can still save and test.' : 'Place this blueprint in the yard'}
+            aria-description={need ? need + '. You can still save and test.' : undefined}
             disabled={testing || !built || busy}
             onClick={() => namePlan(true)}
           >
@@ -582,6 +625,28 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           )}
         </div>
         <DesignBoard
+          yard={yard}
+          yardTools={yardSc && !lesson && !testing && <div className="yard-tools">
+            <button type="button" className="btn" aria-pressed={showYard} onClick={switchYard}>
+              {showYard ? 'Hide yard' : 'Show yard'}
+            </button>
+            {yard && <>
+              <button className="btn" aria-pressed={choosing} onClick={()=>chooseArea(!choosing)}>
+                {choosing ? 'Cancel' : 'Set area'}
+              </button>
+              {!choosing && <button className="btn" disabled={!built || !!fitHere?.error}
+                aria-description={fitHere?.error ?? undefined} onClick={()=>show('here')}>Place here</button>}
+              <span className="yard-caption" data-blocked={!!fitHere?.error && !choosing}>
+                {choosing ? 'Tap the new centre of your grid' : fitHere?.error ||
+                  (built ? 'Fits here' : 'Faded objects belong to the yard')}
+              </span>
+            </>}
+          </div>}
+          pickArea={yard && choosing ? pt=>{
+            setCentre(workCentre(yard.sc,pt));
+            chooseArea(false);
+            camera(viewpoint('Top',.65));
+          } : undefined}
           {...{
             bp,
             coach,
@@ -642,7 +707,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <button
               className="btn"
               aria-label={coach.done ? 'Keep design' : 'End lesson'}
-              title="End lesson and keep your build"
+              aria-description="End the lesson and keep your build."
               onClick={() => {
                 guide(undefined);
                 if (testing) stop();
@@ -697,7 +762,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                     <button
                       className="btn"
                       disabled={!cables.length || finished}
-                      title={
+                      aria-description={
                         finished
                           ? 'Test finished. Restart to try another cut.'
                           : !cables.length
@@ -965,6 +1030,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           close={close}
           title={
             {
+              here: 'Place at this spot?',
               name: 'Save blueprint',
               files: 'Blueprints',
               discard: 'Leave this draft?',
@@ -973,6 +1039,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             }[panel]
           }
         >
+          {panel === 'here' && <>
+            <p>Build {countLabel(bp.pieces.length,'part')} in {yardSc?.name} for {price ? priceText(price) : cost(bp)+' credits'}.</p>
+            {dirty && <p>This places the trap once. To keep a reusable blueprint, cancel and choose Save first.</p>}
+            {fitHere?.error && <p role="alert">{fitHere.error}</p>}
+            <div className="bench-row">
+              <button className="btn" onClick={close}>Cancel</button>
+              <button className="btn bench-strong" disabled={!fitHere || !!fitHere.error} onClick={placeHere}>Build here</button>
+            </div>
+          </>}
           {panel === 'name' && (
             <form
               onSubmit={(e) => {
@@ -987,6 +1062,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   type="text"
                   maxLength={40}
                   value={name}
+                  aria-label="Blueprint name"
                   placeholder="Give your design a name"
                   onChange={(e) => {
                     rename(e.target.value);
@@ -1002,7 +1078,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               {issue && (
                 <p className="bad">
                   {need}. You can still save and test{autoPlace ? ' or preview in the yard' : ''}.
-                  {ironFeet && ' For a different build, use Join to change iron feet to Lash. Test the weaker joints again.'}
+                  {ironFeet && ' Use Join to change the feet from Iron Bracket to Rope Binding. Test the weaker joints again.'}
                 </p>
               )}
               <div className="bench-row">
