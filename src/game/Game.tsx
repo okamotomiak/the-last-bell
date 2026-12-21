@@ -100,7 +100,7 @@ function keys(e: KeyboardEvent) {
 /** A button pressed with the mouse gives the keyboard back, so the next Space pauses the siege and does not press it again. */
 const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.detail > 0 && el instanceof HTMLElement && el.matches('button, summary') && !el.closest('dialog')) el.blur(); };
 export default function Game() {
-  const { phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', scenario = useScenario(), play = screen === 'play';
+  const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', scenario = useScenario(), play = screen === 'play';
   useEffect(() => { void boot(); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
@@ -113,7 +113,7 @@ export default function Game() {
       {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
-      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}<Toast /><Bench />
+      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />
     </main>
   );
 }

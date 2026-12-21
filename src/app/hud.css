@@ -165,3 +165,9 @@
 .panel.vellum :is(.btn, .go, .tile, .cmd) .num { color: inherit; }
 .stage:has(> .picked) > .paused { left: auto; right: var(--gap); transform: none; }
 .ideas-sheet .idea[data-state='shut'] :is(h4, p) { color: #a9b2b3; }
+
+/* the cover shown while a yard is prepared */
+.entering { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #11181d; }
+.entering > div { display: grid; gap: 4px; justify-items: center; padding: 28px 56px; }
+.entering b { font-family: var(--font-display, inherit); font-size: 1.7rem; }
+.entering span { color: var(--ink-soft); }
