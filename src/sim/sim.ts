@@ -11,6 +11,7 @@ import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contac
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
+import { trackFor, type Track } from './railCrossing.ts';
 import { Nav, type Solid } from './nav.ts';
 import { lineRating, lineStress } from './cablePhysics.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
@@ -1077,10 +1078,17 @@ export class Simulation {
   }
 
   // ---- navigation ----
+  readonly cartTracks: Track[] = [];
   private rebuildNav() {
+    this.cartTracks.length = 0;
     const solids: Solid[] = [], n = this.nav;
     for (const b of this.bodies) {
       if (b.gone || b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'trap' || b.kind === 'bolt') continue;
+      if (b.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined) {
+        const t = trackFor(b.fitting, b.dims);
+        this.cartTracks.push(t);
+        for (const strip of t.solids) solids.push(strip);
+      }
       const p = this.pos(b); if (p[1] > 9 || p[1] < -3) continue;
       const q = this.rotation(b), lv = b.rb.linvel(), sp = Math.hypot(lv.x, lv.y, lv.z), d = b.dims, h: V3 = b.kind === 'log' || b.kind === 'bell' ? [d[0] * 0.9, d[1] / 2, d[0] * 0.9] : b.kind === 'boulder' ? [d[0] * 0.8, d[0] * 0.8, d[0] * 0.8] : [d[0] / 2, d[1] / 2, d[2] / 2];
       if (b.kind === 'building' && b.wear >= 0.55) {

@@ -7,7 +7,7 @@ import { joint, span } from './engines.ts';
 import { fxCloth } from './material.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { V3 } from '../../sim/model.ts';
-import {firstRun,railPoint,railProfile} from '../../sim/rail.ts';
+import {firstRun,railPoint,railProfile,railSizes} from '../../sim/rail.ts';
 import { boltAngle, cordId, cordEnd, cordStart, journey, flatbed } from '../../sim/fittings.ts';
 import type { PaintState } from './painter.ts';
 import type { Index } from '../recording.ts';
@@ -242,13 +242,13 @@ export function drawGear(
         if(detailed) B.cartCaster.put(swivel.scale(scale.set(sx,sy,sy)));
         else B.wheel.put(swivel.scale(scale.setScalar(r/.28)));
       }
-      const stop=railPoint(points,g.stop!);
+      const stop=railPoint(points,g.stop!), sizes=railSizes(g,w,d);
       for(const lane of [-1,0,1]) {
-        const x = lane*.3977*sx;
+        const x = lane*sizes.offset;
         for(let i=1;i<points.length;i++) {
           const a=points[i-1], b=points[i];
           const angle=Math.atan2(a.y-b.y,b.x-a.x);
-          const over = lane ? .14 : g.sections ? .34 : slope ? Math.min(d*.38,.2/slope)+.1 : .56865*sz+.12;
+          const over = lane ? sizes.outer : sizes.centre;
           const left=i===1 ? over : 0, right=i===points.length-1 ? over : 0;
           const shift=(right-left)*.5;
           const rail=joint(Hinge,A,x,foot+(a.y+b.y)*.5-shift*Math.sin(angle),(a.x+b.x)*.5+shift*Math.cos(angle),angle);

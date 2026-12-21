@@ -1,3 +1,4 @@
+import type { RailPose } from '../../sim/railCrossing.ts';
 import { bowShock, heaveAt, rungOffset } from './response.ts';
 import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
@@ -638,6 +639,36 @@ function stepLeg(right: boolean, phase: number, stance: number, stride: number, 
   J[knee] = mix(J[knee], 2 * half, weight);
 }
 
+// Fold at hips and knees together to keep the helmet clear. On low
+// track, alternate the planted foot in the gaps between the three rails.
+function negotiateRail(rail: RailPose, scale: number, distance: number, moving: boolean) {
+  const {duck, weight, height, phase, spacing} = rail;
+  const fold = duck ? clamp((2.1-height/scale)*1.35,.18,1) : 0;
+  const stride = duck ? .86 : clamp(2*spacing/scale,.72,1.34);
+  const cycle = duck || rail.transverse < .4 ? (moving ? distance/(stride*scale) % 1 : 0) : phase;
+  const lift = duck ? .065 : Math.min(.56, height/scale+.13);
+  const hy = J[HY];
+  J[HY] = duck ? -.265*fold : -.035;
+  for (const right of [true,false]) {
+    const t = (cycle+(right ? 0 : .5))%1;
+    stepLeg(right,t,.5,moving || !duck ? stride : .28,lift,weight);
+    const h = right ? RH : LH, k = right ? RK : LK, a = right ? RA : LA;
+    J[a] = mix(J[a],clamp(-J[h]-J[k],-1.18,.62),weight);
+  }
+  J[HY] = mix(hy,J[HY],weight);
+  J[TP] = mix(J[TP],.16+.94*fold,weight);
+  J[HP] = mix(J[HP],-.26*fold,weight);
+  J[TR] += .075*weight*Math.sin(2*PI*cycle);
+  if (duck) {
+    // Keep the shield near the ribs as the shoulders travel forward.
+    J[SYY] += .12*fold*weight;
+    J[SZ] -= .15*fold*weight;
+    J[GY] -= .45*fold*weight;
+    J[RX] -= .52*fold*weight;
+    J[WR] += .58*fold*weight;
+  } else J[SYY] += .13*weight;
+}
+
 function limp(right: boolean, both: boolean, distance: number, amp: number, code: number) {
   const side = both ? 0 : right ? 1 : -1;
   // Favour the sound side even when bracing for a blow.
@@ -973,7 +1004,7 @@ export class PeopleArt {
     T.applyMatrix4(GM).applyMatrix4(INV); if (r && type === 'crossbow' && P[GB] > 0.01) { O.set(-.216, .127, .014); T.lerp(O, Math.min(1, P[GB])); }
   }
   /** feet: matrix at the soles, facing +z. speed in m/s. w keeps stride and easing between frames. dt is real seconds. */
-  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false) {
+  draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose) {
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = null;
     const raise = code === ANIM.wall || code === ANIM.roof ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
@@ -1026,6 +1057,8 @@ export class PeopleArt {
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
     }
     if (!down && !job && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
+    if (rail && (rail.duck || code === ANIM.move || code === ANIM.carry)) negotiateRail(rail,K,w.d,code === ANIM.move || code === ANIM.carry);
+    else rail = undefined;
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
@@ -1042,7 +1075,7 @@ export class PeopleArt {
     const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : 13));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
-    const k = crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
+    const k = rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     w.fresh = false;

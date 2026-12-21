@@ -15,6 +15,7 @@ import { react, shaken, type Resolve } from './panic.ts';
 import { Horde } from './horde.ts';
 import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
+import { railPose } from './railCrossing.ts';
 
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
@@ -356,6 +357,10 @@ export class Units {
     // tired legs slow down, and come back with rest
     const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
+    if (S.cartTracks.length && u.type !== 'warg' && u.type !== 'troll') {
+      const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
+      if (crossing) sp *= 1 - crossing.weight * (crossing.duck ? .41 : .36);
+    }
     u.slow = 1; let pressure = 0;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);
     if (!u.seat && !thin) for (const o of this.list) {

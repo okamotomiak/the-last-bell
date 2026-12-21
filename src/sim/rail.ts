@@ -10,6 +10,15 @@ export function spans(g: Gear): RailSection[] {
   return [{ run: firstRun(g), rise: -(g.drop ?? 0) }, ...(g.sections ?? [])];
 }
 
+/** Half spacing and end allowances for the outer wheels and centre casters. */
+export function railSizes(g: Gear, width: number, depth: number) {
+  const grade = (g.drop ?? 0) / firstRun(g);
+  return {
+    offset: .3977 * width / 1.088, outer: .14,
+    centre: g.sections ? .34 : grade ? Math.min(depth * .38, .2 / grade) + .1 : .56865 * depth / 1.17 + .12,
+  };
+}
+
 export function trackIssue(g: Gear) {
   if (g.sections === undefined) return;
   if (
