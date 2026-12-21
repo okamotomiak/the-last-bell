@@ -72,7 +72,7 @@ export interface Exchange {
 // Optional channels keep old recordings readable. Spikes are new maxima
 // between sampled frames, in triples of tick, body slot and fraction.
 export type LineGauge = [id:string, current:number, peak:number, peakTick:number, fatigue:number];
-export interface Frame { spikes?:number[]; gauges?:LineGauge[]; tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
+export interface Frame { bends?:Record<number,import('./timber.ts').Bow>; spikes?:number[]; gauges?:LineGauge[]; tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
 export interface Result { won: boolean; reason: string; tick: number; frameIntact: boolean; stars: number }
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }

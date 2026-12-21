@@ -13,6 +13,7 @@ import { heatColor as tint } from '../stressRead.ts';
 import { latchFor } from './suspensionArt.ts';
 import { deadfallSides } from './deadfall.ts';
 import { bronze, cableRoute } from './cableArt.ts';
+import { chainOf, linkShape } from './chainArt.ts';
 import { drawLine, strands } from './ropeBreak.ts';
 
 const Y = new Vector3(0, 1, 0),
@@ -65,7 +66,8 @@ export function RiggingView() {
     stress = useStress((g) => (g.source === bp ? g.result : undefined));
   const mode = useStress((g) => g.mode);
   const lines = useRef<InstancedMesh>(null!),
-    solids = useRef<InstancedMesh>(null!);
+    solids = useRef<InstancedMesh>(null!),
+    chains = useRef<InstancedMesh>(null!);
   const data = useMemo(() => {
     const site = recording?.scenario ?? useGame.getState().scenario(),
       pieces = new Map(bp.pieces.map((p) => [p.id, p]));
@@ -114,9 +116,10 @@ export function RiggingView() {
   useEffect(() => () => heat?.dispose(), [heat]);
   useFrame(() => {
     const rod = lines.current,
-      box = solids.current;
-    if (!rod || !box) return;
-    rod.count = box.count = 0;
+      box = solids.current,
+      ring = chains.current;
+    if (!rod || !box || !ring) return;
+    rod.count = box.count = ring.count = 0;
     if (!overlay && !data.ropes.length) return;
     const r = recording?.frames.length ? recording : null,
       t = player.cursor,
@@ -146,7 +149,8 @@ export function RiggingView() {
       const released = latch || cable || rig?.wire ? !!release : latest?.type === 'release',
         a = here(p);
       if (cable && release) {
-        drawLine(cable,r,t,release,stroke,f.cable?.material === 'chain' ? '#a6b3b7' : hemp);
+        const chain = f.cable?.material === 'chain';
+        drawLine(cable, r, t, release, chain ? chainOf(ring, stroke) : stroke, chain ? '#a6b3b7' : hemp);
         continue;
       }
       if (!a) continue;
@@ -164,8 +168,9 @@ export function RiggingView() {
       const mode = rig?.mode ?? 'cord',
         selected = f.id === focus;
       if (cable) {
-        const baseColor = f.cable?.material === 'chain' ? '#a6b3b7' : hemp;
-        drawLine(cable, r, t, undefined, stroke,
+        const chain = f.cable?.material === 'chain',
+          baseColor = chain ? '#a6b3b7' : hemp;
+        drawLine(cable, r, t, undefined, chain ? chainOf(ring, stroke) : stroke,
           fire > 0.15 ? '#643921' : overlay ? tint(load) : selected ? brass : baseColor);
         if (overlay || selected) add(box, cable.b.pos.toArray(), [0.19, 0.19, 0.19], overlay ? tint(load) : brass);
       } else if (f.b !== 'ground' && r && !read(f.b)) continue;
@@ -257,7 +262,7 @@ export function RiggingView() {
         cord(tip);
       }
     }
-    for (const mesh of [rod, box])
+    for (const mesh of [rod, box, ring])
       if (mesh.count) {
         mesh.instanceMatrix.needsUpdate = true;
         const twist = mesh.geometry.getAttribute('twist');
@@ -275,6 +280,10 @@ export function RiggingView() {
           <instancedBufferAttribute key={room} attach="attributes-twist" args={[new Float32Array(room), 1]} />
         </cylinderGeometry>
         <meshStandardMaterial roughness={0.74} onBeforeCompile={strands} />
+      </instancedMesh>
+      <instancedMesh ref={chains} args={[undefined, undefined, data.cables * 512 + 1]} frustumCulled={false}>
+        <primitive object={linkShape} attach="geometry" dispose={null} />
+        <meshStandardMaterial roughness={0.42} metalness={0.35} />
       </instancedMesh>
       <instancedMesh ref={solids} args={[undefined, undefined, count * 12]} frustumCulled={false}>
         <boxGeometry />

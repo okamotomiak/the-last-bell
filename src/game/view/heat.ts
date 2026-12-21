@@ -4,7 +4,7 @@ import { stones } from '../../sim/ashlar.ts';
 import { ZUP, qmul, yawQ } from '../../sim/math.ts';
 import { horizontalLog, pieceQ, sizeOf, shapeOfPart, type Blueprint, type Scenario, type V3, type Q4 } from '../../sim/model.ts';
 import type { Stress } from '../../sim/stress.ts';
-import { frameAt, indexOf, POSE, pose, since, type Recording } from '../recording.ts';
+import { timberAt, frameAt, indexOf, POSE, pose, since, type Recording } from '../recording.ts';
 import { readStress, spanLoad, type StressMode } from '../stressRead.ts';
 
 // Two instanced draws across the entire yard. A local-coordinate ramp leaves
@@ -19,12 +19,16 @@ const material = () =>
     polygonOffsetUnits: -1,
     vertexShader: `
  attribute vec4 station;
+ attribute vec3 bow;
  varying float vLoad, vLight;
  void main(){
    float u=clamp((station.w<.5 ? position.x : station.w<1.5 ? position.y : position.z)+.5,0.,1.);
    vLoad=mix(mix(station.x,station.y,min(1.,u*2.)),station.z,max(0.,u*2.-1.));
    vLight=.82+.18*abs(dot(normalize(mat3(instanceMatrix)*normal),normalize(vec3(.35,1.,.3))));
-   gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+   vec4 pt=instanceMatrix*vec4(position,1.);
+   float curve=max(0.,1.-6.25*(u-.5)*(u-.5));
+   pt.xyz+=mat3(normalize(instanceMatrix[0].xyz),normalize(instanceMatrix[1].xyz),normalize(instanceMatrix[2].xyz))*bow*curve*curve;
+   gl_Position=projectionMatrix*modelViewMatrix*pt;
  }`,
     fragmentShader: `
  varying float vLoad, vLight;
@@ -48,6 +52,7 @@ const identity: Q4 = [0, 0, 0, 1];
 const make = (geometry: T.BufferGeometry, n: number) => {
   const station = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4);
   geometry.setAttribute('station', station);
+  geometry.setAttribute('bow',new T.InstancedBufferAttribute(new Float32Array(n*3),3));
   const mesh = new T.InstancedMesh(geometry, material(), n);
   mesh.count = 0;
   mesh.frustumCulled = false;
@@ -60,8 +65,8 @@ export function loadLayer(bp: Blueprint, s: Scenario) {
   const capacity = masonry.reduce((n, c) => n + Math.max(c.blocks.length, c.b.boxes.length), 0);
   const extra = Math.max(16, bp.pieces.length + 8);
   const group = new T.Group();
-  const boxes = make(new T.BoxGeometry(1, 1, 1, 2, 2, 2), extra + capacity);
-  const logs = make(new T.CylinderGeometry(0.5, 0.5, 1, 12, 2), extra);
+  const boxes = make(new T.BoxGeometry(1, 1, 1, 14, 2, 2), extra + capacity);
+  const logs = make(new T.CylinderGeometry(0.5, 0.5, 1, 12, 14), extra);
   group.add(boxes, logs);
   const pieces = bp.pieces
     .filter(
@@ -83,9 +88,10 @@ export function loadLayer(bp: Blueprint, s: Scenario) {
       });
       return { p, log, size, axis, points, turn: along ? qmul(pieceQ(p), ZUP) : pieceQ(p) };
     });
-  function add(mesh: typeof boxes, c: ArrayLike<number>, turn: ArrayLike<number>, size: V3, axis: number, levels: number[]) {
+  function add(mesh: typeof boxes, c: ArrayLike<number>, turn: ArrayLike<number>, size: V3, axis: number, levels: number[],bend?:number[]) {
     if (mesh.count >= mesh.instanceMatrix.count) return;
     const i = mesh.count++;
+    mesh.geometry.getAttribute('bow').setXYZ(i,bend?.[0]??0,bend?.[1]??0,bend?.[2]??0);
     mesh.setMatrixAt(i, m.compose(v.fromArray(c), q.fromArray(turn), d.fromArray(size).addScalar(0.045)));
     mesh.geometry.getAttribute('station').setXYZW(i, levels[0], levels[1], levels[2], axis);
   }
@@ -120,7 +126,7 @@ export function loadLayer(bp: Blueprint, s: Scenario) {
             : Math.max(...size) / Math.max(0.01, Math.min(...size)) > 2
               ? spanLoad(n, left, right, at, high)
               : [n, n, n];
-        add(log ? logs : boxes, r ? xf : [p.x, p.y, p.z], r ? xf.subarray(3, 7) : turn, size, axis, levels);
+        add(log ? logs : boxes, r ? xf : [p.x, p.y, p.z], r ? xf.subarray(3, 7) : turn, size, axis, levels,r&&slot!==undefined?timberAt(r,slot,t,fi):p.warp);
       }
       // The fortress has immobile stones with recorded mortar damage until
       // each one detaches. Reconstruct the same courses that the camera sees.
@@ -155,6 +161,7 @@ export function loadLayer(bp: Blueprint, s: Scenario) {
         if (batch.count) {
           batch.instanceMatrix.needsUpdate = true;
           batch.geometry.getAttribute('station').needsUpdate = true;
+          batch.geometry.getAttribute('bow').needsUpdate = true;
         }
       return loads;
     },

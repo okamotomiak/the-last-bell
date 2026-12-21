@@ -5,12 +5,13 @@ import type { Blueprint, Piece, V3 } from '../../sim/model.ts';
 import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
-import { alive, frameAt, indexOf, POSE, pose, ropeRelease, ropeVersions, type Recording } from '../recording.ts';
+import { anchorShift, alive, frameAt, indexOf, POSE, pose, ropeRelease, ropeVersions, type Recording } from '../recording.ts';
 import { Painter, pieceThing, makeTies } from '../view/painter.ts';
 import { loadKit } from '../view/field-kit.ts';
 import { loadRetinue } from '../view/retinue.ts';
 import { loadStonewatch } from '../view/stonewatch.ts';
 import { cableRoute, drawCable } from '../view/cableArt.ts';
+import { chainOf, linkShape } from '../view/chainArt.ts';
 import { drawLine, strands } from '../view/ropeBreak.ts';
 import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
 import type { Stress } from '../../sim/stress.ts';
@@ -39,7 +40,10 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
       for (const end of ends) {
         const i = idx!.liveSlot(end.piece.id, tick);
         if (i === undefined || !alive(rec.bodies[i], tick) || !pose(rec, i, tick, frame, xf)) return [];
-        end.pos.copy(end.local).applyQuaternion(rot.fromArray(xf, 3)).add(pt.fromArray(xf));
+        const offset=anchorShift(rec,i,tick,frame,end.local.toArray());
+        end.pos.copy(end.local);
+        if(offset)end.pos.add(pt.fromArray(offset));
+        end.pos.applyQuaternion(rot.fromArray(xf, 3)).add(pt.fromArray(xf));
       }
     const points = ends.map((a) => a.pos.toArray() as V3);
     const wire = f.rig?.wire ? wirePoints(first, bench, f.rig) : undefined;
@@ -99,6 +103,9 @@ function sceneFor(canvas: HTMLCanvasElement) {
   const twist = new T.InstancedBufferAttribute(new Float32Array(cord.instanceMatrix.count), 1);
   cord.geometry.setAttribute('twist',twist);
   cord.material.onBeforeCompile = strands;
+  const chains = new T.InstancedMesh(linkShape, new T.MeshStandardMaterial({roughness:.42,metalness:.35}),12288);
+  chains.frustumCulled = false;
+  scene.add(chains);
   cord.frustumCulled = false;
   scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group);
   let active = true,
@@ -227,11 +234,11 @@ function sceneFor(canvas: HTMLCanvasElement) {
         }
         if (colorLayer) colorLayer.group.visible = !!heat;
         const loads = heat ? colorLayer?.draw(rec, tick, heat, trial) : undefined;
-        cord.count = 0;
+        chains.count = cord.count = 0;
         for (const { route, wire, f, points, release } of routes) {
           drawLine(
             route, rec, tick, release,
-            draw,
+            f.cable?.material === 'chain' ? chainOf(chains,draw) : draw,
             loads && !release
               ? heatColor(loads.tie(f.id))
               : !release && selected === f.id
@@ -249,6 +256,10 @@ function sceneFor(canvas: HTMLCanvasElement) {
           span(a, b, 0.045, '#fd7145');
           for (const [x, y, z] of wire) span([x, 0, z], [x, y + 0.17, z], 0.084, '#ce8b52');
         }
+        if (chains.count) {
+          chains.instanceMatrix.needsUpdate = true;
+          if (chains.instanceColor) chains.instanceColor.needsUpdate = true;
+        }
         cord.instanceMatrix.needsUpdate = true;
         twist.needsUpdate = true;
         if (cord.instanceColor) cord.instanceColor.needsUpdate = true;
@@ -265,6 +276,8 @@ function sceneFor(canvas: HTMLCanvasElement) {
       floor.geometry.dispose();
       floor.material.dispose();
       light.shadow.dispose();
+      chains.dispose();
+      chains.material.dispose();
       cord.dispose();
       cord.geometry.dispose();
       cord.material.dispose();

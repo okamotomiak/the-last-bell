@@ -4,6 +4,7 @@ import type { Body, Simulation } from './sim.ts';
 import { HZ } from './tune.ts';
 
 interface Anchor {
+  rest?:V3;
   body: Body;
   local: V3;
 }

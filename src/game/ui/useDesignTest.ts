@@ -21,7 +21,7 @@ function listen(rec: Recording, from: number, to: number) {
   for (let i = since(rec.events, from+1); i < rec.events.length; i++) {
     const event = rec.events[i];
     if (event.tick > to) break;
-    if (!event.rupture) continue;
+    if (!event.rupture && event.type !== 'split') continue;
     const cue = soundOf(event);
     if (cue) effect(cue[0],cue[1],event.pos[0]/6,cue[2]);
   }
@@ -150,7 +150,7 @@ export function useDesignTest(error: (message: string) => void) {
           applyTest(rec, data);
           if (!slow && data.data.events.length) {
             const failure = firstFailure(rec);
-            if (failure && failure.type !== 'shift' && !failure.inferred?.includes('You cut')) {
+            if (failure && failure.type !== 'shift' && !failure.inferred?.includes('You cut') && failure.inferred !== 'You released the chain.') {
               slow = true;
               rate(0.25);
             }

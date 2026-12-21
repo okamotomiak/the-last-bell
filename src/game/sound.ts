@@ -131,6 +131,15 @@ export function ambience(levels: Partial<Record<LoopName, number>>) {
 export function strainSound(r: Recording, from: number, to: number) {
   if (!r.frames.length || to <= from || to - from > 12) return;
   for (let i = frameAt(r,from) + 1; i < r.frames.length && r.frames[i].tick <= to; i++) {
+    const before=r.frames[i-1].bends;
+    const bends=r.frames[i].bends;
+    if(bends)for(const key in bends){
+      const cur=bends[key],old=before?.[key];
+      const distance=(x:typeof cur)=>Math.hypot(x[0],x[1],x[2]);
+      if(distance(cur)>.032 && (!old||distance(old)<=.032))play('creak',.67,0,.89);
+      for(const threshold of [.12,.54,.83])if(cur[3]>=threshold&&(old?.[3]??0)<threshold)
+        play('crack',.32+.24*threshold,0,1.42-threshold*.41);
+    }
     const prev = r.frames[i-1].gauges;
     for (const [id,,,, wear] of r.frames[i].gauges ?? []) {
       if (wear < 0.7 || wear >= 1 || (prev?.find(g => g[0] === id)?.[4] ?? 0) >= 0.7) continue;

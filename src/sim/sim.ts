@@ -1,3 +1,4 @@
+import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
@@ -32,6 +33,7 @@ type Joint = RAPIER.ImpulseJoint;
 /** The hardest fresh blow a body took this tick. J impulse in N s, perp how much of it bends, by the id that struck. */
 export interface Blow { J: number; perp: number; at: V3; by: string; incoming?: V3 }
 export interface Body extends BodyMeta {
+  timber?:Timber;
   slender?:number; buckling?:number; highest?:number;
   /** Cross-section relative to stock for cut timber only. The iron foot
    * and the ropes still have their own, unchanged breaking loads. */
@@ -280,6 +282,7 @@ export class Simulation {
         log.timberSection = (dims[axis] / S.size[axis]) ** 2;
         if (upright) log.slender = dims[1] / dims[0];
       }
+      restoreBend(log,p.warp);
       return log;
     }
     if (S.shape === 'gate' || S.shape === 'bridge') {
@@ -296,6 +299,7 @@ export class Simulation {
       const axis = p.kind === 'merlon' ? 0 : 1;
       body.timberSection = (dims[axis] * dims[2]) / (S.size[axis] * S.size[2]);
     }
+    restoreBend(body,p.warp);
     return body;
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
@@ -418,7 +422,7 @@ export class Simulation {
     // attachment after a host splits. Clear it before any fragments inherit it.
     if (this.cables.size) for (const l of [...this.links]) {
       if (l.cable && (l.a === b || l.b === b || l.cable.via?.body === b))
-        this.release(l, b.id, l.cable.tension, label(b.id) + ' no longer supports the rope');
+        this.release(l, b.id, l.cable.tension, label(b.id) + ' no longer supports the ' + (l.cable.material==='chain'?'chain':'rope'));
     }
     if (!this.hanging.size || b.type !== 'post') return;
     for (const l of [...this.links]) if (l.retainer?.supports.some(s => s.body === b))
@@ -720,7 +724,7 @@ export class Simulation {
       forget(this, l.id);
     }
     if (l.kind === 'rope') this.rigging.released(l);
-    const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)); if (l.b.frame) this.damaged = true;
+    const pos = add(this.pos(l.b), rot(this.rotation(l.b), l.cable?.a.local??l.pb)); if (l.b.frame) this.damaged = true;
     if (l.kind === 'hook') { if (l === this.watchHook) this.watchHook = null; else this.hook = null; this.bellLost = l.b === this.watch ? 'The east bell broke loose' : 'The bell broke loose'; this.emit('bell-detached', l.b.id, 'Bell detached from its beam', pos, { contacts: this.touching(l.b), inferred: by === 'ground' ? 'Fell and hit the ground' : by ? `Hit by ${label(by)}` : undefined, power: load }); return; }
     const A = l.a ? label(l.a.id) : 'the ground', noun = rupture && why ? why :l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
     this.emit('release', l.b.id, this.hanging.has(l.b.id) ? pieceLabel(l.b.id,this.bp.pieces.find(p=>p.id===l.b.id)) + ' released' : `${noun}: ${label(l.b.id)} from ${A}`, pos, { ...(rupture && { rupture }), tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
@@ -733,7 +737,11 @@ export class Simulation {
     for (const c of this.script) if (c.tick === this.tick) this.command(c.cmd);
     s.impacts.forEach((im, i) => { if (tickOf(im.t - im.flight) === this.tick) this.launch(im, i); });
     this.realm?.before(); this.units.before(); this.engines.before(); this.traps.before(); this.moveGates(); if(this.machines.active)this.machines.before(); this.float();
-    if (this.cables.size) solveCables(this, this.cables);
+    if(this.fibres.length)this.fibres=this.fibres.filter(f=>bridgeSplit(this,f));
+    if (this.cables.size) {
+      for(const l of this.links)if(l.cable)flexAnchor(l);
+      solveCables(this, this.cables);
+    }
     this.sampleLoads(); this.pins?.sample(this);
     this.w.step(this.eq); this.tick++;
     this.readContacts(); this.readLinks(); this.trackStress(); this.shots.step(); this.fire.step();
@@ -834,11 +842,13 @@ export class Simulation {
     if (y && !y.gone) this.w.contactPair(x.col, y.col, m => { if (!p && m.numSolverContacts() > 0) { const c = m.solverContactPoint(0); if (c) p = arr(c); } });
     return p ?? this.pos(y && !y.gone ? y : x);
   }
+  private fibres:Fibre[]=[];
   private between:number[]=[];
   private snapped:NonNullable<Frame['gauges']>=[];
   private trackStress() {
     for(const b of this.bodies){
       if(b.gone||!isPiece(b)||b.frame)continue;
+      let column=0;
       // Game-scale column buckling. Bracing shortens the unsupported span.
       // A cut post in free fall carries no compressive weight.
       if(b.slender && b.slender>12 && this.tick>10) {
@@ -852,10 +862,12 @@ export class Simulation {
         const support=held || !!(b.fresh || b.crush);
         const slender=b.slender*(braced?.58:1);
         const ratio=support ? (slender/27)**2*(b.dims[1]/10.8 + b.crush/(this.T.crushLog*(b.timberSection??1)))/this.T.woodStrength : 0;
+        column=ratio;
         b.load=Math.max(b.load,ratio);
         b.buckling=ratio>=1?(b.buckling??0)+Math.min(4,ratio):Math.max(0,(b.buckling??0)-1);
         if(b.buckling>this.T.overloadTicks) this.breaks.push(()=>{if(!b.gone)this.split(b,this.pos(b),'bending',ratio*this.T.bendLog,'The tall post buckled under its load',true);});
       }
+      bendTimber(this,b,column);
       if (b.load>(b.highest??0)+.002){
         b.highest=b.load;
         if(this.tick%SAMPLE)this.between.push(this.tick,b.slot,Math.min(1,b.load));
@@ -869,6 +881,7 @@ export class Simulation {
       if(l.pivot)this.pins?.update(l,T.gravity);
       const q = this.flex(l) / l.limit; l.b.load = Math.max(l.b.load, q); if (l.a) l.a.load = Math.max(l.a.load, q);
       if (l.cable) {
+        loadLine(this,l);
         const reason=lineStress(l.cable,q,this.tick);
         const material = l.cable.material;
         if (reason && material) this.breaks.push(() => this.release(l, null, q * l.limit, reason, false, { material, ratio: q }));
@@ -887,6 +900,7 @@ export class Simulation {
       }
       // a fastening stronger than the wood moves the failure into the wood
       const M = q * l.limit, thin = (b: Body) => bend * (b.timberSection ?? 1) * (b.dims[0] < 0.18 ? 0.8 : 1) * (1 - 0.8 * b.wear);
+      if(!l.a && !l.pivot && M>20)footLoad(this,l.b,M);
       if (!l.pivot && this.tick > 20 && M > bend * 0.2 && l.kind !== 'mortar') { const w = [l.b, l.a].find(b => b && !b.frame && b.kind === 'log' && !b.gone && b.dims[1] > 1.9 && M > thin(b)); if (w) { const at = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)), by = w.fresh?.by ?? 'bending'; this.breaks.push(() => this.split(w, at, by, M, 'Bent past its limit, the fastening held')); continue; } }
       l.over = q > T.sustained ? l.over + 1 : 0;
       if (this.realm && !l.b.frame && this.tick > 20 && l.over === 6) {
@@ -946,6 +960,11 @@ export class Simulation {
     const zones = b.kind === 'wedge' ? [] : wood ? (L > 1.9 ? [0.12, 0.4, 0.6, 0.88] : L > 0.9 ? [0.5] : []) : L > 0.8 ? [0.3, 0.5, 0.7] : L > 0.5 ? [0.5] : [];
     if (!zones.length) return false;
     let cut = zones[0] * L - L / 2; for (const z of zones) { const c = z * L - L / 2; if (Math.abs(c - local) < Math.abs(cut - local)) cut = c; }
+    // Keep stock challenge debris on its established trajectories. Custom
+    // timbers and cable-loaded members also transmit the tear to Rapier.
+    const yielding=wood && !b.frame && !b.parent && (b.timberSection!==undefined ||
+      this.links.some(l=>l.cable&&(l.a===b||l.b===b||l.cable.via?.body===b)));
+    if(yielding&&b.timber&&Math.abs(local)<L*.075)cut=0;
     this.loseSupport(b);
     // A destroyed load cannot leave a fragment pinned to its release point.
     if (this.hanging.has(b.id)) {
@@ -965,6 +984,25 @@ export class Simulation {
     // immediately re-seat the two cylinders and lock them by friction.
     const crushed = buckle ? Math.min(b.dims[0]*.82, L*.03) : 0;
     const [lo, ml] = half(-L / 2, cut-crushed, 'a', [b.cut[0], true]), [hi, mh] = half(cut+crushed, L / 2, 'b', [true, b.cut[1]]);
+    if(yielding&&b.timber) {
+      const lift=rot(q,mul(b.timber.bend,bowAt(cut/L)));
+      // Rotate each new chord about its supported end to meet the bent
+      // fracture. Both fragments inherit their parent's motion.
+      if (Math.hypot(...lift)>.001) for(const [child,sign] of [[lo,1],[hi,-1]] as const){
+        const axis:V3=ax===1?[0,1,0]:[1,0,0];
+        const side=b.timber.bend;
+        const cross:V3=ax===1?[side[2],0,-side[0]]:[0,-side[2],side[1]];
+        const turn=axisQ(mul(cross,1/Math.hypot(...cross)),sign*Math.atan2(Math.hypot(...lift),child.dims[ax]));
+        const delta=mul(axis,sign*child.dims[ax]/2);
+        child.rb.setTranslation(v(add(this.pos(child),rot(q,sub(rot(turn,delta),delta)))),true);
+        child.rb.setRotation(qo(qmul(q,turn)),true);
+      }
+    }
+    // Crushed fibres have already lost their bearing. Pulling the ends
+    // together here would cancel the sideways release of a buckled post.
+    if(yielding && !buckle){
+      this.fibres.push({lo,hi,tick:this.tick,axis:ax,width:ax===1?2*b.dims[0]:Math.min(b.dims[1],b.dims[2])});
+    }
     for (const l of mine) {
       const isA = l.a === b, anchor = isA ? l.pa : l.pb, low = anchor[ax] < cut, n = low ? lo : hi, moved = [...anchor] as V3; moved[ax] -= low ? ml : mh;
       if (isA) { l.a = n; l.pa = moved; } else { l.b = n; l.pb = moved; }
@@ -975,7 +1013,8 @@ export class Simulation {
       // Release the compression sideways at the joint. Opposite impulses
       // preserve momentum and let surviving ties and obstacles resist it.
       const side = lv[0]*lv[0]+lv[2]*lv[2] > .0025 ? Math.atan2(lv[2],lv[0]) : (this.rand(b.slot,37)-.5)*1.5;
-      const speed = Math.min(1.45, .72+3*b.dims[0]);
+      const spring = yielding && b.timber ? Math.min(.35, Math.hypot(...b.timber.bend)*2) : 0;
+      const speed = Math.min(1.65, .72+3*b.dims[0]+spring);
       const j = speed / (1/lo.rb.mass() + 1/hi.rb.mass());
       const push: V3 = [Math.cos(side)*j,0,Math.sin(side)*j];
       const point = v(add(p,rot(q,[0,cut,0])));
@@ -1104,7 +1143,7 @@ export class Simulation {
         }
         pieces.push({...o,motion,wear:b.wear||undefined});ok.add(b.id);
       }
-      else if (o && held && !(salvage && spent.has(b.id)) && !(b.type === 'logroll' && b.aux) && (o.cargo || armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
+      else if (o && held && !(salvage && spent.has(b.id)) && !(b.type === 'logroll' && b.aux) && (o.cargo || armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, ...(b.timber && {warp:retained(b)}), wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) {
         const owner=b.origin??b.parent??b.id;
         const managed=orig.get(owner)?.assembly||this.realm?.ownsTrapPart(owner);
@@ -1148,6 +1187,10 @@ export class Simulation {
       xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
     this.last = { tick: this.tick, n, xf };
+    for(const b of this.bodies)if(!b.gone&&b.timber) {
+      const t=b.timber;
+      (this.last.bends??={})[b.slot]=[...t.bend,t.crack];
+    }
     if(this.between.length){this.last.spikes=this.between;this.between=[];}
     if(this.snapped.length){this.last.gauges=this.snapped;this.snapped=[];}
     if(this.cables.size)for(const l of this.links)if(l.cable){

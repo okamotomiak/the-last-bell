@@ -1,3 +1,5 @@
+import {bowAt} from '../../sim/timber.ts';
+import {anchorShift} from '../recording.ts';
 import { Quaternion, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
 import { horizontalLog, pieceQ, sizeOf } from '../../sim/model.ts';
 import { hash, ZUP } from '../../sim/math.ts';
@@ -39,11 +41,20 @@ function place(tip: Route['a'], centre: Vector3, turn: Quaternion, rec: Recordin
     if (slot === undefined || !pose(rec, slot, t, frame, xf)) return false;
     centre.fromArray(xf);
     turn.fromArray(xf, 3);
+    const offset=anchorShift(rec,slot,t,frame,tip.local.toArray());
+    if(offset)centre.add(point.fromArray(offset).applyQuaternion(turn));
     tip.pos.copy(tip.local).applyQuaternion(turn).add(centre);
     if (horizontalLog(p)) turn.multiply(undoRoll);
   } else {
     centre.set(p.x, p.y, p.z);
     turn.fromArray(pieceQ(p));
+    if(p.warp){
+      const ax=p.kind==='post'||horizontalLog(p)?1:0;
+      const length=sizeOf(p)[p.kind==='post'?1:0];
+      const offset=point.fromArray(p.warp).multiplyScalar(bowAt(tip.local.getComponent(ax)/length));
+      if(horizontalLog(p))offset.applyQuaternion(new Quaternion(...ZUP));
+      centre.add(offset.applyQuaternion(turn));
+    }
     tip.pos.copy(tip.local);
     if (horizontalLog(p)) tip.pos.applyQuaternion(new Quaternion(...ZUP));
     tip.pos.applyQuaternion(turn).add(centre);
