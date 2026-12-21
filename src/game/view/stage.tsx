@@ -26,6 +26,7 @@ import { loadStonewatch } from './stonewatch.ts';
 import { uniforms } from './material.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
 import { Particles } from './particles.ts';
+import { LEAD, slowAt } from './response.ts';
 import { HZ, tickOf } from './types.ts';
 import { atmosphere } from './atmosphere.js';
 import { World } from './world.ts';
@@ -99,7 +100,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     const g = useGame.getState(), r = building ? null : rec, dt = Math.min(raw, 0.1), p = prev.current; let rate = 1; // a hidden tab stops this loop, so time never jumps
     if (r) {
-      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const endless = !!r.scenario.village, still = !endless && g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), rushing = g.phase === 'run' && g.playing && g.rush !== null, skip = still && !g.patient || rushing; if (g.rush !== null && (player.cursor >= g.rush || !g.playing || r.result || capLeader(r, player.cursor))) g.set({ rush: null }); if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run' && (g.playing || !endless)) advance(player.cursor + (skip ? 90 : g.speed > 2 ? 48 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0;
+      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const endless = !!r.scenario.village, still = !endless && g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), rushing = g.phase === 'run' && g.playing && g.rush !== null, skip = still && !g.patient || rushing; if (g.rush !== null && (player.cursor >= g.rush || !g.playing || r.result || capLeader(r, player.cursor))) g.set({ rush: null }); if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run' && (g.playing || !endless)) advance(player.cursor + (skip ? 90 : g.speed > 2 ? 48 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0; if (rate === 1 && !calm() && !g.reducedFX) rate = slowAt(indexOf(r).falls, player.cursor);
       if (g.playing) { const head = headTick(r); player.cursor = Math.min(player.cursor + dt * HZ * rate, head); if (r.ended && player.cursor >= head) { if (g.phase === 'run') g.review(); else g.set({ playing: false }); } }
       else if (endless && g.phase === 'run') player.cursor = Math.min(player.cursor + dt * HZ, headTick(r)); // paused: catch up with what was just built
       if (endless && g.phase === 'run') turnOver(player.cursor);
@@ -136,6 +137,7 @@ type Tag = (x: number, y: number, z: number, text: string, tone?: Tone, above?: 
 const targetAt = (r: Recording, tick: number) => { let id: string | null = null; for (const c of r.commands) if (c.tick <= tick && c.cmd.type === 'target') id = c.cmd.id; return id; };
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
+  if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
   for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a); i < blows.length && blows[i].tick <= b; i++) {

@@ -35,5 +35,19 @@ export function cutInset(length: number, width: number, age: number) {
   return Math.min(length * .19, (.055 + .13 * burst) * Math.min(1, width / .26));
 }
 
+/** Playback trails the recording by this many ticks, so a break this close is already known and can be shown coming. */
+export const LEAD = 18;
+/** 0 to 1 as a timber about to give way bows under its load. */
+export const groan = (until: number) => until <= 0 || until > LEAD ? 0 : (1 - until / LEAD) ** 2;
+/** Playback speed around a big fall: slow from the first groan until the pieces are falling, then back up. */
+export function slowAt(falls: readonly number[], tick: number) {
+  for (let i = falls.length - 1; i >= 0; i--) {
+    const d = tick - falls[i];
+    if (d >= -LEAD && d < 48) return .3 + .7 * Math.max(rise((-d - LEAD + 5) / 5), rise((d - 16) / 32));
+    if (d >= 48) break;
+  }
+  return 1;
+}
+
 /** A simulation notification, never a look ahead in the replay. */
 export const strainPulse = (age: number) => age < 0 || age > .44 * HZ ? 0 : Math.sin(Math.PI * age / (.44 * HZ)) ** 2;

@@ -219,6 +219,17 @@ export class Index {
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
   marks: SimEvent[] = [];
+  /** when each timber broke, unless a flying stone did it */
+  snaps = new Map<string, number>();
+  /** first tick of every big fall: much of the castle giving way within a third of a second */
+  falls: number[] = []; private going: [number, number][] = [];
+  private fall(e: SimEvent) {
+    const w = e.masonry?.fallen ? 7 : e.type === 'split' || e.type === 'fracture' ? 3 : e.type === 'release' && !e.manualRelease ? 1.2 : 0;
+    if (!w || !e.masonry && !this.r.blueprint.pieces.some(p => p.id === rootId(e.id))) return;
+    if (e.type === 'split' && !e.other?.startsWith('boulder')) this.snaps.set(e.id, e.tick);
+    this.going = [...this.going.filter(g => e.tick - g[0] < 18), [e.tick, w]];
+    if (this.going.reduce((n, g) => n + g[1], 0) >= 5 && this.going[0][0] - (this.falls.at(-1) ?? -Infinity) > 20 * HZ) this.falls.push(this.going[0][0]);
+  }
   private trod = new Map<string, number>();
   /** stones a fire burnt against, with the pieces that burnt */
   private sooty = new Map<string, Set<string>>();
@@ -365,6 +376,7 @@ export class Index {
       if (e.type === 'scar') this.marks.push(e);
       if (e.masonry) this.masonry.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
+      this.fall(e);
     }
     for (; this.ns < r.shots.length; this.ns++) {
       const s = r.shots[this.ns],

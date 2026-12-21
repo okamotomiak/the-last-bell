@@ -1,3 +1,4 @@
+import { LEAD, groan, slowAt } from '../src/game/view/response.ts';
 // Each yard has its own third star. That the reference answers earn all three is checked in early, late and castles.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -21,4 +22,10 @@ test('goals count each thing once, only our own losses, and only until the end',
 });
 test('the yards ask for different things, in plain words', () => {
   const all = CHALLENGES.map(id => goalText(SCENARIOS[id].goal)); assert.ok(new Set(all).size >= 11, all.join(' | ')); for (const t of all) assert.ok(!/undefined|NaN|[—–]/.test(t), t);
+});
+
+test('playback slows only around a big fall, and is back to full speed after', () => {
+  const at = (d: number) => slowAt([600], 600 + d);
+  assert.equal(at(-LEAD - 1), 1); assert.ok(at(-5) < 0.35); assert.ok(at(10) < 0.35); assert.ok(at(47) > 0.9); assert.equal(at(48), 1);
+  assert.equal(slowAt([], 10), 1); assert.equal(groan(0), 0); assert.equal(groan(LEAD + 1), 0); assert.ok(groan(1) > groan(9));
 });

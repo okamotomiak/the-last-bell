@@ -1,7 +1,7 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
-import { strainPulse } from './response.ts';
+import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { MOAT } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
@@ -377,6 +377,12 @@ export class Particles {
     this.tracks(r, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
     for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
+    // about to give way: grit runs out of the joint before it goes
+    if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
+      const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;
+      if (e.type !== 'split' && e.type !== 'release' && e.type !== 'fracture' || e.manualRelease || e.other?.startsWith('boulder')) continue;
+      n++; this.dust(e.pos, s, e.tick * 31 + i, 5, cDUST, .16, .17, .6, -.5, .7); this.chips(e.pos, s, e.tick * 31 + i, 4, cWOOD, .5, .03, 0, -.3);
+    }
     for (i = since(ix.exchanges, tick - 33); i < ix.exchanges.length; i++) {
       const e = ix.exchanges[i];
       if (e.tick > tick) break;

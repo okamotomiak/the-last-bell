@@ -1,3 +1,4 @@
+import type { Bow } from '../../sim/timber.ts';
 import { hingeSeat } from '../../sim/hinge.ts';
 import { trackFor, railPose, type Track } from '../../sim/railCrossing.ts';
 import {TimberArt} from './timberArt.ts';
@@ -16,7 +17,7 @@ import { stones, stoneColor } from '../../sim/ashlar.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
-import { cutInset, fireStage, heaveAt } from './response.ts';
+import { cutInset, fireStage, groan, heaveAt } from './response.ts';
 import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
@@ -361,8 +362,8 @@ export class Painter {
         if (fitted) fitted.put(M.compose(P, Q, S.set(1, 1, 1)));
         else if (b.frame) B.frame.put(M);
         else if (b.parent && this.map.get(b.parent)?.kind === 'logroll' && this.fitted.has('roller')) B.roller.put(M);
-        else if ((b.type === 'post' || b.type === 'beam' || b.type === 'brace') && this.fitted.has(b.type)) this.timber.put(B[b.type],M,1,s.rec&&!tone?timberAt(s.rec,b.slot,s.tick,this.fi):piece?.warp);
-        else this.timber.put(B.log,M,1,s.rec&&!tone?timberAt(s.rec,b.slot,s.tick,this.fi):piece?.warp);
+        else if ((b.type === 'post' || b.type === 'beam' || b.type === 'brace') && this.fitted.has(b.type)) this.timber.put(B[b.type],M,1,s.rec&&!tone?this.bowed(b):piece?.warp);
+        else this.timber.put(B.log,M,1,s.rec&&!tone?this.bowed(b):piece?.warp);
         pen.bite = -99;
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? .5 : -.5) * length, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX);
           pen.tint(C.cutWood, 1.24);
@@ -376,7 +377,7 @@ export class Painter {
           P.add(V.set((lo-hi)*.5,0,0).applyQuaternion(Q));
           M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(C.sawn,j);
           this.timber.put(b.type==='merlon'&&!b.parent ? B.merlon : d[2]>.7 ? B.deck:B.slab,M,0,
-            s.rec&&!tone?timberAt(s.rec,b.slot,s.tick,this.fi):piece?.warp);
+            s.rec&&!tone?this.bowed(b):piece?.warp);
           for(let k=0;k<2;k++)if(b.cut[k]){
             V.set((k?.5:-.5)*L,0,0).applyQuaternion(Q).add(P);
             q2.copy(Q).multiply(new THREE.Quaternion().setFromAxisAngle(Z.set(0,0,1),k?-Math.PI/2:Math.PI/2));
@@ -515,6 +516,14 @@ export class Painter {
     }
   }
   /** Flames on an engine start where it was hit and take the rest of it step by step, nearest first. */
+  /** The recorded bend, and past it a deepening bow in the moment before the timber snaps. Reads Q, the pose being drawn. */
+  private bowed(b: Thing['meta']): Bow | undefined {
+    const bow = timberAt(this.s.rec!, b.slot, this.s.tick, this.fi), snap = this.idx!.snaps.get(b.id), k = snap === undefined || this.reduced ? 0 : groan(snap - this.s.tick);
+    if (!k) return bow;
+    // sag towards the ground; an upright buckles sideways instead
+    const v = V.set(0, -1, 0).applyQuaternion(q2.copy(Q).invert()), ax = b.kind === 'log' ? 'y' : 'x'; v[ax] = 0; if (v.length() < .3) v.set(0, 0, b.slot % 2 ? 1 : -1); v.setLength(k * .075 * b.dims[ax === 'y' ? 1 : 0]);
+    return [(bow?.[0] ?? 0) + v.x, (bow?.[1] ?? 0) + v.y, (bow?.[2] ?? 0) + v.z, bow?.[3] ?? 0];
+  }
   private blaze(id: string, lit: number, d: readonly number[], seed: number) {
     const at = this.idx?.source(id, this.s.tick), n = Math.round(lit * 6), [x, y, z] = at ?? [0, -d[1] * 0.2, 0];
     const all = [[x, y, z], ...Array.from({ length: 5 }, (_, i) => [(hash(i, 3) - 0.5) * d[0], (i / 5 - 0.35) * d[1], (hash(i, 7) - 0.5) * d[2]]).sort((p, q) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) - Math.hypot(q[0] - x, q[1] - y, q[2] - z))];
