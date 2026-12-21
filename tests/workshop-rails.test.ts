@@ -8,6 +8,7 @@ import { cost, runError, type Blueprint } from '../src/sim/model.ts';
 import { DesignTest } from '../src/game/designerTest.ts';
 import { editRails, railProfile, railPoint, railRun } from '../src/sim/rail.ts';
 import { gearIssue } from '../src/sim/fittings.ts';
+import { SETTLE } from '../src/sim/tune.ts';
 await R.init();
 function checked(result: Blueprint | string) {
   if (typeof result === 'string') assert.fail(result);
@@ -57,8 +58,7 @@ function coast(bp: Blueprint, loaded = false) {
   const t = new DesignTest(R, bp),
     s = t.sim;
   try {
-    t.advance(100);
-    s.machines.tryPart(c.id);
+    t.advance(SETTLE);
     const body = s.body(c.id)!;
     const distances: number[] = [],
       offset: number[] = [],

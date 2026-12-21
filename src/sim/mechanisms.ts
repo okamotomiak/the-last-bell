@@ -11,6 +11,7 @@ import type { Simulation, Body } from './sim.ts';
 import {
   journey,
   flatbed,
+  cartBrake,
   boltAngle,
   cordStart,
   cordEnd,
@@ -30,6 +31,7 @@ type Mechanism = {
   guide?: ImpulseJoint;
   reverse?: boolean;
   launched?: boolean;
+  braked?: boolean;
   stalled?: number;
   feet?: string[] | null;
   p: Piece;
@@ -254,7 +256,7 @@ export class Mechanisms {
     }
   }
 
-  /** A flatbed is held until release. Rapier constrains only its route,
+  /** A cord holds the brake until release. Rapier constrains only the route,
    * leaving acceleration, payload, towing and impacts to the same solver.
    * The deck stays level on its carriage. Legacy shields keep their drive. */
   private roll(m: Mechanism) {
@@ -312,7 +314,14 @@ export class Mechanisms {
         rb.applyImpulse(v(mul(axis,-Math.sign(speed)*drag*rb.mass())),true);
       }
     }
-    if (!g.drop && !m.launched) {
+    // A free cart on level rails can be towed. Only an explicit launch
+    // gives it a push, never the weight of cargo sitting on the deck.
+    if (!state.used && at > .025) {
+      m.launched = true;
+      state.used = true;
+      this.travel(m, true);
+    }
+    if (!g.drop && state.used && !m.launched) {
       const limit = 1.9 * Math.min(1, Math.sqrt(340 / rb.mass()));
       const push = Math.min(1500/HZ, Math.max(0,limit-speed)*rb.mass());
       if (push) rb.applyImpulse(v(mul(axis,push)),true);
@@ -364,11 +373,23 @@ export class Mechanisms {
       if (!movingGear(m.g.kind) || m.p.inactive) continue;
       const { state: a, g, b } = m,
         s = this.sim;
-      if (a.want === undefined || a.want === a.at) continue;
       if (flatbed(g)) {
+        if (a.at === g.stop || a.jam === 'Broken wheel') continue;
+        if (a.want === undefined) {
+          // Wait for the whole assembly (including incoming cords) and
+          // loose cargo to settle before the first playable physics step.
+          if (a.used || s.tick < SETTLE) continue;
+          m.braked ??= cartBrake(b.id, s.bp.pieces);
+          if (m.braked) continue;
+          if (g.drop) {
+            a.used = true;
+            this.travel(m, true);
+          }
+        }
         this.roll(m);
         continue;
       }
+      if (a.want === undefined || a.want === a.at) continue;
       const at = a.at ?? 0,
         want = a.want;
       const cart = g.kind === 'cart';

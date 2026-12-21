@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { meaning, typing, onControl } from '../keys.ts';
 import { shiftParts, turnPart, mirror, type Change } from '../workshopEdits.ts';
 import { cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
-import { HZ } from '../../sim/tune.ts';
+import { HZ, SETTLE } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { Cost } from './Long.tsx';
@@ -25,7 +25,7 @@ import { viewpoint, type Viewpoint } from './designerSpace.ts';
 import { useDesignTest } from './useDesignTest.ts';
 import './trapDesigner.css';
 
-import { cordId, fittingTools, fittings, pruneCords } from '../../sim/fittings.ts';
+import { cartBrake, cordId, fittingTools, fittings, pruneCords } from '../../sim/fittings.ts';
 const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
 const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal'];
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
@@ -482,6 +482,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (finished && film.tick === film.end) return 'Test finished. Rewind to review or restart to try again.';
     if (cutting) return 'Pick a red wire to release slack, or a rope to sever it.';
     if (recent?.observed) return recent.observed;
+    if (film && film.tick < SETTLE && bp.pieces.some(p => p.gear?.drop && !cartBrake(p.id, bp.pieces)))
+      return 'Cargo settling. The cart will roll downhill automatically.';
     if (finished) return 'Reviewing the test. Restart to try again.';
     if (withScout) return 'Gravity starts first. The raider enters as the parts settle.';
     return cables.length ? 'Gravity only. Pause and cut any line.' : 'Gravity only. Pause to inspect the motion.';
@@ -852,7 +854,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 const g = p.gear;
                 if (!g || !['lever', 'slide', 'cart', 'contact', 'plate', 'trip'].includes(g.kind)) return null;
                 const used = film.rec.events.findLast((e) => e.id === p.id && e.mechanism)?.mechanism;
-                if (used?.used) return null;
+                if (used?.used || (g.drop && !cartBrake(p.id, bp.pieces))) return null;
                 const name = pieceLabel(p.id, p);
                 return (
                   <div key={p.id} className="bench-stack">
@@ -866,7 +868,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                       </div>
                     ) : (
                       <button type="button" className="btn" onClick={() => test.cut({ kind: 'test', id: p.id })}>
-                        {g.kind === 'lever' ? 'Pull ' : g.kind === 'cart' ? 'Roll ' : 'Test '}
+                        {g.kind === 'lever' ? 'Pull ' : g.drop ? 'Release ' : g.kind === 'cart' ? 'Roll ' : 'Test '}
                         {name}
                       </button>
                     )}

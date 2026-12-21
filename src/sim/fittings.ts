@@ -73,6 +73,9 @@ export const weightOfGear = (p: Piece) => {
   return { alarm: 44, bow: 53, plate: 18, lever: 11, contact: 4, trip: 2 }[g.kind as 'alarm'] ?? 24;
 };
 export const flatbed = (g?: Gear) => g?.kind === 'cart' && g.drop !== undefined;
+// A release cord fits a catch. A load-bearing rope or chain only pulls.
+export const cartBrake = (id: string, pieces: Piece[]) =>
+  pieces.some(p => p.gear?.cords?.some(c => !c.line && c.to === id));
 export const grade = (g: Gear) => g.sections ? 0 : (g.drop || 0) / (g.travel || 1);
 // Outboard legs keep the deck clear. Each pair is a pair of ordinary
 // posts in the design, so copying, turning and repairing use normal IDs.

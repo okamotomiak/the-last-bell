@@ -30,6 +30,7 @@ import {
   type Fitting,
   type Gear,
   fitGear,
+  cartBrake,
   movingGear,
   triggers,
   weightOfGear,
@@ -380,7 +381,7 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
   );
 }
 
-function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void }) {
+function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) => void; braked?: boolean }) {
   const g = p.gear!;
   const patch = (changes: Partial<Gear>) => update({ ...g, ...changes });
   const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch', name: string) => (
@@ -399,7 +400,10 @@ function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void })
     pitch: 'Tip or break to spill oil. A cord adds a tipping stand. Leave room in front.',
     bow: 'One shot per raid. A fire bolt can ignite wood or spilled oil where it lands.',
     cart: g.drop === undefined ? 'Moving cover. Iron armor trades speed for protection.'
-      : 'Use Top to place a loose stone or log on the bed. Join a log to keep it on. Attach rope to tow. Use a cord to release.',
+      : (braked ? 'Brake on. The trigger cord releases the cart.'
+          : g.drop ? 'Rolls downhill on its own. Connect a trigger cord to hold it.'
+          : 'Level start. Pull with a rope or connect a trigger to launch.')
+        + ' Use Top to load the bed. Join a log to keep it on.',
     slide: 'The winch moves the gate. The latch holds it open. Triggered gates are spent for the raid.',
   };
   return (
@@ -750,7 +754,7 @@ export function Selection({
           </div>
           {ids.length > 1 && <small>Move together. Size edits apply to matching parts.</small>}
           {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update }} />}
-          {p.gear && <GearSettings p={p} update={update} />}
+          {p.gear && <GearSettings p={p} update={update} braked={cartBrake(p.id, bp.pieces)} />}
           {!p.gear && p.kind === 'merlon' && (
             <div className="bench-row">
               <button className="btn" onClick={() => update(fitGear('slide'))}>
