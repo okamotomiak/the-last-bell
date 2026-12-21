@@ -20,7 +20,7 @@ import { attached, movePiece } from '../editing.ts';
 import { openDesigner } from '../designMode.ts';
 import { useGame } from '../store.ts';
 import { live } from '../view/live.ts';
-import { connect, drawWire, knots, knotWorld, lengthOf, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
+import { addPulley, removePulley, connect, drawWire, knots, knotWorld, lengthOf, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
 import { projection, orbit, grid, distance, proximity, nearest, type Frame, type View, type XY } from './rigProjection.ts';
 import { usePick, useScenario } from './bits.tsx';
 import { SaveTrap } from './TrapPlans.tsx';
@@ -230,7 +230,7 @@ function Bench({ initial }: { initial?: string }) {
       const wire = q.rig?.wire ? wirePoints(host(q.a), site, q.rig).map(screen) : [];
       return { q, ends, wire };
     });
-  const skip = start ? [start.id] : mode === 'via' && f ? [f.a, f.b] : [];
+  const skip = start ? [start.id] : [];
   const near = hover ? nearest(hover, lines, snap, skip) : undefined;
   const aim = near ? proj(near) : hover;
   const selectedPart = bp.pieces.find((p) => p.id === part);
@@ -425,8 +425,8 @@ function Bench({ initial }: { initial?: string }) {
       return;
     }
     if (mode === 'via' && f) {
-      if (k) apply(rehang(bp, f, 'via', k));
-      else warn('Pick a third part for the pulley.');
+      if (k) apply(addPulley(f,k));
+      else warn('Pick a support or a moving load.');
       return;
     }
     const a = start ?? g.knot;
@@ -467,7 +467,7 @@ function Bench({ initial }: { initial?: string }) {
               ? 'Pick the other end of the wire.'
               : 'Tap two places on the ground or drag across the path.'
             : mode === 'via'
-              ? 'Choose a dot on a third part for the pulley.'
+              ? 'Add a wheel before the last knot. A wheel on a load moves with it.'
               : mode === 'move'
                 ? 'Drag a part to move it. Use the front or side grid to set its height.'
                 : mode === 'line'
@@ -593,7 +593,7 @@ function Bench({ initial }: { initial?: string }) {
         )}
         {!editing &&
           lines.map(({ p, a, b, dots }) => {
-            const quiet = crowded && near?.id !== p.id && f?.cable?.via?.id !== p.id && f?.a !== p.id && f?.b !== p.id;
+            const quiet = crowded && near?.id !== p.id && !(f?.cable && knots(f).some(k=>k.id===p.id));
             return (
               <g key={p.id} opacity={skip.includes(p.id) ? 0.3 : quiet ? 0.72 : 1} data-host={p.id}>
                 <line
@@ -637,11 +637,10 @@ function Bench({ initial }: { initial?: string }) {
                     strokeDasharray={q.cable?.slack ? '7 3' : undefined}
                   />
                   {ends.map((d, i) =>
-                    d.end === 'via' ? (
+                    d.end !== 'a' && d.end !== 'b' ? (
                       <g key={i} transform={'translate(' + d.x + ' ' + d.y + ')'}>
                         <circle r={12} stroke={col} strokeWidth={3} fill="#302817" />
-                        <path d="M-10 0H10 M0 -10V10" stroke={col} strokeWidth="2.5" />
-                        <circle r={4} fill={white} />
+                        <text y={5} textAnchor="middle" fontSize={15} fontWeight="bold" fill={white}>{i}</text>
                       </g>
                     ) : (
                       <circle key={i} cx={d.x} cy={d.y} r={active ? 8 : 5} fill="#23180c" stroke={col} strokeWidth={3} />
@@ -682,6 +681,10 @@ function Bench({ initial }: { initial?: string }) {
         )}
         {lineStart && aim && mode === 'line' && (
           <line x1={lineStart.x} y1={lineStart.y} x2={aim.x} y2={aim.y} stroke={blue} strokeWidth={4} strokeDasharray="6 3" />
+        )}
+        {mode === 'via' && f?.cable && aim && (
+          <polyline points={path([proj(knots(f).at(-2)!),aim,proj(knots(f).at(-1)!)])}
+            fill="none" stroke={blue} strokeWidth={4} strokeDasharray="6 3" />
         )}
         {drag?.end && f?.cable && aim && (
           <polyline
@@ -907,12 +910,14 @@ function Bench({ initial }: { initial?: string }) {
                           className="btn"
                           data-rig="pulley"
                           aria-pressed={mode === 'via'}
-                          onClick={() =>
-                            f.cable!.via ? apply({ ...f, cable: { ...f.cable!, via: undefined } }) : tool('via')
-                          }
-                        >
-                          {f.cable.via ? 'Remove pulley' : 'Add pulley'}
-                        </button>
+                          onClick={() => tool('via')}
+                        >Add pulley</button>
+                        {f.cable.via && <select aria-label="Remove pulley" value=""
+                          onChange={e=>apply(removePulley(f,Number(e.target.value)))}>
+                          <option value="" disabled>Remove pulley…</option>
+                          {knots(f).slice(1,-1).map((k,i)=>
+                            <option key={i} value={i}>{i+1} · {title(host(k.id))}</option>)}
+                        </select>}
                       </>
                     )}
                     <button className="btn" data-rig="wire" aria-pressed={mode === 'wire'} onClick={() => tool('wire')}>

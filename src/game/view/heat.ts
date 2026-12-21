@@ -2,7 +2,7 @@ import * as T from 'three';
 import { bays, remaining } from '../../sim/masonry.ts';
 import { stones } from '../../sim/ashlar.ts';
 import { ZUP, qmul, yawQ } from '../../sim/math.ts';
-import { horizontalLog, pieceQ, sizeOf, shapeOfPart, type Blueprint, type Scenario, type V3, type Q4 } from '../../sim/model.ts';
+import { wheels, horizontalLog, pieceQ, sizeOf, shapeOfPart, type Blueprint, type Scenario, type V3, type Q4 } from '../../sim/model.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { timberAt, frameAt, indexOf, POSE, pose, since, type Recording } from '../recording.ts';
 import { readStress, spanLoad, type StressMode } from '../stressRead.ts';
@@ -81,10 +81,10 @@ export function loadLayer(bp: Blueprint, s: Scenario) {
       const axis = log ? 1 : size.indexOf(Math.max(...size));
       const local = along ? 0 : axis;
       const points = bp.fastenings.flatMap((f) => {
-        const k =
-          f.a === p.id ? f.cable?.a : f.b === p.id ? f.cable?.b : f.cable?.via?.id === p.id ? f.cable.via.point : undefined;
-        if (!k) return [];
-        return [{ id: f.id, u: 0.5 + ((along ? -1 : 1) * k[local]) / dims[local] }];
+        const c=f.cable;
+        if (!c) return [];
+        const anchors=[{id:f.a,point:c.a},...wheels(c),{id:f.b,point:c.b}];
+        return anchors.filter(k=>k.id===p.id).map(k=>({id:f.id,u:0.5+((along?-1:1)*k.point[local])/dims[local]}));
       });
       return { p, log, size, axis, points, turn: along ? qmul(pieceQ(p), ZUP) : pieceQ(p) };
     });

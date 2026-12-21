@@ -107,7 +107,7 @@ export function RiggingView() {
         },
       ];
     });
-    return { site, pieces, ropes, cables: ropes.filter((entry) => entry.cable).length, all: bp.pieces.filter(section) };
+    return { site, pieces, ropes, cables: ropes.reduce((n,entry)=>n+(entry.cable ? entry.cable.path.length-1 : 0),0), all: bp.pieces.filter(section) };
   }, [bp, recording, focus, overlay, rev]);
   const heat = useMemo(
     () => (overlay ? loadLayer(bp, data.site) : null),

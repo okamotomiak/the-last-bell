@@ -64,13 +64,14 @@ export function testBuild(R: typeof RAPIER, b: Blueprint, s: Scenario, path?: st
         if (l.cable) {
           mobile.add(l.cable.a.body.id);
           mobile.add(l.cable.b.body.id);
+          for (const g of l.cable.guides) if (g.travelling) mobile.add(g.body.id);
         }
       if (mobile.size)
         for (const f of b.fastenings) {
           if (!f.cable) {
             mobile.delete(f.a);
             mobile.delete(f.b);
-          } else if (f.cable.via) mobile.delete(f.cable.via.id);
+          }
         }
       for (const p of b.pieces) {
         const body = sim.body(p.id);

@@ -20,7 +20,7 @@ import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
-import { knots, setLine, lengthOf } from '../ropeEditor.ts';
+import { knots, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
 import { Icon } from './icons.tsx';
 import type { Brush, Tool } from './DesignBoard.tsx';
 import type { Film } from './DesignScene.tsx';
@@ -626,7 +626,7 @@ export function Selection({
             .join(' → ')}
         </b>
         <small>Holds {(rating / 1000).toFixed(1)} kN before strain</small>
-        {c.via && <small>Both sides share one length of rope.</small>}
+        {c.via && <small>All spans share one length. Drag a numbered wheel to move it.</small>}
         {film ? (
           load !== undefined ? (
             <>
@@ -709,15 +709,12 @@ export function Selection({
                 </button>
               </>
             )}
-            {c.via ? (
-              <button className="btn" onClick={() => change({ ...f, cable: { ...c, via: undefined } })}>
-                Remove pulley
+            <button className="btn" onClick={() => activate('pulley', f.id)}>Add pulley</button>
+            {knots(f).slice(1,-1).map((wheel,i)=>(
+              <button key={i} className="btn" onClick={()=>change(removePulley(f,i))}>
+                Remove pulley {i+1} · {label(wheel.id)}
               </button>
-            ) : (
-              <button className="btn" onClick={() => activate('pulley', f.id)}>
-                Add pulley
-              </button>
-            )}
+            ))}
             <button className="btn" onClick={() => remove(f.id)}>
               Remove rope
             </button>

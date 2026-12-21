@@ -83,7 +83,7 @@ export type RopeEdit = { type: 'editRope'; at: number; before: Fastening | null;
 export function ropeKey(f?: Fastening | null) {
   if (!f) return '';
   const c = f.cable, r = f.rig;
-  return JSON.stringify([f.id, f.a, f.b, f.kind, c?.a, c?.b, c?.via?.id, c?.via?.point, c?.slack ?? 0, ...(c?.material ? [c.material] : []),
+  return JSON.stringify([f.id, f.a, f.b, f.kind, c?.a, c?.b, c?.via?.id, c?.via?.point, ...(c?.more ? [c.more.map(w=>[w.id,w.point])] : []), c?.slack ?? 0, ...(c?.material ? [c.material] : []),
     r?.mode, r?.dx, r?.dz, r?.threshold, r?.wire, r?.lift, r?.weight, r?.lower, ...(r?.payout === undefined ? [] : [r.payout])]);
 }
 export type Command =

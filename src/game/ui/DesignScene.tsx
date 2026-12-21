@@ -35,7 +35,7 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number) {
     const release = ropeRelease(idx?.ties.get(f.id), from, tick);
     const route = cableRoute(f, first, pieces);
     if (!route) return [];
-    const ends = [route.a, ...(route.via ? [route.via] : []), route.b];
+    const ends = route.path;
     if (rec && !release)
       for (const end of ends) {
         const i = idx!.liveSlot(end.piece.id, tick);
@@ -78,7 +78,7 @@ type Props = {
   trial?: Stress;
 };
 
-function sceneFor(canvas: HTMLCanvasElement) {
+function sceneFor(canvas: HTMLCanvasElement, capacity: number) {
   const r = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
   r.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   r.toneMapping = T.ACESFilmicToneMapping;
@@ -99,11 +99,11 @@ function sceneFor(canvas: HTMLCanvasElement) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.01;
   floor.receiveShadow = true;
-  const cord = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.5, 1, 9), new T.MeshStandardMaterial({ roughness: 0.76 }), 12288);
+  const cord = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.5, 1, 9), new T.MeshStandardMaterial({ roughness: 0.76 }), capacity);
   const twist = new T.InstancedBufferAttribute(new Float32Array(cord.instanceMatrix.count), 1);
   cord.geometry.setAttribute('twist',twist);
   cord.material.onBeforeCompile = strands;
-  const chains = new T.InstancedMesh(linkShape, new T.MeshStandardMaterial({roughness:.42,metalness:.35}),12288);
+  const chains = new T.InstancedMesh(linkShape, new T.MeshStandardMaterial({roughness:.42,metalness:.35}), capacity);
   chains.frustumCulled = false;
   scene.add(chains);
   cord.frustumCulled = false;
@@ -290,14 +290,18 @@ export function DesignScene(props: Props) {
   const el = useRef<HTMLCanvasElement>(null);
   const art = useRef<ReturnType<typeof sceneFor> | null>(null);
   const ties = useMemo(() => makeTies(props.bp, []), [props.bp]);
+  // Keep the normal allocation for small builds. Grow in buckets for large
+  // assemblies so the renderer doesn't silently cut off the end of a line.
+  const spans = props.routes.reduce((n, r) => n + r.route.path.length - 1, 0);
+  const capacity = 12288 * 2 ** Math.ceil(Math.log2(Math.max(1, spans * 80 / 12288)));
   useLayoutEffect(() => {
-    const scene = sceneFor(el.current!);
+    const scene = sceneFor(el.current!, capacity);
     art.current = scene;
     return () => {
       art.current = null;
       scene.dispose();
     };
-  }, []);
+  }, [capacity]);
   useLayoutEffect(() => art.current?.draw(props, ties), [props, ties]);
   return <canvas ref={el} aria-label="3D working model" />;
 }

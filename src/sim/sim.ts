@@ -7,7 +7,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, cableError, wireError, cleanRig, contacts, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, sizeOf, shapeOfPart, riseShare, cost, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -421,7 +421,7 @@ export class Simulation {
     // Unlike a contact fastening, a cable has no trustworthy replacement
     // attachment after a host splits. Clear it before any fragments inherit it.
     if (this.cables.size) for (const l of [...this.links]) {
-      if (l.cable && (l.a === b || l.b === b || l.cable.via?.body === b))
+      if (l.cable && (l.a === b || l.b === b || l.cable.guides.some(g=>g.body===b)))
         this.release(l, b.id, l.cable.tension, label(b.id) + ' no longer supports the ' + (l.cable.material==='chain'?'chain':'rope'));
     }
     if (!this.hanging.size || b.type !== 'post') return;
@@ -474,7 +474,7 @@ export class Simulation {
   withdrawTrap(ids:Set<string>,lines:Set<string>) {
     const owns=(b:Body)=>ids.has(b.origin??b.parent??b.id)||ids.has(b.id);
     for(const l of [...this.links]){
-      if(!lines.has(l.id)&& !owns(l.b)&&!(l.a&&owns(l.a))&&!(l.cable?.via&&owns(l.cable.via.body)))continue;
+      if(!lines.has(l.id)&& !owns(l.b)&&!(l.a&&owns(l.a))&&!l.cable?.guides.some(g=>owns(g.body)))continue;
       this.links.splice(this.links.indexOf(l),1);this.detach(l);
       if(l.kind==='rope')this.rigging.released(l,true);
       forget(this,l.id);
@@ -638,7 +638,7 @@ export class Simulation {
     };
     const spent=new Set(this.bp.fastenings.filter(f=>this.unspent.has(f)).map(f=>f.id));
     for (const l of this.links) if (l.cable && spent.has(l.id)) {
-      add(l.a); add(l.b); add(l.cable.via?.body);
+      add(l.a); add(l.b); for(const g of l.cable.guides)add(g.body);
     }
     if(!result.size)return result;
     const above=this.passengers();
@@ -647,8 +647,8 @@ export class Simulation {
       for(const id of result)for(const top of above.get(id)??[])add(this.body(top));
       for (const l of this.links) {
         if (!result.has(l.b.id) && !(l.a && result.has(l.a.id)) &&
-            !(l.cable?.via && result.has(l.cable.via.body.id))) continue;
-        add(l.a); add(l.b); add(l.cable?.via?.body);
+            !l.cable?.guides.some(g=>result.has(g.body.id))) continue;
+        add(l.a); add(l.b); for(const g of l.cable?.guides??[])add(g.body);
       }
     }
     return result;
@@ -702,14 +702,14 @@ export class Simulation {
     line.length += metres;
     line.tension = 0;
     this.attach(l);
-    for (const tip of [line.a, line.b, line.via]) tip?.body.rb.wakeUp();
+    for (const tip of line.path) tip?.body.rb.wakeUp();
     this.unspent.set(open, f);this.paid=true;
     this.rigging.released(l, true);
     this.bp = { ...this.bp, fastenings: this.bp.fastenings.map(q => q === f ? open : q) };
     this.realm?.spent(this.spentParts());
     this.forceFrame = true;
     this.out.built.push({ tick: this.tick, pieces: [], fastenings: [open], untied: [] });
-    this.emit('order', l.b.id, 'Tripwire released ' + metres + ' m of rope',
+    this.emit('order', l.b.id, 'Tripwire released ' + metres + ' m of ' + (line.material==='chain'?'chain':'rope'),
       add(this.pos(l.b), rot(this.rotation(l.b), l.pb)),
       { tie: l.id, rope: 'paid', other: by ?? undefined, inferred: why, previousRig: f.rig });
     return true;
@@ -885,8 +885,7 @@ export class Simulation {
         const reason=lineStress(l.cable,q,this.tick);
         const material = l.cable.material;
         if (reason && material) this.breaks.push(() => this.release(l, null, q * l.limit, reason, false, { material, ratio: q }));
-        const mount = l.cable.via?.body;
-        if (mount) mount.load = Math.max(mount.load, q);
+        for(const {body} of l.cable.guides) body.load = Math.max(body.load,q);
         // Rope tension is not a bending moment. Forces reach other joints
         // through the moving bodies, which can flex and fail as normal.
         continue;
@@ -963,7 +962,7 @@ export class Simulation {
     // Keep stock challenge debris on its established trajectories. Custom
     // timbers and cable-loaded members also transmit the tear to Rapier.
     const yielding=wood && !b.frame && !b.parent && (b.timberSection!==undefined ||
-      this.links.some(l=>l.cable&&(l.a===b||l.b===b||l.cable.via?.body===b)));
+      this.links.some(l=>l.cable&&(l.a===b||l.b===b||l.cable.guides.some(g=>g.body===b))));
     if(yielding&&b.timber&&Math.abs(local)<L*.075)cut=0;
     this.loseSupport(b);
     // A destroyed load cannot leave a fragment pinned to its release point.
@@ -1037,7 +1036,8 @@ export class Simulation {
         b.shifted = true;
         // Raiders still notice moving hazards. Ordinary motion of a tethered
         // load, though, is not a structural failure to announce in the replay.
-        if (this.cables.size && this.links.some(l => l.cable && (l.a === b || l.b === b))) continue;
+        if (this.cables.size && this.links.some(l => l.cable &&
+            (l.a === b || l.b === b || l.cable.guides.some(g => g.travelling && g.body === b)))) continue;
         this.emit('shift', b.id, `${label(b.id)} ${b.home[1] - p[1] > 0.3 ? 'dropped' : tilt < 0.97 ? 'tipped' : 'slid'}`, p, { contacts: this.touching(b) }); }
     }
   }
@@ -1123,7 +1123,7 @@ export class Simulation {
     for (const cable of this.cables) {
       armed.add(cable.a.body.id);
       armed.add(cable.b.body.id);
-      if (cable.via) armed.add(cable.via.body.id);
+      for(const g of cable.guides)armed.add(g.body.id);
     }
     // Off-seat pieces follow the ordinary salvage/rebuild rules between
     // Survival waves. A live placement query likewise sees their actual
@@ -1154,7 +1154,7 @@ export class Simulation {
     for(const p of this.bp.pieces)if(p.inactive){pieces.push(p);ok.add(p.id);reserved.add(p.id);}
     for (const p of this.bp.pieces) if (!ok.has(p.id) && this.traps.survives(p.id)) pieces.push(p);
     const alive = new Set(this.links.map(l => l.id));
-    const lines = this.bp.fastenings.filter(f => (alive.has(f.id)||reserved.has(f.a)) && ok.has(f.a) && (f.b === 'ground' || ok.has(f.b)) && (!f.cable?.via || ok.has(f.cable.via.id)));
+    const lines = this.bp.fastenings.filter(f => (alive.has(f.id)||reserved.has(f.a)) && ok.has(f.a) && (f.b === 'ground' || ok.has(f.b)) && wheels(f.cable).every(w=>ok.has(w.id)));
     const fastenings = mode === 'pattern' ? lines.map(f => this.unspent.get(f) ?? f) : lines;
     const rigMotion = resume && this.motion(spent,lines);
     const held=mode==='save'&&this.bp.pieces.some(p=>p.assembly)?[...alive,...this.openedCatches]:undefined;

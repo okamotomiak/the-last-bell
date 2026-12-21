@@ -463,7 +463,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       ? 'Now pick a mechanism or a rope. Adjust the cord from the trigger.'
       : 'Pick a plate, lever, trip line or contact switch first.',
     link: 'Pick the second rope. Both will let out slack on the same crossing.',
-    pulley: rope ? 'Place the wheel on a third part. Both sides share one rope.' : 'Choose the rope to run through the wheel.',
+    pulley: rope ? 'Add a wheel before the last knot. Mount it on a load to move with it.' : 'Choose the rope to run through the wheel.',
     joint: 'Tap a square to change how parts meet. Iron holds, a pin swivels, a lash can give way.',
     erase: 'Pick a part, rope or wire to remove. Undo restores it.',
     entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
