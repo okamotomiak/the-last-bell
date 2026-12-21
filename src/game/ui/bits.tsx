@@ -9,7 +9,7 @@ import { rankName, rankOf, skillOf } from '../../sim/veterans.ts';
 import { Icon } from './icons.tsx';
 
 /** What the waves have taught a defender. Nothing for somebody new. */
-export const Rank = ({ held, kind }: { held?: number; kind: UnitKind }) => rankOf(held) ? <p className="rank"><Icon n="star" size={18} /><span><b>{rankName(held)}.</b> {held} waves held. {skillOf(kind)}.</span></p> : null;
+export const Rank = ({ held, kind }: { held?: number; kind: UnitKind }) => rankOf(held) ? <p className="rank"><Icon n="star" size={18} /><span><b>{rankName(held)}.</b> {skillOf(kind)}.</span></p> : null;
 
 type All = ReturnType<typeof useGame.getState>;
 /** Only the named parts of the store, so a panel redraws when one of them changes and not before. */

@@ -97,7 +97,7 @@ for (const [w, h] of (process.env.SIZES ?? '1280x800,812x375').split(',').map(s 
   }
   await page.close();
 }
-await browser.close();
+void browser.close().catch(() => {}); // Chrome can hang on closing, and process.exit below ends it anyway
 writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
 let n = 0;
 for (const s of report) { if (s.error) { console.log(`${s.screen}: could not reach (${s.error})`); continue; }
