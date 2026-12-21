@@ -431,7 +431,7 @@ export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
       continue;
     }
     const base = bs[i].c[1] - hs[i][1];
-    if (Math.abs(base - groundUnder(bs[i], terrain)) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: pieces[i].roll && canTilt(pieces[i]) ? groundSeat(bs[i]) : [bs[i].c[0], base, bs[i].c[2]] });
+    if (Math.abs(base - groundUnder(bs[i], terrain)) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: usesEdgeFoot(pieces[i]) ? groundSeat(bs[i]) : [bs[i].c[0], base, bs[i].c[2]] });
     for (let j = i + 1; j < pieces.length; j++) {
       if (pieces[j].tree || pieces[j].cargo || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
       const p = touch(bs[i], bs[j]);
@@ -544,6 +544,10 @@ export const fasteningMembers = (f: Fastening) => Array.from(new Set([f.a, f.b, 
 export const cableHost = (p: Piece) => !p.fixed && !p.sling && !p.cargo &&
   ['post','beam','plank','brace','stone','block','merlon'].includes(p.kind);
 export const canTilt = (p: Piece) => cableHost(p) && !p.tree && !p.gear && !p.mounted;
+// Stock wall braces have always used a centred ground joint. Moving it to
+// the tip changes the leverage and failure timing of existing fortifications.
+// The Designer records custom-cut braces with their actual dimensions.
+export const usesEdgeFoot = (p: Piece) => !!p.roll && canTilt(p) && (p.kind !== 'brace' || !!p.cut);
 // Midpoint of the lowest contacting edge. A rotated piece no longer
 // bears directly below its centre. Ignore tiny roundoff at right angles.
 export function groundSeat(o: OBB): V3 {

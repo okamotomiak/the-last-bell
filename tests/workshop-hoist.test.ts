@@ -5,7 +5,7 @@ import { blank, half, openDesign, stock, designPlan, bench } from '../src/game/d
 import { brushPart, tiltPart, turnPart } from '../src/game/workshopEdits.ts';
 import { bridgeHoist, counterweightBridge } from '../src/game/hoist.ts';
 import { yardFit } from '../src/game/designYard.ts';
-import { canTilt, knotAt, linePath, parseBlueprint, sizeOf } from '../src/sim/model.ts';
+import { canTilt, contacts, knotAt, linePath, parseBlueprint, sizeOf } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { rot } from '../src/sim/math.ts';
@@ -31,6 +31,26 @@ test('Tilt seats solid stock, round trips through saved plans, and leaves dedica
     const p = stock(blank(),kind);
     assert.equal(canTilt(p),false);
     assert.throws(()=>parseBlueprint({...blank(),pieces:[{...p,roll:35}]},{[bench.id]:bench}));
+  }
+});
+
+test('stock wall braces keep the original lever arm while custom braces use the actual foot', () => {
+  for (const custom of [false, true]) {
+    const bp = blank(), p = stock(bp, 'brace', 0, 3.6, 45);
+    if (custom) p.cut = [...sizeOf(p)];
+    p.y = half(p)[1];
+    bp.pieces.push(p);
+    bp.fastenings.push({id:'foot',kind:'rope',a:p.id,b:'ground'});
+    const joint = contacts(bp.pieces, [])[0].p;
+    const sim = new Simulation(RAPIER, bp, bench);
+    try {
+      const foot = sim.links.find(link => link.id === 'foot')!.pa;
+      assert.ok(Math.abs(foot[0] - joint[0]) < .0001);
+      if (custom) assert.ok(Math.abs(foot[0] - p.x) > .5);
+      else assert.equal(foot[0], p.x);
+    } finally {
+      sim.free();
+    }
   }
 });
 
