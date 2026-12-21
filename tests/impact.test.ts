@@ -1,3 +1,5 @@
+import { crushing } from '../src/sim/units.ts';
+import { TUNE } from '../src/sim/tune.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { siegeScenario, SIEGE0 } from '../src/game/siege.ts';
@@ -32,16 +34,17 @@ test('centred hits never weaken as only drop, roll speed or mass increases', () 
 test('the floor cannot mask an overhead hit or turn resting weight into damage', () => {
   assert.equal(measure('deck', 0).first, -1);
   assert.equal(measure('deck', 0.5, 90).state, 'fallen');
-  assert.equal(measure('deck', 2).damage, 5);
+  assert.ok(measure('deck', 2).damage >= 5);
   assert.equal(measure('deck', 3, 360).state, 'down');
   assert.equal(measure('stone', 2).state, 'down');
   assert.equal(measure('deck', 3, 360, 5).first, -1);
 });
 
 test('rack logs distinguish the ordinary hit, a glancing end, a miss and a slow roll', () => {
+  // A rack log at running speed crushes whoever it meets.
   const direct = measure('roll', 5);
-  assert.equal(direct.damage, 2);
-  assert.equal(direct.state, 'fallen');
+  assert.ok(direct.damage >= 3);
+  assert.equal(direct.state, 'down');
   const graze = measure('roll', 7, undefined, 1.6);
   assert.ok(graze.damage > 0 && graze.damage < measure('roll', 7).damage);
   assert.equal(measure('roll', 7, undefined, 1.8).first, -1);
@@ -66,4 +69,10 @@ test('the full Sandbox rack can hit a crowd but never counts its three logs as t
   } finally {
     sim.free();
   }
+});
+
+test('a heavy load at speed puts a footman out, a light knock does not', () => {
+  assert.ok(crushing(300, 2, TUNE.crush) >= 3, 'a swinging log');
+  assert.ok(crushing(120, Math.sqrt(2 * 9.8 * 2), TUNE.crush) >= 3, 'a grate dropped two metres');
+  assert.ok(crushing(20, 1, TUNE.crush) < 1, 'a plank brushing past');
 });

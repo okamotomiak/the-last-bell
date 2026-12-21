@@ -73,7 +73,7 @@ test('a real tripwire drops a log into the charge, rebounds and replays identica
         sim.step();
         for (const e of sim.drain().events) {
           if (e.type==='release' && e.id===log.id) events.push('release'+e.tick);
-          if (e.type==='fall' && e.other===log.id) events.push(e.id+'@'+e.tick);
+          if ((e.type==='fall'||e.type==='down') && e.other===log.id) events.push(e.id+'@'+e.tick);
         }
         const at=sim.pos(log);
         path.push(at[2]);

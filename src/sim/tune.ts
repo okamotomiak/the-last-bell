@@ -15,7 +15,7 @@ export const TUNE = {
   woodStrength: 1, stoneStrength: 1, // simulator multipliers on the limits above
   rope: { k: 1.6e5, limit: 13000 }, iron: { k: 2.6e5, limit: 30000 }, mortar: { k: 9e5, limit: 16000 }, frame: { k: 3.2e5, limit: 42000 },
   fastenStrength: 1,
-  sustained: 0.6, sustainedTicks: 45, mortarShock: 1100, bellHook: 900, balance: 2.4, capture: 3,
+  sustained: 0.6, sustainedTicks: 45, mortarShock: 1100, bellHook: 900, balance: 2.4, crush: 600, capture: 3,
   stoneFriction: 0.8, woodFriction: 0.75,
   raiderSpeed: 2.3, nerve: 1, fireRate: 1, arrowPower: 1, chopRate: 1,
 };

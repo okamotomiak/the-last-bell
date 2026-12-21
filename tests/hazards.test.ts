@@ -101,7 +101,7 @@ test('the rotated trip line releases three rolling logs that physically knock a 
   advance(s, HZ);
   const events = s.drain().events;
   assert.equal(events.filter(e => e.type === 'trap').length, 1);
-  assert.ok(events.some(e => e.type === 'fall' && e.id === u.id && e.other?.startsWith(trap.id)));
+  assert.ok(events.some(e => (e.type === 'fall' || e.type === 'down') && e.id === u.id && e.other?.startsWith(trap.id)));
 });
 
 test('unlit oil becomes known only after a slip, and a fire arrow lights it', t => {

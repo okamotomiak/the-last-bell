@@ -239,6 +239,8 @@ export class Simulation {
   // ---- bodies ----
   private readonly hanging = new Set<string>();
   private readonly cables = new Set<Cable>();
+  /** Part of a workshop trap: hung, carried, rigged or roped into an assembly. */
+  rigged(b: Body) { const p = this.bp.pieces.find(q => q.id === b.id); return !!(p && (p.sling || p.cargo || p.assembly)) || [...this.cables].some(c => c.a.body === b || c.b.body === b); }
   private place(p: Piece) {
     const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear };
     if(p.gear){

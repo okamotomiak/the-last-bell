@@ -16,6 +16,8 @@ import { Horde } from './horde.ts';
 import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 
+/** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
+export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
   warg: { hp: 3, pace: 1.88, big: 0, name: 'Warg' },
@@ -420,8 +422,13 @@ export class Units {
     // Keep the existing projectile thresholds. Light debris can do a single HP.
     const hard = f.J / u.mass, by = f.by;
     if (len(velocity) < 0.9 || hard < S.T.balance) return false;
+    // A workshop trap's heavy load falling, swinging or rolling into someone
+    // puts them out of the fight. Everything else keeps the ordinary blow.
+    const crushed = !S.rigged(o) ? 0 : crushing(o.rb.mass(), len(velocity), S.T.crush);
     S.later(() => {
-      if (hard > (f.incoming ? 3 : 5.5)) this.hurt(u, Math.ceil((hard - 3) / 2.5), by, `Struck by ${label(by)}`, 'blow', undefined, velocity);
+      const struck = hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
+      if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity);
+      else if (struck) this.hurt(u, struck, by, `Struck by ${label(by)}`, 'blow', undefined, velocity);
       if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by);
     });
     return true;

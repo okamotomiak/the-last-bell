@@ -96,7 +96,7 @@ const make: Record<string, Make> = {
   pit: { puts: [['pit', 0, 0.5]], raid: [['footman', 3]], from: 5, wide: 0.4, yard: pass(0.75), end: 7, eye: [0.9, 4.6, 5.2], at: [0, 0.3, 0.9], near: [[0.6, 3.4, 3.4], [0, 0, 0.5]], key: { type: 'trap', words: /swallowed/ } },
   snare: { puts: [['snare', 0, 1]], units: [['archer', 0, -4]], raid: [['footman', 1]], from: 5, wide: 0.1, end: 9, eye: [3, 2.2, 4.6], at: [0, 0.8, 0.6], near: [[1.3, 1.3, 3.1], [0, 0.35, 1]], key: { type: 'trap', words: /caught/ } },
   oil: { puts: [['oil', 0, 1]], units: [['archer', 0, -4.5]], raid: [['footman', 4], ['footman', 2, 2]], from: 5, orders: [[0.1, { type: 'fire', on: true }]], end: 10, eye: [4.2, 3, 5], at: [0, 0.6, 0.6], near: [[1.8, 2, 3.8], [0, 0, 1]], key: { type: 'trap', words: /alight/ } },
-  logroll: { puts: [['logroll', 0, -1.5]], raid: [['footman', 4]], from: 5, end: 6, eye: [5.4, 3.2, 3.2], at: [0, 0.6, 0.6], near: [[3.8, 2.2, 1.8], [0, 0.4, -0.8]], key: { type: 'fall', id: /^footman/ } },
+  logroll: { puts: [['logroll', 0, -1.5]], raid: [['footman', 4]], from: 5, end: 6, eye: [5.4, 3.2, 3.2], at: [0, 0.6, 0.6], near: [[3.8, 2.2, 1.8], [0, 0.4, -0.8]], key: { type: 'down', id: /^footman/ } },
   // ---- your people ----
   archer: { puts: deck(), units: [['archer', 0, 0.3]], raid: [['footman', 2]], from: 8, end: 9, eye: [4.5, 4.2, -5.5], at: [0, 2, 2], near: [[2.2, 4.2, 3], [0, 3.4, 0.3]], key: { type: 'hurt', id: /^footman/ } },
   guard: { puts: [...row('post', 2, -1.9, 0.775, 0), ...row('post', 2, 1.125, 0.775, 0)], units: [['guard', 0, -0.6]], raid: [['footman', 2]], from: 5, yard: pass(2.3), end: 11, eye: [3.4, 2.8, 4.6], at: [0, 0.9, 0], near: [[1.7, 1.6, 2.4], [0, 0.95, -0.6]], key: { type: 'down', id: /^footman/ } },
@@ -137,6 +137,6 @@ const make: Record<string, Make> = {
   ladder: { puts: courses(4, 0), units: [['guard', 0, -0.8]], raid: [['ladder', 2], ['footman', 2]], from: 5, yard: pass(3.3), end: 12, eye: [4.6, 5.6, 5], at: [0, 1.2, 0], near: [[3, 3, 4.2], [-0.6, 1.2, 1], 4.6], key: { type: 'ladder-down', words: /Pushed/ } },
   // ---- wounds and nerve ----
   wounds: { units: [['archer', -0.8, -4.5], ['archer', 0.8, -4.5]], raid: [['axeman', 2]], from: 8, end: 9, eye: [2.8, 2.4, -5.4], at: [-0.2, 0.9, 1.4], near: [[1.8, 1.5, -0.4], [-0.1, 0.95, 2.6], 3.2], key: { type: 'hurt', id: /^axeman/ } },
-  morale: { puts: [['logroll', 0, 0]], units: [['archer', -2.4, -4], ['archer', -0.8, -4.6], ['archer', 0.8, -4.6], ['archer', 2.4, -4]], raid: [['footman', 6]], from: 6, end: 12, eye: [6, 3.6, -0.5], at: [0, 0.8, 1.8], near: [[6, 3.6, -0.5], [0, 0.8, 1.8], 4.6], key: { type: 'retreat' } },
+  morale: { puts: [['logroll', 0, 0]], units: [['archer', -2.4, -4], ['archer', -0.8, -4.6], ['archer', 0.8, -4.6], ['archer', 2.4, -4]], raid: [['footman', 10]], from: 6, end: 12, eye: [6, 3.6, -0.5], at: [0, 0.8, 1.8], near: [[6, 3.6, -0.5], [0, 0.8, 1.8], 4.6], key: { type: 'retreat' } },
 };
 export const DEMOS = Object.fromEntries(Object.entries(make).map(([id, m]) => [id, demo(id, m)])) as Record<string, Demo>;
