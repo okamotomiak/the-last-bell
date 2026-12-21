@@ -189,7 +189,9 @@ interface State {
   keepDraft: (i: number, name: string) => void;
   openDraft: (i: number) => void;
   setDrafts: (d: Draft[]) => void;
-  importJson: (text: string) => Promise<void>;
+  /** `shared` came in a link: the yard always opens, and the castle that stood there is kept as a draft */
+  importJson: (text: string, shared?: boolean) => Promise<void>;
+  filming: boolean;
   wipe: () => Promise<void>;
 }
 let worker: Worker | null = null,
@@ -282,7 +284,7 @@ export const useGame = create<State>((set, get) => {
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [],
     rec: null, best: null, runs: [], log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: false, own: {}, single: true, stand: '', guide: '', isolate: false, cinema: false,
-    quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, tag: null,
+    quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, coach: SILENT, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
@@ -411,12 +413,12 @@ export const useGame = create<State>((set, get) => {
     setDrafts: drafts => { set({ drafts }); keep(`drafts:${get().sid}`, drafts); },
     keepDraft: (i, name) => { const s = get(), d = [...s.drafts]; d[i] = { name: name.trim().slice(0, 40) || `Draft ${i + 1}`, at: Date.now(), bp: s.bp, ...(modeOf(s.sid) === 'challenge' ? {} : { siege: s.siege }) }; s.setDrafts(d); s.say('Draft saved'); },
     openDraft: i => { const s = get(), d = s.drafts[i]; if (!d) return; try { const r = readDesign(d.siege ? { ...d.bp, siege: d.siege } : d.bp, s.siege, s.journey); remember({ bp: r.bp, siege: r.siege ?? s.siege, sel: null }); if (r.siege) keep(`siege:${s.sid}`, r.siege); s.say(r.note ?? `${d.name} is open. Undo brings the other one back.`); } catch (e) { s.say(`${d.name} could not be opened. ${(e as Error).message}.`); } },
-    importJson: async text => {
+    importJson: async (text, shared) => {
       const no = (why: string) => get().say(`Could not load that file. ${why}. Your castle is unchanged.`);
       try {
         const raw = JSON.parse(text) as { difficulty?: string; scenario?: string };
         if (raw?.difficulty) { const sv = parseSurvival(raw), on = await load<SurvivalState>('survival'), at = await load<number>('survival:run'); if (on && !on.over && at === on.wave && sv.seed === on.seed && sv.wave === at) return get().say(LOCKED); await save('survival', sv); await forget('survival:run'); await get().open('survival'); if (get().sv?.seed !== sv.seed) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); return get().say(`Siege loaded at wave ${sv.wave}`); }
-        const d = readDesign(raw, get().siege, get().journey); if(chapter(d.sid)&&!reached(get().journey,chapter(d.sid)))return get().say('Finish the preceding mission first.'); if (d.sid !== get().sid) await get().open(d.sid); remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? 'Castle loaded');
+        const d = readDesign(raw, get().siege, get().journey); if(chapter(d.sid)&&!reached(get().journey,chapter(d.sid)))return get().say('Finish the preceding mission first.'); if (shared || d.sid !== get().sid) await get().open(d.sid); let kept = false; if (shared) { const { bp, drafts, scenario } = get(), of = (b: Blueprint) => JSON.stringify([b.pieces, b.units]); if (of(bp) !== of(scenario().starter) && of(bp) !== of(d.bp)) { kept = true; get().keepDraft(drafts.length, 'Mine, before the link'); } } remember({ bp: d.bp, siege: d.siege ?? get().siege, sel: null }); if (d.siege) keep(`siege:${d.sid}`, d.siege); get().say(d.note ?? (kept ? 'Shared castle loaded. Yours is kept under Drafts.' : shared ? 'Shared castle loaded' : 'Castle loaded'));
       } catch (e) { no(e instanceof SyntaxError ? 'It is not a design file' : (e as Error).message.replace(/\.$/, '')); }
     },
     wipe: async () => { await forgetAll(); location.reload(); },

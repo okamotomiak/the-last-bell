@@ -13,7 +13,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cost, isBow, isTrap, isKind, label, pieceLabel, type EngineType, type UnitKind } from '../../sim/model.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
-import { again, jump } from '../actions.ts';
+import { again, jump, saveFilm } from '../actions.ts';
+import { canFilm } from '../share.ts';
 import { alive, ropeReleased, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, type Recording } from '../recording.ts';
 import { summarizeEvents } from '../../sim/simulator.ts';
 import { treatment } from '../trials.ts';
@@ -33,7 +34,7 @@ const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start'
 const StepRow = ({ s, lead, r }: { r: Recording; s: Step; lead?: string }) => <button type="button" className="step" onClick={() => jump(s)}><Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} /><span>{lead && <small>{lead}</small>}{namesIn(s.text, r)}{s.why && <small>Likely cause: {namesIn(s.why, r)}</small>}</span><i className="num">{when(s.tick)}</i></button>;
 const nextOf = (sid: string) => (CHALLENGES.includes(sid) ? CHALLENGES[CHALLENGES.indexOf(sid) + 1] : undefined);
 function Why({ r }: { r: Recording }) {
-  const { sid, set, cinema, sv } = usePick('sid', 'set', 'cinema', 'sv'), m = modeOf(sid), won = !!r.result?.won, chain = useMemo(() => whyFell(r), [r]), first = useMemo(() => firsts(r), [r]), next = nextOf(sid), h = m === 'survival' ? sv?.history.at(-1) : null;
+  const { sid, set, cinema, sv, filming } = usePick('sid', 'set', 'cinema', 'sv', 'filming'), m = modeOf(sid), won = !!r.result?.won, chain = useMemo(() => whyFell(r), [r]), first = useMemo(() => firsts(r), [r]), next = nextOf(sid), h = m === 'survival' ? sv?.history.at(-1) : null;
   const stars = m === 'challenge' && !r.scenario.convoy ? <ul className="wants">{starsOf(r).map((x, i) => <li key={i} data-got={x.got}><Star on={x.got} size={18} /> {x.text}</li>)}</ul> : null;
   return (
     <>
@@ -44,7 +45,7 @@ function Why({ r }: { r: Recording }) {
       {m === 'simulator' && <Versus />}
       {chain.length > 0 ? <><h3>Why it was lost</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow r={r} s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow r={r} s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow r={r} s={first.moved} lead="Moved first" />}</>}
       {!won && stars && <><h3>Stars</h3>{stars}</>}
-      {first.broke && <button type="button" className="btn" aria-pressed={cinema} onClick={() => set({ cinema: !cinema })}><Icon n="film" size={18} /> Film of the biggest collapse</button>}
+      {first.broke && <button type="button" className="btn" aria-pressed={cinema} onClick={() => set({ cinema: !cinema })}><Icon n="film" size={18} /> Film of the biggest collapse</button>}{first.broke && canFilm() && <button type="button" className="btn" disabled={filming} onClick={saveFilm}><Icon n="lower" size={18} /> {filming ? 'Filming the collapse' : 'Save the film as a video'}</button>}
       {won && (next||r.scenario.convoy) && <button type="button" className="btn" data-again onClick={again}>Run it again <Kbd k="again" /></button>}
     </>
   );

@@ -10,6 +10,7 @@ import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS } from '../sim/village.ts';
 import { train } from './squad.ts';
+import { film, linkTo, linked, unpack } from './share.ts';
 import { foesToWatch, isDown, isFoe, marksOf, nextWave, ordersFor } from './story.ts';
 
 const G = () => useGame.getState(), isUnit = (t: string): t is UnitKind => t in ARMS;
@@ -93,8 +94,25 @@ export const command = (n: number) => {
   if (n === 4 && can.fire) go({ type: 'fire', on: !o.fire });
   if (n === 5 && can.gates.length) go({ type: 'gate', id: null, open: can.gates.some(id=>!o.open.includes(id)) });
 };
-export function exportJson() {
-  const g = G(), m = modeOf(g.sid), a = document.createElement('a'), what = m === 'survival' ? g.sv : m === 'challenge' ? g.bp : { ...g.bp, siege: g.siege, mode: m };
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(what, null, 1)], { type: 'application/json' })); a.download = `last-bell-${g.sid}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+const design = () => { const g = G(), m = modeOf(g.sid); return m === 'survival' ? g.sv : m === 'challenge' ? g.bp : { ...g.bp, siege: g.siege, mode: m }; };
+function download(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+export const exportJson = () => download(new Blob([JSON.stringify(design(), null, 1)], { type: 'application/json' }), `last-bell-${G().sid}.json`);
+/** Puts a link that holds this castle on the clipboard, or opens the share sheet where there is no clipboard. */
+export async function copyLink() {
+  try { const url = await linkTo(JSON.stringify(design())); if (navigator.clipboard) { await navigator.clipboard.writeText(url); G().say('Link copied. Whoever opens it gets a copy of this castle.'); } else await navigator.share({ url }); }
+  catch (e) { if ((e as Error).name !== 'AbortError') G().say('The link could not be copied. Export saves the castle as a file.'); }
+}
+/** Opens the castle in the address, if there is one. */
+export async function openLink() {
+  const code = linked(); if (!code) return; history.replaceState(null, '', location.pathname + location.search);
+  let text: string; try { text = await unpack(code); } catch { return G().say('That link does not hold a castle. It may have been cut short.'); }
+  await G().importJson(text, true);
+}
+/** Plays the film of the biggest collapse and saves it as a video when it ends. */
+export function saveFilm() {
+  const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas'); if (!canvas || G().filming) return; let stop: () => Promise<File>;
+  try { stop = film(canvas); } catch { return G().say('This browser cannot save video.'); }
+  G().set({ filming: true, cinema: true });
+  const off = useGame.subscribe(s => { if (s.cinema) return; off(); void stop().then(f => { download(f, f.name); G().say('Film saved to your downloads.'); }, () => G().say('The film could not be saved.')).finally(() => G().set({ filming: false })); });
 }
 export async function importFile(f: File | undefined) { if (!f) return; if (f.size > 4e6) return G().say('That file is too large to be a design.'); await G().importJson(await f.text()); }
