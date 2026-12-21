@@ -7,7 +7,8 @@ import { joint, span } from './engines.ts';
 import { fxCloth } from './material.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { V3 } from '../../sim/model.ts';
-import { boltAngle, cordId, cordEnd, cordStart, journey, flatbed, grade, supportRows } from '../../sim/fittings.ts';
+import {firstRun,railPoint,railProfile} from '../../sim/rail.ts';
+import { boltAngle, cordId, cordEnd, cordStart, journey, flatbed } from '../../sim/fittings.ts';
 import type { PaintState } from './painter.ts';
 import type { Index } from '../recording.ts';
 
@@ -212,7 +213,8 @@ export function drawGear(
     const cart = kind === 'cart',
       gap = cart ? Math.min(0.29, h * 0.23) : 0;
     if (flatbed(g)) {
-      const slope = grade(g), factor = Math.hypot(1, slope), spin = at * factor;
+      const { points, legs } = railProfile(g);
+      const here=railPoint(points,at), slope=-here.slope, factor=here.factor, spin=here.distance;
       const foot = -h / 2, sx = w/1.088, sy = h/.45, sz = d/1.17;
       const detailed = Array.isArray(B.cartBase.mesh.material);
       const chassis = joint(Hinge,D,0,foot,0).scale(scale.set(sx,sy,sz));
@@ -223,7 +225,7 @@ export function drawGear(
         box(D,0,h/2-.05,0,w,.1,d,post);
         for(const side of sides) box(D,side*w*.32,foot+.34,0,.11,.14,d,post);
       }
-      const track = g.travel!, width = w/2+.19;
+      const width = w/2+.19;
       const radius = .16505*sy;
       for(const side of sides) {
         const x = side*.3977*sx, lean = side===1 && state?.jam==='Broken wheel' ? .55 : 0;
@@ -232,33 +234,46 @@ export function drawGear(
         else B.wheel.put(axle.scale(scale.setScalar(radius/.28)));
         // On grades the level deck rides a pivoting wheel truck. The end
         // rollers move inboard so the uphill one clears the deck.
-        const z = side * (slope ? Math.min(d*.38,.2/slope) : .56865*sz), r = .1087*sy;
-        const y = foot - z*slope + r*factor;
-        if (slope) box(D,0,(y+foot+.41)/2,z,.068,Math.max(.05,foot+.41-y),.065,ironColor,true);
+        const z = side * (g.sections ? Math.min(d*.38,.28) : slope ? Math.min(d*.38,.2/slope) : .56865*sz), r = .1087*sy;
+        const contact=railPoint(points,at+z);
+        const y = foot + contact.y-here.y + r*contact.factor;
+        if (slope || g.sections) box(D,0,(y+foot+.41)/2,z,.068,Math.max(.05,foot+.41-y),.065,ironColor,true);
         const swivel = joint(M,D,0,y,z,spin/r);
         if(detailed) B.cartCaster.put(swivel.scale(scale.set(sx,sy,sy)));
         else B.wheel.put(swivel.scale(scale.setScalar(r/.28)));
       }
-      const angle = Math.atan(slope), over = slope ? Math.min(d*.38,.2/slope) : .56865*sz;
+      const stop=railPoint(points,g.stop!);
       for(const lane of [-1,0,1]) {
-        const x = lane*.3977*sx, from = -(lane ? .13 : over+.1), to=track+(slope ? .02 : over+.12);
-        const z=(from+to)/2;
-        const rail=joint(Hinge,A,x,foot-z*slope,z,angle);
-        box(rail,0,-.057,0,.098,.114,(to-from)*factor,post);
-        box(rail,0,-.004,0,.071,.018,(to-from)*factor,ironColor,true);
-        if(lane) box(A,x,foot-g.stop!*slope+.045,g.stop!+.19,.106,.15,.095,brassColor,true);
+        const x = lane*.3977*sx;
+        for(let i=1;i<points.length;i++) {
+          const a=points[i-1], b=points[i];
+          const angle=Math.atan2(a.y-b.y,b.x-a.x);
+          const over = lane ? .14 : g.sections ? .34 : slope ? Math.min(d*.38,.2/slope)+.1 : .56865*sz+.12;
+          const left=i===1 ? over : 0, right=i===points.length-1 ? over : 0;
+          const shift=(right-left)*.5;
+          const rail=joint(Hinge,A,x,foot+(a.y+b.y)*.5-shift*Math.sin(angle),(a.x+b.x)*.5+shift*Math.cos(angle),angle);
+          const length=b.distance-a.distance+left+right;
+          box(rail,0,-.057,0,.098,.114,length+.012,post);
+          box(rail,0,-.004,0,.071,.018,length,ironColor,true);
+        }
+        if(lane) box(A,x,foot+stop.y+.045,g.stop!+.19,.106,.15,.095,brassColor,true);
+      }
+      if(g.sections) {
+        let seam=firstRun(g);
+        for (const section of g.sections) {
+          const pt=railPoint(points,seam);
+          for (const side of sides)
+            box(A,side*.3977*sx,foot+pt.y-.045,seam,.124,.103,.115,brassColor,true);
+          seam+=section.run;
+        }
       }
       if(g.armor) for (const sign of sides) {
         box(D,0,h/2-.085,sign*(d/2-.026),w,.16,.064,ironColor,true);
         for (const x of [-.4,-.2,0,.2,.4]) box(D,x*w,h/2-.085,sign*(d/2+.008),.044,.044,.018,brassColor,true);
       }
-      if(supportRows(g)) {
-        const count=Math.ceil(track/3.5);
-        for(let j=0;j<supportRows(g);j++) {
-          const z=track*j/count;
-          box(A,0,foot-z*slope-.135,z,2*width+.2,.145,.19,post);
-          for(const side of sides) box(A,side*width,foot-z*slope-.12,z,.266,.108,.266,ironColor,true);
-        }
+      for(const {x:z,y} of legs) {
+        box(A,0,foot+y-.135,z,2*width+.2,.145,.19,post);
+        for(const side of sides) box(A,side*width,foot+y-.12,z,.266,.108,.266,ironColor,true);
       }
     } else if (cart && Array.isArray(B.cartFrame.mesh.material)) {
       // The two side hubs and two smaller end casters are independent

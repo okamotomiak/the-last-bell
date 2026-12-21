@@ -1,3 +1,4 @@
+import {bowAt,type Bow} from '../sim/timber.ts';
 import { offshore } from './coast.ts';
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
 import { stoneBox, stones } from '../sim/ashlar.ts';
@@ -156,6 +157,24 @@ export function pose(r: Recording, slot: number, tick: number, fi: number, out: 
   out[9] = ((A[o + 9] % LOST) + ((B[o + 9] % LOST) - (A[o + 9] % LOST)) * u) / QS;
   out[10] = Math.floor(A[o + 9] / LOST);
   return true;
+}
+/** Older recordings and unloaded members have no bend channel. Keep the
+ * last sample up to fracture, then let the two new poses take over. */
+export function timberAt(r:Recording,slot:number,tick:number,fi:number):Bow|undefined {
+ const a=r.frames[fi],b=r.frames[fi+1];
+ const prev=a?.bends?.[slot],next=b?.bends?.[slot];
+ if(!prev&&!next)return;
+ if(!b||b.tick<=a.tick||r.bodies[slot].died<=b.tick)return prev;
+ const u=Math.max(0,Math.min(1,(tick-a.tick)/(b.tick-a.tick)));
+ const lerp=(k:number)=>(prev?.[k]??0)*(1-u)+(next?.[k]??0)*u;
+ return [lerp(0),lerp(1),lerp(2),lerp(3)];
+}
+export function anchorShift(r:Recording,slot:number,tick:number,fi:number,local:ArrayLike<number>){
+ const bend=timberAt(r,slot,tick,fi);
+ if(!bend)return;
+ const b=r.bodies[slot],axis=b.kind==='log'?1:0;
+ const k=bowAt(local[axis]/b.dims[axis]);
+ return [bend[0]*k,bend[1]*k,bend[2]*k] as const;
 }
 /** Decode fire exactly as painted, including burning fragments, oil and engines.
  * On people this channel holds the animation pose instead. */

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   MAX_SLACK,
   FASTEN_COST,
-  pieceCost, cost,
+  pieceCost,
   sizeOf,
   linePath,
   fasteningCost,
@@ -15,7 +15,7 @@ import {
   type V3,
 } from '../../sim/model.ts';
 import { brushPart, measures, sized, shiftParts, resizeParts, turnPart, type Change } from '../workshopEdits.ts';
-import { blank, bench, locate, setPart, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
+import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
@@ -26,7 +26,7 @@ import type { Brush, Tool } from './DesignBoard.tsx';
 import type { Film } from './DesignScene.tsx';
 
 import {
-  fittings, supportRows,
+  fittings,
   type Fitting,
   type Gear,
   fitGear,
@@ -37,6 +37,7 @@ import {
   cordEnd,
   cordId,
 } from '../../sim/fittings.ts';
+import { editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
 import { configureGear } from '../workshopEdits.ts';
 const mass = (p: Piece) => (p.gear ? weightOfGear(p) : Math.round(weight(p.kind) * riseShare(p)));
 const labels: Record<Tool, string> = {
@@ -176,7 +177,210 @@ export function changeCut(brush: Brush, axis: 0 | 1 | 2, n: number) {
   const cut = sized(brushPart(blank(), brush), axis, n).cut!;
   return { ...brush, cuts: { ...brush.cuts, [brush.stock]: cut }, ...(brush.stock === 'post' && { postHeight: cut[1] }) };
 }
-function GearSettings({ p, update, placing = false }: { p: Piece; placing?: boolean; update: (gear: Gear) => void }) {
+function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
+  const [selection, select] = useState(0);
+  const [error, explain] = useState('');
+  const extra = g.sections ?? [],
+    all = spans(g),
+    index = Math.min(selection, extra.length);
+  const span = all[index],
+    first = firstRun(g),
+    length = g.travel!;
+  const heights = [startHeight(g)];
+  for (const part of all) heights.push(round(heights[heights.length - 1] + part.rise));
+  const { points, legs } = railProfile(g);
+  const peak = Math.max(...heights, 1);
+  const scale = 53 / peak;
+  const xy = (x: number, y: number) => [11 + x * (218 / length), 67 - (y + heights[0]) * scale];
+  const from = all.slice(0, index).reduce((a, b) => a + b.run, 0);
+  const step = (target: number) => {
+    select(target);
+    explain('');
+  };
+  function send(next: Gear, focus = index) {
+    const invalid = trackIssue(next);
+    if (invalid) return explain(invalid);
+    step(focus);
+    update(next);
+  }
+  function change(run: number, rise: number) {
+    const parts = extra.slice();
+    parts[index - 1] = { run, rise: round(rise) };
+    send(editRails(g, first, parts));
+  }
+  function append() {
+    const run = round(Math.min(2, 30 - length));
+    send(editRails(g, first, [...extra, { run, rise: 0 }]), all.length);
+  }
+  const end = heights[index + 1],
+    start = heights[index],
+    maxRun = round(30 - length + span.run);
+  const remaining = extra.slice(index);
+  let floor = 0,
+    total = 0;
+  for (const part of remaining) {
+    total += part.rise;
+    floor = Math.max(floor, -total);
+  }
+  const maxSlope = Math.floor(span.run * 0.75 * 100) / 100;
+  return (
+    <section className="bench-track">
+      <div className="track-title">
+        <b>Track · {length} m</b>
+        <span>{legs.length * 2} posts</span>
+      </div>
+      <svg viewBox="0 0 240 76" role="img" aria-label={'Rail heights in metres, ' + heights.join(', ')}>
+        <path d="M5 67H235" stroke="#9f8053" />
+        {legs.map(({ x, y }, i) => (
+          <line key={i} x1={xy(x, y)[0]} x2={xy(x, y)[0]} y1={xy(x, y)[1]} y2="67" stroke="#97714a" strokeWidth="3" />
+        ))}
+        {points.slice(1).map((p, i) => {
+          const a = points[i],
+            mid = (a.x + p.x) / 2;
+          return (
+            <line
+              key={i}
+              x1={xy(a.x, a.y)[0]}
+              y1={xy(a.x, a.y)[1]}
+              x2={xy(p.x, p.y)[0]}
+              y2={xy(p.x, p.y)[1]}
+              stroke={mid >= from && mid < from + span.run ? '#ffc763' : '#c5baa6'}
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+          );
+        })}
+        {all.map((s, i) => {
+          const z = all.slice(0, i).reduce((a, r) => a + r.run, 0);
+          const [x, y] = xy(z, railPoint(points, z).y);
+          return (
+            <g key={i}>
+              <circle cx={x} cy={y} r="4" fill="#192524" stroke="#f5cd83" strokeWidth="2" />
+              <rect
+                x={x}
+                width={(218 * s.run) / length}
+                height="76"
+                fill="transparent"
+                onClick={() => step(i)}
+                style={{ cursor: 'pointer' }}
+              />
+            </g>
+          );
+        })}
+        <path d={'M' + xy(g.stop!, railPoint(points, g.stop!).y).join(' ') + 'v-10'} stroke="#f28c68" strokeWidth="4" />
+      </svg>
+      <div className="bench-row track-select">
+        <button className="btn" aria-label="Previous section" disabled={!index} onClick={() => step(index - 1)}>
+          ‹
+        </button>
+        <b>
+          Section {index + 1} of {all.length}
+        </b>
+        <button className="btn" aria-label="Next section" disabled={index === extra.length} onClick={() => step(index + 1)}>
+          ›
+        </button>
+      </div>
+      {index === 0 ? (
+        <>
+          <NumberStep
+            label="Track"
+            value={first}
+            min={extra.length ? 0.5 : 0.1}
+            max={maxRun}
+            change={(n) => send(editRails({ ...g, drop: Math.min(g.drop!, Math.floor(0.75 * n * 100) / 100) }, n, extra))}
+          />
+          <NumberStep label="Rail drop" value={g.drop!} min={0} max={maxSlope} change={(drop) => send({ ...g, drop })} />
+          <NumberStep
+            label="End height"
+            value={g.endHeight ?? 0}
+            min={round(floor)}
+            max={Infinity}
+            change={(endHeight) => send({ ...g, endHeight })}
+          />
+        </>
+      ) : (
+        <>
+          <NumberStep
+            label="Run"
+            value={span.run}
+            min={Math.max(0.5, Math.ceil((Math.abs(span.rise) / 0.75) * 100) / 100)}
+            max={maxRun}
+            change={(n) => change(n, span.rise)}
+          />
+          <div className="bench-row track-grade">
+            <button
+              className="btn"
+              aria-pressed={span.rise < 0}
+              disabled={start <= floor}
+              onClick={() => change(span.run, -Math.min(start - floor, 1, maxSlope))}
+            >
+              Down
+            </button>
+            <button
+              className="btn"
+              aria-pressed={span.rise === 0}
+              disabled={start < floor}
+              onClick={() => change(span.run, 0)}
+            >
+              Level
+            </button>
+            <button
+              className="btn"
+              aria-pressed={span.rise > 0}
+              onClick={() => change(span.run, Math.max(floor - start, Math.min(1, maxSlope)))}
+            >
+              Up
+            </button>
+          </div>
+          <NumberStep
+            label="End height"
+            value={end}
+            min={round(Math.max(floor, start - maxSlope))}
+            max={round(start + maxSlope)}
+            change={(n) => change(span.run, n - start)}
+          />
+        </>
+      )}
+      <small>
+        {start} → {end} m · {span.rise ? (span.rise > 0 ? 'rise ' : 'drop ') + Math.abs(span.rise) + ' m' : 'level'}
+      </small>
+      <div className="bench-row track-grade">
+        <button className="btn" disabled={length > 29.5} onClick={append}>
+          + Add rail
+        </button>
+        {index > 0 && (
+          <button
+            className="btn"
+            onClick={() =>
+              send(
+                editRails(
+                  g,
+                  first,
+                  extra.filter((_, i) => i !== index - 1),
+                ),
+                index - 1,
+              )
+            }
+          >
+            Remove
+          </button>
+        )}
+      </div>
+      {error && (
+        <small className="track-alert" role="alert">
+          {error}
+        </small>
+      )}
+      <small>
+        {index === 0 && !extra.length
+          ? 'Rail drop raises the start. Add a rail at the far end.'
+          : 'Each rail starts where the last one ends. A steep climb can send the cart back.'}
+      </small>
+    </section>
+  );
+}
+
+function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void }) {
   const g = p.gear!;
   const patch = (changes: Partial<Gear>) => update({ ...g, ...changes });
   const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch', name: string) => (
@@ -216,19 +420,10 @@ function GearSettings({ p, update, placing = false }: { p: Piece; placing?: bool
       )}
       {movingGear(g.kind) && (
         <>
-          {g.drop !== undefined && !placing ? <small>Track {g.travel} m · drop {g.drop} m · end {g.endHeight ?? 0} m high. Set the slope before placing.</small> :
-          <NumberStep
-            label={g.kind === 'cart' ? 'Track' : 'Rail'}
-            value={g.travel!}
-            min={0.1}
-            max={30}
-            change={(travel) => patch({ travel, stop: g.stop === g.travel ? travel : Math.min(travel, g.stop!), ...(g.drop !== undefined && {drop:Math.min(Math.floor(.75 * travel * 100)/100,g.drop)}) })}
-          />}
-          {placing && g.drop !== undefined && <>
-            <NumberStep label="Rail drop" value={g.drop} min={0} max={Math.floor(.75 * g.travel! * 100)/100} change={drop => patch({drop})} />
-            <NumberStep label="End height" value={g.endHeight ?? 0} min={0} max={Infinity} change={endHeight => patch({endHeight})} />
-            <small>{supportRows(g) ? 'Includes ' + 2 * supportRows(g) + ' iron-footed posts in the yard price.' : 'Raise the start with Rail drop to build a downhill track.'}</small>
-          </>}
+          {g.drop !== undefined ? <RailControls key={p.id} g={g} update={update}/> :
+            <NumberStep label={g.kind === 'cart' ? 'Track' : 'Rail'} value={g.travel!} min={0.1} max={30}
+              change={(travel) => patch({ travel, stop: g.stop === g.travel ? travel : Math.min(travel, g.stop!) })}/>
+          }
           <NumberStep label="End stop" value={g.stop!} min={0.1} max={g.travel!} change={(stop) => patch({ stop })} />
         </>
       )}
@@ -308,13 +503,14 @@ function SignalSettings({
 export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) => void }) {
   const { stock, yaw, roll, foot } = brush;
   const p = brushPart(blank(), brush),
-    ramp = p.gear && supportRows(p.gear) ? setPart(blank(), locate(blank(),p,[0,0,0],true,true)) : null,
+    feet = p.gear?.drop !== undefined ? railProfile(p.gear).legs.reduce((sum,pt) =>
+      sum + 2*(FASTEN_COST.iron + pieceCost({kind:'post',cut:[.24,round(startHeight(p.gear!)+pt.y),.24]})), 0) : 0,
     fit = stock === 'brace' && !brush.manual;
   return (
     <div className="bench-stack">
       {!p.tree && !fit && (
         <b>
-          {mass(p)} kg · {ramp && typeof ramp !== 'string' ? cost(ramp) : pieceCost(p)} credits
+          {mass(p)} kg · {pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
           {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST.iron + ' foot' : ''}
         </b>
       )}
@@ -324,7 +520,7 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
           Fit both ends with iron
         </label>
       )}
-      {p.gear && <GearSettings placing p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
+      {p.gear && <GearSettings p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
       <Dimensions p={p} fit={fit} change={(i, n) => set(changeCut(brush, i, n))} />
       {!fit && ['post', 'brace'].includes(stock) && (
         <label className="bench-check">

@@ -690,7 +690,7 @@ export function DesignBoard(props: DesignBoardProps) {
           space={frame}
           heat={heat}
           trial={trial}
-          bp={(ghost?.gear?.drop || ghost?.gear?.endHeight) && proposal && typeof proposal !== 'string'
+          bp={(ghost?.gear?.drop || ghost?.gear?.endHeight || ghost?.gear?.sections) && proposal && typeof proposal !== 'string'
             ? {...display,pieces:proposal.pieces.slice(0,-1)} : display}
           routes={moving ? linesAt(display, null, 0) : routes}
           ghost={ghost}
@@ -729,13 +729,13 @@ export function DesignBoard(props: DesignBoardProps) {
                 </g>
               );
             })}
-          {film && props.failure && Math.abs(film.tick - props.failure.tick) <= 42 && (
+          {film && props.failure && film.tick >= props.failure.tick && film.tick - props.failure.tick <= 42 && (
             <g
-              className="fault-ring"
-              transform={'translate(' + screen(props.failure.pos).x + ' ' + screen(props.failure.pos).y + ')'}
+              className="fault-pointer"
+              transform={'translate(' + screen(props.failure.pos).x + ' ' + screen(props.failure.pos).y + ')' +
+                (screen(props.failure.pos).y < 48 ? ' rotate(180)' : '')}
             >
-              <circle r={18} />
-              <circle r={6} />
+              <path d="M-10 -41 L0 -36 L10 -41 L0 -23 Z" />
             </g>
           )}
           {!film &&

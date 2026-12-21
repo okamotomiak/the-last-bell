@@ -115,7 +115,7 @@
 .designer-stress:has(.stress-scale) {background:#1e2a2c; border:1px solid #857050;padding:7px;}
 .motion-path {fill:#f6c1670c;stroke:#ffdc8d;stroke-width:1.5;stroke-dasharray:5 5;}
 .motion-path polyline {fill:none;stroke-dasharray:none;}
-.fault-ring {stroke:#ff7332;stroke-width:4px;fill:#93281155;}
+.fault-pointer {stroke:#451c0c;stroke-width:2px;fill:#ff9042;pointer-events:none;}
 .bench-foot .opponent {font:inherit;color:#ffe6b5;background:#1b2526;border:1px solid #857150;min-height:var(--tap);padding-inline:5px;}
 @media(max-width:900px){ .bench-foot .opponent{width:72px;padding:1px;}.designer-stress{bottom:5px;left:4px;} }
 @media(max-width:560px){.bench-foot:not([data-test]){overflow:auto;}.designer-stress .btn{font-size:.9em;padding-inline:6px;} }
@@ -267,6 +267,20 @@
   gap: 9px;
   min-height: 40px;
 }
+.bench-track {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 5px;
+  padding-block: 5px 8px;
+  border-block: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.bench-track svg { width: 100%; background: #142426; border-block: 1px solid #766342; }
+.track-title, .track-select { display: flex; justify-content: space-between; align-items: center; }
+.track-title span, .track-select b { color: #ffda92; }
+.bench-stack .track-select .btn { flex: 0 0 var(--tap); font-size: 1.2em; padding: 0; }
+.bench-stack .track-grade .btn { flex: 1; padding-inline: 2px; }
+.bench-track .track-alert { color: #8d2917; }
 .bench-check input {
   width: 19px;
   height: 19px;

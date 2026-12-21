@@ -1,3 +1,5 @@
+import {TimberArt} from './timberArt.ts';
+import {anchorShift,timberAt} from '../recording.ts';
 import { Stations } from './work.ts';
 import { Footfalls } from './footfalls.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
@@ -138,6 +140,8 @@ export class Painter {
     caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
+  private timber=new TimberArt(this.group);
+  private fi=0;
   private readonly duels = new Duels();
   private readonly rocks = new RockTransfers();
   private readonly rails = new LadderGrips();
@@ -191,6 +195,7 @@ export class Painter {
   private list = this.batches;
 
   paint(s: PaintState, column?: import('./column.ts').Column) {
+    this.timber.begin();
     this.s = s; this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
@@ -204,7 +209,7 @@ export class Painter {
     this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
     if (!r?.frames.length) this.stations.clear();
     if (r && r.frames.length) {
-      const fi = frameAt(r, s.tick);
+      const fi = this.fi = frameAt(r, s.tick);
       for (const e of this.idx!.masonry) {
         if (e.tick > s.tick) break;
         const fallen = e.masonry!.fallen;
@@ -215,12 +220,17 @@ export class Painter {
       this.rocks.prepare(r, this.idx!, s.tick, fi);
       this.stations.prepare(r, this.idx!, s.tick, fi);
       this.duels.prepare(r, this.idx!, s.tick, fi);
-      for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
+      for (const b of r.bodies) if (b && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
+        this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
+        if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
+          this.tornFibres(b, r, fi, s.tick);
+      }
       for(const [id,events] of this.idx!.engineDamage){
         const slot=this.idx!.slot.get(id), body=slot===undefined?null:r.bodies[slot];
         if(body && s.tick>=body.died && events.some(e=>e.type==='wrecked'&&e.tick<=s.tick))
           this.engines.wreck({body,r,idx:this.idx!,tick:s.tick});
       }
+
       for (const t of s.ties) if (!((this.idx!.released.get(t.key) ?? Infinity) <= s.tick)) for (const p of t.parts) this.tie(p, r, fi);
     } else {
       for (const t of s.still) if (t.meta.id !== s.hide) this.body(t.meta, t.pose, 0, t.wear, 0);
@@ -228,6 +238,7 @@ export class Painter {
     }
     if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
+    this.timber.end();
     column?.draw(this.people);
     for (const b of this.list) b.end();
   }
@@ -332,8 +343,8 @@ export class Painter {
         if (fitted) fitted.put(M.compose(P, Q, S.set(1, 1, 1)));
         else if (b.frame) B.frame.put(M);
         else if (b.parent && this.map.get(b.parent)?.kind === 'logroll' && this.fitted.has('roller')) B.roller.put(M);
-        else if ((b.type === 'post' || b.type === 'beam' || b.type === 'brace') && this.fitted.has(b.type)) B[b.type].put(M);
-        else B.log.put(M);
+        else if ((b.type === 'post' || b.type === 'beam' || b.type === 'brace') && this.fitted.has(b.type)) this.timber.put(B[b.type],M,1,s.rec&&!tone?timberAt(s.rec,b.slot,s.tick,this.fi):piece?.warp);
+        else this.timber.put(B.log,M,1,s.rec&&!tone?timberAt(s.rec,b.slot,s.tick,this.fi):piece?.warp);
         pen.bite = -99;
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? .5 : -.5) * length, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX);
           pen.tint(C.cutWood, 1.24);
@@ -342,8 +353,18 @@ export class Painter {
       }
       case 'board': {
         if (!b.grate && (tone || piece?.sling?.deadfall !== 'grate')) {
-          M.compose(P, Q, S.set(d[0], d[1], d[2])); pen.tint(C.sawn, j);
-          (b.type === 'merlon' && !b.parent ? B.merlon : d[2] > 0.7 ? B.deck : B.slab).put(M);
+          const inset=Math.min(d[0]*.14,d[1]*.32);
+          const lo=b.cut[0]?inset:0,hi=b.cut[1]?inset:0,L=d[0]-lo-hi;
+          P.add(V.set((lo-hi)*.5,0,0).applyQuaternion(Q));
+          M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(C.sawn,j);
+          this.timber.put(b.type==='merlon'&&!b.parent ? B.merlon : d[2]>.7 ? B.deck:B.slab,M,0,
+            s.rec&&!tone?timberAt(s.rec,b.slot,s.tick,this.fi):piece?.warp);
+          for(let k=0;k<2;k++)if(b.cut[k]){
+            V.set((k?.5:-.5)*L,0,0).applyQuaternion(Q).add(P);
+            q2.copy(Q).multiply(new THREE.Quaternion().setFromAxisAngle(Z.set(0,0,1),k?-Math.PI/2:Math.PI/2));
+            pen.tint(C.cutWood,1.17);
+            B.splinter.put(M2.compose(V,q2,S.set(d[1]*.51,inset*1.27,d[2]*.51)));
+          }
         }
         this.burnAlong(lit, 0, d[0], 0.2, seed); break;
       }
@@ -696,13 +717,44 @@ export class Painter {
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, code === ANIM.shoot ? .045 : .14, 0, seed);
   }
+  /** Taut slivers across the split peel apart from the outside in. The
+   * face positions come from the replay, so pausing and rewinding work. */
+  private tornFibres(b: BodyMeta,r: Recording,fi:number,tick:number) {
+    const i=this.idx!.liveSlot(b.parent+'b',tick);
+    if(i===undefined||r.bodies[i].born!==b.born||!pose(r,b.slot,tick,fi,this.buf))return;
+    const other=r.bodies[i],ax=b.kind==='log'?1:0;
+    const radius=ax===1?b.dims[0]:Math.min(b.dims[1],b.dims[2])*.5;
+    const base=P.fromArray(this.buf),left=Q.fromArray(this.buf,3);
+    if(!pose(r,i,tick,fi,this.buf))return;
+    const end=U.fromArray(this.buf),right=q2.fromArray(this.buf,3);
+    pen.reset();
+    for(let j=0;j<9;j++){
+      if(tick-b.born>5+j)continue;
+      const a=j*2.4,w=radius*.79;
+      V.setScalar(0).setComponent(ax,b.dims[ax]/2-.37*radius).setComponent(1-ax,w*Math.sin(a)).setZ(w*Math.cos(a));
+      Z.copy(V).setComponent(ax,-other.dims[ax]/2+.37*radius).applyQuaternion(right).add(end);
+      V.applyQuaternion(left).add(base);
+      const length=V.distanceTo(Z);
+      if(length>radius*(1.45+j*.23)||length<.002)continue;
+      const thickness=radius*(j%2?.07:.105);
+      pen.tint(C.cutWood,j%2?1.12:.6);
+      this.b.log.put(M.compose(S.lerpVectors(V,Z,.5),this.strand.setFromUnitVectors(UP,Z.sub(V).normalize()),this.girth.set(thickness,length,thickness)));
+    }
+  }
+  private strand=new THREE.Quaternion();
+  private girth=new THREE.Vector3();
   /** Follows a fastening down to whichever part of a broken piece still carries it. */
   private tie(t: TiePart, r: Recording | null, fi: number) {
     const s = this.s; let along = t.along, shift = 0, id = t.host, ax = 1;
     if (r) {
       let slot = this.idx!.slot.get(t.host); if (slot === undefined) return; let b = r.bodies[slot];
       while (b.died <= s.tick) { const kids = this.idx!.kids.get(slot); if (!kids || kids.length < 2) return; ax = b.kind === 'log' ? 1 : 0; const L = b.dims[ax], lo = r.bodies[kids[0]], cut = -L / 2 + lo.dims[ax], low = along < cut, n = low ? lo : r.bodies[kids[1]], mid = low ? (-L / 2 + cut) / 2 : (cut + L / 2) / 2; along -= mid; shift += mid; slot = n.slot; b = n; }
-      if (!pose(r, slot, s.tick, fi, this.buf)) return; id = b.id; const a = this.buf; M.compose(P.set(a[0], a[1], a[2]), Q.set(a[3], a[4], a[5], a[6]), S.set(1, 1, 1));
+      if (!pose(r, slot, s.tick, fi, this.buf)) return;
+      id = b.id; const a = this.buf;
+      P.fromArray(a);Q.fromArray(a,3);
+      const offset=anchorShift(r,slot,s.tick,fi,t.local.elements.slice(12,15));
+      if(offset)P.add(V.fromArray(offset).applyQuaternion(Q));
+      M.compose(P,Q,S.set(1,1,1));
     } else { const h = this.at.get(t.host); if (!h) return; M.compose(P.set(h[0], h[1], h[2]), Q.set(h[3], h[4], h[5], h[6]), S.set(1, 1, 1)); }
     pen.reset(); const root = rootId(id); pen.seed = seedOf(root); pen.ghost = s.only && !s.only.has(root) ? 0.84 : 0; pen.scorch = this.idx?.fires.size ? this.idx.scorch(id, s.tick) : 0; pen.sel = s.sel === root || s.sel === id ? 0.6 : 0;
     if (s.rec?.scenario.village && (t.shape === 'rope' || t.shape === 'footRope' || t.shape === 'loopRope')) {
@@ -727,5 +779,5 @@ export class Painter {
   /** Poses of the pieces in the blueprint being edited, by id. */
   at = new Map<string, Float32Array>();
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
-  dispose() { for (const b of this.list) b.dispose(); }
+  dispose() { this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

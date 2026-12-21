@@ -21,6 +21,8 @@ export type Q4 = [number, number, number, number];
 export type Deadfall = 'grate' | 'chute';
 export type Suspension = { left: string; right: string; rear?: string; deadfall?: Deadfall };
 export interface Piece {
+  /** Residual local bow and fibre cracking on surviving timber. */
+  warp?:import('./timber.ts').Bow;
   gear?:Gear; motion?:GearState; inactive?:true;
   /** Stable placed assembly, independent of the editable library entry. */
   assembly?:string; designName?:string;
@@ -371,7 +373,7 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
 export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] | null {
   if (!p.gear || p.inactive || p.gear.kind === 'contact' || liquid(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
-  if (p.gear.drop || p.gear.endHeight) {
+  if (p.gear.drop || p.gear.endHeight || (p.gear.sections && trestles(p).length)) {
     if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - .025) return [];
     const legs: Piece[] = [];
     for (const [x, y, z] of trestles(p)) {
@@ -393,7 +395,7 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
   });
 }
 export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
-  fixtureFeet(p,pieces,terrain)?.length === 0 ? (p.gear?.drop || p.gear?.endHeight) ? 'Restore the posts under the sloped rails' : 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
+  fixtureFeet(p,pieces,terrain)?.length === 0 ? (p.gear?.drop || p.gear?.endHeight || p.gear?.sections) ? 'Restore the posts under the sloped rails' : 'Rest the ' + fittings[p.gear!.kind].label.toLowerCase() + ' on ground or a support' : null;
 /** Height of the top surface at a point, for placing people. */
 export function surfaceAt(x: number, z: number, pieces: Piece[], terrain: Box[]): number {
   const o: OBB = { c: [x, 0, z], h: [0.12, 1, 0.12], ax: WORLD };
@@ -612,6 +614,12 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     }
     if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge') fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
     if (p.rise !== undefined) { if (p.kind !== 'stairs' || !Number.isInteger(p.rise) || p.rise < RISE.min || p.rise > RISE.max) fail(`Bad step count for ${p.id}`); q.rise = p.rise; }
+    if (p.warp!==undefined){
+      if(!Array.isArray(p.warp)||p.warp.length!==4||!p.warp.every(Number.isFinite)||
+        !['beam','plank','brace','post'].includes(q.kind)||p.warp[3]<0||p.warp[3]>1||
+        Math.hypot(...p.warp.slice(0,3))>.3||p.warp[shapeOfPart(q)==='log'?1:0]!==0)fail('Invalid timber bend');
+      q.warp=[...p.warp];
+    }
     if (p.wear) q.wear = Math.min(0.95, Math.max(0, p.wear));
     const err = placementError(q, pieces, s);
     if (err) fail(`${label(p.id)}: ${err}`);

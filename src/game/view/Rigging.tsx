@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, TorusGeometry, Vector3 } from 'three';
+import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
 import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeRelease, ropeVersions } from '../recording.ts';
@@ -13,6 +13,7 @@ import { heatColor as tint } from '../stressRead.ts';
 import { latchFor } from './suspensionArt.ts';
 import { deadfallSides } from './deadfall.ts';
 import { bronze, cableRoute } from './cableArt.ts';
+import { chainOf, linkShape } from './chainArt.ts';
 import { drawLine, strands } from './ropeBreak.ts';
 
 const Y = new Vector3(0, 1, 0),
@@ -53,31 +54,6 @@ function segment(mesh: InstancedMesh, start: Vector3, end: Vector3, w: number, c
   mesh.setMatrixAt(mesh.count, mat);
   (mesh.geometry.getAttribute('twist') as InstancedBufferAttribute).setX(mesh.count, +(w === 0.054 && c !== bronze && c !== '#a6b3b7'));
   mesh.setColorAt(mesh.count++, color.set(c));
-}
-// A chain is drawn as iron links, each turned a quarter from the last and
-// threaded through it. Only the line itself: pulley parts and knots keep
-// their own shapes.
-const LINK = 0.065,
-  linkAt = new Vector3(),
-  linkDir = new Vector3(),
-  linkQ = new Quaternion(),
-  quarter = new Quaternion().setFromAxisAngle(Y, Math.PI / 2),
-  linkShape = new TorusGeometry(0.028, 0.009, 5, 10).scale(1, 1.6, 1);
-function chainOf(mesh: InstancedMesh, rope: (a: Vector3, b: Vector3, w: number, c: string) => void) {
-  let next = 0,
-    n = 0;
-  return (a: Vector3, b: Vector3, w: number, c: string) => {
-    if (w !== 0.054) return rope(a, b, w, c);
-    const length = linkDir.subVectors(b, a).length();
-    if (length < 0.001) return;
-    linkQ.setFromUnitVectors(Y, linkDir.divideScalar(length));
-    for (; next < length && mesh.count < mesh.instanceMatrix.count; next += LINK) {
-      mat.compose(linkAt.copy(a).addScaledVector(linkDir, next), n++ % 2 ? q.copy(linkQ).multiply(quarter) : linkQ, scale.set(1, 1, 1));
-      mesh.setMatrixAt(mesh.count, mat);
-      mesh.setColorAt(mesh.count++, color.set(c));
-    }
-    next -= length;
-  };
 }
 const section = (p: Piece) => ['beam', 'post', 'plank', 'brace', 'stone', 'block', 'merlon', 'wedge'].includes(p.kind);
 
@@ -305,7 +281,7 @@ export function RiggingView() {
         </cylinderGeometry>
         <meshStandardMaterial roughness={0.74} onBeforeCompile={strands} />
       </instancedMesh>
-      <instancedMesh ref={chains} args={[undefined, undefined, data.cables * 160 + 1]} frustumCulled={false}>
+      <instancedMesh ref={chains} args={[undefined, undefined, data.cables * 512 + 1]} frustumCulled={false}>
         <primitive object={linkShape} attach="geometry" dispose={null} />
         <meshStandardMaterial roughness={0.42} metalness={0.35} />
       </instancedMesh>
