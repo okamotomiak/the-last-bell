@@ -4,7 +4,7 @@ import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, typ
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
-import { MOAT, cost, inRect, isBlade, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
+import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
@@ -219,6 +219,16 @@ export class Index {
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
   marks: SimEvent[] = [];
+  private trod = new Map<string, number>();
+  /** stones a fire burnt against, with the pieces that burnt */
+  private sooty = new Map<string, Set<string>>();
+  soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
+  /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
+  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud') {
+    if (this.r.scenario.village || y > 1.5 || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < 0.8)) return;
+    let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
+    this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z] });
+  }
   masonry: SimEvent[] = [];
   notes = new Map<string, AgentNote[]>();
   aims = new Map<string, AimNote[]>();
@@ -309,13 +319,16 @@ export class Index {
       }
       if (e.type === 'release' && e.tie) this.released.set('hinge:' + e.tie, e.tick);
       if (e.type === 'release' && !e.device && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
-      else if (e.type === 'ignite') this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]);
+      else if (e.type === 'ignite') {
+        this.dirty(e.tick, e.pos, 'ash');
+        for (const p of r.blueprint.pieces) if (isStone(p.kind) && Math.hypot(p.x - e.pos[0], p.z - e.pos[2]) < 1.7 && p.y > e.pos[1] - 1 && p.y < e.pos[1] + 2.5) this.sooty.set(p.id, (this.sooty.get(p.id) ?? new Set()).add(rootId(e.id)));
+        this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]); }
       else if (e.type === 'doused' || e.type === 'burnt') {
         const f = this.fires.get(rootId(e.id))?.at(-1);
         if (f && f[1] === Infinity && e.type === 'doused') f[1] = e.tick;
       }
       if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
-      if (e.type === 'down') this.down.set(e.id, e.tick);
+      if (e.type === 'down') { this.down.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'mud'); }
       if (e.type === 'climb' && e.other && r.scenario.moats?.length) {
         const trips = this.climbs.get(e.id);
         if (trips) trips.push(e);
@@ -383,6 +396,11 @@ export class Index {
       d1 = (b.tick - a.tick) / HZ,
       d2 = (c.tick - b.tick) / HZ;
     if (d1 <= 0 || d2 <= 0) return;
+    // twice a second: ground that enough boots have crossed turns to mud
+    if (!r.scenario.village && i % 10 === 0) for (let s = 0; s < b.n; s++) {
+      const m = r.bodies[s], o = s * STRIDE; if (m?.kind !== 'unit' || m.died <= b.tick || b.xf[o + 1] > 1.3 * QP) continue;
+      const x = b.xf[o] / QP, z = b.xf[o + 2] / QP, key = `${Math.round(x / 1.3)},${Math.round(z / 1.3)}`, n = (this.trod.get(key) ?? 0) + 1; this.trod.set(key, n); if (n === 5) this.dirty(b.tick, [x, 0, z], 'mud');
+    }
     for (let s = 0; s < a.n; s++) {
       const m = r.bodies[s],
         o = s * STRIDE;
@@ -408,6 +426,7 @@ export class Index {
       }
       const jump = Math.hypot((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
+      if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent');
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
   }

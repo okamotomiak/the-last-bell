@@ -171,7 +171,19 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     fRough = mix(fRough, .98, ch);
   }
   if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }
-  float ht = abs(vB.w);
+  float ht = vB.w < -5. ? 0. : abs(vB.w);
+  if (vB.w < -5.) {
+    #ifdef FLAT_SHADED
+      vec3 rn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    #else
+      vec3 rn = normalize(vNormal);
+    #endif
+    float edge = 1. - abs(dot(rn, normalize(vViewPosition)));
+    // brighter cloth, never brighter steel or skin
+    float dye = smoothstep(.12, .4, (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) / max(.02, max(c.r, max(c.g, c.b))));
+    c *= 1.15 + .55 * dye;
+    fGlow += (c * .1 + vec3(.72, .78, .62) * .36 * edge * edge * edge) * smoothstep(-.3, .5, vWN.y + .3);
+  }
   if (ht > 0.001) {
     vec3 tone = vB.w > 0.0 ? vec3(0.76, 0.06, 0.025) : vec3(0.13, 0.5, 0.34);
     // stripes back the colour up: the closer together, the nearer to breaking

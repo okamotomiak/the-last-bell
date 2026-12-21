@@ -275,6 +275,7 @@ export class World {
   }
   private scars?: THREE.InstancedMesh;
   private lastMark?: SimEvent;
+  private get maxScars() { return this.s.id === 'long' ? SCAR_LIMIT : !this.fullFoliage ? 90 : 280; }
   private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean, quality: WaterQuality = high ? 'high' : 'low') {
     this.fullFoliage = high;
@@ -326,12 +327,15 @@ export class World {
       this.junk.push(water);
     }
     this.cloth = this.scene(add);
-    if (s.id === 'long') {
+    {
       const geo = new THREE.CircleGeometry(1, 13), pos = geo.attributes.position;
       for (let i = 1; i < pos.count; i++) { const k = 0.76 + hash(i % 13, 31) * 0.38; pos.setXY(i, pos.getX(i)*k, pos.getY(i)*k); }
       geo.rotateX(-Math.PI / 2);
-      const mat = new THREE.MeshStandardMaterial({ transparent:true, opacity:0.66, depthWrite:false, roughness:1 });
-      this.scars = new THREE.InstancedMesh(geo, mat, SCAR_LIMIT * 3);
+      // soft, ragged edges, so overlapping marks run together
+      const px = new Uint8Array(64 * 64 * 4); for (let i = 0; i < 4096; i++) { const u = (i % 64 + .5) / 32 - 1, v = (Math.floor(i / 64) + .5) / 32 - 1, d = Math.hypot(u, v) + (vn(u * 5 + 9, v * 5 + 9, 51) - .5) * .7; px[i * 4 + 1] = 255 * (1 - sm(.35, .92, d)) * (1 - sm(.85, 1, Math.hypot(u, v))); }
+      const soft = new THREE.DataTexture(px, 64, 64); soft.magFilter = soft.minFilter = THREE.LinearFilter; soft.needsUpdate = true; this.junk.push(soft);
+      const mat = new THREE.MeshStandardMaterial({ alphaMap: soft, transparent:true, opacity: s.id === 'long' ? 0.72 : 0.6, depthWrite:false, roughness: 1 - 0.6 * Math.min(1, w.rain * 1.2) });
+      this.scars = new THREE.InstancedMesh(geo, mat, this.maxScars * 3);
       this.scars.frustumCulled = false; this.scars.count = 0; this.scars.receiveShadow = true; this.scars.raycast = () => {};
       g.add(this.scars); this.junk.push(this.scars, geo, mat);
     }
@@ -511,19 +515,21 @@ export class World {
   }
   tracks(marks: SimEvent[], tick: number) {
     const mesh = this.scars; if (!mesh) return;
+    // an ordinary siege starts damp and is soaked after a minute of rain
+    const wet = this.s.id === 'long' ? 0 : Math.min(1, (this.s.weather?.rain ?? 0) * 1.1); if (wet) uniforms.uWet.value = wet * (0.35 + 0.65 * Math.min(1, tick / 3600));
     let end = marks.length; while (end && marks[end-1].tick > tick) end--;
     if (this.lastMark === marks[end-1]) return;
     this.lastMark = marks[end-1]; mesh.count = 0;
     const m = new THREE.Matrix4();
-    for (let i = Math.max(0,end-SCAR_LIMIT); i < end; i++) {
-      const { pos:[x,,z], observed } = marks[i], path = observed === 'path', ash = observed === 'ash';
-      const radius = path ? 0.36 : ash ? 1.3 : 0.94;
+    for (let i = Math.max(0,end-this.maxScars); i < end; i++) {
+      const { pos:[x,,z], observed } = marks[i], path = observed === 'path', ash = observed === 'ash', mud = observed === 'mud';
+      const radius = path ? 0.42 : ash ? 1.6 : mud ? 1.25 : 1.1;
       for (let k = 0; k < 3; k++) {
         const angle = hash(x*17 + k,z*19)*6.28, size = radius * [1, 0.68, 0.33][k];
         m.makeScale(size, 1, size*0.77).premultiply(new THREE.Matrix4().makeRotationY(angle));
         m.setPosition(x+radius*k*0.34*Math.cos(angle),0.019+k*0.002,z+radius*k*0.34*Math.sin(angle));
         mesh.setMatrixAt(mesh.count, m);
-        mesh.setColorAt(mesh.count++, this.palette.set(ash ? '#312a21' : path ? '#94724d' : k === 0 ? '#69492e' : '#48362a'));
+        mesh.setColorAt(mesh.count++, this.palette.set(ash ? '#312a21' : path ? '#94724d' : mud ? k ? '#463c2f' : '#54483a' : k === 0 ? '#69492e' : '#48362a'));
       }
     }
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

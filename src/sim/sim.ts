@@ -1,5 +1,6 @@
 import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
 import { hingeSeat } from './hinge.ts';
+import { goalOf, TELLING } from './goals.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
@@ -87,7 +88,7 @@ export class Simulation {
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
   private eq: RAPIER.EventQueue; private ground: RB; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
-  private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private forceFrame = false; private nImpact = 0; private clearSince = -1;
+  private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private telling: SimEvent[] = []; private forceFrame = false; private nImpact = 0; private clearSince = -1;
   navChangedAt = 0;
 
   constructor(R: typeof RAPIER, bp: Blueprint, s: Scenario, opt: SimOptions = {}) {
@@ -185,6 +186,7 @@ export class Simulation {
       if (inferred) inferred = inferred.replaceAll(from,to);
     }
     this.out.events.push({ tick: this.tick, type, id, observed, pos, contacts: [], ...extra, ...(inferred && {inferred}) });
+    if (this.s.goal && TELLING.has(type)) this.telling.push(this.out.events.at(-1)!);
   }
   note(n: AgentNote) { this.out.notes.push(n); }
   aim(n: AimNote) { this.out.aims.push(n); }
@@ -1151,7 +1153,7 @@ export class Simulation {
   private judge() {
     const s = this.s, t = timeOf(this.tick); if (this.result || (!s.objective && !Number.isFinite(s.duration))) return;
     const done = (won: boolean, reason: string, id = 'bell') => {
-      const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective && !s.convoy ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (frameIntact ? 1 : 0) : 0 };
+      const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective && !s.convoy ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (goalOf(s.goal, this.bp, this.telling, this.tick, frameIntact).got ? 1 : 0) : 0 };
       this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); this.forceFrame = true;
     };
     if (s.objective) {

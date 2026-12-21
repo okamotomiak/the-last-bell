@@ -18,7 +18,7 @@ import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, heaveAt } from './response.ts';
 import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
-import { Batch, pen } from './batch.ts';
+import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
 import { LadderGrips } from './ladder-grips.ts';
@@ -314,7 +314,7 @@ export class Painter {
     if (lit || fires) {
       const burnTime = this.idx?.scorch(b.id, s.tick) ?? 0;
       pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
-    }
+    } else if ((b.kind === 'stone' || b.kind === 'wedge') && this.idx?.fires.size) pen.scorch = this.idx.soot(root, s.tick) * .7;
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
     if (b.wreckPart) {
       (b.wreckPart==='bow'?B.bowHead:B.stave).put(M.compose(P,Q,S.setScalar(1)));
@@ -655,6 +655,7 @@ export class Painter {
   private readonly injuries: Wound[] = [];
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
+    if (b.side === 'home' && !pen.heat && !pen.ghost) pen.heat = HOME;
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick;
     if (s.rec && b.slot>=0 && b.type!=='warg') {

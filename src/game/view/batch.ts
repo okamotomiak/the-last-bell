@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import type { Model } from './stonewatch.ts';
 import { depth, fx } from './material.ts';
 
+/** In place of heat: one of ours, drawn with a light along the edge so they stand out from stone. */
+export const HOME = -9;
 /** State shared by every stamp until it is changed. */
 export const pen = {
   r: 1, g: 1, b: 1, wear: 0, scorch: 0, seed: 0, sel: 0, ghost: 0, fire: 0, bite: -99, heat: 0,

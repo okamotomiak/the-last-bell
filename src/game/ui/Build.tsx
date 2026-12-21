@@ -11,6 +11,7 @@ import { humanName } from '../names.ts';
 import { useMemo, useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
 import { pieceLabel, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { goalText } from '../../sim/goals.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { duplicate, pickTool, raise, remove, tilt, turn } from '../actions.ts';
@@ -242,7 +243,7 @@ function Brief({ s }: { s: Scenario }) {
     {s.budget!==CAMPAIGN[s.id].budget&&<p className="good">Hearth Abbey · +{bonus} credits included</p>}
     <Budget s={s} bp={bp}/><Coming s={s}/>
     {s.allowed.some(isStone)&&<p>Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
-  return <><h2>{s.lesson}</h2><p>{s.brief}</p><Budget s={s} bp={bp} /><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> Keep the bell frame whole</li></ul>{not.length > 0 && !s.fixed && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
+  return <><h2>{s.lesson}</h2><p>{s.brief}</p><Budget s={s} bp={bp} /><Coming s={s} /><h3>Stars</h3><ul className="wants"><li><Star on size={16} /> Hold the bell</li><li><Star on size={16} /> Spend {s.thrift} credits or less</li><li><Star on size={16} /> {goalText(s.goal)}</li></ul>{not.length > 0 && !s.fixed && <p className="dim">Not in this yard: {not.join(', ')}.</p>}{Number.isFinite(s.stoneSupply) && s.allowed.some(isStone) && <p className="dim">Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;
 }
 /** The panel on the left while building. It slides away. */
 function Yard() {

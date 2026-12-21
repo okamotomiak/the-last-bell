@@ -1,5 +1,6 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
+import { goalOf, goalText } from '../sim/goals.ts';
 import { HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
@@ -204,8 +205,8 @@ export function whyFell(r: Recording): Step[] {
 export const firsts = (r: Recording) => { const f = firstFailure(r), m = firstMove(r); return { broke: f && step(f), moved: m && m !== f ? step(m) : null }; };
 /** What each star asked for and whether this run gave it. */
 export function starsOf(r: Recording): { got: boolean; text: string }[] {
-  const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint);
-  return [{ got: won, text: 'Hold the bell' }, { got: won && paid <= s.thrift, text: `Spend ${s.thrift} credits or less, you spent ${paid}` }, { got: won && !!r.result?.frameIntact, text: 'Keep the bell frame whole' }];
+  const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint), third = goalOf(s.goal, r.blueprint, r.events, r.result?.tick ?? 0, !!r.result?.frameIntact);
+  return [{ got: won, text: 'Hold the bell' }, { got: won && paid <= s.thrift, text: `Spend ${s.thrift} credits or less, you spent ${paid}` }, { got: won && third.got, text: goalText(s.goal) + (won && third.now ? `, this time ${third.now}` : '') }];
 }
 /** How far the piece that moved most ended up from where it was built. */
 export function maxDrift(r: Recording): number {

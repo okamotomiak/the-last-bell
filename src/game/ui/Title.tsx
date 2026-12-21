@@ -6,6 +6,7 @@ import { toRoad } from '../campaign/navigation.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
+import { goalText } from '../../sim/goals.ts';
 import { CHALLENGES, SCENARIOS } from '../../sim/scenarios.ts';
 import type { Difficulty, SurvivalState } from '../../sim/survival.ts';
 import { raidCount } from '../story.ts';
@@ -95,6 +96,7 @@ function Challenges() {
               {crew > 0 && <span><Icon n="people" />{total} raiders incl. {crew} crew</span>}
               <span><Icon n="clock" />Hold for {yard.duration} s</span>
               <span><Icon n="coin" />{yard.budget} credits</span>
+              <span title="The third star of this yard"><Icon n="star" />{goalText(yard.goal)}</span>
               <span><Icon n="bell" />{best ? `Best ${best.cost} credits` : 'Not held yet'}</span>
             </div>
             <button type="button" className="go" onClick={() => void open(preview)}>Enter yard <Icon n="next" /></button>

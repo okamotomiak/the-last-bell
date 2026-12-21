@@ -116,6 +116,8 @@ export interface EngineSpec {
 export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | 'day' | 'dusk' | 'night' | 'storm' }
 export interface Scenario {
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
+  /** the third star, the bell frame when there is none */
+  goal?: import('./goals.ts').Goal;
   budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: UnitKind[];
   /** defenders need posts: archers on the castle, guards on it or by a gate, masons beside it */
   posts?: boolean;
