@@ -13,6 +13,7 @@ import { onControl } from '../keys.ts';
 import { play } from '../sound.ts';
 import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
+import { useStress } from '../ui/Ropes.tsx';
 import { canMove, choose, hallOf, march, soldiers, squadOf, toggleOne } from '../squad.ts';
 import { hitBody, pickBody, pickBuild, rayFrom } from './pick.ts';
 import { bindGround, groundDown, groundMove, groundUp } from './ground-input.ts';
@@ -53,7 +54,15 @@ export function Pointer({ s }: { s: Scenario }) {
       live.ghosts = list;
       const g = G(), t = g.tag, tag = preview(list, g.bp, s, tieFor(g), !!live.hide, g.sv);
       if (t?.compare !== tag?.compare || t?.n !== tag?.n || t?.price !== tag?.price || t?.breakdown !== tag?.breakdown || t?.detail !== tag?.detail || t?.error !== tag?.error) g.set({ tag });
+      draft(list);
       const p = list[0]?.piece; let stand = p && list.length === 1 ? standing(p, g.bp.pieces, s) : ''; if (stand.startsWith('On top of') && !g.lift) stand += ' · Lower to go under'; else if (g.lift < 0) stand = 'Under · ' + stand; if (g.stand !== stand) g.set({ stand });
+    };
+    // With stress colours on, the castle is tested as if the ghost were already put down.
+    let drafted = '';
+    const draft = (list: typeof live.ghosts) => {
+      const g = G(), ok = list.filter(x => !x.error && x.piece), key = g.overlay ? ok.map(x => JSON.stringify(x.piece)).join('|') : '';
+      if (key === drafted) return; drafted = key;
+      useStress.setState({ draft: key ? (live.hide ? applyGhost(ok[0], s) : place(ok, s, tieFor(g)))(g.bp) : null });
     };
     const wait = (on: boolean) => { live.pending = on; if (G().pending !== on) G().set({ pending: on }); };
     const refresh = () => { const g = G(), a = aim.current; if (!building() || !isPlacing(g.tool)) { wait(false); if (!live.hide) show([]); return; } if (!a || (!over.current && !from.current && !live.pending)) { if (!live.hide) show([]); return; } const b = brush(), to = spotFor(b, a, g.bp, s); show(ghosts(b, from.current ?? to, to, g.bp, s)); }; again.current = refresh;

@@ -63,7 +63,9 @@ export function RiggingView() {
   const recording = phase === 'build' ? null : rec,
     bp = recording?.blueprint ?? plan;
   const focus = useStress((g) => g.focus),
-    stress = useStress((g) => (g.source === bp ? g.result : undefined));
+    // With a ghost in hand, colour the castle as tested with it put down; until that test is back, keep the castle's own colours.
+    shown = useStress((g) => (!recording && g.draft && g.source === g.draft ? g.draft : bp)),
+    stress = useStress((g) => (g.source === shown ? g.result : undefined));
   const mode = useStress((g) => g.mode);
   const lines = useRef<InstancedMesh>(null!),
     solids = useRef<InstancedMesh>(null!),
@@ -110,8 +112,8 @@ export function RiggingView() {
     return { site, pieces, ropes, cables: ropes.reduce((n,entry)=>n+(entry.cable ? entry.cable.path.length-1 : 0),0), all: bp.pieces.filter(section) };
   }, [bp, recording, focus, overlay, rev]);
   const heat = useMemo(
-    () => (overlay ? loadLayer(bp, data.site) : null),
-    [overlay, bp, data.site, bp.pieces.length, bp.fastenings.length],
+    () => (overlay ? loadLayer(shown, data.site) : null),
+    [overlay, shown, data.site, shown.pieces.length, shown.fastenings.length],
   );
   useEffect(() => () => heat?.dispose(), [heat]);
   useFrame(() => {

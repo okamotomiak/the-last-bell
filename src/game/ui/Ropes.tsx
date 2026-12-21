@@ -107,7 +107,8 @@ function swingMessage(stress: Stress, selected: string | null, bp: Blueprint) {
 }
 
 // Keep the proposed swing out of the blueprint, undo history and raid worker.
-export const useStress = create<{ source?: Blueprint; result?: Stress | null; focus?: string; mode:StressMode }>(() => ({mode:'live'}));
+/** draft: the castle as it would stand with the ghost in hand put down, tested in place of the castle while stress colours show. */
+export const useStress = create<{ source?: Blueprint; result?: Stress | null; focus?: string; mode:StressMode; draft?: Blueprint | null }>(() => ({mode:'live'}));
 const percent = (v: number) => Math.round(100 * v) + '%';
 const status = (v: number) => (v >= 0.6 ? 'Strained' : v >= 0.3 ? 'Bearing weight' : 'Steady');
 export function StressScale({mode,set}:{mode:StressMode;set:(m:StressMode)=>void}){
@@ -119,10 +120,12 @@ export function StressScale({mode,set}:{mode:StressMode;set:(m:StressMode)=>void
 export function LoadKey() {
   const mode=useStress(g=>g.mode);
   const { bp, phase, overlay, rec, cinema, pref, sel } = usePick('bp', 'phase', 'overlay', 'rec', 'cinema', 'pref', 'sel');
-  const stress = useStress((g) => (g.source === bp ? g.result : undefined));
+  const draft = useStress((g) => g.draft), tested = (build: boolean) => (build && draft) || bp;
+  const stress = useStress((g) => (g.source === tested(phase === 'build') ? g.result : undefined));
   const build = phase === 'build';
   useEffect(() => {
     if (!overlay || !build) return;
+    const bp = tested(build);
     let worker: Worker | undefined;
     const timer = setTimeout(() => {
       const done = (result: Stress | null) => {
@@ -142,7 +145,7 @@ export function LoadKey() {
       clearTimeout(timer);
       worker?.terminate();
     };
-  }, [overlay, build, bp]);
+  }, [overlay, build, bp, draft]);
   if (!overlay || cinema) return null;
   const fail =
     phase === 'review' &&
