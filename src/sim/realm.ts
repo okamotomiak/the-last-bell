@@ -2,7 +2,7 @@
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
 import { cordIssue,pruneCords } from './fittings.ts';
-import { cableError, fasteningKey, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
+import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, dist, hash, qmul, rot, v } from './math.ts';
 import { rebuildBatches } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
@@ -164,10 +164,11 @@ export class Realm {
       if (f.cable) {
         const line = cableFor(S, f);
         if (!line) return this.no('Check the rope anchors');
-        for (const anchor of [line.a, line.b, line.via]) {
+        const authored=[f.cable.a,...wheels(f.cable).map(w=>w.point),f.cable.b];
+        for (const [i,anchor] of line.path.entries()) {
           if (!anchor) continue;
           const { body, local } = anchor, p = pieces.find(p => p.id === body.id)!;
-          const knot = body.id === f.a ? f.cable.a : body.id === f.b ? f.cable.b : f.cable.via!.point;
+          const knot = authored[i];
           if (dist(knotAt(p, knot), plus(S.pos(body), rot(S.rotation(body), local))) > .08)
             return this.no('That anchor has moved');
         }
@@ -270,7 +271,7 @@ export class Realm {
     for (const l of S.links) if (l.cable) {
       supported.add(l.cable.a.body.id);
       supported.add(l.cable.b.body.id);
-      if (l.cable.via) supported.add(l.cable.via.body.id);
+      for(const g of l.cable.guides)supported.add(g.body.id);
     }
     return (this.s.castle?.pieces ?? []).filter(p => {
       if(p.assembly)return false;

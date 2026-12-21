@@ -199,11 +199,11 @@ function geometry(line: Route, rec: Recording | null, t: number, draw: Stroke, c
   if (
     !place(line.a, a, qa, rec, t, fi) ||
     !place(line.b, b, qb, rec, t, fi) ||
-    (line.via && !place(line.via, viaCentre, viaTurn, rec, t, fi))
+    line.guides.some(w=>!place(w, viaCentre, viaTurn, rec, t, fi))
   )
     return false;
   knot(line.a, a, qa, line.via?.pos ?? b, draw, color);
-  knot(line.b, b, qb, line.via?.pos ?? a, draw, color);
+  knot(line.b, b, qb, line.path.at(-2)!.pos, draw, color);
   return true;
 }
 
@@ -265,11 +265,45 @@ export function drawLine(
   savedB.copy(line.b.pos);
   if (line.via) savedWheel.copy(line.via.pos);
   towardA.subVectors(line.via?.pos ?? b, a).applyQuaternion(inverse.copy(qa).invert());
-  towardB.subVectors(line.via?.pos ?? a, b).applyQuaternion(inverse.copy(qb).invert());
+  towardB.subVectors(line.path.at(-2)!.pos, b).applyQuaternion(inverse.copy(qb).invert());
+  // Freeze the rupture location at the release tick even during rewind.
+  const cutPath=line.guides.length>1 ? line.path.map(p=>p.pos.clone()) : null;
   const outA = remnant(line.a, a, qa, towardA, normalA, rec, tick, cut, draw, color);
   const outB = remnant(line.b, b, qb, towardB, normalB, rec, tick, cut, draw, color);
-  if (line.via && !place(line.via, viaCentre, viaTurn, rec, tick, rec ? frameAt(rec, tick) : 0)) return;
   const age = Math.max(0, (tick - release.tick) / HZ);
+  const fi=rec ? frameAt(rec,tick) : 0;
+  if(cutPath){
+    let split=0, longest=-1;
+    for(let i=0;i<cutPath.length-1;i++){
+      const size=cutPath[i].distanceTo(cutPath[i+1]);
+      if(size>longest){split=i;longest=size;}
+    }
+    // Keep every surviving wheel attached. Broken strands slip off
+    // the guides, leaving the two tied tails to settle on their hosts.
+    for(let i=1;i<line.path.length-1;i++){
+      const wheel=line.path[i];
+      if(!place(wheel,viaCentre,viaTurn,rec,tick,fi))continue;
+      const inlet=cutPath[i-1].clone().sub(cutPath[i]).normalize();
+      const axis=inlet.clone().cross(cutPath[i+1].clone().sub(cutPath[i]));
+      if(axis.lengthSq()<.0001)axis.set(0,0,1);
+      sheave(draw,wheel.pos,axis.normalize(),inlet,0);
+    }
+    const seed=hash(release.tick,split);
+    for(const end of [0,line.path.length-1]){
+      const step=end===0?1:-1;
+      const anchor=line.path[end].pos;
+      if(rec){
+        const slot=indexOf(rec).liveSlot(line.path[end].piece.id,cut);
+        if(slot===undefined||rec.bodies[slot].died<=tick)continue;
+      }
+      lineDir.subVectors(cutPath[end+step],cutPath[end]);
+      const reach=Math.min(3,lineDir.length()*(end===split || end===split+1 ? .5 : 1));
+      recoil(draw,anchor,lineDir,reach,age,failure?1.1:.55,seed+end,color,
+        failure?.material==='chain'||line.chain,end===0?outA:outB);
+    }
+    return;
+  }
+  if (line.via && !place(line.via, viaCentre, viaTurn, rec, tick, fi)) return;
   if (!failure) return drawCut(line, age, draw, color);
   const seed = hash(
     release.tick,

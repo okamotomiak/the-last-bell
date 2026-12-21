@@ -181,10 +181,22 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
     return out;
   }
   if (!isPieceTool(b.tool)) return out;
-  const kind = b.tool, e = ext(kind, from.yaw, from.roll), px = kind === 'post' ? 0.775 : e[0] * 2 + 0.02, pz = kind === 'post' ? 0.775 : e[1] * 2 + 0.02, spots: [number, number][] = [];
+  const kind = b.tool, e = ext(kind, from.yaw, from.roll), px = kind === 'post' ? SPEC.post.pitch : e[0] * 2 + 0.02, pz = kind === 'post' ? SPEC.post.pitch : e[1] * 2 + 0.02, spots: [number, number][] = [];
   if (kind === 'stone' || kind === 'block') { const nx = Math.min(24, Math.floor(Math.abs(dx) / px + 0.35)), nz = Math.min(24, Math.floor(Math.abs(dz) / pz + 0.35)); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) spots.push([from.x + Math.sign(dx) * i * px, from.z + Math.sign(dz) * j * pz]); }
   else if (kind === 'bridge' || kind === 'wedge') spots.push([from.x, from.z]);
-  else { const along = Math.abs(dx) >= Math.abs(dz), p = kind === 'post' ? 0.775 : along ? px : pz, n = Math.min(40, Math.floor(L / p + 0.3)), u = kind === 'post' && L > 0 ? [dx / L, dz / L] : along ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; for (let i = 0; i <= n; i++) spots.push([from.x + u[0] * i * p, from.z + u[1] * i * p]); }
+  else {
+    const along = Math.abs(dx) >= Math.abs(dz), pitch = along ? px : pz;
+    const u = kind === 'post' && L > 0 ? [dx / L, dz / L] : along ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+    // A snapped row ending at the yard edge mustn't round down and leave a
+    // walkable gap, or round up and put the final post outside the yard.
+    const edge = dx > 0 ? sc.yard.x1 - e[0] : sc.yard.x0 + e[0];
+    const gaps = Math.ceil(L / pitch);
+    const fit = kind === 'post' && sc.id === 'sandbox' && !b.free && along &&
+      Math.abs(to.x - edge) < .001 && gaps > 0 && gaps <= 40 && L >= gaps * SPEC.post.size[0];
+    const n = fit ? gaps : Math.min(40, Math.floor(L / pitch + 0.3));
+    const spacing = fit ? L / gaps : pitch;
+    for (let i = 0; i <= n; i++) spots.push([from.x + u[0] * i * spacing, from.z + u[1] * i * spacing]);
+  }
   const all = [...bp.pieces]; let n = +nextId(kind, all).split('-')[1];
   for (const [x, z] of spots) {
     const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw };

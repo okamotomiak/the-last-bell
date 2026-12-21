@@ -40,10 +40,15 @@ export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + x.people[t], 
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
 const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, trebuchet: 2 };
-/** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
-const BIG = { yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 }, entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 } };
+const largeYard = { x0: -14, x1: 14, z0: -11, z1: 18 };
+const BIG = {
+  yard: largeYard,
+  build: { ...largeYard, z0: -6, z1: 7 },
+  entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 },
+};
 /** The yard and entry strip rocks must fit in. */
 export const roomOf = (large: boolean): Room => (large ? BIG : SCENARIOS.sandbox);
+/** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
 export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
   const custom = x.shape === 'custom', room = roomOf(x.large);
   const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];

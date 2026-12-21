@@ -1,9 +1,10 @@
 import { ZUP, add, arr, dist, dot, len, mul, qinv, rot, sub, v } from './math.ts';
-import { horizontalLog, cableError, knotAt, type Fastening, type V3 } from './model.ts';
+import { wheels, horizontalLog, cableError, knotAt, type Fastening, type V3 } from './model.ts';
 import type { Body, Simulation } from './sim.ts';
 import { HZ } from './tune.ts';
 
 interface Anchor {
+  travelling?: boolean;
   rest?:V3;
   body: Body;
   local: V3;
@@ -17,6 +18,8 @@ export interface Cable {
   a: Anchor;
   b: Anchor;
   via?: Anchor;
+  guides: Anchor[];
+  path: Anchor[];
   length: number;
   tension: number;
 }
@@ -33,12 +36,23 @@ export function cableFor(sim: Simulation, f: Fastening): Cable | undefined {
     const local = horizontalLog(piece) ? rot(qinv(ZUP), point) : point;
     return { body, local, start: knotAt(piece, point) };
   };
-  const a = anchor(f.a, c.a),
-    b = anchor(f.b, c.b),
-    via = c.via && anchor(c.via.id, c.via.point);
-  if (!a || !b || (c.via && !via)) return;
-  const path = via ? dist(a.start, via.start) + dist(b.start, via.start) : dist(a.start, b.start);
-  return { a, b, via, material: c.material, length: path + (c.slack ?? 0), tension: 0 };
+  const a = anchor(f.a, c.a), b = anchor(f.b, c.b);
+  if (!a || !b) return;
+  const guides: (Anchor & {start: V3})[] = [];
+  for (const wheel of wheels(c)) {
+    const pivot = anchor(wheel.id, wheel.point);
+    if (!pivot) return;
+    guides.push(pivot);
+  }
+  const path = [a, ...guides, b];
+  // A return block hanging between higher knots is meant to travel. Keep
+  // reporting slips of overhead mounts. Only the warning uses this hint.
+  for (const [i, guide] of guides.entries()) {
+    guide.travelling = guide.start[1] < path[i].start[1] && guide.start[1] < path[i + 2].start[1];
+  }
+  let length = 0;
+  for (let i=1;i<path.length;i++) length += dist(path[i-1].start,path[i].start);
+  return { a, b, via: guides[0], guides, path, material: c.material, length: length + (c.slack ?? 0), tension: 0 };
 }
 
 const point = (s: Simulation, a: Anchor) => add(s.pos(a.body), rot(s.rotation(a.body), a.local));
@@ -108,24 +122,34 @@ export function lineStress(rope: Cable, ratio: number, tick: number) {
   }
 }
 
-// Each row measures the rate of change of a single rope's total path.
-// Rotational inertia matters when the eye is far from the body's centre.
-function term(anchor: Anchor, p: V3, axis: V3) {
-  const rb = anchor.body.rb;
-  if (!rb.isDynamic()) return { rb, at: v(p), axis, inverse: 0, gravity: 0 };
-  const [x, y, z] = sub(p, arr(rb.worldCom()));
-  const [u, w, h] = axis;
-  const i = y * h - z * w,
-    j = z * u - x * h,
-    k = x * w - y * u;
-  const m = rb.effectiveWorldInvInertia(),
-    mass = rb.effectiveInvMass();
-  const angular = i * i * m.m11 + j * j * m.m22 + k * k * m.m33 + 2 * (i * j * m.m12 + i * k * m.m13 + j * k * m.m23);
-  const inverse = u * u * mass.x + w * w * mass.y + h * h * mass.z + angular;
-  return { rb, at: v(p), axis, inverse, gravity: w * rb.gravityScale() };
+// A guide carries the vector sum of the two adjacent pulls. Accumulate
+// linear and angular gradients per rigid body BEFORE computing inverse
+// mass. Multiple sheaves on one travelling block must move as a unit.
+function termsFor(path: Anchor[], points: V3[], axes: V3[]) {
+  const bodies = new Map<Body,{linear:V3; torque:V3}>();
+  const terms = path.map(({body},i) => {
+    const rb = body.rb, axis = axes[i], at = v(points[i]);
+    if (rb.isDynamic()) {
+      const [x,y,z] = sub(points[i],arr(rb.worldCom()));
+      const [u,w,h] = axis;
+      const sum = bodies.get(body) ?? {linear:[0,0,0],torque:[0,0,0]};
+      sum.linear = add(sum.linear,axis);
+      sum.torque = add(sum.torque,[y*h-z*w,z*u-x*h,x*w-y*u]);
+      bodies.set(body,sum);
+    }
+    return {rb, at, axis};
+  });
+  let inverse=0, gravity=0;
+  for (const [{rb}, {linear:[u,w,h],torque:[i,j,k]}] of bodies) {
+    const m=rb.effectiveWorldInvInertia(), mass=rb.effectiveInvMass();
+    inverse += u*u*mass.x+w*w*mass.y+h*h*mass.z +
+      i*i*m.m11+j*j*m.m22+k*k*m.m33+2*(i*j*m.m12+i*k*m.m13+j*k*m.m23);
+    gravity += w*rb.gravityScale();
+  }
+  return {terms,inverse,gravity};
 }
 
-type Row = { cable: Cable; terms: ReturnType<typeof term>[]; inverse: number; bias: number; impulse: number };
+type Row = { cable: Cable; terms: ReturnType<typeof termsFor>['terms']; inverse: number; bias: number; impulse: number };
 
 // Near a guide, fast sideways motion can change the path substantially in
 // one tick. Account for the part a purely axial velocity projection misses.
@@ -133,9 +157,8 @@ function turn(delta: V3, axis: V3, speed: V3) {
   return (len(add(delta, mul(speed, 1 / HZ))) - len(delta)) * HZ - dot(axis, speed);
 }
 
-/** A free-running redirect has one length constraint, not a fixed length
- * for each arm. Both ends see the same tension. The pulley takes their
- * opposite resultant at its authored point, even when its support moves. */
+/** One unilateral constraint per continuous line. Every wheel follows
+ * its host, so a load can carry one or several moving pulleys. */
 export function solveCables(sim: Simulation, cables: Set<Cable>) {
   const rows: Row[] = [];
   for (const cable of cables) {
@@ -143,25 +166,26 @@ export function solveCables(sim: Simulation, cables: Set<Cable>) {
       cable.tension = directLoad(sim, cable, cables);
       continue;
     }
-    const a = point(sim, cable.a),
-      b = point(sim, cable.b),
-      p = point(sim, cable.via);
-    const na = direction(a, p),
-      nb = direction(b, p);
-    const terms = [term(cable.a, a, na), term(cable.b, b, nb), term(cable.via, p, mul(add(na, nb), -1))];
-    const inverse = terms.reduce((n, t) => n + t.inverse, 0);
+    const path = cable.path;
+    const points = path.map(p=>point(sim,p));
+    const velocity = path.map((p,i)=>arr(p.body.rb.velocityAtPoint(v(points[i]))));
+    const axes = path.map((): V3=>[0,0,0]);
+    let length=0, curve=0;
+    for(let i=1;i<path.length;i++) {
+      const d=sub(points[i],points[i-1]);
+      const n=direction(points[i],points[i-1]);
+      axes[i-1]=sub(axes[i-1],n);
+      axes[i]=add(axes[i],n);
+      length+=len(d);
+      curve+=turn(d,n,sub(velocity[i],velocity[i-1]));
+    }
+    const {terms,inverse,gravity:weight}=termsFor(path,points,axes);
     if (inverse < 1e-9) {
       cable.tension = 0;
       continue;
     }
-    const gap = dist(a, p) + dist(b, p) - cable.length;
-    const gravity = (terms.reduce((n, t) => n + t.gravity, 0) * sim.T.gravity) / HZ;
-    // Allow free movement through the remaining slack. Correct solver drift
-    // gradually via velocity, never by moving a body through other geometry.
-    const vp = arr(cable.via.body.rb.velocityAtPoint(v(p)));
-    const curve =
-      turn(sub(a, p), na, sub(arr(cable.a.body.rb.velocityAtPoint(v(a))), vp)) +
-      turn(sub(b, p), nb, sub(arr(cable.b.body.rb.velocityAtPoint(v(b))), vp));
+    const gap = length - cable.length;
+    const gravity = weight * sim.T.gravity / HZ;
     // A mount braced against another rigid body can move less than its free
     // mass predicts. Keep some support force while there is residual stretch.
     const support = gap > 0 ? Math.min(gap * HZ * 0.45, (0.55 * inverse * cable.tension) / HZ) : 0;
@@ -177,7 +201,7 @@ export function solveCables(sim: Simulation, cables: Set<Cable>) {
       const delta = Math.max(-row.impulse, speed / row.inverse);
       if (Math.abs(delta) < 1e-6) continue;
       row.impulse += delta;
-      for (const t of row.terms) if (t.inverse > 0) t.rb.applyImpulseAtPoint(v(mul(t.axis, -delta)), t.at, true);
+      for (const t of row.terms) if (t.rb.isDynamic() && dot(t.axis,t.axis)>1e-15) t.rb.applyImpulseAtPoint(v(mul(t.axis, -delta)), t.at, true);
     }
   }
   for (const row of rows) row.cable.tension = row.impulse * HZ;

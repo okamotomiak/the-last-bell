@@ -20,7 +20,7 @@ import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
 import { weight } from '../guide/entries.ts';
-import { knots, setLine, lengthOf } from '../ropeEditor.ts';
+import { knots, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
 import { Icon } from './icons.tsx';
 import type { Brush, Tool } from './DesignBoard.tsx';
 import type { Film } from './DesignScene.tsx';
@@ -30,6 +30,7 @@ import {
   type Fitting,
   type Gear,
   fitGear,
+  cartBrake,
   movingGear,
   triggers,
   weightOfGear,
@@ -37,7 +38,7 @@ import {
   cordEnd,
   cordId,
 } from '../../sim/fittings.ts';
-import { editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
+import { RAIL_RATE, railCost, editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
 import { configureGear } from '../workshopEdits.ts';
 const mass = (p: Piece) => (p.gear ? weightOfGear(p) : Math.round(weight(p.kind) * riseShare(p)));
 const labels: Record<Tool, string> = {
@@ -342,6 +343,7 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
         </>
       )}
       <small>
+        Track timber · {railCost(g)} credits at {RAIL_RATE}/m<br />
         {start} → {end} m · {span.rise ? (span.rise > 0 ? 'rise ' : 'drop ') + Math.abs(span.rise) + ' m' : 'level'}
       </small>
       <div className="bench-row track-grade">
@@ -373,14 +375,14 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
       )}
       <small>
         {index === 0 && !extra.length
-          ? 'Rail drop raises the start. Add a rail at the far end.'
+          ? 'Raiders can vault waist-high rails. Axemen can break the track between posts.'
           : 'Each rail starts where the last one ends. A steep climb can send the cart back.'}
       </small>
     </section>
   );
 }
 
-function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void }) {
+function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) => void; braked?: boolean }) {
   const g = p.gear!;
   const patch = (changes: Partial<Gear>) => update({ ...g, ...changes });
   const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch', name: string) => (
@@ -399,7 +401,10 @@ function GearSettings({ p, update }: { p: Piece; update: (gear: Gear) => void })
     pitch: 'Tip or break to spill oil. A cord adds a tipping stand. Leave room in front.',
     bow: 'One shot per raid. A fire bolt can ignite wood or spilled oil where it lands.',
     cart: g.drop === undefined ? 'Moving cover. Iron armor trades speed for protection.'
-      : 'Use Top to place a loose stone or log on the bed. Join a log to keep it on. Attach rope to tow. Use a cord to release.',
+      : (braked ? 'Brake on. The trigger cord releases the cart.'
+          : g.drop ? 'Rolls downhill on its own. Connect a trigger cord to hold it.'
+          : 'Level start. Pull with a rope or connect a trigger to launch.')
+        + ' Use Top to load the bed. Join a log to keep it on.',
     slide: 'The winch moves the gate. The latch holds it open. Triggered gates are spent for the raid.',
   };
   return (
@@ -626,7 +631,7 @@ export function Selection({
             .join(' → ')}
         </b>
         <small>Holds {(rating / 1000).toFixed(1)} kN before strain</small>
-        {c.via && <small>Both sides share one length of rope.</small>}
+        {c.via && <small>All spans share one length. Drag a numbered wheel to move it.</small>}
         {film ? (
           load !== undefined ? (
             <>
@@ -709,15 +714,12 @@ export function Selection({
                 </button>
               </>
             )}
-            {c.via ? (
-              <button className="btn" onClick={() => change({ ...f, cable: { ...c, via: undefined } })}>
-                Remove pulley
+            <button className="btn" onClick={() => activate('pulley', f.id)}>Add pulley</button>
+            {knots(f).slice(1,-1).map((wheel,i)=>(
+              <button key={i} className="btn" onClick={()=>change(removePulley(f,i))}>
+                Remove pulley {i+1} · {label(wheel.id)}
               </button>
-            ) : (
-              <button className="btn" onClick={() => activate('pulley', f.id)}>
-                Add pulley
-              </button>
-            )}
+            ))}
             <button className="btn" onClick={() => remove(f.id)}>
               Remove rope
             </button>
@@ -753,7 +755,7 @@ export function Selection({
           </div>
           {ids.length > 1 && <small>Move together. Size edits apply to matching parts.</small>}
           {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update }} />}
-          {p.gear && <GearSettings p={p} update={update} />}
+          {p.gear && <GearSettings p={p} update={update} braked={cartBrake(p.id, bp.pieces)} />}
           {!p.gear && p.kind === 'merlon' && (
             <div className="bench-row">
               <button className="btn" onClick={() => update(fitGear('slide'))}>

@@ -39,7 +39,7 @@ import {
   setPart,
   type Stock,
 } from '../designer.ts';
-import { connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
+import { addPulley, connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
 import { bench as testSite } from '../designer.ts';
 import { StressScale } from './Ropes.tsx';
 import { ZUP, qinv, qmul } from '../../sim/math.ts';
@@ -259,11 +259,9 @@ export function DesignBoard(props: DesignBoardProps) {
   const allowed = bp.pieces.filter((p) =>
     fitting || editingSocket
       ? isWood(p.kind) && !p.tree && (!editingSocket || p !== timber)
-      : drag?.grip
-        ? focus && !knots(focus.f).some((k) => k.id === p.id && k.end !== drag.grip)
-        : tool === 'pulley' && focus
-          ? p.id !== focus.f.a && p.id !== focus.f.b
-          : p.id !== from?.id,
+      : drag?.grip || (tool === 'pulley' && focus)
+        ? true
+                  : p.id !== from?.id,
   );
   const near = (pt: XY) => frame.knot(pt, allowed, snap);
   const knot = cursor && cableMode ? near(cursor) : undefined;
@@ -398,7 +396,7 @@ export function DesignBoard(props: DesignBoardProps) {
       }
       if (item.ground) check(item.ground[0], item.ground[1], true);
       for (const [a, b] of item.segments) check(screen(a), screen(b), false);
-      if (item.f.cable?.via && gap(pt, item.ends[1]) < 13 && best > 0) {
+      if (item.ends.slice(1,-1).some(pos=>gap(pt,pos)<13) && best > 0) {
         result = { line: item.f, wire: false, distance: 0 };
         best = 0;
       }
@@ -623,8 +621,8 @@ export function DesignBoard(props: DesignBoardProps) {
     }
     if (tool === 'pulley' && focus) {
       const k = near(pt);
-      if (!k) return warn('Pick a third part to carry the pulley.');
-      if (edit(setLine(bp, bench, rehang(bp, focus.f, 'via', k)), selected)) activate('select', selected);
+      if (!k) return warn('Choose a point on a support or a moving load.');
+      if (edit(setLine(bp, bench, addPulley(focus.f, k)), selected)) activate('select', selected);
       return;
     }
     if (lineTool) {
@@ -653,7 +651,9 @@ export function DesignBoard(props: DesignBoardProps) {
   const preview =
     focus && drag?.grip && cursor && moved
       ? focus.ends.map((p, i) => (knots(focus.f)[i].end === drag.grip ? target! : p))
-      : undefined;
+      : focus && tool==='pulley' && target
+        ? [focus.ends.at(-2)!,target,focus.ends.at(-1)!]
+        : undefined;
   const wirePreview =
     focus?.ground && drag?.stake !== undefined && cursor
       ? focus.ground.map((p, i) => (drag.stake === i ? screen(floor(cursor)) : p))
@@ -839,7 +839,11 @@ export function DesignBoard(props: DesignBoardProps) {
                 )}
                 {!!active &&
                   !film &&
-                  l.ends.map((p, i) => <circle className="bench-eye active" key={i} cx={p.x} cy={p.y} r={7} />)}
+                  l.ends.map((p, i) => i && i<l.ends.length-1 ?
+                    <g key={i} data-pulley={i}>
+                      <circle className="bench-eye active" cx={p.x} cy={p.y} r={11} />
+                      <text x={p.x} y={p.y} dy=".35em" textAnchor="middle" fill="#fff2ce" fontSize={14} fontWeight="bold">{i}</text>
+                    </g> : <circle className="bench-eye active" key={i} cx={p.x} cy={p.y} r={7} />)}
               </g>
             );
           })}

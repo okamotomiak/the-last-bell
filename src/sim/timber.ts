@@ -67,12 +67,10 @@ export function pull(s: Simulation, b: Body, anchor: V3, toward: V3, force: numb
 export function loadLine(s: Simulation, l: Link) {
   const c = l.cable!;
   const pos = (e: typeof c.a) => add(s.pos(e.body), rot(s.rotation(e.body), e.local));
-  for (const [from, to] of [
-    [c.a, c.b],
-    [c.b, c.a],
-  ]) {
-    pull(s, from.body, from.local, pos(c.via ?? to), c.tension);
-    if (c.via) pull(s, c.via.body, c.via.local, pos(from), c.tension);
+  for(let i=1;i<c.path.length;i++){
+    const from=c.path[i-1], to=c.path[i];
+    pull(s,from.body,from.local,pos(to),c.tension);
+    pull(s,to.body,to.local,pos(from),c.tension);
   }
 }
 // Measured rotation at the iron foot produces curvature even for a
@@ -131,7 +129,7 @@ export function bendTimber(s: Simulation, b: Body, column: number) {
 // Original local points stay immutable so deflections never accumulate.
 export function flexAnchor(l: Link) {
   const c = l.cable!;
-  for (const end of [c.a, c.b, c.via]) {
+  for (const end of c.path) {
     if (!end) continue;
     const b = end.body;
     if (!b.timber && !end.rest) continue;

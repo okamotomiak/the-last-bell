@@ -73,7 +73,15 @@ export function wireError(p: Piece, s: Scenario, rig: Rig) {
   return null;
 }
 /** Freely placed knots live in the same local space as the piece's selection box. */
-export type Cable = {material?: 'rope'|'chain'; a:V3;b:V3;via?:{id:string;point:V3};slack?:number};
+export type Wheel = { id: string; point: V3 };
+// Keep the first wheel in the original save field. Subsequent wheels
+// continue in travel order, from knot A to knot B.
+export type Cable = {material?: 'rope'|'chain'; a:V3;b:V3;via?:Wheel; more?:Wheel[];slack?:number};
+export const wheels = (c?: Cable): Wheel[] => c?.via ? [c.via, ...(c.more ?? [])] : [];
+export function withWheels(c: Cable, path: Wheel[]): Cable {
+  const {via, more, ...rest} = c;
+  return {...rest, ...(path.length>0 && { via: path[0] }), ...(path.length>1 && {more:path.slice(1)})};
+}
 export interface Fastening { pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[] }
@@ -262,12 +270,17 @@ export const stoneUnits = (p: Piece) => isStone(p.kind) && !p.fixed ? Math.max(1
 export function linePath(f: Fastening, pieces: Piece[]) {
   const c=f.cable;
   if (!c) return 0;
-  const a=pieces.find(p=>p.id===f.a), b=pieces.find(p=>p.id===f.b), via=c.via && pieces.find(p=>p.id===c.via!.id);
-  if (!a || !b || (c.via && !via)) return 0;
-  const start=knotAt(a,c.a), end=knotAt(b,c.b);
-  if (!via) return Math.hypot(...sub(start,end));
-  const wheel=knotAt(via,c.via!.point);
-  return Math.hypot(...sub(start,wheel))+Math.hypot(...sub(end,wheel));
+  const a=pieces.find(p=>p.id===f.a), b=pieces.find(p=>p.id===f.b);
+  if (!a || !b) return 0;
+  let previous=knotAt(a,c.a), total=0;
+  for(const wheel of wheels(c)){
+    const host=pieces.find(p=>p.id===wheel.id);
+    if(!host)return 0;
+    const pos=knotAt(host,wheel.point);
+    total+=Math.hypot(...sub(pos,previous));
+    previous=pos;
+  }
+  return total+Math.hypot(...sub(previous,knotAt(b,c.b)));
 }
 /** Legacy lines keep the original price. Include the reserve paid out on release. */
 export function fasteningCost(f: Fastening, pieces: Piece[]) {
@@ -527,7 +540,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
 
 /** Validates untrusted JSON. Throws with a readable reason. Version 1 designs load with no defenders. */
 export const fasteningKey = (f: Fastening) => f.cable ? 'cable:' + f.id : pairKey(f.a,f.b);
-export const fasteningMembers = (f: Fastening) => [f.a, f.b, ...(f.cable?.via ? [f.cable.via.id] : [])].filter(id=>id!=='ground');
+export const fasteningMembers = (f: Fastening) => Array.from(new Set([f.a, f.b, ...wheels(f.cable).map(w=>w.id)])).filter(id=>id!=='ground');
 export const cableHost = (p: Piece) => !p.fixed && !p.sling && !p.cargo &&
   ['post','beam','plank','brace','stone','block','merlon'].includes(p.kind);
 export const knotAt = (p:Piece, point:V3) => add([p.x,p.y,p.z],rot(pieceQ(p),point));
@@ -542,20 +555,27 @@ export function payoutError(f: Fastening) {
 }
 export function cableError(f: Fastening, pieces: Piece[]): string | null {
   const c = f.cable;
-  if (!c || f.kind !== 'rope' || f.a === f.b || (c.via !== undefined && (!c.via?.id || [f.a,f.b].includes(c.via.id))))
+  if (!c || f.kind !== 'rope' || f.a === f.b)
     return 'Choose a different part for each point';
+  if ((c.via !== undefined && !c.via?.id) ||
+      (c.more !== undefined && (!c.via || !Array.isArray(c.more) || c.more.some(w=>!w?.id))))
+    return 'Invalid pulley path';
   if (c.material !== undefined && c.material !== 'rope' && c.material !== 'chain') return 'Invalid cable material';
   if (c.slack !== undefined && (!Number.isFinite(c.slack) || c.slack < 0 || c.slack > MAX_SLACK)) return 'Invalid rope slack';
   const pay = payoutError(f);
   if (pay) return pay;
   let last:V3 | undefined;
-  const knots = [{id:f.a,point:c.a},...(c.via ? [c.via] : []),{id:f.b,point:c.b}];
+  const knots = [{id:f.a,point:c.a},...wheels(c),{id:f.b,point:c.b}];
+  const used = new Set<string>();
   for (const {id,point} of knots) {
     const p = pieces.find(q=>q.id===id);
     if (!p || !cableHost(p)) return 'Attach the rope to timber or stone';
     const dims=sizeOf(p);
     if(!Array.isArray(point) || point.length!==3 || !point.every((n,i)=>Number.isFinite(n)&&Math.abs(n)<=dims[i]/2+.002))
       return 'Keep the knot on the part';
+    const key = JSON.stringify([id,...point]);
+    if (used.has(key)) return 'Choose a different point for each pulley or knot';
+    used.add(key);
     const at=knotAt(p,point);
     if (last && Math.hypot(...sub(at,last)) < .05) return 'Move the knots farther apart';
     last=at;
@@ -647,8 +667,8 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       if (error) fail(error);
       if (!f.id || repeated.has(f.id)) fail('Duplicate cable id');
       const c = f.cable;
-      fastenings.push({id:f.id,a:f.a,b:f.b,kind:'rope',cable:{a:c.a,b:c.b,...(c.material && {material:c.material}),
-        ...(c.via && {via:{id:c.via.id,point:c.via.point}}),...(c.slack && {slack:c.slack})}, ...(rig && {rig})});
+      fastenings.push({id:f.id,a:f.a,b:f.b,kind:'rope',cable:{...(c.material && {material:c.material}),
+        ...withWheels({a:c.a,b:c.b},wheels(c).map(({id,point})=>({id,point}))),...(c.slack && {slack:c.slack})}, ...(rig && {rig})});
       continue;
     }
     const k = pairKey(f.a, f.b);

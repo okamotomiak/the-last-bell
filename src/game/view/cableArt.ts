@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { horizontalLog, knotAt, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
+import { wheels, horizontalLog, knotAt, type Fastening, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP } from '../../sim/math.ts';
 
 const unroll = new Quaternion(...ZUP).invert();
@@ -15,13 +15,22 @@ export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece
   const cable = f.cable,
     last = pieces.get(f.b);
   if (!cable || !last) return;
-  const mount = cable.via && pieces.get(cable.via.id);
-  if (cable.via && !mount) return;
-  const a = end(first, cable.a),
-    b = end(last, cable.b);
-  const via = mount && cable.via && end(mount, cable.via.point);
-  const left = a.pos.distanceTo(via?.pos ?? b.pos);
-  const right = via ? via.pos.distanceTo(b.pos) : 0;
+  const a = end(first, cable.a), b = end(last, cable.b);
+  const guides = [];
+  for(const w of wheels(cable)){
+    const host = pieces.get(w.id);
+    if (!host) return;
+    guides.push(end(host,w.point));
+  }
+  const via=guides[0], path=[a,...guides,b];
+  let length=0;
+  const rollers=guides.map((guide,i)=>{
+    const pivot=guide.pos;
+    length+=pivot.distanceTo(path[i].pos);
+    return {initial:length,axis:new Vector3(),enter:new Vector3(),exit:new Vector3(),pivot};
+  });
+  length+=path.at(-2)!.pos.distanceTo(b.pos);
+  const left=a.pos.distanceTo(via?.pos??b.pos),right=length-left;
   // Which way the line hung when built: a cut end swings down from there.
   const hang = a.pos
     .clone()
@@ -30,7 +39,7 @@ export function cableRoute(f: Fastening, first: Piece, pieces: Map<string, Piece
   const axle = via && new Vector3().crossVectors(hang, b.pos.clone().sub(via.pos));
   if (axle && axle.lengthSq() < 1e-6)
     axle.crossVectors(hang, Math.abs(hang.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0));
-  return { a, b, via, left, right, hang, axle: axle?.normalize(), length: left + right + (cable.slack ?? 0) };
+  return { a,b,via,path,guides,rollers,left,right,hang,chain:cable.material==='chain',axle:axle?.normalize(),length:length+(cable.slack??0) };
 }
 export type Route = NonNullable<ReturnType<typeof cableRoute>>;
 export type Stroke = (a: Vector3, b: Vector3, width: number, tint: string) => void;
@@ -61,9 +70,6 @@ function span(draw: Stroke, start: Vector3, finish: Vector3, slack: number, colo
 
 const left = new Vector3(),
   right = new Vector3(),
-  axis = new Vector3();
-const lipA = new Vector3(),
-  lipB = new Vector3(),
   radial = new Vector3(),
   centre = new Vector3();
 const hubA = new Vector3(),
@@ -157,47 +163,50 @@ export function lash(
 /** The axle is normal to the current rope plane. Wheel rotation comes
  * from rope travel, without any wall-clock or accumulated animation state. */
 export function drawCable(route: Route, draw: Stroke, color: string) {
-  const { pos: a } = route.a,
-    { pos: b } = route.b,
-    pivot = route.via?.pos;
-  const d1 = a.distanceTo(pivot ?? b),
-    d2 = pivot?.distanceTo(b) ?? 0;
-  const slack = Math.max(0, route.length - d1 - d2);
-  for (const { pos: tip, tied } of [route.a, route.b]) {
-    if (tied) continue;
-    prev.subVectors(pivot ?? (tip === a ? b : a), tip).normalize();
-    draw(tip, next.copy(tip).addScaledVector(prev, 0.115), 0.114, iron);
-    draw(next, prev.multiplyScalar(0.155).add(tip), 0.125, bronze);
+  const {path,rollers}=route;
+  let length=0;
+  for(let i=1;i<path.length;i++)length+=path[i].pos.distanceTo(path[i-1].pos);
+  const slack=Math.max(0,route.length-length);
+  for(const i of [0,path.length-1]){
+    const {pos:tip,tied}=path[i];
+    if(tied)continue;
+    prev.subVectors(path[i===0?1:i-1].pos,tip).normalize();
+    draw(tip,next.copy(tip).addScaledVector(prev,.115),.114,iron);
+    draw(next,prev.multiplyScalar(.155).add(tip),.125,bronze);
   }
-  if (!pivot) return span(draw, a, b, slack, color);
-  left.subVectors(a, pivot).normalize();
-  right.subVectors(b, pivot).normalize();
-  if (d1 < 0.001) left.copy(right).negate();
-  if (d2 < 0.001) right.copy(left).negate();
-  if (left.lengthSq() === 0) return;
-  axis.crossVectors(left, right);
-  if (axis.lengthSq() < 0.0001) axis.crossVectors(left, Math.abs(left.y) < 0.9 ? high : across);
-  axis.normalize();
-  const radius = Math.min(0.179, 0.43 * d1, 0.43 * d2);
-  const share = d1 / Math.max(0.001, d1 + d2);
-  lipA.crossVectors(left, axis).multiplyScalar(radius).add(pivot);
-  lipB.crossVectors(axis, right).multiplyScalar(radius).add(pivot);
-  span(draw, a, lipA, slack * share, color);
-  span(draw, b, lipB, slack * (1 - share), color);
-  // Continue the visible braid around the sheave instead of ending each leg
-  // in thin air above the iron rim.
-  radial.subVectors(lipA, pivot);
-  const bend = left.angleTo(right) - Math.PI;
-  prev.copy(lipA);
-  for (let i = 1; i <= 6; i++) {
-    next
-      .copy(radial)
-      .applyAxisAngle(axis, (i * bend) / 6)
-      .add(pivot);
-    draw(prev, next, 0.054, color);
-    prev.copy(next);
+  // Each sheave joins the tangent spans on its own plane. Signed travel
+  // past this wheel is the change in cumulative length up to the axle.
+  let from=route.a.pos, travelled=0;
+  for(let i=0;i<rollers.length;i++){
+    const {pivot,enter,exit,axis,initial}=rollers[i];
+    left.subVectors(path[i].pos,pivot);
+    right.subVectors(path[i+2].pos,pivot);
+    const d1=left.length(),d2=right.length();
+    travelled+=d1;
+    left.normalize();right.normalize();
+    if(d1<.001)left.copy(right).negate();
+    if(d2<.001)right.copy(left).negate();
+    if(left.lengthSq()===0)left.copy(high);
+    axis.crossVectors(left,right);
+    if(axis.lengthSq()<.0001)axis.crossVectors(left,Math.abs(left.y)<.9?high:across);
+    axis.normalize();
+    const radius=Math.min(.179,.43*d1,.43*d2);
+    enter.crossVectors(left,axis).multiplyScalar(radius).add(pivot);
+    exit.crossVectors(axis,right).multiplyScalar(radius).add(pivot);
+    span(draw,from,enter,slack*d1/Math.max(.001,length),color);
+    radial.subVectors(enter,pivot);
+    const bend=left.angleTo(right)-Math.PI;
+    prev.copy(enter);
+    for(let j=1;j<=6;j++){
+      next.copy(radial).applyAxisAngle(axis,j*bend/6).add(pivot);
+      draw(prev,next,.054,color);
+      prev.copy(next);
+    }
+    sheave(draw,pivot,axis,left,(travelled-initial+(route.left+route.right-length)/2)/.179);
+    from=exit;
   }
-  sheave(draw, pivot, axis, left, (d1 - route.left - (d2 - route.right)) / 0.358);
+  const last=path.at(-2)!.pos.distanceTo(route.b.pos);
+  span(draw,from,route.b.pos,slack*last/Math.max(.001,length),color);
 }
 // The two cheek plates sit either side of the rope groove.
 export function sheave(draw: Stroke, pivot: Vector3, axis: Vector3, left: Vector3, turn: number) {

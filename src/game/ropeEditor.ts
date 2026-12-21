@@ -2,6 +2,8 @@
 // ordinary yard blueprint, so there is no second copy of the player’s build.
 import {
   cableError,
+  wheels,
+  withWheels,
   MAX_SLACK,
   cleanRig,
   knotAt,
@@ -17,12 +19,12 @@ import {
 import { dist } from '../sim/math.ts';
 
 export type Knot = { id: string; point: V3 };
-export type End = 'a' | 'via' | 'b';
+export type End = 'a' | 'via' | 'b' | number;
 export function knots(f: Fastening) {
   const c = f.cable!;
   return [
     { id: f.a, point: c.a, end: 'a' as const },
-    ...(c.via ? [{ ...c.via, end: 'via' as const }] : []),
+    ...wheels(c).map((w,i)=>({...w,end:i || ('via' as const)})),
     { id: f.b, point: c.b, end: 'b' as const },
   ];
 }
@@ -49,9 +51,19 @@ export function wireShift(rig: Rig, x: number, z: number): Rig {
     ...(wire && { wire: [wire[0] + x, wire[1] + z, wire[2] + x, wire[3] + z] as Rig['wire'] }),
   };
 }
+export function addPulley(f: Fastening, k: Knot): Fastening {
+  return {...f, cable:withWheels(f.cable!, [...wheels(f.cable), k])};
+}
+export function removePulley(f: Fastening, index: number): Fastening {
+  return {...f, cable:withWheels(f.cable!, wheels(f.cable).filter((_,i)=>i!==index))};
+}
 export function rehang(bp: Blueprint, f: Fastening, end: End, k: Knot): Fastening {
   const cable = { ...f.cable! };
-  if (end === 'via') return { ...f, cable: { ...cable, via: k } };
+  if (end === 'via' || typeof end === 'number') {
+    const path = wheels(cable);
+    path[end === 'via' ? 0 : end] = k;
+    return {...f, cable:withWheels(cable,path)};
+  }
   const a = bp.pieces.find((p) => p.id === f.a)!,
     to = bp.pieces.find((p) => p.id === k.id)!;
   const rig = end === 'a' && f.rig?.wire ? wireShift(f.rig, a.x - to.x, a.z - to.z) : f.rig;

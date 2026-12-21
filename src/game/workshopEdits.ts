@@ -4,7 +4,7 @@ import {
   cableError,
   contacts,
   cutError,
-  fasteningMembers,
+  fasteningMembers, wheels, withWheels,
   footError,
   horizontalLog,
   isWood,
@@ -24,7 +24,7 @@ import {
 import { add, dot, len, mul, qinv, rot, sub } from '../sim/math.ts';
 import { startHeight, firstRun } from '../sim/rail.ts';
 import { bench, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
-import { lengthOf, wireShift, type Knot } from './ropeEditor.ts';
+import { knots, lengthOf, wireShift, type Knot } from './ropeEditor.ts';
 
 type Axis = 0 | 1 | 2;
 const axes = [0, 1, 2] as const;
@@ -253,7 +253,7 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
     const c = f.cable;
     const next = {
       ...f,
-      cable: { ...c, a: fit(f.a, c.a), b: fit(f.b, c.b), ...(c.via && { via: { ...c.via, point: fit(c.via.id, c.via.point) } }) },
+      cable: withWheels({ ...c, a: fit(f.a, c.a), b: fit(f.b, c.b) }, wheels(c).map(w=>({...w,point:fit(w.id,w.point)}))),
     };
     const p = old.get(f.a)!,
       q = map.get(f.a)!;
@@ -270,19 +270,25 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
       for (const f of fastenings) {
         const c = f.cable;
         if (!c || !fasteningMembers(f).some((id) => moving.has(id))) continue;
-        const id = [f.b, f.a].find((id) => !locked.has(id) && !map.get(id)?.tree);
+        const path = knots(f);
+        const id = [f.b, f.a, ...path.slice(1,-1).map(k=>k.id)].find(id=>!locked.has(id) && !map.get(id)?.tree);
         if (!id) continue;
         const prior = lengths.get(f.id)!;
         const delta = linePath(f, [...map.values()]) - prior;
         if (Math.abs(delta) < 1e-6 || (c.slack && delta < 0)) continue;
         const tip = map.get(id)!;
-        const x = knotAt(tip, id === f.a ? c.a : c.b);
-        const y = c.via
-          ? knotAt(map.get(c.via.id)!, c.via.point)
-          : knotAt(map.get(id === f.a ? f.b : f.a)!, id === f.a ? c.b : c.a);
-        const d = sub(y, x);
-        if (len(d) < 0.001) continue;
-        map.set(id, shifted(tip, mul(d, Math.min(1, delta / len(d)))));
+        // Follow the length gradient of all spans on this part. A moving
+        // block with two parallel legs travels half the paid-out distance.
+        const points=path.map(k=>knotAt(map.get(k.id)!,k.point));
+        let gradient: V3=[0,0,0];
+        for(let i=1;i<points.length;i++) {
+          const d=sub(points[i],points[i-1]);
+          const factor=Number(path[i-1].id===id)-Number(path[i].id===id);
+          if(factor && len(d)>.001)gradient=add(gradient,mul(d,factor/len(d)));
+        }
+        const mag=dot(gradient,gradient);
+        if (mag < 1e-6) continue;
+        map.set(id,shifted(tip,mul(gradient,delta/mag)));
         moving.add(id);
         changed = true;
       }
@@ -425,9 +431,9 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     if (t.cable) {
       t.cable.a[0] *= -1;
       t.cable.b[0] *= -1;
-      if (t.cable.via) {
-        t.cable.via.id = map.get(t.cable.via.id)!;
-        t.cable.via.point[0] *= -1;
+      for (const wheel of wheels(t.cable)) {
+        wheel.id = map.get(wheel.id)!;
+        wheel.point[0] *= -1;
       }
     }
     if (t.rig) {

@@ -8,6 +8,7 @@ import { cost, runError, type Blueprint } from '../src/sim/model.ts';
 import { DesignTest } from '../src/game/designerTest.ts';
 import { editRails, railProfile, railPoint, railRun } from '../src/sim/rail.ts';
 import { gearIssue } from '../src/sim/fittings.ts';
+import { SETTLE } from '../src/sim/tune.ts';
 await R.init();
 function checked(result: Blueprint | string) {
   if (typeof result === 'string') assert.fail(result);
@@ -24,6 +25,19 @@ function route(rise: number, stop = 8) {
   c.gear = { ...editRails({ ...c.gear!, drop: 1.75 }, 3, sections(rise)), stop };
   return checked(setPart(bp, locate(bp, c, [0, 0, -4], true, true)));
 }
+test('An approaching cart stops short of a missing section on a joined route',()=>{
+  const bp=route(1), p=cart(bp);
+  p.motion={brokenRails:[1]};
+  const testRun=new DesignTest(R,bp);
+  try {
+    testRun.advance(SETTLE+240);
+    const state=testRun.sim.machines.state(p.id)!;
+    assert.equal(state.jam,'Broken track');
+    assert.ok(state.at! > 2 && state.at! < 3);
+    assert.ok(gearIssue({...p,motion:{brokenRails:[3]}}));
+  } finally {testRun.free();}
+});
+
 test('A joined rail has a level middle, continuous distance and valid support pairs', () => {
   const bp = route(1),
     c = cart(bp),
@@ -57,8 +71,7 @@ function coast(bp: Blueprint, loaded = false) {
   const t = new DesignTest(R, bp),
     s = t.sim;
   try {
-    t.advance(100);
-    s.machines.tryPart(c.id);
+    t.advance(SETTLE);
     const body = s.body(c.id)!;
     const distances: number[] = [],
       offset: number[] = [],

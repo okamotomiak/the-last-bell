@@ -1,6 +1,6 @@
 import { cordIssue, remapGear } from '../sim/fittings.ts';
 import {
-  FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
+  wheels, FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
@@ -207,8 +207,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
       // Attachment points are in each part's local frame, so yaw has already
       // rotated them. Only their parent identifiers change.
       tie.cable = structuredClone(f.cable);
-      const via = tie.cable.via;
-      if (via) via.id = ids.get(via.id)!;
+      for (const via of wheels(tie.cable)) via.id = ids.get(via.id)!;
     }
     if (f.rig) {
       const { dx, dz, lift, weight } = f.rig;

@@ -5,9 +5,9 @@ import { Kit, COL as C, cordGeo } from './shapes.ts';
 import { Batch, pen } from './batch.ts';
 import { joint, span } from './engines.ts';
 import { fxCloth } from './material.ts';
-import type { BodyMeta } from '../../sim/tune.ts';
+import { HZ, type BodyMeta } from '../../sim/tune.ts';
 import type { V3 } from '../../sim/model.ts';
-import {firstRun,railPoint,railProfile} from '../../sim/rail.ts';
+import {bayAt,firstRun,railPoint,railDeck,railSizes} from '../../sim/rail.ts';
 import { boltAngle, cordId, cordEnd, cordStart, journey, flatbed } from '../../sim/fittings.ts';
 import type { PaintState } from './painter.ts';
 import type { Index } from '../recording.ts';
@@ -213,7 +213,8 @@ export function drawGear(
     const cart = kind === 'cart',
       gap = cart ? Math.min(0.29, h * 0.23) : 0;
     if (flatbed(g)) {
-      const { points, legs } = railProfile(g);
+      const { points, legs, stations } = railDeck(g);
+      const missing=state?.brokenRails, changes=idx?.devices.get(b.id), born=b.born;
       const here=railPoint(points,at), slope=-here.slope, factor=here.factor, spin=here.distance;
       const foot = -h / 2, sx = w/1.088, sy = h/.45, sz = d/1.17;
       const detailed = Array.isArray(B.cartBase.mesh.material);
@@ -242,13 +243,34 @@ export function drawGear(
         if(detailed) B.cartCaster.put(swivel.scale(scale.set(sx,sy,sy)));
         else B.wheel.put(swivel.scale(scale.setScalar(r/.28)));
       }
-      const stop=railPoint(points,g.stop!);
+      const stop=railPoint(points,g.stop!), sizes=railSizes(g,w,d);
       for(const lane of [-1,0,1]) {
-        const x = lane*.3977*sx;
+        const x = lane*sizes.offset;
         for(let i=1;i<points.length;i++) {
           const a=points[i-1], b=points[i];
+          const bay=bayAt(stations,(a.x+b.x)/2);
+          if (missing?.includes(bay)) {
+            // Two splintered halves drop away from the cut. Time comes
+            // from the first matching event, so scrubbing never restarts it.
+            const hit=changes?.find(e=>e.tick>=born && e.mechanism?.brokenRails?.includes(bay));
+            const t=hit ? Math.max(0,(s.tick-hit.tick)/HZ) : 2;
+            const z=(a.x+b.x)/2, y=foot+(a.y+b.y)/2;
+            const fall=Math.min(1,t*t*5.4/Math.max(.1,original.y+y));
+            const ground=-original.y+.061;
+            const bounce=.06*Math.max(0,1-t)*Math.abs(Math.sin(t*17));
+            const half=(b.x-a.x)/2;
+            for(const side of sides) {
+              const tilt=Math.atan2(a.y-b.y,b.x-a.x)*(1-fall)+side*.55*Math.sin(fall*PI);
+              const level=Math.max(ground+half*.47*Math.abs(Math.sin(tilt)),y+(ground-y)*fall+bounce*fall);
+              const fragment=joint(Hinge,A,x+side*fall*(.12+lane*.04),level,
+                z+side*half*.49,tilt,(side*.32+lane*.19)*fall,side*fall*.28);
+              box(fragment,0,0,0,.09,.1,half*.94,post);
+              box(fragment,0,.047,0,.065,.014,half*.86,ironColor,true);
+            }
+            continue;
+          }
           const angle=Math.atan2(a.y-b.y,b.x-a.x);
-          const over = lane ? .14 : g.sections ? .34 : slope ? Math.min(d*.38,.2/slope)+.1 : .56865*sz+.12;
+          const over = lane ? sizes.outer : sizes.centre;
           const left=i===1 ? over : 0, right=i===points.length-1 ? over : 0;
           const shift=(right-left)*.5;
           const rail=joint(Hinge,A,x,foot+(a.y+b.y)*.5-shift*Math.sin(angle),(a.x+b.x)*.5+shift*Math.cos(angle),angle);
@@ -256,7 +278,7 @@ export function drawGear(
           box(rail,0,-.057,0,.098,.114,length+.012,post);
           box(rail,0,-.004,0,.071,.018,length,ironColor,true);
         }
-        if(lane) box(A,x,foot+stop.y+.045,g.stop!+.19,.106,.15,.095,brassColor,true);
+        if(lane && !missing?.includes(bayAt(stations,g.stop!))) box(A,x,foot+stop.y+.045,g.stop!+.19,.106,.15,.095,brassColor,true);
       }
       if(g.sections) {
         let seam=firstRun(g);

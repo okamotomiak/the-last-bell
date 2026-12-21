@@ -25,6 +25,7 @@ import {
   type Piece,
   type Scenario,
   type V3,
+  fasteningMembers,
 } from '../sim/model.ts';
 import { SIEGE0, siegeScenario } from './siege.ts';
 import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
@@ -133,7 +134,7 @@ export function refitTrack(bp: Blueprint, old:Piece, next:Piece): Blueprint | st
     if(keep>=0) {legs.splice(keep,1);continue}
     const leg=bp.pieces.find(p=>p.kind==='post' && p.cut?.[0]===.24 && !p.fixed &&
       Math.abs(p.cut[1]/2-p.y)<.0001 && same([p.x,2*p.y,p.z],site));
-    if(!leg || bp.fastenings.some(f=>f.b!=='ground' && [f.a,f.b,f.cable?.via?.id].includes(leg.id)) ||
+    if(!leg || bp.fastenings.some(f=>f.b!=='ground' && fasteningMembers(f).includes(leg.id)) ||
       !bp.fastenings.some(f=>f.a===leg.id && f.b==='ground' && f.kind==='iron'))
       return 'This rail rests on custom supports. Free the connections before changing it.';
     retired.add(leg.id);

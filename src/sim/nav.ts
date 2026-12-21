@@ -16,6 +16,7 @@ export interface Solid {
   id: string;
   moving: boolean;
   fixed: boolean;
+  rail?: 'runner' | 'foot';
 }
 
 /** A way across that is not walking: a ladder, a siege tower ramp. From cell a to cell b, one way. */
@@ -53,7 +54,7 @@ export class Nav {
   top: Int32Array; stuff: number[] = [];
   links: NavLink[] = [];
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
-  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean }[][]; private fixedSolids: Solid[] = [];
+  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot' }[][]; private fixedSolids: Solid[] = [];
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
@@ -131,7 +132,12 @@ export class Nav {
     });
     const fill = (r: number) => {
       for (let c = 0; c < this.n; c++) this.spans[c].length = 0;
-      all.forEach((s, i) => this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving })));
+      all.forEach((s, i) => {
+        // Keep the track out of the floor height. Infantry negotiate runners
+        // in the movement controller. Posts and the actual cart stay solid.
+        if (!r && s.rail) return;
+        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail }));
+      });
     };
     fill(0);
     for (let c = 0; c < this.n; c++) {
@@ -158,7 +164,7 @@ export class Nav {
           who = -1;
         if (this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine or a building
         for (const s of this.spans[c]) {
-          if (s.lo > h + room || s.hi < h + 0.05) continue;
+          if ((s.rail === 'runner' && k < 2) || s.lo > h + room || s.hi < h + 0.05) continue;
           if (s.hi > h + STEP || s.mv) {
             b = 1;
             who = s.id;
@@ -176,7 +182,7 @@ export class Nav {
         if (k === 1) this.owner[c] = b ? who : -1;
         if (!this.tall) continue;
         const a = c + this.n, y = this.height[a]; let shut = y === NONE || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
-        if (!shut) for (const s of this.spans[c]) if (s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + STEP || s.mv)) { shut = 1; this.lastBlocker[a] = s.id; break; }
+        if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k === 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + STEP || s.mv)) { shut = 1; this.lastBlocker[a] = s.id; break; }
         if (shut !== bl[a]) { changed = true; bl[a] = shut; }
       }
     }
