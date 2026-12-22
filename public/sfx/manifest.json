@@ -358,5 +358,83 @@
   "generation_id": "zT1xwdaJCeCNv5yqOoar",
   "prompt": "Wooden shield blocked by a blunt weapon, single dull shield bash with light metal rattle, close, dry, no voices, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bone-1.mp3",
+  "generation_id": "vDk8gVVeSVmJj9NFh28s",
+  "prompt": "Single thick bone snapping, sharp dry crack with a short crunchy tail, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bone-2.mp3",
+  "generation_id": "pG7sSrT3jNJZtQc6hGrv",
+  "prompt": "Single thick bone snapping, sharp dry crack with a short crunchy tail, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bone-3.mp3",
+  "generation_id": "cOxwdQcWSUwnWBidF9fe",
+  "prompt": "Single thick bone snapping, sharp dry crack with a short crunchy tail, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "neck-1.mp3",
+  "generation_id": "lIiWstf8RnV5G19wQVs6",
+  "prompt": "Quick neck snap, two fast gristly cracks close together, dry, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "neck-2.mp3",
+  "generation_id": "mAsfDdCF4SYiGVUqoH7b",
+  "prompt": "Quick neck snap, two fast gristly cracks close together, dry, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "crush-1.mp3",
+  "generation_id": "FID4fF8ILlKe9BgUqkGC",
+  "prompt": "Heavy boulder crushing a body, deep thud with wet crunch of many bones breaking, short",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "crush-2.mp3",
+  "generation_id": "KajHkpsdnRzpXxLX4nJj",
+  "prompt": "Heavy boulder crushing a body, deep thud with wet crunch of many bones breaking, short",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "crush-3.mp3",
+  "generation_id": "iXfmc69kxbk3lC2Mi88W",
+  "prompt": "Heavy boulder crushing a body, deep thud with wet crunch of many bones breaking, short",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "sever-1.mp3",
+  "generation_id": "8Jzm62PPy3x0kXUwIRRK",
+  "prompt": "Axe chopping through meat and bone in one stroke, wet slice then crack, short, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "sever-2.mp3",
+  "generation_id": "vApGpdJfCNbKoFQDkP7m",
+  "prompt": "Axe chopping through meat and bone in one stroke, wet slice then crack, short, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "sever-3.mp3",
+  "generation_id": "Z9jizUPHEkbzww2OCsTc",
+  "prompt": "Axe chopping through meat and bone in one stroke, wet slice then crack, short, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "burst-1.mp3",
+  "generation_id": "lMxI4IduX3olpCn2Mhcq",
+  "prompt": "Watermelon bursting under a hammer, wet splat with a hollow crack, short",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "burst-2.mp3",
+  "generation_id": "Q4jMJWlg9x4ICFD00xDi",
+  "prompt": "Watermelon bursting under a hammer, wet splat with a hollow crack, short",
+  "model": "eleven_text_to_sound_v3"
  }
 ]

@@ -1,4 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import { fateAt, parted } from './gore.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
@@ -127,7 +128,7 @@ export class Particles {
     n = Math.ceil(n * this.density * (this.reduced ? .2 : 1)); for (let i = 0; i < n; i++) {
       const life = 0.7 + hash(key, i * 5) * 1.3; if (s > life) continue; const a = hash(key, i * 5 + 1) * 6.283, k = v * (0.3 + hash(key, i * 5 + 2) * 0.9), vy = v * (0.25 + hash(key, i * 5 + 3) * 0.85) + dy, vx = Math.cos(a) * k * 0.6 + dx, vz = Math.sin(a) * k * 0.6 + dz;
       let t = s, y = p[1] + vy * s - 4.9 * s * s; if (y < GROUND) { t = (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, p[1] - GROUND))) / 9.8; y = GROUND; }
-      if (this.fragments >= (this.reduced ? 12 : 96)) return;
+      if (this.fragments >= (this.reduced ? 12 : this.gore ? 220 : 96)) return;
       this.fragments++;
       this.put(CHIP, p[0] + vx * t, y, p[2] + vz * t, size * (0.5 + hash(key, i * 5 + 4)), cols[i % cols.length], Math.min(1, (life - s) * 4), 0, i + (t < s ? 0 : s * 9 * (i % 2 ? 1 : -1)), i % 3);
     }
@@ -303,6 +304,7 @@ export class Particles {
   }
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
   private blood(r: Recording, tick: number) {
+    this.spurts(r, tick);
     const ix = indexOf(r), fi = frameAt(r, tick);
     const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false) => {
       radius *= .78 + .32 * seed;
@@ -352,6 +354,18 @@ export class Particles {
         const q = this.buf, yaw = Math.atan2(2 * (q[4] * q[6] + q[3] * q[5]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])) + w.yaw, big = w.last && w.how !== 'arrow', s = age / HZ, y = q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
         this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cBLOOD, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
       }
+    }
+  }
+  /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */
+  private spurts(r: Recording, tick: number) {
+    const ix = indexOf(r);
+    for (let i = since(r.events, tick - 6 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) {
+      const e = r.events[i], f = e.type === 'down' ? fateAt(r, e.id, tick) : undefined, slot = ix.slot.get(e.id); if (!f || slot === undefined) continue;
+      const at = (t: number, up: number) => pose(r, slot, t, frameAt(r, t), this.buf) ? [this.buf[0], this.buf[1] + up, this.buf[2]] : null;
+      const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f);
+      if ((open || f.flat) && s < 2) { const p = at(f.tick, f.burst || f.off === 'head' ? 0.65 : 0.1); if (p) { this.chips(p, s, k, 46, cBLOOD, 3.4, 0.036, 0, f.flat ? -0.6 : 0.9); this.dust(p, s, k + 3, 7, cBLOOD, 0.75, 0.42, 0.55, -0.35, 0.9); } }
+      if (open) for (let j = 1; j < 7; j++) { const t = f.tick + j * 13; if (tick < t || tick > t + 90) continue; const p = at(t, 0.15); if (p) this.chips(p, (tick - t) / HZ, k + j * 11, 11 - j, cBLOOD, 0.8, 0.026, 0, 1.5 - j * 0.15); }
+      const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0); if (p) this.chips(p, (tick - hit) / HZ, k + 5, 34, cBLOOD, 2.2, 0.03, 0, 0.3); }
     }
   }
   private tone = new THREE.Color();

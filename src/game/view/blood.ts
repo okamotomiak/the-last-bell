@@ -246,7 +246,7 @@ export class StainLayer {
     this.stamp = stamp;
   }
   put(mesh: T.InstancedMesh, i: number) {
-    if (!this.attr && (!this.stamp.x || !bloodMaps.tLarge.value)) return;
+    if (!this.attr && !bloodMaps.tLarge.value) return; // clean bodies too: their shader is then ready before the first wound
     const g = mesh.geometry;
     if (g !== this.geo) {
       this.dispose();

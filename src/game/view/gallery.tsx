@@ -1,6 +1,6 @@
 'use client';
 // ?gallery shows every body and state from a made-up recording, without the simulator.
-// Options: row=0..10 (folk: one kind through one swing), scene=pieces|engines|people|folk|beasts|village|traps|castle|load, state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
+// Options: row=0..10 (folk: one kind through one swing), scene=pieces|engines|people|folk|beasts|gore|village|traps|castle|load, state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -14,6 +14,7 @@ import { player, useGame } from '../store.ts';
 import Scene from '../Scene.tsx';
 import type { Harm, Wound } from '../../sim/wounds.ts';
 import { stillThings } from './painter.ts';
+import { fateOf, type Fate } from './gore.ts';
 
 type Anim = (t: number, a: number[]) => void; // a is px py pz qx qy qz qw load aux hp
 const LENGTH = 14, RAID = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew'] as const;
@@ -77,6 +78,39 @@ function wounds(o: Partial<Scenario>) {
   types.forEach((t, i) => { const z = -0.4 + i * 1.5, side = i < 4 ? 'raid' as const : 'home' as const; set.forEach((l, c) => { const id = g.man(t, side, -8 + c * 1.5, z, 0, c === 1 || c === 2 || c === 3 ? walk(0, 1, 1, i * 0.1) : undefined); l.forEach(([p, h]) => g.wound(-1, id, p, h)); });
     ends.forEach(([p, h], c) => { const id = g.man(t, side, 3 + c * 1.7, z, 0, (time, a) => { const u = Math.min(1, Math.max(0, (time - 1) * 1.8)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; if (u > 0) { a[8] = 9; a[9] = 0; } }); g.wound(0.2, id, 'body', 'arrow'); g.wound(1, id, p, h, { last: true }); }); }); return g;
 }
+/** One way to die per spot, two rows of five from x = -6, a second and a half in. Needs &gore. &only=0..9 stages one alone. */
+function gore(o: Partial<Scenario>, only: string | null) {
+  const g = new Show(o), at = 1.5; for (let i = 0; i < 7; i++) g.put('block', 6, -1.6); const first = g.make().bodies.length; // a wall to be shot off
+  const doom = (i: number, victim: BodyMeta['type'], by: 'rock' | 'log' | 'fall' | 'knight' | 'troll' | 'warg' | 'ballista', part: Wound['part'], how: Harm, want: (f: Fate) => unknown) => {
+    if (only && +only !== i) return;
+    const x = -6 + (i % 5) * 3, z = i < 5 ? 0 : 6, when = { t: at }, high = by === 'fall' ? 5 : 0, slot = first + g.extra.length;
+    const id = g.man(victim, 'raid', x, z, 0, (t, a) => {
+      const u = Math.min(1, Math.max(0, (t - when.t) * 1.8)), s = Math.max(0, t - when.t); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; if (high) { a[1] = Math.max(0.27, a[1] - 4.9 * s * s); a[2] -= 1.6 * Math.max(0, 1 - s * 2); }
+      if (s > 0) { a[8] = 9; a[9] = 0; }
+    }, high);
+    let killer = '', kind: BodyMeta['kind'] = 'unit', why = '';
+    if (by === 'rock') { kind = 'boulder'; why = 'Struck by a rock'; killer = g.body(kind, undefined, 'home', [0.36, 0.36, 0.36], [x, 12, z], 0, (t, a) => { const s = t - when.t; a[1] = s < 0 ? 1.7 - 11 * s : Math.max(0.36, 1.7 - 7 * s); if (s > 0.19) { a[2] -= Math.min(0.7, (s - 0.19) * 1.1); a[0] -= Math.min(1, (s - 0.19) * 1.5); tip(a, [1, 0, 0], -Math.min(2.6, (s - 0.19) * 3.6)); } }); }
+    else if (by === 'log') { kind = 'log'; why = 'Crushed by a rolling log'; killer = g.body(kind, 'post', 'home', [0.2, 1.1, 0.2], [x, 0.2, z], 0, (t, a) => { const s = (t - when.t) * 5; a[2] += s + 0.45; a[1] += Math.max(0, 0.32 - Math.abs(s - 0.2) * 0.3); tip(a, [0, 0, 1], Math.PI / 2); tip(a, [1, 0, 0], s / 0.2); }); }
+    else if (by === 'ballista') { kind = 'engine'; why = 'Hit by a bolt'; killer = g.engine('ballista', 'home', x, z + 7, 180); }
+    else if (by !== 'fall') { why = 'Struck'; const r = by === 'troll' ? 0.34 : 0.25, h = by === 'troll' ? 1.4 : by === 'warg' ? 0.32 : 0.6; killer = g.body('unit', by, 'home', [r, h, r], [x - 0.5, r + h, z + (by === 'troll' ? 1.7 : 1.25)], 200, (t, a) => { const s = t - when.t; if (s > -0.5 && s < 0.5) a[8] = 1 + Math.min(0.999, Math.max(0, 0.55 + s)); }); }
+    // the outcome hangs on the tick, so shift the moment until it is the one wanted
+    const w = (t: number) => ({ tick: tickOf(t), part, how, yaw: Math.PI }), k = { kind, type: by as BodyMeta['type'] };
+    for (let n = 0; n < 200; n++) { when.t = at + n / HZ; if (want(fateOf(w(when.t), k, why, victim, tickOf(when.t) * 31 + slot))) break; }
+    if (by !== 'fall') g.wound(when.t, id, part, how, { by: killer, yaw: Math.PI, pitch: -0.4, last: true });
+    g.at(when.t, 'down', id, [x, 0.9, z], 0, killer || undefined); g.events.at(-1)!.inferred = why;
+  };
+  doom(0, 'footman', 'rock', 'body', 'blow', f => f.flat && f.neck === undefined && Object.keys(f.broken).length > 1);
+  doom(1, 'axeman', 'rock', 'head', 'blow', f => f.burst);
+  doom(2, 'bowman', 'rock', 'head', 'blow', f => f.neck && !f.burst && Object.keys(f.broken).length < 2);
+  doom(3, 'bowman', 'log', 'legR', 'blow', f => !f.flat && !f.off && Object.keys(f.broken).length > 2 || f.flat && Object.keys(f.broken).length > 2);
+  doom(4, 'footman', 'fall', 'body', 'spike', () => true);
+  doom(5, 'footman', 'knight', 'body', 'cut', f => f.half);
+  doom(6, 'axeman', 'knight', 'head', 'cut', f => f.off);
+  doom(7, 'axeman', 'troll', 'armR', 'blow', f => f.off && f.neck && Object.keys(f.broken).length > 1);
+  doom(8, 'bowman', 'warg', 'legL', 'cut', f => f.off);
+  doom(9, 'footman', 'ballista', 'body', 'bolt', f => f.half);
+  return g;
+}
 function traps(o: Partial<Scenario>) {
   const g = new Show(o); (['caltrops', 'pit', 'snare', 'oil', 'logroll'] as Kind[]).filter(k => k in SPEC).forEach((k, i) => { g.put(k, -7 + i * 3.4, 3); g.put(k, -7 + i * 3.4, 7, 0, {}, (t, a) => { a[8] = k === 'oil' ? (t < 6 ? 2.95 : 1) : 1; }); }); return g;
 }
@@ -109,9 +143,9 @@ function castle(o: Partial<Scenario>, load = false) {
 function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); return <OrbitControls makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
 /** Frame times over the last 240 frames, on window.lbFps. */
 function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
-const VIEWS: Record<string, number[]> = { beasts: [.15, 1.92, 9.3, 0, 1.54, 2.56], pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
+const VIEWS: Record<string, number[]> = { beasts: [.15, 1.92, 9.3, 0, 1.54, 2.56], pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], gore: [0, 7, 17, 0, 0.4, 3], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
 export default function Gallery() {
-  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'beasts' ? beasts(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
+  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'beasts' ? beasts(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'gore' ? gore(o, q.get('only')) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
   useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : q.get('q') === 'medium' ? 'medium' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load'), gore: q.has('gore') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
   const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
 }
