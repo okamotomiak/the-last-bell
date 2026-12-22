@@ -152,7 +152,7 @@ function Grid({ space, view, plane }: { space: Space; view: Viewpoint; plane: nu
   if (view !== 'Angle')
     for (let i = -x; i <= x; i++) {
       const p = to(i, 0);
-      if (space.scale > 42 || i % 2 === 0)
+      if (i % (space.scale > 42 ? 1 : space.scale >= 16 ? 2 : space.scale >= 8 ? 5 : 10) === 0)
         lines.push(
           <text key={'t' + i} x={p.x} y={p.y + 20} textAnchor="middle">
             {i}
@@ -239,8 +239,9 @@ export function DesignBoard(props: DesignBoardProps) {
     const x = (b.x0 + b.x1) / 2 - yard.centre.x;
     const z = (b.z0 + b.z1) / 2 - yard.centre.z;
     // Leave room to tap the far edge below the yard controls.
-    const scale = Math.min(dim.w / (b.x1 - b.x0 + 1), Math.max(50, dim.h - 122) / (b.z1 - b.z0 + 1));
-    camera({ ...viewpoint('Top', scale / Math.min(dim.w / 9.2, dim.h / 7.5)), focus: [x, 0, z - 10 / scale] });
+    const compact = dim.h < 345;
+    const scale = Math.min(dim.w / (b.x1 - b.x0 + 1), Math.max(50, dim.h - (compact ? 94 : 122)) / (b.z1 - b.z0 + 1));
+    camera({ ...viewpoint('Top', scale / Math.min(dim.w / 9.2, dim.h / 7.5)), focus: [x, 0, z - (compact ? 30 : 10) / scale] });
   }
   function fitBoard() {
     if (yard && (showAll || !bp.pieces.length)) fitArea();
@@ -352,7 +353,7 @@ export function DesignBoard(props: DesignBoardProps) {
   const display = moving?.bp ?? bp;
   const limit = moving?.limit ?? props.limit;
   const ghost = props.guide ? props.guide.preview :
-    cursor && !film && (!drag || drag.button === 0) && stockTool && !drag?.orbit
+    cursor && !showAll && !film && (!drag || drag.button === 0) && stockTool && !drag?.orbit
       ? fitting
         ? typeof brace === 'object'
           ? brace
@@ -360,8 +361,9 @@ export function DesignBoard(props: DesignBoardProps) {
         : getPiece(cursor)
       : undefined;
   const proposal = ghost && setPart(bp, ghost, brush.foot);
-  const yardError = props.yard && proposal && typeof proposal !== 'string'
-    ? yardFit(proposal,props.yard.bp,props.yard.sc,props.yard.centre).error : null;
+  // An existing mismatch belongs to the supports, not every new cursor position.
+  const yardError = yard && !yard.conflict && proposal && typeof proposal !== 'string'
+    ? yardFit(proposal, yard.bp, yard.sc, yard.centre).error : null;
   const invalid = typeof proposal === 'string' || !!yardError;
   props.commands.current = (key, fine) => {
     const mouse = cursor ?? { x: dim.w / 2, y: dim.h / 2 };
@@ -685,7 +687,22 @@ export function DesignBoard(props: DesignBoardProps) {
   const scoutAt = screen(scout);
   return (
     <div className="bench-viewport">
-      {props.yardTools}
+      <div className="bench-readouts">
+        {props.yardTools}
+        {!ghost && (typeof brace === 'string' || moving?.reason) && (
+          <span className="draft-read bad">{typeof brace === 'string' ? brace : moving?.reason}</span>
+        )}
+        {ghost && (!yard?.conflict || invalid) && (
+          <span className={'draft-read' + (invalid ? ' bad' : '')}>
+            {typeof proposal === 'string'
+              ? proposal
+              : yardError ? 'Yard · ' + yardError
+              : fitting
+                ? sizeOf(ghost)[0].toFixed(2) + ' m · ' + (pieceCost(ghost) + 2 * FASTEN_COST.iron) + ' credits with iron'
+                : centre(ghost).map(fixed).join('  ·  ') + ' m'}
+          </span>
+        )}
+      </div>
       <div
         className="design-field"
         ref={host}
@@ -836,6 +853,9 @@ export function DesignBoard(props: DesignBoardProps) {
             jointsAt
               .filter((j) => j.tie?.id === limit)
               .map((j) => <circle key={limit} cx={j.at.x} cy={j.at.y} r={11} fill="none" stroke="#ff564a" strokeWidth={4} />)}
+          {!showAll && yard?.conflict?.map(i => (
+            <polygon key={'level-'+i} className="part-rim invalid yard-level" points={frame.outline(display.pieces[i])} />
+          ))}
           {ghost && <polygon className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(ghost)} />}
           {lines.map((l) => {
             const active = l === focus;
@@ -920,19 +940,6 @@ export function DesignBoard(props: DesignBoardProps) {
             onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}
             onClick={props.guide!.place}>{props.guide!.points.length>1 ? i+1 : '+'}</button>;
         })}
-        {!ghost && (typeof brace === 'string' || moving?.reason) && (
-          <span className="draft-read bad">{typeof brace === 'string' ? brace : moving?.reason}</span>
-        )}
-        {ghost && (
-          <span className={'draft-read' + (invalid ? ' bad' : '')}>
-            {typeof proposal === 'string'
-              ? proposal
-              : yardError ? 'Yard · ' + yardError
-              : fitting
-                ? sizeOf(ghost)[0].toFixed(2) + ' m · ' + (pieceCost(ghost) + 2 * FASTEN_COST.iron) + ' credits with iron'
-                : centre(ghost).map(fixed).join('  ·  ') + ' m'}
-          </span>
-        )}
         {props.pickArea && props.yard && <div className="yard-pick" onPointerDown={e=>{
           e.stopPropagation();
           if (e.button!==0) return;

@@ -77,6 +77,7 @@ const buttons: Record<string, string> = {
   'Place in yard': 'Save the plan and move it around the yard before placing. Use Place here for the exact position shown.',
   'Show yard': 'Show existing defenses, troops and terrain behind the grid. Only your draft moves in a test.',
   'Hide yard': 'Hide the reference layer. Your draft and the original yard stay intact.',
+  'Find a fit': 'Move the preview to a nearby level spot. Your parts stay together. Nothing is built until you confirm.',
   'Set area': 'Tap a spot in the overview to centre the grid there. Your whole design moves with the grid.',
   'Place here': 'Check the cost and build at this exact spot. Only the new parts are added.',
   'Build here': 'Confirm the cost and add the draft to the yard. This does not save a reusable plan.',

@@ -1,7 +1,7 @@
 'use client';
 import { cuttingList } from '../assembly.ts';
 import { starterPlans } from '../starterPlans.ts';
-import { workCentre, yardFit, type Centre } from '../designYard.ts';
+import { nearbyFit, workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
@@ -157,8 +157,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     yardFit(bp,yardBP!,yardSc!,centre!,supplies ?? undefined,name.trim() || 'Workshop trap') : null,
     [showYard,bp,built,yardBP,yardSc,centre,supplies,name]);
   const floor=fitHere?.floor ?? 0;
-  const yard=useMemo(()=>showYard ? {sc:yardSc!,bp:yardBP!,centre:centre!,floor} : undefined,
-    [showYard, yardSc,yardBP,centre,floor]);
+  const yard=useMemo(()=>showYard ? {sc:yardSc!,bp:yardBP!,centre:centre!,floor,conflict:fitHere?.conflict} : undefined,
+    [showYard, yardSc,yardBP,centre,floor,fitHere?.conflict]);
   const price = supplies && priceOf(bp);
   function switchYard() {
     if (!yardSc) return;
@@ -169,6 +169,13 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       camera(viewpoint('Top',.52));
     }
     message('');
+  }
+  function findFit() {
+    if (!yard) return;
+    const spot = nearbyFit(bp, yard, supplies ?? undefined);
+    if (!spot) return warn('No nearby fit found. Use Set area or move a highlighted part.');
+    setCentre(spot);
+    message('Preview moved to level ground. Choose Place here to build.');
   }
   function placeHere() {
     if (!yard || !built) return;
@@ -685,7 +692,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </button>
               {!choosing && <button className="btn" disabled={!built || !!fitHere?.error}
                 aria-description={fitHere?.error ?? undefined} onClick={()=>show('here')}>Place here</button>}
-              <span className="yard-caption" data-blocked={!!fitHere?.error && !choosing}>
+              {!choosing && fitHere?.conflict && <button type="button" className="btn bench-strong" onClick={findFit}>Find a fit</button>}
+              <span className="yard-caption" role="status" data-blocked={!!fitHere?.error && !choosing}>
                 {choosing ? 'Tap the new centre of your grid' : fitHere?.error ||
                   (built ? 'Fits here' : 'Faded objects belong to the yard')}
               </span>

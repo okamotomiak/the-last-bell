@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bench, blank, designPlan, parts, setPart, stock, locate, join, joints } from '../src/game/designer.ts';
-import { workCentre, yardFit } from '../src/game/designYard.ts';
+import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
+import { nearbyFit, workCentre, yardFit } from '../src/game/designYard.ts';
 import { toolHelp, controlHint } from '../src/game/ui/designHints.ts';
 import { jointOptions, jointValue, jointHelp, jointHint } from '../src/game/ui/jointHelp.ts';
 import { connect, drawWire, setLine } from '../src/game/ropeEditor.ts';
@@ -91,6 +92,7 @@ test('All palette entries, joint choices and core designer actions have help', (
     'Show yard',
     'Place here',
     'Set area',
+    'Find a fit',
     'Fix foot with iron',
     'Test with raider',
     'Change test speed',
@@ -123,4 +125,39 @@ test('All palette entries, joint choices and core designer actions have help', (
       assert.match(jointHint(k, true), /base|ground/);
     }
   }
+});
+
+
+test('Survival names the posts on different levels and finds a valid preview without buying or moving parts', () => {
+  const state = newSurvival('normal', 21);
+  const sc = survivalScenario(state), centre = workCentre(sc);
+  const bp = state.blueprint, draft = post(-4.75, -4, post(0, 0));
+  const initial = structuredClone({ bp, draft });
+  const blocked = yardFit(draft, bp, sc, centre);
+  assert.deepEqual(blocked.conflict, [0, 1]);
+  assert.match(blocked.error!, /Post 02 is 1.2 m above Post 01/);
+  assert.equal(blocked.next, bp);
+  const spot = nearbyFit(draft, {bp, sc, centre, floor: blocked.floor});
+  assert.ok(spot);
+  assert.deepEqual({bp, draft}, initial);
+  const fit = yardFit(draft, bp, sc, spot);
+  assert.equal(fit.error, null);
+  assert.equal(fit.conflict, undefined);
+  assert.equal(fit.next.pieces.length, 2);
+  assert.equal(fit.next.pieces[1].x - fit.next.pieces[0].x, -4.75);
+  assert.equal(fit.next.pieces[1].z - fit.next.pieces[0].z, -4);
+  assert.equal(cost(fit.next), cost(draft));
+  assert.deepEqual(fit.next.fastenings.map(f => f.b), ['ground', 'ground']);
+});
+
+test('fit search respects existing defenses and gives up safely if the yard cannot accept the design', () => {
+  const sc = { ...bench, terrain: [{ c: [0, .5, 0] as [number, number, number], h: [.5, .5, .5] as [number, number, number] }] };
+  const draft = post(2, 0, post(0, 0));
+  const centre = workCentre(sc), bp = post(-.75, 0);
+  assert.match(yardFit(draft, bp, sc, centre).error!, /Post 01 is 1 m above Post 02/);
+  const spot = nearbyFit(draft, {bp, sc, centre, floor: 1});
+  assert.ok(spot);
+  assert.notDeepEqual(spot, {x:-.75,z:0});
+  assert.equal(yardFit(draft, bp, sc, spot).error, null);
+  assert.equal(nearbyFit(draft, {bp, sc: {...sc, budget: 0}, centre, floor: 1}), undefined);
 });
