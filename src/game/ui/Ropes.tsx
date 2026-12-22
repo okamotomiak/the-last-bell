@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
+import { canLift } from '../../sim/fittings.ts';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { place, wireOffset } from '../editing.ts';
 import { adjustSwing, snapBraces, swingSettings } from '../swing.ts';
 import { openRopes } from './RopeWorkshop.tsx';
 import { preview } from '../preview.ts';
-import { type Piece, type Scenario, controlAt, inRect, label, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
+import { type Piece, type Scenario, controlAt, inRect, label, pieceLabel, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
 import { readStress, type StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { order, player, useGame } from '../store.ts';
@@ -227,7 +228,7 @@ export function Ropes({ id }: { id: string }) {
   };
   const update = (patch: Partial<Rig>) => change({ ...opts, ...patch });
   const weights = bp.pieces.filter((p) => !p.fixed && !p.cargo && ['stone', 'block'].includes(p.kind));
-  const gates = bp.pieces.filter((p) => !p.fixed && ['gate', 'bridge'].includes(p.kind));
+  const gates = bp.pieces.filter((p) => !p.fixed && canLift(p));
   const send = (action: 'cut' | 'cancel' | 'reinforce') => order({ type: 'rope', id: f.id, action });
   return (
     <>
@@ -344,7 +345,7 @@ export function Ropes({ id }: { id: string }) {
                               <option value="">None</option>
                               {gates.map((g) => (
                                 <option key={g.id} value={g.id}>
-                                  {label(g.id)}
+                                  {pieceLabel(g.id,g)}
                                 </option>
                               ))}
                             </select>
@@ -372,7 +373,7 @@ export function Ropes({ id }: { id: string }) {
                                 </select>
                               </label>
                               <small>
-                                The stone must fall 0.55 m to {rig.lower ? 'lower' : 'raise'} {label(rig.lift)}.
+                                The stone must fall 0.55 m to {rig.lower ? 'lower' : 'raise'} {pieceLabel(rig.lift, gates.find(g=>g.id===rig.lift))}.
                               </small>
                             </>
                           )}

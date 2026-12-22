@@ -1,4 +1,5 @@
 'use client';
+import { cuttingList } from '../assembly.ts';
 import { starterPlans } from '../starterPlans.ts';
 import { workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -22,18 +23,18 @@ import { armPlan } from './TrapPlans.tsx';
 import { exitRopes } from './RopeWorkshop.tsx';
 import { Icon } from './icons.tsx';
 import { DesignBoard, type Brush, type Tool, type Pending, type BenchCommand } from './DesignBoard.tsx';
-import { NumberStep, Selection, StockControls, ToolChoice } from './DesignTools.tsx';
+import { labels, NumberStep, Selection, StockControls, ToolChoice } from './DesignTools.tsx';
 import { viewpoint, type Viewpoint } from './designerSpace.ts';
 import { useDesignTest } from './useDesignTest.ts';
 import './trapDesigner.css';
 
-import { cartBrake, cordId, pruneCords } from '../../sim/fittings.ts';
+import { buildKind, cartBrake, cordId, pruneCords } from '../../sim/fittings.ts';
 const views: Viewpoint[] = ['Front', 'Side', 'Top', 'Angle'];
 const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'wire', 'signal'];
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
 const spawn: V3 = [0, 0, 4.5];
 type Panel = 'here' | 'files' | 'name' | 'lessons' | 'discard' | 'delete';
-type Draft = { bp: Blueprint; selected?: string; group?: string[] };
+type Draft = { bp: Blueprint; progress?: number; selected?: string; group?: string[] };
 const countLabel = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
 
 function Sheet({ children, title, close }: { children: ReactNode; title: string; close: () => void }) {
@@ -66,7 +67,7 @@ function Sheet({ children, title, close }: { children: ReactNode; title: string;
 export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [initial] = useState(() => (request.plan ? openDesign(request.plan) : blank()));
   const startError = typeof initial === 'string' ? initial : '';
-  const [{ bp, selected, group }, set] = useState<Draft>(() => ({ bp: typeof initial === 'string' ? blank() : initial }));
+  const [{ bp, selected, group, progress = 0 }, set] = useState<Draft>(() => ({ bp: typeof initial === 'string' ? blank() : initial }));
   const undoStack = useRef<Draft[]>([]),
     redoStack = useRef<Draft[]>([]);
   const [saved, remember] = useState<{ bp: Blueprint; plan: TrapPlan } | undefined>(
@@ -80,6 +81,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [lesson, guide] = useState<Lesson>();
   const [panel, show] = useState<Panel | undefined>(request.lesson ? 'lessons' : request.files ? 'files' : undefined);
   const starters = useMemo(starterPlans, []);
+  const [tracing,trace] = useState<TrapPlan>();
+  const [target,aim] = useState(-1);
+  const list = useMemo(() => tracing ? cuttingList(tracing) : [], [tracing]);
+  const step = list[progress];
   const [personal, showPersonal] = useState(false);
   const [fromBar, setFromBar] = useState(!!request.files);
   useEffect(() => {
@@ -201,7 +206,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const tabName = stock ? (tool === 'post' ? 'Post height' : 'Settings') : rope ? lineName(rope.id) : part ? 'Adjust' : 'Inspect';
   useEffect(() => {
     if (rack.current) rack.current.scrollTop = 0;
-  }, [details, selected, tool, testing]);
+  }, [details, selected, tool, testing, progress]);
   function changeView(v: Viewpoint) {
     chooseArea(false);
     if (v !== view.view) {
@@ -233,14 +238,25 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (parts.some((k) => k === t)) configure({ ...brush, stock: t as Stock, tilt: t === brush.stock ? brush.tilt : undefined, lift: 0 });
     if (t === 'entry' || (t === 'wire' && f)) changeView('Top');
   }
-  function edit(next: Blueprint | string, id?: string) {
+  function placeMark() {
+    if (!step || target < 0) return;
+    if (target + 1 < step.targets.length) return aim(target + 1);
+    if (!edit(step.build(bp), undefined, true)) return;
+    aim(-1);
+    if (progress + 1 === list.length) {
+      trace(undefined);
+      message('Assembly complete. Select any part to change it, or test your build.');
+    }
+  }
+  function edit(next: Blueprint | string, id?: string, fromList = false) {
     if (typeof next === 'string') {
       warn(next);
       return false;
     }
     if (testing) return false;
     if (next !== bp) {
-      undoStack.current.push({ bp, selected, group });
+      if (!fromList) trace(undefined);
+      undoStack.current.push({ bp, selected, group, progress });
       if (undoStack.current.length > 120) undoStack.current.shift();
       redoStack.current = [];
     }
@@ -250,7 +266,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       bp.pieces.some((p) => p.id === id) &&
       bp.fastenings.some((f) => !f.cable && (f.a === id || f.b === id) && !remaining.some((n) => n.id === f.id));
     if (next.pieces.some((p) => p.gear?.cords?.length)) next = { ...next, pieces: pruneCords(next.pieces, next.fastenings) };
-    set({ bp: next, selected: id, group: id && ids.includes(id) ? ids : undefined });
+    set({ bp: next, progress: fromList ? progress + 1 : 0, selected: id, group: id && ids.includes(id) ? ids : undefined });
     markLimit(undefined);
     reflectAt(undefined);
     if (freed) warn('A joint came loose. Use Join to fasten touching parts again, or Undo.');
@@ -274,9 +290,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (testing) return;
     const target = (redo ? redoStack : undoStack).current.pop();
     if (!target) return;
-    (redo ? undoStack : redoStack).current.push({ bp, selected, group });
+    (redo ? undoStack : redoStack).current.push({ bp, selected, group, progress });
     inspect(false);
     set(target);
+    aim(-1);
     markLimit(undefined);
     reflectAt(undefined);
     setPending({});
@@ -317,6 +334,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     setFromBar(false);
     test.stop();
     guide(lesson);
+    trace(undefined);
+    aim(-1);
     chooseArea(false);
     if(lesson) setYardVisible(false);
     inspect(false);
@@ -359,7 +378,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     show('files');
   }
   function blocked(plan: TrapPlan) {
-    if (yardSc && (plan.pieces.some(p => !yardSc.allowed.includes(p.kind)) ||
+    if (yardSc && (plan.pieces.some(p => !yardSc.allowed.includes(buildKind(p))) ||
         (yardSc.fixed && plan.fastenings.length))) return 'Unavailable in this yard';
     const lock = supplies && buildLock(plan, supplies.known);
     if (lock) return 'Needs ' + lock.name + ' in Ideas';
@@ -440,6 +459,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     activate('select');
   }
   function cancel() {
+    if (tracing && !panel && !testing) return target < 0 ? trace(undefined) : aim(-1);
     if (choosing && !panel) return chooseArea(false);
     if (panel) {
       close();
@@ -464,6 +484,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       const k = e.key.toLowerCase(),
         g = useGame.getState(),
         action = meaning(e, 'build', g.own, g.single);
+      if (tracing && !testing && !e.metaKey && !e.ctrlKey && k !== 'escape') return;
       const hand: Record<string, Tool> = {
         select: 'select',
         post: 'post',
@@ -555,6 +576,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   const hint = testing
     ? testHint()
+    : step ? (target < 0 ? 'Choose ' + (step.tool === 'rails' ? 'Fit rails' : labels[step.tool]) + ' to start this step.' :
+      step.targets.length > 1 ? (target ? 'Pick the second end.' : 'Pick the first end.') : 'Place on the brass marker.')
     : (tips[tool] ??
       (view.view === 'Top' || view.view === 'Angle'
         ? 'Set the part on the ground or stack it on another piece.'
@@ -649,8 +672,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           )}
         </div>
         <DesignBoard
+          guide={step && !testing ? {parts:tracing!.pieces, preview:target>=0 ? step.preview : undefined,
+            points:step.targets, target, place:placeMark} : undefined}
           yard={yard}
-          yardTools={yardSc && !lesson && !testing && <div className="yard-tools">
+          yardTools={yardSc && !lesson && !testing && !tracing && <div className="yard-tools">
             <button type="button" className="btn" aria-pressed={showYard} onClick={switchYard}>
               {showYard ? 'Hide yard' : 'Show yard'}
             </button>
@@ -857,7 +882,21 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         data-detail={(details && !testing) || undefined}
         data-test={testing || undefined}
       >
-        {!testing && (
+        {!testing && step && (
+          <section className="cut-list">
+            <b>{tracing!.name} · {progress + 1} / {list.length}</b>
+            <div aria-live="polite">{step.detail}</div>
+            {step.tool === 'rails'
+              ? <button className="btn" aria-pressed={target>=0} onClick={()=>aim(0)}>Fit rails</button>
+              : <ToolChoice t={step.tool} mark={target<0} tool={target>=0 ? step.tool : 'select'} choose={()=>aim(0)}/>}
+            <small>{target<0 ? 'Select the tool. The plan sets the measurements.' : hint}</small>
+            <button className="btn" onClick={()=>trace(undefined)}>Continue freehand</button>
+            <ol start={progress+2}>
+              {list.slice(progress+1).map((q,n)=><li key={n}>{q.tool==='rails'?'Fit rails':labels[q.tool]}</li>)}
+            </ol>
+          </section>
+        )}
+        {!testing && !step && (
           <div className="bench-tabs">
             <button
               className="btn"
@@ -877,7 +916,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </button>
           </div>
         )}
-        {!testing && (
+        {!testing && !step && (
           <>
             <div className="bench-row part-tabs">
               <button
@@ -903,7 +942,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 Mechanisms
               </button>
             </div>
-            <div className="bench-parts">{(mechanisms ? mechanismParts : timberParts).map(toolButton)}</div>
+            <div className="bench-parts">{(mechanisms ? mechanismParts.filter(k=>k!=='gate' && k!=='logroll') : timberParts).map(toolButton)}</div>
             <h2>Tools</h2>
             <div className="bench-tools">{tools.map(toolButton)}</div>
           </>
@@ -1008,7 +1047,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </div>
           </>
         )}
-        <section className="bench-detail vellum">
+        <section className="bench-detail vellum" hidden={!!step && !testing}>
           {rope && !stock && (
             <div className="bench-data">
               {version?.cable?.material === 'chain' ? <Icon n="fasten" size={25} /> : <img src="/ui/icons/rope.webp" alt="" />}
@@ -1140,6 +1179,14 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                     <small>{hint}</small>
                     <small className="bench-quote">{reason || (supplies ? priceText(priceOf(p)) : cost(p) + ' credits')}</small>
                   </div>
+                  <button className="btn" aria-label={'Build ' + p.name} disabled={sealed} title="Start empty and assemble one part at a time"
+                    onClick={()=>leave(()=>{
+                      restore(undefined,undefined,'Angle');
+                      setYardVisible(false);
+                      trace(p);
+                      rename(p.name);
+                      refit(i=>i+1);
+                    })}>Build</button>
                   <button className="btn" aria-label={'Edit ' + p.name} disabled={sealed} onClick={() => leave(() => restore(structuredClone(p), undefined, 'Angle'))}>Edit</button>
                   <button className="btn bench-strong" aria-label={'Place ' + p.name} disabled={busy || !!reason}
                     onClick={() => leave(() => void place(structuredClone(p)))}>Place</button>

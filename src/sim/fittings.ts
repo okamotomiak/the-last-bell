@@ -30,6 +30,8 @@ export interface Gear {
   travel?: number;
   stop?: number;
   follow?: boolean;
+  /** Bolt the upright guides to separate uprights and a load-bearing header. */
+  framed?: boolean;
   winch?: boolean;
   latch?: boolean;
   armor?: boolean;
@@ -51,6 +53,9 @@ export const boltAngle = (g: Gear) => (g.lowAim ? Math.PI / 18 : 0);
 export const triggers = (k?: Fitting) => k === 'plate' || k === 'lever' || k === 'trip' || k === 'contact';
 export const movingGear = (k?: Fitting) => k === 'slide' || k === 'cart';
 export const liquid = (k?: Fitting) => k === 'water' || k === 'pitch';
+// The hardware, not its underlying board, decides which yard may use it.
+export const buildKind = (p: Piece) => p.gear?.kind === 'slide' && p.gear.follow ? 'gate' : p.kind;
+export const canLift = (p?: Piece) => p?.kind === 'gate' || p?.kind === 'bridge' || p?.gear?.kind === 'slide';
 export const gateOrder = (p: Piece) =>
   p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind === 'slide' && !!p.gear.follow);
 export const fittingTools = Object.keys(fittings) as Fitting[];
@@ -133,6 +138,8 @@ export function gearIssue(p: Piece) {
     return 'Invalid workshop fitting';
   if (g.lowAim !== undefined && (g.kind !== 'bow' || typeof g.lowAim !== 'boolean')) return 'Invalid crossbow aim';
   if (g.fireBolt !== undefined && (g.kind !== 'bow' || typeof g.fireBolt !== 'boolean')) return 'Invalid crossbow load';
+  if (g.framed !== undefined && (typeof g.framed !== 'boolean' || g.kind !== 'slide' || (g.framed && g.rail !== 'up')))
+    return 'Frame mounts need vertical rails';
   if ([g.follow, g.winch, g.latch, g.armor].some((v) => v !== undefined && typeof v !== 'boolean'))
     return 'Invalid mechanism setting';
   if (g.kind === 'slide' && !['up', 'left', 'right'].includes(g.rail ?? '')) return 'Choose a rail direction';

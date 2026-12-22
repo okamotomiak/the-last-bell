@@ -1,5 +1,5 @@
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
-import { hardwareCost,contents } from './fittings.ts';
+import { buildKind, hardwareCost,contents } from './fittings.ts';
 import { horde, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
@@ -77,7 +77,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(p.kind, known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
+    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {

@@ -238,7 +238,11 @@ export class Simulation {
     this.machines.order(cmd.id,cmd.open);
     for (const m of this.movers) if (!m.b.gone && (cmd.id === null || m.b.id === cmd.id)) { if (cmd.open) this.realm?.jams.delete(m.b.id); m.want = cmd.open ? 1 : 0; this.emit('gate', m.b.id, `${label(m.b.id)} ${m.kind === 'gate' ? (cmd.open ? 'opening' : 'closing') : cmd.open ? 'lowering' : 'rising'}`, this.pos(m.b)); }
   }
-  gateOpen(id: string) { return this.movers.find(m => m.b.id === id)?.open ?? 1; }
+  gateOpen(id: string) {
+    const part = this.body(id);
+    if (part?.fitting?.gear?.kind === 'slide' && !part.gone) return part.aux;
+    return this.movers.find(m => m.b.id === id)?.open ?? 1;
+  }
 
   // ---- bodies ----
   private readonly hanging = new Set<string>();

@@ -1,4 +1,5 @@
-import { SPEC, knotAt, type Piece, type Fastening, type V3 } from '../sim/model.ts';
+import { fitGear } from '../sim/fittings.ts';
+import { knotAt, type Piece, type Fastening, type V3 } from '../sim/model.ts';
 import { counterweightBridge } from './hoist.ts';
 import { drawWire } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
@@ -7,9 +8,6 @@ import type { TrapPlan } from './trapPlans.ts';
 // reference to the template. All releases use the normal Designer wire rules.
 function plan(name: string, pieces: Piece[], fastenings: Fastening[] = []): TrapPlan {
   return { name, workshop: true, resetAfterRaid: true, pieces, fastenings };
-}
-function single(kind: 'gate' | 'logroll') {
-  return plan(SPEC[kind].name, [{ id: kind + '-1', kind, x: 0, y: SPEC[kind].size[1]/2, z: 0, yaw: 0 }]);
 }
 function foot(p: Piece): Fastening {
   return { id: 'foot-' + p.id, a: p.id, b: 'ground', kind: 'iron' };
@@ -43,38 +41,57 @@ function suspended(type: 'swing' | 'chute' | 'drop') {
   return plan(swing ? 'Swinging log' : type === 'drop' ? 'Dropping platform' : 'Boulder deadfall', pieces, anchors);
 }
 
-function logRamp() {
-  const roll = 32, angle = roll * Math.PI / 180;
+// A separate line on each cylinder keeps the upper logs from starting a
+// cascade before the common wire is pulled. All three roll independently.
+function logRamp(triple = false) {
+  const roll = triple ? 25 : 32, angle = roll * Math.PI / 180;
   const deck: Piece = { id: 'plank-1', kind: 'plank', x: 0, z: 0, yaw: 90, roll,
     y: 1.5 * Math.sin(angle) + .07 * Math.cos(angle), cut: [3, .14, 2.2] };
-  const radius = .24;
-  // Placement checks the log's square bounds before the round body settles.
+  const radius = triple ? .21 : .24;
   const clearance = radius * (Math.sin(angle) + Math.cos(angle));
-  const [x, y, z] = knotAt(deck, [.9, .07 + clearance, 0]);
-  const log: Piece = { id: 'beam-1', kind: 'beam', x, y, z, yaw: 0, cut: [2, 2 * radius, 2 * radius] };
-  return plan('Log ramp', [deck, log], [foot(deck), tie(deck, log, [1.38,.07,0], [0,0,0], 2.5)]);
+  const pieces = [deck], lines = [foot(deck)];
+  for (const offset of triple ? [1, .44, -.12] : [.9]) {
+    const [x,y,z] = knotAt(deck, [offset, .07 + clearance, 0]);
+    const log: Piece = { id: 'beam-' + pieces.length, kind: 'beam', x, y, z, yaw: 0, cut: [2, 2*radius, 2*radius] };
+    const line = tie(deck, log, [1.38,.07,0], [0,0,0], 2.5);
+    lines.push({...line, id: 'hold-' + pieces.length});
+    pieces.push(log);
+  }
+  return plan(triple ? 'Log roll' : 'Log ramp', pieces, lines);
 }
 
-function gatehouse() {
-  const gate = single('gate').pieces[0];
+function gate(house = false) {
+  // Fit the same winch and stops players can put on any panel.
+  const panel: Piece = {id:'merlon-1',kind:'merlon',x:0,y:1.1,z:0,yaw:0,cut:[2.4,2.2,.24],
+    gear:{...fitGear('slide'),travel:2.2,stop:2.15,follow:true,framed:true}};
   const posts: Piece[] = [-1,1].map((side,i) => ({
-    id: 'post-' + (i+1), kind: 'post', x: side * 1.55, y: 2.9, z: 0, yaw: 0, cut: [.4,5.8,.4],
+    id: 'post-' + (i+1), kind: 'post', x: side*1.5, y: 2.4, z: 0, yaw: 0, cut: [.54,4.8,.54],
   }));
-  const lintel: Piece = { id: 'beam-1', kind: 'beam', x: 0, y: 5.95, z: 0, yaw: 0, sawn: true, cut: [3.6,.3,.4] };
-  return plan('Timber gatehouse', [gate, ...posts, lintel], posts.flatMap((p): Fastening[] => [
+  const lintel: Piece = {id:'beam-1',kind:'beam',x:0,y:4.95,z:0,yaw:0,sawn:true,cut:[3.5,.3,.4]};
+  const pieces = [panel,...posts,lintel];
+  const ties = posts.flatMap((p): Fastening[] => [
     foot(p), { id: 'tie-' + p.id, a: p.id, b: lintel.id, kind: 'iron' },
-  ]));
+  ]);
+  if (house) {
+    const jib: Piece = {id:'beam-2',kind:'beam',x:0,y:5.25,z:-.5,yaw:90,sawn:true,cut:[1.8,.3,.36]};
+    const weight: Piece = {id:'stone-1',kind:'stone',x:0,y:3.2,z:-1.25,yaw:0,cut:[.32,.32,.32]};
+    pieces.push(jib,weight);
+    ties.push({id:'cross',a:lintel.id,b:jib.id,kind:'iron'},
+      {id:'haul',a:panel.id,b:weight.id,kind:'rope',cable:{material:'chain',a:[0,1,0],b:[0,.14,0],
+        via:{id:lintel.id,point:[0,-.14,0]},more:[{id:jib.id,point:[.75,-.14,0]}]}});
+  }
+  return plan(house ? 'Timber gatehouse' : 'Gate',pieces,ties);
 }
 
 export function starterPlans() {
   return [
-    { icon: 'gate', plan: single('gate'), hint: 'Open or shut one gate or all together. Leave room above it.' },
-    { icon: 'logroll', plan: single('logroll'), hint: 'Trip three logs on the ground. Place on a wall edge for a guard or mason to release.' },
+    { icon: 'gate', plan: gate(), hint: 'Open or shut one gate or all together. Leave room above it.' },
+    { icon: 'logroll', plan: logRamp(true), hint: 'One tripwire pays out three lines. Change each log or adjust the slope.' },
     { icon: 'swing', plan: suspended('swing'), hint: 'The rear rope lets out and the log swings between the posts.' },
     { icon: 'chute', plan: suspended('chute'), hint: 'One end tips down to spill the stones.' },
     { icon: 'grate', plan: suspended('drop'), hint: 'One tripwire lowers both ends of the loaded deck at once.' },
     { icon: 'plank', plan: logRamp(), hint: 'Change the slope, log size or trigger position. The line pays out as the log rolls.' },
-    { icon: 'gate', plan: gatehouse(), hint: 'Edit the posts and crossbeam around a standard lifting gate.' },
+    { icon: 'gate', plan: gate(true), hint: 'A chain over two pulleys lowers a stone as the panel rises. Leave room behind it.' },
     { icon: 'bridge', plan: counterweightBridge(), hint: 'Place the hinge at the bank. A guard or mason can lower it once and raise it once.' },
   ];
 }
