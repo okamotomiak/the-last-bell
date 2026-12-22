@@ -79,7 +79,7 @@ export const LATE_ANSWERS: Record<string, Answer> = {
   fire: {
     best: plan(fire, [...palisade, ...belt(0.8)], 'rope', [...perch, ...menders]),
     script: burn,
-    other: plan(fire, [...palisade, ['post', -1.1, -2.75], ['post', 1.1, -2.75], ['post', -1.1, -3.35], ['post', 1.1, -3.35], ['plank', 0, -3.05]], 'rope', [...perch, ['archer', -0.8, -3], ['archer', 0, -3], ['archer', 0.8, -3], ['mason', -2, -3.3]]),
+    other: plan(fire, [...palisade, ['post', -1.1, -2.75], ['post', 1.1, -2.75], ['post', -1.1, -3.35], ['post', 1.1, -3.35], ['plank', 0, -3.05]], 'rope', [...perch, ['archer', -0.8, -3.1], ['archer', 0, -3.1], ['archer', 0.8, -3.1], ['mason', -2, -3.3]]),
     wrong: [
       { why: 'oil at the foot of the wall: the wind carries it into the posts', bp: plan(fire, [...palisade, ...belt(-1.1)], 'rope', perch), script: burn },
       { why: 'a bare wall and three archers', bp: plan(fire, palisade, 'rope', perch) },

@@ -11,7 +11,7 @@ export const STRIDE = 10, QP = 500, QQ = 32000, QS = 3000, /** which parts an en
 // Tuned game units. They rank outcomes; they do not predict real timber or masonry.
 export const TUNE = {
   gravity: 9.81,
-  splitLog: 1500, splitStone: 1500, splitBlock: 3200, crushLog: 9000, crushStone: 60000, overloadTicks: 40, bendLog: 25000,
+  splitLog: 1500, splitStone: 1500, splitBlock: 3200, crushLog: 9000, /** what a stock beam or deck bears for long, about 1.3 t: a loaded counterweight, not a crowd */ restLog: 12500, crushStone: 60000, overloadTicks: 40, bendLog: 25000,
   woodStrength: 1, stoneStrength: 1, // simulator multipliers on the limits above
   rope: { k: 1.6e5, limit: 13000 }, iron: { k: 2.6e5, limit: 30000 }, mortar: { k: 9e5, limit: 16000 }, frame: { k: 3.2e5, limit: 42000 },
   fastenStrength: 1,

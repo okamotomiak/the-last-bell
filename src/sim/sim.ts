@@ -43,7 +43,7 @@ export interface Body extends BodyMeta {
   timberSection?: number;
   /** The first owner survives fragment splitting and save/load. */
   origin?:string; salvaged?:boolean;
-  rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number;
+  rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number; /** Weight borne from below and from above, N. Lines pull on their own. */ press: [number, number]; hung: [number, number];
   rest: Map<number, { F: number; t: number }>; fresh: Blow | null; sustain: number; gone: boolean;
   /** 0 sound, 1 about to fail. Chops, burns and knocks add up here. */
   wear: number;
@@ -76,6 +76,8 @@ export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.
 /** Wooden things that stand where they were put until they break. */
 export const isRigid = (b: Body) => b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'stairs';
 export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || isRigid(b) || b.kind === 'ladder' || b.kind === 'building' || (b.kind === 'engine' && b.type !== 'rocks');
+/** A small cut part can fall further in one step than a deck is thick, so look ahead for it. Not for a big one: it would strike softer. */
+const lookAhead = (b: Body) => { if (Math.max(...b.dims) <= 0.5) b.rb.setSoftCcdPrediction(0.4); };
 /** The local axis a body breaks across. */
 const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
@@ -291,6 +293,7 @@ export class Simulation {
         const axis = upright ? 0 : 1;
         log.timberSection = (dims[axis] / S.size[axis]) ** 2;
         if (upright) log.slender = dims[1] / dims[0];
+        lookAhead(log);
       }
       restoreBend(log,p.warp);
       return log;
@@ -305,6 +308,7 @@ export class Simulation {
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
     const body = this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : o);
+    if (p.cut) lookAhead(body);
     if (p.cut && body.kind === 'board') {
       const axis = p.kind === 'merlon' ? 0 : 1;
       body.timberSection = (dims[axis] * dims[2]) / (S.size[axis] * S.size[2]);
@@ -391,6 +395,8 @@ export class Simulation {
       shifted: false,
       load: 0,
       crush: 0,
+      press: [0, 0],
+      hung: [0, 0],
       rest: new Map(),
       fresh: null,
       sustain: 0,
@@ -830,16 +836,19 @@ export class Simulation {
   private pieceHits = new Map<Body, Blow>();
   private readContacts() {
     this.pieceHits.clear();
-    const dt = 1 / HZ; for (const b of this.bodies) { if (b.gone) continue; b.fresh = null; b.crush = 0; b.load *= 0.9; }
+    const dt = 1 / HZ; for (const b of this.bodies) { if (b.gone) continue; b.fresh = null; b.load *= 0.9;
+      // A sleeping stack reports no contacts, but it still weighs the same.
+      if (!b.rb.isSleeping()) b.press = [0, 0];
+    }
     this.eq.drainContactForceEvents(e => {
       const a = this.byCol.get(e.collider1()), b = this.byCol.get(e.collider2()), F = e.totalForceMagnitude(), dir = arr(e.maxForceDirection());
       this.pins?.contact(a,b,e);
-      const hit = (x: Body | undefined, y: Body | undefined, oc: number) => {
+      const hit = (x: Body | undefined, y: Body | undefined, oc: number, from: 0 | 1) => {
         if (!x || x.gone) return;
         const r0 = x.rest.get(oc), was = r0 && this.tick - r0.t < 4 ? r0.F : 0, J = Math.max(0, F - was) * dt; x.rest.set(oc, { F: was + (F - was) * 0.25, t: this.tick });
         if (!y && this.fortress && J > 380) this.fortress.hit(oc, x, J);
         const axis = rot(this.rotation(x), x.kind === 'stone' ? [1, 0, 0] : [0, 1, 0]), along = Math.abs(dir[0] * axis[0] + dir[1] * axis[1] + dir[2] * axis[2]), perp = x.kind === 'log' ? Math.sqrt(Math.max(0, 1 - along * along)) * 0.95 + 0.05 : 1;
-        if (y) x.crush += was * perp;
+        if (y) x.press[from] += was * perp;
         const motion = x.kind === 'unit' && y && this.loads.get(y);
         if (y && motion && J >= (x.mass ?? 0) * this.T.balance && J > (this.pieceHits.get(x)?.J ?? 0)) {
           const at = this.contactAt(x, y), [rx, ry, rz] = sub(at, this.pos(y)), [wx, wy, wz] = motion.spin;
@@ -850,11 +859,13 @@ export class Simulation {
         }
         if (!x.fresh || J * perp > x.fresh.J * x.fresh.perp) x.fresh = { J, perp, at: this.contactAt(x, y), by: y ? y.id : 'ground' };
       };
-      hit(a, b, e.collider2()); hit(b, a, e.collider1());
+      const up = dir[1] > 0; hit(a, b, e.collider2(), up ? 1 : 0); hit(b, a, e.collider1(), up ? 0 : 1);
     });
     const own = (id: string) => this.units.find(id)?.side === 'home'; // people do no harm to their own gates and houses by brushing past
     for (const b of this.bodies) {
       if (b.gone) continue; const f = b.fresh;
+      // The load above and the bearing below are one squeeze, not two. A part's own weight is no load.
+      b.crush = Math.max(0, b.press[0] + b.hung[0] - b.rb.mass() * this.T.gravity, b.press[1] + b.hung[1]); const hung = b.hung[1] > b.press[1]; b.hung = [0, 0];
       if (this.realm && f && f.by === 'ground' && f.J > 230 && (b.kind === 'boulder' || (b.shifted && b.kind === 'stone'))) this.realm.mark(f.at, 'dent');
       if (b.kind === 'unit') {
         const hit = this.pieceHits.get(b), other = f && this.body(f.by);
@@ -879,13 +890,13 @@ export class Simulation {
       if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const section = b.timberSection ?? 1;
-      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength * section : T.crushStone * T.stoneStrength) * weak;
+      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? 'Fell and broke on the ground' : `Struck by ${label(f.by)}`));
       else if (f && J > lim * 0.45 && f.by !== 'ground') b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); // a hard knock that holds still leaves a mark
-      else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; this.split(b, at, by, F, `Crushed under sustained load (${label(by)} in contact)`); }); }
+      else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (!this.split(b, at, by, F, why) && !b.parent) this.crumble(b, why, by); }); }
     }
   }
   private contactAt(x: Body, y: Body | undefined): V3 {

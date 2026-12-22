@@ -62,7 +62,12 @@ export function pull(s: Simulation, b: Body, anchor: V3, toward: V3, force: numb
   const level = (force * len(dir)) / distance;
   const cap = s.T.crushLog * (b.timberSection ?? 1) * s.T.woodStrength;
   if (b.type === 'post') drive(b, mul(dir, -1), (level * Math.max(0, arm + 0.5) * b.dims[ax]) / (3 * cap));
-  else drive(b, dir, (level * bowAt(arm) * b.dims[ax]) / (3.75 * cap));
+  else {
+    drive(b, dir, (level * bowAt(arm) * b.dims[ax]) / (3.75 * cap));
+    // Weight on a line loads a beam like weight set down on it.
+    const lift = rot(s.rotation(b), dir)[1];
+    b.hung[lift < 0 ? 1 : 0] += (force * Math.abs(lift)) / distance;
+  }
 }
 export function loadLine(s: Simulation, l: Link) {
   const c = l.cable!;
