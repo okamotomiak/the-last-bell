@@ -36,8 +36,8 @@ export const toolHelp: Record<Tool, string> = {
 };
 
 const fields: Record<string, string> = {
-  Across: 'Move left or right along the yard’s X axis.',
-  Depth: 'Move toward or away from the raider approach along Z.',
+  Across: 'Move left or right, along the red X axis.',
+  Depth: 'Move toward or away from the raider approach. A higher number is nearer to them, against the green Y arrow.',
   Height: 'Raise or lower the centre of the selection. Connected parts follow until a joint or line reaches its limit.',
   'Post height': 'Taller posts reach higher but bend more easily. Increase diameter or add a brace for support.',
   Length: 'Change the length of the part. More material adds weight and cost.',
@@ -50,6 +50,7 @@ const fields: Record<string, string> = {
   Turn: 'Rotate around the vertical axis. Use Top view to check the direction.',
   'Start angle': 'Raise the deck before tying its rope. Use a negative angle to lift the opposite end.',
   Tilt: 'T tips the part up 5°. Shift+T tips it down. Turn changes the direction. A tight line can limit movement.',
+  Lean: 'Tips the part sideways, across its Tilt. Use both to set any angle.',
   'Open example': 'Open the bridge as editable parts. In a raid, select the deck to send a guard to either lever.',
   'Bed width': 'Set how much room the cart has across the rails.',
   'Bed length': 'Set how much cargo fits along the cart.',
@@ -64,9 +65,9 @@ const fields: Record<string, string> = {
   'Line length': 'Total length through every pulley. Increasing it adds slack.',
   Slack: 'Extra line before it pulls tight. More slack lets a load fall farther before the line catches.',
   'Let out': 'Extra length released by the tripwire. Both ends remain attached.',
-  'Bend X': 'Set the bend’s left or right position on the grid.',
-  'Bend Y': 'Set the bend’s height above the ground.',
-  'Bend Z': 'Shift the bend toward or away from the raider approach.',
+  'Bend across': 'Set the bend’s left or right position on the grid.',
+  'Bend height': 'Set the bend’s height above the ground.',
+  'Bend depth': 'Shift the bend toward or away from the raider approach.',
 };
 const buttons: Record<string, string> = {
   'Designer help': 'Turn on help, then tap a control to read about it without using it. Tap ? again to return.',
@@ -84,7 +85,10 @@ const buttons: Record<string, string> = {
   Side: 'Look across the yard. Use Across to choose the left or right position.',
   Top: 'Look straight down to line up parts, set a tripwire or load a cart.',
   Angle: 'Drag open space to orbit. Drag with the middle button to pan. Scroll to zoom.',
-  Snap: 'Align parts to the grid and line ends to marked points. Turn off for finer placement.',
+  Snap: 'Align parts to the grid and line ends to marked points. Hold Ctrl to switch it for a moment.',
+  'Move handles': 'Show arrows on the selected part. Drag one to move along that line only. G does the same from the keyboard.',
+  'Rotate handles': 'Show rings on the selected part. Drag one to rotate around that axis. R does the same from the keyboard.',
+  'Resize handles': 'Show cubes on the selected part. Drag one to change that size. S does the same from the keyboard.',
   'Zoom out': 'See more of the work area.',
   'Zoom in': 'Look closely at joints and rope ends.',
   'Fit design': 'Show the whole draft, including track ends. With an empty grid, fit the visible yard.',

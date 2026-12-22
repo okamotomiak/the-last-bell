@@ -432,6 +432,21 @@
   fill: #fb7244;
   stroke: #401d12;
 }
+.part-handle, .axis-guide { --axis:#ff6b5e; stroke:var(--axis); fill:var(--axis); }
+.part-handle[data-axis='1'], .axis-guide[data-axis='1'] { --axis:#9fdc5c; }
+.part-handle[data-axis='2'], .axis-guide[data-axis='2'] { --axis:#62b6ff; }
+.part-handle polyline { fill:none; stroke-width:3.5; stroke-linecap:round; }
+.part-handle .handle-edge { stroke:#0f1a1c; stroke-width:7; }
+.part-handle path, .part-handle rect { stroke:#0f1a1c; stroke-width:1.5; paint-order:stroke; }
+.part-handle text { font-size:15px; font-weight:bold; stroke:#0f1a1c; stroke-width:4; paint-order:stroke; }
+.part-handle.hot { --axis:#ffe9a8; }
+.design-field:not(:active):has(.part-handle.hot) { cursor:grab; }
+.axis-guide { stroke-width:1.6; opacity:.85; }
+.transform-read { display:grid; gap:3px; z-index:4; }
+.transform-read i { font-style:normal; color:#fff; }
+.transform-read b { font-size:18px; }
+.transform-read small { font-size:14px; color:#e6d9ba; }
+.transform-read.bad small { color:inherit; }
 .draft-read {
   position: absolute;
   top: 10px;

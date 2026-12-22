@@ -484,7 +484,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
   const missing = blueprint.fastenings.splice(bp.fastenings.length);
   blueprint.pieces.forEach((p, i) => {
     const { wear } = bp.pieces[i];
-    if (Math.abs(p.yaw) > 1e6 || Math.abs(p.roll ?? 0) > 1e6) throw new Error('Invalid rotation on ' + p.id + '.');
+    if (Math.abs(p.yaw) > 1e6 || Math.abs(p.roll ?? 0) > 1e6 || Math.abs(p.pitch ?? 0) > 90) throw new Error('Invalid rotation on ' + p.id + '.');
     if (wear !== undefined && !finite(wear, 1)) throw new Error('Invalid wear on ' + p.id + '.');
     if (wear !== undefined) p.wear = wear;
   });

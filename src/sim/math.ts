@@ -27,6 +27,22 @@ export const qo = (q: Q4) => ({ x: q[0], y: q[1], z: q[2], w: q[3] });
 export const qa = (q: { x: number; y: number; z: number; w: number }): Q4 => [q.x, q.y, q.z, q.w];
 export const yawQ = (a: number): Q4 => [0, Math.sin(a / 2), 0, Math.cos(a / 2)];
 export const axisQ = (x: V3, a: number): Q4 => [x[0] * Math.sin(a / 2), x[1] * Math.sin(a / 2), x[2] * Math.sin(a / 2), Math.cos(a / 2)];
+/** A part's turn, in degrees: yaw about the vertical, then pitch about x, then roll about z. */
+export const pieceQ = (p: { yaw: number; pitch?: number; roll?: number }): Q4 => {
+  let q = yawQ((p.yaw * Math.PI) / 180);
+  if (p.pitch) q = qmul(q, axisQ([1, 0, 0], (p.pitch * Math.PI) / 180));
+  return p.roll ? qmul(q, axisQ([0, 0, 1], (p.roll * Math.PI) / 180)) : q;
+};
+/** The same three angles back from a quaternion. Upright turns keep their pitch at 0. */
+export function anglesOf([x, y, z, w]: Q4) {
+  const deg = 180 / Math.PI, s = Math.max(-1, Math.min(1, 2 * (w * x - y * z)));
+  const tidy = (n: number) => +(n * deg).toFixed(6) || 0;
+  const pitch = tidy(Math.asin(s));
+  // Straight up or down, yaw and roll are the same turn. Keep it all in yaw.
+  const flat = Math.abs(s) > 0.9999999;
+  const yaw = flat ? tidy(Math.atan2(2 * (w * y - x * z), 1 - 2 * (y * y + z * z))) : tidy(Math.atan2(2 * (w * y + x * z), 1 - 2 * (x * x + y * y)));
+  return { yaw: ((yaw % 360) + 360) % 360, pitch: flat ? Math.sign(s) * 90 : pitch, roll: flat ? 0 : tidy(Math.atan2(2 * (w * z + x * y), 1 - 2 * (x * x + z * z))) };
+}
 /** Turns a log's own axis (y) so it lies along -x. */
 export const ZUP: Q4 = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 export const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));

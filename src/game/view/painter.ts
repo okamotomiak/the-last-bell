@@ -9,7 +9,7 @@ import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
-import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, tilted, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
@@ -114,7 +114,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       const m = frame(a), inv = m.clone().invert(), l = P.clone().applyMatrix4(inv), box = new THREE.Matrix4();
       if (b && a.kind === 'wedge' && b.kind === 'wedge') { const s = Math.sign(l.x) || 1; box.compose(new THREE.Vector3(s * 0.343, 0, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * 0.225), new THREE.Vector3(0.05, 0.494, 0.492)); }
       else {
-        const A = obb(a), ha = aabbHalf(A), square = (q: Piece) => !q.roll && q.yaw % 90 === 0, c = [p[0], p[1], p[2]], s = [0, 0, 0];
+        const A = obb(a), ha = aabbHalf(A), square = (q: Piece) => !tilted(q) && q.yaw % 90 === 0, c = [p[0], p[1], p[2]], s = [0, 0, 0];
         if (b && square(a) && square(b)) { const B = obb(b), hb = aabbHalf(B); for (let i = 0; i < 3; i++) { const lo = Math.max(A.c[i] - ha[i], B.c[i] - hb[i]), hi = Math.min(A.c[i] + ha[i], B.c[i] + hb[i]); c[i] = (lo + hi) / 2; s[i] = hi - lo > 0.07 ? hi - lo - 0.008 : 0.055; } }
         else { const q = b && b.kind !== 'wedge' && sizeOf(b)[0] < sizeOf(a)[0] ? b : a, d = q.kind === 'wedge' ? [0.5, 0, 0.5] : sizeOf(q); s[0] = d[0] - 0.01; s[1] = 0.05; s[2] = d[2] - 0.01; if (q !== a || a.kind !== 'wedge') { c[0] = b ? p[0] : a.x; c[2] = b ? p[2] : a.z; } }
         const turn = b && square(a) && square(b) ? new THREE.Quaternion() : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (a.yaw * Math.PI) / 180); box.compose(new THREE.Vector3(...c), turn, new THREE.Vector3(...s)).premultiply(inv);
@@ -127,7 +127,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       const turn = new THREE.Quaternion(); if (foot && up < 0) turn.set(1, 0, 0, 0); const local = new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), turn, new THREE.Vector3(r * 1.01, 1, r * 1.01));
       // A diagonal brace needs a level shoe. Tilting the pegs with the
       // timber used to leave the upper pair hovering over the soil.
-      if (foot && (h.kind === 'brace' || h.roll)) {
+      if (foot && (h.kind === 'brace' || tilted(h))) {
         parts.push({host: h.id, shape: iron ? 'footIron' : 'footRope', along: y, local, groundY: p[1]});
         parts.push({host: h.id, shape: 'mound', along: y, local, groundY: p[1]});
         continue;

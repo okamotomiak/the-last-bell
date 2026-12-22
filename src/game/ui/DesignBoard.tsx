@@ -63,6 +63,7 @@ import {
   type Viewpoint,
   type XY,
 } from './designerSpace.ts';
+import { grab as grabHandle, handles, press, work as working, type Grip, type Handle, type Op } from './partHandles.ts';
 import type { Coach } from '../trapLessons.ts';
 import type { Snip } from '../designerTest.ts';
 import { Icon } from './icons.tsx';
@@ -96,6 +97,9 @@ export type DesignBoardProps = {
   limit?: string;
   reflection?: Reflection;
   commands: { current: BenchCommand | null };
+  /** Blender's keys. Says whether the press was used. `fresh` is off when single keys are switched off. */
+  modal: { current: ((e: KeyboardEvent, fresh: boolean) => boolean) | null };
+  grips: Grip[];
   copy: (p: Piece) => void;
   lift: (n: number) => void;
   warn: (s: string) => void;
@@ -128,6 +132,7 @@ type Drag = {
   knot?: Knot;
   wire?: boolean;
   wasMoved?: boolean;
+  handle?: Handle;
   pointerId: number;
 };
 const fixed = (n: number) => (Math.abs(n) < 0.005 ? '0' : Number(n.toFixed(2)).toString());
@@ -187,7 +192,6 @@ export function DesignBoard(props: DesignBoardProps) {
     changeView,
     tool,
     brush,
-    snap,
     scout,
     activate,
     select,
@@ -229,6 +233,10 @@ export function DesignBoard(props: DesignBoardProps) {
   const [cursor, pointAt] = useState<XY>(),
     [drag, grab] = useState<Drag>();
   const held = useRef<Drag | undefined>(undefined);
+  const [op, setOp] = useState<Op>(),
+    [flip, setFlip] = useState(false);
+  // Ctrl turns snapping round for as long as it is held.
+  const snap = props.snap !== flip;
   const [moved, setMoved] = useState(false);
   const top = useMemo(() => Math.max(0, ...bp.pieces.map((p) => p.y + half(p)[1])), [bp]);
   const frame = useMemo(() => drawingSpace(dim.w, dim.h, view, top), [view, dim, top]);
@@ -269,6 +277,7 @@ export function DesignBoard(props: DesignBoardProps) {
     held.current = undefined;
     setMoved(false);
   }, [view.view, tool, !!film]);
+  useEffect(() => setOp(undefined), [view.view, tool, !!film, bp, props.ids.join('|')]);
   const routes = useMemo(() => linesAt(bp, film?.rec ?? null, film?.tick ?? 0), [bp, film]);
   const lines = useMemo(
     () => routes.filter((r) => !r.release).map((r) => ({ ...r, ends: r.points.map(screen), ground: r.wire?.map(screen) })),
@@ -351,8 +360,35 @@ export function DesignBoard(props: DesignBoardProps) {
           sub(centre(getPiece(cursor, drag)!), centre(drag.part)),
         )
       : undefined;
-  const display = moving?.bp ?? bp;
-  const limit = moving?.limit ?? props.limit;
+  const chosen = !film && !props.guide && tool === 'select' ? props.ids.map((id) => bp.pieces.find((p) => p.id === id)!).filter(Boolean) : [];
+  const hub: V3 | undefined = chosen.length ? (chosen.map(centre).reduce(add).map((n) => n / chosen.length) as V3) : undefined;
+  const shape = (o: Op, at?: XY) => (hub ? working(o, at, { bp, ids: props.ids, hub, space: frame, view: view.view, snap }) : undefined);
+  const doing = useMemo(() => op && shape(op, cursor), [op, cursor, bp, frame, snap]);
+  const grips = useMemo(
+    () => (hub && !op && !moving ? handles(frame, chosen, hub, props.grips) : []),
+    [bp, frame, !!op, !!moving, props.ids.join('|'), props.grips, tool, !!film],
+  );
+  const hot = cursor && !drag ? grabHandle(grips, cursor, 10) : undefined;
+  function settle(o: Op, at?: XY) {
+    const result = shape(o, at);
+    setOp(undefined);
+    if (result) props.apply(result.change, props.ids[0]);
+  }
+  props.modal.current = (e, fresh) => {
+    if (film || (!op && (!fresh || held.current))) return false;
+    const next = press(op, e);
+    if (!next) return false;
+    if (next === 'set') settle(op!, cursor);
+    else if (next === 'drop') setOp(undefined);
+    else if (op) setOp(next.kind === op.kind ? next : { ...next, start: cursor });
+    else if (hub) setOp({ ...next, start: cursor });
+    // With nothing chosen S still moves the camera, and R still turns the part in hand.
+    else if (next.kind === 'size' || (next.kind === 'turn' && stockTool)) return false;
+    else warn('Select a part with the Move tool first.');
+    return true;
+  };
+  const display = moving?.bp ?? doing?.change.bp ?? bp;
+  const limit = moving?.limit ?? doing?.change.limit ?? props.limit;
   const ghost = props.guide ? props.guide.preview :
     cursor && !film && (!drag || drag.button === 0) && stockTool && !drag?.orbit
       ? fitting
@@ -438,6 +474,11 @@ export function DesignBoard(props: DesignBoardProps) {
   }
   function down(e: PE<HTMLDivElement>) {
     if (!e.isPrimary || held.current) return;
+    if (op) {
+      if (e.button === 2) setOp(undefined);
+      else if (!e.button) settle(op, local(e));
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const start = local(e);
     pointAt(start);
@@ -457,7 +498,9 @@ export function DesignBoard(props: DesignBoardProps) {
         }
       }
       if (lineTool && !pending.knot) g.knot = near(start);
-      if ((tool === 'select' || tool === 'erase') && !g.grip && g.stake === undefined && g.socket === undefined) {
+      if (g.socket === undefined && !g.extend) g.handle = grabHandle(grips, start, e.pointerType === 'touch' ? 21 : 10);
+      if (g.handle) setOp({ kind: g.handle.kind, axis: [g.handle.axis], local: g.handle.kind === 'size', typed: '', start, handle: true });
+      if ((tool === 'select' || tool === 'erase') && !g.handle && !g.grip && g.stake === undefined && g.socket === undefined) {
         const target = lineAt(start);
         g.part = hit(start, bp.pieces);
         if (target && (!g.part || (!g.extend && target.distance < 5 && g.part.id !== selected))) {
@@ -471,6 +514,7 @@ export function DesignBoard(props: DesignBoardProps) {
       view.view === 'Angle' &&
       (g.button === 2 ||
         (!g.button &&
+          !g.handle &&
           !g.part &&
           !g.grip &&
           !g.line &&
@@ -486,6 +530,8 @@ export function DesignBoard(props: DesignBoardProps) {
     const pt = local(e),
       g = held.current;
     pointAt(pt);
+    setFlip(e.ctrlKey || e.metaKey);
+    if (op && (!op.start || !!op.fine !== e.shiftKey)) setOp({ ...op, start: op.start ?? pt, fine: e.shiftKey });
     if (!g || g.pointerId !== e.pointerId) return;
     const dx = pt.x - g.start.x,
       dy = pt.y - g.start.y;
@@ -494,6 +540,7 @@ export function DesignBoard(props: DesignBoardProps) {
       g.wasMoved = true;
       setMoved(true);
     }
+    if (g.handle) return;
     if (g.orbit) {
       camera({
         ...g.camera,
@@ -510,6 +557,7 @@ export function DesignBoard(props: DesignBoardProps) {
     }
   }
   function clear() {
+    if (held.current?.handle) setOp(undefined);
     held.current = undefined;
     grab(undefined);
     setMoved(false);
@@ -525,6 +573,13 @@ export function DesignBoard(props: DesignBoardProps) {
       pulled = g.wasMoved || gap(g.start, pt) > 6;
     clear();
     if (e.pointerType !== 'mouse') pointAt(undefined);
+    if (g.handle) {
+      // Escape during the drag already put the part back.
+      if (op && pulled) return settle(op, pt);
+      const under = pulled ? undefined : hit(pt, bp.pieces);
+      if (under && under.id !== selected) select(under.id);
+      return;
+    }
     if (g.orbit && pulled) return;
     if (g.button) {
       if (g.button === 2 && !pulled) activate('select');
@@ -704,7 +759,7 @@ export function DesignBoard(props: DesignBoardProps) {
         onPointerCancel={clear}
         onLostPointerCapture={clear}
         onPointerLeave={() => {
-          if (!held.current) pointAt(undefined);
+          if (!held.current && !op) pointAt(undefined);
         }}
         onContextMenu={(e) => e.preventDefault()}
         onWheel={(e) =>
@@ -721,7 +776,7 @@ export function DesignBoard(props: DesignBoardProps) {
           trial={trial}
           bp={(ghost?.gear?.drop || ghost?.gear?.endHeight || ghost?.gear?.sections) && proposal && typeof proposal !== 'string'
             ? {...display,pieces:proposal.pieces.slice(0,-1)} : display}
-          routes={moving ? linesAt(display, null, 0) : routes}
+          routes={moving || doing ? linesAt(display, null, 0) : routes}
           ghost={ghost}
           moving={editingSocket}
           selected={selected}
@@ -908,6 +963,22 @@ export function DesignBoard(props: DesignBoardProps) {
           {wireMode && cursor && <circle cx={screen(floor(cursor)).x} cy={screen(floor(cursor)).y} r={5} className="stake" />}
           {start && <circle cx={screen(start).x} cy={screen(start).y} className="stake" r={6} />}
           {start && cursor && <line {...line(screen(start), screen(floor(cursor)))} className="red-wire" />}
+          {doing && hub && doing.guides.map(({ axis: i, dir }) => (
+            <line key={i} className="axis-guide" data-axis={i} {...line(screen(sub(hub, dir.map((n) => n * 40) as V3)), screen(add(hub, dir.map((n) => n * 40) as V3)))} />
+          ))}
+          {grips.map((h) => {
+            const n = h.line.at(-1)!, a = h.line[0];
+            const turn = (Math.atan2(n.y - a.y, n.x - a.x) * 180) / Math.PI;
+            return (
+              <g key={h.kind + h.axis} className={h === hot ? 'part-handle hot' : 'part-handle'} data-kind={h.kind} data-axis={h.axis} data-x={h.at.x} data-y={h.at.y}>
+                {h.kind !== 'size' && <polyline className="handle-edge" points={dots(h.line)} />}
+                {h.kind !== 'size' && <polyline points={dots(h.line)} />}
+                {h.kind === 'move' && <path d="M 7 0 L -9 -7 L -9 7 Z" transform={'translate(' + n.x + ' ' + n.y + ') rotate(' + turn + ')'} />}
+                {h.kind === 'size' && <rect x={h.at.x - 6} y={h.at.y - 6} width={12} height={12} />}
+                {h.kind === 'move' && <text x={n.x + (n.x - a.x) * 0.22} y={n.y + (n.y - a.y) * 0.22} dy=".35em" textAnchor="middle">{'XYZ'[h.axis]}</text>}
+              </g>
+            );
+          })}
           {!film && axis === 1 && (
             <g className="scout-start" transform={'translate(' + scoutAt.x + ' ' + scoutAt.y + ')'}>
               <path d="M -7 1 L 0 -9 L 7 1 L 0 -2 Z" fill="#ffad79" stroke="#391f18" />
@@ -924,6 +995,13 @@ export function DesignBoard(props: DesignBoardProps) {
             onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}
             onClick={props.guide!.place}>{props.guide!.points.length>1 ? i+1 : '+'}</button>;
         })}
+        {doing && op && (
+          <span className={'draft-read transform-read' + (doing.change.reason ? ' bad' : '')}>
+            <b>{doing.text}{op.typed && <i> [{op.typed}]</i>}</b>
+            {doing.change.reason ? <small>{doing.change.reason}</small>
+              : !op.handle && <small>X, Y or Z picks an axis · type a number · Enter keeps it · Esc cancels</small>}
+          </span>
+        )}
         {!ghost && (typeof brace === 'string' || moving?.reason) && (
           <span className="draft-read bad">{typeof brace === 'string' ? brace : moving?.reason}</span>
         )}

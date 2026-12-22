@@ -37,6 +37,8 @@ const DRAWN: Record<string, string> = {
   steps: 'M2 21v-5h6v-5h6V6h8v15h-4v-9h-2v9H6v-3H4v3z',
   stairs: 'M1 22v-4h4v-4h4v-4h4V6h4V2h6v20h-3V9h-2v13h-3v-9h-2v9h-2v-5H8v5H6v-2H4v2z',
   pile: 'M2 22v-3h20v3zM4 18v-6h7v6zm9 0v-6h7v6zM8 11V5h8v6z',
+  'grip-move': 'M12 1l4 5h-3v5h5V8l5 4-5 4v-3h-5v5h3l-4 5-4-5h3v-5H6v3l-5-4 5-4v3h5V6H8z',
+  'grip-size': 'M2 11h11v11H2zM14 2h8v8h-3V7l-4 4-2-2 4-4h-3z',
   barracks: 'M2 22V6h3v3h3V6h3v3h2V6h3v3h3V6h3v16h-7v-6h-6v6zM11 5V1h6l-2 1.5L17 4h-5v1z',
 };
 export const Icon = ({ n, size = 24, className }: { n: IconName; size?: number; className?: string }) => DRAWN[n] ? <svg className={`drawn ${className ?? ''}`} aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="currentColor"><path d={DRAWN[n]} /></svg> : (

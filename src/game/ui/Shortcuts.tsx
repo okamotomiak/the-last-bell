@@ -8,7 +8,7 @@ import { Check, usePick } from './bits.tsx';
 /** What is in use right now comes first and open, the rest is a press away. */
 const order = (): { now: Page[]; rest: Page[]; here?: Where } => {
   const g = useGame.getState(), at = g.screen === 'guide' ? 'guide' : g.phase, now: Page[] = at === 'guide' ? ['Field guide'] : at === 'review' ? ['Replay'] : at === 'run' ? (modeOf(g.sid) === 'long' ? ['Siege', 'Build'] : ['Siege']) : ['Build'];
-  if (at !== 'guide') now.push('Moving about'); return { now, here: g.screen !== 'play' ? undefined : at === 'build' ? 'build' : at === 'review' ? 'replay' : modeOf(g.sid) === 'long' ? 'long' : 'siege', rest: (['Build', 'Siege', 'Replay', 'Moving about', 'Field guide'] as Page[]).filter(p => !now.includes(p)) };
+  if (at !== 'guide') now.push('Moving about'); return { now, here: g.screen !== 'play' ? undefined : at === 'build' ? 'build' : at === 'review' ? 'replay' : modeOf(g.sid) === 'long' ? 'long' : 'siege', rest: (['Build', 'Trap designer', 'Siege', 'Replay', 'Moving about', 'Field guide'] as Page[]).filter(p => !now.includes(p)) };
 };
 export function Shortcuts() {
   const { own, single, pref } = usePick('own', 'single', 'pref'), [edit, setEdit] = useState(false), [wait, setWait] = useState<string | null>(null), [bad, setBad] = useState(''), [{ now, rest, here }] = useState(order);

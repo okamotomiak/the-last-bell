@@ -17,13 +17,14 @@ import {
   pieceQ,
   placementError,
   sizeOf,
+  tilted,
   wireError,
   type Blueprint,
   type Fastening,
   type Piece,
   type V3,
 } from '../sim/model.ts';
-import { add, dot, len, mul, qinv, rot, sub } from '../sim/math.ts';
+import { add, anglesOf, axisQ, dot, len, mul, qinv, qmul, rot, sub } from '../sim/math.ts';
 import { hingeSeat } from '../sim/hinge.ts';
 import { startHeight, firstRun } from '../sim/rail.ts';
 import { bench, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
@@ -83,6 +84,7 @@ export type StockBrush = {
   postHeight: number;
   roll: number;
   tilt?: number;
+  lean?: number;
   foot: boolean;
   cuts?: Cuts;
   settings?: Partial<Record<Fitting, Gear>>;
@@ -95,6 +97,7 @@ export function brushPart(bp: Blueprint, b: StockBrush) {
   if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
   if (canTilt(p) && p.kind !== 'brace' && b.tilt) p.roll = b.tilt;
+  if (canTilt(p) && b.lean) p.pitch = b.lean;
   delete p.postHeight;
   return p;
 }
@@ -171,6 +174,7 @@ export function fitBrace(bp: Blueprint, a: Knot, b: Knot, thickness: number, pre
     yaw: round((Math.atan2(-dir[2], dir[0]) * 180) / Math.PI),
     roll: round((Math.asin(dir[1]) * 180) / Math.PI),
   };
+  delete facing.pitch;
   const [, v, w] = obb(facing).ax;
   const trim = (point: V3, support: Piece | undefined, sign: number) => {
     const box = support ? obb(support) : undefined;
@@ -400,11 +404,95 @@ export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
   return turnPart(bp, shifted({ ...p, roll }, sub(raised(roll), raised(p.roll ?? 0))));
 }
 export function tiltPart(bp: Blueprint, p: Piece, roll: number): Change {
-  if (!canTilt(p) || !Number.isFinite(roll) || Math.abs(roll) > 90)
+  const deck = groundHinged(bp, p);
+  if (!canTilt(p) || !Number.isFinite(roll) || Math.abs(roll) > (deck ? 90 : 180))
+    return problem(bp, deck ? 'A deck hinged to the ground tilts between −90° and 90°.' : 'Choose a structural part and an angle between −180° and 180°.', p.id);
+  return deck ? tiltDeck(bp, p, roll) : reseat(bp, p, { ...p, roll });
+}
+export const groundHinged = (bp: Blueprint, p: Piece) =>
+  p.kind === 'plank' && bp.fastenings.some((f) => f.hinge && f.a === p.id && f.b === ground);
+export function leanPart(bp: Blueprint, p: Piece, pitch: number): Change {
+  if (!canTilt(p) || !Number.isFinite(pitch) || Math.abs(pitch) > 90)
     return problem(bp, 'Choose a structural part and an angle between −90° and 90°.', p.id);
+  return groundHinged(bp, p) ? problem(bp, LEVEL, p.id) : reseat(bp, p, { ...p, pitch });
+}
+const LEVEL = 'This deck is hinged to the ground. Free the joint to lean it.';
+/** Blender's rotate: `degrees` about a world axis. One part turns in place and
+ * several turn about their middle. It stops at the first thing in the way. */
+export function spinParts(bp: Blueprint, ids: string[], axis: V3, degrees: number): Change {
+  const chosen = bp.pieces.filter((p) => ids.includes(p.id));
+  if (!chosen.length || !Number.isFinite(degrees) || !(degrees % 360)) return { bp };
+  const upright = Math.abs(axis[1]) > 0.999999;
+  const stuck = chosen.find((p) => p.tree || (!upright && !canTilt(p)));
+  if (stuck) return problem(bp, stuck.tree ? 'A tree is rooted and cannot turn.' : 'This part stays level. Turn it around Z.', stuck.id);
+  const pose = (p: Piece, by: number): Piece => {
+    if (upright) return { ...p, yaw: round((((p.yaw + by * Math.sign(axis[1])) % 360) + 360) % 360) };
+    const { pitch, roll, yaw } = anglesOf(qmul(axisQ(axis, (by * Math.PI) / 180), pieceQ(p)));
+    const next: Piece = { ...p, yaw, pitch, roll };
+    if (!pitch) delete next.pitch;
+    if (!roll) delete next.roll;
+    return next;
+  };
+  if (chosen.length === 1) {
+    const [p] = chosen;
+    return limited(bp, (t) => {
+      const next = pose(p, degrees * t);
+      if (upright) return turnPart(bp, next);
+      if (!groundHinged(bp, p)) return reseat(bp, p, next);
+      return next.pitch || Math.abs(next.yaw - p.yaw) > 0.001 ? problem(bp, LEVEL, p.id) : tiltPart(bp, p, next.roll ?? 0);
+    });
+  }
+  const moving = new Set(chosen.map((p) => p.id));
+  const hub = mul(chosen.map(centre).reduce(add), 1 / chosen.length);
+  const low = (list: Piece[]) => Math.min(...list.map((p) => p.y - half(p)[1]));
+  const grounded = low(chosen) < 0.001;
+  return limited(bp, (t) => {
+    const by = degrees * t,
+      q = axisQ(axis, (by * Math.PI) / 180);
+    let next = chosen.map((p) => {
+      const at = add(hub, rot(q, sub(centre(p), hub)));
+      const turned = shifted(pose(p, by), sub(at, centre(p)));
+      // Trigger cords bend at points measured from their own part.
+      if (upright && turned.gear?.cords)
+        turned.gear = { ...turned.gear, cords: turned.gear.cords.map((c) => (c.via ? { ...c, via: rot(q, c.via).map(round) as V3 } : c)) };
+      return turned;
+    });
+    if (grounded) next = next.map((p) => shifted(p, [0, -low(next), 0]));
+    const map = new Map(next.map((p) => [p.id, p]));
+    // A wire staked between two turning parts goes round with them.
+    const ties = !upright ? bp.fastenings : bp.fastenings.map((f) => {
+      if (!f.rig || !moving.has(f.a) || !moving.has(f.b)) return f;
+      const about = (x: number, z: number) => { const v = rot(q, [x, 0, z]); return [round(v[0]), round(v[2])]; };
+      const [dx, dz] = about(f.rig.dx, f.rig.dz), w = f.rig.wire;
+      return { ...f, rig: { ...f.rig, dx, dz, ...(w && { wire: [...about(w[0], w[1]), ...about(w[2], w[3])] as typeof w }) } };
+    });
+    return constrain(bp, bp.pieces.map((p) => map.get(p.id) ?? p), ties, false, new Set(moving));
+  });
+}
+/** Which of the part's own sizes a world direction stretches, if any. */
+export function sizeAlong(p: Piece, axis: V3): Measure | undefined {
+  const own = obb(p).ax.map((a) => Math.abs(dot(a, axis)));
+  let i = own.indexOf(Math.max(...own)) as Axis;
+  if (i === 2 && p.kind === 'post') i = 0;
+  if (i === 2 && horizontalLog(p)) i = 1;
+  return measures(p).find((m) => m[1] === i);
+}
+/** Blender's scale, in this part's own sizes. No axes means every size. */
+export function scaleParts(bp: Blueprint, ids: string[], along: V3[] | undefined, factor: number, snap: boolean): Change {
+  const p = bp.pieces.find((q) => q.id === ids[0]);
+  if (!p || !Number.isFinite(factor)) return { bp };
+  const sizes = along ? along.map((a) => sizeAlong(p, a)).filter((m, i, all) => m && all.findIndex((n) => n?.[1] === m[1]) === i) : measures(p);
+  if (!sizes[0]) return problem(bp, along ? 'That side has a fixed size.' : 'This part has a fixed size.', p.id);
+  let result: Change = { bp };
+  for (const [, axis, step] of sizes as Measure[]) {
+    const target = sizeOf(p)[axis] * Math.abs(factor);
+    const next = resizeParts(result.bp, ids, axis, Math.max(0.05, snap ? round(Math.round(target / step) * step) : round(+target.toFixed(2))));
+    result = { bp: next.bp, reason: next.reason ?? result.reason, limit: next.limit ?? result.limit };
+  }
+  return result;
+}
+function reseat(bp: Blueprint, p: Piece, next: Piece): Change {
   const axle = bp.fastenings.find(f => f.hinge && (f.a === p.id || f.b === p.id));
-  if (axle?.b === ground && p.kind === 'plank') return tiltDeck(bp, p, roll);
-  const next = { ...p, roll };
   if (axle && axle.b !== ground) {
     const a = bp.pieces.find(q => q.id === axle.a)!;
     const b = bp.pieces.find(q => q.id === axle.b)!;
@@ -508,7 +596,7 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
 }
 
 export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint | string {
-  if (gear && p.roll) return 'Set Tilt to 0° before fitting a track.';
+  if (gear && tilted(p)) return 'Set Tilt and Lean to 0° before fitting a track.';
   const next = { ...p, gear },
     pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));
   const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, bench);

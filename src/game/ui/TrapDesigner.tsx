@@ -5,6 +5,7 @@ import { workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
+import type { Grip } from './partHandles.ts';
 import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/village.ts';
@@ -104,6 +105,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [multi, addMore] = useState(false);
   const [mirrorAt, reflectAt] = useState<number>();
   const commands = useRef<BenchCommand | null>(null);
+  const modal = useRef<((e: KeyboardEvent, fresh: boolean) => boolean) | null>(null);
+  // Small screens start with the arrows alone, so a thumb has room.
+  const [grips, hold] = useState<Grip[]>(() => (typeof matchMedia === 'function' && matchMedia('(max-width: 860px), (max-height: 570px)').matches ? ['move'] : ['move', 'turn']));
   const [fit, refit] = useState(request.plan ? 1 : 0),
     [scout, setScout] = useState<V3>(spawn);
   const [opponent, send] = useState<Opponent>('scout');
@@ -235,7 +239,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     const next = f ?? (t === 'select' ? selected : undefined);
     set((current) => ({ ...current, selected: next, group: next === selected ? group : undefined }));
     inspect(t === 'select' && !!next);
-    if (parts.some((k) => k === t)) configure({ ...brush, stock: t as Stock, tilt: t === brush.stock ? brush.tilt : undefined, lift: 0 });
+    if (parts.some((k) => k === t)) configure({ ...brush, stock: t as Stock, tilt: t === brush.stock ? brush.tilt : undefined, lean: t === brush.stock ? brush.lean : undefined, lift: 0 });
     if (t === 'entry' || (t === 'wire' && f)) changeView('Top');
   }
   function placeMark() {
@@ -321,6 +325,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       yaw: p.yaw,
       roll: k === 'brace' ? p.roll ?? 45 : brush.roll,
       tilt: k === 'brace' ? undefined : p.roll,
+      lean: p.pitch,
       foot: bp.fastenings.some((f) => f.a === p.id && f.b === 'ground'),
     });
   }
@@ -485,6 +490,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         g = useGame.getState(),
         action = meaning(e, 'build', g.own, g.single);
       if (tracing && !testing && !e.metaKey && !e.ctrlKey && k !== 'escape') return;
+      if (!testing && modal.current?.(e, g.single)) return e.preventDefault();
       const hand: Record<string, Tool> = {
         select: 'select',
         post: 'post',
@@ -529,7 +535,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     select: rope
       ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
       : part
-        ? 'Shift-click to select several. Drag to move, E or Z to raise or lower.'
+        ? 'Drag the part or its handles. Press G to move, R to rotate, S to resize. Shift-click selects several.'
         : 'Pick a part to move it, or a rope to change its knots and slack.',
     brace: brush.manual
       ? undefined
@@ -665,6 +671,16 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             />
           )}
           {!testing && (
+            <div className="bench-row bench-grips" role="group" aria-label="Handles">
+              {([['move', 'Move', 'grip-move'], ['turn', 'Rotate', 'turn'], ['size', 'Resize', 'grip-size']] as const).map(([k, text, icon]) => (
+                <button key={k} className="btn" aria-label={text + ' handles'} aria-pressed={grips.includes(k)}
+                  onClick={() => hold(grips.includes(k) ? grips.filter((q) => q !== k) : [...grips, k])}>
+                  <Icon n={icon} size={18} />
+                </button>
+              ))}
+            </div>
+          )}
+          {!testing && (
             <button className="btn bench-snap" aria-pressed={snap} onClick={() => latch(!snap)}>
               <Icon n="snap" size={17} />
               Snap
@@ -710,6 +726,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             reflection,
             apply,
             commands,
+            modal,
+            grips,
             copy,
             lift,
             pending,

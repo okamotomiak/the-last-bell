@@ -25,7 +25,7 @@ test('Tilt seats solid stock, round trips through saved plans, and leaves dedica
     if (typeof saved === 'string') assert.fail(saved);
     assert.equal(saved.pieces[0].roll,-50);
     assert.equal(p.roll,25);
-    assert.ok(tiltPart(bp,p,91).reason);
+    assert.ok(tiltPart(bp,p,181).reason);
   }
   for(const kind of ['tree','cart','lever','slide'] as const) {
     const p = stock(blank(),kind);

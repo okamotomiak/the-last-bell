@@ -2,7 +2,7 @@
 import { buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
-import { add, axisQ, dot, mul, qmul, rot, sub, yawQ } from './math.ts';
+import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
 
 export type Kind =
   | 'post' | 'beam' | 'brace' | 'plank' | 'merlon' | 'stone' | 'block' | 'wedge' | 'gate' | 'bridge' | 'steps' | 'stairs'
@@ -17,7 +17,8 @@ export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'r
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
 
-/** roll tilts a piece about its own z axis, in degrees. Designer stock and arch stones use it. */
+/** roll tilts a piece about its own z axis, in degrees. Designer stock and arch stones use it.
+ * pitch leans it about x, between yaw and roll. Only Designer parts have it. */
 export type Deadfall = 'grate' | 'chute';
 export type Suspension = { left: string; right: string; rear?: string; deadfall?: Deadfall };
 export interface Piece {
@@ -30,7 +31,7 @@ export interface Piece {
   cut?: V3;
   /** Existing beams are round logs. Only newly milled beams have this flag. */
   sawn?: true;
-  cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
+  cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
   mode: 'cord' | 'lever' | 'wire' | 'plate' | 'weak';
@@ -244,10 +245,8 @@ export function label(id: string) {
 /** c centre, h half extents, ax unit axes in world space */
 export interface OBB { c: V3; h: V3; ax: [V3, V3, V3] }
 const WORLD: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-export const pieceQ = (p: Pick<Piece, 'yaw' | 'roll'>): Q4 => {
-  const q = yawQ((p.yaw * Math.PI) / 180);
-  return p.roll ? qmul(q, axisQ([0, 0, 1], (p.roll * Math.PI) / 180)) : q;
-};
+export const tilted = (p: Pick<Piece, 'pitch' | 'roll'>) => !!(p.pitch || p.roll);
+export { pieceQ };
 /** Stairs come in any number of 0.4 m steps. */
 export const RISE = { min: 2, max: 10, step: 0.4 } as const;
 type Sizing = Pick<Piece, 'cut' | 'sawn' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
@@ -303,7 +302,7 @@ export const sizeOf = (p: Sizing): V3 =>
   p.cut ?? (p.cargo ? [.54, .54, .54] : p.tree ? [.46, 4.8, .46] : p.sling && p.kind === 'beam' ? [3.2, .62, .62] :
   p.kind === 'post' && p.postHeight ? [SPEC.post.size[0], p.postHeight, SPEC.post.size[2]] :
   p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size);
-export function obb(p: Sizing & Pick<Piece, 'x' | 'y' | 'z' | 'yaw' | 'roll'>): OBB {
+export function obb(p: Sizing & Pick<Piece, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>): OBB {
   const s = sizeOf(p), q = pieceQ(p);
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
 }
@@ -399,7 +398,7 @@ export function railFrame(panel: Piece, pieces: Piece[]): Piece[] {
   const uprights: Piece[] = [];
   for (const side of [-1,1]) {
     const post = pieces.find(p=>{
-      if (p.kind!=='post' || p.roll || p.tree || p.inactive) return false;
+      if (p.kind!=='post' || tilted(p) || p.tree || p.inactive) return false;
       const [x,z]=inFrame(p), [d,h]=sizeOf(p);
       const clearance=side*x-width/2-d/2;
       return clearance>=-.02 && clearance<=.15 && Math.abs(z)<=d/2 &&
@@ -409,7 +408,7 @@ export function railFrame(panel: Piece, pieces: Piece[]): Piece[] {
     uprights.push(post);
   }
   const header = pieces.find(p=>{
-    if (p.inactive || p.gear || p.roll || !(p.kind==='beam' || p.kind==='plank')) return false;
+    if (p.inactive || p.gear || tilted(p) || !(p.kind==='beam' || p.kind==='plank')) return false;
     const shape=obb(p);
     if (Math.abs(dot(shape.ax[0],frame.ax[0]))<.995) return false;
     const [x,z]=inFrame(p);
@@ -501,13 +500,13 @@ export const rackSupport = (kind: Kind) => ['stone', 'block', 'post', 'beam', 'p
 export const rampart = (t: Box) => t.as === 'parapet' || t.as === 'wall' || (t.as === 'tower' && !t.roof);
 export function hooked(p: Piece, pieces: Piece[], terrain: Box[]) {
   const o = obb(p), lip = p.y - o.h[1];
-  if (lip < 0.48 || p.roll) return false;
+  if (lip < 0.48 || tilted(p)) return false;
   return RACK.hooks.every(x => {
     const foot = add(o.c, rot(pieceQ(p), [x, -o.h[1], -RACK.depth]));
     const bears = (b: OBB) => Math.abs(b.c[1] + b.h[1] - lip) < 0.04 &&
       [0, 2].every(i => Math.abs(dot(sub(foot, b.c), b.ax[i])) < b.h[i] + 0.005);
     return terrain.some(t => rampart(t) && bears(boxObb(t))) ||
-      pieces.some(q => rackSupport(q.kind) && !q.roll && bears(obb(q)));
+      pieces.some(q => rackSupport(q.kind) && !tilted(q) && bears(obb(q)));
   });
 }
 /** Why a piece cannot go here, or null. `rubble` blocks new pieces in survival. */
@@ -519,7 +518,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   const zone = trap ? { x0: s.yard.x0, x1: s.yard.x1, z0: s.yard.z0, z1: s.entry.z0 } : s.build, e = s.entry;
   if (p.x - h[0] < zone.x0 - 0.01 || p.x + h[0] > zone.x1 + 0.01 || p.z - h[2] < zone.z0 - 0.01 || p.z + h[2] > zone.z1 + 0.01)
     return trap ? 'Outside the yard' : 'Outside the build area';
-  if (p.tree && (p.kind !== 'post' || p.sling || p.roll || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
+  if (p.tree && (p.kind !== 'post' || p.sling || tilted(p) || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
   if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
   if (!p.cut && p.y + h[1] > (p.mounted ? 9.1 : 8)) return 'Too high';
   const base = p.y - h[1];
@@ -586,7 +585,7 @@ export const canTilt = (p: Piece) => cableHost(p) && !p.tree && !p.gear && !p.mo
 // Stock wall braces have always used a centred ground joint. Moving it to
 // the tip changes the leverage and failure timing of existing fortifications.
 // The Designer records custom-cut braces with their actual dimensions.
-export const usesEdgeFoot = (p: Piece) => !!p.roll && canTilt(p) && (p.kind !== 'brace' || !!p.cut);
+export const usesEdgeFoot = (p: Piece) => tilted(p) && canTilt(p) && (p.kind !== 'brace' || !!p.cut);
 // Midpoint of the lowest contacting edge. A rotated piece no longer
 // bears directly below its centre. Ignore tiny roundoff at right angles.
 export function groundSeat(o: OBB): V3 {
@@ -640,6 +639,7 @@ function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
   if (!f.hinge || f.b !== 'ground') return null;
   const part = pieces.find(p => p.id === f.a);
   if (!part || part.kind !== 'plank' || part.gear) return null;
+  if (part.pitch || Math.abs(part.roll ?? 0) > 90) return 'A ground hinge needs a level edge';
   const [x, y, z] = knotAt(part, deckFoot(part));
   return s.moats?.some(m => inRect(m, x, z)) || Math.abs(surfaceAt(x,z,[],s.terrain) - y) >= TOUCH
     ? 'Place the hinge end on solid ground' : null;
@@ -660,7 +660,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!new RegExp(`^${p.kind}-\\d{1,5}$`).test(p.id) || ids.has(p.id)) fail('Bad or repeated piece id');
     const required = buildKind(p);
     if (!s.allowed.includes(required)) fail(`${SPEC[required].name}s are not available in this challenge`);
-    if (!num(p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
+    if (!num(p.x, p.y, p.z, p.yaw, p.pitch ?? 0, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     const badCut = cutError(p) || gearIssue(p);
     if (badCut) fail(badCut);
@@ -695,7 +695,8 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
         q.sling.rear = p.sling.rear;
       }
     }
-    if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge' && !(canTilt(q) && Math.abs(p.roll) <= 90)) fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
+    if (p.pitch) { if (!canTilt(q) || Math.abs(p.pitch) > 90) fail(`${label(p.id)} cannot be tilted`); q.pitch = p.pitch; }
+    if (p.roll) { if (p.kind !== 'brace' && p.kind !== 'wedge' && !(canTilt(q) && Math.abs(p.roll) <= 180)) fail(`${label(p.id)} cannot be tilted`); q.roll = p.roll; }
     if (p.rise !== undefined) { if (p.kind !== 'stairs' || !Number.isInteger(p.rise) || p.rise < RISE.min || p.rise > RISE.max) fail(`Bad step count for ${p.id}`); q.rise = p.rise; }
     if (p.warp!==undefined){
       if(!Array.isArray(p.warp)||p.warp.length!==4||!p.warp.every(Number.isFinite)||
@@ -782,7 +783,7 @@ export function suspensionError(pieces: Piece[]): string | null {
     occupied.add(left); occupied.add(right);
     if (p.sling.deadfall !== undefined) {
       const mode = p.sling.deadfall;
-      if (p.kind !== 'plank' || a.tree || b.tree || p.sling.rear || p.roll || !['grate','chute'].includes(mode)) return 'Invalid deadfall deck';
+      if (p.kind !== 'plank' || a.tree || b.tree || p.sling.rear || tilted(p) || !['grate','chute'].includes(mode)) return 'Invalid deadfall deck';
       const span = Math.hypot(b.x-a.x,b.z-a.z), yaw = p.yaw*Math.PI/180;
       const y = Math.min(a.y+sizeOf(a)[1]/2,b.y+sizeOf(b)[1]/2) - (mode==='grate'?1.05:.55);
       const forward = mode==='grate' ? 0 : .45;

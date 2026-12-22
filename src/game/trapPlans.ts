@@ -34,7 +34,7 @@ export function validTrapPlan(plan: TrapPlan) {
   const ids = new Map<string, Piece>();
   for (const p of plan.pieces) {
     if (!p || !eligible(p) || p.motion !== undefined || p.inactive || cutError(p) || typeof p.id !== 'string' || !new RegExp('^' + p.kind + '-[0-9]{1,5}$').test(p.id) || ids.has(p.id) ||
-        ![p.x, p.y, p.z, p.yaw, p.roll ?? 0, p.postHeight ?? 0, p.rise ?? 0].every(Number.isFinite)) return false;
+        ![p.x, p.y, p.z, p.yaw, p.pitch ?? 0, p.roll ?? 0, p.postHeight ?? 0, p.rise ?? 0].every(Number.isFinite)) return false;
     ids.set(p.id, p);
   }
   if (suspensionError(plan.pieces) || cordIssue(plan.pieces,plan.fastenings)) return false;

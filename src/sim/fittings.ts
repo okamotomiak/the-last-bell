@@ -2,7 +2,7 @@
 // into the yard. Trigger cords have their own routing, never a rigid joint.
 import { railCost, railProfile, trackIssue, type RailSection } from './rail.ts';
 import type { Fastening, Piece, V3, Q4 } from './model.ts';
-import { add, rot, yawQ } from './math.ts';
+import { add, pieceQ, rot, yawQ } from './math.ts';
 export const fittings = {
   slide: { label: 'Rail gate', kind: 'merlon', size: [2.6, 2.35, 0.28], extra: 9 },
   cart: { label: 'Wheel cart', kind: 'merlon', size: [1.5, 0.56, 1.6], extra: 7 },
@@ -110,12 +110,7 @@ export function cordEnd(c: Cord, pieces: Piece[], ties: Fastening[]): V3 | undef
   const p = pieces.find((p) => p.id === (c.line ? f?.a : c.to));
   if (!p) return;
   if (f?.cable) {
-    const r = ((p.roll ?? 0) * Math.PI) / 180,
-      [x, y, z] = f.cable.a;
-    return add(
-      [p.x, p.y, p.z],
-      rot(yawQ((p.yaw * Math.PI) / 180), [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r), z]),
-    );
+    return add([p.x, p.y, p.z], rot(pieceQ(p), f.cable.a));
   }
   if (liquid(p.gear?.kind)) return add([p.x, p.y, p.z], rot(yawQ((p.yaw * Math.PI) / 180), [0, -0.19, -0.49]));
   return [p.x, p.y, p.z];
@@ -133,6 +128,7 @@ export function gearIssue(p: Piece) {
     p.tree ||
     p.sling ||
     p.cargo ||
+    p.pitch ||
     p.roll
   )
     return 'Invalid workshop fitting';

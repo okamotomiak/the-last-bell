@@ -15,7 +15,7 @@ import {
   type V3,
 } from '../../sim/model.ts';
 import { canTilt } from '../../sim/model.ts';
-import { brushPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
+import { brushPart, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
 import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
@@ -116,11 +116,13 @@ export function NumberStep({
   step?: number;
   unit?: string;
 }) {
-  const [text, show] = useState(String(value));
-  useEffect(() => show(String(value)), [value]);
+  // Handles leave exact angles. The field shows two decimals, and leaving it untouched keeps the exact one.
+  const tidy = String(+value.toFixed(2));
+  const [text, show] = useState(tidy);
+  useEffect(() => show(tidy), [tidy]);
   function set(next: number) {
     if (Number.isFinite(next) && next !== value) change(round(Math.max(min, Math.min(max, next))));
-    show(String(value));
+    show(tidy);
   }
   return (
     <div className="bench-nudge">
@@ -142,7 +144,7 @@ export function NumberStep({
         max={Number.isFinite(max) ? max : undefined}
         value={text}
         onChange={(e) => show(e.target.value)}
-        onBlur={() => set(text.trim() === '' ? value : Number(text))}
+        onBlur={() => set(text.trim() === '' || text === tidy ? value : Number(text))}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') {
@@ -498,7 +500,7 @@ function SignalSettings({
               ([0, 1, 2] as const).map((i) => (
                 <NumberStep
                   key={i}
-                  label={['Bend X', 'Bend Y', 'Bend Z'][i]}
+                  label={['Bend across', 'Bend height', 'Bend depth'][i]}
                   value={round(via[i] + from[i])}
                   min={[-10, 0.05, -7][i]}
                   max={[10, Infinity, 7][i]}
@@ -548,8 +550,11 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
         </button>
       )}
       {!fit && canTilt(p) && (
-        <NumberStep label="Tilt" value={p.roll ?? 0} min={-90} max={90} unit="°" step={5}
+        <NumberStep label="Tilt" value={p.roll ?? 0} min={-180} max={180} unit="°" step={5}
           change={(angle) => set({ ...brush, ...(stock === 'brace' ? {roll: angle} : {tilt: angle}) })} />
+      )}
+      {!fit && canTilt(p) && (
+        <NumberStep label="Lean" value={p.pitch ?? 0} min={-90} max={90} unit="°" step={5} change={(lean) => set({ ...brush, lean })} />
       )}
       {!fit && stock === 'brace' && (
         <button className="btn" onClick={() => set({ ...brush, roll: -roll })}>
@@ -739,7 +744,7 @@ export function Selection({
                 const title=end==='a'?'Start':end==='b'?'End':'Pulley '+i;
                 return <div key={i}>
                   <b>{title} · {pieceLabel(id,host)}</b>
-                  {point.map((v,j)=><NumberStep key={j} label={title+' '+['X','Y','Z'][j]}
+                  {point.map((v,j)=><NumberStep key={j} label={title+' '+['across','height','depth'][j]}
                     value={v} min={-dims[j]/2} max={dims[j]/2} step={.01}
                     change={n=>{
                       const next:V3=[...point];
@@ -837,14 +842,17 @@ export function Selection({
           )}
           {canTilt(p) && (
             <NumberStep
-              label={p.kind === 'plank' && contacts.some(j => j.b === 'ground' && j.tie?.hinge) ? 'Start angle' : 'Tilt'}
+              label={groundHinged(bp, p) ? 'Start angle' : 'Tilt'}
               value={p.roll ?? 0}
-              min={-90}
-              max={90}
+              min={groundHinged(bp, p) ? -90 : -180}
+              max={groundHinged(bp, p) ? 90 : 180}
               unit="°"
               step={5}
               change={(angle) => apply(tiltPart(bp, p, angle), p.id)}
             />
+          )}
+          {canTilt(p) && !groundHinged(bp, p) && (
+            <NumberStep label="Lean" value={p.pitch ?? 0} min={-90} max={90} unit="°" step={5} change={(angle) => apply(leanPart(bp, p, angle), p.id)} />
           )}
           {contacts.map((j) => {
             const target = label(j.a === p.id ? j.b : j.a);
