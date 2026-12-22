@@ -834,6 +834,23 @@ export class Simulation {
   // A pinned person's floor reaction can exceed the blow from above. Rank moving
   // pieces separately, leaving the original contacts intact for structural loads.
   private pieceHits = new Map<Body, Blow>();
+  private fifth = new Map<string, { push: number[]; drop: number[] }>();
+  /**
+   * The force between two bodies, N. Rapier solves four points of a flat contact and still reports a fifth,
+   * whose push stays at some old value. A live push changes a little every step, so the frozen one is left out.
+   */
+  private bearing(e: RAPIER.TempContactForceEvent) {
+    const key = `${e.collider1()}:${e.collider2()}`, push: number[] = []; let extra = 0;
+    this.w.contactPair(this.w.getCollider(e.collider1()), this.w.getCollider(e.collider2()), m => {
+      extra += Math.max(0, m.numContacts() - m.numSolverContacts());
+      for (let i = 0; i < m.numContacts(); i++) push.push(m.contactImpulse(i));
+    });
+    if (!extra) { this.fifth.delete(key); return e.totalForceMagnitude(); }
+    const was = this.fifth.get(key), same = push.flatMap((v, i) => (v > 0 && v === was?.push[i] ? [i] : []));
+    const drop = same.length > extra ? was!.drop : same; // at a dead stop they all stand still: keep the last answer
+    this.fifth.set(key, { push, drop });
+    return Math.max(0, e.totalForceMagnitude() - drop.reduce((t, i) => t + push[i], 0) * HZ);
+  }
   private readContacts() {
     this.pieceHits.clear();
     const dt = 1 / HZ; for (const b of this.bodies) { if (b.gone) continue; b.fresh = null; b.load *= 0.9;
@@ -841,7 +858,7 @@ export class Simulation {
       if (!b.rb.isSleeping()) b.press = [0, 0];
     }
     this.eq.drainContactForceEvents(e => {
-      const a = this.byCol.get(e.collider1()), b = this.byCol.get(e.collider2()), F = e.totalForceMagnitude(), dir = arr(e.maxForceDirection());
+      const a = this.byCol.get(e.collider1()), b = this.byCol.get(e.collider2()), F = a && b ? this.bearing(e) : e.totalForceMagnitude(), dir = arr(e.maxForceDirection());
       this.pins?.contact(a,b,e);
       const hit = (x: Body | undefined, y: Body | undefined, oc: number, from: 0 | 1) => {
         if (!x || x.gone) return;

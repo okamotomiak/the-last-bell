@@ -49,6 +49,19 @@ test('A stock beam bears two stones, joined or loose. The bearing below is not c
     assert.ok(!broken(bp, beam.id), 'two stones broke it, joined ' + joined);
   }
 });
+test('Two stones stay two stones: a contact the engine left out does not add its old push', () => {
+  const bp = blank();
+  const beam = { ...stock(bp, 'beam'), y: 2.55, cut: [2.5, 0.3, 0.3] as V3 };
+  for (const x of [-1.15, 1.15]) {
+    const p: Piece = { ...stock(bp, 'post'), x, y: 1.2, cut: [0.4, 2.4, 0.4] };
+    delete p.postHeight;
+    bp.pieces.push(p);
+    bp.fastenings.push({ id: 'foot-' + p.id, kind: 'iron', a: p.id, b: 'ground' }, { id: 'cap-' + p.id, kind: 'rope', a: p.id, b: beam.id });
+  }
+  bp.pieces.push(beam);
+  for (const y of [2.95, 3.45]) bp.pieces.push({ ...stock(bp, 'stone'), y, cut: [0.9, 0.5, 0.5] });
+  assert.ok(!broken(bp, beam.id, 300));
+});
 test('Weight hung from a beam counts like weight set down on it', () => {
   for (const [kg, breaks] of [[1000, false], [3000, true]] as const) {
     const { bp, put, beam } = portal(4, 3.6);
