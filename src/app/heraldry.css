@@ -63,42 +63,8 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
 .tag .lead { width: 1px; background: #f7d8a4; position: absolute; left: 50%; top: 50%; transform-origin: left; pointer-events: none; }
 .tag .lead[hidden] { display: none; }
 
-/* The title is a hanging standard beside the live yard. */
-.shell[data-screen='title'] .title {
-  --indent: clamp(28px, 5vw, 112px);
-  width: min(100%, calc(31rem + var(--indent)));
-  padding: max(26px, var(--t)) 4rem max(26px, var(--b)) calc(var(--indent) + var(--l));
-  background: linear-gradient(90deg,#101b1beF 0%,#111918ed 64%,#141a18cc 82%,transparent);
-  gap: clamp(10px, 1.8vh, 26px);
-  justify-content: safe center;
-}
-.title > * { flex-shrink: 0; }
 .masthead { display: flex; align-items: center; gap: 18px; }
 .standard { flex: none; width: 4.25rem; height: auto; }
-.emblem { flex: none; width: 3.1rem; height: auto; }
-@media (max-height: 760px), (max-width: 680px) {
-  .mode .emblem { width: 2.4rem; }
-}
-.title h1 { white-space: nowrap; font-size: 4.12rem; letter-spacing: -.02em; text-shadow: 1px 3px #0f1716; }
-.title > p { max-width: 22em; text-wrap: pretty; }
-.title .go { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 9px 24px; min-width: 265px; font-size: 1.55rem; }
-.title .go::after { content: ''; grid-area: 1/2; border: solid currentColor; border-width: 2px 2px 0 0; width: 11px; height: 11px; transform: rotate(45deg); margin-left: 22px; }
-.modes { display: grid; gap: 0; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--brass); }
-.mode {
-  font-size: 1rem; padding: 8px 4px; gap: 16px; min-height: 48px;
-  background: transparent; border-radius: 0; border-bottom: 1px solid #ac92624d;
-}
-.mode:nth-child(-n+3) { grid-column: 1/-1; }
-.mode:nth-child(-n+3)::after { content: '›'; margin-left: auto; padding: 0 12px; font: 1.6rem/1 var(--font-display); color: var(--color-ochre); }
-.mode b { font: 600 1.4rem/1 var(--font-display),serif; }
-.mode small { line-height: 1.16; margin-top: 3px; }
-.mode:nth-child(n+4) { align-items: flex-start; border-bottom: none; gap: 8px; padding-block: 13px; }
-.mode:nth-child(n+4) .emblem { width: min(2.7rem, 10vw); }
-.mode:nth-child(n+4) b { font-size: 1.15rem; }
-.mode:hover, .mode:focus-visible { background: linear-gradient(90deg,#a079384d,transparent); color: #ffcf7b; }
-.title-links { display: flex; flex-wrap: wrap; column-gap: 1em; }
-.title-links .btn.ico { padding: 4px 0; min-height: 44px; background: transparent; box-shadow: none; }
-.title-links .btn:hover { color: var(--color-ochre); text-decoration: underline; }
 
 /* A yard register with a view of the original starter in each location. */
 .page { background: linear-gradient(90deg,#101b1afb,#17211feb 60%,#151a18de); padding-top: max(4vh,var(--t)); }
@@ -151,14 +117,7 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
   .three .card .foot { grid-area: 1/3; }
 }
 @media (max-width: 650px), (max-height: 559px) {
-  .shell[data-screen='title'] .title { padding: calc(14px + var(--t)) calc(20px + var(--r)) calc(14px + var(--b)) calc(20px + var(--l)); gap: 10px; width: min(100%,460px); background: #131c1aed; }
-  .title h1 { font-size: clamp(2rem, 10vw, 3.3rem); }
   .standard { width: 2.6rem; }
-  .title .go { min-height: 48px; font-size: 1.32rem; }
-  .mode b { font-size: 1.22rem; }
-  .mode { padding: 5px 0; gap: 10px; }
-  .title-links { font-size: .93rem; gap: 0 12px; }
-  .title-links .icon { display: none; }
   .three .card .foot { font-size: .9rem; }
   .page { padding-inline: max(14px,var(--l)) max(14px,var(--r)); }
 }

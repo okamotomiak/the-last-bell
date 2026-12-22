@@ -15,29 +15,3 @@
   height: 3em;
   background: url('/ui/icons/designer.webp') center / contain no-repeat;
 }
-.title .resume-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 7px;
-}
-.title .resume-line .learn-trap {
-  padding: 6px 16px;
-  gap: 0.4rem;
-  color: var(--color-ochre);
-}
-.title .resume-line .btn:first-child {
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-}
-@media (max-width: 610px) {
-  .title .resume-line {
-    grid-template-columns: 1fr 1fr;
-  }
-  .title .resume-line .btn:first-child {
-    grid-column: 1/-1;
-  }
-  .title .resume-line .learn-trap {
-    padding: 5px 12px;
-  }
-}

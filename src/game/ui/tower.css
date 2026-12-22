@@ -1,0 +1,44 @@
+/* The bell tower. Signs sit on the boards of the 3D view, or in a plain column when it cannot be drawn. */
+.tower { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#26344f 0%, #5a5f7c 38%, #b98a78 66%, #dba36c 82%, #4a5a3c 83%); }
+.tower canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tower .masthead { position: absolute; z-index: 2; left: calc(clamp(20px, 5vw, 96px) + var(--l)); top: 50%; translate: 0 -50%; width: min(31rem, 34vw); display: flex; flex-direction: column; align-items: flex-start; gap: 14px; pointer-events: none; text-shadow: 0 2px 8px #16202c; transition: opacity .35s; }
+.tower h1 { font-size: clamp(2.2rem, 5vw, 5rem); line-height: .95; letter-spacing: -.02em; }
+.tower .masthead p { margin-top: 12px; max-width: 24em; font-size: 1.12rem; text-wrap: pretty; }
+.tower .masthead .works { font-size: 1rem; color: #ffd596; }
+.tower .floors { position: absolute; inset: 0; padding: 120px 24px 80px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; transition: opacity .35s; }
+.sign { position: relative; flex: none; min-height: 48px; width: min(100%, 340px); margin-inline: auto; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #f7e7c4; text-align: center; background: #4f3826; border-radius: 3px; }
+.sign b { font: 600 1.25rem/1 var(--font-display), serif; white-space: nowrap; }
+.sign small { color: #e5cfa3; white-space: nowrap; line-height: 1.1; margin-top: .25em; }
+.sign:is(:hover, :focus-visible) b { color: #ffd98a; }
+.sign:focus-visible { outline: 2px solid #ffd98a; outline-offset: 1px; }
+.tower[data-stands='true'] .floors { padding: 0; overflow: hidden; }
+.tower[data-stands='true'] .sign { position: absolute; left: 0; top: 0; margin: 0; min-height: 0; container-type: size; background: none; text-shadow: 0 1px 2px #1d120a; }
+/* the whole floor can be pressed, not only its sign */
+.tower[data-stands='true'] .sign::before { content: ''; position: absolute; inset: -34% -2% -26%; }
+.tower[data-stands='true'] .sign b { font-size: max(13px, 40cqh); }
+.tower[data-stands='true'] .sign small { font-size: max(12px, 23cqh); }
+.tower[data-stands='true'] .sign:is([data-room='sandbox'], [data-room='simulator'], [data-room='designer'], [data-room='lessons']) b { font-size: max(12px, 34cqh); }
+@container (max-height: 38px) { .sign small { display: none; } }
+@container (max-width: 125px) { .sign small { display: none; } }
+.tower-links { position: absolute; z-index: 3; left: calc(clamp(10px, 4.4vw, 88px) + var(--l)); bottom: calc(14px + var(--b)); display: flex; flex-wrap: wrap; gap: 6px; transition: opacity .35s; }
+.tower-links .btn.ico { min-height: 44px; padding-inline: 16px; }
+.tower[data-leaving='true'] :is(.masthead, .floors, .tower-links) { opacity: 0; }
+@media (max-width: 559px), (max-aspect-ratio: 95/100) {
+  .tower .masthead { top: calc(12px + var(--t)); left: 0; right: 0; width: auto; translate: none; flex-direction: row; justify-content: center; align-items: center; gap: 12px; }
+  .tower .masthead .standard { width: 2.7rem; }
+  .tower h1 { font-size: clamp(2rem, 9.5vw, 3.6rem); }
+  .tower .masthead p:not(.works) { display: none; }
+  .tower .masthead .works { font-size: .85rem; margin-top: 4px; }
+  .tower .masthead .works span { display: none; }
+  .tower-links { left: 0; right: 0; bottom: calc(6px + var(--b)); justify-content: center; flex-wrap: nowrap; }
+  .tower-links .icon { display: none; }
+}
+@media (max-height: 599px) and (min-aspect-ratio: 95/100) {
+  .tower .masthead { top: calc(14px + var(--t)); translate: none; gap: 6px; }
+  .tower .masthead .standard, .tower .masthead p:not(.works) { display: none; }
+  .tower h1 { font-size: 2rem; }
+  .tower .masthead .works { font-size: .85rem; margin-top: 4px; }
+  .tower-links { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .tower * { transition: none !important; } }
+html[data-calm='true'] .tower * { transition: none; }

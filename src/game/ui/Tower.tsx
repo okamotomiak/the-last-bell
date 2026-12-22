@@ -1,0 +1,60 @@
+'use client';
+// The title screen. The tower is drawn in view/bellTower.ts and every sign on it is a real button.
+import './tower.css';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { CHALLENGES, SCENARIOS } from '../../sim/scenarios.ts';
+import { toRoad } from '../campaign/navigation.ts';
+import { openDesigner } from '../designMode.ts';
+import { openGuide } from '../guide/open.tsx';
+import { play } from '../sound.ts';
+import { modeOf, useGame } from '../store.ts';
+import { raiseTower, type Room, type TowerView } from '../view/bellTower.ts';
+import { calm } from '../view/live.ts';
+import { B, usePick } from './bits.tsx';
+import { MODE } from './Title.tsx';
+
+/** The room last gone into, so coming back starts at its window. */
+let from: Room | null = null;
+export function Tower() {
+  const { sid, coach, open, set, journey } = usePick('sid', 'coach', 'open', 'set', 'journey'), wins = journey.wins, mode = modeOf(sid);
+  const fresh = (coach >= 0 && sid !== 'long') || !!SCENARIOS[sid]?.convoy;
+  const canvas = useRef<HTMLCanvasElement>(null), view = useRef<TowerView | null>(null), signs = useRef(new Map<Room, HTMLButtonElement>()), [stands, setStands] = useState(false), [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    try {
+      view.current = raiseTower(canvas.current!, { wins, high: useGame.getState().quality === 'high', calm, from, place: (r, x, y, w, h) => { const s = signs.current.get(r)?.style; if (s) { s.transform = `translate(${(x - w / 2).toFixed(1)}px, ${(y - h / 2).toFixed(1)}px)`; s.width = `${w.toFixed(1)}px`; s.height = `${h.toFixed(1)}px`; } } });
+      setStands(true);
+    } catch (e) { console.warn('Showing the menu without the tower', e); setStands(false); }
+    return () => { view.current?.dispose(); view.current = null; };
+  }, [wins]);
+  useEffect(() => { // a room that would not open must not leave the menu faded out
+    if (!leaving) return; const back = setTimeout(() => { setLeaving(false); view.current?.stay(); }, 4000); return () => clearTimeout(back);
+  }, [leaving]);
+  const act = wins < 4 ? 'I' : wins < 8 ? 'II' : 'III';
+  const rooms: [Room, string, string, () => void][] = [
+    ['bell', fresh ? 'Start building' : 'Continue', fresh ? 'Your first yard' : mode === 'challenge' ? SCENARIOS[sid].name : MODE[mode], () => void open(fresh ? 'timber' : sid)],
+    ['campaign', 'Campaign', wins === 12 ? 'Campaign complete' : journey.begun.length ? `Act ${act} · ${wins} of 12 held` : 'Act I · The Night of the Bell', () => toRoad()],
+    ['challenges', 'Challenges', `${CHALLENGES.length} yards to hold`, () => set({ screen: 'challenges' })],
+    ['survival', 'Survival', 'One castle, wave after wave', () => set({ screen: 'survival' })],
+    ['long', 'The Long Siege', 'Run a village under siege', () => set({ screen: 'long' })],
+    ['sandbox', 'Sandbox', 'Every piece, any siege', () => void open('sandbox')],
+    ['simulator', 'Simulator', 'Compare rule changes', () => void open('simulator')],
+    ['designer', 'Trap designer', 'Build a machine', () => openDesigner()],
+    ['lessons', 'Trap lessons', 'Learn the parts', () => openDesigner({ lesson: true })],
+  ];
+  const enter = (r: Room, go: () => void) => { from = r; play('bell', 0.4, 0, 0.8); setLeaving(true); if (view.current) view.current.enter(r, go); else go(); };
+  const step = (e: KeyboardEvent) => {
+    const way = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], i = rooms.findIndex(([r]) => signs.current.get(r) === document.activeElement);
+    if (way && i >= 0) { e.preventDefault(); signs.current.get(rooms[(i + way + rooms.length) % rooms.length][0])?.focus(); }
+  };
+  return (
+    <div className="tower" data-stands={stands} data-leaving={leaving}>
+      <canvas ref={canvas} aria-hidden />
+      <div className="masthead"><img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} /><div><h1>The Last Bell</h1><p>Build a castle one log and stone at a time, then find out what breaks first.</p>{wins < 12 && <p className="works">{wins} of 12 courses laid<span>. Hold a campaign yard to raise the tower.</span></p>}</div></div>
+      <nav className="floors" aria-label="Ways to play" onKeyDown={step}>
+        {rooms.map(([r, name, text, go]) => <button type="button" key={r} className="sign" data-room={r} autoFocus={r === 'campaign'} ref={el => { if (el) signs.current.set(r, el); else signs.current.delete(r); }}
+          onPointerEnter={() => view.current?.hover(r)} onPointerLeave={() => view.current?.hover(null)} onFocus={() => view.current?.hover(r)} onBlur={() => view.current?.hover(null)} onClick={() => enter(r, go)}><b>{name}</b><small>{text}</small></button>)}
+      </nav>
+      <div className="tower-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
+    </div>
+  );
+}

@@ -1,8 +1,6 @@
 'use client';
 import './designerEntry.css';
-import { openDesigner } from '../designMode.ts';
 import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
-import { toRoad } from '../campaign/navigation.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -11,12 +9,12 @@ import { CHALLENGES, SCENARIOS, TRIAL_YARDS } from '../../sim/scenarios.ts';
 import type { Difficulty, SurvivalState } from '../../sim/survival.ts';
 import { raidCount } from '../story.ts';
 import { load } from '../storage.ts';
-import { modeOf, useGame } from '../store.ts';
-import { openGuide } from '../guide/open.tsx';
+import { useGame } from '../store.ts';
 import { calm } from '../view/live.ts';
 import { B, usePick } from './bits.tsx';
 import { Icon, Stars } from './icons.tsx';
 import { LongMenu } from './Long.tsx';
+import { Tower } from './Tower.tsx';
 
 const MARK: Record<string, string> = { timber: 'post', steps: 'stone', lean: 'brace', high: 'archer', ladders: 'ladder', arch: 'arch', traps: 'caltrops', sally: 'gate', moat: 'bridge', fire: 'fire', duel: 'mangonel', last: 'bell', narrows: 'hold', lantern: 'tower', ledge: 'beam', column: 'logroll', shields: 'stone', ramway: 'ram', oilroad: 'oil', gauntlet: 'snare' };
 export const MODE = { challenge: 'Challenge', survival: 'Survival', long: 'The Long Siege', sandbox: 'Sandbox', simulator: 'Simulator' };
@@ -28,36 +26,6 @@ export function Sway() {
   useEffect(() => { if (controls && screen !== 'play' && screen !== 'guide') return () => { controls.autoRotate = false; }; }, [controls, screen]);
   useFrame(({ clock }) => { if (controls && screen !== 'play' && screen !== 'guide') { controls.autoRotate = !calm(); controls.autoRotateSpeed = 0.35 * Math.cos(clock.elapsedTime * 0.08); } }, -3);
   return null;
-}
-type ModeEmblem = 'challenges' | 'survival' | 'long-siege' | 'sandbox' | 'simulator';
-const Mode = ({ emblem, name, text, go }: { emblem: ModeEmblem; name: string; text: string; go: () => void }) => (
-  <button type="button" className="mode" onClick={go}>
-    <img className="emblem" src={`/woodcuts/${emblem}.webp`} width={56} height={56} alt="" draggable={false} />
-    <span><b>{name}</b><small>{text}</small></span>
-  </button>
-);
-function TitleMenu() {
-  const { sid, coach, open, set, journey } = usePick('sid', 'coach', 'open', 'set','journey'), name = modeOf(sid) === 'challenge' ? SCENARIOS[sid].name : MODE[modeOf(sid)];
-  return (
-    <div className="title rise">
-      <div className="masthead">
-        <img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} />
-        <h1>The Last Bell</h1>
-      </div><p>Build a castle one log and stone at a time, then find out what breaks first.</p>
-      <button type="button" className="go campaign-entry" autoFocus onClick={()=>toRoad()}>Campaign<small>{journey.wins===12?'Campaign complete':journey.begun.length?'Act '+(journey.wins<4?'I':journey.wins<8?'II':'III')+' · '+journey.wins+' of 12 held':'Act I · The Night of the Bell'}</small></button>
-      <div className="resume-line">{coach >= 0 && sid !== 'long' || SCENARIOS[sid]?.convoy ? <button type="button" className="btn" onClick={() => void open('timber')}>Start building</button> : <button type="button" className="btn" onClick={() => void open(sid)}>Continue<small>{name}</small></button>}
-        <button type="button" className="btn learn-trap" onClick={() => openDesigner()}><img src="/ui/icons/designer.webp" alt="" width={24} height={24}/>Trap designer</button>
-        <button type="button" className="btn learn-trap" onClick={() => openDesigner({lesson:true})}><img src="/ui/icons/rope.webp" alt="" width={24} height={24}/>Trap lessons</button>
-      </div><div className="modes">
-        <Mode emblem="challenges" name="Challenges" text={`${CHALLENGES.length} yards to hold, ${CHALLENGES.filter(id => SCENARIOS[id].fixed).length} with a castle already built`} go={() => set({ screen: 'challenges' })} />
-        <Mode emblem="survival" name="Survival" text="One castle, wave after wave" go={() => set({ screen: 'survival' })} />
-        <Mode emblem="long-siege" name="The Long Siege" text="Run a village while waves never stop" go={() => set({ screen: 'long' })} />
-        <Mode emblem="sandbox" name="Sandbox" text="Every piece, any siege" go={() => void open('sandbox')} />
-        <Mode emblem="simulator" name="Simulator" text="Compare rule changes" go={() => void open('simulator')} />
-      </div>
-      <div className="title-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
-    </div>
-  );
 }
 export const Page = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => <div className="page scroll rise"><header><B n="back" label="Back to the title" go={() => useGame.getState().set({ screen: 'title' })} /><div><h2>{title}</h2><p>{note}</p></div></header>{children}</div>;
 function Challenges() {
@@ -122,4 +90,4 @@ function SurvivalMenu() {
     </Page>
   );
 }
-export function Menus() { const screen = useGame(s => s.screen); return <div className="menus">{screen === 'title' ? <TitleMenu /> : screen === 'challenges' ? <Challenges /> : screen === 'long' ? <LongMenu /> : <SurvivalMenu />}</div>; }
+export function Menus() { const screen = useGame(s => s.screen); return <div className="menus">{screen === 'title' ? <Tower /> : screen === 'challenges' ? <Challenges /> : screen === 'long' ? <LongMenu /> : <SurvivalMenu />}</div>; }
