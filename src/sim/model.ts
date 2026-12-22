@@ -33,6 +33,8 @@ export interface Piece {
   sawn?: true;
   /** A stone dressed to a ball, its cut the same each way. It rolls, and only ropes and chains hold it. */
   round?: true;
+  /** Raised sides on a deck, in metres above its top: its -x end, +x end, -z side and +z side, 0 where there is none. */
+  rim?: [number, number, number, number];
   cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
@@ -72,7 +74,7 @@ export function wireError(p: Piece, s: Scenario, rig: Rig) {
   const [a,b] = wirePoints(p,s,rig);
   if ([a,b].some(end=>!inRect(s.build,end[0],end[2]))) return 'Keep both ends inside the build area';
   if (Math.hypot(a[0]-b[0],a[2]-b[2]) < .3) return 'Move the two ends farther apart';
-  if (Math.abs(a[1]-b[1]) > .4) return 'Pick ends on the same level';
+  if (Math.abs(a[1]-b[1]) > .4) return 'One tripwire stake is higher than the other. Put both on the same level';
   return null;
 }
 /** Freely placed knots live in the same local space as the piece's selection box. */
@@ -89,7 +91,7 @@ export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Ri
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
-export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
  * transforms. These are runtime data, never part of a reusable trap plan. */
 export interface RigMotion {
@@ -251,7 +253,7 @@ export const tilted = (p: Pick<Piece, 'pitch' | 'roll'>) => !!(p.pitch || p.roll
 export { pieceQ };
 /** Stairs come in any number of 0.4 m steps. */
 export const RISE = { min: 2, max: 10, step: 0.4 } as const;
-type Sizing = Pick<Piece, 'cut' | 'sawn' | 'round' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
+type Sizing = Pick<Piece, 'cut' | 'sawn' | 'round' | 'rim' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
 export const cutKinds = ['post','beam','brace','plank','merlon','stone','block'] as const;
 export function cutError(p: Sizing) {
   if (p.sawn !== undefined && (p.sawn !== true || p.kind !== 'beam' || !p.cut)) return 'Invalid beam shape';
@@ -264,6 +266,22 @@ export function cutError(p: Sizing) {
   if (p.kind==='post' ? d[0]!==d[2] : horizontalLog(p) && d[1]!==d[2]) return 'A log needs a round cross section';
   return null;
 }
+export const RIM = { min: .05, max: .4, step: .05, thick: .06 } as const;
+export function rimError(p: Pick<Piece, 'kind' | 'rim'>) {
+  const r = p.rim;
+  if (r === undefined) return null;
+  return p.kind === 'plank' && Array.isArray(r) && r.length === 4 && r.some(h => h) &&
+    r.every(h => h === 0 || (Number.isFinite(h) && h >= RIM.min - 1e-9 && h <= RIM.max + 1e-9)) ? null : 'Invalid deck sides';
+}
+/** Each raised side as a box in the deck's own frame, standing on its top face. */
+export function rimBoxes(d: V3, rim: readonly number[]): { c: V3; h: V3 }[] {
+  const t = RIM.thick;
+  return rim.flatMap((h, i) => !h ? [] : [i < 2
+    ? { c: [(i ? 1 : -1) * (d[0] / 2 - t / 2), d[1] / 2 + h / 2, 0] as V3, h: [t / 2, h / 2, d[2] / 2] as V3 }
+    : { c: [0, d[1] / 2 + h / 2, (i === 3 ? 1 : -1) * (d[2] / 2 - t / 2)] as V3, h: [d[0] / 2, h / 2, t / 2] as V3 }]);
+}
+/** The tilt at which a ball or log of this radius rolls over a side this high, in degrees. 90 when it can't. */
+export const spillAngle = (radius: number, h: number) => h >= radius ? 90 : Math.acos((radius - h) / radius) * 180 / Math.PI;
 export const horizontalLog = (p: Pick<Piece,'kind'|'sawn'>) => !p.sawn && (p.kind === 'beam' || p.kind === 'brace');
 export const shapeOfPart = (p: Pick<Piece,'kind'|'sawn'>) => p.sawn ? 'board' as const : SPEC[p.kind].shape;
 const volume = (d: V3, cylinder: boolean) => d[0]*d[1]*d[2]*(cylinder ? Math.PI/4 : 1);
@@ -308,10 +326,11 @@ export function fasteningCost(f: Fastening, pieces: Piece[]) {
 /** A long post can split into fragments that are still longer than a standard post. */
 export const postShare = (length: number) => Math.min(length, POST_HEIGHTS[2]) / POST_HEIGHTS[0];
 /** Relative to a standard piece, for both credits and village materials. */
-export const riseShare = (p: Sizing) =>
+const rimShare = (p: Sizing) => p.rim ? rimBoxes(sizeOf(p), p.rim).reduce((n, b) => n + 8 * b.h[0] * b.h[1] * b.h[2], 0) / volume(SPEC.plank.size, false) : 0;
+export const riseShare = (p: Sizing) => rimShare(p) + (
   p.cut ? volumeShare(p) : p.tree ? 2 : p.sling && p.kind === 'beam' ? 3 :
   p.kind === 'post' && p.postHeight ? postShare(p.postHeight) :
-  p.kind === 'stairs' && p.rise ? p.rise / 6 : 1;
+  p.kind === 'stairs' && p.rise ? p.rise / 6 : 1);
 export const sizeOf = (p: Sizing): V3 =>
   p.cut ?? (p.cargo ? [.54, .54, .54] : p.tree ? [.46, 4.8, .46] : p.sling && p.kind === 'beam' ? [3.2, .62, .62] :
   p.kind === 'post' && p.postHeight ? [SPEC.post.size[0], p.postHeight, SPEC.post.size[2]] :
@@ -677,11 +696,12 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (!s.allowed.includes(required)) fail(`${SPEC[required].name}s are not available in this challenge`);
     if (!num(p.x, p.y, p.z, p.yaw, p.pitch ?? 0, p.roll ?? 0, p.wear ?? 0)) fail(`Bad position for ${p.id}`);
     const q: Piece = { id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
-    const badCut = cutError(p) || gearIssue(p);
+    const badCut = cutError(p) || gearIssue(p) || rimError(p);
     if (badCut) fail(badCut);
     if (p.cut) q.cut = [...p.cut];
     if (p.sawn) q.sawn = true;
     if (p.round) q.round = true;
+    if (p.rim) q.rim = [...p.rim];
     if(p.gear) q.gear=structuredClone(p.gear);
     if(typeof p.assembly==='string' && /^rig-\d{1,10}$/.test(p.assembly)){
       q.assembly=p.assembly;

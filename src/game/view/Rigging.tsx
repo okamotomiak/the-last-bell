@@ -6,6 +6,7 @@ import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints
 import { ZUP, qmul } from '../../sim/math.ts';
 import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeRelease, ropeVersions } from '../recording.ts';
 import { player, useGame } from '../store.ts';
+import { trail } from '../designYard.ts';
 import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
 import { loadLayer } from './heat.ts';
@@ -235,8 +236,8 @@ export function RiggingView() {
         const wire = mode === 'wire' && rig?.wire ? wirePoints(p, data.site, rig) : undefined;
         const end = wire?.[0] ?? edge(mode === 'wire' ? -1.22 : -0.94);
         const heel: V3 = [start[0], end[1] - (mode === 'wire' ? 0.21 : 0), start[2]];
-        rope(start, heel);
-        rope(heel, [end[0], heel[1], end[2]]);
+        if (wire) [start, ...trail({ sc: data.site, centre: { x: 0, z: 0 }, floor: 0 }, start, [end[0], heel[1], end[2]])].forEach((k, i, all) => i && rope(all[i - 1], k));
+        else { rope(start, heel); rope(heel, [end[0], heel[1], end[2]]); }
         if (mode === 'wire') {
           const far = wire?.[1] ?? edge(1.22);
           for (const tip of [end, far]) {

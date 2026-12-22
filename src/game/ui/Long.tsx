@@ -4,14 +4,14 @@ import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type UnitKind } from '../../sim/model.ts';
+import { postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
 import { exitRopes, useDrawing } from './RopeWorkshop.tsx';
-import { priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { materialPrice, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { TrapResets } from './TrapResets.tsx';
 import { DesignerTile, TrapTile } from './TrapPlans.tsx';
 import { pickTool } from '../actions.ts';
-import { BUILDS, isBuild } from '../../sim/fortifications.ts';
+import { BUILDS, isBuild, partStock } from '../../sim/fortifications.ts';
 import type { Tool } from '../editing.ts';
 import { alive, capLeader, hpAt, indexOf, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
@@ -76,7 +76,7 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 ];
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
-const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, [kind]) => add(sum, PRICE[kind]), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
+const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
 function Tile({ t, L }: { t: Tool; L: Ledger }) {
   const {postHeight, tree} = useGame(g => g.wall);
   const on = useGame(g => g.tool === t), a = about(t)!;

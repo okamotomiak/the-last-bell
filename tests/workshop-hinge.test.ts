@@ -134,3 +134,16 @@ test('Dry Bridge accepts a bank hinge, rejects water anchoring and routes raider
     assert.ok(crossed);
   } finally { s.free(); }
 });
+
+test('A deck hinged along its long side swings down off it', () => {
+  const pitch = 15, deck: any = { id: 'plank-1', kind: 'plank', x: 0, z: 0, yaw: 0, pitch, y: .45 * Math.sin(pitch * Math.PI / 180) + .1 };
+  const pieces: any[] = [deck], fastenings: any[] = [], z = knotAt(deck, [0, 0, .45])[2] + .12;
+  for (const [id, x] of [['post-1', -.8], ['post-2', .8]] as const) {
+    pieces.push({ id, kind: 'post', x, y: .5, z, yaw: 0, cut: [.2, 1, .2] });
+    fastenings.push({ id: 'g' + id, a: id, b: 'ground', kind: 'iron' }, { id: 'j' + id, a: id, b: 'plank-1', kind: 'iron', hinge: true });
+  }
+  const bp = openDesign({ name: 'side', workshop: true, resetAfterRaid: true, pieces, fastenings } as any);
+  if (typeof bp === 'string') assert.fail(bp);
+  const d = new DesignTest(RAPIER, bp); d.advance(300);
+  assert.ok(d.sim.pos(d.sim.body('plank-1')!)[1] < .13); d.free();
+});

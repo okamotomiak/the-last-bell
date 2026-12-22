@@ -1,7 +1,7 @@
 'use client';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as T from 'three';
-import type { Yard } from '../designYard.ts';
+import { trail, type Yard } from '../designYard.ts';
 import type { Blueprint, Piece, Scenario, V3 } from '../../sim/model.ts';
 import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
@@ -23,7 +23,9 @@ import { loadLayer } from '../view/heat.ts';
 import { heatColor, type StressMode } from '../stressRead.ts';
 import type { Space } from './designerSpace.ts';
 
-export function linesAt(bp: Blueprint, rec: Recording | null, tick: number, sc: Scenario = bench) {
+export function linesAt(bp: Blueprint, rec: Recording | null, tick: number, sc: Scenario = bench, yard?: Yard) {
+  // With the yard shown its own ground carries the stakes, ledges and all.
+  const land = yard ?? { sc, centre: { x: 0, z: 0 }, floor: 0 }, { centre: c, floor } = land;
   const pieces = new Map(bp.pieces.map((p) => [p.id, p]));
   const routes = rec
     ? ropeVersions(rec.blueprint, rec.cableEdits).filter((q) => q.from <= tick && q.until > tick)
@@ -50,7 +52,9 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number, sc: 
         end.pos.applyQuaternion(rot.fromArray(xf, 3)).add(pt.fromArray(xf));
       }
     const points = ends.map((a) => a.pos.toArray() as V3);
-    const wire = f.rig?.wire ? wirePoints(first, sc, f.rig) : undefined;
+    const wire = f.rig?.wire
+      ? wirePoints({ ...first, x: first.x + c.x, z: first.z + c.z }, land.sc as Scenario, f.rig).map(([x, y, z]): V3 => [x - c.x, y - floor, z - c.z]) as [V3, V3]
+      : undefined;
     const segments: [V3, V3][] = [];
     if (!release) drawCable(
       route,
@@ -59,7 +63,7 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number, sc: 
       },
       '',
     );
-    return [{ f, points, wire: release ? undefined : wire, route, segments, release }];
+    return [{ f, points, trail: wire && !release ? trail(land, points[0], wire[0]) : [], wire: release ? undefined : wire, route, segments, release }];
   });
 }
 export type Routes = ReturnType<typeof linesAt>;
@@ -264,7 +268,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
         if (colorLayer) colorLayer.group.visible = !!heat;
         const loads = heat ? colorLayer?.draw(rec, tick, heat, trial) : undefined;
         chains.count = cord.count = 0;
-        for (const { route, wire, f, points, release } of routes) {
+        for (const { route, wire, trail, f, points, release } of routes) {
           drawLine(
             route, rec, tick, release,
             f.cable?.material === 'chain' ? chainOf(chains,draw) : draw,
@@ -277,13 +281,10 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
                   : '#dfb377',
           );
           if (!wire) continue;
-          const [a, b] = wire,
-            start = points[0],
-            heel: V3 = [start[0], 0.035, start[2]];
-          span(start, heel, 0.034, '#e59752');
-          span(heel, a, 0.034, '#e59752');
+          const [a, b] = wire;
+          [points[0], ...trail].forEach((p, i, all) => i && span(all[i - 1], p, 0.034, '#e59752'));
           span(a, b, 0.045, '#fd7145');
-          for (const [x, y, z] of wire) span([x, 0, z], [x, y + 0.17, z], 0.084, '#ce8b52');
+          for (const [x, y, z] of wire) span([x, y - 0.24, z], [x, y + 0.17, z], 0.084, '#ce8b52');
         }
         if (chains.count) {
           chains.instanceMatrix.needsUpdate = true;

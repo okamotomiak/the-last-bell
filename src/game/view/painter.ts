@@ -9,7 +9,7 @@ import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
-import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, tilted, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
@@ -56,7 +56,7 @@ export function pieceThing(p: Piece, tone = 0): Thing {
   if(p.gear)return {meta:{...meta(p.id,'board',dims,p.kind),fitting:p},pose:at([p.x,p.y,p.z],q),wear:p.wear,tone};
   if (p.cargo) return { meta: { ...meta(p.id, 'stone', dims, p.kind), cargo: p.cargo }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
-  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
+  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round, rim: p.rim }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
 const HALF = 0.87, tilt = new THREE.Quaternion();
 export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -405,6 +405,8 @@ export class Painter {
           M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(C.sawn,j);
           this.timber.put(b.type==='merlon'&&!b.parent ? B.merlon : d[2]>.7 ? B.deck:B.slab,M,0,
             s.rec&&!tone?this.bowed(b):piece?.warp);
+          if (b.rim) for (const r of rimBoxes(d, b.rim))
+            B.slab.put(M2.compose(V.set(...r.c).applyQuaternion(Q).add(U.set(a[0], a[1], a[2])), Q, S.set(2 * r.h[0], 2 * r.h[1], 2 * r.h[2])));
           for(let k=0;k<2;k++)if(b.cut[k]){
             V.set((k?.5:-.5)*L,0,0).applyQuaternion(Q).add(P);
             q2.copy(Q).multiply(new THREE.Quaternion().setFromAxisAngle(Z.set(0,0,1),k?-Math.PI/2:Math.PI/2));
@@ -428,8 +430,9 @@ export class Painter {
           (b.ring ? B.ringStone : this.crowns.has(b.id) && this.fitted.has('crenel') ? B.crenel : B.stone).put(M.compose(P,Q,S.set(...d)));
           break;
         }
-        pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
-        const fitted = d[1] > .6 ? 'great' : 'ashlar';
+        const great = b.type === 'stone' ? false : d[1] > .6; // a stone stood on end is still a stone
+        pen.tint(great ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
+        const fitted = great ? 'great' : 'ashlar';
         const inset = cutInset(d[0], d[1], s.rec ? s.tick - b.born : Infinity);
         const lo = b.cut[0] ? inset : 0, hi = b.cut[1] ? inset : 0;
         if (lo !== hi) P.add(V.set((lo-hi)/2,0,0).applyQuaternion(Q));

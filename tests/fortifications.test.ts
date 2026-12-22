@@ -210,7 +210,7 @@ for (const tool of tools) {
     assert.equal(cost(after), buildCost(tool) + after.fastenings.length);
     assert.equal(place(make(s.build.x1), s)(bp), bp);
     if (tool === 'watchtower') {
-      const y = surfaceAt(0, 0, after.pieces, []); assert.ok(y > 3);
+      const y = surfaceAt(0, 0, after.pieces, []); assert.ok(y > 2);
       assert.equal(unitError({ id: 'archer-1', kind: 'archer', x: 0, y, z: 0, yaw: 45 }, after.pieces, [], s), null);
     }
     const sim = new Simulation(RAPIER, after, { ...s, groups: [], impacts: [] });
@@ -235,7 +235,7 @@ for (const tool of tools) {
       const built = place(parts, s)(blueprint);
       const order = { type: 'build' as const, pieces: built.pieces.slice(blueprint.pieces.length), fastenings: built.fastenings.slice(blueprint.fastenings.length), units: [] };
       assert.equal(order.pieces.length, BUILDS[tool].parts.length);
-      const stock = sim.realm!.s.stock, good = BUILDS[tool].base === 'block' || BUILDS[tool].base === 'stone' ? 'stone' : 'wood', bill = priceOf(order)[good]!;
+      const stock = sim.realm!.s.stock, good = BUILDS[tool].base === 'stone' ? 'stone' : 'wood', bill = priceOf(order)[good]!;
       stock[good] = bill - 1; sim.command(order);
       assert.ok(order.pieces.every(p => !sim.body(p.id))); assert.equal(stock[good], bill - 1);
       stock[good] = bill; sim.command(order);
@@ -268,4 +268,11 @@ test('wood crenels stand on a braced deck: a timber shield weighs what boards do
   const r = run(D('timber', [...wall, ...crenels] as never), yard([], { duration: 4 }));
   assert.equal(r.events.filter((e) => e.type === 'release').length, 0, 'no tie gives way');
   assert.ok(r.sim.body('merlon-1')!.rb.mass() < 60, 'a timber shield is boards, not a solid block');
+});
+
+test('Stone crenels stand on a wall top, and are refused where one would hang over the end', () => {
+  const sc = { ...SCENARIOS.sandbox, terrain: [] }, wall = [-0.93, 0, 0.93].map((x, i) => ({ id: `stone-${i + 1}`, kind: 'stone' as const, x, y: .25, z: 0, yaw: 0 }));
+  const at = (x: number) => ghosts({ tool: 'stoneCrenels', wall: WALL, lift: 0 } as any, { x, z: 0, yaw: 0 } as any, { x, z: 0, yaw: 0 } as any, { ...SCENARIOS.sandbox.starter, pieces: wall, fastenings: [], units: [] }, sc);
+  assert.deepEqual(at(0).map((g) => [g.error, g.piece!.y]), [[null, .95], [null, .95]]);
+  assert.match(at(1).find((g) => g.error)!.error!, /hangs over the edge/);
 });

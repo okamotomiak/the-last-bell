@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bench, blank, designPlan, parts, setPart, stock, locate, join, joints } from '../src/game/designer.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
-import { nearbyFit, workCentre, yardFit } from '../src/game/designYard.ts';
+import { landAt, landUnder, nearbyFit, trail, workCentre, yardFit } from '../src/game/designYard.ts';
 import { toolHelp, controlHint } from '../src/game/ui/designHints.ts';
 import { jointOptions, jointValue, jointHelp, jointHint } from '../src/game/ui/jointHelp.ts';
 import { connect, drawWire, setLine } from '../src/game/ropeEditor.ts';
-import { cost, wirePoints, type Blueprint } from '../src/sim/model.ts';
+import { cost, wireError, wirePoints, type Blueprint } from '../src/sim/model.ts';
 
 function check(value: Blueprint | string) {
   if (typeof value === 'string') assert.fail(value);
@@ -160,4 +160,25 @@ test('fit search respects existing defenses and gives up safely if the yard cann
   assert.notDeepEqual(spot, {x:-.75,z:0});
   assert.equal(yardFit(draft, bp, sc, spot).error, null);
   assert.equal(nearbyFit(draft, {bp, sc: {...sc, budget: 0}, centre, floor: 1}), undefined);
+});
+
+test('On a cliff the tripwire stakes stand at its foot, and the cord goes over the edge', () => {
+  const sc = survivalScenario(newSurvival('normal', 7)), cliff = sc.terrain[0], top = cliff.c[1] + cliff.h[1];
+  const yard = { sc, centre: { x: cliff.c[0], z: cliff.c[2] }, floor: top };
+  assert.equal(landAt(yard, 0, 0), 0);
+  assert.equal(landAt(yard, 3, 0), -top);
+  // Straight down, and at a slant that would pass over the edge and land beyond it.
+  assert.deepEqual(landUnder(yard, () => [3, 0, 0]), [3, -top, 0]);
+  assert.deepEqual(landUnder(yard, () => [.25, 0, 0]), [.25, 0, 0]);
+  assert.deepEqual(landUnder(yard, (h) => [1.5 - h, 0, 0]), [1.5 + top, -top, 0]);
+  const cord = trail(yard, [0, 1, 0], [3, -top, 0]);
+  assert.equal(cord.length, 4);
+  assert.ok(Math.abs(cord[1][0] - cord[2][0]) < .06 && Math.abs(cord[1][1] - cord[2][1] - top) < .01, 'drops down the face');
+  // The whole trap fits there with its stakes below, and warns when only one is.
+  const draft = post(0, 0), wired = (x: number, z: number) => {
+    const p = draft.pieces[0], rig = { mode: 'wire' as const, dx: 0, dz: 0, threshold: 150, wire: [x, -1, x, z] as [number, number, number, number] };
+    return wireError({ ...p, x: yard.centre.x, z: yard.centre.z }, sc, rig);
+  };
+  assert.equal(wired(3, 1), null);
+  assert.match(wireError({ ...draft.pieces[0], x: yard.centre.x, z: yard.centre.z }, sc, { mode: 'wire', dx: 0, dz: 0, threshold: 150, wire: [0, 0, 3, 0] })!, /same level/);
 });
