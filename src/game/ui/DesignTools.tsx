@@ -517,7 +517,7 @@ function SignalSettings({
     </>
   );
 }
-export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) => void }) {
+export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'iron' | 'rope'; brush: Brush; set: (b: Brush) => void }) {
   const { stock, yaw, roll, foot } = brush;
   const p = brushPart(blank(), brush),
     feet = p.gear?.drop !== undefined ? railProfile(p.gear).legs.reduce((sum,pt) =>
@@ -528,7 +528,7 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
       {!p.tree && !fit && (
         <b>
           {p.kind !== 'gate' && p.kind !== 'logroll' && mass(p) + ' kg · '}{pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
-          {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST.iron + ' foot' : ''}
+          {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST[footKind] + ' foot' : ''}
         </b>
       )}
       {stock === 'brace' && (
@@ -541,7 +541,7 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
       <Dimensions p={p} fit={fit} change={(i, n) => set(changeCut(brush, i, n))} />
       {!fit && ['post', 'brace'].includes(stock) && (
         <label className="bench-check">
-          <input type="checkbox" checked={foot} onChange={(e) => set({ ...brush, foot: e.target.checked })} /> Fix foot with iron
+          <input type="checkbox" checked={foot} onChange={(e) => set({ ...brush, foot: e.target.checked })} /> Fix foot with {footKind}
         </label>
       )}
       {!fit && stock !== 'tree' && (
@@ -573,9 +573,9 @@ export function StockControls({ brush, set }: { brush: Brush; set: (b: Brush) =>
               : stock === 'tree'
                 ? 'Rooted all the way down. A tree won’t move under load.'
                 : stock === 'post' || stock === 'brace'
-                  ? 'Plant one at a time. Join it to other wood at a contact square.'
+                  ? 'Fix the foot to anchor it. Use Join to change a connection.'
                   : stock === 'plank'
-                    ? 'Loose by default. Lay stones on top or attach ropes at the edges.'
+                    ? 'Use Join to make a hinge. Stones on top stay loose.'
                     : stock === 'block' || stock === 'stone'
                       ? 'Stones stay loose on a deck. Press Test to see where they land.'
                       : stock === 'merlon'

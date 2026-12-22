@@ -134,6 +134,14 @@
   font-size: 0.97em;
   color: #ebdfbf;
 }
+.bench-status .bench-auto {
+  flex: none;
+  align-self: stretch;
+  white-space: nowrap;
+  color: #fff1cc;
+  cursor: pointer;
+}
+.bench-status:has(.bench-auto) > span { flex: 1; }
 .bench-status[data-warn] {
   background: #653225;
   color: #fff2db;
@@ -448,9 +456,7 @@
 .transform-read small { font-size:14px; color:#e6d9ba; }
 .transform-read.bad small { color:inherit; }
 .draft-read {
-  position: absolute;
-  top: 10px;
-  left: 12px;
+  overflow-wrap: anywhere;
   pointer-events: none;
   background: #162321;
   padding: 4px 9px;
@@ -459,6 +465,7 @@
   font-size: 0.92em;
   max-width: 85%;
 }
+.draft-read.join-read { max-width: 100%; text-wrap: balance; }
 .draft-read.bad {
   border-color: #ee7757;
   color: #ffb498;
@@ -1304,11 +1311,15 @@ polygon.bench-stencil {
 
 /* Keep yard geometry legible behind the grid without covering new work. */
 .design-field .yard-layer { opacity:.74; filter:saturate(.66) brightness(1.12); }
-.yard-tools {
+.bench-readouts {
   position:absolute; top:8px; left:8px; z-index:4;
-  display:flex; flex-wrap:wrap; align-items:center; gap:3px;
-  max-width:calc(100% - 80px); pointer-events:none;
+  display:flex; flex-wrap:wrap; align-items:center; gap:5px;
+  max-width:calc(100% - 16px); pointer-events:none;
 }
+.yard-tools { display:contents; }
+.bench-readouts:has(.draft-read) .yard-caption[data-blocked=false] { display:none; }
+.design-overlay .yard-level { stroke:#ff9368; stroke-width:3px; fill:#be362c55; }
+.yard-caption { max-width:100%; overflow-wrap:anywhere; }
 .yard-tools .btn { pointer-events:auto; }
 .yard-caption, .bench-reading, .bench-hint {
   background:#192627; color:#fff0cd;
@@ -1327,12 +1338,16 @@ polygon.bench-stencil {
 .trap-designer .bench-detail .ground-tip {display:block;line-height:1.28;color:#45311c;}
 .trap-designer:has([aria-label='Designer help'][aria-pressed=true]) :is(button,select,input,summary) {cursor:help;}
 @container workbench (max-width: 690px) {
-  .yard-tools {max-width:calc(100% - 64px);top:4px;left:4px;}
+  .bench-readouts {top:4px;left:4px;gap:3px;}
   .trap-designer .yard-tools .btn {padding-inline:7px;font-size:15px;}
-  .yard-caption {padding:4px 8px;font-size:14px;}
+  .yard-caption {padding:4px 8px;font-size:16px;}
 }
 @container workbench (width < 715px) or (height < 345px) {
+  .bench-readouts {max-width:calc(100% - 64px);}
   .bench-reading {right:56px;bottom:8px;}
+}
+@container workbench (height < 190px) {
+  .bench-readouts {max-width:calc(100% - 106px);}
 }
 
 .cut-list { display:grid; gap:.65em; padding:.35em; align-content:start; width:100%; grid-column:1/-1; }

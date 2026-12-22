@@ -22,6 +22,7 @@ export interface TrapPlan {
 const key = 'trap-plans-v1';
 const title = (s: string) => s.trim().slice(0, 40).trimEnd();
 const base = (p: Piece) => p.y - aabbHalf(obb(p))[1];
+export const trapFoot = (p: Piece) => !p.sling && !p.mounted && Math.abs(base(p)) < TOUCH;
 const top = (p: Piece) => p.y + aabbHalf(obb(p))[1];
 const eligible = (p: Piece) => !p.fixed && isKind(p.kind) && ['wood', 'stone', 'trap'].includes(SPEC[p.kind].mat);
 const round = (n: number) => +n.toFixed(6);
@@ -167,7 +168,7 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
 }
 
 export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario, supplies?: BuildingSupplies):
-    { ghosts: Ghost[]; next: Blueprint; error: string | null } {
+    { ghosts: Ghost[]; next: Blueprint; error: string | null; uneven?: { first: number; other: number; rise: number } } {
   if (!validTrapPlan(plan) || ![at.x, at.z, at.yaw].every(Number.isFinite))
     return { ghosts: [], next: bp, error: 'This trap blueprint is incomplete' };
   const a = at.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -179,20 +180,26 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     pieces.push({ ...p, id, x: round(at.x + p.x * c + p.z * s), z: round(at.z + p.z * c - p.x * s),
       yaw: ((p.yaw + at.yaw) % 360 + 360) % 360 });
   }
-  const foot = pieces.find(p => !p.sling && !p.mounted && Math.abs(base(p)) < TOUCH);
+  const foot = pieces.find(trapFoot);
   // A completely loose design falls from its drawn height above the
   // surface under its lowest part, even when placed on a raised plateau.
   const datum = foot ?? pieces.reduce((low, p) => base(p) < base(low) ? p : low);
   const floor = groundUnder(obb(datum), sc.terrain);
   let error: string | null = null;
+  let uneven;
   for (const p of pieces) {
     if (p.cargo) p.cargo = ids.get(p.cargo)!;
     if (p.sling) {
       const { left, right, rear } = p.sling;
       p.sling = { ...p.sling, left: ids.get(left)!, right: ids.get(right)!, ...(rear && { rear: ids.get(rear)! }) };
     }
-    if (!p.sling && !p.mounted && Math.abs(base(p)) < TOUCH && Math.abs(groundUnder(obb(p), sc.terrain) - floor) >= TOUCH)
-      error ??= 'Choose level ground for the trap';
+    if (!uneven && trapFoot(p)) {
+      const rise = groundUnder(obb(p), sc.terrain) - floor;
+      if (Math.abs(rise) >= TOUCH) {
+        uneven = { first: pieces.indexOf(datum), other: pieces.indexOf(p), rise };
+        error = 'Move the supports onto level ground';
+      }
+    }
     p.y = round(p.y + floor);
   }
   const taken = new Set(bp.fastenings.map(f => f.id)), joints=new Map<string,string>();
@@ -254,7 +261,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   for (const u of bp.units) error ??= unitError(u, pieces, [], sc);
   if (supplies) error ??= constructionIssue({pieces, fastenings}, supplies);
   error ??= runError(next, sc);
-  return { ghosts: pieces.map(piece => ({ piece, error })), next: error ? bp : next, error };
+  return { ghosts: pieces.map(piece => ({ piece, error })), next: error ? bp : next, error, uneven };
 }
 
 export async function loadTrapPlans(): Promise<TrapPlan[]> {
