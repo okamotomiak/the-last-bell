@@ -3,7 +3,7 @@ import type { SurvivalState } from '../sim/survival.ts';
 import { ghosts, type Ghost } from './editing.ts';
 import { preview } from './preview.ts';
 
-export const extendible = (p: Piece) => !p.fixed && (p.kind === 'post' || p.kind === 'stone' || p.kind === 'block');
+export const extendible = (p: Piece) => !p.fixed && !p.round && (p.kind === 'post' || p.kind === 'stone' || p.kind === 'block');
 
 /** Extend one course from its existing end. The anchor is already paid for.
  * Skip the usual freehand rectangle and never silently accept a shorter run. */

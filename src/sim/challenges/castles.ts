@@ -22,7 +22,7 @@ export const CASTLES: Record<string, Scenario> = {
   narrows: {
     id: 'narrows', version: 1, name: 'The Old Narrows', lesson: 'A great wall with one poor patch', seed: 211,
     brief: 'One wall shuts the whole gorge. Long ago a piece of it fell, and somebody filled the hole with timber. Heavy stones can bring down a tower or open a fresh breach. Keep soldiers in reserve. The castle is built, so all you can add is traps and soldiers.',
-    goal: { type: 'trapped', n: 60 }, budget: 220, thrift: 180, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
+    goal: { type: 'trapped', n: 60 }, budget: 450, thrift: 319, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
     duration: 170, objective: true,
     terrain: [
       solid(undefined, -24, -19, -6, 2.4, 9), solid(undefined, 19, 24, -6, 2.4, 8),
@@ -47,7 +47,7 @@ export const CASTLES: Record<string, Scenario> = {
   lantern: {
     id: 'lantern', version: 1, name: 'Lantern Hill', lesson: 'Three streets, three stands', seed: 223,
     brief: 'A town on a rock in the sea, three streets high, with the bell under its spire. The gate, walls and even the abbey can fall under bombardment. What matters is how many of them are left at the top of the stairs.',
-    goal: { type: 'lost', n: 16 }, budget: 260, thrift: 215, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
+    goal: { type: 'lost', n: 16 }, budget: 520, thrift: 357, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
     duration: 190, objective: true,
     terrain: [
       tower(-21.3, -1.2, 2.8, 6.4, SLATE), ...rampart(-18.4, -11.3, 0, 3.7), tower(-9.4, -0.8, 1.9, 5.6), ...rampart(-7.5, -5.9, 0, 3.7), tower(-4.2, 0.4, 1.7, 7.6, SLATE),

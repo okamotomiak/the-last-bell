@@ -8,7 +8,7 @@ import type { OilSpill } from './traps.ts';
 import {
   parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
-  suspensionError, riseShare, fasteningCost,
+  suspensionError, priceShare, fasteningCost,
 } from './model.ts';
 import { readScars } from './wounds.ts';
 import { readHeld } from './veterans.ts';
@@ -33,7 +33,7 @@ export const houseRoom = (site: Site, lofts: boolean) =>
   BASE.house + (site.expanded ? HOUSE_UPGRADE.places : 0) + (lofts ? 1 : 0);
 export const PRICE: Record<Kind | UnitKind, Price> = {
   post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
-  ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 8 }, caltrops: { stone: 5 }, pit: wood(6), snare: wood(3), oil: { wood: 3, food: 8 }, logroll: wood(14),
+  ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 16 }, caltrops: { stone: 10 }, pit: wood(12), snare: wood(6), oil: { wood: 6, food: 16 }, logroll: wood(40),
   house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, pile: wood(10), study: wood(26), barracks: wood(20), healer: { wood: 24, stone: 14 },
   archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, villager: {},
 };
@@ -98,7 +98,7 @@ export const add = (a: Price, b: Price, k = 1): Price => { const o: Price = { ..
 export const times = (a: Price, k: number): Price => add({}, a, k);
 export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
 export function materialPrice(p: Piece) {
-  const result=times(PRICE[p.kind],riseShare(p));
+  const result=times(PRICE[p.kind],priceShare(p));
   if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
   return p.gear?add(add(result,{wood:hardwareCost(p.gear)}),contents(p.gear.kind)):result;
 }

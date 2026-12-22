@@ -76,7 +76,7 @@ function Challenges() {
     </Page>
   );
 }
-const LEVELS: [Difficulty, string, string, string][] = [['easy', 'Easy', '260 credits to start', 'Fewer raiders and better pay'], ['normal', 'Normal', '200 credits to start', 'The siege as it was meant'], ['hard', 'Hard', '150 credits to start', 'More raiders and less to spend']];
+const LEVELS: [Difficulty, string, string, string][] = [['easy', 'Easy', '360 credits to start', 'Fewer raiders and better pay'], ['normal', 'Normal', '280 credits to start', 'The siege as it was meant'], ['hard', 'Hard', '210 credits to start', 'More raiders and less to spend']];
 function SurvivalMenu() {
   const [army, setArmy] = useState<Army>('classic');
   const { bests, begin, open } = usePick('bests', 'begin', 'open'), [old, setOld] = useState<SurvivalState | null>(null), [ask, setAsk] = useState<Difficulty | null>(null);

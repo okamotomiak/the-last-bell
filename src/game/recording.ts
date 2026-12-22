@@ -9,6 +9,8 @@ import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, type Blueprint, t
 /** Everything needed to show a run again. Live view and replay both read from this. */
 export interface Recording {
   id: number;
+  /** Joins tied again while it ran → the tick, so a mended join is not drawn broken. */
+  retied?: Record<string, number>;
   /** attempt number in this yard */
   n?: number;
   /** simulator: the rules of this run, in words */
@@ -33,9 +35,14 @@ export interface Recording {
   result: Result | null;
   ended: boolean;
 }
+/** What the drawing and the break list know a join by: the pair it holds, or itself for a hinge. */
+export const tieKey = (f: Pick<Fastening, 'id' | 'a' | 'b' | 'hinge'>) => f.hinge ? 'hinge:' + f.id : [f.a, f.b].sort().join('|');
+/** What a released join was made of. Undefined for ropes and chains between parts, which break in their own way. */
+export const joinKind = (r: Recording, e: SimEvent) => { const f = e.tie ? r.blueprint.fastenings.find(q => q.id === e.tie) : undefined; return f?.cable || f?.rig ? undefined : f?.kind; };
 /** The Long Siege: something went up or was untied while it ran. */
 export function addBuilt(r: Recording, list: { tick?: number; pieces: Piece[]; fastenings: Fastening[]; untied: string[] }[]) {
   if (!list.length) return;
+  for (const op of list) for (const f of op.fastenings) if (!f.cable) (r.retied ??= {})[tieKey(f)] = op.tick ?? headTick(r);
   // Crossings can happen between orders, or twice in one worker batch.
   // Preserve the actual physics tick of each change for backward seeks.
   if (list.length > 1 && list.some(op => op.tick !== undefined)) {
@@ -206,6 +213,8 @@ export class Index {
   kids = new Map<number, number[]>();
   /** "a|b" of the original pieces → tick their fastening let go */
   released = new Map<string, number>();
+  /** The same key → where it parted */
+  breaks = new Map<string, V3>();
   ties = new Map<string, SimEvent[]>();
   devices = new Map<string,SimEvent[]>();
   mechanismAt(b:BodyMeta,tick:number){
@@ -219,8 +228,13 @@ export class Index {
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
   marks: SimEvent[] = [];
+  /** where round stones ran along the ground */
+  rolls: Thump[] = [];
+  private rolled = new Map<number, V3>();
   /** when each timber broke, unless a flying stone did it */
   snaps = new Map<string, number>();
+  /** every timber that broke, oldest first */
+  splits: SimEvent[] = [];
   /** first tick of every big fall: much of the castle giving way within a third of a second */
   falls: number[] = []; private going: [number, number][] = [];
   private fall(e: SimEvent) {
@@ -235,8 +249,8 @@ export class Index {
   private sooty = new Map<string, Set<string>>();
   soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
   /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
-  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud') {
-    if (this.r.scenario.village || y > 1.5 || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < 0.8)) return;
+  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut') {
+    if (this.r.scenario.village || y > 1.5 || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
     let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
     this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z] });
   }
@@ -328,8 +342,9 @@ export class Index {
         const events = this.ties.get(e.tie);
         if (events) events.push(e); else this.ties.set(e.tie, [e]);
       }
-      if (e.type === 'release' && e.tie) this.released.set('hinge:' + e.tie, e.tick);
-      if (e.type === 'release' && !e.device && e.other) this.released.set([rootId(e.id), rootId(e.other)].sort().join('|'), e.tick);
+      if (e.type === 'split') this.splits.push(e);
+      if (e.type === 'release' && e.tie) { this.released.set('hinge:' + e.tie, e.tick); this.breaks.set('hinge:' + e.tie, e.pos); }
+      if (e.type === 'release' && !e.device && e.other) { const key = [rootId(e.id), rootId(e.other)].sort().join('|'); this.released.set(key, e.tick); this.breaks.set(key, e.pos); }
       else if (e.type === 'ignite') {
         this.dirty(e.tick, e.pos, 'ash');
         for (const p of r.blueprint.pieces) if (isStone(p.kind) && Math.hypot(p.x - e.pos[0], p.z - e.pos[2]) < 1.7 && p.y > e.pos[1] - 1 && p.y < e.pos[1] + 2.5) this.sooty.set(p.id, (this.sooty.get(p.id) ?? new Set()).add(rootId(e.id)));
@@ -421,6 +436,14 @@ export class Index {
         vx = (b.xf[o] - a.xf[o]) / QP / d1,
         vz = (b.xf[o + 2] - a.xf[o + 2]) / QP / d1,
         sp = Math.hypot(vx, vy, vz);
+      if (m.round && m.dims[0] === m.dims[1] && sp > 0.9 && Math.abs(vy) < 0.7 && b.xf[o + 1] / QP < m.dims[0] / 2 + 0.12) {
+        const p: V3 = [b.xf[o] / QP, 0.05, b.xf[o + 2] / QP], old = this.rolled.get(s);
+        if (!old || Math.hypot(p[0] - old[0], p[2] - old[2]) > 0.32) {
+          this.rolled.set(s, p);
+          this.rolls.push({ tick: b.tick, p, v: [vx, vy, vz], power: Math.min(1, sp / 6) * m.dims[0], slot: s, stone: true });
+          this.dirty(b.tick, p, 'rut');
+        }
+      }
       if (sp < 2.2) continue;
       // First fast crossing of the surface, even when water slows the
       // stone gradually. A submerged impact must not kick up dry dust.

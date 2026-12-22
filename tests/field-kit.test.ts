@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { pen } from '../src/game/view/batch.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
@@ -22,7 +23,7 @@ async function readKit() {
       assert.ok(blob.size > 0);
       return { width: 512, height: 512 };
     };
-    const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '');
     return prepareKit(gltf.scene);
   } finally {
     if (self === undefined) delete globals.self;
@@ -110,6 +111,26 @@ test('normalized kit preserves block joins, timber lengths and hinge extents', (
     geo.computeBoundingBox();
     const size = geo.boundingBox!.getSize(new Vector3());
     assert.ok(size.distanceTo(new Vector3(...bounds)) < 0.001, name);
+  }
+});
+
+test('what rests on a deck, shield or block touches the wood or stone that is drawn', () => {
+  const ray = new Raycaster(), skin = new MeshBasicMaterial({ side: DoubleSide });
+  for (const [name, axis, side] of [
+    ['deck', 1, 1], ['deck', 1, -1], ['merlon', 2, 1], ['merlon', 2, -1],
+    ['ashlar', 1, 1], ['ashlar', 1, -1], ['great', 1, 1], ['great', 1, -1],
+  ] as const) {
+    const mesh = new Mesh(kit.get('body_' + name)!.geometry, skin), [a, b] = [0, 1, 2].filter((i) => i !== axis);
+    const faces: number[] = [];
+    for (let i = 0; i < 12; i++) for (let k = 0; k < 12; k++) {
+      const from = new Vector3().setComponent(axis, side * 3), way = new Vector3().setComponent(axis, -side);
+      from.setComponent(a, (i + 0.5) / 12 - 0.5).setComponent(b, (k + 0.5) / 12 - 0.5);
+      ray.set(from, way);
+      const hit = ray.intersectObject(mesh)[0];
+      if (hit) faces.push(side * hit.point.getComponent(axis));
+    }
+    const middle = faces.sort((x, y) => x - y)[faces.length >> 1];
+    assert.ok(Math.abs(middle - 0.5) < 0.06, `${name} ${side} is drawn at ${middle.toFixed(2)} of 0.5`);
   }
 });
 

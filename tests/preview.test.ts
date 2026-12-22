@@ -40,7 +40,7 @@ test('one beam on three posts quotes all three new joints without billing the po
   const beam = plan(yard, [...posts, ['beam', 0, -2.4]]).pieces.at(-1)!;
   const tag = preview([{ piece: beam, error: null }], bp, yard, 'rope', false)!;
   assert.equal(tag.breakdown, '3 + 3 for ties = ');
-  assert.equal(tag.price, '6 credits · 69 left');
+  assert.equal(tag.price, '6 credits · 89 left');
   assert.match(tag.detail, /3 rope ties/);
 });
 test('invalid and cancelled previews never offer a purchase', () => {

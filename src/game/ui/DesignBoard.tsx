@@ -83,6 +83,8 @@ export type DesignBoardProps = {
   guide?: { parts: Piece[]; preview?: Piece; points: V3[]; target: number; place: () => void };
   yard?: Yard;
   yardTools?: React.ReactNode;
+  /** sits beside Stress and Path */
+  corner?: React.ReactNode;
   pickArea?: (pt: Centre) => void;
   bp: Blueprint;
   coach?: Coach;
@@ -1085,6 +1087,7 @@ export function DesignBoard(props: DesignBoardProps) {
               Path
             </button>
           )}
+          {props.corner}
         </div>
         {targets && !film && (
           <small>

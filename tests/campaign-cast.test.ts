@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Mesh, SkinnedMesh, Texture, Vector3 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import sharp from 'sharp';
 import { loadLeads } from '../src/game/campaign/leads.js';
@@ -11,7 +12,7 @@ import { company } from '../src/game/campaign/company.js';
 const cast = ['Aldwyn', 'Brannoc', 'Ilse', 'Mardek', 'Teodor', 'Varen'];
 // Node has no ImageBitmap. Decode the embedded image separately, leaving
 // Three's parsing of every mesh attribute and bind transform intact.
-const parser = new GLTFLoader().register(() => ({
+const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({
   name: 'localTexture',
   loadTexture: async () => new Texture(),
 }));

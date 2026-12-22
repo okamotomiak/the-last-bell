@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Mesh, MeshStandardMaterial, SkinnedMesh, Texture } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import sharp from 'sharp';
 import { capable, detailLibrary } from '../src/game/campaign/detail.js';
@@ -23,7 +24,7 @@ const counts = {
   guard: 17286,
   villager: 79640,
 };
-const parser = new GLTFLoader().register(() => ({
+const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({
   name: 'inMemoryTexture',
   loadTexture: async () => new Texture({ width: 2048, height: 2048 } as HTMLImageElement),
 }));

@@ -1,11 +1,12 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import { fateAt, parted } from './gore.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { MOAT } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
-import { POSE, alive, frameAt, indexOf, pose, since, type Recording, type Thump } from '../recording.ts';
+import { POSE, alive, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { sole, stainHeight } from './contact.ts';
@@ -108,7 +109,7 @@ export class Particles {
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.a = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, this.a[i]));
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor /* over 1 tells the last pass where fire is */ });
     this.mesh = new THREE.InstancedMesh(g, mat, this.cap); this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.mesh.renderOrder = 5; this.mesh.count = 0;
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
@@ -127,7 +128,7 @@ export class Particles {
     n = Math.ceil(n * this.density * (this.reduced ? .2 : 1)); for (let i = 0; i < n; i++) {
       const life = 0.7 + hash(key, i * 5) * 1.3; if (s > life) continue; const a = hash(key, i * 5 + 1) * 6.283, k = v * (0.3 + hash(key, i * 5 + 2) * 0.9), vy = v * (0.25 + hash(key, i * 5 + 3) * 0.85) + dy, vx = Math.cos(a) * k * 0.6 + dx, vz = Math.sin(a) * k * 0.6 + dz;
       let t = s, y = p[1] + vy * s - 4.9 * s * s; if (y < GROUND) { t = (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, p[1] - GROUND))) / 9.8; y = GROUND; }
-      if (this.fragments >= (this.reduced ? 12 : 96)) return;
+      if (this.fragments >= (this.reduced ? 12 : this.gore ? 220 : 96)) return;
       this.fragments++;
       this.put(CHIP, p[0] + vx * t, y, p[2] + vz * t, size * (0.5 + hash(key, i * 5 + 4)), cols[i % cols.length], Math.min(1, (life - s) * 4), 0, i + (t < s ? 0 : s * 9 * (i % 2 ? 1 : -1)), i % 3);
     }
@@ -177,6 +178,8 @@ export class Particles {
       }
     }
   }
+  /** What held the join that is breaking now. Lines and catches have none. */
+  private kind?: string;
   private event(e: SimEvent, s: number, k: number) {
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
@@ -192,7 +195,7 @@ export class Particles {
       case 'smoulder': this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
       case 'split':
-        this.dust(p, s, k, 4, cDUST, .42, .32, .3, .21, .58);
+        this.dust(p, s, k, 9, cDUST, .6, .4, .4, .3, .8);
         this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.4, .05, 0, -.7);
         break;
       case 'fracture':
@@ -206,7 +209,15 @@ export class Particles {
           }
         }
         this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 9 * w, cSTONE, 2.3, .057, 0, -.75); this.sparks(p, s, k, 8, cMORTAR, 3); break;
-      case 'release': if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, treatment(4) ? 5 : 2, cROPE, 1.9, .035, 0, -.5); break;
+      case 'release':
+        if (this.kind) {
+          if (!this.reduced && s < .2) this.put(HALO, p[0], p[1], p[2], .3 + 2.4 * s, cGLOW[0], .75 * (1 - s / .2) ** 2, .9);
+          if (this.kind === 'iron') { this.sparks(p, s, k, this.reduced ? 5 : 18, cGLOW, 4.2, .5, 9); this.chips(p, s, k, 5, cWOOD, 2.2, .03); this.dust(p, s, k, 4, cDUST, .3, .26, .3, .2, .6); }
+          else if (this.kind === 'rope') { this.chips(p, s, k, 16, cROPE, 2.4, .034, 0, .2); this.dust(p, s, k, 7, cROPE, .42, .24, .38, .2, .7); }
+          else { this.dust(p, s, k, 14, cSTONE, .9, .5, .5, .3, 1.3); this.chips(p, s, k, 14, cSTONE, 2.2, .045); }
+          break;
+        }
+        if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, treatment(4) ? 5 : 2, cROPE, 1.9, .035, 0, -.5); break;
       case 'chop':
         if (e.power) {
           this.chips(p, s, k, 13, cWOOD, 3, .055);
@@ -293,6 +304,7 @@ export class Particles {
   }
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
   private blood(r: Recording, tick: number) {
+    this.spurts(r, tick);
     const ix = indexOf(r), fi = frameAt(r, tick);
     const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false) => {
       radius *= .78 + .32 * seed;
@@ -344,6 +356,18 @@ export class Particles {
       }
     }
   }
+  /** What the worst deaths add: a wide burst, a pumping stump, and a splash where a falling body lands. */
+  private spurts(r: Recording, tick: number) {
+    const ix = indexOf(r);
+    for (let i = since(r.events, tick - 6 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) {
+      const e = r.events[i], f = e.type === 'down' ? fateAt(r, e.id, tick) : undefined, slot = ix.slot.get(e.id); if (!f || slot === undefined) continue;
+      const at = (t: number, up: number) => pose(r, slot, t, frameAt(r, t), this.buf) ? [this.buf[0], this.buf[1] + up, this.buf[2]] : null;
+      const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f);
+      if ((open || f.flat) && s < 2) { const p = at(f.tick, f.burst || f.off === 'head' ? 0.65 : 0.1); if (p) { this.chips(p, s, k, 46, cBLOOD, 3.4, 0.036, 0, f.flat ? -0.6 : 0.9); this.dust(p, s, k + 3, 7, cBLOOD, 0.75, 0.42, 0.55, -0.35, 0.9); } }
+      if (open) for (let j = 1; j < 7; j++) { const t = f.tick + j * 13; if (tick < t || tick > t + 90) continue; const p = at(t, 0.15); if (p) this.chips(p, (tick - t) / HZ, k + j * 11, 11 - j, cBLOOD, 0.8, 0.026, 0, 1.5 - j * 0.15); }
+      const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0); if (p) this.chips(p, (tick - hit) / HZ, k + 5, 34, cBLOOD, 2.2, 0.03, 0, 0.3); }
+    }
+  }
   private tone = new THREE.Color();
   private rut = lin('#46331f');
   private soot = lin('#201b16');
@@ -376,7 +400,7 @@ export class Particles {
   play(r: Recording, tick: number, ghost = 0) {
     this.tracks(r, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;
@@ -397,6 +421,7 @@ export class Particles {
       if (e.bash || e.result === 'evade') this.dust([e.pos[0], Math.max(.03, e.pos[1] - 1.25), e.pos[2]], age, key, 4, cDUST, .32, .18, .34, .17, .36);
     }
     for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot); }
+    if (!this.reduced) for (i = since(ix.rolls, tick - 126); i < ix.rolls.length; i++) { const t = ix.rolls[i]; if (t.tick > tick) break; const s = (tick - t.tick) / HZ, k = t.tick * 13 + t.slot; this.dust(t.p, s, k, 5 + t.power * 6, cDUST, 0.5 + t.power * 0.7, 0.42 + t.power * 0.6, 0.42 + t.power * 0.3, 0.7); if (t.power > 0.15) this.chips(t.p, s, k, 4, cDUST, 1.4 + t.power, 0.035); }
     const fi = frameAt(r, tick); for (const b of r.bodies) if (b && b.kind === 'boulder' && alive(b, tick)) for (let j = 1; j < 9; j++) { // a pale streak behind a flying stone
       const f = r.frames[fi - j], g = r.frames[fi - j + 1], o = b.slot * STRIDE; if (!f || !g || b.slot >= f.n || f.tick < b.born) break; const x = f.xf[o] / QP, y = f.xf[o + 1] / QP, z = f.xf[o + 2] / QP, vx = g.xf[o] / QP - x, vy = g.xf[o + 1] / QP - y, vz = g.xf[o + 2] / QP - z; if (vx * vx + vy * vy + vz * vz < 0.12) continue;
       this.put(SPARK, x, y, z, b.dims[0] * 0.9 * (1 - j / 10), cDUST[2], 0.13 * (1 - j / 9), 0, 0, 0, vx, vy, vz, 0.6);

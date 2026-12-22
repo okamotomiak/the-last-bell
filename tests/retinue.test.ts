@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Matrix4 } from 'three';
 import { newWalk } from '../src/game/view/people.ts';
@@ -10,7 +11,7 @@ import { Painter } from '../src/game/view/painter.ts';
 import { prepareRetinue } from '../src/game/view/retinue.ts';
 
 const bytes = await readFile(new URL('../public/retinue.glb', import.meta.url));
-const pack = prepareRetinue((await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')).scene);
+const pack = prepareRetinue((await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '')).scene);
 
 test('each retinue part installs on one socket with a single draw group', () => {
   const painter = new Painter();

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ghosts, place, spotFor, type Brush } from '../src/game/editing.ts';
 import { readDesign, siegeScenario, SIEGE0 } from '../src/game/siege.ts';
 import { plan } from '../src/sim/layout.ts';
-import { placementError, SPEC } from '../src/sim/model.ts';
+import { aabbHalf, obb, placementError, unitError } from '../src/sim/model.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SETTLE } from '../src/sim/tune.ts';
 import { RAPIER } from './lab.ts';
@@ -13,28 +13,37 @@ for (const large of [false, true]) {
   const sc = siegeScenario(siege);
   const empty = plan(sc, []);
   const post: Brush = { tool: 'post', yaw: 0, roll: null, lift: 0, fastenWith: 'rope' };
-  const aim = (x: number) => spotFor(post, { x, z: 0, y: 0, id: null, n: [0, 1, 0] }, empty, sc);
+  const aim = (x: number, tool: Brush['tool'] = 'post') => spotFor({ ...post, tool }, { x, z: 0, y: 0, id: null, n: [0, 1, 0] }, empty, sc);
   const width = sc.yard.x1 - sc.yard.x0;
 
-  test(`A snapped wall across the ${width} m Sandbox closes both flanks in either direction`, () => {
-    for (const sign of [1, -1]) {
-      const line = ghosts(post, aim(sign * sc.yard.x0), aim(sign * sc.yard.x1), empty, sc);
-      assert.ok(line.every(g => !g.error));
-      const built = place(line, sc)(empty);
-      const { bp } = readDesign({ ...built, siege }, SIEGE0);
-      assert.equal(bp.pieces.length, line.length);
-      for (const end of [bp.pieces[0], bp.pieces.at(-1)!]) {
-        assert.equal(Math.abs(end.x) + SPEC.post.size[0] / 2, sc.yard.x1);
-        assert.equal(placementError({ ...end, x: Math.sign(end.x) * sc.yard.x1 }, [], sc), 'Outside the build area');
+  // Stone rows stop at 24 pieces, so the 28 m yard takes two drags of those.
+  for (const tool of ['post', 'stone', 'block', 'gate'] as const) if (!large || tool === 'post' || tool === 'gate')
+    test(`A row of ${tool}s across the ${width} m Sandbox runs into the bank at both ends`, () => {
+      const half = aabbHalf(obb({ kind: tool, x: 0, y: 0, z: 0, yaw: 0 }))[0];
+      // aimed at the bank, at the yard's edge, and a little short of it
+      for (const [from, to] of [[-1.05, 1.05], [1, -1], [-1, 1], ...(tool === 'gate' ? [] : [[-0.96, 0.96], [0.93, -0.95]])]) {
+        const line = ghosts({ ...post, tool }, aim(from * sc.yard.x1, tool), aim(to * sc.yard.x1, tool), empty, sc);
+        const built = place(line.filter(g => !g.error), sc)(empty), { bp } = readDesign({ ...built, siege }, SIEGE0), at = bp.pieces.map(p => p.x);
+        const slit = tool === 'post' || tool === 'stone' ? 0.01 : 0.45; // wide pieces may leave less than anyone can pass
+        assert.ok(Math.min(...at) - half <= sc.yard.x0 + slit && Math.max(...at) + half >= sc.yard.x1 - slit, `${tool} ${from} ${to}`);
+        const sim = new Simulation(RAPIER, bp, sc);
+        try {
+          for (let t = 0; t < SETTLE; t++) sim.step();
+          for (const r of [0.25, 0.35]) assert.equal(sim.nav.path(0, 5, 0, -4, r, 0, 4).ok, false, `${tool} ${from} ${to}`);
+        } finally { sim.free(); }
       }
-      const sim = new Simulation(RAPIER, bp, sc);
-      try {
-        for (let t = 0; t < SETTLE; t++) sim.step();
-        assert.equal(sim.nav.path(0, 5, 0, -4, .35, 0, 4).ok, false);
-      } finally {
-        sim.free();
-      }
-    }
+      assert.equal(placementError({ id: 'x', kind: tool, x: sc.build.x1, y: 1.2, z: 0, yaw: 0 }, [], sc), 'Outside the build area');
+    });
+
+  test(`Nobody stands or walks in the bank of the ${width} m Sandbox`, () => {
+    assert.equal(unitError({ id: 'archer-1', kind: 'archer', x: sc.yard.x1 + 0.5, y: 0, z: 0, yaw: 0 }, [], [], sc), 'Outside the yard');
+    const sim = new Simulation(RAPIER, empty, { ...sc, groups: [{ t: 0, count: 6 }] });
+    try {
+      for (let t = 0; t < SETTLE + 120; t++) sim.step();
+      const men = sim.units.list.filter(u => u.side === 'raid'); assert.ok(men.length);
+      for (const u of men) u.b.rb.setLinvel({ x: 40, y: 4, z: 0 }, true);
+      for (let t = 0; t < 60; t++) { sim.step(); for (const u of men) if (!u.b.gone) assert.ok(u.x <= sc.yard.x1); }
+    } finally { sim.free(); }
   });
 
   test(`The ${width} m Sandbox still lets footmen flank a wall that stops short`, () => {

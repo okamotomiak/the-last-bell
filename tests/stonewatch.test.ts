@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Box3, Matrix4, Vector3 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CastleView } from '../src/game/view/castle.ts';
 import { Painter, stillThings, type PaintState } from '../src/game/view/painter.ts';
@@ -20,7 +21,7 @@ async function readPack() {
       assert.ok(blob.size > 0);
       return { width: 512, height: 512 };
     };
-    const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '');
     return prepareModels(gltf.scene);
   } finally {
     if (self === undefined) delete globals.self;

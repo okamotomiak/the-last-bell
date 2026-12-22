@@ -131,11 +131,13 @@ export function work(op: Op, cursor: XY | undefined, ctx: { bp: Blueprint; ids: 
     }
   }
   delta = delta.map(round) as V3;
+  const change = shiftParts(bp, ids, delta), now = change.bp.pieces.find((q) => q.id === p.id);
+  if (now && delta[1] && centre(now)[1] === from[1]) delta[1] = 0; // footed parts stay down, so the readout does too
   const shown = (op.axis ?? [0, 1, 2]).map((i) => {
     const n = tidy(dot(delta, direction(i, p, op.local)));
     return op.axis?.length === 1 ? n : names[i] + ' ' + n;
   });
-  return done(shiftParts(bp, ids, delta), 'Move' + (op.axis?.length === 1 ? label : op.local ? ' (own axes)' : '') + ' · ' + shown.join(' · ') + ' m');
+  return done(change, 'Move' + (op.axis?.length === 1 ? label : op.local ? ' (own axes)' : '') + ' · ' + shown.join(' · ') + ' m');
 }
 
 /** The arrows, rings and cubes for a selection, in screen space. Ones seen end on are left out. */

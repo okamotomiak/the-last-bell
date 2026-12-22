@@ -23,6 +23,8 @@ import {
   type Fastening,
   type Piece,
   type V3,
+  canRound,
+  roundStone,
 } from '../sim/model.ts';
 import { add, anglesOf, axisQ, dot, len, mul, qinv, qmul, rot, sub } from '../sim/math.ts';
 import { hingeSeat } from '../sim/hinge.ts';
@@ -46,6 +48,7 @@ export function measures(p: Piece): Measure[] {
             ['Width', 2, 0.25],
           ]
         : [];
+  if (p.round) return [['Diameter', 0, 0.05]];
   if (p.kind === 'post')
     return [
       ['Post height', 1, 0.2],
@@ -73,6 +76,7 @@ export function sized(p: Piece, axis: Axis, value: number): Piece {
   cut[axis] = round(value);
   if (p.kind === 'post') cut[2] = cut[0];
   if (horizontalLog(p)) cut[2] = cut[1];
+  if (p.round) cut.fill(cut[axis]);
   const next = { ...p, cut };
   delete next.postHeight;
   return next;
@@ -90,12 +94,15 @@ export type StockBrush = {
   settings?: Partial<Record<Fitting, Gear>>;
   manual?: boolean;
   lift?: number;
+  /** stones only: dress them to a ball */
+  round?: boolean;
 };
-export function brushPart(bp: Blueprint, b: StockBrush) {
+export function brushPart(bp: Blueprint, b: StockBrush): Piece {
   const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
   if (p.tree || p.kind === 'gate' || p.kind === 'logroll') return p;
   if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
+  if (b.round && canRound(p)) return p.cut.every((n) => n === p.cut![0]) ? { ...p, round: true } : roundStone(p);
   if (canTilt(p) && p.kind !== 'brace' && b.tilt) p.roll = b.tilt;
   if (canTilt(p) && b.lean) p.pitch = b.lean;
   delete p.postHeight;
@@ -219,17 +226,69 @@ export function attachBrace(bp: Blueprint, a: Knot, b: Knot, thickness: number, 
   return { bp: { ...bp, pieces, fastenings } };
 }
 
-function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>): Change {
+/** Where a joint goes when its part changes size. It stays on its face and at the same
+ * share of the length, but a wider part does not push it sideways along that face. */
+function reface(p: Piece, q: Piece, k: V3): V3 {
+  const a = sizeOf(p),
+    b = sizeOf(q),
+    long = p.kind === 'post' ? 1 : 0;
+  const face = axes.reduce<Axis>((m, i) => (Math.abs(k[i]) / a[i] > Math.abs(k[m]) / a[m] ? i : m), 0);
+  return axes.map((i) => (i === face || (i === long && a[i] !== a[face]) ? (k[i] * b[i]) / a[i] : k[i])) as V3;
+}
+/** Everything joined to a resized part goes with it. A part held at its far end is
+ * stretched or trimmed instead, a post under a rising beam grows, and loose loads ride. */
+function follow(bp: Blueprint, map: Map<string, Piece>, ties: Fastening[], moving: Set<string>) {
+  const old = new Map(bp.pieces.map((p) => [p.id, p]));
+  const solid = ties.filter((f) => !f.cable && f.b !== ground);
+  const roots = new Set(ties.filter((f) => !f.cable && f.b === ground).map((f) => f.a));
+  const standing = new Set(roots);
+  for (const id of standing) for (const f of solid) if (f.a === id || f.b === id) standing.add(f.a === id ? f.b : f.a);
+  const spots = contacts(bp.pieces, []).filter((s) => s.b !== ground);
+  const joined = new Set(solid.map((f) => pairKey(f.a, f.b)));
+  for (const id of moving)
+    for (const s of spots) {
+      if (s.a !== id && s.b !== id) continue;
+      const other = s.a === id ? s.b : s.a,
+        q = map.get(other)!,
+        tied = joined.has(pairKey(id, other));
+      if (moving.has(other) || q.kind === 'brace' || q.tree) continue;
+      const rides = !standing.has(other) && q.y > s.p[1] && s.p[1] > old.get(id)!.y;
+      if (!tied && !rides) continue;
+      const delta = sub(knotAt(map.get(id)!, reface(old.get(id)!, map.get(id)!, local(old.get(id)!, s.p))), s.p);
+      if (len(delta) < 1e-6) continue;
+      if (roots.has(other)) {
+        // Its foot slides along the ground. If it carries the part, its head rises or drops too.
+        if (q.kind !== 'post' || tilted(q)) continue;
+        const top = local(old.get(other)!, s.p)[1] > sizeOf(q)[1] / 2 - 0.02,
+          rise = top && Math.abs(delta[1]) > 1e-6 && sizeOf(q)[1] + delta[1] > 0.2 ? delta[1] : 0;
+        if (!rise && Math.hypot(delta[0], delta[2]) < 1e-6) continue;
+        map.set(other, shifted(rise ? sized(q, 1, sizeOf(q)[1] + rise) : q, [delta[0], rise / 2, delta[2]]));
+      } else {
+        const held = solid.some((f) => (f.a === other && f.b !== id && standing.has(f.b) && !moving.has(f.b)) || (f.b === other && f.a !== id && standing.has(f.a) && !moving.has(f.a)));
+        const axis: Axis = q.kind === 'post' ? 1 : 0,
+          u = obb(q).ax[axis],
+          along = dot(delta, u),
+          end = Math.sign(dot(sub(s.p, centre(q)), u));
+        map.set(other, held && Math.abs(along) > 1e-6
+          ? shifted(sized(q, axis, sizeOf(q)[axis] + end * along), sub(delta, mul(u, along / 2)))
+          : shifted(q, delta));
+      }
+      moving.add(other);
+    }
+}
+
+function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>, refit = false): Change {
   const old = new Map(bp.pieces.map((p) => [p.id, p]));
   const map = new Map(pieces.map((p) => [p.id, p]));
   const fit = (id: string, k: V3) => rescale(old.get(id)!, map.get(id)!, k);
   if (resize) {
     // Follow solid joints from the edited member, then refit diagonal
     // braces between their two endpoints. A grounded post never floats.
+    if (refit) follow(bp, map, ties, moving);
     const roots = new Set(ties.filter((f) => !f.cable && f.b === ground).map((f) => f.a));
     const spots = contacts(bp.pieces, []);
     const edges = new Map(spots.map((s) => [pairKey(s.a, s.b), s.p]));
-    for (const id of moving) {
+    if (!refit) for (const id of moving) {
       for (const f of ties) {
         if (f.cable || f.b === ground || (f.a !== id && f.b !== id)) continue;
         const other = f.a === id ? f.b : f.a,
@@ -307,7 +366,8 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
   pieces = [...map.values()];
   for (const f of fastenings) {
     if (!f.cable) continue;
-    const spare = lengths.get(f.id)! - linePath(f, pieces);
+    // Refitting cuts a tight line to its new run. One with slack gives that up first.
+    const spare = refit ? (f.cable.slack ? Math.max(0, lengths.get(f.id)! - linePath(f, pieces)) : 0) : lengths.get(f.id)! - linePath(f, pieces);
     if (spare < -0.00001) return problem(bp, 'Line taut. Lengthen it or disconnect it to move farther.', f.id);
     f.cable.slack = round(Math.max(0, spare));
     if (!f.cable.slack) delete f.cable.slack;
@@ -340,6 +400,14 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
   return { bp: { ...bp, pieces, fastenings } };
 }
 
+/** Try the plain edit first. If something holds it back, take the attached parts and ropes along. */
+function yielding(p: Piece, axis: Axis, run: (refit: boolean) => Change): Change {
+  const plain = run(false);
+  if (!plain.reason) return plain;
+  const far = (c: Change) => Math.abs(sizeOf(c.bp.pieces.find((q) => q.id === p.id)!)[axis] - sizeOf(p)[axis]);
+  const fitted = run(true);
+  return !fitted.reason || far(fitted) > far(plain) + 0.001 ? fitted : plain;
+}
 function limited(bp: Blueprint, at: (t: number) => Change): Change {
   const full = at(1);
   if (!full.reason) return full;
@@ -363,6 +431,8 @@ function limited(bp: Blueprint, at: (t: number) => Change): Change {
 export function shiftParts(bp: Blueprint, ids: string[], delta: V3): Change {
   if (!ids.length || len(delta) < 0.000001) return { bp };
   const moving = new Set(ids);
+  // A hand never drags dead level. What is footed in the ground slides along it; only a straight lift is refused.
+  if ((delta[0] || delta[2]) && bp.fastenings.some((f) => !f.cable && f.b === ground && moving.has(f.a))) delta = [delta[0], 0, delta[2]];
   return limited(bp, (t) =>
     constrain(
       bp,
@@ -378,11 +448,11 @@ export function resizeParts(bp: Blueprint, ids: string[], axis: Axis, target: nu
   if (!primary || primary.tree || !Number.isFinite(target) || target < 0.05) return problem(bp, 'Choose a positive size.');
   const change = target - sizeOf(primary)[axis];
   if (Math.abs(change) < 0.000001) return { bp };
-  return limited(bp, (t) => {
+  return yielding(primary, axis, (refit) => limited(bp, (t) => {
     const moving = new Set<string>(),
       pieces: Piece[] = [];
     for (const p of bp.pieces) {
-      if (!ids.includes(p.id) || p.kind !== primary.kind || p.sawn !== primary.sawn || p.tree) {
+      if (!ids.includes(p.id) || p.kind !== primary.kind || p.sawn !== primary.sawn || p.round !== primary.round || p.tree) {
         pieces.push(p);
         continue;
       }
@@ -392,8 +462,15 @@ export function resizeParts(bp: Blueprint, ids: string[], axis: Axis, target: nu
       pieces.push(q);
       moving.add(p.id);
     }
-    return constrain(bp, pieces, bp.fastenings, true, moving);
-  });
+    return constrain(bp, pieces, bp.fastenings, true, moving, refit);
+  }));
+}
+/** Dresses the chosen stones to balls, or squares them again. A ball has no face to mortar, so its joints come free. */
+export function dressStones(bp: Blueprint, ids: string[], round: boolean): Change {
+  const moving = new Set(bp.pieces.filter((p) => ids.includes(p.id) && canRound(p) && !!p.round !== round).map((p) => p.id));
+  if (!moving.size) return { bp };
+  const ties = bp.fastenings.filter((f) => f.cable || !(moving.has(f.a) || moving.has(f.b)));
+  return constrain(bp, bp.pieces.map((p) => (moving.has(p.id) ? roundStone(p, round) : p)), ties, true, moving, true);
 }
 // Rotate about the low edge, going through flat when swapping ends.
 export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
@@ -475,6 +552,7 @@ export function sizeAlong(p: Piece, axis: V3): Measure | undefined {
   let i = own.indexOf(Math.max(...own)) as Axis;
   if (i === 2 && p.kind === 'post') i = 0;
   if (i === 2 && horizontalLog(p)) i = 1;
+  if (p.round) i = 0;
   return measures(p).find((m) => m[1] === i);
 }
 /** Blender's scale, in this part's own sizes. No axes means every size. */

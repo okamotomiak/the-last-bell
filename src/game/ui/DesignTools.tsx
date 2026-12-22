@@ -14,8 +14,8 @@ import {
   type Piece,
   type V3,
 } from '../../sim/model.ts';
-import { canTilt } from '../../sim/model.ts';
-import { brushPart, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
+import { canRound, canTilt } from '../../sim/model.ts';
+import { brushPart, dressStones, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
 import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
@@ -167,6 +167,12 @@ export function NumberStep({
     </div>
   );
 }
+const StoneShape = ({ round, set }: { round: boolean; set: (round: boolean) => void }) => (
+  <div className="bench-row" role="group" aria-label="Stone shape">
+    <button type="button" className="btn" aria-pressed={!round} onClick={() => round && set(false)}>Squared</button>
+    <button type="button" className="btn" aria-pressed={round} onClick={() => round || set(true)}>Round</button>
+  </div>
+);
 function Dimensions({ p, fit, change }: { p: Piece; fit?: boolean; change: (axis: 0 | 1 | 2, n: number) => void }) {
   return measures(p).map(([label, axis, step]) =>
     fit && !axis ? null : (
@@ -539,6 +545,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
       )}
       {p.gear && <GearSettings p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
       <Dimensions p={p} fit={fit} change={(i, n) => set(changeCut(brush, i, n))} />
+      {canRound(p) && <StoneShape round={!!brush.round} set={(round) => set({ ...brush, round, cuts: { ...brush.cuts, stone: undefined, block: undefined } })} />}
       {!fit && ['post', 'brace'].includes(stock) && (
         <label className="bench-check">
           <input type="checkbox" checked={foot} onChange={(e) => set({ ...brush, foot: e.target.checked })} /> Fix foot with {footKind}
@@ -577,7 +584,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
                   : stock === 'plank'
                     ? 'Use Join to make a hinge. Stones on top stay loose.'
                     : stock === 'block' || stock === 'stone'
-                      ? 'Stones stay loose on a deck. Press Test to see where they land.'
+                      ? brush.round ? 'Rolls on a slope. Hold it back with a rope, a gate or a stop until you want it.' : 'Stones stay loose on a deck. Press Test to see where they land.'
                       : stock === 'merlon'
                         ? 'An upright wooden panel. Join panels to form the sides of a box.'
                         : 'Front view sets the height. Top view sets the depth.'}
@@ -812,6 +819,7 @@ export function Selection({
             </button>
           )}
           <Dimensions p={p} change={(i, n) => apply(resizeParts(bp, ids, i, n), p.id)} />
+          {canRound(p) && !p.gear && <StoneShape round={!!p.round} set={(round) => apply(dressStones(bp, ids, round), p.id)} />}
           {(['x', 'y', 'z'] as const).map((key, i) =>
             key === 'y' && p.tree ? null : (
               <NumberStep

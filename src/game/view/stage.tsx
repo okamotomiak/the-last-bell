@@ -1,4 +1,5 @@
 'use client';
+import { goreCues } from './gore.ts';
 import { humanName } from '../names.ts';
 // The one frame loop: playback, then painter, particles, marks, labels and weather.
 import { useFrame, useThree } from '@react-three/fiber';
@@ -10,7 +11,7 @@ import { ballistic } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
-import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
+import { POSE, alive, capLeader, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf, strainSound } from '../sound.ts';
 import { heard } from '../voice.ts';
 import { advance, open4work, player, turnOver, useGame } from '../store.ts';
@@ -44,6 +45,15 @@ function lanes(s: Scenario): Lane[] {
     const badge = `${label(e.id)} · ${times} s${shots.length > 5 ? ' +' + (shots.length - 5) : ''}`;
     return shots.map((k, i) => ({ pts: path([e.x, e.type === 'trebuchet' ? 5 : 2.2, e.z], k.target, k.flight), to: k.target, text: i ? '' : badge }));
   })];
+}
+/** Catapult stones that have just come down, for the ripple in the air. */
+function landings(r: Recording, tick: number) {
+  const list = indexOf(r).thumps, out: { p: V3; age: number; power: number }[] = [];
+  for (let i = since(list, tick - 0.45 * HZ); i < list.length && list[i].tick <= tick; i++) if (list[i].stone && list[i].power > 1.3) out.push({ p: list[i].p, age: (tick - list[i].tick) / HZ, power: list[i].power });
+  // most of them burst where they land, so they never come to rest
+  const loud = r.events;
+  for (let i = since(loud, tick - 0.45 * HZ); i < loud.length && loud[i].tick <= tick; i++) if (loud[i].type === 'shatter' && loud[i].id.startsWith('boulder')) out.push({ p: loud[i].pos, age: (tick - loud[i].tick) / HZ, power: 2.4 });
+  return out.slice(-3);
 }
 export interface Still { bp: Blueprint; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
@@ -82,7 +92,8 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     if (!air.current) return gl.render(scene, camera);
     air.current.observe(raw);
-    air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value });
+    air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value,
+      air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [] } });
   }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
@@ -115,7 +126,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     world.castle?.update(r ? indexOf(r).masonry : [], player.cursor);
     world.tracks(r ? indexOf(r).marks : [], player.cursor);
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
-    painter.reduced = fx.reduced = g.reducedFX;
+    painter.reduced = painter.people.reduced = fx.reduced = g.reducedFX;
     painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = g.sel; st.target = r ? targetAt(r, player.cursor) : null; st.overlay = g.overlay && !!r; st.only = only; st.wind = yaw; st.lens = live.film === null ? null : camera.position; st.hide = live.hide; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st, world.column);
     const ft = r ? player.cursor / HZ : t;
     fx.begin(); if (r) fx.play(r, player.cursor, only ? 0.84 : 0); if (world.sky.lamp > 0.5 || world.torches.length) fx.fires(world.torches, world.torches.length, t, w.x, w.z); fx.hearths(painter.puffs, painter.nPuffs, ft, w.x, w.z); fx.fires(painter.flames, painter.nFlames, ft, w.x, w.z); fx.end();
@@ -138,7 +149,8 @@ const targetAt = (r: Recording, tick: number) => { let id: string | null = null;
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
-  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
+  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
+  if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];

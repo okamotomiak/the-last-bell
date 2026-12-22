@@ -7,11 +7,14 @@ import { frameAt, type Recording } from './recording.ts';
 const TAKES = {
   parting: 2, fibre: 1, snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
   fall: 2, charge: 2, horn: 2, bell: 2, toll: 2, splash: 2, gate: 2, hammer: 2, place: 3, trap: 2, ignite: 2,
+  bone: 3, neck: 2, crush: 3, sever: 3, burst: 2,
 } as const;
 export type SoundName = keyof typeof TAKES;
 export type LoopName = 'fire' | 'rain' | 'wind';
 /** Takes thrown out for noise leave gaps in the numbering. */
 const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] };
+/** Only heard, and only fetched, with blood on. */
+const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst']);
 /** Shortest gap between two plays of the same sound, seconds. */
 const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, arrow: 0.07, gate: 1, whoosh: 0.25 };
 
@@ -43,7 +46,7 @@ const load = (file: string) => {
 const takes = (n: SoundName) => FILES[n] ?? Array.from({ length: TAKES[n] }, (_, i) => i + 1);
 
 /** Call from a click: browsers only allow sound after one. */
-export function preload() { try { audio(); for (const n of Object.keys(TAKES) as SoundName[]) for (const i of takes(n)) void load(`sfx/${n}-${i}`); } catch { /* sound is optional */ } }
+export function preload() { try { audio(); const { gore } = useGame.getState(); for (const n of Object.keys(TAKES) as SoundName[]) if (gore || !GORY.has(n)) for (const i of takes(n)) void load(`sfx/${n}-${i}`); } catch { /* sound is optional */ } }
 
 /** vol 0..1, pan -1..1, rate below 1 is deeper and slower. */
 export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
@@ -152,13 +155,16 @@ export function strainSound(r: Recording, from: number, to: number) {
 }
 
 /** What one recorded event sounds like. type is the recorded type of e.id (engine, piece or person). */
-export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?] | null {
+export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, number, number?] | null {
   switch (e.type) {
     case 'split': return ['snap', 0.8];
     case 'fracture': return ['crack', 0.8];
     case 'release':
       if (e.rupture?.material === 'rope') return ['parting', Math.min(1, 0.72 + e.rupture.ratio * 0.1), e.rupture.ratio >= 2.8 ? 1.1 : 0.94];
       if (e.rupture?.material === 'chain') return ['clash', 0.76, 1.28];
+      if (join === 'rope') return ['parting', 0.7, 1.16];
+      if (join === 'iron') return ['clash', 0.62, 0.72];
+      if (join === 'mortar') return ['crack', 0.62, 0.86];
       return type === 'stone' || type === 'block' ? ['crack', 0.4, 0.8] : ['snap', 0.45, 1.25];
     case 'ruin': return ['creak', 0.95];
     case 'strain': return ['creak', 0.74];

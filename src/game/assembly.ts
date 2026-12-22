@@ -27,6 +27,7 @@ export function cuttingList(plan: TrapPlan): AssemblyStep[] {
     const make = (bp: Blueprint): Piece => {
       const cut = stock(bp,tool,p.yaw,p.postHeight);
       if (p.cut) { delete cut.postHeight; cut.cut = [...p.cut]; }
+      if (p.round) cut.round = true;
       if (p.roll) cut.roll = p.roll;
       return {...cut, id:p.id, x:p.x, y:p.y, z:p.z};
     };

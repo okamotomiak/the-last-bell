@@ -43,7 +43,7 @@ export interface Body extends BodyMeta {
   timberSection?: number;
   /** The first owner survives fragment splitting and save/load. */
   origin?:string; salvaged?:boolean;
-  rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number;
+  rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number; /** Weight borne from below and from above, N. Lines pull on their own. */ press: [number, number]; hung: [number, number];
   rest: Map<number, { F: number; t: number }>; fresh: Blow | null; sustain: number; gone: boolean;
   /** 0 sound, 1 about to fail. Chops, burns and knocks add up here. */
   wear: number;
@@ -65,7 +65,7 @@ interface Retainer {
 export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
-  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart'];
+  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; round?: true;
   cut?: [boolean, boolean]; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -76,6 +76,8 @@ export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.
 /** Wooden things that stand where they were put until they break. */
 export const isRigid = (b: Body) => b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'stairs';
 export const isWooden = (b: Body) => b.kind === 'log' || b.kind === 'board' || isRigid(b) || b.kind === 'ladder' || b.kind === 'building' || (b.kind === 'engine' && b.type !== 'rocks');
+/** A small cut part can fall further in one step than a deck is thick, so look ahead for it. Not for a big one: it would strike softer. */
+const lookAhead = (b: Body) => { if (Math.max(...b.dims) <= 0.5) b.rb.setSoftCcdPrediction(0.4); };
 /** The local axis a body breaks across. */
 const grain = (k: BodyKind) => (k === 'log' ? 1 : 0);
 
@@ -108,15 +110,19 @@ export class Simulation {
         const hole = moats.some(m => inRect(m, mx, mz)); fixed([mx, hole ? -MOAT.depth - 0.5 : -1, mz], [w, hole ? 0.5 : 1, d], this.ground);
       }
     }
-    for (const [c, h] of [[[y.x0 - 0.5, 3, cz], [0.5, 4, hz + 1]], [[y.x1 + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [hx + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
+    // Where walls may run into the bank the rock starts behind them. units.ts keeps people inside the yard there.
+    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1);
+    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth);
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
+    const crag = (c: V3, h: V3) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true });
+    const banks = left < y.x0 ? [crag([y.x0 - 0.5, 3, cz], [0.5, 4, hz]), crag([y.x1 + 0.5, 3, cz], [0.5, 4, hz])] : []; // nobody plans a way through a gap thinner than they are
+    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return crag(t.c, t.h); }).concat(banks));
 
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);
     for (const r of bp.rubble ?? []) {
-      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
+      const b=this.make(r.id, null, r.kind, r.dims, r.p, r.q, false, { cut: r.cut, wear: r.wear, type: r.from, wreckPart:r.wreckPart, round:r.round, mass:r.wreckPart==='bow'?21:r.wreckPart==='stave'?4:undefined });
       b.shifted=true; b.origin=r.recovered??r.fragmentOf; b.salvaged=!!r.recovered;
     }
     for (const p of bp.pieces) if (!p.inactive && p.sling) suspend(this, p);
@@ -291,6 +297,7 @@ export class Simulation {
         const axis = upright ? 0 : 1;
         log.timberSection = (dims[axis] / S.size[axis]) ** 2;
         if (upright) log.slender = dims[1] / dims[0];
+        lookAhead(log);
       }
       restoreBend(log,p.warp);
       return log;
@@ -304,7 +311,8 @@ export class Simulation {
     if (S.shape === 'stairs') return this.make(p.id, null, 'stairs', sizeOf(p), at, q, false, { ...o, mode: 'kinematic' });
     if (S.shape === 'engine') return this.make(p.id, null, 'engine', S.size, at, q, false, { ...o, side: 'home', mass: ENGINE[p.kind as 'ballista'].mass, friction: this.grip(1) });
     if (S.shape === 'building') return this.make(p.id, null, 'building', S.size, at, q, false, { ...o, side: 'home', mode: 'kinematic' });
-    const body = this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : o);
+    const body = this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : { ...o, round: p.round });
+    if (p.cut) lookAhead(body);
     if (p.cut && body.kind === 'board') {
       const axis = p.kind === 'merlon' ? 0 : 1;
       body.timberSection = (dims[axis] * dims[2]) / (S.size[axis] * S.size[2]);
@@ -313,12 +321,13 @@ export class Simulation {
     return body;
   }
   make(id: string, parent: string | null, kind: BodyKind, dims: V3, p: V3, q: Q4, frame: boolean, opt: MakeOptions = {}): Body {
-    const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : 0.1).setLinearDamping(0.02);
-    if (kind === 'boulder' || kind === 'bolt') d.setCcdEnabled(true);
+    const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : opt.round ? 0.7 : 0.1).setLinearDamping(0.02);
+    if (kind === 'boulder' || kind === 'bolt' || opt.round) d.setCcdEnabled(true);
     const rb = this.w.createRigidBody(d), wood = this.grip(this.T.woodFriction), stone = this.grip(this.T.stoneFriction); let c: RAPIER.ColliderDesc;
     if (opt.shape) c = opt.shape;
     else if (kind === 'log') c = R.ColliderDesc.cylinder(dims[1] / 2, dims[0]).setDensity(600).setFriction(wood);
     else if (kind === 'board') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2)[opt.mass ? 'setMass' : 'setDensity'](opt.mass ?? 600).setFriction(wood);
+    else if (kind === 'stone' && opt.round && dims[0] === dims[1] && dims[1] === dims[2]) c = R.ColliderDesc.ball(dims[0] / 2).setDensity(2100).setFriction(stone);
     else if (kind === 'stone') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2).setDensity(2100).setFriction(stone);
     else if (kind === 'wedge') {
       const o = ARCH.outerChord / 2, i = o * ARCH.taper, h = dims[1] / 2, z = dims[2] / 2;
@@ -382,7 +391,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
-      nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart,
+      nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round,
       mass: opt.mass,
       rb,
       col,
@@ -391,6 +400,8 @@ export class Simulation {
       shifted: false,
       load: 0,
       crush: 0,
+      press: [0, 0],
+      hung: [0, 0],
       rest: new Map(),
       fresh: null,
       sustain: 0,
@@ -422,7 +433,7 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
-      nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart,
+      nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round,
       mass: b.mass,
     };
   }
@@ -531,7 +542,10 @@ export class Simulation {
       const seat = hingeSeat(first, second, at);
       return this.link(f.id, b, a, seat.at, 'iron', undefined, true, seat.frame);
     }
-    return this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot);
+    const l = this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot);
+    // Clamped by one edge, a leaning board has half the grip: a light one stands, a loaded ramp wants a prop.
+    if (stock && !l.pivot && usesEdgeFoot(stock) && shapeOfPart(stock) === 'board') l.limit /= 2;
+    return l;
   }
   /** Where two pieces meet, good enough as a joint anchor. */
   private meet(a: Body | null, b: Body): V3 {
@@ -828,18 +842,38 @@ export class Simulation {
   // A pinned person's floor reaction can exceed the blow from above. Rank moving
   // pieces separately, leaving the original contacts intact for structural loads.
   private pieceHits = new Map<Body, Blow>();
+  private fifth = new Map<string, { push: number[]; drop: number[] }>();
+  /**
+   * The force between two bodies, N. Rapier solves four points of a flat contact and still reports a fifth,
+   * whose push stays at some old value. A live push changes a little every step, so the frozen one is left out.
+   */
+  private bearing(e: RAPIER.TempContactForceEvent) {
+    const key = `${e.collider1()}:${e.collider2()}`, push: number[] = []; let extra = 0;
+    this.w.contactPair(this.w.getCollider(e.collider1()), this.w.getCollider(e.collider2()), m => {
+      extra += Math.max(0, m.numContacts() - m.numSolverContacts());
+      for (let i = 0; i < m.numContacts(); i++) push.push(m.contactImpulse(i));
+    });
+    if (!extra) { this.fifth.delete(key); return e.totalForceMagnitude(); }
+    const was = this.fifth.get(key), same = push.flatMap((v, i) => (v > 0 && v === was?.push[i] ? [i] : []));
+    const drop = same.length > extra ? was!.drop : same; // at a dead stop they all stand still: keep the last answer
+    this.fifth.set(key, { push, drop });
+    return Math.max(0, e.totalForceMagnitude() - drop.reduce((t, i) => t + push[i], 0) * HZ);
+  }
   private readContacts() {
     this.pieceHits.clear();
-    const dt = 1 / HZ; for (const b of this.bodies) { if (b.gone) continue; b.fresh = null; b.crush = 0; b.load *= 0.9; }
+    const dt = 1 / HZ; for (const b of this.bodies) { if (b.gone) continue; b.fresh = null; b.load *= 0.9;
+      // A sleeping stack reports no contacts, but it still weighs the same.
+      if (!b.rb.isSleeping()) b.press = [0, 0];
+    }
     this.eq.drainContactForceEvents(e => {
-      const a = this.byCol.get(e.collider1()), b = this.byCol.get(e.collider2()), F = e.totalForceMagnitude(), dir = arr(e.maxForceDirection());
+      const a = this.byCol.get(e.collider1()), b = this.byCol.get(e.collider2()), F = a && b ? this.bearing(e) : e.totalForceMagnitude(), dir = arr(e.maxForceDirection());
       this.pins?.contact(a,b,e);
-      const hit = (x: Body | undefined, y: Body | undefined, oc: number) => {
+      const hit = (x: Body | undefined, y: Body | undefined, oc: number, from: 0 | 1) => {
         if (!x || x.gone) return;
         const r0 = x.rest.get(oc), was = r0 && this.tick - r0.t < 4 ? r0.F : 0, J = Math.max(0, F - was) * dt; x.rest.set(oc, { F: was + (F - was) * 0.25, t: this.tick });
         if (!y && this.fortress && J > 380) this.fortress.hit(oc, x, J);
         const axis = rot(this.rotation(x), x.kind === 'stone' ? [1, 0, 0] : [0, 1, 0]), along = Math.abs(dir[0] * axis[0] + dir[1] * axis[1] + dir[2] * axis[2]), perp = x.kind === 'log' ? Math.sqrt(Math.max(0, 1 - along * along)) * 0.95 + 0.05 : 1;
-        if (y) x.crush += was * perp;
+        if (y) x.press[from] += was * perp;
         const motion = x.kind === 'unit' && y && this.loads.get(y);
         if (y && motion && J >= (x.mass ?? 0) * this.T.balance && J > (this.pieceHits.get(x)?.J ?? 0)) {
           const at = this.contactAt(x, y), [rx, ry, rz] = sub(at, this.pos(y)), [wx, wy, wz] = motion.spin;
@@ -850,11 +884,13 @@ export class Simulation {
         }
         if (!x.fresh || J * perp > x.fresh.J * x.fresh.perp) x.fresh = { J, perp, at: this.contactAt(x, y), by: y ? y.id : 'ground' };
       };
-      hit(a, b, e.collider2()); hit(b, a, e.collider1());
+      const up = dir[1] > 0; hit(a, b, e.collider2(), up ? 1 : 0); hit(b, a, e.collider1(), up ? 0 : 1);
     });
     const own = (id: string) => this.units.find(id)?.side === 'home'; // people do no harm to their own gates and houses by brushing past
     for (const b of this.bodies) {
       if (b.gone) continue; const f = b.fresh;
+      // The load above and the bearing below are one squeeze, not two. A part's own weight is no load.
+      b.crush = Math.max(0, b.press[0] + b.hung[0] - b.rb.mass() * this.T.gravity, b.press[1] + b.hung[1]); const hung = b.hung[1] > b.press[1]; b.hung = [0, 0];
       if (this.realm && f && f.by === 'ground' && f.J > 230 && (b.kind === 'boulder' || (b.shifted && b.kind === 'stone'))) this.realm.mark(f.at, 'dent');
       if (b.kind === 'unit') {
         const hit = this.pieceHits.get(b), other = f && this.body(f.by);
@@ -879,13 +915,14 @@ export class Simulation {
       if (!isPiece(b)) continue;
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const section = b.timberSection ?? 1;
-      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : (b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, crushLim = (wood ? T.crushLog * T.woodStrength * section : T.crushStone * T.stoneStrength) * weak;
+      // a ball has no long side to snap across, so it holds by its whole section
+      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : (b.round && !b.parent ? T.splitBlock * (b.dims[0] / 0.6) ** 2 : b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength) * (b.frame ? 1.25 : 1) * weak, bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? 'Fell and broke on the ground' : `Struck by ${label(f.by)}`));
       else if (f && J > lim * 0.45 && f.by !== 'ground') b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); // a hard knock that holds still leaves a mark
-      else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; this.split(b, at, by, F, `Crushed under sustained load (${label(by)} in contact)`); }); }
+      else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (!this.split(b, at, by, F, why) && !b.parent) this.crumble(b, why, by); }); }
     }
   }
   private contactAt(x: Body, y: Body | undefined): V3 {
@@ -1026,7 +1063,7 @@ export class Simulation {
     this.remove(b);
     const half = (lo: number, hi: number, tag: string, cutEnds: [boolean, boolean]): [Body, number] => {
       const mid = (lo + hi) / 2, off: V3 = ax === 1 ? [0, mid, 0] : [mid, 0, 0], o = rot(q, off), dims = [...b.dims] as V3; dims[ax] = hi - lo;
-      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
+      const n = this.make(b.id + tag, b.id, b.kind, dims, add(p, o), q, b.frame, { cut: cutEnds, type: b.type, round: b.round, wear: Math.min(0.5, b.wear * 0.5) }); n.shifted = true; n.fire = b.fire; n.origin=b.origin??b.parent??b.id;
       if (b.timberSection !== undefined) n.timberSection = b.timberSection;
       n.rb.setLinvel({ x: lv[0] + wv[1] * o[2] - wv[2] * o[1], y: lv[1] + wv[2] * o[0] - wv[0] * o[2], z: lv[2] + wv[0] * o[1] - wv[1] * o[0] }, true); n.rb.setAngvel(v(wv), true); return [n, mid];
     };
@@ -1210,7 +1247,7 @@ export class Simulation {
       else if (isPiece(b) && p[1] > -0.3) {
         const owner=b.origin??b.parent??b.id;
         const managed=orig.get(owner)?.assembly||this.realm?.ownsTrapPart(owner);
-        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
+        rubble.push({ ...(b.wreckPart&&{wreckPart:b.wreckPart}), ...(managed&&(b.salvaged||(!b.parent&&o)?{recovered:owner}:{fragmentOf:owner})), ...((orig.get(owner)?.cut || this.bp.rubble?.find(r=>r.id===b.id)?.custom) && {custom:true as const}), ...(b.round && {round:true as const}), id: `${this.realm && isWreck(b.id) ? 'wreck' : 'rubble'}-${++n}`, from: (b.type as Kind) ?? 'post', kind: b.kind as Rubble['kind'], dims: b.dims, p: p.map(x => +x.toFixed(3)) as V3, q: q.map(x => +x.toFixed(4)) as Q4, cut: b.cut, wear: +b.wear.toFixed(2) });
       }
     }
     const reserved=new Set<string>();

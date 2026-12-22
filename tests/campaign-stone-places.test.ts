@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { InstancedMesh, PerspectiveCamera, Texture, Scene, Object3D, Matrix4 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GroundContacts } from '../src/game/campaign/outcrops.ts';
 import { millContact, valleyStones } from '../src/game/campaign/stonePlaces.js';
@@ -9,7 +10,7 @@ import { creek } from '../src/game/campaign/land.js';
 import { sequence } from '../src/game/campaign/reel.ts';
 import { roadCompany } from '../src/game/campaign/roadCompany.js';
 
-const loader = new GLTFLoader().register(() => ({ name: 'TestMaps', loadTexture: async () => new Texture() }));
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({ name: 'TestMaps', loadTexture: async () => new Texture() }));
 const bytes = readFileSync(new URL('../public/actors/villager.glb', import.meta.url));
 const villager = (await loader.parseAsync(Uint8Array.from(bytes).buffer, '')).scene.children[0];
 

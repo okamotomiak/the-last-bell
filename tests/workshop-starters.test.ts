@@ -4,6 +4,7 @@ import { RAPIER } from './lab.ts';
 import { cuttingList } from '../src/game/assembly.ts';
 import { starterPlans } from '../src/game/starterPlans.ts';
 import { blank, bench, designPlan, openDesign } from '../src/game/designer.ts';
+import { Simulation } from '../src/sim/sim.ts';
 import { DesignTest } from '../src/game/designerTest.ts';
 import { previewTrap, validTrapPlan, type TrapPlan } from '../src/game/trapPlans.ts';
 import { cost, parseBlueprint, SPEC } from '../src/sim/model.ts';
@@ -143,7 +144,7 @@ test('the common wire holds three separate round bodies, then releases every lin
   assert.ok(held.every(p=>p[1]>.6));
   const events=d.advance(170).data.events;
   assert.equal(events.filter(e=>e.rope==='paid').length,3);
-  assert.ok(positions().every((p,i)=>p[2]-held[i][2]>1.4 && p[1]<.4));
+  assert.ok(positions().every((p,i)=>Math.hypot(p[0]-held[i][0], p[2]-held[i][2])>1.4 && p[1]<.4));
 });
 
 test('removing a post or the header defeats a frame-mounted winch, including after rotation', t => {
@@ -162,4 +163,41 @@ test('removing a post or the header defeats a frame-mounted winch, including aft
     assert.ok(result.data.events.some(e=>e.type==='jam' && e.id===id));
     assert.ok(!d.sim.body(id) || d.sim.body(id)!.gone);
   }
+});
+
+test('a loaded ramp needs its posts, a light board stands on its clamp', () => {
+  const settle = (plan: TrapPlan) => {
+    const s = new Simulation(RAPIER, read(plan), bench), deck = s.body('plank-1')!, y = s.pos(deck)[1];
+    for (let i = 0; i < 300; i++) s.step();
+    return y - s.pos(deck)[1];
+  };
+  for (const name of ['Log roll', 'Log ramp']) {
+    const plan = structuredClone(starterPlans().find(s => s.plan.name === name)!.plan);
+    assert.ok(settle(plan) < .02, name);
+    plan.pieces = plan.pieces.filter(p => p.kind !== 'post');
+    plan.fastenings = plan.fastenings.filter(f => !f.a.startsWith('post'));
+    assert.ok(settle(plan) > .4, name + ' without posts');
+  }
+  const a = 25 * Math.PI / 180;
+  assert.ok(settle({ name: 'board', workshop: true, pieces: [{ id: 'plank-1', kind: 'plank', x: 0, z: 0, yaw: 0, roll: 25,
+    y: +(1.25 * Math.sin(a) + .07 * Math.cos(a)).toFixed(6), cut: [2.5, .14, .9] }], fastenings: [{ id: 'foot-1', a: 'plank-1', b: 'ground', kind: 'iron' }] }) < .05);
+});
+
+test('both ramps bowl over soldiers wherever they come down the path', () => {
+  // None of these starts were used to choose the slope and wire.
+  for (const name of ['Log roll', 'Log ramp']) {
+    let hits = 0;
+    const starts: [number, number, 'scout' | 'squad'][] = [[-.3, 5, 'scout'], [.2, 5.7, 'scout'], [.5, 4.7, 'scout'], [-.2, 6.4, 'scout'], [.6, 6, 'scout'], [-.2, 4.8, 'squad'], [.2, 5.4, 'squad'], [-.4, 4.4, 'squad']];
+    for (const [x, z, who] of starts) {
+      const d = new DesignTest(RAPIER, read(starterPlans().find(s => s.plan.name === name)!.plan), [x, 0, z], who);
+      if (d.advance(400).data.events.some(e => e.type === 'down' && e.id.startsWith('footman'))) hits++;
+      d.free();
+    }
+    assert.ok(hits >= 6, `${name} hit on ${hits} of ${starts.length}`);
+  }
+});
+
+test('building a log roll by hand costs about what the ready-made one does', () => {
+  const own = cost(starterPlans().find(s => s.plan.name === 'Log roll')!.plan);
+  assert.ok(own <= SPEC.logroll.cost * 1.3, `${own} against ${SPEC.logroll.cost}`);
 });

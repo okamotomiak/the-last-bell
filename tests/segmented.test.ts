@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Matrix4, Mesh, Vector3 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { articulate, fitHulls, SiegeBatch, type SiegeKind } from '../src/game/view/siege.ts';
 import { Footfalls } from '../src/game/view/footfalls.ts';
@@ -24,7 +25,7 @@ async function asset(path: string) {
       return { width: 1024, height: 1024 };
     };
     const bytes = await readFile(new URL('../public/' + path + '.glb', import.meta.url));
-    return (await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')).scene.children[0] as Mesh;
+    return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '')).scene.children[0] as Mesh;
   } finally {
     if (self === undefined) delete globals.self;
     else globals.self = self;

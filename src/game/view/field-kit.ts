@@ -1,10 +1,30 @@
 // Individual Tripo meshes replace only the geometry of existing draw batches.
 // All transforms, damage state, selection, animation and physics remain live.
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loader } from './gltf.ts';
 import { modelMaterial, S } from './material.ts';
 import type { Retinue } from './retinue.ts';
 import type { Batch } from './batch.ts';
+
+// A few pegs and ribs reach the edge of these two models while the boards sit
+// well inside, so whatever rested on them looked afloat. Bring the boards out
+// to the faces the physics uses: the axis, and where each face was modelled.
+const boards: Record<string, [axis: 1 | 2, low: number, high: number]> = {
+  body_deck: [1, -0.472, 0.017],
+  body_merlon: [2, -0.064, 0.44],
+};
+function fillOut(name: string, geo: T.BufferGeometry) {
+  if (!boards[name]) return;
+  const [axis, low, high] = boards[name], { position, normal } = geo.attributes, n = new T.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const at = position.getComponent(i, axis), edge = Math.min(high, Math.max(low, at));
+    const slope = at === edge ? 1 / (high - low) : 0.12;
+    position.setComponent(i, axis, (edge - low) / (high - low) - 0.5 + (at - edge) * 0.12);
+    n.fromBufferAttribute(normal, i);
+    n.setComponent(axis, n.getComponent(axis) / slope).normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+}
 
 export function prepareKit(scene: T.Object3D): Retinue {
   const kit: Retinue = new Map();
@@ -20,6 +40,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
       modelMaterial(mat);
       patched.add(mat);
     }
+    fillOut(mesh.name, geo);
     const n = geo.attributes.position.count;
     const flags = new T.BufferAttribute(new Float32Array(n * 4), 4);
     const kind = ['boulder', 'throw-stone', 'stone', 'block', 'wedge'].includes(mat.name)
@@ -82,7 +103,7 @@ export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Bat
 
 let pending: Promise<Retinue> | undefined;
 export function loadKit() {
-  return (pending ??= new GLTFLoader()
+  return (pending ??= loader
     .loadAsync('/field-kit.glb')
     .then((gltf) => prepareKit(gltf.scene))
     .catch((error) => {

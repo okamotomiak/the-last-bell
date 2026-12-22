@@ -1,7 +1,7 @@
 // The Blender parts fit the game's existing pose sockets. Flatten the different
 // finishes into vertex attributes to keep one draw per instanced part.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loader } from './gltf.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fxSmooth, S, type Surf } from './material.ts';
 import type { Model } from './stonewatch.ts';
@@ -43,7 +43,7 @@ export function prepareRetinue(scene: THREE.Object3D): Retinue {
 
 let pack: Promise<Retinue> | undefined;
 export function loadRetinue() {
-  return pack ??= new GLTFLoader().loadAsync('/retinue.glb')
+  return pack ??= loader.loadAsync('/retinue.glb')
     .then(gltf => prepareRetinue(gltf.scene)).catch(error => {
       pack = undefined;
       throw error;
