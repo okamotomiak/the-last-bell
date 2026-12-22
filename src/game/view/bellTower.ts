@@ -5,6 +5,7 @@ import { hash } from '../../sim/math.ts';
 import { Batch } from './batch.ts';
 import { fxCloth, fxSmooth, uniforms } from './material.ts';
 import { COL, Kit, bellGeo, clapperGeo } from './shapes.ts';
+import { dress, type Block } from './towerArt.ts';
 
 /** Metres from one floor to the next, half the width, and the plane the signs hang in. */
 const H = 1.9, W = 3.3, FACE = 2.95, BASE = 0.3, TOP = BASE + H * 6, FOV = 24;
@@ -28,15 +29,18 @@ export const courses = (wins: number) => Math.max(0, Math.min(COURSES, Math.floo
 
 const STONE = ['#bdb7a6', '#aca797', '#c6bda3', '#b3ab98'], stone = (i: number, j: number) => STONE[Math.floor(hash(i * 13 + 5, j * 7 + 3) * 4)];
 type P3 = [number, number, number];
+const D = 2.6, WALLS = [[0, 3.4], [1, W], [3, W], [4, W]] as const;
+/** Plain blocks, until the scanned stone is in. */
 function masonry(k: Kit, y0: number, w: number, d: number, seed: number) {
   k.box(w * 2 - 0.1, H, d * 2 - 0.1, { s: 'stone', c: '#8f8a7c', at: [0, y0 + H / 2, 0] }, 0);
-  for (let r = 0; r < 4; r++) {
-    const y = y0 + (r + 0.5) * (H / 4), odd = r % 2 ? 0.25 : 0;
-    for (const [len, turn, off] of [[w, 0, d], [d, 1, w], [d, -1, w]] as const) {
-      const n = Math.round(len * 2), step = (len * 2) / n;
-      k.group(0, 0, 0, turn, () => { for (let i = 0; i < n; i++) k.box(step - 0.03, H / 4 - 0.03, 0.16, { s: 'stone', c: stone(i + seed * 9, r), at: [-len + (i + 0.5) * step + (i && i < n - 1 ? odd - 0.12 : 0), y, off + 0.02 * hash(i, r + seed)] }, 0.03); });
-    }
+  for (let r = 0; r < 4; r++) for (const [len, turn, off] of [[w, 0, d], [d, 1, w], [d, -1, w]] as const) {
+    const n = Math.round(len * 2), step = (len * 2) / n;
+    k.group(0, 0, 0, turn, () => { for (let i = 0; i < n; i++) k.box(step - 0.03, H / 4 - 0.03, 0.16, { s: 'stone', c: stone(i + seed * 9, r), at: [-len + (i + 0.5) * step, y0 + (r + 0.5) * (H / 4), off] }, 0.03); });
   }
+}
+/** Dressed stones bind the corners, long and short by turns. */
+function corners(k: Kit) {
+  for (const [f, w] of WALLS) for (let r = 0; r < 5; r++) for (const x of [-1, 1]) { const long = r % 2 ? 0.34 : 0.56, h = H / 5; k.box(long, h - 0.03, 0.9 - long, { s: 'stone', c: stone(f * 5 + r, x + 4), at: [x * (w + 0.05 - long / 2), BASE + H * f + (r + 0.5) * h, D + 0.09 - (0.9 - long) / 2] }, 0.035); }
 }
 function timbered(k: Kit, y0: number, w: number, d: number, c: string) {
   k.box(w * 2 - 0.12, H, d * 2 - 0.12, { s: 'plaster', c, at: [0, y0 + H / 2, 0] }, 0);
@@ -55,9 +59,9 @@ function sign(k: Kit, b: Board) {
 }
 /** Everything that stands still, up to the bell. */
 function body(k: Kit) {
-  const d = 2.6, f = (n: number) => BASE + H * n;
+  const d = D, f = (n: number) => BASE + H * n;
   k.box(8, 0.34, 6.6, { s: 'stone', c: '#8b8677', at: [0, 0.12, 0] }, 0.08); // footing
-  masonry(k, f(0), 3.4, d, 1); masonry(k, f(1), W, d, 2); timbered(k, f(2), 3.4, d, '#d8c7a2'); masonry(k, f(3), W, d, 3); masonry(k, f(4), W, d, 4); timbered(k, f(5), 3.42, d, '#c9ab86');
+  corners(k); timbered(k, f(2), 3.4, d, '#d8c7a2'); timbered(k, f(5), 3.42, d, '#c9ab86');
   for (let i = 1; i <= 6; i++) ledge(k, f(i), W + 0.08, d);
   // workshop: logs one side, a cart wheel and dressed stone the other
   for (const [x, y] of [[-4.3, 0.24], [-4.75, 0.24], [-5.2, 0.24], [-4.52, 0.62], [-4.98, 0.62], [-4.75, 1]]) k.pole(0.21, 0.22, 3, 8, { s: 'bark', c: COL.bark, at: [x, y, 1.2], r: [Math.PI / 2, 0, 0] }).pole(0.17, 0.17, 0.02, 8, { s: 'wood', c: COL.cutWood, at: [x, y, 2.72], r: [Math.PI / 2, 0, 0] });
@@ -67,7 +71,7 @@ function body(k: Kit) {
   // the village floor has a lean-to and a chimney
   for (let i = 0; i < 6; i++) k.box(1.35, 0.07, 0.62, { s: 'thatch', c: i % 2 ? '#b0904f' : '#a28346', at: [-3.95, f(2) + 1.25, -1.5 + i * 0.6], r: [0, 0, 0.5] }, 0.02);
   for (const z of [-1.6, 1.6]) k.timber([-4.45, f(2) + 0.1, z], [-4.45, f(2) + 0.98, z], 0.11, { c: COL.frame }).timber([-3.3, f(2) + 0.02, z], [-4.5, f(2) + 0.12, z], 0.12, { c: COL.frame });
-  k.box(0.6, 2.9, 0.7, { s: 'stone', c: '#9d9484', at: [3.75, f(2) + 1.2, 0.8] }, 0.05).box(0.78, 0.16, 0.88, { s: 'stone', c: '#877f70', at: [3.75, f(2) + 2.7, 0.8] }, 0.04);
+  k.box(0.78, 0.16, 0.88, { s: 'stone', c: '#877f70', at: [3.75, f(2) + 2.7, 0.8] }, 0.04);
   // survival: shields along the wall and spikes under them
   for (const s of [-1, 1]) { k.pole(0.36, 0.36, 0.07, 10, { s: 'wood', c: s < 0 ? COL.emberD : COL.verdD, at: [s * 2.86, f(3) + 0.5, 2.78], r: [Math.PI / 2, 0, 0] }).ball(0.1, { s: 'iron', c: COL.ironL, at: [s * 2.86, f(3) + 0.5, 2.83] }); for (let i = 0; i < 4; i++) k.bar([s * 3.3, f(3) + 0.35, 2 - i * 1.1], [s * 4.1, f(3) + 0.75, 2 - i * 1.1], 0.06, { s: 'wood', c: COL.cutWood }, 5); }
   // the bell floor, its rail, and the frame that carries the bell
@@ -75,9 +79,10 @@ function body(k: Kit) {
   for (const s of [-1, 1]) { k.timber([s * 1.45, TOP + 0.1, 0], [s * 1.45, TOP + 3.75, 0], 0.27, { c: COL.frame }); for (const z of [-1, 1]) k.timber([s * 1.45, TOP + 0.2, z * 1.4], [s * 1.45, TOP + 1.9, 0], 0.16, { c: COL.frame }); k.timber([s * 1.45, TOP + 2.9, 0], [s * 0.8, TOP + 3.6, 0], 0.15, { c: COL.sawnB }); }
   k.timber([-1.8, TOP + 3.72, 0], [1.8, TOP + 3.72, 0], 0.3, { c: COL.frame });
 }
-/** The stone going up round the bell, then the roof once it is all there. */
+/** The stone going up round the bell. */
+const piers = (n: number) => Array.from({ length: n * 4 }, (_, i): Block => { const c = i >> 2, w = 0.92 - (c % 2) * 0.05; return [(i & 1 ? 1 : -1) * 2.95, TOP + 0.34 + c * 0.31, (i & 2 ? 1 : -1) * 2.05, w, 0.29, w]; });
+/** Scaffolding over the bell, then the roof once it is all there. */
 function crown(k: Kit, n: number) {
-  for (let c = 0; c < n; c++) for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(0.92 - (c % 2) * 0.05, 0.29, 0.92 - (c % 2) * 0.05, { s: 'stone', c: stone(c + x * 3, z + 5), at: [x * 2.95, TOP + 0.34 + c * 0.31, z * 2.05] }, 0.035);
   const roof = (y: number, w: number, d: number, h: number) => { const g = new THREE.ConeGeometry(1, h, 4, 1).rotateY(Math.PI / 4).scale(w * 1.414, 1, d * 1.414); k.geo(g, { s: 'thatch', c: '#8a3d2f', at: [0, y + h / 2, 0] }); };
   if (n >= COURSES) {
     k.box(7.1, 0.24, 5.3, { s: 'wood', c: COL.frame, ax: 0, at: [0, TOP + 4.12, 0] }, 0.03); roof(TOP + 4.2, 3.9, 3, 2.9);
@@ -87,14 +92,19 @@ function crown(k: Kit, n: number) {
   for (const s of [-1, 1]) k.box(1.5, 0.08, 1.8, { s: 'wood', c: s < 0 ? '#7a4a34' : '#6d4230', ax: 0, at: [s * 0.62, TOP + 4.18, 0], r: [0, 0, -s * 0.55] }, 0.02); // boards over the bell for now
   for (const x of [-1, 1]) { for (const z of [-2.75, 2.75]) k.bar([x * 3.75, TOP - 0.5, z], [x * 3.75, TOP + 4.5, z], 0.07, { s: 'wood', c: COL.barkB }); for (const y of [1.55, 3.3]) { k.box(0.5, 0.06, 6, { s: 'wood', c: COL.sawn, ax: 2, at: [x * 3.68, TOP + y, 0] }, 0.01); k.bar([x * 3.75, TOP + y, 2.75], [x * 2.2, TOP + y, 2.75], 0.05, { s: 'wood', c: COL.barkB }); } k.bar([x * 3.75, TOP + 1.5, 2.75], [x * 3.75, TOP + 3.3, -2.75], 0.045, { s: 'wood', c: COL.barkB }); }
 }
-function country(k: Kit) {
-  k.geo(new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2), { s: 'ground', c: '#4a5a3c' });
+function pines(k: Kit) {
   for (let i = 0; i < 46; i++) { // pines, thickest at the sides
     const a = hash(i, 1), x = (i % 2 ? 1 : -1) * (6.5 + a * 24), z = -5 - hash(i, 2) * 26, h = 2.6 + hash(i, 3) * 3.4;
     k.pole(0.12, 0.17, h * 0.3, 5, { s: 'bark', c: COL.dark, at: [x, h * 0.14, z] }); for (let j = 0; j < 3; j++) k.geo(new THREE.ConeGeometry(h * (0.26 - j * 0.06), h * 0.42, 6), { c: ['#2c4a3d', '#335344', '#27433a'][(i + j) % 3], at: [x, h * (0.42 + j * 0.24), z], r: [0, i + j, 0] });
   }
+}
+function hills(k: Kit) {
   for (let i = 0; i < 9; i++) k.geo(new THREE.ConeGeometry(11 + hash(i, 5) * 7, 7 + hash(i, 6) * 9, 5), { c: i % 2 ? '#4d5f73' : '#43546a', at: [-50 + i * 12.5, 2, -48 - hash(i, 7) * 8], r: [0, i, 0] });
 }
+function drawn(w: number, h: number, f: (c: CanvasRenderingContext2D) => void) { const e = document.createElement('canvas'); e.width = w; e.height = h; f(e.getContext('2d')!); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const aura = () => drawn(64, 64, c => { const g = c.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#555'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
+/** A leaded window with a candle low behind it. */
+const leaded = () => drawn(64, 128, c => { const g = c.createRadialGradient(32, 88, 4, 32, 76, 78); g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#e8c9a8'); g.addColorStop(1, '#7a5648'); c.fillStyle = g; c.fillRect(0, 0, 64, 128); c.strokeStyle = '#2a1a12'; c.lineWidth = 6; c.strokeRect(2, 2, 60, 124); c.lineWidth = 3; c.beginPath(); c.moveTo(32, 0); c.lineTo(32, 128); for (const y of [32, 64, 96]) { c.moveTo(0, y); c.lineTo(64, y); } c.stroke(); });
 const made = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); };
 
 export interface TowerView { hover: (r: Room | null) => void; enter: (r: Room, done: () => void) => void; /** steps back out when a room did not open */ stay: () => void; dispose: () => void }
@@ -103,12 +113,16 @@ export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: b
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   gl.setPixelRatio(Math.min(devicePixelRatio, o.high ? 1.75 : 1.25)); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.shadowMap.enabled = o.high; gl.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 220), n = courses(o.wins), done = n >= COURSES;
-  scene.fog = new THREE.Fog('#7d7a86', 45, 120);
+  scene.fog = new THREE.Fog('#94808a', 46, 135);
   const pm = new THREE.PMREMGenerator(gl), room = new RoomEnvironment(), env = pm.fromScene(room, 0.04); pm.dispose(); room.dispose(); scene.environment = env.texture; scene.environmentIntensity = 0.24;
   const sun = new THREE.DirectionalLight('#ffab6b', 2.1); sun.position.set(-20, 15, 18); sun.target.position.set(0, 7, 0); sun.castShadow = o.high; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 14, bottom: -12, near: 1, far: 60 });
   const lamp = new THREE.PointLight('#ffb45e', 0, 9, 1.6); scene.add(sun, sun.target, new THREE.HemisphereLight('#8fa6d8', '#57483f', 0.95), lamp);
-  const still = [Batch.still(made(body)), Batch.still(made(k => crown(k, n))), Batch.still(made(k => (Object.values(BOARDS)).forEach(b => sign(k, b)))), Batch.still(made(country), { cast: false })];
+  const still = [Batch.still(made(body)), Batch.still(made(k => crown(k, n))), Batch.still(made(k => (Object.values(BOARDS)).forEach(b => sign(k, b))))];
+  const stones: Block[] = [...piers(n), [3.75, BASE + H * 2 + 1.2, 0.8, 0.6, 2.9, 0.7]], walls = Batch.still(made(k => { WALLS.forEach(([f, hw], i) => masonry(k, BASE + H * f, hw, D, i + 1)); stones.forEach(([x, y, z, sw, sh, sd], i) => k.box(sw, sh, sd, { s: 'stone', c: stone(i, 5), at: [x, y, z] }, 0.035)); }));
+  const wild = [Batch.still(made(k => k.geo(new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2), { s: 'ground', c: '#4a5a3c' })), { cast: false }), Batch.still(made(pines), { cast: false }), Batch.still(made(hills), { cast: false })];
+  still.push(walls, ...wild);
+  const art = dress(scene, { walls: walls.mesh, ground: wild[0].mesh, pines: wild[1].mesh, hills: wild[2].mesh }, [...WALLS.map(([f, hw]): Block => [0, BASE + H * (f + 0.5), 0, hw * 2, H, D * 2]), ...stones], { base: BASE, h: H }, o.high);
   const flags = Batch.still(made(k => {
     for (const s of [-1, 1]) { k.cloth(1.5, 0.62, { c: COL.ember, at: [s * 2.86, BASE + H * 5 - 0.12, 2.86], r: [0, 0, -Math.PI / 2] }, 'tail', 0.12); k.cloth(1.6, 0.66, { c: COL.verd, at: [s * 3.72, BASE + H * 6 - 0.25, 2.7], r: [0, 0, -Math.PI / 2] }, 'point', 0.12); }
     if (done) k.cloth(1.5, 0.6, { c: COL.ember, at: [0, TOP + 7.62, 0] }, 'tail', 0.8);
@@ -116,11 +130,13 @@ export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: b
   const bell = new THREE.Group(), hung = [Batch.still(bellGeo(), { mat: fxSmooth }), Batch.still(clapperGeo())]; bell.position.set(0, TOP + 3.5, 0); for (const b of hung) { b.mesh.matrix.compose(new THREE.Vector3(0, -1, 0), new THREE.Quaternion(), new THREE.Vector3(2.35, 2.35, 2.35)); bell.add(b.mesh); }
   const load = new THREE.Group(), crate = Batch.still(made(k => k.bar([0, 0, 0], [0, -1.05, 0], 0.025, { s: 'rope', c: COL.rope }).box(0.5, 0.42, 0.5, { s: 'stone', c: COL.stone, at: [0, -1.25, 0] }, 0.04))); load.position.set(4.6, BASE + H + 1.4, 1.9); load.add(crate.mesh);
   // lit windows: each room has its own, so the one you point at burns brighter
-  const pane = new THREE.PlaneGeometry(0.36, 0.72), glass = new Map<Room, THREE.MeshBasicMaterial>(), glow = new THREE.Color('#ff9a2e');
+  const pane = new THREE.PlaneGeometry(0.36, 0.72), glass = new Map<Room, THREE.MeshBasicMaterial>(), glow = new THREE.Color('#ffb04c');
+  const lit = leaded(), halo = new THREE.MeshBasicMaterial({ map: aura(), color: '#ff8f35', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }), haze = new THREE.PlaneGeometry(1.5, 1.7);
+  const window_ = (m: THREE.Material, x: number, y: number, sx = 1, sy = 1) => { const p = new THREE.Mesh(pane, m), g = new THREE.Mesh(haze, halo); p.position.set(x, y, 2.83); p.scale.set(sx, sy, 1); g.position.set(x, y, 2.86); g.scale.set(sx, sy, 1); scene.add(p, g); };
   for (const [r, b] of Object.entries(BOARDS) as [Room, Board][]) {
-    if (r === 'bell') continue; const m = new THREE.MeshBasicMaterial({ color: glow, fog: false, toneMapped: false }); glass.set(r, m);
-    if (r === 'campaign' || r === 'long') for (const x of [-2.82, 2.82]) { const p = new THREE.Mesh(pane, m); p.position.set(x, b.y + 0.28, 2.83); scene.add(p); }
-    for (const x of b.w > 4 ? [-1.5, -0.5, 0.5, 1.5] : [b.x - 0.5, b.x + 0.5]) { const p = new THREE.Mesh(pane, m); p.scale.set(1.2, 0.3, 1); p.position.set(x, b.y + 0.76, 2.83); scene.add(p); }
+    if (r === 'bell') continue; const m = new THREE.MeshBasicMaterial({ map: lit, color: glow, fog: false, toneMapped: false }); glass.set(r, m);
+    if (r === 'campaign' || r === 'long') for (const x of [-2.82, 2.82]) window_(m, x, b.y + 0.28);
+    for (const x of b.w > 4 ? [-1.5, -0.5, 0.5, 1.5] : [b.x - 0.5, b.x + 0.5]) window_(m, x, b.y + 0.76, 1.2, 0.3);
   }
   scene.add(...still.map(b => b.mesh), flags.mesh, bell, load);
   let hot: Room | null = null, going: Room | null = null, timer: ReturnType<typeof setTimeout> | undefined, near = 0, at: Room = o.from ?? 'campaign', last = 0, raf = 0, w = 0, h = 0, swing = 0, t = 0;
@@ -136,7 +152,7 @@ export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: b
     for (const [r, m] of glass) m.color.copy(glow).multiplyScalar(THREE.MathUtils.lerp(m.color.r / glow.r, hot === r || going === r ? 1.75 : 0.86 + 0.07 * Math.sin(t * 2.3 + r.length * 2), Math.min(1, dt * 7)));
     const s = hot && BOARDS[hot]; if (s) warm.set(s.x, s.y + 0.4, FACE + 1.5); if (!lamp.intensity) lamp.position.copy(warm); else lamp.position.lerp(warm, Math.min(1, dt * 9)); lamp.intensity = THREE.MathUtils.lerp(lamp.intensity, s ? 16 : 0, Math.min(1, dt * 7));
     swing = Math.max(hot === 'bell' ? 0.1 : 0.025, going ? 0.5 : swing - dt * 0.3); bell.rotation.z = calm ? 0 : Math.sin(t * 3.4) * swing; load.rotation.z = Math.sin(t * 1.1) * 0.06;
-    uniforms.uTime.value = t % 1000; gl.render(scene, cam);
+    uniforms.uTime.value = t % 1000; art.tick(t, cam.position); gl.render(scene, cam);
     for (const [r, q] of Object.entries(BOARDS) as [Room, Board][]) { v.set(q.x, q.y, FACE + 0.06).project(cam); const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h; v.set(q.x + q.w / 2, q.y + q.h / 2, FACE + 0.06).project(cam); o.place(r, x, y, (((v.x + 1) / 2) * w - x) * 2, (y - ((1 - v.y) / 2) * h) * 2); }
   };
   raf = requestAnimationFrame(frame);
@@ -145,6 +161,6 @@ export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: b
     // a clock, not the frames, opens the door: a slow machine still gets in on time
     enter: (r, finish) => { clearTimeout(timer); if (o.calm() || going) return finish(); at = hot = going = r; timer = setTimeout(finish, 950); },
     stay: () => { clearTimeout(timer); going = hot = null; },
-    dispose: () => { clearTimeout(timer); cancelAnimationFrame(raf); for (const b of [...still, flags, ...hung, crate]) b.dispose(); pane.dispose(); for (const m of glass.values()) m.dispose(); env.dispose(); sun.shadow.dispose(); gl.dispose(); },
+    dispose: () => { clearTimeout(timer); cancelAnimationFrame(raf); art.dispose(); for (const b of [...still, flags, ...hung, crate]) b.dispose(); pane.dispose(); haze.dispose(); lit.dispose(); halo.map!.dispose(); halo.dispose(); for (const m of glass.values()) m.dispose(); env.dispose(); sun.shadow.dispose(); gl.dispose(); },
   };
 }
