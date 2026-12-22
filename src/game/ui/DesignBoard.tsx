@@ -69,6 +69,8 @@ import { Icon } from './icons.tsx';
 
 import { boltAngle, triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
 import { signal } from '../workshopEdits.ts';
+// Join tags stand clear of the join, so its hardware stays in view.
+const tag = (p: XY): XY => ({ x: p.x + 26, y: p.y - 26 });
 export type Tool =
   'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
 export type Brush = StockBrush;
@@ -584,7 +586,8 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (tool === 'joint') {
-      const j = jointsAt.filter((j) => gap(j.at, pt) < 22).sort((a, b) => gap(a.at, pt) - gap(b.at, pt))[0];
+      const j = jointsAt.map((j) => ({ j, d: Math.min(gap(j.at, pt), gap(tag(j.at), pt)) }))
+        .filter((q) => q.d < 22).sort((a, b) => a.d - b.d)[0]?.j;
       if (!j) return warn('Pick a contact square where two pieces touch.');
       const choices = jointOptions(j.stone);
       const next = choices[(choices.indexOf(jointValue(j.tie)) + 1) % choices.length];
@@ -877,7 +880,8 @@ export function DesignBoard(props: DesignBoardProps) {
             tool === 'joint' &&
             jointsAt.map((j) => (
               <g key={j.a + j.b} pointerEvents="auto" data-label={(j.b==='ground'?'Ground · ':'')+jointHelp[jointValue(j.tie)].name}
-                aria-description={jointHint(jointValue(j.tie),j.b==='ground')+' Tap to change it.'} transform={'translate(' + j.at.x + ' ' + j.at.y + ')'}>
+                aria-description={jointHint(jointValue(j.tie),j.b==='ground')+' Tap to change it.'} transform={'translate(' + tag(j.at).x + ' ' + tag(j.at).y + ')'}>
+                <line x1={j.at.x - tag(j.at).x} y1={j.at.y - tag(j.at).y} stroke="#ffdc93" strokeWidth="2" />
                 <rect
                   x={-11}
                   y={-11}
