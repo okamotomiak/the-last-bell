@@ -48,8 +48,9 @@ function answered(people: Wave['people'], r: Rival, wave: number): Wave['people'
 const RAIDER = /^(footman|axeman|shield|ladder|ladderman|bowman|captain|crew)-/;
 
 /** Pay for holding a wave. Parsing a save checks against the same sum. */
-const pay = (d: Difficulty, wave: number, down: number, wrecked: number) => Math.round((58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
-const purse = { easy: 260, normal: 200, hard: 150 };
+/** Sieges begun before prices rose were paid at rate 1, and still open. */
+const pay = (d: Difficulty, wave: number, down: number, wrecked: number, rate = 1.4) => Math.round(rate * (58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
+const purse = { easy: 360, normal: 280, hard: 210 };
 export function newSurvival(difficulty: Difficulty, seed: number, army: Army = 'classic'): SurvivalState {
   const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
   return { version: 1, army, seed, difficulty, blueprint, wave: 1, credits: purse[difficulty], stones: 60, score: 0, best: 0,
@@ -464,10 +465,10 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
   const history = Array.from(s.history, (h, i) => {
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, 150) || !whole(h.earned, 300 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, 45) || !whole(h.wrecked, 5) || (h.fell !== undefined && !whole(h.fell, 1200)))
+        !finite(h.t, 150) || !whole(h.earned, 440 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, 45) || !whole(h.wrecked, 5) || (h.fell !== undefined && !whole(h.fell, 1200)))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
-    const base = pay(s.difficulty, h.wave, h.down, h.wrecked);
-    if (h.won ? h.earned !== base && h.earned !== base + 20 : h.earned !== 0) throw new Error('Invalid wave earnings.');
+    const paid = (rate?: number) => { const base = pay(s.difficulty, h.wave, h.down, h.wrecked, rate); return h.earned === base || h.earned === base + 20; };
+    if (h.won ? !paid() && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');
     return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }) };
   });
   const bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;

@@ -50,7 +50,7 @@ test('both sizes of raider can reach the bell by the front and either flank', ()
 for (const difficulty of ['easy', 'normal', 'hard'] as const) {
   test(difficulty + ' waves 1 to 14 are repeatable and run for five seconds', () => {
     const base = newSurvival(difficulty, 823);
-    assert.equal(base.credits, { easy: 260, normal: 200, hard: 150 }[difficulty]);
+    assert.equal(base.credits, { easy: 360, normal: 280, hard: 210 }[difficulty]);
     assert.equal(base.stones, 60);
     for (let wave = 1; wave <= 14; wave++) {
       const state = { ...base, wave }, s = survivalScenario(state);
@@ -113,14 +113,14 @@ test('the first wave gets around a front wall until the player closes the side p
     r.sim.free();
     assert.equal(next.over, !closed);
     assert.equal(next.wave, closed ? 2 : 1);
-    assert.equal(next.credits, closed ? 110 + 58 + 5 + next.history[0].down * 2 : 110);
+    assert.equal(next.credits, closed ? 190 + Math.round(1.4 * (58 + 5 + next.history[0].down * 2)) : 190);
     assert.equal(next.history[0].won, closed);
   }
 });
 
 test('building, undo, stone supply and resale across a save', () => {
   const bp: Blueprint = { ...start.blueprint, pieces: [post(1, 0), { ...post(2, 2), kind: 'stone', id: 'stone-1', y: 0.25 }] };
-  assert.equal(spend(start, bp), 190);
+  assert.equal(spend(start, bp), 270);
   assert.equal(canAfford({ ...start, credits: 9 }, bp), false);
   assert.match(String(spend({ ...start, stones: 0 }, bp)), /stone/);
   const built = purchased(start, bp);
@@ -131,7 +131,7 @@ test('building, undo, stone supply and resale across a save', () => {
   assert.equal(spend(old, start.blueprint), old.credits + 5);
   const removed = purchased(old, start.blueprint), again = purchased(removed, bp);
   assert.equal(spend(again, start.blueprint), removed.credits);
-  assert.equal(start.credits, 200);
+  assert.equal(start.credits, 280);
   const ballista: Piece = { ...post(1, 0), id: 'ballista-1', kind: 'ballista', y: 0.45 };
   const shared = survivalScenario({ ...start, wave: 6, blueprint: { ...start.blueprint, pieces: [ballista] } });
   assert.ok(shared.engines!.every(e => e.id !== ballista.id));
@@ -181,12 +181,12 @@ const event = (type: SimEvent['type'], id: string, t = 1): SimEvent => ({ type, 
 
 test('earnings count raiders and enemy engines once, the finale allows endless play, and a loss ends it', () => {
   let s = clear(start);
-  assert.equal(s.credits, 200 + 58 + 5 + 20);
+  assert.equal(s.credits, 280 + Math.round(1.4 * (58 + 5)) + 20);
   const built = purchased(s, { ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] });
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
-  assert.equal(s.history[1].earned, 58 + 10 + 4 + 10);
+  assert.equal(s.history[1].earned, Math.round(1.4 * (58 + 10 + 4 + 10)));
   assert.equal(s.score, 200 + 10 + 40);
   for (let n = 3; n <= 10; n++) {
     assert.equal(s.won, false);
@@ -278,6 +278,12 @@ test('a save with every place filled loads again, and so does one from before th
     const units = Array.from({ length: n }, (_, i) => ({ id: `guard-${i + 1}`, kind: 'guard' as const, x: -5 + (i % 12) * 0.9, y: 0, z: i < 12 ? -0.5 : 0.5, yaw: 0 }));
     assert.equal(parseSurvival(JSON.stringify({ ...s, history: [won(1), won(2)], blueprint: { ...s.blueprint, units } })).blueprint.units.length, n);
   }
+});
+
+test('a siege begun before prices rose still opens, one with made up pay does not', () => {
+  const at = (earned: number) => JSON.stringify({ ...newSurvival('normal', 1), wave: 2, history: [{ wave: 1, won: true, reason: 'The bell still stands', t: 30, earned, lost: 0, down: 0, wrecked: 0 }] });
+  for (const earned of [63, 83, 88, 108]) assert.equal(parseSurvival(at(earned)).wave, 2);
+  assert.throws(() => parseSurvival(at(75)), /Invalid wave earnings/);
 });
 
 test('rebuild puts back what a wave broke, with its ties, and pays for it', () => {
