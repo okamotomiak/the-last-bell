@@ -431,6 +431,8 @@ function limited(bp: Blueprint, at: (t: number) => Change): Change {
 export function shiftParts(bp: Blueprint, ids: string[], delta: V3): Change {
   if (!ids.length || len(delta) < 0.000001) return { bp };
   const moving = new Set(ids);
+  // A hand never drags dead level. What is footed in the ground slides along it; only a straight lift is refused.
+  if ((delta[0] || delta[2]) && bp.fastenings.some((f) => !f.cable && f.b === ground && moving.has(f.a))) delta = [delta[0], 0, delta[2]];
   return limited(bp, (t) =>
     constrain(
       bp,

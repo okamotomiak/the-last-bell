@@ -108,3 +108,17 @@ test('A rolling stone leaves a track, a sliding block does not', () => {
   assert.ok(ball.marks.some((m) => m.observed === 'rut'));
   assert.equal(trail(false).rolls.length, 0);
 });
+
+test('Dragging a whole footed design slides it along the ground', () => {
+  let bp = blank();
+  const post = brushPart(bp, { ...brush, stock: 'post' });
+  bp = setPart(bp, { ...post, x: 0, y: sizeOf(post)[1] / 2, z: 0 }, true) as Blueprint;
+  const stone = brushPart(bp, { ...brush, stock: 'stone', round: true });
+  bp = part(bp, stone, 1.2, sizeOf(stone)[1] / 2);
+  const ids = bp.pieces.map((p) => p.id), low = bp.pieces.map((p) => p.y);
+  const moved = shiftParts(bp, ids, [0.5, 0.07, 0.2]);
+  assert.equal(moved.reason, undefined);
+  assert.deepEqual(moved.bp.pieces.map((p) => +p.x.toFixed(2)), [0.5, 1.7]);
+  assert.deepEqual(moved.bp.pieces.map((p) => p.y), low);
+  assert.ok(shiftParts(bp, ids, [0, 0.5, 0]).reason, 'a straight lift still says why not');
+});
