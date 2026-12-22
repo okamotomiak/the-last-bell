@@ -5,7 +5,7 @@ import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { MOAT } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
-import { POSE, alive, frameAt, indexOf, pose, since, type Recording, type Thump } from '../recording.ts';
+import { POSE, alive, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { sole, stainHeight } from './contact.ts';
@@ -177,6 +177,8 @@ export class Particles {
       }
     }
   }
+  /** What held the join that is breaking now. Lines and catches have none. */
+  private kind?: string;
   private event(e: SimEvent, s: number, k: number) {
     const p = e.pos, stone = /^(stone|block|wedge)/.test(e.id), w = Math.min(1.6, 0.8 + (e.power ?? 0) * 0.0002);
     switch (e.type) {
@@ -192,7 +194,7 @@ export class Particles {
       case 'smoulder': this.dust(p, s, k, 14, cSMOKE, 0.42, 0.8, 0.5, 2.1, 2.5); break;
       case 'ruin': this.dust(p, s, k, 18, cDUST, 1.9, 0.86, 0.6); this.chips(p, s, k, 18, cWOOD, 3.6, 0.08); break;
       case 'split':
-        this.dust(p, s, k, 4, cDUST, .42, .32, .3, .21, .58);
+        this.dust(p, s, k, 9, cDUST, .6, .4, .4, .3, .8);
         this.chips(p, s, k, (treatment(4) ? 12 : 6) * w, cWOOD, 2.4, .05, 0, -.7);
         break;
       case 'fracture':
@@ -206,7 +208,15 @@ export class Particles {
           }
         }
         this.dust(p, s, k, 12, cSTONE, 1.2, 0.75, 0.5); this.chips(p, s, k, 9 * w, cSTONE, 2.3, .057, 0, -.75); this.sparks(p, s, k, 8, cMORTAR, 3); break;
-      case 'release': if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, treatment(4) ? 5 : 2, cROPE, 1.9, .035, 0, -.5); break;
+      case 'release':
+        if (this.kind) {
+          if (!this.reduced && s < .2) this.put(HALO, p[0], p[1], p[2], .3 + 2.4 * s, cGLOW[0], .75 * (1 - s / .2) ** 2, .9);
+          if (this.kind === 'iron') { this.sparks(p, s, k, this.reduced ? 5 : 18, cGLOW, 4.2, .5, 9); this.chips(p, s, k, 5, cWOOD, 2.2, .03); this.dust(p, s, k, 4, cDUST, .3, .26, .3, .2, .6); }
+          else if (this.kind === 'rope') { this.chips(p, s, k, 16, cROPE, 2.4, .034, 0, .2); this.dust(p, s, k, 7, cROPE, .42, .24, .38, .2, .7); }
+          else { this.dust(p, s, k, 14, cSTONE, .9, .5, .5, .3, 1.3); this.chips(p, s, k, 14, cSTONE, 2.2, .045); }
+          break;
+        }
+        if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, treatment(4) ? 5 : 2, cROPE, 1.9, .035, 0, -.5); break;
       case 'chop':
         if (e.power) {
           this.chips(p, s, k, 13, cWOOD, 3, .055);
@@ -376,7 +386,7 @@ export class Particles {
   play(r: Recording, tick: number, ghost = 0) {
     this.tracks(r, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;

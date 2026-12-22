@@ -152,13 +152,16 @@ export function strainSound(r: Recording, from: number, to: number) {
 }
 
 /** What one recorded event sounds like. type is the recorded type of e.id (engine, piece or person). */
-export function soundOf(e: SimEvent, type?: string): [SoundName, number, number?] | null {
+export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, number, number?] | null {
   switch (e.type) {
     case 'split': return ['snap', 0.8];
     case 'fracture': return ['crack', 0.8];
     case 'release':
       if (e.rupture?.material === 'rope') return ['parting', Math.min(1, 0.72 + e.rupture.ratio * 0.1), e.rupture.ratio >= 2.8 ? 1.1 : 0.94];
       if (e.rupture?.material === 'chain') return ['clash', 0.76, 1.28];
+      if (join === 'rope') return ['parting', 0.7, 1.16];
+      if (join === 'iron') return ['clash', 0.62, 0.72];
+      if (join === 'mortar') return ['crack', 0.62, 0.86];
       return type === 'stone' || type === 'block' ? ['crack', 0.4, 0.8] : ['snap', 0.45, 1.25];
     case 'ruin': return ['creak', 0.95];
     case 'strain': return ['creak', 0.74];

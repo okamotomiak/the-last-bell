@@ -10,7 +10,7 @@ import { ballistic } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
-import { POSE, alive, capLeader, frameAt, headTick, indexOf, pose, rootId, since, touched, type Recording } from '../recording.ts';
+import { POSE, alive, capLeader, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, type Recording } from '../recording.ts';
 import { ambience, play, preload, soundOf, strainSound } from '../sound.ts';
 import { heard } from '../voice.ts';
 import { advance, open4work, player, turnOver, useGame } from '../store.ts';
@@ -138,7 +138,7 @@ const targetAt = (r: Recording, tick: number) => { let id: string | null = null;
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
-  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
+  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];

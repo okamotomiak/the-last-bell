@@ -11,7 +11,7 @@ import {
   type Snip,
   type Opponent,
 } from '../designerTest.ts';
-import { newRecording, firstFailure, since, type Recording } from '../recording.ts';
+import { newRecording, firstFailure, joinKind, since, type Recording } from '../recording.ts';
 import type { Film } from './DesignScene.tsx';
 import { loadPhysics } from '../view/wreck.ts';
 import { play as effect, preload, soundOf, strainSound } from '../sound.ts';
@@ -21,8 +21,8 @@ function listen(rec: Recording, from: number, to: number) {
   for (let i = since(rec.events, from+1); i < rec.events.length; i++) {
     const event = rec.events[i];
     if (event.tick > to) break;
-    if (!event.rupture && event.type !== 'split') continue;
-    const cue = soundOf(event);
+    if (event.type !== 'split' && event.type !== 'release' && event.type !== 'fracture') continue;
+    const cue = soundOf(event, undefined, joinKind(rec, event));
     if (cue) effect(cue[0],cue[1],event.pos[0]/6,cue[2]);
   }
 }

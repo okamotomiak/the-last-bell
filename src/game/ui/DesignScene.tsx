@@ -15,6 +15,9 @@ import { cableRoute, drawCable } from '../view/cableArt.ts';
 import { chainOf, linkShape } from '../view/chainArt.ts';
 import { drawLine, strands } from '../view/ropeBreak.ts';
 import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
+import { Particles } from '../view/particles.ts';
+import { calm } from '../view/live.ts';
+import { useGame } from '../store.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { loadLayer } from '../view/heat.ts';
 import { heatColor, type StressMode } from '../stressRead.ts';
@@ -88,7 +91,11 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   r.shadowMap.enabled = !background;
   r.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(),
-    painter = new Painter();
+    painter = new Painter(),
+    fx = new Particles();
+  const haze = (fx.mesh.material as T.ShaderMaterial).uniforms;
+  haze.fogNear.value = 1e4;
+  haze.fogFar.value = 1e5;
   painter.people.gore = false;
   const light = new T.DirectionalLight('#ffe8be', 2.45);
   light.position.set(-6, 12, 6);
@@ -109,7 +116,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   chains.frustumCulled = false;
   scene.add(chains);
   cord.frustumCulled = false;
-  scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group);
+  scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group, fx.mesh, fx.arrows.mesh);
   // In the planning layer show the exact solid bounds of raised ground.
   const land = background && new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(),
     background.terrain.length + (background.moats?.length ?? 0));
@@ -223,6 +230,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
         drawTrees(bp, rec, tick, moving ? ghost?.id : undefined);
         const still = rec ? [] : background ? stillThings(bp, background) : bp.pieces.filter((p) => !moving || p.id !== ghost?.id).map((p) => pieceThing(p));
         // Joins sit on their parts, so the painter needs each part's pose.
+        painter.reduced = fx.reduced = useGame.getState().reducedFX || calm();
         painter.setStill(still);
         painter.paint({
           time: tick / HZ,
@@ -241,6 +249,9 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
           hide: null,
           lens: null,
         });
+        fx.begin();
+        if (rec) fx.play(rec, tick);
+        fx.end();
         if (heat && source !== bp) {
           if (colorLayer) {
             scene.remove(colorLayer.group);
@@ -291,6 +302,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
       trees.clear();
       colorLayer?.dispose();
       painter.dispose();
+      fx.dispose();
       if (land) { land.dispose(); land.geometry.dispose(); land.material.dispose(); }
       floor.geometry.dispose();
       floor.material.dispose();

@@ -10,7 +10,7 @@ import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import * as THREE from 'three';
 import { sizeOf, shapeOfPart, RACK, SPEC, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, tilted, treads, type Blueprint, type Box, type BuildingKind, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
-import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType } from './types.ts';
+import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
@@ -18,7 +18,7 @@ import { ANIM } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
-import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, type Index, type Recording } from '../recording.ts';
+import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, tieKey, type Index, type Recording } from '../recording.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
@@ -33,6 +33,7 @@ import { activeWounds } from '../condition.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
 import { hardware,drawGear } from './gearArt.ts';
+import { burstBand, burstRope, crumble, facing, kick, thrown, type Seat } from './joinBreak.ts';
 
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
 export interface Thing { meta: BodyMeta & { cargo?: string; grate?: boolean }; pose: Float32Array; wear?: number; tone?: number }
@@ -134,12 +135,12 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
       }
       parts.push({ host: h.id, shape: foot ? (iron ? 'footIron' : 'footRope') : iron ? (f.hinge || f.pivot ? 'strap' : 'collar') : 'rope', along: y, local }); if (foot && post) parts.push({ host: h.id, shape: 'mound', along: y, local });
     }
-    return [{ key: f.hinge ? 'hinge:' + f.id : [f.a, f.b].sort().join('|'), parts }];
+    return [{ key: tieKey(f), parts }];
   });
 }
 
 const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#3a2c1d'), BURNT = new THREE.Color('#463a2c');
-const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
 function vibration(age: number, frequency = .31, decay = 14) {
@@ -163,6 +164,7 @@ export class Painter {
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
+    strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
     caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
@@ -265,7 +267,16 @@ export class Painter {
           this.engines.wreck({body,r,idx:this.idx!,tick:s.tick});
       }
 
-      for (const t of s.ties) if (!((this.idx!.released.get(t.key) ?? Infinity) <= s.tick)) for (const p of t.parts) this.tie(p, r, fi);
+      const broken: { t: Tie; at: number }[] = [];
+      for (const t of s.ties) {
+        const at = this.idx!.released.get(t.key) ?? Infinity, again = r.retied?.[t.key] ?? -1;
+        if (at > s.tick || again >= at && again <= s.tick) for (const p of t.parts) this.tie(p, r, fi); else broken.push({ t, at });
+      }
+      // Only the newest breaks are drawn in full. A wall coming down keeps plain ends on the older ones.
+      broken.sort((a, b) => b.at - a.at);
+      const full = this.reduced ? 6 : 24, splits = this.idx!.splits;
+      for (let i = splits.length - 1, n = 0; i >= 0 && n < full; i--) if (splits[i].tick <= s.tick) { this.splinters(splits[i], r); n++; }
+      broken.forEach(({ t, at }, i) => { if (i < full * 5) this.snapped(t, at, r, fi, i < full); });
     } else {
       for (const t of s.still) if (t.meta.id !== s.hide) this.body(t.meta, t.pose, 0, t.wear, 0);
       for (const t of s.ties) for (const p of t.parts) if (p.host !== s.hide) this.tie(p, null, 0);
@@ -382,7 +393,7 @@ export class Painter {
         pen.bite = -99;
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set(0, (k ? .5 : -.5) * length, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPX);
           pen.tint(C.cutWood, 1.24);
-          B.splinter.put(M2.compose(V, q2, S.set(d[0], Math.min(inset * .73, d[0] * .42), d[0]))); }
+          B.splinter.put(M2.compose(V, q2, S.set(d[0], Math.min(inset * .73, d[0] * .42), d[0]))); this.stakes(b, q2, d[0] * .8, d[0] * .8); }
         this.burnAlong(lit, 1, length, d[0], seed); break;
       }
       case 'board': {
@@ -397,7 +408,7 @@ export class Painter {
             V.set((k?.5:-.5)*L,0,0).applyQuaternion(Q).add(P);
             q2.copy(Q).multiply(new THREE.Quaternion().setFromAxisAngle(Z.set(0,0,1),k?-Math.PI/2:Math.PI/2));
             pen.tint(C.cutWood,1.17);
-            B.splinter.put(M2.compose(V,q2,S.set(d[1]*.51,inset*1.27,d[2]*.51)));
+            B.splinter.put(M2.compose(V,q2,S.set(d[1]*.51,inset*1.27,d[2]*.51))); this.stakes(b, q2, d[1] * .4, d[2] * .42);
           }
         }
         this.burnAlong(lit, 0, d[0], 0.2, seed); break;
@@ -789,19 +800,96 @@ export class Painter {
   }
   private strand=new THREE.Quaternion();
   private girth=new THREE.Vector3();
-  /** Follows a fastening down to whichever part of a broken piece still carries it. */
+  private shift = 0; private ax: 0 | 1 = 1;
+  /** Follows a fastening down to whichever part of a broken piece still carries it, and leaves that part's pose in M. */
+  private host(t: TiePart, r: Recording, tick: number, fi: number): string | undefined {
+    let along = t.along, slot = this.idx!.slot.get(t.host); this.shift = 0; if (slot === undefined) return; let b = r.bodies[slot];
+    while (b.died <= tick) { const kids = this.idx!.kids.get(slot); if (!kids || kids.length < 2) return; const ax = this.ax = b.kind === 'log' ? 1 : 0, L = b.dims[ax], lo = r.bodies[kids[0]], cut = -L / 2 + lo.dims[ax], low = along < cut, n = low ? lo : r.bodies[kids[1]], mid = low ? (-L / 2 + cut) / 2 : (cut + L / 2) / 2; along -= mid; this.shift += mid; slot = n.slot; b = n; }
+    if (!pose(r, slot, tick, fi, this.buf)) return;
+    const a = this.buf;
+    P.fromArray(a);Q.fromArray(a,3);
+    const offset=anchorShift(r,slot,tick,fi,t.local.elements.slice(12,15));
+    if(offset)P.add(V.fromArray(offset).applyQuaternion(Q));
+    M.compose(P,Q,S.set(1,1,1));
+    return b.id;
+  }
+  private seat(t: TiePart, r: Recording, tick: number, fi: number): (Seat & { local: THREE.Matrix4 }) | null {
+    if (!this.host(t, r, tick, fi)) return null;
+    const local = t.local.clone(); if (this.shift) local.elements[12 + this.ax] -= this.shift;
+    const e = local.elements, board = t.shape === 'loopRope' || t.shape === 'loopIron', foot = t.shape === 'footRope' ? 0.14 * Math.sign(e[5]) : 0;
+    return { pose: M.clone(), board, local, at: e[board ? 12 : 13] + foot, h: board ? e[5] / 2 : e[0], w: board ? e[10] / 2 : e[0] };
+  }
+  /** A join that has let go: the rope whips open, the band bursts, the mortar crumbles. */
+  private snapped(t: Tie, at: number, r: Recording, fi: number, full: boolean) {
+    const s = this.s, age = (s.tick - at) / HZ, then = frameAt(r, at), where = this.idx!.breaks.get(t.key), fly = full && !this.reduced, energy = this.reduced ? 0.25 : 1.35;
+    const old = t.parts.map(p => this.seat(p, r, at, then)), point = new THREE.Vector3(...(where ?? [0, 0, 0]));
+    let floor = 0; for (const b of r.scenario.terrain) if (Math.abs(point.x - b.c[0]) < b.h[0] && Math.abs(point.z - b.c[2]) < b.h[2] && b.c[1] + b.h[1] <= point.y) floor = Math.max(floor, b.c[1] + b.h[1]);
+    t.parts.forEach((p, i) => {
+      const key = Math.round(at) * 13 + i * 101 + seedOf(p.host) * 977 | 0, was = old[i];
+      // Turned towards whatever it held. At the foot of a post there is no other side, so any will do.
+      const tight = (b: Seat) => { V.setFromMatrixPosition(b.pose); return where && (Math.abs(point.y - V.y) < 0.02 || !p.shape.startsWith('foot')) ? facing(b, point) : hash(key, 77) * 6.283; };
+      pen.reset(); pen.scorch = this.idx!.scorch(p.host, at);
+      const box = (shape: 'scrap' | 'mortar') => (m: THREE.Matrix4) => this.b[shape].put(m);
+      if (p.shape === 'hingeLeaf') return this.tie(p, r, fi);
+      if (p.shape === 'hinge' || p.shape === 'swivel') {
+        if (!was || !full) return;
+        M2.multiplyMatrices(was.pose, was.local); const size = new THREE.Vector3().setFromMatrixScale(p.local); this.b[p.shape].put(thrown(M3, M2, kick(was, tight(was), key, 1.6, new THREE.Vector3()), age, floor + 0.07, key).scale(size)); return;
+      }
+      if (p.shape === 'mound' || p.shape === 'footRope' && this.fitted.has('peg')) {
+        // What was dug in or pegged down stays in the ground.
+        if (was) { M3.multiplyMatrices(was.pose, was.local); if (p.groundY !== undefined) { P.setFromMatrixPosition(M3); P.y = p.groundY; M3.compose(P, IDQ, S.setFromMatrixScale(p.local)); }
+          if (p.shape === 'mound') return this.b.mound.put(M3);
+          this.b.peg.put(joint(M2, M3, 1.19, 0, 0, 0, 0, -.19).scale(S.set(1 / p.local.elements[0], 1, 1 / p.local.elements[10]))); }
+      }
+      if (p.shape === 'mortar') {
+        const now = this.seat(p, r, s.tick, fi), bed = (q: typeof now) => new THREE.Matrix4().multiplyMatrices(q!.pose, q!.local);
+        if (now) crumble(bed(now), fly && was ? bed(was) : null, age, key, floor, box('mortar')); return;
+      }
+      const seat = this.seat(p, r, s.tick, fi); if (!seat || !was) return;
+      if (p.shape === 'rope' || p.shape === 'loopRope' || p.shape === 'footRope') burstRope(seat, tight(was), age, key, energy, this.stroke, G.COL.rope, full);
+      else burstBand(seat, tight(was), age, key, floor, p.shape === 'collar' ? 0.17 : p.shape === 'footIron' ? 0.24 : 0.11, fly ? was : null, box('scrap'));
+    });
+  }
+  /** Torn fibres left standing on a broken end: V is the middle of the end and q its way out. */
+  private stakes(b: BodyMeta, q: THREE.Quaternion, wide: number, deep: number) {
+    const key = seedOf(b.id) * 9973 | 0, n = 7 + Math.min(6, Math.round(deep * 6)), at = V.clone(), out = q.clone(), k = Math.min(1, 0.4 + Math.min(wide, deep) * 2.4);
+    for (let i = 0; i < n; i++) {
+      const a = hash(key, i * 5) * 6.283, r = Math.sqrt(hash(key, i * 5 + 1)), long = (0.1 + 0.26 * hash(key, i * 5 + 2) ** 2) * k, lean = q2.set((hash(key, i * 5 + 3) - 0.5) * 0.3, 0, (hash(key, i * 5 + 4) - 0.5) * 0.3, 1).normalize();
+      P.set(Math.cos(a) * wide * r, long * 0.35, Math.sin(a) * deep * r).applyQuaternion(this.strand.copy(out)).add(at);
+      this.b.sliver.put(M3.compose(P, this.strand.multiply(lean), S.set(0.05 * k, long, 0.035 * k)));
+    }
+  }
+  /** A breaking timber throws splinters from the tear. They land and lie there. */
+  private splinters(e: SimEvent, r: Recording) {
+    const slot = this.idx!.slot.get(e.id), whole = slot === undefined ? undefined : r.bodies[slot], kids = slot === undefined ? undefined : this.idx!.kids.get(slot);
+    if (!whole || !kids?.length || whole.kind !== 'log' && whole.kind !== 'board') return;
+    const half = r.bodies[kids[0]]; if (!pose(r, half.slot, half.born, frameAt(r, half.born), this.buf)) return;
+    const ax = whole.kind === 'log' ? 1 : 0, d = whole.dims, wide = ax ? d[0] : d[1] / 2, deep = ax ? d[0] : d[2] / 2, thick = Math.min(wide, deep), age = (this.s.tick - e.tick) / HZ, key = e.tick * 37 + seedOf(e.id) * 997 | 0;
+    const at = new THREE.Vector3().fromArray(this.buf), turn = new THREE.Quaternion().fromArray(this.buf, 3), grain = new THREE.Vector3().setComponent(ax, 1).applyQuaternion(turn), start = new THREE.Matrix4(), fly = new THREE.Vector3(), from = new THREE.Vector3(), lie = new THREE.Quaternion().setFromUnitVectors(UP, grain);
+    const n = Math.round((this.reduced ? 5 : 20) * Math.min(1.5, 0.6 + thick * 2));
+    pen.reset();
+    for (let i = 0; i < n; i++) {
+      const a = hash(key, i * 9) * 6.283, k = 0.5 + 0.5 * hash(key, i * 9 + 1), big = i % 5 === 0, long = (big ? 0.28 + 0.3 * hash(key, i * 9 + 2) : 0.09 + 0.16 * hash(key, i * 9 + 2)) * Math.min(1.3, 0.6 + thick * 2);
+      if (ax) from.set(Math.cos(a) * wide * k, half.dims[1] / 2, Math.sin(a) * deep * k); else from.set(half.dims[0] / 2, Math.sin(a) * wide * k, Math.cos(a) * deep * k);
+      fly.copy(from).setComponent(ax, 0).normalize().applyQuaternion(turn).multiplyScalar((big ? 1.3 : 2.6) * (0.5 + hash(key, i * 9 + 3))).addScaledVector(grain, (hash(key, i * 9 + 4) - 0.5) * 2.4); fly.y += (big ? 1.2 : 2.2) * hash(key, i * 9 + 5);
+      start.compose(from.applyQuaternion(turn).add(at), lie, S.set(1, 1, 1));
+      pen.tint(i % 4 === 3 ? C.sawnB : C.cutWood, 0.8 + 0.4 * hash(key, i * 9 + 6)); pen.seed = hash(key, i);
+      const width = big ? 0.045 : 0.02 + 0.012 * hash(key, i * 9 + 7);
+      // Lying down, a sliver's length runs along the floor.
+      thrown(M3, start, fly, age, 0.02, key + i * 3, FLAT); this.b.sliver.put(M3.scale(S.set(width, long, width * 0.7)));
+    }
+  }
+  private tints = new Map<string, THREE.Color>();
+  private stroke = (a: THREE.Vector3, b: THREE.Vector3, width: number, tint: string) => {
+    const length = a.distanceTo(b); if (length < 1e-4) return;
+    let c = this.tints.get(tint); if (!c) this.tints.set(tint, c = new THREE.Color(tint));
+    pen.tint(c); width *= 0.8;
+    this.b.strand.put(M2.compose(S.lerpVectors(a, b, 0.5), this.strand.setFromUnitVectors(UP, Z.subVectors(b, a).normalize()), this.girth.set(width, length + width * 0.3, width)));
+  };
   private tie(t: TiePart, r: Recording | null, fi: number) {
-    const s = this.s; let along = t.along, shift = 0, id = t.host, ax = 1;
-    if (r) {
-      let slot = this.idx!.slot.get(t.host); if (slot === undefined) return; let b = r.bodies[slot];
-      while (b.died <= s.tick) { const kids = this.idx!.kids.get(slot); if (!kids || kids.length < 2) return; ax = b.kind === 'log' ? 1 : 0; const L = b.dims[ax], lo = r.bodies[kids[0]], cut = -L / 2 + lo.dims[ax], low = along < cut, n = low ? lo : r.bodies[kids[1]], mid = low ? (-L / 2 + cut) / 2 : (cut + L / 2) / 2; along -= mid; shift += mid; slot = n.slot; b = n; }
-      if (!pose(r, slot, s.tick, fi, this.buf)) return;
-      id = b.id; const a = this.buf;
-      P.fromArray(a);Q.fromArray(a,3);
-      const offset=anchorShift(r,slot,s.tick,fi,t.local.elements.slice(12,15));
-      if(offset)P.add(V.fromArray(offset).applyQuaternion(Q));
-      M.compose(P,Q,S.set(1,1,1));
-    } else { const h = this.at.get(t.host); if (!h) return; M.compose(P.set(h[0], h[1], h[2]), Q.set(h[3], h[4], h[5], h[6]), S.set(1, 1, 1)); }
+    const s = this.s; let shift = 0, id = t.host, ax = 1;
+    if (r) { const on = this.host(t, r, s.tick, fi); if (!on) return; id = on; shift = this.shift; ax = this.ax; }
+    else { const h = this.at.get(t.host); if (!h) return; M.compose(P.set(h[0], h[1], h[2]), Q.set(h[3], h[4], h[5], h[6]), S.set(1, 1, 1)); }
     pen.reset(); const root = rootId(id); pen.seed = seedOf(root); pen.ghost = s.only && !s.only.has(root) ? 0.84 : 0; pen.scorch = this.idx?.fires.size ? this.idx.scorch(id, s.tick) : 0; pen.sel = s.sel === root || s.sel === id ? 0.6 : 0;
     if (s.rec?.scenario.village && (t.shape === 'rope' || t.shape === 'footRope' || t.shape === 'loopRope')) {
       const stress = this.buf[7];
