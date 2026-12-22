@@ -37,6 +37,8 @@ export type Side = 'raid' | 'home';
 export interface BodyMeta {
   fitting?:Piece;
   wreckPart?:'bow'|'stave';
+  /** a dressed ball, or a piece broken off one */
+  round?: true;
   /** Stable identity for the inspector when a villager changes roles. */
   nameId?: string;
   slot: number; id: string; parent: string | null; kind: BodyKind; dims: V3; born: number; died: number;

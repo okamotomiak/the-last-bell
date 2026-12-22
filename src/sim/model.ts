@@ -31,6 +31,8 @@ export interface Piece {
   cut?: V3;
   /** Existing beams are round logs. Only newly milled beams have this flag. */
   sawn?: true;
+  /** A stone dressed to a ball, its cut the same each way. It rolls, and only ropes and chains hold it. */
+  round?: true;
   cargo?: string; tree?: true; /** Freestanding post height in metres. Omitted on standard posts. */ postHeight?: number; sling?: Suspension; mounted?: true; id: string; kind: Kind; x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number; wear?: number; /** stairs only: how many steps, 2 to 10 */ rise?: number; /** part of a castle that came with the yard: free, and not the player's to change */ fixed?: true }
 /** An optional release on a real fastening. Offsets are relative to the first timber. */
 export interface Rig {
@@ -87,7 +89,7 @@ export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Ri
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
-export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
+export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
  * transforms. These are runtime data, never part of a reusable trap plan. */
 export interface RigMotion {
@@ -225,7 +227,7 @@ const SPOKEN: Record<string, string> = { orcbow: 'Orc archer', pile: 'Stockpile'
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
-  const name = piece?.gear ? fittings[piece.gear.kind].label : piece?.cut && piece.kind === 'beam' ? (piece.sawn ? 'Beam' : 'Log') : piece?.cargo ? 'Boulder' : piece?.sling?.deadfall === 'grate' ? 'Drop grate' :
+  const name = piece?.gear ? fittings[piece.gear.kind].label : piece?.cut && piece.kind === 'beam' ? (piece.sawn ? 'Beam' : 'Log') : piece?.round ? 'Round stone' : piece?.cargo ? 'Boulder' : piece?.sling?.deadfall === 'grate' ? 'Drop grate' :
     piece?.sling?.deadfall === 'chute' ? 'Rock chute' : piece?.tree ? 'Tree anchor' : piece?.sling ? 'Swinging ' +
     (piece.kind === 'beam' ? 'log' : SPEC[piece.kind].name.toLowerCase()) : '';
   return name ? name + ' ' + id.split('-')[1].padStart(2,'0') : label(id);
@@ -249,11 +251,12 @@ export const tilted = (p: Pick<Piece, 'pitch' | 'roll'>) => !!(p.pitch || p.roll
 export { pieceQ };
 /** Stairs come in any number of 0.4 m steps. */
 export const RISE = { min: 2, max: 10, step: 0.4 } as const;
-type Sizing = Pick<Piece, 'cut' | 'sawn' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
+type Sizing = Pick<Piece, 'cut' | 'sawn' | 'round' | 'cargo' | 'kind' | 'rise' | 'tree' | 'sling' | 'postHeight'>;
 export const cutKinds = ['post','beam','brace','plank','merlon','stone','block'] as const;
 export function cutError(p: Sizing) {
   if (p.sawn !== undefined && (p.sawn !== true || p.kind !== 'beam' || !p.cut)) return 'Invalid beam shape';
   const d = p.cut;
+  if (p.round !== undefined && (p.round !== true || (p.kind !== 'stone' && p.kind !== 'block') || !d || d[0] !== d[1] || d[1] !== d[2])) return 'Invalid round stone';
   if (d === undefined) return null;
   if (!cutKinds.some(k=>k===p.kind) || p.postHeight !== undefined || p.tree || p.sling || p.cargo ||
       !Array.isArray(d) || d.length !== 3 || !d.every(n=>Number.isFinite(n) && n >= .05) ||
@@ -266,9 +269,17 @@ export const shapeOfPart = (p: Pick<Piece,'kind'|'sawn'>) => p.sawn ? 'board' as
 const volume = (d: V3, cylinder: boolean) => d[0]*d[1]*d[2]*(cylinder ? Math.PI/4 : 1);
 export function volumeShare(p: Sizing) {
   const stock = SPEC[p.kind];
-  return volume(sizeOf(p), shapeOfPart(p)==='log') / volume(stock.size, stock.shape==='log');
+  return volume(sizeOf(p), shapeOfPart(p)==='log') * (p.round ? Math.PI/6 : 1) / volume(stock.size, stock.shape==='log');
 }
 export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * riseShare(p) - 1e-9));
+export const canRound = (p: Pick<Piece, 'kind' | 'cargo' | 'sling'>) => (p.kind === 'stone' || p.kind === 'block') && !p.cargo && !p.sling;
+/** The same stone dressed to a ball, no heavier than the squared one, or squared again. */
+export function roundStone(p: Piece, round = true): Piece {
+  const { round: _, cut: __, ...rest } = p, [x, y, z] = sizeOf(p), foot = p.y - (p.round ? y / 2 : aabbHalf(obb(p))[1]);
+  const d = +(Math.floor(Math.cbrt(x * y * z * 6 / Math.PI) * 20 + 1e-6) / 20).toFixed(2);
+  const next: Piece = round ? { ...rest, cut: [d, d, d], round: true } : { ...rest, cut: [...SPEC[p.kind].size] };
+  return { ...next, y: +(foot + aabbHalf(obb(next))[1]).toFixed(6) };
+}
 export const stoneUnits = (p: Piece) => isStone(p.kind) && !p.fixed ? Math.max(1,Math.ceil(riseShare(p)-1e-9)) : 0;
 export function linePath(f: Fastening, pieces: Piece[]) {
   const c=f.cable;
@@ -303,7 +314,7 @@ export const sizeOf = (p: Sizing): V3 =>
   p.kind === 'post' && p.postHeight ? [SPEC.post.size[0], p.postHeight, SPEC.post.size[2]] :
   p.kind === 'stairs' && p.rise ? [1.2, p.rise * RISE.step, p.rise * RISE.step] : SPEC[p.kind].size);
 export function obb(p: Sizing & Pick<Piece, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>): OBB {
-  const s = sizeOf(p), q = pieceQ(p);
+  const s = sizeOf(p), q: Q4 = p.round ? [0, 0, 0, 1] : pieceQ(p); // a ball is as tall whichever way it is turned
   return { c: [p.x, p.y, p.z], h: [s[0] / 2, s[1] / 2, s[2] / 2], ax: [rot(q, WORLD[0]), rot(q, WORLD[1]), rot(q, WORLD[2])] };
 }
 /** Stairs climb towards their own +z, in steps of 0.4 m each way. */
@@ -462,7 +473,7 @@ export interface ContactSpot { a: string; b: string; p: V3 }
 export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
   const out: ContactSpot[] = [], bs = pieces.map(obb), hs = bs.map(aabbHalf);
   for (let i = 0; i < pieces.length; i++) {
-    if (isTrap(pieces[i].kind) || pieces[i].tree || pieces[i].cargo) continue;
+    if (isTrap(pieces[i].kind) || pieces[i].tree || pieces[i].cargo || pieces[i].round) continue;
     // The trigger is a removable hold-back, independent of both load-bearing lines.
     if (pieces[i].sling) {
       out.push({ a: pieces[i].id, b: 'ground', p: [...bs[i].c] });
@@ -471,7 +482,7 @@ export function contacts(pieces: Piece[], terrain: Box[]): ContactSpot[] {
     const base = bs[i].c[1] - hs[i][1];
     if (Math.abs(base - groundUnder(bs[i], terrain)) < TOUCH) out.push({ a: pieces[i].id, b: 'ground', p: usesEdgeFoot(pieces[i]) ? groundSeat(bs[i]) : [bs[i].c[0], base, bs[i].c[2]] });
     for (let j = i + 1; j < pieces.length; j++) {
-      if (pieces[j].tree || pieces[j].cargo || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
+      if (pieces[j].tree || pieces[j].cargo || pieces[j].round || pieces[j].sling || isTrap(pieces[j].kind) || [0, 1, 2].some(k => Math.abs(bs[i].c[k] - bs[j].c[k]) > hs[i][k] + hs[j][k] + TOUCH)) continue;
       const p = touch(bs[i], bs[j]);
       if (p) out.push({ a: pieces[i].id, b: pieces[j].id, p });
     }
@@ -667,6 +678,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
     if (badCut) fail(badCut);
     if (p.cut) q.cut = [...p.cut];
     if (p.sawn) q.sawn = true;
+    if (p.round) q.round = true;
     if(p.gear) q.gear=structuredClone(p.gear);
     if(typeof p.assembly==='string' && /^rig-\d{1,10}$/.test(p.assembly)){
       q.assembly=p.assembly;

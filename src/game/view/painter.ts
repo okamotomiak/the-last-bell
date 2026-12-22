@@ -55,7 +55,7 @@ export function pieceThing(p: Piece, tone = 0): Thing {
   if(p.gear)return {meta:{...meta(p.id,'board',dims,p.kind),fitting:p},pose:at([p.x,p.y,p.z],q),wear:p.wear,tone};
   if (p.cargo) return { meta: { ...meta(p.id, 'stone', dims, p.kind), cargo: p.cargo }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
-  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
+  return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : 0), wear: p.wear, tone };
 }
 const HALF = 0.87, tilt = new THREE.Quaternion();
 export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
@@ -63,7 +63,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   const b = s.bell, log = (id: string, d: V3, p: V3, q: readonly number[]) => ({ meta: meta(id, 'log', d, undefined, 'home', true), pose: at(p, q) });
   return [
     ...bp.pieces.filter(p=>!p.inactive).map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
-    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
+    ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, round:r.round, cut: r.cut }, pose: at(r.p, r.q), wear: r.wear })),
     ...(s.engines ?? []).map(e => { const d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - e.z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, e.z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
     ...[b, ...(s.watchBell ? [s.watchBell] : [])].flatMap((b, i) => {
       const prefix = i ? 'east-' : '';
@@ -415,7 +415,7 @@ export class Painter {
       }
       case 'stone': {
         // The balls use their own recorded rigid body, never a projectile's launch offset.
-        if (piece?.cargo || b.cargo || (b.parent && this.map.get(root)?.cargo)) {
+        if (b.round || piece?.cargo || b.cargo || (b.parent && this.map.get(root)?.cargo)) {
           pen.tint(C.boulder, 0.9 + seed * 0.2);
           B.boulder.put(M.compose(P, Q, S.set(...d).multiplyScalar(.5)));
           break;

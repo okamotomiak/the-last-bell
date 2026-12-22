@@ -45,6 +45,15 @@ function lanes(s: Scenario): Lane[] {
     return shots.map((k, i) => ({ pts: path([e.x, e.type === 'trebuchet' ? 5 : 2.2, e.z], k.target, k.flight), to: k.target, text: i ? '' : badge }));
   })];
 }
+/** Catapult stones that have just come down, for the ripple in the air. */
+function landings(r: Recording, tick: number) {
+  const list = indexOf(r).thumps, out: { p: V3; age: number; power: number }[] = [];
+  for (let i = since(list, tick - 0.45 * HZ); i < list.length && list[i].tick <= tick; i++) if (list[i].stone && list[i].power > 1.3) out.push({ p: list[i].p, age: (tick - list[i].tick) / HZ, power: list[i].power });
+  // most of them burst where they land, so they never come to rest
+  const loud = r.events;
+  for (let i = since(loud, tick - 0.45 * HZ); i < loud.length && loud[i].tick <= tick; i++) if (loud[i].type === 'shatter' && loud[i].id.startsWith('boulder')) out.push({ p: loud[i].pos, age: (tick - loud[i].tick) / HZ, power: 2.4 });
+  return out.slice(-3);
+}
 export interface Still { bp: Blueprint; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
   const { gl, scene, camera, size } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
@@ -82,7 +91,8 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     if (!air.current) return gl.render(scene, camera);
     air.current.observe(raw);
-    air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value });
+    air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value,
+      air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [] } });
   }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; gl.toneMappingExposure = world.sky.exp * 1.04; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);

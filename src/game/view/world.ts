@@ -522,8 +522,8 @@ export class World {
     this.lastMark = marks[end-1]; mesh.count = 0;
     const m = new THREE.Matrix4();
     for (let i = Math.max(0,end-this.maxScars); i < end; i++) {
-      const { pos:[x,,z], observed } = marks[i], path = observed === 'path', ash = observed === 'ash', mud = observed === 'mud';
-      const radius = path ? 0.42 : ash ? 1.6 : mud ? 1.25 : 1.1;
+      const { pos:[x,,z], observed } = marks[i], path = observed === 'path', ash = observed === 'ash', mud = observed === 'mud' || observed === 'rut';
+      const radius = observed === 'rut' ? 0.6 : path ? 0.42 : ash ? 1.6 : mud ? 1.25 : 1.1;
       for (let k = 0; k < 3; k++) {
         const angle = hash(x*17 + k,z*19)*6.28, size = radius * [1, 0.68, 0.33][k];
         m.makeScale(size, 1, size*0.77).premultiply(new THREE.Matrix4().makeRotationY(angle));

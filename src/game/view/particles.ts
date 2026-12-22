@@ -108,7 +108,7 @@ export class Particles {
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.a = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, this.a[i]));
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor /* over 1 tells the last pass where fire is */ });
     this.mesh = new THREE.InstancedMesh(g, mat, this.cap); this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.mesh.renderOrder = 5; this.mesh.count = 0;
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
@@ -407,6 +407,7 @@ export class Particles {
       if (e.bash || e.result === 'evade') this.dust([e.pos[0], Math.max(.03, e.pos[1] - 1.25), e.pos[2]], age, key, 4, cDUST, .32, .18, .34, .17, .36);
     }
     for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot); }
+    if (!this.reduced) for (i = since(ix.rolls, tick - 126); i < ix.rolls.length; i++) { const t = ix.rolls[i]; if (t.tick > tick) break; const s = (tick - t.tick) / HZ, k = t.tick * 13 + t.slot; this.dust(t.p, s, k, 5 + t.power * 6, cDUST, 0.5 + t.power * 0.7, 0.42 + t.power * 0.6, 0.42 + t.power * 0.3, 0.7); if (t.power > 0.15) this.chips(t.p, s, k, 4, cDUST, 1.4 + t.power, 0.035); }
     const fi = frameAt(r, tick); for (const b of r.bodies) if (b && b.kind === 'boulder' && alive(b, tick)) for (let j = 1; j < 9; j++) { // a pale streak behind a flying stone
       const f = r.frames[fi - j], g = r.frames[fi - j + 1], o = b.slot * STRIDE; if (!f || !g || b.slot >= f.n || f.tick < b.born) break; const x = f.xf[o] / QP, y = f.xf[o + 1] / QP, z = f.xf[o + 2] / QP, vx = g.xf[o] / QP - x, vy = g.xf[o + 1] / QP - y, vz = g.xf[o + 2] / QP - z; if (vx * vx + vy * vy + vz * vz < 0.12) continue;
       this.put(SPARK, x, y, z, b.dims[0] * 0.9 * (1 - j / 10), cDUST[2], 0.13 * (1 - j / 9), 0, 0, 0, vx, vy, vz, 0.6);

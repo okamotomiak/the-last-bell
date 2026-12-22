@@ -23,6 +23,8 @@ import {
   type Fastening,
   type Piece,
   type V3,
+  canRound,
+  roundStone,
 } from '../sim/model.ts';
 import { add, anglesOf, axisQ, dot, len, mul, qinv, qmul, rot, sub } from '../sim/math.ts';
 import { hingeSeat } from '../sim/hinge.ts';
@@ -46,6 +48,7 @@ export function measures(p: Piece): Measure[] {
             ['Width', 2, 0.25],
           ]
         : [];
+  if (p.round) return [['Diameter', 0, 0.05]];
   if (p.kind === 'post')
     return [
       ['Post height', 1, 0.2],
@@ -73,6 +76,7 @@ export function sized(p: Piece, axis: Axis, value: number): Piece {
   cut[axis] = round(value);
   if (p.kind === 'post') cut[2] = cut[0];
   if (horizontalLog(p)) cut[2] = cut[1];
+  if (p.round) cut.fill(cut[axis]);
   const next = { ...p, cut };
   delete next.postHeight;
   return next;
@@ -90,12 +94,15 @@ export type StockBrush = {
   settings?: Partial<Record<Fitting, Gear>>;
   manual?: boolean;
   lift?: number;
+  /** stones only: dress them to a ball */
+  round?: boolean;
 };
-export function brushPart(bp: Blueprint, b: StockBrush) {
+export function brushPart(bp: Blueprint, b: StockBrush): Piece {
   const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
   if (p.tree || p.kind === 'gate' || p.kind === 'logroll') return p;
   if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
+  if (b.round && canRound(p)) return p.cut.every((n) => n === p.cut![0]) ? { ...p, round: true } : roundStone(p);
   if (canTilt(p) && p.kind !== 'brace' && b.tilt) p.roll = b.tilt;
   if (canTilt(p) && b.lean) p.pitch = b.lean;
   delete p.postHeight;
@@ -443,7 +450,7 @@ export function resizeParts(bp: Blueprint, ids: string[], axis: Axis, target: nu
     const moving = new Set<string>(),
       pieces: Piece[] = [];
     for (const p of bp.pieces) {
-      if (!ids.includes(p.id) || p.kind !== primary.kind || p.sawn !== primary.sawn || p.tree) {
+      if (!ids.includes(p.id) || p.kind !== primary.kind || p.sawn !== primary.sawn || p.round !== primary.round || p.tree) {
         pieces.push(p);
         continue;
       }
@@ -455,6 +462,13 @@ export function resizeParts(bp: Blueprint, ids: string[], axis: Axis, target: nu
     }
     return constrain(bp, pieces, bp.fastenings, true, moving, refit);
   }));
+}
+/** Dresses the chosen stones to balls, or squares them again. A ball has no face to mortar, so its joints come free. */
+export function dressStones(bp: Blueprint, ids: string[], round: boolean): Change {
+  const moving = new Set(bp.pieces.filter((p) => ids.includes(p.id) && canRound(p) && !!p.round !== round).map((p) => p.id));
+  if (!moving.size) return { bp };
+  const ties = bp.fastenings.filter((f) => f.cable || !(moving.has(f.a) || moving.has(f.b)));
+  return constrain(bp, bp.pieces.map((p) => (moving.has(p.id) ? roundStone(p, round) : p)), ties, true, moving, true);
 }
 // Rotate about the low edge, going through flat when swapping ends.
 export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
@@ -536,6 +550,7 @@ export function sizeAlong(p: Piece, axis: V3): Measure | undefined {
   let i = own.indexOf(Math.max(...own)) as Axis;
   if (i === 2 && p.kind === 'post') i = 0;
   if (i === 2 && horizontalLog(p)) i = 1;
+  if (p.round) i = 0;
   return measures(p).find((m) => m[1] === i);
 }
 /** Blender's scale, in this part's own sizes. No axes means every size. */

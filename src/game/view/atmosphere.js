@@ -2,6 +2,7 @@
 // One instance per WebGL renderer, shared by the atlas and its outdoor shots.
 import * as T from 'three';
 import { clouds, lighting, composite } from './skylight.js';
+import { grade, grading } from './grade.js';
 
 const U = (value) => ({ value });
 const vec = (...xyz) => new T.Vector3(...xyz);
@@ -158,6 +159,8 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     steps: U(32),
   };
   const surface = { image: U(null), airLight: U(null), solarTint: U(vec(1, 0.65, 0.31)), hasAir: U(true) };
+  const last = yard ? grade((material, to) => { renderer.setRenderTarget(to); const clear = renderer.autoClear; renderer.autoClear = !material.transparent; plane.material = material; renderer.render(screen, ortho); renderer.autoClear = clear; }) : null;
+  if (last) Object.assign(surface, last.uniforms);
   const scatter = new T.ShaderMaterial({
     uniforms: v,
     vertexShader: vertex,
@@ -172,9 +175,10 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     vertexShader: vertex,
     fragmentShader:
       composite +
+      (yard ? grading : '') +
       `
       uniform sampler2D image; varying vec2 st;
-      void main(){gl_FragColor=vec4(illuminate(texture2D(image,st).rgb,st),1.);
+      void main(){${yard ? 'vec2 uv=bend(st);gl_FragColor=vec4(bloomed(illuminate(graded(texture2D(image,uv).rgb,uv),uv),uv),1.);' : 'gl_FragColor=vec4(illuminate(texture2D(image,st).rgb,st),1.);'}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -188,6 +192,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
   function release() {
     target?.dispose();
     rays?.dispose();
+    last?.release();
     target = rays = undefined;
   }
   function observe(dt, cut = false) {
@@ -243,6 +248,22 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e });
     sun.shadow.camera.updateProjectionMatrix();
   }
+  function finished(scene, camera, tier, time, options, lightPass) {
+    target ??= new T.WebGLRenderTarget(1, 1, {
+      type: T.HalfFloatType,
+      depthTexture: new T.DepthTexture(1, 1),
+      samples: Math.min(2, renderer.capabilities.maxSamples),
+    });
+    target.setSize(canvas.width, canvas.height);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    surface.image.value = target.texture;
+    surface.hasAir.value = !!lightPass?.(target);
+    last?.run(target, camera, tier, time, options.air);
+    renderer.setRenderTarget(null);
+    plane.material = finish;
+    renderer.render(screen, ortho);
+  }
   function draw(scene, camera, world, time, options = {}) {
     const { glass, focus, dusk = 0, cut = false, battle = false, calm = false, shot = '' } = options;
     const raw = () => (glass ? glass.shoot(scene, camera, focus, dusk) : renderer.render(scene, camera));
@@ -253,7 +274,9 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     const tex = (forest ? textures.gold : textures.storm) ?? textures.storm ?? textures.gold;
     if (!tex || !sun || sky === 'night' || dusk > 0.5 || disposed) {
       woodland(null, null);
-      return raw();
+      // Night has no sky map or sun shafts, but it is where fire shows best.
+      const night = last && sun && !disposed ? Math.min(budget, skyTier(quality, canvas.width * canvas.height, supported)) : 0;
+      return night ? finished(scene, camera, night, time, options, null) : raw();
     }
     const { width: w, height: h } = canvas;
     if (!w || !h) return;
@@ -314,7 +337,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     surface.solarTint.value.set(sun.color.r, sun.color.g, sun.color.b).lerp(gold, forest ? 0.94 : 0.52);
     const beam = forest ? 0.047 : highView ? 0.0025 : battle ? 0.008 : profile === ford ? 0.005 : 0.012;
     const intensity = shafts ? beam * (1 - 0.93 * rain) : 0;
-    const usePost = tier && (intensity > 0.001 || v.shadowDensity.value > 0.001);
+    const usePost = tier && (last || intensity > 0.001 || v.shadowDensity.value > 0.001);
     if (currentWorld !== world) {
       currentWorld = world;
       ridge = undefined;
@@ -353,19 +376,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
         return surface;
       };
       if (glass) return glass.shoot(scene, camera, focus, dusk, lightPass);
-      target ??= new T.WebGLRenderTarget(1, 1, {
-        type: T.HalfFloatType,
-        depthTexture: new T.DepthTexture(1, 1),
-        samples: Math.min(2, renderer.capabilities.maxSamples),
-      });
-      target.setSize(w, h);
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
-      surface.image.value = target.texture;
-      surface.hasAir.value = !!lightPass(target);
-      renderer.setRenderTarget(null);
-      plane.material = finish;
-      renderer.render(screen, ortho);
+      finished(scene, camera, tier, time, options, lightPass);
     } finally {
       restore?.();
       if (shadows) {
@@ -392,6 +403,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
       woodland(null, null);
       disposed = true;
       release();
+      last?.dispose();
       for (const texture of Object.values(textures)) texture.dispose();
       for (const resource of [mist, dome.material, dome.geometry, plane.geometry, scatter, finish]) resource.dispose();
     },

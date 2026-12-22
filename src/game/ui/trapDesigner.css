@@ -1366,3 +1366,5 @@ polygon.bench-stencil {
   .cut-list ol,.cut-list small { display:none; }
   .cut-list .stock-choice { min-height:44px; }
 }
+
+.designer-stress .bench-all { flex: none; width: auto; min-width: 78px; white-space: nowrap; }

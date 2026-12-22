@@ -236,6 +236,14 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     set((current) => ({ ...current, selected: more ? list?.[0] : id, group: list }));
     inspect(!!id && tool === 'select' && !more);
   }
+  const everything = bp.pieces.length > 0 && ids.length === bp.pieces.length;
+  function selectAll() {
+    if (testing || !bp.pieces.length) return;
+    const all = bp.pieces.map((p) => p.id);
+    activate('select');
+    set((current) => ({ ...current, selected: everything ? undefined : all[0], group: everything ? undefined : all }));
+    inspect(false);
+  }
   function activate(t: Tool, id?: string) {
     chooseArea(false);
     const f = id ?? (t === 'wire' || t === 'pulley' ? rope?.id : undefined);
@@ -330,6 +338,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       ...(p.gear && { settings: { ...brush.settings, [k]: { ...p.gear, cords: undefined } } }),
       postHeight: k === 'post' ? sizeOf(p)[1] : brush.postHeight,
       cuts: { ...brush.cuts, [k]: sizeOf(p) },
+      round: !!p.round,
       manual: k === 'brace',
       lift: 0,
       yaw: p.yaw,
@@ -513,6 +522,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       if (k === 'escape') cancel();
       else if (e.metaKey || e.ctrlKey) {
         if (k === 'z' || k === 'y') undo(k === 'y' || e.shiftKey);
+        else if (k === 'a') selectAll();
         else return;
       } else if (e.code === 'Space' && !onControl(e.target as HTMLElement)) film ? test.play(!test.playing) : run();
       else if (film && (k === 'arrowleft' || k === 'arrowright')) test.seek(film.tick + (k === 'arrowleft' ? -1 : 1));
@@ -549,7 +559,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     select: rope
       ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
       : part
-        ? 'Drag the part or its handles. Press G to move, R to rotate, S to resize. Shift-click selects several.'
+        ? 'Drag the part or its handles. Press G to move, R to rotate, S to resize. Shift-click selects several, Ctrl or Cmd A selects all.'
         : 'Pick a part to move it, or a rope to change its knots and slack.',
     brace: brush.manual
       ? undefined
@@ -705,6 +715,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           autoJoin={assist ? binding : undefined}
           village={!!supplies}
           message={message}
+          corner={!testing && bp.pieces.length > 1 && (
+            <button className="btn bench-all" aria-pressed={everything} title="Ctrl or Cmd and A" onClick={selectAll}>
+              Select all
+            </button>
+          )}
           guide={step && !testing ? {parts:tracing!.pieces, preview:target>=0 ? step.preview : undefined,
             points:step.targets, target, place:placeMark} : undefined}
           yard={yard}

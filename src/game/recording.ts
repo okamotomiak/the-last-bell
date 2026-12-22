@@ -228,6 +228,9 @@ export class Index {
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
   marks: SimEvent[] = [];
+  /** where round stones ran along the ground */
+  rolls: Thump[] = [];
+  private rolled = new Map<number, V3>();
   /** when each timber broke, unless a flying stone did it */
   snaps = new Map<string, number>();
   /** every timber that broke, oldest first */
@@ -246,8 +249,8 @@ export class Index {
   private sooty = new Map<string, Set<string>>();
   soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
   /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
-  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud') {
-    if (this.r.scenario.village || y > 1.5 || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < 0.8)) return;
+  private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut') {
+    if (this.r.scenario.village || y > 1.5 || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
     let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
     this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z] });
   }
@@ -433,6 +436,14 @@ export class Index {
         vx = (b.xf[o] - a.xf[o]) / QP / d1,
         vz = (b.xf[o + 2] - a.xf[o + 2]) / QP / d1,
         sp = Math.hypot(vx, vy, vz);
+      if (m.round && m.dims[0] === m.dims[1] && sp > 0.9 && Math.abs(vy) < 0.7 && b.xf[o + 1] / QP < m.dims[0] / 2 + 0.12) {
+        const p: V3 = [b.xf[o] / QP, 0.05, b.xf[o + 2] / QP], old = this.rolled.get(s);
+        if (!old || Math.hypot(p[0] - old[0], p[2] - old[2]) > 0.32) {
+          this.rolled.set(s, p);
+          this.rolls.push({ tick: b.tick, p, v: [vx, vy, vz], power: Math.min(1, sp / 6) * m.dims[0], slot: s, stone: true });
+          this.dirty(b.tick, p, 'rut');
+        }
+      }
       if (sp < 2.2) continue;
       // First fast crossing of the surface, even when water slows the
       // stone gradually. A submerged impact must not kick up dry dust.

@@ -237,6 +237,10 @@ export function eyes(p: Piece): Knot[] {
   if (p.kind === 'gate' || p.kind === 'logroll') return [];
   const dims = sizeOf(p),
     axis = dims[1] > dims[0] ? 1 : 0;
+  if (p.round) {
+    const r = round(dims[0] * 0.46);
+    return ([[0, r, 0], [r, 0, 0], [-r, 0, 0], [0, 0, r], [0, 0, -r], [0, -r, 0]] as V3[]).map((point) => ({ id: p.id, point }));
+  }
   const width = dims[2] > 0.44 && !p.tree;
   const n = axis === 1 ? Math.min(48, Math.max(4, Math.round(dims[1] / 0.47))) : dims[0] > 2 ? 6 : 2;
   const dots: Knot[] = [];

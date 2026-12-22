@@ -98,6 +98,10 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
         .addScaledVector(v, -from.getComponent(i) / v.getComponent(i))
         .toArray()
         .map((n, j) => Math.min(dims[j] / 2, Math.max(-dims[j] / 2, n))) as V3;
+      if (body.round) {
+        const far = Math.hypot(...point) / (dims[0] / 2);
+        if (far > 1) point.forEach((n, j) => (point[j] = n / far));
+      }
       return { id: body.id, point };
     }
     // In elevation several eyes can project to a single dot. Prefer the
@@ -119,6 +123,10 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
     return best;
   };
   const outline = (p: Piece, at?: V3, q?: Q4) => {
+    if (p.round) {
+      const c = screen(at ?? centre(p)), r = (sizeOf(p)[0] / 2) * scale;
+      return Array.from({ length: 24 }, (_, i) => c.x + r * Math.cos((i * Math.PI) / 12) + ',' + (c.y + r * Math.sin((i * Math.PI) / 12))).join(' ');
+    }
     const corners: XY[] = [];
     const dims = sizeOf(p);
     for (const x of [-0.5, 0.5])
