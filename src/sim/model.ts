@@ -551,6 +551,7 @@ export const rubbleObb = (r: Rubble): OBB => ({
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
   if (s.convoy && u.z < -7.45) return 'Keep the cart road clear';
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
+  if (u.x < s.yard.x0 || u.x > s.yard.x1) return 'Outside the yard';
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5 && (!s.watchBell || Math.hypot(u.x-s.watchBell[0],u.z-s.watchBell[2])>s.ring+1.5)) return 'Outside the build area';
   if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
   const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };

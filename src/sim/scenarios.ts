@@ -4,15 +4,17 @@ import { LATE } from './challenges/late.ts';
 import { CASTLES } from './challenges/castles.ts';
 import { TRIALS } from './challenges/trials.ts';
 import { plan, row } from './layout.ts';
-import { KINDS, UNIT_KINDS, type Scenario } from './model.ts';
+import { KINDS, UNIT_KINDS, type Rect, type Scenario } from './model.ts';
 export { layout } from './layout.ts';
 
 /** Yards won by a trap of the player's own design. */
 export const TRIAL_YARDS = Object.keys(TRIALS);
 /** The challenges in playing order: twelve yards to build in, the castles that are already built, then the trap trials. */
 export const CHALLENGES = ['timber', 'steps', 'lean', 'high', 'ladders', 'arch', 'traps', 'sally', 'moat', 'fire', 'duel', 'last'].filter(id => EARLY[id] ?? LATE[id]).concat(Object.keys(CASTLES), TRIAL_YARDS);
-// Sandbox walls can reach both sides of the walkable yard. Only the
-// approaches to the bell and the raider entry need a building setback.
+/** How far Sandbox walls may run into the bank past each side of the ground people walk on, so the last piece of a row
+ * closes the flank, or for a gate leaves less than anyone can pass. Only the bell and the raider entry need a building setback. */
+export const BANK = 2;
+export const banked = (y: Rect, z0: number, z1: number): Rect => ({ x0: y.x0 - BANK, x1: y.x1 + BANK, z0, z1 });
 const sandboxYard = { x0: -10, x1: 10, z0: -10, z1: 11 };
 export const SCENARIOS: Record<string, Scenario> = {
   ...CAMPAIGN,
@@ -36,7 +38,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     objective: false,
     terrain: [],
     yard: sandboxYard,
-    build: { ...sandboxYard, z0: -5, z1: 6 },
+    build: banked(sandboxYard, -5, 6),
     entry: { x0: -7, x1: 7, z0: 8, z1: 11 },
     bell: [0, 0, -7.5],
     ring: 1.7,

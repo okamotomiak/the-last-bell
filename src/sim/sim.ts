@@ -110,10 +110,14 @@ export class Simulation {
         const hole = moats.some(m => inRect(m, mx, mz)); fixed([mx, hole ? -MOAT.depth - 0.5 : -1, mz], [w, hole ? 0.5 : 1, d], this.ground);
       }
     }
-    for (const [c, h] of [[[y.x0 - 0.5, 3, cz], [0.5, 4, hz + 1]], [[y.x1 + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [hx + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
+    // Where walls may run into the bank the rock starts behind them. units.ts keeps people inside the yard there.
+    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1);
+    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth);
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return { c: t.c, h: t.h, ax: I, id: 'rock', moving: false, fixed: true }; }));
+    const crag = (c: V3, h: V3) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true });
+    const banks = left < y.x0 ? [crag([y.x0 - 0.5, 3, cz], [0.5, 4, hz]), crag([y.x1 + 0.5, 3, cz], [0.5, 4, hz])] : []; // nobody plans a way through a gap thinner than they are
+    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { fixed(t.c, t.h, this.ground); return crag(t.c, t.h); }).concat(banks));
 
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);

@@ -224,7 +224,10 @@ export class Units {
     // ponytail: oldest bodies go past KEEP, raise it if big waves need taller heaps
     if (this.corpses.push(u) > KEEP) { const old = this.corpses.shift()!; S.later(() => S.remove(old.b)); }
   }
-  private feel() { for (const u of this.list) if (!u.b.gone) { const p = u.b.rb.translation(), q = u.b.rb.linvel(); u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
+  private feel() { const y = this.sim.s.yard, b = this.sim.s.build, bank = b.x0 < y.x0 || b.x1 > y.x1; for (const u of this.list) if (!u.b.gone) { const p = u.b.rb.translation(), q = u.b.rb.linvel();
+    // walls run into the bank past the sides of the yard, people never do
+    if (bank) { const x = Math.max(y.x0 + u.r, Math.min(y.x1 - u.r, p.x)); if (x !== p.x) { if (q.x * (x - p.x) < 0) { q.x = 0; u.b.rb.setLinvel(q, true); } p.x = x; u.b.rb.setTranslation(p, true); } }
+    u.x = p.x; u.y = p.y; u.z = p.z; u.vx = q.x; u.vz = q.z; } }
   after() {
     const S = this.sim; this.feel();
     for (const u of this.list) {

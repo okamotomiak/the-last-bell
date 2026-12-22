@@ -52,8 +52,8 @@ void main() { vec3 B = vec3(34.0, 18.0, 34.0), vel = vec3(uWind.x * 5.0, -17.0, 
 export function landHeight(s: Scenario, x: number, z: number) {
   if (s.land === 'sea') { const y = s.yard, out = Math.max(y.x0 - x, x - y.x1, y.z0 - z, (z - y.z1) * (Math.abs(x) < 11 ? 0 : 1)), far = z - y.z1 - 60; return out > 0 && far < 0 ? -sm(0, 5, out) * 2.6 + (vn(x * 0.3, z * 0.3, 1) - 0.5) * 0.3 * sm(0, 3, out) : sm(0, 40, far) * vn(x * 0.06, z * 0.06, 3) * 12; }
   const tall = s.land === 'gorge' ? 3.2 : 1;
-  const y = s.yard, side = Math.max(y.x0 - 0.7 - x, x - y.x1 - 0.7), back = y.z0 - 0.5 - z, front = z - y.z1, n = vn(x * 0.16, z * 0.16, 1), r = vn(x * 0.45, z * 0.45, 2); let h = 0;
-  if (side > 0) { const open = sm(26, -2, front); h = Math.max(h, sm(0, 2.6, side) * (1.3 + n * 2.4) * (0.3 + 0.7 * open) + sm(4, 34, side) * (2 + n * 7)); }
+  const y = s.yard, bank = s.build.x0 < y.x0, toe = bank ? 0.15 : 0.7, side = Math.max(y.x0 - toe - x, x - y.x1 - toe), back = y.z0 - 0.5 - z, front = z - y.z1, n = vn(x * 0.16, z * 0.16, 1), r = vn(x * 0.45, z * 0.45, 2), rise = bank ? 1.8 : 2.6; let h = 0; // where walls build into it the ledge starts at the yard's edge
+  if (side > 0) { const open = sm(26, -2, front); h = Math.max(h, sm(0, rise, side) * (1.3 + n * 2.4) * (0.3 + 0.7 * open) + sm(4, 34, side) * (2 + n * 7)); }
   if (back > 0) h = Math.max(h, sm(0, 1.1, back) * (2.6 + n * 1.6) + sm(1.3, 2.6, back) * (1.2 + n * 2.6) + sm(4, 34, back) * (2 + n * 8));
   if (front > 0) h = Math.max(h, sm(16, 60, front) * n * 3 + (side > -2 ? sm(-2, 5, side) * n * 1.2 : 0) + 0.12 * r * sm(0, 3, front));
   h *= tall; return h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0);

@@ -9,7 +9,7 @@ import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
-import { SCENARIOS } from '../sim/scenarios.ts';
+import { SCENARIOS, banked } from '../sim/scenarios.ts';
 
 export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain'] as const;
 export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
@@ -43,7 +43,7 @@ const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista:
 const largeYard = { x0: -14, x1: 14, z0: -11, z1: 18 };
 const BIG = {
   yard: largeYard,
-  build: { ...largeYard, z0: -6, z1: 7 },
+  build: banked(largeYard, -6, 7),
   entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 },
 };
 /** The yard and entry strip rocks must fit in. */

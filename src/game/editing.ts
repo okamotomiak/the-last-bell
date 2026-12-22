@@ -35,6 +35,16 @@ const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.rou
 const ext = (kind: Kind, yaw: number, roll = 0): [number, number] => { const h = aabbHalf(obb({ kind, x: 0, y: 0, z: 0, yaw, roll })); return [h[0], h[2]]; };
 /** Ground grid in metres, and how far a piece is pulled to line up with another one. */
 export const GRID = 0.25; const PULL = 0.3;
+/** Yards whose walls may run into the bank at the sides, and whether something this wide at x already meets it. */
+const hasBank = (sc: Scenario) => sc.build.x0 < sc.yard.x0;
+const atBank = (sc: Scenario, x: number, half: number) => hasBank(sc) && (x - half < sc.yard.x0 + 0.002 || x + half > sc.yard.x1 - 0.002);
+/** Steps of `pitch` in a row along x. One that ends at the bank goes into it, never a part of a piece short of it. */
+const steps = (sc: Scenario, from: Spot, to: Spot, half: number, pitch: number, slack: number) => {
+  const L = Math.hypot(to.x - from.x, to.z - from.z), n = Math.floor(L / pitch + slack); if (!atBank(sc, to.x, half) || Math.abs(to.x - from.x) < Math.abs(to.z - from.z)) return n;
+  return Math.min(Math.ceil(L / pitch - 0.02), Math.max(0, Math.floor(((to.x > from.x ? sc.build.x1 - from.x : from.x - sc.build.x0) - half) / pitch + 0.001)));
+};
+/** An end this close to the bank is drawn to it: anyone could squeeze through what is left. */
+const SQUEEZE = 0.8;
 /** Lines a piece up: flush against rock and neighbours, then in line with them at their own spacing, then on the ground grid. Slides in at the edge of the yard. */
 export function snapped(kind: Kind, yaw: number, x: number, z: number, pieces: Piece[], sc: Scenario, skip?: string, roll = 0, free = false): [number, number] {
   if (free) return [r3(grid(x, 0.01)), r3(grid(z, 0.01))]; const h = ext(kind, yaw, roll), at = [x, z], out = [grid(x, GRID), grid(z, GRID)], near = [PULL, PULL], trap = isTrap(kind);
@@ -48,6 +58,7 @@ export function snapped(kind: Kind, yaw: number, x: number, z: number, pieces: P
   }
   if (!trap) for (const t of sc.terrain) for (const i of [0, 1]) { const k = i * 2, m = (1 - i) * 2; if (Math.abs(t.c[m] - at[1 - i]) < t.h[m] + h[1 - i] - 0.05) for (const s of [-1, 1]) pull(i, t.c[k] + s * (t.h[k] + h[i] + 0.01)); }
   const B = trap ? null : sc.build; if (B) for (const [i, lo, hi] of [[0, B.x0, B.x1], [1, B.z0, B.z1]] as const) if (hi - lo > 2 * h[i] && at[i] > lo - 0.6 && at[i] < hi + 0.6) out[i] = Math.min(hi - h[i], Math.max(lo + h[i], out[i]));
+  if (!trap && hasBank(sc) && !atBank(sc, out[0], h[0])) { const lo = sc.yard.x0 + h[0], hi = sc.yard.x1 - h[0]; if (Math.min(at[0], out[0]) < lo + SQUEEZE) out[0] = lo; else if (Math.max(at[0], out[0]) > hi - SQUEEZE) out[0] = hi; }
   // never pulled onto a trap the pointer was clear of
   const onto = (c: number[]) => !trap && pieces.some(p => { if (p.id === skip || !isTrap(p.kind)) return false; const q = ext(p.kind, p.yaw); return Math.abs(p.x - c[0]) < q[0] + h[0] - 0.01 && Math.abs(p.z - c[1]) < q[1] + h[1] - 0.01; });
   if (onto(out) && !onto(at)) return [r3(x), r3(z)];
@@ -182,20 +193,13 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   }
   if (!isPieceTool(b.tool)) return out;
   const kind = b.tool, e = ext(kind, from.yaw, from.roll), px = kind === 'post' ? SPEC.post.pitch : e[0] * 2 + 0.02, pz = kind === 'post' ? SPEC.post.pitch : e[1] * 2 + 0.02, spots: [number, number][] = [];
-  if (kind === 'stone' || kind === 'block') { const nx = Math.min(24, Math.floor(Math.abs(dx) / px + 0.35)), nz = Math.min(24, Math.floor(Math.abs(dz) / pz + 0.35)); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) spots.push([from.x + Math.sign(dx) * i * px, from.z + Math.sign(dz) * j * pz]); }
+  if (kind === 'stone' || kind === 'block') { const nx = Math.min(24, steps(sc, from, { ...to, z: from.z }, e[0], px, 0.35)), nz = Math.min(24, Math.floor(Math.abs(dz) / pz + 0.35)); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) spots.push([from.x + Math.sign(dx) * i * px, from.z + Math.sign(dz) * j * pz]); }
   else if (kind === 'bridge' || kind === 'wedge') spots.push([from.x, from.z]);
   else {
     const along = Math.abs(dx) >= Math.abs(dz), pitch = along ? px : pz;
     const u = kind === 'post' && L > 0 ? [dx / L, dz / L] : along ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
-    // A snapped row ending at the yard edge mustn't round down and leave a
-    // walkable gap, or round up and put the final post outside the yard.
-    const edge = dx > 0 ? sc.yard.x1 - e[0] : sc.yard.x0 + e[0];
-    const gaps = Math.ceil(L / pitch);
-    const fit = kind === 'post' && sc.id === 'sandbox' && !b.free && along &&
-      Math.abs(to.x - edge) < .001 && gaps > 0 && gaps <= 40 && L >= gaps * SPEC.post.size[0];
-    const n = fit ? gaps : Math.min(40, Math.floor(L / pitch + 0.3));
-    const spacing = fit ? L / gaps : pitch;
-    for (let i = 0; i <= n; i++) spots.push([from.x + u[0] * i * spacing, from.z + u[1] * i * spacing]);
+    const n = Math.min(40, steps(sc, from, to, e[0], pitch, 0.3));
+    for (let i = 0; i <= n; i++) spots.push([from.x + u[0] * i * pitch, from.z + u[1] * i * pitch]);
   }
   const all = [...bp.pieces]; let n = +nextId(kind, all).split('-')[1];
   for (const [x, z] of spots) {
@@ -253,7 +257,7 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
 /** Stones in courses: so many wide along the stone's length, so many high, each other course one shorter and set over the joints. A click centres it on the cursor; a drag sets the width. */
 function stoneWall(kind: 'stone' | 'block', w: Wall, from: Spot, to: Spot, free: boolean | undefined, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
   const p = SPEC[kind].pitch, a = rad(from.yaw); let dx = to.x - from.x, dz = to.z - from.z; if (!free) { if (Math.abs(dz) < Math.abs(dx) * 0.2) dz = 0; else if (Math.abs(dx) < Math.abs(dz) * 0.2) dx = 0; }
-  const L = Math.hypot(dx, dz), drag = L > p * 0.6, u = drag ? [dx / L, dz / L] : [Math.cos(a), -Math.sin(a)], wide = drag ? Math.min(12, Math.floor(L / p + 0.35) + 1) : w.wide, start = drag ? 0 : -(wide - 1) / 2, yaw = drag ? deg(Math.atan2(-u[1], u[0])) : from.yaw;
+  const L = Math.hypot(dx, dz), drag = L > p * 0.6, u = drag ? [dx / L, dz / L] : [Math.cos(a), -Math.sin(a)], wide = drag ? Math.min(12, steps(sc, from, { ...to, x: from.x + dx, z: from.z + dz }, SPEC[kind].size[0] / 2, p, 0.35) + 1) : w.wide, start = drag ? 0 : -(wide - 1) / 2, yaw = drag ? deg(Math.atan2(-u[1], u[0])) : from.yaw;
   const all = [...bp.pieces], out: Ghost[] = []; let n = +nextId(kind, all).split('-')[1];
   for (let r = 0; r < w.high; r++) { const half = w.stagger && r % 2 && wide > 1; for (let i = 0; i < wide - (half ? 1 : 0); i++) {
     const s = (start + i + (half ? 0.5 : 0)) * p, piece: Piece = { id: `${kind}-${n}`, kind, x: r3(from.x + u[0] * s), y: 0, z: r3(from.z + u[1] * s), yaw };
