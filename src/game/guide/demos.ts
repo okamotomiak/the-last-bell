@@ -76,8 +76,8 @@ const make: Record<string, Make> = {
   merlon: { puts: [['plank', 0, 0], ['merlon', -0.85, 0.23]], hits: [hit(1.5, -0.85, 0.8, 42)], end: 5, eye: [3, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
   timberWall: { puts: BUILDS.timberWall.parts, hits: [hit(1.5, 0.35, 1.6, 110)], end: 5, eye: [4, 2.6, 6], at: [0, 1.2, 0], key: { type: 'impact' }, stands: /^post/ },
   woodCrenels: { puts: BUILDS.woodCrenels.parts, hits: [hit(1.5, 0.85, 0.8, 70)], end: 5, eye: [2.8, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
-  stoneCrenels: { puts: BUILDS.stoneCrenels.parts, hits: [hit(1.5, 0.91, 1.25, 120)], end: 5, eye: [2.8, 2, 4], at: [0, 0.8, 0], key: { type: 'impact' } },
-  watchtower: { puts: BUILDS.watchtower.parts, units: [['archer', 0, -0.35]], hits: [hit(2, 0.64, 3.8, 220)], end: 6, eye: [5, 4.5, 7], at: [0, 2.6, 0], key: { type: 'impact' } },
+  stoneCrenels: { puts: BUILDS.stoneCrenels.parts, hits: [hit(1.5, 0.55, 0.6, 120)], end: 5, eye: [2.4, 1.7, 3.4], at: [0, 0.5, 0], key: { type: 'impact' } },
+  watchtower: { puts: BUILDS.watchtower.parts, units: [['archer', 0, 0]], hits: [hit(2, 0.7, 2.6, 220)], end: 6, eye: [4.2, 3.8, 5.8], at: [0, 1.7, 0], key: { type: 'impact' } },
   // ---- fastenings ----
   rope: { puts: [['post', -1.4, 0], ['post', 1.4, 0]], retie: [/^post-2/, null], hits: [hit(1.5, -1.4, 1.6, 40), hit(1.5, 1.4, 1.6, 40)], end: 5, eye: [2.6, 2.4, 5.6], at: [0, 1, 0], key: { type: 'shift', id: /^post-2/ }, stands: /^post-1/, falls: /^post-2/ },
   iron: { puts: [['post', -1.4, 0], ['post', 1.4, 0]], fasten: 'iron', retie: [/^post-2/, 'rope'], hits: [hit(1.5, -1.4, 1.6, 70), hit(1.5, 1.4, 1.6, 70)], end: 5, eye: [2.6, 2.4, 5.6], at: [0, 1, 0], key: { type: 'release', id: /^post-2/ }, stands: /^post-1/, falls: /^post-2/ },
