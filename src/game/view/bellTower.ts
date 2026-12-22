@@ -6,6 +6,7 @@ import { Batch } from './batch.ts';
 import { fxCloth, fxSmooth, uniforms } from './material.ts';
 import { COL, Kit, bellGeo, clapperGeo } from './shapes.ts';
 import { dress, type Block } from './towerArt.ts';
+import { toys } from './towerPlay.ts';
 
 /** Metres from one floor to the next, half the width, and the plane the signs hang in. */
 const H = 1.9, W = 3.3, FACE = 2.95, BASE = 0.3, TOP = BASE + H * 6, FOV = 24;
@@ -107,9 +108,9 @@ const aura = () => drawn(64, 64, c => { const g = c.createRadialGradient(32, 32,
 const leaded = () => drawn(64, 128, c => { const g = c.createRadialGradient(32, 88, 4, 32, 76, 78); g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#e8c9a8'); g.addColorStop(1, '#7a5648'); c.fillStyle = g; c.fillRect(0, 0, 64, 128); c.strokeStyle = '#2a1a12'; c.lineWidth = 6; c.strokeRect(2, 2, 60, 124); c.lineWidth = 3; c.beginPath(); c.moveTo(32, 0); c.lineTo(32, 128); for (const y of [32, 64, 96]) { c.moveTo(0, y); c.lineTo(64, y); } c.stroke(); });
 const made = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); };
 
-export interface TowerView { hover: (r: Room | null) => void; enter: (r: Room, done: () => void) => void; /** steps back out when a room did not open */ stay: () => void; dispose: () => void }
+export interface TowerView { hover: (r: Room | null) => void; enter: (r: Room, done: () => void) => void; /** steps back out when a room did not open */ stay: () => void; play: Omit<ReturnType<typeof toys>, 'tick' | 'dispose' | 'bell' | 'load' | 'view'>; dispose: () => void }
 /** Draws the tower on a canvas and tells `place` where each sign is, in pixels. */
-export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: boolean; calm: () => boolean; from: Room | null; place: (r: Room, x: number, y: number, w: number, h: number) => void }): TowerView {
+export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: boolean; calm: () => boolean; from: Room | null; toll: (loud: number) => void; say: (text: string) => void; /** centre and full size of a sign, how much the view narrows it, and its slope */ place: (r: Room, x: number, y: number, w: number, h: number, squash: number, slope: number) => void }): TowerView {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   gl.setPixelRatio(Math.min(devicePixelRatio, o.high ? 1.75 : 1.25)); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.shadowMap.enabled = o.high; gl.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 220), n = courses(o.wins), done = n >= COURSES;
@@ -127,7 +128,7 @@ export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: b
     for (const s of [-1, 1]) { k.cloth(1.5, 0.62, { c: COL.ember, at: [s * 2.86, BASE + H * 5 - 0.12, 2.86], r: [0, 0, -Math.PI / 2] }, 'tail', 0.12); k.cloth(1.6, 0.66, { c: COL.verd, at: [s * 3.72, BASE + H * 6 - 0.25, 2.7], r: [0, 0, -Math.PI / 2] }, 'point', 0.12); }
     if (done) k.cloth(1.5, 0.6, { c: COL.ember, at: [0, TOP + 7.62, 0] }, 'tail', 0.8);
   }), { mat: fxCloth });
-  const bell = new THREE.Group(), hung = [Batch.still(bellGeo(), { mat: fxSmooth }), Batch.still(clapperGeo())]; bell.position.set(0, TOP + 3.5, 0); for (const b of hung) { b.mesh.matrix.compose(new THREE.Vector3(0, -1, 0), new THREE.Quaternion(), new THREE.Vector3(2.35, 2.35, 2.35)); bell.add(b.mesh); }
+  const bell = new THREE.Group(), hung = [Batch.still(bellGeo(), { mat: fxSmooth }), Batch.still(clapperGeo())]; bell.position.set(0, TOP + 3.5, 0); const tongue = new THREE.Group(); tongue.position.y = -0.53; hung.forEach((b, i) => { b.mesh.matrix.compose(new THREE.Vector3(0, i ? -0.47 : -1, 0), new THREE.Quaternion(), new THREE.Vector3(2.35, 2.35, 2.35)); (i ? tongue : bell).add(b.mesh); }); bell.add(tongue);
   const load = new THREE.Group(), crate = Batch.still(made(k => k.bar([0, 0, 0], [0, -1.05, 0], 0.025, { s: 'rope', c: COL.rope }).box(0.5, 0.42, 0.5, { s: 'stone', c: COL.stone, at: [0, -1.25, 0] }, 0.04))); load.position.set(4.6, BASE + H + 1.4, 1.9); load.add(crate.mesh);
   // lit windows: each room has its own, so the one you point at burns brighter
   const pane = new THREE.PlaneGeometry(0.36, 0.72), glass = new Map<Room, THREE.MeshBasicMaterial>(), glow = new THREE.Color('#ffb04c');
@@ -139,28 +140,33 @@ export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: b
     for (const x of b.w > 4 ? [-1.5, -0.5, 0.5, 1.5] : [b.x - 0.5, b.x + 0.5]) window_(m, x, b.y + 0.76, 1.2, 0.3);
   }
   scene.add(...still.map(b => b.mesh), flags.mesh, bell, load);
-  let hot: Room | null = null, going: Room | null = null, timer: ReturnType<typeof setTimeout> | undefined, near = 0, at: Room = o.from ?? 'campaign', last = 0, raf = 0, w = 0, h = 0, swing = 0, t = 0;
+  // the big windows can be put out, one by one
+  const out = new Map<Room, boolean>();
+  const play = toys(scene, cam, canvas, TOP, { ...art, secrets: say => [...art.secrets(say), ...(['campaign', 'long'] as const).flatMap(r => [-2.82, 2.82].map((x): [number, number, number, number, number, number, () => void] => [x, BOARDS[r].y + 0.28, 2.9, 0.62, 0.95, 0.3, () => { out.set(r, !out.get(r)); say(!out.get(r) ? 'Someone lights the candle again.' : out.get('campaign') && out.get('long') ? 'All asleep. Try the bell.' : 'Someone blows out the candle.'); }]))] }, { toll: o.toll, say: o.say, still: o.calm });
+  let hot: Room | null = null, going: Room | null = null, timer: ReturnType<typeof setTimeout> | undefined, near = 0, at: Room = o.from ?? 'campaign', last = 0, raf = 0, w = 0, h = 0, t = 0;
   if (o.from && !o.calm()) near = 1;
-  const look = new THREE.Vector3(), eye = new THREE.Vector3(), v = new THREE.Vector3(), warm = new THREE.Vector3();
+  const look = new THREE.Vector3(), eye = new THREE.Vector3(), v = new THREE.Vector3(), warm = new THREE.Vector3(), edge = new THREE.Vector3();
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame); const dt = Math.min(0.3, (now - last) / 1000 || 0), calm = o.calm(); last = now; if (!calm) t += dt;
     const cw = canvas.clientWidth, ch = canvas.clientHeight; if (!cw || !ch) return; if (cw !== w || ch !== h) { w = cw; h = ch; gl.setSize(w, h, false); }
     near = going ? Math.min(1, near + dt / 0.95) : Math.max(0, near - dt / 0.75);
-    const f = fit(w, h, done), e = near * near * (3 - 2 * near), b = BOARDS[at], back = h / (2 * f.scale * Math.tan((FOV * Math.PI) / 360)), dist = THREE.MathUtils.lerp(back, 4.5, e), yaw = (0.13 + Math.sin(t * 0.21) * 0.055) * (1 - e) * (f.beside ? 1 : 0.45);
-    look.set(THREE.MathUtils.lerp(0, b.x, e), THREE.MathUtils.lerp(f.y, b.y, e), FACE); eye.set(look.x - Math.sin(yaw) * dist, look.y + (1 - e) * 0.4, FACE + Math.cos(yaw) * dist);
+    const f = fit(w, h, done), e = near * near * (3 - 2 * near), b = BOARDS[at], back = h / (2 * f.scale * Math.tan((FOV * Math.PI) / 360)), dist = THREE.MathUtils.lerp(back, 4.5, e), yaw = ((0.13 + Math.sin(t * 0.21) * 0.055) * (f.beside ? 1 : 0.45) + play.view.yaw) * (1 - e), tilt = play.view.tilt * (1 - e), mid = FACE * e, reach = dist + FACE - mid;
+    play.tick(dt, t);
+    look.set(THREE.MathUtils.lerp(0, b.x, e), THREE.MathUtils.lerp(f.y, b.y, e), mid); eye.set(look.x - Math.sin(yaw) * Math.cos(tilt) * reach, look.y + (1 - e) * 0.4 + Math.sin(tilt) * reach, mid + Math.cos(yaw) * Math.cos(tilt) * reach);
     cam.aspect = w / h; cam.setViewOffset(w, h, (w / 2 - f.x) * (1 - e), 0, w, h); cam.position.copy(eye); cam.lookAt(look); cam.updateMatrixWorld();
-    for (const [r, m] of glass) m.color.copy(glow).multiplyScalar(THREE.MathUtils.lerp(m.color.r / glow.r, hot === r || going === r ? 1.75 : 0.86 + 0.07 * Math.sin(t * 2.3 + r.length * 2), Math.min(1, dt * 7)));
+    for (const [r, m] of glass) { const was = m.color.r / glow.r; m.color.copy(glow).multiplyScalar(THREE.MathUtils.lerp(was, out.get(r) && going !== r ? 0.07 : hot === r || going === r ? 1.75 : 0.86 + 0.07 * Math.sin(t * 2.3 + r.length * 2), Math.min(1, dt * 7))); }
     const s = hot && BOARDS[hot]; if (s) warm.set(s.x, s.y + 0.4, FACE + 1.5); if (!lamp.intensity) lamp.position.copy(warm); else lamp.position.lerp(warm, Math.min(1, dt * 9)); lamp.intensity = THREE.MathUtils.lerp(lamp.intensity, s ? 16 : 0, Math.min(1, dt * 7));
-    swing = Math.max(hot === 'bell' ? 0.1 : 0.025, going ? 0.5 : swing - dt * 0.3); bell.rotation.z = calm ? 0 : Math.sin(t * 3.4) * swing; load.rotation.z = Math.sin(t * 1.1) * 0.06;
+    bell.rotation.x = play.bell.a + (calm ? 0 : Math.sin(t * 3.4) * (hot === 'bell' ? 0.09 : 0.025)); tongue.rotation.x = THREE.MathUtils.clamp(-play.bell.v * 0.09, -0.32, 0.32); load.rotation.z = play.load.a + Math.sin(t * 1.1) * 0.06;
     uniforms.uTime.value = t % 1000; art.tick(t, cam.position); gl.render(scene, cam);
-    for (const [r, q] of Object.entries(BOARDS) as [Room, Board][]) { v.set(q.x, q.y, FACE + 0.06).project(cam); const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h; v.set(q.x + q.w / 2, q.y + q.h / 2, FACE + 0.06).project(cam); o.place(r, x, y, (((v.x + 1) / 2) * w - x) * 2, (y - ((1 - v.y) / 2) * h) * 2); }
+    for (const [r, q] of Object.entries(BOARDS) as [Room, Board][]) { v.set(q.x - q.w / 2, q.y, FACE + 0.06).project(cam); edge.set(q.x + q.w / 2, q.y, FACE + 0.06).project(cam);
+      const x = ((v.x + edge.x) / 4 + 0.5) * w, y = (0.5 - (v.y + edge.y) / 4) * h, across = ((edge.x - v.x) / 2) * w, down = ((v.y - edge.y) / 2) * h; v.set(q.x, q.y + q.h / 2, FACE + 0.06).project(cam); const tall = Math.abs(y - (0.5 - v.y / 2) * h) * 2, full = (tall * q.w) / q.h; o.place(r, x, y, full, tall, across / full, down / across); }
   };
   raf = requestAnimationFrame(frame);
   return {
     hover: r => { hot = r; },
     // a clock, not the frames, opens the door: a slow machine still gets in on time
-    enter: (r, finish) => { clearTimeout(timer); if (o.calm() || going) return finish(); at = hot = going = r; timer = setTimeout(finish, 950); },
-    stay: () => { clearTimeout(timer); going = hot = null; },
-    dispose: () => { clearTimeout(timer); cancelAnimationFrame(raf); art.dispose(); for (const b of [...still, flags, ...hung, crate]) b.dispose(); pane.dispose(); haze.dispose(); lit.dispose(); halo.map!.dispose(); halo.dispose(); for (const m of glass.values()) m.dispose(); env.dispose(); sun.shadow.dispose(); gl.dispose(); },
+    enter: (r, finish) => { clearTimeout(timer); if (o.calm() || going) return finish(); at = hot = going = r; play.drop(); if (r === 'bell') play.bell.v -= 2.4; timer = setTimeout(finish, 950); },
+    stay: () => { clearTimeout(timer); going = hot = null; }, play,
+    dispose: () => { clearTimeout(timer); cancelAnimationFrame(raf); art.dispose(); play.dispose(); for (const b of [...still, flags, ...hung, crate]) b.dispose(); pane.dispose(); haze.dispose(); lit.dispose(); halo.map!.dispose(); halo.dispose(); for (const m of glass.values()) m.dispose(); env.dispose(); sun.shadow.dispose(); gl.dispose(); },
   };
 }
