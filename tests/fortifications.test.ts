@@ -269,3 +269,10 @@ test('wood crenels stand on a braced deck: a timber shield weighs what boards do
   assert.equal(r.events.filter((e) => e.type === 'release').length, 0, 'no tie gives way');
   assert.ok(r.sim.body('merlon-1')!.rb.mass() < 60, 'a timber shield is boards, not a solid block');
 });
+
+test('Stone crenels stand on a wall top, and are refused where one would hang over the end', () => {
+  const sc = { ...SCENARIOS.sandbox, terrain: [] }, wall = [-0.93, 0, 0.93].map((x, i) => ({ id: `stone-${i + 1}`, kind: 'stone' as const, x, y: .25, z: 0, yaw: 0 }));
+  const at = (x: number) => ghosts({ tool: 'stoneCrenels', wall: WALL, lift: 0 } as any, { x, z: 0, yaw: 0 } as any, { x, z: 0, yaw: 0 } as any, { ...SCENARIOS.sandbox.starter, pieces: wall, fastenings: [], units: [] }, sc);
+  assert.deepEqual(at(0).map((g) => [g.error, g.piece!.y]), [[null, .95], [null, .95]]);
+  assert.match(at(1).find((g) => g.error)!.error!, /hangs over the edge/);
+});

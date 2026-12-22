@@ -1,7 +1,7 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
   cableError, fasteningMembers, wireError,
-  suspensionError, canRound, roundStone, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, restY, surfaceAt, touch, unitError,
+  suspensionError, canRound, roundStone, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
   type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
@@ -247,6 +247,8 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
     // onto a neighbouring wall would leave a gap in the tower.
     const foot = list.length < feet;
     piece.y = r3(foot ? restY(piece, bp.pieces, sc.terrain) + lift : restY(piece, list, []));
+    // A stone that only catches the edge of a wall is not standing on it.
+    if (foot && isStone(kind) && piece.y - lift - sizeOf(piece)[1] / 2 - surfaceAt(piece.x, piece.z, bp.pieces, sc.terrain) > 0.04) error ??= 'Part of the base hangs over the edge';
     if (foot && list.length && list[0].kind === kind && Math.abs(list[0].y - piece.y) > 0.04) error ??= 'The base needs level ground or a flat wall';
     error ??= placementError(piece, all, sc, bp.rubble);
     all.push(piece); list.push(piece);
