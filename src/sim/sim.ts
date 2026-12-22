@@ -1,6 +1,6 @@
 import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
 import { hingeSeat } from './hinge.ts';
-import { goalOf, TELLING } from './goals.ts';
+import { goalOf, shortOf, TELLING, type Goal } from './goals.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
@@ -186,7 +186,7 @@ export class Simulation {
       if (inferred) inferred = inferred.replaceAll(from,to);
     }
     this.out.events.push({ tick: this.tick, type, id, observed, pos, contacts: [], ...extra, ...(inferred && {inferred}) });
-    if (this.s.goal && TELLING.has(type)) this.telling.push(this.out.events.at(-1)!);
+    if ((this.s.goal || this.s.must) && TELLING.has(type)) this.telling.push(this.out.events.at(-1)!);
   }
   note(n: AgentNote) { this.out.notes.push(n); }
   aim(n: AimNote) { this.out.aims.push(n); }
@@ -1150,10 +1150,12 @@ export class Simulation {
   }
 
   // ---- verdict ----
+  private met(g?: Goal, frame = !this.damaged) { return goalOf(g, this.bp, this.telling, this.tick, frame); }
   private judge() {
     const s = this.s, t = timeOf(this.tick); if (this.result || (!s.objective && !Number.isFinite(s.duration))) return;
     const done = (won: boolean, reason: string, id = 'bell') => {
-      const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective && !s.convoy ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (goalOf(s.goal, this.bp, this.telling, this.tick, frameIntact).got ? 1 : 0) : 0 };
+      if (won && s.must) { const m = this.met(s.must); if (!m.got) { won = false; reason = shortOf(s.must, m.now); } }
+      const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective && !s.convoy ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (this.met(s.goal, frameIntact).got ? 1 : 0) : 0 };
       this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); this.forceFrame = true;
     };
     if (s.objective) {
@@ -1162,6 +1164,9 @@ export class Simulation {
       if (this.watch && s.watchBell && this.watch.rb.translation().y < s.watchBell[1] + s.markY) return done(false, 'The east bell fell', this.watch.id);
       if (this.bell.rb.translation().y < s.bell[1] + s.markY) { this.emit('bell-fell', 'bell', 'Bell dropped below the marked height', this.pos(this.bell)); return done(false, 'The bell dropped below the marked height'); }
     }
+    // where breaking an engine is the whole task, the rest go home once it is done
+    const ram = s.must?.type === 'wreck' && this.met(s.must).got;
+    if (ram) for (const u of this.units.list) if (u.side === 'raid' && !u.b.gone && !['down', 'fallen', 'recovering', 'retreat'].includes(u.state)) this.units.retreat(u);
     // everyone driven off, nothing still to come: no need to wait out the clock
     const clear = s.repel !== false && t > 1 && this.units.done() && !this.engines.threat() && !s.impacts.some(i => i.t > t - 2); this.clearSince = clear ? (this.clearSince < 0 ? this.tick : this.clearSince) : -1;
     if (clear && this.tick - this.clearSince > 150) return done(true, 'Every raider was driven off');

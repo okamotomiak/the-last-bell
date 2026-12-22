@@ -518,6 +518,7 @@
   text-shadow: 0 1px #182226;
   opacity: 0.83;
 }
+.trap-designer .bench-starter .btn:disabled { opacity: .5; }
 .trap-designer .btn.bench-strong:not(:disabled):hover {
   border-image: var(--art-go-hv);
 }

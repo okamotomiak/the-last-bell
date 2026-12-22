@@ -11,6 +11,8 @@ export type Goal =
   | { type: 'wreck'; n: number }
   | { type: 'trapped'; n: number }
   | { type: 'lost'; n: number }
+  /** brought down by something built, not by a defender's hand or a stumble into the water */
+  | { type: 'machine'; n: number }
   | { type: 'within'; s: number }
   | { type: 'without'; kind: Kind | UnitKind; many: string };
 /** What the goals look at, so the simulation keeps nothing else. */
@@ -24,11 +26,18 @@ export function goalText(g: Goal = { type: 'frame' }): string {
     case 'down': return `Bring down ${g.n} raiders`;
     case 'wreck': return g.n > 1 ? `Wreck ${g.n} of their engines` : 'Wreck their engine';
     case 'trapped': return `Catch ${g.n} raiders in traps`;
+    case 'machine': return `Let your traps bring down ${g.n} raiders`;
     case 'lost': return g.n ? `Lose no more than ${g.n} defenders` : 'Lose no defender';
     case 'within': return `Drive them off within ${g.s} seconds`;
     case 'without': return `Use no ${g.many}`;
   }
 }
+/** Why a yard with a task of its own was lost although the bell still stands. */
+export const shortOf = (g: Goal, now = '0') => g.type === 'machine' ? `The bell stands, but your traps brought down ${now} of the ${g.n} they had to` : 'The bell stands, but their engine does too';
+/** The bell was held, the yard's own task was not done. */
+export const fellShort = (reason = '') => reason.startsWith('The bell stands, but');
+/** What winning takes, in one line. */
+export const taskText = (must?: Goal) => must ? `Hold the bell and ${goalText(must)[0].toLowerCase()}${goalText(must).slice(1)}` : 'Hold the bell';
 /** Only asked once the bell was held. `now` is what the player sees beside the goal afterwards. */
 export function goalOf(g: Goal = { type: 'frame' }, bp: Blueprint, events: SimEvent[], tick: number, frameIntact: boolean): { got: boolean; now?: string } {
   const mine = new Set([...bp.pieces, ...bp.units].map(x => x.id)), own = (id: string) => mine.has(id) || mine.has(/^[a-z]+-\d+/.exec(id)?.[0] ?? id);
@@ -41,6 +50,7 @@ export function goalOf(g: Goal = { type: 'frame' }, bp: Blueprint, events: SimEv
     case 'down': return least(n(['down'], false), g.n);
     case 'wreck': return least(n(['wrecked'], false), g.n);
     case 'trapped': return least(n(['trap'], false, e => e.other ?? e.id), g.n);
+    case 'machine': { const crew = new Set(bp.units.map(u => u.id)); return least(new Set(events.filter(e => e.tick <= tick && e.type === 'down' && !own(e.id) && !!e.other && e.other !== 'water' && !crew.has(e.other)).map(e => e.id)).size, g.n); }
     case 'lost': return most(n(['down'], true), g.n);
     case 'within': { const s = timeOf(tick); return { got: s <= g.s, now: `${s.toFixed(1)} s` }; }
     case 'without': return { got: ![...bp.pieces, ...bp.units].some(x => x.kind === g.kind) };

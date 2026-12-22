@@ -670,6 +670,16 @@ export class Mechanisms {
       let mass = 0;
       const d = b.dims,
         inv = qinv(pieceQ(p));
+      // A ram or a tower rolling over it counts with its whole weight.
+      const roller = s.engines.list.find(e => {
+        if (e.side !== 'raid' || !e.alive || (e.type !== 'ram' && e.type !== 'tower')) return false;
+        const [x, y, z] = rot(qinv(s.rotation(e.b)), sub(b.home, s.pos(e.b)));
+        return Math.abs(x) < e.b.dims[0] / 2 && Math.abs(z) < e.b.dims[2] / 2 && Math.abs(y + e.b.dims[1] / 2) < 0.38;
+      });
+      if (roller) {
+        mass += roller.b.rb.mass();
+        if (g.kind === 'trip' || mass >= g.threshold!) { this.fire(m, roller.id, mass); continue; }
+      }
       for (const u of s.units.list) {
         if (u.side !== 'raid' || !able(u) || u.climb) continue;
         const [x, y, z] = rot(inv, sub([u.x, s.units.feet(u), u.z], b.home));

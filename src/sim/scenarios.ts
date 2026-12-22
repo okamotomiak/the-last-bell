@@ -2,12 +2,15 @@ import { CAMPAIGN } from './campaign.ts';
 import { EARLY } from './challenges/early.ts';
 import { LATE } from './challenges/late.ts';
 import { CASTLES } from './challenges/castles.ts';
+import { TRIALS } from './challenges/trials.ts';
 import { plan, row } from './layout.ts';
 import { KINDS, UNIT_KINDS, type Scenario } from './model.ts';
 export { layout } from './layout.ts';
 
-/** The challenges in playing order: twelve yards to build in, then the castles that are already built. */
-export const CHALLENGES = ['timber', 'steps', 'lean', 'high', 'ladders', 'arch', 'traps', 'sally', 'moat', 'fire', 'duel', 'last'].filter(id => EARLY[id] ?? LATE[id]).concat(Object.keys(CASTLES));
+/** Yards won by a trap of the player's own design. */
+export const TRIAL_YARDS = Object.keys(TRIALS);
+/** The challenges in playing order: twelve yards to build in, the castles that are already built, then the trap trials. */
+export const CHALLENGES = ['timber', 'steps', 'lean', 'high', 'ladders', 'arch', 'traps', 'sally', 'moat', 'fire', 'duel', 'last'].filter(id => EARLY[id] ?? LATE[id]).concat(Object.keys(CASTLES), TRIAL_YARDS);
 // Sandbox walls can reach both sides of the walkable yard. Only the
 // approaches to the bell and the raider entry need a building setback.
 const sandboxYard = { x0: -10, x1: 10, z0: -10, z1: 11 };
@@ -16,6 +19,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...EARLY,
   ...LATE,
   ...CASTLES,
+  ...TRIALS,
   sandbox: {
     id: 'sandbox',
     version: 2,

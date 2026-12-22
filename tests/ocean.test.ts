@@ -10,7 +10,7 @@ import { SCENARIOS } from '../src/sim/scenarios.ts';
 
 test('the sea, tributaries and moat stay distinct at all three detail levels', () => {
   const wet = Object.values(SCENARIOS).filter(s => s.land === 'sea' || s.moats?.length);
-  assert.deepEqual(wet.map(s => s.id).sort(), ['edrun-bridge','edrun-ford','edrun-mill','lantern','moat']);
+  assert.deepEqual(wet.map(s => s.id).sort(), ['column','edrun-bridge','edrun-ford','edrun-mill','gauntlet','lantern','ledge','moat']);
   wet.push(siegeScenario({ ...SIEGE0, moat: true, large: true }));
   for (const s of wet) {
     let previous = Infinity;
@@ -29,8 +29,8 @@ test('the sea, tributaries and moat stay distinct at all three detail levels', (
         g.computeBoundingBox();
         const { min, max } = g.boundingBox!;
         assert.deepEqual([min.z,max.z],[0,0]);
-        assert.equal(min.x, s.land === 'sea' ? -260 : s.yard.x0);
-        assert.equal(max.x, s.land === 'sea' ? 260 : s.yard.x1);
+        assert.equal(+min.x.toFixed(4), s.land === 'sea' ? -260 : Math.min(...s.moats!.map(m => m.x0)));
+        assert.equal(+max.x.toFixed(4), s.land === 'sea' ? 260 : Math.max(...s.moats!.map(m => m.x1)));
         const material = mesh.material as import('three').ShaderMaterial;
         water.time.value = 7.125;
         assert.equal(material.uniforms.uTime.value, 7.125);

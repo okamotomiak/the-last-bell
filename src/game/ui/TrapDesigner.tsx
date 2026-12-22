@@ -142,6 +142,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const yardBP=useGame(g=>g.screen==='play' ? g.bp : null);
   const scenario=useGame(g=>g.scenario);
   const yardSc=useMemo(()=>yardBP ? scenario() : undefined,[yardBP,scenario]);
+  // A trap trial is won with a design of your own first. Saved plans always work, the ready-made ones come after.
+  const sealed=useGame(g=>!!yardSc?.must && !g.progress[yardSc.id]);
   const [centre,setCentre]=useState<Centre>();
   const [choosing,chooseArea]=useState(false);
   const [yardVisible,setYardVisible]=useState(false);
@@ -1128,8 +1130,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 <button className="btn" aria-pressed={!personal} onClick={() => showPersonal(false)}>Starter blueprints</button>
                 <button className="btn" aria-pressed={personal} onClick={() => showPersonal(true)}>Your plans ({plans.length})</button>
               </div>
+              {!personal && sealed && <p>Win this yard once with a trap of your own to open these. Your saved plans work here at any time.</p>}
               {!personal && starters.map(({plan:p, hint, icon}) => {
-                const reason = blocked(p);
+                const reason = sealed ? 'Opens after your first win here' : blocked(p);
                 return <div className="bench-file bench-starter" key={p.name}>
                   <img src={'/ui/icons/' + icon + '.webp'} alt="" width={46} height={46}/>
                   <div>
@@ -1137,7 +1140,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                     <small>{hint}</small>
                     <small className="bench-quote">{reason || (supplies ? priceText(priceOf(p)) : cost(p) + ' credits')}</small>
                   </div>
-                  <button className="btn" aria-label={'Edit ' + p.name} onClick={() => leave(() => restore(structuredClone(p), undefined, 'Angle'))}>Edit</button>
+                  <button className="btn" aria-label={'Edit ' + p.name} disabled={sealed} onClick={() => leave(() => restore(structuredClone(p), undefined, 'Angle'))}>Edit</button>
                   <button className="btn bench-strong" aria-label={'Place ' + p.name} disabled={busy || !!reason}
                     onClick={() => leave(() => void place(structuredClone(p)))}>Place</button>
                 </div>;

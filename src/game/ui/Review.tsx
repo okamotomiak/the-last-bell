@@ -11,6 +11,7 @@ import { humanName, namesIn } from '../names.ts';
 import { moodletsAt, signs, type MoodIcon } from '../moodlets.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cost, isBow, isTrap, isKind, label, pieceLabel, type EngineType, type UnitKind } from '../../sim/model.ts';
+import { fellShort } from '../../sim/goals.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { again, jump, saveFilm } from '../actions.ts';
@@ -43,7 +44,7 @@ function Why({ r }: { r: Recording }) {
       {won && stars}
       {h?.won && <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits. {h.down} down, {h.wrecked} wrecked, {h.lost} {h.lost === 1 ? 'piece' : 'pieces'} lost.</p>}
       {m === 'simulator' && <Versus />}
-      {chain.length > 0 ? <><h3>Why it was lost</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow r={r} s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow r={r} s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow r={r} s={first.moved} lead="Moved first" />}</>}
+      {chain.length > 0 ? <><h3>{fellShort(r.result?.reason) ? 'What was missing' : 'Why it was lost'}</h3><ol className="chain">{chain.map((s, i) => <li key={i}><StepRow r={r} s={s} /></li>)}</ol></> : <><h3>{won ? 'What gave way' : 'What happened first'}</h3>{first.broke ? <StepRow r={r} s={first.broke} lead="Broke first" /> : <p className="dim">Nothing broke.</p>}{first.moved && <StepRow r={r} s={first.moved} lead="Moved first" />}</>}
       {!won && stars && <><h3>Stars</h3>{stars}</>}
       {first.broke && <button type="button" className="btn" aria-pressed={cinema} onClick={() => set({ cinema: !cinema })}><Icon n="film" size={18} /> Film of the biggest collapse</button>}{first.broke && canFilm() && <button type="button" className="btn" disabled={filming} onClick={saveFilm}><Icon n="lower" size={18} /> {filming ? 'Filming the collapse' : 'Save the film as a video'}</button>}
       {won && (next||r.scenario.convoy) && <button type="button" className="btn" data-again onClick={again}>Run it again <Kbd k="again" /></button>}
@@ -210,7 +211,7 @@ function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
 type Tab = 'why' | 'events' | 'minds' | 'runs';
 export function Review() {
   const { rec: r, panel, set, build, sid, sv, open } = usePick('rec', 'panel', 'set', 'build', 'sid', 'sv', 'open'), [tab, setTab] = useState<Tab>('why'), body = useRef<HTMLDivElement>(null); useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, r]); if (!r) return null;
-  const m = modeOf(sid), next = nextOf(sid), won = !!r.result?.won, title = won ? (r.scenario.convoy?r.result!.reason:r.scenario.objective ? 'The bell still stands' : 'Run complete') : r.result ? 'The bell is lost' : 'Stopped early', paid = cost(r.blueprint);
+  const m = modeOf(sid), next = nextOf(sid), won = !!r.result?.won, title = won ? (r.scenario.convoy?r.result!.reason:r.scenario.objective ? 'The bell still stands' : 'Run complete') : r.result ? (fellShort(r.result.reason) ? 'Held, but not won' : 'The bell is lost') : 'Stopped early', paid = cost(r.blueprint);
   if (!panel) return <B n="scroll" label="Open the review" text="Why" className="panel tab right" go={() => set({ panel: true })} />;
   return (
     <aside className="panel review vellum" aria-label="Review">

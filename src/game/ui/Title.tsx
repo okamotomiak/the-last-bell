@@ -6,8 +6,8 @@ import { toRoad } from '../campaign/navigation.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
-import { goalText } from '../../sim/goals.ts';
-import { CHALLENGES, SCENARIOS } from '../../sim/scenarios.ts';
+import { goalText, taskText } from '../../sim/goals.ts';
+import { CHALLENGES, SCENARIOS, TRIAL_YARDS } from '../../sim/scenarios.ts';
 import type { Difficulty, SurvivalState } from '../../sim/survival.ts';
 import { raidCount } from '../story.ts';
 import { load } from '../storage.ts';
@@ -18,7 +18,7 @@ import { B, usePick } from './bits.tsx';
 import { Icon, Stars } from './icons.tsx';
 import { LongMenu } from './Long.tsx';
 
-const MARK: Record<string, string> = { timber: 'post', steps: 'stone', lean: 'brace', high: 'archer', ladders: 'ladder', arch: 'arch', traps: 'caltrops', sally: 'gate', moat: 'bridge', fire: 'fire', duel: 'mangonel', last: 'bell', narrows: 'hold', lantern: 'tower' };
+const MARK: Record<string, string> = { timber: 'post', steps: 'stone', lean: 'brace', high: 'archer', ladders: 'ladder', arch: 'arch', traps: 'caltrops', sally: 'gate', moat: 'bridge', fire: 'fire', duel: 'mangonel', last: 'bell', narrows: 'hold', lantern: 'tower', ledge: 'beam', column: 'logroll', shields: 'stone', ramway: 'ram', oilroad: 'oil', gauntlet: 'snare' };
 export const MODE = { challenge: 'Challenge', survival: 'Survival', long: 'The Long Siege', sandbox: 'Sandbox', simulator: 'Simulator' };
 /** Leaves the yard. Everything is already saved. */
 export const toMenu = (screen: 'title' | 'challenges' | 'survival' = 'title') => { const g = useGame.getState(); if (g.phase !== 'build') g.build(); g.set({ screen, sel: null, tool: 'select', toast: null }); };
@@ -70,6 +70,7 @@ function Challenges() {
         <ol className="yards">{CHALLENGES.map((id, i) => {
           const s = SCENARIOS[id], p = progress[id], old = p && p.v !== s.version;
           return <li key={id}>
+            {id === TRIAL_YARDS[0] && <h3 className="yard-group">Trap trials<small>Design a machine that beats them. Ready-made plans open after your first win.</small></h3>}
             <button type="button" data-current={id === preview} data-here={id === sid}
               aria-pressed={id === preview}
               onClick={() => show(id)}
@@ -96,6 +97,7 @@ function Challenges() {
               {crew > 0 && <span><Icon n="people" />{total} raiders incl. {crew} crew</span>}
               <span><Icon n="clock" />Hold for {yard.duration} s</span>
               <span><Icon n="coin" />{yard.budget} credits</span>
+              {yard.must && <span><Icon n="check" />{taskText(yard.must)}</span>}
               <span title="The third star of this yard"><Icon n="star" />{goalText(yard.goal)}</span>
               <span><Icon n="bell" />{best ? `Best ${best.cost} credits` : 'Not held yet'}</span>
             </div>

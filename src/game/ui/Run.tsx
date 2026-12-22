@@ -2,6 +2,7 @@
 import { BattleCalls, RoadOrders } from '../campaign/BattleCalls.tsx';
 import { carts } from '../../sim/campaign.ts';
 import { humanName, namesIn, rosterLabel } from '../names.ts';
+import { fellShort, goalOf, taskText } from '../../sim/goals.ts';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as THREE from 'three';
@@ -40,8 +41,9 @@ export function Status() {
     <div className="status">
       <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
       {r.scenario.id==='edrun-ash'?<p className="cart-count" title="At least four of six villagers must reach the carts"><b className="num">{r.events.filter(e=>e.type==='delivered'&&e.tick<=c).length}/6</b> safe · need 4</p>:r.scenario.convoy&&<p className="cart-count" title="Carts that have reached safety"><b className="num">{carts(r.scenario,over?timeOf(over.tick):t).cleared}/{r.scenario.convoy}</b> carts</p>}
+      {r.scenario.must && <p className="cart-count" title={taskText(r.scenario.must)}>{r.scenario.must.type === 'machine' ? <><b className="num">{goalOf(r.scenario.must, r.blueprint, r.events, c, true).now}/{r.scenario.must.n}</b> by traps</> : <>{goalOf(r.scenario.must, r.blueprint, r.events, c, true).got ? 'Ram broken' : 'Break the ram'}</>}</p>}
       <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
-      {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
+      {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won || fellShort(over.reason) ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
       <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : namesIn(th.spatial ? th.text : last.current.text, r, true)}</p>
     </div>
   );

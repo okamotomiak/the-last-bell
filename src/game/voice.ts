@@ -1,6 +1,7 @@
 // Spoken lines. A captain calls out what matters in a siege, soldiers answer when picked or sent.
 // Recordings live in public/voice as c-<cue>-<line>-<take>.mp3 and s<voice>-<cue>-<line>-<take>.mp3, two takes of each.
 import type { BodyMeta, Command, SimEvent } from '../sim/tune.ts';
+import { fellShort } from '../sim/goals.ts';
 import { speak } from './sound.ts';
 import { modeOf, useGame } from './store.ts';
 
@@ -87,7 +88,7 @@ export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type' | 'fitting'
     case 'built': return e.observed.endsWith('ready to fight') ? 'trained' : null;
     case 'learnt': return e.other === 'oil' ? 'arrows' : 'learnt';
     case 'win': return 'win';
-    case 'lose': return 'lose';
+    case 'lose': return fellShort(e.observed) ? null : 'lose';
     default: return null;
   }
 }

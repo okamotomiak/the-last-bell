@@ -132,6 +132,8 @@ export interface Scenario {
   groups: Group[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
   /** set to false when driving every raider off should not end the run early */
   repel?: boolean;
+  /** Holding the bell is not enough here, this has to be done as well. */
+  must?: import('./goals.ts').Goal;
   /** Refugee carts leaving on the protected road in Act I. */
   convoy?: number;
   watchBell?: V3;

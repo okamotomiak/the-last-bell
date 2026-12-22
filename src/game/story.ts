@@ -1,6 +1,6 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
-import { goalOf, goalText } from '../sim/goals.ts';
+import { fellShort, goalOf, goalText, taskText } from '../sim/goals.ts';
 import { HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
@@ -198,7 +198,8 @@ export function whyFell(r: Recording): Step[] {
     else if (climb) { const up = ev.findLast(e => (e.type === 'ladder-up' || e.type === 'docked') && e.tick <= climb.tick); if (up) out.push(step(up)); out.push(step(climb)); }
     else { const t = Math.max(b?.born ?? 0, until - 3 * HZ), p = b && placeAt(r, b.slot, frameAt(r, t)); out.push({ tick: t, id: cap.id, pos: p ?? cap.pos, text: `${who} walked in, nothing stood in the way`, icon: 'reroute' }); }
     if (start) out.push(step(start, `${who} reached the bell and nobody stopped them`)); out.push(step(cap));
-  } else if (end) {
+  } else if (end && fellShort(res.reason)) out.push(step(end));
+  else if (end) {
     const bell = ev.findLast(e => e.type === 'bell-fell' || e.type === 'bell-detached') ?? end, last = bad.findLast(e => e.tick <= bell.tick && e.type !== 'bell-detached' && (e.id.startsWith('frame-') || Math.hypot(e.pos[0] - bell.pos[0], e.pos[2] - bell.pos[2]) < 2.5));
     if (last) { const root = rootOf(bad.filter(e => e.type !== 'bell-detached'), last); out.push(step(root)); if (root !== last) out.push(step(last)); } out.push(step(bell));
   }
@@ -208,7 +209,7 @@ export const firsts = (r: Recording) => { const f = firstFailure(r), m = firstMo
 /** What each star asked for and whether this run gave it. */
 export function starsOf(r: Recording): { got: boolean; text: string }[] {
   const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint), third = goalOf(s.goal, r.blueprint, r.events, r.result?.tick ?? 0, !!r.result?.frameIntact);
-  return [{ got: won, text: 'Hold the bell' }, { got: won && paid <= s.thrift, text: `Spend ${s.thrift} credits or less, you spent ${paid}` }, { got: won && third.got, text: goalText(s.goal) + (won && third.now ? `, this time ${third.now}` : '') }];
+  return [{ got: won, text: taskText(s.must) }, { got: won && paid <= s.thrift, text: `Spend ${s.thrift} credits or less, you spent ${paid}` }, { got: won && third.got, text: goalText(s.goal) + (won && third.now ? `, this time ${third.now}` : '') }];
 }
 /** How far the piece that moved most ended up from where it was built. */
 export function maxDrift(r: Recording): number {
