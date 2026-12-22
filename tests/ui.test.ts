@@ -1,4 +1,5 @@
 // What the screens are told: the reason a castle fell, old saves, the player's own siege. Run: npm test
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newRecording, isFailure, hpAt, moodAt, readable, woundsAt, deeds, tally } from '../src/game/recording.ts';
@@ -76,4 +77,10 @@ test('an engine is credited with what its shots did, also after a long siege sta
   const down = r.events.filter(e => e.type === 'down' && e.other === 'ballista-1').map(e => e.id), won = r.events.filter(e => e.type === 'wrecked' && e.other === 'ballista-1').map(e => e.id);
   assert.ok(d.shots >= 3 && d.wrecked.length + d.parts.length > 0, JSON.stringify(d)); assert.deepEqual(d.downed, [...new Set(down)]); assert.deepEqual(d.wrecked, won); assert.ok(!d.own.length && !d.damaged.some(x => d.wrecked.includes(x)));
   assert.equal(deeds(r, 'ballista-1', 0).shots, 0); const next = { ...r, events: [], shots: [], before: tally(r) }; assert.deepEqual(deeds(next, 'ballista-1', Infinity), d);
+});
+test('the ropes section of a selection never shares its key with the condition beside it', () => {
+  for (const file of ['Build', 'Review']) {
+    const src = readFileSync(new URL(`../src/game/ui/${file}.tsx`, import.meta.url), 'utf8');
+    assert.match(src, /<Ropes key=\{'ropes-' \+/, file);
+  }
 });

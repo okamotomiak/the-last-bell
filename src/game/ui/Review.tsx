@@ -158,7 +158,7 @@ export function Picked({ children }: { children?: ReactNode }) {
         : <p>Not in the yard yet</p>) : <p>{name && <span className="dim">{label(sel)} · </span>}{typeof line === 'string' ? namesIn(line, r) : line}</p>}
       {b && !person && <SaveTrap key={'save-' + root} id={root} bp={r.blueprint} />}
       {phase === 'run' && !r.result && b?.type === 'plank' && !g && alive(b,c) && <BridgeOrder r={r} deck={sel} tick={c} />}
-      <Ropes key={root} id={root} />
+      <Ropes key={'ropes-' + root} id={root} />
       {fitting&&g&&<small className="dim">{weightOfGear({...fitting,motion})} kg{g.kind==='plate'?' · Trips at '+g.threshold+' kg':''}{motion?.used?' · Spent this raid':''}{motion?.jam?' · '+motion.jam:''}</small>}
       {official&&g?.kind==='lever'&&<button type="button" className="btn" onClick={()=>order({type:'lever',id:sel,cancel:evt?.device==='walk'})}>{evt?.device==='walk'?'Cancel lever order':'Send guard or mason'}</button>}
       {official&&g?.kind==='slide'&&<button type="button" className="btn" onClick={()=>order({type:'gate',id:sel,open:!raised})}>{raised?'Shut this gate':'Open this gate'}</button>}

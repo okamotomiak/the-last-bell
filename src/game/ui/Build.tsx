@@ -200,7 +200,7 @@ export function Inspector() {
       {!fitting && !p?.tree && !p?.sling && !p?.cargo && !(p?.kind === 'beam' && p.cut) && <About id={kind} />}
       {p && (!fitting || joints.length > 0) && !p.sling && !p.tree && !p.cargo && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${f.cable?.material==='chain'?'Chain':FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {p && !p.fixed && <SaveTrap key={'save-' + p.id} id={p.id} bp={bp} />}
-      {p && <Ropes key={p.id} id={p.id} />}
+      {p && <Ropes key={'ropes-' + p.id} id={p.id} />}
       {ties.length > 0 && !p?.fixed && <Seg label="Tied with" value={ties.every(f => f.kind === 'iron') ? 'iron' : ties.every(f => f.kind === 'rope') ? 'rope' : null} of={[['rope', 'Rope'], ['iron', `Iron +${ties.filter(f => f.kind !== 'iron').length * (FASTEN_COST.iron - FASTEN_COST.rope)}`]]} go={tieAll} />}
       {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p && SPEC[p.kind].shape === 'engine'
