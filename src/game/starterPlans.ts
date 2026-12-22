@@ -44,24 +44,27 @@ function suspended(type: 'swing' | 'chute' | 'drop') {
 // A separate line on each cylinder keeps the upper logs from starting a
 // cascade before the common wire is pulled. All three roll independently.
 function logRamp(triple = false) {
-  const roll = triple ? 25 : 32, angle = roll * Math.PI / 180;
-  const deck: Piece = { id: 'plank-1', kind: 'plank', x: 0, z: 0, yaw: 90, roll,
-    y: 1.5 * Math.sin(angle) + .07 * Math.cos(angle), cut: [3, .14, 2.2] };
+  // It stands beside the path and rolls across it. Facing the raiders it only
+  // blocks the way, and they walk round both the ramp and the logs. The wire is
+  // far enough up the path that they reach the foot as the logs do.
+  const half = triple ? 1.8 : 1.5, roll = 35, angle = roll * Math.PI / 180;
+  const deck: Piece = { id: 'plank-1', kind: 'plank', x: -half - .6, z: 0, yaw: 180, roll,
+    y: half * Math.sin(angle) + .07 * Math.cos(angle), cut: [2 * half, .14, 2.2] };
   const radius = triple ? .21 : .24;
   const clearance = radius * (Math.sin(angle) + Math.cos(angle));
   const pieces = [deck], lines = [foot(deck)];
   // Two posts carry the high end. The clamp at the foot only stops it sliding.
   for (const side of [-1,1]) {
-    const thick = .2, [x,y,z] = knotAt(deck, [1.2, -.07, side * .85]), h = +(y - thick / 2 * Math.tan(angle)).toFixed(3);
+    const thick = .2, [x,y,z] = knotAt(deck, [half - .3, -.07, side * .85]), h = +(y - thick / 2 * Math.tan(angle)).toFixed(3);
     const post: Piece = { id: side < 0 ? 'post-1' : 'post-2', kind: 'post', x, y: h / 2, z, yaw: 0, cut: [thick, h, thick] };
     pieces.push(post);
     lines.push(foot(post), { id: 'prop-' + post.id, a: post.id, b: deck.id, kind: 'iron' });
   }
-  for (const offset of triple ? [1, .44, -.12] : [.9]) {
+  for (const offset of triple ? [1.32, .8, .28] : [.9]) {
     const [x,y,z] = knotAt(deck, [offset, .07 + clearance, 0]);
     const n = pieces.length - 2;
-    const log: Piece = { id: 'beam-' + n, kind: 'beam', x, y, z, yaw: 0, cut: [2, 2*radius, 2*radius] };
-    const line = tie(deck, log, [1.38,.07,0], [0,0,0], 2.5);
+    const log: Piece = { id: 'beam-' + n, kind: 'beam', x, y, z, yaw: 90, cut: [2, 2*radius, 2*radius] };
+    const line = tie(deck, log, [half - .12,.07,0], [0,0,0], 3);
     lines.push({...line, id: 'hold-' + n});
     pieces.push(log);
   }
@@ -94,11 +97,11 @@ function gate(house = false) {
 export function starterPlans() {
   return [
     { icon: 'gate', plan: gate(), hint: 'Open or shut one gate or all together. Leave room above it.' },
-    { icon: 'logroll', plan: logRamp(true), hint: 'One tripwire pays out three lines. Change each log or adjust the slope.' },
+    { icon: 'logroll', plan: logRamp(true), hint: 'Stand it beside the path. One tripwire sends three logs rolling across.' },
     { icon: 'swing', plan: suspended('swing'), hint: 'The rear rope lets out and the log swings between the posts.' },
     { icon: 'chute', plan: suspended('chute'), hint: 'One end tips down to spill the stones.' },
     { icon: 'grate', plan: suspended('drop'), hint: 'One tripwire lowers both ends of the loaded deck at once.' },
-    { icon: 'plank', plan: logRamp(), hint: 'Change the slope, log size or trigger position. The line pays out as the log rolls.' },
+    { icon: 'plank', plan: logRamp(), hint: 'Stand it beside the path, with the tripwire where raiders come from.' },
     { icon: 'gate', plan: gate(true), hint: 'A chain over two pulleys lowers a stone as the panel rises. Leave room behind it.' },
     { icon: 'bridge', plan: counterweightBridge(), hint: 'Place the hinge at the bank. A guard or mason can lower it once and raise it once.' },
   ];
