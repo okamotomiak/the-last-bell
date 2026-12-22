@@ -50,11 +50,19 @@ function logRamp(triple = false) {
   const radius = triple ? .21 : .24;
   const clearance = radius * (Math.sin(angle) + Math.cos(angle));
   const pieces = [deck], lines = [foot(deck)];
+  // Two posts carry the high end. The clamp at the foot only stops it sliding.
+  for (const side of [-1,1]) {
+    const thick = .2, [x,y,z] = knotAt(deck, [1.2, -.07, side * .85]), h = +(y - thick / 2 * Math.tan(angle)).toFixed(3);
+    const post: Piece = { id: side < 0 ? 'post-1' : 'post-2', kind: 'post', x, y: h / 2, z, yaw: 0, cut: [thick, h, thick] };
+    pieces.push(post);
+    lines.push(foot(post), { id: 'prop-' + post.id, a: post.id, b: deck.id, kind: 'iron' });
+  }
   for (const offset of triple ? [1, .44, -.12] : [.9]) {
     const [x,y,z] = knotAt(deck, [offset, .07 + clearance, 0]);
-    const log: Piece = { id: 'beam-' + pieces.length, kind: 'beam', x, y, z, yaw: 0, cut: [2, 2*radius, 2*radius] };
+    const n = pieces.length - 2;
+    const log: Piece = { id: 'beam-' + n, kind: 'beam', x, y, z, yaw: 0, cut: [2, 2*radius, 2*radius] };
     const line = tie(deck, log, [1.38,.07,0], [0,0,0], 2.5);
-    lines.push({...line, id: 'hold-' + pieces.length});
+    lines.push({...line, id: 'hold-' + n});
     pieces.push(log);
   }
   return plan(triple ? 'Log roll' : 'Log ramp', pieces, lines);

@@ -542,7 +542,10 @@ export class Simulation {
       const seat = hingeSeat(first, second, at);
       return this.link(f.id, b, a, seat.at, 'iron', undefined, true, seat.frame);
     }
-    return this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot);
+    const l = this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot);
+    // Clamped by one edge, a leaning board has half the grip: a light one stands, a loaded ramp wants a prop.
+    if (stock && !l.pivot && usesEdgeFoot(stock) && shapeOfPart(stock) === 'board') l.limit /= 2;
+    return l;
   }
   /** Where two pieces meet, good enough as a joint anchor. */
   private meet(a: Body | null, b: Body): V3 {

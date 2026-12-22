@@ -4,6 +4,7 @@ import { RAPIER } from './lab.ts';
 import { cuttingList } from '../src/game/assembly.ts';
 import { starterPlans } from '../src/game/starterPlans.ts';
 import { blank, bench, designPlan, openDesign } from '../src/game/designer.ts';
+import { Simulation } from '../src/sim/sim.ts';
 import { DesignTest } from '../src/game/designerTest.ts';
 import { previewTrap, validTrapPlan, type TrapPlan } from '../src/game/trapPlans.ts';
 import { cost, parseBlueprint, SPEC } from '../src/sim/model.ts';
@@ -162,4 +163,27 @@ test('removing a post or the header defeats a frame-mounted winch, including aft
     assert.ok(result.data.events.some(e=>e.type==='jam' && e.id===id));
     assert.ok(!d.sim.body(id) || d.sim.body(id)!.gone);
   }
+});
+
+test('a loaded ramp needs its posts, a light board stands on its clamp', () => {
+  const settle = (plan: TrapPlan) => {
+    const s = new Simulation(RAPIER, read(plan), bench), deck = s.body('plank-1')!, y = s.pos(deck)[1];
+    for (let i = 0; i < 300; i++) s.step();
+    return y - s.pos(deck)[1];
+  };
+  for (const name of ['Log roll', 'Log ramp']) {
+    const plan = structuredClone(starterPlans().find(s => s.plan.name === name)!.plan);
+    assert.ok(settle(plan) < .02, name);
+    plan.pieces = plan.pieces.filter(p => p.kind !== 'post');
+    plan.fastenings = plan.fastenings.filter(f => !f.a.startsWith('post'));
+    assert.ok(settle(plan) > .4, name + ' without posts');
+  }
+  const a = 25 * Math.PI / 180;
+  assert.ok(settle({ name: 'board', workshop: true, pieces: [{ id: 'plank-1', kind: 'plank', x: 0, z: 0, yaw: 0, roll: 25,
+    y: +(1.25 * Math.sin(a) + .07 * Math.cos(a)).toFixed(6), cut: [2.5, .14, .9] }], fastenings: [{ id: 'foot-1', a: 'plank-1', b: 'ground', kind: 'iron' }] }) < .05);
+});
+
+test('building a log roll by hand costs about what the ready-made one does', () => {
+  const own = cost(starterPlans().find(s => s.plan.name === 'Log roll')!.plan);
+  assert.ok(own <= SPEC.logroll.cost * 1.2, `${own} against ${SPEC.logroll.cost}`);
 });
