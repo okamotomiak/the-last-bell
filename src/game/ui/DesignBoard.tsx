@@ -52,7 +52,7 @@ import type { StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import type { Yard, Centre } from '../designYard.ts';
-import { yardFit } from '../designYard.ts';
+import { landAt, landUnder, yardFit } from '../designYard.ts';
 import { DesignScene, YardLayer, linesAt, type Film } from './DesignScene.tsx';
 import {
   drawingSpace,
@@ -286,7 +286,7 @@ export function DesignBoard(props: DesignBoardProps) {
     setMoved(false);
   }, [view.view, tool, !!film]);
   useEffect(() => setOp(undefined), [view.view, tool, !!film, bp, props.ids.join('|')]);
-  const routes = useMemo(() => linesAt(bp, film?.rec ?? null, film?.tick ?? 0), [bp, film]);
+  const routes = useMemo(() => linesAt(bp, film?.rec ?? null, film?.tick ?? 0, undefined, yard), [bp, film, yard]);
   const lines = useMemo(
     () => routes.filter((r) => !r.release).map((r) => ({ ...r, ends: r.points.map(screen), ground: r.wire?.map(screen) })),
     [routes, frame],
@@ -322,6 +322,12 @@ export function DesignBoard(props: DesignBoardProps) {
   const floor = (pt: XY): V3 => {
     const [x, , z] = world(pt, axis === 1 ? 0 : plane);
     return [grid(x), 0, grid(z)];
+  };
+  // With the yard shown, a tripwire stake stands on whatever ground is under it.
+  const stake = (pt: XY): V3 => {
+    if (!yard || axis !== 1) return floor(pt);
+    const [x, , z] = landUnder(yard, (h) => world(pt, h));
+    return [grid(x), landAt(yard, grid(x), grid(z)), grid(z)];
   };
   const zoom = (n: number) => camera({ ...view, zoom: Math.max(Math.min(0.15, 3 / (top + 1)), Math.min(12, n)) });
   const socket = (pt: XY): Knot | undefined =>
@@ -692,7 +698,7 @@ export function DesignBoard(props: DesignBoardProps) {
     }
     if (g.stake !== undefined && focus?.wire) {
       const ends = [...focus.wire] as [V3, V3];
-      ends[g.stake] = floor(pt);
+      ends[g.stake] = stake(pt);
       edit(linkWire(bp, groupAt(bp, focus.f), ...ends), selected);
       return;
     }
@@ -724,12 +730,12 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (wireMode) {
-      const start = pending.stake ?? (pulled ? floor(g.start) : undefined);
+      const start = pending.stake ?? (pulled ? stake(g.start) : undefined);
       if (!start) {
-        setPending({ stake: floor(pt) });
+        setPending({ stake: stake(pt) });
         return;
       }
-      if (edit(linkWire(bp, groupAt(bp, wireMode.f), start, floor(pt)), selected)) {
+      if (edit(linkWire(bp, groupAt(bp, wireMode.f), start, stake(pt)), selected)) {
         activate('select', selected);
       }
       return;
@@ -761,7 +767,7 @@ export function DesignBoard(props: DesignBoardProps) {
       if (edit(setLine(bp, bench, f), f.id)) setPending({});
     }
   }
-  const start = pending.stake ?? (wireMode && drag?.wasMoved ? floor(drag.start) : undefined);
+  const start = pending.stake ?? (wireMode && drag?.wasMoved ? stake(drag.start) : undefined);
   const target = cursor && knot ? screenKnot(knot) : cursor;
   const preview =
     focus && drag?.grip && cursor && moved
@@ -771,7 +777,7 @@ export function DesignBoard(props: DesignBoardProps) {
         : undefined;
   const wirePreview =
     focus?.ground && drag?.stake !== undefined && cursor
-      ? focus.ground.map((p, i) => (drag.stake === i ? screen(floor(cursor)) : p))
+      ? focus.ground.map((p, i) => (drag.stake === i ? screen(stake(cursor)) : p))
       : undefined;
   const scoutAt = screen(scout);
   return (
@@ -832,7 +838,7 @@ export function DesignBoard(props: DesignBoardProps) {
           trial={trial}
           bp={(ghost?.gear?.drop || ghost?.gear?.endHeight || ghost?.gear?.sections) && proposal && typeof proposal !== 'string'
             ? {...display,pieces:proposal.pieces.slice(0,-1)} : display}
-          routes={moving || doing ? linesAt(display, null, 0) : routes}
+          routes={moving || doing ? linesAt(display, null, 0, undefined, yard) : routes}
           ghost={ghost}
           moving={editingSocket}
           selected={selected}
@@ -1028,9 +1034,9 @@ export function DesignBoard(props: DesignBoardProps) {
           {knot && target && <circle cx={target.x} cy={target.y} className="bench-eye active" r={7} />}
           {preview && <polyline points={dots(preview)} className="tie-draft" />}
           {wirePreview && <polyline points={dots(wirePreview)} className="red-wire" />}
-          {wireMode && cursor && <circle cx={screen(floor(cursor)).x} cy={screen(floor(cursor)).y} r={5} className="stake" />}
+          {wireMode && cursor && <circle cx={screen(stake(cursor)).x} cy={screen(stake(cursor)).y} r={5} className="stake" />}
           {start && <circle cx={screen(start).x} cy={screen(start).y} className="stake" r={6} />}
-          {start && cursor && <line {...line(screen(start), screen(floor(cursor)))} className="red-wire" />}
+          {start && cursor && <line {...line(screen(start), screen(stake(cursor)))} className="red-wire" />}
           {doing && hub && doing.guides.map(({ axis: i, dir }) => (
             <line key={i} className="axis-guide" data-axis={i} {...line(screen(sub(hub, dir.map((n) => n * 40) as V3)), screen(add(hub, dir.map((n) => n * 40) as V3)))} />
           ))}

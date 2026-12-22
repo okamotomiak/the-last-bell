@@ -74,7 +74,7 @@ export function wireError(p: Piece, s: Scenario, rig: Rig) {
   const [a,b] = wirePoints(p,s,rig);
   if ([a,b].some(end=>!inRect(s.build,end[0],end[2]))) return 'Keep both ends inside the build area';
   if (Math.hypot(a[0]-b[0],a[2]-b[2]) < .3) return 'Move the two ends farther apart';
-  if (Math.abs(a[1]-b[1]) > .4) return 'Pick ends on the same level';
+  if (Math.abs(a[1]-b[1]) > .4) return 'One tripwire stake is higher than the other. Put both on the same level';
   return null;
 }
 /** Freely placed knots live in the same local space as the piece's selection box. */

@@ -1,4 +1,4 @@
-import { groundUnder, obb, pieceLabel, TOUCH, type Blueprint, type Scenario } from '../sim/model.ts';
+import { groundUnder, obb, pieceLabel, surfaceAt, TOUCH, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
 import type { BuildingSupplies } from '../sim/village.ts';
 import { previewTrap, trapFoot } from './trapPlans.ts';
 import { round } from './designer.ts';
@@ -10,6 +10,31 @@ export interface Yard {
   centre: Centre;
   floor: number;
   conflict?: number[];
+}
+
+type Land = { sc: Pick<Scenario, 'terrain'>; centre: Centre; floor: number };
+/** The yard's ground under a point on the bench, in the bench's own heights. */
+export const landAt = (y: Land, x: number, z: number) => surfaceAt(x + y.centre.x, z + y.centre.z, [], y.sc.terrain) - y.floor;
+/** Where a ray to the ground lands when the ground has ledges: `cast` gives the point at one height. The highest level that is really there wins. */
+export function landUnder(y: Land, cast: (height: number) => V3): V3 {
+  const levels = [...new Set([0, ...y.sc.terrain.map(t => t.c[1] + t.h[1])])].sort((a, b) => b - a);
+  for (const level of levels) {
+    const [x, , z] = cast(level - y.floor);
+    if (Math.abs(landAt(y, x, z) - level + y.floor) < .01) return [x, level - y.floor, z];
+  }
+  return cast(-y.floor);
+}
+/** A cord lying on the ground from under one point to another, over every ledge between them. */
+export function trail(y: Land, from: V3, to: V3): V3[] {
+  const n = !y.sc.terrain.length ? 1 : Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[2] - from[2]) / .05));
+  const at = (i: number): V3 => { const x = from[0] + (to[0] - from[0]) * i / n, z = from[2] + (to[2] - from[2]) * i / n; return [x, landAt(y, x, z) + .035, z]; };
+  const out = [at(0)];
+  for (let i = 1, last = out[0]; i <= n; i++) {
+    const next = at(i);
+    if (Math.abs(next[1] - last[1]) > .05) out.push(last, next);
+    last = next;
+  }
+  return [...out, to];
 }
 
 // The bench is a window on the yard. Never put the reference pieces in the

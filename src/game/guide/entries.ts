@@ -3,12 +3,12 @@
 // [click|tap] in the text shows the first word with a mouse and the second on a touch screen.
 // Numbers that could change belong in `facts`, where they are read from the game's own tables.
 import { hint, type Own } from '../keys.ts';
-import { BUILDS, buildCost, type Build } from '../../sim/fortifications.ts';
+import { BUILDS, buildCost, partStock, type Build } from '../../sim/fortifications.ts';
 import { REACH, REPAIR } from '../../sim/defenders.ts';
 import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
+import { isStairs, riseShare, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { chopTime } from '../../sim/raiders.ts';
@@ -141,9 +141,9 @@ piece('build', 'merlon', [], {
 for (const id of Object.keys(BUILDS) as Build[]) {
   const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels' || id === 'timberWall', tower = id === 'watchtower', frame = id === 'timberWall';
   const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
-  add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, [kind]) => sum + weight(kind), 0))]], {
+  add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
     what: line,
-    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Great stones lie across the joints below. Smaller stones make a wider walk at the top.' : 'The raised ends are called merlons. The opening between them is a crenel.',
+    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.' : 'The raised ends are called merlons. The opening between them is a crenel.',
       'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
     steps: [frame ? 'Set how many posts, then aim at level ground. Turn it so the braces face your side.' : 'Aim at a level surface. Turn the preview until the opening faces the raiders.', wood ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
       frame ? 'Add a walkway on top to give archers a place to stand.' : tower ? 'Set an archer on the flat platform between the raised sides.' : 'Leave room for a soldier on the walk behind the opening.'],

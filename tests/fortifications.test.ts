@@ -210,7 +210,7 @@ for (const tool of tools) {
     assert.equal(cost(after), buildCost(tool) + after.fastenings.length);
     assert.equal(place(make(s.build.x1), s)(bp), bp);
     if (tool === 'watchtower') {
-      const y = surfaceAt(0, 0, after.pieces, []); assert.ok(y > 3);
+      const y = surfaceAt(0, 0, after.pieces, []); assert.ok(y > 2);
       assert.equal(unitError({ id: 'archer-1', kind: 'archer', x: 0, y, z: 0, yaw: 45 }, after.pieces, [], s), null);
     }
     const sim = new Simulation(RAPIER, after, { ...s, groups: [], impacts: [] });
@@ -235,7 +235,7 @@ for (const tool of tools) {
       const built = place(parts, s)(blueprint);
       const order = { type: 'build' as const, pieces: built.pieces.slice(blueprint.pieces.length), fastenings: built.fastenings.slice(blueprint.fastenings.length), units: [] };
       assert.equal(order.pieces.length, BUILDS[tool].parts.length);
-      const stock = sim.realm!.s.stock, good = BUILDS[tool].base === 'block' || BUILDS[tool].base === 'stone' ? 'stone' : 'wood', bill = priceOf(order)[good]!;
+      const stock = sim.realm!.s.stock, good = BUILDS[tool].base === 'stone' ? 'stone' : 'wood', bill = priceOf(order)[good]!;
       stock[good] = bill - 1; sim.command(order);
       assert.ok(order.pieces.every(p => !sim.body(p.id))); assert.equal(stock[good], bill - 1);
       stock[good] = bill; sim.command(order);

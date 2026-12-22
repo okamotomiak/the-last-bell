@@ -241,8 +241,8 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
   const all = [...bp.pieces], list: Piece[] = [];
   const a = rad(at.yaw), ca = Math.cos(a), sa = Math.sin(a);
   let error: string | null = null;
-  for (const [kind, x, z, yaw = 0, roll] of parts) {
-    const piece: Piece = { kind, id: nextId(kind, all), x: r3(at.x + ca * x + sa * z), z: r3(at.z - sa * x + ca * z), yaw: (at.yaw + yaw) % 360, y: 0 }; if (roll) piece.roll = roll;
+  for (const [kind, x, z, yaw = 0, roll, cut] of parts) {
+    const piece: Piece = { kind, id: nextId(kind, all), x: r3(at.x + ca * x + sa * z) + 0, z: r3(at.z - sa * x + ca * z) + 0 /* never -0, which a save would change */, yaw: (at.yaw + yaw) % 360, y: 0 }; if (roll) piece.roll = roll; if (cut) piece.cut = [...cut];
     // Only the foundation follows the terrain. Projecting an upper course
     // onto a neighbouring wall would leave a gap in the tower.
     const foot = list.length < feet;

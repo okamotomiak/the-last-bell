@@ -430,8 +430,9 @@ export class Painter {
           (b.ring ? B.ringStone : this.crowns.has(b.id) && this.fitted.has('crenel') ? B.crenel : B.stone).put(M.compose(P,Q,S.set(...d)));
           break;
         }
-        pen.tint(d[1] > 0.6 ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
-        const fitted = d[1] > .6 ? 'great' : 'ashlar';
+        const great = b.type === 'stone' ? false : d[1] > .6; // a stone stood on end is still a stone
+        pen.tint(great ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
+        const fitted = great ? 'great' : 'ashlar';
         const inset = cutInset(d[0], d[1], s.rec ? s.tick - b.born : Infinity);
         const lo = b.cut[0] ? inset : 0, hi = b.cut[1] ? inset : 0;
         if (lo !== hi) P.add(V.set((lo-hi)/2,0,0).applyQuaternion(Q));
