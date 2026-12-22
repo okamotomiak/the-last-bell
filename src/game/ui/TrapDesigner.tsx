@@ -7,7 +7,7 @@ import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
 import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
-import { buildLock, constructionIssue, priceOf, priceText } from '../../sim/village.ts';
+import { buildLock, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { Cost } from './Long.tsx';
 import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.ts';
@@ -97,7 +97,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [tool, pick] = useState<Tool>('select'),
     [pending, setPending] = useState<Pending>({});
   const [brush, configure] = useState<Brush>(defaults),
-    [snap, latch] = useState(true);
+    [snap, latch] = useState(true),
+    [autoJoin, setAutoJoin] = useState(true);
   const [view, camera] = useState(() => viewpoint('Front')),
     [plane, depth] = useState(0);
   const [limit, markLimit] = useState<string>();
@@ -190,6 +191,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     g.set({tool:'select',sel:null,wall:{...g.wall,plan:undefined}});
     exitDesigner();
   }
+  const assist = autoJoin && !lesson && !tracing;
+  const binding = assist && supplies && tieLock('iron', supplies.known) ? 'rope' : 'iron';
   const issue = supplies && constructionIssue(bp, supplies);
   const need = issue?.startsWith('Needs ') ? issue + ' · Unlock in Ideas' : issue;
   // Unchecking Fix foot affects only future placements. Existing feet can be changed with Join.
@@ -532,7 +535,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+  const frameHint = assist ? 'Aim at the top or side. Gold marks show where parts will join.' : undefined;
   const tips: Partial<Record<Tool, string>> = {
+    post: assist && !brush.cuts?.post && (view.view === 'Front' || view.view === 'Side')
+      ? 'Click below a raised deck to fit a post, or above to stack it.' : frameHint,
+    plank: frameHint, sawn: frameHint, merlon: frameHint,
     select: rope
       ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
       : part
@@ -679,6 +686,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           )}
         </div>
         <DesignBoard
+          autoJoin={assist ? binding : undefined}
+          village={!!supplies}
+          message={message}
           guide={step && !testing ? {parts:tracing!.pieces, preview:target>=0 ? step.preview : undefined,
             points:step.targets, target, place:placeMark} : undefined}
           yard={yard}
@@ -751,6 +761,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           data-warn={note.bad || !!test.blocked || undefined}
           data-success={coach?.done || undefined}
         >
+          {!testing && !lesson && !tracing && (
+            <label className="bench-check bench-auto">
+              <input type="checkbox" checked={autoJoin} onChange={e => {
+                setAutoJoin(e.target.checked);
+                message(e.target.checked ? 'New timber joints will fasten automatically.' : 'Place loose parts. Use Join to fasten them by hand.');
+              }} />
+              Auto join
+            </label>
+          )}
           {coach && (
             <strong aria-label={'Step ' + coach.step + ' of ' + coach.total}>
               {coach.done ? 'Success' : coach.step + ' / ' + coach.total}
@@ -1086,6 +1105,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           )}
           {stock ? (
             <StockControls
+              footKind={binding}
               brush={brush}
               set={(b) => {
                 configure(b);

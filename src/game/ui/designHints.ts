@@ -85,6 +85,8 @@ const buttons: Record<string, string> = {
   Side: 'Look across the yard. Use Across to choose the left or right position.',
   Top: 'Look straight down to line up parts, set a tripwire or load a cart.',
   Angle: 'Drag open space to orbit. Drag with the middle button to pan. Scroll to zoom.',
+  'Auto join': 'Snap posts, decks, square beams and panels together. Gold marks show new joints. Turn off for loose parts. Use Join to change a joint into a hinge.',
+  'Fix foot with rope': 'Tie the next foot to the ground with rope. Clear this to leave it loose.',
   Snap: 'Align parts to the grid and line ends to marked points. Turn off for finer placement.',
   'Zoom out': 'See more of the work area.',
   'Zoom in': 'Look closely at joints and rope ends.',

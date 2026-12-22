@@ -165,7 +165,7 @@ function addLegs(bp:Blueprint,p:Piece,legs:V3[]): Blueprint | string {
 
 /** Posts are the only pieces footed by default. Contact with a deck does
  * not create a bond. A stone or second deck stays loose until joined. */
-export function setPart(bp: Blueprint, p: Piece, foot = true): Blueprint | string {
+export function setPart(bp: Blueprint, p: Piece, foot = true, footKind: "iron" | "rope" = "iron"): Blueprint | string {
   const previous = bp.pieces.find((q) => q.id === p.id);
   if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
   if (!previous && (p.gear?.drop || p.gear?.endHeight || p.gear?.sections)) {
@@ -195,7 +195,7 @@ export function setPart(bp: Blueprint, p: Piece, foot = true): Blueprint | strin
   }
   const fastenings = pruneFastenings(pieces, ties, []);
   if (!previous && foot && !p.tree && (p.kind === 'post' || p.kind === 'brace') && Math.abs(p.y - half(p)[1]) < 0.02)
-    fastenings.push({ id: freshId('foot', fastenings), a: p.id, b: 'ground', kind: 'iron' });
+    fastenings.push({ id: freshId('foot', fastenings), a: p.id, b: 'ground', kind: footKind });
   return { ...bp, pieces, fastenings };
 }
 

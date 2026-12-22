@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
+import { priceOf, priceText } from '../../sim/village.ts';
+import { freeToJoin, joinFrame, snapFrame, type Binding } from '../autoJoin.ts';
 import { add, sub,rot } from '../../sim/math.ts';
 import {
   attachBrace,
@@ -13,7 +15,7 @@ import {
   type Reflection,
 } from '../workshopEdits.ts';
 import {
-  FASTEN_COST,
+  FASTEN_COST, cost,
   pieceCost,pieceQ,pieceLabel,
   sizeOf,
   isWood,
@@ -106,6 +108,9 @@ export type DesignBoardProps = {
   changeView: (v: Viewpoint) => void;
   plane: number;
   snap: boolean;
+  autoJoin?: Binding;
+  village: boolean;
+  message: (text: string) => void;
   scout: V3;
   placeScout: (at: V3) => void;
   cut: (s: Snip) => void;
@@ -327,29 +332,51 @@ export function DesignBoard(props: DesignBoardProps) {
       if (axis === 1) result.y = p.y;
       else if (axis === 0) result.x = p.x;
       else result.z = p.z;
-      return result;
+      return canSnapDrag(g) ? snapFrame(bp, result, pos, axis, frame.scale, 'move') : result;
     }
     if (!stockTool) return;
     const p = brushPart(bp, brush);
-    if (axis === 1) {
-      const under = hit(pt, bp.pieces);
-      const pos = world(pt, under ? under.y + half(under)[1] : 0);
-      const placed = locate(bp, p, pos, snap, true);
-      placed.y = round(placed.y + (brush.lift ?? 0));
-      return placed;
-    }
-    const placed = locate(bp, p, world(pt, plane), snap, p.kind === 'post' || p.kind === 'brace');
+    const under = axis === 1 ? hit(pt, bp.pieces) : undefined;
+    const pos = world(pt, axis === 1 ? under ? under.y + half(under)[1] : 0 : plane);
+    const placed = locate(bp, p, pos, snap, axis === 1 || p.kind === 'post' || p.kind === 'brace');
     placed.y = round(placed.y + (brush.lift ?? 0));
-    return placed;
+    const mode = p.kind === 'post' && !brush.cuts?.post ? 'fitPost' : 'place';
+    return props.autoJoin && !brush.lift ? snapFrame(bp, placed, pos, axis, frame.scale, mode) : placed;
   }
-  const moving =
-    drag?.part && cursor && moved && !film
-      ? shiftParts(
-          bp,
-          props.ids.includes(drag.part.id) ? props.ids : [drag.part.id],
-          sub(centre(getPiece(cursor, drag)!), centre(drag.part)),
-        )
-      : undefined;
+  function canSnapDrag(g: Drag) {
+    return props.autoJoin && g.part && (!props.ids.includes(g.part.id) || props.ids.length === 1) && freeToJoin(bp, g.part.id);
+  }
+  function movePart(g: Drag, pt: XY) {
+    const p = g.part!;
+    const ids = props.ids.includes(p.id) ? props.ids : [p.id];
+    const change = shiftParts(bp, ids, sub(centre(getPiece(pt, g)!), centre(p)));
+    if (!props.autoJoin || !canSnapDrag(g) || change.reason || change.bp === bp) return {...change, marks: []};
+    return {...change, ...joinFrame(change.bp, p.id, props.autoJoin)};
+  }
+  function propose(p: Piece) {
+    const next = setPart(bp, p, brush.foot, props.autoJoin);
+    if (!props.autoJoin || typeof next === 'string' || fitting) return {bp: next, marks: []};
+    return joinFrame(next, p.id, props.autoJoin);
+  }
+  type Marks = ReturnType<typeof joinFrame>['marks'];
+  function connection(marks: Marks, next: Blueprint, part?: Piece, done = false) {
+    const target = marks.length === 1 ? pieceLabel(marks[0].host.id, marks[0].host) : marks.length + ' parts';
+    const addition = {
+      pieces: part ? [part] : [],
+      fastenings: next.fastenings.filter(f => !bp.fastenings.some(prev => prev.id === f.id)),
+    };
+    const credits = cost(addition);
+    const price = props.village ? priceText(priceOf(addition)) : credits + (credits === 1 ? ' credit' : ' credits');
+    const height = part?.kind === 'post' ? fixed(sizeOf(part)[1]) + ' m · ' : '';
+    return (done ? 'Joined to ' : 'Join to ') + target + ' · ' + jointHelp[props.autoJoin!].name + ' · ' + height + price;
+  }
+  function place(p: Piece) {
+    const next = propose(p);
+    if (!edit(next.bp, p.id)) return;
+    if (next.marks.length && typeof next.bp !== 'string') props.message(connection(next.marks, next.bp, p, true));
+    pointAt(undefined);
+  }
+  const moving = drag?.part && cursor && moved && !film ? movePart(drag, cursor) : undefined;
   const display = moving?.bp ?? bp;
   const limit = moving?.limit ?? props.limit;
   const ghost = props.guide ? props.guide.preview :
@@ -360,7 +387,10 @@ export function DesignBoard(props: DesignBoardProps) {
           : undefined
         : getPiece(cursor)
       : undefined;
-  const proposal = ghost && setPart(bp, ghost, brush.foot);
+  const placement = ghost && propose(ghost);
+  const proposal = placement?.bp;
+  const marks = placement?.marks ?? moving?.marks ?? [];
+  const joined = proposal && typeof proposal !== 'string' ? proposal : moving?.bp;
   // An existing mismatch belongs to the supports, not every new cursor position.
   const yardError = yard && !yard.conflict && proposal && typeof proposal !== 'string'
     ? yardFit(proposal, yard.bp, yard.sc, yard.centre).error : null;
@@ -400,7 +430,7 @@ export function DesignBoard(props: DesignBoardProps) {
     };
     if (key === 'Enter' && !film && stockTool && !fitting) {
       const p = getPiece(mouse)!;
-      edit(setPart(bp, p, brush.foot), p.id);
+      place(p);
       return true;
     }
     const d = dir[key];
@@ -607,17 +637,16 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (tool === 'select') {
-      if (g.part && pulled)
-        props.apply(
-          shiftParts(bp, props.ids.includes(g.part.id) ? props.ids : [g.part.id], sub(centre(getPiece(pt, g)!), centre(g.part))),
-          g.part.id,
-        );
-      else if (!pulled) select(g.line?.id ?? g.part?.id, g.extend);
+      if (g.part && pulled) {
+        const next = movePart(g, pt);
+        props.apply(next, g.part.id);
+        if (next.marks.length) props.message(connection(next.marks, next.bp, undefined, true));
+      } else if (!pulled) select(g.line?.id ?? g.part?.id, g.extend);
       return;
     }
     if (stockTool) {
       const p = getPiece(pt)!;
-      if (edit(setPart(bp, p, brush.foot), p.id)) pointAt(undefined);
+      place(p);
       return;
     }
     if ((tool === 'wire' && !focus) || (tool === 'pulley' && !focus)) {
@@ -692,7 +721,8 @@ export function DesignBoard(props: DesignBoardProps) {
         {!ghost && (typeof brace === 'string' || moving?.reason) && (
           <span className="draft-read bad">{typeof brace === 'string' ? brace : moving?.reason}</span>
         )}
-        {ghost && (!yard?.conflict || invalid) && (
+        {!invalid && joined && marks.length > 0 && <span className="draft-read join-read">{connection(marks, joined, ghost)}</span>}
+        {ghost && (invalid || (!yard?.conflict && !marks.length)) && (
           <span className={'draft-read' + (invalid ? ' bad' : '')}>
             {typeof proposal === 'string'
               ? proposal
@@ -857,6 +887,15 @@ export function DesignBoard(props: DesignBoardProps) {
             <polygon key={'level-'+i} className="part-rim invalid yard-level" points={frame.outline(display.pieces[i])} />
           ))}
           {ghost && <polygon className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(ghost)} />}
+          {!invalid && marks.map(({at, host}) => {
+            const {x, y} = screen(at);
+            return (
+              <g key={host.id} data-join={host.id} transform={'translate(' + x + ' ' + y + ')'}>
+                <circle r="9" fill="#312419" stroke="#ffca61" strokeWidth="2"/>
+                <path d="M -5 0 H 5 M 0 -5 V 5" stroke="#fff4cb" strokeWidth="2.5"/>
+              </g>
+            );
+          })}
           {lines.map((l) => {
             const active = l === focus;
             const cord = l.ground?.[0];
