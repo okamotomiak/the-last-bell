@@ -1,7 +1,7 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
-import { cableError, fasteningKey, fasteningMembers, suspensionError, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
+import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import { readHeld } from './veterans.ts';
@@ -415,7 +415,7 @@ export function salvageValue(r: Rubble) {
   if (r.custom) {
     const [x,y,z] = r.dims;
     const physical: V3 = r.kind!=='log' ? [x,y,z] : r.from==='post' ? [2*x,y,2*x] : [y,2*x,2*x];
-    return SPEC[r.from].cost * .5 * riseShare({kind:r.from,cut:physical,...(r.kind==='board' && r.from==='beam' && {sawn:true as const}), ...(r.round && {round:true as const})});
+    return SPEC[r.from].cost * .5 * priceShare({kind:r.from,cut:physical,...(r.kind==='board' && r.from==='beam' && {sawn:true as const}), ...(r.round && {round:true as const})});
   }
   const spec = SPEC[r.from], length = spec.size[r.from === 'post' ? 1 : 0];
   const left = r.dims[r.kind === 'log' ? 1 : 0];

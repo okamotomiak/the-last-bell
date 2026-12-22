@@ -22,7 +22,7 @@ export const TRIALS: Record<string, Scenario> = {
   column: {
     ...common, id: 'column', name: 'The Long Column', lesson: 'A log on a ramp', seed: 223,
     brief: 'They march in one long column past an open bay, with a gully on the far side. A long log held on a ramp could sweep the whole road, if the ramp holds until the front of the column is well past.',
-    budget: 190, thrift: 125, must: { type: 'machine', n: 5 }, goal: { type: 'machine', n: 8 }, stoneSupply: 0, allowed: timber, duration: 60,
+    budget: 190, thrift: 110, must: { type: 'machine', n: 5 }, goal: { type: 'machine', n: 8 }, stoneSupply: 0, allowed: timber, duration: 60,
     terrain: [rock(-10, -7.5, -4, 7), rock(-7.5, -1.9, 4.5, 7), rock(-7.5, -1.9, -4, -2)], moats: [{ x0: 2, x1: 10, z0: -4, z1: 7 }],
     groups: [{ t: 0, count: 7 }, { t: 1.5, count: 1, type: 'captain' }, { t: 2, count: 7 }],
   },

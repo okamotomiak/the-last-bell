@@ -271,7 +271,10 @@ export function volumeShare(p: Sizing) {
   const stock = SPEC[p.kind];
   return volume(sizeOf(p), shapeOfPart(p)==='log') * (p.round ? Math.PI/6 : 1) / volume(stock.size, stock.shape==='log');
 }
-export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * riseShare(p) - 1e-9));
+/** What a cut part costs beside a standard one. Weight and stone follow the whole volume, but the
+ * price of anything over the standard size climbs a quarter slower, so big parts are worth cutting. */
+export const priceShare = (p: Sizing) => { const s = riseShare(p); return p.cut && s > 1 ? 1 + .75 * (s - 1) : s; };
+export const pieceCost = (p: Sizing & Pick<Piece,'gear'>) => hardwareCost(p.gear)+Math.max(1, Math.ceil(SPEC[p.kind].cost * priceShare(p) - 1e-9));
 export const canRound = (p: Pick<Piece, 'kind' | 'cargo' | 'sling'>) => (p.kind === 'stone' || p.kind === 'block') && !p.cargo && !p.sling;
 /** The same stone dressed to a ball, no heavier than the squared one, or squared again. */
 export function roundStone(p: Piece, round = true): Piece {

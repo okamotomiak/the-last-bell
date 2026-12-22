@@ -8,7 +8,7 @@ import type { OilSpill } from './traps.ts';
 import {
   parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
-  suspensionError, riseShare, fasteningCost,
+  suspensionError, priceShare, fasteningCost,
 } from './model.ts';
 import { readScars } from './wounds.ts';
 import { readHeld } from './veterans.ts';
@@ -98,7 +98,7 @@ export const add = (a: Price, b: Price, k = 1): Price => { const o: Price = { ..
 export const times = (a: Price, k: number): Price => add({}, a, k);
 export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
 export function materialPrice(p: Piece) {
-  const result=times(PRICE[p.kind],riseShare(p));
+  const result=times(PRICE[p.kind],priceShare(p));
   if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
   return p.gear?add(add(result,{wood:hardwareCost(p.gear)}),contents(p.gear.kind)):result;
 }

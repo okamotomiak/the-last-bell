@@ -6,7 +6,7 @@ import { previewTrap, validTrapPlan } from '../src/game/trapPlans.ts';
 import { newRecording, pose, POSE, readable } from '../src/game/recording.ts';
 import { cableFor } from '../src/sim/cablePhysics.ts';
 import { Simulation } from '../src/sim/sim.ts';
-import { cost, pieceCost, parseBlueprint, placementError, type Piece, type Blueprint } from '../src/sim/model.ts';
+import { SPEC, cost, pieceCost, priceShare, parseBlueprint, placementError, type Piece, type Blueprint } from '../src/sim/model.ts';
 import { drawingSpace, fitView, viewpoint } from '../src/game/ui/designerSpace.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { plan } from '../src/sim/layout.ts';
@@ -23,12 +23,12 @@ function roundTrip(bp: Blueprint) {
   return result.next;
 }
 test('custom cut pricing, short/standard/tall and solid volume vs round log',()=>{
-  for (const height of [1.2,2.4,4.8,12]) {
+  for (const [height,price] of [[1.2,2],[2.4,4],[4.8,7],[12,16]]) {
     const p:Piece={...post,cut:[.4,height,.4]};
-    assert.equal(pieceCost(p),height*4/2.4);
+    assert.equal(pieceCost(p),price);
     assert.equal(priceOf({pieces:[p]}).wood,pieceCost(p));
   }
-  assert.equal(pieceCost({...post,cut:[.8,2.4,.8]}),16);
+  assert.equal(pieceCost({...post,cut:[.8,2.4,.8]}),13);
   assert.equal(pieceCost({...post,cut:[.1,.15,.1]}),1);
   assert.equal(pieceCost(log),3);
   assert.equal(pieceCost({...log,cut:[2.5,.3,.3],sawn:true}),4);
@@ -105,4 +105,12 @@ test('bad files cannot change shape or gain invalid dimensions',()=>{
     assert.equal(validTrapPlan({name:'bad',workshop:true,pieces:[p],fastenings:[]}),false);
     assert.throws(()=>parseBlueprint({...blank(),pieces:[p]},{[bench.id]:bench}));
   }
+});
+
+test('a bigger part always costs more, but climbs a quarter slower than its weight', () => {
+  const log = (length: number, thick: number) => priceShare({ kind: 'plank', cut: [length, thick, SPEC.plank.size[2]] }), [L, T] = SPEC.plank.size;
+  assert.equal(log(L, T), 1);
+  assert.ok(Math.abs(log(L / 2, T) - .5) < 1e-9, 'smaller parts keep their price');
+  assert.ok(Math.abs(log(2 * L, T) - 1.75) < 1e-9);
+  assert.ok(Math.abs(log(2 * L, 2 * T) - 3.25) < 1e-9);
 });
