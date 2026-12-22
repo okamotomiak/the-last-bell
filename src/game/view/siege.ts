@@ -2,7 +2,7 @@ import { suspension, WheelTrack } from './axles.ts';
 // The skin palette also works for rigid machinery, one weight per vertex.
 // All parts of one type share one instanced draw, even after disassembly.
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loader } from './gltf.ts';
 import { Batch } from './batch.ts';
 import { animate } from './actors.ts';
 import { depth, modelMaterial } from './material.ts';
@@ -139,7 +139,7 @@ export class SiegeBatch extends Batch {
     this.requested = true;
     const id = this.generation;
     try {
-      const [asset, R] = await Promise.all([new GLTFLoader().loadAsync('/siege/' + this.type + '.glb'), loadPhysics()]);
+      const [asset, R] = await Promise.all([loader.loadAsync('/siege/' + this.type + '.glb'), loadPhysics()]);
       const part = asset.scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       const g = part.geometry,
         map = part.material.map;

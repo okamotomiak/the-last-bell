@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Box3, Group, Mesh, Raycaster, Scene, Texture, Vector3 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import sharp from 'sharp';
 import { lip, wineRadius } from '../src/game/campaign/regalia.js';
@@ -10,7 +11,7 @@ import { highTable } from '../src/game/campaign/table.js';
 const bytes = readFileSync(new URL('../public/campaign/tableware.glb', import.meta.url));
 const length = bytes.readUInt32LE(12);
 const doc = JSON.parse(bytes.toString('utf8', 20, 20 + length));
-const models = new GLTFLoader()
+const models = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   .register(() => ({ name: 'OfflineMaps', loadTexture: async () => new Texture() }))
   .parseAsync(Uint8Array.from(bytes).buffer, '');
 
@@ -29,8 +30,9 @@ test('the complete table loads offline with artist credits and embedded textures
   for (const name of ['Aparicio Silva 3D', 'GetDeadEntertainment', 'GameWorldStudio'])
     assert.ok(credits.includes(name));
   assert.equal(credits.match(/https:\/\/sketchfab\.com\/3d-models\//g)?.length, 4);
-  assert.equal(doc.buffers.length, 1);
-  assert.equal(doc.buffers[0].uri, undefined);
+  // The second one only names the unpacked size.
+  assert.equal(doc.buffers.filter((b: { extensions?: object }) => !b.extensions).length, 1);
+  assert.ok(doc.buffers.every((b: { uri?: string }) => b.uri === undefined));
   assert.ok(doc.images.length > 0);
   for (const image of doc.images) {
     const view = doc.bufferViews[image.bufferView],

@@ -1,7 +1,7 @@
 // One pack shared by the editor, battle and replay. All coordinates are local
 // to the existing rigid bodies. The GLB never creates a collider or a clock.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loader } from './gltf.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, modelMaterial } from './material.ts';
 
@@ -87,7 +87,7 @@ export function loadWorkshop(install:(name:typeof workshop[number],model:Model)=
   for (const name of workshop) {
     let request = cache.get(name);
     if (!request) {
-      request = new GLTFLoader().loadAsync('/workshop/'+name+'.glb').then(({scene})=>prepareParts(scene,[name])[name]);
+      request = loader.loadAsync('/workshop/'+name+'.glb').then(({scene})=>prepareParts(scene,[name])[name]);
       cache.set(name,request);
     }
     request.then(model=>install(name,model)).catch(error=>{
@@ -101,14 +101,14 @@ const trolleyParts = ['Trolley','Flatbed','Planks','CartWheel','Caster'] as cons
 type CartPack = Record<(typeof trolleyParts)[number], Model>;
 let cartPack: Promise<CartPack> | undefined;
 export function loadCart() {
-  return cartPack ??= new GLTFLoader().loadAsync('/workshop/Trolley.glb')
+  return cartPack ??= loader.loadAsync('/workshop/Trolley.glb')
     .then(({scene}) => prepareParts(scene, trolleyParts))
     .catch(error => { cartPack = undefined; throw error; });
 }
 
 let pack: Promise<Stonewatch> | undefined;
 export function loadStonewatch() {
-  return pack ??= new GLTFLoader().loadAsync('/stonewatch.glb').then(gltf => prepareModels(gltf.scene)).catch(error => {
+  return pack ??= loader.loadAsync('/stonewatch.glb').then(gltf => prepareModels(gltf.scene)).catch(error => {
     pack = undefined;
     throw error;
   });

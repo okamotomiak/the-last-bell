@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
@@ -8,6 +9,7 @@ import { pen } from '../src/game/view/batch.ts';
 
 const art = new PeopleArt(), batches = art.all;
 const actors = art['actors'];
+await MeshoptDecoder.ready;
 const root = new Matrix4();
 const names = Object.keys(actors) as (Parameters<typeof art.draw>[0] | 'goodwife')[];
 
@@ -25,7 +27,9 @@ test('each unit has a single mesh with normalized joint weights and a complete b
     const bytes = (key: string) => {
       const a = doc.accessors[attrs[key]], view = doc.bufferViews[a.bufferView];
       assert.equal(a.count, doc.accessors[attrs.POSITION].count);
-      return file.subarray(end + 8 + view.byteOffset, end + 8 + view.byteOffset + view.byteLength);
+      const packed = view.extensions.EXT_meshopt_compression, out = new Uint8Array(view.byteLength), at = end + 8 + packed.byteOffset;
+      MeshoptDecoder.decodeGltfBuffer(out, packed.count, packed.byteStride, file.subarray(at, at + packed.byteLength), packed.mode, packed.filter);
+      return out;
     };
     const weights = bytes('_BLEND'), bones = bytes('_BONES');
     assert.ok(bones.every(b => b < binds.length), name);

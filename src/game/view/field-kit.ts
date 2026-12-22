@@ -1,7 +1,7 @@
 // Individual Tripo meshes replace only the geometry of existing draw batches.
 // All transforms, damage state, selection, animation and physics remain live.
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loader } from './gltf.ts';
 import { modelMaterial, S } from './material.ts';
 import type { Retinue } from './retinue.ts';
 import type { Batch } from './batch.ts';
@@ -82,7 +82,7 @@ export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Bat
 
 let pending: Promise<Retinue> | undefined;
 export function loadKit() {
-  return (pending ??= new GLTFLoader()
+  return (pending ??= loader
     .loadAsync('/field-kit.glb')
     .then((gltf) => prepareKit(gltf.scene))
     .catch((error) => {

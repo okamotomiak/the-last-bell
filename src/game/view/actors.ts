@@ -1,7 +1,7 @@
 // A whole textured character per instance. Each row of the palette contains
 // world-space joint transforms for one soldier, shared by both render passes.
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loader } from './gltf.ts';
 import { Batch, pen } from './batch.ts';
 import { depth, modelMaterial } from './material.ts';
 
@@ -172,7 +172,7 @@ export class ActorBatch extends Batch {
     this.started = true;
     const generation = this.generation;
     try {
-      const { scene } = await new GLTFLoader().loadAsync('/actors/' + name + '.glb');
+      const { scene } = await loader.loadAsync('/actors/' + name + '.glb');
       const part = scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       const g = part.geometry, map = part.material.map;
       part.material.dispose();

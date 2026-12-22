@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Matrix4, Mesh, Vector3 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { pen } from '../src/game/view/batch.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
@@ -22,7 +23,7 @@ async function readKit() {
       assert.ok(blob.size > 0);
       return { width: 512, height: 512 };
     };
-    const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '');
     return prepareKit(gltf.scene);
   } finally {
     if (self === undefined) delete globals.self;

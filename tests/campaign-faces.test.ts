@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Mesh, Texture } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { castAt } from '../src/game/campaign/detail.js';
 import { company } from '../src/game/campaign/company.js';
@@ -40,7 +41,7 @@ test('bad face caches are rejected before reaching the shader', () => {
 });
 
 test('Moor double blink and listener reactions can be scrubbed without moving the speech track', async () => {
-  const parser = new GLTFLoader().register(() => ({ name: 'dummyTexture', loadTexture: async () => new Texture() }));
+  const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(() => ({ name: 'dummyTexture', loadTexture: async () => new Texture() }));
   const detail: Record<string, Mesh> = {};
   const assets: Record<string, unknown> = { iris0: new Texture(), iris1: new Texture(), iris2: new Texture() };
   for (const name of ['Brannoc', 'Teodor']) {
