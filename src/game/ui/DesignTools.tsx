@@ -14,8 +14,8 @@ import {
   type Piece,
   type V3,
 } from '../../sim/model.ts';
-import { canRound, canTilt } from '../../sim/model.ts';
-import { brushPart, dressStones, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
+import { canRound, canTilt, RIM, SPEC, spillAngle } from '../../sim/model.ts';
+import { brushPart, dressStones, raiseSides, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
 import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
@@ -173,6 +173,29 @@ const StoneShape = ({ round, set }: { round: boolean; set: (round: boolean) => v
     <button type="button" className="btn" aria-pressed={round} onClick={() => round || set(true)}>Round</button>
   </div>
 );
+const EDGES = ['Left end', 'Right end', 'Back side', 'Front side'];
+/** Four tappable edges drawn as the deck looks from above, turned with it. */
+function DeckSides({ p, set }: { p: Piece; set: (rim: number[]) => void }) {
+  const rim = p.rim ?? [0, 0, 0, 0], h = Math.max(...rim) || .15;
+  const ball = SPEC.stone.size[1], log = SPEC.beam.size[1];
+  const tip = (r: number) => { const a = spillAngle(r / 2, h); return a >= 90 ? 'stays at any tilt' : `rolls over past ${Math.round(a)}°`; };
+  return (
+    <div className="deck-sides" role="group" aria-label="Raised sides">
+      <div className="deck-plan" style={{ transform: `rotate(${-p.yaw}deg)` }}>
+        {EDGES.map((label, i) => (
+          <button key={i} type="button" className={'edge e' + i} aria-label={label} aria-pressed={!!rim[i]}
+            onClick={() => set(rim.map((v, k) => (k === i ? (v ? 0 : h) : v)))} />
+        ))}
+      </div>
+      <label>
+        Sides {Math.round(h * 100)} cm
+        <input type="range" min={RIM.min * 100} max={RIM.max * 100} step={RIM.step * 100} value={Math.round(h * 100)}
+          onChange={(e) => set(rim.some((v) => v) ? rim.map((v) => (v ? +e.target.value / 100 : 0)) : rim)} />
+      </label>
+      <small>{rim.some((v) => v) ? `A ${ball * 100} cm ball ${tip(ball)}. A beam ${tip(log)}.` : 'Tap an edge to raise a side.'}</small>
+    </div>
+  );
+}
 function Dimensions({ p, fit, change }: { p: Piece; fit?: boolean; change: (axis: 0 | 1 | 2, n: number) => void }) {
   return measures(p).map(([label, axis, step]) =>
     fit && !axis ? null : (
@@ -819,6 +842,7 @@ export function Selection({
             </button>
           )}
           <Dimensions p={p} change={(i, n) => apply(resizeParts(bp, ids, i, n), p.id)} />
+          {p.kind === 'plank' && !p.gear && <DeckSides p={p} set={(rim) => apply(raiseSides(bp, ids, rim), p.id)} />}
           {canRound(p) && !p.gear && <StoneShape round={!!p.round} set={(round) => apply(dressStones(bp, ids, round), p.id)} />}
           {(['x', 'y', 'z'] as const).map((key, i) =>
             key === 'y' && p.tree ? null : (

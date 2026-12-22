@@ -472,6 +472,13 @@ export function dressStones(bp: Blueprint, ids: string[], round: boolean): Chang
   const ties = bp.fastenings.filter((f) => f.cable || !(moving.has(f.a) || moving.has(f.b)));
   return constrain(bp, bp.pieces.map((p) => (moving.has(p.id) ? roundStone(p, round) : p)), ties, true, moving, true);
 }
+/** Raises or lowers the sides of the chosen decks. All zero takes them off. */
+export function raiseSides(bp: Blueprint, ids: string[], rim: number[]): Change {
+  const next = rim.some((h) => h) ? (rim as Piece['rim']) : undefined;
+  const moving = new Set(bp.pieces.filter((p) => ids.includes(p.id) && p.kind === 'plank' && !p.gear).map((p) => p.id));
+  if (!moving.size) return { bp };
+  return constrain(bp, bp.pieces.map((p) => (moving.has(p.id) ? { ...p, rim: next && [...next] as Piece['rim'] } : p)), bp.fastenings, true, moving);
+}
 // Rotate about the low edge, going through flat when swapping ends.
 export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
   const raised = (angle: number) => {
@@ -597,6 +604,8 @@ export function turnPart(bp: Blueprint, p: Piece) {
   );
 }
 export type Reflection = { copy: Piece[]; links: Fastening[]; outside: number; issue?: string };
+// A mirrored deck's ends trade places; its sides don't.
+const mirrorRim = (r: Piece['rim']) => r && { rim: [r[1], r[0], r[2], r[3]] as Piece['rim'] };
 export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection {
   const src = bp.pieces.filter((p) => ids.includes(p.id)),
     map = new Map<string, string>(),
@@ -608,7 +617,7 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     const id = label + '-' + n;
     map.set(p.id, id);
     used.add(id);
-    return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }) };
+    return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }), ...mirrorRim(p.rim) };
   });
   const links: Fastening[] = [];
   const joints = new Map<string, string>();

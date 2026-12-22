@@ -1368,3 +1368,17 @@ polygon.bench-stencil {
 }
 
 .designer-stress .bench-all { flex: none; width: auto; min-width: 78px; white-space: nowrap; }
+
+/* Raised deck sides: a plank seen from above with four edges to tap. */
+.deck-sides { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; }
+.deck-sides small { grid-column: 1 / -1; }
+.deck-sides label { display: grid; gap: 2px; font-size: .85rem; min-width: 0; }
+.deck-sides input { width: 100%; }
+.deck-plan { position: relative; width: 76px; height: 44px; margin: 8px; background: #b98a52; border-radius: 2px; transition: transform .2s; }
+.deck-plan .edge { position: absolute; padding: 0; min-height: 0; border: 2px dashed rgba(60,40,20,.6); border-radius: 3px; background: rgba(226,211,179,.5); cursor: pointer; }
+.deck-plan .edge[aria-pressed=true] { background: #5b3a1c; border: 2px solid #2d2218; }
+.deck-plan .e0, .deck-plan .e1 { top: 0; bottom: 0; width: 12px; }
+.deck-plan .e0 { left: -6px; } .deck-plan .e1 { right: -6px; }
+.deck-plan .e2, .deck-plan .e3 { left: 0; right: 0; height: 12px; }
+.deck-plan .e2 { top: -6px; } .deck-plan .e3 { bottom: -6px; }
+@media (prefers-reduced-motion: reduce) { .deck-plan { transition: none; } }
