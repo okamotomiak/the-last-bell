@@ -142,6 +142,8 @@ export const ropeGeo = () => kit(k => { for (let i = 0; i < 4; i++) coil(k, (i -
 const band = (k: Kit, h: number, t: number, p: Put, n = 10) => { for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, b = ((i + 1) / n) * PI * 2, q = (e: number, y: number, o: number) => [Math.cos(e), 0, Math.sin(e), Math.cos(e) * o, y, Math.sin(e) * o]; k.raw([q(a, -h, t), q(a, h, t), q(b, h, t), q(a, -h, t), q(b, h, t), q(b, -h, t), q(a, h, t), q(a, h, 0), q(b, h, 0), q(a, h, t), q(b, h, 0), q(b, h, t), q(a, -h, 0), q(a, -h, t), q(b, -h, t), q(a, -h, 0), q(b, -h, t), q(b, -h, 0)], p); } };
 const studs = (k: Kit, n: number, y: number, o: number) => { for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * PI * 2, g = new THREE.OctahedronGeometry(0.024).getAttribute('position'), pts: number[][] = []; for (let j = 0; j < g.count; j++) pts.push([Math.cos(a), 0, Math.sin(a), g.getX(j) + Math.cos(a) * o, g.getY(j) + y, g.getZ(j) + Math.sin(a) * o]); k.raw(pts, { s: 'iron', c: COL.ironL }); } };
 export const strapGeo = () => kit(k => { band(k, 0.055, 0.016, { s: 'iron', c: COL.iron }); studs(k, 6, 0, 0.02); });
+/** A wide bolted collar: the iron bracket, which holds a timber at its angle. */
+export const collarGeo = () => kit(k => { band(k, .085, .035, { s: 'iron', c: '#66717a' }, 12); for (const y of [-.05, .05]) studs(k, 6, y, .045); });
 export const footRopeGeo = () => kit(k => { for (let i = 0; i < 3; i++) coil(k, 0.1 + i * 0.042, 0.021, { s: 'rope', c: i % 2 ? '#bfa573' : COL.rope }); for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2 + 0.78, c = Math.cos(a), s = Math.sin(a), peg = new THREE.CylinderGeometry(0.022, 0.016, 0.2, 5).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let j = 0; j < peg.count; j++) pts.push([c, 0, s, peg.getX(j) + c * 0.17, peg.getY(j) + 0.07, peg.getZ(j) + s * 0.17]); k.raw(pts, { s: 'wood', c: COL.sawnB }); const w = 0.012; k.raw([[c, 0, s, c * 0.02 - s * w, 0.18, s * 0.02 + c * w], [c, 0, s, c * 0.02 + s * w, 0.18, s * 0.02 - c * w], [c, 0, s, c * 0.17, 0.14, s * 0.17]], { s: 'rope', c: COL.rope }); k.raw([[c, 0, s, c * 0.02 + s * w, 0.18, s * 0.02 - c * w], [c, 0, s, c * 0.02 - s * w, 0.18, s * 0.02 + c * w], [c, 0, s, c * 0.17, 0.14, s * 0.17]], { s: 'rope', c: COL.rope }); } });
 export const footIronGeo = () => kit(k => { band(k, 0.14, 0.018, { s: 'iron', c: COL.iron }); studs(k, 8, 0.09, 0.02); for (let i = 0; i < 4; i++) { const a = (i / 4) * PI * 2 + 0.78, g = new THREE.BoxGeometry(0.16, 0.03, 0.09).toNonIndexed().rotateY(-a).getAttribute('position'), pts: number[][] = []; for (let j = 0; j < g.count; j++) pts.push([Math.cos(a), 0, Math.sin(a), g.getX(j) + Math.cos(a) * 0.08, g.getY(j) + 0.02, g.getZ(j) + Math.sin(a) * 0.08]); k.raw(pts, { s: 'iron', c: COL.ironL }); } });
 /** Ring of loose earth where a post goes into the ground. */
@@ -153,6 +155,38 @@ export const hingeGeo = () => kit(k => {
     k.bar([0, 0, side * .45], [0, 0, side * .49], .086, { s: 'iron', c: '#af8244' });
     k.bar([0, 0, side * .49], [0, 0, side * .52], .047, { s: 'iron', c: '#696259' });
   }
+});
+/** Two strap leaves nailed over a deck's end. Deck thickness and width stretch with the matrix, the iron stays in metres. */
+export const hingeLeafGeo = () => kit(k => {
+  // Each strap clears the deck's end batten, then steps down to the boards.
+  const low = -.36, iron = '#66717a';
+  const plate = (z: number, from: P3, to: P3, top = 0, foot = top) => {
+    const b = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), pts: number[][] = [];
+    for (let i = 0; i < b.count; i++) {
+      const [x, y, w] = [b.getX(i), b.getY(i), b.getZ(i)].map((n, a) => from[a] + (n + .5) * (to[a] - from[a]));
+      pts.push([0, b.getY(i) < 0 ? foot : top, z, x, y, w]);
+    }
+    k.raw(pts, { s: 'iron', c: iron });
+  };
+  for (const z of [-.3, .3]) {
+    plate(z, [-.03, 0, -.07], [.005, .03, .07], 0, -1);
+    plate(z, [-.03, 0, -.07], [.3, .03, .07]);
+    plate(z, [.275, 0, -.07], [.3, .03, .07], 0, low);
+    plate(z, [.3, 0, -.07], [.5, .03, .07], low);
+    plate(z, [.5, 0, -.045], [.64, .03, .045], low);
+    for (const [x, y] of [[.08, 0], [.22, 0], [.4, low], [.57, low]]) {
+      const nail = new THREE.OctahedronGeometry(.03).getAttribute('position'), pts: number[][] = [];
+      for (let i = 0; i < nail.count; i++) pts.push([0, y, z, x + nail.getX(i), .03 + nail.getY(i), nail.getZ(i)]);
+      k.raw(pts, { s: 'iron', c: '#c98f3c' });
+    }
+  }
+});
+/** A bronze ball on an iron pin, radius 1: it can turn every way. */
+export const swivelGeo = () => kit(k => {
+  k.ball(1, { s: 'iron', c: '#e0a64c' }, 2);
+  k.pole(1.05, 1.05, .2, 14, { s: 'iron', c: '#66717a' });
+  k.pole(.3, .3, 2.5, 8, { s: 'iron', c: COL.ironL });
+  for (const y of [-1.14, 1.14]) k.pole(.44, .44, .22, 6, { s: 'iron', c: '#66717a', at: [0, y, 0] });
 });
 export const loopGeo = (iron: boolean) => kit(k => { if (iron) k.box(0, 1, 1, { s: 'iron', c: COL.iron }, -0.018, true); else for (const x of [-0.04, 0, 0.04]) { const b = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let i = 0; i < b.count; i++) pts.push([0, b.getY(i), b.getZ(i), x + b.getX(i) * 0.034, Math.sign(b.getY(i)) * 0.02, Math.sign(b.getZ(i)) * 0.02]); k.raw(pts, { s: 'rope', c: x ? COL.rope : '#bfa573' }); } });
 export const mortarGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: COL.mortar }, 0.002, true));

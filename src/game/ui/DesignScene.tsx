@@ -222,6 +222,8 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
         const rec = film?.rec?.frames.length ? film.rec : null;
         drawTrees(bp, rec, tick, moving ? ghost?.id : undefined);
         const still = rec ? [] : background ? stillThings(bp, background) : bp.pieces.filter((p) => !moving || p.id !== ghost?.id).map((p) => pieceThing(p));
+        // Joins sit on their parts, so the painter needs each part's pose.
+        painter.setStill(still);
         painter.paint({
           time: tick / HZ,
           dt: 1 / 60,
