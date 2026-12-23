@@ -113,7 +113,7 @@ test('two shield bearers keep their faces behind their boards, the boards apart 
   let face = -9, cross = 0, leap = 0, seen = 0, code = -1;
   for (let t = 92; t < 700; t++) {
     s.at(t);
-    const up = boards.every(([who]) => s.folk.get(who) && s.folk.get(who)!.code !== ANIM.down);
+    const up = boards.every(([who]) => s.folk.get(who) && s.folk.get(who)!.code !== ANIM.down && s.folk.get(who)!.feet.elements[5] > .8); // knocked flat, the board lies on the ground
     if (!up || t < first - 40) { code = -1; continue; }
     seen++;
     const m = boards.map(([, item]) => thing(s, item)), back = m.map(v => v.clone().invert());

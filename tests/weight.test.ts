@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { TP } from '../src/game/view/people.ts';
+import { combat } from '../src/game/view/combat.ts';
+import { GP, GY, J, TP } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
-import { QQ, STRIDE } from '../src/sim/tune.ts';
+import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
 import { D } from './designs.ts';
 import { RAPIER } from './lab.ts';
 
@@ -76,5 +77,37 @@ test('in close the spear is held almost level', async () => {
     n++; steep += Math.asin((tip.y - butt.y) / 2.1);
   }
   assert.ok(n > 100 && steep / n < .39, `the shaft slopes ${steep / n} over ${n} ticks`);
+  s.p.dispose();
+});
+
+test('someone thrown down alive lies with his hand and his sword on the ground', async () => {
+  const r = fight('guard'), s = await stage(r), slot = r.bodies.findIndex(b => b.type === 'footman'), art = s.p.people['b'], sword = new Matrix4(), hilt = new Vector3(), tip = new Vector3();
+  // Lay him on his back for half a second, long before anything hits him.
+  for (const f of r.frames) if (f.tick >= 120 && f.tick < 150) { const o = slot * STRIDE; f.xf[o + 1] = .25 * QP; [-QQ * Math.SQRT1_2, 0, 0, QQ * Math.SQRT1_2].forEach((v, i) => { f.xf[o + 3 + i] = Math.round(v); }); f.xf[o + 8] = ANIM.move * QS; }
+  let n = 0, high = 0, deep = 9;
+  for (let t = 100; t < 146; t++) {
+    s.draw(t);
+    if (t < 128) continue;
+    art.sword.mesh.getMatrixAt(0, sword); hilt.setFromMatrixPosition(sword); tip.set(0, 0, .75).applyMatrix4(sword);
+    n++; high = Math.max(high, hilt.y, tip.y); deep = Math.min(deep, hilt.y, tip.y);
+  }
+  assert.ok(n > 15 && high < .45 && deep > -.05, `over ${n} ticks the sword is between ${deep} and ${high}`);
+  s.p.dispose();
+});
+
+test('a blow at a dog comes down on its back, not at the height of a man', () => {
+  const d = { guard: 0, reaction: 0, facing: 0, gap: .95, height: 0, weight: 1, focus: 1, ready: 1, turn: 1, back: 0, aside: 0, blow: 0, theirs: 0, own: 1, sin: 0, cos: 0, sum: 0, swing: { tick: 0, from: 0, to: 1, result: 'windup', pos: [0, 0, 0] } } as unknown as Parameters<typeof combat>[3];
+  for (const [type, long] of [['footman', .71], ['knight', 1.17], ['axeman', .84]] as const) {
+    const tip = ['dog', 'warg'].map(foe => { J.fill(0); combat(type, false, .55, { ...d, foe }, 1, .4, 0, 0); return J[GY] - Math.sin(J[GP]) * long; });
+    assert.ok(tip[0] < .75 && tip[1] > .85, `${type}: the end of it is at ${tip[0]} for a dog, ${tip[1]} for the rest`);
+  }
+});
+
+test('someone rolling over on the ground is not spun round with it', async () => {
+  const r = fight('guard'), s = await stage(r), slot = r.bodies.findIndex(b => b.type === 'footman'), flat = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), roll = new Quaternion();
+  for (const f of r.frames) if (f.tick >= 120 && f.tick < 165) { const o = slot * STRIDE; f.xf[o + 1] = .25 * QP; f.xf[o + 8] = ANIM.move * QS; roll.setFromAxisAngle(new Vector3(0, 1, 0), (f.tick - 120) / 12).premultiply(flat).toArray().forEach((v, i) => { f.xf[o + 3 + i] = Math.round(v * QQ); }); }
+  let most = 0;
+  for (let t = 100; t < 160; t++) { s.draw(t); if (t > 126) most = Math.max(most, Math.abs(s.p['walks'].get(slot)!.behind)); }
+  assert.ok(most < .05, `turned ${most} from the way he lies`);
   s.p.dispose();
 });

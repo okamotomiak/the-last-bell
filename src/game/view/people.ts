@@ -1079,17 +1079,18 @@ function meet(duel: Duel, prog: number, tick: number, shoulder: number, K: numbe
   }
 }
 /** Turns a weapon in a falling hand until it lies along the ground: how far it reaches beyond the hand each way, and how thick the hand is. */
-function layFlat(hand: THREE.Matrix4, feet: THREE.Matrix4, floor: number, landed: number, tip: number, heel: number, thick: number) {
+function layFlat(hand: THREE.Matrix4, feet: THREE.Matrix4, floor: number, landed: number, tip: number, heel: number, thick: number, alive: boolean) {
   // Pivot the shaft at the wrist. Its long axis is local +Z.
   hand.decompose(O, boardQ, SV);
   T.set(0, 0, 1).applyQuaternion(boardQ);
   V1.copy(T).setY(0);
-  if (V1.lengthSq() < .001) V1.setFromMatrixColumn(feet, 1).setY(0);
+  // Someone alive rolls about, and which way his wrist points would throw the shaft round. It goes the way he lies.
+  if (alive || V1.lengthSq() < .001) V1.setFromMatrixColumn(feet, 1).setY(0);
   boardTurn.setFromUnitVectors(T, V1.normalize()).multiply(boardQ);
   const reach = Math.max(-T.y * tip, T.y * heel);
   const clearance = O.y - floor - thick;
   const limit = reach > clearance ? 1 - clamp(clearance / Math.max(.001, reach), 0, 1) : 0;
-  hand.compose(O, boardQ.slerp(boardTurn, Math.max(landed, Math.sqrt(limit))), SV);
+  hand.compose(O, boardQ.slerp(boardTurn, alive ? landed : Math.max(landed, Math.sqrt(limit))), SV);
 }
 export class PeopleArt {
   readonly blood = new BloodHistory();
@@ -1327,7 +1328,8 @@ export class PeopleArt {
       const e = feet.elements, yaw = Math.atan2(e[8], e[10]), by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)), free = !lift && !bar && !job && !fate;
       if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = 0;
       else {
-        if ((code === ANIM.move || code === ANIM.work || code === ANIM.strike || code === ANIM.shield || code === ANIM.shoot) && Math.abs(by) > (duel ? .05 : .19) + .06 * Math.max(1, ticks)) w.behind -= by;
+        // Rolling on the ground is no turn: the heading of a lying body flips over by itself.
+        if (flop < .05 && (code === ANIM.move || code === ANIM.work || code === ANIM.strike || code === ANIM.shield || code === ANIM.shoot) && Math.abs(by) > (duel ? .05 : .19) + .06 * Math.max(1, ticks)) w.behind -= by;
         const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
         turnRound(w, ticks, most);
         if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind).premultiply(feet); else w.behind = 0;
@@ -1363,7 +1365,8 @@ export class PeopleArt {
     const amp = clamp(speed / 1.6, 0, 1), K = (L.k ?? 1) * scale;
     if (code === ANIM.throw && type !== 'villager' && !lift) code = ANIM.move;
     const down = code === ANIM.down;
-    const landed = down ? collapse(type, prog, root, seed) : 0;
+    // Someone thrown down alive lies on the ground too, hands and weapon with him.
+    const landed = down ? collapse(type, prog, root, seed) : floor === undefined ? 0 : seg(flop, .3, 1), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && !fate?.flung && !fate?.flat && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (down && fate) reel(fate, tick, prog, seed, !!skull && !fate.flung && !m);
@@ -1418,12 +1421,12 @@ export class PeopleArt {
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
     }
     if (grip && grip.fade) {
-      // Guard the face, then alternate the legs as the bear pulls back.
+      // One hand shoves at the bear while the other keeps the weapon down beside him, and the legs kick in turn.
       const {age,pull,snap,fade}=grip, beat=Math.sin(age*.23), turn=Math.sin(age*.16);
       const mix=(i:number,n:number)=>{J[i]+=(n-J[i])*fade*flop};
-      mix(RX,-1.17+.34*beat);mix(LX,-1.04-.31*beat);
-      mix(RE,-1.08-.34*turn);mix(LE,-1.12+.26*turn);
-      mix(RZ,-.25);mix(LZ,.23);mix(TP,.16+.2*pull+.16*snap);
+      mix(RX,-.35+.2*beat);mix(LX,-1.35-.25*beat);
+      mix(RE,-.7-.3*turn);mix(LE,-.5+.4*beat);
+      mix(RZ,-.85);mix(LZ,.23);mix(TP,.16+.2*pull+.16*snap);
       mix(HP,.31+.15*beat);mix(TR,.21*turn);
       mix(RH,-.52-.4*beat);mix(LH,-.53+.4*beat);
       mix(RK,.81+.59*beat);mix(LK,.82-.59*beat);
@@ -1730,7 +1733,7 @@ export class PeopleArt {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); gait?.ease(M1, r ? 'thR' : 'thL'); }
       const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'), into = grip || (!!m && !apart && m.part === (r ? 'armR' : 'armL')) ? this.jaws.get(m!.by) : undefined; if (into) TEETH.setFromMatrixPosition(into); if (grip && into) { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); knee = mix(knee, limbInto(M1, .41, .17, TEETH, V1.setFromMatrixColumn(feet, 2), 1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
       else if (grip) joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip - 0.75 * ease((tick - m.from) / 8), 0, s * 0.05);
-      else if (down && floor !== undefined) landBoot(M1, knee, floor, K, landed * seg(prog, .31, 1.13));
+      else if (landed && floor !== undefined) landBoot(M1, knee, floor, K, down ? landed * seg(prog, .31, 1.13) : 0);
       if (halved && actor) { HALF[r ? 0 : 2].copy(M1); actor.bone(r ? 4 : 8, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.set(1, 0.02, 1))); }
       else if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
@@ -1763,11 +1766,12 @@ export class PeopleArt {
       if (caught && into) { joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], 0, r ? P[RZ] : P[LZ]); bend = mix(bend, limbInto(M1, UA, .13, TEETH, V1.setFromMatrixColumn(feet, 2), -1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
       else if (caught) joint(M1, PV, s * shoulder, 0.48, 0, -1.15 * ease((tick - m.from) / 8), 0, s * 0.3);
       else if (landed && floor !== undefined && (r || !holding)) {
+        const laid = r ? landed : landed * shoves;
         // Let the hand find the ground while the elbow can still bend.
         joint(M2, M1, 0, -UA, 0, bend);
         T.set(0, -FA, 0).applyMatrix4(M2);
-        T.y = mix(T.y, floor + K * (r && type === 'troll' ? .16 : .085), landed);
-        bend = reach(M1, PV, s, T.applyMatrix4(INV.copy(PV).invert()), shoulder, landed);
+        T.y = mix(T.y, floor + K * (r && type === 'troll' ? .16 : .085), laid);
+        bend = reach(M1, PV, s, T.applyMatrix4(INV.copy(PV).invert()), shoulder, laid);
       }
       if (!r && holding) {
         T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV);
@@ -1858,13 +1862,13 @@ export class PeopleArt {
       lift.matrix.makeScale(1, 1, 1).setPosition(O).scale(SV.setScalar(mix(lift.radius, 0.166, take)));
     }
     if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
-    if (down && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, landed, (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K);
+    if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, landed, (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, !down);
     if (fate && (apart || (m && tick >= m.from))) {
       // long things keep level, or they would stand on end halfway down
       this.letGo(L.bow ? HL : HR, fate, K, 71, 0, L.bow ? PI / 2 : 0, 0); if (L.shield) this.letGo(SH, fate, K, 33, PI / 2, 0, 1);
     }
     const inGrip = led && P[GR] > (duel ? .001 : .4) && !free;
-    if (inGrip && P[GR] < .999 && FIGHTS.has(type) && (L.right === 'sword' || L.right === 'spear')) {
+    if (inGrip && P[GR] < .999 && FIGHTS.has(type) && L.right) {
       // Coming on guard: from hanging in the fist to pointing where the pose has it.
       GM.decompose(O, boardTurn, SV); HR.decompose(T, boardQ, V1);
       GM.compose(O, boardQ.slerp(boardTurn, ease(P[GR])), SV);

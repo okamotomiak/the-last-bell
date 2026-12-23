@@ -38,6 +38,8 @@ const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'ax
 const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24);
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
 interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number }
+/** A dog is told apart from the other animals: a man has to stoop to hit one. */
+const foeOf = (b: { type?: string; animal?: string }) => b.animal === 'dog' ? 'dog' : String(b.type);
 const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);
 function look(d: Duel, yaw: number, w: number, gap: number, height: number, focus: number) {
   w += 1e-6; d.sin += Math.sin(yaw) * w; d.cos += Math.cos(yaw) * w; d.gap += gap * w; d.height += height * w; d.sum += w;
@@ -130,7 +132,7 @@ export class Duels {
       attacker.lands = ready ? this.next.get(e.from) : e;
       const weight = ready ? .2 + smooth(p, 0, .3) * .8 : 1 - smooth(age, 8, 26);
       look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);
-      attacker.own = weight; attacker.foe = String(dst.type);
+      attacker.own = weight; attacker.foe = foeOf(dst);
       attacker.weight = Math.max(attacker.weight, giant ? 0 : ready ? smooth(age, 0, 7) : 1 - smooth(age, 12, 25));
       return;
     }
@@ -143,7 +145,7 @@ export class Duels {
       target.guard = strength;
       target.reaction = ready ? 0 : smooth(age, 0, 6) * strength;
     }
-    if (!target.swing && strength > target.focus) target.foe = String(src.type);
+    if (!target.swing && strength > target.focus) target.foe = foeOf(src);
     // In the middle of a blow nobody spins round to one behind them.
     const spin = target.own ? 1 - target.own * (1 - smooth(-(Math.sin(yaw) * target.sin + Math.cos(yaw) * target.cos), -.2, .6)) : 1;
     look(target, yaw + Math.PI, strength * strength * spin * (1 - target.own) ** 2, gap, (a[1] - b[1]) * .5, strength);
@@ -158,7 +160,7 @@ export class Duels {
       const code = Math.floor(a[8] + 1e-3);
       if (code === ANIM.hide || code === ANIM.climb) continue;
       const p = all[n] ??= { slot: 0, home: false, type: '', x: 0, y: 0, z: 0, code: 0, live: 0 }; n++;
-      p.slot = m.slot; p.home = m.side === 'home'; p.type = String(m.type); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code;
+      p.slot = m.slot; p.home = m.side === 'home'; p.type = foeOf(m); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code;
       // They do not turn their back the moment the other one falls.
       p.live = code === ANIM.down ? 1 - smooth(tick - (ix.down.get(m.id) ?? tick), 14, 50) : 1;
     }

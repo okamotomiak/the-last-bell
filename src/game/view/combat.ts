@@ -112,31 +112,33 @@ const bent = (w: Arms, blow: Blow, at: Float32Array) => w.board ? w.lean * .7 + 
     exactly there at 55% of the swing. */
 function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: number) {
   const known = d.lands, open = known ? known.result === 'hit' || known.result === 'evade' : !SHIELDED.has(d.foe) && d.foe !== 'knight';
-  const parried = known ? known.result === 'parry' : !open && !SHIELDED.has(d.foe), spear = type === 'guard', n = d.blow;
-  const shove = d.swing!.bash || type === 'shield' && n % 3 === 1 && !parried;
+  const parried = known ? known.result === 'parry' : !open && !SHIELDED.has(d.foe), spear = type === 'guard', n = d.blow, dog = d.foe === 'dog' ? 1 : 0;
+  const shove = d.swing!.bash || type === 'shield' && n % 3 === 1 && !parried && !dog;
   const cuts = CUTS[w.two ? type === 'knight' ? 'long' : 'axe' : 'sword'];
   // Behind a big shield there is no room for the wide cut from the left.
-  const blow = d.cleave ? CUTS.long[2] : spear || shove ? CUTS.sword[2] : type === 'shield' ? CUTS.sword[n % 2 ? 2 : 0] : cuts[n % cuts.length];
+  const blow = d.cleave ? CUTS.long[2] : spear || shove ? CUTS.sword[2] : type === 'shield' ? CUTS.sword[n % 2 && !dog ? 2 : 0] : cuts[dog ? w.edge ? 1 : 0 : n % cuts.length];
   const back = seg(p, 0, .32), u = clamp((p - .35) / .2, 0, 1), go = u * u, v = clamp((p - .55) / .2, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .74, 1);
   // Hips and shoulders as recorded. They are ahead of the hands all the way.
   const shows = seg(p, 0, .15) * (1 - seg(p, .74, 1)), coil = w.coil * (shove ? .55 : 1);
   recorded(body, blow.clip, p); recorded(met, blow.clip, .55);
-  const low = w.low + .02 * back * (1 - go) + (spear || blow.clip === 'thrust' ? .075 : .05) * go * (1 - rest);
+  const low = w.low + .02 * back * (1 - go) + (spear || blow.clip === 'thrust' ? .075 : .05) * go * (1 - rest) + .09 * dog * go * (1 - rest);
   F[OW] = mix(F[OW], body[0] * coil * .45, shows);
   F[TY] = mix(F[TY], body[1] * coil - body[0] * coil * .45, shows);
   F[TP] = mix(F[TP], bent(w, blow, body) - (.16 + (type === 'orc' ? .1 : 0)) * back * (1 - seg(p, .33, .52)) + (type === 'orc' || type === 'axeman' ? .2 * on * (open ? 1 : .4) : 0), shows);
-  if (spear) F[TP] += .13 * go * (1 - rest); // the whole trunk goes in behind the shaft
+  // The whole trunk goes in behind the shaft. Over a dog they stoop, to reach it at all.
+  F[TP] += (spear ? .13 : .42 * dog) * go * (1 - rest);
   F[TR] = mix(F[TR], body[3] * .3 * coil, shows);
   F[HY] = low; F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15); F[HP] = -F[TP] * .45;
   // Where it meets: the other's body, the face of the shield, or a blade half way.
-  const high = d.cleave ? d.cleave / k : (parried ? 1.36 : open ? d.foe === 'troll' ? 1.3 : spear ? 1.12 : 1.18 : shove ? 1.12 : 1.24) + d.height / k;
-  const goal = parried ? half : open ? 2 * half - (known?.result === 'evade' ? .34 : .06) : half + (shove ? 0 : .03);
-  shoulder(met[1] * coil, bent(w, blow, met), w.low + .05);
+  const high = d.cleave ? d.cleave / k : (dog ? .56 : parried ? 1.36 : open ? d.foe === 'troll' ? 1.3 : spear ? 1.12 : 1.18 : shove ? 1.12 : 1.24) + d.height / k;
+  const goal = parried ? half : open ? 2 * half - (dog ? .3 : known?.result === 'evade' ? .34 : .06) : half + (shove ? 0 : .03);
+  shoulder(met[1] * coil, bent(w, blow, met) + (spear ? 0 : .42 * dog), w.low + .05 + .09 * dog);
   let [pitch, yaw] = blow.lands;
+  if (dog) { pitch = .75; yaw *= .5; }
   if (parried) { pitch = -.62; yaw = Math.sign(blow.lands[1] || 1) * .62; }
   const far = goal - .02, aim = spear ? 1.44 : clamp((far - arm[2] - .37) / (Math.cos(yaw) * Math.cos(pitch)), w.good * .75, w.tip * .94);
   // Under the arm, past the hip: the hand never comes near the shoulder.
-  if (spear) { hand[0] = -.33; hand[1] = Math.min(high - .12, arm[1] - .2); hand[2] = 0; }
+  if (spear) { hand[0] = -.33; hand[1] = dog ? .84 : Math.min(high - .12, arm[1] - .2); hand[2] = 0; }
   else {
     // The bit of an axe lands, not its handle.
     const roll = blow.lands[2], s = Math.sin(yaw), c = Math.cos(yaw);
@@ -162,7 +164,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     shield(push, .03, w.board === 'tower' ? .98 : 1.12 + d.height / k, clamp(half - step + (d.swing!.bash ? .03 : -.03), .36, .68), -.02, .02);
     shield(back * (1 - go) * .8, .1, w.board === 'tower' ? .95 : 1.14, .32, -.12, .3);
     F[TY] += .5 * push; F[TP] += .16 * push; F[HY] += .02 * push;
-    F[GZ] -= .1 * push; F[GX] -= .04 * push;
+    // A spear held high goes along with the shove. Pulled back, the hand would pass the shoulder and flip the elbow.
+    F[GZ] -= (spear ? -.1 : .1) * push; F[GX] -= .04 * push;
     return;
   }
   if (spear) {
