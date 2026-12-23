@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TROOP_COST, waveBudget, MIXED_WAVE_LIMIT } from '../src/sim/armies.ts';
 import { run } from './lab.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
@@ -17,12 +18,13 @@ function checkWave(s: Scenario) {
   assert.ok(s.objective && s.repel && s.budget === null && s.duration >= 75 && s.duration <= 150);
   assert.ok(s.groups.length && s.groups.every(g => g.type && g.count > 0 && Number.isInteger(g.count) && g.t >= 0 && g.t < s.duration));
   const engines = s.engines!;
-  assert.ok(engines.length <= 5 && new Set(engines.map(e => e.id)).size === engines.length);
-  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= 45);
+  assert.ok(engines.length <= 8 && new Set(engines.map(e => e.id)).size === engines.length);
+  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= MIXED_WAVE_LIMIT);
   for (const [i, e] of engines.entries()) {
     assert.ok(Math.abs(e.x) <= 9 && e.hp! > 0 && e.crew! > 0);
-    if (e.type === 'catapult') assert.ok(e.z >= 13 && e.z <= 17);
-    if (e.type === 'trebuchet') assert.ok(e.z >= 22 && e.z <= 26);
+    assert.ok(e.z - ENGINE[e.type].dims[2] / 2 > s.build.z1);
+    if (e.type === 'trebuchet') assert.ok(e.z > s.entry.z1);
+    else assert.ok(e.z < s.entry.z0);
     for (const other of engines.slice(0, i)) {
       const a = ENGINE[e.type].dims, b = ENGINE[other.type].dims;
       assert.ok(2 * Math.abs(other.x - e.x) >= a[0] + b[0] || 2 * Math.abs(other.z - e.z) >= a[2] + b[2]);
@@ -32,12 +34,12 @@ function checkWave(s: Scenario) {
 
 test('both sizes of raider can reach the bell by the front and either flank', () => {
   const s = survivalScenario(start), nav = new Nav(s.yard);
-  assert.deepEqual(s.allowed, KINDS);
+  assert.deepEqual(s.allowed,KINDS.filter(k=>!['rocks','pit','oil','ballista','mangonel'].includes(k)));
   assert.deepEqual(s.units, UNIT_KINDS);
   nav.setFixed(s.terrain.map(t => ({ ...boxObb(t), id: 'rock', fixed: true, moving: false })));
   nav.rebuild([], 0);
   for (const size of [0, 1]) {
-    const queue = [nav.cell(0, 16)], seen = new Set(queue);
+    const queue = [nav.cell(0, (s.entry.z0 + s.entry.z1) / 2)], seen = new Set(queue);
     for (const c of queue) for (const d of [c - 1, c + 1, c - nav.w, c + nav.w]) {
       if (d < 0 || d >= nav.n || Math.abs(nav.x(d) - nav.x(c)) > 0.3 || seen.has(d) || !nav.passable(c, d, size)) continue;
       seen.add(d); queue.push(d);
@@ -85,9 +87,9 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
   assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'shield']);
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
-  assert.equal(hard.engines![0].hp, wave(2).engines![0].hp! * 1.25);
-  assert.equal(count(hard), Math.round(count(wave(2)) * 1.3));
-  assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), Math.round(count(wave(1)) * 0.7));
+  assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
+  assert.equal(count(hard), 14); // 102 points, including the crewed catapult
+  assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), 8, '32 Easy opening points buy eight footmen');
   assert.notDeepEqual(wave(11).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 11 }).groups);
   for (let n = 11; n < 200; n++) checkWave(wave(n));
 });
@@ -183,7 +185,7 @@ const event = (type: SimEvent['type'], id: string, t = 1): SimEvent => ({ type, 
 test('earnings count raiders and enemy engines once, the finale allows endless play, and a loss ends it', () => {
   let s = clear(start);
   assert.equal(s.credits, 280 + Math.round(1.4 * (58 + 5)) + 20);
-  const built = purchased(s, { ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] });
+  const built: SurvivalState = { ...s,blueprint:{ ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] } }; // existing engine from a pre-unlock save
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
@@ -298,4 +300,74 @@ test('rebuild puts back what a wave broke, with its ties, and pays for it', () =
   assert.equal(back.broken, undefined);
   assert.ok(back.credits < hit.credits);
   assert.equal(rebuild({ ...hit, credits: 0 }).broken?.pieces.length, 1, 'without credits it stays on the list');
+});
+
+test('Survival saves a whole horde of kills without changing wave pay or accepting extra kills', () => {
+  let s = newSurvival('hard',29,'zombies');
+  while (s.wave < 40) s = clear(s);
+  const sc = survivalScenario(s), total = count(sc);
+  assert.equal(total, 5 + Math.floor((waveBudget(40,'hard',false) - 5*TROOP_COST.zombear)/TROOP_COST.zombie));
+  const events = sc.groups.flatMap(g => Array.from({length:g.count}, (_,i) => ({type:'down', id:g.type+'-'+(i+1), tick:200} as SimEvent)));
+  const next = parseSurvival(clear(s,events));
+  assert.equal(next.history[39].down,total);
+  assert.equal(next.history[39].bearsDown,5);
+  const older = structuredClone(next);
+  delete older.history[39].bearsDown;
+  older.history[39].down = 427;
+  assert.equal(parseSurvival(older).history[39].down,427);
+  assert.equal(next.credits,clear(s).credits);
+  next.history[39].down++;
+  assert.throws(()=>parseSurvival(next));
+});
+
+test('late Classic and Fantasy records survive a save beyond the old troop and machinery limits', () => {
+  for (const army of ['classic','fantasy'] as const) {
+    let s = newSurvival('hard',17,army);
+    while (s.wave < 60) s = clear(s);
+    const sc=survivalScenario(s);
+    const events: SimEvent[]=[];
+    for(const g of sc.groups) for(let i=0;i<g.count;i++) events.push({type:'down',id:g.type+'-'+(i+1),tick:500} as SimEvent);
+    for(const e of sc.engines!) events.push({type:'wrecked',id:e.id,tick:500} as SimEvent);
+    const saved = parseSurvival(clear(s,events));
+    assert.equal(saved.history[59].down,count(sc));
+    assert.equal(saved.history[59].wrecked,sc.engines!.length);
+  }
+});
+
+test('each wave unlock is automatic across armies, persistent and still paid for',()=>{
+  for(const army of ['classic','fantasy','zombies'] as const){
+    let state=newSurvival('normal',823,army);
+    for(let wave=1;wave<=11;wave++){
+      const sc=survivalScenario(state);
+      assert.ok(sc.allowed.includes('logroll') && sc.allowed.includes('snare') && sc.allowed.includes('caltrops'));
+      for(const [kind,after] of [['rocks',1],['pit',2],['oil',3],['ballista',4],['mangonel',7]] as const){
+        assert.equal(sc.allowed.includes(kind),wave>after);
+        const p={...post(1,0),id:kind+'-1',kind,y:.45};
+        const quote=spend(state,{...state.blueprint,pieces:[p]});
+        if(wave<=after) assert.match(String(quote),new RegExp('after wave '+after));
+        else assert.ok(typeof quote==='number'&&quote<state.credits);
+      }
+      for(const [kind,after,cost] of [['knight',5,30],['crossbow',10,18]] as const){
+        assert.equal(sc.units!.includes(kind),wave>after);
+        const unit={kind,id:kind+'-1',x:1,y:0,z:1,yaw:0};
+        const bought=buy(state,{...state.blueprint,units:[unit]});
+        if(wave<=after) assert.match(String(bought),new RegExp('after wave '+after));
+        else {
+          assert.ok(typeof bought!=='string');
+          assert.equal(bought.credits,state.credits-cost);
+          assert.equal(parseSurvival(JSON.stringify(bought)).blueprint.units[0].kind,kind);
+        }
+      }
+      state=clear(state);
+    }
+  }
+});
+
+test('an old mangonel can be moved and saved but cannot be copied before wave eight',()=>{
+  const s=newSurvival('easy',73);
+  const p:Piece={...post(1,0),kind:'mangonel',id:'mangonel-1',y:.45};
+  s.blueprint.pieces=[p];
+  const read=parseSurvival(JSON.stringify(s));
+  assert.equal(spend(read,{...read.blueprint,pieces:[{...p,x:3}]}),read.credits);
+  assert.match(String(spend(read,{...read.blueprint,pieces:[p,{...p,id:'mangonel-2',x:3}]})),/after wave 7/);
 });

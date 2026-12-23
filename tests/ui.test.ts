@@ -65,6 +65,13 @@ test('a siege nobody can get into is skipped, and one that is being fought is no
   const sc = { ...survivalScenario(newSurvival('normal', 1)), groups: [{ t: 0, count: 8, type: 'footman' as const }] }, bp = plan(sc, row('post', 48, -10.75, 0.457, 4.5), 'iron', [['archer', 7.9, 1]]);
   const r = record(bp, sc), end = r.result!.tick, from = r.events.find(e => e.type === 'muster')!.tick; let on = 0, soon = 0; for (let t = 0; t < end; t += 10) if (stalemate(r, t)) { on += 10; if (t < from + 4 * 60) soon++; }
   assert(r.result!.won && r.shots.length > 4); assert.equal(soon, 0, 'not before they have waited a while'); assert(on > (end - from) * 0.6, `${on} of ${end - from} ticks skipped`);
+  // Neither the quiver topping up nor a promotion should look like the
+  // player issuing an order. An actual order still interrupts the skip.
+  const ammo = r.events.find(e => e.type === 'order' && e.other === 'ammo' && e.tick > from + 10 * 60)!;
+  assert(ammo && r.events.some(e => e.type === 'rank' && e.promotion));
+  assert(stalemate(r, ammo.tick));
+  const ordered = { ...r, events: r.events.map(e => e === ammo ? { ...e, other: undefined, observed: 'Fall back' } : e) };
+  assert(!stalemate(ordered, ammo.tick));
   for (let t = 0; t < rec.result!.tick; t += 10) assert(!stalemate(rec, t), `a lost fight is never skipped, at ${t}`);
 });
 test('the card reads wounds and morale at any moment, and old recordings still open', () => {

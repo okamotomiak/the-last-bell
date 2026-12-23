@@ -15,7 +15,7 @@ const count = (s: SurvivalState) => survivalScenario(s).groups.reduce((n, g) => 
 test('the captain answers what beat them, from the other side, with a wave no larger', () => {
   const s = hold(start(), left(6, 'archer-1')); assert.deepEqual(s.rival, { n: 1, side: 'left', by: 'arrows' });
   const plain = { ...s, rival: undefined }, of = (x: SurvivalState, t: string) => survivalScenario(x).groups.find(g => g.type === t);
-  assert.ok((of(s, 'shield')?.count ?? 0) > (of(plain, 'shield')?.count ?? 0)); assert.equal(of(s, 'shield')?.from, 'right'); assert.equal(count(s), count(plain));
+  assert.ok((of(s, 'shield')?.count ?? 0) > (of(plain, 'shield')?.count ?? 0)); assert.equal(of(s, 'shield')?.from, 'right'); assert.ok(count(s) < count(plain), 'the captain and extra shields cost some footmen');
   assert.equal(of(s, 'captain')?.nameId, 'captain-1'); assert.match(rivalSays(s)!, /more shields come from the right, because your left side held/);
 });
 test('a captain who falls takes it along', () => {

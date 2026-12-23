@@ -67,10 +67,19 @@ test('engines standing across the whole yard do not make it give up', () => {
   try { settle(s); const g = bring(s, 0, 3); let swung = false; for (let t = 0; t < 700 && !swung; t++) { s.step(); swung = g.act?.kind === 'strike' || g.act?.kind === 'quake'; } assert.ok(swung, g.reason); } finally { s.free(); }
 });
 
-test('golems are rare, late, paid for by the wave, and wounds read as stone', () => {
+test('golems arrive late, build to a giant assault in wave 60 and show stone wounds', () => {
   for (const level of ['easy', 'normal', 'hard'] as const) for (const village of [true, false]) {
-    let seen = 0; for (let n = 1; n <= 40; n++) { const k = creatures('fantasy', n, level, village).golem ?? 0; if (n < 6) assert.equal(k, 0); assert.ok(k <= 3); seen += +(k > 0); }
-    assert.ok(seen > 4 && seen < 14);
+    const wave = (n: number) => creatures('fantasy', n, level, village);
+    const first = village ? 8 : 6;
+    for (let n = 1; n < first; n++) assert.equal(wave(n).golem, undefined);
+    assert.equal(wave(first).golem, 1);
+    for (const n of [10,20,30,40,50]) {
+      assert.ok(wave(n).golem! < wave(n + 10).golem!);
+      assert.ok(wave(n).troll! <= wave(n + 10).troll!);
+    }
+    assert.equal(wave(60).golem,20);
+    assert.equal(wave(60).troll,10);
+    assert.ok(wave(60).orc && wave(60).warg && wave(60).footman);
   }
   assert.equal(creatures('zombies', 30, 'hard', false).golem, undefined);
   for (const part of ['head', 'body', 'armL', 'legR'] as const) for (const how of ['blow', 'arrow', 'cut', 'burn'] as const) assert.doesNotMatch(woundText({ part, how }, 'golem'), /head|chest|blood|bruis|bandag/i);

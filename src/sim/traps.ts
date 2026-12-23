@@ -1,5 +1,5 @@
 // Traps the defender lays before a siege.
-import { RACK, rackSupport, surfaceAt, type Kind, SPEC, isTrap, label, pieceQ, type Piece, type Q4, type V3 } from './model.ts';
+import { RACK, trapCapacity, trapDepletion, rackSupport, surfaceAt, type Kind, SPEC, isTrap, label, pieceQ, type Piece, type Q4, type V3 } from './model.ts';
 import { ZUP, add, arr, clamp, dot, len, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -42,8 +42,9 @@ export class Traps {
       const floor = p.mounted ? surfaceAt(handle[0], handle[2], sim.bp.pieces, sim.s.terrain) : 0;
       const cord = p.mounted ? Math.max(0.16, p.y - floor - 0.95) : undefined;
       const b = sim.make(p.id, null, 'trap', d, [p.x, p.y, p.z], q, false, { type: p.kind, side: 'home', mode: 'kinematic', shape, cord });
+      if (sim.s.id === 'survival') b.aux = trapDepletion(p);
       if (p.kind === 'logroll' && !p.mounted) this.lines++;
-      this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: false, until: 0, crossed: new Set() });
+      this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: b.aux > 0, until: 0, crossed: new Set() });
   }
   /** Contents aren't buildable pieces. Keep only an unspent slick and its
    * remaining burn time across a Long Siege save, never another full cask. */
@@ -244,7 +245,10 @@ export class Traps {
     if (b.type === 'caltrops') {
       u.slow = 0.4;
       if (t.crossed.has(u.i)) return;
-      t.crossed.add(u.i); b.aux = t.crossed.size / 10;
+      t.crossed.add(u.i);
+      // A new wave has new raider IDs, but still uses the remaining spikes.
+      const capacity = trapCapacity(b.type);
+      b.aux = (Math.round(b.aux * capacity) + 1) / capacity;
       action = 'pricked';
       S.units.hurt(u, 1, b.id, `Stepped on ${label(b.id)}`, 'spike', undefined, [0, 1, 0]);
     } else if (b.type === 'pit') {
@@ -375,6 +379,15 @@ export class Traps {
       return true;
     }
     return false;
+  }
+
+  /** Preserve a half-filled pit and charge even if oil is still burning at victory. */
+  repairWear(id: string) {
+    const t = this.traps.get(id);
+    if (!t) return 0;
+    if (t.b.type === 'oil' && t.until) return 0.5;
+    if (t.b.type === 'pit' && t.seen && !t.b.aux) return 0.25;
+    return t.b.aux / 2;
   }
 
   /** A trap still set at the end of a wave is kept. */

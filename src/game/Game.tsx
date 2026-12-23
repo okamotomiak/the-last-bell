@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { toRoad } from './campaign/navigation.ts';
+import { waveLock } from '../sim/unlocks.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { isBuilding, label } from '../sim/model.ts';
 import { linked } from './share.ts';
@@ -61,6 +62,8 @@ const here = (g: ReturnType<typeof useGame.getState>): Where => (g.phase === 'bu
 /** Takes a piece or a person in hand, or says why not. */
 function take(t: Tool | null) {
   const g = useGame.getState(), long = modeOf(g.sid) === 'long'; if (!t) return g.say('You have not used a piece yet.');
+  const locked = g.sid === 'survival' && g.sv && waveLock(t,g.sv.wave);
+  if (locked) return g.say(locked);
   if (long ? onLongBar(g.ledger?.known ?? []).includes(t) : allowed(t, g.scenario())) return pickTool(t); g.say(long ? 'That has to be worked out in a workshop first.' : 'That is not allowed in this yard.');
 }
 /** Closes one thing, the top one. It never leaves a siege or a replay. */

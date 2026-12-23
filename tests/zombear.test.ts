@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RAPIER, D, yard, posts, stones, man, Simulation } from './people.lab.ts';
-import { BEAR, creatures } from '../src/sim/armies.ts';
+import { TROOP_COST, waveBudget, creatures } from '../src/sim/armies.ts';
 import { fallHurts, human, type ClawLink } from '../src/sim/zombear.ts';
 import { HZ, type Exchange } from '../src/sim/tune.ts';
 import { bench, blank, stock } from '../src/game/designer.ts';
@@ -136,8 +136,11 @@ test('a snare holds it three seconds, not eight', () => {
 
 test('it joins the zombies from the fourth wave and the zombies pay for it', () => {
   for (const village of [false, true]) for (const level of ['easy', 'normal', 'hard'] as const) for (let n = 1; n <= 24; n++) {
-    const p = creatures('zombies', n, level, village), size = village ? (3 + n * 1.65) * (n % 5 ? 1 : 1.45) : 7 + n * 2.7, all = Math.min(60, Math.max(5, Math.round(size * { easy: .75, normal: 1, hard: 1.28 }[level] * 1.48)));
-    if (n < 4) assert.deepEqual(p, { zombie: all }); else { assert.ok(p.zombear! >= 1 && p.zombear! <= 5); assert.equal(p.zombie, Math.max(5, all - BEAR * p.zombear!)); }
+    const p = creatures('zombies', n, level, village), funds = waveBudget(n,level,village);
+    const bears = n < 4 ? 0 : Math.min(5, 1 + Math.floor((n-4) / 3));
+    assert.equal(p.zombear ?? 0, bears);
+    assert.equal(p.zombie, Math.floor((funds - bears*TROOP_COST.zombear) / TROOP_COST.zombie));
+    assert.ok(p.zombie! >= 5);
     assert.equal(creatures('fantasy', n, level, village).zombear, undefined);
   }
 });

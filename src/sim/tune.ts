@@ -56,6 +56,7 @@ export type EvType =
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge' | /** a Dornak in pain or in anger, and one that lets its riders down */ 'bellow' | 'kneel' | /** a golem's blow, slam or fall. power is how far it shakes the ground */ 'slam';
 export interface SimEvent {
+  promotion?: { xp: number; title?: string };
   /** A deliberate cut or lever order remains visible in the timeline but is not a failure. */
   manualRelease?: true;
   /** Release cue for a load failure only. Manual cuts and unfastening stay distinct. */
@@ -97,6 +98,7 @@ export function ropeKey(f?: Fastening | null) {
     r?.mode, r?.dx, r?.dz, r?.threshold, r?.wire, r?.lift, r?.weight, r?.lower, ...(r?.payout === undefined ? [] : [r.payout])]);
 }
 export type Command =
+  | {type:'promote'; id:string; path:number; at:number}
   | {type:'lever'; id:string; cancel?:boolean}
   | RopeEdit
   | { type:'road'; action:RoadOrder }

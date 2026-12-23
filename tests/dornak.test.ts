@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RAPIER, D, yard, posts, stones, man, Simulation } from './people.lab.ts';
-import { DORNAK_PRICE, dornaksIn, withDornaks } from '../src/sim/armies.ts';
+import { RaidBudget, dornaksIn, bodyCost, TROOP_COST, waveBudget } from '../src/sim/armies.ts';
 import { aboard, ALONE, BUCKLES, DECK, DEED, DORNAK_POSE, FALLS, LANDS, LIES, POSTS, scaled } from '../src/sim/dornak.ts';
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 import { applyResult, newSurvival, preview, survivalScenario } from '../src/sim/survival.ts';
@@ -150,9 +150,16 @@ test('the same battle twice is the same battle', () => {
 
 test('a wave pays for it, and only classic waves from the ninth carry one', () => {
   assert.deepEqual(Array.from({ length: 28 }, (_, i) => dornaksIn(i + 1)).map((n, i) => n ? [i + 1, n] : 0).filter(Boolean), [[9, 1], [12, 1], [15, 1], [18, 1], [21, 1], [24, 2], [27, 2]]);
-  const worth = { footman: 2, axeman: 3, ram: 14, tower: 20 }, before = { footman: 20, axeman: 10 }, got = withDornaks(before, ['ram', 'tower'], 9, worth), sum = (p: object, e: string[]) => Object.entries(p).reduce((n, [k, c]) => n + (worth[k as 'ram'] ?? DORNAK_PRICE) * c, 0) + e.reduce((n, k) => n + worth[k as 'ram'], 0);
-  assert.deepEqual(got.engines, ['ram']); assert.equal(got.people.dornak, 1); const a = sum(before, ['ram', 'tower']), b = sum(got.people, got.engines); assert.ok(b <= a && b > a - 4, `${a} to ${b}`);
-  assert.deepEqual(withDornaks({ footman: 8 }, [], 9, worth), { people: { footman: 8 }, engines: [] }, 'too poor a wave');
+  const budget = new RaidBudget(9, 'normal', false), room = budget.slots;
+  budget.recruit('dornak');
+  assert.equal(room - budget.slots, 1 + POSTS.length);
+  assert.equal(waveBudget(9,'normal',false) - budget.left, bodyCost('dornak') + POSTS.length * TROOP_COST.bowman);
+  const poor = new RaidBudget(1, 'easy', true);
+  poor.recruit('dornak');
+  assert.deepEqual(poor.people, {}, 'too poor a wave');
+  budget.slots = POSTS.length;
+  budget.recruit('dornak');
+  assert.equal(budget.people.dornak, 1, 'no room for mount and riders');
   for (const army of ['zombies', 'fantasy'] as const) for (let n = 1; n < 31; n++) assert.ok(!waveOf(4, n, 'hard', army).people.dornak);
   const w = waveOf(1, 12, 'hard', 'classic'); assert.equal(w.people.dornak, 1);
   const s9 = { ...newSurvival('normal', 1), wave: 9 }, p = preview(s9); assert.equal(survivalScenario(s9).groups.find(g => g.type === 'dornak')?.count, 1); assert.ok(p.list.includes('1 Dornak') && p.list.includes('3 riders')); assert.match(p.warning, /Dornak/);

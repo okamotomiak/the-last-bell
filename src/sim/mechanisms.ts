@@ -1,3 +1,4 @@
+import { spendShot } from './ammunition.ts';
 // Workshop hardware is driven by the fixed-step simulation. The designer,
 // the yard and Long Siege all have a single authority for the moving leaf,
 // the switch contact and the one-use release. No render-time triggers.
@@ -492,6 +493,7 @@ export class Mechanisms {
       this.report(m, 'trap', 'move', 'released its tipping stand', other);
       return;
     }
+    if (g.kind === 'bow' && !spendShot(s,g.fireBolt?'fire':'bolts',b.id)) return;
     state.used = true;
     if (triggers(g.kind)) {
       b.aux = 1;

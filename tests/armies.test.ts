@@ -4,10 +4,11 @@ import { RAPIER, D, row, yard, posts, stones, man, Simulation } from './people.l
 import { newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 import { plan } from '../src/sim/layout.ts';
-import { SPEC } from '../src/sim/model.ts';
+import { FOLK } from '../src/sim/units.ts';
+import { SPEC, HANDS, type RaiderType } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
-import { scoreKey } from '../src/sim/armies.ts';
-import { ANIM } from '../src/sim/tune.ts';
+import { scoreKey, waveBudget, MACHINE_COST, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
+import { ANIM, HZ } from '../src/sim/tune.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
   const old = newSurvival('normal', 8), long = newVillage('normal', 8);
@@ -33,15 +34,23 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
       const sc = survivalScenario(sv), village = waveOf(20, wave, d, army);
       const heads: typeof village.people = {};
       for (const g of sc.groups) heads[g.type!] = g.count;
-      for (const [people, cap] of [[heads, army === 'zombies' ? 60 : 45], [village.people, army === 'zombies' ? 60 : 30]] as const) {
+      for (const people of [heads, village.people]) {
         assert.ok(Object.values(people).every(v => v > 0 && Number.isInteger(v)));
-        assert.ok(Object.values(people).reduce((a, b) => a + b, 0) <= cap);
+
         if (army === 'zombies') {
           assert.deepEqual(Object.keys(people), wave < 4 ? ['zombie'] : ['zombie', 'zombear']);
+          assert.equal(village.tough, 0);
+          if (wave === 80) assert.ok(people.zombie! > 150);
           assert.equal(sc.engines!.length + village.engines.length, 0);
         } else {
+          assert.equal(village.tough, 0);
+          if (wave === 80) assert.ok(Object.values(people).reduce((a, b) => a + b, 0) > 60);
           assert.ok(people.warg && people.orc && people.footman && !people.zombie);
-          if (wave >= 3) assert.ok(people.troll && people.shield && people.bowman);
+          if (wave >= 3) {
+            assert.ok(people.troll);
+            const room = waveBudget(wave,d,people === village.people) - (people.golem ?? 0)*40;
+            if (room >= 49) assert.ok(people.shield && people.bowman);
+          }
         }
       }
     }
@@ -84,8 +93,16 @@ test('the dead stay heaped at the wall and stand in for pile supports', () => {
       s.step();
       if (!dropped.length && s.units.raiders.length >= 4) {
         dropped = s.units.raiders.slice(0, 4);
-        dropped.forEach((u, k) => u.b.rb.setTranslation({ x: at.x + (k % 2 - .5) * .2, y: .5 + k * .55, z: at.z + .5 }, true));
-        for (const u of dropped) s.units.hurt(u, 99, 'test', 'Shot at the wall');
+        // Start them horizontal so the longer run-up does not scatter the
+        // bodies before the support calculation. Let physics settle the heap.
+        dropped.forEach((u, k) => {
+          s.units.hurt(u, 99, 'test', 'Shot at the wall');
+          const rb = u.b.rb;
+          rb.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true);
+          rb.setTranslation({ x: at.x, y: k < 3 ? .26 : .72, z: at.z + (k < 3 ? k * .5 : .25) }, true);
+          rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        });
       }
       for (const p of (s.units as unknown as { horde?: { piles: P[] } }).horde?.piles ?? [])
         levels.set(Math.abs(p.toe[0] - at.x) < 1 ? 'heap' : 'clear', p.levels.length);
@@ -101,7 +118,7 @@ test('the horde crosses intact posts on living supports without creating a ladde
   try {
     const crossed = new Set<string>();
     let highest = 0, passed = false;
-    for (let i = 0; i < 780; i++) {
+    for (let i = 0; i < 18 * HZ; i++) {
       s.step();
       for (const u of s.units.raiders) {
         if (u.climb) {
@@ -303,7 +320,7 @@ test('Long Siege keeps a small wave together and spreads a large one along the p
         }
         simultaneous = Math.max(simultaneous, active.size);
       }
-      assert.equal(simultaneous, wave === 1 ? 1 : 3); // five of the large wave stay away for its zombie bear
+      assert.equal(simultaneous, wave === 1 ? 1 : 4); // the shared budget still buys four climbs alongside the bear
       assert.equal(crossed.size, simultaneous);
       assert.equal(s.nav.links.length, 0);
     } finally { s.free(); }
@@ -369,4 +386,259 @@ test('zombies can recover in the crowd and climb both walls in one wave', () => 
     }
     assert.fail('no zombie completed both climbs');
   } finally { s.free(); }
+});
+
+/** The narrow Survival passages between the two cliffs, with posts at both ends. */
+function cliffPocket(x: number, spacing: number, outside = false) {
+  const sc = survivalScenario(newSurvival('normal', 17, 'zombies'));
+  sc.groups = outside ? [{ type: 'zombie', t: 0, from: 'left', count: 14 }] : [];
+  if (outside) sc.entry = { x0: x - 1.08, x1: x + 3.24, z0: 5, z1: 12 };
+  const bp = plan(sc, [
+    ...row('post', 3, x - .75, .75, .25),
+    ...row('post', 3, x - .75, .75, .25 + spacing),
+  ]);
+  const s = new Simulation(RAPIER, bp, sc);
+  for (let i = 0; i < 100; i++) s.step();
+  return s;
+}
+
+test('Survival zombies enter from outside and turn onto a compact pile to clear the second wall', () => {
+  const s = cliffPocket(-9.8, 2, true);
+  try {
+    const entered = new Set<string>(), turned = new Set<string>();
+    for (let i = 0; i < HZ * 24; i++) {
+      s.step();
+      for (const u of s.units.raiders) {
+        if (u.climb) {
+          const { a, b, via } = u.climb.link;
+          if (s.nav.z(a) > 2.25) entered.add(u.id);
+          if (!entered.has(u.id) || s.nav.z(b) >= .25) continue;
+          const [foot, low, high] = via;
+          const dot = (low[0] - foot[0]) * (high[0] - low[0]) + (low[2] - foot[2]) * (high[2] - low[2]);
+          assert.ok(Math.abs(dot) < .01, 'the queue should turn onto the lower step');
+          assert.ok(s.units.raiders.filter(o => o.state === 'climb' && !o.climb && o.hp > 0).length >= 3);
+          turned.add(u.id);
+        } else if (turned.has(u.id) && u.z < -.42) {
+          assert.equal(s.nav.links.length, 0);
+          assert.ok(s.bp.pieces.slice(0, 3).every(p => !s.body(p.id)?.gone));
+          return;
+        }
+      }
+    }
+    assert.fail('no one crossed both walls');
+  } finally { s.free(); }
+});
+
+for (const spacing of [1, 1.5]) test(`cornered survivors batter out of a ${spacing} m pocket before advancing`, () => {
+  const s = cliffPocket(9.8, spacing);
+  try {
+    for (let i = 0; i < 3; i++) s.units.recruit('zombie', 9.22 + .57 * i, .25 + spacing / 2);
+    const inner = s.bp.pieces.slice(0, 3).map(p => s.body(p.id)!);
+    const outer = s.bp.pieces.slice(3).map(p => s.body(p.id)!);
+    let worked = false;
+    for (let i = 0; i < HZ * 20; i++) {
+      s.step();
+      assert.ok(s.units.raiders.every(u => !u.climb));
+      if (inner.some(b => b.wear > 0 && !b.gone)) worked = true;
+      if (s.units.raiders.some(u => u.z < -.42)) {
+        assert.ok(worked && inner.some(b => b.gone), 'must wear down a real blocker before passing');
+        assert.ok(outer.every(b => !b.gone && !b.wear));
+        return;
+      }
+    }
+    assert.fail('the remaining zombies stayed wedged between the posts');
+  } finally { s.free(); }
+});
+
+test('Hard zombie waves spend the whole budget on numbers, with the fifth-wave surge intact', () => {
+  for (const [n, equivalent] of [[20,174],[21,127],[22,134],[40,384],[50,490]]) {
+    const p = waveOf(29,n,'hard','zombies').people;
+    assert.equal(p.zombear,5);
+    assert.equal(p.zombie,Math.floor((waveBudget(n,'hard',true)-5*TROOP_COST.zombear)/TROOP_COST.zombie));
+    assert.equal(Math.floor(waveBudget(n,'hard',true)/TROOP_COST.zombie),equivalent);
+  }
+  const h = survivalScenario({...newSurvival('hard',29,'zombies'),wave:40}).groups;
+  assert.equal(h.find(g => g.type==='zombie')!.count, Math.floor((waveBudget(40,'hard',false)-5*TROOP_COST.zombear)/TROOP_COST.zombie));
+});
+
+test('Long Siege keeps 150 active and the waiting horde separate through a mid-raid save', () => {
+  const { village, blueprint } = newVillage('hard', 29, 'zombies');
+  village.wave = 39;
+  village.next = .1;
+  const s = new Simulation(RAPIER, blueprint, longScenario(village));
+  try {
+    for (let i=0; i<690; i++) s.step();
+    assert.equal(s.units.activeRaiders(), 150);
+    assert.ok(s.units.raiders.every(u => u.maxHp === FOLK[u.type as RaiderType].hp && u.hp <= u.maxHp));
+    const wave = waveOf(29,40,'hard','zombies').people;
+    const waiting = wave.zombie! + wave.zombear! - 150;
+    assert.equal(s.units.raiders.filter(u=>u.type==='zombear').length,5);
+    s.units.raiders[0].hp = 1;
+    const save = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } })));
+    assert.equal(save.village.raid.length, 150);
+    assert.equal(save.village.zombieReserve, waiting);
+    assert.throws(() => readLong({...save,village:{...save.village,zombieReserve:-1}}));
+    const resumed = new Simulation(RAPIER, save.blueprint, longScenario(save.village));
+    try {
+      assert.equal(resumed.units.raiders[0].hp, 1);
+      assert.deepEqual(resumed.units.raiders.map(u=>[u.type,u.hp,u.maxHp]), s.units.raiders.map(u=>[u.type,u.hp,u.maxHp]));
+      for (let i=0; i<120; i++) resumed.step();
+      assert.equal(resumed.units.raiders.length, 150);
+      for (const u of resumed.units.raiders.slice(0,2)) resumed.units.hurt(u,99,'guard-1','Struck','blow');
+      for (let i=0; i<24; i++) resumed.step();
+      assert.equal(resumed.units.activeRaiders(), 150);
+      assert.equal(resumed.realm!.save().zombieReserve, waiting - 2);
+      resumed.realm!.s.next = .1;
+      for (let i=0; i<24; i++) resumed.step();
+      assert.equal(resumed.units.activeRaiders(), 150);
+      const next = resumed.realm!.save();
+      assert.equal(next.zombieReserve, waiting - 2 + waveOf(29,41,'hard','zombies').people.zombie!);
+      assert.deepEqual(next.waiting?.map(q=>q.type), Array(5).fill('zombear'));
+    } finally { resumed.free(); }
+  } finally { s.free(); }
+});
+
+test('older Long Siege saves keep the queue and shed the old zombie health boost', () => {
+  const { village, blueprint } = newVillage('hard', 29, 'zombies');
+  village.raid = [{ type:'zombie', x:0, z:20, hp:6 }];
+  village.waiting = [{ type:'zombie', tough:2 }];
+  const s = new Simulation(RAPIER, blueprint, longScenario(readLong({village,blueprint}).village));
+  try {
+    for (let i=0; i<120; i++) s.step();
+    assert.deepEqual(s.units.raiders.map(u=>u.hp), [2,2]);
+  } finally { s.free(); }
+});
+
+test('Survival admits replacements after the original spawn schedule runs out', () => {
+  const sv = newSurvival('hard',29,'zombies');
+  sv.wave = 40;
+  const sc = survivalScenario(sv);
+  sc.groups = [{type:'zombie',count:152,t:0}]; // Isolate ordinary replacements from the bear escort.
+  sc.objective = false; // Leave the bell out of this isolated arrival test.
+  const s = new Simulation(RAPIER, sv.blueprint, sc);
+  try {
+    for (let i=0; i<1330; i++) s.step();
+    assert.equal(s.units.activeRaiders(),150);
+    assert.equal(s.units.raiders.length,150);
+    for (const u of s.units.raiders.slice(0,3)) s.units.hurt(u,99,'guard-1','Struck','blow');
+    for (let i=0; i<50; i++) s.step();
+    assert.equal(s.units.activeRaiders(),149);
+    assert.equal(s.units.raiders.length,152);
+    assert.ok(s.units.raiders.every(u=>u.maxHp===2));
+  } finally { s.free(); }
+});
+
+test('captain plate deflects regular and fire arrows, but bolts and melee still wound', () => {
+  const b = D('timber', []);
+  man(b, 'crossbow', 0, -4);
+  const s = new Simulation(RAPIER, b, yard([]));
+  try {
+    const c = s.units.recruit('captain',0,8);
+    const f = s.units.recruit('footman',2,8);
+    for (const target of [c,f]) {
+      s.units.arrow(target.b,[0,0,1],'archer-1','Hit by an arrow');
+      s.units.arrow(target.b,[0,0,1],'archer-1','Hit by a fire arrow');
+    }
+    assert.equal(c.hp,c.maxHp);
+    assert.equal(c.wounds.length,0);
+    assert.equal(f.hp,f.maxHp-2);
+    s.units.arrow(c.b,[0,0,1],'crossbow-1','Hit by a bolt');
+    assert.equal(c.hp,c.maxHp-2);
+    s.units.hurt(c,1,'guard-1','Struck','cut');
+    assert.equal(c.hp,c.maxHp-3);
+  } finally { s.free(); }
+});
+
+test('archers choose an exposed escort even when an armoured captain is marked', () => {
+  const b = D('timber', []);
+  man(b, 'archer', 0, -4);
+  const s = new Simulation(RAPIER,b,yard([{type:'captain',count:1,t:0},{type:'footman',count:1,t:0}]));
+  try {
+    s.command({type:'target',id:'captain-1'});
+    for(let i=0;i<165;i++) s.step();
+    assert.equal(s.units.home[0].mem.mark,'footman-1');
+  } finally { s.free(); }
+});
+
+test('Classic fields more engines and troops with base HP across modes', () => {
+  for(const d of ['easy','normal','hard'] as const) {
+    const sc = survivalScenario({...newSurvival(d,17),wave:60});
+    const w = waveOf(17,60,d);
+    assert.equal(w.tough,0);
+    assert.equal(w.engines.length,8);
+    assert.ok(w.people.shield! > 10 && w.people.captain! > 2);
+    assert.equal(sc.engines!.length,d==='easy'?7:8);
+    assert.ok(sc.groups.reduce((n,g)=>n+g.count,0)>60);
+  }
+});
+
+test('Long Siege keeps mixed reserves and eight machines through a save with no traps', () => {
+  const {village,blueprint} = newVillage('hard',17,'classic');
+  village.wave=59;
+  village.next=.1;
+  const s = new Simulation(RAPIER,blueprint,longScenario(village));
+  try {
+    for(let i=0;i<150;i++)s.step();
+    const saved=readLong(JSON.parse(JSON.stringify({village:s.realm!.save(),blueprint})));
+    const v=saved.village;
+    assert.equal(v.machines.length,8);
+    assert.ok(v.waiting!.length>100);
+    assert.equal(v.raid.length+v.waiting!.length,Object.values(waveOf(17,60,'hard').people).reduce((a,b)=>a+b,0));
+    assert.ok(v.raid.every(r=>r.hp===FOLK[r.type].hp));
+    v.waiting![0].tough=2;
+    v.raid[0].hp=99;
+    const resumed=new Simulation(RAPIER,saved.blueprint,longScenario(v));
+    try {
+      for(let i=0;i<120;i++)resumed.step();
+      assert.ok(resumed.units.raiders.every(u=>u.maxHp===FOLK[u.type as keyof typeof FOLK].hp));
+      assert.ok(resumed.realm!.save().waiting!.length<v.waiting!.length);
+    } finally { resumed.free(); }
+  } finally {s.free();}
+});
+
+test('wave 60 giants get through both entrances at base health', () => {
+  for (const long of [true,false]) {
+    const sv = newSurvival('hard',17,'fantasy');
+    sv.wave = 60;
+    const {village, blueprint} = newVillage('hard',17,'fantasy');
+    village.wave = 59;
+    village.next = .1;
+    const s = new Simulation(RAPIER, long ? blueprint : sv.blueprint, long ? longScenario(village) : survivalScenario(sv));
+    try {
+      for (let tick=0; tick<1020; tick++) s.step();
+      for (const [kind,n] of [['golem',20],['troll',10]] as const) {
+        const giants = s.units.raiders.filter(u=>u.type===kind);
+        assert.equal(giants.length,n);
+        assert.ok(giants.every(u=>u.maxHp===FOLK[kind].hp));
+      }
+    } finally { s.free(); }
+  }
+});
+
+test('all armies spend the same allowance on actual troops, machines and their crews', () => {
+  for (const level of ['easy', 'normal', 'hard'] as const) for (const army of ARMIES) {
+    const sv = newSurvival(level, 17, army);
+    for (let n = 1; n <= 100; n++) {
+      const v = waveOf(17, n, level, army);
+      const s = survivalScenario({...sv, wave:n});
+      for (const long of [false,true]) {
+        const budget = waveBudget(n, level, long);
+        const people = long ? Object.entries(v.people) : s.groups.map(g => [g.type!, g.count] as const);
+        const engines = long ? v.engines.map(type => ({type, crew:HANDS[type]})) : s.engines!;
+        let spent = 0;
+        for (const [type, count] of people) {
+          assert.ok(Number.isInteger(count) && count > 0);
+          spent += count * TROOP_COST[type as RaiderType];
+        }
+        for (const e of engines) spent += MACHINE_COST[e.type] + e.crew! * TROOP_COST.crew;
+        const cheapest = army === 'zombies' ? TROOP_COST.zombie : TROOP_COST.footman;
+        assert.ok(spent <= budget && budget - spent < cheapest, JSON.stringify({army,n,level,long,spent,budget}));
+        if (army === 'fantasy' && n >= 60 && n % 10 === 0) {
+          const roster = Object.fromEntries(people);
+          assert.equal(roster.golem, 20);
+          assert.equal(roster.troll, 10);
+        }
+      }
+    }
+  }
 });

@@ -4,9 +4,9 @@ export const PARTS = ['head', 'body', 'armL', 'armR', 'legL', 'legR'] as const;
 export const HARMS = ['arrow', 'bolt', 'cut', 'blow', 'burn', 'spike'] as const;
 export type Part = (typeof PARTS)[number];
 export type Harm = (typeof HARMS)[number];
-export interface Scar { part: Part; how: Harm; /** this blow broke the limb off, which only happens to a golem */ off?: true }
+export interface Scar { part: Part; how: Harm; origin?: string; /** this blow broke the limb off, which only happens to a golem */ off?: true }
 /** One wound, or one arrow caught on a shield. yaw and pitch are the way it came, seen from the body it hit. */
-export interface Wound { tick: number; id: string; part: Part | 'shield'; how: Harm; by: string; yaw: number; pitch: number; /** bandaged before this run */ old?: true; /** put them out of the fight */ last?: true; /** the limb came off with it */ off?: true }
+export interface Wound { origin?: string; tick: number; id: string; part: Part | 'shield'; how: Harm; by: string; yaw: number; pitch: number; /** bandaged before this run */ old?: true; /** put them out of the fight */ last?: true; /** the limb came off with it */ off?: true }
 /** How firm someone stands, 0 to 1. One entry each time it changes. */
 /** why is what has frightened them most. Older recordings don't have it. */
 export interface Mood { tick: number; id: string; v: number; why?: Fear }
@@ -71,5 +71,6 @@ export function effects(w: readonly Scar[], bow: boolean, kind: BodyKind = 'pers
 /** Reads a saved list. Anything odd throws. */
 export function readScars(x: unknown): Scar[] | undefined {
   if (x === undefined) return undefined; if (!Array.isArray(x) || x.length > 20) throw new Error('Invalid wounds.');
-  return x.map(w => { if (!w || !PARTS.includes(w.part) || !HARMS.includes(w.how)) throw new Error('Invalid wounds.'); return { part: w.part, how: w.how, ...(w.off === true && { off: true as const }) }; });
+  return x.map(w => { if (!w || !PARTS.includes(w.part) || !HARMS.includes(w.how)) throw new Error('Invalid wounds.'); return { part: w.part, how: w.how, ...(w.off === true && { off: true as const }),
+    ...(typeof w.origin === 'string' && /^[A-Za-z][A-Za-z0-9 -]{0,63}$/.test(w.origin) && { origin: w.origin }) }; });
 }

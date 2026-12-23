@@ -1,4 +1,5 @@
-import type { RaiderType } from './model.ts';
+import { adapt, type Intel } from './scouting.ts';
+import { DORNAK_RIDERS, HANDS, raidBodies, type EngineSpec, type RaiderType } from './model.ts';
 
 export const ARMIES = ['classic', 'zombies', 'fantasy'] as const;
 export type Army = typeof ARMIES[number];
@@ -12,58 +13,129 @@ export function scoreKey(level: string, army: Army = 'classic') {
   return army === 'classic' ? level : army + '-' + level;
 }
 
-/** Zombies that stay away for each zombie bear in a wave. */
-export const BEAR = 5;
-// Keep the existing population limits. A large wave buys tougher creatures
-// once the yard is full. The village starts with only one guard.
-export function creatures(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) { return horde(army, n, level, village).people; }
-/** A wave of creatures, and in a Long Siege the strength left over once the yard is full. */
-export function horde(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) {
-  const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
-  const size = village ? (3 + n * 1.65) * (n % 5 === 0 ? 1.45 : 1) : 7 + n * 2.7;
-  let budget = size * scale; const limit = army === 'zombies' ? 60 : village ? 30 : 45;
-  const people: Partial<Record<RaiderType, number>> = {}; let left = 0;
-  if (army === 'zombies') {
-    // Zombie bears join from the fourth wave, a few at a time. Each takes the place of BEAR zombies.
-    const bears = n < 4 ? 0 : Math.min(5, 1 + Math.floor((n - 4) / 3));
-    people.zombie = Math.max(5, Math.min(limit, Math.max(5, Math.round(budget * 1.48))) - bears * BEAR); if (bears) people.zombear = bears;
-    left = Math.max(0, budget * 1.48 - limit) / 1.48;
-  }
-  else {
-    // A golem comes with every third late wave (every fourth to a village), and the rest of the wave pays for it.
-    const golems = (village ? n >= 8 && n % 4 === 0 : n >= 6 && n % 3 === 0) ? Math.min(3, 1 + Math.floor(n / 15), Math.floor(budget / 16)) : 0;
-    budget -= golems * 8;
-    const trolls = n < (village ? 3 : 2) ? 0 : Math.min(5, 1 + Math.floor(n / 5), Math.floor(budget / 5));
-    const troops = Math.min(limit - trolls - golems, Math.max(n >= 3 ? 5 : n >= 2 ? 4 : 3, Math.round(budget - trolls * 3)));
-    const bows = n >= 2 ? Math.max(1, Math.floor(troops / 6)) : 0;
-    const shields = n >= 3 ? Math.max(1, Math.floor(troops / 7)) : 0;
-    people.footman = Math.max(1, Math.floor(troops / 3));
-    people.warg = Math.max(1, Math.floor(troops / 5));
-    people.orc = troops - people.footman - bows - shields - people.warg;
-    if (bows) people.bowman = bows;
-    if (shields) people.shield = shields;
-    if (trolls) people.troll = trolls;
-    if (golems) people.golem = golems;
-    // a full Long Siege yard trades footmen for orcs, then orcs for trolls, before anyone gets tougher
-    left = Math.max(0, budget - trolls * 3 - troops);
-    if (village) { while (left >= 1 && people.footman! > 2) { people.footman!--; people.orc!++; left--; } while (left >= 3 && people.orc! > 2 && (people.troll ?? 0) < 10) { people.orc!--; people.troll = (people.troll ?? 0) + 1; left -= 3; } }
-  }
-  return { people, left };
+// Keep the cost of a crowded yard bounded. Later ranks wait off the field.
+export const RAID_LIMIT = 150;
+export const ENGINE_LIMIT = 8;
+// Allow four ranks in total so wave 100 can spend its full allowance
+// without increasing the number of bodies alive in the simulation.
+export const MIXED_WAVE_LIMIT = 4 * RAID_LIMIT;
+
+type Level = 'easy' | 'normal' | 'hard';
+type Machine = EngineSpec['type'];
+type Ranks = Partial<Record<RaiderType, number>>;
+
+// One scale across both modes. A footman is the baseline. Price mobility,
+// formation support and breach potential as well as health and armour.
+export const TROOP_COST = {
+  crew: 2, zombie: 3, footman: 4, torch: 5, warg: 5, ladder: 6, axeman: 6,
+  orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, troll: 20, golem: 40,
+  zombear: 15, dornak: 50,
+} as const satisfies Record<RaiderType, number>;
+// Formation prices include the three riders. Each body earns only its own
+// share of XP and scouting value, even after the bowmen dismount.
+export function bodyCost(type: RaiderType) {
+  return type === 'dornak' ? TROOP_COST.dornak - DORNAK_RIDERS * TROOP_COST.bowman : TROOP_COST[type];
+}
+export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
+export const bearsIn = (n: number) => n < 4 ? 0 : Math.min(5, 1 + Math.floor((n - 4) / 3));
+export const MACHINE_COST = {
+  ballista: 18, ram: 20, catapult: 24, tower: 32, trebuchet: 38,
+} as const satisfies Record<Machine, number>;
+
+// Survival fields a second ballista hand. Crew are paid exactly once.
+export function crewFor(type: Machine, village: boolean) {
+  return !village && type === 'ballista' ? 2 : HANDS[type];
+}
+export function engineCost(type: Machine, village: boolean) {
+  return MACHINE_COST[type] + crewFor(type, village) * TROOP_COST.crew;
 }
 
-/** What a Dornak costs a classic wave, its three bowmen included. */
-export const DORNAK_PRICE = 50;
-/** One comes with every third classic wave from the ninth, and two together only from the twenty-fourth. */
-export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
-/** Makes room for them in a wave that is already made up: the engine nearest in price stays at home, then troops, the commonest first. */
-export function withDornaks<E extends string>(people: Partial<Record<RaiderType, number>>, engines: E[], n: number, worth: Partial<Record<string, number>>) {
-  // a wave too small to pay for one and still be a wave comes without
-  const purse = Object.entries(people).reduce((s, [k, c]) => s + worth[k]! * c!, 0) + engines.reduce((s, e) => s + worth[e]!, 0), count = Math.min(dornaksIn(n), Math.floor(purse / DORNAK_PRICE / 1.4)); if (!count) return { people, engines };
-  const folk = { ...people }, left = [...engines];
-  for (let i = 0; i < count; i++) {
-    let owed = DORNAK_PRICE; const best = left.reduce((a, e, j) => a < 0 || Math.abs(worth[e]! - 22) < Math.abs(worth[left[a]]! - 22) ? j : a, -1);
-    if (best >= 0) owed -= worth[left.splice(best, 1)[0]]!;
-    while (owed > 0) { const k = (Object.keys(folk) as RaiderType[]).filter(k => k !== 'captain' && folk[k]! > 1).sort((a, b) => folk[b]! - folk[a]!)[0]; if (!k) break; folk[k]!--; owed -= worth[k]!; }
+// Survival teaches one threat at a time, then grows steadily. Villages need
+// more time to build, with a surge every fifth raid. Army NEVER changes funds.
+// 42 buys the 14 zombies needed for the two simultaneous climbs in Survival.
+const opening = [42, 80, 100, 150, 200, 220, 280, 300, 342, 378];
+export function waveBudget(n: number, level: Level, village: boolean) {
+  const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
+  const base = village
+    ? (n <= 15 ? 15 + 13 * (n - 1) : 197 + 17 * (n - 15)) * (n % 5 === 0 ? 1.45 : 1)
+    // The extra allowance at each fifth Survival wave is permanent.
+    : opening[n - 1] ?? 378 + 13 * (n - 10) + 39 * Math.floor((n - 10) / 5);
+  // Even the first Easy raid needs room for a mixed vanguard.
+  return Math.max(n >= 3 ? 35 : 15, Math.round(base * scale));
+}
+
+/** No free escorts, difficulty multipliers or substitutions after purchase. */
+export class RaidBudget {
+  readonly people: Ranks = {};
+  readonly engines: Machine[] = [];
+  readonly village: boolean;
+  left: number;
+  slots = MIXED_WAVE_LIMIT;
+  constructor(n: number, level: Level, village: boolean) {
+    this.village = village;
+    this.left = waveBudget(n, level, village);
   }
-  return { people: { dornak: count, ...folk }, engines: left };
+  equip(type: Machine) {
+    const cost = engineCost(type, this.village), crew = crewFor(type, this.village);
+    if (this.engines.length >= ENGINE_LIMIT || cost > this.left || crew > this.slots) return false;
+    this.engines.push(type);
+    this.left -= cost;
+    this.slots -= crew;
+    return true;
+  }
+  recruit(type: RaiderType, wanted = 1) {
+    // Zombies use a compact reserve counter, so they have no mixed roster cap.
+    const count = Math.min(wanted, Math.floor(this.left / TROOP_COST[type]), type === 'zombie' ? Infinity : Math.floor(this.slots / raidBodies(type)));
+    if (count <= 0) return;
+    this.people[type] = (this.people[type] ?? 0) + count;
+    this.left -= count * TROOP_COST[type];
+    if (type !== 'zombie') this.slots -= count * raidBodies(type);
+  }
+  /** Prefer the most underrepresented affordable rank. Weights specify
+   * proportions, not free units. Keep rare specialists in small formations. */
+  fill(weights: Ranks) {
+    const types = (Object.keys(weights) as RaiderType[]).filter(k => weights[k]! > 0);
+    while (this.slots > 0) {
+      let best: RaiderType | undefined, ratio = Infinity;
+      for (const type of types) {
+        if (TROOP_COST[type] > this.left || raidBodies(type) > this.slots) continue;
+        const next = (this.people[type] ?? 0) / weights[type]!;
+        if (next < ratio) { best = type; ratio = next; }
+      }
+      if (!best) break;
+      this.recruit(best);
+    }
+  }
+}
+
+export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean, intel?: Intel, seed = 0) {
+  const raid = new RaidBudget(n, level, village);
+  if (army === 'zombies') {
+    // Reserve the cost first but keep the walking dead at the front.
+    const bears = Math.min(bearsIn(n), Math.max(0, Math.floor((raid.left - 5 * TROOP_COST.zombie) / TROOP_COST.zombear)));
+    raid.recruit('zombie', Math.floor((raid.left - bears * TROOP_COST.zombear) / TROOP_COST.zombie));
+    raid.recruit('zombear', bears);
+    return raid.people;
+  }
+
+  // Reserve the core formation before buying giants. On wave 60 even Easy
+  // can afford all 30 giants and the escort from the ordinary wave budget.
+  for (const type of ['footman', 'warg', 'orc'] as const) raid.recruit(type);
+  const first = village ? 8 : 6;
+  const surge = n % 10 === 0, milestone = surge && n >= 60;
+  const giants = n >= first && (surge || n % (village ? 4 : 3) === 0 || n >= 20);
+  const ranks = Math.min(1, (n / 60) ** 1.65);
+  const golems = !giants ? 0 : milestone ? 20 : Math.max(1,
+    Math.round(20 * ranks * (surge ? 1 : .55) * (level === 'easy' ? .75 : 1)));
+  const trolls = n < (village ? 3 : 2) ? 0 : Math.min(10, 1 + Math.floor(n / 6));
+  raid.recruit('golem', golems);
+  if (trolls) raid.recruit('troll');
+  // A supporting rank takes priority over a second troll in a small raid.
+  if (n >= 2) raid.recruit('bowman');
+  if (n >= 3) raid.recruit('shield');
+  if (trolls > 1) raid.recruit('troll', trolls - 1);
+  const elite = Math.min(5, Math.floor(n / 12));
+  raid.fill(adapt({ footman: 10 - elite, warg: 6, orc: 5 + elite,
+    ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) },intel,army,seed,n));
+  return raid.people;
 }

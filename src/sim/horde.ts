@@ -1,6 +1,6 @@
 // A pile is made of live raiders. Its route belongs only to those at its
 // foot, so neither defenders nor distant zombies can use it as a ladder.
-import type { V3 } from './model.ts';
+import { label, type V3 } from './model.ts';
 import type { NavLink } from './nav.ts';
 import { CELL } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -9,7 +9,7 @@ import type { Person, Units } from './units.ts';
 
 interface Pile {
   wall: number; height: number; approach: V3; toe: V3; levels: V3[];
-  link: NavLink; base: Person[]; last: number;
+  link: NavLink; base: Person[]; last: number; confined?: boolean;
 }
 const live = (u: Person) => u.type === 'zombie' && !u.b.gone && u.hp > 0 &&
   u.state !== 'fallen' && u.state !== 'recovering' && u.state !== 'retreat' && u.state !== 'capture';
@@ -22,6 +22,7 @@ export class Horde {
   private us: Units;
   private piles: Pile[] = [];
   private destination = new Map<Person, Pile>();
+  private breach = new Map<Person, { id: string; cell: number }>();
   private retry = 0;
   private regions: Int32Array;
   constructor(us: Units) {
@@ -31,7 +32,7 @@ export class Horde {
 
   // Both yards admit the wave from the north (+z). Scan the actual walk
   // grid toward the bell, including the depth and far side of the wall.
-  private find(lead: Person, available: number, region: number, piles: Pile[]): Pile | undefined {
+  private find(lead: Person, available: number, region: number, piles: Pile[], corner = false): Pile | undefined {
     const S = this.us.sim, n = S.nav, W = this.us.war, B = S.s.bell;
     let best: Pile | undefined, score = Infinity;
     for (let x = S.s.build.x0; x <= S.s.build.x1; x += CELL) {
@@ -68,7 +69,22 @@ export class Horde {
           if (rows * (rows + 1) / 2 + (piles.length ? 2 : 1) > available) continue;
           for (let j = 1; j < rows; j++) under.push(this.heap(x(j), z(j), ground));
           const at = (j: number, level: number): V3 => [x(j), ground + (under[j] ?? 0) + level * rise, z(j)];
-          const approach = at(Math.max(rows, 1), 0), foot = n.cell(approach[0], approach[2]), toe = n.cell(X, front);
+          // In a pocket the supports can fit but there isn't another full
+          // stride behind them. Queue beside the lowest step and turn onto it.
+          const toe = n.cell(X, front);
+          let approach = at(Math.max(rows, 1), 0);
+          if (corner) {
+            if (rows < 2) continue;
+            const low = at(rows - 1, 0), turn = n.cell(low[0], low[2]);
+            if (turn < 0 || this.regions[turn] !== region || !n.clear(turn, toe, 0)) continue;
+            const side = (dx ? [1] : [-1, 1]).find(sign => {
+              const c = n.cell(low[0] + sign * dz * step, low[2] + Math.abs(dx) * step);
+              return this.regions[c] === region && n.clear(c, turn, 0);
+            });
+            if (!side) continue;
+            approach = [low[0] + side * dz * step, ground, low[2] + Math.abs(dx) * step];
+          }
+          const foot = n.cell(approach[0], approach[2]);
           if (foot < 0 || toe < 0 || this.regions[foot] !== region || Math.abs(n.height[toe] - ground) > .2 ||
               n.blocked[0][toe] || !n.clear(foot, toe, 0)) continue;
           if (piles.some(p => Math.abs(p.approach[0] - approach[0]) < 3.5)) continue;
@@ -95,6 +111,7 @@ export class Horde {
   private muster() {
     const S = this.us.sim, n = S.nav;
     this.destination.clear();
+    this.breach.clear();
     // The outer pile must not reserve the survivors who already landed
     // between walls. Count supports and climbers on reachable ground only.
     n.regions(this.regions, 0);
@@ -103,7 +120,18 @@ export class Horde {
       if (!live(u) || u.state === 'climb' || u.climb || u.z <= S.s.bell[2] + 2) continue;
       const c = n.cell(u.x, u.z);
       if (c < 0) continue;
-      const region = this.regions[c] || this.regions[n.nearestFree(c, 0)];
+      const free = this.regions[c] ? c : n.nearestFree(c, 0);
+      // A capsule can squeeze between two posts even when the padded
+      // walk grid has no cell there. Its nearest "exit" may be THROUGH
+      // the post, so let it strike from where it is standing instead.
+      if (!this.regions[c] && (!this.regions[free] || !n.clear(c, free, 0))) {
+        const front = this.wallAt(c, -1);
+        if (front && this.wallAt(c, 1)) {
+          this.breach.set(u, { id: front.id, cell: c });
+          continue;
+        }
+      }
+      const region = this.regions[free];
       if (!region) continue;
       const group = fronts.get(region);
       if (group) group.push(u);
@@ -112,21 +140,66 @@ export class Horde {
     for (const [region, group] of fronts) this.assign(region, group);
   }
 
+  // Only a small, enclosed patch of walkable ground qualifies. A few
+  // stragglers on the open field mustn't turn into free axemen.
+  private pocket(region: number) {
+    const cells: number[] = [];
+    for (let c = 0; c < this.us.sim.nav.n; c++) {
+      if (this.regions[c] !== region) continue;
+      cells.push(c);
+      if (cells.length * CELL * CELL > 16) return;
+    }
+    return cells;
+  }
+
+  // Aim at the accessible course of a stacked wall, not the top tile.
+  private wallAt(cell: number, direction: number) {
+    const S = this.us.sim, n = S.nav;
+    const ray = new S.R.Ray({ x: n.x(cell), y: n.height[cell] + .8, z: n.z(cell) }, { x: 0, y: 0, z: direction });
+    const hit = S.w.castRay(ray, .95, true, undefined, undefined, undefined, undefined, col => {
+      const b = S.bodyOf(col);
+      return !b || (b.kind !== 'unit' && b.kind !== 'trap' && b.kind !== 'ladder');
+    });
+    const b = hit && S.bodyOf(hit.collider);
+    if (b && !b.gone && !b.frame && ['log', 'board', 'gate', 'stone'].includes(b.kind)) return b;
+  }
+
+  // Share an accessible weak point near the middle of the bellward wall.
+  private press(cells: number[], group: Person[]) {
+    const n = this.us.sim.nav;
+    const center = cells.reduce((sum, c) => sum + n.x(c), 0) / cells.length;
+    let best: { id: string; cell: number } | undefined, score = Infinity;
+    for (const cell of cells) {
+      if (this.regions[cell - n.w] === this.regions[cell]) continue;
+      const b = this.wallAt(cell, -1);
+      if (!b) continue;
+      const d = n.z(cell) + Math.abs(n.x(cell) - center) + (b.kind === 'stone' ? 4 : 0) - b.wear * 3;
+      if (d < score) { score = d; best = { id: b.id, cell }; }
+    }
+    if (best) for (const u of group) this.breach.set(u, best);
+  }
+
   private assign(region: number, group: Person[]) {
     const S = this.us.sim;
     const piles = this.piles.filter(p => this.regions[p.link.a] === region);
     const missing = (p: Pile) => p.levels.length - p.base.length;
     const spare = group.length - piles.reduce((n, p) => n + missing(p) + 2, 0);
+    const pocket = !piles.length && !this.us.war.reach(group[0]) ? this.pocket(region) : undefined;
     if (spare >= 3 && S.tick >= this.retry && piles.length < 4) {
       const lead = group.reduce((a, b) => a.z > b.z ? a : b);
-      const p = this.find(lead, spare, region, piles);
+      const p = this.find(lead, spare, region, piles) ??
+        (pocket ? this.find(lead, spare, region, piles, true) : undefined);
       if (p) {
+        p.confined = !!pocket;
         this.piles.push(p);
         piles.push(p);
         this.retry = S.tick + HZ;
       }
     }
-    if (!piles.length) return;
+    if (!piles.length) {
+      if (pocket) this.press(pocket, group);
+      return;
+    }
     // If casualties leave too few bodies, finish the most advanced pile first.
     const needed = (p: Pile) => Math.max(3 - p.base.length, missing(p) + 1);
     const active = piles.sort((a, b) => missing(a) - missing(b));
@@ -163,7 +236,9 @@ export class Horde {
     const broken = Math.abs(n.height[p.wall] - p.height) > .25 || n.blocked[0][link.b] ||
       n.blocked[0][link.a] || Math.abs(n.height[toe] - approach[1]) > .2 || !n.clear(link.a, toe, 0) ||
       base.some(u => !live(u) || u.hold > 3 || Math.hypot(u.vx, u.vz) > 2.8);
-    if (broken || t - p.last > HZ * 12) {
+    // If losses leave only the supports in a pocket, stop waiting for
+    // reinforcements and give them a chance to work on the obstruction.
+    if (broken || t - p.last > HZ * (p.confined ? 4 : 12)) {
       this.piles.splice(this.piles.indexOf(p), 1);
       for (const [u, target] of this.destination) if (target === p) this.destination.delete(u);
       this.retry = t + 120;
@@ -237,6 +312,16 @@ export class Horde {
     u.pose = ANIM.cower;
     return true;
   }
+  batter(u: Person) {
+    const target = this.breach.get(u), n = this.us.sim.nav;
+    if (!target) return false;
+    const b = this.us.sim.body(target.id);
+    if (!b || b.gone || (!n.blocked[0][target.cell] && this.us.war.reach(u))) return false;
+    u.mem.job = 'batter'; u.mem.piece = target.id;
+    this.us.go(u, n.blocked[0][target.cell] ? null : { x: n.x(target.cell), z: n.z(target.cell), r: .2, why: `Pushing against ${label(target.id)}` }, { fear: 0 });
+    return true;
+  }
+
   gather(u: Person) {
     const p = this.destination.get(u);
     if (!p || u.z < p.toe[2] - .5 || Math.abs(u.x - p.approach[0]) > 7 && this.us.war.reach(u)) return false;

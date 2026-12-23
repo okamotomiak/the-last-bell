@@ -4,8 +4,9 @@ import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { tieLock } from '../../sim/village.ts';
+import type { TrapPlan } from '../trapPlans.ts';
 import { preview } from '../preview.ts';
-import { SPEC, sizeOf, canFasten, contacts, stoneUnits, isStone, pairKey, type Scenario } from '../../sim/model.ts';
+import { SPEC, sizeOf, obb, canFasten, contacts, stoneUnits, isStone, pairKey, type Scenario } from '../../sim/model.ts';
 import { GRID, applyGhost, cycleFastening, ghosts, isPlacing, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
 import { alive, frameAt, placeAt, type Recording } from '../recording.ts';
 import { liftable, pickMore, pickToo, raise } from '../actions.ts';
@@ -17,7 +18,7 @@ import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import { useStress } from '../ui/Ropes.tsx';
 import { canMove, choose, hallOf, march, soldiers, squadOf, toggleOne } from '../squad.ts';
-import { hitBody, pickBody, pickBuild, rayFrom } from './pick.ts';
+import { hitBody, pickBody, pickBuild, rayBox, rayFrom } from './pick.ts';
 import { bindGround, groundDown, groundMove, groundUp } from './ground-input.ts';
 
 const P = new THREE.Vector3(), F = new THREE.Plane(), LIFT = 70;
@@ -42,7 +43,7 @@ export const turnPending = (by = 45) => act?.turn(by);
 /** Drops the waiting ghost, or whatever the mouse is dragging. The tool stays chosen. */
 export const cancelPending = () => act?.cancel() ?? false;
 
-type Down = { x: number; y: number; id: string | null; moved: boolean; /** from the finger to the foot of what it holds, in pixels */ grab?: [number, number]; /** a tripwire, plate or lever, moved without its trap */ trigger?: Handle };
+type Down = { x: number; y: number; id: string | null; moved: boolean; plan?: TrapPlan; /** from the finger to the foot of what it holds, in pixels */ grab?: [number, number]; /** a tripwire, plate or lever, moved without its trap */ trigger?: Handle };
 export function Pointer({ s }: { s: Scenario }) {
   const { camera, gl } = useThree(), tool = useGame(q => q.tool), yaw = useGame(q => q.yaw), roll = useGame(q => q.roll), lift = useGame(q => q.lift), snap = useGame(q => q.snap), fastening = useGame(q => q.fastenWith), wall = useGame(q => q.wall), bp = useGame(q => q.bp), phase = useGame(q => q.phase), aim = useRef<Aim | null>(null), from = useRef<Spot | null>(null), down = useRef<Down | null>(null), over = useRef(false), again = useRef<() => void>(() => {});
   useEffect(() => {
@@ -118,17 +119,44 @@ export function Pointer({ s }: { s: Scenario }) {
     const undo = () => { down.current = null; from.current = null; live.hide = null; live.slide = live.trigger = null; aim.current = before.aim; live.pending = before.pending; show([]); refresh(); };
     /** The point a dragging finger aims at climbs above it, so the ghost stays in sight. */
     const above = (e: PointerEvent, d: Down) => ({ clientX: e.clientX, clientY: e.clientY - LIFT * Math.min(1, Math.max(0, Math.hypot(e.clientX - d.x, e.clientY - d.y) - 8) / 30) });
+    // A blueprint is one placement, never a drag-to-build row. Let the camera
+    // own the press until release distinguishes a click from an orbit.
+    const heldPlan = () => G().tool === 'logroll' ? G().wall.plan : undefined;
+    const aimPlan = (e: PointerEvent, touch: boolean) => {
+      aim.current = pickBuild(rayFrom(e, el, camera), G().bp, s);
+      over.current = !touch;
+      wait(touch && !!aim.current);
+      refresh();
+    };
     const touchDown = (e: PointerEvent) => {
       const g = G(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); over.current = false; if (g.cinema) g.set({ cinema: false });
       if (fingers.size > 1) { if (!many) undo(); many = live.busy = true; mid = spread(); return; } before = { aim: aim.current, pending: live.pending }; const d: Down = (down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }); if (!building()) return;
+      d.plan = heldPlan();
+      if (d.plan) {
+        // Drag a part of the waiting preview to fine-tune it. Swipe elsewhere to orbit.
+        const ray = rayFrom(e, el, camera);
+        if (live.pending && aim.current && live.ghosts.some(h => h.piece && rayBox(ray, obb(h.piece), 0.12))) {
+          const [x, y] = project(aim.current.x, aim.current.y, aim.current.z);
+          d.grab = [x - d.x, y - d.y];
+          live.busy = true;
+        }
+        return;
+      }
       if (isPlacing(g.tool)) { live.busy = true; const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (h) { aim.current = h; live.pending = true; refresh(); } } else if (g.tool === 'select' && g.sel) { const t = triggerAt(e); if (t) { hold(e, d, t); return; } const on = pickBuild(rayFrom(e, el, camera), g.bp, s)?.id; if (!on || g.adding || !chosen(g).includes(on)) return; d.id = on; live.busy = true; const p = g.bp.pieces.find(x => x.id === on), u = p ? null : g.bp.units?.find(x => x.id === on), q = p ? project(p.x, p.y - sizeOf(p)[1] / 2, p.z) : u ? project(u.x, u.y, u.z) : null; if (q) d.grab = [q[0] - e.clientX, q[1] - e.clientY]; }
     };
     const touchMove = (e: PointerEvent) => {
       const f = fingers.get(e.pointerId), g = G(), d = down.current; if (!f) return; f.x = e.clientX; f.y = e.clientY; if (many) { if (fingers.size > 1) { const m = spread(), p = live.pinch; p.x += m.x - mid.x; p.y += m.y - mid.y; p.k *= mid.d / m.d; mid = m; } return; } if (!d) return; if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) d.moved = true; if (!building()) return;
-      if (isPlacing(g.tool)) { const h = pickBuild(rayFrom(above(e, d), el, camera), g.bp, s); if (h) { aim.current = h; live.pending = true; refresh(); } } else if (d.trigger) { if (d.moved) slide(above(e, d), d); } else if (d.id && d.moved) { const a = above(e, d), [x, y] = d.grab ?? [0, 0]; drag({ clientX: a.clientX + x, clientY: a.clientY + y }, d.id); }
+      if (d.plan && (!d.moved || !d.grab || d.plan !== heldPlan())) return;
+      if (isPlacing(g.tool)) {
+        const pt = d.grab ? { clientX: e.clientX + d.grab[0], clientY: e.clientY + d.grab[1] } : above(e, d);
+        const h = pickBuild(rayFrom(pt, el, camera), g.bp, s); if (h) { aim.current = h; live.pending = true; refresh(); } } else if (d.trigger) { if (d.moved) slide(above(e, d), d); } else if (d.id && d.moved) { const a = above(e, d), [x, y] = d.grab ?? [0, 0]; drag({ clientX: a.clientX + x, clientY: a.clientY + y }, d.id); }
     };
     const touchUp = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId)) return; if (many) { if (fingers.size > 1) mid = spread(); if (!fingers.size) many = live.busy = false; return; } const g = G(), d = down.current; down.current = null; live.busy = false; if (!d) return; if (!building()) { if (!d.moved) pick(e); return; }
+      if (d.plan) {
+        if (!d.moved && !d.grab && d.plan === heldPlan()) aimPlan(e, true);
+        return;
+      }
       if (isPlacing(g.tool)) { wait(live.ghosts.length > 0); return; } if (live.hide) { drop(); return; } if (d.trigger) { release(); live.trigger = null; return; } if (d.moved) return;
       if (g.tool === 'fasten') { tie(e); return; } if (g.tool === 'erase') { const id = under(e); if (id) erase(id); return; } const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (g.tool !== 'select') return; if (g.adding) { if (h?.id) pickMore(h.id); } else g.set({ sel: h?.id ?? null, squad: [] });
     };
@@ -142,7 +170,9 @@ export function Pointer({ s }: { s: Scenario }) {
 
     // ---- mouse and pen ----
     const onDown = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') { touchDown(e); return; } if (e.button !== 0 || !e.isPrimary) return; wait(false); const g = G(), r = rayFrom(e, el, camera); down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }; if (g.cinema) { g.set({ cinema: false }); return; } if (!building()) { if (e.shiftKey && canMove(g)) { live.busy = true; el.setPointerCapture(e.pointerId); } return; }
+      if (e.pointerType === 'touch') { touchDown(e); return; } if (e.button !== 0 || !e.isPrimary) return; if (!heldPlan()) wait(false); const g = G(), r = rayFrom(e, el, camera); down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }; if (g.cinema) { g.set({ cinema: false }); return; } if (!building()) { if (e.shiftKey && canMove(g)) { live.busy = true; el.setPointerCapture(e.pointerId); } return; }
+      down.current.plan = heldPlan();
+      if (down.current.plan) { el.setPointerCapture(e.pointerId); return; }
       const h = pickBuild(r, g.bp, s); aim.current = h; over.current = true; live.trigger = triggerAt(e);
       if (isPlacing(g.tool)) { if (!h) return; from.current = spotFor(brush(), h, g.bp, s); live.busy = true; el.setPointerCapture(e.pointerId); refresh(); }
       else if (g.tool === 'select' && (e.shiftKey || g.adding)) { live.busy = true; el.setPointerCapture(e.pointerId); }
@@ -153,9 +183,9 @@ export function Pointer({ s }: { s: Scenario }) {
     };
     // A blueprint waiting for Place belongs to the tap or keyboard nudge.
     // Moving a mouse to that button on a hybrid screen must not re-aim it.
-    const pendingPlan = () => live.pending && G().tool === 'logroll' && !!G().wall.plan;
+    const pendingPlan = () => live.pending && !!heldPlan();
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch' && pendingPlan() && !down.current) return;
+      if (e.pointerType !== 'touch' && !down.current && (pendingPlan() || (e.buttons && heldPlan()))) return;
       if (e.pointerType === 'touch') { touchMove(e); return; } const g = G(), d = down.current; over.current = true; mouse = e; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true; if (!building()) { if (d?.moved && live.busy) frameTo(d, e); return; }
       if (isPlacing(g.tool)) { if (d && !from.current) return; aim.current = pickBuild(rayFrom(e, el, camera), g.bp, s); refresh(); return; } if (g.tool === 'fasten') { const c = joint(e); live.joint = c ? pairKey(c.a, c.b) : null; el.style.cursor = c ? 'pointer' : ''; return; }
       if (!d) { live.trigger = triggerAt(e); el.style.cursor = live.trigger ? 'grab' : ''; } else if (d.trigger) { if (d.moved) { el.style.cursor = 'grabbing'; slide(e, d); } return; }
@@ -174,10 +204,16 @@ export function Pointer({ s }: { s: Scenario }) {
         return;
       }
       if (g.tool === 'select' && d.id && !d.moved && g.squad.length) g.set({ squad: [] });
+      if (d.plan) {
+        if (d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || d.plan !== heldPlan()) return;
+        // A click immediately after orbit must build the preview the player
+        // can see. The ground under the pointer may now be somewhere else.
+        if (live.pending || !live.ghosts.length) aimPlan(e, false);
+        if (build()) { aim.current = null; refresh(); }
+        return;
+      }
       if (f && isPlacing(g.tool)) {
-        // Leave the new assembly visible. Preview another copy only when
-        // the pointer moves, so a successful build doesn't read as an overlap.
-        if (build() && g.tool === 'logroll' && g.wall.plan) aim.current = null;
+        build();
         refresh();
       }
     };
@@ -188,7 +224,11 @@ export function Pointer({ s }: { s: Scenario }) {
     };
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
     const first = (e: PointerEvent) => { if (!groundDown(e, el, camera)) onDown(e); if (live.orbit) live.orbit.enabled = !live.busy && live.film === null; }; // runs before the controls see the press
-    const moved = (e: PointerEvent) => { if (!groundMove(e, el, camera)) onMove(e); }, lifted = (e: PointerEvent) => { if (!groundUp(e, el)) onUp(e); };
+    const moved = (e: PointerEvent) => {
+      if (!groundMove(e, el, camera)) onMove(e);
+      // Keep a slightly shaky click from nudging the camera before placement.
+      if (down.current?.plan && !down.current.moved) e.stopPropagation();
+    }, lifted = (e: PointerEvent) => { if (!groundUp(e, el)) onUp(e); };
     el.addEventListener('pointerdown', first, true); el.addEventListener('pointermove', moved); el.addEventListener('pointerup', lifted); el.addEventListener('pointercancel', stop); el.addEventListener('pointerleave', leave);
     return () => { el.removeEventListener('wheel', wheel, true); el.removeEventListener('pointerdown', first, true); el.removeEventListener('pointermove', moved); el.removeEventListener('pointerup', lifted); el.removeEventListener('pointercancel', stop); el.removeEventListener('pointerleave', leave); act = null; aim.current = null; live.ghosts = []; live.hide = null; live.busy = false; live.joint = null; wait(false); };
   }, [camera, gl, s]);
