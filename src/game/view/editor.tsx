@@ -8,7 +8,7 @@ import { preview } from '../preview.ts';
 import { SPEC, sizeOf, canFasten, contacts, stoneUnits, isStone, pairKey, type Scenario } from '../../sim/model.ts';
 import { GRID, applyGhost, cycleFastening, ghosts, isPlacing, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
 import { alive, frameAt, placeAt, type Recording } from '../recording.ts';
-import { liftable, pickToo, raise } from '../actions.ts';
+import { liftable, pickMore, pickToo, raise } from '../actions.ts';
 import { chosen, draggedAll, members, nudgedAll } from '../groups.ts';
 import { handles, moveTrigger, type Handle } from '../triggers.ts';
 import { onControl } from '../keys.ts';
@@ -130,7 +130,7 @@ export function Pointer({ s }: { s: Scenario }) {
     const touchUp = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId)) return; if (many) { if (fingers.size > 1) mid = spread(); if (!fingers.size) many = live.busy = false; return; } const g = G(), d = down.current; down.current = null; live.busy = false; if (!d) return; if (!building()) { if (!d.moved) pick(e); return; }
       if (isPlacing(g.tool)) { wait(live.ghosts.length > 0); return; } if (live.hide) { drop(); return; } if (d.trigger) { release(); live.trigger = null; return; } if (d.moved) return;
-      if (g.tool === 'fasten') { tie(e); return; } if (g.tool === 'erase') { const id = under(e); if (id) erase(id); return; } const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (g.tool !== 'select') return; if (g.adding) { if (h?.id) pickToo(h.id); } else g.set({ sel: h?.id ?? null, squad: [] });
+      if (g.tool === 'fasten') { tie(e); return; } if (g.tool === 'erase') { const id = under(e); if (id) erase(id); return; } const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (g.tool !== 'select') return; if (g.adding) { if (h?.id) pickMore(h.id); } else g.set({ sel: h?.id ?? null, squad: [] });
     };
     let mouse: { clientX: number; clientY: number } | null = null, last: { x: number; z: number } | null = null; const top = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
     /** Screen directions turned to the nearest yard direction. */
@@ -170,7 +170,7 @@ export function Pointer({ s }: { s: Scenario }) {
       // Shift adds pieces, one by one or with a box. A plain click on one of them goes back to that one.
       if (g.tool === 'select' && (e.shiftKey || g.adding || box)) {
         if (box) { frameTo(null); pickToo(...g.bp.pieces.filter(p => { const [x, y] = project(p.x, p.y, p.z); return !p.fixed && x >= Math.min(d.x, e.clientX) && x <= Math.max(d.x, e.clientX) && y >= Math.min(d.y, e.clientY) && y <= Math.max(d.y, e.clientY); }).map(p => p.id)); }
-        else if (!d.moved) { const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (h?.id) pickToo(h.id); }
+        else if (!d.moved) { const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (h?.id) pickMore(h.id); }
         return;
       }
       if (g.tool === 'select' && d.id && !d.moved && g.squad.length) g.set({ squad: [] });

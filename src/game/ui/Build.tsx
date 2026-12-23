@@ -187,7 +187,7 @@ function Together({ all }: { all: string[] }) {
     {all.length > 1 && <p><b>{one ? 'Group' : 'Selected'} of {all.length}</b> <span className="dim">{one ? 'Moves and turns as one.' : 'Group them to keep them together.'}</span></p>}
     <div>{all.length > 1 && <B n={one ? 'ungroup' : 'group'} label={one ? 'Ungroup' : 'Group'} text={one ? 'Ungroup' : 'Group'} k="group" go={regroup} />}
     <B n="more" label="Select more pieces" text="Add" on={adding} go={() => set({ adding: !adding })} /></div>
-    {adding ? <small className="dim">{touch ? 'Tap' : 'Click'} pieces to add them, or to take them out again.</small> : handles(bp, s).some(h => all.includes(h.p)) ? <small className="dim">Drag a ringed tripwire, plate or lever to move only that.</small> : !touch && all.length < 2 && <small className="dim">Or hold Shift and click, to group pieces.</small>}
+    {adding ? <small className="dim">{touch ? 'Tap' : 'Click'} pieces to add them, or to take them out again. {touch ? 'Double tap' : 'Double-click'} for everything similar.</small> : handles(bp, s).some(h => all.includes(h.p)) ? <small className="dim">Drag a ringed tripwire, plate or lever to move only that.</small> : !touch && all.length < 2 && <small className="dim">Or hold Shift and click, to group pieces.</small>}
   </div>;
 }
 export function Inspector() {

@@ -5,7 +5,7 @@ import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { cost, parseBlueprint, surfaceAt, type Blueprint, type Scenario } from '../src/sim/model.ts';
 import { WALL, applyGhost, ghosts, place, type Brush, type Spot } from '../src/game/editing.ts';
-import { chosen, draggedAll, group, grouped, members, nudgedAll, removeAll, turnedAll, ungroup } from '../src/game/groups.ts';
+import { chosen, draggedAll, group, grouped, members, nudgedAll, removeAll, similar, turnedAll, ungroup } from '../src/game/groups.ts';
 import { starterPlans } from '../src/game/starterPlans.ts';
 
 const sc: Scenario = { ...SCENARIOS.sandbox, terrain: [], impacts: [], groups: [], engines: [] };
@@ -78,4 +78,13 @@ test('a ready-made rack moves with its posts and its load', () => {
     assert.equal(ids.length, b.pieces.length); b = go(b, turnedAll(ids, { yaw: 90 }, go(b, nudgedAll(ids, 1, 0, b, sc)), sc));
     assert.equal(b.fastenings.length, n); assert.equal(saved(b).pieces.length, b.pieces.length);
   }
+});
+
+test('everything similar: loose stones find loose stones, a tower finds the other towers', () => {
+  let b = put(put(empty, 'watchtower', -4, 0, {}, 'mortar'), 'watchtower', 4, 0, {}, 'mortar');
+  for (const x of [-1.2, 0, 1.2]) b = put(b, 'stone', x, 4); b = put(b, 'post', 0, -4);
+  const loose = b.pieces.filter(p => members(p.id, b).length < 2 && p.kind === 'stone').map(p => p.id);
+  assert.equal(loose.length, 3); assert.deepEqual(similar(loose[0], b), loose);
+  const towers = similar('stone-1', b); assert.equal(towers.length, b.pieces.length - 4); assert.ok(!towers.some(i => loose.includes(i)));
+  assert.equal(similar(b.pieces.at(-1)!.id, b).length, 1); assert.deepEqual(similar('nothing', b), []);
 });

@@ -18,6 +18,7 @@ import { testLimit, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
 import { removePiece } from '../editing.ts';
 import { lengthOf } from '../ropeEditor.ts';
+import { alike } from '../groups.ts';
 import { deleteTrapPlan, validTrapPlan, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
 
 import { armPlan } from './TrapPlans.tsx';
@@ -228,11 +229,16 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       depth(0);
     }
   }
+  const tapped = useRef({ id: '', at: 0 });
   function select(id?: string, extend = false) {
     markLimit(undefined);
     reflectAt(undefined);
     const more = !!id && extend && bp.pieces.some((p) => p.id === id);
-    const list = more ? (ids.includes(id) ? ids.filter((k) => k !== id) : [id, ...ids]) : undefined;
+    // The second Shift-click in a row brings in everything of that sort.
+    const now = performance.now(),
+      twice = more && tapped.current.id === id && now - tapped.current.at < 400;
+    tapped.current = { id: more ? id : '', at: twice ? 0 : now };
+    const list = twice ? [...new Set([id, ...alike(id, bp.pieces), ...ids])] : more ? (ids.includes(id) ? ids.filter((k) => k !== id) : [id, ...ids]) : undefined;
     set((current) => ({ ...current, selected: more ? list?.[0] : id, group: list }));
     inspect(!!id && tool === 'select' && !more);
   }
@@ -559,7 +565,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     select: rope
       ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
       : part
-        ? 'Drag the part or its handles. Press G to move, R to rotate, S to resize. Shift-click selects several, Ctrl or Cmd A selects all.'
+        ? 'Drag the part or its handles. Press G to move, R to rotate, S to resize. Shift-click selects several, Shift and double-click everything similar, Ctrl or Cmd A selects all.'
         : 'Pick a part to move it, or a rope to change its knots and slack.',
     brace: brush.manual
       ? undefined

@@ -5,7 +5,7 @@ import { isTrap, type UnitKind, type V3 } from '../sim/model.ts';
 import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
-import { chosen, group, grouped, removeAll, turnedAll, ungroup } from './groups.ts';
+import { chosen, group, grouped, removeAll, similar, turnedAll, ungroup } from './groups.ts';
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
@@ -31,6 +31,12 @@ export const pickToo = (...ids: string[]) => {
   const g = G(), loose = ids.filter(i => g.bp.pieces.some(p => p.id === i && !p.fixed)), was = g.sel && g.bp.pieces.some(p => p.id === g.sel) ? chosen(g) : []; if (!loose.length) return;
   const off = loose.length === 1 && was.includes(loose[0]) ? chosen({ sel: loose[0], squad: [], bp: g.bp }) : [], now = off.length ? was.filter(i => !off.includes(i)) : [...new Set([...was, ...loose])];
   g.set({ squad: now, sel: off.length ? now[0] ?? null : loose[0] });
+};
+let tapped = { id: '', at: 0 };
+/** A click that adds to the selection. The second one in a row brings in everything similar. */
+export const pickMore = (id: string) => {
+  const g = G(), now = performance.now(), twice = tapped.id === id && now - tapped.at < 400; tapped = { id, at: twice ? 0 : now };
+  if (!twice) return pickToo(id); const has = chosen(g); pickToo(...similar(id, g.bp).filter(i => !has.includes(i)));
 };
 /** Makes one group of what is selected, or takes that group apart. */
 export const regroup = () => {

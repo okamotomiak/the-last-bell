@@ -1,6 +1,6 @@
 // Pieces that move as one. Pure functions, like the rest of editing.
 import {
-  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, isTrap, nextSet, obb, pairKey, placementError, restY, sizeOf, surfaceAt, suspensionError, wireError, isStone, unitError,
+  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, isTrap, nextSet, obb, pairKey, pieceLabel, placementError, restY, sizeOf, surfaceAt, suspensionError, wireError, isStone, unitError,
   type Blueprint, type Fastening, type OBB, type Piece, type Scenario, type Unit, type V3,
 } from '../sim/model.ts';
 import { remapGear } from '../sim/fittings.ts';
@@ -31,6 +31,16 @@ export function members(id: string, bp: Blueprint): string[] {
 export function chosen(g: { sel: string | null; squad: string[]; bp: Blueprint }): string[] {
   if (!g.sel) return [];
   return g.squad.includes(g.sel) ? [...new Set(g.squad.flatMap(i => members(i, g.bp)))] : members(g.sel, g.bp);
+}
+const named = (p: Piece) => pieceLabel(p.id, p).replace(/ \d+$/, '');
+/** Every piece of the same sort, whatever its size: all the stones, or all the posts. */
+export const alike = (id: string, pieces: Piece[]) => { const p = pieces.find(q => q.id === id); return p ? pieces.filter(q => named(q) === named(p)).map(q => q.id) : []; };
+/** The same in the yard, where groups stay whole: a loose stone finds the loose stones, a tower finds the other towers. */
+export function similar(id: string, bp: Blueprint): string[] {
+  const own = bp.pieces.filter(p => !p.fixed), mine = members(id, bp); if (mine.length < 2) return alike(id, own.filter(p => members(p.id, bp).length < 2));
+  const parts = (ids: string[]) => own.filter(p => ids.includes(p.id)).map(named).sort().join(), want = parts(mine), out = new Set<string>();
+  for (const p of own) if (!out.has(p.id)) { const all = members(p.id, bp); if (all.length === mine.length && parts(all) === want) for (const i of all) out.add(i); }
+  return [...out];
 }
 /** The upright box around several pieces. */
 export function boundsOf(list: Piece[]): OBB {
