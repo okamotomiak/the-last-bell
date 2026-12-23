@@ -137,7 +137,7 @@ export function golemBrain(us: Units, u: Person) {
   const was = u.mem.job === 'breach' ? S.body(u.mem.piece as string) : undefined, q = was && touch(was, 2.4); if (was && q) return hit(was, q);
   if (was && t < Number(u.mem.look ?? 0)) return; u.mem.look = t + 60;
   const n = S.nav, B = us.objective(u), memo = new Map<string, number>();
-  const through = (id: string) => { let k = memo.get(id); if (k === undefined) { const b = S.body(id); memo.set(id, k = b && breakable(b) && b.kind !== 'engine' ? 2 + chopTime(b) * (b.kind === 'stone' || b.kind === 'wedge' ? 2 : 1) : Infinity); } return k; };
+  const through = (id: string) => { let k = memo.get(id); if (k === undefined) { const b = S.body(id); memo.set(id, k = !b || !breakable(b) ? Infinity : b.kind === 'engine' ? 8 : 2 + chopTime(b) * (b.kind === 'stone' || b.kind === 'wedge' ? 2 : 1)); } return k; };
   const r = n.path(u.x, u.z, B[0], B[2], 1.6, u.size, u.seed, { through }), b = r.ok && r.breach.length ? S.body(r.breach[0]) : undefined;
   if (!b) return us.war.muster(u, 'Looking for a way through');
   const i = r.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > feet + .6), c = r.cells[Math.max(0, i - 1)], near = touch(b, 2.4);

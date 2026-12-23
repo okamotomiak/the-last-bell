@@ -7,7 +7,7 @@ import { S, type Surf } from './material.ts';
 
 export const COL = {
   bark: '#84603c', barkB: '#745236', cutWood: '#e2bd86', sawn: '#a97c49', sawnB: '#94693c', dark: '#4e3826', frame: '#5c4330',
-  stone: '#bdb7a6', block: '#a9a597', wedge: '#c4b795', rock: '#7a7a74', boulder: '#6b6963', mortar: '#d9d2bf',
+  stone: '#bdb7a6', block: '#a9a597', wedge: '#c4b795', rock: '#7a7a74', boulder: '#6b6963', golem: '#3d4034', mortar: '#d9d2bf',
   iron: '#3c444b', ironL: '#69737b', rope: '#cdb583', hide: '#7d5a3a', hideB: '#93704b',
   pitch: '#2a3439', chalk: '#e9e2cf', ochre: '#d6943c', verd: '#4f9c82', verdD: '#2f6b5a', ember: '#b8402a', emberD: '#7c2a20', soot: '#2b2523', skin: '#d9a781', bronze: '#c98f3c',
 };

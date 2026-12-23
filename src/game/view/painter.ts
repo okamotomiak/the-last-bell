@@ -448,7 +448,7 @@ export class Painter {
       case 'stone': {
         // The balls use their own recorded rigid body, never a projectile's launch offset.
         if (b.round || piece?.cargo || b.cargo || (b.parent && this.map.get(root)?.cargo)) {
-          pen.tint(C.boulder, 0.9 + seed * 0.2);
+          pen.tint(b.parent?.startsWith('golem') ? C.golem : C.boulder, 0.9 + seed * 0.2);
           B.boulder.put(M.compose(P, Q, S.set(...d).multiplyScalar(.5)));
           break;
         }

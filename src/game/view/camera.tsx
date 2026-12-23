@@ -15,6 +15,8 @@ import { meaning, typing } from '../keys.ts';
 import { calm, live } from './live.ts';
 import { landHeight } from './world.ts';
 
+// lets ?debug aim the camera from a script
+if (typeof window !== 'undefined' && 'lb' in window) Object.assign(window.lb as object, { live });
 const P = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), F = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), FOV = 40;
 /** Pulls back along a direction until the castle, the bell and the way in all fit, whatever the shape of the window. */
 export function frame(s: Scenario, aspect: number, side: boolean, cam = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 900)) {

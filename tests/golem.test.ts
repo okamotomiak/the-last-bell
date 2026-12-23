@@ -61,6 +61,12 @@ for (const [name, bp] of [['wood', () => D('timber', posts())], ['stone', () => 
   } finally { s.free(); }
 });
 
+test('engines standing across the whole yard do not make it give up', () => {
+  const bp = D('timber', stones(4), 'mortar'); for (const x of [-2.4, 0, 2.4]) bp.pieces.push({ id: `ballista-${bp.pieces.length}`, kind: 'ballista', x, y: .45, z: -4.2, yaw: 0 });
+  const s = new Simulation(RAPIER, bp, yard([]));
+  try { settle(s); const g = bring(s, 0, 3); let swung = false; for (let t = 0; t < 700 && !swung; t++) { s.step(); swung = g.act?.kind === 'strike' || g.act?.kind === 'quake'; } assert.ok(swung, g.reason); } finally { s.free(); }
+});
+
 test('golems are rare, late, paid for by the wave, and wounds read as stone', () => {
   for (const level of ['easy', 'normal', 'hard'] as const) for (const village of [true, false]) {
     let seen = 0; for (let n = 1; n <= 40; n++) { const k = creatures('fantasy', n, level, village).golem ?? 0; if (n < 6) assert.equal(k, 0); assert.ok(k <= 3); seen += +(k > 0); }
