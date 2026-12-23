@@ -36,7 +36,9 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
   flinch: { y: -.05, z: -.06, x: .05, bend: -.1, neck: .1, headYaw: -.22, headRoll: .1, jaw: .8, ears: 1 },
 };
 /** How far it lies over in the end, how many seconds after its flank its head strikes the ground, and how far out from its middle the boards lie. */
-const LEANS = 1.12, NODS = .12, CLEAR = 1.35;
+const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
+/** How long the platform takes to break up, in seconds. */
+const BREAKS = 20 / HZ;
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
 const KNELT: [number, number, number, number, number] = [.03, .3, -.3, 2.3, .3];
 
@@ -107,14 +109,14 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   p.roll -= side * (LEANS * over - .07 * bounce); p.x += side * .8 * over; p.y += .14 * over + .11 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
   // The neck trails the falling body a little, sinks with it faster and faster in one flow and strikes the ground a moment later than the shoulder.
   const drag = .6 * s(over, .05, .5) * (1 - s(q, -.6, -.1)), slap = q > NODS ? Math.exp(-(q - NODS) * 9) * Math.sin((q - NODS) * 22) : 0, down = clamp((q + .5) / (NODS + .5), 0, 1) ** 5;
-  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.headRoll -= side * (.48 * down - .06 * slap); p.neck += .42 * down - .1 * drag - .04 * slap; p.head -= .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
-  // The legs under it come out from below its flank as it settles on them and lie there, the hind one folded forward along it: a hip does not open sideways past its own back. The other two hang down its belly, and kick a last time.
+  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.headRoll -= side * (.12 * down - .06 * slap); p.neck += .62 * down - .1 * drag - .04 * slap; p.head -= .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
+  // As it goes over, its feet are swept off the ground on the side of its belly. The two underneath lie along the grass, the two on top come down on them, slack, and kick a last time.
   for (let i = 0; i < 4; i++) {
-    const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .1 : .05, low ? .8 : .85), fore = i < 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
-    const to = low ? fore ? [1.12, .16, .62, .5, .5] : [.6, .16, 1.1, .3, .4] : fore ? [-.95, .3 - .1 * rest, .3 + kick, .9, .6] : [-.95, .3 - .1 * rest, .3 + kick, .6, .5];
-    paw[0] += (p.x + side * to[0] - paw[0]) * w; paw[1] += (to[1] - paw[1]) * w; paw[2] += (rig.home[i].z + to[2] - paw[2]) * w; paw[3] += (to[3] - paw[3]) * w; paw[4] += (to[4] - paw[4]) * w; paw[6] += ((low ? side * .9 : 0) - paw[6]) * w;
+    const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .3 : .2, low ? .85 : .95), fore = i < 2, drop = clamp((t - f + .1) / .45, 0, 1) ** 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
+    const to = low ? [-1.5, .02, fore ? .3 : .12, .3, .3] : [-1.46, .85 - .55 * drop, (fore ? -.1 : .35) + kick, .6, .5];
+    paw[0] += (p.x + side * to[0] - paw[0]) * w; paw[1] += (to[1] - paw[1]) * w; paw[2] += (rig.home[i].z + to[2] - paw[2]) * w; paw[3] += (to[3] - paw[3]) * w; paw[4] += (to[4] - paw[4]) * w; paw[6] += -paw[6] * w;
   }
-  rig.tip = -side * .2 * s(over, .2, 1);
+  rig.tip = -side * LEANS * s(over, .2, 1);
   // The tail stands off from the fall, then drops and slaps the ground.
   p.tail += .19 * rest - .42 * hind * (1 - flat); p.tailYaw += side * (.55 * swell(t, f * .5, f, f + .1, f + .6) - .42 * s(t, f + .1, f + .62) + .06 * Math.exp(-Math.max(0, t - f - .62) * 7) * Math.sin(Math.max(0, t - f - .62) * 20));
   const breath = (at: number, deep: number) => deep * Math.exp(-(((t - at) / .42) ** 2));
@@ -124,19 +126,21 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
 /** The platform `t` seconds after the death blow. Its straps slip as the beast goes over, so its low rail meets the ground just as the flank does. Then it bursts:
  *  every board and post flies off on its own, turns over in the air and lies flat where it comes down. Returns whether it has burst. */
 function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: number) {
-  const back = rig.id.spine2, deck = rig.id.deck, q = t - FALLS / HZ + 1 / HZ; if (deck === undefined) return false;
+  const back = rig.id.spine2, deck = rig.id.deck, crushed = t - FALLS / HZ + 1 / HZ; if (deck === undefined) return false;
   const slip = s(t, FALLS / HZ * .6, FALLS / HZ), D = rig.at[deck], Dq = rig.turn[deck];
   tiltQ.setFromAxisAngle(ahead, -side * .16 * slip); Dq.copy(rig.turn[back]).multiply(tiltQ); D.copy(rig.rest[deck]).sub(rig.rest[back]).applyQuaternion(rig.turn[back]).add(rig.at[back]);
   if (slip) { // down the flank, as far as there is room under it
     let low = Infinity; for (const x of [.8, -.8]) for (const y of [-.05, HIGH]) for (const z of [1, -1]) low = Math.min(low, O.set(x, y, z).applyQuaternion(Dq).y); O.set(side, 0, 0).applyQuaternion(Dq);
     if (O.y < -.2) D.addScaledVector(O, Math.min(1.2, Math.max(0, D.y + low - ground) / -O.y) * slip);
   }
-  const burst = q > 0;
+  const burst = crushed > 0;
   for (let i = 0; i < PARTS.length; i++) {
-    const { half } = PARTS[i], j = rig.id[BOARD[i]], at = rig.at[j], turn = rig.turn[j], h = (k: number) => hash(seed * 97 + i * 5, k); at.copy(PARTS[i].at).applyQuaternion(Dq).add(D); turn.copy(Dq); if (!burst) continue;
+    const { half } = PARTS[i], j = rig.id[BOARD[i]], at = rig.at[j], turn = rig.turn[j], h = (k: number) => hash(seed * 97 + i * 5, k); at.copy(PARTS[i].at).applyQuaternion(Dq).add(D); turn.copy(Dq);
+    // it breaks up from the rail that lies underneath, and the last board comes away a third of a second after the first
+    const late = clamp(.5 - side * PARTS[i].at.x / 1.48 + .2 * (h(11) - .5), 0, 1), q = crushed - BREAKS * late; if (q <= 0) continue;
     // thinnest side up, its length wherever it swung to
     const thin = half.x < half.y ? half.x < half.z ? 0 : 2 : half.y < half.z ? 1 : 2, long = half.x > half.z ? half.x > half.y ? 0 : 1 : half.z > half.y ? 2 : 1, lie = ground + half.getComponent(thin) + .012 * (i % 4);
-    const y0 = Math.max(at.y, lie), vy = .5 + 2 * h(1), T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
+    const y0 = Math.max(at.y, lie), vy = (.5 + 2 * h(1)) * (1 - .9 * late), T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
     // the way it flies: out from the flank and off to the nearer end, so the middle is left to those who fell there
     const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), sway = h(5) * 3 - 1.5, far = side * at.x - CLEAR - half.getComponent(long) * Math.cos(sway), vx = far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
     dir.setFromEuler(euler.set(0, sway + (long === 0 ? 0 : Math.PI / 2 * Math.sign(h(6) - .5)), 0)); turnQ.setFromAxisAngle(ahead, 0);

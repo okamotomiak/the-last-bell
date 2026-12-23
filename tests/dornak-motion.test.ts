@@ -125,11 +125,18 @@ test('the platform is drawn whole until it bursts, then every board and post lie
   });
 });
 
-test('when it lies dead a foreleg and a hind leg stick out on the side it fell to', async () => {
-  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(400); const back = s.joint('spine2').x;
-  for (const [n, out] of [['toesL', .8], ['padL', .45]] as const) assert.ok(s.joint(n).x - back > out, `${n} is hidden under it, ${(s.joint(n).x - back).toFixed(2)} m out`);
+test('dead it lies flat on its flank, with all four legs out on the side of its belly', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(400); const back = s.joint('spine2').x, up = v.set(0, 1, 0).applyQuaternion(s.rig().turn[s.rig().id.spine2]).y; assert.ok(Math.abs(up) < .2, `its back points ${up.toFixed(2)} up`);
+  for (const n of ['toesL', 'toesR', 'padL', 'padR']) { const at = s.joint(n); assert.ok(back - at.x > .9 && at.y < .75, `${n} is folded under it or stands up: ${(back - at.x).toFixed(2)} m out, ${at.y.toFixed(2)} m up`); }
   // a knee bends forward. With the leg straight out to the side it was turned inside out
   for (const k of ['L', 'R']) { const by = s.joint('shin' + k).z - s.joint('thigh' + k).z; assert.ok(by > .05, `knee ${k} is ${by.toFixed(2)} m ahead of its hip`); }
+});
+
+test('the platform breaks up board after board, from the rail it falls on', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), seat = PARTS.map(() => 0), of = (i: number) => s.joint(BOARD[i]).distanceTo(s.joint('spine2'));
+  s.draw(90 + FALLS); const held = PARTS.map((_, i) => of(i)); for (let t = 90 + FALLS; t < 90 + FALLS + 40; t++) { s.draw(t); PARTS.forEach((_, i) => { if (!seat[i] && Math.abs(of(i) - held[i]) > .05) seat[i] = t - 90 - FALLS; }); }
+  const low = seat.filter((_, i) => PARTS[i].at.x > .6), high = seat.filter((_, i) => PARTS[i].at.x < -.6), mean = (a: number[]) => a.reduce((x, y) => x + y) / a.length; if (process.env.SHOW) console.log('boards go at', seat.join());
+  assert.ok(mean(high) - mean(low) > 10, `the low rail goes at ${mean(low).toFixed(0)}, the high one at ${mean(high).toFixed(0)}`); assert.ok(new Set(seat).size > 7, 'they go together');
 });
 
 test('it gets up haunches first, and one front knee after the other', async () => {
