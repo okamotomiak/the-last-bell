@@ -43,6 +43,8 @@ const aim = (list: readonly Exchange[], i: number) => {
 
 /** Drawn as a beast: the dog and the bear of the castle, and the zombie bear of the horde. */
 const wild = (b: BodyMeta) => !!b.animal || b.type === 'zombear';
+/** Where in its strike the zombie bear's hind paws are set for the blow. */
+const SET = .36;
 const round = [0, 0], spots = new Float64Array(8);
 const p = newPose(), shift = LEGS.map(() => new Float64Array(4));
 
@@ -244,7 +246,17 @@ export class AnimalMotion {
     const mauls = undead && (phase > 0 || code === ANIM.strike) && !action, inn = fresh ? s(phase, 0, .16) : 1, out0 = code === ANIM.strike ? 1 : 1 - s(phase, .72, .98), engaged = mauls ? inn * out0 * active : 0;
     if (mauls) {
       const by = stand(gap0, skin);
-      for (let i = 0; i < 4; i++) { const at = [.06, 0, .04, .1][i], w = (fresh ? step(phase, at, at + .13) : 1) * (code === ANIM.strike ? 1 : 1 - step(phase, .7 + at, .7 + at + .15)); move(i, by * w * active, .09); if (i > 1) shift[i][3] = .85 * s(phase, .2, .32) * (1 - s(phase, .62, .75)); } // it throws itself in off both hind paws
+      for (let i = 0; i < 4; i++) { const at = [.06, 0, .04, .1][i], w = (fresh ? step(phase, at, at + .13) : 1) * (code === ANIM.strike ? 1 : 1 - step(phase, .7 + at, .7 + at + .15)); move(i, by * w * active, .09); if (i > 1) shift[i][3] = .85 * s(phase, .42, .5) * (1 - s(phase, .62, .75)); } // it throws itself in off both hind paws
+      // Its weight is on both hind paws from the top of its rise until the blow is spent: they stand where they stood then, and only step round after it.
+      if (live && active && phase > SET - .1 && phase < SET + .42) {
+        const track = this.track(k, rig, b.slot, seed, r!), at = Math.max(r!.frames[0].tick, tick - (phase - SET) * beat);
+        track.at(r!.frames, b.slot, frameAt(r!, at), at).paw.forEach((q, i) => { spots[i * 2] = q.x; spots[i * 2 + 1] = q.z; });
+        track.at(r!.frames, b.slot, frameAt(r!, tick), tick);
+        for (let i = 2; i < 4; i++) {
+          const q = travel.paw[i], dx = spots[i * 2] - q.x, dz = spots[i * 2 + 1] - q.z, w = s(phase, SET - .1, SET) * (1 - s(phase, SET + .24 + (i - 2) * .04, SET + .38 + (i - 2) * .04)) * active;
+          q.x += dx * w; q.z += dz * w; shift[i][1] += Math.min(.1, Math.hypot(dx, dz) * 1.4) * 4 * w * (1 - w);
+        }
+      }
     } else if (!dog && phase > 0 && !action) {
       const want = clamp(gap - 1.42, -.56, .06);
       ahead = want * active * s(phase, 0, .24) * (1 - s(phase, .67, .97));
@@ -285,7 +297,7 @@ export class AnimalMotion {
       add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .2 : .68) * attack), side);
       if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake, thrash);
       else if (action) this.maul(rig, action, grip, phase, tick, active, side);
-      else if (undead) { savage(p, rig, phase, active, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .4, .52) * (1 - s(phase, .58, .68)); } // both hind paws carry the blow
+      else if (undead) { savage(p, rig, phase, active, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .46, .54) * (1 - s(phase, .58, .68)); } // both hind paws carry the blow
       else this.swipe(rig, phase, active, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side);
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
       if (loose && !dead) for (let i = 0; i < 4; i++) lift(p, rig, i, i < 2 ? [.02, .05, .02, .7, .6] : [.02, .05, -.04, .5, .5], loose);

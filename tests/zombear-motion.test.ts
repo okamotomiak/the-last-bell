@@ -233,3 +233,16 @@ test('climbing it sags between two heaves, its claws are heard once for a new ho
   assert.ok(heard >= 3 && heard <= 9, `${heard} scrapes for one climb`); assert.ok(sag > .03, `it never sinks back: ${sag.toFixed(3)}`); assert.ok(back < .1, `a forepaw waves ${back.toFixed(2)} m off its hold and back`);
 });
 const trail: T.Vector3[][] = [[], []];
+
+test('the blow of a paw is a hook: the chest turns well into it, and the hind paws do not skate under it', async () => {
+  const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit'); let most = 0;
+  for (const h of hits) {
+    const yaw = (t: number) => { v.draw(t); const d = v.joint('upperL').sub(v.joint('upperR')); return Math.atan2(d.z, d.x); }; let lo = Infinity, hi = -Infinity, base = yaw(h.tick - 12), was: T.Vector3[] = [], skid = 0;
+    for (let t = h.tick - 12; t < h.tick + 6; t++) {
+      const y = Math.atan2(Math.sin(yaw(t) - base), Math.cos(yaw(t) - base)); lo = Math.min(lo, y); hi = Math.max(hi, y);
+      const now = ['padL', 'padR'].map(v.joint); if (was.length) skid += now.reduce((m, p, i) => m + (p.y < .1 && was[i].y < .1 ? Math.hypot(p.x - was[i].x, p.z - was[i].z) : 0), 0); was = now;
+    }
+    most = Math.max(most, hi - lo); assert.ok(skid < .2, `the hind paws skate ${skid.toFixed(2)} m under the blow at ${h.tick}`);
+  }
+  assert.ok(most > 1.4, `the chest turns only ${most.toFixed(2)}`);
+});
