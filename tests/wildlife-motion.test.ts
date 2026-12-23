@@ -8,6 +8,8 @@ import {applyTest,DesignTest} from '../src/game/designerTest.ts';
 import {starterPlans} from '../src/game/starterPlans.ts';
 import {frameAt,indexOf,newRecording,pose,POSE} from '../src/game/recording.ts';
 import {AnimalMotion,mouth,type AnimalModel} from '../src/game/view/animalMotion.ts';
+import {dogPose} from '../src/game/view/dogPose.ts';
+import {Duels} from '../src/game/view/duels.ts';
 import {loader} from '../src/game/view/gltf.ts';
 
 await R.init();
@@ -72,6 +74,40 @@ for(const k of ['dog','bear'] as const){
       const pos=new T.Vector3().setFromMatrixPosition(mouth(mesh,new T.Matrix4(),hit.tick,contact.stamp));
       const jaw=mesh.getVertexPosition(mesh.userData.muzzle,new T.Vector3()).applyMatrix4(mesh.matrix);
       assert.ok(Math.abs(jaw.distanceTo(pos)-.019)<1e-5);
+      const duels=new Duels(),foe=new Float32Array(POSE);
+      const pads=()=>{
+        const g=mesh.geometry.attributes.position,low=[Infinity,Infinity,Infinity,Infinity];
+        for(let i=0;i<g.count;i++){
+          if(g.getY(i)>.08 || Math.abs(g.getX(i))<.058)continue;
+          const paw=(g.getZ(i)>0?2:0)+(g.getX(i)>0?1:0);
+          low[paw]=Math.min(low[paw],mesh.getVertexPosition(i,jaw).applyMatrix4(mesh.matrix).y);
+        }
+        return low;
+      };
+      sample(hit.tick-6);
+      assert.ok(weight('spring')>.5 && weight('gape')>.7);
+      assert.ok(pads().every(y=>y>.08 && y<.5),'four paws leave the ground');
+      const tug=sample(hit.tick+7);
+      assert.ok(weight('brace')>.85 && weight('catch')>.98);
+      assert.ok(pads().every(y=>Math.abs(y)<.023),'plant both pairs of paws during the pull');
+      for(const age of [0,3,7,11]){
+        const tick=hit.tick+age,fi=frameAt(r,tick);
+        sample(tick,false);
+        assert.ok(pose(r,hit.to,tick,fi,foe));
+        duels.prepare(r,idx,tick,fi);
+        const bite=duels.get(hit.to)?.bite;
+        assert.equal(bite?.hold,1);
+        assert.equal(weight('bite'),1);
+        if(age===7)assert.ok(bite!.pull>.95);
+        mesh.getVertexPosition(mesh.userData.muzzle,jaw).applyMatrix4(mesh.matrix);
+        const distance=Math.hypot(jaw.x-foe[0],jaw.z-foe[2]);
+        assert.ok(distance>.09 && distance<.22 && jaw.y>.34 && jaw.y<.7,'stay at the near leg');
+      }
+      sample(hit.tick+15);
+      assert.ok(weight('gape')>.7,'open before moving away');
+      sample(hit.tick+20);
+      assert.equal(weight('bite'),0);
+      assert.deepEqual(sample(hit.tick+7),tug,'direct seek into a pull');
     }
     sample(hit.tick+90);
     assert.deepEqual(sample(hit.tick),contact);
@@ -88,3 +124,18 @@ for(const k of ['dog','bear'] as const){
     assert.equal(weight('rest'),1);
   });
 }
+
+test('only a confirmed dog bite can pull a standing opponent within reach',()=>{
+  const hit={tick:110,to:2,from:3,bash:false,pos:[0,0,0],result:'hit'} as const;
+  for(const result of ['parry','block','evade','windup','hit'] as const){
+    const event={...hit,pos:[0,0,0] as [number,number,number],result};
+    const missed=result!=='hit';
+    const p=dogPose(event,117,.42,.8)!;
+    assert.equal(p.pull,missed?0:1);
+    assert.equal(p.hold,missed?0:1);
+    assert.equal(dogPose(event,117,.42,1.5)!.pull,0);
+    assert.equal(dogPose(event,117,.42,.8,111)!.hold,0);
+    assert.equal(dogPose(event,109,.42,.8),undefined);
+    if(result!=='windup')assert.equal(dogPose(event,129,.42,.8),undefined);
+  }
+});

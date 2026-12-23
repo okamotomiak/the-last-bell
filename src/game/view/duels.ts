@@ -3,11 +3,13 @@
 import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
 import { LEAD } from './response.ts';
+import { dogPose, type DogPose } from './dogPose.ts';
 import { alive, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 export interface Duel {
   swing?: Exchange;
   incoming?: Exchange;
+  bite?: DogPose;
   /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   guard: number;
@@ -37,6 +39,7 @@ export class Duels {
     }
     d.guard = d.reaction = d.weight = d.focus = 0;
     d.incoming = d.swing = d.lands = undefined;
+    d.bite = undefined;
     this.active.set(slot, d);
     return d;
   }
@@ -67,7 +70,9 @@ export class Duels {
       const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
       if (gap < .15 || gap > 1.85 || Math.abs(b[1] - a[1]) > 1.1) continue;
       const yaw = Math.atan2(dx, dz);
-      const strength = ready ? smooth(p, .18, .52) : 1 - smooth(age, 1, 19);
+      const bite = src.animal === 'dog' && (ready || e.result === 'hit') && (ix.down.get(src.id) ?? Infinity) > tick
+        ? dogPose(e, tick, p, gap) : undefined;
+      const strength = ready ? smooth(p, .18, .52) : Math.max(bite?.hold ?? 0, 1 - smooth(age, 1, 19));
       if (p >= 0 && p < 1 && (ready || p > .45)) {
         const attacker = this.member(e.from);
         attacker.swing = e;
@@ -85,6 +90,7 @@ export class Duels {
       const target = this.member(e.to);
       if (strength >= target.guard) {
         target.incoming = e;
+        target.bite = bite;
         target.guard = strength;
         target.reaction = ready ? 0 : smooth(age, 0, 4) * strength;
       }

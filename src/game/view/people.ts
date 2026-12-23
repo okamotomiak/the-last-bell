@@ -933,14 +933,14 @@ function fight(type: string, p: number, d: Duel, scale: number) {
   const distance = (d.gap * .5 + Math.min(.15, Math.max(0, .54 - d.gap * .5))) / scale;
   const height = (1.32 + d.height) / scale;
   const bash = attack?.bash, parry = incoming?.result === 'parry' ||
-    (incoming?.result === 'windup' && (weapon === 'longsword' || weapon === 'axe'));
+    (!d.bite && incoming?.result === 'windup' && (weapon === 'longsword' || weapon === 'axe'));
   const guard = d.guard, impact = incoming?.result === 'hit';
   const contact = attack ? seg(p, .34, .55) * (1 - seg(p, .58, .83)) : 0;
   const wind = attack ? seg(p, .02, .34) * (1 - seg(p, .34, .53)) : 0;
   const open = attack?.result === 'hit' ? seg(p, .55, .64) * (1 - seg(p, .65, .85)) : 0;
   const reverse = attack && (attack.tick + attack.from) % 3 === 1 ? -1 : 1;
   const beat = parry && guard > contact ? guard : contact;
-  const brace = guard * (impact ? 1 - recoil : 1);
+  const brace = d.bite ? guard : guard * (impact ? 1 - recoil : 1);
   const shove = bash ? contact : 0;
   // Feet stay staggered as the weight goes from the back leg to the front.
   if (attack) {
@@ -984,7 +984,25 @@ function fight(type: string, p: number, d: Duel, scale: number) {
       grip(mix(x, .32 * cut + .13, level), mix(y, (d.cleave ?? 0) / scale + .14 * back, level), mix(z, .55 - .22 * low, level), mix(pitch, -.02 - .5 * back + .19 * low, level), mix(yaw, 1.5 * cut, level), reverse * .17 * raised, 1, two ? 1 : 0);
     }
   }
-  if (incoming) {
+  if (d.bite) {
+    // Track the low approach. Only a recorded bite pulls the near knee.
+    // Catch the weight with the opposite boot before resuming the swing.
+    const { side, reach, pull, step, hold, settle } = d.bite;
+    const caught = Math.max(reach, hold);
+    const right = side > 0;
+    const thigh = right ? RH : LH, knee = right ? RK : LK;
+    const other = right ? LH : RH, support = right ? LK : RK;
+    J[HP] += .36 * caught + .1 * pull;
+    J[HW] -= side * .12 * caught;
+    J[TP] += .08 * caught - .24 * settle + .37 * pull;
+    J[TY] += side * (.32 * settle - .21 * step);
+    J[TR] += side * (.16 * pull - .13 * step);
+    J[thigh] = mix(J[thigh], -.09 - .42 * pull, caught);
+    J[knee] = mix(J[knee], .18 + .69 * pull, caught);
+    J[other] = mix(J[other], -.14 + .28 * step, settle);
+    J[support] = mix(J[support], .3 + .53 * step, settle);
+    J[GY] += .1 * settle;
+  } else if (incoming) {
     const hard = incoming.bash ? 1.42 : 1;
     J[TP] -= recoil * hard * (impact ? .37 : .17);
     J[HP] -= recoil * (impact ? .26 : .1);
@@ -1002,8 +1020,10 @@ function cover(d: Duel, strength: number, scale: number, tower: boolean) {
   const bash = d.swing?.bash && !d.guard, push = d.incoming?.bash;
   const plane = (d.gap * .5 + Math.min(.15, Math.max(0, .54 - d.gap * .5))) / scale;
   const z = clamp(plane - .032 + (bash ? .06 : 0) - .095 * d.reaction, .32, .64);
-  joint(boardTarget, R0, bash || push ? .06 : .16,
-    (tower ? 1.12 : 1.27 + d.height) / scale, z, tower ? -.18 : -.045, .05 + .18 * d.reaction);
+  // Sweep the shield out of the way instead of clipping the dog's ears.
+  const clear = d.bite ? Math.max(d.bite.spring,d.bite.reach) : 0;
+  joint(boardTarget, R0, bash || push ? .06 : .16 + .17 * clear,
+    ((tower ? 1.12 : 1.27 + d.height) + .22 * clear) / scale, z, tower ? -.18 : -.045, .05 + .18 * d.reaction + .32 * clear);
   SH.decompose(O, boardQ, SV);
   boardTarget.decompose(T, boardTurn, V1);
   SH.compose(O.lerp(T, strength), boardQ.slerp(boardTurn, strength), SV);
