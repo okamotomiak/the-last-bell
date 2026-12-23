@@ -369,6 +369,14 @@ test('a rock on somebody never leaves every limb straight, and one that only bre
   let sparks = 0, dust = 0; const fx = Object.assign(Object.create(Particles.prototype), { chips() { }, dust() { dust++; }, sparks() { sparks++; } }) as { thump(t: object, s: number, k: number): void }, thump = (y: number) => fx.thump({ p: [0, y, 0], v: [0, -5, 0], power: 1.5, slot: 0, stone: true, tick: 0 }, 0, 1);
   thump(.36); assert.deepEqual([sparks, dust], [0, 1], 'a rock on grass throws up dust and no sparks'); thump(1.5); assert.equal(sparks, 1);
 });
+test('a blade that cuts someone apart starts from behind the hip and runs on round past the other side', () => {
+  for (const [type, part, want] of [['footman', 'body', (f: Fate) => f.half], ['axeman', 'head', (f: Fate) => f.off === 'head']] as const) {
+    const { r, t: T } = when(cutDown(type, part), want), s = studio(r); let back = -9, on = -9;
+    for (let t = T - 45; t < T + 20; t++) { const m = s.at(t).get('b longsword')!, tip = spot(m, 0, 0, 1.17); if (t < T - 40) continue; // the one who strikes stands at z 1.08 and looks down it
+      if (t < T - 6 && tip.x > .8) back = Math.max(back, tip.z); if (t > T && tip.x < -.8) on = Math.max(on, tip.z); if (t < T - 8) assert.ok(tip.distanceTo(spot(m)) > .5 && Math.hypot(spot(m).x, spot(m).z) > .6, 'the hilt stays off him till then'); }
+    assert.ok(back > 1.6, `drawn back only to ${back}`); assert.ok(on > 1.08, `the blade stops at ${on}, not past his own side`);
+  }
+});
 test('whoever is shot off a wall does not hop off it, and a leg breaks on the sound, as it lands', () => {
   const { r, t: T, f } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), s = studio(r);
   for (let t = T - 4; t < T + 24; t++) { const k = s.at(t), low = Math.min(...['a shin', 'a shin 2'].map(n => spot(k.get(n)!, 0, -.42).y)); assert.ok(low < f.at![1] + .06, `${t - T} ticks after it both boots are ${low - f.at![1]} m off the wall`); }
