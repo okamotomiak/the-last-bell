@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
+import { snapped } from '../src/game/view/deaths.ts';
 import { fateAt } from '../src/game/view/gore.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
 
@@ -83,4 +84,11 @@ test('a falling deck bursts only the heads that are under it', async () => {
   pose(r, slot, T - 1, frameAt(r, T - 1), P); const deck = new Matrix4().compose(new Vector3(P[0], P[1], P[2]), new Quaternion(P[3], P[4], P[5], P[6]), new Vector3(1, 1, 1)).invert(), seen = s.at(T - 1);
   for (const [id] of hit) { const head = new Vector3(0, .12, 0).applyMatrix4(seen.get(`${id} #1`)!).applyMatrix4(deck); if (!fateAt(r, id, T)!.burst) continue; burst++; assert.ok(Math.abs(head.x) < dims[0] / 2 + .1 && Math.abs(head.z) < dims[2] / 2 + .1, `${id} bursts ${(Math.abs(head.z) - dims[2] / 2).toFixed(2)} m in front of the deck`); }
   assert.ok(burst > 1, `${burst} heads burst`); s.painter.dispose();
+});
+test('a neck breaks within two ticks of the crack', () => {
+  const r = staged(2), [id, d] = [...indexOf(r).down][0], f = fateAt(r, id, d + 60)!; assert.ok(snapped(new Matrix4(), f.neck! + 2, f, .2).by > .45 && snapped(new Matrix4(), f.neck!, f, .2).by > .05, `${snapped(new Matrix4(), f.neck! + 2, f, .2).by}`);
+});
+test('the axe of a beheaded man lies beside him and not beside his head', async () => {
+  const r = staged(6), [id, d] = [...indexOf(r).down][0], s = await studio(r), w = s.at(d + 120), at = (k: string) => new Vector3().setFromMatrixPosition(w.get(`${id}${k}`)!), axe = at(' axe'), head = at('~ #1');
+  assert.ok(axe.distanceTo(head) > 2.6, `${axe.distanceTo(head)} m from his head`); assert.ok(head.y > .11, `his head lies ${head.y} m up`); s.painter.dispose();
 });
