@@ -16,11 +16,11 @@ export interface Ascent { frame: Matrix4; length: number; distance: number; grip
 /** Just clear of a bowed head, so that the elbows stay bent under the weight. */
 const LIFT = .9;
 /** Ticks for a hand to reach a rail or leave it. Hands set out that long before. */
-const TAKE = 18, WINDOW = TAKE * 3;
+const TAKE = 18, WINDOW = TAKE * 4;
 /** How far a carried ladder moves in a tick at most, and how far it swings. The recorded one can be metres away at once. */
 const HEAVE = .1, SWING = .08;
 /** On the march it hangs on one shoulder, on edge: how far it is to that side and below where it goes overhead, and ticks to get it there or up again. */
-const BESIDE = .2, BELOW = .5, SHRUG = 30;
+const BESIDE = .2, BELOW = .5, SHRUG = 40;
 /** One hand of a bearer: which rail it has, where that is from where he stands, what is left of the way there from the last
     one, how long ago it changed, and how much of the way to the rail it is. */
 class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = new Vector3(); age = TAKE; part = 0; seen = TAKE; shown = 0; }
@@ -214,7 +214,8 @@ export class LadderGrips {
       rails.sinking = late && !rails.carried;
       // Once they have it up they let it down on to the right shoulder. It stays on that side of the ladder until it is off again.
       const lined = Math.abs(along.x * Math.sin(rails.yaw) + along.z * Math.cos(rails.yaw)); // whoever stands across it would have it through him
-      const rest = rails.carried && !rails.raising && !late && lined > (was.tuck ? .7 : .85) ? 1 : 0;
+      // It stays there when others take over: every time it comes up and down again, the hands have to change rails.
+      const rest = rails.carried && !rails.raising && (!late || was.tuck) && lined > (was.tuck ? .7 : .85) ? 1 : 0;
       rails.tuck = fresh ? rest : Math.min(1, Math.max(0, was.tuck + (rest ? by : -by) / SHRUG));
       right.crossVectors(up, along).normalize();
       rails.side = was.tuck && !fresh ? was.side : Math.sign(right.z * Math.sin(rails.yaw) - right.x * Math.cos(rails.yaw)) || 1;

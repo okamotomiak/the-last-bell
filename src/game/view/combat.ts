@@ -190,7 +190,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   F[GE] = blow.lands[2] > 1 ? (d.cleave ? 1 : .8) * back * (1 - rest) : .25 * back * (1 - rest);
   if (d.cleave) {
     // A killing cut swoops in from the side, is level and through them as it lands, and is held a moment beyond.
-    const level = seg(p, .34, .47) * (1 - seg(p, .86, .99)), cut = 2 * seg(p, .42, .68) - 1, dip = cut < 0 ? cut * cut : 0, down = clamp(1.54 - d.cleave / k, 0, 1);
+    const level = upright(p), cut = 2 * seg(p, .42, .68) - 1, dip = cut < 0 ? cut * cut : 0, down = clamp(1.54 - d.cleave / k, 0, 1);
     F[OW] = mix(F[OW], .14 * cut, level); F[TY] = mix(F[TY], .11 * cut, level); F[HW] = mix(F[HW], -.2 * cut, level); F[TP] = mix(F[TP], .2 + .7 * down, level); F[TR] *= 1 - level; F[HY] = mix(F[HY], .02, level); F[GE] = mix(F[GE], 1, level);
     toward(level, .32 * cut + .13, d.cleave / k + .14 * dip, .55 - .22 * down, -.02 - .5 * dip + .19 * down, 1.5 * cut, 0);
   }
@@ -339,11 +339,13 @@ function settle(t: number, legs: number, armed: boolean) {
 /** The boots of someone on guard. The hips go to and fro over them. Into a blow the front boot steps ahead, heel first, the back one
     pushes off, and afterwards the front one comes back. Whoever is struck catches himself on the back boot. p: how far the own blow has got. */
 let gives = 0; // how far both boots stand back, to leave room for the blow
-function footwork(w: Arms, p: number, half: number, struck: number) {
+/** While a killing cut goes through they stand tall over a shorter step: from bent knees the arms would fold into the chest and the blade come in low. */
+const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .86, .99));
+function footwork(w: Arms, p: number, half: number, struck: number, tall: number) {
   const wide = .15 + .8 * w.low, step = clamp(half - .28, .18, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - seg(p, .72, .95));
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
-  const behind = Math.max(-.5, -wide - F[OZ] - .2 * struck + gives), ahead = Math.min(.44, wide + .02 - F[OZ] + step - .08 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
-  const low = Math.max(F[HY], ANKLE - Math.sqrt(.69 * .69 - ahead * ahead), ANKLE - Math.sqrt(.735 * .735 - behind * behind));
+  const behind = Math.max(mix(-.5, -.34, tall), -wide - F[OZ] - .2 * struck + gives), ahead = Math.min(mix(.44, .28, tall), wide + .02 - F[OZ] + step - .08 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
+  const low = Math.max(F[HY], ANKLE - Math.sqrt(mix(.69, .735, tall) ** 2 - ahead * ahead), ANKLE - Math.sqrt(.735 * .735 - behind * behind));
   leg(true, behind, low, .3 + .5 * push); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
 }
 
@@ -363,7 +365,7 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
     F[GX] = x * c + F[GZ] * n; F[GZ] = F[GZ] * c - x * n; F[GW] += a; F[TY] += a;
     F[BX] = bx * cb + F[BZ] * nb; F[BZ] = F[BZ] * cb - bx * nb; F[BW] += b;
   }
-  footwork(w, d.swing && !sweep ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .35) : 0);
+  footwork(w, d.swing && !sweep ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .35) : 0, d.swing && d.cleave ? upright(p) : 0);
   settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk), true);
 }
 

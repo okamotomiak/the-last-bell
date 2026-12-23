@@ -82,7 +82,7 @@ test('crew hands stay on the moving ram during walking frames and let go to dodg
   }
 });
 
-test('unequal ladder bearers share both overhead rails and let go when the ladder drops', () => {
+test('unequal ladder bearers share the upper rail of a ladder on one shoulder and let go when the ladder drops', () => {
   const r = newRecording(1, D('sandbox', []), SCENARIOS.sandbox), painter = new Painter();
   const base = { born: 0, died: Infinity, frame: false, parent: null, side: 'raid' as const, cut: [false, false] as [boolean, boolean] };
   r.bodies.push({ ...base, id: 'lead', kind: 'unit', type: 'ladder', slot: 0, dims: [.25, .6, .25] },
@@ -100,13 +100,17 @@ test('unequal ladder bearers share both overhead rails and let go when the ladde
       painter.paint({ tick, time: tick / 60, dt: 1, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null });
       const ladder = new Matrix4(), arm = new Matrix4();
       painter['b'].ladder.mesh.getMatrixAt(0, ladder);
-      if (tick === 6) { assert.ok(ladder.elements[13] < .12); continue; }
-      assert.ok(ladder.elements[13] > 1.65); // just over a bowed head, so that the elbows stay bent
+      const e = ladder.elements.slice(), top = e[13] + .24 * Math.abs(e[1]), down = tick === 6;
+      if (down) assert.ok(e[13] < .12);
+      // On edge beside their heads, the upper rail on the shoulder.
+      else assert.ok(Math.abs(e[1]) > .95 && top > 1.2 && top < 1.65, `on edge ${e[1]}, upper rail at ${top}`);
       ladder.invert();
       for (let i = 0; i < 4; i++) {
         painter.people['b'].fore.mesh.getMatrixAt(i, arm);
         const hand = new Vector3(0, -.255, 0).applyMatrix4(arm).applyMatrix4(ladder);
-        assert.ok(Math.abs(hand.x - (i % 2 ? .24 : -.24)) < .02 && Math.abs(hand.z) < .02, hand.toArray().join());
+        // The arm under it has the upper rail, whoever is the taller. The other swings free, and both do once it is down.
+        const off = Math.hypot(hand.x - .24 * Math.sign(e[1]), hand.z);
+        assert.ok(down || i % 2 ? off > .15 : off < .02 && Math.abs(hand.y) < 2.4, `tick ${tick}, hand ${i}: ${hand.toArray().join()}`);
       }
     }
   } finally { for (const b of painter.batches) b.dispose(); }

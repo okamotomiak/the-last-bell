@@ -22,7 +22,7 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.pitch += (.36 + .12 * a) * go + .2 * run; own.nod = .62 * own.pitch; own.dip += (.035 + .025 * b) * go + .015 * run; own.wide = (.03 + .02 * c) * go + .02 * run;
     own.wind = (.3 + .12 * d) * go; own.rock = (.12 + .06 * b) * go;
   } else if (type === 'zombie') {
-    own.bad = a < .5 ? 0 : 1;
+    own.bad = seed * 997 % 1 > .5 ? 1 : 0; // the same as in tread
     // One drags a leg, the next keeps it stiff and swings it round, and some do a little of both.
     own.drag = (.35 + .55 * b) * go; own.stiff = (1 - b) * .09 * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
     own.drop = (.03 + .04 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = .7 * go;

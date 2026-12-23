@@ -111,7 +111,7 @@ test('ladder teams keep hold of their ladder through whole battles, played or ju
       seen.clear(); paint(painter, r, t);
       // Every ladder on the move, against the nearest hand to either of its rails.
       for (const x of painter['rails']['active'].values()) if (x.carried) {
-        const to = x.frame.clone().invert(); let near = 9;
+        const to = x.shown.clone().invert(); let near = 9; // where it is drawn: on one shoulder, not where it was recorded
         for (const u of seen.values()) for (const h of u.hands) { const v = h.clone().applyMatrix4(to); near = Math.min(near, Math.hypot(Math.abs(v.x) - .24, v.z, Math.max(0, Math.abs(v.y) - x.length / 2))); }
         gaps.push(near);
       }

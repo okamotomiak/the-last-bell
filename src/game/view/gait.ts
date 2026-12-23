@@ -120,7 +120,7 @@ const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
-const dead = manner({ shamble: 1 }, { jog: .5, limp: .5 }, 1.57, { shamble: .5, limp: .5 }, .8);
+const dead = manner({ shamble: 1 }, { jog: .75, limp: .25 }, 1.57, { shamble: .5, limp: .5 }, .8);
 const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
@@ -335,7 +335,10 @@ export class Gait {
     const run = shares[JOGS];
     const w = this.w;
     const arms = high > 0; // busy with a blow, they take nothing from the stride
-    sample(phase + own.warp * Math.sin(2 * Math.PI * phase) / (2 * Math.PI), speed, shares, step, this.stand, arms);
+    const early = own.warp * Math.sin(2 * Math.PI * phase) / (2 * Math.PI);
+    sample(phase + early, speed, shares, step, this.stand, arms);
+    // The body lurches on as far as the legs are early, over boots that stay where they are.
+    if (early) { const lurch = early * strideOf(shares, speed) * step; row[2] += lurch; row[5] += lurch; row[8] += lurch; }
     const reach = row[5] - row[8], wind = -own.wind * reach, rock = own.rock * reach;
     row[3] -= own.wide; row[6] += own.wide;
     if (own.bad >= 0) {
