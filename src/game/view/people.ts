@@ -1291,6 +1291,18 @@ export class PeopleArt {
     return PRESSED.multiplyMatrices(PRESS.makeScale(wide, low, wide).setPosition(e[12] * (1 - wide), floor * (1 - low), e[14] * (1 - wide)), feet);
   }
   private limpHead(m: THREE.Matrix4, chest: THREE.Matrix4, P: ArrayLike<number>, n: ReturnType<typeof snapped>) { joint(m, chest, 0, .58, .01, (P[HP] - P[TP] * .5) * (1 - n.by), P[HW] * (1 - n.by) + n.yaw, n.roll).multiply(M3.makeRotationY(n.turn)); }
+  /** Where a warg has its teeth and what it does with them, for drawWarg. Gives back where it stands, turned to what it holds. */
+  private bites(h: Hunt, f: Fate, feet: THREE.Matrix4, tick: number) {
+    // It faces what it has hold of, then turns with the rest of the body.
+    const from = f.maul!.from, end = f.off ? f.tick : from + WRING, e = feet.elements, dx = h.x - e[12], dz = h.z - e[14], aim = Math.atan2(dx, dz), by = aim - Math.atan2(e[8], e[10]);
+    const turn = Math.atan2(Math.sin(by), Math.cos(by)) * (1 - ease((tick - end) / 22)) * ease((tick - from + 4) / 6);
+    if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
+    const bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick); bite.back = backed(f, Math.min(tick, end)); bite.yank = f.off ? ease((tick - end + 1) / 4) * (1 - ease((tick - end - 5) / 20)) : 0;
+    const far = muzzle(Math.hypot(dx, dz), f, tick), side = (f.maul!.part === 'body' || f.maul!.part === 'head' ? .18 : f.maul!.part[0] === 'l' ? .27 : .1) * bite.shake;
+    bite.at.set(e[12] + Math.sin(aim) * far + Math.cos(aim) * side, e[13] + gripHeight(f, tick), e[14] + Math.cos(aim) * far - Math.sin(aim) * side);
+    bite.reach = Math.min(1, (tick - from + 2) / 4) * (1 - ease((tick - end) / 14)); bite.carry = f.off ? ease((tick - end) / 10) : 0;
+    return feet;
+  }
   private mine = '';
   private raw(m: THREE.Matrix4) {
     this.put('stump', m, null); if (!this.mine) return; let at = STUMPS.get(this.mine); if (!at) STUMPS.set(this.mine, at = { x: 0, y: 0, z: 0, tick: 0 });
@@ -1426,18 +1438,8 @@ export class PeopleArt {
     this.torch = null;
     const raise = code === ANIM.wall || code === ANIM.roof ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
     if (type === 'warg') {
-      const h = this.gore ? this.hunt : undefined, f = h?.fate; let bite: Bite | undefined;
-      if (h && f) {
-        // It faces what it has hold of, then turns with the rest of the body.
-        const from = f.maul!.from, end = f.off ? f.tick : from + WRING, e = feet.elements, dx = h.x - e[12], dz = h.z - e[14], aim = Math.atan2(dx, dz), by = aim - Math.atan2(e[8], e[10]);
-        const turn = Math.atan2(Math.sin(by), Math.cos(by)) * (1 - ease((tick - end) / 22)) * ease((tick - from + 4) / 6);
-        if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
-        bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick); bite.back = backed(f, Math.min(tick, end)); bite.yank = f.off ? ease((tick - end + 1) / 4) * (1 - ease((tick - end - 5) / 20)) : 0;
-        const far = muzzle(Math.hypot(dx, dz), f, tick), side = (f.maul!.part === 'body' || f.maul!.part === 'head' ? .18 : f.maul!.part[0] === 'l' ? .27 : .1) * bite.shake;
-        bite.at.set(e[12] + Math.sin(aim) * far + Math.cos(aim) * side, e[13] + gripHeight(f, tick), e[14] + Math.cos(aim) * far - Math.sin(aim) * side);
-        bite.reach = Math.min(1, (tick - from + 2) / 4) * (1 - ease((tick - end) / 14)); bite.carry = f.off ? ease((tick - end) / 10) : 0;
-        if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; }
-      }
+      const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
+      if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type), bite, duel?.swing ? Math.max(0, 1.2 - duel.gap) : 0, this.spill);
       if (owner) { let j = this.jaws.get(owner); if (!j) this.jaws.set(owner, j = new THREE.Matrix4()); j.copy(maw); j.ghost = pen.ghost; }
       if (fate?.flat) this.chunks(fate, 5, 0.5);
