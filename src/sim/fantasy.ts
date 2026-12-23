@@ -1,6 +1,7 @@
 import { SPEC, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { qo, yawQ } from './math.ts';
+import { fist } from './limbs.ts';
 import type { Person, Units } from './units.ts';
 
 export const WARG_RISE = SPEC.post.size[1] / 2;
@@ -30,7 +31,7 @@ export function sweep(us: Units, u: Person, target?: Person) {
   u.pose = ANIM.sweep; u.poseT = p;
   if (swing.hit || p < .55) return;
   swing.hit = true;
-  const y = us.feet(u) + 1.14;
+  const y = us.feet(u) + 1.14, bare = fist(u), k = bare ? .7 : 1;
   for (const o of us.list) {
     if (o.side === u.side || o.b.gone || o.mem.hidden || o.hp <= 0 || o.state === 'fallen' || o.state === 'recovering') continue;
     const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz);
@@ -41,8 +42,8 @@ export function sweep(us: Units, u: Person, target?: Person) {
     const speed = knight ? 3.6 : guard ? 4.9 : 6.3;
     const lift = knight ? 3.35 : guard ? 4.18 : 4.85;
     // Impulse first so even a lethal strike carries the fallen body away.
-    o.b.rb.applyImpulse({ x: dx / d * speed * o.mass, y: lift * o.mass, z: dz / d * speed * o.mass }, true);
-    us.hurt(o, knight ? 1 : 2, u.id, 'Caught by a sweeping club');
+    o.b.rb.applyImpulse({ x: dx / d * speed * k * o.mass, y: lift * k * o.mass, z: dz / d * speed * k * o.mass }, true);
+    us.hurt(o, knight || bare ? 1 : 2, u.id, bare ? 'Knocked aside by a fist' : 'Caught by a sweeping club');
     if (o.hp > 0) {
       us.topple(o, 'Flung back by a troll', u.id);
       o.mem.flung = 1;
