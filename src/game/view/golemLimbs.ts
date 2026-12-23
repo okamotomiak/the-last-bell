@@ -103,13 +103,15 @@ export class Bent {
     this.add('Ribcage', on * (to ? .07 : .15 + .03 * go * Math.sin(step * 2)), on * -to * .13, on * (to ? -to * (.27 + go * .17 * lurch) : go * .07 * Math.sin(step)));
     this.add('Brow', on * -.05, on * to * .1, on * to * .1);
     if (kind === 'torn') { // the blow spins it round after the arm, and it hangs there before it finds its feet
-      const last = o.off.reduce((a, b) => b.age < a.age ? b : a), s = last.part.endsWith('L') ? 1 : -1, hit = smooth(u, 0, .16) * (1 - smooth(u, .42, .95)), sag = smooth(u, .16, .4) * (1 - smooth(u, .55, 1)), give = smooth(u, .17, .25) * (1 - smooth(u, .28, .5)); // the knee takes all of it as the foot lands
+      const last = o.off.reduce((a, b) => b.age < a.age ? b : a), s = last.part.endsWith('L') ? 1 : -1, hit = smooth(u, 0, .16) * (1 - smooth(u, .42, .95)), sag = smooth(u, .16, .4) * (1 - smooth(u, .55, 1)), give = smooth(u, .2, .28) * (1 - smooth(u, .31, .53)); // the knee takes all of it as the foot lands
       // and it takes half a step back on that side to catch itself, and brings the foot up again as it rights itself
-      const P1 = this.b.Pelvis, feet = this.feet(), i = s > 0 ? 0 : 1, back = smooth(u, .05, .2) * (1 - smooth(u, .66, .84)), air = Math.sin(Math.PI * T.MathUtils.clamp((u - .05) / .15, 0, 1)) + Math.sin(Math.PI * T.MathUtils.clamp((u - .66) / .18, 0, 1));
+      const P1 = this.b.Pelvis, feet = this.feet(), i = s > 0 ? 0 : 1, back = smooth(u, .08, .23) * (1 - smooth(u, .66, .84)), air = Math.sin(Math.PI * T.MathUtils.clamp((u - .08) / .15, 0, 1)) + Math.sin(Math.PI * T.MathUtils.clamp((u - .66) / .18, 0, 1));
       P1.position.z -= w * (.2 * hit + .2 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag + .2 * give);
-      feet[i].add(V.set(s * .2 * back, .32 * air, -.86 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
+      // hit in mid stride it snatches the other foot in under itself first, clear of the ground
+      const far = Math.abs(W.copy(feet[1 - i]).applyMatrix4(M.copy(this.root.matrixWorld).invert()).z); feet[1 - i].y += w * .34 * S * smooth(u, 0, .035) * smooth(far, .13, .3);
+      feet[i].add(V.set(s * .2 * back, .4 * air, -.86 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
       this.add('Ribcage', -.2 * hit + .34 * sag, -s * .85 * hit, -s * (.3 * hit + .16 * sag)); this.add('Brow', .1 * sag, s * .4 * hit, 0);
-      const flung = w * smooth(u, .06, .32) * (1 - smooth(u, .5, .92)); if (to) { this.add(to > 0 ? 'RUpper' : 'LUpper', -.6 * flung, 0, -to * .6 * flung); this.add(to > 0 ? 'RElbow' : 'LElbow', -.35 * flung, 0, 0); } // the arm it has left flies out and up against the fall
+      const flung = w * smooth(u, .06, .32) * (1 - smooth(u, .5, .92)); if (to) { this.add(to > 0 ? 'RUpper' : 'LUpper', -.1 * flung, 0, -to * .15 * flung); this.add(to > 0 ? 'RElbow' : 'LElbow', -1.2 * flung, 0, -to * .2 * flung); } // the arm it has left flies out to the height of the shoulder against the fall, bent at the elbow
     }
     if (kind !== 'stamp' && kind !== 'barge') return;
     const at = CONTACT[kind], up = smooth(u, .05, at - .16), down = T.MathUtils.clamp((u - at + .16) / .16, 0, 1) ** 2.4, back = 1 - smooth(u, at + .16, .98), P0 = this.b.Pelvis, feet = this.feet();

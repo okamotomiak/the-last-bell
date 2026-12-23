@@ -224,11 +224,11 @@ test('crawling and grabbing it holds its face up off the ground and looks ahead'
   let low = 9, down = 9; for (const aux of [...[0, .1, .2, .35, .45, .7, .95].map(p => CRAWL + p / 2), ...[.1, .3, .5, .6, .7].map(u => GOLEM_POSE.grab + u)]) { const [y, l] = look(aux); low = Math.min(low, y); down = Math.min(down, l); } if (process.env.SHOW) console.log('face', low.toFixed(2), down.toFixed(2));
   assert.ok(low > .7, `its face is ${low.toFixed(2)} m up`); assert.ok(down > -.22, `it looks ${down.toFixed(2)} down`);
 });
-test('losing an arm it throws the other one out and up against the fall, over a deep knee, on a foot that does not slide', () => {
-  let up = -9, bend = 180, slide = 0; const from = new T.Vector3();
-  for (let t = 0; t < ACT.torn; t += 3) { show(50, 0, { off: off(['armL'], t / 60), aux: GOLEM_POSE.torn + t / ACT.torn * .999 }); const f = bone('RSole'), k = bone('RKnee'); if (!t) from.copy(f); slide = Math.max(slide, f.distanceTo(from)); up = Math.max(up, bone('RFist').y - bone('RUpper').y); bend = Math.min(bend, bone('RHip').sub(k).angleTo(f.sub(k)) * 180 / Math.PI); }
+test('losing an arm it throws the other one out to the height of its shoulder with a bent elbow, over a deep knee, on a foot that does not slide', () => {
+  let up = -9, bend = 180, slide = 0, elbow = 180, steep = -9; const from = new T.Vector3();
+  for (let t = 0; t < ACT.torn; t += 3) { show(50, 0, { off: off(['armL'], t / 60), aux: GOLEM_POSE.torn + t / ACT.torn * .999 }); const f = bone('RSole'), k = bone('RKnee'); if (!t) from.copy(f); slide = Math.max(slide, f.distanceTo(from)); up = Math.max(up, bone('RFist').y - bone('RUpper').y); const arm = bone('RElbow').sub(bone('RUpper')), fore = bone('RFist').sub(bone('RElbow')); steep = Math.max(steep, arm.y / arm.length()); elbow = Math.min(elbow, arm.angleTo(fore) * 180 / Math.PI + (t / ACT.torn > .3 && t / ACT.torn < .6 ? 0 : 180)); bend = Math.min(bend, bone('RHip').sub(k).angleTo(f.sub(k)) * 180 / Math.PI); }
   if (process.env.SHOW) console.log('arm', up.toFixed(2), 'knee', bend.toFixed(0), 'slide', slide.toFixed(3));
-  assert.ok(up > .5, `its fist goes ${up.toFixed(2)} m over its shoulder`); assert.ok(bend < 105, `its knee bends to ${bend.toFixed(0)} degrees`); assert.ok(slide < .02, `its foot slides ${slide.toFixed(2)} m`);
+  assert.ok(up > .1 && up < .6, `its fist goes ${up.toFixed(2)} m over its shoulder`); assert.ok(steep < .2, `the upper arm goes up ${steep.toFixed(2)}, and stretches the stone under it`); assert.ok(elbow > 35, `the elbow bends ${elbow.toFixed(0)} degrees`); assert.ok(bend < 105, `its knee bends to ${bend.toFixed(0)} degrees`); assert.ok(slide < .02, `its foot slides ${slide.toFixed(2)} m`);
 });
 test('hauling in the man it holds it rears back, and does not put its face through him', () => {
   const brow = (u: number) => { show(500, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u * .999 }); return bone('Brow'); }, at = brow(CONTACT.grab + .02), b = brow(.8); if (process.env.SHOW) console.log('brow', (b.y - at.y).toFixed(2), (b.z - at.z).toFixed(2));

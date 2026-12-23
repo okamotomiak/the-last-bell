@@ -188,7 +188,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];
     case 'win': return ['bell', 0.9];
     case 'fall': case 'down': return ['fall', e.type === 'down' ? 0.6 : 0.35];
-    case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', .8, .55] : ['clash', 0.4];
+    case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', 1, .95] : ['clash', 0.4];
     case 'retreat': return null;
     case 'muster': case 'sally': return ['charge', 0.6];
     case 'wave': return ['horn', 0.8];
