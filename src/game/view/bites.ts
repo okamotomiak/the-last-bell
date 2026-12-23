@@ -95,12 +95,12 @@ export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number
   if (tick < end) {
     if (!jaws) return; R.setFromMatrixPosition(jaws);
     if (!limb) G.set(0, m.part === 'head' ? .62 : .42, 0).applyMatrix4(chest); else if (m.part[0] === 'l') G.set(side * .105, pelvis, 0).applyMatrix4(root); else G.set(side * .25, .48, 0).applyMatrix4(chest);
-    R.sub(G); const up = clamp(R.y, limb ? 0 : -.14 * K, .1 * K), free = (!limb ? .07 : m.part[0] === 'l' ? .41 + SHIN - .01 : .27 + WRIST) * K;
+    R.sub(G); const up = clamp(R.y, limb ? 0 : -.14 * K, .1 * K), free = (!limb ? .07 : m.part[0] === 'l' ? .41 + SHIN - .03 : .27 + WRIST) * K;
     if (limb) { const far = Math.hypot(R.x, R.z), flat = Math.sqrt(Math.max(0, free * free - R.y * R.y)); R.y = Math.min(up, Math.max(0, R.y - free)); const by = Math.max(0, far - flat) / (far || 1); R.x *= by; R.z *= by; }
     else { R.y = up; const far = R.length(); R.multiplyScalar(Math.max(0, far - free) / (far || 1)); }
     R.multiplyScalar(smooth(tick, m.from, m.from + 6));
     // the body is heavy: it comes after the head that shakes it, but never so late that the teeth lose the limb
-    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? Math.max(1 - .72 ** since, 1 - (m.part[0] === 'a' ? .15 : .1) / (last.by.distanceTo(R) || 1)) : 1); R.copy(last.by); last.tick = tick;
+    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? Math.max(1 - .72 ** since, 1 - (m.part[0] === 'a' ? .15 : .08) / (last.by.distanceTo(R) || 1)) : 1); R.copy(last.by); last.tick = tick;
     if (m.part[0] === 'a') {
       // and an arm keeps the teeth out of the ribs
       X.setFromMatrixPosition(jaws).sub(R); G.setFromMatrixPosition(chest); Y.set(0, .45, 0).applyMatrix4(chest).sub(G); Z.subVectors(X, G);

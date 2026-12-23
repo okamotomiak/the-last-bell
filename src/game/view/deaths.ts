@@ -2,7 +2,7 @@
 // Everything comes from the recording and the tick, so a rewind shows the same death.
 import type * as THREE from 'three';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { clamp, hash } from '../../sim/math.ts';
+import { clamp, hash, wrap } from '../../sim/math.ts';
 import { ANIM, HZ, QP, QQ, QS, STRIDE, type SimEvent } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
@@ -187,7 +187,7 @@ const ROLL = 1.1;
 const NECK = { by: 0, yaw: 0, roll: 0, turn: 0 };
 /** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies, and where it is heard to crack again only half way until then. `chest` is where the trunk is. */
 export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: number) {
-  const n = tick - f.neck!, twice = f.cues.some(c => c[1] === 'neck' && c[0] === f.neck! + 26), e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, way = seed < .5 ? -1 : 1, by = seg(n, 0, 5) * (twice ? .55 + .45 * seg(n, 25, 29) : 1), late = Math.max(0, n - (twice ? 27 : 24));
+  const n = tick - f.neck!, twice = f.cues.some(c => c[1] === 'neck' && c[0] === f.neck! + 26), e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, way = seed < .5 ? -1 : 1, by = seg(n, -1, 3) * (twice ? .55 + .45 * seg(n, 25, 29) : 1), late = Math.max(0, n - (twice ? 27 : 24));
   // the way round that lets it down to just above the ground, whichever side the body lies on
   const side = -way * e[1] / k, top = Math.atan2(up, side), over = Math.max(-.9, Math.min(.9, top - 1.25 * Math.sign(top))) * Math.min(1, Math.abs(up) * 1.8) * Math.min(1, Math.hypot(up, side) * 1.4);
   const low = Math.max(0, -side - .15) * (1 - Math.abs(over)), jerk = .42 * Math.sin(late * .45) * Math.exp(-late / 8); // on its side, the head can only sink to the ground
@@ -295,7 +295,9 @@ export const lifted = (f: Fate, tick: number) => f.hung ? (.18 + .4 * hash(f.tic
 const HEAD = new Vector3(), OVER = new Quaternion();
 /** Someone without a head who is struck away by a club: over he goes in the time it takes to fall, and slides on to where the battle has him. at is under his boots, half is half of him, way the direction he is sent. */
 export function flungLow(f: Fate, tick: number, at: THREE.Vector3, turned: THREE.Quaternion, half: number, way: number) {
-  if (tick < f.tick) return; const t = tick - f.tick, s = t / 60, up = HEAD.set(0, 1, 0).applyQuaternion(turned), flat = Math.hypot(up.x, up.z), own = seg(flat, .02, .15), by = Math.max(Math.acos(clamp(up.y, -1, 1)), 1.52 * seg(t, 0, HURLED));
+  if (tick < f.tick) return; const t = tick - f.tick, s = t / 60, up = HEAD.set(0, 1, 0).applyQuaternion(turned), flat = Math.hypot(up.x, up.z), own = seg(flat, .02, .15), a = f.at![3], by = Math.max(Math.acos(clamp(up.y, -1, 1)), 1.52 * seg(t, 0, HURLED));
   const x = mix(Math.sin(way), up.x / (flat || 1), own), z = mix(Math.cos(way), up.z / (flat || 1), own); at.addScaledVector(up, half); const over = by - Math.acos(clamp(up.y, -1, 1));
+  // The battle's body may roll on and on. He twirls once as he goes, and what is left of that when he is down brings him onto his chest: from there he slides.
+  const first = wrap(way - a), once = first > -1.6 ? first - 2 * Math.PI : first; turned.multiply(OVER.setFromAxisAngle(HEAD.set(0, 1, 0), a - 2 * Math.atan2(turned.y, turned.w) + (once + wrap(Math.atan2(x, z) - way)) * whirled(t * TWIRL / 38) / (-2 * Math.PI)));
   turned.premultiply(OVER.setFromAxisAngle(HEAD.set(z, 0, -x).normalize(), over)); at.y = Math.min(at.y, f.at![1] + Math.max(.2 + (half - .2) * Math.max(0, Math.cos(by)), half + .3 * s - 4.9 * s * s)); at.addScaledVector(HEAD.set(0, 1, 0).applyQuaternion(turned), -half);
 }

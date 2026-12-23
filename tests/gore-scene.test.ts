@@ -1,0 +1,105 @@
+// What the eye catches in the ways to die, on every tick of the staged ones and of real battles.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
+import { snapped } from '../src/game/view/deaths.ts';
+import { fateAt, tossed } from '../src/game/view/gore.ts';
+import { pushOut, type Trunks } from '../src/game/view/overlog.ts';
+import { battle, depthIn, staged, studio } from './gore.lab.ts';
+
+const WEAPON = /^(sword|longsword|axe|spear|bow|club|hammer|cleaver)$/;
+const fallen = (r: Recording) => [...indexOf(r).down].filter(([id, t]) => r.bodies[indexOf(r).slot.get(id)!]?.kind === 'unit' && fateAt(r, id, t + 1));
+
+for (const [name, make, step] of [...Array.from({ length: 10 }, (_, i) => [`staged ${i}`, () => staged(i), 1] as const), ['log-road', () => battle('log-road', 1500), 2] as const, ['deck-road', () => battle('deck-road', 1500), 2] as const])
+  test(`${name}: a weapon that is let go flies clear of what hits its owner and comes to lie flat, pointing away`, async () => {
+    const r = make(), s = await studio(r), downs = fallen(r), heavy = r.bodies.filter(b => b && (b.kind === 'boulder' || (name === 'deck-road' ? /plank-1/ : /beam/).test(b.id))); let seen = 0;
+    for (let t = Math.min(...downs.map(d => d[1])); t <= Math.max(...downs.map(d => d[1])) + 150; t += step) {
+      if (!downs.some(([, d]) => t >= d && t <= d + 150)) continue; const drawn = s.at(t), inside = heavy.map(b => [b.id, depthIn(r, b, t)] as const);
+      for (const [id, d] of downs) for (const [k, m] of drawn) {
+        const [who, shape] = k.split(' '); if (who !== id || !WEAPON.test(shape) || t < d || t > d + 150) continue;
+        const pts = s.points(shape, m), f = fateAt(r, id, t)!, by = (t - d) / 60; seen++;
+        for (const [what, deep] of inside) { const most = Math.max(...pts.map(deep)); if (most >= .03) assert.fail(`${id}'s ${shape} is ${most.toFixed(2)} m inside ${what} ${by.toFixed(2)} s after the hit`); }
+        if (t - d <= 148 || f.hung) continue; const lo = Math.min(...pts.map(p => p.y)), hi = Math.max(...pts.map(p => p.y)), ax = new Vector3().setFromMatrixColumn(m, 2).normalize();
+        assert.ok(hi - lo < .15 && Math.abs(ax.y) < .05, `${id}'s ${shape} lies ${(Math.asin(ax.y) * 57.3).toFixed(0)} degrees off flat, ${(hi - lo).toFixed(2)} m high`);
+      }
+    }
+    assert.ok(seen > 60); s.painter.dispose();
+  });
+test('a rock that comes down on somebody stays on him all the way: no air between it and his head until he is under it', async () => {
+  const r = staged(0), [id, d] = fallen(r)[0], s = await studio(r), rock = r.bodies.find(b => b?.kind === 'boulder')!;
+  for (let t = d + 1; t <= d + 10; t++) { const deep = depthIn(r, rock, t)(new Vector3(0, .13, .02).applyMatrix4(s.at(t).get(`${id} #1`)!)) + .14; assert.ok(deep > -.2 && deep < .13, `${t - d} ticks after the hit the rock is ${(-deep).toFixed(2)} m off his head`); }
+  s.painter.dispose();
+});
+test('a log breaks one shin and one arm so that it shows: two short bones at different angles, up and clear of the ground, still there at the end', async () => {
+  const r = staged(3), [id, d] = fallen(r)[0], s = await studio(r), log = r.bodies.find(b => b?.id === 'post-7')!;
+  for (let t = d; t < d + 180; t++) { const inside = depthIn(r, log, t); for (const [k, m] of s.at(t)) if (k.includes('shard')) for (const p of s.points('shard', m)) assert.ok(inside(p) < .06, `a bone is ${inside(p).toFixed(2)} m in the log ${t - d} ticks after the hit`); }
+  for (const t of [70, 150, 200]) {
+    const bones = [...s.at(d + t)].filter(([k]) => k.includes('shard')).map(([, m]) => new Vector3().setFromMatrixColumn(m, 1).normalize().negate()); assert.equal(bones.length, 2, `${bones.length} bones ${t} ticks after the hit`);
+    for (const b of bones) assert.ok(b.y > .35, `a bone points at the ground: ${b.y.toFixed(2)}`); assert.ok(bones[0].angleTo(bones[1]) > .4, 'side by side like candles');
+  }
+  s.painter.dispose();
+});
+test('no leg whips round as somebody goes over a log', async () => {
+  const r = staged(3), [id, d] = fallen(r)[0], s = await studio(r), log = r.bodies.find(b => b?.id === 'post-7')!, was: Record<string, Vector3[]> = {};
+  for (let t = d; t < d + 60; t++) { const seen = s.at(t), inside = depthIn(r, log, t); for (const k of ['5', '9']) {
+    const m = seen.get(`${id} #${k}`)!, at = new Vector3().setFromMatrixPosition(m), w = was[k] ??= []; w.push(at); const n = w.length; if (n > 2) { const jerk = at.clone().add(w[n - 3]).addScaledVector(w[n - 2], -2).length(); assert.ok(jerk < .2, `a knee is thrown ${jerk.toFixed(2)} m aside in one tick, ${t - d} after the hit`); }
+    for (const y of [0, -.2, -.36]) assert.ok(inside(new Vector3(0, y, 0).applyMatrix4(m)) < .03, `a shin is in the log ${t - d} ticks after the hit`);
+  } }
+  s.painter.dispose();
+});
+test('a warg closes its jaws on the shin it bites, keeps hold of it in one place and carries it off between its teeth', async () => {
+  const r = staged(8), [id] = fallen(r)[0], s = await studio(r), f = fateAt(r, id, 1e6)!, warg = f.maul!.by, teeth = s.people.jaws as Map<string, Matrix4>;
+  for (let t = f.maul!.from + 16; t < f.tick + 80; t++) {
+    const seen = s.at(t), head = seen.get(`${warg} #1`)!, jaw = seen.get(`${warg} #3`)!, open = new Matrix4().copy(head).invert().multiply(jaw).elements;
+    const gape = Math.atan2(-open[9], open[10]); assert.ok(gape < 0, `the lower jaw hangs open by ${gape.toFixed(2)}, ${t - f.tick} ticks after the leg came off`);
+    if (t < f.tick) { const y = new Vector3().setFromMatrixPosition(teeth.get(warg)!).applyMatrix4(seen.get(`${id} #9`)!.clone().invert()).y; assert.ok(Math.abs(y + .25) < .07, `the teeth slide along the shin to ${y.toFixed(2)}`); }
+    else if (t > f.tick + 3) assert.ok(new Vector3(0, -.2, 0).applyMatrix4(seen.get(`${id}~ #9`)!).distanceTo(new Vector3().setFromMatrixPosition(teeth.get(warg)!)) < .06, 'the leg hangs beside the mouth');
+  }
+  s.painter.dispose();
+});
+test('the sword that cuts someone in half goes up over the shoulder once and comes down and across once', async () => {
+  const r = staged(5), [, T] = fallen(r)[0], s = await studio(r), ups: number[] = [];
+  for (let t = T - 34; t <= T; t++) ups.push(new Vector3().setFromMatrixColumn([...s.at(t)].find(([k]) => k.endsWith(' longsword'))![1], 2).normalize().y);
+  const top = ups.indexOf(Math.max(...ups)); for (let i = top + 1; i < ups.length; i++) assert.ok(ups[i] < ups[i - 1] + .01, `the blade goes up again ${ups.length - 1 - i} ticks before it lands`); assert.ok(ups.at(-8)! > .6, 'it is over the shoulder till it comes');
+  s.painter.dispose();
+});
+test('whoever a club takes the head off does not roll on and on over flat grass: he slides to a stop on his chest', async () => {
+  const r = battle('club-yard', 1100), T = indexOf(r).down.get('guard-04')!, f = fateAt(r, 'guard-04', T + 100)!, s = await studio(r); assert.equal(f.off, 'head'); let up: Vector3 | undefined, front = new Vector3(), rolled = 0;
+  for (let t = f.landed!; t < f.landed! + 100; t++) {
+    const m = s.at(t).get('guard-04 #0')!, u = new Vector3().setFromMatrixColumn(m, 1).normalize(), z = new Vector3().setFromMatrixColumn(m, 2).normalize();
+    if (up) { front.applyQuaternion(new Quaternion().setFromUnitVectors(up, u)); rolled += Math.atan2(front.clone().cross(z).dot(u), front.dot(z)); } up = u; front = z;
+  }
+  assert.ok(Math.abs(rolled) < Math.PI, `he rolls ${rolled.toFixed(1)} radians after he is down`); assert.ok(front.y < -.5, `he does not lie on his chest: ${front.y.toFixed(2)}`);
+  s.painter.dispose();
+});
+test('nobody whom a thick log runs down has a shin left standing in it', async () => {
+  const r = battle('log-road', 520), s = await studio(r), log = r.bodies.find(b => b?.id === 'beam-1')!, down = indexOf(r).down, stuck = new Map<string, number>(); let worst = 0;
+  for (let t = 385; t < 500; t++) { const seen = s.at(t), inside = depthIn(r, log, t); for (const [id, d] of down) if (t >= d) for (const k of [5, 9]) {
+    const m = seen.get(`${id} #${k}`); if (!m) continue; const key = id + k, deep = Math.max(...[0, -.2, -.36].map(y => inside(new Vector3(0, y, 0).applyMatrix4(m)))); stuck.set(key, deep > .1 ? (stuck.get(key) ?? 0) + 1 : 0); worst = Math.max(worst, stuck.get(key)!);
+  } }
+  assert.ok(worst < 9, `a shin is in the log for ${worst} ticks`); s.painter.dispose();
+});
+test('a falling deck bursts only the heads that are under it', async () => {
+  const r = battle('deck-road', 360), s = await studio(r), P = new Float32Array(POSE), hit = [...indexOf(r).down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], slot = indexOf(r).slot.get('plank-1')!, { dims } = r.bodies[slot]; let burst = 0;
+  pose(r, slot, T - 1, frameAt(r, T - 1), P); const deck = new Matrix4().compose(new Vector3(P[0], P[1], P[2]), new Quaternion(P[3], P[4], P[5], P[6]), new Vector3(1, 1, 1)).invert(), seen = s.at(T - 1);
+  for (const [id] of hit) { const head = new Vector3(0, .12, 0).applyMatrix4(seen.get(`${id} #1`)!).applyMatrix4(deck); if (!fateAt(r, id, T)!.burst) continue; burst++; assert.ok(Math.abs(head.x) < dims[0] / 2 + .1 && Math.abs(head.z) < dims[2] / 2 + .1, `${id} bursts ${(Math.abs(head.z) - dims[2] / 2).toFixed(2)} m in front of the deck`); }
+  assert.ok(burst > 1, `${burst} heads burst`); s.painter.dispose();
+});
+test('a neck breaks within two ticks of the crack', () => {
+  const r = staged(2), [id, d] = [...indexOf(r).down][0], f = fateAt(r, id, d + 60)!; assert.ok(snapped(new Matrix4(), f.neck! + 2, f, .2).by > .45 && snapped(new Matrix4(), f.neck!, f, .2).by > .05, `${snapped(new Matrix4(), f.neck! + 2, f, .2).by}`);
+});
+test('the axe of a beheaded man lies beside him and not beside his head', async () => {
+  const r = staged(6), [id, d] = [...indexOf(r).down][0], s = await studio(r), w = s.at(d + 120), at = (k: string) => new Vector3().setFromMatrixPosition(w.get(`${id}${k}`)!), axe = at(' axe'), head = at('~ #1');
+  assert.ok(axe.distanceTo(head) > 2.6, `${axe.distanceTo(head)} m from his head`); assert.ok(head.y > .11, `his head lies ${head.y} m up`); s.painter.dispose();
+});
+test('a weapon that a swinging log knocks from a hand towards a canal lies on the bank or sinks, and never sticks out over the water', () => {
+  const moats = [{ x0: -20, x1: 20, z0: 3, z1: 8 }];
+  for (let tick = 300; tick < 340; tick++) for (let near = .2; near < 2.6; near += .3) {
+    const t = tossed({ tick, yaw: .1, at: [0, 0, near, 0], moats, hung: true }, tick + 200, 1, 1, 71); assert.ok(t.wet ? t.z > 3.5 : t.z < 2.15, `${t.wet ? 'in the water' : 'dry'} ${(3 - t.z).toFixed(2)} m from the edge`);
+  }
+});
+test('a log does not press the legs of somebody who lies lower than its middle into the ground', () => {
+  const logs: Trunks = { n: 1, list: [{ x: 0, y: .25, z: 0, ax: 1, ay: 0, az: 0, nx: 0, nz: -1, half: 2, r: .25 }], tick: 0, slots: [], bodies: 0 }, flat = (z: number) => new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, .1, z), thigh = flat(.55), shin = flat(.14), s = new Float32Array(12);
+  pushOut(thigh, shin, undefined, logs, s, 0, 1, 1, true); const ends = [new Vector3().setFromMatrixPosition(shin).y, new Vector3(0, -.36, 0).applyMatrix4(shin).y]; assert.ok(Math.min(...ends) > .05, `knee and ankle at ${ends.map(y => y.toFixed(2))}`);
+});
