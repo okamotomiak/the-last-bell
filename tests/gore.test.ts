@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEEP, TUG, cleft, fateAt, fateOf, goreCues, parted, type Fate, tossed } from '../src/game/view/gore.ts';
+import { HOLD, KEEP, TUG, WRING, cleft, fateAt, fateOf, goreCues, parted, type Fate, tossed } from '../src/game/view/gore.ts';
+import { hunting, limbInto, wring } from '../src/game/view/bites.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QS, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 import type { Harm, Part } from '../src/sim/wounds.ts';
@@ -21,7 +22,7 @@ test('each cause of death leaves its own kind of ruin', () => {
   assert.equal(some(many({}, 'body', 'spike', 'footman', 'Fell into the moat'), f => f.cues.length), 0);
   assert.ok(some(many({ kind: 'unit', type: 'knight' }, 'body', 'cut'), f => f.half) > 80);
   assert.equal(some(many({ kind: 'unit', type: 'footman' }, 'body', 'cut'), f => parted(f) || f.flat), 0);
-  assert.ok(some(many({ kind: 'unit', type: 'warg' }, 'legL', 'cut'), f => f.off === 'legL' && f.maul && f.tick === f.maul.from + TUG) > 200);
+  assert.ok(some(many({ kind: 'unit', type: 'warg' }, 'legL', 'cut'), f => f.off === 'legL' && f.maul && f.tick === f.maul.from + WRING) > 200);
   assert.ok(some(many({ kind: 'engine', type: 'ballista' }, 'body', 'bolt'), f => f.half) > 120);
   for (const how of ['arrow', 'burn', 'spike'] as const) assert.equal(some(many({ kind: 'unit' }, 'legL', how), f => parted(f) || f.flat || f.cues.length), 0);
   assert.equal(some(many({ kind: 'boulder' }, 'body', 'blow', 'troll'), f => f.flat || f.half), 0);
@@ -73,14 +74,26 @@ function bite(leap = Infinity, died = Infinity): Recording {
   for (const f of r.frames) { const xf = new Int16Array(STRIDE * 2); xf[1] = xf[STRIDE + 1] = 0.87 * QP; xf[STRIDE + 2] = QP; if (f.tick >= leap) xf[STRIDE + 8] = Math.ceil(ANIM.leap * QS / 2); Object.assign(f, { n: 2, xf }); }
   return r;
 }
-test('a bitten limb comes away after the tug, or as the warg springs off, and is dropped later', () => {
+test('a bitten limb is held, shaken twice and only then torn off, or sooner when the warg goes off with it, and is dropped later', () => {
   const at = (r: Recording) => { let f: Fate | undefined; for (let i = 61; i < 230; i += 7) f = fateAt(r, 'a', i); return f!; };
   // whether a limb comes off is drawn from the tick and the slot: this one does
-  const slow = at(bite()); assert.equal(slow.off, 'legL'); assert.equal(slow.tick, 60 + TUG); assert.equal(slow.maul!.drop, slow.tick + KEEP); assert.ok(slow.maul!.spot);
-  assert.equal(at(bite(72)).tick, 72);
-  assert.deepEqual(at(bite(72)), fateAt(bite(72), 'a', 229), 'live and rewound agree');
+  const slow = at(bite()); assert.equal(slow.off, 'legL'); assert.equal(slow.tick, 60 + WRING); assert.equal(slow.maul!.drop, slow.tick + KEEP); assert.ok(slow.maul!.spot);
+  const off = bite(); for (const f of off.frames) if (f.tick >= 78) f.xf[STRIDE + 2] = 2 * QP;
+  assert.equal(at(off).tick, 78); assert.deepEqual(at(off), fateAt(off, 'a', 229), 'live and rewound agree');
   assert.ok(at(bite(Infinity, 100)).maul!.spot, 'it lets go when it is killed');
-  assert.equal(goreCues(bite(72), 0, 230).filter(c => c.name === 'sever' && c.vol > 0.5).length, 1); // the quiet ones after it are the stump
+  assert.equal(goreCues(off, 0, 230).filter(c => c.name === 'sever' && c.vol > 0.5).length, 1); // the quiet ones after it are the stump
+});
+
+test('jaws hold still, then jerk both ways twice, and the beast stays by what it holds', () => {
+  const r = bite(), f = fateAt(r, 'a', 230)!, swings: number[] = [];
+  for (const x of r.frames) if (x.tick > 64) x.xf[STRIDE + 2] = 1.5 * QP; // the battle has it back off at once
+  for (let t = 60; t < 60 + HOLD; t++) assert.equal(wring(f, t), 0);
+  for (let t = 60 + HOLD + 1, was = 0; t < 60 + WRING; t++) { const now = Math.sign(Math.round(wring(f, t) * 9)); if (now && now !== was) swings.push(was = now); }
+  assert.deepEqual(swings, [1, -1, 1, -1]);
+  const h = hunting(r, 'w', 1, 90)!; assert.ok(h.holding && Math.abs(h.dz + 0.5) < 0.01, `drawn ${h.dz} from where the battle has it`);
+  // the held limb reaches the teeth exactly
+  const leg = new Matrix4().makeTranslation(0, 0.85, 0), at = new Vector3(0.1, 0.42, 0.3), knee = limbInto(leg, 0.41, 0.2, at, new Vector3(0, 0, 1), 1, 1, 1);
+  const v = new Vector3(0, -0.2, 0).applyMatrix4(leg.multiply(new Matrix4().makeTranslation(0, -0.41, 0)).multiply(new Matrix4().makeRotationX(knee))); assert.ok(v.distanceTo(at) < 0.001, `${v.distanceTo(at)} m from the teeth`);
 });
 
 test('what comes off lies on the ground, or goes under where it lands in the moat', () => {

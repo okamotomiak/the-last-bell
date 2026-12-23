@@ -54,9 +54,11 @@ export const wargShapes = {
 const body = new THREE.Matrix4(), head = new THREE.Matrix4(), limb = new THREE.Matrix4(), rolled = new THREE.Matrix4();
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vector3();
 /** What it has in its jaws, or is about to. */
-export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** a limb is held across the jaws by its middle, the far end hanging */ hangs?: boolean }
-/** Across the jaws, where a limb is held. */
+export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** how hard it leans back on it */ haul: number }
+/** Between the teeth. x runs across the jaws, from one side of the muzzle to the other. */
 export const maw = new THREE.Matrix4();
+/** Where the teeth close, seen from the head. */
+const MOUTH = new THREE.Vector3(0, -.26, .34), tooth3 = new THREE.Vector3();
 const goal = new THREE.Vector3(), neck = new THREE.Vector3(), from = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(), up = new THREE.Vector3();
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), inverse = new THREE.Matrix4(), look = new THREE.Matrix4();
 const smooth = THREE.MathUtils.smoothstep;
@@ -111,24 +113,26 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   let k = bite?.reach ?? 0; const carry = bite?.carry ?? 0, shake = bite?.shake ?? 0;
   if (bite) goal.copy(bite.at).applyMatrix4(inverse.copy(feet).invert());
   if (bite) k *= smooth(goal.z / (Math.hypot(goal.x, goal.z) || 1), .25, .7); // it cannot bite behind itself
-  const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) : 0), clamp(goal.z - .98, -.75, .6), k);
+  const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) : 0), clamp(goal.z - .98, -.75, .6), k), rear = k * clamp(goal.y - .92, 0, .55);
   const breath = fallen ? 0 : Math.sin(time * 3.6 + seed * 9);
-  const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .09 * flop;
-  const pitch = fallen ? .22 * Math.sin(fold * Math.PI) : leap ? -.41 * Math.cos(p * Math.PI) : .108 * run * Math.sin(beat) + .13 * wind - .07 * lunge + .3 * stoop;
-  joint(body, feet, .05 * shake * k, h, ahead, pitch, .04 * run * Math.sin(beat), injured < 0 ? 0 : injured % 2 ? .08 : -.08);
+  const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .09 * flop + .16 * rear - .05 * k * (bite?.haul ?? 0);
+  const pitch = fallen ? .22 * Math.sin(fold * Math.PI) : leap ? -.41 * Math.cos(p * Math.PI) : .108 * run * Math.sin(beat) + .13 * wind - .07 * lunge + .3 * stoop - 1.15 * rear - .1 * k * (bite?.haul ?? 0);
+  joint(body, feet, .07 * shake * k, h, ahead, pitch, .04 * run * Math.sin(beat) + .16 * shake * k, .13 * shake * k + (injured < 0 ? 0 : injured % 2 ? .08 : -.08));
   if (actor) actor.bone(0, body); else parts.barrel.put(body);
   joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat) + .31 * rest, .2 * breath + direction * .38 * rest);
   if (actor) actor.bone(2, limb); else parts.brush.put(limb);
   joint(head, body, 0, .191 - .07 * lunge + .05 * carry, .548 + .12 * lunge, .055 + .08 * breath - pitch * .45 + .58 * fold - .22 * rest - .3 * carry, .048 * breath - direction * .14 * rest + .5 * shake * carry, .25 * shake * carry);
   if (bite && k > 0) {
     // Point the muzzle at the limb and stretch the neck to it.
-    neck.set(0, .17, .4).applyMatrix4(body); goal.copy(bite.at).addScaledVector(up.setFromMatrixColumn(feet, 1), .17).sub(neck); const far = goal.length(); goal.normalize();
-    look.lookAt(goal, zero, up.setFromMatrixColumn(feet, 1)); joint(look, look, 0, 0, 0, 0, .34 * shake, .5 * shake); q1.setFromRotationMatrix(look);
-    head.decompose(from, q0, stretch); head.compose(from.lerp(neck.addScaledVector(goal, clamp(far - .31, .08, .4)), k), q0.slerp(q1, k), one);
+    neck.set(0, .17, .4).applyMatrix4(body); goal.copy(bite.at).sub(neck).normalize();
+    look.lookAt(goal, zero, up.setFromMatrixColumn(feet, 1)); joint(look, look, 0, 0, 0, 0, .42 * shake, .6 * shake); q1.setFromRotationMatrix(look);
+    // the teeth go exactly where the limb is, as far as the neck lets them
+    head.decompose(from, q0, stretch); goal.copy(bite.at).sub(tooth3.copy(MOUTH).applyQuaternion(q1)).sub(neck);
+    const far = goal.length(); head.compose(from.lerp(neck.addScaledVector(goal.divideScalar(far || 1), clamp(far, .06, .42)), k), q0.slerp(q1, k), one);
   }
-  if (bite?.hangs) { goal.set(0, -.23, .33).applyMatrix4(head); joint(maw, limb.copy(feet).setPosition(goal), 0, 0, 0, 0, -.7 + .5 * shake, 1.3 + .4 * shake); } else joint(maw, head, -.07, -.2, .33, -.45, -.5, .75);
+  joint(maw, head, MOUTH.x, MOUTH.y, MOUTH.z);
   if (actor) actor.bone(1, head); else parts.wolf.put(head);
-  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .5, .57)) : 0, .42 * Math.max(k, carry));
+  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .5, .57)) : 0, .34 * Math.max(k, carry));
   if (actor) {
     // The imported muzzle is already open. Close the jaw at rest and
     // release it just before contact, then snap back on the bite.
@@ -145,11 +149,12 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     const step = t < contact ? .5 - t / contact : -.5 * Math.cos(swing * Math.PI);
     let lift = .19 * Math.sin(swing * Math.PI) * run;
     if (injured === i) lift += .11;
+    if (front) lift += .85 * rear + .02 * i * rear;
     const stretch = front ? .34 - .37 * spring : -.41 + .45 * p;
     const dz = leap ? stretch : step * .76 * run;
     const z = front ? .319 : -.367, y = h - Math.sin(pitch) * z;
     const tuck = fallen ? THREE.MathUtils.smoothstep(p, front ? 0 : .14, front ? .4 : .58) : 0;
-    const footY = fallen ? .052 + .09 * tuck - (.32 + side * .06) * rest : down ? .38 : leap ? .06 + .31 * spring + (front ? 1 - p : p) * .09 : .052 + lift;
+    const footY = fallen ? .052 + .09 * tuck - (.32 + side * .06) * rest : down ? .38 : leap ? .06 + .1 * spring + (front ? 1 - p : p) * .09 : .052 + lift;
     const hipZ = z + ahead, footZ = z + (leap || fallen ? 0 : ahead * (front ? .7 : .12)) + (leap ? dz - .12 * sign * spring : dz + sign * .06) + sign * (.32 * tuck - .16 * rest) + .095 * side * rest;
     const dy = y - footY, stride = footZ - hipZ, len = Math.max(.001, Math.hypot(dy, stride));
     // Limit the elbow fold to leave room for the textured chest and
@@ -168,7 +173,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
       span(parts.haunch, knee, hip, front ? .111 : .143);
       span(parts.hock, paw, knee, .072);
     }
-    joint(limb, feet, x, footY, footZ, leap ? .45 : lift * 1.35);
+    joint(limb, feet, x, footY, footZ, leap ? .45 : lift * 1.35 + (front ? 1.1 * rear : 0));
     if (actor) actor.bone(bone + 2, limb); else parts.paw.put(limb);
   }
 }

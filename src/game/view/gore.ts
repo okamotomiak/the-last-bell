@@ -39,14 +39,17 @@ export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<
 }
 /** How high on the body the part was that came off. */
 export const partHeight = (f: Fate) => f.burst || f.off === 'head' ? 1.5 : f.off?.startsWith('leg') ? 0.5 : 1.35;
-/** How long a warg worries a limb before it comes away, and how long it keeps it. */
+/** How long a dog worries a limb before it comes away, and how long a beast keeps it. */
 export const TUG = 24, KEEP = 84;
+/** A warg only holds on for so long, then shakes until it comes away. */
+export const HOLD = 24, WRING = 44;
 /** Something came off, so the body has to be drawn in parts. */
 export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 
 /** How high the cut went that ended someone at this tick, if it took something off. */
 export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' ? 1.54 : f.off?.startsWith('arm') ? 1.28 : 0.62;
 
+const shaken = (t: number): Cue[] => [[t + HOLD + 2, 'maul', 0.9, 1.05], [t + HOLD + 12, 'maul', 1, 1.14]];
 const pumps = (from: number) => [1, 2, 3, 4, 5, 6].map((j): Cue => [from + j * 14, 'sever', 0.2 - 0.022 * j, 1.75 + 0.1 * (j % 2)]);
 type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
@@ -91,8 +94,9 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     f.cues.push([t, 'maul', .88, 1.14], [t + 10, 'maul', .55, 1.22]);
   } else if (by?.type === 'warg' && w.how === 'cut') {
     const part = w.part === 'shield' ? 'body' : w.part; f.maul = { by: '', from: t, part, toward: 0, drop: Infinity };
-    if (part === 'body') f.neck = t + 17; else if (!big && r(1) < 0.85) { f.off = part; f.tick = t + TUG; } else if (limb) f.broken[limb] = t + 6;
-    f.cues.push([t, 'bone', 0.8, 1.1], [t + 2, 'maul', 0.8, 0.92], [t + 13, 'maul', 1, 1.12]);
+    if (part === 'body') f.neck = t + HOLD + 7; else if (!big && r(1) < 0.85) { f.off = part; f.tick = t + WRING; } else if (limb) f.broken[limb] = t + HOLD + 5;
+    // the jaws close, then each jerk is heard. A bite that slips off early is not shaken
+    f.cues.push([t + 2, 'maul', 0.8, 0.92], [t + 4, 'bone', 0.6, 1.1]); if (!f.off) f.cues.push(...shaken(t));
   } else if (w.how === 'blow' && by?.kind === 'unit') {
     if (w.part === 'head') f.neck = t; else if (limb && r(1) < 0.25) f.off = limb;
     snap(0.12);
@@ -145,14 +149,16 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   }
   const f = k.fate!, m = f.maul;
   if (m && f.off && !m.torn) {
-    // It comes away after the tug, or as soon as the beast springs off with it.
+    // It comes away after the tug, or when the beast is off with it: a dog at once, a warg only when it would be drawn out of reach.
     const b = ix.slot.get(m.by || (m.by = wound?.by ?? ''));
-    for (let i = frameAt(r, down) + 1; b !== undefined && i < r.frames.length && r.frames[i].tick <= Math.min(tick, down + TUG); i++) {
+    let start: [number, number] | undefined;
+    for (let i = frameAt(r, down) + (m.dog ? 1 : 0); b !== undefined && i < r.frames.length && r.frames[i].tick <= Math.min(tick, down + (m.dog ? TUG : WRING)); i++) {
       const { xf, n, tick: at } = r.frames[i], o = b * STRIDE, v = slot * STRIDE; if (b >= n || slot >= n) continue;
-      if (at >= down + 6 && (Math.floor((xf[o + 8] * 2) / QS + 1e-3) === ANIM.leap || Math.hypot(xf[o] - xf[v], xf[o + 2] - xf[v + 2]) > 1.6 * QP)) { f.tick = at; m.torn = true; break; }
+      if (!m.dog) { if (!start) { start = [xf[o], xf[o + 2]]; } if (at >= (ix.down.get(m.by) ?? Infinity) || at >= down + 12 && Math.hypot(xf[o] - start[0], xf[o + 2] - start[1]) > 0.75 * QP) { f.tick = at; m.torn = true; break; } }
+      else if (at >= down + 6 && (Math.floor((xf[o + 8] * 2) / QS + 1e-3) === ANIM.leap || Math.hypot(xf[o] - xf[v], xf[o + 2] - xf[v + 2]) > 1.6 * QP)) { f.tick = at; m.torn = true; break; }
     }
-    if (tick >= down + TUG) m.torn = true;
-    if (m.torn) { m.drop = f.tick + KEEP; f.cues.push([f.tick, 'rip', 0.85], [f.tick, 'sever', 0.6], ...pumps(f.tick)); }
+    if (tick >= down + (m.dog ? TUG : WRING)) m.torn = true;
+    if (m.torn) { m.drop = f.tick + KEEP; if (!m.dog) f.cues.push(...shaken(down).filter(c => c[0] < f.tick)); f.cues.push([f.tick, 'rip', 0.85], [f.tick, 'sever', 0.6], ...pumps(f.tick)); }
   }
   // Release before the next committed bite, also on a direct seek into a replay.
   if (m?.dog && f.off && m.torn && !m.spot) {
@@ -177,7 +183,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     const b = ix.slot.get(m.by || (m.by = wound?.by ?? ''));
     if (!m.toward && b !== undefined && pose(r, slot, down, frameAt(r, down), P)) { const x = P[0], z = P[2]; if (pose(r, b, down, frameAt(r, down), P)) m.toward = Math.atan2(P[0] - x, P[2] - z) || 1e-6; }
     // it lets go when it is killed, too
-    if (!m.spot && b !== undefined && f.off) { const end = Math.min(m.drop, Math.max(f.tick, Math.min(ix.down.get(m.by) ?? Infinity, r.bodies[b].died))); if (tick >= end && pose(r, b, end, frameAt(r, end), P)) { const a = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])); m.drop = end; const reach = m.dog ? .68 : .85; m.spot = [P[0] + Math.sin(a) * reach, P[2] + Math.cos(a) * reach, a]; } }
+    if (!m.spot && b !== undefined && f.off) { const end = Math.min(m.drop, Math.max(f.tick, Math.min(ix.down.get(m.by) ?? Infinity, r.bodies[b].died))); if (tick >= end && pose(r, b, end, frameAt(r, end), P)) { const a = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])); m.drop = end; const reach = m.dog ? .68 : .95; m.spot = [P[0] + Math.sin(a) * reach, P[2] + Math.cos(a) * reach, a]; f.cues.push([end + 23, 'thud', .3, 1.25]); } }
   }
   if (!k.wet && f.landed === undefined && k.read !== r.frames.length && (k.read === 0 || r.frames[k.read - 1].tick < down + 5 * HZ)) {
     k.read = r.frames.length; const t = landing(r, slot, down, f.flung ? -2.5 : -6);

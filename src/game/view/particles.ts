@@ -1,5 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
-import { fateAt, parted, partHeight, tossed } from './gore.ts';
+import { HOLD, fateAt, parted, partHeight, tossed } from './gore.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
@@ -365,8 +365,10 @@ export class Particles {
     };
     for (const w of r.wounds ?? []) {
       if (w.tick > tick) break;
-      const age = tick - w.tick, slot = ix.slot.get(w.id);
+      let age = tick - w.tick; const slot = ix.slot.get(w.id);
       if (w.part === 'shield' || w.how === 'burn' || w.old || slot === undefined || age > 3000 || r.bodies[slot].type === 'golem') continue;
+      // what is only held in a warg's jaws does not bleed before it tears
+      const bitten = w.last ? fateAt(r, w.id, tick) : undefined, opens = bitten?.maul && !bitten.maul.dog && bitten.off ? bitten.tick : w.tick; age = tick - opens;
       const b = r.bodies[slot], k = w.tick * 31 + slot, fade = Math.min(1, (3000 - age) / 600);
       this.tone.copy(cBLOOD[0]).lerp(DRIED, Math.min(1, age / 1500));
       if (!w.last) {
@@ -402,7 +404,7 @@ export class Particles {
           }
         }
       }
-      if (age < 130 && pose(r, slot, w.tick, frameAt(r, w.tick), this.buf)) {
+      if (age >= 0 && age < 130 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
         const q = this.buf, yaw = Math.atan2(2 * (q[4] * q[6] + q[3] * q[5]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])) + w.yaw, big = w.last && w.how !== 'arrow', s = age / HZ, under = big && w.how === 'blow' && fateAt(r, w.id, tick)?.flat, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
         this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
       }
@@ -418,7 +420,7 @@ export class Particles {
       const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f), m = f.maul, off = f.burst ? 'head' : f.off, side = off === 'armL' || off === 'legL' ? 1 : off === 'armR' || off === 'legR' ? -1 : 0, arm = off === 'armL' || off === 'armR';
       const [sx, sy] = off === 'head' ? [0, 0.62] : arm ? [side * 0.26, 0.42] : side ? [side * 0.11, -0.42] : [0, 0.05], way = m ? m.toward : (f.at?.[3] ?? 0) + f.yaw, dx = Math.sin(way), dz = Math.cos(way);
       // squeezed out from between the teeth at every jerk
-      if (m) for (let j = 0; j < 4; j++) { const t = m.from + j * 7; if (tick < t || tick > t + 80) continue; const p = at(t, sx, m.part === 'body' ? 0.35 : sy); if (p) this.chips(p, (tick - t) / HZ, k + 60 + j, j ? 7 : 12, cBLOOD, 0.9, 0.026, dx * 0.9 + dz * (j % 2 ? 1.1 : -1.1), 0.5, dz * 0.9 - dx * (j % 2 ? 1.1 : -1.1)); }
+      if (m) for (let j = 0; j < (m.dog ? 4 : 2); j++) { const t = m.dog ? m.from + j * 7 : m.from + HOLD + 2 + j * 10; if (!m.dog && f.off && t >= f.tick) break; if (tick < t || tick > t + 80) continue; const p = at(t, sx, m.part === 'body' ? 0.35 : sy); if (p) this.chips(p, (tick - t) / HZ, k + 60 + j, j ? 7 : m.dog ? 12 : 5, cBLOOD, 0.9, 0.026, dx * 0.9 + dz * (j % 2 ? 1.1 : -1.1), 0.5, dz * 0.9 - dx * (j % 2 ? 1.1 : -1.1)); }
       // what comes off leaves a trail, and so does what the beast runs off with
       if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } const wash = (tick - f.tick) / HZ - end.T; if (end.wet && wash > 0) this.splash([end.x, 0, end.z], wash, k, 0.55); }
       if (m?.torn) { const b = ix.slot.get(m.by); if (b !== undefined) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { if (tick > t + 60 || !pose(r, b, t, frameAt(r, t), this.buf)) continue; const q = this.buf, h = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); this.chips([q[0] + Math.sin(h) * 0.95, q[1] + 0.12, q[2] + Math.cos(h) * 0.95], (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); } }
