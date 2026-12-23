@@ -126,7 +126,9 @@ test('the platform is drawn whole until it bursts, then every board and post lie
 
 test('when it lies dead a foreleg and a hind leg stick out on the side it fell to', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(400); const back = s.joint('spine2').x;
-  for (const n of ['toesL', 'padL']) assert.ok(s.joint(n).x - back > .8, `${n} is hidden under it, ${(s.joint(n).x - back).toFixed(2)} m out`);
+  for (const [n, out] of [['toesL', .8], ['padL', .45]] as const) assert.ok(s.joint(n).x - back > out, `${n} is hidden under it, ${(s.joint(n).x - back).toFixed(2)} m out`);
+  // a knee bends forward. With the leg straight out to the side it was turned inside out
+  for (const k of ['L', 'R']) { const by = s.joint('shin' + k).z - s.joint('thigh' + k).z; assert.ok(by > .05, `knee ${k} is ${by.toFixed(2)} m ahead of its hip`); }
 });
 
 test('it gets up shoulders first', async () => {

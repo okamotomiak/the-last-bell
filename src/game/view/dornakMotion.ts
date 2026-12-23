@@ -107,10 +107,10 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   // The neck hangs behind the falling body, then whips down after it and strikes the ground a moment later than the shoulder.
   const drag = s(over, .05, .8) * (1 - s(q, -.04, NODS)), slap = q > NODS ? Math.exp(-(q - NODS) * 9) * Math.sin((q - NODS) * 22) : 0, down = clamp((q + .04) / (NODS + .04), 0, 1) ** 2;
   p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.neck += .16 * down - .1 * drag - .04 * slap; p.head += .2 * down - .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
-  // The legs under it are pushed out from below its flank as it settles on them and lie there. The other two hang down its belly, and kick a last time.
+  // The legs under it come out from below its flank as it settles on them and lie there, the hind one folded forward along it: a hip does not open sideways past its own back. The other two hang down its belly, and kick a last time.
   for (let i = 0; i < 4; i++) {
     const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .1 : .05, low ? .8 : .85), fore = i < 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
-    const to = low ? fore ? [1.12, .16, .62, .5, .5] : [1.1, .16, .42, .3, .4] : fore ? [-.95, .3 - .1 * rest, .3 + kick, .9, .6] : [-.95, .3 - .1 * rest, .3 + kick, .6, .5];
+    const to = low ? fore ? [1.12, .16, .62, .5, .5] : [.6, .16, 1.1, .3, .4] : fore ? [-.95, .3 - .1 * rest, .3 + kick, .9, .6] : [-.95, .3 - .1 * rest, .3 + kick, .6, .5];
     paw[0] += (p.x + side * to[0] - paw[0]) * w; paw[1] += (to[1] - paw[1]) * w; paw[2] += (rig.home[i].z + to[2] - paw[2]) * w; paw[3] += (to[3] - paw[3]) * w; paw[4] += (to[4] - paw[4]) * w; paw[6] += ((low ? side * .9 : 0) - paw[6]) * w;
   }
   rig.tip = -side * .2 * s(over, .2, 1);
