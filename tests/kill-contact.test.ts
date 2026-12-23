@@ -327,6 +327,13 @@ test('a warg that comes in from the front knocks the shield up and out of its wa
   const held = at(T - 1); let low = 9; for (let t = T; t < T + 24; t++) { const p = at(t); if (t > T + 3) low = Math.min(low, p.y); }
   assert.ok(f.off && low > held.y - .15, `the shield is down to ${low} m from ${held.y} while the head is under it`);
 });
+test('the dust of a deck and of a rock that land is seen beside them, not hidden under them', () => {
+  // how much dust there is to see further than so many metres from the middle of it
+  const beside = (far: number, x: number, z: number, draw: (fx: never) => void) => { let sum = 0; draw(Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), chips() { }, sparks() { }, put(_: number, px: number, _y: number, pz: number, size: number, _c: unknown, alpha: number) { if (Math.hypot(px - x, pz - z) > far) sum += alpha * size; } }) as never); return sum; };
+  const { r, f } = when(hung, f => f.flat && !f.burst && !f.off && f.neck === undefined), deck = beside(.9, f.at![0], f.at![2], (fx: { spurts(r: Recording, t: number): void }) => fx.spurts(r, f.pressed! + 15)); assert.ok(deck > 3, `beside the deck: ${deck}`);
+  const rock = beside(.5, 0, 0, (fx: { thump(t: object, s: number, k: number): void }) => fx.thump({ p: [0, .36, 0], v: [0, -5, 0], power: 1.5, slot: 0, stone: true, tick: 0 }, .05, 1)); assert.ok(rock > .8, `beside the rock: ${rock}`);
+});
+
 test('a rock on somebody never leaves every limb straight, and one that only breaks a neck stays clean', () => {
   const rock = (part: Wound['part']) => (T: number) => scene([
     { meta: { type: 'footman', side: 'home' }, at: t => { const u = Math.min(1, Math.max(0, t - T) / 40), a = -1.5 * u * u; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },

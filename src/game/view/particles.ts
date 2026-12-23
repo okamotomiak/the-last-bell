@@ -324,8 +324,10 @@ export class Particles {
     if (limb) return this.slam([t.p[0], 0, t.p[2]].map((v, i) => i === 1 ? Math.max(0, t.p[1] - .42) : v), s, k, this.reduced ? .3 : .55, true); // a golem's arm or leg weighs what a man and his horse do
     const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p;
     const scale = t.p[1] > .8 ? .46 : .78;
-    this.dust(p, s, k, 3 + t.power * 3, t.stone ? cSTONE : cDUST, .32 + t.power * .42,
-      (.4 + t.power * .35) * scale, .13 + t.power * .08 + (t.stone && t.p[1] < .45 ? .2 : 0) /* right on the ground, not on somebody */, .3, .54 + t.power * .14);
+    // a rock that lands right on the ground, not on somebody, drives the dust out from under its rim: from its middle it would not be seen before it is over
+    const bare = t.stone && t.p[1] < .45;
+    this.dust(p, bare ? s + .08 : s, k, 3 + t.power * (bare ? 6 : 3), t.stone ? cSTONE : cDUST, .32 + t.power * .42 + (bare ? .6 : 0),
+      (.4 + t.power * .35) * scale, .13 + t.power * .08 + (bare ? .42 : 0), .3, .54 + t.power * .14);
     if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 3, t.p[1] < .8 ? cDUST : cSTONE, 1.6 + t.power, .038); if (t.p[1] >= .8) this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); /* no sparks off grass */ }
   }
   /** One filmed flame standing on x, y, z. w is half its width, look picks the sheet and which way round, u runs through the loop. */
@@ -472,7 +474,7 @@ export class Particles {
       if (m?.torn) { const b = ix.slot.get(m.by); if (b !== undefined) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { if (tick > t + 60 || !pose(r, b, t, frameAt(r, t), this.buf)) continue; const q = this.buf, h = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); this.chips([q[0] + Math.sin(h) * 0.95, q[1] + 0.12, q[2] + Math.cos(h) * 0.95], (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); } }
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
       const under = f.flat ? squeezed(f, tick) : -1;
-      if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; /* a log drives it out ahead of itself */ if (f.slow) this.chips(p, under, k, 64, cBLOOD, 2.6, 0.05, dx * 3, 1.1, dz * 3); else this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, under, k + 9, f.slow ? 5 : 14, cDUST, f.slow ? 1.5 : 2.3, f.slow ? 0.5 : 0.62, 0.5, 0.25, f.slow ? 1.1 : 1.4); } }
+      if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; /* a log drives it out ahead of itself */ if (f.slow) this.chips(p, under, k, 64, cBLOOD, 2.6, 0.05, dx * 3, 1.1, dz * 3); else this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); /* a deck that hung first drives it out from under its edges, a rock would only veil whoever it lies on */ if (f.pressed! - f.tick > 40 && !f.slow) this.dust(p, under, k + 9, 16, cDUST, 2.8, 0.95, 0.8, 1.2, 1.5); else this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
       const burst = m && !m.dog && open && s >= 0 && s < 2 ? teeth(r, f, f.tick) : undefined;
       if (burst) { this.chips(burst, s, k, 80, cBLOOD, 2, 0.05, dx * 2.3, 1.5, dz * 2.3); this.dust([burst[0] + dx * .2, burst[1], burst[2] + dz * .2], s, k + 3, 9, cMIST, 0.4, 0.3, 0.45, 0, 0.45); }
       if (!burst && !(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 4, cMIST, 0.3, 0.2, 0.45, -0.5, 0.35); } }
