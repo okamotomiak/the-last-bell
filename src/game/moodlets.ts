@@ -108,6 +108,7 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   const note = noteAt(r, b.id, tick), state = note?.state;
   if (state === 'down') return [];
   if (b.type === 'zombie') return [thought('zombie', 'This zombie is only thinking about dinner.')];
+  if (b.type === 'zombear') return [thought('zombie', 'It smells somebody alive. Nothing else matters to it.')];
   if (b.type === 'golem') return [thought('zombie', 'Stone does not feel fear. It walks until its core goes dark.')];
   const name = humanName(b), who = name?.split(' ')[0] ?? 'This ' + (b.type || 'fighter');
   const nerve = moodAt(r, b.id, tick), raid = b.side === 'raid', { fire, captain } = surroundings(r, b, tick);

@@ -11,7 +11,7 @@ import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
 
-export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem'] as const;
+export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem', 'zombear'] as const;
 export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
 export const SHAPES = ['open', 'mouth', 'stair', 'custom'] as const;
 export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
@@ -31,7 +31,7 @@ export interface Siege {
 export const LIMIT = { people: 45, engines: 5, pieces: 400 };
 export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
 export const SIEGE0: Siege = {
-  people: { footman: 8, axeman: 0, shield: 0, ladder: 0, bowman: 0, captain: 0, golem: 0 }, waves: 1, gap: 12,
+  people: { footman: 8, axeman: 0, shield: 0, ladder: 0, bowman: 0, captain: 0, golem: 0, zombear: 0 }, waves: 1, gap: 12,
   engines: [{ type: 'catapult', at: 0 }], shape: 'open', rocks: [], moat: false, large: false, bell: false, duration: 60,
   weather: { rain: 0, wind: [0, 0], sky: 'day' }, stones: null,
 };

@@ -6,7 +6,7 @@ import { frameAt, hpAt, indexOf, rootId, type Index, type Recording } from './re
 
 // Recording metadata also names structures. Never build an image URL from an arbitrary save value.
 const people = new Set<string>([...Object.keys(UNIT_SPEC), 'footman', 'axeman', 'shield', 'ladder', 'bowman',
-  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'warg']);
+  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'warg', 'zombear']);
 const isPerson = (type: string): type is UnitKind | RaiderType => people.has(type);
 export function portraitFor(type: BodyMeta['type'], id: string) {
   if (!type || !isPerson(type)) return 'guard';
