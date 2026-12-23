@@ -51,7 +51,7 @@ function basis(out: T.Quaternion, dir: T.Vector3, normal: T.Vector3) {
   return out.setFromRotationMatrix(m.makeBasis(e1, e2, e3));
 }
 
-type Limb = { front: boolean; side: number; root: number; ids: number[]; l1: number; l2: number; upper: T.Quaternion; lower: T.Quaternion; pole: T.Vector3 };
+type Limb = { front: boolean; side: number; root: number; ids: number[]; l1: number; l2: number; upper: T.Quaternion; lower: T.Quaternion; /** how far the elbow or knee points outward */ out: number };
 export class BeastRig {
   readonly at: T.Vector3[]; readonly turn: T.Quaternion[]; readonly rest: T.Vector3[];
   readonly id: Record<string, number> = {};
@@ -80,7 +80,7 @@ export class BeastRig {
       return { front, side, root: this.id[front ? 'chest' : 'pelvis'], ids, l1: p.distanceTo(q), l2: q.distanceTo(r),
         upper: basis(Q(), a.subVectors(q, p), bend).invert(), lower: basis(Q(), b.subVectors(r, q), bend).invert(),
         // Elbows point back and knees point forward, both a little outward.
-        pole: V().set(side * (front ? .12 : .3), 0, front ? -1 : 1).normalize() };
+        out: front ? .12 : .3 };
     });
     const y = (k: string) => this.rest[this.id[k]].y;
     this.hip = y('thighL');
@@ -133,7 +133,8 @@ export class BeastRig {
     const heel = w[3], paw = L.front ? r3 : r2, ball = L.front ? r4 : r3;
     turn[paw].setFromEuler(euler.set(heel, 0, 0));
     turn[ball].setFromEuler(euler.set(w[4], 0, 0));
-    at[ball].set(w[0], w[1] + rest[ball].y, w[2]);
+    // A crouched animal has no room to lift a paw as high as a standing one.
+    at[ball].set(w[0], w[1] * clamp(1 + p.y / (this.hip * .45), .4, 1) + rest[ball].y, w[2]);
     at[paw].subVectors(rest[paw], rest[ball]).applyQuaternion(turn[paw]).add(at[ball]);
     end.copy(at[paw]);
     let top: number;
@@ -156,7 +157,9 @@ export class BeastRig {
     this.short[i] = Math.max(0, d - most);
     const mid1 = L.front ? r2 : r1, reach = clamp(d, least, most);
     a.divideScalar(d || 1);
-    pole.copy(L.pole).applyQuaternion(turn[L.root]);
+    // Square to the leg, in the plane the joint bends in. A fixed heading would flip the elbow when the leg trails far behind.
+    n.set(1, 0, 0).applyQuaternion(turn[L.root]);
+    pole.crossVectors(a, n).multiplyScalar(L.front ? -1 : 1).addScaledVector(n, L.side * L.out);
     pole.addScaledVector(a, -pole.dot(a)).normalize();
     const along = (L.l1 * L.l1 + reach * reach - L.l2 * L.l2) / (2 * reach), out = Math.sqrt(Math.max(0, L.l1 * L.l1 - along * along));
     mid.copy(at[top]).addScaledVector(a, along).addScaledVector(pole, out);

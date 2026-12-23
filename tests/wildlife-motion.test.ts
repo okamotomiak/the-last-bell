@@ -10,7 +10,7 @@ import {mouth} from '../src/game/view/animalMotion.ts';
 import {strideAt} from '../src/game/view/beastGait.ts';
 import {dogPose} from '../src/game/view/dogPose.ts';
 import {Duels} from '../src/game/view/duels.ts';
-import {path,stage} from './beasts.ts';
+import {killed,path,stage} from './beasts.ts';
 
 await R.init();
 const HZ=60;
@@ -30,6 +30,41 @@ function jerk(s:Stage,from:number,to:number,joints=s.mesh.skeleton.bones.map((_,
     });
   }
   return worst;
+}
+type Foe='scout'|'squad'|'zombies'|'troll'|'golem';
+const fights=new Map<string,ReturnType<typeof newRecording>>();
+/** A real fight in the workshop, 27 seconds long. */
+function fight(k:'dog'|'bear',foe:Foe){
+  let r=fights.get(k+foe);
+  if(r)return r;
+  const bp=openDesign(starterPlans().find(p=>p.icon==='shop-'+k)!.plan);
+  if(typeof bp==='string')assert.fail(bp);
+  const d=new DesignTest(R,bp,[0,0,4.5],foe);
+  r=newRecording(1,bp,bench);
+  for(let i=0;i<4;i++)applyTest(r,d.advance(400));
+  d.free();
+  fights.set(k+foe,r);
+  return r;
+}
+/** The hardest jerk of any joint beyond that of the simulated body, and the fastest turn that is drawn.
+ *  Skips the ticks in which it is thrown: faster than it can run, or head over heels. */
+function worst(s:Stage,from:number,to:number){
+  const n=s.mesh.skeleton.bones.length,joints=[0,1,2].map(()=>Array.from({length:n},()=>new T.Vector3())),body=[0,1,2].map(()=>new T.Vector3()),front=[0,1].map(()=>new T.Vector3());
+  const out={jerk:0,at:0,turn:0};
+  let thrown=-99;
+  for(let t=from;t<=to;t++){
+    const [c,a,b]=[0,2,1].map(i=>(t-i+300)%3);
+    s.draw(t);
+    body[c].set(s.a[0],s.a[1],s.a[2]);
+    joints[c].forEach((v,i)=>s.joint(i,v));
+    front[t%2].set(0,0,1).applyQuaternion(s.mesh.quaternion);
+    if(t>from && body[c].distanceTo(body[b])*HZ>(s.b.animal==='dog'?6.5:3.4) || Math.abs(s.a[3])+Math.abs(s.a[5])>.35)thrown=t;
+    if(t<from+2 || t-thrown<20)continue;
+    out.turn=Math.max(out.turn,front[0].angleTo(front[1]));
+    const bump=body[a].clone().add(body[c]).addScaledVector(body[b],-2).length();
+    joints[c].forEach((v,i)=>{const j=joints[a][i].clone().add(v).addScaledVector(joints[b][i],-2).length()-bump;if(j>out.jerk){out.jerk=j;out.at=t}});
+  }
+  return out;
 }
 const line=(k:'dog'|'bear',v:number)=>path(k,600,t=>[-10+v*t/HZ,0,Math.PI/2]);
 
@@ -147,12 +182,13 @@ for(const k of ['dog','bear'] as const){
     s.draw(hit.tick+90);s.draw(hit.tick);
     assert.deepEqual(picture(s),contact);
     idx.down.set(b.id,hit.tick);
+    // Bitten off in mid leap, it falls from where it was.
     for(const age of [0,12,25,36,48,60,75,140]){
       s.draw(hit.tick+age);
       let min=Infinity;
       for(let i=0;i<mesh.geometry.attributes.position.count;i++)
         min=Math.min(min,mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrix).y);
-      assert.ok(Math.abs(min)<.03,'ground error at '+age+' ticks = '+min);
+      assert.ok(Math.abs(min)<(age?.03:.06),'ground error at '+age+' ticks = '+min);
     }
     const back=mesh.skeleton.bones.findIndex(q=>q.name==='chest');
     assert.ok(s.joint(back).y<(k==='dog'?.25:.55),'it lies on its side');
@@ -183,5 +219,56 @@ test('only a confirmed dog bite can pull a standing opponent within reach',()=>{
     assert.equal(dogPose(event,117,.42,.8,111)!.hold,0);
     assert.equal(dogPose(event,109,.42,.8),undefined);
     if(result!=='windup')assert.equal(dogPose(event,129,.42,.8),undefined);
+  }
+});
+
+for(const k of ['dog','bear'] as const){
+  test(k+' never jumps to a new place or heading in a fight with any opponent',async()=>{
+    for(const foe of ['scout','squad','zombies','troll','golem'] as const){
+      const s=await stage(k,fight(k,foe)),end=Math.min(1590,(s.idx.down.get(s.b.id)??Infinity)+60),w=worst(s,3,end),what=k+' against '+foe+' ';
+      assert.ok(w.jerk<.2,what+(w.jerk*100).toFixed(1)+' cm at '+w.at);
+      assert.ok(w.turn<.24,what+(w.turn*180/Math.PI).toFixed(1)+' degrees in a tick');
+      if(foe!=='squad')continue;
+      // In the middle of a change of opponent too, any tick can be drawn from cold.
+      const cold=await stage(k,fight(k,foe)),at=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='windup')[4].tick+6;
+      s.draw(at);cold.draw(at);
+      assert.deepEqual(picture(cold),picture(s));
+    }
+  });
+
+  test(k+' killed in the middle of an attack falls from the pose it was in',async()=>{
+    const r=fight(k,'squad'),hits=(await stage(k,r)).idx.exchanges.filter(e=>r.bodies[e.from]?.animal===k&&e.result==='hit'&&!e.bear).slice(0,3);
+    assert.equal(hits.length,3);
+    for(const hit of hits)for(const early of [14,5,0]){
+      const at=hit.tick-early,s=await killed(k,r,at),w=worst(s,at-6,at+80);
+      assert.ok(w.jerk<.2 && w.turn<.24,k+' killed '+early+' ticks before the blow at '+hit.tick+': '+(w.jerk*100).toFixed(1)+' cm at '+(w.at-at));
+    }
+  });
+
+  test(k+' sinks over its paws when it dies',async()=>{
+    for(const v of [0,1.1]){
+      const s=await stage(k,path(k,420,t=>[-3+Math.min(t,200)*v/HZ,0,Math.PI/2,t>=200?9:0])),g=s.mesh.geometry.attributes.position,q=new T.Vector3(),soles:number[][]=[[],[]];
+      s.idx.down.set(s.b.id,200);
+      for(let i=0;i<g.count;i++)if(g.getY(i)<(k==='dog'?.03:.05)&&g.getZ(i)<0)soles[g.getX(i)<0?1:0].push(i);
+      const pelvis=s.mesh.skeleton.bones.findIndex(b=>b.name==='pelvis');
+      s.draw(200);
+      const top=s.joint(pelvis).y;
+      let low=top;
+      for(let t=201;t<300;t++){
+        s.draw(t);
+        const y=s.joint(pelvis).y,paw=Math.min(...soles.map(l=>Math.min(...l.map(i=>Math.abs(s.mesh.getVertexPosition(i,q).applyMatrix4(s.mesh.matrix).y)))));
+        assert.ok(y<low+.016,k+' hips rise at '+(t-200)+' by '+(y-low));
+        low=Math.min(low,y);
+        if(y>top*.62)assert.ok(paw<.026,k+' hovers at '+(t-200)+', hind paws '+paw);
+      }
+      assert.ok(low<top*.5);
+    }
+  });
+}
+
+test('the bear comes down gradually when its attack is cut short',async()=>{
+  for(const stop of [318,327,336]){
+    const s=await stage('bear',path('bear',420,t=>[0,0,0,t<300||t>=stop?0:1+(t-300)/72])),j=jerk(s,stop-8,stop+40);
+    assert.ok(j<.15,'stopped at '+(stop-300)+': '+j);
   }
 });

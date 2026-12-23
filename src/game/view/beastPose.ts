@@ -11,7 +11,7 @@ const { clamp } = MathUtils, ss = MathUtils.smoothstep, TAU = Math.PI * 2;
 /** x (outward), y, z from where the paw stands at rest, heel, toes */
 type Reach = [number, number, number, number, number];
 type Shape = Partial<Record<Channel, number>> & { arms?: Reach; legs?: Reach; near?: Reach; off?: Reach };
-type Names = 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'gather' | 'drive' | 'pin' | 'tug' | 'withdraw' | 'wind' | 'reach' | 'strike' | 'follow';
+type Names = 'buckle' | 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'gather' | 'drive' | 'pin' | 'tug' | 'withdraw' | 'wind' | 'reach' | 'strike' | 'follow';
 export const DOG: Partial<Record<Names, Shape>> = {
   crouch: { y: -.085, z: -.07, pitch: .12, flex: .2, neck: .16, head: -.06, tail: .1, ears: .8 },
   spring: { pitch: -.24, flex: -.34, neck: -.12, head: -.02, tail: .5, ears: 1, arms: [.0, .17, .2, .75, .5], legs: [.01, .11, -.1, .85, .9] },
@@ -19,6 +19,7 @@ export const DOG: Partial<Record<Names, Shape>> = {
   brace: { y: -.05, z: -.05, pitch: -.13, flex: .22, neck: .1, tail: .2 },
   dip: { y: -.05, pitch: .09, neck: .34, head: .3, ears: .7 },
   flinch: { y: -.045, z: -.05, x: .03, pitch: .07, flex: .2, bend: -.22, neck: .12, headYaw: -.3, headRoll: .15, ears: 1, tail: -.5, jaw: .3 },
+  buckle: { y: -.07, pitch: .22, flex: .2, neck: .2, head: .3, tail: -.3, ears: .4, jaw: -.1 },
   fold: { y: -.2, pitch: .16, flex: .2, neck: .2, head: .3, tail: -.3, ears: .4, jaw: -.1, arms: [.02, .03, -.1, .9, .9], legs: [.03, .02, .1, .1, 0] },
   rest: { pitch: 0, flex: .12, neck: .1, head: .1, tail: -.2, jaw: -.05, ears: .3, arms: [.02, .06, .12, .6, .7], legs: [.01, .05, -.02, .5, .7] },
 };
@@ -34,6 +35,7 @@ export const BEAR: Partial<Record<Names, Shape>> = {
   strike: { y: .1, z: .12, pitch: -.26, yaw: -.16, bend: -.24, twist: -.12, neck: .12, head: .04, headYaw: .2, ears: 1, near: [-.17, .93, 1.0, .25, .1], off: [0, .16, .06, .5, .3] },
   follow: { y: -.05, z: .1, pitch: .05, yaw: -.24, bend: -.34, twist: -.18, roll: .05, neck: .1, head: .1, headYaw: .3, ears: .8, near: [-.5, .3, .5, .6, .4], off: [.03, .0, .04, .1, 0] },
   flinch: { y: -.07, z: -.09, x: .05, pitch: .06, flex: .15, bend: -.16, neck: .16, headYaw: -.26, headRoll: .14, ears: 1, jaw: .5 },
+  buckle: { y: -.14, pitch: .16, flex: .15, neck: .3, head: .4, ears: .4, jaw: .15 },
   fold: { y: -.38, pitch: .14, flex: .15, neck: .3, head: .4, ears: .4, jaw: .15, arms: [.04, .05, -.12, .7, .6], legs: [.06, .03, .2, .1, 0] },
   rest: { flex: .14, neck: .16, head: .16, jaw: .2, ears: .3, arms: [.1, .12, .2, .5, .4], legs: [0, .1, -.02, .4, .4] },
 };

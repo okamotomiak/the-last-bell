@@ -31,6 +31,23 @@ export function path(k: Beast, ticks: number, f: (tick: number) => [number, numb
   }
   return r;
 }
+/** The same recording with the animal killed at a tick: its blows end there and its body slides to a stop. */
+export async function killed(k: Beast, r: ReturnType<typeof path>, at: number) {
+  const slot = r.bodies.findIndex(v => v?.animal === k), o = slot * STRIDE, a = new Float32Array(POSE), was = new Float32Array(POSE);
+  pose(r, slot, at, frameAt(r, at), a); pose(r, slot, at - SAMPLE, frameAt(r, at - SAMPLE), was);
+  const copy = { ...r, frames: r.frames.map(f => {
+    if (f.tick <= at || slot >= f.n) return f;
+    const xf = f.xf.slice(), far = 10 / SAMPLE * (1 - Math.exp((at - f.tick) / 10));
+    for (const i of [0, 2]) xf[o + i] = Math.round((a[i] + (a[i] - was[i]) * far) * QP);
+    for (let i = 3; i < 7; i++) xf[o + i] = Math.round(a[i] * QQ);
+    xf[o + 8] = 0;
+    return { ...f, xf };
+  }) };
+  const s = await stage(k, copy), { exchanges } = s.idx;
+  exchanges.splice(0, exchanges.length, ...exchanges.filter(e => e.tick <= at || e.from !== slot && e.to !== slot));
+  s.idx.down.set(s.b.id, at);
+  return s;
+}
 export async function stage(k: Beast, r: ReturnType<typeof path>) {
   const mesh = await beast(k), motion = new AnimalMotion(), idx = indexOf(r), b = r.bodies.find(v => v.animal === k)!, a = new Float32Array(POSE);
   const balls = LEGS.map(l => mesh.skeleton.bones.findIndex(v => v.name === (l[0] === 'a' ? 'toes' : 'pad') + l[3]));
