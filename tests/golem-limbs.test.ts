@@ -171,7 +171,8 @@ test('fists are heard and leave marks, and a recording from before limbs draws a
 });
 test('when a leg goes the hips drop to that side at once, and the hands are down before the chest', () => {
   const crash = (t: number) => show(t, 0, { off: off(['legL'], t / 60), aux: GOLEM_POSE.crash + t / ACT.crash * .999 }); show(0, 0, {}); const hip = bone('Pelvis').y, chest = bone('Ribcage').y;
-  crash(24); const sunk = hip - bone('Pelvis').y, lean = bone('RHip').y - bone('LHip').y; let hands = 0; while (hands < 160 && (crash(hands), Math.max(bone('LFist').y, bone('RFist').y) > .8)) hands++; crash(160); const flat = bone('Ribcage').y; let down = 0; while (crash(down), bone('Ribcage').y > flat + .2) down++;
+  crash(24); const sunk = hip - bone('Pelvis').y, lean = bone('RHip').y - bone('LHip').y; let hands = 0; while (hands < 160 && (crash(hands), Math.max(bone('LFist').y, bone('RFist').y) > .8)) hands++; crash(160); let flat = 9; for (let t = 60; t < 110; t++) { crash(t); flat = Math.min(flat, bone('Ribcage').y); } let down = 0; // where it lies before it props itself up again
+  while (crash(down), bone('Ribcage').y > flat + .2) down++;
   if (process.env.SHOW) console.log('sunk', sunk.toFixed(2), 'lean', lean.toFixed(2), 'hands', hands, 'chest', down, chest.toFixed(1), flat.toFixed(1));
   assert.ok(sunk > .5, `after .4 s its hips are ${sunk.toFixed(2)} m lower`); assert.ok(lean > .2, `they lean ${lean.toFixed(2)} m`); assert.ok(hands < down, `hands at ${hands}, chest at ${down}`);
 });
@@ -217,4 +218,19 @@ test('its knee gives as it catches itself, and it goes on hanging to the side th
 test('the bolt that breaks an arm off stays in it', async () => {
   const { lodged } = await import('../src/game/view/golemLimbs.ts'), bolt = { id: 'bolt-2', kind: 'bolt', parent: 'ballista-1', born: 90 }, r = { bodies: [{ ...bolt, id: 'bolt-1', born: 10 }, bolt, { ...bolt, id: 'bolt-3', born: 300 }] } as unknown as Recording, w = [{ tick: 120, id: 'golem-1', part: 'armL', how: 'bolt', by: 'ballista-1', yaw: Math.PI, pitch: 0, off: true }] as never;
   assert.equal(lodged(r, w, 'armL', 119), undefined); assert.equal(lodged(r, w, 'armL', 120)!.bolt.id, 'bolt-2'); assert.equal(lodged(r, w, 'armR', 120), undefined);
+});
+test('crawling and grabbing it holds its face up off the ground and looks ahead', () => {
+  const face = new T.Vector3(), look = (aux: number) => { show(900, 0, { off: off(['legL'], 20), aux }); const b = stage.group.children[0].getObjectByName('Brow')!; face.set(0, 0, 1).transformDirection(b.matrixWorld); return [bone('Brow').y, face.y]; };
+  let low = 9, down = 9; for (const aux of [...[0, .1, .2, .35, .45, .7, .95].map(p => CRAWL + p / 2), ...[.1, .3, .5, .6, .7].map(u => GOLEM_POSE.grab + u)]) { const [y, l] = look(aux); low = Math.min(low, y); down = Math.min(down, l); } if (process.env.SHOW) console.log('face', low.toFixed(2), down.toFixed(2));
+  assert.ok(low > .7, `its face is ${low.toFixed(2)} m up`); assert.ok(down > -.22, `it looks ${down.toFixed(2)} down`);
+});
+test('losing an arm it throws the other one out and up against the fall, over a deep knee, on a foot that does not slide', () => {
+  let up = -9, bend = 180, slide = 0; const from = new T.Vector3();
+  for (let t = 0; t < ACT.torn; t += 3) { show(50, 0, { off: off(['armL'], t / 60), aux: GOLEM_POSE.torn + t / ACT.torn * .999 }); const f = bone('RSole'), k = bone('RKnee'); if (!t) from.copy(f); slide = Math.max(slide, f.distanceTo(from)); up = Math.max(up, bone('RFist').y - bone('RUpper').y); bend = Math.min(bend, bone('RHip').sub(k).angleTo(f.sub(k)) * 180 / Math.PI); }
+  if (process.env.SHOW) console.log('arm', up.toFixed(2), 'knee', bend.toFixed(0), 'slide', slide.toFixed(3));
+  assert.ok(up > .5, `its fist goes ${up.toFixed(2)} m over its shoulder`); assert.ok(bend < 105, `its knee bends to ${bend.toFixed(0)} degrees`); assert.ok(slide < .02, `its foot slides ${slide.toFixed(2)} m`);
+});
+test('hauling in the man it holds it rears back, and does not put its face through him', () => {
+  const brow = (u: number) => { show(500, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u * .999 }); return bone('Brow'); }, at = brow(CONTACT.grab + .02), b = brow(.8); if (process.env.SHOW) console.log('brow', (b.y - at.y).toFixed(2), (b.z - at.z).toFixed(2));
+  assert.ok(b.y - at.y > 0, `its face goes ${(b.y - at.y).toFixed(2)} m up`); assert.ok(b.z - at.z < 0, `and ${(b.z - at.z).toFixed(2)} m toward him`);
 });

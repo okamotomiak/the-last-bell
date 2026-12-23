@@ -882,7 +882,7 @@ export class Painter {
     if (b.side === 'home' && !pen.heat && !pen.ghost) pen.heat = HOME;
     if (b.type === 'dornak') return this.dornak(b, a, seed);
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
-    const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w) : 0;
+    const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
     if (riding > .5) speed = 0;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
       if (this.people.recorded && this.idx && b.type !== 'golem' && !riding && (dtick < -30 || dtick > 120 || w.tick < 0)) {
@@ -923,7 +923,7 @@ export class Painter {
     }
     this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
-    if (riding) V.add(this.dornaks.moved);
+    if (riding) { V.add(this.dornaks.moved); if (this.dornaks.turn) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), this.dornaks.turn)); }
     if (b.type === 'warg') { // knocked over but alive, it goes down on its side and scrambles on
       // The collider tips along its vertical axis, a little on every slope and
       // bump and wholly in a fall. A four-legged animal's
@@ -992,7 +992,7 @@ export class Painter {
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined;
-    this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down || flop || w.lies ? floor : undefined, job ?? climb, span,
+    this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down || flop || w.lies ? floor : undefined, job ?? climb, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, own, held);

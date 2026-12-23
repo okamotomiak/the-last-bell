@@ -16,15 +16,15 @@ type Shape = Parameters<typeof add>[2];
 
 // ---- on the ground ----
 const BITE: Record<'wind' | 'strike' | 'follow', Shape> = { // lopsided: one paw comes over the top and hooks down across him while the jaws close
-  wind: { y: .18, z: -.06, pitch: -.76, yaw: .2, flex: .12, bend: .34, twist: .28, roll: .2, neck: .16, head: -.02, headYaw: .1, headRoll: .36, ears: 1, near: [.4, 1.5, .06, .7, .5], off: [.04, .55, .1, .7, .5] },
+  wind: { y: .18, z: -.06, pitch: -.76, yaw: .2, flex: .12, bend: .34, twist: .28, roll: .2, neck: .16, head: -.02, headYaw: .1, headRoll: .36, ears: 1, near: [.4, 1.5, .06, .7, .5], off: [.1, .85, .42, .6, .4] },
   strike: { y: -.04, pitch: -.1, yaw: -.16, flex: -.24, bend: -.26, twist: -.24, roll: -.08, neck: .02, head: .16, headYaw: .16, headRoll: -.3, ears: 1, near: [-.12, .5, .74, .3, .1], off: [.05, 0, .3, 0, 0] },
   follow: { y: -.05, z: -.2, pitch: -.05, yaw: -.2, flex: .18, bend: -.2, twist: -.12, neck: .02, head: .1, headYaw: .2, headRoll: -.3, ears: 1, near: [-.3, 0, .56, .1, 0], off: [.05, 0, .3, 0, 0] },
 };
 const SWIPE: Record<'wind' | 'reach' | 'strike' | 'follow', Shape> = {
-  wind: { y: .22, z: -.08, pitch: -.84, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.7, -.1, .7, .5], off: [.0, .85, .2, .6, .4] },
-  reach: { y: .22, pitch: -.72, yaw: .14, bend: .2, twist: .14, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.42, 1.66, .5, .1, 0], off: [-.02, .7, .24, .5, .3] },
-  strike: { y: .06, pitch: -.36, yaw: -.3, bend: -.4, twist: -.32, roll: .1, neck: .12, head: .12, headYaw: .3, headRoll: -.16, near: [-.28, .92, .94, .2, .1], off: [0, .04, .1, .1, 0] },
-  follow: { y: -.05, z: -.18, pitch: -.04, yaw: -.46, bend: -.54, twist: -.36, roll: .2, neck: .02, head: .06, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
+  wind: { y: .22, z: -.08, pitch: -.84, yaw: .4, bend: .42, twist: .52, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.62, 1.7, -.1, .7, .5], off: [.1, 1.05, .42, .7, .5] },
+  reach: { y: .22, pitch: -.72, yaw: .2, bend: .2, twist: .3, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.66, 1.6, .5, .1, 0], off: [.12, .95, .6, .3, .2] },
+  strike: { y: .06, pitch: -.36, yaw: -.38, bend: -.4, twist: -.52, roll: .1, neck: .12, head: .12, headYaw: .3, headRoll: -.16, near: [-.28, .92, .94, .2, .1], off: [.08, .3, .42, .1, 0] },
+  follow: { y: -.05, z: -.18, pitch: -.04, yaw: -.5, bend: -.54, twist: -.5, roll: .2, neck: .02, head: .06, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
 };
 /** The jaws one time in five, else a forepaw, and which: 1 the left, -1 the right. */
 const jaws = (pick: number) => pick > .8, which = (pick: number) => pick > .9 || pick > .4 && pick <= .8 ? 1 : -1;
@@ -76,7 +76,7 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
   if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
   // Running, the whole back closes over the hind paws and is thrown open again.
-  p.flex += .34 * Math.cos(TAU * (q.phase - .95)) * run * go * free;
+  p.flex += (.5 * Math.cos(TAU * (q.phase - .95)) - .04) * run * go * free; p.pitch += .05 * Math.sin(TAU * (q.phase - .95)) * run * go * free;
   // It never finds an even beat: some strides lurch, some hang.
   const n = Math.floor(t * .8), u = t * .8 - n, odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
   p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
@@ -98,8 +98,8 @@ export const THUD = .58;
 export function linger(p: Pose, rig: BeastRig, age: number) {
   const w = s(age, 0, .1) * (1 - .6 * s(age, LATE + .2, LATE + .7)), h = s(age, 0, .1) * (1 - s(age, LATE + .02, LATE + .36)), u = clamp(age / LATE, 0, 1), on = 1 - s(age, LATE * .8, LATE + .1);
   const jolt = s(age, 0, .05) * (1 - s(age, .09, .34)); p.z -= .2 * jolt; p.pitch -= .26 * jolt; p.neck -= .62 * jolt; p.head -= .6 * jolt; p.headYaw += .4 * jolt; p.headRoll += .4 * jolt; p.twist += .24 * jolt; p.jaw += jolt * (1 - p.jaw);
-  // One forepaw gropes ahead, the other knee gives, the weight pitches over it and the head swings after.
-  p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch += .22 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
+  // One forepaw gropes ahead, the hind legs give under it and the head swings after.
+  p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch -= .16 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
   p.neck -= (.16 * h + .12 * w) * u; p.head -= .1 * u * w; p.headYaw += .5 * Math.sin(u * 5.2) * w; p.headRoll += .3 * Math.sin(u * 4 - .6) * w; p.jaw += (.9 - p.jaw) * w;
   lift(p, rig, 0, [.06, .2 * Math.sin(Math.PI * u), .06 + .3 * u, .5, .5], s(age, 0, .1) * on); lift(p, rig, 3, [.08, .1 * Math.sin(Math.PI * s(u, .3, 1)), .2 * s(u, .3, 1), .4, .4], s(u, .2, .4) * on);
 }
@@ -203,7 +203,8 @@ function middle(W: Way, d: number) {
     // Reared up it already reaches most of the way. From there it hauls itself over the edge at an even pace, and hangs after every stroke to reach again. At a whole stroke that is nothing, so no hold moves.
     const reach = Math.min(1.2, up[2] * .6) + HANG, end = W.d[W.d.length - 1], over = leap ? .55 : .12, ahead = lerp(reach, over, clamp((d - up[0]) / up[2], 0, 1)), pace = 1 - (reach - over) / up[2];
     v += ahead * s(d, up[0] - .8, up[0] + .25) * (1 - s(d, up[1], Math.min(up[1] + 1.4, end)));
-    v -= .1 * pace * Math.sin(TAU * read(W.d, W.n, d)) * s(d, up[0], up[0] + .3) * (1 - s(d, up[1] - .3, up[1]));
+    // Between two heaves its weight drags it back a hand's breadth before the next.
+    v -= (.1 * pace + .06) * Math.sin(TAU * read(W.d, W.n, d)) * s(d, up[0], up[0] + .3) * (1 - s(d, up[1] - .3, up[1]));
   }
   // On the far edge it stops and gathers itself.
   if (leap) { const over = v - leap.edge - leap.from; v -= .5 * (over + Math.sqrt(over * over + .01)); }
@@ -241,7 +242,10 @@ export function paws(W: Way, d: number) {
     const t = Math.min(n, W.let), m = 2 * Math.round((t - odd - late) / 2) + odd, u = (t - late - m + half) / (2 * half);
     if (u <= 0) { q.v = hold(W, i, m - 1); q.up = 0; q.held = true; q.stroke = m - 1; }
     else if (u >= 1) { q.v = hold(W, i, m + 1); q.up = 0; q.held = true; q.stroke = m + 1; }
-    else { q.v = lerp(hold(W, i, m - 1), hold(W, i, m + 1), s(u, 0, 1)); q.up = (i < 2 ? .17 : .13) * Math.sin(Math.PI * u); q.held = false; q.stroke = m; }
+    else { // where the next grip is the one it has, as on the edge it hauls itself over, the paw stays on it instead of pawing the air
+      const from = hold(W, i, m - 1), to = hold(W, i, m + 1), w = s(Math.abs(to - from), .04, .3);
+      q.v = lerp(from, to, s(u, 0, 1)); q.up = (i < 2 ? .17 : .13) * Math.sin(Math.PI * u) * w; q.held = !w; q.stroke = w ? m : m - 1;
+    }
   }
   return planted;
 }
@@ -282,15 +286,17 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   const low = Math.min(...f.y), dip = low + (a > 0 ? .12 + 1.1 * sa - .6 * ca : .2 - 1.25 * sa - .75 * ca) - place.y; place.y += .5 * (dip + Math.sqrt(dip * dip + .01)) * Math.abs(sa);
   for (const k of CH) p[k] = 0;
   const steep = Math.abs(sa), beat = Math.sin(Math.PI * n) * (W.lead ? -1 : 1), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), now = tick / HZ + seed * 40;
-  p.y = PRESS * (.45 + .55 * steep) + .1 * clear; p.slide = rig.hip * .07;
+  // Each heave comes up out of the bent hind legs: the rump sinks away from the stone between two of them and is driven up and in with the next.
+  const low1 = .5 + .5 * Math.cos(TAU * n), haul = a > 0 ? s(steep, .3, .8) : 0; p.z = -.1 * haul * low1; p.pitch = -.1 * haul * (low1 - .5);
+  p.y = PRESS * (.45 + .55 * steep) + .1 * clear - .05 * haul * (1 - low1); p.slide = rig.hip * .07;
   // The shoulder of the reaching paw goes up with it, the hips swing the other way.
-  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + .45 * clear - .1 * s(nook, 0, 1);
+  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + haul * (.16 * low1 - .12 * (1 - low1)) + .45 * clear - .1 * s(nook, 0, 1);
   p.neck = -.2 - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1;
   // On the way up its eyes are on the edge it grips: above it at first, and level with it as the chest comes over.
   const eyes = f.edge.length && a > 0 ? s(steep, .2, .6) * (1 - s(nook, .1, .5)) : 0;
   if (eyes) { on(W, f.edge[0], spot); const far = Math.max(.4, (spot.x - fore.x) * W.sin + (spot.z - fore.z) * W.cos), aim = clamp(a - Math.atan2(spot.y - fore.y - Y.y * .5, far), 0, 1.3); p.neck += .5 * aim * eyes; p.head += .5 * aim * eyes; } p.headRoll = .2 + .14 * Math.sin(now * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
   p.jaw = .25 + .55 * s(Math.sin(now * 6.1), -.6, .8) + .2 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
-  if (leap) { const g = s(landed, -leap.air - GATHER, -leap.air); p.y -= .2 * g; p.z -= .12 * g; p.flex += .3 * g; p.pitch -= .1 * g; p.neck += .12 * g; }
+  if (leap) { const g = s(landed, -leap.air - GATHER, -leap.air); p.y -= .26 * g; p.z -= .18 * g; p.flex += .42 * g; p.pitch -= .2 * g; p.neck += .16 * g; }
   paws(W, d);
   for (let i = 0; i < 4; i++) {
     const h = planted[i]; on(W, h.v, spot, .1 + 1.2 * h.up); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);
@@ -311,8 +317,8 @@ const died = new Float32Array(POSE), HUNG = { W: undefined as unknown as Way, si
 /** Which of two it is: neighbours are never the same, so they neither run nor climb in step. */
 export const twin = (id: string) => own(id) & 1 ? 1 : -1;
 const own = (id: string) => { let n = 7; for (let i = 0; i < id.length; i++) n = n * 31 + id.charCodeAt(i) | 0; return n; };
-/** The last stride before the wall: rump down, head up, the weight thrown back off forelegs held out stiff. */
-const BRAKE: Shape = { y: -.17, z: -.24, pitch: -.24, flex: .42, neck: -.3, head: -.12, jaw: .2 };
+/** The last stride before the wall: the forepaws are set down ahead of it and stay there, and the weight runs up against them. The rump stays up on its legs. */
+const BRAKE: Shape = { y: -.13, z: -.26, pitch: .04, flex: .3, neck: -.34, head: -.16, jaw: .3 };
 /** The climbs of one recording. */
 export class Climbs {
   private of?: Recording; private read = 0; private by = new Map<string, Way[]>();

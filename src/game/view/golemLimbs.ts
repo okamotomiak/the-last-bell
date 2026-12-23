@@ -109,6 +109,7 @@ export class Bent {
       P1.position.z -= w * (.2 * hit + .2 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag + .2 * give);
       feet[i].add(V.set(s * .2 * back, .32 * air, -.86 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
       this.add('Ribcage', -.2 * hit + .34 * sag, -s * .85 * hit, -s * (.3 * hit + .16 * sag)); this.add('Brow', .1 * sag, s * .4 * hit, 0);
+      const flung = w * smooth(u, .06, .32) * (1 - smooth(u, .5, .92)); if (to) { this.add(to > 0 ? 'RUpper' : 'LUpper', -.6 * flung, 0, -to * .6 * flung); this.add(to > 0 ? 'RElbow' : 'LElbow', -.35 * flung, 0, 0); } // the arm it has left flies out and up against the fall
     }
     if (kind !== 'stamp' && kind !== 'barge') return;
     const at = CONTACT[kind], up = smooth(u, .05, at - .16), down = T.MathUtils.clamp((u - at + .16) / .16, 0, 1) ** 2.4, back = 1 - smooth(u, at + .16, .98), P0 = this.b.Pelvis, feet = this.feet();
@@ -147,8 +148,10 @@ export class Bent {
     const up = hauling ? Math.sin(Math.min(1, p / PLANT) * Math.PI) ** 1.4 : 0, pull = hauling && p > PLANT ? Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) : 0;
     const at = CONTACT.grab, grab = kind === 'grab', wind = grab ? smooth(u, .02, at - .22) * (1 - smooth(u, at - .2, at)) : 0, hit = grab ? smooth(u, at - .2, at) * (1 - smooth(u, .84, 1)) : 0, rear = grab ? smooth(u, .02, .28) * (1 - smooth(u, .82, 1)) : 0, tug = grab ? (.6 * smooth(u, at + .02, at + .13) + .4 * smooth(u, at + .18, at + .27)) * (1 - smooth(u, .84, 1)) : 0,
       groan = kind === 'crash' ? smooth(u, .48, .64) * (1 - smooth(u, .78, .94)) * (1 - dead) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
-    out[0] = (one ? 1.27 : 1.17) - .17 * up * (one ? .3 : 1) + .07 * pull - .42 * rear + .2 * tug - .34 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull - (one ? .3 : .1) * wind + (one ? .34 : .08) * hit); out[2] = side * (.13 * up - .05 * pull + .14 * wind) + shake;
-    out[3] = side * -.05 * up + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 - .05 * up + .06 * pull + .22 * rear - .16 * groan; out[6] = -.12 * wind + .1 * groan * Math.sin(u * 34); out[7] = .42 * dead; out[8] = pull;
+    // propped on its fists, chest and face clear of the ground: it heaves itself up after the crash, and dying it sinks from wherever it had got to
+    if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? smooth(part(last), .5, .8) : 1);
+    out[0] = (one ? 1.27 : 1.17) - prop - .17 * up * (one ? .3 : 1) + .07 * pull - .34 * rear - .2 * tug - .22 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull - (one ? .3 : .1) * wind + (one ? .34 : .08) * hit); out[2] = side * (.13 * up - .05 * pull + .14 * wind) + shake;
+    out[3] = side * -.05 * up + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 + .5 * prop - .05 * up + .06 * pull + .22 * rear - .16 * groan; out[6] = -.5 * prop - .12 * wind + .1 * groan * Math.sin(u * 34); out[7] = .42 * dead; out[8] = pull;
     out[17] = hauling ? smooth(p, .04, PLANT) * (1 - smooth(p, PLANT + .04, .92)) : grab ? smooth(u, .04, .36) * (1 - smooth(u, at + .04, .86)) : .6 * groan; // the knee comes up while the fist reaches, and pushes while it pulls
     for (let i = 0; i < 2; i++) {
       const k = i ? 'L' : 'R', s = i ? 1 : -1, mine = k === lead, to = 11 + i * 3; let x = s * OUT, y = FIST, z = REST; out[9 + i] = mine ? -.5 * up : 0;

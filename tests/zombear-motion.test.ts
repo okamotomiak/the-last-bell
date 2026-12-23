@@ -7,7 +7,7 @@ import { beast, path, killed } from './beasts.ts';
 import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
-import { BEAR_LANDS } from '../src/game/view/deaths.ts';
+import { BEAR_LANDS, deathSounds } from '../src/game/view/deaths.ts';
 import { sole } from '../src/game/view/contact.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { ANIM, QP } from '../src/sim/tune.ts';
@@ -122,10 +122,11 @@ test('it rears well up before a blow and comes down on its forepaws, not on its 
   assert.ok(up > 1.45, `its chest is only ${up.toFixed(2)} m up`); assert.ok(belly > .85, `its chest drops to ${belly.toFixed(2)} m`);
 });
 
-test('dying, its forehand goes down first, and its head strikes the ground after the body', async () => {
+test('dying, its hind legs give first, then its trunk goes over, and its head strikes the ground after the body', async () => {
   const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), i = (n: string) => v.mesh.skeleton.bones.findIndex(b => b.name === n), y = (n: string, t: number) => { v.draw(t); return v.joint(i(n)).y; };
   const lands = (n: string) => { const end = y(n, at + 220); let t = at + 160; while (y(n, t) < end + .15) t--; return t - at; }; if (process.env.SHOW) console.log('chest', lands('chest'), 'pelvis', lands('pelvis'), 'head', lands('head'));
-  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest'); assert.ok(lands('pelvis') > lands('chest'), 'its rump is down first');
+  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest'); assert.ok(lands('pelvis') > lands('chest'), 'its rump lies still before its chest is down');
+  const sunk = (n: string) => y(n, at - 1) - y(n, at + 22); assert.ok(sunk('pelvis') > sunk('chest') + .2, `22 ticks on its rump has sunk ${sunk('pelvis').toFixed(2)} m and its chest ${sunk('chest').toFixed(2)}`);
 });
 
 test('the run to one wall never cuts short the climb of the last, and no knee snaps as it brakes', async () => {
@@ -155,6 +156,14 @@ test('the killing blow throws its head and chest back, it is down in three quart
   const before = z('head', at - 1), jolt = z('head', at + 5); assert.ok(jolt.distanceTo(before) > .22 && jolt.y > before.y, `its head moves ${jolt.distanceTo(before).toFixed(2)} m`);
   assert.ok(z('chest', at + 44).y < .66, `its chest is still ${z('chest', at + 44).y.toFixed(2)} m up`);
   let low = 9, hop = 0; for (let t = at + 34; t < at + 60; t++) { const y = z('pelvis', t).y; hop = Math.max(hop, y - low); low = Math.min(low, y); } assert.ok(hop > .015, 'it does not bounce');
+});
+
+test('its chest heaves once more when it is down, and that is where its last groan is heard', async () => {
+  const r = battle(0, 'guard'), b = r.bodies.find(q => q?.type === 'zombear')!, down = Math.max(...r.events.map(e => e.tick)) - 200, dead = { ...r, bodies: r.bodies.map(q => q === b ? { ...b, died: 1e9 } : q), events: [...r.events, { ...r.events[0], id: b.id, type: 'down', tick: down, inferred: 'Test' }].sort((p, q) => p.tick - q.tick) } as typeof r;
+  const cues = deathSounds(dead, down - 1, down + 160).filter(c => c.e.id === b.id), groan = [...Array(160).keys()].find(t => deathSounds(dead, down + t, down + t + 1).some(c => c.name === 'groan' && c.e.id === b.id)); assert.equal(cues.filter(c => c.name === 'groan').length, 1);
+  const v = await killed('zombear', path('zombear', 700, () => [0, 0, 0, ANIM.move]), 200), at = v.mesh.geometry.attributes.position, p = new T.Vector3();
+  const girth = (t: number) => { v.draw(t); let lo = Infinity, hi = -Infinity; const c = v.joint(v.mesh.skeleton.bones.findIndex(b => b.name === 'chest')); for (let i = 0; i < at.count; i += 7) { v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix); if (Math.hypot(p.x - c.x, p.z - c.z) < .3) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } } return hi - lo; };
+  let best = 0, when = 0; for (let t = 262; t < 300; t += 2) { const g = girth(t); if (g > best) { best = g; when = t - 200; } } assert.ok(best > girth(330) + .015, 'its chest does not heave'); assert.ok(Math.abs(when - groan! - 8) < 6, `it heaves at ${when} and groans at ${groan}`);
 });
 
 test('a blow with the jaws comes with one paw over the top, and the back works in the run', async () => {
@@ -219,4 +228,36 @@ test('whichever of two it is, it comes down off the wall without a jump from one
 test('it goes from one blow into the next without a jump', async () => {
   const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit'); assert.ok(hits.length > 1);
   const { far, at } = leapt(v, hits[0].tick + 12, hits[hits.length - 1].tick - 4); assert.ok(far < .2, `${far.toFixed(2)} m at tick ${at}, blows at ${hits.map(e => e.tick)}`);
+});
+
+test('climbing it sags between two heaves, its claws are heard once for a new hold, and a paw that keeps its hold is not lifted', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let heard = 0, high = -9, sag = 0, top = e.claws!.via[2][1];
+  const climbs = (v.motion as unknown as { climbs: { find(r: unknown, id: string, slot: number, tick: number): unknown; grip(): number; whole(w: unknown, t: number): boolean } }).climbs; let back = 0;
+  for (let t = e.tick - 10; t < e.tick + 260; t++) {
+    v.draw(t); heard += v.motion.noises.filter(n => 'type' in n && n.type === 'claws').length; v.motion.noises.length = 0; const w = climbs.find(r, v.b.id, v.b.slot, t); if (!w || !climbs.whole(w, t)) continue;
+    const y = v.joint('chest').y; if (y < top + .2) { high = Math.max(high, y); sag = Math.max(sag, high - y); }
+    // lifted off and put back where it was
+    const now = ['toesL', 'toesR'].map(v.joint); now.forEach((p, i) => { const l = trail[i], k = l.findIndex(q => q.distanceTo(p) < .03); if (k >= 0 && l.length - k > 8) for (const q of l.slice(k)) back = Math.max(back, q.distanceTo(p)); l.push(p); if (l.length > 45) l.shift(); });
+  }
+  assert.ok(heard >= 3 && heard <= 9, `${heard} scrapes for one climb`); assert.ok(sag > .03, `it never sinks back: ${sag.toFixed(3)}`); assert.ok(back < .1, `a forepaw waves ${back.toFixed(2)} m off its hold and back`);
+});
+const trail: T.Vector3[][] = [[], []];
+
+test('the blow of a paw is a hook: the chest turns well into it, and the hind paws do not skate under it', async () => {
+  const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit'); let most = 0;
+  for (const h of hits) {
+    const yaw = (t: number) => { v.draw(t); const d = v.joint('upperL').sub(v.joint('upperR')); return Math.atan2(d.z, d.x); }; let lo = Infinity, hi = -Infinity, base = yaw(h.tick - 12), was: T.Vector3[] = [], skid = 0;
+    for (let t = h.tick - 12; t < h.tick + 6; t++) {
+      const y = Math.atan2(Math.sin(yaw(t) - base), Math.cos(yaw(t) - base)); lo = Math.min(lo, y); hi = Math.max(hi, y);
+      const now = ['padL', 'padR'].map(v.joint); if (was.length) skid += now.reduce((m, p, i) => m + (p.y < .1 && was[i].y < .1 ? Math.hypot(p.x - was[i].x, p.z - was[i].z) : 0), 0); was = now;
+    }
+    most = Math.max(most, hi - lo); assert.ok(skid < .2, `the hind paws skate ${skid.toFixed(2)} m under the blow at ${h.tick}`);
+  }
+  assert.ok(most > 1.4, `the chest turns only ${most.toFixed(2)}`);
+});
+
+test('at a wall it brakes on its forepaws and does not sit down, and does not pound once it pulls up', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let low = Infinity, loud = 0;
+  for (let t = e.tick - 60; t < e.tick - 2; t++) { v.motion.noises.length = 0; v.draw(t); if (t > e.tick - 18) { for (const n of v.motion.noises) if ('type' in n && n.type === 'zombear' && n.speed > 2.5) loud++; } else if (t > e.tick - 27) low = Math.min(low, v.joint('pelvis').y - v.joint('chest').y); }
+  assert.equal(loud, 0, 'it pounds as it pulls up'); assert.ok(low > -.12, `its rump sits ${(-low).toFixed(2)} m below its chest`);
 });

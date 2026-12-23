@@ -149,3 +149,15 @@ test('for the ram it sets a hind foot back to push from, and no foot that stands
   let slide = 0, was = at(119); for (let t = 120; t < 262; t++) { const now = at(t); now.forEach((p, i) => { if (p.y < rest[i].y + .004 && was[i].y < rest[i].y + .004) slide = Math.max(slide, Math.hypot(p.x - was[i].x, p.z - was[i].z)); }); was = now; } assert.ok(slide < .006, `a standing foot slides ${(slide * 1000).toFixed(0)} mm in a tick`);
   s.draw(hit); const high = s.joint('chest').y; s.draw(hit + 5); assert.ok(high - s.joint('chest').y > .08, 'its shoulders do not give');
 });
+
+test('before the ram it draws well back, the platform is off the ground until its flank is nearly down, and the neck sinks with the body', async () => {
+  const r = await doing('ram'), z = (t: number) => { r.draw(Math.round(t)); return r.joint('chest').z; }; const back = z(118) - z(120 + .34 * DEED.ram); assert.ok(back > .56, `its chest comes back ${back.toFixed(2)} m`);
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), rail = (t: number) => { const m = s.draw(t), rig = s.rig(), d = rig.id.deck; let low = 9; for (const x of [.8, -.8]) for (const y of [-.05, .6]) for (const n of [1, -1]) low = Math.min(low, v.set(x, y, n).applyQuaternion(rig.turn[d]).add(rig.at[d]).applyMatrix4(m.matrix).y); return low; };
+  assert.ok(rail(90 + FALLS - 28) > .45, `a stiff box lies on the ground too soon, ${rail(90 + FALLS - 28).toFixed(2)} m up`); assert.ok(rail(90 + FALLS - 2) < .06);
+});
+
+test('whoever it throws as it dies starts from the board as it hangs, not from where a level one would be', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(90 + 42); const low = DECK - .9;
+const off = (x: number) => { s.view.ride('one', s.a[0] + x, low, s.a[2] - .4); return s.view.moved.y; }, by = (x: number) => off(x) - off(-x);
+  assert.ok(by(1.4) < .8 * by(.75) && by(.75) < -.4, `the low side hangs ${by(.75).toFixed(2)} m, and ${by(1.4).toFixed(2)} once he is over the rail`);
+});

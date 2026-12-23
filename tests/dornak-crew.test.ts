@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { dornakStage } from './dornakStage.ts';
-import { RAIL, sway } from '../src/game/view/dornakCrew.ts';
-import { DECK, DEED, DORNAK_POSE, LANDS, POSTS } from '../src/sim/dornak.ts';
+import { over, RAIL, sway } from '../src/game/view/dornakCrew.ts';
+import { DECK, DEED, descent, DORNAK_POSE, KNEELS, LANDS, POSTS } from '../src/sim/dornak.ts';
 
 test('at the ram each rider holds on in his own way and his own time, with a hand on the rail', async () => {
   const s = await dornakStage(300, t => [0, Math.min(t, 90) / 60, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), feet = new T.Matrix4(), v = new T.Vector3();
@@ -27,4 +27,25 @@ test('riding, no two of the three stand alike, and the rail comes above their kn
   const at = POSTS.map(([x, z]) => [...sway({ id: 'd', u: 0, dead: -1, phase: .3, going: 1 }, x, z, new Float32Array(3))]);
   for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.hypot(...at[a].map((n, i) => n - at[b][i])) > .08, `${a} and ${b} stand alike`);
   assert.ok(Math.min(...at.map(p => p[2])) < .15, 'all three squat'); assert.ok(RAIL[1] - DECK > .5);
+});
+
+test('climbing down they step over the rail instead of floating across it, and come out where the rules have them', async () => {
+  const kneel = 120 + DEED.kneel, s = await dornakStage(kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), high = DECK - KNEELS; s.draw(kneel - 1); let most = 0, looks = 9;
+  for (let u = 0; u <= .5; u += .02) { const [out, up] = descent(u, .4, 1, high), k = s.view.ride('one', s.a[0] + out, up, s.a[2] + .02, undefined, u); if (k > .9) most = Math.max(most, s.view.moved.y); if (Math.abs(u - .32) < .001) looks = Math.PI / 2 * descent(u, .4, 1, high)[2] - s.view.turn; }
+  assert.ok(most < .25, `he floats ${most.toFixed(2)} m up`); assert.ok(Math.abs(looks) < .2, `astride the rail he looks ${looks.toFixed(2)} away from ahead`);
+  for (const u of [0, 1]) { const a = descent(u, .4, 1, high), b = over(u, high); assert.ok(Math.abs(b[0]) + Math.abs(b[1] - a[1]) + Math.abs(b[2] - a[2]) < .01, `off by ${b} at ${u}`); }
+});
+
+test('its shoulders and its hips drop over each foot that comes down, and the three do not draw as one', async () => {
+  const s = await dornakStage(420, t => [0, t / 60, 0]), x = new T.Vector3(), rolls = (n: string) => { let a = 9, b = -9; for (let t = 200; t < 400; t += 2) { s.draw(t); const r = x.set(1, 0, 0).applyQuaternion(s.rig().turn[s.rig().id[n]]).y; a = Math.min(a, r); b = Math.max(b, r); } return b - a; };
+  for (const n of ['chest', 'pelvis']) assert.ok(rolls(n) > .18, `its ${n} rolls ${rolls(n).toFixed(3)}`);
+  const at = POSTS.map(([px, pz], i) => { s.view.ride('r' + i, s.a[0] + px, DECK, s.a[2] + pz); return s.view.tempo(.3); }); for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(at[a] - at[b]) > .1, `${a} and ${b} draw together`);
+});
+test('climbing off, no leg is folded through itself: the crouch he rides in is over by the time he lifts it', async () => {
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), feet = new T.Matrix4(), out = new Float32Array(3); s.draw(119 + DEED.kneel); let knee = 0, hip = 0, seen = 0;
+  for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .13; u < .5; u += .01) {
+    const [ox, up, round] = descent(u, x, side, DECK - KNEELS); if (!s.view.ride('r', s.a[0] + ox, up, s.a[2] + z, undefined, u)) continue; feet.makeRotationY(-side * Math.PI / 2 * round).setPosition(s.a[0] + ox, up, s.a[2] + z);
+    const c = s.view.cling(feet, u); if (!c) continue; s.view.sway(out); seen++; for (const n of c.step) { knee = Math.max(knee, c.knee + 1.5 * n + 3 * out[2]); hip = Math.max(hip, .56 * c.knee + 1.35 * n + 1.35 * out[2]); }
+  }
+  if (process.env.SHOW) console.log('knee', knee.toFixed(2), 'hip', hip.toFixed(2), seen); assert.ok(seen > 60, `${seen} poses`); assert.ok(knee < 2.7, `a knee bends ${knee.toFixed(2)}`); assert.ok(hip < 2.15, `a thigh comes up ${hip.toFixed(2)}`);
 });
