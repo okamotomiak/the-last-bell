@@ -6,7 +6,7 @@ import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, type Fate } from '../src/game/view/gore.ts';
 import { SHIN, WRIST, elbowRoom, hunting } from '../src/game/view/bites.ts';
-import { splashed } from '../src/game/view/particles.ts';
+import { Particles, splashed } from '../src/game/view/particles.ts';
 import { frameAt, newRecording, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -143,6 +143,16 @@ test('a warg that has a leg has them on their back in just over half a second, a
   assert.ok(chest < .6, `the chest is still ${chest} m up`);
   const jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, at = (t: number) => { s.at(t); return spot(jaws.get('b')!); };
   const a = at(f.tick - 1), b = at(f.tick + 7); assert.ok(a.distanceTo(b) > .2, `the head goes only ${a.distanceTo(b)} m`);
+});
+test('the blood of a headless man follows the neck down, and never hangs where he stood', () => {
+  const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head'), s = studio(r), key = f.tick * 37 + 11; let high = 0, wide = 0, n = 0, old: Vector3 | undefined;
+  for (let t = f.tick - 60; t < f.tick + 50; t++) {
+    s.at(t); if (t < f.tick + 14) continue; const at = gore.STUMPS.get('a')!;
+    const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(p: number[], sec: number, k: number, _n: number, _c: unknown, _v: number, _s: number, dx: number, dy: number, dz: number) {
+      if (k !== key) return; const c = new Vector3(p[0] + dx * sec, p[1] + dy * sec - 6.5 * sec * sec, p[2] + dz * sec); n++; if (c.y > .1) { high = Math.max(high, c.y - at.y); if (old) wide = Math.max(wide, Math.hypot(c.x - old.x, c.z - old.z)); } old = c;
+    } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t);
+  }
+  assert.ok(n > 30); assert.ok(high < .8, `a spurt is ${high} m over the neck`); assert.ok(wide < .1, `it slides ${wide} m in a tick`);
 });
 test('whoever is clubbed through the air curls up', () => {
   const upright = new Quaternion(), { r, t: T } = when(T => scene([
