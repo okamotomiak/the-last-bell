@@ -272,3 +272,18 @@ test('the bear comes down gradually when its attack is cut short',async()=>{
     assert.ok(j<.15,'stopped at '+(stop-300)+': '+j);
   }
 });
+
+test('the bear keeps its hind legs under it as it pulls up to strike',async()=>{
+  for(const foe of ['scout','squad','zombies'] as const){
+    const s=await stage('bear',fight('bear',foe)),rig=s.motion.rig('bear',s.mesh),{id}=rig;
+    const hits=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='hit'&&e.tick<(s.idx.down.get(s.b.id)??Infinity)).slice(0,4);
+    assert.ok(hits.length);
+    for(const hit of hits)for(let t=hit.tick-14;t<=hit.tick+4;t++){
+      s.draw(t);
+      for(const side of ['L','R']){
+        const hip=rig.at[id['thigh'+side]],paw=rig.at[id['pad'+side]];
+        assert.ok(hip.y>rig.hip*.8 && Math.abs(paw.z-hip.z)<rig.hip*.78,`${foe}, ${t-hit.tick} ticks from the blow at ${hit.tick}: hip ${hip.y.toFixed(2)} up, paw ${(paw.z-hip.z).toFixed(2)} ahead`);
+      }
+    }
+  }
+});
