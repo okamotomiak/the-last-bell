@@ -68,7 +68,10 @@ export function pushOut(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, log
   }
   const a = towards(s, 6 + k, GK, most), b = towards(s, k, GF, most); if (!a && !b) return;
   OLD.copy(shin); H.setFromMatrixPosition(thigh); const o = 6 + i * 3;
-  B.copy(KNEE).sub(H); A.set(KNEE.x + s[o], KNEE.y + s[o + 1], KNEE.z + s[o + 2]).sub(H); turn(thigh, B, A);
+  B.copy(KNEE).sub(H); A.set(KNEE.x + s[o], KNEE.y + s[o + 1], KNEE.z + s[o + 2]).sub(H);
+  // a knee that would have to be where the hip is has no way of its own: it goes out on the side of the foot, or the leg would whip round
+  const lost = Math.max(0, 1 - A.length() / (.41 * K)); if (lost) { G.set(FOOT.x - H.x, 0, FOOT.z - H.z); if (G.lengthSq() > 1e-6) A.addScaledVector(G.normalize(), .3 * K * lost); }
+  turn(thigh, B, A);
   B.copy(FOOT).sub(KNEE); A.set(0, -.41, 0).applyMatrix4(thigh); shin.setPosition(A); H.set(FOOT.x + s[i * 3], FOOT.y + s[i * 3 + 1], FOOT.z + s[i * 3 + 2]).sub(A); turn(shin, B, H);
   if (leg) { T2.copy(shin).multiply(OLD.invert()); leg.heel.premultiply(T2); leg.toe.premultiply(T2); }
 }
@@ -88,6 +91,10 @@ export function rideOver(root: Matrix4, trunk: Matrix4, logs: Trunks, K: number)
   HIP.setFromMatrixPosition(trunk); CHEST.set(0, .42, 0).applyMatrix4(trunk); H.copy(CHEST).sub(HIP); FOOT.copy(clear(logs, HIP, trunk, .13 * K)); const up = clear(logs, CHEST, trunk, .2 * K); if (FOOT.lengthSq() + up.lengthSq() < 1e-8) return;
   KNEE.copy(CHEST).add(up).sub(HIP).sub(FOOT); turn(trunk, H, KNEE);
   for (const m of [root, trunk]) { m.elements[12] += FOOT.x; m.elements[13] += FOOT.y; m.elements[14] += FOOT.z; }
+}
+/** Broken bone comes out of a limb at an angle to it: up on the side that can be seen and a little outwards, so that it never points into the ground or on along the limb. */
+export function bared(m: Matrix4, s: number, by: number) {
+  const e = m.elements; H.set(-e[4], -e[5], -e[6]).normalize(); A.set(s * e[0], s * e[1], s * e[2]).normalize().multiplyScalar(.6); A.y += 1; A.addScaledVector(H, -A.dot(H)).normalize().multiplyScalar(Math.sin(by)).addScaledVector(H, Math.cos(by)); turn(m, H, A); return m;
 }
 /** Broken bone never sticks into the log that broke it: one that would point at a log close by leans along it and out instead, the less the further off the log is, or it would snap round as that rolls away. */
 export function shunned(m: Matrix4, logs: Trunks) {

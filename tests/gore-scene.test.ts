@@ -29,3 +29,20 @@ test('a rock that comes down on somebody stays on him all the way: no air betwee
   for (let t = d + 1; t <= d + 10; t++) { const deep = depthIn(r, rock, t)(new Vector3(0, .13, .02).applyMatrix4(s.at(t).get(`${id} #1`)!)) + .14; assert.ok(deep > -.2 && deep < .13, `${t - d} ticks after the hit the rock is ${(-deep).toFixed(2)} m off his head`); }
   s.painter.dispose();
 });
+test('a log breaks one shin and one arm so that it shows: two short bones at different angles, up and clear of the ground, still there at the end', async () => {
+  const r = staged(3), [id, d] = fallen(r)[0], s = await studio(r), log = r.bodies.find(b => b?.id === 'post-7')!;
+  for (let t = d; t < d + 180; t++) { const inside = depthIn(r, log, t); for (const [k, m] of s.at(t)) if (k.includes('shard')) for (const p of s.points('shard', m)) assert.ok(inside(p) < .06, `a bone is ${inside(p).toFixed(2)} m in the log ${t - d} ticks after the hit`); }
+  for (const t of [70, 150, 200]) {
+    const bones = [...s.at(d + t)].filter(([k]) => k.includes('shard')).map(([, m]) => new Vector3().setFromMatrixColumn(m, 1).normalize().negate()); assert.equal(bones.length, 2, `${bones.length} bones ${t} ticks after the hit`);
+    for (const b of bones) assert.ok(b.y > .35, `a bone points at the ground: ${b.y.toFixed(2)}`); assert.ok(bones[0].angleTo(bones[1]) > .4, 'side by side like candles');
+  }
+  s.painter.dispose();
+});
+test('no leg whips round as somebody goes over a log', async () => {
+  const r = staged(3), [id, d] = fallen(r)[0], s = await studio(r), log = r.bodies.find(b => b?.id === 'post-7')!, was: Record<string, Vector3[]> = {};
+  for (let t = d; t < d + 60; t++) { const seen = s.at(t), inside = depthIn(r, log, t); for (const k of ['5', '9']) {
+    const m = seen.get(`${id} #${k}`)!, at = new Vector3().setFromMatrixPosition(m), w = was[k] ??= []; w.push(at); const n = w.length; if (n > 2) { const jerk = at.clone().add(w[n - 3]).addScaledVector(w[n - 2], -2).length(); assert.ok(jerk < .2, `a knee is thrown ${jerk.toFixed(2)} m aside in one tick, ${t - d} after the hit`); }
+    for (const y of [0, -.2, -.36]) assert.ok(inside(new Vector3(0, y, 0).applyMatrix4(m)) < .03, `a shin is in the log ${t - d} ticks after the hit`);
+  } }
+  s.painter.dispose();
+});
