@@ -12,8 +12,8 @@ export const CH = ['x', 'y', 'z', 'pitch', 'yaw', 'roll',
   'tail', 'tailYaw', 'curl', 'breath', 'slide'] as const;
 export type Channel = typeof CH[number];
 export type Pose = Record<Channel, number> & { paw: Float64Array[] };
-/** Of one paw: left, up, forward, heel raised, toes bent, how much of the body's weight it carries. */
-export const PAW = 6;
+/** Of one paw: left, up, forward, heel raised, toes bent, how much of the body's weight it carries, turned to the left. */
+export const PAW = 7;
 export const newPose = (): Pose => ({ ...Object.fromEntries(CH.map(k => [k, 0])) as Record<Channel, number>, paw: LEGS.map(() => new Float64Array(PAW)) });
 
 const { clamp } = T.MathUtils;
@@ -131,8 +131,8 @@ export class BeastRig {
   private leg(i: number, p: Pose, solve: boolean) {
     const L = this.limbs[i], { at, turn, rest } = this, w = p.paw[i], [r0, r1, r2, r3, r4] = L.ids;
     const heel = w[3], paw = L.front ? r3 : r2, ball = L.front ? r4 : r3;
-    turn[paw].setFromEuler(euler.set(heel, 0, 0));
-    turn[ball].setFromEuler(euler.set(w[4], 0, 0));
+    turn[paw].setFromEuler(euler.set(heel, w[6], 0));
+    turn[ball].setFromEuler(euler.set(w[4], w[6], 0));
     // A crouched animal has no room to lift a paw as high as a standing one.
     at[ball].set(w[0], w[1] * clamp(1 + p.y / (this.hip * .45), .4, 1) + rest[ball].y, w[2]);
     at[paw].subVectors(rest[paw], rest[ball]).applyQuaternion(turn[paw]).add(at[ball]);

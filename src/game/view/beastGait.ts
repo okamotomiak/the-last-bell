@@ -30,15 +30,16 @@ const landAt = (kind: Beast, leg: number, g: number) => {
 };
 
 // State of one animal: x z yaw | velocity | turning | gait | phase of the stride | pull (speeding up) |
-// then for each paw: phase, in the air, phase at lift-off, x z of the last spot, x z of the next, seconds since it last came down.
-const HEAD = 9, LEG = 8, SIZE = HEAD + 4 * LEG;
+// then for each paw: phase, in the air, phase at lift-off, x z of the last spot, x z of the next, seconds since it last came down,
+// heading of the last spot, heading of the next.
+const HEAD = 9, LEG = 10, SIZE = HEAD + 4 * LEG;
 const PX = 0, PZ = 1, YAW = 2, VX = 3, VZ = 4, SPIN = 5, GAIT = 6, PHASE = 7, PULL = 8;
 const EVERY = 64;
 /** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
 const TURN = 7.3;
 /** Share of what is left of a turn that is made from one recorded frame to the next. A heavy body comes round slowly and ignores a wobble. */
 const COME: Record<Beast, number> = { dog: .55, bear: .24 };
-export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** seconds since it last came down */ since: number }[] }
+export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** seconds since it last came down */ since: number; /** the way it points */ yaw: number }[] }
 
 export class PawTrack {
   private s = new Float64Array(SIZE);
@@ -48,7 +49,7 @@ export class PawTrack {
   /** Which paws stood in the last picture, one bit each. */
   stood = 15;
   private origin?: Frame;
-  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, since: 0 })) };
+  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, since: 0, yaw: 0 })) };
   private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number;
   constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number) { this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; }
 
@@ -65,7 +66,7 @@ export class PawTrack {
     for (let i = 0; i < 4; i++) {
       const o = HEAD + i * LEG;
       this.spot(s, i, x, z, yaw, 0, o + 3); s[o + 7] = 9;
-      s[o + 5] = s[o + 3]; s[o + 6] = s[o + 4];
+      s[o + 5] = s[o + 3]; s[o + 6] = s[o + 4]; s[o + 8] = s[o + 9] = yaw;
       s[o] = Math.min(.6, frac(this.seed - landAt(this.kind, i, 0)));
     }
   }
@@ -86,15 +87,19 @@ export class PawTrack {
       pace = w / length;
       half = dutyAt(this.kind, s[GAIT]) * length * .5 * ss(w, .1, .78);
     };
-    // No swing lasts longer than this, however slow the body goes.
-    const least = 1 / (this.kind === 'dog' ? three(g, .46, .32, .3) : three(g, .64, .55, .48));
-    let flying = 0, worst = -1, far = this.hip * .085;
+    // No swing lasts longer than this, however slow the body goes. In a sharp turn the steps are quick.
+    const least = (1 + Math.min(1, Math.abs(spin) * .3)) / (this.kind === 'dog' ? three(g, .46, .32, .3) : three(g, .64, .55, .48));
+    // Only a trot and a gallop take both paws of a pair off the ground, and not a bear's while it slows down.
+    const brakes = g < .4 || this.kind === 'bear' && (s[PULL] < -.3 || g < 1.2);
+    // Nor much shorter, so a paw that lifts late does not fly.
+    const swing = (rate: number, from: number) => clamp(rate, (1 - from) * least, (1 - from) * least * 2);
+    let flying = 0, gone = 0, worst = -1, far = 1;
     for (let i = 0; i < 4; i++) {
       const o = HEAD + i * LEG;
-      if (s[o + 1]) { flying++; continue; }
-      if (slow < .5) continue;
-      this.spot(s, i, x0, z0, yaw0, 0, o + 5);
-      const off = Math.hypot(s[o + 5] - s[o + 3], s[o + 6] - s[o + 4]);
+      if (s[o + 1]) { flying |= 1 << i; continue; }
+      // A paw the body has turned away from steps round after it, and does not twist on its spot.
+      let off = Math.abs(turnBy(yaw0 - s[o + 8])) / .3;
+      if (slow >= .5) { this.spot(s, i, x0, z0, yaw0, 0, o + 5); off = Math.max(off, Math.hypot(s[o + 5] - s[o + 3], s[o + 6] - s[o + 4]) / (size * .085)); }
       if (off > far) { far = off; worst = i; }
     }
     s[PHASE] += rate * dt;
@@ -104,15 +109,18 @@ export class PawTrack {
       const want = near(s[PHASE] - rate * dt - landAt(this.kind, i, g) - s[o]);
       const hurry = clamp(1 + want * 2.6, .5, 1.75);
       let r = rate * hurry;
-      if (air) r = Math.max(r, (1 - s[o + 2]) * least);
+      if (air) r = swing(r, s[o + 2]);
       let lift = duty;
       if (!air) {
-        // Standing about, one paw at a time steps back under the body. On the move, a leg stretched to its end must go.
-        if (i === worst && !flying) lift = s[o];
+        const pair = (flying | gone) & 1 << (i ^ 1), side = (x0 - s[o + 3]) * Math.cos(yaw0) - (z0 - s[o + 4]) * Math.sin(yaw0) + this.home[i].x;
+        // Standing about, one paw at a time steps back under the body. In a sharp turn the legs are stretched sideways, and step round in pairs.
+        if (i === worst && !flying || !pair && (Math.abs(side) > size * .3 || Math.abs(turnBy(yaw0 - s[o + 8])) > .55)) { lift = s[o]; gone |= 1 << i; }
         else if (slow > .5) { r = 0; lift = 2; }
         else if (step > 1e-6) {
+          // On the move, a leg stretched to its end must go.
+          const most = Math.max(size * .5, duty * stride * .54);
           const back = ((x0 + this.home[i].z * Math.sin(yaw0) - s[o + 3]) * dx + (z0 + this.home[i].z * Math.cos(yaw0) - s[o + 4]) * dz) / step;
-          lift = Math.min(duty, s[o] + r * Math.max(0, (Math.max(size * .5, duty * stride * .54) - back) * dt / step));
+          lift = pair && brakes && back < most ? 2 : Math.min(duty, s[o] + r * Math.max(0, (most - back) * dt / step));
         }
       }
       let left = dt, phase = s[o];
@@ -126,18 +134,20 @@ export class PawTrack {
         if (s[o + 1]) {
           now(u * dt);
           this.spot(s, i, x0 + dx * u, z0 + dz * u, yaw0 + turn * u, half, o + 3);
-          s[o + 1] = 0; phase = 0; s[o + 7] = left;
+          s[o + 1] = 0; phase = 0; s[o + 7] = left; s[o + 8] = yaw0 + turn * u;
         } else {
-          s[o + 1] = 1; phase = Math.min(goal, .9); s[o + 2] = phase;
-          r = Math.max(r, (1 - phase) * least);
+          // A paw that was held back still takes its time through the air.
+          s[o + 1] = 1; phase = Math.min(goal, duty + .1); s[o + 2] = phase;
+          r = swing(r, phase);
         }
       }
       s[o] = phase;
       if (s[o + 1]) {
         // Aim for where the body will be when this paw comes down.
         now(dt);
-        const wait = (1 - phase) / Math.max(pace * hurry, (1 - s[o + 2]) * least);
+        const wait = (1 - phase) / swing(pace * hurry, s[o + 2]);
         this.spot(s, i, x + s[VX] * wait, z + s[VZ] * wait, yaw0 + turn + clamp(s[SPIN] * wait, -.8, .8), half, o + 5);
+        s[o + 9] = yaw0 + turn + clamp(s[SPIN] * wait, -.8, .8);
       }
     }
     s[PX] = x; s[PZ] = z; s[YAW] = yaw0 + turn;
@@ -189,8 +199,8 @@ export class PawTrack {
       w.since = s[o + 7];
       if (s[o + 1]) {
         const q = clamp((s[o] - s[o + 2]) / (1 - s[o + 2]), 0, 1), e = q * q * (3 - 2 * q);
-        w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0;
-      } else { w.x = s[o + 3]; w.z = s[o + 4]; w.air = -1; w.stand = clamp(s[o] / duty, 0, 1); }
+        w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0; w.yaw = s[o + 8] + turnBy(s[o + 9] - s[o + 8]) * e;
+      } else { w.x = s[o + 3]; w.z = s[o + 4]; w.air = -1; w.stand = clamp(s[o] / duty, 0, 1); w.yaw = s[o + 8]; }
     }
     return out;
   }
