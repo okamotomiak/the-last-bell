@@ -69,3 +69,9 @@ test('the same moment looks the same after jumping about in a recording', async 
   const seen = new Map<number, number[]>(); for (let t = 90; t < 270; t++) seen.set(t, copy(t));
   for (const t of [200, 95, 260, 130, 194, 100]) assert.deepEqual(copy(t), seen.get(t), `tick ${t}`);
 });
+
+test('a wound stains a patch of it, not the whole side, and dogs and bears are stained as before', async () => {
+  const { coat } = await import('../src/game/view/wildlife.ts'), { MeshStandardMaterial, Vector4 } = await import('three');
+  const made = (k: 'dog' | 'dornak', own?: string) => { const m = new MeshStandardMaterial(), s = { uniforms: {}, vertexShader: '', fragmentShader: '#include <lights_physical_fragment>' }; coat(m, k, new Vector4(), own); m.onBeforeCompile(s as never, null as never); return s.fragmentShader; };
+  assert.ok(!made('dornak', 'float fore=0.,head=0.,leg=0.;').includes('.32+.68')); assert.ok(made('dog').includes('area*max(dots,.32+.68*smoothstep(.14,.74,mask))'));
+});

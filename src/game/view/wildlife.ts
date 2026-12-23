@@ -10,6 +10,7 @@ import type { Recording,Index } from '../recording.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
 // coordinates so stains stay on the muzzle, shoulder or paw throughout a swing.
+// A beast with zones of its `own` is far bigger than a wound: it gets patches, not a soaked part.
 export function coat(mat:T.MeshStandardMaterial,k:Animal|'dornak',stamp:T.Vector4,own?:string){
   mat.customProgramCacheKey=()=> 'wildlife-'+k;
   mat.onBeforeCompile=shader=>{
@@ -36,7 +37,7 @@ export function coat(mat:T.MeshStandardMaterial,k:Animal|'dornak',stamp:T.Vector
           vec2 st=uv*1.3+vec2(float(i)*.313,spots.w*.91);
           float mask=texture2D(tLarge,st).r;
           float dots=texture2D(tFine,st*1.53).r;
-          float weight=area*max(dots,.32+.68*smoothstep(.14,.74,mask))*clamp(1.-.25*(clock-508.),0.,1.);
+          float weight=area*${own?'.6*smoothstep(.3,.8,mask)':'max(dots,.32+.68*smoothstep(.14,.74,mask))'}*clamp(1.-.25*(clock-508.),0.,1.);
           dirt+=weight;
           wet=max(wet,weight*min(1.,clock/508.));
         }
