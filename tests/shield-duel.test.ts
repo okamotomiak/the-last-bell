@@ -52,6 +52,11 @@ test('a long sword stopped by a shield glances off across the body and is not he
   const r = yard(), w = await watch(r, 'knight-04'), slot = r.bodies.findIndex(b => b?.id === 'knight-04');
   for (let t = 360; t < 430; t++) { w.see(t); const up = -w.painter['walks'].get(slot)!.pose[GP]; if (t >= 421) assert.ok(up < .95, `at ${t} it points up by ${up.toFixed(2)}`); }
 });
+test('off the shield the sword is brought back round and not held out where it was stopped', async () => {
+  const r = yard(), w = await watch(r, 'knight-04'), slot = r.bodies.findIndex(b => b?.id === 'knight-04'); let was: number[] | undefined, way = 0;
+  for (let t = 360; t < 440; t++) { w.see(t); const P = w.painter['walks'].get(slot)!.pose, now = [Math.cos(P[GP]) * Math.sin(P[GW]) + P[GX], -Math.sin(P[GP]) + P[GY], Math.cos(P[GP]) * Math.cos(P[GW]) + P[GZ]]; if (was && t > 421) way += Math.hypot(...now.map((v, i) => v - was![i])); was = now; }
+  assert.ok(way > .5, `in 18 ticks the point goes ${way.toFixed(2)} m`);
+});
 test('one killing cut goes over into the next without a jerk of the hands', async () => {
   const r = yard(), w = await watch(r, 'knight-05'), slot = r.bodies.findIndex(b => b?.id === 'knight-05'); w.painter.people.gore = true; let was: number[] | undefined;
   for (let t = 380; t < 430; t++) { w.see(t); const P = w.painter['walks'].get(slot)!.pose, now = [P[GX], P[GY], P[GZ]]; if (was && t > 406) { const n = Math.hypot(...now.map((v, i) => v - was![i])); assert.ok(n < .22, `the hands jump ${n.toFixed(2)} m at ${t}`); } was = now; }

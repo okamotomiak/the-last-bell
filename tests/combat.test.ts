@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
-import { behind, hunger } from '../src/game/view/combat.ts';
+import { behind, combat, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, GW, J, LX, OW, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GP, GW, GY, GZ, J, LX, OW, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -234,4 +234,13 @@ test("the troll's club is not stopped before his shin: its weight takes it and h
   if (process.env.SHOW) console.log('troll', round, chest);
   assert.ok(round > 2.3 && chest > .8, `the club gets round to ${round.toFixed(2)}, the chest to ${chest.toFixed(2)}`);
   s.p.dispose();
+});
+
+test('struck while he draws back, a knight keeps his point off the ground, and a long sword gathers way before it lands', () => {
+  // The blow of an orc that gets through at .3 of his own swing, as it throws him back.
+  const swing = { result: 'hit', tick: 116 } as never, d = { ready: 1, gap: 1.24, swing: {}, lands: swing, last: swing, foe: 'orc', guard: .9, reaction: .8, incoming: { result: 'hit' }, comes: { result: 'hit', tick: 100 }, theirs: 0, height: 0, blow: 0 } as never as Parameters<typeof combat>[3];
+  for (let blow = 0; blow < 4; blow++) { J.fill(0); combat('knight', false, .35, Object.assign(d, { blow, cleave: blow === 2 ? 1.6 : undefined }), 1, .5, 104, 0); const tip = J[GY] - 1.17 * Math.sin(J[GP]); assert.ok(tip > 1.3, `blow ${blow}: the point sinks to ${tip.toFixed(2)} m`); }
+  // From there to the hit the hands have more than eight ticks.
+  Object.assign(d, { guard: 0, reaction: 0, incoming: undefined, comes: undefined, blow: 0, cleave: undefined }); const z = (p: number) => { J.fill(0); combat('knight', false, p, d, 1, .5, 104, 0); return J[GZ] + J[OZ]; }, back = z(.3), all = z(.55) - back;
+  assert.ok((z(.43) - back) / all > .34, `at .43 the hands are ${((z(.43) - back) / all).toFixed(2)} of the way`);
 });
