@@ -8,9 +8,9 @@ import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
 import { bitten as inJaws, deathSounds } from '../src/game/view/deaths.ts';
 import { J, TP, TR } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
-import { SHIN, WRIST, elbowRoom, hunting } from '../src/game/view/bites.ts';
+import { SHIN, WRIST, elbowRoom, hunting, teeth } from '../src/game/view/bites.ts';
 import { Particles, splashed } from '../src/game/view/particles.ts';
-import { frameAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { POSE, frameAt, indexOf, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -253,6 +253,14 @@ test('whoever a warg holds goes down on the ground with it, is dragged along and
     for (let t = T + 46; t < T + 76; t++) { const seen = s.at(t), up = spot(seen.get('a shin')!, 0, -.4).distanceTo(spot(seen.get('a torso')!)); least = Math.min(least, up); most = Math.max(most, up); }
     assert.ok(most - least > .08, `the free leg moves ${most - least} m, held by the ${part}`);
     for (const t of [0, 3, 12]) { const at = spot(s.at(f.tick + t).get(limb)!, 0, -.2).distanceTo(spot(jaws.get('b')!)); assert.ok(at < .4, `the ${part} is ${at} m from the teeth ${t} ticks after it came off`); }
+  }
+});
+test('what a warg tears open bleeds from between its teeth and after it, not off behind the back of whoever it was', () => {
+  for (const part of ['legL', 'legR', 'armL', 'armR'] as const) {
+    const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws; let far = 0;
+    for (let t = T + 8; t <= f.tick; t++) { s.at(t); far = Math.max(far, new Vector3(...teeth(r, f, t)!).distanceTo(spot(jaws.get('b')!))); if (t === f.tick) assert.ok(new Vector3(...teeth(r, f, t)!).distanceTo(spot(jaws.get('b')!)) < .3, 'as it tears'); }
+    assert.ok(far < .36, `the blood of the ${part} starts ${far} m from the teeth`);
+    const p = new Float32Array(POSE); pose(r, 0, f.tick, frameAt(r, f.tick), p); assert.ok(Math.cos(splashed(f, r.wounds![0], p) - f.maul!.toward) > .9, 'it goes the way of the blow');
   }
 });
 test('what a warg tore off does not jump as it is let go, and nobody flat on the ground bends the other way in one tick', () => {

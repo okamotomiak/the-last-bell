@@ -28,7 +28,7 @@ import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { pushOut, stepOver, type Trunks } from './overlog.ts';
-import { STUMPS, TUG, WRING, closed, fateAt, parted, type Fate, tossed } from './gore.ts';
+import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, type Fate, tossed } from './gore.ts';
 import { bearing, bitten, dying, lastBreath, settle, snapped, spent, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
 import { SHIN, WRIST, backed, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
@@ -1237,8 +1237,8 @@ export class PeopleArt {
     const socket = m.dog ? this.dogJaws.get(m.by) : this.jaws.get(m.by);
     // it lies across the teeth by its middle and swings a little behind the head
     if (this.tick < m.drop && socket && !m.dog) {
-      const half = f.off?.startsWith('leg') ? .2 : f.off?.startsWith('arm') ? .24 : 0, lag = .5 * wring(f, this.tick - 3) + .1 * Math.sin(this.tick * .16);
-      joint(M3, socket, 0, 0, 0, .3 * lag, lag, .1 + .4 * lag);
+      const half = f.off?.startsWith('leg') ? .2 : f.off?.startsWith('arm') ? .24 : 0, lag = .65 * wring(f, this.tick - 3) + .12 * Math.sin(this.tick * .16);
+      joint(M3, socket, 0, 0, 0, .3 * lag, lag, .1 + .2 * (1 - ease((this.tick - f.tick - KEEP + 24) / 18)) + .4 * lag);
       // the toes hang down
       return (half ? joint(out, joint(out, M3, -half * K, 0, 0, 0, 0, PI / 2), 0, 0, 0, 0, -PI / 2, 0) : joint(out, M3, 0, -.2 * K, .06, 0, .4, .2)).scale(SV.setScalar(K));
     }
@@ -1272,7 +1272,7 @@ export class PeopleArt {
   private felled(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
     const m = f.maul; if (!m || m.dog || m.part === 'body' || m.part === 'head') return feet; const end = f.off ? f.tick : m.from + WRING, e = feet.elements, arm = m.part[0] === 'a', up = e[5] / Math.hypot(e[4], e[5], e[6]);
     const held = Math.sin((f.at?.[3] ?? 0) + (m.part[3] === 'L' ? PI / 2 : -PI / 2) - m.toward) < 0 ? -1 : 1;
-    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from + (arm ? 3 : 5), m.from + (arm ? 44 : 33)) * Math.max(1 - seg(this.tick, end + 15, end + 70), seg(up, 0, .2) * (1 - seg(this.tick, end + 60, end + 150))), arm);
+    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from - (arm ? 1 : 3), m.from + (arm ? 38 : 28)) * Math.max(1 - seg(this.tick, end + 15, end + 70), seg(up, 0, .2) * (1 - seg(this.tick, end + 60, end + 150))), arm);
   }
   /** Laid down by this much, the head towards `a`. */
   private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number, /** straight that way, whatever the battle does with them */ held = false) {

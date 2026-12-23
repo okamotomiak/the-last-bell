@@ -73,7 +73,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
 export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) { clenched(e, f, tick, seed); ripped(f, tick); }
 function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = seg(a, 0, 9) * (1 - seg(tick, end, end + 18)); if (by <= 0) return;
-  const up = seg(Math.abs(e[5]), .1, .75), part = m.part, right = part.endsWith('R'), low = seg(a, 5, 28) * up, jerk = wring(f, tick - 2), to = m.toward - Math.atan2(e[8], e[10]), leg = part[0] === 'l', arm = part[0] === 'a', wild = tick * .33 + seed * 9;
+  const up = seg(Math.abs(e[5]), .1, .75), part = m.part, right = part.endsWith('R'), low = seg(a, 0, 24) * up, jerk = wring(f, tick - 2), to = m.toward - Math.atan2(e[8], e[10]), leg = part[0] === 'l', arm = part[0] === 'a', wild = tick * .33 + seed * 9;
   const set = (i: number, v: number, k = by) => { J[i] = mix(J[i], v, k); }, near = Math.atan2(e[4] * Math.sin(m.toward) + e[6] * Math.cos(m.toward), Math.abs(e[5])), lean = leg ? -.34 : arm ? Math.min(1.3, Math.max(-.3, .3 - near)) : .12; // whoever hangs by the arm is kept upright by it
   // away from it when it has a leg, bent down over it when it has an arm
   // flat on the face or the back there is no way they face, and it must not swap ends in one tick

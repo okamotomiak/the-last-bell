@@ -137,11 +137,11 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   }
   joint(maw, head, MOUTH.x, MOUTH.y, MOUTH.z);
   if (actor) actor.bone(1, head); else parts.wolf.put(head);
-  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .5, .57)) : 0, .7 * Math.max(k, carry));
+  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .53, .6)) : 0, k * (.95 - .35 * (bite?.haul ?? 0)), .6 * carry); // wide open until it has the limb between its teeth
   if (actor) {
     // The imported muzzle is already open. Close the jaw at rest and
     // release it just before contact, then snap back on the bite.
-    joint(limb, head, 0, -.093, .057, -.145 + .055 * run + .3 * gape);
+    joint(limb, head, 0, -.093, .057, -.145 + .055 * run + .4 * gape);
     actor.bone(3, limb);
   } else {
     joint(limb, head, 0, -.093, .057, .06 + .11 * run + .45 * gape);
