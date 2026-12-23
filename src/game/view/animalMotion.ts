@@ -1,4 +1,5 @@
 import { struggle } from './bearPose.ts';
+import { dogPose, type DogPose } from './dogPose.ts';
 import type { Exchange } from '../../sim/tune.ts';
 import * as T from 'three';
 import { ANIM,HZ,type BodyMeta } from '../../sim/tune.ts';
@@ -52,7 +53,8 @@ export class AnimalMotion {
     const beat=stride*2*Math.PI;
     let face=yaw(a), gap=dog?.92:1.45, pull=0,shake=0,carry=0;
     let phase=code===ANIM.strike?a[8]-code:0, side=seed<.5?'L':'R';
-    let stamp=-Infinity, action:Exchange|undefined;
+    let stamp=-Infinity, action:Exchange|undefined, pounce:DogPose|undefined;
+    let spacing=0;
     if(live && !dead){
       const exchanges=idx.exchanges;
       for(let i=since(exchanges,tick+.001)-1;i>=0 && exchanges[i].tick>=tick-TUG-KEEP;i--){
@@ -64,7 +66,7 @@ export class AnimalMotion {
         if(e.result!=='windup'){
           // Keep the follow-through after the AI acquires its next target.
           stamp=e.tick;
-          if(!action && elapsed<(dog?16:29))phase=.55+elapsed/(dog?43:72);
+          if(!dog && !action && elapsed<29)phase=.55+elapsed/72;
           if(dog && gore && e.result==='hit' && idx.down.get(target.id)===e.tick){
             const f=fateAt(r,target.id,tick),m=f?.maul;
             if(f && m?.dog && tick<m.drop){
@@ -75,10 +77,18 @@ export class AnimalMotion {
             }
           }
         }
-        const strength=Math.max(action?struggle(action,tick)?.fade??0:0,!dog?s(phase,0,.17)*(1-s(phase,.69,.98)):0,pull,s(phase,.06,.43)*(1-s(phase,.56,.88)));
-        if(strength && pose(r,e.to,tick,frameAt(r,tick),other)){
+        let strength=Math.max(action?struggle(action,tick)?.fade??0:0,!dog?s(phase,0,.17)*(1-s(phase,.69,.98)):0,pull,s(phase,.06,.43)*(1-s(phase,.56,.88)));
+        const tracked=dog && (e.result==='windup' ? code===ANIM.strike && elapsed<70 : elapsed<29);
+        if((tracked || strength) && pose(r,e.to,tick,frameAt(r,tick),other)){
           const dx=other[0]-a[0],dz=other[2]-a[2];
           gap=Math.hypot(dx,dz);
+          if(tracked){
+            pounce=dogPose(e,tick,phase,gap,idx.down.get(target.id));
+            // Keep room for the muzzle between successive bites, even when
+            // the two physics capsules have stopped almost touching.
+            spacing=(1-s(gap,.98,1.38))*(e.result==='windup'?1:1-s(elapsed,19,29));
+            strength=Math.max(spacing,pounce?.weight??0,pull);
+          }
           if(gap>.09)face+=delta(face,Math.atan2(dx,dz))*strength;
         }
         break;
@@ -86,7 +96,7 @@ export class AnimalMotion {
     }
     if(live && dead && pose(r,b.slot,down,frameAt(r,down),start))face=yaw(start);
     const grip=action && struggle(action,tick);
-    const active=1-fold,attack=Math.max(grip?.fade??0,s(phase,.02,.25)*(1-s(phase,.78,.99)))*active;
+    const active=1-fold,attack=(pounce?.weight??Math.max(grip?.fade??0,s(phase,.02,.25)*(1-s(phase,.78,.99))))*active;
     let approach=0;
     const gait=live?s(speed,.07,dog?1.15:.76)*(1-attack*.93)*active:0;
     const f=stride*12,index=Math.floor(f);
@@ -96,7 +106,20 @@ export class AnimalMotion {
     if(last)set(last.part,active*(1-attack)*(.34+gait*(.4+.26*Math.cos(beat))));
     const reach=s(phase,.31,.55)*(1-s(phase,.56,.8))*active;
     const look=Math.sin(tick/HZ*1.52+seed*10)*.26*(1-attack)*(1-gait);
-    if(dog){
+    const drive=active*(1-Math.max(pull,carry));
+    if(dog && pounce){
+      const p=pounce;
+      set('crouch',(.72*p.load+.22*p.recoil)*drive);
+      set('bite',p.reach*drive);
+      set('gape',active*Math.max(.14*gait,.4*pull,.26*carry,.91*p.jaw*drive));
+      set('dip',pull*.75+carry*.24+.09*p.pull*drive);
+      set('look',active*(look+shake*.95)-p.twist*.72*drive);
+      if(names.spring!==undefined){
+        set('spring',p.spring*(1-p.reach*.6)*drive);
+        set('catch',p.catchFeet*drive);
+        set('brace',p.settle*drive);
+      }
+    }else if(dog){
       set('crouch',s(phase,0,.29)*(1-s(phase,.29,.51))*active);
       set('bite',reach*(1-.54*pull));
       set('gape',active*Math.max(.14*gait,.4*pull,.26*carry,s(phase,.15,.41)*(1-s(phase,.45,.56))));
@@ -150,7 +173,27 @@ export class AnimalMotion {
     // Stay within reach without burying the head in a close opponent.
     const space=dog?clamp(gap-.98,-.24,.06)*reach:
       clamp(gap-1.42,-.56,.06)*active*s(phase,0,.19)*(1-s(phase,.67,.97));
-    mesh.translateZ(action?approach:space);
+    if(dog && (pounce || spacing)){
+      // Yaw about the deformed muzzle, not the middle of the chest. The
+      // near leg comes forward when the defender catches their balance.
+      const p=pounce, anchor=p?p.reach*p.near*drive:0;
+      const wind=p?-(.105*p.load+.145*p.spring+.075*p.recoil)*drive:0;
+      const back=clamp(gap-.89,-.38,0)*spacing*drive;
+      if(p){
+        mesh.rotateY(p.twist*drive);
+        mesh.rotateX(-.12*p.spring*drive);
+        mesh.position.y+=p.lift*drive;
+        mesh.getVertexPosition(mesh.userData.muzzle,point);
+        point.applyQuaternion(mesh.quaternion);
+        const sin=Math.sin(face),cos=Math.cos(face);
+        const leg=gap+Math.min(.15,Math.max(0,.54-gap*.5))-.13-.115*p.pull;
+        const along=clamp(leg-point.x*sin-point.z*cos,-.56,.22);
+        const across=clamp(.12*p.side-point.x*cos+point.z*sin,-.32,.32);
+        const z=back+(along-back)*anchor+wind, x=across*anchor;
+        mesh.position.x+=sin*z+cos*x;
+        mesh.position.z+=cos*z-sin*x;
+      }else mesh.translateZ(back);
+    }else mesh.translateZ(action?approach:space);
     mesh.scale.setScalar(1);
     if(dead && gore && r){
       const flat=fateAt(r,b.id,tick)?.flat??0;

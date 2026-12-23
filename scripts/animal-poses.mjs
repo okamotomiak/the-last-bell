@@ -75,6 +75,38 @@ export function bake(species,body,verts,base,pose,target){
       v.y+=front?.06*leg*(1-body):0;
       turn(v,0,.47,-.33,X,tail*1.32);
     });
+    // The carpus folds under the chest on takeoff. The hocks extend
+    // behind the hips; the tail has its own skin weights, not a fifth leg.
+    sculpt('spring',(v,{front,leg,tail,side,y})=>{
+      if(front){
+        turn(v,0,.12,.426,X,leg*(1-s(y,.09,.17))*1.04);
+        turn(v,0,.36,.392,X,-leg*(.83+.13*side));
+        v.y+=leg*(.067+.017*side);
+      }else{
+        turn(v,0,.19,-.37,X,leg*(1-s(y,.14,.25))*.43);
+        turn(v,0,.5,-.27,X,leg*(.43-.09*side));
+        turn(v,0,.45,-.4,X,tail*1.15);
+      }
+    });
+    // Separate front/rear landing beats. These are additive over 'bite'.
+    sculpt('catch',(v,{front,leg,side,body,chest})=>{
+      if(front){
+        v.y-=.06*leg*(1-body);
+        v.x+=.038*leg*side;
+        v.z+=.04*leg*side;
+      }
+      v.y-=.032*body*chest;
+    });
+    sculpt('brace',(v,{front,leg,side,body,tail,y})=>{
+      if(!front){
+        v.z+=leg*(.087+.05*side+.06*s(y,.12,.34));
+        v.x+=leg*.062*side;
+        v.y+=leg*.036*(1-side)*s(y,.06,.2);
+      }
+      v.y-=body*.025;
+      v.z-=body*.062;
+      turn(v,0,.45,-.4,Y,tail*.31);
+    });
     sculpt('dip',(v,{head,body,chest})=>{
       turn(v,0,.62,.3,X,head*.66);
       v.y-=.14*body*chest;

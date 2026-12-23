@@ -37,7 +37,18 @@ for(const [i,species] of ['dog','bear'].entries()){
       body.getVertexPosition(id,vec).applyMatrix4(body.matrixWorld);
       if(dog)vec.sub(new T.Vector3(-1.91,0,-5.66)).applyAxisAngle(axis,.979).multiplyScalar(.407);
       else vec.multiplyScalar(.0156);
-      ground=Math.min(ground,vec.y);
+      // In the source idle the tail hangs lower than all four pads. Use
+      // the feet as the support plane and curl the tip clear of the dirt.
+      let tail=0;
+      if(dog && clip===3){
+        for(let j=0;j<4;j++){
+          const bone=g.attributes.skinIndex.getComponent(id,j);
+          if(bone>=37 && bone<=40)tail+=g.attributes.skinWeight.getComponent(id,j);
+        }
+        const curl=tail*(1-T.MathUtils.smoothstep(vec.y,.025,.27));
+        vec.z-=.1*curl;vec.y+=.063*curl;
+      }
+      if(tail<.5)ground=Math.min(ground,vec.y);
       vec.toArray(coords,j*3);
     }
     for(let k=1;k<coords.length;k+=3)coords[k]-=ground;
