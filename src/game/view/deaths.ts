@@ -122,7 +122,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot]; if (!dies(e, who)) continue;
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), big = type === 'troll', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head
-    if (e.tick > a && part !== 'head') out.push({ e, name: type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'effort', vol: big ? 1 : .55, rate: big ? .55 : rate });
+    if (e.tick > a && part !== 'head') out.push({ e, name: type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     const at = gore && fateAt(r, e.id, b)?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
     if (at > a && at <= b) out.push({ e, name: big ? 'thud' : 'fall', vol: big ? 1.1 : .55, rate: big ? .7 : 1 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });

@@ -14,7 +14,7 @@ import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
 import { placeAt, POSE, alive, capLeader, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, type Recording } from '../recording.ts';
-import { ambience, play, preload, soundOf, strainSound } from '../sound.ts';
+import { onward, ambience, play, preload, soundOf, strainSound } from '../sound.ts';
 import { heard } from '../voice.ts';
 import { advance, open4work, player, turnOver, useGame } from '../store.ts';
 import { hallOf, squadOf } from '../squad.ts';
@@ -117,11 +117,11 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     const g = useGame.getState(), r = building ? null : rec, dt = Math.min(raw, 0.1), p = prev.current; let rate = 1; // a hidden tab stops this loop, so time never jumps
     if (r) {
-      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; } const endless = !!r.scenario.village, still = !endless && g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), rushing = g.phase === 'run' && g.playing && g.rush !== null, skip = still && !g.patient || rushing; if (g.rush !== null && (player.cursor >= g.rush || !g.playing || r.result || capLeader(r, player.cursor))) g.set({ rush: null }); if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run' && (g.playing || !endless)) advance(player.cursor + (skip ? 90 : g.speed > 2 ? 48 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0; if (rate === 1 && !calm() && !g.reducedFX) rate = slowAt(indexOf(r).falls, player.cursor);
+      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; painter.people.noises.length = 0; } const endless = !!r.scenario.village, still = !endless && g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), rushing = g.phase === 'run' && g.playing && g.rush !== null, skip = still && !g.patient || rushing; if (g.rush !== null && (player.cursor >= g.rush || !g.playing || r.result || capLeader(r, player.cursor))) g.set({ rush: null }); if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run' && (g.playing || !endless)) advance(player.cursor + (skip ? 90 : g.speed > 2 ? 48 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0; if (rate === 1 && !calm() && !g.reducedFX) rate = slowAt(indexOf(r).falls, player.cursor);
       if (g.playing) { const head = headTick(r); player.cursor = Math.min(player.cursor + dt * HZ * rate, head); if (r.ended && player.cursor >= head) { if (g.phase === 'run') g.review(); else g.set({ playing: false }); } }
       else if (endless && g.phase === 'run') player.cursor = Math.min(player.cursor + dt * HZ, headTick(r)); // paused: catch up with what was just built
       if (endless && g.phase === 'run') turnOver(player.cursor);
-      if (player.cursor > p.cursor && player.cursor - p.cursor < 30) { hear(r, p.cursor, player.cursor, camera); murmur(painter.people.noises, camera); } painter.people.noises.length = 0; p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
+      onward(p.cursor, player.cursor, painter.people.noises, noises => { hear(r, p.cursor, player.cursor, camera); murmur(noises, camera); }); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
     // slow for six seconds running: drop a level once, then the pixel ratio
     const f = slow.current; if (raw < 0.5 && f.done < 2) { f.t += raw; if (++f.n && f.t > 2) { f.bad = f.t / f.n > 1 / 38 ? f.bad + 1 : 0; f.t = f.n = 0; if (f.bad > 2) { f.bad = 0; f.done++; if (g.quality !== 'low') { g.set({ quality: 'low' }); g.say('Detail lowered to keep the yard moving smoothly.'); } else { f.done = 2; setDpr(1); } } } }
@@ -156,21 +156,31 @@ const ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
 /** Boots and paws coming down, bows drawn: small sounds, heard only from close by. */
 function murmur(noises: readonly Noise[], cam: THREE.Camera) {
   for (const { what, type, x, y, z, speed } of noises) {
-    V.set(x, y, z); const d = cam.position.distanceTo(V), near = Math.max(0, 1 - d / 22) ** 1.5; if (!near) continue;
+    V.set(x, y, z); const d = cam.position.distanceTo(V), near = Math.max(0, 1 - d / 28) ** 1.3; if (!near) continue;
     V.project(cam); const pan = V.x * .7, hard = near * Math.min(1, .55 + speed * .2);
-    if (what === 'draw') play('fibre', .2 * near, pan, 1.3);
-    else if (what === 'span') play('span', .4 * near, pan);
-    else if (type === 'troll') play('golem-step', .5 * hard, pan, 1.45);
-    else if (type === 'bear') play('step', .5 * hard, pan, .62);
-    else if (type === 'dog') play('step', .16 * hard, pan, 1.7);
+    if (what === 'draw') play('fibre', .34 * near, pan, 1.3);
+    else if (what === 'span') play('span', .9 * near, pan);
+    else if (type === 'troll') play('golem-step', .6 * hard, pan, 1.3);
+    else if (type === 'bear') play('step', .95 * hard, pan, .62);
+    else if (type === 'dog') play('step', .34 * hard, pan, 1.7);
     else {
-      play('step', (type === 'orc' ? .42 : .3) * hard, pan, type === 'orc' ? .76 : type === 'zombie' ? .84 : 1);
-      if (ARMOURED.has(type)) play('mail', .17 * hard, pan, 1.1);
+      play('step', (type === 'orc' ? .85 : .6) * hard, pan, type === 'orc' ? .76 : type === 'zombie' ? .84 : 1);
+      if (ARMOURED.has(type)) play('mail', .26 * hard, pan, 1.1);
       if (type === 'zombie' && Math.random() < .12) play('groan', .3 * near, pan);
       if (type === 'orc' && speed > 1.6 && Math.random() < .08) play('grunt', .3 * near, pan);
     }
   }
 }
+/** A loose log that rolls along the ground rumbles. Looked at ten times a second. */
+function rolls(r: Recording, a: number, b: number, cam: THREE.Camera) {
+  const t = Math.floor(b / 6) * 6; if (t <= a || t < 6) return; const f = frameAt(r, t), g = frameAt(r, t - 6);
+  for (let i = 0; i < r.bodies.length; i++) {
+    const m = r.bodies[i]; if (m.kind !== 'log' || m.born > t - 6 || m.died <= t || !pose(r, i, t, f, ROLL) || !pose(r, i, t - 6, g, WAS)) continue;
+    const pace = Math.hypot(ROLL[0] - WAS[0], ROLL[2] - WAS[2]) * 10, lies = Math.abs(1 - 2 * (ROLL[3] ** 2 + ROLL[5] ** 2)) < .5; if (pace < 1.5 || !lies || ROLL[1] > m.dims[0] * 1.6 || Math.abs(ROLL[1] - WAS[1]) > .3) continue;
+    V.set(ROLL[0], ROLL[1], ROLL[2]); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 40); V.project(cam); play('rumble', Math.min(1, .4 + pace * .12) * near, V.x * .7); return;
+  }
+}
+const ROLL = new Float32Array(POSE), WAS = new Float32Array(POSE);
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
@@ -184,23 +194,24 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
     if (e.tick > a && e.result === 'windup' && r.bodies[e.from]?.type === 'golem') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play('golem-wind', 0.7 * near, V.x * 0.7); }
     const type = r.bodies[e.from]?.animal ?? r.bodies[e.from]?.type;
     if (e.tick > a && e.result === 'windup' && (type === 'zombie' || type === 'bear')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play(type === 'bear' ? 'roar' : 'groan', (type === 'bear' ? .75 : .45) * near, V.x * .7, type === 'bear' ? 1 : 1.12); }
-    if (e.tick > a && e.result === 'hit' && type === 'dog') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play('gnash', .7 * near, V.x * .7); }
+    if (e.tick > a && e.result === 'hit' && type === 'dog') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play('gnash', .7 * near, V.x * .7); play('cry', .45 * near, V.x * .7); }
     // breath goes out with the blow
     if (e.result === 'windup' && e.tick + 20 > a && e.tick + 20 <= b && (type === 'orc' || type === 'troll' || ARMOURED.has(type!) || type === 'axeman')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 26); V.project(cam); play(type === 'orc' || type === 'troll' ? 'grunt' : 'effort', (type === 'troll' ? .8 : .34) * near, V.x * .7, type === 'troll' ? .62 : 1); }
     // the blade or club is heard coming
-    if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + (by === 'troll' ? 26 : 24); if (at > a && at <= b && (by === 'troll' || by === 'knight' || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('whoosh', (by === 'troll' ? .95 : .5) * near, V.x * .7, by === 'troll' ? .48 : 1.05); } }
+    if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + (by === 'troll' ? 26 : 24); if (at > a && at <= b && (by === 'troll' || by === 'knight' || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); if (by === 'troll') play('swing', near, V.x * .7); play('whoosh', (by === 'troll' ? .8 : .5) * near, V.x * .7, by === 'troll' ? .6 : 1.05); } }
     if (e.tick <= a || e.result === 'windup' || (e.result === 'hit' && !e.bash)) continue;
     V.set(...e.pos);
     const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38);
     if (!near) continue;
     V.project(cam);
-    const sound = e.result === 'chop' ? 'chop' : e.bash ? 'thud' : e.result === 'block' ? 'knock' : e.result === 'parry' ? 'clash' : 'whoosh';
-    play(sound, (e.bash ? .62 : .32) * near, V.x * .7, e.bash ? .8 : 1.06);
+    const claws = type === 'zombie' && e.result === 'block', sound = e.result === 'chop' ? 'chop' : e.bash ? 'shove' : claws ? 'claw' : e.result === 'block' ? 'knock' : e.result === 'parry' ? 'clash' : 'whoosh';
+    play(sound, (e.bash ? .8 : claws ? .7 : .32) * near, V.x * .7, e.bash || claws ? 1 : 1.06);
   }
+  rolls(r, a, b, cam);
   // arrows are many and are not events: one launch entry each, then one for the landing
   for (let i = r.shots.length - 1, n = 0; i >= 0 && n < 120; i--, n++) { const x = r.shots[i], land = x.hit !== null && x.end > a && x.end <= b; if (!land && !(x.born > a && x.born <= b)) continue; const t = land ? (x.end - x.born) / HZ : 0; V.set(x.from[0] + x.vel[0] * t + x.acc[0] * t * t / 2, x.from[1], x.from[2] + x.vel[2] * t + x.acc[2] * t * t / 2); const near = Math.max(0.1, 1 - cam.position.distanceTo(V) / 45); V.project(cam); play(land ? 'stick' : 'arrow', (land ? 0.22 : 0.3) * near, V.x * 0.7); }
   const steps = indexOf(r).treads; for (let i = since(steps, a); i < steps.length && steps[i].tick <= b; i++) { const t = steps[i]; if (t.tick <= a) continue; V.set(...t.p); const d = cam.position.distanceTo(V), near = Math.max(0.1, 1 - d / 50); V.project(cam); play(t.water ? 'splash' : 'golem-step', 0.7 * near, V.x * 0.7, t.stone ? .8 : 1); if (t.stone) play('golem-drag', .8 * near, V.x * .7); /* its bulk scrapes after the fist */ live.shake = Math.max(live.shake, 0.2 * near); }
-  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (r.bodies[t.slot]?.id.startsWith('limb-')) play('golem-slam', .8 * near, V.x * .7, 1.2); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
+  const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : r.bodies[t.slot]?.kind === 'boulder' ? 'boulder' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (r.bodies[t.slot]?.id.startsWith('limb-')) play('golem-slam', .8 * near, V.x * .7, 1.2); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
 }
 const put = { c: [0, 0, 0] as V3, h: [0, 0, 0] as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as OBB;
 function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t: number, picked: ReadonlySet<string>) {

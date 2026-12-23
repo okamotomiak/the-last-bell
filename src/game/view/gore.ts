@@ -50,7 +50,7 @@ export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 /** How high the cut went that ended someone at this tick, if it took something off. */
 export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' ? 1.54 : f.off?.startsWith('arm') ? 1.28 : 0.62;
 
-const shaken = (t: number): Cue[] => [[t + HOLD + 2, 'maul', 0.9, 1.05], [t + HOLD + 12, 'maul', 1, 1.14]];
+const shaken = (t: number): Cue[] => [[t + 6, 'thrash', 1], [t + HOLD + 2, 'maul', 0.9, 1.05], [t + HOLD + 12, 'maul', 1, 1.14]];
 const pumps = (from: number) => [1, 2, 3, 4, 5, 6].map((j): Cue => [from + j * 14, 'sever', 0.2 - 0.022 * j, 1.75 + 0.1 * (j % 2)]);
 type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */

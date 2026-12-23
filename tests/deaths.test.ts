@@ -34,7 +34,7 @@ function fall(part: Wound['part'], type: BodyMeta['type'] = 'footman'): Recordin
 }
 test('the cry comes with the blow and the fall with the ground, whether watched or sought', () => {
   const r = fall('body'), names = (a: number, b: number) => deathSounds(r, a, b).map(s => s.name), at = grounded(r, 'a')!;
-  assert.ok(at > 100 && at <= 123, `on the ground at ${at}`); assert.deepEqual(names(59, 60), ['effort']); assert.deepEqual(names(60, at - 1), []); assert.deepEqual(names(at - 1, at), ['fall']);
+  assert.ok(at > 100 && at <= 123, `on the ground at ${at}`); assert.deepEqual(names(59, 60), ['cry']); assert.deepEqual(names(60, at - 1), []); assert.deepEqual(names(at - 1, at), ['fall']);
   assert.deepEqual(deathSounds(fall('head'), 59, 60), []); assert.equal(deathSounds(fall('body', 'orc'), 59, 60)[0].name, 'grunt');
   // a recording still being made says nothing before it knows
   const live = fall('body'), rest = live.frames.splice(30); assert.equal(grounded(live, 'a'), undefined); live.frames.push(...rest); assert.equal(grounded(live, 'a'), at);

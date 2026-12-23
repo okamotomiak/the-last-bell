@@ -622,5 +622,89 @@
   "generation_id": "DajQAkg1wQB3CcwluDyf",
   "prompt": "Single short male effort grunt of a soldier swinging a heavy sword, hard exhale, close, dry, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "shove-1.mp3",
+  "generation_id": "c9cz5ikW6hwOYiddqvDQ",
+  "prompt": "Two heavy wooden shields with iron rims slamming together once, deep solid knock with a short metal rattle, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "shove-2.mp3",
+  "generation_id": "jtZMuFNuaGU5H2JYha4u",
+  "prompt": "Two heavy wooden shields with iron rims slamming together once, deep solid knock with a short metal rattle, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "boulder-1.mp3",
+  "generation_id": "h2f3pixTvJrN0tUTvI5W",
+  "prompt": "Huge boulder landing on packed earth once, very deep heavy low thud with weight and a little grit, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "boulder-2.mp3",
+  "generation_id": "5JHHEYNJj08Iu1VgqVbX",
+  "prompt": "Huge boulder landing on packed earth once, very deep heavy low thud with weight and a little grit, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "thrash-1.mp3",
+  "generation_id": "j6lK3DVAq5hF9SzJa7CX",
+  "prompt": "Giant wolf with its jaws clamped shut on prey, snarling through its teeth while thrashing its head side to side, one and a half seconds, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "thrash-2.mp3",
+  "generation_id": "gXWxaVhVkBc0W4YsEJLp",
+  "prompt": "Giant wolf with its jaws clamped shut on prey, snarling through its teeth while thrashing its head side to side, one and a half seconds, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "cry-1.mp3",
+  "generation_id": "MsbYiwbbrcVlTBI8boWm",
+  "prompt": "Single short pained shout of a man struck in battle, sharp cry, close, dry, no words, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "cry-2.mp3",
+  "generation_id": "lz7UoC3M4gy90x936BIA",
+  "prompt": "Single short pained shout of a man struck in battle, sharp cry, close, dry, no words, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rumble-1.mp3",
+  "generation_id": "j07TGYuXtp258B5zAdob",
+  "prompt": "Heavy tree log rolling over hard ground for two seconds, deep wooden rumble, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rumble-2.mp3",
+  "generation_id": "aGHKQi8DRnUsgE9ALwz8",
+  "prompt": "Heavy tree log rolling over hard ground for two seconds, deep wooden rumble, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "claw-1.mp3",
+  "generation_id": "kmaQBshkQ3cNkJrzaoej",
+  "prompt": "Fingernails clawing and thumping once on a wooden shield, dull slap then a short scrape, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "claw-2.mp3",
+  "generation_id": "mW1pV39cxKuL8JNxHJfm",
+  "prompt": "Fingernails clawing and thumping once on a wooden shield, dull slap then a short scrape, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "swing-1.mp3",
+  "generation_id": "oIJyGvaZ524quMJq0H6x",
+  "prompt": "Single enormous wooden club swung through the air, slow deep whoosh with low rumble, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "swing-2.mp3",
+  "generation_id": "C8A5Rlu7bjeQK6hqodFN",
+  "prompt": "Single enormous wooden club swung through the air, slow deep whoosh with low rumble, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]
