@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { OZ } from '../src/game/view/people.ts';
+import { HY, OZ } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -61,4 +61,14 @@ test('a blow is stepped into: the front boot goes ahead, the hips after it, and 
   }
   const said = `front boot ${(all[0] / sorts).toFixed(3)}, hips ${(all[1] / sorts).toFixed(3)} m ahead on average`;
   assert.ok(all[0] / sorts > .2 && all[1] / sorts > .12, said);
+});
+
+test('a bowman riding a Dornak rides low, over his own boots and not out ahead of them', async () => {
+  const bp = D('sandbox', []); bp.seed = 2; bp.units = [{ id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -9, yaw: 0 }];
+  const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {}); let r: Recording;
+  try { sim.units.recruit('dornak', 0, 14); for (let i = 0; i < 480; i++) sim.step(); r = Object.assign(newRecording(1, bp, sc), sim.drain()) as Recording; } finally { sim.free(); }
+  const s = await stage(r); await s.p.people['actors'].bowman['load']('bowman'); s.at(150); for (let i = 0; i < 200 && !s.p.dornaks['base']; i++) await new Promise(f => setTimeout(f, 20));
+  const slot = r.bodies.findLastIndex(b => b.type === 'bowman'); let sum = 0, low = 0, n = 0;
+  for (let t = 200; t < 460; t += 2) { s.at(t); if (!s.folk.has('bowman')) continue; const w = s.p['walks'].get(slot)!, f = w.feet, e = s.folk.get('bowman')!.at; sum += (e[12] - (f[0].x + f[1].x) / 2) * e[8] + (e[14] - (f[0].z + f[1].z) / 2) * e[10]; low += w.stance.hips + w.pose[HY]; n++; }
+  if (process.env.SHOW) console.log('hips ahead', (sum / n).toFixed(3), 'low', (low / n).toFixed(3)); assert.ok(n > 60); assert.ok(low / n < -.07, `his hips are only ${(-low / n).toFixed(3)} m down`); assert.ok(sum / n < 0, `his hips are ${(sum / n).toFixed(2)} m ahead of his boots`); s.p.dispose();
 });

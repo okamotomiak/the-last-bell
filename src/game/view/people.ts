@@ -1490,6 +1490,7 @@ export class PeopleArt {
     if (lean) {
       J[TP] += lean[0]; J[TR] += lean[1]; J[HP] -= lean[0]*0.5; J[HY] -= lean[2];
       J[RK] += lean[2]*3; J[LK] += lean[2]*3;
+      J[RH] -= lean[2]*1.35; J[LH] -= lean[2]*1.35; // the hips give with the knees, or the boots trail behind
     }
     if (grip && grip.fade) {
       // One hand shoves at the bear while the other keeps the weapon down beside him, and the legs kick in turn.

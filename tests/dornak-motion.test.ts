@@ -129,3 +129,10 @@ test('a dying Dornak rolls over in one go, the platform tips before its riders a
   let least = 9; for (let t = 100; t < 90 + FALLS - 8; t += 8) least = Math.min(least, tilt(t + 8) - tilt(t)); if (process.env.SHOW) console.log('least roll in 8 ticks', least.toFixed(3)); assert.ok(least > .01, `the roll stops or turns back: ${least.toFixed(3)}`);
   s.draw(90 + FALLS + 20); const soon = s.joint('head').y; s.draw(400); assert.ok(soon - s.joint('head').y < .04, `the head still sinks ${(soon - s.joint('head').y).toFixed(2)} m after the blow`);
 });
+
+test('for the ram it sets a hind foot back to push from, and no foot that stands slides', async () => {
+  const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), names = ['padL', 'padR', 'toesL', 'toesR'], at = (t: number) => { s.draw(t); return names.map(n => s.joint(n)); };
+  const rest = at(118), set = at(Math.round(120 + .35 * DEED.ram)), hit = Math.round(120 + LANDS * DEED.ram); assert.ok(Math.max(rest[0].z - set[0].z, rest[1].z - set[1].z) > .25, 'both hind feet stay where they were');
+  let slide = 0, was = at(119); for (let t = 120; t < 262; t++) { const now = at(t); now.forEach((p, i) => { if (p.y < rest[i].y + .004 && was[i].y < rest[i].y + .004) slide = Math.max(slide, Math.hypot(p.x - was[i].x, p.z - was[i].z)); }); was = now; } assert.ok(slide < .006, `a standing foot slides ${(slide * 1000).toFixed(0)} mm in a tick`);
+  s.draw(hit); const high = s.joint('chest').y; s.draw(hit + 5); assert.ok(high - s.joint('chest').y > .08, 'its shoulders do not give');
+});

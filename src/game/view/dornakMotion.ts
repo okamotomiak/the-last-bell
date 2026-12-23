@@ -53,7 +53,9 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     const q = t - LANDS * DEED.ram / HZ;
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
-      p.z -= w * .17 * ring(0, 13, 5); p.neck += w * .16 * ring(0, 17, 6); p.head -= w * .2 * ring(.02, 17, 6);
+      // First the skull stops and all that is behind it comes on: the neck buckles to one side, the shoulders sink over the forelegs and the hump rides up.
+      const crush = w * s(q, 0, .06) * (1 - s(q, .1, .38)); p.z += .05 * crush; p.y -= .14 * crush; p.flex += .16 * crush; p.neck -= .3 * crush; p.head -= .3 * crush; p.neckYaw += side * .3 * crush; p.headYaw -= side * .34 * crush; p.headRoll += side * .26 * crush; p.tail -= .25 * crush;
+      p.z -= w * .17 * ring(.08, 13, 5); p.neck += w * .16 * ring(0, 17, 6); p.head -= w * .2 * ring(.02, 17, 6);
       p.flex += w * .15 * ring(.05, 16, 5); p.pitch -= w * .05 * ring(.07, 15, 4.5); p.y += w * .05 * ring(.05, 19, 5);
       // then it shakes the blow out of its skull, slower and slower
       const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
@@ -177,9 +179,10 @@ export class Dornaks {
       if (kind === 'rise' || (kind && kind === cut)) cutW = 0;
     }
     const busy = Math.max(cutW, kind ? kind === 'kneel' || kind === 'rise' ? 1 : swell(u, 0, .15, .85, 1) : 0, dead ? 1 : 0), pace = steps.speed, on = s(pace, .06, .5), time = tick / HZ;
-    // Going into a ram one forefoot stamps forward to take the weight, and is taken back after it.
+    // Going into a ram a hind foot is set back to push from and then the forefoot across from it stamps forward to take the weight. Both are taken back after it.
     for (const v of shift) v.fill(0);
-    if (kind === 'ram' && !dead) { const out = s(u, .36, .52), home = s(u, .78, .95), i = side > 0 ? 0 : 1, by = .34 * (out - home), v = shift[i]; v[0] = sin * by; v[2] = cos * by; v[1] = .2 * (Math.sin(Math.PI * out) + .7 * Math.sin(Math.PI * home)); }
+    if (kind === 'ram' && !dead) { const i = side > 0 ? 0 : 1, step = (n: number, far: number, out: number, home: number) => { const by = far * (out - home), v = shift[n]; v[0] = sin * by; v[2] = cos * by; v[1] = .2 * (Math.sin(Math.PI * out) + .7 * Math.sin(Math.PI * home)); };
+      step(i, .34, s(u, .36, .52), s(u, .78, .95)); step(3 - i, -.36, s(u, .05, .21), s(u, .86, .99)); }
     steps.gait = 0;
     carry(p, rig, steps, x, z, yaw, tick, seed, busy, shift);
     // Of the bear's walk it keeps the order of things. Its own is stiffer: less roll, feet barely lifted, and a weight that lands on every step.
