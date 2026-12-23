@@ -160,12 +160,12 @@ export class Bent {
     // it rears up on the planted fist to throw the other, then drops its chest and drags
     const up = hauling ? Math.sin(Math.min(1, p / PLANT) * Math.PI) ** 1.4 : 0, pull = hauling && p > PLANT ? Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) : 0;
     // the shoulder of the arm that grabs goes back and up with it, comes round, and the whole back turns after the throw. All that while the chest hangs low over the other fist
-    const bell = (a: number, b: number, c: number, d: number) => grab ? smooth(u, a, b) * (1 - smooth(u, c, d)) : 0, wind = bell(.02, .32, .36, .52), hit = bell(.4, .58, .6, .7), cast = bell(.68, .82, .84, .97), busy = bell(.02, .2, .82, .96),
+    const bell = (a: number, b: number, c: number, d: number) => grab ? smooth(u, a, b) * (1 - smooth(u, c, d)) : 0, wind = bell(.02, .32, .36, .52), hit = bell(.4, .58, .6, .7), cast = bell(.68, .82, .84, .97), busy = bell(.02, .2, .82, .96), thud = grab ? smooth(u, .93, .98) * (1 - dead) : 0,
       groan = kind === 'crash' ? smooth(u, .48, .64) * (1 - smooth(u, .78, .94)) * (1 - dead) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
     // propped on its fists, chest and face clear of the ground: it heaves itself up after the crash, and dying it sinks from wherever it had got to
     if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? smooth(part(last), .5, .8) : 1);
-    out[0] = (one ? 1.27 : 1.17) - prop - .17 * up * (one ? .3 : 1) + .07 * pull - .03 * busy - .22 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull + .46 * wind + .16 * hit + .24 * cast); out[2] = side * (.13 * up - .05 * pull - .34 * wind + .26 * hit + .55 * cast) + shake;
-    out[3] = side * (-.05 * up - .16 * busy) + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 + .5 * prop - .05 * up + .06 * pull + .1 * wind + .16 * hit + .1 * cast - .16 * groan; out[6] = -.5 * prop - .2 * busy + .1 * groan * Math.sin(u * 34); out[7] = .42 * dead; out[8] = pull;
+    out[0] = (one ? 1.27 : 1.17) - prop - .17 * up * (one ? .3 : 1) + .07 * pull - .03 * busy + .05 * hit + .14 * cast + .1 * thud - .22 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull + .62 * wind - .16 * hit - .26 * cast); out[2] = side * (.13 * up - .05 * pull - .42 * wind + .32 * hit + .8 * cast) + shake;
+    out[3] = side * (-.05 * up - .16 * busy - .14 * cast) + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 + .5 * prop - .05 * up + .06 * pull + .04 * wind + .3 * hit + .24 * cast - .16 * groan; out[6] = -.5 * prop - .2 * busy - .12 * cast + .12 * thud + .1 * groan * Math.sin(u * 34); out[7] = .42 * dead - side * (.45 * cast + .2 * hit - .15 * wind); out[8] = pull;
     out[17] = hauling ? smooth(p, .04, PLANT) * (1 - smooth(p, PLANT + .04, .92)) : grab ? .55 * wind : .6 * groan; // the knee comes up while the fist reaches, and pushes while it pulls
     for (let i = 0; i < 2; i++) {
       const k = i ? 'L' : 'R', s = i ? 1 : -1, mine = k === lead, to = 11 + i * 3; let x = s * OUT, y = FIST, z = REST; out[9 + i] = mine ? -.5 * up : 0;
