@@ -158,8 +158,8 @@ function press(r: Recording, f: Fate, slot: number, by: string, rock: boolean, t
   const on = (t: number) => weightOver(r, slot, by, f.tick, t) < PRESSED; if (!on(tick)) return;
   let t = f.tick; while (!on(t)) t++; f.pressed = t; if (rock) f.cues.push(...crushing(t, hash(f.tick, 8))); else if (!f.slow) f.cues.push([t, 'slam', 0.75, 0.66], [t + 2, 'crush', 0.6, 0.7]); // a deck that hung comes down after all
   const under = (l: Limb) => weighs(r, slot, by, t, l[0] === 'a' ? 1 : -1, l[3] === 'L' ? 1 : -1), n = LIMBS.filter(l => f.broken[l] === Infinity && (under(l) || void delete f.broken[l]));
-  // a stone never lies on somebody without a mark: if chance spared all that is under it, one of them goes anyway
-  if (rock && !n.length) n.push(...LIMBS.filter(l => l !== f.off && under(l)).slice(-1)); for (const l of n) f.broken[l] = t;
+  // a stone never lies on somebody without a mark: chance may spare no more than one of what is under it, or the broken one is as like as not on the far side
+  if (rock && n.length < 2) n.push(...LIMBS.filter(l => l !== f.off && !n.includes(l) && under(l)).slice(n.length - 2)); for (const l of n) f.broken[l] = t;
   if (n.length) f.cues.push([t + 1, 'bone', 0.75]); if (n.length > 2) f.cues.push([t + 8, 'bone', 0.6, 0.86]);
 }
 

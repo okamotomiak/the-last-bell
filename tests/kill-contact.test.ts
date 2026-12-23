@@ -106,19 +106,19 @@ test('nobody is pressed flatter than the rock over them has come down', () => {
   for (let t = T - 30; t < T + 200; t++) { const e = s.at(t).get('a torso')!.elements; thick.set(t - T, Math.hypot(e[1], e[5], e[9])); }
   const full = thick.get(-10)!; for (let t = 0; t < 88; t++) assert.ok(thick.get(t)! > .95 * full, `pressed to ${thick.get(t)! / full} at ${t} with the rock still ${high(t) - .36} up`);
   assert.ok(thick.get(180)! < (1.1 - f.flat) * full, 'and flat once it lies on him');
-  const bones = Object.values(f.broken); assert.ok(bones.length); assert.ok(Object.keys(f.broken).every(l => l.startsWith('arm')), `a rock on the chest breaks ${Object.keys(f.broken)}`); for (const b of bones) assert.ok(high(b - T) - .36 < .7, `a bone comes through with the rock still ${high(b - T) - .36} up`);
+  const bones = Object.values(f.broken); assert.ok(bones.length > 1, 'only one arm is broken, and that may be the far one'); assert.ok(Object.keys(f.broken).every(l => l.startsWith('arm')), `a rock on the chest breaks ${Object.keys(f.broken)}`); for (const b of bones) assert.ok(high(b - T) - .36 < .7, `a bone comes through with the rock still ${high(b - T) - .36} up`);
   // and what runs out along the ground does so then, not at his feet while he stands
   let out = 0; for (let t = T; t < T + 200 && !out; t++) { s.at(t); const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(_p: number[], sec: number) { if (sec >= 0) out ||= t; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t); }
   assert.ok(out && high(out - T) - .36 < .7, `blood runs out with the rock still ${high(out - T) - .36} up`);
 });
 test('whoever a rock comes down on folds up under it, and it never goes through the head or the chest', () => {
   // as it falls in the gallery: it touches the helmet on the tick it kills
-  const drop = (s: number) => s < 0 ? 2.11 - 9 * s : Math.max(.48, 2.11 - 4.5 * s - 2 * s * s), rock = (T: number) => scene([
-    { meta: { type: 'footman', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 5 + s); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+  const drop = (s: number) => s < 0 ? 2.11 - 9 * s : Math.max(.48, 2.11 - 6.4 * s - 4.9 * s * s), rock = (T: number) => scene([
+    { meta: { type: 'footman', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 9 + s); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
     { meta: { kind: 'boulder', type: undefined, side: 'raid', dims: [.36, .36, .36] }, at: t => [0, drop((t - T) / 60), -.15 * Math.min(1, Math.max(0, t - T) / 15), new Quaternion(), 0] },
   ], { tick: T, part: 'body', how: 'blow' }, 'Struck by a rock');
   const { r, t: T } = when(rock, f => f.flat && !f.burst && Object.keys(f.broken).length), s = studio(r); let dust = 0;
-  for (let t = T - 20; t < T + 18; t++) { // from then on he lies pressed flat under it
+  for (let t = T - 20; t < T + 13; t++) { // from then on he lies pressed flat under it
     const k = s.at(t); if (t < T) continue; const at = new Vector3(0, drop((t - T) / 60), -.15 * Math.min(1, (t - T) / 15));
     for (const [n, y, thick] of [['a head', .12, .1], ['a torso', .35, .1], ['a torso', .1, .08]] as const) { const gap = spot(k.get(n)!, 0, y, 0).distanceTo(at) - .36 - thick; assert.ok(gap > -.08, `the rock is ${-gap} m into ${n} ${t - T} ticks after it touched`); }
     if (t === T + 9) assert.ok(k.get('a torso')!.elements[13] < .5, `the knees have not given: hips at ${k.get('a torso')!.elements[13]}`);
@@ -472,7 +472,7 @@ test('whoever is shot off a wall does not hop off it, and a leg breaks on the so
   assert.ok(f.cues.some(c => c[1] === 'bone' && c[0] === f.landed), 'the crack comes on the landing');
   for (let t = T + 24; t < T + 120; t++) s.at(t); const k = s.at(T + 120);
   const bend = ['', ' 2'].map(n => { const a = spot(k.get(`a thigh${n}`)!, 0, 0), b = spot(k.get(`a shin${n}`)!, 0, 0), c = spot(k.get(`a shin${n}`)!, 0, -.4); return b.clone().sub(a).setY(0).angleTo(c.sub(b).setY(0)); });
-  assert.ok(Math.max(...bend) > 1.9 && Math.min(...bend) < .8, `one lower leg is broken for all to see, not both folded alike: ${bend}`);
+  assert.ok(Math.max(...bend) > 1.9 && Math.min(...bend) < .8 && Math.min(...bend) > .6, `one lower leg is broken for all to see, not both folded alike: ${bend}`);
 });
 test('the shield of whoever is shot off the wall comes to lie on the ground, clear of his legs', () => {
   const { r, t: T } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), at = spot(studio(r).at(T + 200).get('a round')!);

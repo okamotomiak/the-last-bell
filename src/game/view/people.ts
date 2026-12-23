@@ -1350,8 +1350,8 @@ export class PeopleArt {
   /** A raw end at the joint. A scanned body folds the rest of the limb into it. */
   private sever(m: THREE.Matrix4, scanned: boolean) { if (scanned) M3.copy(m).scale(SV.setScalar(1.3)); this.raw(scanned ? M3 : m); if (scanned) m.scale(SV.setScalar(1e-3)); }
   /** A broken limb lies turned about the break, flat along the ground, with the bone through the skin. m is the lower part, upper the part it hangs from. */
-  private snapped(m: THREE.Matrix4, upper: THREE.Matrix4, y: number, since: number, key: number, /** which leg, of someone whose legs broke as they came down on them: one shin is folded right round and the other only a little */ side = 0) {
-    const e = m.elements, x0 = e[12], y0 = e[13], z0 = e[14], worst = hash(key - side, 1) < .5 ? -1 : 1, u = upper.elements, turn = (side ? Math.sign(side * (e[4] * u[2] - e[6] * u[0])) : hash(key, 1) < 0.5 ? -1 : 1) * (side ? side === worst ? 2.15 : -.4 : 1.15 + hash(key, 2) * 1.1) * ease(since / 9);
+  private snapped(m: THREE.Matrix4, upper: THREE.Matrix4, y: number, since: number, key: number, /** which leg, of someone whose legs broke as they came down on them: one shin is folded right round and the other a third as far */ side = 0) {
+    const e = m.elements, x0 = e[12], y0 = e[13], z0 = e[14], worst = hash(key - side, 1) < .5 ? -1 : 1, u = upper.elements, turn = (side ? Math.sign(side * (e[4] * u[2] - e[6] * u[0])) : hash(key, 1) < 0.5 ? -1 : 1) * (side ? side === worst ? 2.15 : -.78 : 1.15 + hash(key, 2) * 1.1) * ease(since / 9);
     m.premultiply(M3.makeRotationY(turn)).setPosition(x0, y0, z0);
     joint(M3, upper, 0, y, 0, 0.5 - hash(key, 3), 0, 0.7 - hash(key, 4) * 1.4); this.put('shard', M3, null);
   }
