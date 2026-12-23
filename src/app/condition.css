@@ -34,9 +34,9 @@
 .engraving[data-fire="true"] img { filter: sepia(.55) saturate(2.4) drop-shadow(0 -2px 3px #ef5829); }
 .condition:is([data-kind="person"], [data-kind="zombie"], [data-kind="orc"]) .engraving { aspect-ratio: 5 / 8; }
 .condition[data-kind="troll"] .engraving { aspect-ratio: 19 / 24; }
-.condition[data-kind="warg"] .engraving { aspect-ratio: 8 / 5; }
+.condition:is([data-kind="warg"], [data-kind="dornak"]) .engraving { aspect-ratio: 8 / 5; }
 .condition[data-kind="tower"] .engraving { aspect-ratio: 18 / 23; }
-.condition:is([data-kind="troll"], [data-kind="warg"]) {
+.condition:is([data-kind="troll"], [data-kind="warg"], [data-kind="dornak"]) {
   grid-template-columns: 45% 10px minmax(0, 1fr);
 }
 .engraving i {

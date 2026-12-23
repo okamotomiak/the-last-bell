@@ -2,7 +2,7 @@ import { ARMIES, armyName, type Army } from '../../sim/armies.ts';
 import { Icon } from './icons.tsx';
 
 const descriptions = {
-  classic: 'Human raiders bring ladders, bows and siege engines.',
+  classic: 'Human raiders bring ladders, bows and siege engines. Later a Dornak carries bowmen up to your wall and breaks it.',
   zombies: 'Only the dead attack. Thin their ranks before they climb over each other.',
   fantasy: 'Wargs leap ahead of human soldiers and orcs. Trolls join the later waves, and at last a stone golem.',
 };

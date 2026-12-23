@@ -16,7 +16,7 @@ export const RAIDERS: Record<RaiderType, Who> = {
   warg: { name: 'Warg', many: 'wargs', line: 'A fast, leaping predator. It can clear low stonework and spring at defenders.' },
   troll: { name: 'Troll', many: 'trolls', line: 'Twice human height. Its club smashes wood and stone and sends whole ranks flying. Slow it with traps.' },
   golem: { name: 'Forest golem', many: 'forest golems', line: 'Nearly three times human height. Arrows glance off. Siege engines crack it. Its slam throws everyone near.' },
-  dornak: { name: 'Dornak', many: 'Dornaks', line: 'A huge, gentle grazer under a platform of bowmen. It breaks a way in and kneels to let them down. Without riders it goes home.' },
+  dornak: { name: 'Dornak', many: 'dornaks', line: 'A huge, gentle grazer under a platform of bowmen. It breaks a way in and kneels to let them down. Without riders it goes home.' },
   footman: { name: 'Footman', many: 'footmen', line: 'Quick on their feet. They look for any gap and run for the bell.' },
   axeman: { name: 'Axeman', many: 'axemen', line: 'Cuts through posts, beams and gates. Stone stops them.' },
   shield: { name: 'Shield bearer', many: 'shield bearers', line: 'Stops arrows from the front. Shoot down on them from above.' },

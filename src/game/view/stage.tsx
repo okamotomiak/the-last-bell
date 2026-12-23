@@ -156,10 +156,11 @@ const ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
 /** Boots and paws coming down, bows drawn: small sounds, heard only from close by. */
 function murmur(noises: readonly Noise[], cam: THREE.Camera) {
   for (const { what, type, x, y, z, speed } of noises) {
-    V.set(x, y, z); const d = cam.position.distanceTo(V), near = Math.max(0, 1 - d / 22) ** 1.5; if (!near) continue;
+    const huge = type === 'dornak'; V.set(x, y, z); const d = cam.position.distanceTo(V), near = Math.max(0, 1 - d / (huge ? 45 : 22)) ** 1.5; if (!near) continue;
     V.project(cam); const pan = V.x * .7, hard = near * Math.min(1, .55 + speed * .2);
     if (what === 'draw') play('fibre', .2 * near, pan, 1.3);
     else if (what === 'span') play('span', .4 * near, pan);
+    else if (huge) { play('golem-step', .6 * hard, pan, 1.15); play('creak', .1 * near, pan, .8); live.shake = Math.max(live.shake, .1 * near * Math.min(2, speed)); }
     else if (type === 'troll') play('golem-step', .5 * hard, pan, 1.45);
     else if (type === 'bear') play('step', .5 * hard, pan, .62);
     else if (type === 'dog') play('step', .16 * hard, pan, 1.7);
@@ -171,10 +172,18 @@ function murmur(noises: readonly Noise[], cam: THREE.Camera) {
     }
   }
 }
+/** A Dornak is heard in layers: weight, voice and the planks on its back. */
+function groaning(e: Recording['events'][number], near: number, pan: number) {
+  if (e.type === 'bellow') play('groan', .7 * near, pan, .5);
+  else if (e.type === 'kneel') { play('grunt', .5 * near, pan, .42); play('thud', .5 * near, pan, .7); }
+  else if (e.type === 'hurt') play('grunt', .6 * near, pan, .55);
+  else if (e.type === 'slam' && e.power! > .7) { play('collapse', .6 * near, pan, 1.3); play('golem-slam', .8 * near, pan, .8); }
+  else if (e.type === 'slam' && e.power! > .5) play('slam', .8 * near, pan, .7);
+}
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
-  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
+  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (body?.type === 'dornak') groaning(e, near, V.x * .7); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
   for (const c of deathSounds(r, a, b, useGame.getState().gore)) { V.set(...c.e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.vol > 1) live.shake = Math.max(live.shake, 0.6 * near); }
   if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); /* a blade that goes through is felt a little */ else if (c.name === 'sever' && c.vol > 0.8) live.shake = Math.max(live.shake, 0.32 * near); }
   const blows = indexOf(r).exchanges;
@@ -182,6 +191,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
     const e = blows[i];
     if (e.tick > a && e.result === 'windup' && useGame.getState().gore && r.bodies[e.from]?.type === 'warg' && !(indexOf(r).down.get(r.bodies[e.to]?.id)! <= e.tick)) { V.set(...e.pos); const near = 1 - cam.position.distanceTo(V) / 38; V.project(cam); play('snarl', 0.6 * near, V.x * 0.7); }
     if (e.tick > a && e.result === 'windup' && r.bodies[e.from]?.type === 'golem') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play('golem-wind', 0.7 * near, V.x * 0.7); }
+    if (e.tick > a && e.result === 'windup' && r.bodies[e.from]?.type === 'dornak') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 40); V.project(cam); play('grunt', .8 * near, V.x * .7, .48); play('creak', .3 * near, V.x * .7, .8); }
     const type = r.bodies[e.from]?.animal ?? r.bodies[e.from]?.type;
     if (e.tick > a && e.result === 'windup' && (type === 'zombie' || type === 'bear')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play(type === 'bear' ? 'roar' : 'groan', (type === 'bear' ? .75 : .45) * near, V.x * .7, type === 'bear' ? 1 : 1.12); }
     if (e.tick > a && e.result === 'hit' && type === 'dog') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play('gnash', .7 * near, V.x * .7); }
@@ -270,6 +280,8 @@ function reach(m: Marks, tag: Tag, x: number, y: number, z: number, lo: number, 
   arc(hi); if (lo > 2.5) arc(lo); if (!full) for (const s of [-1, 1]) { const u = a + s * h; m.dashes([[x + Math.sin(u) * Math.max(1, lo), 0.06, z + Math.cos(u) * Math.max(1, lo)], [x + Math.sin(u) * hi, 0.06, z + Math.cos(u) * hi]], 0.04, TONE.verd); } void y; void tag;
 }
 const R0: V3[] = [];
+/** Labels of a Dornak stand clear of the heads of its riders. */
+const HEADS = 3.6;
 function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | null) {
   if (live.replayMark) {
     const [x,y,z] = live.replayMark;
@@ -285,11 +297,11 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
   const land = (x: number, y: number, z: number, left: number, all: number, home: boolean, text: string) => { const c = home ? TONE.verd : TONE.ember, k = Math.max(0, Math.min(1, left / all)), R = 0.4 + k * 1.9; m.ring(x, y, z, R, home ? 0.04 : 0.07, c, 0.3, 24, tick * 0.01); m.ring(x, y, z, 0.4, 0.05, c, 0, 16); m.cross(x, y, z, 0.26, 0.05, c); if (!home) for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.2832 + 0.785; m.chevron(x + Math.cos(a) * (R + 0.12), y, z + Math.sin(a) * (R + 0.12), -Math.cos(a), -Math.sin(a), 0.2, 0.06, c); } if (!home) tag(x, y + 1.5, z, `${text} ${(left / HZ).toFixed(1)} s`, 'danger impact'); };
   for (let i = r.aims.length - 1, seen = ''; i >= 0; i--) { const a = r.aims[i]; if (a.tick > tick) continue; if (tick - a.tick > 1500) break; if (seen.includes(`|${a.id}|`)) continue; seen += `|${a.id}|`; const at = a.fireAt + a.flight * HZ; if (at < tick) continue; const big = ix.golemsAt(tick).some(b => { const p = placeAt(r, b.slot, fi); return !!p && Math.hypot(p[0] - a.target[0], p[2] - a.target[2]) < 2.5; }); /* a golem's middle is over people's heads, so its mark lies at its feet */ land(a.target[0], Math.max(0.06, a.target[1] - (big ? 2.29 : 0)), a.target[2], at - tick, Math.max(60, at - a.tick), a.side === 'home', 'Stone lands in'); }
   for (const x of s.impacts) { const at = tickOf(x.t), left = at - tick; if (left > 0 && left < 180) land(x.target[0], x.target[1], x.target[2], left, 180, false, 'Boulder lands in'); }
-  const tg = targetAt(r, tick), ts = tg ? ix.slot.get(tg) : undefined; if (ts !== undefined && alive(r.bodies[ts], tick) && pose(r, ts, tick, fi, buf)) { const d = r.bodies[ts].dims, y = buf[1] - d[1] / 2 + 0.06, q = Math.max(d[0], d[2]) * 0.75; m.ring(buf[0], y, buf[2], q, 0.08, TONE.verd, 0.5, 8, tick * 0.012); for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.2832; m.bar(buf[0] + Math.cos(a) * (q + 0.1), y, buf[2] + Math.sin(a) * (q + 0.1), buf[0] + Math.cos(a) * (q + 0.5), y, buf[2] + Math.sin(a) * (q + 0.5), 0.08, TONE.verd); } tag(buf[0], buf[1] + d[1] / 2 + 0.9, buf[2], `Focus: ${humanName(r.bodies[ts]) ?? label(tg!)}`, 'good'); }
+  const tg = targetAt(r, tick), ts = tg ? ix.slot.get(tg) : undefined; if (ts !== undefined && alive(r.bodies[ts], tick) && pose(r, ts, tick, fi, buf)) { const d = r.bodies[ts].dims, huge = r.bodies[ts].type === 'dornak', y = huge ? buf[1] - .97 : buf[1] - d[1] / 2 + 0.06, q = huge ? 2.2 : Math.max(d[0], d[2]) * 0.75; m.ring(buf[0], y, buf[2], q, 0.08, TONE.verd, 0.5, 8, tick * 0.012); for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.2832; m.bar(buf[0] + Math.cos(a) * (q + 0.1), y, buf[2] + Math.sin(a) * (q + 0.1), buf[0] + Math.cos(a) * (q + 0.5), y, buf[2] + Math.sin(a) * (q + 0.5), 0.08, TONE.verd); } tag(buf[0], buf[1] + (huge ? HEADS : d[1] / 2 + 0.9), buf[2], `Focus: ${humanName(r.bodies[ts]) ?? label(tg!)}`, 'good'); }
   const at = player.sent, age = at ? (performance.now() - at.at) / 1000 : 9; if (at && age < (at.ok === false ? 3 : 1.6)) { const [x, y, z] = at.p, c = at.ok === false ? TONE.ember : at.ok ? TONE.verd : TONE.chalk; if (at.ok === false) { m.cross(x, y + 0.08, z, 0.35, 0.09, c); tag(x, y + 1.2, z, at.text, 'danger'); } else { m.ring(x, y + 0.08, z, 0.75 - Math.min(0.4, age * 0.5), 0.07, c, 0, 24); m.ring(x, y + 0.08, z, 0.12, 0.06, c, 0, 10); } }
   for (const id of squadOf(useGame.getState())) { const k = ix.slot.get(id); if (k !== undefined && pose(r, k, tick, fi, buf)) m.ring(buf[0], buf[1] - 0.8, buf[2], 0.42, 0.05, TONE.verd, 0, 20); }
   if (!sel) return; let o: (typeof r.bodies)[number] | undefined; for (const x of r.bodies) if (x && alive(x, tick) && (x.id === sel || (!o && rootId(x.id) === sel))) { o = x; if (x.id === sel) break; } if (!o || !pose(r, o.slot, tick, fi, buf)) return;
-  const unit = o.kind === 'unit', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (unit ? 1.35 : 0.75), buf[2], unit && !o.animal ? humanName(o) ?? label(o.id) : pieceLabel(o.id,o.fitting??r.blueprint.pieces.find(p=>p.id===sel)));
+  const unit = o.kind === 'unit', huge = o.type === 'dornak', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = huge ? [1.2, 1.4, 2.7] : unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; if (huge) { put.c[0] -= put.ax[2][0] * .5; put.c[1] += .35; put.c[2] -= put.ax[2][2] * .5; } m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (huge ? HEADS : unit ? 1.35 : 0.75), buf[2], unit && !o.animal ? humanName(o) ?? label(o.id) : pieceLabel(o.id,o.fitting??r.blueprint.pieces.find(p=>p.id===sel)));
   if (!unit) return; const note = ix.note(o.id, tick, true), now = ix.note(o.id, tick); if (!note?.route || !now || ['fallen', 'recovering', 'down'].includes(now.state)) return; const R = note.route; let k = 0, best = 1e9; for (let i = 0; i < R.length; i += 3) { const e = Math.hypot(R[i] - buf[0], R[i + 2] - buf[2], (R[i + 1] - buf[1] + 0.87) * 0.5); if (e < best) { best = e; k = i; } }
   R0.length = 0; R0.push([buf[0], buf[1] - 0.8, buf[2]]); for (let i = k + 3; i < R.length; i += 3) R0.push([R[i], R[i + 1] + 0.09, R[i + 2]]); m.dashes(R0, 0.07, TONE.ochre, 0.3, 0.22); const z = R0.length; if (z > 2) { const a = R0[z - 2], e = R0[z - 1], L = Math.hypot(e[0] - a[0], e[2] - a[2]) || 1; m.chevron(e[0], e[1], e[2], (e[0] - a[0]) / L, (e[2] - a[2]) / L, 0.3, 0.08, TONE.ochre); }
 }

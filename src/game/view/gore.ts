@@ -64,7 +64,7 @@ const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
 export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number): Fate {
   const f: Fate = { tick: w.tick, yaw: w.yaw, flat: 0, broken: {}, cues: [] }, r = (i: number) => hash(key, i), t = w.tick;
-  const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, big = victim === 'troll', club = by?.type === 'troll' || by?.type === 'golem';
+  const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, big = victim === 'troll', club = by?.type === 'troll' || by?.type === 'golem' || by?.type === 'dornak';
   const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = t; };
   const deck = by?.kind === 'board';
   if (heavy(w.how, by, why)) {
@@ -143,7 +143,7 @@ interface Known { down: number; /** water breaks nothing */ wet: boolean; wound?
 const known = new WeakMap<Recording, Map<string, Known>>();
 /** How someone met their end, or nothing while they live and after an arrow or a burn. */
 export function fateAt(r: Recording, id: string, tick: number): Fate | undefined {
-  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick || r.bodies[slot].type === 'golem') return;
+  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick || r.bodies[slot].type === 'golem' || r.bodies[slot].type === 'dornak') return;
   let all = known.get(r); if (!all) known.set(r, all = new Map());
   const wound = ix.wounds.get(id)?.findLast(w => w.last); let k = all.get(id);
   if (!k || k.down !== down || k.wound !== wound) {

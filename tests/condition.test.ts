@@ -76,7 +76,7 @@ test('each fantasy creature has a dedicated six-region chart matching the combat
     assert.equal(bodyKind(kind), kind);
     const chart = bodyChart(injuries, false, kind);
     assert.deepEqual(chart.rows.map(r => r.slot), [1, 2, 3, 4, 5, 6]);
-    const expected = kind === 'warg'
+    const expected = kind === 'warg' || kind === 'dornak'
       ? ['Head', 'Torso', 'Left foreleg', 'Right foreleg', 'Left hind leg', 'Right hind leg']
       : kind === 'golem' ? ['Brow', 'Rune core', 'Left shoulder joint', 'Right shoulder joint', 'Left knee joint', 'Right knee joint']
       : ['Head', 'Chest', 'Left arm', 'Right arm', 'Left leg', 'Right leg'];
@@ -84,7 +84,7 @@ test('each fantasy creature has a dedicated six-region chart matching the combat
     for (const [i, w] of injuries.entries()) assert.ok(woundText(w, kind).endsWith(expected[i].toLowerCase()));
   }
   const shot = { part: 'head', how: 'arrow' } as const;
-  for (const kind of ['troll', 'warg'] as const) {
+  for (const kind of ['troll', 'warg', 'dornak'] as const) {
     assert.equal(bodyChart([shot], false, kind).rows[0].detail, 'Arrow wound');
     assert.doesNotMatch(woundText(shot, kind), /helmet/);
   }

@@ -1,0 +1,32 @@
+<!doctype html><!-- Draws public/condition/dornak.webp, the same way as golem-plate.html:
+  chrome --headless --allow-file-access-from-files --default-background-color=00000000 --window-size=3360,300 --virtual-time-budget=20000 --screenshot=plate.png scripts/dornak-plate.html
+  then: cwebp -q 91 plate.png -o public/condition/dornak.webp
+  The first cell is the model, then one white mask for each part, in the order of PARTS. Add #bust for a close view of the head (window 640 by 640). -->
+<style>body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const bust = location.hash === '#bust', W = bust ? 640 : 480, H = bust ? 640 : 300, cells = bust ? 1 : 7;
+const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('../public/actors/dornak.glb'), model = scene.children[0];
+const r = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(W * cells, H); r.setScissorTest(true); document.body.append(r.domElement);
+const light = new T.DirectionalLight(0xffe0bd, 3.4); light.position.set(5, 5, 5); const rim = new T.DirectionalLight(0xffcd83, 2); rim.position.set(-4, 5, -4);
+const world = new T.Scene(), g = model.geometry.index ? model.geometry.toNonIndexed() : model.geometry; if (!g.attributes.normal) g.computeVertexNormals();
+const still = new T.Mesh(g, model.material); model.updateMatrixWorld(true); still.applyMatrix4(model.matrixWorld); world.add(still, light, rim, new T.HemisphereLight(0xfff4dc, 0xcda27e, 2.1));
+still.rotation.set(0, bust ? -.55 : -.95, 0); world.updateMatrixWorld(true);
+const box = new T.Box3().setFromObject(still, true), at = bust ? new T.Vector3(0, 1.55, 2.3).applyMatrix4(still.matrixWorld) : box.getCenter(new T.Vector3()), size = box.getSize(new T.Vector3());
+const h = bust ? 1.12 : Math.max(size.y, size.x * H / W) / 2 * 1.04, c = new T.OrthographicCamera(-h * W / H, h * W / H, h, -h, .01, 50); c.position.copy(at).add(new T.Vector3(0, bust ? .9 : 1, 12)); c.lookAt(at);
+const cell = i => { r.setViewport(i * W, 0, W, H); r.setScissor(i * W, 0, W, H); r.render(world, c); };
+cell(0);
+if (!bust) {
+  const slot = n => /^(neck2|head|jaw|ear)/.test(n) ? 1 : /^(upper|fore|paw|toes)L/.test(n) ? 3 : /^(upper|fore|paw|toes)R/.test(n) ? 4 : /^(thigh|shin|hock|pad)L/.test(n) ? 5 : /^(thigh|shin|hock|pad)R/.test(n) ? 6 : 2;
+  const pick = { value: 0 }, m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), names = model.userData.joints;
+  m.onBeforeCompile = s => { s.uniforms.pick = pick; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float pick;\nvoid main() {').replace(/}\s*$/, 'gl_FragColor = abs(vColor.r * 8. - pick) < .5 ? vec4(1.) : vec4(0.);\n}'); };
+  const n = g.attributes.position.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i += 3) { const w = new Map(); for (let v = i; v < i + 3; v++) for (let k = 0; k < 4; k++) { const q = slot(names[g.attributes.skinIndex.getComponent(v, k)]); w.set(q, (w.get(q) ?? 0) + g.attributes.skinWeight.getComponent(v, k)); } col.fill([...w].sort((x, y) => y[1] - x[1])[0][0] / 8, i * 3, i * 3 + 9); }
+  g.setAttribute('color', new T.BufferAttribute(col, 3)); still.material = m;
+  for (let i = 1; i <= 6; i++) { pick.value = i; cell(i); }
+}
+document.title = 'done';
+</script>

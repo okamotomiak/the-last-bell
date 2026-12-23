@@ -1,6 +1,6 @@
 'use client';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
-import { CREW, ENEMY, LIMIT, SIEGE0, TROOPS, headcount, type Siege } from '../siege.ts';
+import { CREW, ENEMY, LIMIT, SIEGE0, TROOPS, headcount, heads, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
@@ -24,7 +24,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
   return (
     <>
       <div className="row"><span className="dim">{n} of {LIMIT.people} people</span><button type="button" className="btn" onClick={() => put(SIEGE0)}>Defaults</button></div>
-      <details className="fold" open><summary>Raiders</summary>{TROOPS.map(t => <Count key={t} icon={t} label={`${RAIDERS[t].many[0].toUpperCase()}${RAIDERS[t].many.slice(1)}`} value={x.people[t]} max={x.people[t] + Math.max(0, room)} go={v => put({ people: { ...x.people, [t]: v } })} />)}
+      <details className="fold" open><summary>Raiders</summary>{TROOPS.map(t => <Count key={t} icon={t} label={`${RAIDERS[t].many[0].toUpperCase()}${RAIDERS[t].many.slice(1)}`} value={x.people[t]} max={x.people[t] + Math.floor(Math.max(0, room) / heads(t))} go={v => put({ people: { ...x.people, [t]: v } })} />)}
         <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put({ waves })} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={30} step={1} unit="s" go={gap => put({ gap })} />}</details>
       <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
         <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>

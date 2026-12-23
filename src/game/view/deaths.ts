@@ -120,9 +120,10 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   const out: Heard[] = [], ix = indexOf(r);
   for (let i = since(r.events, a - 5 * HZ); i < r.events.length && r.events[i].tick <= b; i++) {
     const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot]; if (!dies(e, who)) continue;
-    const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), big = type === 'troll', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
+    const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), big = type === 'troll', beast = type === 'dornak', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head
-    if (e.tick > a && part !== 'head') out.push({ e, name: type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'effort', vol: big ? 1 : .55, rate: big ? .55 : rate });
+    if (e.tick > a && part !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'effort', vol: big ? 1 : .55, rate: big ? .55 : rate });
+    if (beast) continue; // its fall is an event of its own
     const at = gore && fateAt(r, e.id, b)?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
     if (at > a && at <= b) out.push({ e, name: big ? 'thud' : 'fall', vol: big ? 1.1 : .55, rate: big ? .7 : 1 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });

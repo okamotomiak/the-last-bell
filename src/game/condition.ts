@@ -1,12 +1,12 @@
 import { UNIT_SPEC, type UnitKind, type RaiderType, type EngineType } from '../sim/model.ts';
 import { LOST, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
-import { PARTS, effects, partName, wearsHelmet, type BodyKind, type Part, type Wound } from '../sim/wounds.ts';
+import { PARTS, effects, fourLegs, partName, wearsHelmet, type BodyKind, type Part, type Wound } from '../sim/wounds.ts';
 import { actorName, villagerSeed } from './view/cast.ts';
 import { frameAt, hpAt, indexOf, rootId, type Index, type Recording } from './recording.ts';
 
 // Recording metadata also names structures. Never build an image URL from an arbitrary save value.
 const people = new Set<string>([...Object.keys(UNIT_SPEC), 'footman', 'axeman', 'shield', 'ladder', 'bowman',
-  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'warg']);
+  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'warg', 'dornak']);
 const isPerson = (type: string): type is UnitKind | RaiderType => people.has(type);
 export function portraitFor(type: BodyMeta['type'], id: string) {
   if (!type || !isPerson(type)) return 'guard';
@@ -48,7 +48,7 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind 
       let cause = (kind === 'golem' ? stoneHarms : harms)[w.how];
       if (kind === 'golem') { if (part === 'body' && w.how === 'blow') cause = 'Core light failing'; }
       else if (w.how === 'spike') {
-        cause = kind === 'warg' ? (w.old ? 'Paw wound' : 'Spike in paw') : (w.old ? 'Foot wound' : 'Spike in foot');
+        cause = fourLegs(kind) ? (w.old ? 'Paw wound' : 'Spike in paw') : (w.old ? 'Foot wound' : 'Spike in foot');
       } else if (wearsHelmet(kind) && part === 'head' && !w.old) {
         if (w.how === 'arrow') cause = 'Arrow in helmet';
         if (w.how === 'bolt') cause = 'Glancing bolt';

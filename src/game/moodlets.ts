@@ -109,6 +109,9 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   if (state === 'down') return [];
   if (b.type === 'zombie') return [thought('zombie', 'This zombie is only thinking about dinner.')];
   if (b.type === 'golem') return [thought('zombie', 'Stone does not feel fear. It walks until its core goes dark.')];
+  if (b.type === 'dornak') return [state === 'retreat'
+    ? note!.reason.startsWith('Charging') ? thought('worried', 'That hurt. The Dornak turns on whoever did it.', 'Angry') : thought('fleeing', 'Nobody drives the Dornak any more. It wants grass and quiet.', 'Going home')
+    : indexOf(r).wounds.get(b.id)?.some(w => w.tick <= tick && tick - w.tick < 4 * HZ) ? thought('scared', 'The Dornak is in pain and frightened. That makes it more dangerous.', 'In pain') : thought('calm', 'A gentle grazer that goes where its riders lead it.', 'Led by its riders')];
   const name = humanName(b), who = name?.split(' ')[0] ?? 'This ' + (b.type || 'fighter');
   const nerve = moodAt(r, b.id, tick), raid = b.side === 'raid', { fire, captain } = surroundings(r, b, tick);
   const list: Moodlet[] = [], fear = fearAt(r, b.id, tick), why = fear ? 'Shaken by ' + shaken[fear] + '. ' : '';
