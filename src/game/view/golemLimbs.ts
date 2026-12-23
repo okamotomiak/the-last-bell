@@ -69,6 +69,7 @@ export class Bent {
   }
   apply(o: Broken, stump: (l: Limb) => T.Mesh, power: number) {
     const gone = (l: Limb) => o.off.some(x => x.part === l), low = lying(o.off, o.fell);
+    for (const l of LIMBS) this.b[ROOT[l]].scale.setScalar(1); // what the last picture hid must not be measured in this one
     if (o.off.length) {
       this.keep();
       if (low < 1) { this.stand(o, gone, 1 - low); if (legless(o.off, o.fell)) this.drop(o, gone); }

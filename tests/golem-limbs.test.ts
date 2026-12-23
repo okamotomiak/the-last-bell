@@ -182,3 +182,8 @@ test('losing an arm it steps back to catch itself, and then it limps', () => {
   const torn = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: GOLEM_POSE.torn + u * .999 }); return bone('LSole').z; }, step = torn(.01) - torn(.4); if (process.env.SHOW) console.log('step', step.toFixed(2)); assert.ok(step > .4, `its foot goes back ${step.toFixed(2)} m`);
   const tilt = [0, 1].map(k => { show(900, 0, { off: off(['armL'], 9), speed: 1.15, walked: 7.392 + 3.696 * (k ? .75 : .25) }); return bone('RUpper').y - bone('LUpper').y; }); if (process.env.SHOW) console.log('tilt', tilt.map(t => t.toFixed(2)).join()); assert.ok(Math.abs(tilt[0] - tilt[1]) > .28, `its shoulders tilt ${tilt.map(t => t.toFixed(2)).join(' and ')} m`);
 });
+test('a leg missing in the picture before never moves the feet of a golem that has both', () => {
+  const sole = () => { show(0, 0, { off: off(['armL'], 0), aux: GOLEM_POSE.torn }); return bone('RSole'); };
+  show(400, 0, {}); const cold = sole(); show(400, 0, { off: off(['legR'], 9), aux: CRAWL + .3 }); const after = sole();
+  assert.ok(after.distanceTo(cold) < 1e-4, `the foot is ${after.distanceTo(cold).toFixed(2)} m off after a jump back`);
+});
