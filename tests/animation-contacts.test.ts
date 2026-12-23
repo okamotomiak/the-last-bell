@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { D, RAPIER, Simulation, man, stones, yard } from './people.lab.ts';
+import { build, DESIGNS } from './early.answers.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { MOAT, type Scenario, type Blueprint } from '../src/sim/model.ts';
@@ -84,6 +85,21 @@ test('walking ladder bearers have it on one shoulder and plant the ladder withou
       prev = now;
     }
     assert.ok(rail(240).equals(carry));
+  } finally { p.dispose(); }
+});
+
+test('a ladder is on its bearers’ shoulders from the first, also when they set off across it, and rides with their steps', () => {
+  const r = record(build('ladders', DESIGNS.ladders.best), SCENARIOS.ladders, 260), p = new Painter(); let seen = 0; const pitch: number[] = [];
+  try {
+    for (let t = 1; t < 258; t++) {
+      draw(p, r, t);
+      for (const x of p['rails']['active'].values()) {
+        const e = x.shown.elements; if (t < x.born + 1) continue; seen++;
+        assert.ok(Math.abs(e[1]) > .9 && e[13] < 1.5, `ladder ${x.slot} at tick ${t}: on edge ${e[1].toFixed(2)}, ${e[13].toFixed(2)} m up`);
+        if (t > 200) pitch.push(e[5]);
+      }
+    }
+    assert.ok(seen > 200 && Math.max(...pitch) - Math.min(...pitch) > .012, 'it goes along like a plank on wheels');
   } finally { p.dispose(); }
 });
 
