@@ -1,25 +1,26 @@
+import { ENGINE_LIMIT } from './armies.ts';
 // The Long Siege while it runs: stores, villagers, buildings, ideas and the waves that never stop.
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
 import { canLift, cordIssue,pruneCords } from './fittings.ts';
 import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
-import { add as plus, axisQ, dist, hash, qmul, rot, v } from './math.ts';
+import { add as plus, axisQ, dist, qmul, rot, v } from './math.ts';
 import { rebuildBatches } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
-import { cleanRig, knotAt } from './model.ts';
+import { raidBodies, HANDS, cleanRig, knotAt } from './model.ts';
 import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
-import { able, FOLK, type Person } from './units.ts';
+import { able, type Person } from './units.ts';
 import { aboard } from './dornak.ts';
 import { march, standing } from './defenders.ts';
 import { limpOf, gripOf } from './wounds.ts';
-import { rankOf, rankWord } from './veterans.ts';
+import { learn, observe } from './scouting.ts';
+import { promote } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
 const REFUND = 0.5, GRACE = 10 * HZ, ALARM = 4 * HZ;
 /** Most raiders on their feet at once. The rest of a wave waits its turn. */
-const CROWD = 40, HORDE = 60; // zombies are cheap enough to field half as many again (measured: 90 at about 1 ms a tick)
 
 export class Realm {
   sim: Simulation; s: Village; places = new Map<string, Place>(); hiding = false;
@@ -33,7 +34,7 @@ export class Realm {
   private tasks = new Map<Person, { kind: 'clear' | 'repair'; b: Body; progress: number }>();
   private wet = -1;
   constructor(sim: Simulation, s: Village) {
-    this.sim = sim; this.s = structuredClone(s); this.s.repairs ??= {}; this.s.scars ??= []; this.coming = waveOf(s.seed, s.wave + 1, s.level, s.army);
+    this.sim = sim; this.s = structuredClone(s); this.s.repairs ??= {}; this.s.scars ??= []; this.coming = waveOf(s.seed, s.wave + 1, s.level, s.army, s.intel);
     for (const p of sim.bp.pieces) if (isBuilding(p.kind)) this.found(p, this.s.sites[p.id]?.done ?? 1);
   }
   /** People who were in the yard when it was saved come back where they stood. Runs once everything else exists. */
@@ -47,12 +48,20 @@ export class Realm {
       }
       delete this.s.spills;
     }
-    if(this.s.waiting){this.queue=this.s.waiting;delete this.s.waiting;}
+    if (this.s.waiting) {
+      // Older saves stored queued zombies as individual raiders with a health bonus.
+      for (const rank of this.s.waiting) {
+        if (rank.type === 'zombie' && this.s.army === 'zombies') this.s.zombieReserve = (this.s.zombieReserve ?? 0) + 1;
+        else this.queue.push(rank);
+      }
+      delete this.s.waiting;
+    }
     for(const key of this.s.raidPattern?.released??[])S.openedCatches.add(key);
     if(this.s.raidPattern)this.raidIds=new Set(this.s.raidPattern.pieces.map(p=>p.id));
     for (const p of this.places.values()) this.resize(p.b);
-    for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z, undefined, r.crew); u.hp = Math.max(1, Math.min(u.maxHp * 2, r.hp)); u.maxHp = Math.max(u.maxHp, u.hp); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
+    for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z, undefined, r.crew); u.hp = Math.max(1, Math.min(u.maxHp, r.hp)); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
     for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
+    if (this.s.scouting) { S.study = this.s.scouting; delete this.s.scouting; }
     for (const u of S.units.home) if (u.type !== 'villager' && this.knows('armour')) { const hp = u.hp; this.pad(u); u.hp = hp; } // what was saved already counts the coat
   }
   knows(id: string) { return this.s.known.includes(id); }
@@ -84,6 +93,13 @@ export class Realm {
   private refund(p: Price) { for (const k of GOODS) this.s.stock[k] += p[k] ?? 0; }
   command(c: Command) {
     const S = this.sim, s = this.s; this.dirty = true;
+    if (c.type === 'promote') {
+      const u = S.units.find(c.id);
+      if (!u?.career || u.state === 'down' || u.b.gone) return;
+      const next = promote(u.career,c.path,c.at);
+      if (next) u.career = next;
+      return;
+    }
     if(c.type==='fundTrap')this.fund(c.id);
     else if (c.type === 'build') this.build(c.pieces, c.fastenings, c.units);
     else if (c.type === 'editRope') this.editRope(c);
@@ -472,13 +488,14 @@ export class Realm {
   // ---- every tick ----
   before() {
     const S = this.sim, s = this.s; if (S.result) return; s.time += 1 / HZ; s.next -= 1 / HZ; this.weather();
-    if (s.next <= 0) this.wave(); if (S.tick % 12 === 5 && this.queue.length) this.admit();
+    if (s.next <= 0) this.wave(); if (S.tick % 12 === 5 && this.pendingRaiders) this.admit();
   }
   after() {
     const S = this.sim, t = S.tick, s = this.s; if (S.result) return;
     if(s.raidPattern&&t%6===0&&!this.fighting())this.finishRaid();
     if (t % 15 === 3) this.watch();
     if (t % 30 === 4) {
+      if (!this.fighting()) this.assessRaid();
       this.dispatch();
       for (const u of S.units.list) if (able(u) && !u.mem.hidden && u.y < 1.2 && Math.hypot(u.vx,u.vz) > 0.7) {
         const cell = S.nav.cell(u.x, u.z); if (cell < 0) continue;
@@ -539,7 +556,7 @@ export class Realm {
   ownsTrapPart(id:string){ return this.raidIds.has(id); }
   private fighting(){
     const S=this.sim;
-    return !!this.queue.length || S.units.list.some(u=>u.side==='raid'&&!u.b.gone&&u.state!=='down') || S.engines.threat();
+    return !!this.pendingRaiders || S.units.list.some(u=>u.side==='raid'&&!u.b.gone&&u.state!=='down') || S.engines.threat();
   }
   private finishRaid(){
     const s=this.s,S=this.sim,plan=s.raidPattern!;
@@ -597,16 +614,60 @@ export class Realm {
   }
 
   // ---- waves ----
+  private assessRaid() {
+    const S = this.sim, s = this.s;
+    if (!S.study || !Object.keys(S.study.entered).length) return;
+    s.intel = learn(s.intel,S.study);
+    S.study = observe();
+    this.coming = waveOf(s.seed,s.wave+1,s.level,s.army,s.intel);
+    this.dirty = true;
+  }
   private wave() {
+    this.assessRaid();
     const S = this.sim, s = this.s, w = this.coming;
-    // whoever stood through the wave before this one is the better for it
+    // Keep service history separate from promotions.
     if (s.wave) for (const u of S.units.home) if (u.type !== 'villager' && !u.b.gone && u.state !== 'down' && S.tick - (this.bought.get(u.id) ?? -1e9) > 30 * HZ) {
-      const was = rankOf(u.mem.held as number | undefined), held = (u.mem.held = ((u.mem.held as number) ?? 0) + 1);
-      if (rankOf(held) > was) S.emit('rank', u.id, `${label(u.id)} is now ${rankWord(held)}`, [u.x, u.y, u.z], { power: held });
+      u.mem.held = ((u.mem.held as number) ?? 0) + 1;
     }
-    s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army); if (!this.since) this.since = S.tick;
-    const folk = Object.entries(w.people) as [RaiderType, number][], line: RaiderType[] = []; for (let left = true; left; ) { left = false; for (const e of folk) if (e[1] > 0) { e[1]--; line.push(e[0]); left = true; } } // all kinds mixed, shields and ladders in step with the rest
-    for (const type of line) this.queue.push({ type, tough: w.tough }); w.engines.forEach((type, i) => { if (S.engines.list.filter(e => e.side === 'raid' && e.alive).length < 5) S.engines.bring(type, (i - (w.engines.length - 1) / 2) * 5.5 + (hash(s.seed + w.n, i) - 0.5) * 5, type === 'trebuchet' ? 28 : type === 'ram' || type === 'tower' ? 21 : 18.2, true); });
+    s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army,s.intel); if (!this.since) this.since = S.tick;
+    let size = w.people.zombie ?? 0;
+    if (s.army === 'zombies') {
+      s.zombieReserve = (s.zombieReserve ?? 0) + size;
+      // Bears are real queued units. Only ordinary walkers use the compact reserve.
+      for (let i = 0; i < (w.people.zombear ?? 0); i++) {
+        this.queue.push({ type: 'zombear', tough: 0 });
+        size++;
+      }
+    } else {
+      // Mix the ranks so shields and ladders arrive alongside the footmen.
+      const folk = Object.entries(w.people) as [RaiderType, number][];
+      while (folk.some(e => e[1] > 0)) {
+        for (const e of folk) if (e[1] > 0) {
+          e[1]--;
+          this.queue.push({ type: e[0], tough: w.tough });
+          size += raidBodies(e[0]);
+        }
+      }
+    }
+    // Keep a lane for each machine, even when the previous wave is still here.
+    const live = S.engines.list.filter(e => e.side === 'raid' && e.alive);
+    const occupied = live.map(e => S.pos(e.b)[0]);
+    let room = S.units.raidRoom();
+    const lanes = Array.from({length: ENGINE_LIMIT}, (_,i) => (i - (ENGINE_LIMIT - 1) / 2) * 3.15);
+    w.engines.forEach((type, i) => {
+      if (occupied.length >= ENGINE_LIMIT || room < HANDS[type]) return;
+      const desired = (i - (w.engines.length - 1) / 2) * Math.min(5.5, 22 / Math.max(1, w.engines.length - 1));
+      const x = (live.length ? lanes : [desired]).filter(x => occupied.every(at => Math.abs(at - x) >= 3))
+        .sort((a,b) => Math.abs(a - desired) - Math.abs(b - desired))[0];
+      if (x === undefined) return;
+      occupied.push(x);
+      room -= HANDS[type];
+      // Rolling engines start with the troops. Leave artillery room to
+      // reach the old defenses even when the new field is empty.
+      const z = type === 'trebuchet' ? S.s.entry.z1 + 5
+        : type === 'ram' || type === 'tower' ? S.s.entry.z1 - 2 : S.s.build.z1 + 5.2;
+      S.engines.bring(type, x, z, true);
+    });
     if(!s.raidPattern){
       const start=captureTraps(S.survey());
       if(start.pieces.length){
@@ -630,12 +691,27 @@ export class Realm {
       return true;
     });
     s.castle = { pieces, ties };
-    S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}`, [0, 0, S.s.entry.z0], { power: line.length });
+    S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}`, [0, 0, S.s.entry.z0], { power: size });
   }
+  private get pendingRaiders() { return this.queue.length + (this.s.zombieReserve ?? 0); }
   private admit() {
-    const S = this.sim, e = S.s.entry, here = S.units.list.filter(u => u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat').length; for (let k = 0; k < 3 && this.queue.length && here + k < (this.s.army === 'zombies' ? HORDE : CROWD); k++) {
-      const q = this.queue.shift()!; let x = 0, z = 0; for (let i = 0; i < 12; i++) { x = e.x0 + 0.6 + S.rand(S.tick + k * 13, i) * (e.x1 - e.x0 - 1.2); z = e.z0 + 0.6 + S.rand(S.tick + k * 13, i + 50) * (e.z1 - e.z0 - 1.2); if (!S.units.list.some(u => !u.b.gone && Math.hypot(u.x - x, u.z - z) < 0.9) && S.units.roomy(x, z)) break; }
-      const u = S.units.recruit(q.type, x, z), more = q.tough * FOLK[q.type].hp, extra = Math.floor(more) + (S.rand(S.tick, u.i) < more % 1 ? 1 : 0); u.hp += extra; u.maxHp += extra; u.nerve *= 1 + q.tough * 0.4;
+    const S = this.sim, e = S.s.entry;
+    let room = S.units.raidRoom();
+    for (let k = 0; k < 3 && this.pendingRaiders && room; k++) {
+      const type = this.queue[0]?.type ?? 'zombie';
+      if (room < raidBodies(type)) break; // A mount and its riders arrive together.
+      for (let i = 0; i < 12; i++) {
+        const bias = type === 'zombie' && this.s.intel && i < 6 && S.rand(S.tick+k,61) < .30;
+        const lane = S.rand(S.tick + k * 13,i);
+        const x = e.x0 + .6 + (bias ? (lane + Number(this.s.intel?.side === 'right'))/2 : lane) * (e.x1-e.x0-1.2);
+        const z = e.z0 + .6 + S.rand(S.tick + k * 13, i + 50) * (e.z1 - e.z0 - 1.2);
+        if (!S.units.clearEntry(type, x, z)) continue;
+        S.units.recruit(type, x, z);
+        room -= raidBodies(type);
+        if (this.queue.length) this.queue.shift();
+        else this.s.zombieReserve = this.s.zombieReserve! - 1;
+        break;
+      }
     }
   }
 
@@ -770,17 +846,18 @@ export class Realm {
   }
   private ledger(): Ledger {
     const S = this.sim, s = this.s, income = { wood: 0, stone: 0, food: 0 }, hands: Record<string, number> = {}, ways: Record<string, number> = {}; for (const p of this.places.values()) { const K = SITE[p.kind]; hands[p.b.id] = p.staff.length; if (!K.makes) continue; ways[p.b.id] = this.way(p); const n = p.b.fire > 0.06 || !this.usable(p) || this.hiding ? 0 : p.staff.filter(u => !this.tasks.has(u) && !u.mem.fire).length; income[K.makes] += yieldOf(p.kind, ways[p.b.id], n, this.better(p.kind)); }
-    const V = this.villagers, gone = this.broke(); return { ...structuredClone({ ...s, castle: undefined,raidPattern:undefined }), fighting:this.fighting(), broke: gone.length, again: priceOf({ pieces: gone }), jams: [...this.jams].map(([gate,j]) => ({gate,...j})), cap: this.cap, room: this.room, people: this.people, villagers: V.length, arms: Object.fromEntries([...this.places.values()].filter(p => p.recruit).map(p => [p.b.id, p.recruit!.mem.hidden === p.b.id ? 'inside' : 'coming'] as const)), idle: V.filter(u => !u.mem.site && !u.mem.arms && !this.tasks.has(u) && !u.mem.fire).length, hiding: this.hiding, income, ways, hands, coming: this.coming, left: this.queue.length + S.units.list.filter(u => u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat').length };
+    // Count riders while the whole formation is waiting off the field.
+    const reserves = (s.zombieReserve ?? 0) + this.queue.reduce((n, q) => n + raidBodies(q.type), 0);
+    const V = this.villagers, gone = this.broke(); return { ...structuredClone({ ...s, castle: undefined,raidPattern:undefined }), fighting:this.fighting(), broke: gone.length, again: priceOf({ pieces: gone }), jams: [...this.jams].map(([gate,j]) => ({gate,...j})), cap: this.cap, room: this.room, people: this.people, villagers: V.length, arms: Object.fromEntries([...this.places.values()].filter(p => p.recruit).map(p => [p.b.id, p.recruit!.mem.hidden === p.b.id ? 'inside' : 'coming'] as const)), idle: V.filter(u => !u.mem.site && !u.mem.arms && !this.tasks.has(u) && !u.mem.fire).length, hiding: this.hiding, income, ways, hands, coming: this.coming, reserves, left: reserves + S.units.activeRaiders() };
   }
   /** Everything needed to carry on later. */
   save(): Village {
-    const S = this.sim, s = structuredClone(this.s); for (const u of S.units.list) { const n = Number(u.mem.load ?? 0), site = s.sites[u.mem.from as string]; if (!n || u.b.gone || u.state === 'down') continue; if (u.side === 'raid') s.stock[u.mem.good as Good] += n; else if (site) site.waiting = (site.waiting ?? 0) + n; } // nobody carries anything in a save
+    const S = this.sim, s = structuredClone(this.s); s.scouting = structuredClone(S.study); for (const u of S.units.list) { const n = Number(u.mem.load ?? 0), site = s.sites[u.mem.from as string]; if (!n || u.b.gone || u.state === 'down') continue; if (u.side === 'raid') s.stock[u.mem.good as Good] += n; else if (site) site.waiting = (site.waiting ?? 0) + n; } // nobody carries anything in a save
     const spills = S.traps.spills();
     if (spills.length) s.spills = spills;
-    s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && !u.mem.ride && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined, ...(u.type === 'dornak' && { crew: aboard(S.units, u).length }) })); if(s.raidPattern){
-      s.waiting=structuredClone(this.queue);
-      s.raidPattern.released=[...S.openedCatches];
-    }else for (const q of this.queue) s.raid.push({ type: q.type, x: (hash(s.raid.length, 5) - 0.5) * 20, z: S.s.entry.z0 + 1 + hash(s.raid.length, 6) * 2, hp: FOLK[q.type].hp * (1 + q.tough) });
+    s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && !u.mem.ride && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined, ...(u.type === 'dornak' && { crew: aboard(S.units, u).length }) }));
+    if (this.queue.length) s.waiting = structuredClone(this.queue);
+    if (s.raidPattern) s.raidPattern.released = [...S.openedCatches];
     s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, crew: e.came ? e.crew.length : e.need }; }); return s;
   }
 }

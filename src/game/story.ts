@@ -1,7 +1,7 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
 import { fellShort, goalOf, goalText, taskText } from '../sim/goals.ts';
-import { HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { raidBodies, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import type { SurvivalState } from '../sim/survival.ts';
@@ -48,13 +48,13 @@ export const clock = (s: number) => s >= 180 ? `${Math.floor(s / 60)}:${String(M
 // ---- before ----
 export interface Coming { t: number; icon: string; text: string; many?: number }
 export function raidCount(s: Scenario) {
-  const troops = s.groups.reduce((n, g) => n + g.count, 0);
+  const troops = s.groups.reduce((n, g) => n + g.count * raidBodies(g.type), 0);
   const crew = (s.engines ?? []).reduce((n, e) => n + (e.crew ?? HANDS[e.type]), 0);
   return { troops, crew, total: troops + crew };
 }
 
 export function coming(s: Scenario): Coming[] {
-  const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) }));
+  const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) + (g.type === 'dornak' ? ', ' + DORNAK_RIDERS * g.count + ' riders' : '') }));
   for (const e of s.engines ?? []) {
     const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = hands ? `, crew of ${hands}` : '';
     if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
@@ -83,9 +83,13 @@ function downs(r: Recording) { let o = outOf.get(r); if (!o) outOf.set(r, (o = {
 export const isDown = (r: Recording, id: string, tick: number) => (downs(r).get(id) ?? Infinity) <= tick;
 export const raidersAt = (r: Recording, tick: number) => r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && alive(b, tick) && !isDown(r, b.id, tick));
 /** Raiders in the yard plus those still to come. */
-export function raidersLeft(r: Recording, tick: number) {
+export function raidRanks(r: Recording, tick: number) {
   const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.born <= tick).length;
-  return raidersAt(r, tick).length + Math.max(0, raidCount(r.scenario).total - came);
+  return { active: raidersAt(r, tick).length, waiting: Math.max(0, raidCount(r.scenario).total - came) };
+}
+export function raidersLeft(r: Recording, tick: number) {
+  const ranks = raidRanks(r, tick);
+  return ranks.active + ranks.waiting;
 }
 export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {
@@ -174,8 +178,14 @@ const DULL = new Set<SimEvent['type']>(['muster', 'reroute', 'blocked', 'shift',
 export const stalemate = (r: Recording, tick: number): boolean => idle(r, tick, 4 * HZ, false) || idle(r, tick, 10 * HZ, true);
 function idle(r: Recording, tick: number, still: number, sport: boolean): boolean {
   const from = tick - still; if (from < SETTLE || (r.result && tick >= r.result.tick) || capLeader(r, tick)) return false; const raid = raidersAt(r, tick).filter(b => noteAt(r, b.id, tick)?.state !== 'retreat'); if (!raid.length || !raid.every(b => b.born < from && STUCK.has(noteAt(r, b.id, tick)?.state ?? 'seek') && STUCK.has(noteAt(r, b.id, from)?.state ?? 'seek'))) return false;
-  const prey = (e: SimEvent) => sport && (e.type === 'hurt' || e.type === 'down' || e.type === 'retreat') && r.bodies.some(b => b?.id === e.id && b.side === 'raid');
-  for (let i = since(r.events, from); i < r.events.length; i++) if (!DULL.has(r.events[i].type) && !prey(r.events[i])) return r.events[i].type === 'win' && r.events[i].tick > tick;
+  // Once only defenders are shooting at a stalled raid, their automatic
+  // purchases and XP notifications are part of that volley. Player orders
+  // and empty-ammo warnings must still stop the fast-forward.
+  const volley = (e: SimEvent) => sport && (
+    (e.type === 'order' && e.other === 'ammo') || (e.type === 'rank' && !!e.promotion) ||
+    ((e.type === 'hurt' || e.type === 'down' || e.type === 'retreat') && r.bodies.some(b => b?.id === e.id && b.side === 'raid'))
+  );
+  for (let i = since(r.events, from); i < r.events.length; i++) if (!DULL.has(r.events[i].type) && !volley(r.events[i])) return r.events[i].type === 'win' && r.events[i].tick > tick;
   for (let i = r.shots.length - 1; i >= 0 && i > r.shots.length - 200; i--) if (!(sport && r.shots[i].side === 'home') && (r.shots[i].end === Infinity ? r.shots[i].born + 4 * HZ : r.shots[i].end) > from) return false; // each arrow is written down twice, the first time without an end
   for (let i = r.aims.length - 1; i >= 0 && i > r.aims.length - 40; i--) if (!(sport && r.aims[i].side === 'home') && r.aims[i].fireAt + r.aims[i].flight * HZ > from) return false;
   return !r.scenario.impacts.some(i => i.t * HZ > from) ;

@@ -91,7 +91,7 @@ export function withWheels(c: Cable, path: Wheel[]): Cable {
 }
 export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
-export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
+export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
 export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
@@ -110,6 +110,9 @@ export interface Impact { t: number; from: V3; target: V3; mass: number; flight:
 export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch'; roof?: string }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group { t: number; count: number; type?: RaiderType; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
+// A mounted group enters together. Saved mounts can have fewer riders.
+export const DORNAK_RIDERS = 3;
+export const raidBodies = (type?: RaiderType) => type === 'dornak' ? 1 + DORNAK_RIDERS : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
 export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
 export interface EngineSpec {
@@ -122,6 +125,7 @@ export interface EngineSpec {
 }
 export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | 'day' | 'dusk' | 'night' | 'storm' }
 export interface Scenario {
+  supply?: import('./ammunition.ts').Supply;
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
   /** the third star, the bell frame when there is none */
   goal?: import('./goals.ts').Goal;
@@ -216,6 +220,13 @@ export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbo
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
+// Survival ground traps use the ordinary repair ledger. Full depletion
+// reaches the half-price repair cap. Partial uses cost a share of that cap.
+export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 10 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : 0;
+export const trapDepletion = (p: Piece) => {
+  const capacity = trapCapacity(p.kind);
+  return capacity ? Math.round(Math.min(1, (p.wear ?? 0) * 2) * capacity) / capacity : 0;
+};
 /** People and whole arches are tools too, so these take any name. */
 export const isStone = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'stone';
 export const isWood = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'wood';
@@ -236,6 +247,19 @@ export function pieceLabel(id: string, piece?: Piece) {
     (piece.kind === 'beam' ? 'log' : SPEC[piece.kind].name.toLowerCase()) : '';
   return name ? name + ' ' + id.split('-')[1].padStart(2,'0') : label(id);
 }
+/** Snapshot a wound source before a wave clears its bodies. People keep their
+ * original identity, while workshop parts need their fitted name, not their stock ID. */
+export function woundOrigin(by: string, body: Pick<import('./tune.ts').BodyMeta, 'animal' | 'kind' | 'nameId' | 'fitting'> | undefined, bp: Blueprint) {
+  if (!by) return undefined;
+  if (by === 'water') return 'the moat';
+  if (by === 'ground') return 'the ground';
+  if (body?.animal) return fittings[body.animal].label + ' ' + by.split('-').at(-1)!.padStart(2, '0');
+  if (body?.kind === 'unit') return body.nameId ?? by;
+  const piece = body?.fitting ?? bp.pieces.find(p => p.id === by);
+  if (!body && !piece && !/^[a-z]+-\d+$/.test(by)) return undefined;
+  return pieceLabel(by, piece);
+}
+
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (/^slick-plank-\d+$/.test(id)) return 'Oil slick ' + id.slice(12).padStart(2,'0');

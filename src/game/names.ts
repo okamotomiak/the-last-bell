@@ -29,10 +29,10 @@ const family = [
   'Bottleneck', 'Widdershins', 'Toadflax', 'Loaf', 'Sourdough', 'Hiccups', 'Buttercup', 'Waffle',
 ];
 
-export type Identity = { id: string; nameId?: string };
+export type Identity = { id: string; nameId?: string; career?: {title?: string} };
 /** Stateless so a replay, an undo or a saved game always gives back the same
  * name. Two reversible shuffles keep fellow soldiers from sharing full names. */
-export function humanName({ id, nameId }: Identity) {
+export function humanName({ id, nameId, career }: Identity) {
   const key = typeof nameId === 'string' && /^(villager|guard|archer|mason|crossbow|knight|captain)-\d+$/.test(nameId) ? nameId : id;
   const m = /^([a-z]+)-(\d+)$/.exec(key);
   if (!m) return null;
@@ -42,7 +42,7 @@ export function humanName({ id, nameId }: Identity) {
   if (n < 0 || !Number.isSafeInteger(n)) return null;
   const names = m[1] === 'villager' && actorName('villager', villagerSeed(key)) === 'goodwife' ? women : first;
   const row = Math.floor(n / first.length), i = (n * 7 + row * 3) % first.length;
-  return names[i] + ' ' + family[(row + i * 13) % family.length];
+  return names[i] + ' ' + (career?.title ?? family[(row + i * 13) % family.length]);
 }
 
 export function rosterLabel(person: Identity) {

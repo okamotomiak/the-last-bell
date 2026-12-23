@@ -1,3 +1,4 @@
+import { spendShot } from './ammunition.ts';
 // Siege engines on both sides: their bodies, hands, harm and wreckage.
 // Aiming and throwing live in engine-throw.ts, rams and towers in engine-roll.ts.
 import { HOT } from './fire.ts';
@@ -253,6 +254,7 @@ export class Engines {
     // heaved from chest height, so it clears the edge of whatever the pile stands on
     const k = D > 0.1 ? 0.3 / D : 0, from: V3 = [p[0] + dx * k, base + 1.35, p[2] + dz * k], T = Math.sqrt((2 * (from[1] - at[1])) / S.T.gravity), vel: V3 = [(at[0] - from[0]) / T, 0, (at[2] - from[2]) / T];
     const hit = this.throwing.obstacle(from, vel, [0, 0, 0], T * 0.9, 0.17, e); if (hit && (!hit.b || hit.b.side !== 'raid')) return false;
+    if (e.side === 'home' && !spendShot(S,'stones',by)) return false;
     e.tipped = S.tick; e.used++; e.b.aux = e.used / ROCKS.n;
     const b = S.boulder(from, vel, ROCKS.mass, 'home', e.id); this.throwing.track(b, by, [0, 0, 0]); S.emit('drop', by, `${label(by)} tipped a rock over the edge`, from, { other: b.id, power: ROCKS.mass }); return true;
   }

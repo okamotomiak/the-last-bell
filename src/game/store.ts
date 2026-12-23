@@ -1,3 +1,4 @@
+import { promote as choose, readCareer } from '../sim/veterans.ts';
 import { scoreKey, type Army } from '../sim/armies.ts';
 import { chapter } from '../sim/campaign.ts';
 import { JOURNEY_KEY, campaignYard, firstJourney, readJourney, reached, victory, type Journey } from './campaign/journey.ts';
@@ -182,6 +183,7 @@ interface State {
   groundCancel: () => void;
   begin: (d: Difficulty, army?: Army) => void;
   beginLong: (d: Level, army?: Army) => void;
+  promote: (id:string,path:number,at:number) => void;
   mend: (id?: string) => void;
   heal: (id?: string) => void;
   clear: (id?: string) => void;
@@ -403,6 +405,20 @@ export const useGame = create<State>((set, get) => {
     begin: (d, army) => { const sv = newSurvival(d, (Date.now() % 1e6) + 1, army); void (async () => { await save('survival', sv); await forget('survival:run'); await forget('log:survival'); await forget('last:survival'); await get().open('survival'); if (!storage.usable) set({ sid: 'survival', sv, bp: sv.blueprint, screen: 'play', phase: 'build' }); })(); },
     beginLong: (level, army) => { const long = newVillage(level, (Date.now() % 1e6) + 1, army); void (async () => { send({ t: 'stop' }); runId++; set({ long }); await save('long', long); await forget('log:long'); await get().open('long'); if (!storage.usable && get().phase !== 'run') { set({ sid: 'long', long, bp: wholeYard(long.blueprint), screen: 'play', phase: 'build', tool: 'select', sel: null }); get().start(); } })(); },
     heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
+    promote: (id,path,at) => {
+      const s = get();
+      if (s.ledger && modeOf(s.sid)==='long') {
+        if (order({type:'promote',id,path,at})) saveNow();
+        return;
+      }
+      if (!s.sv || s.locked || s.phase!=='build') return;
+      const u = s.bp.units.find(x => x.id===id);
+      if (!u || u.kind==='villager') return;
+      const career = choose(readCareer(u.career,u.held),path,at);
+      if (!career) return;
+      const bp = {...s.bp,units:s.bp.units.map(x=>x===u?{...x,career}:x)};
+      remember({sv:{...s.sv,blueprint:bp},bp});
+    },
     mend: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = repair(s.sv, id); if (sv === s.sv) return s.say('Not enough credits for that repair'); remember({ sv, bp: sv.blueprint }); },
     resetTrap: id=>{
       const s=get(); if(!s.sv||s.phase!=='build'||s.sid!=='survival')return;

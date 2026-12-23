@@ -1,8 +1,9 @@
 'use client';
+import { trapCapacity, trapDepletion } from '../../sim/model.ts';
+import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { scoreKey } from '../../sim/armies.ts';
 import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
-import { rankOf, rankWord } from '../../sim/veterans.ts';
-import { humanName } from '../names.ts';
+import { Company, Scouts } from './Promotions.tsx';
 import { rivalSays } from '../story.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
@@ -15,25 +16,41 @@ const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one :
 export function Between() {
   const { sv, mend, heal, clear, restore, locked } = usePick('sv', 'mend', 'heal', 'clear', 'restore', 'locked'), s = useScenario(); if (!sv) return null;
   const h = sv.history.at(-1), next = preview(sv), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
+  const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
+  const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
-  const risen = h?.won ? sv.blueprint.units.filter(u => rankOf(u.held) > rankOf((u.held ?? 0) - 1)).slice(0, 4) : [], learned = rivalSays(sv);
+  const nextTool = survivalUnlocks.find(([,n])=>sv.wave<=n);
+  const gained = survivalUnlocks.find(([,n])=>sv.wave===n+1);
+  const learned = !sv.intel && rivalSays(sv);
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
+      {gained && <p className="warm"><Icon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
+      <details className="wave-path">
+        <summary>{nextTool?'After wave '+nextTool[1]+' · '+unlockName(nextTool[0]):'All equipment unlocked'}</summary>
+        <p>Hold a wave to unlock new options. Pay the usual price when you build.</p>
+        {survivalUnlocks.map(([kind,n])=><div key={kind}>
+          <Icon n={kind} size={22}/><span>{unlockName(kind)}</span>
+          <b className={n<sv.wave?'good':'dim'}>{n<sv.wave?'Ready':'After wave '+n}</b>
+        </div>)}
+      </details>
+      <Company />
+      <p className={sv.credits<1?'warning':'dim'}>Ammo · 12 arrows per credit. {sv.ammoSpent ? sv.ammoSpent+' credits spent last wave.' : 'Keep credits in reserve.'}</p>
+      <Scouts intel={sv.intel} army={sv.army}/>
       {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}
       {!!sv.lastReset?.count&&<p className="dim">{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits?s1(sv.lastReset.credits,'credit')+(sv.lastReset.stones?' and '+sv.lastReset.stones+' stone':''):'Free'}. Intact parts and bolts return free.</p>}
       <TrapResets survival={sv}/>
+      {used.length > 0 && <p className="warning">{spent > 0 && `${s1(spent, 'spent trap')}. `}{used.length > spent && `${s1(used.length - spent, 'partly used trap')}. `}Repair restores all uses. Select a trap to rearm it separately.</p>}
       {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">
         {lost > 0 && <button type="button" className="go" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{redo >= 0 ? `−${redo}` : `+${-redo}`}</b></button>}
-        {fix > 0 && <button type="button" className="btn" disabled={!mends.paid} onClick={() => mend()}><Icon n="repair" size={18} /><span>{mends.all || !mends.paid ? 'Repair' : 'Repair some of'} {worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">−{mends.paid || fix}</b></button>}
+        {fix > 0 && <button type="button" className="btn" disabled={!mends.paid} onClick={() => mend()}><Icon n="repair" size={18} /><span>{mends.all || !mends.paid ? 'Repair' : 'Repair some of'} {used.length && used.length === worn ? s1(used.length, 'trap') : worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">−{mends.paid || fix}</b></button>}
         {care > 0 && <button type="button" className="btn" disabled={!cures.paid} onClick={() => heal()}><Icon n="people" size={18} /><span>{cures.all || !cures.paid ? 'Heal' : 'Heal some of'} {s1(ill, 'wounded defender')}</span><b className="num">−{cures.paid || care}</b></button>}
         {rubble.length > 0 && <button type="button" className="btn" onClick={() => clear()}><Icon n="erase" size={18} /><span>Clear {s1(rubble.length, 'broken part')}</span><b className="num">+{Math.round(back)}</b></button>}
         <small className="dim">Select one thing in the yard to mend, heal or clear it alone.</small>
       </div>}
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
-      {risen.length > 0 && <p className="rank"><Icon n="star" size={18} /><span>{risen.map((u, i) => <span key={u.id}>{i ? ', ' : ''}<b>{humanName(u) ?? u.id}</b> is now {rankWord(u.held)}</span>)}.</span></p>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
       {learned && <p className="warning rival"><Icon n="captain" size={18} /> <span>{learned}</span></p>}
       <Coming s={s} />

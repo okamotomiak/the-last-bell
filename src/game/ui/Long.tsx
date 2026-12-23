@@ -1,10 +1,11 @@
 'use client';
+import { Company, Scouts } from './Promotions.tsx';
 import { namesIn } from '../names.ts';
 import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker } from './ArmyPicker.tsx';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
+import { DORNAK_RIDERS, postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
 import { exitRopes, useDrawing } from './RopeWorkshop.tsx';
 import { materialPrice, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
@@ -35,11 +36,12 @@ export function Cost({ p, have, size = 14 }: { p: Price; have?: Ledger['stock'];
 }
 
 // ---- top bar ----
-const comers = (w: Wave) => [...Object.entries(w.people).filter(([, n]) => n).map(([k, n]) => ({ k, text: named(n!, RAIDERS[k as 'footman'].name.toLowerCase(), RAIDERS[k as 'footman'].many) })), ...[...new Set(w.engines)].map(k => ({ k: k as string, text: named(w.engines.filter(e => e === k).length, ENEMIES[k].name.toLowerCase(), ENEMIES[k].many) }))];
+const comers = (w: Wave) => [...Object.entries(w.people).filter(([, n]) => n).map(([k, n]) => ({ k, text: named(n!, RAIDERS[k as 'footman'].name.toLowerCase(), RAIDERS[k as 'footman'].many) + (k === 'dornak' ? ' with ' + DORNAK_RIDERS * n! + ' riders' : '') })), ...[...new Set(w.engines)].map(k => ({ k: k as string, text: named(w.engines.filter(e => e === k).length, ENEMIES[k].name.toLowerCase(), ENEMIES[k].many) }))];
 export function LongStatus() {
   useTick(); const { ledger: L, rec: r } = usePick('ledger', 'rec'); if (!L || !r) return <div className="status" />; const weather = forecast(L.seed, L.time), c = capLeader(r, player.cursor), full = L.people >= L.room, cap = (g: Good) => L.stock[g] >= L.cap - 1;
   return (
     <div className="status long">
+      <Company />
       <Menu n="store" className="stores" label="Stores and production" face={<>
         {GOODS.map(g => <span key={g} className="good-of" title={GOOD[g][1]}>
           <Icon n={GOOD[g][0]} size={18} /><b className={`num ${cap(g) ? 'warm' : ''}`}>{Math.floor(L.stock[g])}</b>
@@ -56,10 +58,12 @@ export function LongStatus() {
       </Menu>
       <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Build or upgrade houses to make room.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
       <Menu n="timer" label={`Wave ${L.coming.n} in ${span(L.next)}`} className="next" face={<><span className="dim">Wave {L.coming.n}</span><b className={`num ${L.next < 10 ? 'bad' : ''}`}>{span(L.next)}</b></>}>
+        <Scouts intel={L.intel} army={L.army}/>
         <h3>Wave {L.coming.n}{L.coming.big ? ', a large one' : ''}</h3><ul className="coming two-col">{comers(L.coming).map(x => <li key={x.k}><Icon n={x.k} size={20} /><span>{x.text}</span></li>)}</ul>
         <button type="button" className="btn" data-shut disabled={L.next <= 5} onClick={() => order({ type: 'call' })}>Let them come now</button>
       </Menu>
-      <p title="Raiders in the yard or on the road"><Icon n="footman" size={18} /><b className="num">{L.left}</b><span className="dim">raiders</span></p>
+      {L.army === 'zombies' || !!L.reserves ? <p title={`${L.left} ${L.army === 'zombies' ? 'zombies' : 'raiders'} left, including reinforcements`}><Icon n="footman" size={18} /><b className="num">{L.left - (L.reserves ?? 0)}</b><span className="dim">active</span>{!!L.reserves && <><b className="num warm">+{L.reserves}</b><span className="dim">waiting</span></>}</p>
+        : <p title="Raiders in the yard or on the road"><Icon n="footman" size={18} /><b className="num">{L.left}</b><span className="dim">raiders</span></p>}
       <div className={`bellbox ${c ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{c ? <Meter v={c.p} tone="bad" label="Raiders taking the bell" /> : <span>Safe</span>}</div>
     </div>
   );
