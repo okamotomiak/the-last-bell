@@ -105,7 +105,9 @@ test('a jump to just after the landing shows the arms on their way too', async (
 });
 
 test('he is over the edge in a hurry, falls as things fall, and shield and sword come off his back in his hands', async () => {
-  const r = ladders(4), id = 'footman-1', { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as Record<'b', Record<string, { n: number; mesh: { getMatrixAt(i: number, m: Matrix4): void } }>>, m = new Matrix4();
+  const r = ladders(4), id = 'footman-1', { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, held = new Map<string, Vector3>(); let mine = false;
+  art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
+  art.put = function (item, m, ...x) { if (mine) held.set(item, new Vector3().setFromMatrixPosition(m)); put.call(this, item, m, ...x); };
   const over = seen.filter(s => s.tick > e.tick + 60), edge = over.filter(s => s.d.code === ANIM.climb && s.d.hips.y > 1.8);
   let still = 0, most = 0; for (let i = 1; i < edge.length; i++) { still = edge[i].d.hips.distanceTo(edge[i - 1].d.hips) < .004 ? still + 1 : 0; most = Math.max(most, still); } assert.ok(most < 15, `sits still for ${most} ticks`);
   const v = over.map((s, i) => i ? (over[i - 1].d.hips.y - s.d.hips.y) * 60 : 0), fast = v.indexOf(Math.max(...v)); for (let i = fast - 9; i < fast - 1; i++) assert.ok(Math.abs((v[i + 1] - v[i]) * 60 - 9.81) < 1.5, `falls at ${((v[i + 1] - v[i]) * 60).toFixed(1)} m/s2 at ${over[fast].tick - e.tick}`);
@@ -113,7 +115,7 @@ test('he is over the edge in a hurry, falls as things fall, and shield and sword
   for (const item of ['round', 'sword']) {
     let was: Vector3 | undefined, far = 0, at = 0, travel = 0;
     for (const { tick } of over.slice(fast)) {
-      const d = w.see(tick)!, back = d.chest.clone().invert(); let near = 9, now = new Vector3(); for (let i = 0; i < art.b[item].n; i++) { art.b[item].mesh.getMatrixAt(i, m); const p = new Vector3().setFromMatrixPosition(m), k = p.distanceTo(d.head); if (k < near) { near = k; now = p.applyMatrix4(back); } }
+      const d = w.see(tick)!, back = d.chest.clone().invert(); const now = held.get(item)!.clone().applyMatrix4(back);
       if (was) { const n = now.distanceTo(was); travel += n; if (n > far) { far = n; at = tick; } } was = now;
     }
     assert.ok(travel > .4, `the ${item} stays where it is`); assert.ok(far < .16, `the ${item} jumps ${far.toFixed(2)} m at ${at}`);
@@ -144,4 +146,17 @@ test('a jump to a bearer who has turned along his ladder shows his legs as they 
     const w = await watch(r, id), seen = new Map<number, Vector3[]>(); for (let t = 1; t <= 180; t++) { const d = w.see(t); if (d) seen.set(t, d.boots); }
     for (const t of [120, 140, 160, 180]) (await watch(r, id)).see(t)!.boots.forEach((v, k) => { const n = v.distanceTo(seen.get(t)![k]); assert.ok(n < .15, `${id}: boot ${k} is ${n.toFixed(2)} m off at ${t}`); });
   }
+});
+
+test('across a broad top he hurries on hands and feet, sits on the edge no longer than he must, shoves off and drops, and not on to the spot of the one before', async () => {
+  const r = record(D('timber', [...stones(4), ...stones(4, -3.28)]), yard([{ t: 0, type: 'ladder', count: 2 }, { t: 0, type: 'orc', count: 1 }, { t: 0, type: 'captain', count: 1 }, { t: 0, count: 2 }]), 1500), spots: number[] = [];
+  for (const id of ['ladderman-1', 'footman-1']) {
+    const { e, w, seen } = await crossing(r, id), way = [...(w.painter.overWall as unknown as { ways: Map<unknown, { wide: number; off: number; top: number; z: number } | null> }).ways].find(([k]) => k === e)![1]!, over = seen.filter(s => s.d.hips.y > way.top + .2 && s.tick < way.off);
+    let high = 0, knees = 0, n = 0; for (const { d } of over) if (way.z - d.hips.z > .55 && way.z - d.hips.z < way.wide - .65) { n++; high = Math.max(high, ...d.hands.map(h => h.y - way.top)); if (d.knees.every(k => k.y > way.top + .1)) knees++; }
+    assert.ok(n > 10 && high > .1 && knees > .4 * n, `${id}: ${way.wide.toFixed(2)} m wide, hands ${high.toFixed(2)} m up at most, knees off the ground on ${knees} of ${n} ticks`);
+    // Let go at the height of the edge, not lowered to arm's length first; belly down he hangs still for a moment.
+    const at = seen.findIndex(s => s.tick >= way.off), y = (i: number) => seen[at + i].d.hips.y; assert.ok(y(0) > way.top || Math.abs(y(0) - y(-8)) < .04, `${id} is still being let down as he lets go`);
+    assert.ok(y(-10) - y(0) < .06, `${id} sinks ${(y(-10) - y(0)).toFixed(2)} m before he lets go`); spots.push(seen[at + 30].d.hips.x - seen[at].d.hips.x);
+  }
+  assert.ok(spots.some(s => Math.abs(s) > .15), `both come straight down: ${spots.map(s => s.toFixed(2))}`);
 });
