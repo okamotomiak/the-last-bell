@@ -223,7 +223,7 @@ function onward(d: Duel, p: number, k: number) {
     clear of the legs, through whoever stands there at 55%. Its weight takes the giant a step along. */
 function heave(p: number, d: Duel | undefined, k: number) {
   p += .02 * seg(p, .34, .46) * (1 - seg(p, .6, .76)); // what is drawn trails what is asked for by two ticks at this pace, and the club has to be at them when it counts
-  const back = seg(p, 0, .37), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .27, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .68, 1), shows = seg(p, 0, .15) * (1 - rest);
+  const back = seg(p, 0, .37), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .25, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .7, 1), shows = seg(p, 0, .15) * (1 - rest);
   recorded(body, 'two', p);
   // The arms take the club round behind. The trunk goes only so far that the eyes stay on the victim.
   F[OW] = mix(F[OW], body[0] * .25, shows); F[TY] = mix(F[TY], body[1] * .36 - body[0] * .25 - .22 * back * (1 - u), shows);
@@ -236,8 +236,8 @@ function heave(p: number, d: Duel | undefined, k: number) {
   const reach = Math.max(.3, clamp(far - F[OZ] - .62, .3, .52));
   wield(mix(F[GX], -.1, go), mix(F[GY], hold, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), go), mix(F[GW], .22, u * go), mix(F[GO], 1.5, go)); // turned a little past him: the drawn club trails the pose by a tick or two
   // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
-  toward(on, .32, head ? 1.1 : .92, .2, head ? -.2 : .2, 2.35, 1.6); // level where it takes a head, else it sinks low
-  const drag = on * shows; F[TY] += .3 * drag; F[OW] += .22 * drag; F[TP] += .1 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
+  toward(on, .42, head ? 1.1 : .92, .06, head ? -.2 : .2, 3, 1.6); // level where it takes a head, else it sinks low
+  const drag = on * shows; F[TY] += .42 * drag; F[OW] += .3 * drag; F[TP] += .16 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
   toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
   // One hand is enough for him. The free arm goes ahead of the chest as the club goes back, is flung down and behind as it comes round,
   // under its path, and swings back last of all.

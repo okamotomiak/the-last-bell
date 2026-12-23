@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, J, LX, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GW, J, LX, OW, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -217,5 +217,15 @@ test('a guard sinks on to his back boot when something strikes his shield', () =
   const r = fight('guard', 'footman', 900), s = stage(r), stops = blows(r).filter(e => r.bodies[e.to].type === 'guard' && e.result === 'block'); assert.ok(stops.length);
   const gives = stops.map(e => { const at = (t: number) => { s.at(t); const w = s.p['walks'].get(e.to)!.pose; return w[OZ]; }; const was = at(e.tick - 1); let far = 0; for (let t = e.tick; t < e.tick + 10; t++) far = Math.max(far, was - at(t)); return far; });
   assert.ok(Math.min(...gives) > .125, `his hips give ${gives}`);
+  s.p.dispose();
+});
+
+test("the troll's club is not stopped before his shin: its weight takes it and him on round past his hip", () => {
+  const r = fight('guard', 'troll', 900, 4), s = stage(r), blow = blows(r).find(e => r.bodies[e.from].type === 'troll' && (e.result === 'hit' || e.result === 'evade'))!;
+  assert.ok(blow, 'a swing is on record');
+  let round = -9, chest = -9;
+  for (let t = 92; t < blow.tick + 34; t++) { s.at(t); if (t < blow.tick) continue; const P = s.p['walks'].get(blow.from)!.pose; round = Math.max(round, P[GW] + P[OW]); chest = Math.max(chest, P[TY] + P[OW]); }
+  if (process.env.SHOW) console.log('troll', round, chest);
+  assert.ok(round > 2.3 && chest > .8, `the club gets round to ${round.toFixed(2)}, the chest to ${chest.toFixed(2)}`);
   s.p.dispose();
 });
