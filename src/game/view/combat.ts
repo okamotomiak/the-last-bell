@@ -194,7 +194,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     // A killing cut swoops in from the side, is level and through them as it lands, and is held a moment beyond.
     const level = upright(p), cut = 2 * seg(p, .42, .68) - 1, dip = cut < 0 ? cut * cut : 0, down = clamp(1.54 - d.cleave / k, 0, 1);
     F[OW] = mix(F[OW], .14 * cut, level); F[TY] = mix(F[TY], .11 * cut, level); F[HW] = mix(F[HW], -.2 * cut, level); F[TP] = mix(F[TP], .2 + .7 * down, level); F[TR] *= 1 - level; F[HY] = mix(F[HY], .02, level); F[GE] = mix(F[GE], 1, level);
-    toward(level, .32 * cut + .13, d.cleave / k + .14 * dip, .55 - .22 * down, -.02 - .5 * dip + .19 * down, 1.5 * cut, 0);
+    toward(level, .32 * cut + .13, d.cleave / k + .02 + .14 * dip, .55 - .22 * down, -.02 - .5 * dip + .19 * down, 1.5 * cut, 0);
   }
   // The shield covers while the sword is out, further aside for a cut that comes over it.
   if (w.board) shield(shows * .65, (blow.clip === 'back' ? .3 : .2), w.board === 'tower' ? .94 : 1.1, .37, -.05, .4);
@@ -228,9 +228,11 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
   const e = d.incoming!, known = d.comes, hit = known?.result === 'hit', evade = known?.result === 'evade', parry = known ? known.result === 'parry' : !w.board;
   const up = d.guard * (evade ? .2 : 1), give = d.reaction, side = SIDE[d.theirs % 3], tower = w.board === 'tower';
   if (w.board) {
-    const z = clamp(half - .04 - .2 * give, .27, .66);
+    // Whatever strikes it sets it ringing: short, sharp, and over before the arm has given way.
+    const age = known && !hit && !evade ? tick - known.tick : -1, jolt = age < 0 ? 0 : Math.sin(age * .8) * Math.exp(-age / 5);
+    const z = clamp(half - .04 - .2 * give - .07 * jolt, .27, .66);
     // Too late or too low against a blow that gets through.
-    shield(up, .05, (tower ? .97 : 1.18 + d.height / k) - .05 * give, z, (tower ? -.08 : -.14) - .2 * give, .04 + .26 * give * side);
+    shield(up, .05, (tower ? .97 : 1.18 + d.height / k) - .05 * give, z, (tower ? -.08 : -.14) - .2 * give - .22 * jolt, .04 + (.26 * give + .16 * jolt) * side);
     const late = hit ? up * seg(tick - known!.tick, -8, 1) : 0;
     if (late) shield(late, e.bash ? .06 : .36, tower ? .84 : .96, z - .1, .04, e.bash ? .42 : .95);
     // A blade that takes them apart beats the board down first and goes over the top of it.
@@ -385,6 +387,12 @@ function claw(s: boolean, lead: boolean, grab: boolean, p: number, over: number,
   J[s ? RE : LE] = mix(-.34 - .5 * rest - .25 * gr - (lead ? .85 : .5) * up, (lead || grab ? -.22 : -.7) - .55 * held, out);
   J[s ? RZ : LZ] = (s ? -1 : 1) * (.12 + .1 * rest + (grab ? .42 : .16) * up - .2 * out); J[s ? RY : LY] = 0; J[s ? WR : WL] = .45 - .35 * gr - .3 * out;
 }
+/** Puts a claw on the board it comes down on, at the height of the chest and no further, and lets it bounce off. far: from the shoulder to
+    the wood. out: how far down it has come, near: how far the elbow is bent for it by now. */
+function slap(s: boolean, far: number, near: number, out: number, bounce: number) {
+  const bend = 2 * Math.acos(clamp((far - .07 * bounce) / REACH, .3, .99)), X = s ? RX : LX, E = s ? RE : LE;
+  J[E] = mix(J[E], -bend, near); J[X] = mix(J[X], -1.22 - J[TP] + bend * .5 - .3 * bounce, out); J[s ? RZ : LZ] *= 1 - .8 * out; J[s ? WR : WL] = mix(J[s ? WR : WL], -.5, near);
+}
 /** One of the dead. Between bites the arms sag and reach by turns. Then one arm and the other claw at the victim, the jaw goes ahead of the
     chest and the whole weight falls after it. p: how far a lunge has got, or below 0 for none. */
 export function hunger(p: number, seed: number, tick: number, amp: number, stride: number, d?: Duel, k = 1) {
@@ -407,6 +415,11 @@ export function hunger(p: number, seed: number, tick: number, amp: number, strid
   // They run up against the shield or the body, and do not come out behind it.
   const past = F[OZ] + .64 * Math.sin(J[TP]) - 2 * half + (SHIELDED.has(d.foe) ? .56 : .3);
   if (past > 0) { const give = Math.min(past, F[OZ] + .22); F[OZ] -= give; J[TP] -= Math.min(.7, (past - give) * 1.8); }
+  if (d.swing && SHIELDED.has(d.foe) && d.lands?.result !== 'hit' && d.lands?.result !== 'evade') for (const s of [true, false]) {
+    const lead = s === right, late = lead ? 0 : .04; if (!lead && !both) continue;
+    const bounce = seg(p, .55 + late, .6 + late) * (1 - seg(p, .62 + late, .78 + late));
+    slap(s, half - .06 - F[OZ] - .48 * Math.sin(J[TP]), seg(p, .1, .32) * (1 - seg(p, .74, 1)), seg(p, .36 + late, .53 + late) * (1 - seg(p, .74, 1)), bounce);
+  }
   if (d.incoming && !d.bite) {
     // Struck, the dead are thrown about like a sack, and come on again.
     const hit = d.comes?.result === 'hit' ? 1 : .35;

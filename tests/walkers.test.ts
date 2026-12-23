@@ -84,6 +84,14 @@ test('the dead stay up on their legs, and limp on into a blow without a jump of 
   }
 });
 
+test('whoever goes past an enemy he faces takes short steps and does not straddle', () => {
+  for (const kind of ['zombie', 'knight', 'orc'] as Kind[]) {
+    let most = 0;
+    slid(kind, 160, (t, walk) => { walk.d = t * 2.2 / 60; at.makeRotationY(1.35 * clamp01((t - 80) / 25)).setPosition(0, 0, walk.d); if (t > 100) { const p = soles(kind), a = p.reduce((n, v) => Math.min(n, v.z), 9e9), b = p.reduce((n, v) => Math.max(n, v.z), -9e9); most = Math.max(most, b - a); } return 2.2; });
+    assert.ok(most < 1.02, `${kind} straddles ${most} m`);
+  }
+});
+
 test('somebody turning on the spot picks up the feet', () => {
   for (const kind of kinds) {
     const { far } = slid(kind, 180, t => { at.makeRotationY(Math.max(0, t - 60) * .02); return 0; });

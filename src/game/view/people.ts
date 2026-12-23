@@ -4,7 +4,7 @@ import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
 import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
-import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, stepOf, tread, type Foot, type Noise } from './gait.ts';
+import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
@@ -244,9 +244,9 @@ export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1)
 export interface Walk { /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
-  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; free: boolean; /** how they stood when last seen alive */ stance: Stance }
+  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; free: boolean; /** how they stood when last seen alive */ stance: Stance }
 export const newWalk = (): Walk => ({ task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
-  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, free: false, stance: newStance(N), clear: new Float32Array(12) });
+  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
   mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
@@ -274,7 +274,7 @@ function stand(p: number, time: number, seed: number) {
 }
 /** The people who lead with what is in their hands. The arms follow, see reach. */
 /** Where along an axe or a club the right and the left hand are, from the point it is posed by. Near the butt, so that the head swings. */
-export const HAFT = [-.17, .08] as const;
+export const HAFT = [-.16, .1] as const;
 const usesShaft = (type: string) => type === 'axeman' || type === 'orc' || type === 'troll';
 /** 1 where the point of a long sword would come to stand in someone who lies there. */
 let shouldered = 0;
@@ -1567,7 +1567,7 @@ export class PeopleArt {
       const above = !able || !walks || code === ANIM.push || duel?.bite ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : 1;
       if (jumped) { w.gait = show; w.high = above; }
       else { w.gait += clamp(show - w.gait, -secs / .4, secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
-      if (!w.told) { ailing(ws, hurt, tick); tread(w, jumped ? w.d : w.d - w.from, speed, secs, type, walks && code !== ANIM.move, seed, K, jumped); }
+      if (!w.told) { ailing(ws, hurt, tick); tread(w, (jumped ? w.d : w.d - w.from) / w.short, speed, secs, type, walks && code !== ANIM.move, seed, K, jumped); }
       // Ease in and out: starting to let go at full rate would kick the legs.
       const weight = w.gait * w.gait * (3 - 2 * w.gait), high = weight * w.high * w.high * (3 - 2 * w.high);
       w.striding = weight > .004;
@@ -1587,6 +1587,7 @@ export class PeopleArt {
       w.turned += (hips - w.turned) * come;
       // A sudden change of direction must not throw the swinging leg across.
       w.slip += Math.atan2(Math.sin(way - w.turned - w.slip), Math.cos(way - w.turned - w.slip)) * come;
+      w.short = sidestep(w.turned + w.slip);
       // The recording already leans into its own speed. Add only braking, turning and landing. They are known
       // every few ticks, so ease between them.
       for (let i = 0; i < 3; i++) {
@@ -1598,7 +1599,7 @@ export class PeopleArt {
       carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise);
       if (w.striding) {
         gait = this.gait;
-        gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type), name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
+        gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type) * w.short, name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
       }
       // Someone knocked over in mid step keeps the last of it, or the boots would jump to where the fall wants them.
       const R = w.feet[0], L = w.feet[1], spare = Math.abs(R.ox) + Math.abs(R.oz) + Math.abs(L.ox) + Math.abs(L.oz) > .001;

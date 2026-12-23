@@ -25,10 +25,10 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   } else if (type === 'zombie') {
     own.bad = seed * 997 % 1 > .5 ? 1 : 0; // the same as in tread
     // One drags a leg, the next keeps it stiff and swings it round, and some do a little of both.
-    own.drag = (.35 + .55 * b) * go; own.stiff = (1 - b) * .09 * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
+    own.drag = (.5 + .4 * b) * go; own.stiff = (.03 + (1 - b) * .07) * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
     own.drop = (.03 + .04 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = .7 * go;
-    own.pitch += mix(-.08, .3, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.03 + .13 * trait(seed, 7)) * go; own.rock = .1 * go;
-    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.12 + .38 * trait(seed, 9)); own.nod = mix(-.35, .3, trait(seed, 10));
+    own.pitch += mix(.12, .36, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .1 * trait(seed, 7)) * go; own.rock = .1 * go;
+    own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.18 + .32 * trait(seed, 9)); own.nod = mix(-.3, .3, trait(seed, 10));
   } else if (TRAINED.has(type)) {
     own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
     own.wind = (.07 + .13 * d) * go; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go; own.loll = (trait(seed, 5) - .5) * .14 * go;
@@ -52,10 +52,11 @@ export function carry(type: string, code: number, seed: number, amp: number, gai
     const t = time * (1.1 + trait(seed, 13)) + seed * 60;
     for (let i = 0; i < 2; i++) {
       // Each arm has its own trouble: it hangs dead, it is held half up, or it reaches.
-      const how = trait(seed, 14 + i), limp = how < .55 ? 1 : 0, s = i ? 1 : -1, X = i ? LX : RX, E = i ? LE : RE, Z = i ? LZ : RZ;
-      const up = limp ? -.25 + .3 * trait(seed, 16 + i) : how < .8 ? .55 + .35 * trait(seed, 16 + i) : 1.15 + .3 * trait(seed, 16 + i);
-      J[X] = mix(J[X], -up + (limp ? .3 : .1) * Math.sin(gait - .9 - i * .8) * s + .07 * Math.sin(t + i * 2), go);
-      J[E] = mix(J[E], limp ? -.12 - .3 * trait(seed, 18 + i) : how < .8 ? -1.15 : -.35, go); J[Z] = mix(J[Z], s * (.08 + .22 * trait(seed, 20 + i)), go);
+      // The one on the side of the bad leg always hangs, and none of them pumps to and fro as a runner's do.
+      const how = i === +(seed * 997 % 1 > .5) ? 0 : trait(seed, 14 + i), limp = how < .25 ? 1 : 0, s = i ? 1 : -1, X = i ? LX : RX, E = i ? LE : RE, Z = i ? LZ : RZ;
+      const up = limp ? -.25 + .3 * trait(seed, 16 + i) : how < .65 ? .55 + .35 * trait(seed, 16 + i) : 1.15 + .3 * trait(seed, 16 + i);
+      J[X] = mix(J[X], -up + (limp ? .2 : .08) * Math.sin(gait - .9 - i * .8) * s + .07 * Math.sin(t + i * 2), go);
+      J[E] = mix(J[E], limp ? -.12 - .3 * trait(seed, 18 + i) : how < .65 ? -1.15 : -.35, go); J[Z] = mix(J[Z], s * (.08 + .22 * trait(seed, 20 + i)), go);
       J[i ? LY : RY] = 0; J[i ? WL : WR] = mix(J[i ? WL : WR], limp ? .1 : .7, go);
     }
     J[HP] += .06 * Math.sin(t) * go; J[TR] += .04 * Math.sin(t * .7) * go;

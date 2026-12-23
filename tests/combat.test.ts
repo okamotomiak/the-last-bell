@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BW, BZ, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -59,6 +59,22 @@ test('between blows a weapon stays up and pointed at the enemy, and nothing held
   }
   assert.ok(ready / seen > .85, `spear on the enemy for ${ready} of ${seen} ticks`);
   assert.ok(leap < .75, 'spear point moved ' + leap.toFixed(2) + ' m in a tick');
+  s.p.dispose();
+});
+
+test('claws stop at a shield that stops them, and the shield jumps', () => {
+  const r = fight('guard', 'zombie', 1500, 4), s = stage(r), stops = blows(r).filter(e => r.bodies[e.from].type === 'zombie' && e.result === 'block'); let deep = 0, seen = 0, shakes = 0;
+  assert.ok(stops.length, `${stops.length} blocked bites`);
+  const last = stops.at(-1)!.tick + 14, tilt: number[] = [];
+  for (let t = 92; t < last; t++) {
+    s.at(t); const e = stops.find(e => t >= e.tick - 12 && t < e.tick + 14); if (!e) continue;
+    const P = s.p['walks'].get(e.to)!.pose, back = s.folk.get('guard')!.feet.clone().invert();
+    if (t >= e.tick - 1) tilt.push(P[BP]); if (t === e.tick + 13) { let n = 0; for (let i = 2; i < tilt.length; i++) if ((tilt[i] - tilt[i - 1]) * (tilt[i - 1] - tilt[i - 2]) < 0) n++; if (n && Math.max(...tilt) - Math.min(...tilt) > .1) shakes++; tilt.length = 0; }
+    if (t < e.tick - 1 || s.folk.get('zombie')?.code !== ANIM.strike) continue;
+    for (const b of [3, 7] as const) { const h = s.hand('zombie', b).applyMatrix4(s.folk.get('zombie')!.feet).applyMatrix4(back); if (Math.abs(h.x - P[BX]) < .28 && Math.abs(h.y - P[BY]) < .4) { seen++; if (h.z < P[BZ] - .12) deep++; } }
+  }
+  assert.ok(seen > 5 && deep / seen < .1, `a claw is through the board for ${deep} of ${seen} ticks`);
+  assert.ok(shakes === stops.length, `the board jumps at ${shakes} of ${stops.length}`);
   s.p.dispose();
 });
 

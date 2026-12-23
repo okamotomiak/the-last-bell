@@ -70,6 +70,13 @@ test('the arms of the dead hang and reach each in their own way', () => {
   assert.ok(spread > 15, `arms within ${spread} degrees`); assert.ok(mean(arms.map(a => Math.abs(a[0] - a[1]))) > 20, `both arms alike ${arms}`);
 });
 
+test('every one of the dead stoops, and one arm at least does not swing like a runner’s', () => {
+  for (const seed of SEEDS) {
+    const m = go('zombie' as Kind, seed, 200, () => 2.5).slice(90), lean = mean(m.map(x => x.lean)), still = Math.min(...[0, 1].map(i => wide(m.map(x => x.arms[i]))));
+    assert.ok(lean > 18, `${seed} goes upright, ${lean} degrees`); assert.ok(still < 48, `${seed} pumps both arms, ${still} degrees`);
+  }
+});
+
 /** Set off, run, and pull up hard, late ticks after the usual moment so that the stop meets the stride in different places. */
 const stop = (kind: Kind, seed: number, late: number) => go(kind, seed, 200 + late, t => t < 30 ? 0 : t < 130 + late ? Math.min(2.2, (t - 30) * .15) : Math.max(0, 2.2 - (t - 130 - late) * .1));
 
