@@ -46,4 +46,5 @@ test('Dornak is heard on every other foot, a running dead bear once for each pai
   const troll: [string, number, number][] = [], man: [string, number, number][] = []; listen(4e5, troll)([step('troll', 6)], 0); listen(5e5, man)([step('knight', 6)], 0);
   assert.ok(troll[0][1] > 2 * man[0][1] && troll[0][2] < 1.2, `a troll treads ${troll[0]} beside ${man[0]}`);
   assert.deepEqual(count(3e5, 'claws', 1, [0, 6]), ['rake', 'rake']);
+  assert.deepEqual(count(6e5, 'scales', 1, [0, 8]), ['scuff', 'scuff']); // boots feeling for a hold on its flank
 });

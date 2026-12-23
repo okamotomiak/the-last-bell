@@ -6,12 +6,12 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, SLAM, twin, stand, thrown } from './zombearMotion.ts';
+import { Climbs, flail, lacks, LATE, linger, paddle, picks, THUD, rot, savage, SLAM, twin, stand, thrown, type Room } from './zombearMotion.ts';
 import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
 import { Ground } from './zombearGround.ts';
-import { PawTrack } from './beastGait.ts';
+import { PawTrack, type Steps } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
@@ -48,7 +48,15 @@ const aim = (list: readonly Exchange[], i: number) => {
 const wild = (b: BodyMeta) => !!b.animal || b.type === 'zombear';
 /** Where in its strike the zombie bear's hind paws are set for the blow. */
 const SET = .36;
-const round = [0, 0], spots = new Float64Array(8);
+const off1: Room = { x: 0, z: 0, i: 0 }, off2: Room = { x: 0, z: 0, i: 0 }, round = [0, 0], spots = new Float64Array(8);
+/** How far the hind leg under a zombie bear that rolls over dead is folded away. */
+const tucked = (roll: number) => s(roll, 0, .2) * (1 - s(roll, .8, 1));
+/** How much of vertex `i` hangs on these joints. */
+function weighs(mesh: AnimalModel, i: number, ids: readonly number[]) {
+  const { skinIndex, skinWeight } = mesh.geometry.attributes; let w = 0;
+  for (let k = 0; k < 4; k++) if (ids.includes(skinIndex.getComponent(i, k))) w += skinWeight.getComponent(i, k);
+  return w;
+}
 const p = newPose(), shift = LEGS.map(() => new Float64Array(4));
 
 // A stance as plain numbers: x, z, heading, the channels, then each paw. Paws are kept by their place
@@ -129,7 +137,7 @@ export class AnimalMotion {
     let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0;
     // Which blow this is hangs on when it was begun.
     let pick = 0;
-    if (undead && live) { const l = idx.exchanges; for (let i = since(l, tick + .001) - 1; i >= 0 && l[i].tick > tick - 90; i--) if (l[i].from === b.slot && !lands(l[i])) { pick = pickable(gone, hash(l[i].tick, 23)); break; } }
+    if (undead && live) { const l = idx.exchanges; let n = 0, begun = -90; for (let i = 0, end = since(l, tick + .001); i < end; i++) if (l[i].from === b.slot && !lands(l[i])) { n++; begun = l[i].tick; } if (begun > tick - 90) pick = pickable(gone, picks(n - 1)); }
     if (live && !dead) {
       const exchanges = idx.exchanges;
       // The recorded code can end up to a frame before the blow it belongs to.
@@ -243,6 +251,7 @@ export class AnimalMotion {
       if (leaving) { w = s(since0, home, home + 5) * (1 - s(since0, 19.5 + i * 1.1, 24.5 + i * 1.1)); }
       swing(circle * w, shift[i], travel.paw[i].x, travel.paw[i].z);
     }
+    if (undead && live) this.unwall(r!, b, tick, travel, (dx, dz) => { x += dx; z += dz; });
     if (dog && result) {
       // Off the hind legs, down on the forepaws, hind paws under the body. Then back out of reach, to leap again.
       const t = result === 'windup' ? fly : (tick - stamp) / (result === 'hit' ? LINGER : 1), reach = clamp(shin(gap0) - .66, -.3, .24), room = clamp(gapB - .89, -.38, 0);
@@ -342,10 +351,21 @@ export class AnimalMotion {
     else if (mauls) { at(x, z); rig.solve(p); ahead = thrown(rig, gap, skin, phase, pick) * engaged; }
     x += sin * ahead + cos * across; z += cos * ahead - sin * across;
     at(x, z);
+    // The blow has gone home. A hind leg that does not reach its paw any more would drag it along: the body stays back over it instead.
+    if (mauls && phase > .55) {
+      rig.solve(p); const i = rig.short[2] > rig.short[3] ? 2 : 3, ids = rig.limbs[i].ids, hip = rig.at[ids[0]], dx = p.paw[i][0] - hip.x, dz = p.paw[i][2] - hip.z, by = Math.min(.25, 1.4 * rig.short[i]) * s(phase, .55, .7) / Math.max(.1, Math.hypot(dx, dz));
+      if (by) { x += (cos * dx + sin * dz) * by; z += (cos * dz - sin * dx) * by; at(x, z); }
+    }
     pack(out, x, z, face);
     return stamp;
   }
 
+  /** Down off a wall it stands clear of the stone, though its small body in the battle has it at its back. A paw that stands was put down where the body was then. */
+  private unwall(r: Recording, b: BodyMeta, tick: number, travel: Steps, move: (dx: number, dz: number) => void) {
+    const { climbs } = this; climbs.clear(r, b.id, b.slot, tick, off1); climbs.clear(r, b.id, b.slot, tick - 9, off2); move((off1.x + off2.x) / 2, (off1.z + off2.z) / 2);
+    for (let i = 0; i < 4; i++) { const q = travel.paw[i], w = q.air < 0 ? 0 : s(q.air, 0, 1); climbs.clear(r, b.id, b.slot, Math.max(tick - q.since * HZ, off1.W?.end ?? 0), off2); shift[i][0] += off2.x + (off1.x - off2.x) * w; shift[i][2] += off2.z + (off1.z - off2.z) * w;
+      if (off1.W) { const by = lacks(off1, q.x + shift[i][0], q.z + shift[i][2]); shift[i][0] += off1.W.sin * by; shift[i][2] += off1.W.cos * by; } }
+  }
   /** How far the bear's body is held back from its own path as it closes in, at any tick up to the blow. */
   private held(r: Recording, slot: number, e: Exchange, at: number) {
     let t = e.result === 'windup' ? at : Math.min(at, e.tick);
@@ -418,11 +438,12 @@ export class AnimalMotion {
     mesh.scale.setScalar(1);
     if (dead && age <= 0) return stamp; // it has not noticed yet
     if (dead || fold) {
-      const sn = Math.sin(turn), cs = Math.cos(turn);
+      // The hind leg it rolls over is squashed under it: it does not prop it up.
+      const sn = Math.sin(turn), cs = Math.cos(turn), under = side > 0 ? 2 : 3, soft = dead && this.undead && !bare ? rig.hip * .35 * tucked(roll) : 0;
       let low = Infinity;
       for (const i of mesh.userData.support) {
         mesh.getVertexPosition(i, point);
-        low = Math.min(low, point.x * sn + point.y * cs);
+        low = Math.min(low, point.x * sn + point.y * cs + (soft && soft * weighs(mesh, i, rig.limbs[under].ids)));
       }
       // Lying down the lowest corner touches the ground. While it still stands, its paws do.
       mesh.position.y -= dead ? low * (low > 0 ? s(roll, .02, .4) : ease(0, .2, age)) + (dog ? .014 : this.undead ? .06 : 0) * rest : low * fold;
@@ -625,9 +646,9 @@ export class AnimalMotion {
     if (bare) headless(p, rig, age, roll, side);
     else if (this.undead) { // the hind legs give first and it sits down on them; then the forehand goes over the shoulder, and the head swings down last of all
       const sunk = (low < 1 ? 0 : 1) * ease(0, .2, age) * (1 - s(age, .24, .46)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
-      p.pitch -= .52 * sunk; p.y -= size * .12 * sunk; p.flex += .2 * sunk; p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
+      p.pitch -= .3 * sunk - (low < 1 ? 0 : .1) * s(age, .06, .17) * (1 - s(age, .19, .36)); p.y -= size * (low < 1 ? 0 : .12 * sunk + .3 * s(age, .1, .22) * (1 - s(age, .32, .56))); p.flex += .2 * sunk; p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
       // the hind leg under it folds away and the rump stays on the ground all the way round, instead of being levered up over that leg
-      const under = side > 0 ? 2 : 3, tuck = s(roll, 0, .2) * (1 - s(roll, .8, 1)), nose = (low < 1 ? 0 : .34) * s(roll, 0, .2) * (1 - s(age, .26, THUD + .04)); // its forehand is down as the thud is heard
+      const under = side > 0 ? 2 : 3, tuck = tucked(roll), nose = (low < 1 ? 0 : .5) * s(roll, 0, .2) * (1 - s(age, .26, THUD + .04)); // its forehand is down as the thud is heard
       p.paw[under][1] += size * .45 * tuck; p.paw[under][0] *= 1 - .8 * tuck; p.pitch -= nose * Math.cos(roll * 1.52); p.yaw -= side * nose * Math.sin(roll * 1.52);
     }
     // Low side is `side`. The legs above sag towards the ground, the head goes down last.
