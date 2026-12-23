@@ -7,7 +7,7 @@ import { plan } from '../src/sim/layout.ts';
 import { SPEC } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
 import { scoreKey } from '../src/sim/armies.ts';
-import { ANIM } from '../src/sim/tune.ts';
+import { ANIM, HZ } from '../src/sim/tune.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
   const old = newSurvival('normal', 8), long = newVillage('normal', 8);
@@ -84,8 +84,16 @@ test('the dead stay heaped at the wall and stand in for pile supports', () => {
       s.step();
       if (!dropped.length && s.units.raiders.length >= 4) {
         dropped = s.units.raiders.slice(0, 4);
-        dropped.forEach((u, k) => u.b.rb.setTranslation({ x: at.x + (k % 2 - .5) * .2, y: .5 + k * .55, z: at.z + .5 }, true));
-        for (const u of dropped) s.units.hurt(u, 99, 'test', 'Shot at the wall');
+        // Start them horizontal so the longer run-up does not scatter the
+        // bodies before the support calculation. Let physics settle the heap.
+        dropped.forEach((u, k) => {
+          s.units.hurt(u, 99, 'test', 'Shot at the wall');
+          const rb = u.b.rb;
+          rb.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true);
+          rb.setTranslation({ x: at.x, y: k < 3 ? .26 : .72, z: at.z + (k < 3 ? k * .5 : .25) }, true);
+          rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        });
       }
       for (const p of (s.units as unknown as { horde?: { piles: P[] } }).horde?.piles ?? [])
         levels.set(Math.abs(p.toe[0] - at.x) < 1 ? 'heap' : 'clear', p.levels.length);
@@ -101,7 +109,7 @@ test('the horde crosses intact posts on living supports without creating a ladde
   try {
     const crossed = new Set<string>();
     let highest = 0, passed = false;
-    for (let i = 0; i < 780; i++) {
+    for (let i = 0; i < 18 * HZ; i++) {
       s.step();
       for (const u of s.units.raiders) {
         if (u.climb) {

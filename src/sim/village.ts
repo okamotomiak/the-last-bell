@@ -207,11 +207,12 @@ export function newVillage(level: Level, seed: number, army: Army = 'classic'): 
   };
 }
 const terrain = (): Box[] => [-1, 1].flatMap((s): Box[] => [{ c: [s * 15.2, 2, 6], h: [2.8, 2, 1.7] }, { c: [s * 16.6, 1.4, 9.4], h: [1.4, 1.4, 1.7] }, { c: [s * 6.2, 1.5, 6], h: [1.5, 1.5, 1.3] }]);
+const buildFront = 19, camp = buildFront + 12;
 export const LONG: Scenario = {
   id: 'long', version: 1, name: 'The Long Siege', lesson: 'Build while they come', brief: 'Raiders keep coming and never stop. Your village feeds the fight, so build it, guard it and hold the bell.', seed: 1,
   budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'villager'],
   duration: Infinity, objective: true, repel: false, rush: 5, terrain: terrain(),
-  yard: { x0: -18, x1: 18, z0: -15, z1: 23 }, build: { x0: -15, x1: 15, z0: -13.5, z1: 9 }, entry: { x0: -12, x1: 12, z0: 19.5, z1: 23 },
+  yard: { x0: -18, x1: 18, z0: -15, z1: camp }, build: { x0: -15, x1: 15, z0: -13.5, z1: buildFront }, entry: { x0: -12, x1: 12, z0: camp - 3.5, z1: camp },
   bell: [0, 0, -7], ring: 1.7, markY: 1.1, groups: [], impacts: [], engines: [], weather: { sky: 'day', rain: 0, wind: [1.5, -1] }, starter: null!,
 };
 LONG.starter = newVillage('normal', 1).blueprint;

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bench, blank, designPlan, parts, setPart, stock, locate, join, joints } from '../src/game/designer.ts';
-import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
+import { bench, blank, designPlan, openDesign, parts, setPart, stock, locate, join, joints } from '../src/game/designer.ts';
+import { starterPlans } from '../src/game/starterPlans.ts';
+import { newVillage, longScenario, readLong } from '../src/sim/village.ts';
+import { newSurvival, survivalScenario, buy, parseSurvival } from '../src/sim/survival.ts';
 import { clearStart, landAt, landUnder, nearbyFit, testSite, trail, workCentre, yardFit } from '../src/game/designYard.ts';
 import { toolHelp, controlHint } from '../src/game/ui/designHints.ts';
 import { jointOptions, jointValue, jointHelp, jointHint } from '../src/game/ui/jointHelp.ts';
@@ -133,7 +135,8 @@ test('All palette entries, joint choices and core designer actions have help', (
 
 test('Survival names the posts on different levels and finds a valid preview without buying or moving parts', () => {
   const state = newSurvival('normal', 21);
-  const sc = survivalScenario(state), centre = workCentre(sc);
+  // Anchor the height check to the stone shelf behind the field.
+  const sc = survivalScenario(state), centre = workCentre(sc, {x: 0, z: .5});
   const bp = state.blueprint, draft = post(-4.75, -4, post(0, 0));
   const initial = structuredClone({ bp, draft });
   const blocked = yardFit(draft, bp, sc, centre);
@@ -209,4 +212,28 @@ test('a test in the yard keeps the raider out of its rock and water, and leaves 
     }
   }
   assert.ok(left < -1.8, 'went round by the gap');
+});
+
+test('both wave yards fit a saved swinging log beyond the old front and keep the camp clear', () => {
+  const survival = newSurvival('normal', 21), long = newVillage('normal', 21);
+  long.village.known = ['gates', 'iron', 'spikes', 'pits', 'logs'];
+  const draft = check(openDesign(starterPlans().find(p => p.icon === 'swing')!.plan));
+  for (const [sc, bp, oldFront] of [
+    [survivalScenario(survival), survival.blueprint, 7],
+    [longScenario(long.village), long.blueprint, 9],
+  ] as const) {
+    assert.equal(sc.build.z1, oldFront + 10);
+    assert.equal(sc.yard.z1, sc.entry.z1);
+    assert.ok(sc.entry.z0 >= sc.build.z1 + 5);
+    const centre = workCentre(sc, {x: 0, z: oldFront + 6});
+    const fit = yardFit(draft, bp, sc, centre, sc.village);
+    assert.equal(fit.error, null);
+    assert.ok(fit.ghosts.length && fit.ghosts.every(g => g.piece!.z > oldFront));
+    assert.match(yardFit(draft, bp, sc, {x: 0, z: sc.entry.z0}).error!, /inside the build area/);
+    const saved = sc.village
+      ? readLong({village: long.village, blueprint: fit.next})
+      : parseSurvival(buy(survival, fit.next));
+    assert.deepEqual(saved.blueprint.pieces.map(p => p.z), fit.next.pieces.map(p => p.z));
+    assert.equal(saved.blueprint.fastenings.length, fit.next.fastenings.length);
+  }
 });

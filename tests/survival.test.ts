@@ -21,8 +21,9 @@ function checkWave(s: Scenario) {
   assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= 45);
   for (const [i, e] of engines.entries()) {
     assert.ok(Math.abs(e.x) <= 9 && e.hp! > 0 && e.crew! > 0);
-    if (e.type === 'catapult') assert.ok(e.z >= 13 && e.z <= 17);
-    if (e.type === 'trebuchet') assert.ok(e.z >= 22 && e.z <= 26);
+    assert.ok(e.z - ENGINE[e.type].dims[2] / 2 > s.build.z1);
+    if (e.type === 'trebuchet') assert.ok(e.z > s.entry.z1);
+    else assert.ok(e.z < s.entry.z0);
     for (const other of engines.slice(0, i)) {
       const a = ENGINE[e.type].dims, b = ENGINE[other.type].dims;
       assert.ok(2 * Math.abs(other.x - e.x) >= a[0] + b[0] || 2 * Math.abs(other.z - e.z) >= a[2] + b[2]);
@@ -37,7 +38,7 @@ test('both sizes of raider can reach the bell by the front and either flank', ()
   nav.setFixed(s.terrain.map(t => ({ ...boxObb(t), id: 'rock', fixed: true, moving: false })));
   nav.rebuild([], 0);
   for (const size of [0, 1]) {
-    const queue = [nav.cell(0, 16)], seen = new Set(queue);
+    const queue = [nav.cell(0, (s.entry.z0 + s.entry.z1) / 2)], seen = new Set(queue);
     for (const c of queue) for (const d of [c - 1, c + 1, c - nav.w, c + nav.w]) {
       if (d < 0 || d >= nav.n || Math.abs(nav.x(d) - nav.x(c)) > 0.3 || seen.has(d) || !nav.passable(c, d, size)) continue;
       seen.add(d); queue.push(d);

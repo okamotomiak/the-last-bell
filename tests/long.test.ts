@@ -5,6 +5,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation } from '../src/sim/sim.ts';
 import { SPEC, type Kind, type Piece, type Unit, type UnitKind } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
+import { KIT } from '../src/sim/engine-throw.ts';
 import { HOUSE_UPGRADE, BASE, GOODS, IDEAS, LONG, PRICE, SITE, longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 
 await RAPIER.init();
@@ -140,4 +141,29 @@ test('soldiers who stand through waves earn a rank, once, and keep it when the r
   const s = fresh('easy'); run(s, 1); s.drains(); const wave = () => { s.realm!.s.next = 0; run(s, 0.1); }, ranks = () => s.drains().flatMap(o => o.events).filter(e => e.type === 'rank' && e.id === 'guard-1');
   wave(); wave(); assert.equal(ranks().length, 0); wave(); assert.match(ranks()[0].observed, /is now seasoned/); assert.equal(s.survey().units.find(u => u.id === 'guard-1')!.held, 2);
   const t = again(s); s.free(); assert.equal(t.units.find('guard-1')!.mem.held, 2); assert.ok(t.units.home.every(u => u.type !== 'villager' || !u.mem.held)); t.free();
+});
+
+test('Long Siege brings the raid and its machines in beyond the expanded trap field', () => {
+  const seen = new Set<string>();
+  for (const wave of [20, 22]) {
+    const { village, blueprint } = newVillage('normal', 5);
+    village.wave = wave - 1;
+    village.next = .1;
+    const s = new Simulation(RAPIER, blueprint, longScenario(village));
+    try {
+      run(s, .5);
+      assert.equal(s.realm!.s.wave, wave);
+      assert.ok(s.units.raiders.some(u => !u.engine && u.z >= LONG.entry.z0));
+      for (const e of s.engines.list) {
+        // The crew hauls it 15 m down the road before taking up position.
+        const z = e.haul!;
+        assert.ok(s.pos(e.b)[2] > z);
+        seen.add(e.type);
+        assert.ok(z - e.b.dims[2] / 2 > LONG.build.z1);
+        if (e.type === 'trebuchet') assert.ok(z > LONG.entry.z1);
+        if (e.type === 'catapult') assert.ok(Math.hypot(s.pos(e.b)[0], z - LONG.bell[2]) <= KIT.catapult!.max);
+      }
+    } finally { s.free(); }
+  }
+  assert.deepEqual(seen, new Set(['ram','tower','ballista','catapult','trebuchet']));
 });

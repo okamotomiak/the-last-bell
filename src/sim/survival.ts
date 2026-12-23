@@ -104,6 +104,10 @@ function endless(seed: number, wave: number): Wave {
   return { people, engines, weather: { sky, wind, rain }, warning };
 }
 
+// Keep the front open for workshop traps. Siege engines set up ahead of
+// the footmen, except for trebuchets which fire from behind the camp.
+const buildFront = 17;
+const camp = buildFront + 9;
 function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
   const back = types.filter(k => k === 'trebuchet').length, front = types.length - back;
   const ids = new Set(s.blueprint.pieces.map(p => p.id));
@@ -114,7 +118,7 @@ function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
     let n = 1;
     while (ids.has(type + '-' + n)) n++;
     const id = type + '-' + n; ids.add(id);
-    return { type, id, x, z: far ? 24 : rolling ? 12 : 13.2, t: i * 1.5,
+    return { type, id, x, z: far ? camp + 6 : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
       crew: equipment[type].crew, hp: equipment[type].hp * (s.difficulty === 'hard' ? 1.25 : 1),
       aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : far ? 'high' : 'wall' };
   });
@@ -172,8 +176,8 @@ export function survivalScenario(s: SurvivalState): Scenario {
       army === 'fantasy' ? horde?.golem ? 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
-    yard: { x0: -14, x1: 14, z0: -11, z1: 18 }, build: { x0: -11, x1: 11, z0: -6, z1: 7 },
-    entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
+    yard: { x0: -14, x1: 14, z0: -11, z1: camp }, build: { x0: -11, x1: 11, z0: -6, z1: buildFront },
+    entry: { x0: -11, x1: 11, z0: camp - 3.5, z1: camp }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
 }
 

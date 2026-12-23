@@ -605,7 +605,16 @@ export class Realm {
     }
     s.wave = w.n; s.next += gapAfter(w.n, s.level); this.coming = waveOf(s.seed, w.n + 1, s.level, s.army); if (!this.since) this.since = S.tick;
     const folk = Object.entries(w.people) as [RaiderType, number][], line: RaiderType[] = []; for (let left = true; left; ) { left = false; for (const e of folk) if (e[1] > 0) { e[1]--; line.push(e[0]); left = true; } } // all kinds mixed, shields and ladders in step with the rest
-    for (const type of line) this.queue.push({ type, tough: w.tough }); w.engines.forEach((type, i) => { if (S.engines.list.filter(e => e.side === 'raid' && e.alive).length < 5) S.engines.bring(type, (i - (w.engines.length - 1) / 2) * 5.5 + (hash(s.seed + w.n, i) - 0.5) * 5, type === 'trebuchet' ? 28 : type === 'ram' || type === 'tower' ? 21 : 18.2, true); });
+    for (const type of line) this.queue.push({ type, tough: w.tough });
+    w.engines.forEach((type, i) => {
+      if (S.engines.list.filter(e => e.side === 'raid' && e.alive).length >= 5) return;
+      const x = (i - (w.engines.length - 1) / 2) * 5.5 + (hash(s.seed + w.n, i) - 0.5) * 5;
+      // Rolling engines start with the troops. Leave artillery room to
+      // reach the old defenses even when the new field is empty.
+      const z = type === 'trebuchet' ? S.s.entry.z1 + 5
+        : type === 'ram' || type === 'tower' ? S.s.entry.z1 - 2 : S.s.build.z1 + 5.2;
+      S.engines.bring(type, x, z, true);
+    });
     if(!s.raidPattern){
       const start=captureTraps(S.survey());
       if(start.pieces.length){
