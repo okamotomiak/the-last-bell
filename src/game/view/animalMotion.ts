@@ -145,7 +145,8 @@ export class AnimalMotion {
         }
         let strength = Math.max(action ? struggle(action, tick)?.fade ?? 0 : 0, !dog ? s(phase, 0, .4) * (1 - s(phase, .69, .98)) : 0, pull, s(phase, .06, .43) * (1 - s(phase, .56, .88)));
         const tracked = dog && (e.result === 'windup' ? (phase > 0 || code === ANIM.strike) && elapsed < 70 : elapsed < 29);
-        if ((tracked || strength) && pose(r, to, tick, frameAt(r, tick), other)) {
+        // The dead one stays at its victim from blow to blow, also when it does not turn to it.
+        if ((tracked || strength || undead) && pose(r, to, tick, frameAt(r, tick), other)) {
           let dx = other[0] - a[0], dz = other[2] - a[2];
           gap = Math.hypot(dx, dz);
           // Paws step to a place chosen once, so they stay put while the opponent is moved about.
@@ -240,7 +241,7 @@ export class AnimalMotion {
       }
     }
     // The dead one keeps its head out of whoever it mauls, from its first blow until it turns away.
-    const mauls = undead && phase > 0 && !action, inn = fresh ? s(phase, 0, .16) : 1, out0 = code === ANIM.strike ? 1 : 1 - s(phase, .72, .98), engaged = mauls ? inn * out0 * active : 0;
+    const mauls = undead && (phase > 0 || code === ANIM.strike) && !action, inn = fresh ? s(phase, 0, .16) : 1, out0 = code === ANIM.strike ? 1 : 1 - s(phase, .72, .98), engaged = mauls ? inn * out0 * active : 0;
     if (mauls) {
       const by = stand(gap0, skin);
       for (let i = 0; i < 4; i++) { const at = [.06, 0, .04, .1][i], w = (fresh ? step(phase, at, at + .13) : 1) * (code === ANIM.strike ? 1 : 1 - step(phase, .7 + at, .7 + at + .15)); move(i, by * w * active, .09); if (i > 1) shift[i][3] = .85 * s(phase, .2, .32) * (1 - s(phase, .62, .75)); } // it throws itself in off both hind paws

@@ -145,7 +145,7 @@ const read = (xs: readonly number[], ys: readonly number[], x: number) => {
   const w = xs[i + 1] - xs[i]; return w ? ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / w : ys[i];
 };
 /** Off the far edge it does not climb down head first, whatever its small body does in the battle: it gathers itself on the top, leaps, and lands when that body does. `air` is the time that takes, `from` and `to` how far its middle is from the edge at either end. */
-interface Leap { air: number; /** how hard it jumps: no two of them alike */ spring: number; edge: number; high: number; low: number; from: number; to: number; /** seconds to the landing, for every HOP metres of the path from `at` on */ at: number; left: number[]; /** seconds after its body in the battle that it lands */ late: number }
+interface Leap { air: number; /** how hard it jumps: no two of them alike */ spring: number; edge: number; high: number; low: number; from: number; to: number; /** seconds to the landing, for every HOP metres of the path from `at` on */ at: number; left: number[]; /** seconds after its body in the battle that it lands */ late: number; /** how far along the path the ground is */ foot: number; /** the tick of the first recorded frame there */ down?: number }
 const EARLY = .12, HOP = .02, GATHER = .4;
 function leaps(W: Way, up: number, id: number, high: number): Leap {
   const { via, legs } = W.c, left = [0]; let t = 0, land = 0, k = up;
@@ -154,7 +154,7 @@ function leaps(W: Way, up: number, id: number, high: number): Leap {
     t += HOP / pull(legs[k], d - W.d[k], W.d[k + 1] - d, TUNE.gravity); left.push(t);
   }
   const spring = W.lead ? 1.9 : .6, late = W.lead ? -EARLY : EARLY;
-  return { spring, air: Math.min((spring + Math.sqrt(spring ** 2 + 2 * TUNE.gravity * high)) / TUNE.gravity, land), edge: W.fold.edge[W.fold.edge.length - 1], high, low: via[id + 1][1], from: -.3, to: 1.45, at: W.d[up], left: left.map(v => v - land - late), late };
+  return { spring, air: Math.min((spring + Math.sqrt(spring ** 2 + 2 * TUNE.gravity * high)) / TUNE.gravity, land), edge: W.fold.edge[W.fold.edge.length - 1], high, low: via[id + 1][1], from: -.3, to: 1.45, at: W.d[up], left: left.map(v => v - land - late), late, foot: W.d[id + 1] };
 }
 /** Seconds since it landed at `d` along its path, less than nothing before. */
 const since = (L: Leap, d: number) => { const i = clamp((d - L.at) / HOP, 0, L.left.length - 1), k = Math.floor(i); return lerp(L.left[k], L.left[Math.min(k + 1, L.left.length - 1)], i - k); };
@@ -270,7 +270,7 @@ function fly(W: Way, L: Leap, rig: BeastRig, t: number, a: number) {
 }
 /** Lays the body on the wall at distance d along the way: `place`, `turn`, the pose, and where each paw is in the yard. */
 function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /** seconds since the climb was over */ gone = 0) {
-  const p = wall, v = middle(W, d), n = read(W.d, W.n, d), f = W.fold, { leap } = W, landed = leap ? since(leap, d) + gone : 0; on(W, leap ? Math.min(v + SPAN, leap.edge) : v + SPAN, fore); on(W, v - SPAN, hind);
+  const p = wall, v = middle(W, d), n = read(W.d, W.n, d), f = W.fold, { leap } = W, landed = !leap ? 0 : leap.down === undefined || d < leap.foot ? since(leap, d) + gone : (tick - leap.down) / HZ - leap.late; on(W, leap ? Math.min(v + SPAN, leap.edge) : v + SPAN, fore); on(W, v - SPAN, hind);
   const run = (fore.x - hind.x) * W.sin + (fore.z - hind.z) * W.cos, rise = fore.y - hind.y, up = Math.atan2(rise, run), a = up - .24 * Math.max(0, Math.sin(up)) ** 2, sa = Math.sin(a), ca = Math.cos(a);
   Z.set(W.sin * ca, sa, W.cos * ca); Y.set(-W.sin * sa, ca, -W.cos * sa); X.set(W.cos, 0, -W.sin);
   place.addVectors(fore, hind).multiplyScalar(.5);
@@ -345,6 +345,10 @@ export class Climbs {
   /** How far along its way it is drawn: on the stone each hangs a moment behind its body in the battle, in its own time, and has caught up at both ends. */
   private along(W: Way, r: Recording, slot: number, dims: readonly number[], at: Float32Array, tick: number) {
     const d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), a = W.up ? W.up[0] : 0, n = read(W.d, W.n, d), back = W.lag * s(d, a + .1, a + .9) * (1 - s(n, Math.min(W.let, W.n[W.n.length - 1]) - 1.8, Math.min(W.let, W.n[W.n.length - 1]) - .1));
+    const L = W.leap;
+    if (L && L.down === undefined && d >= L.foot) { // its last step down carries it past the foot at once, which by distance alone would be a tenth of a second
+      const fs = r.frames, o = slot * STRIDE; let i = Math.min(frameAt(r, tick) + 1, fs.length - 1); while (i > 0 && fs[i - 1].tick > W.tick && this.far(W, fs[i - 1].xf, o, dims) >= L.foot) i--; L.down = fs[i].tick;
+    }
     return back > .01 && pose(r, slot, tick - back, frameAt(r, tick - back), past) ? Math.min(d, progress(W, past[0], past[1] - dims[0] - dims[1] - .02, past[2])) : d;
   }
   /** The climb it was killed on, if it was hanging on a face then. */

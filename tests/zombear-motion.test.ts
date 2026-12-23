@@ -202,3 +202,21 @@ test('two that run and climb side by side are apart in place and stride, look at
   }
   if (process.env.SHOW) console.log('sky', sky.toFixed(0), 'off', off0.map(t => t - start)); assert.ok(sky < 30, `its nose points ${sky.toFixed(0)} degrees up`); assert.ok(Math.abs(off0[0] - off0[1]) >= 12, `they leave ${Math.abs(off0[0] - off0[1])} ticks apart`);
 });
+
+/** The furthest its chest goes in one tick, less what its body in the battle does. */
+function leapt(v: Awaited<ReturnType<typeof drawn>>, from: number, to: number) {
+  let far = 0, at = 0, was: T.Vector3 | undefined, x = 0, y = 0, z = 0;
+  for (let t = from; t < to; t++) { v.draw(t); const c = v.joint('chest'), d = was ? c.distanceTo(was) - Math.hypot(v.a[0] - x, v.a[1] - y, v.a[2] - z) : 0; if (d > far) { far = d; at = t; } was = c; [x, y, z] = v.a; }
+  return { far, at };
+}
+test('whichever of two it is, it comes down off the wall without a jump from one tick to the next', async () => {
+  for (const n of [3, 6]) for (const id of ['zombear-1', 'zombear-2']) {
+    const r = battle(n), b = r.bodies.find(q => q?.type === 'zombear')!, e = r.events.find(q => q.claws)!; for (const q of r.events) if (q.id === b.id) q.id = id; b.id = id;
+    const v = await drawn(r), { far, at } = leapt(v, e.tick + 30, e.tick + 300); assert.ok(far < .25, `over ${n} courses ${id} jumps ${far.toFixed(2)} m at tick ${at - e.tick} of its climb`);
+  }
+});
+
+test('it goes from one blow into the next without a jump', async () => {
+  const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit'); assert.ok(hits.length > 1);
+  const { far, at } = leapt(v, hits[0].tick + 12, hits[hits.length - 1].tick - 4); assert.ok(far < .2, `${far.toFixed(2)} m at tick ${at}, blows at ${hits.map(e => e.tick)}`);
+});
