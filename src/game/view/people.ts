@@ -11,6 +11,7 @@ import { fitKit } from './field-kit.ts';
 import * as THREE from 'three';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
+import { locked, LOCKED, type Lock } from '../../sim/shields.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { wargShapes, drawWarg, maw, type Bite } from './warg.ts';
@@ -136,7 +137,15 @@ const shapes = {
   hammer: () => kit(k => k.pole(0.018, 0.022, 0.46, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.14], r: [PI / 2, 0, 0] }).box(0.085, 0.2, 0.09, { c: COL.ironL, s: 'iron', at: [0, 0, 0.36] }, 0.014)),
   bow: () => kit(k => { const p = (i: number): [number, number, number] => { const a = (i / 8) * 2 - 1; return [0, -0.07 + a * a * 0.2, a * 0.66]; }; for (let i = 0; i < 8; i++) k.bar(p(i), p(i + 1), 0.018 - Math.abs(i - 3.5) * 0.0018, { c: i === 3 || i === 4 ? COL.dark : COL.sawn, s: 'wood', ax: 2 }, 5); }),
   round: () => kit(k => { shieldGrip(k); k.pole(0.3, 0.3, 0.035, 12, { c: '#ffffff', tint: true, r: [PI / 2, 0, 0] }).geo(new THREE.TorusGeometry(0.3, 0.02, 5, 12), { c: COL.iron, s: 'iron' }).geo(new THREE.SphereGeometry(0.085, 7, 4, 0, PI * 2, 0, PI / 2), { c: COL.ironL, s: 'iron', at: [0, 0, 0.015], r: [PI / 2, 0, 0] }); for (const a of [0.785, -0.785]) k.box(0.52, 0.06, 0.012, { c: COL.soot, at: [0, 0, 0.02], r: [0, 0, a] }, 0.003); }),
-  tower: () => kit(k => { shieldGrip(k, TOWER_DEPTH); for (const s of [-1, 1]) k.box(0.36, 1.22, 0.05, { c: '#ffffff', tint: true, s: 'wood', at: [s * 0.17, 0, -0.04], r: [0, s * 0.3, 0] }, 0.02); k.box(0.07, 1.26, 0.07, { c: COL.iron, s: 'iron', at: [0, 0, 0.005] }, 0.012); for (const y of [-0.45, 0.45]) for (const s of [-1, 1]) k.box(0.37, 0.06, 0.06, { c: COL.iron, s: 'iron', at: [s * 0.17, y, -0.036], r: [0, s * 0.3, 0] }, 0.008); k.box(0.26, 0.26, 0.03, { c: COL.soot, at: [0, 0.02, 0.04], r: [0, 0, 0.785] }, 0.004).box(0.13, 0.13, 0.03, { c: COL.ochre, s: 'bronze', at: [0, 0.02, 0.056], r: [0, 0, 0.785] }, 0.004); }),
+  // Curved like a slice of a barrel, so that shields held side by side lock edge to edge.
+  tower: () => kit(k => {
+    shieldGrip(k, TOWER_DEPTH); const R = 0.45, at = (a: number, out: number): [number, number] => [(R + out) * Math.sin(a), (R + out) * Math.cos(a) - R - 0.01];
+    for (let i = -2; i <= 2; i++) {
+      const a = i * 0.36, [x, z] = at(a, 0); k.box(0.168, i === 0 ? 1.24 : 1.22, 0.04, { c: '#ffffff', tint: true, s: 'wood', at: [x, 0, z], r: [0, a, 0] }, 0.01);
+      const [bx, bz] = at(a, 0.024); for (const y of [-0.58, 0.58]) k.box(0.176, 0.055, 0.05, { c: COL.iron, s: 'iron', at: [bx, y, bz], r: [0, a, 0] }, 0.008); if (i) k.box(0.176, 0.05, 0.03, { c: COL.iron, s: 'iron', at: [bx, 0.02, bz], r: [0, a, 0] }, 0.006);
+    }
+    k.box(0.06, 1.16, 0.05, { c: COL.iron, s: 'iron', at: [0, 0, 0.012] }, 0.012); k.box(0.26, 0.26, 0.03, { c: COL.soot, at: [0, 0.02, 0.04], r: [0, 0, 0.785] }, 0.004).box(0.13, 0.13, 0.05, { c: COL.ochre, s: 'bronze', at: [0, 0.02, 0.062], r: [0, 0, 0.785] }, 0.012);
+  }),
   heater: () => kit(k => { shieldGrip(k); const o: [number, number][] = [[-0.24, 0.32], [0.24, 0.32], [0.23, 0.02], [0.14, -0.22], [0, -0.38], [-0.14, -0.22], [-0.23, 0.02]]; for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; k.raw([[0, 0, 0.055], [b[0], b[1], 0], [a[0], a[1], 0]], { c: '#ffffff', tint: true }).raw([[0, 0, -0.005], [a[0], a[1], 0], [b[0], b[1], 0]], { c: COL.dark }).bar([a[0], a[1], 0], [b[0], b[1], 0], 0.016, { c: COL.ironL, s: 'iron' }, 4); } k.box(0.075, 0.5, 0.02, { c: COL.chalk, at: [0, 0.02, 0.05] }, 0.004).box(0.32, 0.075, 0.02, { c: COL.chalk, at: [0, 0.1, 0.05] }, 0.004); }),
   bannerPole: () => kit(k => k.pole(0.018, 0.022, 2.1, 6, { c: COL.dark, s: 'wood', at: [0, 1.15, -0.2] }).box(0.05, 0.14, 0.05, { c: COL.ochre, s: 'bronze', at: [0, 2.24, -0.2] }, 0.018)),
   banner: () => kit(k => { k.cloth(0.62, 0.8, { c: '#ffffff', tint: true }, 'tail'); }),
@@ -247,9 +256,9 @@ export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1)
 export interface Walk { /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
-  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; free: boolean; /** how they stood when last seen alive */ stance: Stance }
+  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; /** how far a locked shield is tipped back */ tip: number; free: boolean; /** how they stood when last seen alive */ stance: Stance }
 export const newWalk = (): Walk => ({ aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
-  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, free: false, stance: newStance(N), clear: new Float32Array(12) });
+  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, tip: 0, free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
   mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
@@ -971,6 +980,11 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
     }
   }
 }
+/** Shield held up on the march, as shields.ts holds it. */
+function shieldUp(big: boolean, raise: number, lock: Lock | null) {
+  const over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; if (lock) { const h = LOCKED[lock]; J[SX] = h[0]; J[SYY] = h[1] - HIP; J[SZ] = h[2]; J[SR] = h[3]; J[WR] = 2.05 - J[TP]; /* sword down, clear of the shield ahead */ }
+}
+function tipBack(w: Walk, lock: Lock | null, tip: number, secs: number) { w.tip += ((lock ? -LOCKED[lock][4]! - tip : 0) - w.tip) * (w.fresh ? 1 : 1 - Math.exp(-secs * 8)); }
 /** How tall this kind of person is beside the skeleton, on a body so many times the ordinary height. */
 export const buildOf = (type: string, seed: number, scale: number) => (((type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman).k ?? 1) * scale;
 /** Worn on the head, so it flies off whole when the head does not. */
@@ -1505,6 +1519,7 @@ export class PeopleArt {
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = null;
     const raise = code === ANIM.wall || code === ANIM.roof ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
+    const lock = raise && type === 'shield' ? locked(raise, prog) : null;
     if (type === 'warg') {
       const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
       if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
@@ -1533,7 +1548,7 @@ export class PeopleArt {
     if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed);
-    if (!down && raise) { const big = type === 'shield', over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; } // as shields.ts holds them
+    if (!down && raise) shieldUp(type === 'shield', raise, lock);
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
     if (code === ANIM.capture && bell) {
@@ -1821,7 +1836,8 @@ export class PeopleArt {
         const tilt = code === ANIM.move ? Math.min(0.46, P[TP] + 0.16) : Math.min(0.32, P[TP] + 0.07);
         // The board rides on the ribs and gives a little with the arm that carries it.
         const give = raise ? .3 * swung : swung;
-        joint(SH, PV, P[SX], P[SYY], P[SZ] - .07 * give, (raise === ANIM.roof ? -PI / 6 : tower ? -tilt : 0) + .1 * give, P[SR] + .16 * give);
+        const tip = raise === ANIM.roof && !lock ? -PI / 6 : tower ? -tilt : 0; tipBack(w, lock, tip, secs);
+        joint(SH, PV, P[SX], P[SYY], P[SZ] - .07 * give, tip + w.tip + .1 * give, P[SR] + .16 * give);
       }
       if (landed && floor !== undefined && holding) {
         // Turn the board flat around its handle before solving the elbow.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { CAPTAIN, SOLDIER, clearSpeech, cueOf, cueOfOrder } from '../src/game/voice.ts';
+import { CAPTAIN, RAIDER, SOLDIER, clearSpeech, cueOf, cueOfOrder, yellOf } from '../src/game/voice.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
 import { useGame } from '../src/game/store.ts';
 
@@ -53,7 +53,12 @@ test('the captain calls the moments that matter, and only those', () => {
   assert.equal(cueOfOrder({ type: 'target', id: null }), null);
 });
 
+test('shield bearers name whom they shelter', () => {
+  assert.equal(yellOf({ testudo: 'forms' }), 'form'); assert.equal(yellOf({ testudo: 'breaks' }), 'broken'); assert.equal(yellOf({}), null);
+  assert.equal(yellOf({ testudo: 'marches' }, 'captain'), 'captain'); assert.equal(yellOf({ testudo: 'marches' }), 'march');
+});
+
 test('every line has both takes on disk', () => {
-  for (const [who, set] of [['c', CAPTAIN], ['s1', SOLDIER], ['s2', SOLDIER], ['s3', SOLDIER]] as const)
+  for (const [who, set] of [['c', CAPTAIN], ['r', RAIDER], ['s1', SOLDIER], ['s2', SOLDIER], ['s3', SOLDIER]] as const)
     for (const [cue, lines] of Object.entries(set)) (lines as readonly string[]).forEach((_, i) => { for (const t of [1, 2]) assert.ok(existsSync(`public/voice/${who}-${cue}-${i + 1}-${t}.mp3`), `${who}-${cue}-${i + 1}-${t}`); });
 });

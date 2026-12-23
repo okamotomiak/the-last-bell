@@ -34,7 +34,7 @@ export class Shots {
     const mx = p[0] + d[0] / 2, mz = p[2] + d[2] / 2;
     for (const u of U.list) {
       if (u.side === s.side || !SHIELDS[u.type] || !able(u)) continue; const q = U.at(u); if (Math.hypot(q[0] - mx, q[2] - mz) > L / 2 + 1.5) continue;
-      const b = board(u.type, u.engine ? ANIM.crank : u.pose, q[0], U.feet(u), q[2], u.yaw), t = b && through(p, d, b); if (t !== null && t !== undefined && t < (best?.t ?? before)) best = { u, t };
+      const b = board(u.type, u.engine ? ANIM.crank : u.pose, q[0], U.feet(u), q[2], u.yaw, u.poseT), t = b && through(p, d, b); if (t !== null && t !== undefined && t < (best?.t ?? before)) best = { u, t };
     }
     return best;
   }

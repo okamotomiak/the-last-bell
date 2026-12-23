@@ -68,12 +68,12 @@ export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
 }
 
 /** A spoken line from public/voice. Waits for it to load, but drops it if it would come too late to mean anything. */
-export function speak(file: string, vol: number): Promise<{ stop: () => void; secs: number } | null> {
+export function speak(file: string, vol: number, pan = 0): Promise<{ stop: () => void; secs: number } | null> {
   try {
     const c = audio(), t = c.currentTime;
     return load(`voice/${file}`).then(b => {
       if (!b || c.currentTime - t > 1) return null;
-      const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = Math.min(1, vol); s.connect(g).connect(out!); s.start();
+      const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; g.gain.value = Math.min(1, vol); p.pan.value = Math.max(-1, Math.min(1, pan)); s.connect(g).connect(p).connect(out!); s.start();
       return { stop: () => { try { s.stop(); } catch { /* already over */ } }, secs: b.duration };
     });
   } catch { return Promise.resolve(null); }
@@ -190,7 +190,9 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'fall': case 'down': return ['fall', e.type === 'down' ? 0.6 : 0.35];
     case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', 1, .95] : ['clash', 0.4];
     case 'retreat': return null;
-    case 'muster': case 'sally': return ['charge', 0.6];
+    case 'muster': if (e.testudo === 'marches') return null; // they only shout
+    // falls through
+    case 'sally': return ['charge', 0.6];
     case 'wave': return ['horn', 0.8];
     case 'built': case 'raised': return ['hammer', 0.45];
     case 'learnt': return ['bell', 0.45, 1.5];

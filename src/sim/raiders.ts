@@ -107,7 +107,7 @@ export class War {
       const up = rot(S.rotation(b), [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2], q = b.rb.linvel(); if (tilt > 0.985 && Math.hypot(q.x, q.y, q.z) < 0.5) continue;
       for (const m of [hot, H]) n.splash(m, p.x + up[0] * 0.6, p.z + up[2] * 0.6, p.y + 0.9, 6); // it may come down this way
     }
-    for (const u of this.us.list) if (u.seat && u.side === 'raid') n.splash(hot, u.x, u.z, 0.45, 3); // walk round people at work
+    for (const u of this.us.list) if (u.seat && u.side === 'raid' && !this.us.testudos.has(u)) n.splash(hot, u.x, u.z, 0.45, 3); // walk round people at work
     // nobody lingers in front of their own rolling engines
     for (const e of S.engines.list) if (e.alive && e.side === 'raid' && (e.type === 'ram' || e.type === 'tower')) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
     const lut = [0, 0.25, 0.45, 0.6, 0.7]; for (let c = 0; c < n.n; c++) D[c] = hot[c] + (this.eyes.length ? lut[Math.min(4, this.seen(c))] : 0);
@@ -271,7 +271,7 @@ export function raiderBrain(us: Units, u: Person) {
   if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
   if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
-  if (u.sweep) return sweep(us, u);
+  if (u.sweep) return sweep(us, u); if (us.testudos.hold(u)) return;
   if ((S.tick + u.i) % 6 === 0 || u.mem.job === undefined) think(us, W, u); act(us, W, u);
 }
 

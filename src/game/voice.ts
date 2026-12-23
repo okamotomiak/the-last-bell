@@ -51,6 +51,18 @@ export const SOLDIER = {
   ready: ['We are ready.'],
   together: ['We move together.'],
 } as const;
+/** What shield bearers yell from the yard. Two voices, one per take, recorded as r-<cue>-<line>-<voice>.mp3. */
+export const RAIDER = {
+  form: ['Testudo! Lock shields!', 'Turtle formation! Shields up!', 'Lock shields! Stay close!'],
+  captain: ['Protect the captain!'],
+  axeman: ['Protect the axemen!'],
+  mason: ['Protect the masons!'],
+  torch: ['Protect the torches!'],
+  footman: ['Protect the men inside!'],
+  march: ['Forward! Keep together!'],
+  broken: ['They broke the shields! Scatter!', 'The shell is open! Every man for himself!'],
+} as const;
+export type Yell = keyof typeof RAIDER;
 export type Cue = keyof typeof CAPTAIN;
 type Reply = keyof typeof SOLDIER;
 const ORDERS: Cue[] = ['target', 'back', 'hold', 'sally', 'return', 'burn', 'open', 'shut'];
@@ -92,6 +104,11 @@ export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type' | 'fitting'
     default: return null;
   }
 }
+/** What the bearers yell as they lock shields, set off or are broken open. inside is who they shelter. */
+export function yellOf(e: Pick<SimEvent, 'testudo'>, inside?: string): Yell | null {
+  if (e.testudo === 'marches') return inside && Object.hasOwn(RAIDER, inside) ? inside as Yell : 'march';
+  return e.testudo === 'forms' ? 'form' : e.testudo ? 'broken' : null;
+}
 /** What the captain shouts back when an order is given. */
 export function cueOfOrder(c: Command): Cue | null {
   switch (c.type) {
@@ -115,12 +132,12 @@ const show = (text: string, secs: number) => { clearTimeout(said); useGame.setSt
 
 // A clip can finish loading after a replay has already rewound. Invalidate
 // pending loads as well as stopping speech that is currently playing.
-let captainRequest = 0, soldierRequest = 0;
+let captainRequest = 0, soldierRequest = 0, raiderRequest = 0, quell: (() => void) | null = null;
 export function clearSpeech() {
-  captainRequest++; soldierRequest++;
+  captainRequest++; soldierRequest++; raiderRequest++;
   clearTimeout(said);
-  stop?.(); hush?.();
-  stop = hush = null;
+  stop?.(); hush?.(); quell?.();
+  stop = hush = quell = null;
   busy = busyRank = soldierBusy = 0;
   if (useGame.getState().said) useGame.setState({ said: null });
 }
@@ -157,6 +174,18 @@ export function answer(a: Reply, id: string | null) {
     if (request !== soldierRequest) return p.stop();
     hush = p.stop; soldierBusy = now() + p.secs + 0.6;
   });
+}
+/** Heard from where they stand, once the captain has finished. Each bearer keeps the same voice. */
+export function yell(e: SimEvent, inside: string | undefined, near: number, pan: number) {
+  const y = yellOf(e, inside), v = level(); if (!y || !v || useGame.getState().phase !== 'run') return;
+  const request = ++raiderRequest, [i] = next(`r-${y}`, RAIDER[y].length); let h = 0; for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  setTimeout(() => {
+    if (request !== raiderRequest) return;
+    void speak(`r-${y}-${i + 1}-${(Math.abs(h) % 2) + 1}`, v * Math.max(.35, near), pan).then(p => {
+      if (!p) return; if (request !== raiderRequest) return p.stop();
+      quell?.(); quell = p.stop; if (now() >= busy) show(`Raiders: ${RAIDER[y][i]}`, p.secs);
+    });
+  }, Math.min(3, Math.max(0, busy - now())) * 1000);
 }
 /** Called for every event as playback passes it during a siege, not in replays. */
 export function heard(e: SimEvent, b: Parameters<typeof cueOf>[1]) {

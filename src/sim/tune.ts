@@ -56,6 +56,8 @@ export type EvType =
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
   | 'trap' | 'hurt' | /* the Long Siege */ 'wave' | 'built' | 'raised' | 'learnt' | 'born' | 'refused' | 'salvage' | 'hide' | 'down' | 'repair' | 'drop' | 'sally' | 'gate' | 'splash' | 'moved' | 'noway' | 'order' | 'dodge' | /** a Dornak in pain or in anger, and one that lets its riders down */ 'bellow' | 'kneel' | /** a golem's blow, slam or fall. power is how far it shakes the ground */ 'slam';
 export interface SimEvent {
+  /** What a block of locked shields does. other is the most wanted person sheltered in it, if any. */
+  testudo?: 'forms' | 'marches' | 'breaks';
   promotion?: { xp: number; title?: string };
   /** A deliberate cut or lever order remains visible in the timeline but is not a failure. */
   manualRelease?: true;
