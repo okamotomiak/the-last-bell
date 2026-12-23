@@ -546,3 +546,11 @@ test('a bolt kicks the shield aside on the tick it goes in', () => {
   const face = (t: number) => { const m = s.at(t).get('a round')!; return new Quaternion().setFromRotationMatrix(m.clone().extractRotation(m)); };
   const turned = face(f.tick - 1).angleTo(face(f.tick + 1)); assert.ok(turned > .8, `the shield has turned by ${turned} a tick after the bolt went in`);
 });
+test('what is torn off or dropped beside rock falls in front of it and does not vanish into it', () => {
+  const { r, f } = when(T => { const r = hung(T); r.scenario = { ...r.scenario, terrain: [-1, 1].map(s => ({ c: [s * 5.2, 1.5, 0], h: [3.9, 1.5, 6] })) as never }; return r; }, f => f.flat && !f.burst && !f.off && f.neck === undefined);
+  assert.equal(f.walls?.length, 2); const board = studio(r).at(f.tick + 60).get('a tower')!; for (const x of [-.34, .34]) for (const y of [-.6, .6]) assert.ok(Math.abs(spot(board, x, y).x) < 1.32, `a corner of the shield is ${Math.abs(spot(board, x, y).x) - 1.3} m inside the rock`);
+  for (let k = 0; k < 400; k++) for (const [i, m] of [[0, .2], [33, .68], [71, .2]]) {
+    const w = { ...f, at: [((k * .37) % 1.6) - .8, 0, 0, k * .7] as [number, number, number, number], tick: k * 7, yaw: k * 1.3 }; let old = gore.tossed(w, w.tick, 1, 1, i);
+    for (let t = 1; t < 90; t++) { const p = gore.tossed(w, w.tick + t, 1, 1, i); assert.ok(Math.abs(p.x) <= 1.3 - m + 1e-6, `${i} is at ${p.x}`); assert.ok(Math.hypot(p.x - old.x, p.z - old.z) < .13, 'it jumps'); old = p; }
+  }
+});
