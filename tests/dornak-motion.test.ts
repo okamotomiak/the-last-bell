@@ -99,3 +99,12 @@ test('its legs give one after another, its head comes down after its shoulder, a
   let whip = 0; for (let t = 90 + FALLS + 2; t < 90 + FALLS + 18; t++) { s.draw(t); const h = s.joint('head').clone(); s.draw(t + 1); whip = Math.max(whip, h.distanceTo(s.joint('head')) * 60); } assert.ok(whip > 2, `its head sinks at ${whip.toFixed(1)} m/s`);
   s.draw(400); for (const n of ['board0', 'board1', 'board2', 'board3']) { const f = s.joint(n).z - s.a[2]; assert.ok(Math.abs(f + .4) > .7, `${n} lies across the middle, ${f.toFixed(2)} m ahead`); }
 });
+
+test('it kneels in front first, sits back before the ram, shakes its head after it, and its tail swings as it walks', async () => {
+  const y = (s: Awaited<ReturnType<typeof doing>>, n: string, t: number) => { s.draw(Math.round(t)); return s.joint(n).y; };
+  const k = await doing('kneel'), drop = (n: string, u: number) => y(k, n, 118) - y(k, n, 120 + u * DEED.kneel); if (process.env.SHOW) console.log('kneel at .4: chest', drop('chest', .4).toFixed(2), 'pelvis', drop('pelvis', .4).toFixed(2));
+  assert.ok(drop('chest', .4) > drop('pelvis', .4) + .25, 'both ends sink together');
+  const r = await doing('ram'), sat = y(r, 'pelvis', 118) - y(r, 'pelvis', 120 + .34 * DEED.ram); if (process.env.SHOW) console.log('sits', sat.toFixed(2)); assert.ok(sat > .22, `its rump sinks ${sat.toFixed(2)} m`);
+  let turns = 0, was = 0; for (let t = 120 + .74 * DEED.ram; t < 120 + DEED.ram; t++) { r.draw(Math.round(t)); const q = r.rig().turn[r.rig().id.head], roll = Math.sign(v.set(1, 0, 0).applyQuaternion(q).y); if (was && roll !== was) turns++; was = roll; } if (process.env.SHOW) console.log('turns', turns); assert.ok(turns >= 2, `its head goes over ${turns} times`);
+  const w = await dornakStage(420, t => [0, t / 60, 0]); let left = -9, right = 9; for (let t = 200; t < 400; t += 2) { w.draw(t); const x = w.joint('tail4').x; left = Math.max(left, x); right = Math.min(right, x); } if (process.env.SHOW) console.log('tail', (left - right).toFixed(2)); assert.ok(left - right > .5, `tail swings ${(left - right).toFixed(2)} m`);
+});
