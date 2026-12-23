@@ -28,6 +28,7 @@ import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
 import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, tieKey, type Index, type Recording } from '../recording.ts';
 import { bodyShape } from '../../sim/roster.ts';
+import { SHIELDS } from '../../sim/shields.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
@@ -159,11 +160,18 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
 }
 
 const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#3a2c1d'), BURNT = new THREE.Color('#463a2c');
+/** Whose killing blow is no cut that runs on through. */
+const THRUSTS = new Set<string | undefined>(['guard', 'zombie']);
 /** Both arms at somebody's sides: how they are turned beside the chest and how far the elbows are bent. */
-const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48], /** and of one who has just got up inside the wall */ STOOD = [.02, .39, -.09, .915, -.25, .02, -.39, .09, .915, -.25];
+const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48], /** and of one who has just got up inside the wall */ STOOD = [.08, .36, -.13, .92, -.61, -.08, -.36, .13, .92, -.61], /** his left with a shield on it */ SHIELDED = [-.01, -.1, .26, .96, -1.65];
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
+/** How high the foot end of somebody recorded is, `o` being where his height is kept. In the units of the recording. */
+function footEnd(xf: ArrayLike<number>, o: number, legs: number) {
+  const x = xf[o + 2], y = xf[o + 3], z = xf[o + 4], w = xf[o + 5];
+  return xf[o] - legs * QP * (1 - 2 * (x * x + z * z) / (x * x + y * y + z * z + w * w || 1));
+}
 function vibration(age: number, frequency = .31, decay = 14) {
   return age < 0 || age >= decay * 5 ? 0 : Math.sin(age * frequency) * Math.exp(-age / decay);
 }
@@ -236,7 +244,7 @@ export class Painter {
     if (flop) { const up = 1 - THREE.MathUtils.smoothstep(flop, .02, .45); d.ready *= up; d.turn *= up; d.weight *= up; d.guard *= up; if (flop > .05) d.swing = d.bite = undefined; }
     faceOpponent(d, Q, V);
     const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
-    d.cleave = cut(hit); d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
+    d.cleave = cut(hit); d.cut = d.since! < 21 && code !== ANIM.sweep && !THRUSTS.has(r.bodies[slot].type) ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
     return d;
   }
   /** Whether a knight standing at V, facing Q, has a body at his feet: then the sword lies on his shoulder. */
@@ -273,6 +281,7 @@ export class Painter {
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
+      const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
       keepStance(w.stance, at, tall, V, Q);
       if (b.type === 'knight') this.overBody(false, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
@@ -280,8 +289,9 @@ export class Painter {
     }
     this.people.rehearsing = false; this.people.whirl = whirl; this.overWall.nPrints = nPrints;
     // Hands that went to a rail or a tool within the last moments are still on their way there.
-    if (until - climbed < 10 && pose(r, b.slot, until, frameAt(r, until), at) && Math.floor(at[8] + 1e-3) === ANIM.move) { w.task = -2; w.busy = (until - climbed - 1) / HZ; w.arms.set(STOOD); }
+    if (until - climbed < 18 && pose(r, b.slot, until, frameAt(r, until), at) && Math.floor(at[8] + 1e-3) === ANIM.move) { w.task = -2; w.busy = (until - climbed - 1) / HZ; w.arms.set(STOOD); if (SHIELDS[b.type ?? '']) w.arms.set(SHIELDED, 5); }
     else if (last === ANIM.climb || last === ANIM.push || last === ANIM.work || last === ANIM.repair) { w.task = -2; w.busy = (until - since) / HZ; w.arms.set(HANGING); }
+    else if (last === ANIM.carry && until - since < 18 && SHIELDS[b.type ?? '']) { w.task = -2; w.busy = (until - since) / HZ; w.arms.set(HANGING); w.arms.set(SHIELDED, 5); }
   }
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
@@ -887,11 +897,11 @@ export class Painter {
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;
   }
-  /** How much someone alive is tossed about in the air at this moment, by how fast he rises or falls and how far he has tipped. */
+  /** How much someone alive is tossed about in the air at this moment, by how fast he rises or falls and how far he has tipped. Whoever only goes over where he stands sinks as well, but not at the foot end. */
   private whirl(r: Recording, slot: number, flop: number) {
-    const i = this.fi, o = slot * STRIDE + 1; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
+    const i = this.fi, o = slot * STRIDE + 1, legs = r.bodies[slot].dims[1]; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
     // a little way back too, so that he does not stiffen at the top of the arc
-    for (let k = Math.max(1, i - 3); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.abs(q.xf[o] - p.xf[o]) / QP * HZ / Math.max(1, q.tick - p.tick)); }
+    for (let k = Math.max(1, i - 3); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.min(Math.abs(q.xf[o] - p.xf[o]), Math.abs(footEnd(q.xf, o, legs) - footEnd(p.xf, o, legs))) / QP * HZ / Math.max(1, q.tick - p.tick)); }
     return Math.min(1, flop * 4) * THREE.MathUtils.smoothstep(most, 1, 2.4);
   }
   /** Until its model arrives, a plain back with a head and a platform. */
@@ -911,7 +921,7 @@ export class Painter {
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
     if (riding > .5) speed = 0;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
-      if (this.people.recorded && this.idx && b.type !== 'golem' && !riding && (dtick < -30 || dtick > 120 || w.tick < 0)) {
+      if (this.people.recorded && this.idx && b.type !== 'golem' && !riding && (dtick < -10 || dtick > 120 || w.tick < 0)) {
         this.rehearse(b, w, seed, this.earlier);
         Q.set(a[3], a[4], a[5], a[6]);
         w.tick = s.tick - 1;
@@ -978,7 +988,7 @@ export class Painter {
     if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
     this.overWall.slack = 0;
     const over = !span && s.rec && this.idx && b.slot >= 0 && b.side !== 'home' ? this.overWall.at(s.rec, this.idx, b, a, s.tick, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74), down) : undefined;
-    this.people.slack = this.overWall.slack;
+    this.people.slack = this.overWall.slack; if (down) floor += this.overWall.sunk;
     if (over) { code = ANIM.climb; if (this.overWall.cue) this.people.noise(this.overWall.cue, b.type ?? '', V.x, V.y, V.z, tall / 1.74); }
     if (!span && s.rec && (code === ANIM.carry || code === ANIM.climb)) {
       bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
@@ -1002,6 +1012,7 @@ export class Painter {
         lean[1] -= .092 * Math.sin(turn);
       }
     }
+    if (hold?.turn && !down && !over && !span) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), hold.turn));
     const lift = this.idx && code === ANIM.throw ? this.rocks.get(b.slot) : undefined;
     const job = code === ANIM.work && flop < .05 ? this.stations.workers.get(b.slot) : undefined;
     if (job) {

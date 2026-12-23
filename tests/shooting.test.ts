@@ -267,3 +267,15 @@ test('while a crossbowman hauls the string up, his face and chest stay clear of 
   });
   assert.ok(seen > 40);
 });
+
+test('the hand that lets the string go flies straight back along the arrow before it sinks', () => {
+  for (const kind of ['archer', 'orcbow'] as Kind[]) {
+    const at = new Vector3(); let back = 0, down = 9;
+    shots(kind, 190, (p, t) => {
+      if (p === undefined || t < 250) return; const h = palm(kind, true);
+      if (p < LOOSE) at.copy(h); else if (p < .625) { back = Math.max(back, at.z - h.z); down = Math.min(down, h.y - at.y); }
+    });
+    if (process.env.SHOW) console.log(kind, back, down);
+    assert.ok(back > .2 && down > -.16, `${kind}: ${back} back, ${down} up`);
+  }
+});

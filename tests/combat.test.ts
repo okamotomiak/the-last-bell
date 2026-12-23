@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, J, LX, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, GW, J, LX, OW, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -86,7 +86,7 @@ test('the dead draw a claw up before the chest and throw it at whoever they bite
     s.at(t);
     if (s.folk.get('zombie')?.code !== ANIM.strike) continue;
     const a = s.hand('zombie', 3), b = s.hand('zombie', 7), high = a.y > b.y ? a : b, out = a.z > b.z ? a : b;
-    if (t < bite.tick - 4 && high.y > top.y) top.copy(high);
+    if (t < bite.tick - 4 && high.y > .95 && high.z < top.z) top.copy(high); // where it is drawn back the furthest
     if (t >= bite.tick && out.z > far.z) far.copy(out);
   }
   if (process.env.SHOW) console.log('claw', top.toArray(), far.toArray());
@@ -225,4 +225,13 @@ test('the club of a troll is heard just before every blow, and not from one that
   let n = 0; for (let k = 0; k + 1 < mine.length; k++) if (mine[k].e.result === 'windup' && mine[k + 1].e.result !== 'windup') { n++; assert.equal(mine[k + 1].e.tick - clubAt(r, mine[k].i), 14); }
   assert.ok(n > 2, `${n} blows`);
   x.down.set(r.bodies[troll].id, mine[0].e.tick + 5); assert.equal(clubAt(r, mine[0].i), -1);
+});
+test("the troll's club is not stopped before his shin: its weight takes it and him on round past his hip", () => {
+  const r = fight('guard', 'troll', 900, 4), s = stage(r), blow = blows(r).find(e => r.bodies[e.from].type === 'troll' && (e.result === 'hit' || e.result === 'evade'))!;
+  assert.ok(blow, 'a swing is on record');
+  let round = -9, chest = -9;
+  for (let t = 92; t < blow.tick + 34; t++) { s.at(t); if (t < blow.tick) continue; const P = s.p['walks'].get(blow.from)!.pose; round = Math.max(round, P[GW] + P[OW]); chest = Math.max(chest, P[TY] + P[OW]); }
+  if (process.env.SHOW) console.log('troll', round, chest);
+  assert.ok(round > 2.3 && chest > .8, `the club gets round to ${round.toFixed(2)}, the chest to ${chest.toFixed(2)}`);
+  s.p.dispose();
 });

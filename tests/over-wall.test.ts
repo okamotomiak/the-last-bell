@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { Matrix4, Vector3 } from 'three';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import { ANIM } from '../src/sim/tune.ts';
-import { D, posts, RAPIER, Simulation, stones, yard } from './people.lab.ts';
+import { D, man, posts, RAPIER, Simulation, stones, yard } from './people.lab.ts';
 import { watch, type Drawn } from './over-wall.lab.ts';
 
 function record(bp: Blueprint, sc: Scenario, ticks: number): Recording {
@@ -101,4 +102,46 @@ test('a jump to just after the landing shows the arms on their way too', async (
     cold.hands.forEach((v, k) => assert.ok(v.distanceTo(d.hands[k]) < .1, `hand ${k} is ${v.distanceTo(d.hands[k]).toFixed(2)} m off ${n} ticks after`));
   }
   assert.equal(w.painter.overWall.slack, 0);
+});
+
+test('he is over the edge in a hurry, falls as things fall, and shield and sword come off his back in his hands', async () => {
+  const r = ladders(4), id = 'footman-1', { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as Record<'b', Record<string, { n: number; mesh: { getMatrixAt(i: number, m: Matrix4): void } }>>, m = new Matrix4();
+  const over = seen.filter(s => s.tick > e.tick + 60), edge = over.filter(s => s.d.code === ANIM.climb && s.d.hips.y > 1.8);
+  let still = 0, most = 0; for (let i = 1; i < edge.length; i++) { still = edge[i].d.hips.distanceTo(edge[i - 1].d.hips) < .004 ? still + 1 : 0; most = Math.max(most, still); } assert.ok(most < 15, `sits still for ${most} ticks`);
+  const v = over.map((s, i) => i ? (over[i - 1].d.hips.y - s.d.hips.y) * 60 : 0), fast = v.indexOf(Math.max(...v)); for (let i = fast - 9; i < fast - 1; i++) assert.ok(Math.abs((v[i + 1] - v[i]) * 60 - 9.81) < 1.5, `falls at ${((v[i + 1] - v[i]) * 60).toFixed(1)} m/s2 at ${over[fast].tick - e.tick}`);
+  // Both things, as his chest sees them, from one tick to the next.
+  for (const item of ['round', 'sword']) {
+    let was: Vector3 | undefined, far = 0, at = 0, travel = 0;
+    for (const { tick } of over.slice(fast)) {
+      const d = w.see(tick)!, back = d.chest.clone().invert(); let near = 9, now = new Vector3(); for (let i = 0; i < art.b[item].n; i++) { art.b[item].mesh.getMatrixAt(i, m); const p = new Vector3().setFromMatrixPosition(m), k = p.distanceTo(d.head); if (k < near) { near = k; now = p.applyMatrix4(back); } }
+      if (was) { const n = now.distanceTo(was); travel += n; if (n > far) { far = n; at = tick; } } was = now;
+    }
+    assert.ok(travel > .4, `the ${item} stays where it is`); assert.ok(far < .16, `the ${item} jumps ${far.toFixed(2)} m at ${at}`);
+  }
+});
+
+test('whoever comes off with the ladder falls all the way down once', async () => {
+  const bp = man(man(D('timber', posts()), 'guard', 0, -3.4), 'guard', .8, -3.4), r = record(bp, yard([{ t: 0, type: 'ladder', count: 2 }, { t: 0, type: 'orc', count: 1 }, { t: 0, type: 'captain', count: 1 }, { t: 0, count: 2 }]), 1180);
+  const e = r.events.find(e => e.type === 'fall' && e.id === 'footman-2')!, w = await watch(r, 'footman-2'); assert.ok(indexOf(r).climbs.get('footman-2')!.some(c => c.tick < e.tick));
+  let y = NaN; for (let t = e.tick; t < e.tick + 60; t++) { const { hips } = w.see(t)!; assert.ok(!(hips.y - y > .03), `lifted ${(hips.y - y).toFixed(2)} m up ${t - e.tick} ticks into the fall`); y = hips.y; }
+});
+
+test('the blade turns over his shoulder on to his back and into the hand again and does not flip on the way', async () => {
+  const r = ladders(4);
+  for (const id of ['footman-1', 'captain-1']) {
+    const { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, now = new Vector3(), end = seen.at(-1)!.tick; let mine = false, was: Vector3 | undefined;
+    art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
+    art.put = function (item, m, ...x) { if (mine && item === 'sword') now.setFromMatrixColumn(m, 2).normalize(); put.call(this, item, m, ...x); };
+    for (let t = e.tick + 3; t < end + 40; t++) {
+      w.see(t); if (was) assert.ok(now.angleTo(was) < .7, `${id}: the blade turns by ${(now.angleTo(was) * 57.3).toFixed(0)} degrees in a tick at ${t}`); was = now.clone();
+    }
+  }
+});
+
+test('a jump to a bearer who has turned along his ladder shows his legs as they were', async () => {
+  const r = ladders(4);
+  for (const id of ['ladderman-1', 'ladderman-2']) {
+    const w = await watch(r, id), seen = new Map<number, Vector3[]>(); for (let t = 1; t <= 180; t++) { const d = w.see(t); if (d) seen.set(t, d.boots); }
+    for (const t of [120, 140, 160, 180]) (await watch(r, id)).see(t)!.boots.forEach((v, k) => { const n = v.distanceTo(seen.get(t)![k]); assert.ok(n < .15, `${id}: boot ${k} is ${n.toFixed(2)} m off at ${t}`); });
+  }
 });
