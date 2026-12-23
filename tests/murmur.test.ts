@@ -28,9 +28,9 @@ test('steps fade with distance and out of sight, and orcs stomp where men tread'
 test('over a wall a man is heard at the edge and as he lands, a crowd only now and then', () => {
   const over = (what: 'edge' | 'land', type = 'footman', z = 5): Noise => ({ ...step(type, z), what, speed: 1 });
   const one: [string, number, number][] = [], hear = listen(9e4, one); hear([over('edge')], 0); hear([over('land')], 130);
-  assert.deepEqual(one.map(x => x[0]), ['scuff', 'effort', 'thud', 'tread', 'mail']);
+  assert.deepEqual(one.map(x => x[0]), ['drag', 'effort', 'land', 'mail']);
   const many: [string, number, number][] = [], crowd = listen(10e4, many); for (let t = 0; t < 120; t += 6) crowd([over('land', 'footman', 5 + t % 5)], t);
-  const n = many.filter(x => x[0] === 'thud').length; assert.ok(n >= 2 && n <= 7, `${n} thuds for 20 landings in two seconds`);
+  const n = many.filter(x => x[0] === 'land').length; assert.ok(n >= 2 && n <= 7, `${n} heard for 20 landings in two seconds`);
 });
 test('a dog that dies later in the recording is still heard running', async () => {
   const s = await killed('dog', path('dog', 600, t => [-10 + 4.85 * t / 60, 0, Math.PI / 2]), 300), heard: Noise[] = s.motion.noises = [];

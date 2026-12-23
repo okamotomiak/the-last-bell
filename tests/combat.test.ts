@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
-import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { clubAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { BO, BP, BW, BX, BY, BZ, J, LX, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
@@ -218,4 +218,11 @@ test('a guard sinks on to his back boot when something strikes his shield', () =
   const gives = stops.map(e => { const at = (t: number) => { s.at(t); const w = s.p['walks'].get(e.to)!.pose; return w[OZ]; }; const was = at(e.tick - 1); let far = 0; for (let t = e.tick; t < e.tick + 10; t++) far = Math.max(far, was - at(t)); return far; });
   assert.ok(Math.min(...gives) > .125, `his hips give ${gives}`);
   s.p.dispose();
+});
+
+test('the club of a troll is heard just before every blow, and not from one that fell', () => {
+  const r = fight('knight', 'troll', 900), x = indexOf(r), troll = r.bodies.findIndex(b => b.type === 'troll'), mine = x.exchanges.map((e, i) => ({ e, i })).filter(({ e }) => e.from === troll);
+  let n = 0; for (let k = 0; k + 1 < mine.length; k++) if (mine[k].e.result === 'windup' && mine[k + 1].e.result !== 'windup') { n++; assert.equal(mine[k + 1].e.tick - clubAt(r, mine[k].i), 14); }
+  assert.ok(n > 2, `${n} blows`);
+  x.down.set(r.bodies[troll].id, mine[0].e.tick + 5); assert.equal(clubAt(r, mine[0].i), -1);
 });

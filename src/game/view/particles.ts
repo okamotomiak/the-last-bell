@@ -122,6 +122,11 @@ const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 export const splashed = (f: Fate | undefined, w: Wound, p: Float32Array) => f?.maul?.toward /* what is torn off bleeds after the beast that has it */ || (f?.swung && f.at ? f.at[3] + f.swung : Math.atan2(2 * (p[4] * p[6] + p[3] * p[5]), 1 - 2 * (p[3] * p[3] + p[4] * p[4]))) + w.yaw;
 /** Ticks before it takes hold of a wall that it plants its forepaws to stop. */
 const BRAKES = 23;
+/** The tick at which a zombie bear that comes to a wall at full run plants its forepaws, or -1. buf is left with its pose then. */
+export function planted(r: Recording, e: Recording['events'][number], buf: Float32Array) {
+  const at = e.tick - BRAKES, slot = e.claws && indexOf(r).slot.get(e.id); if (slot === undefined || r.bodies[slot].type !== 'zombear' || at < 6 || !pose(r, slot, at - 6, frameAt(r, at - 6), buf)) return -1;
+  const x = buf[0], z = buf[2]; pose(r, slot, at, frameAt(r, at), buf); return Math.hypot(buf[0] - x, buf[2] - z) < .25 ? -1 : at; // it came at a walk
+}
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
@@ -288,11 +293,10 @@ export class Particles {
     const [x, y, z, , sin, , cos] = this.buf, f = 2 * Math.atan2(sin, cos), s = (tick - at) / HZ, out = .8 * (1 - Math.exp(-3 * s));
     for (let i = 0; i < 16; i++) { const a = f + (i + hash(at, i)) * Math.PI / 8, far = 1 + .5 * hash(at, i + 40) + out; this.dust([x + Math.sin(a) * far, Math.max(.05, y - .7), z + Math.cos(a) * far], s, at * 7 + i, 1, cDUST, .3, .3 + .4 * hash(at, i + 80), .36, .3, 1.4); }
   }
-  /** A zombie bear at full run digs both forepaws in just before a wall: earth goes forward from under them. */
+  /** Earth goes forward from under both forepaws as it digs them in. */
   private brakes(r: Recording, tick: number) {
     for (let i = since(r.events, tick - 60); i < r.events.length && r.events[i].tick - BRAKES <= tick; i++) {
-      const e = r.events[i], at = e.tick - BRAKES, slot = e.claws && indexOf(r).slot.get(e.id); if (slot === undefined || r.bodies[slot].type !== 'zombear' || at < 6 || !pose(r, slot, at - 6, frameAt(r, at - 6), this.buf)) continue;
-      const x = this.buf[0], z = this.buf[2]; pose(r, slot, at, frameAt(r, at), this.buf); const [x1, y1, z1, , sin, , cos] = this.buf; if (Math.hypot(x1 - x, z1 - z) < .25) continue; // it came at a walk
+      const e = r.events[i], at = planted(r, e, this.buf); if (at < 0) continue; const [x1, y1, z1, , sin, , cos] = this.buf;
       const f = 2 * Math.atan2(sin, cos), s = (tick - at) / HZ;
       for (const side of [-.34, .34]) { const out = .7 + .6 * (1 - Math.exp(-4 * s)), p = [x1 + Math.sin(f) * out + Math.cos(f) * side, Math.max(.05, y1 - .7), z1 + Math.cos(f) * out - Math.sin(f) * side], k = at * 11 + (side > 0 ? 1 : 0); this.dust(p, s, k, 8, cDUST, .6, .5, .62, .7, 1.1); this.chips(p, s, k, this.reduced ? 2 : 9, cDUST, 2.6, .04); }
     }

@@ -713,3 +713,9 @@ export function momentum(r: Recording, slot: number, fi: number, out: Float32Arr
   out[1] = Math.max(-0.2,Math.min(0.2,(z*sin-x*cos)*0.11));
   out[2] = Math.min(0.095, Math.max(0, (a.xf[o+1]-b.xf[o+1])*v0 + (c.xf[o+1]-b.xf[o+1])*v1)*0.032);
 }
+/** When a club starts to be heard, given its wind-up in exchanges: 14 ticks before it lands. Not at all if whoever swings it goes down first. */
+export function clubAt(r: Recording, i: number) {
+  const x = indexOf(r), w = x.exchanges[i]; let at = w.tick + 43;
+  for (let j = i + 1; j < x.exchanges.length && x.exchanges[j].tick < w.tick + 90; j++) if (x.exchanges[j].from === w.from) { if (x.exchanges[j].result !== 'windup') at = x.exchanges[j].tick - 14; break; }
+  return x.down.get(r.bodies[w.from]?.id)! <= at ? -1 : at;
+}

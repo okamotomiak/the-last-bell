@@ -37,8 +37,8 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (what === 'edge' || what === 'land') { // over the wall: cloth and leather dragged across the edge, both boots on the ground inside
       const v = (what === 'land' ? .75 : .5) * far(28, 1.3) * seen; if (v < .02 || !carries(walls, v, tick)) continue;
       const deep = type === 'orc' || type === 'captain' || type === 'shield' ? .82 : .95;
-      if (what === 'edge') { say('scuff', v, pan, deep); say(type === 'zombie' ? 'groan' : type === 'orc' ? 'grunt' : 'effort', .5 * v, pan, deep); }
-      else { say('thud', .6 * v, pan, deep); say(type === 'orc' ? 'stomp' : 'tread', v, pan, deep); if (ARMOURED.has(type)) say('mail', .4 * v, pan, .9); }
+      if (what === 'edge') { say('drag', 1.3 * v, pan, deep); say(type === 'zombie' ? 'groan' : type === 'orc' ? 'grunt' : 'effort', .5 * v, pan, deep); }
+      else { say('land', v, pan, deep); if (type === 'orc') say('stomp', .7 * v, pan, deep); if (ARMOURED.has(type)) say('mail', .4 * v, pan, .9); }
     }
     else if (type === 'dornak') { const big = far(45, 1.3), h = big * Math.min(1, .55 + speed * .2); if (big && carries(tonnes, h, tick)) { say('beast', h, pan); say('creak', .1 * big, pan, .8); shake(.12 * big * Math.min(2, speed)); } }
     else if (!near) continue;
