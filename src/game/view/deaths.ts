@@ -70,7 +70,8 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
 }
 
 /** In the jaws of a warg: down on one knee or dragged over by the arm, thrown about by every jerk, and let go of again when it tears. */
-export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
+export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) { clenched(e, f, tick, seed); ripped(f, tick); }
+function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = seg(a, 0, 9) * (1 - seg(tick, end, end + 18)); if (by <= 0) return;
   const up = seg(Math.abs(e[5]), .1, .75), part = m.part, right = part.endsWith('R'), low = seg(a, 5, 28) * up, jerk = wring(f, tick - 2), to = m.toward - Math.atan2(e[8], e[10]), leg = part[0] === 'l', arm = part[0] === 'a', wild = tick * .33 + seed * 9;
   const set = (i: number, v: number, k = by) => { J[i] = mix(J[i], v, k); }, near = Math.atan2(e[4] * Math.sin(m.toward) + e[6] * Math.cos(m.toward), Math.abs(e[5])), lean = leg ? -.34 : arm ? Math.min(1.3, Math.max(-.3, .3 - near)) : .12; // whoever hangs by the arm is kept upright by it
@@ -88,6 +89,13 @@ export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number
   const lies = by * seg(1 - up, .35, .9) * seg(a, 26, 44), kick = (thigh: number, shin: number, o: number) => { const u = .65 + .36 * Math.sin(wild + o); set(thigh, -u, lies); set(shin, 1.25 * u, lies); } /* the heel stays off the ground, or it would push them up */, claw = (x: number, z: number, elbow: number, s: number) => { set(x, -.7 + .6 * Math.sin(wild * .8 + s), lies); set(z, s * (.55 + .25 * Math.cos(wild * .8)), lies); set(elbow, -.7 + .4 * Math.sin(wild + s), lies); };
   if (part !== 'legR') kick(RH, RK, 0); if (part !== 'legL') kick(LH, LK, 2.4); if (part !== 'armR') claw(RX, RZ, RE, -1); if (part !== 'armL') claw(LX, LZ, LE, 1);
   if (part !== 'armR') beat(RX, RZ, RE, -1, leg && !right); if (part !== 'armL') beat(LX, LZ, LE, 1, leg && right);
+}
+/** The last jerk that goes through a body as the warg gets away with the limb. */
+function ripped(f: Fate, tick: number) {
+  const u = tick - f.tick; if (!f.off || u < -3 || u > 45) return; const a = seg(u, -3, 2) * Math.exp(-Math.max(0, u) / 11), w = Math.cos(u * .34), b = seg(u, 0, 7) * Math.exp(-u / 14);
+  J[TP] += .4 * a * w; J[HP] -= .35 * a * w; J[TY] += .3 * a * Math.sin(u * .3);
+  if (f.off !== 'armR') { J[RX] -= 1.1 * a * w; J[RZ] -= .5 * a; J[RE] -= .5 * a; } if (f.off !== 'armL') { J[LX] -= .9 * a * w; J[LZ] += .5 * a; J[LE] -= .5 * a; }
+  if (f.off !== 'legR') { J[RH] -= .35 * b; J[RK] += .6 * b; } if (f.off !== 'legL') { J[LH] -= .3 * b; J[LK] += .5 * b; }
 }
 /** Ticks from a deck's blow until nothing holds a body up under it any longer: no time at all without a head, a moment with a broken neck, and the rest are spent sooner or later. */
 export const spent = (f: Fate) => f.burst || f.off === 'head' ? 2 : f.neck !== undefined ? f.neck - f.tick : 100;

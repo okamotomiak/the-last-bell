@@ -54,7 +54,9 @@ export const wargShapes = {
 const body = new THREE.Matrix4(), head = new THREE.Matrix4(), limb = new THREE.Matrix4(), rolled = new THREE.Matrix4();
 const hip = new THREE.Vector3(), knee = new THREE.Vector3(), paw = new THREE.Vector3();
 /** What it has in its jaws, or is about to. */
-export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** how hard it leans back on it */ haul: number; /** the jerk back as it comes away, 0 to 1 */ yank: number; /** when the jaws closed */ from: number }
+export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 0 to 1 */ reach: number; /** side to side */ shake: number; /** 1 while it carries what it tore off */ carry: number; /** how hard it leans back on it */ haul: number; /** the jerk back as it comes away, 0 to 1 */ yank: number; /** how far it has backed off with it, in metres */ back: number }
+/** How far a paw gives ground at a time while it drags something. */
+const PACE = .1;
 /** Between the teeth. x runs across the jaws, from one side of the muzzle to the other. */
 export const maw = new THREE.Matrix4();
 /** Where the teeth close, seen from the head. */
@@ -145,8 +147,8 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     joint(limb, head, 0, -.093, .057, .06 + .11 * run + .45 * gape);
     parts.jaw.put(limb);
   }
-  // while it pulls, its paws give ground and dig in again behind, one after the other
-  const dig = bite && grip ? (tick - bite.from) / 26 : 0;
+  // while it pulls, each paw stands braced where it is until the body has gone back over it, and is then set down again further behind, one after the other
+  const dig = bite && grip ? bite.back / PACE + 9 : 0;
   for (let i = 0; i < 4; i++) {
     const side = i % 2 ? 1 : -1, front = i < 2, sign = front ? 1 : -1;
     const t = (phase + .13 * (i % 2) + (front ? 0 : .49)) % 1;
@@ -161,7 +163,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     const tuck = smooth(sunk, front ? 0 : .14, front ? .4 : .58), kick = fallen ? 0 : .16 * roll * Math.sin(tick * .5 + i * 1.9);
     // on its feet three at a time: planted for .7 of the way, then quickly forward
     const c = (creep + [0, .5, .75, .25][i]) % 1, back = c < .7 ? .5 - c / .7 : -.5 * Math.cos((c - .7) / .3 * Math.PI), raise = c < .7 ? 0 : .09 * Math.sin((c - .7) / .3 * Math.PI);
-    const d = (dig + [0, .5, .25, .75][i]) % 1, slip = grip * (d < .7 ? .09 - .18 * d / .7 : .09 * -Math.cos((d - .7) / .3 * Math.PI)), dug = d < .7 ? 0 : grip * .1 * Math.sin((d - .7) / .3 * Math.PI);
+    const d = (dig + [0, .5, .25, .75][i]) % 1, slip = grip * PACE * (d < .7 ? d - .35 : .35 * Math.cos((d - .7) / .3 * Math.PI)), dug = d < .7 ? 0 : grip * .1 * Math.sin((d - .7) / .3 * Math.PI);
     const footY = sunk ? .052 + .09 * tuck - (.32 + side * .06) * rest + crawl * raise * (1 - roll) : down ? .052 + crawl * raise : leap ? .06 + .1 * spring + (front ? 1 - p : p) * .09 : .052 + lift + dug;
     const hipZ = z + ahead, footZ = z + (leap || fallen ? 0 : (ahead + pull) * (front ? .7 : .12) + .1 * grip + slip) + (leap ? dz - .12 * sign * spring : dz + sign * .06) + crawl * (1 - roll) * .63 * back + kick + sign * (.32 * tuck - .16 * rest) + .095 * side * rest;
     const dy = y - footY, stride = footZ - hipZ, len = Math.max(.001, Math.hypot(dy, stride));

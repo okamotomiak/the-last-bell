@@ -73,8 +73,8 @@ test('a knight does not lean on his sword in the one he killed', () => {
 });
 
 /** A warg has an archer by the leg, stays or runs on after a while, and another one stands where it would be. */
-const bitten = (part: Wound['part']) => (T: number) => scene([
-  { meta: { type: 'archer', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, .05 * s + .62 * s ** 3); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+const bitten = (part: Wound['part'], who = 'archer') => (T: number) => scene([
+  { meta: { type: who as 'archer', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, .05 * s + .62 * s ** 3); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
   { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: t => { const p = .55 + (t - T) / 49; return [0, .57, 1.3, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.strike + p * .999 : 0]; } },
   { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: () => [.3, .57, 1.5, AX(0, 1, 0, 2.9), 0] },
 ], { tick: T, part, how: 'cut' }, 'Struck by Warg 01');
@@ -300,4 +300,21 @@ test('cut in half, the legs stand a moment and the chest is down first, and the 
     const thigh = seen.get('a thigh') ?? seen.get('a hip'); if (thigh) hips.set(t - T, spot(thigh).y); if (t === T + 24) chest = spot(seen.get('a torso')!).y; }
   assert.ok(hips.size, [...s.at(T + 5).keys()].join()); assert.ok(hips.get(3)! - hips.get(10)! < .07, `the hips sink ${hips.get(3)! - hips.get(10)!} m at once`); assert.ok(chest < .3, `the chest is still ${chest} m up`); assert.ok(flat < .7, `the board lies flat: ${flat}`);
   assert.ok(!deathSounds(r, T, T + 90, true).some(c => c.name === 'fall'), 'and he does not gasp any more');
+});
+
+test('a warg that drags someone stands on its paws and does not slide, and a jump to just after the tear shows what playing up to it does', () => {
+  const { r, t: T, f } = when(bitten('legL'), f => f.off === 'legL'), s = studio(r), old: Vector3[] = [], paws: Vector3[] = []; let slide = 0, n = 0, set = 0;
+  const batch = (s.p.people as never as { b: { paw: { put(m: Matrix4): void } } }).b.paw, put = batch.put; batch.put = function (m, ...x: []) { paws.push(spot(m)); return put.call(this, m, ...x); };
+  for (let t = T - 60; t < f.tick + 12; t++) {
+    paws.length = 0; s.at(t); if (t < T + 14 || t > f.tick - 2) continue;
+    paws.slice(0, 4).forEach((p, i) => { if (old[i]) { if (p.y < .06 && old[i].y < .06) { slide += Math.hypot(p.x - old[i].x, p.z - old[i].z); n++; } else if (p.y > .06 && old[i].y <= .06) set++; } old[i] = p; });
+  }
+  assert.ok(n > 100 && slide / n < .005, `${1000 * slide / n} mm a tick under a paw that stands`); assert.ok(set >= 8, `only ${set} steps back`);
+  const far = spot(studio(r).at(f.tick + 11).get('a torso')!).distanceTo(spot(s.at(f.tick + 11).get('a torso')!)); assert.ok(far < .12, `${far} m apart after a jump`);
+});
+
+test('a warg that comes in from the front knocks the shield up and out of its way instead of biting through it', () => {
+  const { r, t: T, f } = when(T => bitten('legR', 'guard')(T), f => f.off === 'legR' && !!f.maul), s = studio(r), at = (t: number) => spot([...s.at(t)].find(([k]) => k === 'a heater')![1]);
+  const held = at(T - 1); let low = 9; for (let t = T; t < T + 24; t++) { const p = at(t); if (t > T + 3) low = Math.min(low, p.y); }
+  assert.ok(f.off && low > held.y - .15, `the shield is down to ${low} m from ${held.y} while the head is under it`);
 });
