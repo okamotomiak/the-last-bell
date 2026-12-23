@@ -175,8 +175,8 @@ for(const k of ['dog','bear'] as const){
         const tick=hit.tick+age;
         s.draw(tick);
         const distance=gapTo(tick),{y}=muzzle();
-        assert.ok(distance>.09 && distance<.22 && y>.34 && y<.7,'stay at the near leg '+age+' '+distance+' '+y);
-        if(age===7)assert.ok(pads().every(y=>Math.abs(y)<.023),'plant both pairs of paws during the pull '+pads());
+        assert.ok(distance>.09 && distance<(age>7?.32:.22) && y>.34 && y<.7,'stay at the near leg '+age+' '+distance+' '+y);
+        if(age===11)assert.ok(pads().every(y=>Math.abs(y)<.023),'plant both pairs of paws during the pull '+pads());
         duels.prepare(r,idx,tick,frameAt(r,tick));
         assert.equal(duels.get(hit.to)?.bite?.hold,1);
       }
@@ -222,13 +222,13 @@ test('only a confirmed dog bite can pull a standing opponent within reach',()=>{
   for(const result of ['parry','block','evade','windup','hit'] as const){
     const event={...hit,pos:[0,0,0] as [number,number,number],result};
     const missed=result!=='hit';
-    const p=dogPose(event,117,.42,.8)!;
+    const p=dogPose(event,missed?117:110+7*26/19,.42,.8)!;
     assert.equal(p.pull,missed?0:1);
     assert.equal(p.hold,missed?0:1);
     assert.equal(dogPose(event,117,.42,1.5)!.pull,0);
     assert.equal(dogPose(event,117,.42,.8,111)!.hold,0);
     assert.equal(dogPose(event,109,.42,.8),undefined);
-    if(result!=='windup')assert.equal(dogPose(event,129,.42,.8),undefined);
+    if(result!=='windup')assert.equal(dogPose(event,missed?129:136,.42,.8),undefined);
   }
 });
 
@@ -350,7 +350,7 @@ test('a dog that bites shakes its head, not its whole body, and hops back as it 
   const r=fight('dog','scout'),s=await stage('dog',r),pelvis=s.mesh.skeleton.bones.findIndex(b=>b.name==='pelvis'),head=s.motion.rig('dog',s.mesh).id.head,foe=new Float32Array(POSE);
   const hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.result==='hit')!,far=(t:number)=>{s.draw(t);const q=s.joint(pelvis);pose(r,hit.to,t,frameAt(r,t),foe);return Math.hypot(q.x-foe[0],q.z-foe[2])};
   let slide=0,was:T.Vector3|undefined,left=9,right=-9;
-  for(let t=hit.tick;t<=hit.tick+11;t++){
+  for(let t=hit.tick;t<=hit.tick+15;t++){
     s.draw(t);
     const q=s.joint(pelvis),h=s.joint(head),e=s.mesh.matrix.elements,yaw=Math.atan2(e[8],e[10]),side=(v:T.Vector3)=>v.x*Math.cos(yaw)-v.z*Math.sin(yaw);
     if(was)slide=Math.max(slide,Math.abs(side(q)-side(was)));
@@ -389,6 +389,21 @@ test('in a sharp turn a dog bends its back and throws a forepaw across the other
   if(process.env.SHOW)console.log('cross',cross,'bend',bend);
   assert.ok(cross<-.15,'its forepaws are never less than '+cross.toFixed(3)+' m apart');
   assert.ok(bend>.12,'its head is '+bend.toFixed(2)+' m to the side of its hips');
+});
+
+test('a dog hangs on to a leg for a third of a second, sits back against it and does not let go to wind up again',async()=>{
+  const s=await stage('dog',fight('dog','scout')),{id}=s.motion.rig('dog',s.mesh),all=s.idx.exchanges,hit=all.find(e=>e.from===s.b.slot&&e.result==='hit')!,neck:number[]=[];
+  s.draw(hit.tick);const hips=s.joint(id.pelvis).y;let low=9;
+  const swings=()=>{let n=0,top=0,way=0;neck.length=0;
+    for(let t=hit.tick+3;t<=hit.tick+20;t++){s.draw(t);const q=s.joint(id.pelvis),h=s.joint(id.head),e=s.mesh.matrix.elements,y=Math.atan2(e[8],e[10]);low=Math.min(low,q.y);neck.push((h.x-q.x)*Math.cos(y)-(h.z-q.z)*Math.sin(y))}
+    for(const w of neck){if(way*(w-top)>=0)top=w;else if(Math.abs(w-top)>.1){n++;way=Math.sign(w-top);top=w}if(!way)way=Math.sign(w-neck[0])}
+    return n};
+  const n=swings(),was=[...neck];
+  if(process.env.SHOW)console.log('swings',n,'hips',hips-low);
+  assert.ok(n>=2,'it shakes the leg '+n+' times');assert.ok(hips-low>.1,'its hips go down by '+(hips-low).toFixed(2));
+  // the recording may begin the next blow at once
+  const next=all.findIndex(e=>e.tick>hit.tick),early={...hit,tick:hit.tick+6,result:'windup' as const};all.splice(next,0,early);
+  swings();assert.deepEqual(neck,was);
 });
 
 test('a dog that has hold of a leg backs up on one hind paw after the other',async()=>{

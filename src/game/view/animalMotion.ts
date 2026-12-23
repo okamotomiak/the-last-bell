@@ -1,5 +1,5 @@
 import { struggle } from './bearPose.ts';
-import { dogPose, type DogPose } from './dogPose.ts';
+import { clings, dogPose, LINGER, REST, type DogPose } from './dogPose.ts';
 import * as T from 'three';
 import { ANIM, HZ, QS, STRIDE, type BodyMeta, type Exchange, type Frame } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -129,7 +129,7 @@ export class AnimalMotion {
         if (exchanges[i].from === b.slot && lands(exchanges[i])) { phase = .55 - (exchanges[i].tick - tick) / (dog ? 43 : beat); break; }
       for (let i = since(exchanges, tick + .001) - 1; i >= 0 && exchanges[i].tick >= tick - TUG - KEEP; i--) {
         const e = exchanges[i];
-        if (e.from !== b.slot) continue;
+        if (e.from !== b.slot || dog && clings(exchanges, i, tick)) continue;
         // A blow may land on someone who stepped in front. The animal goes for that one from the start.
         const to = aim(exchanges, i), elapsed = tick - e.tick, target = r.bodies[to];
         if (!target) break;
@@ -149,8 +149,9 @@ export class AnimalMotion {
             }
           }
         }
+        const late = elapsed / (dog && e.result === 'hit' ? LINGER : 1);
         let strength = Math.max(action ? struggle(action, tick)?.fade ?? 0 : 0, !dog ? s(phase, 0, .4) * (1 - s(phase, .69, .98)) : 0, pull, s(phase, .06, .43) * (1 - s(phase, .56, .88)));
-        const tracked = dog && (e.result === 'windup' ? (phase > 0 || code === ANIM.strike) && elapsed < 70 : elapsed < 29);
+        const tracked = dog && (e.result === 'windup' ? (phase > 0 || code === ANIM.strike) && elapsed < 70 : late < 29);
         // The dead one stays at its victim from blow to blow, also when it does not turn to it.
         if ((tracked || strength || undead) && pose(r, to, tick, frameAt(r, tick), other)) {
           let dx = other[0] - a[0], dz = other[2] - a[2];
@@ -177,17 +178,18 @@ export class AnimalMotion {
             pounce = dogPose(to === e.to ? e : { ...e, to }, tick, phase, gap, idx.down.get(target.id), leap);
             // Keep room for the muzzle between successive bites, even when
             // the two physics capsules have stopped almost touching.
-            spacing = (1 - s(gap, .98, 1.38)) * (last === e && e.result === 'windup' ? s(elapsed, 0, 11) : 1) * (e.result === 'windup' ? 1 : 1 - s(elapsed, 19, 29));
+            spacing = (1 - s(gap, .98, 1.38)) * (last === e && e.result === 'windup' ? s(elapsed, 0, 11) : 1) * (e.result === 'windup' ? 1 : 1 - s(late, 19, 29));
             // It lets go to one side and comes in again from there.
             if (last.result !== 'windup' && !((idx.down.get(target.id) ?? Infinity) <= last.tick) && pose(r, to, last.tick, frameAt(r, last.tick), other)) {
-              circle = (last.tick % 2 ? CIRCLE : -CIRCLE) * (e === last ? 1 : 1 - s(e.tick - last.tick, 19, 29));
-              round[0] = other[0]; round[1] = other[2]; since0 = tick - last.tick; leaving = e === last;
+              const slow = last.result === 'hit' ? LINGER : 1;
+              circle = (last.tick % 2 ? CIRCLE : -CIRCLE) * (e === last ? 1 : 1 - s((e.tick - last.tick) / slow, 19, 29));
+              round[0] = other[0]; round[1] = other[2]; since0 = (tick - last.tick) / slow; leaving = e === last;
             }
             // It lets go before it looks away, and turns no faster than its legs can follow.
-            strength = Math.max(pull, e.result === 'windup' ? last === e ? s(elapsed, 0, 21) : 1 : 1 - s(elapsed, 9, 29));
+            strength = Math.max(pull, e.result === 'windup' ? last === e ? s(elapsed, 0, 21) : 1 : 1 - s(late, 9, 29));
           }
           // Once it has let go, it turns away from where the opponent was, not after someone running past.
-          const past = e.tick + 11;
+          const past = e.tick + 11 * (e.result === 'hit' ? LINGER : 1);
           if (dog && e.result !== 'windup' && !pull && tick > past && pose(r, to, past, frameAt(r, past), other) && pose(r, b.slot, past, frameAt(r, past), self)) { dx = other[0] - self[0]; dz = other[2] - self[2]; }
           if (gap > .09) face += delta(face, Math.atan2(dx, dz)) * strength;
         }
@@ -235,7 +237,7 @@ export class AnimalMotion {
     }
     if (dog && result) {
       // Off the hind legs, down on the forepaws, hind paws under the body. Then back out of reach, to leap again.
-      const t = result === 'windup' ? fly : tick - stamp, reach = clamp(shin(gap0) - .66, -.3, .24), room = clamp(gapB - .89, -.38, 0);
+      const t = result === 'windup' ? fly : (tick - stamp) / (result === 'hit' ? LINGER : 1), reach = clamp(shin(gap0) - .66, -.3, .24), room = clamp(gapB - .89, -.38, 0);
       for (let i = 0; i < 4; i++) {
         const front = i < 2, near = pounce && rig.limbs[i].side !== pounce.side ? 1.5 : 0, from = front ? -11 : -9, to = (front ? 1 : 3) + near * .6;
         const home = free + near + (front ? 0 : 1.5);
@@ -313,11 +315,11 @@ export class AnimalMotion {
       if (fold) this.fall(rig, dog, fold, rest, dead, age, roll, side);
     };
     if (dog && pounce) {
-      // Bring the muzzle to the leg it bites, with the paws already where they are. The body is not moved to make up for the shaking of the head.
+      // Bring the muzzle to the leg it bites, with the paws already where they are. The body goes only part of the way against the shaking of the head.
       const anchor = pounce.reach * pounce.near * drive, wind = -(.105 * pounce.load + .06 * pounce.spring + .075 * pounce.recoil) * drive;
       const back = clamp(gap - .89, -.38, 0) * spacing * drive;
       for (let n = 0; n < 2; n++) {
-        at(x + sin * ahead + cos * across, z + cos * ahead - sin * across, 0);
+        at(x + sin * ahead + cos * across, z + cos * ahead - sin * across, .4);
         rig.solve(p);
         rig.nose(point);
         const along = clamp(shin(gap) - .115 * pounce.pull - point.z, -.56, .3), over = clamp(.12 * pounce.side - point.x, -.32, .32);
@@ -456,9 +458,10 @@ export class AnimalMotion {
     moments.length = 0;
     const note = (t: number | undefined) => { if (t !== undefined && t > from && t <= tick && t > 0 && (down === undefined || t <= down) && !moments.includes(t)) moments.push(t); };
     note(down);
-    for (let i = since(exchanges, from); i < exchanges.length && exchanges[i].tick <= tick; i++) {
+    for (let i = since(exchanges, from - REST); i < exchanges.length && exchanges[i].tick <= tick; i++) {
       const e = exchanges[i];
-      if (e.from === b.slot && !lands(e)) note(e.tick);
+      if (e.from !== b.slot || lands(e)) continue;
+      const held = k === 'dog' ? clings(exchanges, i, e.tick) : undefined; note(held ? held.tick + REST : e.tick);
     }
     // The code of a blow changes halfway between two frames.
     for (let i = frameAt(r, tick) + 1; i > 0 && frames[i - 1].tick > from - 3; i--)
@@ -510,10 +513,10 @@ export class AnimalMotion {
       add(p, rig, DOG.brace, q.settle * drive);
       p.y += q.lift * drive; p.yaw += q.twist * drive * .7; p.bend += q.twist * drive * .8;
       // Holding on: the shake starts at the skull, runs down the neck and rocks the shoulders after it.
-      const beat = (late: number) => Math.sin((q.t - 1 - late) * .62) * -q.side * q.hold * s(q.t, 2, 6) * drive * thrash;
-      p.headYaw += .6 * beat(0); p.headRoll += .4 * beat(.6); p.neckYaw += .36 * beat(1); p.bend += .28 * beat(1.8); p.roll += .15 * beat(2.4);
+      const beat = (late: number) => Math.sin((q.t - 1 - late) * .8) * -q.side * q.hold * s(q.t, 2, 6) * drive * thrash;
+      p.headYaw += .7 * beat(0); p.headRoll += .5 * beat(.6); p.neckYaw += .36 * beat(1); p.bend += .28 * beat(1.8); p.roll += .15 * beat(2.4);
       // It drags with its haunches, down and back over planted hind paws.
-      add(p, rig, DOG.brace, .7 * q.pull * drive);
+      add(p, rig, DOG.brace, .8 * q.pull * drive);
       p.jaw += (.95 * q.jaw * drive) * (1 - p.jaw) - p.jaw * .55 * q.hold * (1 - q.jaw);
       // In the air the paws tuck, then reach for the ground.
       for (let i = 0; i < 4; i++) {

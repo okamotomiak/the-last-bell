@@ -2,7 +2,7 @@
 // optional so older recordings still play their original combat animations.
 import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
-import { dogPose, type DogPose } from './dogPose.ts';
+import { clings, dogPose, type DogPose } from './dogPose.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 export interface Duel {
@@ -87,7 +87,7 @@ export class Duels {
       if (e.tick > tick + LEAD) break;
       if (e.tick > tick) { if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
-      if (e.result !== 'chop') this.latest.set(e.from, e);
+      if (e.result !== 'chop' && !(r.bodies[e.from]?.animal === 'dog' && clings(events, i, tick))) this.latest.set(e.from, e);
       if (e.result === 'hit') this.home.set(e.from, tick - e.tick);
     }
     // A blow that was broken off lands on nobody.
