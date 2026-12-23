@@ -381,7 +381,7 @@ export class Dornaks {
   fetching = 0;
   /** How far the bow of someone who has climbed off still lies on his back: he steps clear and turns first, then reaches for it, and it comes down with his hand. */
   fetch(r: Recording, slot: number, tick: number, code: number) {
-    this.fetching = 0; if (!this.n || code !== ANIM.move) return 0;
+    this.fetching = 0; if (!this.n || code === ANIM.climb) return 0;
     const fi = frameAt(r, tick); let i = fi; while (i >= 0 && tick - r.frames[i].tick < FETCH && Math.floor(codeAt(r, i, slot) + 1e-3) !== ANIM.climb) i--;
     if (i < 0 || tick - r.frames[i].tick >= FETCH || codeAt(r, i, slot) % 1 < .9) return 0;
     const xf = r.frames[i].xf, near = (n: number) => Math.hypot(xf[slot * STRIDE] - xf[n * STRIDE], xf[slot * STRIDE + 2] - xf[n * STRIDE + 2]) / QP < 3; if (!r.bodies.some(b => b?.type === 'dornak' && b.slot < r.frames[i].n && near(b.slot))) return 0;
