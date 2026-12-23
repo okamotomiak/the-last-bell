@@ -1013,7 +1013,7 @@ export class Painter {
     if (b.type === 'knight') this.overBody(down, s.tick);
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
-    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined;
+    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? 0;
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,

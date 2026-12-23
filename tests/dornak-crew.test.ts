@@ -56,3 +56,11 @@ test('between two shots each of the three has a stance of his own, and lowers hi
   const s = await dornakStage(60, () => [0, 0, 0]); s.draw(30); const after = POSTS.map(([px, pz], i) => { s.view.ride('r' + i, s.a[0] + px, DECK, s.a[2] + pz); assert.equal(s.view.tempo(.55), .55); return s.view.tempo(.75); });
   for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(after[a] - after[b]) > .08, `${a} and ${b} lower their bows together`);
 });
+
+test('he slings his bow before he climbs, and goes down the scales one boot after the other', async () => {
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), feet = new T.Matrix4(); s.draw(119 + DEED.kneel);
+  let turns = 0, was = 0; for (let u = .1; u < .92; u += .01) {
+    const [x, y, round] = descent(u, .4, 1, DECK - KNEELS), c = s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u)!; assert.ok(c.slung > .99, `the bow is in his hand at ${u.toFixed(2)}`);
+    const up = Math.sign(c.step[0] - c.step[1]); if (u > .52 && u < .78 && up && was && up !== was) turns++; was = up; }
+  assert.ok(turns >= 3, `his boots change ${turns} times on the way down`);
+});

@@ -1384,6 +1384,8 @@ export class PeopleArt {
       this.put('quarrel', M3.compose(O, QW, SV), null);
     }
   }
+  /** How far the bow is on its way from the hand to the back. */
+  slung = 0;
   /** A bow in the left hand or across the back, its string, and the arrow while a hand has it. */
   private drawBow(dyed: THREE.Color, P: Float32Array, free: boolean, shooting: boolean, led: boolean, prog: number, K: number, fireArrow: boolean) {
     const bite = pen.bite, nocked = shooting && prog >= aim.NOCK && prog < aim.LOOSE;
@@ -1397,6 +1399,7 @@ export class PeopleArt {
         M3.decompose(O, boardQ, SV); GM.decompose(O, boardTurn, SV); boardQ.slerp(boardTurn, seg(P[GL], 0, 1));
         M3.compose(V1.setFromMatrixPosition(HL).add(O.set(0, .07, 0).multiplyScalar(K).applyQuaternion(boardQ)), boardQ, SV);
       }
+      if (this.slung) { M3.decompose(V1, boardQ, SV); joint(M3, PV, 0, .29, -.32, -.92, -PI / 2).decompose(O, boardTurn, SV); M3.compose(V1.lerp(O, this.slung), boardQ.slerp(boardTurn, this.slung), SV); }
     }
     const B = GM.copy(M3), age = prog - aim.LOOSE;
     if (nocked) V3.setFromMatrixPosition(HR); else V3.set(0, .13 + (shooting && age >= 0 ? .067 * Math.sin(age * 118) * Math.exp(-age * 24) : 0), 0).applyMatrix4(B);
