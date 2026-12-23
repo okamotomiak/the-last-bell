@@ -17,17 +17,17 @@ type Shape = Parameters<typeof add>[2];
 // ---- on the ground ----
 const BITE: Record<'wind' | 'strike' | 'follow', Shape> = { // lopsided: one paw comes over the top and hooks down across him while the jaws close
   wind: { y: .18, z: -.06, pitch: -.76, yaw: .2, flex: .12, bend: .34, twist: .28, roll: .2, neck: .16, head: -.02, headYaw: .1, headRoll: .36, ears: 1, near: [.4, 1.5, .06, .7, .5], off: [.04, .55, .1, .7, .5] },
-  strike: { y: -.1, pitch: .02, yaw: -.16, flex: -.3, bend: -.26, twist: -.24, roll: -.08, neck: .06, head: .2, headYaw: .16, headRoll: -.3, ears: 1, near: [-.12, .5, .74, .3, .1], off: [.05, 0, .3, 0, 0] },
-  follow: { y: -.1, z: -.06, pitch: .1, yaw: -.2, flex: .14, bend: -.2, twist: -.12, neck: .36, head: .42, headYaw: .2, headRoll: -.3, ears: 1, near: [-.3, 0, .56, .1, 0], off: [.05, 0, .3, 0, 0] },
+  strike: { y: -.04, pitch: -.1, yaw: -.16, flex: -.24, bend: -.26, twist: -.24, roll: -.08, neck: .02, head: .16, headYaw: .16, headRoll: -.3, ears: 1, near: [-.12, .5, .74, .3, .1], off: [.05, 0, .3, 0, 0] },
+  follow: { y: -.05, z: -.2, pitch: -.05, yaw: -.2, flex: .18, bend: -.2, twist: -.12, neck: .02, head: .1, headYaw: .2, headRoll: -.3, ears: 1, near: [-.3, 0, .56, .1, 0], off: [.05, 0, .3, 0, 0] },
 };
 const SWIPE: Record<'wind' | 'reach' | 'strike' | 'follow', Shape> = {
   wind: { y: .22, z: -.08, pitch: -.84, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.7, -.1, .7, .5], off: [.0, .85, .2, .6, .4] },
   reach: { y: .22, pitch: -.72, yaw: .14, bend: .2, twist: .14, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.42, 1.66, .5, .1, 0], off: [-.02, .7, .24, .5, .3] },
-  strike: { y: .02, pitch: -.26, yaw: -.24, bend: -.34, twist: -.26, roll: .08, neck: .16, head: .14, headYaw: .3, headRoll: -.16, near: [-.28, .92, .94, .2, .1], off: [0, .04, .1, .1, 0] },
-  follow: { y: -.09, z: -.04, pitch: .08, yaw: -.4, bend: -.5, twist: -.34, roll: .2, neck: .3, head: .3, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
+  strike: { y: .06, pitch: -.36, yaw: -.3, bend: -.4, twist: -.32, roll: .1, neck: .12, head: .12, headYaw: .3, headRoll: -.16, near: [-.28, .92, .94, .2, .1], off: [0, .04, .1, .1, 0] },
+  follow: { y: -.05, z: -.18, pitch: -.04, yaw: -.46, bend: -.54, twist: -.36, roll: .2, neck: .02, head: .06, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
 };
-/** The jaws, or which forepaw: 1 the left, -1 the right. */
-const jaws = (pick: number) => pick > .62, which = (pick: number) => pick > .81 || pick > .31 && pick <= .62 ? 1 : -1;
+/** The jaws one time in five, else a forepaw, and which: 1 the left, -1 the right. */
+const jaws = (pick: number) => pick > .8, which = (pick: number) => pick > .9 || pick > .4 && pick <= .8 ? 1 : -1;
 /** Down on its haunches before it goes up. */
 const COIL: Shape = { y: -.16, z: -.16, pitch: -.08, flex: .3, neck: .1, head: -.14 };
 /** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
@@ -97,7 +97,7 @@ export const LATE = .2;
 export const THUD = .58;
 export function linger(p: Pose, rig: BeastRig, age: number) {
   const w = s(age, 0, .1) * (1 - .6 * s(age, LATE + .2, LATE + .7)), h = s(age, 0, .1) * (1 - s(age, LATE + .02, LATE + .36)), u = clamp(age / LATE, 0, 1), on = 1 - s(age, LATE * .8, LATE + .1);
-  const jolt = s(age, 0, .05) * (1 - s(age, .09, .34)); p.z -= .14 * jolt; p.pitch -= .2 * jolt; p.neck -= .5 * jolt; p.head -= .5 * jolt; p.headRoll += .3 * jolt; p.twist += .16 * jolt; p.jaw += jolt * (1 - p.jaw);
+  const jolt = s(age, 0, .05) * (1 - s(age, .09, .34)); p.z -= .2 * jolt; p.pitch -= .26 * jolt; p.neck -= .62 * jolt; p.head -= .6 * jolt; p.headYaw += .4 * jolt; p.headRoll += .4 * jolt; p.twist += .24 * jolt; p.jaw += jolt * (1 - p.jaw);
   // One forepaw gropes ahead, the other knee gives, the weight pitches over it and the head swings after.
   p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch += .22 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
   p.neck -= (.16 * h + .12 * w) * u; p.head -= .1 * u * w; p.headYaw += .5 * Math.sin(u * 5.2) * w; p.headRoll += .3 * Math.sin(u * 4 - .6) * w; p.jaw += (.9 - p.jaw) * w;

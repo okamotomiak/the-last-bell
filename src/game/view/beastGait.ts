@@ -40,7 +40,7 @@ const HEAD = 9, LEG = 10, SIZE = HEAD + 4 * LEG;
 const PX = 0, PZ = 1, YAW = 2, VX = 3, VZ = 4, SPIN = 5, GAIT = 6, PHASE = 7, PULL = 8;
 const EVERY = 64;
 /** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
-const TURN = 7.3;
+const TURN: Record<Beast, number> = { dog: 7.3, bear: 7.3, dornak: 7.3, zombear: 3.6 };
 /** Share of what is left of a turn that is made from one recorded frame to the next. A heavy body comes round slowly and ignores a wobble. */
 const COME: Record<Beast, number> = { dog: .55, bear: .24, dornak: .5, zombear: .3 };
 export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** the same as it was lifted */ left: number; /** seconds since it last came down */ since: number; /** the way it points */ yaw: number }[] }
@@ -78,7 +78,7 @@ export class PawTrack {
   }
   /** Moves the state on by `dt` seconds, the body going in a straight line to x, z. Rates are read once at the start, so part of a step lies exactly on the way to the whole. */
   private advance(s: Float64Array, x: number, z: number, yaw: number, dt: number) {
-    const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]) * COME[this.kind], -TURN * dt, TURN * dt);
+    const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]) * COME[this.kind], -TURN[this.kind] * dt, TURN[this.kind] * dt);
     if (step > 1.2 || dt > .5) { this.settle(s, x, z, yaw); return; }
     const v = Math.hypot(s[VX], s[VZ]), g = s[GAIT], duty = dutyAt(this.kind, g), size = this.hip, slow = 1 - ss(v, .12, .4);
     const stride = this.reach * strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;

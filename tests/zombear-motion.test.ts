@@ -9,7 +9,7 @@ import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recordin
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
 import { BEAR_LANDS } from '../src/game/view/deaths.ts';
 import { sole } from '../src/game/view/contact.ts';
-import { ANIM } from '../src/sim/tune.ts';
+import { ANIM, QP } from '../src/sim/tune.ts';
 
 /** One bear after one person, with a wall of stones between them when there are courses, or with the person up on it. */
 function battle(courses: number, who: 'mason' | 'guard' = 'mason', up = false, /** killed this many ticks into its climb */ shot = 0) {
@@ -175,4 +175,15 @@ test('it swims with its head and back out and its paws under, without a jump, an
   }
   assert.ok(jump < .35, `${jump.toFixed(2)} m in one tick`);
   for (const [t, want] of [...seen].reverse()) { v.draw(t, new AnimalMotion()); bones().flatMap(p => p.toArray()).forEach((q, i) => assert.ok(Math.abs(q - want[i]) < 1e-3, `tick ${t}`)); }
+});
+
+test('it turns by stepping, keeps its chin off the ground after a blow, and dying falls away from who stands beside it', async () => {
+  const spin = await killed('zombear', path('zombear', 200, t => [0, 0, t < 60 ? 0 : 2.4, ANIM.move]), 199), yaw = (t: number) => spin.steps(t).yaw; let most = 0; for (let t = 61; t < 150; t++) most = Math.max(most, Math.abs(yaw(t) - yaw(t - 1)) * 57.3);
+  assert.ok(most < 4, `it turns ${most.toFixed(1)} degrees in one tick`); assert.ok(Math.abs(yaw(150) - 2.4) < .15, 'it never comes round');
+  const r = battle(0, 'guard'), v = await drawn(r); let chin = 9; for (const e of v.idx.exchanges.filter(q => q.from === v.b.slot && q.result === 'hit').slice(0, 3)) for (let t = e.tick; t < e.tick + 22; t++) { v.draw(t); chin = Math.min(chin, v.joint('head').y); }
+  if (process.env.SHOW) console.log('turn', most.toFixed(1), 'chin', chin.toFixed(2)); assert.ok(chin > .72, `its head goes down to ${chin.toFixed(2)} m`);
+  const still = path('zombear', 400, () => [0, 0, 0, ANIM.move]), low = async (x: number) => {
+    const beside = { ...still.bodies[0]!, slot: 1, id: 'guard-1', type: 'guard', animal: undefined, dims: [.3, .55, .3] } as typeof still.bodies[0], two = { ...still, bodies: [still.bodies[0], beside], frames: still.frames.map(f => { const xf = new Int16Array(f.xf.length * 2); xf.set(f.xf); xf.set(f.xf, f.xf.length); xf[f.xf.length] = Math.round(x * QP); return { ...f, n: 2, xf }; }) };
+    const k = await killed('zombear', two, 200); k.draw(400); return k.joint(k.mesh.skeleton.bones.findIndex(b => b.name === 'chest')).x; };
+  const left = await low(1), right = await low(-1); assert.ok(left * right < 0 && left < 0, `beside it on the left it lies at ${left.toFixed(2)}, on the right at ${right.toFixed(2)}`);
 });

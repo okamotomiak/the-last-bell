@@ -111,7 +111,7 @@ export class AnimalMotion {
     const last = ws.findLast(v => v.tick <= tick && limb(v));
     const travel = live ? this.track(k, rig, b.slot, seed, r).at(r.frames, b.slot, frameAt(r, tick), tick) : this.track(k, rig, -1, seed).still(a[0], a[2], yaw(a));
     let face = travel.yaw, gap = dog ? .92 : 1.45, gap0 = gap, gapB = gap, pull = 0, shake = 0, held = 0;
-    let phase = code === ANIM.strike && !dead ? a[8] - code : 0, side = seed < .5 ? 1 : -1;
+    let phase = code === ANIM.strike && !dead ? a[8] - code : 0, side = undead && dead ? this.over(r!, b, down!, seed) : seed < .5 ? 1 : -1;
     let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0;
     // Which blow this is hangs on when it was begun.
     let pick = 0;
@@ -322,8 +322,9 @@ export class AnimalMotion {
   }
   apply(mesh: AnimalModel, k: Beast, b: BodyMeta, a: Float32Array, floor: number,
     tick: number, seed: number, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], gore: boolean) {
-    const dog = k === 'dog', live = wild(b) && b.slot >= 0 && !!r?.frames.length && !!idx, rig = this.rig(k, mesh), side = seed < .5 ? 1 : -1;
+    const dog = k === 'dog', live = wild(b) && b.slot >= 0 && !!r?.frames.length && !!idx, rig = this.rig(k, mesh);
     const down = live ? idx.down.get(b.id) : undefined, dead = down !== undefined && tick >= down, age = dead ? k === 'zombear' ? this.late(r!, b, down!, (tick - down) / HZ) : (tick - down) / HZ : 0;
+    const side = dead && k === 'zombear' ? this.over(r!, b, down!, seed) : seed < .5 ? 1 : -1;
     const hung = dead && live && k === 'zombear' ? this.climbs.hung(r!, b, down!) : undefined;
     const quick = k === 'zombear' ? .6 : 1; // nothing in it tries to stay up
     const roll = dead ? ease(.17 * quick, (dog ? .72 : 1.02) * quick, age) : 0, rest = dead ? ease(.34 * quick, (dog ? .88 : 1.22) * quick, age) : 0;
@@ -404,6 +405,16 @@ export class AnimalMotion {
   }
   /** The zombie bear goes on for a moment after it is dead. Off a wall it falls at once, and settles as it reaches the ground. */
   private late(r: Recording, b: BodyMeta, down: number, age: number) { const h = this.climbs.hung(r, b, down); return h ? Math.max(1e-3, age - Math.max(0, h.long - .2)) : pose(r, b.slot, down - 3, frameAt(r, down - 3), self) && Math.floor(self[8] + .001) === ANIM.climb ? age : Math.max(0, age - LATE); }
+  /** Which side a dying bear goes over to: 1 its left. The one with nobody standing in the way, if there is one. */
+  private over(r: Recording, b: BodyMeta, down: number, seed: number) {
+    const fi = frameAt(r, down), own = seed < .5 ? 1 : -1; if (!pose(r, b.slot, down, fi, self)) return own;
+    const y = yaw(self), sin = Math.sin(y), cos = Math.cos(y); let sum = 0;
+    for (const m of r.bodies) {
+      if (!m || m.kind !== 'unit' || m.slot === b.slot || m.born > down || m.died <= down || !pose(r, m.slot, down, fi, other) || Math.floor(other[8] + .001) === ANIM.down) continue;
+      const dx = other[0] - self[0], dz = other[2] - self[2], out = dx * cos - dz * sin, along = Math.abs(dx * sin + dz * cos), far = Math.hypot(out, along); if (far < 2.4 && Math.abs(other[1] - self[1]) < 1.2) sum += Math.sign(out) * (2.4 - far) * Math.min(1, Math.abs(out) * 2);
+    }
+    return Math.abs(sum) < .05 ? own : sum > 0 ? -1 : 1;
+  }
   /** 0 on dry land, 1 where the water carries it. */
   private wet(r: Recording, b: BodyMeta, a: Float32Array) { return r.scenario.moats?.some(m => inRect(m, a[0], a[2])) ? s(-sole(a, b.dims), .2, 1) : 0; }
   /** How steeply it goes down into the water, up to 1. */
