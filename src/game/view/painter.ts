@@ -1,7 +1,7 @@
 import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
-import { limbOf, lying, type Loss } from './golemLimbs.ts';
+import { legless, limbOf, lying, type Loss } from './golemLimbs.ts';
 import { animal } from '../../sim/fittings.ts';
 import type { Bow } from '../../sim/timber.ts';
 import { hingeSeat } from '../../sim/hinge.ts';
@@ -731,20 +731,20 @@ export class Painter {
   private readonly injuries: Wound[] = [];
   private prior = new Float32Array(POSE);
   private lost: Loss[] = []; private whose!: BodyMeta;
-  /** Where the golem being drawn stood a while ago. Its fists are planted there. */
+  /** How the golem being drawn was a while ago. Its fists are planted there. */
   private past = (ago: number, out: Float32Array) => {
     const s = this.s, r = s.rec, b = this.whose, t = Math.max(b.born, s.tick - ago), q = this.prior; if (!r || b.slot < 0 || !pose(r, b.slot, t, frameAt(r, t), q)) return false;
-    out[0] = q[0]; out[1] = q[1] - b.dims[0] - b.dims[1]; out[2] = q[2]; out[3] = 2 * Math.atan2(q[4], q[6]); return true;
+    out[0] = q[0]; out[1] = q[1] - b.dims[0] - b.dims[1]; out[2] = q[2]; out[3] = 2 * Math.atan2(q[4], q[6]); out[4] = q[8]; return true;
   };
   /** Its whole pose comes from the recorded act and the ground it has covered. */
   private golem(b: BodyMeta, a: Float32Array, speed: number, seed: number, walked: number) {
     const s = this.s, r = s.rec, onset = r ? this.idx?.down.get(b.id) : undefined, fell = onset === undefined ? undefined : Math.max(0, s.tick - onset) / HZ;
-    let before: number | undefined;
+    const off = this.lost; off.length = 0; if (r) for (const w of this.idx?.wounds.get(b.id) ?? []) if (w.off && w.tick <= s.tick && isLimb(w.part)) off.push({ part: w.part, age: (s.tick - w.tick) / HZ });
+    let before: number | undefined; const leg = legless(off, fell);
     if (r && b.slot >= 0 && (fell !== undefined || isAct(a[8]))) {
-      const t = (fell !== undefined ? onset! : s.tick - actAge(a[8])) - 5;
+      const t = s.tick - (fell === undefined ? actAge(a[8]) : (leg || fell) * HZ) - 5;
       if (t > b.born && pose(r, b.slot, t, frameAt(r, t), this.prior)) before = this.prior[8];
     }
-    const off = this.lost; off.length = 0; if (r) for (const w of this.idx?.wounds.get(b.id) ?? []) if (w.off && w.tick <= s.tick && isLimb(w.part)) off.push({ part: w.part, age: (s.tick - w.tick) / HZ });
     this.whose = b;
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
     const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, off, past: off.length ? this.past : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);

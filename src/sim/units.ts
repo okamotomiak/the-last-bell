@@ -19,7 +19,7 @@ import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 import { DRILL, rankOf } from './veterans.ts';
 import { railPose } from './railCrossing.ts';
-import { battered, collapse, crawls, CRUMBLES, haul, maim, partAt, rattle, soak, stagger, wrench, type Act } from './golem.ts';
+import { battered, collapse, crawls, CRUMBLES, haul, maim, partAt, rattle, SPARED, soak, stagger, touch, wrench, type Act } from './golem.ts';
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
 export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
@@ -71,6 +71,8 @@ export interface Person {
   leap?: { start: number; duration: number };
   sweep?: { start: number; duration: number; yaw: number; hit: boolean };
   mem: Record<string, number | string | null | undefined>;
+  /** What has struck a golem, when it last touched, and the most it brought. */
+  blows?: Map<string, { t: number; force: number; harm: number }>;
 }
 const UP = new Set<AgentState>(['fallen', 'recovering', 'down', 'climb']);
 export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
@@ -542,8 +544,9 @@ export class Units {
     if (golem) {
       // a stone in flight or the load of a trap brings all its weight and speed, however short the touch
       const heavy = thrown || (f.incoming && S.rigged(o) && velocity), force = heavy ? len(heavy) * o.rb.mass() : f.J, harm = battered(o, thrown ? f.J : Math.max(f.J, force)); if (harm < .5 || len(velocity) < .9) return false;
-      const at = f.at;
-      S.later(() => this.batter(u, harm, by, `Struck by ${label(by)}`, 'blow', at, velocity, force));
+      // a beam across the front meets the middle of its body first, but it is the stone the beam is nearest to that takes the blow
+      const near = !thrown && S.rigged(o) ? touch(this, u, o, 1) : null, at = near?.at ?? f.at;
+      S.later(() => this.batter(u, harm, by, `Struck by ${label(by)}`, 'blow', at, velocity, force, by, near?.part));
       return true;
     }
     if (len(velocity) < 0.9 || hard < S.T.balance) return false;
@@ -561,10 +564,13 @@ export class Units {
     return true;
   }
   /** A heavy blow on a golem lands on the limb nearest to where it hit, and enough force takes that limb off. A limb takes half the harm, until it goes. */
-  batter(u: Person, amount: number, by: string, how: string, kind: Harm, at: V3, dir: V3, force: number, thing = by) {
+  batter(u: Person, amount: number, by: string, how: string, kind: Harm, at: V3, dir: V3, force: number, thing = by, part = partAt(this, u, at)) {
     if (u.state === 'down' || u.b.gone) return;
-    const part = partAt(this, u, at), off = wrench(this, u, part, force, thing);
-    this.hurt(u, amount * (isLimb(part) ? .5 : 1) + (off ? 3 : 0), by, how, kind, part, dir, off);
+    // one stone that bounces or a beam that rests on it is one blow, at its hardest
+    const t = this.sim.tick, seen = u.blows ??= new Map(), old = seen.get(thing), was = old && t - old.t < 60 ? old : { t, force: 0, harm: 0 }, more = force - was.force, harm = amount - was.harm; was.t = t;
+    if (more <= 0 && harm <= 0) return; seen.set(thing, { t, force: Math.max(force, was.force), harm: Math.max(amount, was.harm) });
+    const off = wrench(this, u, part, force, Math.max(0, more), thing);
+    this.hurt(u, Math.max(0, harm) * (isLimb(part) ? .5 : 1) + (off ? 3 : 0), by, how, kind, part, dir, off);
     if (off) maim(this, u, part, dir, force, by);
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
@@ -668,7 +674,7 @@ export class Units {
   /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3, off = false) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return; if (u.type === 'golem') amount = soak(amount, kind);
-    const chip = u.type === 'golem' && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
+    if (off) amount = Math.min(amount, Math.max(.01, u.hp - SPARED)); const chip = u.type === 'golem' && !off && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
     const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
     if(u.b.animal==='bear')this.bears.interrupted(this,u,by);
     const attacker = S.body(by)?.animal;

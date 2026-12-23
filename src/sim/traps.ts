@@ -4,7 +4,7 @@ import { ZUP, add, arr, clamp, dot, len, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
 import { able, crushing, type Person } from './units.ts';
-import { LEAST } from './golem.ts';
+import { LEAST, touch } from './golem.ts';
 
 export interface OilSpill {
   cask: string;
@@ -312,6 +312,10 @@ export class Traps {
     const c = S.pos(b), a = rot(S.rotation(b), [0, b.dims[1] / 2, 0]), A = a[0] * a[0] + a[2] * a[2] || 1, by = b.parent!;
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down' || hit.has(u) || u === operator) continue;
+      if (u.type === 'golem') { // it is met by the feet that are drawn, and by force alone
+        const t = touch(S.units, u, b), force = t ? dot(velocity, t.into) * b.rb.mass() : 0; if (!t || force < LEAST) continue;
+        hit.add(u); S.units.batter(u, force / 900, by, 'Crushed by a rolling log', 'blow', t.at, velocity, force, b.id, t.part); if (u.hp > 0) S.units.topple(u, 'Bowled over by a rolling log', by); continue;
+      }
       const p = S.pos(u.b), k = clamp(((p[0] - c[0]) * a[0] + (p[2] - c[2]) * a[2]) / A, -1, 1);
       const y = c[1] + a[1] * k;
       const normal: V3 = [p[0] - c[0] - a[0] * k, clamp(y, p[1] - u.hh, p[1] + u.hh) - y, p[2] - c[2] - a[2] * k];
@@ -321,14 +325,12 @@ export class Traps {
       // doesn't add speed, nor does a previous drop after the log lands.
       const approach = gap < 0.1 ? speed : dot(velocity, normal) / gap;
       const strength = approach * (b.rb.mass() / u.mass) ** 0.75;
-      const force = approach * b.rb.mass(), golem = u.type === 'golem';
-      if (golem ? force < LEAST : strength < S.T.balance) continue;
+      if (strength < S.T.balance) continue;
       hit.add(u);
       // A standard rack at running speed still deals two HP to ordinary troops.
       const damage = Math.max(1, Math.round(strength / 4.25), crushing(b.rb.mass(), approach, S.T.crush));
       S.units.fling(u, velocity, b.rb.mass());
-      if (golem) S.units.batter(u, force / 900, by, 'Crushed by a rolling log', 'blow', [c[0] + a[0] * k, y, c[2] + a[2] * k], velocity, force, b.id);
-      else S.units.hurt(u, damage, by, 'Crushed by a rolling log', 'blow', undefined, velocity);
+      S.units.hurt(u, damage, by, 'Crushed by a rolling log', 'blow', undefined, velocity);
       if (u.hp > 0 && u.state !== 'fallen' && u.state !== 'recovering') S.units.topple(u, 'Bowled over by a rolling log', by);
     }
     return true;

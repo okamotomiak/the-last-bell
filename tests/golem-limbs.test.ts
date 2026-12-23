@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as T from 'three';
 import { RAPIER, D, yard, posts, man, Simulation } from './people.lab.ts';
-import { ACT, CONTACT, CRAWL, GOLEM_POSE, HAUL, PLANT, crawls, partAt } from '../src/sim/golem.ts';
+import { ACT, CONTACT, CRAWL, GOLEM_POSE, HAUL, PLANT, CRUMBLES, SPARED, crawls, partAt } from '../src/sim/golem.ts';
 import { armsLeft, effects, legsLeft, lost, readScars, woundText, type Limb, type Scar } from '../src/sim/wounds.ts';
 import type { V3 } from '../src/sim/model.ts';
 import type { Person } from '../src/sim/units.ts';
@@ -17,29 +17,36 @@ const bring = (s: Simulation, x: number, z: number) => { const g = s.units.recru
 const field = (f: (s: Simulation, g: Person) => void, bp = D('timber', [])) => { const s = new Simulation(RAPIER, bp, yard([])); try { settle(s); f(s, bring(s, 0, 8)); } finally { s.free(); } };
 /** Takes a limb off with a blow of its own. */
 const cut = (s: Simulation, g: Person, limb: Limb, dir: V3 = [0, 0, 1]) => {
-  const arm = limb.startsWith('arm'), low = crawls(g), side = (limb.endsWith('L') ? 1 : -1) * .5, fore = low ? arm ? .4 : -.5 : 0, sn = Math.sin(g.yaw), cs = Math.cos(g.yaw), at: V3 = [g.x + cs * side + sn * fore, s.units.feet(g) + (low ? .8 : arm ? 3 : 1), g.z - sn * side + cs * fore];
+  const arm = limb.startsWith('arm'), low = crawls(g), side = (limb.endsWith('L') ? 1 : -1) * (arm ? low ? 1.9 : 1.75 : low ? .65 : 1.05), fore = low ? arm ? .7 : -1.4 : 0, sn = Math.sin(g.yaw), cs = Math.cos(g.yaw), at: V3 = [g.x + cs * side + sn * fore, s.units.feet(g) + (low ? arm ? 1 : .45 : arm ? 2.8 : 1), g.z - sn * side + cs * fore];
   s.units.batter(g, 1, 'x', 'Hit', 'blow', at, dir, 5000, `stone-${limb}`);
 };
 const throwAt = (s: Simulation, g: Person, x: number, y: number, kg: number, pace: number) => { s.boulder([g.x + x, y, g.z - 4], [0, 1, pace], kg, 'home'); settle(s, 40); };
 
 test('a heavy stone takes the limb nearest to where it lands, and the same throw takes the same limb', () => {
-  for (const [x, y, limb] of [[.4, 3, 'armR'], [-.4, 3, 'armL'], [.4, 1, 'legR'], [-.4, 1, 'legL']] as const) field((s, g) => { throwAt(s, g, x, y, 140, 14); assert.deepEqual(g.wounds.filter(w => w.off).map(w => w.part), [limb]); });
-  field((s, g) => { throwAt(s, g, 0, 3, 140, 14); assert.ok(g.hp < g.maxHp); assert.equal(g.wounds.filter(w => w.off).length, 0, 'the chest only hurts'); });
+  for (const [x, y, limb] of [[1.3, 3, 'armR'], [1.9, 2.6, 'armR'], [-1.6, 3, 'armL'], [1.1, 1, 'legR'], [-1.1, 1, 'legL']] as const) field((s, g) => { throwAt(s, g, x, y, 140, 14); assert.deepEqual(g.wounds.filter(w => w.off).map(w => w.part), [limb]); });
+  for (const x of [0, .4, .7]) field((s, g) => { throwAt(s, g, x, 3, 140, 14); assert.ok(g.hp < g.maxHp); assert.equal(g.wounds.filter(w => w.off).length, 0, `the chest only hurts, at ${x} m`); });
+  field((s, g) => { throwAt(s, g, 3.2, 3, 140, 14); assert.equal(g.hp, g.maxHp, 'past the arm is a miss'); });
 });
 test('one bolt cracks an arm, the second breaks it off, and a bolt never counts twice', () => field((s, g) => {
-  const at: V3 = [g.x + .5, 3, g.z - .6], shot = (thing: string) => s.units.batter(g, 1, 'ballista-1', 'Hit', 'bolt', at, [0, 0, 38], 855, thing);
+  const at: V3 = [g.x + 1.75, 2.8, g.z], shot = (thing: string) => s.units.batter(g, 1, 'ballista-1', 'Hit', 'bolt', at, [0, 0, 38], 855, thing);
   shot('bolt-1'); shot('bolt-1'); assert.ok(!lost(g.wounds, 'armR')); shot('bolt-2'); assert.ok(lost(g.wounds, 'armR'));
 }));
 test('arrows, crossbows, blades, spikes, fire and its own rubble never take a limb', () => field((s, g) => {
   g.hp = g.maxHp = 1e6; for (const how of ['arrow', 'bolt', 'cut', 'spike', 'burn'] as const) for (let i = 0; i < 40; i++) s.units.hurt(g, 2, 'x', 'Hit', how, 'armL');
-  for (let i = 0; i < 40; i++) s.units.batter(g, 1, 'x', 'Hit', 'blow', [g.x + .5, 3, g.z], [0, 0, 1], 440, `small-${i}`);
+  for (let i = 0; i < 40; i++) s.units.batter(g, 1, 'x', 'Hit', 'blow', [g.x + 1.75, 2.8, g.z], [0, 0, 1], 440, `small-${i}`);
   assert.equal(g.wounds.filter(w => w.off).length, 0);
 }));
 test('what a trap brings is judged by its force, not its name', () => {
   // a dropped load, made of the same pieces a player builds with
   for (const [r, off] of [[.24, true], [.06, false]] as const) field((s, g) => {
-    const b = s.make('load-1', '', 'log', [r, r * 6, r], [g.x + .5, 7, g.z - .5], [0, 0, 0, 1], false, { side: 'home' }); s.rigged = x => x === b; const kg = b.rb.mass(); b.rb.setLinvel({ x: 0, y: -7, z: 0 }, true); settle(s, 60);
+    const b = s.make('load-1', '', 'log', [r, r * 6, r], [g.x + 1.6, 7, g.z + .3], [0, 0, 0, 1], false, { side: 'home' }); s.rigged = x => x === b; const kg = b.rb.mass(); b.rb.setLinvel({ x: 0, y: -7, z: 0 }, true); settle(s, 60);
     assert.equal(g.wounds.some(w => w.off), off, `${kg.toFixed(0)} kg: ${JSON.stringify(g.wounds)}`);
+  });
+});
+test('a beam swung across at knee height takes a leg, and at chest height only hurts', () => {
+  for (const [y, off] of [[.95, 'leg'], [3, '']] as const) field((s, g) => {
+    const b = s.make('beam-1', '', 'board', [3, .3, .3], [g.x, y, g.z - 2], [0, 0, 0, 1], false, { side: 'home' }); s.rigged = x => x === b; (s as unknown as { hanging: Set<string> }).hanging.add(b.id); b.rb.setGravityScale(0, true); b.rb.setLinvel({ x: 0, y: 0, z: 1600 / b.rb.mass() }, true); settle(s, 90);
+    const gone = g.wounds.filter(w => w.off).map(w => w.part.slice(0, 3)); assert.ok(g.hp < g.maxHp); if (off) assert.deepEqual(gone, [off]); else assert.ok(!gone.includes('leg'), gone.join());
   });
 });
 test('with one arm it still strikes, with less behind it, and never slams the ground', () => {
@@ -58,6 +65,15 @@ test('without a leg it crashes down on whoever is in front, then hauls itself on
     assert.ok(g.b.col.halfHeight() * 2 + g.r * 2 < 2.4, 'shots over its back miss');
   }, bp);
 });
+test('losing a second limb on the way down does not stop the fall', () => {
+  for (const wait of [10, 40]) for (const next of ['armL', 'legR'] as Limb[]) field((s, g) => {
+    g.hp = g.maxHp = 100; cut(s, g, 'legL'); settle(s, wait); cut(s, g, next); settle(s, ACT.crash + 60); const what = `${next} after ${wait}`;
+    assert.equal(s.drain().events.filter(e => e.type === 'slam' && /crashed down/.test(e.observed)).length, 1, what); assert.ok(g.b.col.halfHeight() * 2 + g.r * 2 < 2.4, `${what}: ${(g.b.col.halfHeight() * 2 + g.r * 2).toFixed(2)} m tall`);
+  });
+});
+test('the blow that breaks a limb leaves it the strength to go on without', () => field((s, g) => {
+  g.hp = SPARED + 1; cut(s, g, 'legL'); assert.ok(g.hp >= SPARED, `${g.hp}`); g.hp = 2; cut(s, g, 'armL'); assert.ok(g.hp > 0 && g.hp < 2, 'but gives none back');
+}));
 test('too many limbs gone and it is finished, through the ordinary collapse', () => {
   for (const limbs of [['armL', 'armR', 'legL'], ['legL', 'legR', 'armR']] as Limb[][]) field((s, g) => { for (const l of limbs.slice(0, 2)) { cut(s, g, l); g.hp = g.maxHp; settle(s, 5); assert.notEqual(g.state, 'down'); } cut(s, g, limbs[2]); settle(s, 3); assert.equal(g.state, 'down'); });
   field((s, g) => { cut(s, g, 'legL'); cut(s, g, 'legR'); settle(s, 5); assert.notEqual(g.state, 'down', 'two arms still drag it'); });
@@ -67,7 +83,7 @@ test('the limb is one heavy body that flies along the blow, lands and stays', ()
   const p = s.pos(b); assert.ok(p[2] - z > 1, `flew ${(p[2] - z).toFixed(1)}`); assert.ok(p[1] < 1); assert.ok(!b.gone); assert.ok(!lost(g.wounds, 'legL'));
 }));
 test('a limb that is gone cannot be hit, and a save remembers it', () => field((s, g) => {
-  cut(s, g, 'armR'); assert.notEqual(partAt(s.units, g, [g.x + .5, 3, g.z]), 'armR');
+  cut(s, g, 'armR'); assert.notEqual(partAt(s.units, g, [g.x + 1.75, 2.8, g.z]), 'armR');
   const kept = readScars(JSON.parse(JSON.stringify(g.wounds)))!; assert.ok(lost(kept, 'armR')); assert.deepEqual(readScars([{ part: 'armL', how: 'blow' }]), [{ part: 'armL', how: 'blow' }], 'older saves read as before');
   s.units.hurt(g, 3, 'x', 'Hit', 'blow', 'armR'); assert.equal(g.wounds.filter(w => w.part === 'armR').length, kept.filter(w => w.part === 'armR').length);
 }));
@@ -95,7 +111,7 @@ test('hauling: a planted fist stays where it is while the bulk comes up to it', 
     const path = [0]; for (let t = 1; t < 8 * HAUL; t++) { const p = t / HAUL % 1; path.push(path[t - 1] + (p < PLANT ? 0 : .5 / 60 * 2 / (1 - PLANT) * Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) ** 2)); }
     let slide = 0, jump = 0, low = 9, high = 0; const was: Record<string, T.Vector3> = {};
     for (let t = 3 * HAUL; t < 7 * HAUL; t++) {
-      show(t, path[t], { off: off(limbs, 20), aux: CRAWL + t / HAUL / 2 % 1 * .999, past: (ago, out) => { const i = Math.max(0, t - ago), a = Math.floor(i); out.set([0, 0, path[a] + (path[Math.min(a + 1, path.length - 1)] - path[a]) * (i - a), 0]); return true; } });
+      show(t, path[t], { off: off(limbs, 20), aux: CRAWL + t / HAUL / 2 % 1 * .999, past: (ago, out) => { const i = Math.max(0, t - ago), a = Math.floor(i); out.set([0, 0, path[a] + (path[Math.min(a + 1, path.length - 1)] - path[a]) * (i - a), 0, CRAWL + i / HAUL / 2 % 1 * .999]); return true; } });
       const p = t / HAUL % 1, lead = limbs.length > 1 ? 'R' : Math.floor(t / HAUL) % 2 ? 'L' : 'R';
       for (const k of limbs.length > 1 ? ['R'] : ['L', 'R']) { const f = bone(`${k}Fist`), d = was[k] ? f.distanceTo(was[k]) : 0; if (k !== lead || p > PLANT + .03) { slide = Math.max(slide, d); high = Math.max(high, f.y); } jump = Math.max(jump, d); low = Math.min(low, f.y); was[k] = f; }
     }
@@ -111,6 +127,30 @@ test('nothing pops when a limb goes, when it falls or when it dies on the ground
   for (const k of ['stamp', 'barge'] as const) assert.ok(run(ACT[k] + 40, t => ({ off: off(['armL', 'armR'], 9), aux: act(k, t) }), ['Pelvis', 'Ribcage', 'Brow', 'LSole', 'RSole']) < 16, k);
   assert.ok(run(ACT.grab + 40, t => ({ off: off(['legL'], 9), aux: act('grab', t) }), names.slice(0, 5)) < 16);
   assert.ok(run(200, t => ({ off: off(['legL'], 9 + t / 60), ...(t > 20 && { fell: (t - 20) / 60 }) }), names.slice(0, 5)) < 8);
+});
+/** Two hauls and a bit, then something else: the pose at every tick, and drawing it from them alone. */
+const haulThen = (cutAt: number, next: (t: number) => number, limbs: Limb[], n = 260) => {
+  const at = 3 * HAUL + cutAt, code: number[] = [], path = [0]; for (let t = 0; t < at + n; t++) { const p = t / HAUL % 1; code.push(t < at ? CRAWL + t / HAUL / 2 % 1 * .999 : next(t - at)); path.push(path[t] + (t >= at || p < PLANT ? 0 : .5 / 60 * 2 / (1 - PLANT) * Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) ** 2)); }
+  const draw = (t: number, o: Partial<Told> = {}) => show(t, path[t], { off: off(limbs, 20 + t / 60), aux: code[t], past: (ago, out) => { const i = Math.max(0, Math.round(t - ago)); out.set([0, 0, path[i], 0, code[i]]); return true; }, ...o }); return { at, draw, end: at + n };
+};
+test('whatever cuts a haul short, the head and fists carry on from where they were, and a jump in the replay shows the same', () => {
+  const nexts: Record<string, (t: number) => number> = { grab: t => t < ACT.grab ? GOLEM_POSE.grab + t / ACT.grab * .999 : 0, stagger: t => t < ACT.stagger ? GOLEM_POSE.stagger + t / ACT.stagger * .999 : 0, rest: () => 0, 'rest then grab': t => t < 6 ? 0 : GOLEM_POSE.grab + Math.min(.99, (t - 6) / ACT.grab) };
+  for (const limbs of [['legL'], ['legR', 'armL']] as Limb[][]) for (const [name, next] of Object.entries(nexts)) for (const phase of [10, 20, 35, 60, 80, 120]) {
+    const h = haulThen(phase, next, limbs, 200), names = ['Brow', 'Pelvis', 'RFist', ...limbs.length < 2 ? ['LFist'] : []], kept = new Map<number, T.Vector3[]>(), what = `${limbs} ${name} at ${phase}`; let head = 0, fist = 0, apart = 0;
+    for (let t = h.at - 20; t < h.end; t++) { h.draw(t); const p = names.map(bone), was = kept.get(t - 1); kept.set(t, p); if (was) p.forEach((q, i) => { const v = q.distanceTo(was[i]) * 60; if (i < 2) head = Math.max(head, v); else fist = Math.max(fist, v); }); }
+    for (const t of [40, 21, 8, 1, -3, 100].map(x => h.at + x)) { h.draw(t); names.forEach((n, i) => { apart = Math.max(apart, bone(n).distanceTo(kept.get(t)![i])); }); }
+    assert.ok(head < 8, `${what}: head ${head.toFixed(1)} m/s`); assert.ok(fist < 17, `${what}: fist ${fist.toFixed(1)} m/s`); assert.ok(apart < .02, `${what}: ${(apart * 100).toFixed(0)} cm apart`);
+  }
+});
+test('killed on the way down it finishes the one fall, and its head rests on the ground until it crumbles', () => {
+  for (const wait of [10, 30, 60, 75, 85, 95, 110, 160]) {
+    let last = 9, low = 9, fast = 0, was: T.Vector3 | undefined; const crash = (t: number) => t < ACT.crash ? GOLEM_POSE.crash + t / ACT.crash * .999 : 0;
+    for (let t = 1; t < wait + CRUMBLES - 40; t++) {
+      const dead = t >= wait; show(t, 0, { off: off(['legL'], t / 60), aux: dead ? 5 : crash(t), before: 0, ...(dead && { fell: (t - wait) / 60 }), past: (ago, out) => { const i = Math.max(0, t - ago); out.set([0, 0, 0, 0, i >= wait ? 5 : crash(i)]); return true; } });
+      const b = bone('Brow'); if (was) fast = Math.max(fast, b.distanceTo(was) * 60); was = b; if (dead) { assert.ok(b.y < last + .03, `${wait}: it rises at ${t - wait}, ${last.toFixed(2)} to ${b.y.toFixed(2)} m`); last = Math.min(last, b.y); } low = Math.min(low, b.y);
+    }
+    assert.ok(low > .2, `${wait}: head at ${low.toFixed(2)} m`); assert.ok(fast < 14, `${wait}: ${fast.toFixed(1)} m/s`); assert.ok(bone('RElbow').y < .75, `the arms lie down too, elbow at ${bone('RElbow').y.toFixed(2)} m`);
+  }
 });
 test('the drawn limb starts from the shoulder it left, and every limb is cut from the model', () => {
   for (const l of ['armL', 'armR', 'legL', 'legR'] as const) {

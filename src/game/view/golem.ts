@@ -8,7 +8,7 @@ import { uniforms } from './material.ts';
 import { ACT, CONTACT, CRUMBLES, FALLS, GOLEM_POSE, type Act } from '../../sim/golem.ts';
 import { HZ } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
-import { Bent, Severed, isHaul, jointOf, lying, stump, type Loss, type Past } from './golemLimbs.ts';
+import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past } from './golemLimbs.ts';
 
 /** The model is 2.85 m tall and the golem 4.7 m. */
 export const SCALE = 1.65;
@@ -18,21 +18,20 @@ const CLIPS = ['Idle', 'Awaken', 'Walk', 'Strike', 'StrikeL', 'Stagger', 'Quake'
 type Clip = typeof CLIPS[number];
 const LENGTH: Record<Clip, number> = { Idle: 3.5, Awaken: 4, Walk: 3, Strike: 3, StrikeL: 3, Stagger: 1.5, Quake: 5, Fall: 2.5 };
 const OF: Record<Act, Clip> = { awaken: 'Awaken', strike: 'Strike', quake: 'Quake', stagger: 'Stagger', torn: 'Stagger', crash: 'Fall', grab: 'Idle', stamp: 'Idle', barge: 'Idle' };
-const ACTS = new Map((Object.keys(ACT) as Act[]).map(a => [GOLEM_POSE[a], a]));
 const smooth = T.MathUtils.smoothstep;
 
 export interface Pose { clip: Clip; time: number; weight: number }
 /** What the recording says about one golem at one moment. `before` is the pose code and progress just ahead of the current act. */
 export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past }
-const act = (aux: number) => ACTS.get(Math.floor(aux + 1e-3));
-const part = (aux: number) => Math.max(0, aux - Math.floor(aux + 1e-3));
 
 /** Which clips to show, where in them, and how much of each. Weights add up to one. */
 export function poses(o: Told): Pose[] {
+  // killed after it lost a leg, it goes on falling just as it was, or is already flat
+  const leg = legless(o.off ?? [], o.fell); if (o.fell !== undefined && leg) o = { ...o, fell: undefined, speed: 0, aux: leg * HZ < ACT.crash ? GOLEM_POSE.crash + leg * HZ / ACT.crash : 0 };
   const stride = smooth(o.speed, .08, .55), rest: Pose[] = [
     { clip: 'Walk', time: (o.walked / STRIDE_M % 1) * LENGTH.Walk, weight: stride },
     { clip: 'Idle', time: o.seconds % LENGTH.Idle, weight: 1 - stride }];
-  const kind = act(o.aux), down = o.fell !== undefined && lying(o.off ?? [], o.fell) < .5; if (!down && o.fell !== undefined) return [{ clip: 'Idle', time: 0, weight: 1 }]; // already flat, it only goes slack
+  const kind = act(o.aux), down = o.fell !== undefined;
   // the clip swings the right arm, so without that one it is played in a mirror
   const of = (a: Act): Clip => a === 'strike' && o.off?.some(l => l.part === 'armR') ? 'StrikeL' : OF[a], when = (a: Act, u: number) => a === 'crash' ? Math.min(1, u / CONTACT.crash * .7) * LENGTH.Fall : u * LENGTH[OF[a]];
   if (!kind && !down) return rest.filter(p => p.weight > 0);
@@ -192,10 +191,10 @@ export class Golems {
   draw(x: number, floor: number, z: number, yaw: number, o: Told, hp: number, ghost: number, heat: number, sel: boolean, reduced: boolean, id = '', tick = 0): number | undefined {
     if (!this.kit) { this.request(); return; }
     let g = this.pool[this.used++]; if (!g) { this.pool.push(g = new Golem(this.kit)); this.group.add(g.root); }
-    const power = runes(o, hp), sink = o.fell === undefined ? 0 : .3 * smooth(o.fell, 1.2, 2.3) + .7 * smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ); // its weight presses it into the earth, and then it falls apart
+    const power = runes(o, hp), early = legless(o.off ?? [], o.fell) ? 0 : .3, sink = o.fell === undefined ? 0 : early * smooth(o.fell, 1.2, 2.3) + (1 - early) * smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ); // its weight presses it into the earth, and then it falls apart
     g.root.visible = true; g.root.position.set(x, floor - .02 - sink * 1.4, z); g.root.quaternion.setFromAxisAngle(UP, yaw); g.root.scale.setScalar(SCALE);
     g.show(poses(o), power, hp, reduced ? 0 : .004 + .009 * smooth(o.speed, .1, 1) + (act(o.aux) ? .01 : 0), reduced ? .5 : 1); g.tint(ghost, heat, sel); this.by.set(id, g);
-    const kind = act(o.aux); g.bent.apply({ off: o.off ?? [], kind, part: part(o.aux), hauling: isHaul(o.aux) && o.fell === undefined, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, tick, id }, stump, power);
+    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, tick }, stump, power);
     return power;
   }
   /** A limb that came off. False while the model is on its way. */

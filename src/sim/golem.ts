@@ -1,11 +1,11 @@
 // The forest golem: slow, enormously heavy, and only siege stones, bolts and falling loads really hurt it.
 // It commits to one act at a time. The act and its progress travel in the ordinary pose channel, so replays need nothing new.
 import { label, type V3 } from './model.ts';
-import { armsLeft, isLimb, legsLeft, lost, type Harm, type Limb, type Part } from './wounds.ts';
+import { LIMBS, PARTS, armsLeft, isLimb, legsLeft, lost, type Harm, type Limb, type Part } from './wounds.ts';
 import type { Body } from './sim.ts';
 import type { Person, Units } from './units.ts';
 import { ANIM, HZ } from './tune.ts';
-import { axisQ, clamp, dist, qmul, v, yawQ } from './math.ts';
+import { add, along, arr, axisQ, clamp, dist, dot, len, mul, qmul, qo, rot, sub, v, yawQ } from './math.ts';
 import { isPiece, isRigid } from './sim.ts';
 import { chopTime, nearest } from './raiders.ts';
 
@@ -27,9 +27,11 @@ export const battered = (o: Body, J: number) => o.kind === 'boulder' || o.kind =
 
 // ---- limbs ----
 /** Newton seconds an arm or a leg takes before it comes off. A ballista bolt or a mangonel stone brings about 700 to 950, a catapult stone 2000. */
-export const STRENGTH = { arm: 1300, leg: 1500 };
+export const STRENGTH = { arm: 1300, leg: 1300 };
 /** Less than this only chips it, however often it lands. */
 export const LEAST = 450;
+/** The blow that breaks a limb is spent on the limb. It leaves the rest of the golem at least this much. */
+export const SPARED = 7;
 /** Ticks one arm takes to reach out, plant its fist and drag the body up to it. The body only moves in the second half. */
 export const HAUL = 100, PLANT = .42;
 /** Pose code while it hauls. The rest of the number runs through two hauls, the right arm first. */
@@ -42,38 +44,75 @@ export function haul(us: Units, u: Person) {
 }
 /** Middle of a limb as it hangs, from between the feet: out to its side, up and forward. Then how far it leans out. */
 export const HANGS = { arm: [1.72, 2.92, -.1, .55], leg: [.85, 1.15, -.25, .28] } as const;
-/** Its body is a capsule much narrower than the arms it is drawn with. This spreads a point on the one over the other. */
-const WIDE = 2.9;
-/** Middle of the shoulder to the fist, and hip to foot, as distance to its left and height. Then how thick. */
-const FRAME: [Part, number, number, number, number, number][] = [['head', 0, 4.3, 0, 4.4, .45], ['body', 0, 2.3, 0, 3.5, .8], ['armL', 1.5, 3.5, 1.95, 1.8, .45], ['armR', -1.5, 3.5, -1.95, 1.8, .45], ['legL', .6, 1.8, 1, .2, .5], ['legR', -.6, 1.8, -1, .2, .5]];
+type Line = { r: number; at: V3[] };
+interface Frame { head: Line; body: Line; arm: Line; leg: Line }
+/**
+ * Where its stone really is, read off the drawn body: lines so thick, through points so far to its left, up and forward from
+ * between its feet. The right side mirrors the left. The body it walks with is one narrow capsule, so what flies at it is held against these.
+ */
+const STAND: Frame = { head: { r: .5, at: [[0, 3.9, .7], [0, 4.2, .7]] }, body: { r: .92, at: [[0, 2.15, -.35], [0, 3.55, -.25]] }, arm: { r: .47, at: [[1.3, 3.55, -.3], [1.78, 2.8, -.5], [1.98, 1.85, .15]] }, leg: { r: .45, at: [[.65, 1.8, -.35], [1.05, 1.2, -.1], [1.15, .42, -.2]] } };
+/** Fists over its head, and then in the ground. */
+const RAISED: Frame = { ...STAND, arm: { r: .47, at: [[1.3, 3.75, -.4], [1.6, 4.45, -.4], [.95, 5, .2]] } };
+const BOWED: Frame = { head: { r: .5, at: [[0, 1.75, 1.6], [0, 2, 1.6]] }, body: { r: .85, at: [[0, 1.65, -.2], [0, 2.4, .7]] }, arm: { r: .47, at: [[1.3, 2.3, .9], [1.55, 1.45, .95], [1, .75, 1.6]] }, leg: STAND.leg };
 /** On the ground the arms are out in front, the head between them, and what is left of the legs trails behind. */
-const LOW: typeof FRAME = [['head', 0, 1.8, 0, 1.9, .4], ['body', 0, .7, 0, 1.1, .7], ['armL', 1.3, 1.4, 1.7, .3, .4], ['armR', -1.3, 1.4, -1.7, .3, .4]];
+const LOW: Frame = { head: { r: .4, at: [[0, .55, 1.35], [0, .7, 1.4]] }, body: { r: .75, at: [[0, .65, -.7], [0, 1.05, .7]] }, arm: { r: .45, at: [[1.3, 1.35, .5], [2.05, 1.2, .75], [2.3, .45, 1.4]] }, leg: { r: .35, at: [[.6, .45, -1.1], [.65, .4, -2.2]] } };
+/** The arm that strikes, as it comes through. */
+const SWUNG: Line = { r: .47, at: [[1.35, 3.5, -.2], [1.25, 3, .3], [.85, 2.8, 1.25]] };
 export const crawls = (u: Person) => u.type === 'golem' && legsLeft(u.wounds) < 2;
-/** The part of it nearest to a point on its surface. A limb that is gone cannot be hit again. */
-export function partAt(us: Units, u: Person, at: V3): Part {
-  const dx = at[0] - u.x, dz = at[2] - u.z, s = Math.sin(u.yaw), c = Math.cos(u.yaw), x = (dx * c - dz * s) * WIDE, y = at[1] - us.feet(u), low = crawls(u);
-  if (low && dx * s + dz * c < -.3) { const leg = x > 0 ? 'legL' : 'legR'; return lost(u.wounds, leg) ? 'body' : leg; }
-  let best: Part = 'body', near = Infinity;
-  for (const [part, x0, y0, x1, y1, r] of low ? LOW : FRAME) {
+/** Down on the ground. It is still upright while it falls. */
+export const lies = (u: Person) => crawls(u) && !(u.act?.kind === 'crash' && !u.act.hit);
+/** Every stretch of stone it still has. */
+function* stone(u: Person): Generator<[Part, V3, V3, number]> {
+  const k = u.act?.kind, p = u.poseT, F = lies(u) ? LOW : k === 'quake' && p > .1 && p < .75 ? p < .34 ? RAISED : BOWED : STAND, swings = k === 'strike' && p > .32 && p < .66 && (lost(u.wounds, 'armR') ? 'armL' : 'armR');
+  for (const part of PARTS) {
     if (lost(u.wounds, part)) continue;
-    const ex = x1 - x0, ey = y1 - y0, k = clamp(((x - x0) * ex + (y - y0) * ey) / (ex * ex + ey * ey), 0, 1), d = Math.hypot(x - x0 - ex * k, y - y0 - ey * k) - r;
-    if (d < near) { near = d; best = part; }
+    const { r, at } = part === swings ? SWUNG : part === 'head' || part === 'body' ? F[part] : F[part.startsWith('arm') ? 'arm' : 'leg'], m = part.endsWith('R') ? -1 : 1;
+    for (let i = 1; i < at.length; i++) yield [part, [at[i - 1][0] * m, at[i - 1][1], at[i - 1][2]], [at[i][0] * m, at[i][1], at[i][2]], r];
   }
+}
+/** The part of it nearest to a point. A limb that is gone cannot be hit again. */
+export function partAt(us: Units, u: Person, p: V3): Part {
+  const q = rot(yawQ(-u.yaw), [p[0] - u.x, p[1] - us.feet(u), p[2] - u.z]); let best: Part = 'body', near = Infinity;
+  for (const [part, a, b, r] of stone(u)) { const e = sub(b, a), d = dist(q, add(a, mul(e, clamp(dot(sub(q, a), e) / dot(e, e), 0, 1)))) - r; if (d < near) { near = d; best = part; } }
   return best;
 }
-/** Wears a limb down by a heavy blow and says whether it gives way. What it takes is the force alone, whatever brought it. */
-export function wrench(us: Units, u: Person, part: Part, force: number, by: string): part is Limb {
-  const o = us.sim.body(by);
+/** Where a body has run into it, or comes within `reach` of it: the part, the place, and the way in. */
+export function touch(us: Units, u: Person, b: Body, reach = 0) {
+  const S = us.sim, turn = yawQ(u.yaw), feet: V3 = [u.x, us.feet(u), u.z]; let hit: { part: Part; at: V3; into: V3 } | null = null, near = reach;
+  for (const [part, p, q, r] of stone(u)) {
+    const e = sub(q, p), c = b.col.contactShape(new S.R.Capsule(len(e) / 2, r), v(add(feet, rot(turn, mul(add(p, q), .5)))), qo(qmul(turn, along(e))), reach);
+    if (c && c.distance < near) { near = c.distance; hit = { part, at: arr(c.point1), into: arr(c.normal1) }; }
+  }
+  return hit;
+}
+/** Everything heavy that flies, swings or falls into it this tick: engine shots, boulders, and whatever a trap is built from. Its weight and speed alone decide what that does. */
+export function pelted(us: Units, u: Person) {
+  const S = us.sim; if (u.state === 'down' || u.b.gone) return;
+  for (const b of S.bodies) {
+    const bolt = b.kind === 'bolt', shot = bolt || b.kind === 'boulder'; if (b.gone || b.parent === u.id || !(shot || isPiece(b) || isRigid(b)) || !b.rb.isMoving()) continue;
+    const kg = b.rb.mass(), lin = arr(b.rb.linvel()), spin = arr(b.rb.angvel()), long = Math.max(...b.dims), c = S.pos(b);
+    if (kg * (len(lin) + len(spin) * long) < LEAST || Math.hypot(c[0] - u.x, c[2] - u.z) > 3.5 + long || !(shot || S.rigged(b))) continue;
+    const t = touch(us, u, b); if (!t) continue;
+    if (bolt) { S.engines.throwing.meet(b, u, t); continue; }
+    const [x, y, z] = sub(t.at, c), way = add(lin, [spin[1] * z - spin[2] * y, spin[2] * x - spin[0] * z, spin[0] * y - spin[1] * x]), pace = len(way), into = dot(way, t.into); if (into < .9) continue;
+    // a glancing touch brings only part of its force
+    const force = kg * pace * Math.min(1, 2 * into / pace), harm = battered(b, force), had = lost(u.wounds, t.part);
+    if (harm >= .5) us.batter(u, harm, b.id, `Struck by ${label(b.id)}`, 'blow', t.at, way, force, b.id, t.part);
+    // it goes on with what the limb left it, or stops dead on the stone and drops
+    b.rb.setLinvel(v(!had && lost(u.wounds, t.part) ? mul(lin, Math.max(.3, 1 - 1300 / force)) : sub(lin, mul(t.into, Math.max(0, dot(lin, t.into)) * (shot ? 1.2 : 1)))), true); b.rb.setAngvel(v(mul(spin, .5)), true);
+    S.engines.throwing.meet(b, u, t); if (u.hp <= 0) return;
+  }
+}
+/** Wears a limb down by what a blow adds and says whether it gives way. What it takes is the force alone, whatever brought it. */
+export function wrench(us: Units, u: Person, part: Part, force: number, more: number, by: string): part is Limb {
+  const o = us.sim.body(by), m = u.mem;
   // the wall it is tearing down only chips it, or it would lose its legs to every gate it walks through
   if (!isLimb(part) || force < LEAST || lost(u.wounds, part) || o?.parent === u.id || (o && isPiece(o) && !us.sim.rigged(o))) return false;
-  // one stone that bounces or a beam that rests on it is one blow, at its hardest
-  const m = u.mem, t = us.sim.tick, again = m.blowBy === by && t - Number(m.blowAt) < 60 ? Number(m.blow) : 0;
-  m.blowBy = by; m.blowAt = t; m.blow = Math.max(again, force); m[part] = Number(m[part] ?? 0) + Math.max(0, force - again);
-  return Number(m[part]) >= STRENGTH[part.startsWith('arm') ? 'arm' : 'leg'];
+  m[part] = Number(m[part] ?? 0) + more; return Number(m[part]) >= STRENGTH[part.startsWith('arm') ? 'arm' : 'leg'];
 }
 /** The limb flies off as one heavy stone, and the golem finds out what it has left. */
 export function maim(us: Units, u: Person, limb: Limb, dir: V3, force: number, by: string) {
-  const S = us.sim, arm = limb.startsWith('arm'), side = limb.endsWith('L') ? 1 : -1, feet = us.feet(u), sn = Math.sin(u.yaw), cs = Math.cos(u.yaw), low = legsLeft(u.wounds) < (arm ? 2 : 1);
+  const S = us.sim, arm = limb.startsWith('arm'), side = limb.endsWith('L') ? 1 : -1, feet = us.feet(u), sn = Math.sin(u.yaw), cs = Math.cos(u.yaw), falling = u.act?.kind === 'crash' && !u.act.hit, low = !falling && legsLeft(u.wounds) < (arm ? 2 : 1);
   const h = HANGS[arm ? 'arm' : 'leg'], [out, up, fore] = low ? arm ? [1.5, 1, 1] : [.9, .6, -1.4] : [Math.max(1.25, h[0]), h[1], h[2]], mass = arm ? 330 : 420, r = arm ? .4 : .42;
   const at: V3 = [u.x + cs * side * out + sn * fore, feet + up, u.z - sn * side * out + cs * fore], L = Math.hypot(dir[0], dir[2]) || 1, w = clamp(force / mass, 2.4, 6);
   const b = S.make(`limb-${limb}-${u.id}`, u.id, 'boulder', [r, 0, 0], at, qmul(yawQ(u.yaw), axisQ([0, 0, 1], side * h[3])), false, { mass, side: 'raid', shape: S.R.ColliderDesc.capsule(.5, r).setMass(mass).setFriction(.8) });
@@ -84,6 +123,7 @@ export function maim(us: Units, u: Person, limb: Limb, dir: V3, force: number, b
   if (arms + legs < 2 || (legs < 2 && !arms)) return us.hurt(u, 99, by, 'Broken to pieces');
   if (u.cap > 0) us.letGo(u);
   u.path = []; u.goal = null; u.plannedAt = -1; u.mem.steady = S.tick + (arm ? ACT.torn : ACT.crash) + 4 * HZ; u.mem.poise = 0;
+  if (falling) return us.note(u, 'hesitate', `Falling, its ${name} is gone too`); // it still has to come down
   if (!low) { begin(us, u, arm ? 'torn' : 'crash'); us.note(u, 'hesitate', arm ? `Reeling, its ${name} is gone` : `Falling, its ${name} is gone`); }
   else { u.act = undefined; begin(us, u, 'stagger'); us.note(u, 'hesitate', `Its ${name} is gone`); }
 }
@@ -95,14 +135,14 @@ function crash(us: Units, u: Person) {
 }
 /** Height of what is left standing up from the ground once it crawls. */
 const LYING = 2.1;
-/** A home crew with a bolt aims for an arm: the one already cracked, or its own side of the golem. */
-export function flank(u: Person, crew: number): V3 {
-  const l = lost(u.wounds, 'armL'), r = lost(u.wounds, 'armR'); if (crawls(u) || (l && r)) return [0, 0, 0];
-  const a = Number(u.mem.armL ?? 0), b = Number(u.mem.armR ?? 0), k = (r || (!l && (a === b ? crew % 2 : a > b)) ? 1 : -1) * .42;
-  return [Math.cos(u.yaw) * k, .25, -Math.sin(u.yaw) * k];
+/** Home crews aim for a limb, and all for the same one: the most cracked, or to begin with one that differs from golem to golem. */
+export function flank(u: Person): V3 {
+  if (lies(u)) return [0, 0, 0];
+  const worn = (l: Limb) => Number(u.mem[l] ?? 0), mine = ['armR', 'legL', 'armL', 'legR'] as Limb[], left = LIMBS.map((_, i) => mine[(u.seed + i) % 4]).filter(l => !lost(u.wounds, l)), l = left.reduce((a, b) => worn(b) > worn(a) ? b : a), [x, y, z] = STAND[l.startsWith('arm') ? 'arm' : 'leg'].at[1];
+  return rot(yawQ(u.yaw), [l.endsWith('R') ? -x : x, y - u.hh - u.r, z]);
 }
 /** Where to aim at someone: the middle of what there is to hit. */
-export const heart = (u: Person) => crawls(u) ? u.y - u.hh - u.r + LYING / 2 : u.y;
+export const heart = (u: Person) => lies(u) ? u.y - u.hh - u.r + LYING / 2 : u.y;
 
 function begin(us: Units, u: Person, kind: Act, yaw = u.yaw, to = u) {
   u.act = { kind, start: us.sim.tick, yaw, hit: false }; u.mem.job = kind; u.mem.jam = 0;

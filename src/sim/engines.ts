@@ -7,6 +7,7 @@ import { ENGINE, HZ, SETTLE, tickOf, timeOf } from './tune.ts';
 import { able, type Person } from './units.ts';
 import type { Blow, Body, Simulation } from './sim.ts';
 import { Throw, type Pick } from './engine-throw.ts';
+import { pelted } from './golem.ts';
 import { Roll, type Course } from './engine-roll.ts';
 
 /** Ground a loaded engine is about to hit. `eta` is the landing tick. People keep `r` clear of `to`, and of the line for flat shots. */
@@ -98,6 +99,7 @@ export class Engines {
       if (e.type === 'ram' || e.type === 'tower') this.rolling.drive(e); else if (e.type !== 'rocks') this.throwing.work(e);
     }
     this.throwing.fly(); this.lead();
+    for (const u of S.units.list) if (u.type === 'golem') pelted(S.units, u);
   }
   after() {
     this.throwing.land();
