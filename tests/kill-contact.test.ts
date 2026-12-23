@@ -73,9 +73,9 @@ test('a knight does not lean on his sword in the one he killed', () => {
 });
 
 /** A warg has an archer by the leg, stays or runs on after a while, and another one stands where it would be. */
-const bitten = (part: Wound['part'], who = 'archer') => (T: number) => scene([
+const bitten = (part: Wound['part'], who = 'archer', off = Infinity) => (T: number) => scene([
   { meta: { type: who as 'archer', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, .05 * s + .62 * s ** 3); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
-  { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: t => { const p = .55 + (t - T) / 49; return [0, .57, 1.3, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.strike + p * .999 : 0]; } },
+  { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: t => { const p = .55 + (t - T) / 49; return [0, .57, 1.3 + Math.max(0, t - T - off) * .06, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.strike + p * .999 : 0]; } },
   { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: () => [.3, .57, 1.5, AX(0, 1, 0, 2.9), 0] },
 ], { tick: T, part, how: 'cut' }, 'Struck by Warg 01');
 test('the jaws close on the shin or the forearm, well away from the trunk, and bring whoever it is down', () => {
@@ -310,7 +310,7 @@ test('a warg that drags someone stands on its paws and does not slide, and a jum
     paws.slice(0, 4).forEach((p, i) => { if (old[i]) { if (p.y < .06 && old[i].y < .06) { slide += Math.hypot(p.x - old[i].x, p.z - old[i].z); n++; } else if (p.y > .06 && old[i].y <= .06) set++; } old[i] = p; });
   }
   assert.ok(n > 100 && slide / n < .005, `${1000 * slide / n} mm a tick under a paw that stands`); assert.ok(set >= 8, `only ${set} steps back`);
-  const far = spot(studio(r).at(f.tick + 11).get('a torso')!).distanceTo(spot(s.at(f.tick + 11).get('a torso')!)); assert.ok(far < .12, `${far} m apart after a jump`);
+  const far = spot(studio(r).at(f.tick + 11).get('a torso')!).distanceTo(spot(s.at(f.tick + 11).get('a torso')!)); assert.ok(far < .07, `${far} m apart after a jump`);
 });
 
 test('a warg that comes in from the front knocks the shield up and out of its way instead of biting through it', () => {
@@ -343,4 +343,14 @@ test('the pool under someone beside the moat stops at the edge and does not vani
   const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head'); (r.scenario as { moats: unknown }).moats = [{ x0: .3, x1: 5, z0: -9, z1: 9 }]; const wide: number[] = [];
   const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), trails: new Map(), tone: { copy() { return this; }, lerp() { return this; } }, spurts() { }, put(_k: number, x: number, _y: number, z: number, size: number) { if (Math.hypot(x, z) < .1) wide.push(size); } }) as { blood(r: Recording, t: number): void };
   for (const t of [30, 60, 120, 200]) { const n = wide.length; fx.blood(r, f.tick + t); assert.ok(wide.length > n, `no pool ${t} ticks on`); } assert.ok(Math.max(...wide) * .85 <= .4, `${wide}`);
+});
+test('nothing of whoever is bitten jumps as a warg makes off with the limb early, and going back to just before shows what was there', () => {
+  const { r, t: T, f } = when(bitten('legL', 'archer', 36), f => f.off === 'legL'), s = studio(r), head = (t: number) => spot(s.at(t).get('a torso')!, 0, .4); assert.ok(f.tick < T + 74, `it holds on to ${f.tick - T}`);
+  const fresh = studio(bitten('legL', 'archer', 36)(T)), first: Vector3[] = []; let far = 0; for (let t = T - 40; t < f.tick + 20; t++) { first[t] = spot(fresh.at(t).get('a torso')!, 0, .4); if (t > f.tick - 5) far = Math.max(far, first[t].distanceTo(first[t - 1])); }
+  assert.ok(far < .12, `the chest jumps ${far} m in a tick`); let off = 0; for (let t = T - 40; t < f.tick; t++) off = Math.max(off, head(t).distanceTo(first[t])); assert.ok(off < .02, `seen again it is ${off} m elsewhere`);
+});
+test('the arms of someone cut in half go on moving while the legs still stand', () => {
+  const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); let old: Vector3 | undefined, far = 0, way = 0;
+  for (let t = T - 30; t < T + 12; t++) { const seen = s.at(t), hand = spot(seen.get('a fore')!, 0, -.25).applyMatrix4(seen.get('a torso')!.clone().invert()); if (old && t > T) { far = Math.max(far, hand.distanceTo(old)); if (t < T + 8) way += hand.distanceTo(old); } old = hand; }
+  assert.ok(far < .14, `a hand jumps ${far} m in a tick`); assert.ok(way > .1, `it is held still: ${way} m`);
 });

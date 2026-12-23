@@ -92,16 +92,16 @@ function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
 }
 /** The last jerk that goes through a body as the warg gets away with the limb. */
 function ripped(f: Fate, tick: number) {
-  const u = tick - f.tick; if (!f.off || u < -3 || u > 45) return; const a = seg(u, -3, 2) * Math.exp(-Math.max(0, u) / 11), w = Math.cos(u * .34), b = seg(u, 0, 7) * Math.exp(-u / 14);
+  const u = tick - f.tick; if (!f.off || u < 0 || u > 45) return; const late = Math.max(0, u - 5), a = seg(u, -1, 5) * Math.exp(-late / 11), w = Math.cos(late * .34), b = seg(u, 0, 7) * Math.exp(-u / 14);
   J[TP] += .4 * a * w; J[HP] -= .35 * a * w; J[TY] += .3 * a * Math.sin(u * .3);
-  if (f.off !== 'armR') { J[RX] -= 1.1 * a * w; J[RZ] -= .5 * a; J[RE] -= .5 * a; } if (f.off !== 'armL') { J[LX] -= .9 * a * w; J[LZ] += .5 * a; J[LE] -= .5 * a; }
+  if (f.off !== 'armR') { J[RX] -= .6 * a * w; J[RZ] -= .1 * a; J[RE] -= .5 * a; } if (f.off !== 'armL') { J[LX] -= .5 * a * w; J[LZ] += .1 * a; J[LE] -= .5 * a; }
   if (f.off !== 'legR') { J[RH] -= .35 * b; J[RK] += .6 * b; } if (f.off !== 'legL') { J[LH] -= .3 * b; J[LK] += .5 * b; }
 }
 /** Ticks from a deck's blow until nothing holds a body up under it any longer: no time at all without a head, a moment with a broken neck, and the rest are spent sooner or later. */
 export const spent = (f: Fate) => f.burst || f.off === 'head' ? 2 : f.neck !== undefined ? f.neck - f.tick : 100;
 /** A deck can hang for a second on whoever it struck, on its ropes and against its posts. As long as it does and the battle has them on their feet, they are stooped under it with their hands against the boards, and sink as it does. `over` is how high it still is. */
 export function bearing(e: ArrayLike<number>, f: Fate, tick: number, over: number, seed: number) {
-  if (!f.flat || f.slow || f.burst || f.off === 'head') return; const on = tick - f.tick, k = seg(over, .8, 1.5) * seg(Math.abs(e[5]) / Math.hypot(e[4], e[5], e[6]), .5, .9) * (1 - seg(on, spent(f), spent(f) + 14)) * seg(on, 0, 7); if (k <= 0) return;
+  if (!f.flat || f.slow || f.burst || f.off === 'head') return; const on = tick - f.tick, k = seg(over, .8, 1.5) * seg(Math.abs(e[5]) / Math.hypot(e[4], e[5], e[6]), .5, .9) * (1 - seg(on, spent(f), spent(f) + 24)) * seg(on, 0, 7); if (k <= 0) return;
   // the blow takes them down first, then the knees go a little further with every tremble
   const sag = .55 * Math.sin(Math.PI * seg(on, 0, 26)) + .5 * seg(on, 16, 90), shake = .07 * Math.sin(on * .9 + seed * 9), way = seed < .5 ? -1 : 1, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
   set(HY, -.06 - .1 * sag); set(TP, .3 + .3 * sag + shake); set(TR, way * .16); set(TY, way * .2); set(HP, .5); set(HW, way * .5);

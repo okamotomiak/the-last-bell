@@ -50,8 +50,8 @@ export function dragged(r: Recording, f: Fate, slot: number, tick: number) {
   const m = f.maul!, end = f.off ? f.tick : m.from + WRING, b = indexOf(r).slot.get(m.by), t = Math.min(tick, end); push.x = push.z = 0;
   if (b === undefined || !pose(r, b, m.from, frameAt(r, m.from), P)) return push; let x = P[0], z = P[2]; if (f.at) { const ax = x - f.at[0], az = z - f.at[2], n = Math.hypot(ax, az) || 1, by = backed(f, t); x += ax / n * by; z += az / n * by; } if (!pose(r, slot, t, frameAt(r, t), P)) return push;
   // as they tip over, the hips go the other way from the head
-  const h = m.part === 'body' || m.part === 'head' ? 0 : .6, dx = x - P[0] + h * (P[3] * P[4] - P[6] * P[5]), dz = z - P[2] + h * (P[4] * P[5] + P[6] * P[3]), d = Math.hypot(dx, dz) || 1, [least, most] = m.part[0] === 'l' ? [.46, .52] : m.part[0] === 'a' ? [.36, .42] : [.1, .1], gap = d - muzzle(d, f, t), by = (gap - clamp(gap, least, most)) * smooth(tick, m.from, m.from + 7) * (1 - smooth(tick, end, end + 110)), side = .12 * wring(f, tick) * (1 - smooth(tick, end, end + 12)), tug = f.off ? .14 * smooth(tick, end - 9, end + 1) * (1 - smooth(tick, end + 8, end + 70)) : 0;
-  // and it comes along a little as the limb goes
+  const h = m.part === 'body' || m.part === 'head' ? 0 : .6, dx = x - P[0] + h * (P[3] * P[4] - P[6] * P[5]), dz = z - P[2] + h * (P[4] * P[5] + P[6] * P[3]), d = Math.hypot(dx, dz) || 1, [least, most] = m.part[0] === 'l' ? [.46, .52] : m.part[0] === 'a' ? [.36, .42] : [.1, .1], gap = d - muzzle(d, f, t), by = (gap - clamp(gap, least, most)) * smooth(tick, m.from, m.from + 7) * (1 - smooth(tick, end, end + 110)), side = .12 * wring(f, tick) * (1 - smooth(tick, end, end + 12)), tug = f.off ? .14 * smooth(tick, end - 1, end + 8) * (1 - smooth(tick, end + 12, end + 70)) : 0;
+  // and it comes along a little as the limb goes. Nothing may set out before that: a warg that is off early is not known to be until it is
   push.x = dx / d * (by + tug) + dz / d * side; push.z = dz / d * (by + tug) - dx / d * side; return push;
 }
 const spot = new Float32Array(POSE), push = { x: 0, z: 0 };
