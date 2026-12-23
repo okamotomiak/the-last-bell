@@ -616,9 +616,9 @@ function fells(e: number[], f: Fate, tick: number, over: number, seed: number, l
 function sprawl(by: number, seed: number) { for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(seed, i)), by); }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
 const PARTED = .14;
-/** The upper half is off the legs in five ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
+/** The upper half is off the legs in seven ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
 function dropped(f: Fate, y: number, tick: number, K: number) {
-  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 5) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
+  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 7) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
   return Math.min(up, Math.max(g + .2 * K, g + .92 * K - 6.8 * ((t - 3) / 60) ** 2));
 }
 /** Legs with nothing on them stand for so long, in seconds, before the knees give. The half above them does not wait. */
