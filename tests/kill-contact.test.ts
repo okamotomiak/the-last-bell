@@ -534,3 +534,7 @@ test('a blade that is about to cut somebody in half is not whipped across his sh
   const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r);
   for (let t = T - 30; t < T - 12; t++) { const tip = spot(s.at(t).get('b longsword')!, 0, 0, 1.17); assert.ok(tip.z > .42, `the point is ${tip.z} m from the middle of him ${T - t} ticks before`); }
 });
+test('those who live shout lower just after somebody died badly, and as loud as ever later', () => {
+  const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head');
+  assert.equal(gore.hush(r, f.tick - 2), 1); assert.ok(gore.hush(r, f.tick + 60) < .5); assert.equal(gore.hush(r, f.tick + 200), 1);
+});

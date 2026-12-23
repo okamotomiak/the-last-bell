@@ -251,6 +251,11 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   return f.flat || m || f.cues.some(c=>c[1]==='maul') || parted(f) || f.neck !== undefined || Object.keys(f.broken).length ? f : undefined;
 }
 
+/** How loud those who live may shout, 0 to 1: for two seconds and a half after somebody died badly they do not drown it. */
+export function hush(r: Recording, tick: number) {
+  for (let i = since(r.events, tick); --i >= 0 && r.events[i].tick > tick - 2.5 * HZ;) if (r.events[i].type === 'down' && fateAt(r, r.events[i].id, tick)) return .4;
+  return 1;
+}
 /** Bone and flesh to be heard after tick a, up to b. Those who live through a hard fall or a heavy blow are heard too. */
 export function goreCues(r: Recording, a: number, b: number) {
   const out: { e: SimEvent; name: SoundName; vol: number; rate?: number }[] = [], ix = indexOf(r);
