@@ -162,9 +162,10 @@ test('the hand that let the string go sinks to the thigh, a crossbow kicks, and 
     const hand = palm(kind, true), elbow = new Vector3().setFromMatrixPosition(bone(kind, 3));
     assert.ok(elbow.y - hand.y > .15, `${kind} holds the forearm level at ${p}`);
   });
-  let still = 0, kick = 0;
-  shots('crossbow', 252, p => { if (p === undefined) return; const m = item('crossbow')!, up = on(m, 0, 0, 1).y - on(m, 0, 0, 0).y; if (p > .5 && p < .55) still = up; else if (p > .55 && p < .59) kick = Math.max(kick, up - still); });
-  assert.ok(kick > .28, `the nose goes up by ${kick}`);
+  let still = 0, kick = 0, held = 0, back = 0;
+  shots('crossbow', 252, p => { if (p === undefined) return; const m = item('crossbow')!, up = on(m, 0, 0, 1).y - on(m, 0, 0, 0).y; if (p > .5 && p < .55) { still = up; held = on(m, 0, 0, 0).z; } else if (p > .55 && p < .59) { kick = Math.max(kick, up - still); back = Math.max(back, held - on(m, 0, 0, 0).z); } });
+  assert.ok(kick > .06 && kick < .2, `the nose goes up by ${kick}`);
+  assert.ok(back > .07, `it kicks back by ${back}`);
   for (const seed of [.1, .37, .82]) { let last = 0; for (let p = 0; p <= 1; p += .005) { const now = tempo(p, seed); assert.ok(now >= last); last = now; } for (const p of [0, LOOSE, 1]) assert.ok(Math.abs(tempo(p, seed) - p) < 1e-6); }
   assert.ok(Math.abs(tempo(.25, .37) - tempo(.25, .1)) > .02);
 });
@@ -208,6 +209,21 @@ test('after a jump in the replay an archer is as far with the shot as when it is
   played.p.dispose(); jumped.p.dispose();
   if (process.env.SHOW) console.log(n, off);
   assert.ok(n > 20 && off < .03, `${off} m off in ${n} pictures`);
+});
+
+test('a crossbowman takes his time to bend down and to stand up, and an orc hauls the string to his jaw from a narrow stance', () => {
+  const m = SPAN.length / 201, LEAN = 3, second = 1 / 200 * 4.2; let down = 0, up = 0;
+  for (let i = 110; i < 200; i++) { const l = SPAN[i * m + LEAN]; if (i < 136 ? l > .02 && l < .98 : i > 161 && i < 186 && l > .05) { if (i < 136) down++; else up++; } }
+  assert.ok(down * second > .32 && up * second > .3, `down in ${down * second} s, up in ${up * second} s`);
+  let wide = 0, jaw = 9;
+  shots('orcbow', 190, (p, t) => {
+    if (p === undefined || t < 250) return;
+    const boots = [5, 9].map(i => new Vector3(0, -.333, 0).applyMatrix4(bone('orcbow', i))); wide = Math.max(wide, boots[0].distanceTo(boots[1]));
+    if (p > .48 && p < .54) { const head = new Vector3().setFromMatrixPosition(bone('orcbow', 1)); jaw = Math.min(jaw, Math.abs(palm('orcbow', true).y - head.y)); }
+  });
+  if (process.env.SHOW) console.log(down * second, up * second, wide, jaw);
+  assert.ok(wide < .6, `the orc's boots are ${wide} apart`);
+  assert.ok(jaw < .12, `the hand is ${jaw} from the jaw`);
 });
 
 test('knees give in the draw, the orc draws to the jaw, and a crossbow is hauled up slowly until it clicks', () => {
