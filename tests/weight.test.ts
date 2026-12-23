@@ -124,3 +124,17 @@ test('the club carries a troll on round and a step along, but not after the one 
   assert.ok(lurch < .035 && round > .7 && along > .25, `at most ${lurch} in a tick, ${along} along and ${round} round`);
   s.p.dispose();
 });
+
+test('stood up again in a moment, a man brings his spear up after him instead of whipping it round', async () => {
+  for (const way of [-1, 1]) {
+    const r = fight('guard'), s = await stage(r), slot = r.bodies.findIndex(b => b.id === 'guard-1'), spear = new Matrix4(), tip = new Vector3(), was = new Vector3();
+    for (const f of r.frames) if (f.tick >= 40 && f.tick < 80) {
+      // On his back or his face, then up within eight ticks.
+      const o = slot * STRIDE, a = Math.PI / 4 * way * Math.min(1, (80 - f.tick) / 8); f.xf[o + 1] = Math.round((.25 + .6 * (1 - Math.abs(a) * 4 / Math.PI)) * QP); [Math.sin(a) * QQ, 0, 0, Math.cos(a) * QQ].forEach((v, i) => { f.xf[o + 3 + i] = Math.round(v); }); f.xf[o + 8] = ANIM.move * QS;
+    }
+    let leap = 0;
+    for (let t = 30; t < 91; t++) { s.draw(t); s.p.people['b'].spear.mesh.getMatrixAt(0, spear); tip.set(0, 0, 1.4).applyMatrix4(spear); if (t > 66) leap = Math.max(leap, tip.distanceTo(was)); was.copy(tip); }
+    assert.ok(leap < .5, `the point moves ${leap} in a tick`);
+    s.p.dispose();
+  }
+});
