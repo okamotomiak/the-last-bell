@@ -1,7 +1,7 @@
 // What the eye catches in the ways to die, on every tick of the staged ones and of real battles.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { indexOf, type Recording } from '../src/game/recording.ts';
 import { fateAt } from '../src/game/view/gore.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
@@ -60,5 +60,14 @@ test('the sword that cuts someone in half goes up over the shoulder once and com
   const r = staged(5), [, T] = fallen(r)[0], s = await studio(r), ups: number[] = [];
   for (let t = T - 34; t <= T; t++) ups.push(new Vector3().setFromMatrixColumn([...s.at(t)].find(([k]) => k.endsWith(' longsword'))![1], 2).normalize().y);
   const top = ups.indexOf(Math.max(...ups)); for (let i = top + 1; i < ups.length; i++) assert.ok(ups[i] < ups[i - 1] + .01, `the blade goes up again ${ups.length - 1 - i} ticks before it lands`); assert.ok(ups.at(-8)! > .6, 'it is over the shoulder till it comes');
+  s.painter.dispose();
+});
+test('whoever a club takes the head off does not roll on and on over flat grass: he slides to a stop on his chest', async () => {
+  const r = battle('club-yard', 1100), T = indexOf(r).down.get('guard-04')!, f = fateAt(r, 'guard-04', T + 100)!, s = await studio(r); assert.equal(f.off, 'head'); let up: Vector3 | undefined, front = new Vector3(), rolled = 0;
+  for (let t = f.landed!; t < f.landed! + 100; t++) {
+    const m = s.at(t).get('guard-04 #0')!, u = new Vector3().setFromMatrixColumn(m, 1).normalize(), z = new Vector3().setFromMatrixColumn(m, 2).normalize();
+    if (up) { front.applyQuaternion(new Quaternion().setFromUnitVectors(up, u)); rolled += Math.atan2(front.clone().cross(z).dot(u), front.dot(z)); } up = u; front = z;
+  }
+  assert.ok(Math.abs(rolled) < Math.PI, `he rolls ${rolled.toFixed(1)} radians after he is down`); assert.ok(front.y < -.5, `he does not lie on his chest: ${front.y.toFixed(2)}`);
   s.painter.dispose();
 });
