@@ -43,6 +43,7 @@ import { lifted, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
+import { missing } from './beastLame.ts';
 import { OverWall } from './overWall.ts';
 import { WRING, cleft, fateAt } from './gore.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
@@ -243,6 +244,11 @@ export class Painter {
     U.set(0, 0, .45).applyQuaternion(Q); shoulderSword(this.s.rec && !down ? underfoot(this.s.rec, tick, V.x + U.x, V.y, V.z + U.z) : 0);
   }
   private lame = new LamePose();
+  private pulled = new Map<number, [number, number]>();
+  /** Whoever drags a heavy body along is heard at every pull. `pulls` counts them, or is how far it is through the one it is at. */
+  private hauls(b: BodyMeta, pulls: number, tick: number, p: THREE.Vector3) {
+    const was = this.pulled.get(b.slot); this.pulled.set(b.slot, [pulls, tick]); if (was && tick > was[1] && tick - was[1] < 8 && (Math.floor(pulls) > Math.floor(was[0]) || pulls < was[0] - .5)) this.people.noise('haul', b.type!, p.x, p.y, p.z, 0);
+  }
   /** Tells the drawing what a troll has lost, and gives the way it gets about when that is a leg. It stands at V and faces Q. */
   private hobble(r: Recording, b: BodyMeta, tick: number, seed: number, flop: number, code: number, p: number) {
     const ls = this.people.maimed = b.type === 'troll' && b.slot >= 0 ? tornOff(r, b.id, tick) : WHOLE;
@@ -489,7 +495,11 @@ export class Painter {
       const floor=alone ? sole(a,d) : P.y-d[1]/2;
       const wounds=this.idx && alone ? activeWounds(this.idx,b.id,s.tick,this.injuries) : [];
       if(this.wildlife.draw(species,b,a,floor,s.tick,seed,pen.ghost,pen.heat,!!pen.sel,s.rec,this.idx,
-        wounds,this.people.blood,this.people.gore,this.people.dogJaws))return;
+        wounds,this.people.blood,this.people.gore,this.people.dogJaws)){
+        const gone=alone && s.rec && Math.floor(a[8]+1e-3)===ANIM.move ? missing(tornOff(s.rec,b.id,s.tick)) : 0; // on two legs or fewer it drags itself
+        if(gone & gone-1)this.hauls(b,this.wildlife.motion['tracks'].get(b.slot)?.out.phase ?? 0,s.tick,P);
+        return;
+      }
       if(!b.animal){
         const r=species==='dog'?.25:.34; // a warg stands in until the model is here
         this.person({...b,kind:'unit',type:'warg',dims:alone ? d : [r,d[1]/2-r,r]},a,alone ? speed : 0,seed);
@@ -1026,7 +1036,7 @@ export class Painter {
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined;
-    this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) this.people.slack = lame.into;
+    this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,

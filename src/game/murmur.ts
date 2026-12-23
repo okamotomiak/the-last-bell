@@ -34,6 +34,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     const hard = near * Math.min(1, .55 + speed * .2);
     if (what === 'draw') { const v = .42 * far(14, 1.5) * seen ** 1.5; if (v > .02 && carries(bows, v, tick)) say('bend', v, pan); }
     else if (what === 'span' || what === 'latch') { if (near) say(what, .9 * far(20, 1.3) * seen, pan); }
+    else if (what === 'haul') { const v = .85 * far(18, 1.3) * seen; if (v > .02) say('haul', v, pan, type === 'troll' ? .92 : 1); }
     else if (what === 'edge' || what === 'land') { // over the wall: cloth and leather dragged across the edge, both boots on the ground inside
       const v = (what === 'land' ? .75 : .5) * far(28, 1.3) * seen; if (v < .02 || !carries(walls, v, tick)) continue;
       const deep = type === 'orc' || type === 'captain' || type === 'shield' ? .82 : .95;
