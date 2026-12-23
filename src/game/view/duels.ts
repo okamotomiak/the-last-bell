@@ -118,7 +118,7 @@ export class Duels {
     const src = r.bodies[e.from], dst = r.bodies[to];
     if (!src || !dst || !alive(src, tick) || !alive(dst, tick)) return;
     if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
-    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && (a[8] < 1 || age < 3) && pose(r, e.from, e.tick + 2, frameAt(r, e.tick + 2), past) && past[8] < 1, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
+    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && (a[8] < 1 || age < 3) && pose(r, e.from, e.tick + 2, frameAt(r, e.tick + 2), past) && past[8] < 1.4, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
     // Whoever the club sent flying is out of it: it was swung at where they stood.
     if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
@@ -136,7 +136,7 @@ export class Duels {
       attacker.swing = e; attacker.blow = kind; if (ended) attacker.after = p;
       attacker.lands = ready ? this.next.get(e.from) : e;
       // Between the last frame of a swing and the one after it the recording holds it still, just before it lands. It is drawn on, so the blade comes in at full speed.
-      const left = ready && attacker.lands?.result === 'hit' ? attacker.lands.tick - tick : 9; if (left < 3 && pose(r, e.from, tick + left + 2, frameAt(r, tick + left + 2), past) && past[8] < 1) attacker.after = Math.max(p, .55 - left * .55 / clamp(tick + left - e.tick, 20, 40));
+      const left = ready && attacker.lands?.result === 'hit' ? attacker.lands.tick - tick : 9; if (left < 3 && pose(r, e.from, tick + left + 2, frameAt(r, tick + left + 2), past) && past[8] < 1.4) attacker.after = Math.max(p, .55 - left * .55 / clamp(tick + left - e.tick, 20, 40));
       const land = attacker.lands; attacker.floored = land?.result === 'hit' && pose(r, land.to, land.tick, frameAt(r, land.tick), past) && 1 - 2 * (past[3] * past[3] + past[5] * past[5]) < .6;
       const weight = ready ? .2 + smooth(p, 0, .3) * .8 : giant ? 1 - smooth(p, .85, 1) : 1 - smooth(age, 8, 26);
       look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);

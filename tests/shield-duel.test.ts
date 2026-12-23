@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
-import { newRecording, type Recording } from '../src/game/recording.ts';
+import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
@@ -54,4 +54,14 @@ test('a long sword stopped by a shield glances off across the body and is not he
 test('one killing cut goes over into the next without a jerk of the hands', async () => {
   const r = yard(), w = await watch(r, 'knight-05'), slot = r.bodies.findIndex(b => b?.id === 'knight-05'); w.painter.people.gore = true; let was: number[] | undefined;
   for (let t = 380; t < 430; t++) { w.see(t); const P = w.painter['walks'].get(slot)!.pose, now = [P[GX], P[GY], P[GZ]]; if (was && t > 406) { const n = Math.hypot(...now.map((v, i) => v - was![i])); assert.ok(n < .22, `the hands jump ${n.toFixed(2)} m at ${t}`); } was = now; }
+});
+test('a killing swing keeps its speed as it lands: the blade does not stand still for a tick and jump on the next', async () => {
+  const r = yard(), kills = indexOf(r).exchanges.filter(e => e.result === 'hit' && r.events.some(d => d.type === 'down' && d.tick === e.tick && d.id === r.bodies[e.to]?.id) && ['knight', 'footman', 'captain', 'shield', 'axeman'].includes(r.bodies[e.from]!.type!));
+  assert.ok(kills.length >= 3);
+  for (const e of kills) {
+    const id = r.bodies[e.from]!.id, w = await watch(r, id); let was: number[] | undefined; const by: number[] = [];
+    for (let t = e.tick - 20; t < e.tick + 3; t++) { w.see(t); const P = w.painter['walks'].get(e.from)!.pose, now = [Math.cos(P[GP]) * Math.sin(P[GW]) + P[GX], -Math.sin(P[GP]) + P[GY], Math.cos(P[GP]) * Math.cos(P[GW]) + P[GZ]]; if (was && t > e.tick - 5) by.push(Math.hypot(...now.map((v, i) => v - was![i]))); was = now; }
+    for (let i = 1; i < by.length; i++) assert.ok(by[i] > .12 * by[i - 1] || by[i - 1] < .05, `${id} at ${e.tick}: ${by.map(v => v.toFixed(2))}`);
+    for (let i = 1; i < by.length; i++) assert.ok(by[i] < .2 || by[i] < 3.5 * by[i - 1], `${id} at ${e.tick}: ${by.map(v => v.toFixed(2))}`);
+  }
 });
