@@ -377,6 +377,15 @@ test('a blade that cuts someone apart starts from behind the hip and runs on rou
     assert.ok(back > 1.6, `drawn back only to ${back}`); assert.ok(on > 1.08, `the blade stops at ${on}, not past his own side`);
   }
 });
+test('the club is at whoever it kills on the very tick that kills them', () => {
+  const { r, t: T, f } = when(T => scene([
+    { meta: { type: 'axeman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, AX(1, 0, 0, -1.5 * Math.min(1, s)), t > T ? ANIM.down : 0]; } },
+    { meta: { type: 'troll', side: 'home', dims: [.34, 1.4, .34] }, at: t => { const p = .55 + (t - T) / 103; return [0, 1.74, 1.75, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.sweep + p * .999 : 0]; } },
+  ], { tick: T, part: 'armR', how: 'blow' }, 'Struck', [{ tick: T - 57, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .9, .4] }, { tick: T, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .9, .4] }]), f => f.off === 'armR'), s = studio(r);
+  const gap = (t: number) => { const seen = s.at(t), club = seen.get('b club')!, him = spot(seen.get('a torso')!, 0, .2); let d = 9; for (let z = .4; z < .8; z += .04) { const p = spot(club, 0, 0, z); d = Math.min(d, Math.hypot(p.x - him.x, p.z - him.z)); } return d; };
+  for (let t = T - 30; t < T - 4; t++) gap(t);
+  assert.equal(f.tick, T); assert.ok(gap(T - 4) > .8, 'it is not there early'); const at = gap(T); assert.ok(at < .25, `the club is ${at} m from him when he dies`);
+});
 test('whoever is shot off a wall does not hop off it, and a leg breaks on the sound, as it lands', () => {
   const { r, t: T, f } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), s = studio(r);
   for (let t = T - 4; t < T + 24; t++) { const k = s.at(t), low = Math.min(...['a shin', 'a shin 2'].map(n => spot(k.get(n)!, 0, -.42).y)); assert.ok(low < f.at![1] + .06, `${t - T} ticks after it both boots are ${low - f.at![1]} m off the wall`); }

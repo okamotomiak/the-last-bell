@@ -72,8 +72,6 @@ const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight'
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
 const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;
-/** Ticks from the count of a club's blow until it is seen to touch. */
-const CLUB = 2;
 const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
 
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
@@ -101,11 +99,10 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 3 : deck ? 46 : 24);
     if (w.part !== 'head') snap(0.5);
   } else if (w.how === 'blow' && club) {
-    // the club is seen to meet the body a little after the tick the battle counts it on
-    f.flung = true; f.tick = t + CLUB;
+    f.flung = true;
     if (w.part === 'head') { if (r(1) < 0.5) f.burst = true; else f.off = 'head'; }
     else if (limb && r(1) < 0.45) f.off = limb;
-    if (w.part === 'body' || r(3) < 0.35) f.neck = t + CLUB + 1;
+    if (w.part === 'body' || r(3) < 0.35) f.neck = t + 1;
     snap(0.6);
   } else if ((by?.animal === 'bear' || by?.type === 'zombear') && w.how === 'cut') {
     // The paw follows through. It does not hold the victim like a warg.

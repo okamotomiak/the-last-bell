@@ -15,7 +15,7 @@ const cue = (f: Fate, name: string) => f.cues.filter(c => c[1] === name).map(c =
 const blow = (by: Partial<BodyMeta>, part: Wound['part']) => Array.from({ length: 80 }, (_, i) => fateOf({ tick: 100, part, how: 'blow', yaw: Math.PI }, by as BodyMeta, 'Struck', 'footman', i * 31));
 
 test('a club and a rock are heard when they are seen to touch', () => {
-  for (const f of blow({ kind: 'unit', type: 'troll' }, 'head')) { assert.deepEqual(cue(f, 'slam'), [2]); assert.equal(f.tick, 102); }
+  for (const f of blow({ kind: 'unit', type: 'troll' }, 'head')) { assert.deepEqual(cue(f, 'slam'), [0]); assert.equal(f.tick, 100); }
   for (const f of blow({ kind: 'boulder' }, 'head')) { const all = cue(f, 'neck'); if (!all.length) continue; assert.ok(all[0] <= 4, `the neck goes ${all[0]} ticks after the rock`); assert.ok(all.length === 2 && all[1] - all[0] === 26, 'and cracks again at its last jerk'); }
 });
 
@@ -44,7 +44,7 @@ test('nobody without a head cries out, and a club is felt when it is seen to tou
   const by = (type: BodyMeta['type'], how: Wound['how'], want: (f: Fate) => unknown) => { for (let t = 60; t < 260; t++) {
     const r = fall('body'); r.bodies.push({ ...r.bodies[0], slot: 1, id: 'k', type }); r.events[0].tick = r.wounds![0].tick = t; Object.assign(r.wounds![0], { by: 'k', how, part: want.length ? 'body' : 'armR' }); if (type === undefined) r.bodies[1].kind = 'boulder';
     const f = fateAt(r, 'a', t + 9); if (f && want(f)) return deathSounds(r, t - 1, t + 9, true).filter(s => s.name === 'cry').length ? [0, 1, 2, 3].find(d => deathSounds(r, t + d - 1, t + d, true).some(s => s.name === 'cry')) : 'none'; } };
-  assert.equal(by(undefined, 'blow', f => f.burst), 'none'); assert.equal(by('troll', 'blow', f => f.flung), 2); assert.equal(by('knight', 'cut', f => f.half), 0);
+  assert.equal(by(undefined, 'blow', f => f.burst), 'none'); assert.equal(by('troll', 'blow', f => f.flung), 0); assert.equal(by('knight', 'cut', f => f.half), 0);
 });
 
 test('they die differently by where they are hit', () => {
