@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { BX, GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -255,5 +255,31 @@ test('a blade that fells someone goes on through him, also when the recording en
   const met = tip(last.tick); let far = 0;
   for (let t = last.tick + 1; t < last.tick + 16; t++) far = Math.max(far, tip(t).distanceTo(met));
   assert.ok(far > 1, `the point goes on for ${far.toFixed(2)} m`);
+  s.p.dispose();
+});
+
+test('a shield is carried out of the way of the own sword, and does not jump there', async () => {
+  const r = fight('guard'), s = await stage(r); let was = NaN, most = 0;
+  for (let t = 110; t < 300; t++) { s.draw(t); const x = s.of('footman-1').pose[BX]; if (t > 110) most = Math.max(most, Math.abs(x - was)); was = x; }
+  assert.ok(most < .15, `${most.toFixed(2)} m aside in one tick`);
+  s.p.dispose();
+});
+
+test('after a fight the hand goes to its place on the spear without the elbow flying round', async () => {
+  const r = fight('guard', 'footman', .55, 620), s = await stage(r), art = s.p.people, guard = art['actors'].guard, set = guard.set.bind(guard), draw = art.draw.bind(art), hand = new Vector3(), was = new Vector3(); let on = false, most = 0;
+  guard.set = (i, m, b) => { if (on && i === 10) hand.set(0, -.255, 0).applyMatrix4(m); return set(i, m, b); };
+  art.draw = (...a) => { on = !art.rehearsing && a[25] === 'guard-1'; draw(...a); on = false; };
+  for (let t = 440; t < 619; t++) { s.draw(t); if (t > 440) most = Math.max(most, hand.distanceTo(was)); was.copy(hand); }
+  assert.ok(most < .4, `the hand jumps ${most.toFixed(2)} m in one tick`);
+  s.p.dispose();
+});
+
+test('a strike that is broken off well after it landed is let go, not taken up again', async () => {
+  const r = fight('knight', 'footman', .55, 900), slot = r.bodies.findIndex(b => b.id === 'footman-1'), hit = indexOf(r).exchanges.find(e => e.from === slot && e.result !== 'windup')!;
+  // it lands and swings on for some ticks, and only then does something else come between
+  hit.result = 'hit';
+  for (const f of r.frames) if (f.tick > hit.tick + 7) f.xf[slot * STRIDE + 8] = 0;
+  const s = await stage(r); s.draw(hit.tick + 5); assert.ok(s.p['duels'].get(slot)?.swing, 'the swing goes on');
+  s.draw(hit.tick + 12); assert.equal(s.p['duels'].get(slot)?.after, undefined);
   s.p.dispose();
 });

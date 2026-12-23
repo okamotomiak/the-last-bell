@@ -117,7 +117,7 @@ export class Duels {
     const src = r.bodies[e.from], dst = r.bodies[to];
     if (!src || !dst || !alive(src, tick) || !alive(dst, tick)) return;
     if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
-    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && a[8] < 1, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
+    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, ended = !pass && e.result === 'hit' && a[8] < 1 && pose(r, e.from, Math.min(tick, e.tick + 2), frameAt(r, Math.min(tick, e.tick + 2)), past) && past[8] < 1, p = ended ? .55 + age * .55 / clamp(e.tick - (this.began.get(e.from)?.tick ?? 0), 20, 40) : a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
     // Whoever the club sent flying is out of it: it was swung at where they stood.
     if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }

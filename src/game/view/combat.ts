@@ -323,18 +323,21 @@ export function clear(G: number[], C: number[], type: string, k: number, left: n
 
 /** Half of how wide and how high each shield is. */
 const BOARD: Record<string, number[]> = { footman: [.3, .3], guard: [.24, .36], shield: [.34, .62] };
-/** Holds the own shield aside for a weapon that would come through it: past the rim on the sword side, and only as far as the point is through. */
+/** How far aside the own shield has to go for a weapon that would come through it: past the rim on the sword side, and only as far as the point is through. */
 function rim(F: Float32Array, w: Arms, [wide, high]: number[]) {
   wide += .01; const top = F[BY] + high, c = Math.cos(F[BW]), s = Math.sin(F[BW]), long = Math.cos(F[GP]);
   const x = F[GX] - F[BX], z = F[GZ] - F[BZ], dx = Math.sin(F[GW]) * long, dz = Math.cos(F[GW]) * long, at = x * s + z * c - .13, on = dx * s + dz * c;
-  if (at > 0 || on < .05) return;
+  if (at > 0 || on < .05) return 0;
   const l = -at / on, over = (x + dx * l) * c - (z + dz * l) * s + wide + .04, y = F[GY] - Math.sin(F[GP]) * l;
-  if (over > 0 && over < wide * 1.6) F[BX] += Math.min(over, .3) / c * seg(w.tip - l, -.15, .06) * seg(top + .3 - y, 0, .3) * (1 - seg(over, wide, wide * 1.6));
+  return over <= 0 || over >= wide * 1.6 ? 0 : Math.min(over, .3) / c * seg(w.tip - l, -.15, .06) * seg(top + .3 - y, 0, .3) * (1 - seg(over, wide, wide * 1.6));
 }
+/** How far a shield goes aside in one tick, in metres: an arm takes it there, it does not jump. */
+const SLIDE = .04;
 /** The last word on the shield, in the pose as it is drawn: short of every enemy's shield, and with the own face behind it.
-    yaw, x and z: how they stand in the world. sx and sz: how far that is from where the walls were measured. */
-export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: number, sx: number, sz: number) {
-  const size = BOARD[type]; if (!size || !d.walls || P[BO] < .3) return;
+    yaw, x and z: how they stand in the world. sx and sz: how far that is from where the walls were measured.
+    aside: how far it is held out of the way of the own weapon already, not yet in P, and ticks: since then. Returns how far it is now. */
+export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: number, sx: number, sz: number, aside = 0, ticks = Infinity) {
+  const size = BOARD[type]; if (!size || !d.walls || P[BO] < .3) return 0;
   const c = Math.cos(yaw), s = Math.sin(yaw), co = Math.cos(P[OW]), so = Math.sin(P[OW]);
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 18; i += 3) {
     const wx = d.walls[i], wz = d.walls[i + 1], far = d.walls[i + 2]; if (far > 8) continue;
@@ -347,10 +350,11 @@ export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: n
   }
   // Never into the own chest: from there the arm gives no further.
   P[BZ] = Math.max(P[BZ], .21 + .2 * Math.abs(Math.sin(P[BW])));
-  rim(P, ARMS[type], size);
+  const most = SLIDE * ticks; aside += clamp(rim(P, ARMS[type], size) - aside, -most, most); P[BX] += aside;
   // The board covers the face, it does not cut into it: lean less rather than put the head through.
   const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), top = P[BY] + size[1] * Math.cos(P[BP]) - 1.36;
   if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8); }
+  return aside;
 }
 
 const take = (i: number, t: number) => { J[i] = mix(J[i], F[i], t); };
