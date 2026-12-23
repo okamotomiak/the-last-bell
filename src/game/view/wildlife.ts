@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { loader } from './gltf.ts';
-import { AnimalMotion,mouth,type AnimalModel } from './animalMotion.ts';
+import { AnimalMotion,mouth } from './animalMotion.ts';
+import { animalModel,type AnimalModel,type Body } from './beastRig.ts';
 import { bloodMaps,type BloodHistory } from './blood.ts';
 import type { Animal } from '../../sim/fittings.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
@@ -23,15 +24,15 @@ function coat(mat:T.MeshStandardMaterial,k:Animal,stamp:T.Vector4){
         vec2 uv=vec2(q.x*.81+q.z,q.y+.21*q.x);
         float leftSide=smoothstep(-.05,.05,q.x);
         float fore=smoothstep(-.1,.2,q.z);
-        float head=smoothstep(${k==='dog'?'.34,.55':'.66,.94'},q.z)*smoothstep(${k==='dog'?'.53,.71':'.75,1.'},q.y);
-        float leg=1.-smoothstep(${k==='dog'?'.31,.52':'.52,.99'},q.y);
+        float head=smoothstep(${k==='dog'?'.42,.55':'.66,.94'},q.z)*smoothstep(${k==='dog'?'.42,.55':'.75,1.'},q.y);
+        float leg=1.-smoothstep(${k==='dog'?'.27,.44':'.52,.99'},q.y);
         for(int i=0;i<6;i++){
           float packedSpot=mod(floor(spots[i/2]/(i%2==0?1.:4096.)),4096.);
           if(packedSpot<.5)break;
           float part=floor(packedSpot/512.),clock=mod(packedSpot,512.);
           float area=part<1.5?head:part<2.5?(1.-leg)*(1.-head):part<6.5?
             leg*(part<4.5?fore:1.-fore)*(mod(part,2.)>.5?leftSide:1.-leftSide):
-            ${k==='dog'?'head*(1.-smoothstep(.73,.83,q.y))':'fore*leg*(1.-smoothstep(.24,.51,q.y))'};
+            ${k==='dog'?'head*(1.-smoothstep(.55,.65,q.y))':'fore*leg*(1.-smoothstep(.24,.51,q.y))'};
           vec2 st=uv*1.3+vec2(float(i)*.313,spots.w*.91);
           float mask=texture2D(tLarge,st).r;
           float dots=texture2D(tFine,st*1.53).r;
@@ -47,7 +48,7 @@ function coat(mat:T.MeshStandardMaterial,k:Animal,stamp:T.Vector4){
 }
 
 type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4};
-type Pack={base?:AnimalModel; pool:Instance[];used:number};
+type Pack={base?:Body; pool:Instance[];used:number};
 export class Wildlife {
   private packs=new Map<Animal,Pack>();
   private motion=new AnimalMotion();
@@ -64,22 +65,21 @@ export class Wildlife {
     const pack:Pack={pool:[],used:0};
     this.packs.set(k,pack);
     loader.loadAsync('/actors/'+k+'.glb').then(({scene})=>{
-      const base=scene.children[0] as AnimalModel;
-      if(!this.packs.has(k)||!base.userData.support){this.free(base);return}
+      const base=scene.children[0] as Body;
+      if(!this.packs.has(k)||!base.userData.joints){this.free(base);return}
       pack.base=base;
       this.redraw?.();
     }).catch(e=>console.warn('Using fallback quadruped',e));
     return pack;
   }
-  draw(k:Animal,b:BodyMeta,a:Float32Array,floor:number,speed:number,tick:number,seed:number,
+  draw(k:Animal,b:BodyMeta,a:Float32Array,floor:number,tick:number,seed:number,
        ghost:number,heat:number,selected:boolean,r:Recording|null|undefined,idx:Index|null,
        ws:readonly Wound[],blood:BloodHistory,gore:boolean,jaws:Map<string,T.Matrix4>){
     const pack=this.packs.get(k)??this.request(k);
     if(!pack.base)return false;
     let item=pack.pool[pack.used++];
     if(!item){
-      const mesh=pack.base.clone();
-      mesh.material=pack.base.material.clone();
+      const mesh=animalModel(pack.base);
       mesh.castShadow=mesh.receiveShadow=true;
       item={mesh,stamp:new T.Vector4(),jaw:new T.Matrix4()};
       coat(mesh.material,k,item.stamp);
@@ -88,7 +88,7 @@ export class Wildlife {
     }
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
-    const contact=this.motion.apply(mesh,k,b,a,floor,speed,tick,seed,r,idx,ws,gore);
+    const contact=this.motion.apply(mesh,k,b,a,floor,tick,seed,r,idx,ws,gore);
     if(gore && b.animal && !ghost){
       blood.select(b.id,seed);
       stamp.copy(blood.stamp);
@@ -101,11 +101,11 @@ export class Wildlife {
     mesh.castShadow=!ghost;
     return true;
   }
-  private free(m:AnimalModel){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}
+  private free(m:Body){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}
   dispose(){
     for(const pack of this.packs.values()){
       if(pack.base)this.free(pack.base);
-      for(const {mesh} of pack.pool){this.group.remove(mesh);mesh.material.dispose()}
+      for(const {mesh} of pack.pool){this.group.remove(mesh);mesh.skeleton.dispose();mesh.material.dispose()}
     }
     this.packs.clear();
   }

@@ -63,7 +63,32 @@ function engines(o: Partial<Scenario>) {
   // what is left when parts have broken off
   const bits = (n: number): Anim => (_, a) => { a[9] = 1 + (n * LOST) / QS; }; ([['tower', 1], ['tower', 6], ['ram', 1], ['ram', 6], ['catapult', 1]] as const).forEach(([t, n], i) => g.engine(t, 'raid', -8 + i * 3.6, -3.5, 0, bits(n))); return g;
 }
-function beasts(o: Partial<Scenario>) {
+/** A dog or a bear by itself, for filming: &only=dogwalk|dogtrot|dogrun|doggaits|dogidle|dogbite|doghurt|dogdeath and the same for the bear, with bearcharge and bearswipe. */
+function wild(o: Partial<Scenario>, only: string) {
+  const g = new Show(o), k = only.startsWith('bear') ? 'bear' as const : 'dog' as const, bear = k === 'bear', does = only.slice(k.length), dims: V3 = bear ? [.34, .41, .34] : [.25, .25, .25];
+  const beast = (x: number, z: number, yaw: number, f?: Anim) => g.body('unit', 'warg', 'home', dims, [x, dims[0] + dims[1], z], yaw, f, { animal: k });
+  const bump = (t: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+  /** Metres gone by time t at a changing speed. */
+  const gone = (v: (t: number) => number) => { const d = [0]; for (let i = 0; i < 1500; i++) d.push(d[i] + v(i / 100 - 1.5) / 100); return (t: number) => { const u = Math.max(0, (t + 1.5) * 100), i = Math.min(1499, Math.floor(u)); return d[i] + (d[i + 1] - d[i]) * (u - i); }; };
+  const along = (v: (t: number) => number, from: number) => { const d = gone(v); return beast(from, 2, 90, (t, a) => { a[0] += d(t); }); };
+  if (does === 'walk' || does === 'hurt') { const id = along(() => bear ? 1.15 : 1.05, -7); if (does === 'hurt') g.wound(.2, id, 'armL', 'arrow'); }
+  else if (does === 'trot') along(() => 2.4, -12);
+  else if (does === 'run') along(() => bear ? 2.7 : 4.85, bear ? -15 : -24);
+  else if (does === 'gaits') along(t => bear ? 1.2 * bump(t, 0, .7) + 1.5 * bump(t, 4, 5) - 2.7 * bump(t, 8, 8.8) : 1.1 * bump(t, 0, .5) + 1.4 * bump(t, 3, 3.6) + 2.35 * bump(t, 5.5, 6.3) - 4.85 * bump(t, 8.5, 9.2), -12);
+  else if (does === 'bite' || does === 'charge' || does === 'swipe') {
+    const every = (does === 'bite' ? 43 : does === 'charge' ? 44 : 72) / HZ, gap = does === 'bite' ? .98 : 1.42, v = bear ? 2.7 : 4.8, first = 2, contact = (n: number) => first + every * (.55 + n), blows = does === 'bite' ? 4 : does === 'swipe' ? 2 : 1, end = contact(blows - 1), charge = does === 'charge';
+    const from = first - (charge ? 0 : .1), foe = 1, id = beast(foe - gap, 2, 90, (t, a) => { const d = Math.max(0, from - t), brake = .35; a[0] -= does === 'swipe' ? 1.2 * d : v * (d < brake ? d * d / (2 * brake) : d - brake / 2); const u = (t - first) / every; if (u > 0 && u < blows - .001 && (!charge || u < .56)) a[8] = ANIM.strike + (u % 1) * .999; });
+    const prey = g.man('footman', 'raid', foe, 2, -90, (t, a) => { const s = Math.max(0, t - end), u = Math.min(1, s * s * (bear ? 5 : 2.6) + s * .8); if (s > 0) { tip(a, [1, 0, 0], -1.5 * u); a[1] -= .6 * u; a[0] += (bear ? charge ? .1 : .9 : .15) * (1 - Math.exp(-3 * s)); a[8] = 9; if (!charge || t > end + 114 / HZ) a[9] = 0; } });
+    const slots = g.extra.map((_, i) => g.make().bodies.length - g.extra.length + i), blow = (t: number, result: Exchange['result'], more: Partial<Exchange> = {}) => g.blows.push({ tick: tickOf(t), from: slots[0], to: slots[1], bash: false, result, pos: [foe, .8, 2], ...more });
+    for (let n = 0; n < blows; n++) { blow(first + every * n, 'windup', charge ? { bear: 'rush' } : {}); blow(contact(n), 'hit', charge ? { bear: 'rush', start: tickOf(end) } : {}); }
+    if (charge) { for (const at of [72, 114]) blow(end + at / HZ, 'hit', { bear: 'maul', start: tickOf(end) }); blow(end + 126 / HZ, 'grapple', { bear: 'release', start: tickOf(end) }); }
+    const fell = charge ? end + 114 / HZ : end; g.wound(fell, prey, does === 'bite' ? 'legL' : 'body', 'cut', { by: id, last: true }); g.at(fell, 'down', prey, [foe, .9, 2], 0, id);
+  } else if (does === 'death') { const id = beast(0, 2, 90, (t, a) => { a[0] += Math.min(0, (t - 1.2)) * (bear ? 1.2 : 1.1); if (t > 1.2) { a[8] = 9; a[9] = 0; } }); g.wound(1.2, id, 'body', 'arrow', { last: true }); g.at(1.2, 'down', id, [0, .5, 2]); }
+  else beast(0, 2, 60);
+  return g;
+}
+function beasts(o: Partial<Scenario>, only: string | null) {
+  if (only) return wild(o, only);
   const g = new Show(o);
   // Display the same articulated rigs at battle scale, clear of the crowds.
   for (const [i, type] of (['zombie','orc','troll','warg'] as const).entries()) {
@@ -202,9 +227,9 @@ function castle(o: Partial<Scenario>, load = false) {
 function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); return <OrbitControls makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
 /** Frame times over the last 240 frames, on window.lbFps. */
 function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
-const VIEWS: Record<string, number[]> = { golem: [0, 6, 19, 1, 1.8, 0], beasts: [.15, 1.92, 9.3, 0, 1.54, 2.56], pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], gore: [0, 7, 17, 0, 0.4, 3], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
+const VIEWS: Record<string, number[]> = { golem: [0, 6, 19, 1, 1.8, 0], beasts: [.15, 1.92, 9.3, 0, 1.54, 2.56], wild: [0, 1.5, 7, 0, .5, 2], pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], gore: [0, 7, 17, 0, 0.4, 3], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
 export default function Gallery() {
-  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'golem' ? (q.has('only') ? limbs(o, q.get('only')!) : golems(o)) : kind === 'beasts' ? beasts(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'gore' ? gore(o, q.get('only')) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
+  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'golem' ? (q.has('only') ? limbs(o, q.get('only')!) : golems(o)) : kind === 'beasts' ? beasts(o, q.get('only')) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'gore' ? gore(o, q.get('only')) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
   useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ screen: 'play', phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : q.get('q') === 'medium' ? 'medium' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load'), gore: q.has('gore') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
-  const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
+  const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind === 'beasts' && q.has('only') ? 'wild' : kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
 }

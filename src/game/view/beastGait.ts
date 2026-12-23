@@ -1,0 +1,191 @@
+// Where a dog or a bear puts its paws. The recording says where the body is. From that, each paw is
+// planted on one spot of the yard, lifted when its turn comes, and swung to where the body will be.
+// Everything is worked out from recorded frames with checkpoints, so any tick can be drawn from cold.
+import { MathUtils } from 'three';
+import { HZ, QP, QQ, STRIDE, type Frame } from '../../sim/tune.ts';
+import type { Beast } from './beastRig.ts';
+
+const { clamp, lerp } = MathUtils, ss = MathUtils.smoothstep;
+const frac = (v: number) => v - Math.floor(v), near = (v: number) => v - Math.round(v);
+const turnBy = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
+
+/** For each gait: the moment in the stride each paw comes down (left fore, right fore, left hind, right hind). */
+const BEATS: Record<Beast, number[][]> = {
+  // Walk: one paw at a time, hind before fore on the same side. Trot: diagonal pairs.
+  // Gallop: round the body, hind, hind, fore, fore, then all four in the air.
+  dog: [[.23, .73, 0, .5], [.5, .985, 0, .5], [.56, .43, 0, .12]],
+  bear: [[.24, .74, 0, .5], [.24, .74, 0, .5], [.62, .46, 0, .15]],
+};
+/** 0 walk, 1 trot, 2 gallop, and anything between. A bear goes from the walk straight to a bounding gallop. */
+export const gaitAt = (kind: Beast, v: number) => kind === 'dog' ? ss(v, 1.35, 1.95) + ss(v, 3.05, 3.9) : 2 * ss(v, 1.55, 2.25);
+const three = (g: number, w: number, t: number, l: number) => g < 1 ? lerp(w, t, g) : lerp(t, l, g - 1);
+/** Metres covered by one full stride. Both the stride and its pace grow with speed. */
+export const strideAt = (kind: Beast, v: number, g: number) => kind === 'dog'
+  ? three(g, .5 + .4 * v, .66 + .23 * v, .78 + .215 * v) : three(g, .78 + .46 * v, .8 + .46 * v, 1.05 + .33 * v);
+/** Share of the stride a paw spends on the ground. */
+export const dutyAt = (kind: Beast, g: number) => kind === 'dog' ? three(g, .62, .43, .27) : three(g, .64, .6, .37);
+const landAt = (kind: Beast, leg: number, g: number) => {
+  const [w, t, l] = BEATS[kind], k = Math.min(1, Math.floor(g)), from = [w, t, l][k][leg];
+  return from + near([w, t, l][k + 1][leg] - from) * (g - k);
+};
+
+// State of one animal: x z yaw | velocity | turning | gait | phase of the stride | pull (speeding up) |
+// then for each paw: phase, in the air, phase at lift-off, x z of the last spot, x z of the next.
+const HEAD = 9, LEG = 7, SIZE = HEAD + 4 * LEG;
+const PX = 0, PZ = 1, YAW = 2, VX = 3, VZ = 4, SPIN = 5, GAIT = 6, PHASE = 7, PULL = 8;
+const EVERY = 64;
+/** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
+const TURN = 7.3;
+export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number }[] }
+
+export class PawTrack {
+  private s = new Float64Array(SIZE);
+  private work = new Float64Array(SIZE);
+  private marks: Float64Array[] = [];
+  private frame = -1;
+  private origin?: Frame;
+  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0 })) };
+  private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number;
+  constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number) { this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; }
+
+  private spot(s: Float64Array, leg: number, x: number, z: number, yaw: number, ahead: number, to: number) {
+    const h = this.home[leg], sin = Math.sin(yaw), cos = Math.cos(yaw), v = Math.hypot(s[VX], s[VZ]), g = s[GAIT];
+    // At speed the paws land closer to the middle line.
+    const narrow = 1 - ss(v, .3, 2.2) * (this.kind === 'dog' ? .34 : .22) - .1 * Math.max(0, g - 1), k = v > .01 ? ahead / v : 0;
+    s[to] = x + h.x * narrow * cos + h.z * sin + s[VX] * k;
+    s[to + 1] = z - h.x * narrow * sin + h.z * cos + s[VZ] * k;
+  }
+  private settle(s: Float64Array, x: number, z: number, yaw: number) {
+    s.fill(0);
+    s[PX] = x; s[PZ] = z; s[YAW] = yaw; s[PHASE] = this.seed;
+    for (let i = 0; i < 4; i++) {
+      const o = HEAD + i * LEG;
+      this.spot(s, i, x, z, yaw, 0, o + 3);
+      s[o + 5] = s[o + 3]; s[o + 6] = s[o + 4];
+      s[o] = Math.min(.6, frac(this.seed - landAt(this.kind, i, 0)));
+    }
+  }
+  /** Moves the state on by `dt` seconds, the body going in a straight line to x, z. Rates are read once at the start, so part of a step lies exactly on the way to the whole. */
+  private advance(s: Float64Array, x: number, z: number, yaw: number, dt: number) {
+    const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]), -TURN * dt, TURN * dt);
+    if (step > 1.2 || dt > .5) { this.settle(s, x, z, yaw); return; }
+    const v = Math.hypot(s[VX], s[VZ]), g = s[GAIT], duty = dutyAt(this.kind, g), size = this.hip, slow = 1 - ss(v, .12, .4);
+    const stride = strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;
+    const yaw0 = s[YAW], vx = s[VX], vz = s[VZ], spin = s[SPIN], tx = dt ? dx / dt : 0, tz = dt ? dz / dt : 0, ts = dt ? turn / dt : 0;
+    // Speed and gait ease towards what the body does. `now` sets them for a moment within the step,
+    // so the spot a paw is aimed at moves smoothly and it lands exactly there.
+    let half = 0, pace = 0;
+    const now = (t: number) => {
+      const e = Math.exp(-t / .11);
+      s[VX] = tx + (vx - tx) * e; s[VZ] = tz + (vz - tz) * e; s[SPIN] = ts + (spin - ts) * e;
+      const w = Math.hypot(s[VX], s[VZ]), h = gaitAt(this.kind, w), length = strideAt(this.kind, w, s[GAIT] = h + (g - h) * Math.exp(-t / .16));
+      pace = w / length;
+      half = dutyAt(this.kind, s[GAIT]) * length * .5 * ss(w, .1, .78);
+    };
+    // No swing lasts longer than this, however slow the body goes.
+    const least = 1 / (this.kind === 'dog' ? three(g, .46, .32, .3) : three(g, .64, .55, .48));
+    let flying = 0, worst = -1, far = this.hip * .085;
+    for (let i = 0; i < 4; i++) {
+      const o = HEAD + i * LEG;
+      if (s[o + 1]) { flying++; continue; }
+      if (slow < .5) continue;
+      this.spot(s, i, x0, z0, yaw0, 0, o + 5);
+      const off = Math.hypot(s[o + 5] - s[o + 3], s[o + 6] - s[o + 4]);
+      if (off > far) { far = off; worst = i; }
+    }
+    s[PHASE] += rate * dt;
+    for (let i = 0; i < 4; i++) {
+      const o = HEAD + i * LEG, air = s[o + 1] > 0;
+      // Drift towards this gait's place in the stride without ever running backwards.
+      const want = near(s[PHASE] - rate * dt - landAt(this.kind, i, g) - s[o]);
+      const hurry = clamp(1 + want * 2.6, .5, 1.75);
+      let r = rate * hurry;
+      if (air) r = Math.max(r, (1 - s[o + 2]) * least);
+      let lift = duty;
+      if (!air) {
+        // Standing about, one paw at a time steps back under the body. On the move, a leg stretched to its end must go.
+        if (i === worst && !flying) lift = s[o];
+        else if (slow > .5) { r = 0; lift = 2; }
+        else if (step > 1e-6) {
+          const back = ((x0 + this.home[i].z * Math.sin(yaw0) - s[o + 3]) * dx + (z0 + this.home[i].z * Math.cos(yaw0) - s[o + 4]) * dz) / step;
+          lift = Math.min(duty, s[o] + r * Math.max(0, (Math.max(size * .5, duty * stride * .54) - back) * dt / step));
+        }
+      }
+      let left = dt, phase = s[o];
+      // At most one lift and one landing fit in a step.
+      for (let turnover = 0; turnover < 2 && left > 0; turnover++) {
+        const goal = s[o + 1] ? 1 : Math.max(phase, lift), need = r > 0 ? (goal - phase) / r : goal > phase ? Infinity : 0;
+        if (need > left) { phase += r * left; break; }
+        left -= need;
+        const u = 1 - left / dt;
+        if (s[o + 1]) {
+          now(u * dt);
+          this.spot(s, i, x0 + dx * u, z0 + dz * u, yaw0 + turn * u, half, o + 3);
+          s[o + 1] = 0; phase = 0;
+        } else {
+          s[o + 1] = 1; phase = Math.min(goal, .9); s[o + 2] = phase;
+          r = Math.max(r, (1 - phase) * least);
+        }
+      }
+      s[o] = phase;
+      if (s[o + 1]) {
+        // Aim for where the body will be when this paw comes down.
+        now(dt);
+        const wait = (1 - phase) / Math.max(pace * hurry, (1 - s[o + 2]) * least);
+        this.spot(s, i, x + s[VX] * wait, z + s[VZ] * wait, yaw0 + turn + clamp(s[SPIN] * wait, -.8, .8), half, o + 5);
+      }
+    }
+    s[PX] = x; s[PZ] = z; s[YAW] = yaw0 + turn;
+    now(dt);
+    if (dt > 0) s[PULL] += ((Math.hypot(s[VX], s[VZ]) - v) / dt - s[PULL]) * (1 - Math.exp(-dt / .14));
+  }
+
+  at(frames: Frame[], slot: number, fi: number, tick: number): Steps {
+    const o = slot * STRIDE;
+    if (this.origin !== frames[0]) { this.origin = frames[0]; this.frame = -1; this.marks.length = 0; }
+    const place = (f: Frame, use: (x: number, z: number, yaw: number) => void) => {
+      const q = f.xf, y = q[o + 4] / QQ, w = q[o + 6] / QQ, qx = q[o + 3] / QQ, qz = q[o + 5] / QQ;
+      // Heels over head there is no heading. It keeps the one it had.
+      use(q[o] / QP, q[o + 2] / QP, this.frame > 0 && qx * qx + qz * qz > .12 ? this.s[YAW] : Math.atan2(2 * (qx * qz + y * w), 1 - 2 * (qx * qx + y * y)));
+    };
+    const has = (i: number) => i < frames.length && slot < frames[i].n;
+    if (fi < this.frame) {
+      const k = Math.min(this.marks.length - 1, Math.floor(fi / EVERY));
+      this.frame = k < 0 || !this.marks[k] ? -1 : k * EVERY;
+      if (this.frame >= 0) this.s.set(this.marks[k]);
+    }
+    while (this.frame < fi) {
+      const next = ++this.frame;
+      if (has(next)) {
+        const fresh = next === 0 || !has(next - 1);
+        place(frames[next], (x, z, yaw) => fresh ? this.settle(this.s, x, z, yaw) : this.advance(this.s, x, z, yaw, (frames[next].tick - frames[next - 1].tick) / HZ));
+      }
+      if (next % EVERY === 0) this.marks[next / EVERY] = this.s.slice();
+    }
+    const s = this.work;
+    s.set(this.s);
+    const a = frames[fi], b = frames[fi + 1];
+    if (b && has(fi) && has(fi + 1) && tick > a.tick) {
+      const u = Math.min(1, (tick - a.tick) / (b.tick - a.tick));
+      let ax = 0, az = 0;
+      place(a, (x, z) => { ax = x; az = z; });
+      place(b, (x, z, yaw) => this.advance(s, ax + (x - ax) * u, az + (z - az) * u, s[YAW] + turnBy(yaw - s[YAW]) * u, (tick - a.tick) / HZ));
+    }
+    return this.read(s);
+  }
+  /** An animal that is not part of a recording just stands. */
+  still(x: number, z: number, yaw: number) { this.settle(this.work, x, z, yaw); return this.read(this.work); }
+  private read(s: Float64Array) {
+    const { out } = this, sin = Math.sin(s[YAW]), cos = Math.cos(s[YAW]), duty = dutyAt(this.kind, s[GAIT]);
+    out.yaw = s[YAW]; out.speed = Math.hypot(s[VX], s[VZ]); out.gait = s[GAIT]; out.phase = frac(s[PHASE]); out.spin = s[SPIN]; out.pull = s[PULL];
+    out.side = s[VX] * cos - s[VZ] * sin;
+    for (let i = 0; i < 4; i++) {
+      const o = HEAD + i * LEG, w = out.paw[i];
+      if (s[o + 1]) {
+        const q = clamp((s[o] - s[o + 2]) / (1 - s[o + 2]), 0, 1), e = q * q * (3 - 2 * q);
+        w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0;
+      } else { w.x = s[o + 3]; w.z = s[o + 4]; w.air = -1; w.stand = clamp(s[o] / duty, 0, 1); }
+    }
+    return out;
+  }
+}

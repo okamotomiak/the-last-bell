@@ -28,7 +28,7 @@ export function dogPose(e: Exchange, tick: number, phase: number, gap: number, d
   const twist = side * (.24 * settle - .1 * pull - .13 * recoil);
   const air = MathUtils.clamp((t+11)/14,0,1);
   const lift = 4 * air * (1-air) * .145;
-  return { side, near, load, spring, reach, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift };
+  return { t, side, near, load, spring, reach, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift };
 }
 
 export type DogPose = NonNullable<ReturnType<typeof dogPose>>;
