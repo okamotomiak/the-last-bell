@@ -192,7 +192,7 @@ function limbs(o: Partial<Scenario>, only: string) {
     // two ropes from one beam, each in two halves: the lower one goes with the log, the upper one swings until it hangs still
     for (const s of [-1, 1]) for (const low of [false, true]) g.body('log', 'post', 'home', [.035, 2.26, .035], [1.05, 0, 0], 0, (t, a) => { const u = Math.max(0, t - 2), ang = (swung(t) + s * .315 + .5 * Math.sin(5 * u)) * Math.exp(-1.1 * u), d = low ? 3.39 : 1.13; a[1] = top - d * Math.cos(ang); a[2] = z1 + d * Math.sin(ang); about(a, -ang); }, low ? { died: tickOf(2) } : {});
   }
-  if (only === 'trap' || only === 'crawl') g.man('guard', 'home', .4, at(plan.find(p => p[1] === 'grab')![0])[0] + 2.5, 180);
+  if (only === 'trap' || only === 'crawl') g.man('guard', 'home', .4, at(plan.find(p => p[1] === 'grab')![0])[0] + 2.5, 180, only === 'trap' ? (t, a) => { a[0] -= 1.9 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); } : undefined); // clear of the log until it has swung
   if (end !== undefined) { g.at(end, 'down', id, [0, 1, at(end)[0]]); g.at(end + .7, 'slam', id, [0, 0, at(end)[0] + 1], .45); }
   for (const p of plan) if (p[1] === 'strike') g.at(p[0] + ACT.strike * .57 / HZ, 'slam', id, [0, 1.2, at(p[0])[0] + 2], .4);
   return g;
