@@ -453,6 +453,7 @@ export class Index {
         this.treads.push({ tick: b.tick, p: [b.xf[o] / QP + Math.cos(yaw) * side - Math.sin(yaw) * back, b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], b.xf[o + 2] / QP - Math.sin(yaw) * side - Math.cos(yaw) * back], v: [0, -1, 0], power: 1, slot: s, stone: false }); continue;
       }
       g.walked += d; if (Math.floor(g.walked / PACE) === half || was === 0 || Math.floor(b.xf[o + 8] / QS + 1e-3) % 5) continue;
+      if (this.treads.findLast(t => t.slot === s && t.tick <= b.tick)?.tick! > b.tick - 30) continue; // it has only just set that foot down, coming out of a deed
       const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = half % 2 ? -1.05 : 1.05, x = b.xf[o] / QP + Math.sin(yaw) * .85 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * .85 - Math.sin(yaw) * side;
       const wet = !!r.scenario.moats?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;
       this.treads.push({ tick: b.tick, p: [x, wet ? MOAT.water : b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: false, water: wet });

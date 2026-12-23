@@ -228,3 +228,10 @@ test('killed or told to kneel in mid stride, its head and tail go on from where 
     for (const n of ['head', 'jaw', 'tail4']) for (let t = at - 2; t < at + 2; t++) { s.draw(t); const a = s.joint(n); s.draw(t + 1); const d = s.joint(n).distanceTo(a); assert.ok(d < .12, `${n} jumps ${d.toFixed(2)} m from tick ${t - at} to the next, ${dies ? 'killed' : 'kneeling'} at ${at}`); }
   }
 });
+
+test('every forefoot is heard as it comes down, on that very spot, and nothing else is', async () => {
+  const s = await dornakStage(420, t => [0, 1.1 * t / 60, 0]), heard: number[] = [], down: number[] = []; const at: (T.Vector3 | undefined)[] = [], went = [false, false]; s.draw(118); s.view.noises.length = 0; s.draw(119); s.view.noises.length = 0;
+  for (let t = 120; t < 400; t++) { s.draw(t); for (const n of s.view.noises) { heard.push(t); const foot = s.steps(t).paw.slice(0, 2).map(p => Math.hypot(p.x - n.x, p.z - n.z)); assert.ok(Math.min(...foot) < .02, 'heard where no forefoot is'); } s.view.noises.length = 0;
+    ['toesL', 'toesR'].forEach((n, i) => { const p = s.joint(n), goes = !!at[i] && p.distanceTo(at[i]!) > .004; if (went[i] && !goes) down.push(t); went[i] = goes; at[i] = p; }); }
+  if (process.env.SHOW) console.log(heard, down); assert.ok(heard.length >= 5, `${heard.length} steps`); for (const t of heard) assert.ok(Math.min(...down.map(d => Math.abs(d - t))) <= 2, `heard at ${t}, down at ${down}`);
+});

@@ -335,3 +335,7 @@ test('it throws him the way he flies, and holds him clear of its face before tha
   if (process.env.SHOW) console.log('hand and flight', apart.toFixed(0), 'degrees, pace', (hand.length() * 20).toFixed(1), 'clear of its face', clear.toFixed(2));
   assert.ok(apart < 30, `the hand goes ${apart.toFixed(0)} degrees off the way he flies`); assert.ok(hand.length() * 20 > 2, `it only goes at ${(hand.length() * 20).toFixed(1)} m/s`); assert.ok(clear > .2, `he hangs ${clear.toFixed(2)} m from its face`);
 });
+test('the two steps it takes as an arm goes are not followed by a third that no foot takes', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), at = indexOf(r).treads.map(t => t.tick); if (process.env.SHOW) console.log(at);
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] > 15, `steps at ${at[i - 1]} and ${at[i]}`); const torn = r.wounds!.find(w => w.off)!.tick, mine = at.filter(t => t > torn && t < torn + ACT.torn + 30); assert.equal(mine.length, 3, `${mine.map(t => t - torn)}`);
+});

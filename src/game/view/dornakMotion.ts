@@ -266,7 +266,7 @@ export class Dornaks {
     if (live && !dead) {
       let bits = 0; steps.paw.forEach((q, i) => { if (q.air >= 0) return; bits |= 1 << i;
         if (q.since < 1.2 && pace > .25) { const f = this.prints[this.nPrints++] ??= [0, 0, 0, 0, 0]; f[0] = q.x; f[1] = floor; f[2] = q.z; f[3] = q.since; f[4] = b.slot * 13 + i * 7 + Math.round(q.x * 40) + Math.round(q.z * 90); }
-        if (!(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'dornak', x: q.x, y: floor, z: q.z, speed: pace }); }); track.stood = bits;
+        if (i < 2 && !(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'dornak', x: q.x, y: floor, z: q.z, speed: pace }); }); track.stood = bits;
     }
     return { rig, x, z, yaw, breath: p.breath, sunk: dead ? .9 * s(tick - onset, 0, BUCKLES) : KNEELS * bent(a[8]), dead: dead ? age : -1, yaw0, deed: kind, u, phase: steps.phase, going: on };
   }
