@@ -266,7 +266,7 @@ export function paws(W: Way, d: number) {
     else if (u >= 1) { q.v = hold(W, i, m + 1); q.up = 0; q.held = true; q.stroke = m + 1; }
     else { // where the next grip is the one it has, as on the edge it hauls itself over, the paw stays on it instead of pawing the air
       const from = hold(W, i, m - 1), to = hold(W, i, m + 1), w = s(Math.abs(to - from), .04, .3);
-      q.v = lerp(from, to, s(u, 0, 1)); q.up = (i < 2 ? .17 : .13) * Math.sin(Math.PI * u) * w; q.held = !w; q.stroke = w ? m : m - 1;
+      q.v = lerp(from, to, s(u, 0, 1)); q.up = (i < 2 ? .12 : .13) * Math.sin(Math.PI * u) * w; q.held = !w; q.stroke = w ? m : m - 1;
     }
   }
   return planted;
@@ -275,44 +275,45 @@ const wall = newPose(), place = new T.Vector3(), turn = new T.Quaternion(), X = 
 const past = new Float32Array(POSE), goal = new T.Vector3();
 /** Its shoulders over its soles: about there it turns over in the air. */
 const TALL = .65;
-/** How it comes down the inner face, by the part of the time it takes: how far its middle is out from the stone, how high above the ground, and how far its nose points down.
- *  Chest over the edge, head first down the stone, caught on the forepaws, and the rump comes over after them. */
-const DOWN = [0, .24, .5, .78, 1, 1.32], OUTWARD = [0, .14, .54, .62, 1.05, 1.45], NOSE_DOWN = [0, .5, 1.2, 1.24, .74, 0];
-/** Where a paw goes on that way: from, to, how far out, how high (above the ground, or below the edge when it is less than nothing), and whether that is the ground, the stone or the edge it comes from. */
-type Reach = readonly [from: number, to: number, out: number, high: number, on: 'ground' | 'stone' | 'edge'];
-const CLAWED: readonly (readonly Reach[])[] = [
-  [[.05, .19, 0, -.34, 'stone'], [.36, .47, 0, -1.04, 'stone'], [.64, .78, .98, 0, 'ground'], [.94, 1.08, 2.02, 0, 'ground']],
-  [[.19, .32, 0, -.68, 'stone'], [.5, .61, 0, -1.4, 'stone'], [.72, .85, 1.12, 0, 'ground'], [1.06, 1.24, 2.16, 0, 'ground']],
-  [[.16, .3, -.1, 0, 'edge'], [.48, .6, 0, -.42, 'stone'], [.84, 1.1, .94, 0, 'ground']],
-  [[.24, .38, -.08, 0, 'edge'], [.6, .72, 0, -.62, 'stone'], [.92, 1.2, 1.06, 0, 'ground']],
-];
+/** Down the far side it drops. Seconds after its body in the battle lands: when its forepaws strike the ground, and when its hind paws do. */
+const TOUCH = -.08, LAND = .13;
 /** A smooth line through `ys` at `xs`. */
 function bow(xs: readonly number[], ys: readonly number[], x: number) {
   let i = 0; while (i < xs.length - 2 && x > xs[i + 1]) i++;
   const w = xs[i + 1] - xs[i], u = clamp((x - xs[i]) / w, 0, 1), m = (k: number) => k <= 0 || k >= xs.length - 1 ? 0 : (ys[k + 1] - ys[k - 1]) / (xs[k + 1] - xs[k - 1]) * w, a = m(i), b = m(i + 1), d = ys[i + 1] - ys[i];
   return ys[i] + u * (a + u * (3 * d - 2 * a - b + u * (a + b - 2 * d)));
 }
-const heights = [0, 0, 0, 0, 0, 0], GROUND = -9;
-/** The way down over what `cling` has laid down, `t` seconds since the landing. `a` is how far its nose was up before. */
+const GROUND = -9, SWING = [0, 0, 0, 0, 0, 0, 0], times = [0, 0, 0, 0, 0, 0, 0];
+/** The way down over what `cling` has laid down, `t` seconds since the landing. `a` is how far its nose was up before.
+ *  Its chest goes out over the edge, the hind legs push off, and it falls with the forepaws held out for the ground. They take the weight, the chest dips between them, and the hind paws come down after. */
 function clamber(W: Way, L: Leap, rig: BeastRig, t: number, a: number) {
-  const p = wall, u = Math.max(0, 1 + t / L.air), on = s(u, 0, .16), big = s(L.high, .5, 1.5), hit = s(u, .78, .84) * (1 - s(u, .88, 1.1)), steep = s(u, .2, .5) * (1 - s(u, .85, 1.25)) * big;
-  const c = W.fold.edge.length - 1, e = W.fold.at.indexOf(W.fold.edge[c]), x = W.fold.x[e], z = W.fold.z[e], edge = L.low + L.high, far = Math.max(L.from, bow(DOWN, OUTWARD, u) + L.from * (1 - s(u, 0, .24)));
-  heights[0] = L.high + TALL; heights[1] = L.high + TALL - .2; heights[2] = Math.max(1.3, L.high - .3); heights[3] = Math.min(heights[2], 1.24); heights[4] = .92; heights[5] = TALL;
-  const tip = lerp(a, -bow(DOWN, NOSE_DOWN, u) * lerp(.45, 1, big), on), sa = Math.sin(tip), ca = Math.cos(tip);
-  place.addScaledVector(Y, TALL).lerp(goal.set(x + W.sin * far, L.low + bow(DOWN, heights, u), z + W.cos * far), on);
+  const p = wall, A = L.air, big = s(L.high, .5, 1.5), drop = Math.max(.15, L.high - .55), T = Math.min(Math.sqrt(2 * drop / TUNE.gravity), A - .25), off = TOUCH - T, P = off + A;
+  const c = W.fold.edge.length - 1, e = W.fold.at.indexOf(W.fold.edge[c]), x = W.fold.x[e], z = W.fold.z[e], edge = L.low + L.high;
+  const on = s(t, -A, -A + .14), out = clamp((t + A) / P, 0, 1), fall = clamp((t - off) / T, 0, 1), air = s(t, off - .12, off + .06) * (1 - s(t, TOUCH - .02, TOUCH + .05)), sit = s(t, -A, -A + .4 * P) * (1 - s(t, off - .5 * P, off)), hit = s(t, TOUCH, TOUCH + .1) * (1 - s(t, LAND + .08, LAND + .42));
+  // when: it gathers, goes out, pushes off, is half way down, strikes, stands on all four
+  times[0] = -A; times[1] = -A + .4 * P; times[2] = off; times[3] = off + .5 * T; times[4] = TOUCH; times[5] = LAND; times[6] = LAND + .3;
+  const put = (...v: number[]) => { for (let i = 0; i < 7; i++) SWING[i] = v[i]; return bow(times, SWING, t); };
+  const far = put(L.from, -.16, .5, .9, 1.22, 1.38, 1.45), crest = L.high + .47, low = Math.min(1, crest - .05), u = clamp((t - TOUCH) / .15, 0, 1), sunk = -2 * (crest - low) / T * .15;
+  const high = t < TOUCH ? lerp(lerp(L.high + TALL - .1, crest, s(out, .2, 1)), low, fall * fall) : t < TOUCH + .15 ? low + sunk * u * (1 - u) ** 2 + (.5 - low) * u * u * (3 - 2 * u) : lerp(.5, TALL, s(t, TOUCH + .15, LAND + .45));
+  const tip = lerp(a, -put(0, .1, .62, .84, .6, .08, 0) * lerp(.45, 1, big), on), sa = Math.sin(tip), ca = Math.cos(tip);
+  place.addScaledVector(Y, TALL).lerp(goal.set(x + W.sin * far, L.low + high, z + W.cos * far), on);
   Z.set(W.sin * ca, sa, W.cos * ca); Y.set(-W.sin * sa, ca, -W.cos * sa); place.addScaledVector(Y, -TALL);
   for (const n of CH) wall[n] *= 1 - .8 * on;
-  // The shoulder of the reaching paw goes down with it, first the one and then the other, and it looks where it is going.
-  const swing = Math.sin(TAU * (u - .02) / .32) * steep * (W.lead ? -1 : 1);
-  p.bend += .24 * swing; p.twist += .2 * swing; p.roll += .12 * swing; p.headYaw += .2 * swing; p.flex += (.1 - .22 * s(u, .3, .55)) * steep + .3 * hit; p.y -= .1 * steep + .12 * hit; p.neck -= .5 * steep - .2 * hit; p.head -= .34 * steep; p.jaw = lerp(p.jaw, .5 + .4 * hit, on); p.ears = .8;
+  // Crouched on its haunches, stretched out in the air with its eyes on the ground, and folded up over the paws that catch it.
+  p.y -= .12 * sit + .1 * hit; p.flex += .34 * sit - .34 * air + .42 * hit; p.neck -= .55 * air + .08 * hit; p.head -= .4 * air + .1 * hit; p.jaw = lerp(p.jaw, .45 + .5 * air, on); p.ears = .8;
+  p.roll += (W.lead ? -1 : 1) * (.1 * air + .06 * hit); p.twist += (W.lead ? -1 : 1) * .12 * air;
   for (let i = 0; i < 4; i++) {
-    const front = i < 2, k = W.lead ? i ^ 1 : i, h = rig.home[i], q = planted[i]; let tilt = 0, flying = 0; q.held = true;
-    CLAWED[k].forEach(([from, to, out, high, on], n) => {
-      if (u <= from) return; const v = s(u, from, to), mid = Math.sin(Math.PI * clamp((u - from) / (to - from), 0, 1)), y = on === 'ground' ? L.low : on === 'edge' ? edge : Math.max(L.low + .3, edge + high * Math.min(1, L.high / 1.9));
-      feet[i].lerp(goal.set(x + W.sin * out + X.x * h.x * 1.12, y, z + W.cos * out + X.z * h.x * 1.12), v); const away = on === 'edge' ? 0 : .16 * mid; feet[i].x += W.sin * away; feet[i].z += W.cos * away; feet[i].y += (on === 'stone' ? .03 : .1) * mid;
-      tilt = lerp(tilt, on === 'stone' ? 1 : 0, v); if (u < to) { flying = mid; q.held = false; } q.stroke = on === 'ground' ? GROUND : GROUND + 1 + n;
-    });
-    const flat = tip + tilt * Math.PI / 2 + (front ? 0 : .8 * s(u, .2, .5) * (1 - tilt) * (1 - s(u, .9, 1.1))); if (on) { pads[i][0] = lerp(pads[i][0], flat + .06 + .5 * flying, on); pads[i][1] = lerp(pads[i][1], flat + .2 * tilt + .5 * flying, on); }
+    const front = i < 2, k = W.lead ? i ^ 1 : i, late = k & 1, h = rig.home[i], q = planted[i], side = h.x * (front ? 1.2 : 1.12); q.held = true;
+    const aim = (o: number, y: number) => goal.set(x + W.sin * o + X.x * side, y, z + W.cos * o + X.z * side); let flat = tip, loose = 0;
+    if (front) { // off the edge and out. The leg is stretched towards the spot where it will land long before it gets there
+      const from = -A + .3 * P + .05 * late, to = TOUCH + .05 * late; loose = s(t, from, from + .1) * (1 - s(t, to - .04, to)); q.stroke = t < from ? GROUND + 1 : GROUND; q.held = t <= from || t >= to;
+      feet[i].lerp(aim(1.86 + .14 * late, L.low), s(t, from, from + .3)); feet[i].y += .3 * Math.sin(Math.PI * clamp((t - from) / .3, 0, 1));
+    } else { // they stand on the edge until the body has gone out over it, trail behind it and swing in under it
+      const from = -A + (.05 + .12 * late) * P, go = off + .04 * late, to = LAND + .05 * late, step = Math.sin(Math.PI * clamp((t - from) / .12, 0, 1)); loose = s(t, go - .1, go + .08) * (1 - s(t, to - .05, to)) + .5 * step; q.stroke = t < from ? GROUND + 1 : t < go ? GROUND + 2 : GROUND; q.held = t <= from || t >= from + .12 && t <= go || t >= to;
+      feet[i].lerp(aim(-.09 - .05 * late, edge), s(t, from, from + .12)); feet[i].y += .07 * step;
+      if (t > go) { rel.copy(place).addScaledVector(X, side).addScaledVector(Y, .34 + .1 * late).addScaledVector(Z, h.z - .56); feet[i].lerp(rel, s(t, go, go + .14)).lerp(aim(.95 + .12 * late, L.low), s(t, to - .22, to)); }
+    }
+    if (on) { pads[i][0] = lerp(pads[i][0], flat + .06 + (front ? .35 : .9) * loose, on); pads[i][1] = lerp(pads[i][1], flat + (front ? .25 : .7) * loose, on); }
   }
 }
 /** How far the hind paws rein the body in: up a wall it never rises further than they reach, so that it has to push itself up off them. */
@@ -402,13 +403,22 @@ export class Climbs {
     return W;
   }
   private far(W: Way, xf: ArrayLike<number>, o: number, dims: readonly number[]) { return progress(W, xf[o] / QP, xf[o + 1] / QP - dims[0] - dims[1] - .02, xf[o + 2] / QP); }
+  /** The tick at which its body in the battle is down, seen from a tick after that. Its last step carries it past the foot at once, which by distance alone would be a tenth of a second. */
+  private foot(W: Way, L: Leap, r: Recording, slot: number, dims: readonly number[], tick: number) {
+    if (L.down !== undefined) return L.down;
+    const fs = r.frames, o = slot * STRIDE; let i = Math.min(frameAt(r, tick) + 1, fs.length - 1); while (i > 0 && fs[i - 1].tick > W.tick && this.far(W, fs[i - 1].xf, o, dims) >= L.foot) i--; return L.down = fs[i].tick;
+  }
+  /** Half a tonne comes down off a wall, forepaws first and then the hind paws: calls `put` for each of the two blows on the ground that have been struck by now. */
+  thumps(r: Recording, b: { id: string; slot: number; dims: readonly number[] }, tick: number, put: (x: number, y: number, z: number, at: number, front: boolean) => void) {
+    const W = this.find(r, b.id, b.slot, tick), L = W?.leap; if (!W || !L || W.fell || !pose(r, b.slot, tick, frameAt(r, tick), died)) return;
+    // until its body is down, when that will be is judged by how far it has come, as the pose is
+    const d = tick > W.end ? L.foot : this.along(W, r, b.slot, b.dims, died, tick), at = d >= L.foot ? this.foot(W, L, r, b.slot, b.dims, Math.min(tick, W.end)) + L.late * HZ : tick - since(L, d) * HZ, i = W.fold.at.indexOf(L.edge);
+    for (const front of [true, false]) { const t = at + (front ? TOUCH : LAND) * HZ, out = front ? 1.93 : 1; if (t <= tick) put(W.fold.x[i] + W.sin * out, L.low, W.fold.z[i] + W.cos * out, t, front); }
+  }
   /** How far along its way it is drawn: on the stone each hangs a moment behind its body in the battle, in its own time, and has caught up at both ends. */
   private along(W: Way, r: Recording, slot: number, dims: readonly number[], at: Float32Array, tick: number) {
     const d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), a = W.up ? W.up[0] : 0, n = read(W.d, W.n, d), back = W.lag * s(d, a + .1, a + .9) * (1 - s(n, Math.min(W.let, W.n[W.n.length - 1]) - 1.8, Math.min(W.let, W.n[W.n.length - 1]) - .1));
-    const L = W.leap;
-    if (L && L.down === undefined && d >= L.foot) { // its last step down carries it past the foot at once, which by distance alone would be a tenth of a second
-      const fs = r.frames, o = slot * STRIDE; let i = Math.min(frameAt(r, tick) + 1, fs.length - 1); while (i > 0 && fs[i - 1].tick > W.tick && this.far(W, fs[i - 1].xf, o, dims) >= L.foot) i--; L.down = fs[i].tick;
-    }
+    if (W.leap && d >= W.leap.foot) this.foot(W, W.leap, r, slot, dims, tick);
     return back > .01 && pose(r, slot, tick - back, frameAt(r, tick - back), past) ? Math.min(d, progress(W, past[0], past[1] - dims[0] - dims[1] - .02, past[2])) : d;
   }
   /** Moves the climb that is laid out along the wall, out of the way of another that climbs close beside it. It comes back over the last `d` metres of its way: when the climb ends is not known while it is played. */
@@ -461,12 +471,19 @@ export class Climbs {
     for (let i = 0, n = mesh.geometry.attributes.position.count; i < n; i += 37) { mesh.getVertexPosition(i, rel).applyQuaternion(mesh.quaternion).add(mesh.position); low = Math.min(low, rel.y); out = Math.min(out, ((spot.x - rel.x) * W.sin + (spot.z - rel.z) * W.cos) * side); }
     mesh.position.y += Math.max(0, H.low - .06 - low); const push = Math.max(0, .03 - out) * side; mesh.position.x -= W.sin * push; mesh.position.z -= W.cos * push;
   }
-  /** Whether forepaw `i` has come down on the ground, not on the stone. */
+  /** Whether paw `i` has come down on the ground, not on the stone. */
   landed(i: number) { return planted[i].stroke === GROUND; }
   /** Which paws hold, one bit each. */
   grip() { return planted.reduce((m, q, i) => m | (q.held ? 1 << i : 0), 0); }
   /** Whether the climb is all there is to see. */
   whole(W: Way, tick: number) { return tick <= W.end && (W.cold || tick >= W.tick + UP); }
+  /** Going up it keeps its head back from the stone: the neck gives until the snout is a hand's breadth off, up to where it looks over the edge. */
+  private chin(W: Way, rig: BeastRig, p: Pose, w: number) {
+    for (let n = 0; n < 2; n++) {
+      rig.solve(p); rig.nose(rel).applyQuaternion(turn).add(place); const e = (rel.x - W.fold.x[1]) * W.sin + (rel.z - W.fold.z[1]) * W.cos + .18, top = W.up![2] + W.fold.y[1];
+      const by = .5 * (e + Math.sqrt(e * e + .003)) * w * (1 - s(rel.y, top + .02, top + .3)); p.neck -= 1.4 * by; p.head += .5 * by;
+    }
+  }
   /** Puts the climb over the pose that is there, wholly or in part. `a` is the recorded body, `last` where it was as the climb ended. */
   apply(W: Way, rig: BeastRig, p: Pose, mesh: T.Object3D, a: Float32Array, last: Float32Array, dims: readonly number[], tick: number, seed: number, r: Recording, slot: number) {
     const over = tick > W.end, at = over ? last : a, d = this.along(W, r, slot, dims, at, Math.min(tick, W.end)), w = over ? 1 - s(tick, W.end, W.end + (W.leap ? OUT : 20)) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + UP);
@@ -502,6 +519,7 @@ export class Climbs {
       if (was.lengthSq() < 1e-6) break;
       for (let i = 0; i < 4; i++) { const g = p.paw[i]; g[0] -= was.x; g[1] -= was.y / k; g[2] -= was.z; } place.add(was.applyQuaternion(turn));
     }
+    if (W.up && d < W.up[1] + .3 && w) this.chin(W, rig, p, w);
     mesh.position.copy(place); mesh.quaternion.copy(turn);
     return d;
   }

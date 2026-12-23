@@ -104,7 +104,7 @@ export class AnimalMotion {
     return rig;
   }
   track(k: Beast, rig: BeastRig, slot: number, seed: number, r?: Recording | null) {
-    if (r && this.current !== r) { this.current = r; this.tracks.clear(); this.breaks.clear(); this.hips.clear(); }
+    if (r && this.current !== r) { this.current = r; this.tracks.clear(); this.breaks.clear(); this.hips.clear(); this.struck.clear(); }
     let t = this.tracks.get(slot);
     if (!t) { const odd = k === 'zombear' && r && slot >= 0 ? twin(r.bodies[slot].id) : 0; this.tracks.set(slot, t = odd ? new PawTrack(k, rig.home, rig.hip, (odd > 0 ? .1 : .6) + .2 * seed, odd > 0) : new PawTrack(k, rig.home, rig.hip, seed)); }
     if (r && slot >= 0 && k !== 'dog' && k !== 'dornak') { const ls = tornOff(r, r.bodies[slot].id, Infinity); if (ls.length || t.gone.length) t.gone = ls.map(l => ({ bit: 1 << LEGS.indexOf(l.off), tick: l.tick })); }
@@ -378,6 +378,8 @@ export class AnimalMotion {
     }
     return 0;
   }
+  /** When a body last came down off a wall, by slot: each blow on the ground is heard once. */
+  private struck = new Map<number, number>();
   apply(mesh: AnimalModel, k: Beast, b: BodyMeta, a: Float32Array, floor: number,
     tick: number, seed: number, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], gore: boolean) {
     const dog = k === 'dog', live = wild(b) && b.slot >= 0 && !!r?.frames.length && !!idx, rig = this.rig(k, mesh);
@@ -388,11 +390,12 @@ export class AnimalMotion {
     const roll = dead ? ease(.17 * quick, (dog ? .72 : 1.02) * quick, age) : 0, rest = dead ? ease(.34 * quick, (dog ? .88 : 1.22) * quick, age) : 0;
     const fold = dead ? 1 : live ? .63 * clamp((.85 - (1 - 2 * (a[3] ** 2 + a[5] ** 2))) / .35, 0, 1) : 0;
     const way = k === 'zombear' && live ? this.climbs.find(r!, b.id, b.slot, tick) : undefined;
+    if (way) this.climbs.thumps(r!, b, tick, (x, y, z, at, front) => { const last = this.struck.get(b.slot) ?? -9; if (tick - at < 4 && (last < at - 4 || last > tick)) { this.struck.set(b.slot, at); this.noises.push({ what: front ? 'step' : 'land', type: k, x, y, z, speed: 4 }); } });
     if (way && this.climbs.whole(way, tick)) {
       this.climbs.apply(way, rig, p, mesh, a, a, b.dims, tick, seed, r!, b.slot); rig.solve(p); rig.write(mesh, 0); mesh.scale.setScalar(1);
       // the claws of the forepaws are what is heard, once for every new hold. The hind paws only push
       const on = this.climbs.grip(); let { stood } = this.track(k, rig, b.slot, seed, r);
-      for (let i = 0; i < 2; i++) if (on & ~stood & 1 << i && this.noises.length < 64) this.noises.push({ what: 'step', type: this.climbs.landed(i) ? k : 'claws', x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, speed: 1 });
+      for (let i = 0; i < 2; i++) if (on & ~stood & 1 << i && !this.climbs.landed(i) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'claws', x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, speed: 1 });
       this.track(k, rig, b.slot, seed, r).stood = on;
       return -Infinity;
     }

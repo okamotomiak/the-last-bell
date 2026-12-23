@@ -1,5 +1,6 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { SWIM } from '../../sim/zombear.ts';
+import { Climbs } from './zombearMotion.ts';
 import { ARMED, BEATS, STUMPS, fateAt, closed, parted, partHeight, slumps, tossed, type Fate } from './gore.ts';
 import { tornOff } from './creatureLimbs.ts';
 import { jerked, teeth } from './bites.ts';
@@ -17,7 +18,7 @@ import { ROCK } from './deaths.ts';
 import { sole, stainHeight } from './contact.ts';
 import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
-import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
+import { HZ, QP, STRIDE, type BodyMeta, type SimEvent } from './types.ts';
 
 /** Seconds since a rock, a log or a deck came down on whoever is under it, less than none while they are still up: see press in gore.ts. */
 const WAKE = 26, afloat = new Float32Array(POSE); // ticks between the ripples a swimmer leaves: three of them fill the 1.3 s one lasts
@@ -305,6 +306,11 @@ export class Particles {
       for (const side of [-.34, .34]) { const out = .7 + .6 * (1 - Math.exp(-4 * s)), p = [x1 + Math.sin(f) * out + Math.cos(f) * side, Math.max(.05, y1 - .7), z1 + Math.cos(f) * out - Math.sin(f) * side], k = at * 11 + (side > 0 ? 1 : 0); this.dust(p, s, k, 8, cDUST, .6, .5, .62, .7, 1.1); this.chips(p, s, k, this.reduced ? 2 : 9, cDUST, 2.6, .04); }
     }
   }
+  private climbs?: Climbs;
+  /** Down off a wall: earth goes up all round the forepaws, and once more round the hind paws. */
+  private thumps(r: Recording, b: BodyMeta, tick: number) {
+    (this.climbs ??= new Climbs()).thumps(r, b, tick, (x, y, z, at, front) => { const s = (tick - at) / HZ, k = b.slot * 26 + +front; if (s < 1.2) { this.dust([x, y + .05, z], s, k, front ? 16 : 11, cDUST, front ? 2.4 : 1.8, .75, .62, .6, 1.5); this.chips([x, y + .05, z], s, k, this.reduced ? 3 : front ? 16 : 9, cDUST, 3, .045); } });
+  }
   /** Water runs out of its coat after it has climbed out, wherever it goes by then. */
   private runoff(r: Recording, id: string, out: number, tick: number) {
     const slot = indexOf(r).slot.get(id)!, few = this.reduced ? 3 : 1;
@@ -577,7 +583,7 @@ export class Particles {
     }
   }
   play(r: Recording, tick: number, ghost = 0) {
-    this.tracks(r, tick); this.brakes(r, tick);
+    this.tracks(r, tick); this.brakes(r, tick); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
     for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
     // about to give way: grit runs out of the joint before it goes
