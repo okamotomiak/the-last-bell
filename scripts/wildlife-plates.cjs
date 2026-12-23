@@ -1,4 +1,4 @@
-// Offline only. Run with Node, Playwright and Chrome after pack-wildlife.mjs.
+// Offline only. Run with Node, Playwright and Chrome after pack-wildlife.mjs or pack-bear.mjs.
 // Render once for colour and once for visible surface IDs. The nearest surface
 // wins even where the near leg hides the far leg. Cell order matches PARTS.
 const {chromium}=require('playwright');
@@ -8,7 +8,8 @@ async function render(page, key){
   const [colour, parts]=await page.evaluate(async k=>{
     const T=await import('three');
     const {GLTFLoader}=await import('/examples/jsm/loaders/GLTFLoader.js');
-    const {scene}=await new GLTFLoader().loadAsync('/'+k+'.glb');
+    const {MeshoptDecoder}=await import('/examples/jsm/libs/meshopt_decoder.module.js');
+    const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/'+k+'.glb');
     const dog=k==='dog', mesh=scene.children[0];
     const r=new T.WebGLRenderer({alpha:true});
     r.setSize(768,768);
@@ -18,17 +19,17 @@ async function render(page, key){
     const rim=new T.DirectionalLight(0xffcd83,3);
     rim.position.set(-3,4,-2);
     scene.add(rim);
-    const h=dog?.65:1.16, y=dog?.47:.72;
+    const h=dog?.65:1.24, y=dog?.47:.72;
     const c=new T.OrthographicCamera(-h,h,h,-h,.01,50);
     c.position.set(3,y+.72,3.65);
-    c.lookAt(0,y,dog?.1:.18);
+    c.lookAt(0,y,dog?.1:0);
     function png(){
       r.render(scene,c);
       return r.domElement.toDataURL().split(',')[1];
     }
     const colour=png();
     mesh.material=new T.ShaderMaterial({
-      uniforms:{cut:{value:dog?new T.Vector3(.425,.42,.06):new T.Vector3(.79,.65,.12)}},
+      uniforms:{cut:{value:dog?new T.Vector3(.425,.42,.06):new T.Vector3(.68,.65,-.28)}},
       vertexShader:`varying vec3 p;
         void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader:`varying vec3 p;
@@ -44,6 +45,10 @@ async function render(page, key){
     r.dispose();
     return [colour,ids];
   },key);
+  if(key==='bear'){
+    await sharp(Buffer.from(colour,'base64')).trim({threshold:6}).resize(146,146,{fit:'contain',background:'#0000'})
+      .extend({top:7,left:7,bottom:7,right:7,background:'#0000'}).webp({quality:93}).toFile('public/ui/icons/shop-bear.webp');
+  }
   const rgba=await sharp(Buffer.from(parts,'base64')).ensureAlpha().raw().toBuffer();
   const size=320;
   const layers=[{input:await sharp(Buffer.from(colour,'base64')).resize(size).png().toBuffer(),left:0,top:0}];
@@ -68,6 +73,6 @@ async function render(page, key){
         contentType:glb?'model/gltf-binary':'application/javascript'});
     });
     await p.goto('http://assets.local/');
-    for(const key of ['dog','bear'])await render(p,key);
+    for(const key of ['dog','bear'])if(!process.argv[2]||process.argv[2]===key)await render(p,key);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

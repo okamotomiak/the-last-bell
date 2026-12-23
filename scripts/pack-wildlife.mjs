@@ -1,4 +1,5 @@
-// node scripts/pack-wildlife.mjs /path/to/PoliceDog.glb /path/to/Bear.glb
+// node scripts/pack-wildlife.mjs /path/to/PoliceDog.glb [legacy-bear.glb]
+// Use rig-bear.py and pack-bear.mjs for the current bear.
 // Bake the source rigs to absolute-time, seekable poses. No armature or raw textures ship.
 import { bake, anchors } from './animal-poses.mjs';
 import fs from 'node:fs';
@@ -12,6 +13,7 @@ globalThis.createImageBitmap=async blob=>({buf:Buffer.from(await blob.arrayBuffe
 await MeshoptSimplifier.ready;
 for(const [i,species] of ['dog','bear'].entries()){
   const dog=i===0;
+  if(!dog&&!process.argv[3])continue;
   const {scene,animations}=await new GLTFLoader().parseAsync(Uint8Array.from(fs.readFileSync(process.argv[i+2])).buffer,'');
   const mixer=new T.AnimationMixer(scene);
   let body;
@@ -72,6 +74,6 @@ for(const [i,species] of ['dog','bear'].entries()){
   header.write('glTF');header.writeUInt32LE(2,4);header.writeUInt32LE(28+json.length+padding.length+size,8);
   header.writeUInt32LE(json.length+padding.length,12);header.write('JSON',16);
   bin.writeUInt32LE(size);bin.write('BIN\0',4);
-  fs.writeFileSync('public/actors/'+species+'.glb',Buffer.concat([header,json,padding,bin,...chunks]));
+  fs.writeFileSync(dog?'public/actors/dog.glb':'legacy-bear.glb',Buffer.concat([header,json,padding,bin,...chunks]));
   console.log(species,verts.length,size,accessors[0]);
 }
