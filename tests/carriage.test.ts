@@ -4,7 +4,8 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
-import { PeopleArt, newWalk, SYY, SZ } from '../src/game/view/people.ts';
+import { PeopleArt, newWalk, GY, SYY, SZ } from '../src/game/view/people.ts';
+import { stepOf } from '../src/game/view/gait.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
@@ -68,6 +69,23 @@ test('the shield of a running footman sinks and swings with every step', () => {
     }
     assert.ok(wide(high) > .04 && wide(out) > .07, `${seed}: ${wide(high)} up and down, ${wide(out)} to and fro`);
   }
+});
+
+test('runners stand tall over the pushing leg, the sword arm swings, and the axe rises and sinks with every step', () => {
+  const men = SEEDS.map(s => go('footman' as Kind, s, 200, () => 2.2).slice(90)), hips = mean(men.map(m => mean(m.map(x => x.hips)))), arms = mean(men.map(m => wide(m.map(x => x.arms[0]))));
+  const orcs = SEEDS.map(s => go('orc' as Kind, s, 200, () => 2.4).slice(90)), low = mean(orcs.map(m => mean(m.map(x => x.hips))));
+  const walk = newWalk(), high: number[] = [];
+  for (let t = 1; t < 160; t++) {
+    walk.d = t * 2.4 / 60; for (const x of art.all) x.begin(); pen.reset();
+    art.draw('orc' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.4, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t);
+    if (t > 90) high.push(walk.pose[GY]);
+  }
+  if (process.env.SHOW) console.log(hips, low, arms, wide(high));
+  assert.ok(hips > .815 && low > .78, `hips of footmen at ${hips}, of orcs at ${low}`);
+  assert.ok(arms > 26, `the sword arm swings ${arms}`);
+  assert.ok(wide(high) > .06, `the axe goes up and down ${wide(high)}`);
+  // With a ladder on the shoulder they once took steps so short that their legs seemed to spin.
+  assert.ok(stepOf(.5, 'ladder') >= stepOf(.5));
 });
 
 test('an orc charges bent low on wide feet', () => {
