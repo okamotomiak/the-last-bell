@@ -12,7 +12,7 @@ export interface Duel {
   /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number; /** the same for the one it goes through */ cloven?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   /** the same for the blow that is coming at them */ comes?: Exchange;
-  /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number;
+  /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number; /** that blow, and how high it cut something off, if it did and that is only just over */ last?: Exchange; cut?: number;
   /** how far that swing would have got by now. It is drawn to its end, or the blade would stop dead in the man it felled */ after?: number;
   /** what comes is the paw of a great beast, with its whole weight behind it */ paw?: boolean;
   guard: number;
@@ -52,7 +52,7 @@ export class Duels {
   private latest = new Map<number, Exchange>();
   private next = new Map<number, Exchange>();
   private began = new Map<number, Exchange>();
-  private home = new Map<number, number>();
+  private home = new Map<number, Exchange>();
   private active = new Map<number, Duel>();
   private people: Near[] = [];
   clear() { this.active.clear(); }
@@ -89,7 +89,7 @@ export class Duels {
       if (e.tick > tick) { if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
       if (e.result !== 'chop' && !(r.bodies[e.from]?.animal === 'dog' && clings(events, i, tick))) this.latest.set(e.from, e);
-      if (e.result === 'hit') this.home.set(e.from, tick - e.tick);
+      if (e.result === 'hit') this.home.set(e.from, e);
     }
     // A blow that was broken off lands on nobody.
     for (const e of this.next.values()) if (e.result === 'windup') this.next.delete(e.from);
@@ -101,7 +101,7 @@ export class Duels {
     for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; }
     this.stand(r, ix, tick, fi, only);
     for (const [slot, d] of this.active) {
-      d.since = this.home.get(slot);
+      d.last = this.home.get(slot); d.since = d.last && tick - d.last.tick;
       d.turn = Math.max(d.weight, d.turn);
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
       d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - d.gap) * .5)) * d.turn;

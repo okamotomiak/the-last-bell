@@ -239,7 +239,7 @@ export class Painter {
     if (flop) { const up = 1 - THREE.MathUtils.smoothstep(flop, .02, .45); d.ready *= up; d.turn *= up; d.weight *= up; d.guard *= up; if (flop > .05) d.swing = d.bite = undefined; }
     faceOpponent(d, Q, V);
     const hit = d.lands, comes = d.comes, cut = (e?: typeof hit) => this.people.gore && e ? cleft(fateAt(r, r.bodies[e.to].id, Math.max(tick, e.tick)), e.tick) : undefined;
-    d.cleave = cut(hit); d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
+    d.cleave = cut(hit); d.cut = d.since! < 21 ? cut(d.last) : undefined; d.cloven = comes?.result === 'hit' ? cut(comes) : undefined;
     return d;
   }
   /** Whether a knight standing at V, facing Q, has a body at his feet: then the sword lies on his shoulder. */

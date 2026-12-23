@@ -7,6 +7,7 @@ import { newRecording, type Recording } from '../src/game/recording.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
+import { GP, GW } from '../src/game/view/people.ts';
 import { watch } from './over-wall.lab.ts';
 
 let kept: Recording | undefined;
@@ -39,4 +40,14 @@ test('the cape of a man who lies on his face or his side lies on him and on the 
     assert.ok(mean < .5, `at ${t} the cape stands ${mean.toFixed(2)} m over the ground`);
     if (t >= 884) assert.ok(top < .35, `at ${t} its edge stands up ${top.toFixed(2)} m`);
   }
+});
+test('the blade that takes a head off runs on through, though the next blow is already asked for', async () => {
+  const r = yard(), w = await watch(r, 'knight-04'), slot = r.bodies.findIndex(b => b?.id === 'knight-04'); w.painter.people.gore = true;
+  let most = -9; // how far round to the left it points, after it lands at 384 and before the next one is drawn back
+  for (let t = 330; t < 394; t++) { w.see(t); if (t > 384) most = Math.max(most, w.painter['walks'].get(slot)!.pose[GW]); }
+  assert.ok(most > 1.2, `the blade stops at ${most.toFixed(2)}`);
+});
+test('a long sword stopped by a shield glances off across the body and is not held up before the face', async () => {
+  const r = yard(), w = await watch(r, 'knight-04'), slot = r.bodies.findIndex(b => b?.id === 'knight-04');
+  for (let t = 360; t < 430; t++) { w.see(t); const up = -w.painter['walks'].get(slot)!.pose[GP]; if (t >= 421) assert.ok(up < .95, `at ${t} it points up by ${up.toFixed(2)}`); }
 });
