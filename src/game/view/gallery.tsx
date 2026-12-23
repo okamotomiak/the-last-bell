@@ -225,7 +225,7 @@ function gore(o: Partial<Scenario>, only: string | null) {
     const w = (t: number) => ({ tick: tickOf(t), part, how, yaw }), k = { kind, type: by as BodyMeta['type'] };
     for (let n = 0; n < 200; n++) { when.t = at + n / HZ; if (want(fateOf(w(when.t), k, why, victim, tickOf(when.t) * 31 + slot))) break; }
     if (by !== 'fall') g.wound(when.t, id, part, how, { by: killer, yaw, pitch: -0.4, last: true });
-    if (by === 'fall') { const from: V3 = [x + 2.5, 1.6, z - 15], T = Math.hypot(2.5, 13.55) / 24 + 0.15; /* shot from behind, off the front of the wall */ g.arrow(when.t - T, from, [x, high + 1.05, z - 1.45], 'home', false, id); g.wound(when.t, id, 'body', 'arrow', { yaw: 0, pitch: -0.1, last: true }); }
+    if (by === 'fall') { const from: V3 = [x + 9, high + 0.4, z - 9], T = Math.hypot(9, 7.55) / 24 + 0.15; /* shot from behind, off the front of the wall */ g.arrow(when.t - T, from, [x, high + 1.05, z - 1.45], 'home', false, id); g.wound(when.t, id, 'body', 'arrow', { yaw: -0.87, pitch: -0.1, last: true }); }
     else if (by === 'ballista') g.at(when.t - 0.16, 'fired', killer, [x, 1, z + 6]);
     else if (kind === 'unit') { const k = first + g.extra.findIndex(e => e.b.id === killer), pos: V3 = [x, 0.9, z + 0.4]; g.blows.push({ tick: tickOf(when.t - 0.55 * T), from: k, to: slot, bash: false, result: 'windup', pos }); g.blows.push({ tick: tickOf(when.t), from: k, to: slot, bash: false, result: 'hit', pos }); }
     g.at(when.t, 'down', id, [x, 0.9, z], 0, killer || undefined); g.events.at(-1)!.inferred = why;

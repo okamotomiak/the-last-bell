@@ -47,8 +47,8 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   const arm = (right: boolean, fore: number, out: number, bend: number, turn: number, by: number) => { const o = right ? 5 : 8, q = right ? -1 : 1; ROW[o] = mix(ROW[o], fore, by); ROW[o + 1] = mix(ROW[o + 1], q * out, by); ROW[o + 2] = mix(ROW[o + 2], bend, by); J[right ? RY : LY] = -q * turn * by * upright; };
   if (hung) { const loose = seg(t, 0, .2) * (1 - seg(s, .8, 1)); arm(true, .12 - .3 * r(4), .16 + .3 * r(5), -.18 - .5 * r(6), 0, loose); arm(false, .1 - .3 * r(7), .16 + .3 * r(8), -.2 - .5 * r(9), 0, loose); ROW[4] = mix(ROW[4], .75, loose); ROW[1] *= limp ? .55 : .8; ROW[3] += (r(10) - .5) * (dead ? 1.1 : .5) * loose;
     // no two alike: one knee goes before the other, and which is up to them
-    const early = r(12) < .5 ? 12 : 14, stiff = skull === 'gone' ? loose : 0; if (limp) ROW[26 - early] *= 1 - .45 * seg(t, 0, .1) * (1 - seg(s, .5, .9));
-    // without a head the legs lock, and the body goes over like a post with one knee giving
+    const early = r(12) < .5 ? 12 : 14, stiff = skull === 'gone' ? loose * (1 - .8 * seg(t, .1, .28)) : 0; if (limp) ROW[26 - early] *= 1 - .45 * seg(t, 0, .1) * (1 - seg(s, .5, .9));
+    // without a head the legs lock for a moment, then one knee gives and the rest follows
     if (stiff) { ROW[0] = mix(ROW[0], -.04, stiff); ROW[1] = mix(ROW[1], .06, stiff); ROW[11] = mix(ROW[11], -.06, stiff); ROW[13] = mix(ROW[13], .05, stiff); ROW[12] = mix(ROW[12], .1, stiff); ROW[14] = mix(ROW[14], .1, stiff); const by = seg(t, .1 + .14 * r(13), .42) * (.6 + .6 * r(13)) * stiff; ROW[early] += .85 * by; ROW[early - 1] -= .45 * by; }
     // a broken neck drops them sideways over the knee that went first, the head loose on the shoulder
     else if (skull === 'neck') { const way = Math.abs(e[1]) > .06 ? Math.sign(e[1]) : seed < .5 ? -1 : 1, over = seg(t, .04, .3) * (1 - seg(s, .75, 1)); ROW[2] += way * .35 * over; ROW[3] += way * .55 * over; ROW[4] = mix(ROW[4], .1, over); }

@@ -5,6 +5,7 @@ import * as T from 'three';
 import type { Wound } from '../src/sim/wounds.ts';
 import { Batch } from '../src/game/view/batch.ts';
 import { BloodHistory, StainLayer, bloodMaps } from '../src/game/view/blood.ts';
+import { Particles, cBLOOD } from '../src/game/view/particles.ts';
 import { snowTrail, fallenCloak } from '../src/game/campaign/aftermath.ts';
 
 const cut: Wound = { tick: 10, id: 'guard', by: 'orc', part: 'armL', how: 'cut', yaw: 0, pitch: 0 };
@@ -146,4 +147,11 @@ test('aftermath props respect the preference without staining shared cloth', () 
     'Credits.txt',
   ])
     assert.ok(existsSync('public/fx/blood/' + map));
+});
+
+test('drops of blood are on the ground within two thirds of a second, and none is drawn before the blow', () => {
+  const p = Object.assign(Object.create(Particles.prototype), { density: 1, reduced: false }) as { gore: boolean; fragments: number; chips(...a: unknown[]): void; put(...a: unknown[]): void }, ys: number[] = []; p.gore = true;
+  p.put = (...a) => { ys.push(a[2] as number); };
+  const burst = (s: number) => { ys.length = p.fragments = 0; p.chips([0, 1.4, 0], s, 7, 30, cBLOOD, 1.7, .03); return ys; };
+  assert.equal(burst(-.05).length, 0); assert.ok(burst(.02).length > 20); const late = burst(.66); assert.ok(late.length && late.every(y => y < .1), `still ${Math.max(...late)} m up`);
 });

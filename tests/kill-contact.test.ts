@@ -138,6 +138,20 @@ test('the jaws have the limb a tenth of a second after they snap and keep it, an
     }
   }
 });
+test('a warg that has a leg has them on their back in just over half a second, and jerks its head away as the leg comes off', () => {
+  const { r, t: T, f } = when(bitten('legL'), f => f.off === 'legL'), s = studio(r), chest = spot(s.at(T + 38).get('a torso')!, 0, .3).y;
+  assert.ok(chest < .6, `the chest is still ${chest} m up`);
+  const jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, at = (t: number) => { s.at(t); return spot(jaws.get('b')!); };
+  const a = at(f.tick - 1), b = at(f.tick + 7); assert.ok(a.distanceTo(b) > .2, `the head goes only ${a.distanceTo(b)} m`);
+});
+test('whoever is clubbed through the air curls up', () => {
+  const upright = new Quaternion(), { r, t: T } = when(T => scene([
+    { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, upright, t > T ? ANIM.down : 0]; } },
+    { meta: { type: 'troll', side: 'home', dims: [.34, 1.4, .34] }, at: () => [0, 1.74, 1.75, AX(0, 1, 0, Math.PI), 0] },
+  ], { tick: T, part: 'body', how: 'blow', yaw: Math.PI }, 'Struck'), f => f.flung && !f.half && !f.burst && !f.off), s = studio(r); let sum = 0;
+  for (let t = T + 26; t < T + 50; t++) { const seen = s.at(t), hip = spot(seen.get('a torso')!); for (const n of ['', ' 2']) sum += spot(seen.get('a shin' + n)!, 0, -.42).distanceTo(hip) / 48; }
+  assert.ok(sum < .52, `the boots are ${sum} m from the hips`);
+});
 test('whoever loses his head under a falling deck goes down with it, and does not stand there without', () => {
   const { r, t: T } = when(T => scene([
     { meta: { type: 'footman', side: 'raid' }, at: t => { const u = Math.min(1, Math.max(0, t - T) / 60), a = -1.5 * u ** 3; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
