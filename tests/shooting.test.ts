@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Line3, Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
+import { Hold } from '../src/game/view/ladder-grips.ts';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { WorkPose } from '../src/game/view/work.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -159,4 +160,24 @@ test('the hand that let the string go sinks to the thigh, a crossbow kicks, and 
   assert.ok(kick > .28, `the nose goes up by ${kick}`);
   for (const seed of [.1, .37, .82]) { let last = 0; for (let p = 0; p <= 1; p += .005) { const now = tempo(p, seed); assert.ok(now >= last); last = now; } for (const p of [0, LOOSE, 1]) assert.ok(Math.abs(tempo(p, seed) - p) < 1e-6); }
   assert.ok(Math.abs(tempo(.25, .37) - tempo(.25, .1)) > .02);
+});
+
+test('the elbow of the hand that let go comes down without a whip', () => {
+  for (const kind of ['archer', 'orcbow'] as Kind[]) {
+    const { far, see } = leaps();
+    shots(kind, 190, p => see('elbow', p !== undefined && p > .56 && p < .9 ? new Vector3().setFromMatrixPosition(bone(kind, 3)) : undefined));
+    assert.ok(far.elbow < .1, `${kind}: the elbow goes ${far.elbow} m in one tick`);
+  }
+});
+
+test('the arm under a ladder bends the same way as its hand passes in front of the face', () => {
+  const rail = new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0)).setPosition(0, 1.71, .1), walk = newWalk(), { far, see } = leaps();
+  for (let t = 1; t < 60; t++) {
+    const u = Math.min(1, Math.max(0, (t - 20) / 30)), hold = new Hold();
+    hold.grasp = (side, into) => { into.set(side ? .22 - .35 * u : -.22, side ? 1.86 - .1 * u : 1.88, .2 + .1 * u); return 1; };
+    for (const b of art.all) b.begin(); pen.reset(); art.grasp = hold;
+    art.draw('ladder', new Matrix4(), ANIM.carry, 0, 0, walk, t / 60, 1 / 60, SEED, 1, 0, 0, 1, [], t, undefined, undefined, rail);
+    if (t > 5) see('elbow', new Vector3().setFromMatrixPosition(bone('ladder', 7)));
+  }
+  assert.ok(far.elbow < .03, `the elbow goes ${far.elbow} m in one tick`);
 });

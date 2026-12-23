@@ -1807,7 +1807,7 @@ export class PeopleArt {
         }
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P, slide);
-        bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(taking ? 1 : Math.min(1, held)).add(V1), shoulder, 0, L.bow && !r ? 0 : P[GE], duel?.ready);
+        bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(taking ? 1 : Math.min(1, held)).add(V1), shoulder, 0, L.bow && !r ? 0 : P[GE], grasp ? 1 : duel?.ready);
         // A hand goes to a bow, and from it, by turning the arm there. Moving only the target would throw the elbow over.
         if (taking) { const t = seg(held, 0, 1); solvedBend = bend; ARM.extractRotation(M1); joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); turnArm(M1, t); bend = mix(r ? P[RE] : P[LE], bend, t); } }
       const caught = !!m && !apart && m.part === (r ? 'armR' : 'armL');
@@ -1833,7 +1833,7 @@ export class PeopleArt {
       // Every zombie reaches out in its own way, somewhere between the recorded one and the old stagger.
       let share = kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * (type === 'zombie' ? .1 + .5 * (seed * (r ? 311 : 173) % 1) : 1);
       if (swing && !share && held < .99) {
-        const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * (1 - held), by = (r ? -1 : 1) * swing.swing * .42, [x, y, z] = CARRIED[type]!;
+        const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * w.gait * (1 - held), by = (r ? -1 : 1) * swing.swing * .42, [x, y, z] = CARRIED[type]!;
         const tilt = sore ? 0 : (x + by - (r ? P[RX] : P[LX])) * easy;
         joint(M1, PV, s * shoulder, .48, 0, (r ? P[RX] : P[LX]) + tilt, r ? P[RY] : P[LY], mix(r ? P[RZ] : P[LZ], z, sore ? 0 : easy)); bend = mix(bend, y - Math.abs(by) * .2, sore ? 0 : easy);
         nod = -(by * .7) * easy;

@@ -123,3 +123,11 @@ test('at a run a sword points at the ground ahead, a charging orc stops against 
   const dead = beats('zombie' as Kind), man = beats('footman' as Kind);
   assert.ok(dead < man * .85, `strides ${dead} beside ${man}`);
 });
+
+test('an arm comes to rest with the legs when someone stops, without a snap', () => {
+  for (const s of SEEDS) {
+    const arms = go('footman' as Kind, s, 200, t => t < 100 ? 2.2 : 0).slice(98).map(x => x.arms[0]);
+    const jerk = Math.max(...arms.slice(2).map((a, i) => Math.abs(a - 2 * arms[i + 1] + arms[i])));
+    assert.ok(jerk < 6, `the arm jerks by ${jerk} degrees`);
+  }
+});
