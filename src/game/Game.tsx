@@ -5,7 +5,7 @@ import { toRoad } from './campaign/navigation.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { isBuilding, label } from '../sim/model.ts';
 import { linked } from './share.ts';
-import { clearYard, command, copy, copyLink, duplicate, exportJson, faster, importFile, lastUsed, leap, look, nextThreat, openLink, pickTool, raise, remove, reset, rush, step, tilt, toggle, turn } from './actions.ts';
+import { clearYard, command, copy, copyLink, duplicate, exportJson, faster, importFile, lastUsed, leap, look, nextThreat, openLink, pickTool, raise, remove, reset, regroup, rush, step, tilt, toggle, turn } from './actions.ts';
 import { Bench } from './Bench.tsx';
 import { mountMusic } from './music.ts';
 import { SuspensionView } from './view/SuspensionView.tsx';
@@ -76,7 +76,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
   },
-  ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, rebuild: () => useGame.getState().leave('build'),
+  group: regroup, ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
 for (let n = 1; n <= 5; n++) DO[`order${n}`] = () => order(n);

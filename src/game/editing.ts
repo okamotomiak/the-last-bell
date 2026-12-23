@@ -1,7 +1,7 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
   cableError, fasteningMembers, wireError,
-  suspensionError, canRound, roundStone, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
+  suspensionError, canRound, roundStone, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
   type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
 } from '../sim/model.ts';
 
@@ -182,8 +182,8 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
     const piece: Piece = { id: nextId('logroll', bp.pieces), kind: 'logroll', mounted: true, yaw: from.yaw, x: from.x, z: from.z, y: from.y! };
     return [{ piece, error: placementError(piece, bp.pieces, sc, bp.rubble) }];
   }
-  if (b.tool === 'timberWall') { const w = b.wall ?? WALL, t = timber(w.posts, w.braces, w.deck); return fortification(t.parts, t.feet, from, bp, sc, b.lift); }
-  if (isBuild(b.tool)) return fortification(BUILDS[b.tool].parts, BUILDS[b.tool].feet, from, bp, sc, b.lift);
+  if (b.tool === 'timberWall') { const w = b.wall ?? WALL, t = timber(w.posts, w.braces, w.deck); return fortification(t.parts, t.feet, from, bp, sc, b.lift, b.fastenWith); }
+  if (isBuild(b.tool)) { const g = fortification(BUILDS[b.tool].parts, BUILDS[b.tool].feet, from, bp, sc, b.lift, b.fastenWith); if (b.tool === 'watchtower') { const group = nextSet(bp.pieces); for (const x of g) x.piece!.group = group; } return g; }
   if ((b.tool === 'stone' || b.tool === 'block') && b.wall && !b.wall.round && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift);
   if (isUnitTool(b.tool)) {
@@ -235,9 +235,14 @@ export function wireOffset(p: Piece, pieces: Piece[]) {
 export const attached = (id: string, bp: Blueprint) => bp.pieces.some(p =>
   (p.cargo && p.id === id) || (p.sling && [p.id, p.sling.left, p.sling.right, p.sling.rear].includes(id)));
 
+export const NO_HOLD = 'Nothing would hold it up there';
+/** True when each of these is joined to something that stands already. */
+export const hangs = (feet: Piece[], rest: Piece[], joints: Fastening[]) => { const ids = new Set(rest.map(p => p.id)); return feet.every(p => joints.some(f => (f.a === p.id && ids.has(f.b)) || (f.b === p.id && ids.has(f.a)))); };
 // Validate the entire assembly before offering even one piece. Use the same
 // footing and overlap checks as single placements, including rubble and moats.
-function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
+// Raised, every part of the base needs a joint to what is beside it. A tower
+// hung in the air drops when the siege starts, and cracks.
+function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Blueprint, sc: Scenario, lift: number, kind: FastenKind): Ghost[] {
   const all = [...bp.pieces], list: Piece[] = [];
   const a = rad(at.yaw), ca = Math.cos(a), sa = Math.sin(a);
   let error: string | null = null;
@@ -253,6 +258,7 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
     error ??= placementError(piece, all, sc, bp.rubble);
     all.push(piece); list.push(piece);
   }
+  if (lift > 0 && !error && !hangs(list.slice(0, feet), bp.pieces, tie(list.map(p => p.id), all, bp.fastenings, sc, kind))) error = NO_HOLD;
   if (!error && list.filter(p => isStone(p.kind)).length + bp.pieces.reduce((n,p)=>n+stoneUnits(p),0) > sc.stoneSupply) error = 'Not enough stones in supply';
   return list.map(piece => ({ piece, error }));
 }
@@ -287,7 +293,7 @@ export function seat(b: Blueprint, sc: Scenario): Blueprint {
   }
   return same ? b : { ...b, units };
 }
-const tie = (ids: string[], pieces: Piece[], have: Blueprint['fastenings'], sc: Scenario, kind: FastenKind) => {
+export const tie = (ids: string[], pieces: Piece[], have: Blueprint['fastenings'], sc: Scenario, kind: FastenKind) => {
   // Cargo is loose. Neither a new stone nor neighbouring masonry can mortar it to the trap.
   pieces = pieces.filter(p => !p.cargo);
   const suspended = pieces.filter(p => p.sling && ids.includes(p.id));
@@ -389,7 +395,7 @@ export function dragged(id: string, a: Aim, bp: Blueprint, sc: Scenario, free = 
   }
   const [x, z] = snapped(p.kind, p.yaw, a.x, a.z, bp.pieces, sc, id, p.roll, free), q = { ...p, x, z }; q.y = r3(restY(q, bp.pieces, sc.terrain)); return movedGhost(q, bp, sc);
 }
-export const applyGhost = (g: Ghost, sc: Scenario): Edit => (g.piece ? movePiece(g.piece, sc) : g.unit ? moveUnit(g.unit) : b => b);
+export const applyGhost = (g: Ghost, sc: Scenario): Edit => (g.assembly ? place([g], sc) : g.piece ? movePiece(g.piece, sc) : g.unit ? moveUnit(g.unit) : b => b);
 /** Steps a joint through none and each kind that suits the pair. */
 export const cycleFastening = (a: string, z: string): Edit => b => {
   if (b.pieces.some(p => (p.sling || p.cargo) && (p.id === a || p.id === z))) return b;

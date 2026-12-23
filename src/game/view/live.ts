@@ -1,13 +1,15 @@
 // Small shared scratch state between the pointer, the camera and the frame loop. Changed in place, never through React.
+import { useMemo } from 'react';
 import type { Ghost } from '../editing.ts';
+import { chosen } from '../groups.ts';
 import { useGame } from '../store.ts';
 import type { V3 } from '../../sim/model.ts';
 
 export const live = {
   ghosts: [] as Ghost[],
   replayMark: null as V3 | null,
-  /** piece or defender being dragged, hidden while its ghost moves */
-  hide: null as string | null,
+  /** pieces or the defender being dragged, hidden while their ghosts move */
+  hide: null as ReadonlySet<string> | null,
   /** joint under the cursor with the fastening tool, as a pair key */
   joint: null as string | null,
   /** a ghost left standing by a lifted finger, waiting for Place or Cancel */
@@ -29,3 +31,9 @@ export const live = {
 };
 /** Asked for by the player in Settings or by the system. */
 export const calm = () => useGame.getState().calm || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const NONE: ReadonlySet<string> = new Set();
+/** The pieces selected in the yard, whole groups included. */
+export function usePicked() {
+  const sel = useGame(g => g.sel), squad = useGame(g => g.squad), bp = useGame(g => g.bp), on = useGame(g => g.phase === 'build');
+  return useMemo(() => (on && sel ? new Set(chosen({ sel, squad, bp })) : NONE), [sel, squad, bp, on]);
+}

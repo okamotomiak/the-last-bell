@@ -1,0 +1,117 @@
+// Pieces that move as one. Pure functions, like the rest of editing.
+import {
+  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, isTrap, nextSet, obb, pairKey, placementError, restY, sizeOf, surfaceAt, suspensionError, wireError, isStone, unitError,
+  type Blueprint, type Fastening, type OBB, type Piece, type Scenario, type Unit, type V3,
+} from '../sim/model.ts';
+import { remapGear } from '../sim/fittings.ts';
+import { NO_HOLD, attached, dragged, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
+
+type Edit = (b: Blueprint) => Blueprint;
+const r3 = (v: number) => +v.toFixed(3) + 0;
+/** Adds the posts, deck and load that a hung part cannot be parted from. */
+function whole(ids: Iterable<string>, bp: Blueprint) {
+  const set = new Set(ids);
+  for (let n = -1; n !== set.size;) {
+    n = set.size;
+    for (const p of bp.pieces) {
+      const with_ = p.cargo ? [p.id, p.cargo] : p.sling ? [p.id, p.sling.left, p.sling.right, ...(p.sling.rear ? [p.sling.rear] : [])] : [];
+      if (with_.some(i => set.has(i))) for (const i of with_) set.add(i);
+    }
+  }
+  return set;
+}
+/** Everything that moves with this piece. Towers and traps come grouped, a group of your own goes before that. */
+export function members(id: string, bp: Blueprint): string[] {
+  const p = bp.pieces.find(q => q.id === id); if (!p) return bp.units?.some(u => u.id === id) ? [id] : [];
+  const key = p.group ?? p.assembly;
+  if (key) return bp.pieces.filter(q => (q.group ?? q.assembly) === key).map(q => q.id);
+  return p.group === undefined && attached(id, bp) ? [...whole([id], bp)] : [id];
+}
+/** The selection: the piece itself and its group, and whatever was picked along with it. */
+export function chosen(g: { sel: string | null; squad: string[]; bp: Blueprint }): string[] {
+  if (!g.sel) return [];
+  return g.squad.includes(g.sel) ? [...new Set(g.squad.flatMap(i => members(i, g.bp)))] : members(g.sel, g.bp);
+}
+/** The upright box around several pieces. */
+export function boundsOf(list: Piece[]): OBB {
+  const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+  for (const p of list) { const o = obb(p), h = aabbHalf(o); for (const k of [0, 1, 2]) { lo[k] = Math.min(lo[k], o.c[k] - h[k]); hi[k] = Math.max(hi[k], o.c[k] + h[k]); } }
+  return { c: [0, 1, 2].map(k => (lo[k] + hi[k]) / 2) as V3, h: [0, 1, 2].map(k => (hi[k] - lo[k]) / 2) as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
+}
+/** True when these are one group already, no more and no less. */
+export const grouped = (ids: string[], bp: Blueprint) => ids.length > 1 && members(ids[0], bp).length === ids.length && members(ids[0], bp).every(i => ids.includes(i));
+export const group = (ids: string[]): Edit => b => {
+  const set = whole(ids, b), name = nextSet(b.pieces);
+  return set.size < 2 || b.pieces.some(p => p.fixed && set.has(p.id)) ? b : { ...b, pieces: b.pieces.map(p => (set.has(p.id) ? { ...p, group: name } : p)) };
+};
+export const ungroup = (ids: string[]): Edit => b => ({ ...b, pieces: b.pieces.map(p => (ids.includes(p.id) ? { ...p, group: '' } : p)) });
+export const removeAll = (ids: string[], sc: Scenario): Edit => b => seat(ids.reduce((n, id) => removePiece(id)(n), b), sc);
+
+type Step = { dx?: number; dz?: number; yaw?: number; lift?: number };
+/** One rigid move of several pieces: joints between them stay as they are, whatever they are. */
+export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Ghost[] {
+  const set = new Set(ids), mine = bp.pieces.filter(p => set.has(p.id)), rest = bp.pieces.filter(p => !set.has(p.id));
+  const [dx, dz, yaw] = [by.dx ?? 0, by.dz ?? 0, by.yaw ?? 0], a = (yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const mid = (k: 'x' | 'z') => { const v = mine.map(p => p[k]); return r3((Math.min(...v) + Math.max(...v)) / 2); }, [mx, mz] = [mid('x'), mid('z')];
+  const spin = (x: number, z: number): [number, number] => [r3(x * c + z * s), r3(z * c - x * s)];
+  const at = (x: number, z: number) => { const [u, v] = spin(x - mx, z - mz); return { x: r3(mx + u + dx), z: r3(mz + v + dz) }; };
+  const moved = mine.map(p => ({ ...p, ...at(p.x, p.z), yaw: (p.yaw + yaw + 360) % 360 }));
+
+  // Whatever stood on the ground or on something else has to stand on something level again.
+  const gap = mine.map(p => p.y - restY(p, rest, sc.terrain)), low = Math.min(...gap), feet = gap.map(g => g < Math.max(low, 0) + 0.05);
+  const rise = moved.map((p, i) => r3(restY(p, rest, sc.terrain) - (mine[i].y - gap[i]))).filter((_, i) => feet[i]);
+  let error: string | null = null;
+  if (Math.max(...rise) - Math.min(...rise) > 0.04) error = 'The group needs level ground';
+  let dy = Math.max(...rise);
+  // Down as far as the ground, never through it.
+  if (by.lift) dy = r3(Math.max(dy + by.lift, ...moved.map((p, i) => (isTrap(p.kind) || p.kind === 'brace' || p.kind === 'wedge' ? -Infinity : restY(p, rest, sc.terrain) - mine[i].y))));
+  for (const p of moved) p.y = r3(p.y + dy);
+  const index = new Map(moved.map(p => [p.id, p])), pieces = bp.pieces.map(p => index.get(p.id) ?? p);
+  if (mine.some(p => p.fixed || p.inactive)) error = mine.some(p => p.fixed) ? 'That belongs to the castle' : 'Restore this trap first';
+  moved.forEach((p, i) => {
+    if (yaw && p.gear) p.gear = remapGear(p.gear, new Map(bp.pieces.map(q => [q.id, q.id])), new Map(bp.fastenings.map(f => [f.id, f.id])), ([x, y, z]) => { const [u, v] = spin(x, z); return [u, y, v]; });
+    if (!by.lift && feet[i] && low < 0.05 && isStone(p.kind) && p.y - sizeOf(p)[1] / 2 - surfaceAt(p.x, p.z, rest, sc.terrain) > 0.04) error ??= 'Part of the base hangs over the edge';
+    error ??= placementError(p, p.mounted ? pieces : rest, sc, bp.rubble);
+  });
+
+  // Joints inside the group go along unchanged, turned with it. Joints to the rest hold only where the two still touch.
+  const touching = (list: Piece[]) => new Set(contacts(list, sc.terrain).map(k => pairKey(k.a, k.b))), had = touching(bp.pieces), has = touching(pieces);
+  const kept = bp.fastenings.flatMap((f): Fastening[] => {
+    const who = fasteningMembers(f), all = who.every(i => set.has(i)); if (!who.some(i => set.has(i))) return [f];
+    if (!all && f.cable) { if (cableError(f, pieces)) error ??= 'A rope ties this to something else. Take it off, or group both ends'; return [f]; }
+    if (!all || (f.b === 'ground' && !f.rig)) return has.has(pairKey(f.a, f.b)) || (all && !had.has(pairKey(f.a, f.b))) ? [f] : [];
+    if (!f.rig) return [f];
+    const [rx, rz] = spin(f.rig.dx, f.rig.dz), rig = { ...f.rig, dx: rx, dz: rz }, p = index.get(f.a)!;
+    if (rig.wire) {
+      rig.wire = [...spin(rig.wire[0], rig.wire[1]), ...spin(rig.wire[2], rig.wire[3])];
+      rig.dx = (rig.wire[0] + rig.wire[2]) / 2; rig.dz = (rig.wire[1] + rig.wire[3]) / 2;
+      error ??= wireError(p, sc, rig);
+    } else { const [x, , z] = controlAt(p, sc, rig); if (rig.mode !== 'weak' && Math.hypot(x - p.x - rig.dx, z - p.z - rig.dz) > 0.001) error ??= 'Keep the release inside the build area'; }
+    return [{ ...f, rig }];
+  });
+  if (!error && mine.some(p => p.sling || p.cargo)) error = suspensionError(pieces);
+  // Traps keep the ties they were drawn with. Anything else is tied to what it now stands against, as a single piece is.
+  const trap = mine.some(p => p.assembly || p.sling || p.cargo || p.gear);
+  const ties = trap || error ? [] : tie(ids, pieces, kept, sc, 'rope').filter(f => (f.b === 'ground' ? !had.has(pairKey(f.a, f.b)) : !(set.has(f.a) && set.has(f.b))));
+  if ((by.lift ?? 0) > 0 && !error && low + dy - Math.max(...rise) > 0.05 && !hangs(moved.filter((_, i) => feet[i]), rest, [...kept, ...ties])) error = NO_HOLD;
+
+  // Defenders on top come along.
+  const riders = (bp.units ?? []).filter(u => { const y = surfaceAt(u.x, u.z, bp.pieces, sc.terrain); return Math.abs(y - u.y) < 0.05 && surfaceAt(u.x, u.z, rest, sc.terrain) < y - 0.05; })
+    .map((u): Unit => ({ ...u, ...at(u.x, u.z), y: r3(u.y + dy), yaw: (u.yaw + yaw + 360) % 360 }));
+  for (const u of riders) error ??= unitError(u, pieces, (bp.units ?? []).filter(v => !riders.some(w => w.id === v.id)), sc);
+  const ghosts: Ghost[] = [...moved.map(piece => ({ piece, error })), ...riders.map(unit => ({ unit, error }))];
+  if (!error) ghosts[0].assembly = { base: bp, next: seat({ ...bp, pieces, units: (bp.units ?? []).map(u => riders.find(r => r.id === u.id) ?? u), fastenings: [...kept, ...ties] }, sc) };
+  return ghosts;
+}
+const one = (g: Ghost | null) => g && [g];
+/** Turning, raising or tilting. A single piece keeps the rules it always had. */
+export const turnedAll = (ids: string[], by: Step & { roll?: number }, bp: Blueprint, sc: Scenario) =>
+  ids.length < 2 ? one(turned(ids[0], by, bp, sc)) : by.roll ? null : shift(ids, by, bp, sc);
+export const nudgedAll = (ids: string[], dx: number, dz: number, bp: Blueprint, sc: Scenario) =>
+  ids.length < 2 ? one(nudged(ids[0], dx, dz, bp, sc)) : shift(ids, { dx, dz }, bp, sc);
+/** `id` is the piece under the cursor. It lines up with its neighbours, the others follow. */
+export function draggedAll(id: string, ids: string[], a: Aim, bp: Blueprint, sc: Scenario, free = false) {
+  const p = bp.pieces.find(q => q.id === id); if (ids.length < 2 || !p) return one(dragged(id, a, bp, sc, free));
+  const [x, z] = snapped(p.kind, p.yaw, a.x, a.z, bp.pieces.filter(q => !ids.includes(q.id)), sc, id, p.roll, free);
+  return shift(ids, { dx: x - p.x, dz: z - p.z }, bp, sc);
+}

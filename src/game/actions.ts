@@ -4,7 +4,8 @@ import { SAMPLE, type Command } from '../sim/tune.ts';
 import { isTrap, type UnitKind, type V3 } from '../sim/model.ts';
 import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
-import { attached, applyGhost, isPieceTool, isPlacing, removePiece, turned, type Tool } from './editing.ts';
+import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
+import { chosen, group, grouped, removeAll, turnedAll, ungroup } from './groups.ts';
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, modeOf, open4work, order, player, useGame } from './store.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
@@ -15,16 +16,29 @@ import { foesToWatch, isDown, isFoe, marksOf, nextWave, ordersFor } from './stor
 
 const G = () => useGame.getState(), isUnit = (t: string): t is UnitKind => t in ARMS;
 const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
-  const g = G(), m = g.phase === 'build' && g.tool === 'select' && g.sel ? turned(g.sel, by, g.bp, g.scenario()) : null; if (!m) return false;
+  const g = G(), m = g.phase === 'build' && g.tool === 'select' && g.sel ? turnedAll(chosen(g), by, g.bp, g.scenario())?.[0] : null; if (!m) return false;
   if (m.error) g.say(m.error); else g.edit(applyGhost(m, g.scenario()), by.lift ? `lift:${g.sel}` : undefined); return true;
 };
 /** The same step before and after a piece is put down. */
 export const turn = (d = 45) => { const g = G(); if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
 /** True when there is something in hand or selected that can hang higher or lower. */
-export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool; return p ? !p.fixed && !p.tree && !attached(p.id,g.bp) && !isTrap(p.kind) : k==='post' && g.wall.tree ? false : k === 'arch' || isBuild(k) || (isPieceTool(k) && !isTrap(k)); };
+export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool, all = p ? chosen(g) : []; return all.length > 1 ? !g.bp.pieces.some(q => all.includes(q.id) && (q.fixed || q.tree || q.sling || q.cargo || q.mounted)) : p ? !p.fixed && !p.tree && !attached(p.id,g.bp) && !isTrap(p.kind) : k==='post' && g.wall.tree ? false : k === 'arch' || isBuild(k) || (isPieceTool(k) && !isTrap(k)); };
 export const raise = (d: number) => { const g = G(); if (liftable() && !change({ lift: d })) g.set({ lift: g.lift < 0 ? (d > 0 ? 0 : -1) : g.lift === 0 && d < 0 ? -1 : Math.max(0, +(g.lift + d).toFixed(2)) }); }; // lowering from the bottom goes under, -1 stands for that
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
-export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); g.edit(removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
+export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); const all = chosen(g); g.edit(all.length > 1 ? removeAll(all, g.scenario()) : removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
+/** Adds pieces to the selection. One that is in already goes out, with its group. */
+export const pickToo = (...ids: string[]) => {
+  const g = G(), loose = ids.filter(i => g.bp.pieces.some(p => p.id === i && !p.fixed)), was = g.sel && g.bp.pieces.some(p => p.id === g.sel) ? chosen(g) : []; if (!loose.length) return;
+  const off = loose.length === 1 && was.includes(loose[0]) ? chosen({ sel: loose[0], squad: [], bp: g.bp }) : [], now = off.length ? was.filter(i => !off.includes(i)) : [...new Set([...was, ...loose])];
+  g.set({ squad: now, sel: off.length ? now[0] ?? null : loose[0] });
+};
+/** Makes one group of what is selected, or takes that group apart. */
+export const regroup = () => {
+  const g = G(), all = g.phase === 'build' && g.tool === 'select' ? chosen(g) : []; if (all.length < 2) return g.say('Select two or more pieces first. Hold Shift and click to add one.');
+  if (grouped(all, g.bp)) { g.edit(ungroup(all)); g.set({ squad: [] }); } else g.edit(group(all));
+};
+// Letting go of the selection lets go of all of it.
+useGame.subscribe((s, p) => { if (!s.sel && p.sel && (s.squad.length || s.adding)) s.set({ squad: [], adding: false }); });
 /** Takes another of this one in hand. */
 export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.sling ? 'logroll' : p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
     wall: { ...g.wall, plan:undefined, round:p.round, tree:p.tree, postHeight:p.postHeight, deadfall:p.sling?.deadfall, stones:p.sling?.deadfall?g.bp.pieces.filter(q=>q.cargo===p.id).length:g.wall.stones, swing:p.sling && !p.sling.deadfall ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };

@@ -27,6 +27,8 @@ export interface Piece {
   gear?:Gear; motion?:GearState; inactive?:true;
   /** Stable placed assembly, independent of the editable library entry. */
   assembly?:string; designName?:string;
+  /** Moves as one with every other piece that has it. Empty: taken out of the group it came in. */
+  group?: string;
   /** Local full extents for a cut part. Absent in the regular palette and legacy blueprints. */
   cut?: V3;
   /** Existing beams are round logs. Only newly milled beams have this flag. */
@@ -708,6 +710,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       if(p.inactive===true&&s.id==='survival')q.inactive=true;
       if(typeof p.designName==='string')q.designName=p.designName.slice(0,40);
     }
+    if (typeof p.group === 'string' && /^(set-\d{1,10})?$/.test(p.group)) q.group = p.group;
     if (p.mounted === true) q.mounted = true;
     if (p.postHeight !== undefined) q.postHeight = p.postHeight;
     if (p.tree === true) {
@@ -890,6 +893,8 @@ export function autoFasten(added: string[], pieces: Piece[], existing: Fastening
 }
 /** Highest numbers already used up. The Long Siege never gives a name twice, since the recording still shows whoever had it. */
 export const used: Record<string, number> = {};
+/** A free name for a group of pieces that move as one. */
+export const nextSet = (pieces: Piece[]) => `set-${Math.max(0, ...pieces.map(p => +(p.group?.slice(4) || 0))) + 1}`;
 export function nextId(kind: Kind | UnitKind, pieces: { id: string; kind: string }[]): string {
   let n = used[kind] ?? 0;
   for (const p of pieces) if (p.kind === kind) n = Math.max(n, +p.id.split('-')[1]);

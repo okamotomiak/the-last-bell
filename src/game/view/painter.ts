@@ -42,7 +42,7 @@ export interface Thing { meta: BodyMeta & { cargo?: string; grate?: boolean }; p
 export interface Flame { source?: string; stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
 export interface PaintState {
   time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
-  sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: string | null;
+  sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: ReadonlySet<string> | null; /** everything selected along with `sel` */ picked?: ReadonlySet<string>;
   /** the film camera: people right in front of it fade */
   lens: THREE.Vector3 | null;
   /** where the selected barracks sends its soldiers */
@@ -279,8 +279,8 @@ export class Painter {
       for (let i = splits.length - 1, n = 0; i >= 0 && n < full; i--) if (splits[i].tick <= s.tick) { this.splinters(splits[i], r); n++; }
       broken.forEach(({ t, at }, i) => { if (i < full * 5) this.snapped(t, at, r, fi, i < full); });
     } else {
-      for (const t of s.still) if (t.meta.id !== s.hide) this.body(t.meta, t.pose, 0, t.wear, 0);
-      for (const t of s.ties) for (const p of t.parts) if (p.host !== s.hide) this.tie(p, null, 0);
+      for (const t of s.still) if (!s.hide?.has(t.meta.id)) this.body(t.meta, t.pose, 0, t.wear, 0);
+      for (const t of s.ties) for (const p of t.parts) if (!s.hide?.has(p.host)) this.tie(p, null, 0);
     }
     if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
@@ -333,7 +333,7 @@ export class Painter {
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
-    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
     const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
     this.source = ignition ? root : undefined;

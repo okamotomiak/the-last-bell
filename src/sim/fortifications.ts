@@ -22,16 +22,20 @@ const SLAB: V3 = [0.5, 0.9, 0.25];
 const stoneCrenels: Part[] = [['stone', -0.55, 0, 0, 0, SLAB], ['stone', 0.55, 0, 0, 0, SLAB]];
 const woodCrenels: Part[] = [['plank', 0, 0]];
 // A hollow square about 1.9 m across with a doorway in front. Courses turn the
-// corners in turn, half stones square off the jambs, and one long stone is the lintel.
-const watchtower: Part[] = [];
-for (let row = 0; row < 4; row++) for (const s of [-1, 1]) {
-  if (row % 2) {
-    watchtower.push(['stone', 0.46 * s, -0.7], ['stone', 0.7 * s, 0, 90]);
+// corners in turn and half stones square off the jambs. The lintel, the back of
+// every other course and the floor are single long stones, since each joint costs mortar.
+const LONG: V3 = [1.86, 0.5, 0.5], watchtower: Part[] = [];
+for (let row = 0; row < 4; row++) {
+  const turned = row % 2;
+  watchtower.push(turned ? ['stone', 0, -0.7, 0, 0, LONG] : ['stone', 0, -0.7]);
+  for (const s of [-1, 1]) {
+    if (!turned) watchtower.push(['stone', -0.7, 0.46 * s, 90], ['stone', 0.7, 0.46 * s, 90]);
+    else watchtower.push(['stone', 0.7 * s, 0, 90]);
     if (row === 1) watchtower.push(['stone', 0.68 * s, 0.7, 0, 0, [0.46, 0.5, 0.5]]);
-  } else watchtower.push(['stone', -0.7, 0.46 * s, 90], ['stone', 0.7, 0.46 * s, 90]);
-  if (s > 0) watchtower.push(...(row % 2 ? row === 3 ? [['stone', 0, 0.7, 0, 0, [1.86, 0.5, 0.5]] as Part] : [] : [['stone', 0, -0.7] as Part]));
+  }
+  if (row === 3) watchtower.push(['stone', 0, 0.7, 0, 0, LONG]);
 }
-for (const z of [-0.705, -0.235, 0.235, 0.705]) watchtower.push(['stone', 0, z, 0, 0, [1.86, 0.2, 0.46]]);
+watchtower.push(['stone', 0, 0, 0, 0, [1.86, 0.2, 1.86]]);
 for (const x of [-0.7, 0.7]) for (const z of [-0.7, 0.7]) watchtower.push(['stone', x, z, 0, 0, [0.46, 0.8, 0.46]]);
 for (const side of [-1, 1]) {
   woodCrenels.push(['merlon', side * 0.85, 0.23]);

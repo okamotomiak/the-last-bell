@@ -163,3 +163,7 @@
 .stress-key [data-swing=held] { color:#91e7b1; }
 .stress-key [data-swing=strained] { color:#ffc777; }
 .stress-key [data-swing=failed] { color:#ff997a; }
+.together { display:grid; gap:4px; flex-shrink:0; padding:6px 0; border-block:1px solid color-mix(in srgb, currentColor 22%, transparent); }
+.together > p { margin:0; }
+.together > div { display:flex; flex-wrap:wrap; gap:4px; }
+.together .btn { min-height:36px; padding-inline:8px; }

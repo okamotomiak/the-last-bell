@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RAPIER } from './lab.ts';
+import { Simulation } from '../src/sim/sim.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { cost, parseBlueprint, surfaceAt, type Blueprint, type Scenario } from '../src/sim/model.ts';
+import { WALL, applyGhost, ghosts, place, type Brush, type Spot } from '../src/game/editing.ts';
+import { chosen, draggedAll, group, grouped, members, nudgedAll, removeAll, turnedAll, ungroup } from '../src/game/groups.ts';
+import { starterPlans } from '../src/game/starterPlans.ts';
+
+const sc: Scenario = { ...SCENARIOS.sandbox, terrain: [], impacts: [], groups: [], engines: [] };
+const empty: Blueprint = { ...SCENARIOS.sandbox.starter, pieces: [], fastenings: [], units: [] };
+const at = (x: number, z: number): Spot => ({ x, z, yaw: 0, roll: 0 });
+const put = (b: Blueprint, tool: Brush['tool'], x: number, z: number, more: Partial<Brush> = {}, kind: Brush['fastenWith'] = 'rope') => {
+  const g = ghosts({ tool, yaw: 0, roll: null, lift: 0, fastenWith: kind, wall: WALL, ...more }, at(x, z), at(x, z), b, sc);
+  assert.equal(g.find(q => q.error)?.error, undefined); return place(g, sc, kind)(b);
+};
+const go = (b: Blueprint, g: ReturnType<typeof nudgedAll>) => { assert.ok(g?.length); assert.equal(g[0].error, null); return applyGhost(g[0], sc)(b); };
+const stands = (b: Blueprint) => { const sim = new Simulation(RAPIER, structuredClone(b), sc); try { for (let i = 0; i < 240; i++) sim.step(); for (const p of b.pieces) { const q = sim.body(p.id); assert.ok(q && !q.gone && !q.shifted, p.id); } } finally { sim.free(); } };
+const saved = (b: Blueprint) => parseBlueprint(JSON.parse(JSON.stringify(b)), SCENARIOS);
+
+test('a tower is one group from the start: it moves and turns whole, with its mortar and its archer', () => {
+  let b = put(empty, 'watchtower', 0, 0, {}, 'mortar');
+  const n = b.pieces.length, joints = b.fastenings.length, price = cost(b), ids = members('stone-1', b);
+  assert.equal(ids.length, n); assert.ok(grouped(ids, b));
+  b = { ...b, units: [{ id: 'archer-1', kind: 'archer', x: 0, y: surfaceAt(0, 0, b.pieces, []), z: 0, yaw: 0 }] };
+  b = go(b, nudgedAll(ids, 2, 1, b, sc)); assert.deepEqual([b.units[0].x, b.units[0].z], [2, 1]);
+  for (let i = 0; i < 9; i++) b = go(b, turnedAll(ids, { yaw: 45 }, b, sc));
+  assert.equal(b.pieces.length, n); assert.equal(b.fastenings.length, joints); assert.equal(cost({ ...b, units: [] }), price);
+  assert.equal(b.units[0].y, surfaceAt(b.units[0].x, b.units[0].z, b.pieces, [])); stands(b);
+  assert.deepEqual(saved(b).pieces, b.pieces);
+  assert.equal(removeAll(ids, sc)(b).pieces.length, 0);
+});
+
+test('Raise never leaves a tower hanging, and one that hangs can be let down', () => {
+  const high = ghosts({ tool: 'watchtower', yaw: 0, roll: null, lift: 0.5, fastenWith: 'mortar', wall: WALL }, at(0, 0), at(0, 0), empty, sc);
+  assert.ok(high.every(g => g.error === 'Nothing would hold it up there')); assert.equal(place(high, sc)(empty), empty);
+  // Crenels can still hang from a wall they touch.
+  const post = put(put(empty, 'post', -0.8, -0.66), 'post', 0.8, -0.66), deck = ghosts({ tool: 'woodCrenels', yaw: 0, roll: null, lift: 1, fastenWith: 'rope', wall: WALL }, at(0, 0), at(0, 0), post, sc);
+  assert.equal(deck[0].error, null); stands(place(deck, sc)(post));
+  const b = put(empty, 'watchtower', 0, 0);
+  const ids = members('stone-1', b); assert.equal(turnedAll(ids, { lift: 0.25 }, b, sc)![0].error, 'Nothing would hold it up there');
+  let low: Blueprint = { ...b, pieces: b.pieces.map(p => ({ ...p, y: +(p.y + 0.5).toFixed(3) })) };
+  for (let i = 0; i < 2; i++) low = go(low, turnedAll(ids, { lift: -0.25 }, low, sc));
+  assert.deepEqual(low.pieces.map(p => p.y), b.pieces.map(p => p.y));
+});
+
+test('pieces can be grouped, taken apart and saved', () => {
+  let b = put(put(put(empty, 'post', 0, 0), 'post', 1.5, 0), 'stone', 4, 0);
+  assert.deepEqual(members('post-1', b), ['post-1']);
+  assert.deepEqual(chosen({ sel: 'post-2', squad: ['post-1', 'post-2'], bp: b }), ['post-1', 'post-2']);
+  assert.deepEqual(chosen({ sel: 'stone-1', squad: ['post-1', 'post-2'], bp: b }), ['stone-1']);
+  b = saved(group(['post-1', 'stone-1'])(b)); assert.deepEqual(members('stone-1', b), ['post-1', 'stone-1']);
+  const m = go(b, draggedAll('stone-1', members('stone-1', b), { x: 4, y: 0, z: 2, n: [0, 1, 0], id: null }, b, sc));
+  assert.deepEqual(m.pieces.map(p => p.z), [2, 0, 2]); assert.equal(m.fastenings.length, b.fastenings.length);
+  b = saved(ungroup(['post-1', 'stone-1'])(b)); assert.deepEqual(members('stone-1', b), ['stone-1']);
+  const tower = put(empty, 'watchtower', 0, 0); assert.deepEqual(members('stone-3', saved(ungroup(members('stone-3', tower))(tower))), ['stone-3']);
+});
+
+test('a group stays off uneven ground', () => {
+  let b = put(put(empty, 'stone', 4, 0), 'watchtower', 0, 0); const ids = members('stone-2', b);
+  assert.equal(nudgedAll(ids, 3, 0, b, sc)![0].error, 'The group needs level ground');
+  b = go(b, nudgedAll(ids, -3, 0, b, sc)); stands(b);
+});
+
+// A trap moved and turned in the yard has to be the trap it would have been, had it been put there.
+for (const { plan } of starterPlans()) test('group move: ' + plan.name, () => {
+  const g = ghosts({ tool: 'logroll', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, plan } }, at(0, 0), at(0, 0), empty, sc);
+  assert.equal(g[0].error, null); let b = place(g, sc)(empty);
+  const ids = members(b.pieces[0].id, b); assert.equal(ids.length, b.pieces.length);
+  b = go(b, nudgedAll(ids, 0.5, -0.5, b, sc)); b = go(b, turnedAll(ids, { yaw: 90 }, b, sc));
+  assert.equal(b.fastenings.length, place(g, sc)(empty).fastenings.length); assert.equal(cost(b), cost(place(g, sc)(empty)));
+  assert.equal(saved(b).pieces.length, b.pieces.length);
+});
+test('a ready-made rack moves with its posts and its load', () => {
+  for (const wall of [{ deadfall: 'chute' as const }, { deadfall: 'grate' as const }, { swing: 'beam' as const }]) {
+    let b = put(empty, 'logroll', 0, 0, { wall: { ...WALL, ...wall } }); const n = b.fastenings.length, ids = members(b.pieces[0].id, b);
+    assert.equal(ids.length, b.pieces.length); b = go(b, turnedAll(ids, { yaw: 90 }, go(b, nudgedAll(ids, 1, 0, b, sc)), sc));
+    assert.equal(b.fastenings.length, n); assert.equal(saved(b).pieces.length, b.pieces.length);
+  }
+});

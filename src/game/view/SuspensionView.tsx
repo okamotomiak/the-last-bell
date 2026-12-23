@@ -10,7 +10,7 @@ import { HZ } from '../../sim/tune.ts';
 import { alive, frameAt, indexOf, pose, POSE, touched, type Recording } from '../recording.ts';
 import { open4work, player, useGame } from '../store.ts';
 import { usePick } from '../ui/bits.tsx';
-import { live } from './live.ts';
+import { live, usePicked } from './live.ts';
 import { TONE } from './marks.ts';
 import { deadfallSides, deckDetails, decorateDeck, fallPath, previewCords, previewDeck, sideRig } from './deadfall.ts';
 import { boulderGeo } from './shapes.ts';
@@ -221,7 +221,7 @@ function createView(pieces: Piece[], fastenings: Fastening[], terrain: Box[]) {
     a = new T.Vector3(),
     b = new T.Vector3();
   let replaying = false;
-  function draw(rec: Recording | null, selected: string | null, only: Set<string> | null) {
+  function draw(rec: Recording | null, selected: string | null, picked: ReadonlySet<string>, only: Set<string> | null) {
     const t = player.cursor,
       r = rec?.frames.length ? rec : null;
     const fi = r ? frameAt(r, t) : 0,
@@ -234,13 +234,13 @@ function createView(pieces: Piece[], fastenings: Fastening[], terrain: Box[]) {
         node.position.fromArray(xf);
         node.quaternion.fromArray(xf, 3);
       } else {
-        node.visible = p.id !== live.hide;
+        node.visible = !live.hide?.has(p.id);
         if (replaying) {
           node.position.fromArray(positionOf(p));
           node.quaternion.fromArray(rotationOf(p));
         }
       }
-      highlight(node, selected === p.id ? 'selected' : only && !only.has(p.id) ? 'hidden' : 'normal');
+      highlight(node, selected === p.id || picked.has(p.id) ? 'selected' : only && !only.has(p.id) ? 'hidden' : 'normal');
     }
     replaying = !!r;
     for (const [tie, latch] of latches) {
@@ -372,6 +372,7 @@ export function SuspensionView() {
     () => (isolate && sel && rec && phase === 'review' ? touched(rec, sel) : null),
     [isolate, sel, rec, phase],
   );
+  const picked = usePicked();
   const host = useRef<T.Group>(null!);
   const ghost = useRef<T.InstancedMesh>(null!);
   const drawn = useRef<typeof live.ghosts | null>(null);
@@ -397,7 +398,7 @@ export function SuspensionView() {
     };
   }, [pieces, fastenings, terrain, rev]);
   useFrame(() => {
-    view.current?.draw(r, sel, only);
+    view.current?.draw(r, sel, picked, only);
     if (drawn.current !== live.ghosts) {
       preview(ghost.current, live.ghosts, terrain);
       drawn.current = live.ghosts;

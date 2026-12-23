@@ -6,6 +6,7 @@ import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints
 import { ZUP, qmul } from '../../sim/math.ts';
 import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeRelease, ropeVersions } from '../recording.ts';
 import { player, useGame } from '../store.ts';
+import { live } from './live.ts';
 import { trail } from '../designYard.ts';
 import { usePick } from '../ui/bits.tsx';
 import { useStress } from '../ui/Ropes.tsx';
@@ -140,6 +141,7 @@ export function RiggingView() {
     const routeTick = r && phase === 'run' && t >= headTick(r) ? Math.max(t, r.cableEdits?.at(-1)?.tick ?? t) : t;
     for (const { p, point: current, manual, offset, f, latch, cable, from: born, until } of data.ropes) {
       if (routeTick < born || routeTick >= until) continue;
+      if (!r && live.hide?.has(p.id)) continue; // on the move with its trap
       const log = events?.get(f.id);
       const latest = log?.[since(log, Math.floor(t) + 1) - 1];
       const operating = latest?.rope === 'walking' || latest?.rope === 'cutting' || latest?.rope === 'pulling';
