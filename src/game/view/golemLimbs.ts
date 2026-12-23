@@ -31,7 +31,7 @@ export const legless = (off: readonly Loss[], fell = 0) => { const a = off.reduc
 /** 0 upright, 1 flat on its front. It drops with the leg, whether or not something kills it on the way down, and has settled well before it starts to haul. */
 export const lying = (off: readonly Loss[], fell?: number) => smooth(legless(off, fell) * HZ / ACT.crash, .16, .48);
 /** Fist on the ground, in the model's own size: how far out, how high its middle, and how far ahead when resting and when freshly planted. */
-const OUT = 1.12, FIST = .3, REST = 1.08, AHEAD = 1.32;
+const OUT = 1.12, FIST = .42, REST = 1.08, AHEAD = 1.32;
 
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
 /** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, drags him in, sweeps him across the front and lets go, swings on, and comes down where it started. */
@@ -96,6 +96,7 @@ export class Bent {
       this.keep();
       if (low < 1) { this.stand(o, gone, 1 - low); if (legless(o.off, o.fell)) this.drop(o, gone); }
       if (low > 0) this.crawl(o, gone, low);
+      if (legless(o.off, o.fell) && low < 1) this.land(o, gone, low);
       this.root.updateMatrixWorld(true);
     }
     let flare = 0;
@@ -157,12 +158,19 @@ export class Bent {
   }
   /** The leg has just gone: the hips drop to that side at once, over the knee that is left, and both hands go out to meet the ground. */
   private drop(o: Broken, gone: (l: Limb) => boolean) {
-    const t = legless(o.off, o.fell) * HZ, k = smooth(t, 0, 24), hands = smooth(t, 12, 46), L = gone('legL'), R = gone('legR'), s = L === R ? 0 : L ? 1 : -1, feet = this.feet(), P0 = this.b.Pelvis;
+    const t = legless(o.off, o.fell) * HZ, k = smooth(t, 0, 24), L = gone('legL'), R = gone('legR'), s = L === R ? 0 : L ? 1 : -1, feet = this.feet(), P0 = this.b.Pelvis;
     P0.position.x += s * .3 * k; P0.position.y -= .5 * k * (1 - lying(o.off, o.fell)); this.add('Pelvis', .16 * k, 0, -s * .5 * k); this.add('Ribcage', .08 * k, -s * .3 * k, s * .04 * k);
     const flung = smooth(t, 0, 9) * (1 - smooth(t, 22, 46)); if (s) { this.add(s > 0 ? 'LUpper' : 'RUpper', .9 * flung, 0, s * .2 * flung); this.add(s > 0 ? 'LElbow' : 'RElbow', -.3 * flung); } // the arm on that side is thrown back, out of the way of what struck
     this.root.updateMatrixWorld(true); this.plant(feet, k, (['L', 'R'] as const).filter(k => !gone(`leg${k}`)));
-    this.root.updateMatrixWorld(true); for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`arm${k}`)) { // exactly where the crawl will want its fists
-      this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P.set(s * OUT, FIST, REST).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(this.root.position), W0.set(s * .75, .8, -.6).applyQuaternion(this.root.quaternion), hands); this.level(`${k}Fist`, hands, .25);
+  }
+  /** The hands go out ahead and come down exactly where the crawl will want its fists, first the one on the side it falls to. There they stay, and the elbows and shoulders take the rest of the fall. */
+  private land(o: Broken, gone: (l: Limb) => boolean, low: number) {
+    const t = legless(o.off, o.fell) * HZ, first = gone('legL') === gone('legR') ? '' : gone('legL') ? 'L' : 'R'; this.root.updateMatrixWorld(true);
+    for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`arm${k}`)) {
+      const by = k === first ? 42 : 54, w = smooth(t, by - 24, by) ** 1.4, at = FL.setFromMatrixPosition(this.b[`${k}Fist`].matrixWorld), i = k === 'L' ? 14 : 11;
+      if (low > 0) P.set(SET[i], SET[i + 1], SET[i + 2]); else P.set(s * OUT, FIST, REST).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(this.root.position);
+      const floor = P.y, near = Math.max(smooth(t, by - 24, by - 10), smooth(t, 0, 6) * (1 - smooth(at.y - floor, .1, .7))); /* it never goes into the ground on the way */ P.lerpVectors(at, P, w); P.y = Math.max(floor, P.y + .45 * Math.sin(Math.PI * w));
+      this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P, W0.set(s * .75, .8, -.6).applyQuaternion(this.root.quaternion), near); this.level(`${k}Fist`, near, .25);
     }
   }
   /** The crawl as the recording has it `ago` ticks back, with nothing eased. */
@@ -177,7 +185,7 @@ export class Bent {
     const bell = (a: number, b: number, c: number, d: number) => grab ? smooth(u, a, b) * (1 - smooth(u, c, d)) : 0, wind = bell(.02, .32, .36, .52), hit = bell(.4, .58, .6, .7), cast = bell(.68, .82, .84, .97), busy = bell(.02, .2, .82, .96), thud = grab ? smooth(u, .93, .98) * (1 - dead) : 0,
       groan = kind === 'crash' ? smooth(u, .48, .64) * (1 - smooth(u, .78, .94)) * (1 - dead) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
     // propped on its fists, chest and face clear of the ground: it heaves itself up after the crash, and dying it sinks from wherever it had got to
-    if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? smooth(part(last), .5, .8) : 1);
+    if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? .5 + .5 * smooth(part(last), .5, .8) : 1);
     out[0] = (one ? 1.27 : 1.17) - prop - .17 * up * (one ? .3 : 1) + .07 * pull - .03 * busy + .05 * hit + .14 * cast + .1 * thud - .22 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull + .62 * wind - .16 * hit - .26 * cast); out[2] = side * (.13 * up - .05 * pull - .42 * wind + .32 * hit + .8 * cast) + shake;
     out[3] = side * (-.05 * up - .16 * busy - .14 * cast) + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 + .5 * prop - .05 * up + .06 * pull + .04 * wind + .3 * hit + .24 * cast - .16 * groan; out[6] = -.5 * prop - .2 * busy - .12 * cast + .12 * thud + .1 * groan * Math.sin(u * 34); out[7] = .42 * dead - side * (.45 * cast + .2 * hit - .15 * wind); out[8] = pull;
     out[17] = hauling ? smooth(p, .04, PLANT) * (1 - smooth(p, PLANT + .04, .92)) : grab ? .55 * wind : .6 * groan; // the knee comes up while the fist reaches, and pushes while it pulls

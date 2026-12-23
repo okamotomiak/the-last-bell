@@ -290,3 +290,11 @@ test('from the touch to the throw its palm or forearm lies against the trunk of 
   }
   if (process.env.SHOW) console.log('trunk to stone', most.toFixed(3), 'at', when, 'lifted', up.toFixed(2)); assert.ok(most < .18 + .05, `${((most - .18) * 100).toFixed(0)} cm of air between the stone and his coat, ${when} ticks after the touch`); assert.ok(up > .5, `it lifts him ${up.toFixed(2)} m`);
 });
+test('it falls on its hands: its fists stay where they come down, and its face stops over the ground', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'trap').make(), hit = r.events.find(e => e.type === 'part')!.tick, golem = r.bodies.find(b => b!.type === 'golem')!, a = new Float32Array(12); let low = 9, slid = 0; const down: Record<string, T.Vector3 | undefined> = {};
+  for (let t = hit; t < hit + 100; t += 2) {
+    pose(r, golem.slot, t, frameAt(r, t), a); show(t, a[2], { off: off(['legL'], (t - hit) / 60), aux: a[8] }); const v = new T.Vector3(); for (const s of stones(/Brow|Fist/)) for (const p of [s.a, s.b, s.c]) low = Math.min(low, p.y);
+    for (const k of ['LFist', 'RFist']) { const p = bone(k); if (t - hit > (k === 'LFist' ? 42 : 56)) { down[k] ??= p.clone(); slid = Math.max(slid, v.subVectors(p, down[k]!).length()); } }
+  }
+  if (process.env.SHOW) console.log('lowest', low.toFixed(2), 'slid', slid.toFixed(2)); assert.ok(low > -.2, `its face or fists go ${(-low).toFixed(2)} m into the ground`); assert.ok(slid < .06, `a fist slides ${slid.toFixed(2)} m after it has come down`);
+});
