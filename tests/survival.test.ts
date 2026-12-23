@@ -79,7 +79,8 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   assert.ok(types(6).includes('ballista'));
   assert.ok(wave(7).weather!.rain && wave(7).weather!.sky === 'night' && types(7).includes('trebuchet'));
   assert.ok(types(8).includes('tower'));
-  assert.deepEqual(types(9), ['catapult', 'catapult', 'trebuchet', 'trebuchet']);
+  assert.deepEqual(types(9), ['catapult', 'catapult', 'trebuchet'], 'the second trebuchet stays home to pay for the Dornak');
+  assert.equal(wave(9).groups.find(g => g.type === 'dornak')?.count, 1);
   assert.ok(!wave(9).weather!.rain && Math.hypot(...wave(9).weather!.wind) > 4);
   assert.deepEqual(types(10), ['ram', 'tower', 'tower', 'trebuchet', 'trebuchet']);
   assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'shield']);
