@@ -263,7 +263,7 @@ export const newLeg = (): Leg => ({ thigh: new T.Matrix4(), shin: new T.Matrix4(
 /** Where a boot stands in the world, and how far that is from where the pose alone would put it. step: 0 standing, up to 1 while it is
     carried to a new spot. idle: ticks it has stood a little out of place. */
 /** Something heard where it happens: a boot or paw coming down, a bow drawn, a crossbow spanned. */
-export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch'; type: string; speed: number }
+export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch' | 'edge' | 'land'; type: string; speed: number }
 export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
 export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

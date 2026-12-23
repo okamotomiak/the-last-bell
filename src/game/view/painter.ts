@@ -40,6 +40,7 @@ import { weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
 import { lifted, bumped, crash, grounded, shoved, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
+import { OverWall } from './overWall.ts';
 import { WRING, cleft, fateAt } from './gore.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
@@ -236,9 +237,9 @@ export class Painter {
   /** After a jump in the recording nobody knows where the boots were put down. Walk the last moments again, unseen. */
   private rehearse(b: BodyMeta, w: Walk, seed: number, at: Float32Array) {
     const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
-    this.people.rehearsing = true; const { whirl } = this.people; this.people.whirl = [0, 0];
+    this.people.rehearsing = true; const { whirl } = this.people, { nPrints } = this.overWall; this.people.whirl = [0, 0];
     w.fresh = true;
-    let last = -1, since = 0;
+    let last = -1, since = 0, climbed = -99, over = false;
     // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it.
     for (let t = Math.max(b.born, until - REHEARSAL), by = 1; t < until; t += by) {
       by = until - t > 60 ? 3 : 1;
@@ -247,7 +248,7 @@ export class Painter {
       const code = Math.floor(at[8] + 1e-3), upy = 1 - 2 * (at[3] * at[3] + at[5] * at[5]);
       if (code !== last) { last = code; since = t; }
       // The stance they fell from still shows in the first moments of the fall.
-      if (code === ANIM.down && until - t < ROUND) { this.people.whirl = whirl; return void (this.people.rehearsing = false); }
+      if (code === ANIM.down && until - t < ROUND) { this.people.whirl = whirl; this.overWall.nPrints = nPrints; return void (this.people.rehearsing = false); }
       if (code === ANIM.down || code === ANIM.hide) { w.fresh = true; continue; }
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
@@ -255,19 +256,21 @@ export class Painter {
       this.people.logs = logsAt(r, t, fi);
       if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
+      const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = this.overWall.slack; over = !!job; if (over || code === ANIM.climb) climbed = t;
       keepStance(w.stance, at, tall, V, Q);
       if (b.type === 'knight') this.overBody(false, t);
-      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
-        flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, duel);
+      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
+        flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, duel, undefined, job);
     }
-    this.people.rehearsing = false; this.people.whirl = whirl;
+    this.people.rehearsing = false; this.people.whirl = whirl; this.overWall.nPrints = nPrints;
     // Hands that went to a rail or a tool within the last moments are still on their way there.
+    if (last === ANIM.move && !over && until - climbed < 30) { w.task = -2; w.busy = (until - climbed) / HZ; w.arms.set(HANGING); }
     if (last === ANIM.climb || last === ANIM.push || last === ANIM.work || last === ANIM.repair) { w.task = -2; w.busy = (until - since) / HZ; w.arms.set(HANGING); }
   }
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
-  private crossing = new TowerCrossing();
+  private crossing = new TowerCrossing(); readonly overWall = new OverWall();
   constructor() { this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.dornaks.noises = this.people.noises; this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b);
@@ -326,7 +329,7 @@ export class Painter {
   paint(s: PaintState, column?: import('./column.ts').Column) {
     this.torn(s, column); this.shown = s.tick;
     this.wildlife.begin(); this.people.dogJaws.clear();
-    this.golems.begin(); this.dornaks.begin(); this.nGlows = 0;
+    this.golems.begin(); this.dornaks.begin(); this.overWall.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'zombear')) this.wildlife.preload('zombear');
@@ -946,13 +949,16 @@ export class Painter {
     }
     const span = code === ANIM.climb && this.idx ? this.rails.across(this.idx, b.id, s.tick, V, Q) : undefined;
     if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
+    const over = !span && s.rec && this.idx && b.slot >= 0 && b.side !== 'home' ? this.overWall.at(s.rec, this.idx, b, a, s.tick, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74), down) : undefined;
+    this.people.slack = this.overWall.slack;
+    if (over) { code = ANIM.climb; if (this.overWall.cue) this.people.noise(this.overWall.cue, b.type ?? '', V.x, V.y, V.z, tall / 1.74); }
     if (!span && s.rec && (code === ANIM.carry || code === ANIM.climb)) {
       bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }
     const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    const flinch = down || over || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
     if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }
@@ -991,7 +997,7 @@ export class Painter {
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined;
-    this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down || flop || w.lies ? floor : undefined, job ?? climb, span,
+    this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, own, held);
