@@ -113,7 +113,7 @@ function LogHint() {
 export function Tip() {
   const { tool, tag, seen, ledger, wall } = usePick('tool', 'tag', 'seen', 'ledger', 'wall', 'dialog'); void seen; if (tool === 'select') return null; const a = about(tool), how = tool === 'erase' && ledger ? `${coarse() ? 'Tap' : 'Click'} anything to take it away. Half of it comes back, all of it in the first ten seconds.` : (tool === 'stone' || tool === 'block') && (wall.wide > 1 || wall.high > 1) ? `${coarse() ? 'Tap' : 'Click'} to set a wall ${wall.wide} wide and ${wall.high} high. Drag along the ground to make it wider.` : HOW[tool]?.[coarse() ? 1 : 0];
   if (!tag && tool==='logroll' && !wall.plan && !wall.swing && !wall.deadfall && !ledger) return <LogHint/>;
-  if (!tag && tool==='logroll' && wall.plan) return <p className="tip panel"><b>{wall.plan.name}</b> · Turn to aim. Place the entire trap on level ground.</p>;
+  if (!tag && tool==='logroll' && wall.plan) return <p className="tip panel"><b>{wall.plan.name}</b> · {coarse() ? 'Swipe to orbit. Tap level ground, then Place.' : 'Drag to orbit. Click level ground to place.'}</p>;
   if (!tag && tool==='logroll' && wall.deadfall) return <p className="tip panel"><b>{dropTitle(wall.deadfall)}</b> · {dropHint(wall.deadfall)} Select the deck to change its release.</p>;
   if (!tag && tool==='logroll' && wall.swing) return <p className="tip panel">Place both trees together. Select the hanging load to adjust its release.</p>;
   if (!tag && tool==='post' && wall.tree) return <p className="tip panel">Plant on level ground. {ledger ? 'Pause and open Ropes' : 'Choose Fasten, then Draw ropes'} to attach another part.</p>;
