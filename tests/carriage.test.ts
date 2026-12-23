@@ -6,6 +6,7 @@ import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
 import { PeopleArt, newWalk, GW, GY, LE, RE, SR, SYY, SZ } from '../src/game/view/people.ts';
 import { stepOf } from '../src/game/view/gait.ts';
+import { LOCK, LOCKED } from '../src/sim/shields.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
@@ -193,4 +194,12 @@ test('one of the dead goes almost upright, another bent double, and they limp mo
     const half = T >> 1, pair = h.slice(0, T).map((x, i) => [x + h[i + half], x - h[i + half]]); return [wide(pair.map(x => x[0])) / 2, wide(pair.map(x => x[1])) / 2];
   }), bounce = mean(parts.map(x => x[0])), limp = mean(parts.map(x => x[1]));
   assert.ok(wide(leans) > 15, `leans ${leans}`); assert.ok(limp > .12 && bounce < .04, `limps ${limp} and bounces ${bounce}`);
+});
+test('shields locked together stay edge to edge while the bearers walk: the board does not turn with the chest', () => {
+  for (const lock of ['front', 'left', 'right'] as const) {
+    const walk = newWalk(), put = art['put'], yaws: number[] = []; let board: Matrix4 | undefined; art['put'] = function (this: PeopleArt, ...x: Parameters<typeof put>) { if (x[0] === 'tower') board = x[1].clone(); put.apply(this, x); };
+    for (let t = 0; t < 240; t++) { walk.d += 1.2 / 60; for (const x of art.all) x.begin(); art.draw('shield' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.wall, LOCK[lock], 1.2, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t); if (t > 120) yaws.push(Math.atan2(board!.elements[8], board!.elements[10])); }
+    art['put'] = put;
+    assert.ok(Math.max(...yaws) - Math.min(...yaws) < .03 && Math.abs(yaws[0] - LOCKED[lock][3]) < .03, `${lock}: turned from ${Math.min(...yaws).toFixed(2)} to ${Math.max(...yaws).toFixed(2)}, its place is ${LOCKED[lock][3].toFixed(2)}`);
+  }
 });

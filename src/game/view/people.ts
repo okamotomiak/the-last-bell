@@ -256,9 +256,9 @@ export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1)
 export interface Walk { /** 1 with shield and weapon slung on the back, 0 with both in hand, and between on the way */ slung: number; /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
-  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; /** how far a locked shield is tipped back */ tip: number; free: boolean; /** how they stood when last seen alive */ stance: Stance }
+  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; /** a shield locked with others: how far, and where and how it is held */ shut: Float32Array; free: boolean; /** how they stood when last seen alive */ stance: Stance }
 export const newWalk = (): Walk => ({ slung: 0, aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
-  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, tip: 0, free: false, stance: newStance(N), clear: new Float32Array(12) });
+  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, shut: new Float32Array(6), free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
   mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
@@ -753,9 +753,9 @@ function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise
   // Tip the lower rim away from the advancing boot. Limit the tilt near the helmet as the bearer leans forward to strike or block.
   const tilt = walks ? Math.min(.46, P[TP] + .16) : Math.min(.32, P[TP] + .07);
   // The board rides on the ribs and gives a little with the arm that carries it.
-  const tip = raise === ANIM.roof && !lock ? -PI / 6 : tower ? -tilt : 0; tipBack(w, lock, tip, secs);
-  const give = raise ? .3 * swung : swung, z = P[SZ] - .07 * give, pitch = tip + w.tip + .1 * give, roll = P[SR] + .16 * give;
-  if (!slung) { joint(SH, PV, P[SX], P[SYY], z, pitch, roll); return; }
+  const tip = raise === ANIM.roof && !lock ? -PI / 6 : tower ? -tilt : 0; 
+  const give = raise ? .3 * swung : swung, z = P[SZ] - .07 * give, pitch = tip + .1 * give, roll = P[SR] + .16 * give;
+  if (!slung) { joint(SH, PV, P[SX], P[SYY], z, pitch, roll); shut(w, lock, secs); return; }
   const k = ease(slung), a = mix(Math.atan2(P[SX], z), Math.atan2(.12, back), k), far = mix(Math.hypot(P[SX], z), Math.hypot(.12, back), k);
   joint(SH, PV, far * Math.sin(a), mix(P[SYY], tower ? .16 : .26, k), far * Math.cos(a), pitch * (1 - k), mix(roll, PI, k));
 }
@@ -1041,7 +1041,23 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
 function shieldUp(big: boolean, raise: number, lock: Lock | null) {
   const over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; if (lock) { const h = LOCKED[lock]; J[SX] = h[0]; J[SYY] = h[1] - HIP; J[SZ] = h[2]; J[SR] = h[3]; J[WR] = 2.05 - J[TP]; /* sword down, clear of the shield ahead */ }
 }
-function tipBack(w: Walk, lock: Lock | null, tip: number, secs: number) { w.tip += ((lock ? -LOCKED[lock][4]! - tip : 0) - w.tip) * (w.fresh ? 1 : 1 - Math.exp(-secs * 8)); }
+/** Shields locked together keep to their place in the block and not to the chest behind them, which turns with every step. In and out of it they take a moment. */
+function shut(w: Walk, lock: Lock | null, secs: number) {
+  const s = w.shut, near = w.fresh ? 1 : 1 - Math.exp(-secs * 8); if (!lock && s[0] < .002) { s[0] = 0; return; }
+  if (lock) { const h = LOCKED[lock]; for (let i = 0; i < 5; i++) s[i + 1] += ((h[i] ?? 0) - s[i + 1]) * (s[0] ? near : 1); }
+  s[0] += ((lock ? 1 : 0) - s[0]) * near;
+  joint(M3, R0, s[1], s[2], s[3], 0, s[4]); joint(BA, M3, 0, 0, 0, -s[5]);
+  SH.decompose(O, boardQ, SV); BA.decompose(T, boardTurn, V1); T.y = mix(T.y, O.y, .6); /* it rides up and down with him */ SH.compose(O.lerp(T, s[0]), boardQ.slerp(boardTurn, s[0]), SV);
+}
+/** An arrow or a blow knocks the board back for a moment, and one that is locked with others less. */
+function jolt(ws: readonly Wound[], tick: number, locked: boolean) {
+  for (const w of ws) {
+    const age = tick - w.tick;
+    if (w.old || w.part !== 'shield' || age < 0 || age > 25) continue;
+    const kick = Math.sin(.54 * age) * Math.exp(-age / 6);
+    joint(SH, SH, 0, 0, -.074 * kick, .115 * kick, (locked ? .03 : .13) * kick);
+  }
+}
 /** How tall this kind of person is beside the skeleton, on a body so many times the ordinary height. */
 export const buildOf = (type: string, seed: number, scale: number) => (((type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman).k ?? 1) * scale;
 /** Worn on the head, so it flies off whole when the head does not. */
@@ -1914,12 +1930,7 @@ export class PeopleArt {
       if (holding) {
         // Kick the board before the elbow solve so the grip and every
         // previously embedded shaft follow the same short recoil.
-        for (const w of ws) {
-          const age = tick - w.tick;
-          if (w.old || w.part !== 'shield' || age < 0 || age > 25) continue;
-          const kick = Math.sin(.54 * age) * Math.exp(-age / 6);
-          joint(SH, SH, 0, 0, -.074 * kick, .115 * kick, .13 * kick);
-        }
+        jolt(ws, tick, !!lock);
         INV.copy(PV).invert();
       }
     }
