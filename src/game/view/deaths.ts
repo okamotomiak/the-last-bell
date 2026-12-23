@@ -8,7 +8,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { frameAt, indexOf, since, type Recording } from '../recording.ts';
 import { BACK, FACE } from './fall-data.ts';
-import type { Fate } from './gore.ts';
+import { fateAt, type Fate } from './gore.ts';
 import { joint } from './engines.ts';
 import { HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
@@ -21,11 +21,11 @@ const SLOTS = [0, 1, 3, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16];
 const ROW = new Float32Array(SLOTS.length);
 
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
-export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1) {
+export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken */ skull?: 'gone' | 'neck') {
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
   const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
-  const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = part === 'head' && type !== 'troll', dead = type === 'zombie';
+  const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = (part === 'head' || skull === 'gone') && type !== 'troll', dead = type === 'zombie';
   if (type === 'troll') {
     // It stands a moment too long, beats the air for its balance and goes over in one piece.
     const k = upright * seg(t, .05, .5), beat = t * 5.2 + seed * 6;
@@ -44,7 +44,14 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   // recorded people rest on their hands. These have other uses for them
   const hold = seg(t, .07, .24) * (1 - seg(s, .5, .85)), hung = limp || dead;
   const arm = (right: boolean, fore: number, out: number, bend: number, turn: number, by: number) => { const o = right ? 5 : 8, q = right ? -1 : 1; ROW[o] = mix(ROW[o], fore, by); ROW[o + 1] = mix(ROW[o + 1], q * out, by); ROW[o + 2] = mix(ROW[o + 2], bend, by); J[right ? RY : LY] = -q * turn * by * upright; };
-  if (hung) { const loose = seg(t, 0, .2) * (1 - seg(s, .8, 1)); arm(true, .12 - .3 * r(4), .16 + .3 * r(5), -.18 - .5 * r(6), 0, loose); arm(false, .1 - .3 * r(7), .16 + .3 * r(8), -.2 - .5 * r(9), 0, loose); ROW[4] = mix(ROW[4], .75, loose); ROW[1] *= limp ? .55 : .8; ROW[3] += (r(10) - .5) * (dead ? 1.1 : .5) * loose; }
+  if (hung) { const loose = seg(t, 0, .2) * (1 - seg(s, .8, 1)); arm(true, .12 - .3 * r(4), .16 + .3 * r(5), -.18 - .5 * r(6), 0, loose); arm(false, .1 - .3 * r(7), .16 + .3 * r(8), -.2 - .5 * r(9), 0, loose); ROW[4] = mix(ROW[4], .75, loose); ROW[1] *= limp ? .55 : .8; ROW[3] += (r(10) - .5) * (dead ? 1.1 : .5) * loose;
+    // no two alike: one knee goes before the other, and which is up to them
+    const early = r(12) < .5 ? 12 : 14, stiff = skull === 'gone' ? loose : 0; if (limp) ROW[26 - early] *= 1 - .45 * seg(t, 0, .1) * (1 - seg(s, .5, .9));
+    // without a head the legs lock, and the body goes over like a post with one knee giving
+    if (stiff) { ROW[0] = mix(ROW[0], -.04, stiff); ROW[1] = mix(ROW[1], .06, stiff); ROW[11] = mix(ROW[11], -.06, stiff); ROW[13] = mix(ROW[13], .05, stiff); ROW[12] = mix(ROW[12], .1, stiff); ROW[14] = mix(ROW[14], .1, stiff); const by = seg(t, .1 + .14 * r(13), .42) * (.6 + .6 * r(13)) * stiff; ROW[early] += .85 * by; ROW[early - 1] -= .45 * by; }
+    // a broken neck drops them sideways over the knee that went first, the head loose on the shoulder
+    else if (skull === 'neck') { const way = Math.abs(e[1]) > .06 ? Math.sign(e[1]) : seed < .5 ? -1 : 1, over = seg(t, .04, .3) * (1 - seg(s, .75, 1)); ROW[2] += way * .35 * over; ROW[3] += way * .55 * over; ROW[4] = mix(ROW[4], .1, over); }
+  }
   else if (behind) { const thrown = seg(t, .02, .22) * (1 - seg(t, .34, .66)), up = r(3); ROW[1] = mix(ROW[1], -.34, thrown); ROW[4] = mix(ROW[4], -.55, thrown); arm(true, -1.5 - .7 * up, .75, -.4, 0, thrown); arm(false, -2.1 + .7 * up, .75, -.5, 0, thrown); }
   else if (part === 'armL' || part === 'armR') { const hurt = part === 'armR'; arm(!hurt, -.72, -.32, -1.45, 1, hold); arm(hurt, -.12, .1, -.75, .3, hold); }
   else if (part === 'legL' || part === 'legR') {
@@ -108,15 +115,15 @@ export function bumped(r: Recording, id: string, tick: number) {
 }
 const WET = /moat|water/;
 export interface Heard { e: SimEvent; name: SoundName; vol: number; rate?: number }
-/** The cry belongs to the blow, the fall to the moment the body is on the ground. After tick a, up to b. */
-export function deathSounds(r: Recording, a: number, b: number) {
+/** The cry belongs to the blow, the fall to the moment the body is on the ground. After tick a, up to b. With blood on, whoever is pressed flat goes down at once and is heard being crushed, not falling. */
+export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   const out: Heard[] = [], ix = indexOf(r);
   for (let i = since(r.events, a - 5 * HZ); i < r.events.length && r.events[i].tick <= b; i++) {
     const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot]; if (!dies(e, who)) continue;
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), big = type === 'troll', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head
     if (e.tick > a && part !== 'head') out.push({ e, name: type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'effort', vol: big ? 1 : .55, rate: big ? .55 : rate });
-    const at = grounded(r, e.id); if (at === undefined) continue;
+    const at = gore && fateAt(r, e.id, b)?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
     if (at > a && at <= b) out.push({ e, name: big ? 'thud' : 'fall', vol: big ? 1.1 : .55, rate: big ? .7 : 1 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }

@@ -17,7 +17,7 @@ export function wring(f: Fate, tick: number) {
 export const haul = (f: Fate, tick: number) => smooth(tick - f.maul!.from, 1, HOLD);
 /** How high over the ground the jaws close, and where they drag it to. */
 export function gripHeight(f: Fate, tick: number) {
-  const a = tick - f.maul!.from, p = f.maul!.part, [from, to] = p === 'head' ? [1.46, 1.24] : p === 'body' ? [1.1, .95] : p[0] === 'a' ? [.98, .72] : [.4, .5];
+  const a = tick - f.maul!.from, p = f.maul!.part, [from, to] = p === 'head' ? [1.4, 1.12] : p === 'body' ? [1.02, .74] : p[0] === 'a' ? [.98, .72] : [.4, .5];
   return from + (to - from) * smooth(a, 4, WRING);
 }
 export interface Hunt { fate: Fate; /** where the victim stands */ x: number; z: number; /** how far the beast is drawn from where the battle has it: it cannot spring away from what it holds */ dx: number; dy: number; dz: number; /** 1 while nobody may jostle it */ firm: number; /** still has hold of the whole body */ holding: boolean }

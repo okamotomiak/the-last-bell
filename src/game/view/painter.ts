@@ -20,7 +20,7 @@ import { HZ, ENGINE, STRIDE, QP, type BodyMeta, type EngineType, type SimEvent }
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
 import { bays } from '../../sim/masonry.ts';
 import { stones, stoneColor } from '../../sim/ashlar.ts';
-import { ANIM } from '../../sim/tune.ts';
+import { ANIM, QQ } from '../../sim/tune.ts';
 import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
@@ -749,6 +749,18 @@ export class Painter {
 
   private launch = new Launch();
   private fallStart = new Float32Array(POSE);
+  private lying = { yaw: 0, spill: 0 };
+  /** A capsule that lies there rolls about and says nothing of which way the beast faces. It faces as it did when it still stood, and comes round to where it is going. */
+  private sprawl(r: Recording, slot: number, tick: number, x: number, z: number) {
+    const o = slot * STRIDE; let going: number | undefined;
+    for (let i = this.fi; i >= 0 && r.frames[i].n > slot && tick - r.frames[i].tick < 20 * HZ; i--) {
+      const { xf, tick: at } = r.frames[i], dx = x - xf[o] / QP, dz = z - xf[o + 2] / QP;
+      if (going === undefined && tick - at >= 24) going = Math.hypot(dx, dz) > .12 ? Math.atan2(dx, dz) : NaN;
+      if (1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2) < .8) continue;
+      const age = tick - at, yaw = 2 * Math.atan2(xf[o + 4], xf[o + 6]), by = going === undefined || going !== going ? 0 : Math.atan2(Math.sin(going - yaw), Math.cos(going - yaw));
+      this.lying.yaw = yaw + by * THREE.MathUtils.smoothstep(age, 24, 70); this.lying.spill = THREE.MathUtils.smoothstep(age, 0, 14) * (1 - THREE.MathUtils.smoothstep(age, 30, 58)); return this.lying;
+    }
+  }
   private rackPose = new Float32Array(POSE);
   private handle = new THREE.Matrix4();
   private cutting = false;
@@ -826,16 +838,25 @@ export class Painter {
     if (!this.people.gore && b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
-    const floor = sole(a, b.dims);
+    let floor = sole(a, b.dims);
+    this.people.spill = this.people.air = 0;
+    if (down && s.rec && onset !== undefined && b.slot >= 0) {
+      // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
+      const o = b.slot * STRIDE, fi = this.fi, one = s.rec.frames[fi - 1], two = s.rec.frames[fi], start = this.fallStart;
+      if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1)); }
+      if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
+    }
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
-    if (b.type === 'warg' && (down || flop > .1)) { // knocked over but alive, it crouches where it is
-      // The collider tips along its vertical axis. A four-legged animal's
+    if (b.type === 'warg') { // knocked over but alive, it goes down on its side and scrambles on
+      // The collider tips along its vertical axis, a little on every slope and
+      // bump and wholly in a fall. A four-legged animal's
       // spine runs forward, so keep its heading and roll about the spine.
       const start = this.fallStart;
       if (s.rec && onset !== undefined && pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start))
         Q.set(start[3], start[4], start[5], start[6]);
-      U.set(0, 0, 1).applyQuaternion(Q);
-      Q.setFromAxisAngle(Z.set(0, 1, 0), Math.atan2(U.x, U.z));
+      U.set(0, 0, 1).applyQuaternion(Q); let yaw = Math.atan2(U.x, U.z);
+      if (!down && flop > .1 && s.rec && b.slot >= 0) { const k = this.sprawl(s.rec, b.slot, s.tick, P.x, P.z); if (k) { yaw = k.yaw; this.people.spill = k.spill; } }
+      Q.setFromAxisAngle(Z.set(0, 1, 0), yaw);
       V.set(P.x, floor, P.z);
     } else if (down) {
       // Match the chest thickness rather than the radius of the upright capsule.
@@ -855,7 +876,7 @@ export class Painter {
     if (duel) { faceOpponent(duel, Q, V); const hit = duel.lands; duel.cleave = this.people.gore && s.rec && hit ? cleft(fateAt(s.rec, s.rec.bodies[hit.to].id, Math.max(s.tick, hit.tick)), hit.tick) : undefined; }
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
     const lean = !down && b.slot >= 0 && s.rec && b.type !== 'warg' && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push) ? this.lean : undefined;
