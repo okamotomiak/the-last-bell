@@ -325,8 +325,8 @@ export class Particles {
     const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p;
     const scale = t.p[1] > .8 ? .46 : .78;
     this.dust(p, s, k, 3 + t.power * 3, t.stone ? cSTONE : cDUST, .32 + t.power * .42,
-      (.4 + t.power * .35) * scale, .13 + t.power * .08, .3, .54 + t.power * .14);
-    if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 3, t.p[1] < .8 ? cDUST : cSTONE, 1.6 + t.power, .038); this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); }
+      (.4 + t.power * .35) * scale, .13 + t.power * .08 + (t.stone && t.p[1] < .45 ? .2 : 0) /* right on the ground, not on somebody */, .3, .54 + t.power * .14);
+    if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 3, t.p[1] < .8 ? cDUST : cSTONE, 1.6 + t.power, .038); if (t.p[1] >= .8) this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); /* no sparks off grass */ }
   }
   /** One filmed flame standing on x, y, z. w is half its width, look picks the sheet and which way round, u runs through the loop. */
   private flame(x: number, y: number, z: number, w: number, alpha: number, look: number, u: number, wx: number, wz: number) {
@@ -427,8 +427,8 @@ export class Particles {
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const base = sole(p, b.dims), fate = fateAt(r, w.id, tick), u = Math.min(1, (age - 14) / (fate?.maul && fate.off || fate?.flung ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : dry(fate, w) ? .4 : 1;
-          mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
+          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? sole(p, b.dims) : fate!.fell![1], u = Math.min(1, (hit === undefined ? age - 14 : tick - hit + 30) / (fate?.maul && fate.off || fate?.flung ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
+          if (!dry(fate, w)) mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';
           // whatever was opened empties itself where it lies: under the stump, under the other half, under the part
@@ -438,7 +438,7 @@ export class Particles {
               // under the raw end as it is drawn: that is up to a metre from where the battle has it while the body is still being dropped
               const raw = STUMPS.get(w.id), seen = raw && Math.abs(raw.tick - tick) < 2; mark(seen ? raw.x : p[0] + BV.x, base, seen ? raw.z : p[2] + BV.z, (.42 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true);
               const end = tossed(fate, w.tick + 3000, partHeight(fate)), wait = Math.min(1, Math.max(0, age - end.T * HZ) / 120); if (!fate.maul && !end.wet && wait) mark(end.x, base, end.z, .3 * (1 - (1 - wait) ** 3), .92 * fade, hash(k, 6), true); } }
-          for (let i = 0; i < (far ? flat > 1 ? 17 : 11 : 5); i++) {
+          for (let i = 0; i < (dry(fate, w) ? 0 : far ? flat > 1 ? 17 : 11 : 5); i++) {
             const a = far && i > 2 ? Math.PI / 2 - face + (hash(k, i + 10) - .5) * 1.1 : hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * (far && i > 2 ? 1.7 : .6);
             mark(p[0] + Math.cos(a) * q, base, p[2] + Math.sin(a) * q,
               (.05 + .1 * hash(k, i + 30)) * flat, .85 * fade * Math.min(1, u * 5), hash(k, i));
@@ -447,7 +447,7 @@ export class Particles {
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
         const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, held = fate?.maul && !fate.maul.dog && fate.off ? teeth(r, fate, opens) : undefined, y = held ? held[1] : under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        if (held) { q[0] = held[0]; q[2] = held[2]; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 9 : big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
+        if (held) { q[0] = held[0]; q[2] = held[2]; } if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 0 : big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : w.last ? 0.034 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big || w.last ? 5 : 2, cMIST, big ? 0.35 : 0.25, big ? 0.24 : 0.2, 0.4, 0, 0.35);
       }
     }
   }
@@ -481,7 +481,7 @@ export class Particles {
       // Whoever is thrown takes their blood along. Whoever sinks down where they stand does so sooner than the battle has them fall: what left the stump was never higher over it than it has dropped since.
       const thrown = f.flung || f.half;
       if (open) for (let j = 1; j < 20; j++) { const t = f.tick + j * 14; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05 + oy); if (!p) continue; const was = at(t - 4, sx, sy, 0.05 + oy) ?? p, on = thrown ? 15 : 0, mx = (p[0] - was[0]) * on, my = (p[1] - was[1]) * on, mz = (p[2] - was[2]) * on; at(t, sx, sy); /* it goes on with the body it leaves */ const near = thrown ? 1 : Math.max(0, 1 - (tick - t) / 12); p[0] += ox * near; p[2] += oz * near; if (raw && from) p[1] = Math.min(p[1], raw.y + 0.05 + 4.9 * ((tick - t) / HZ) ** 2); const w = 1 - j / 21; BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar(1.7 * w); /* out of a neck that lies on the ground it still jumps, lower every time */ if (off === 'head' && !thrown) BV.y = Math.max(BV.y, 1.6 * w * w); for (let q = 0; q < 3; q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : 4 + 5 * w, cBLOOD, 0.45 + 0.4 * hash(k, j), 0.026 + 0.014 * hash(k, j + 20), mx + BV.x * (1 - q * 0.16), my + (Math.max(0, BV.y) + (1.1 - q * 0.2) * w) * (thrown ? 1 : .6), mz + BV.z * (1 - q * 0.16)); }
-      const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0, 0); if (p) { p[1] = 0.12 + p[1] - r.bodies[slot].dims[0]; this.chips(p, (tick - hit) / HZ, k + 5, 34, cBLOOD, 3, 0.03, 0, -0.4); this.dust(p, (tick - hit) / HZ, k + 6, 9, cDUST, 1.2, 0.5, 0.55, 0.3, 1.2); } }
+      const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0, 0); if (p) { p[1] = 0.12 + sole(this.buf, r.bodies[slot].dims); /* whoever lands on his head has his middle far up */ this.chips(p, (tick - hit) / HZ, k + 5, 44, cBLOOD, 3, 0.045, 0, 0.5); this.dust(p, (tick - hit) / HZ, k + 6, 9, cDUST, 1.2, 0.5, 0.55, 0.3, 1.2); } }
     }
   }
   private tone = new THREE.Color();

@@ -336,10 +336,19 @@ test('a rock on somebody never leaves every limb straight, and one that only bre
   const marks = (want: (f: Fate) => unknown) => { const { r, t } = when(rock('head'), want), s = studio(r), stain = (s.p.people as never as { b: { stain: { put(m: Matrix4): void } } }).b.stain, put = stain.put; let n = 0; stain.put = function (m) { const e = m.elements; if (Math.hypot(e[12], e[13] - .42, e[14] + .3) < .37) n++; return put.call(this, m); }; s.at(t + 60); return n; };
   // one spot is his own, on the neck beside it
   assert.ok(marks(f => f.neck !== undefined && !f.burst && !f.flat) < 4); assert.ok(marks(f => f.burst) > 10);
+  const drops = (want: (f: Fate) => unknown) => { const { r, t } = when(rock('head'), want); let n = 0; const count = () => { n++; }, fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), trails: new Map(), tone: { copy() { return this; }, lerp() { return this; } }, spurts() { }, put: count, dust(...a: number[]) { n += a[3]; }, chips(...a: number[]) { n += a[3]; } }) as { blood(r: Recording, t: number): void }; for (const by of [2, 60, 150]) fx.blood(r, t + by); return n; };
+  assert.equal(drops(f => f.neck !== undefined && !f.burst && !f.flat && !f.off), 0, 'a neck that only snaps does not bleed'); assert.ok(drops(f => f.burst) > 30);
+  let sparks = 0, dust = 0; const fx = Object.assign(Object.create(Particles.prototype), { chips() { }, dust() { dust++; }, sparks() { sparks++; } }) as { thump(t: object, s: number, k: number): void }, thump = (y: number) => fx.thump({ p: [0, y, 0], v: [0, -5, 0], power: 1.5, slot: 0, stone: true, tick: 0 }, 0, 1);
+  thump(.36); assert.deepEqual([sparks, dust], [0, 1], 'a rock on grass throws up dust and no sparks'); thump(1.5); assert.equal(sparks, 1);
 });
 test('the shield of whoever is shot off the wall comes to lie on the ground, clear of his legs', () => {
   const { r, t: T } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), at = spot(studio(r).at(T + 200).get('a round')!);
   assert.ok(at.y < .12 && at.y > 0, `it hangs ${at.y} m up`); assert.ok(Math.abs(at.x) > .8, `it is ${at.x} m to the side`);
+  // the blood of the landing leaves the ground he hits, on the tick he hits it
+  const f = fateAt(r, 'a', T + 200)!, slot = r.bodies.findIndex(b => b.id === 'a'), p = new Float32Array(16); pose(r, slot, f.landed!, frameAt(r, f.landed!), p); const floor = p[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1] * Math.abs(1 - 2 * (p[3] ** 2 + p[5] ** 2)); let from: number | undefined;
+  const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(at: number[], s: number, _k: number, n: number) { if (n > 30 && s === 0) from = at[1]; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, f.landed!);
+  let stains = 0; Object.assign(fx, { trails: new Map(), tone: { copy() { return this; }, lerp() { return this; } }, spurts() { }, put() { stains++; } }); (fx as never as { blood(r: Recording, t: number): void }).blood(r, f.landed! + 2); assert.ok(stains > 3, 'the ground under him is still clean');
+  assert.ok(from !== undefined && Math.abs(from - floor) < .2, `it starts ${from! - floor} m over the ground`);
 });
 test('a neck that lies on the ground still jumps, lower each time, and a limb a club tore off slides on where it lands', () => {
   const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head'), s = studio(r), up: number[] = [];

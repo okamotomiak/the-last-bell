@@ -203,7 +203,7 @@ const shapes = {
     // torn, not sawn: flaps of every length stand up round the edge and hang over it
     for (let i = 0; i < 13; i++) { const a = i * 0.483 + 0.3 * hash(i, 1), long = 0.05 + 0.1 * hash(i, 2) ** 1.6, out = 0.15 + 0.5 * hash(i, 3); k.geo(new THREE.CylinderGeometry(0.012 + 0.016 * hash(i, 5), 0.045 + 0.02 * hash(i, 4), long, 4), { c: ['#6d1412', '#560d0c', '#7d2a22'][i % 3], s: 'skin', at: [Math.sin(a) * 0.125, 0.015 + 0.3 * long, Math.cos(a) * 0.125], r: [Math.cos(a) * out, 0, -Math.sin(a) * out] }); }
     for (let i = 0; i < 5; i++) k.ball(0.042 + (i % 2) * 0.014, { c: i % 2 ? '#8d3029' : '#741d1a', s: 'skin', at: [Math.sin(i * 1.3) * 0.065, 0.04, 0.02 + Math.cos(i * 1.3) * 0.05] }); }),
-  shard: () => kit(k => k.geo(new THREE.ConeGeometry(0.026, 0.23, 3), { c: '#e9dfc8', s: 'skin', at: [0, -0.1, 0], r: [PI, 0, 0] }).geo(new THREE.ConeGeometry(0.018, 0.13, 3), { c: '#d8c8a8', s: 'skin', at: [0.024, -0.06, 0.012], r: [PI, 0.7, 0.3] }).pole(0.04, 0.062, 0.05, 5, { c: '#560d0c', s: 'skin' })),
+  shard: () => kit(k => k.geo(new THREE.ConeGeometry(0.03, 0.31, 3), { c: '#e9dfc8', s: 'skin', at: [0, -0.14, 0], r: [PI, 0, 0] }).geo(new THREE.ConeGeometry(0.018, 0.13, 3), { c: '#d8c8a8', s: 'skin', at: [0.024, -0.06, 0.012], r: [PI, 0.7, 0.3] }).pole(0.046, 0.072, 0.075, 5, { c: '#4a0908', s: 'skin' })),
   gob: () => kit(k => k.geo(new THREE.TetrahedronGeometry(0.075, 1).scale(1.7, 0.3, 0.8), { c: '#4a0a0c', s: 'skin' }).geo(new THREE.TetrahedronGeometry(0.05, 0).scale(1.2, 0.5, 1), { c: '#6d1614', s: 'skin', at: [0.07, 0.012, 0.03], r: [0.4, 0.9, 0] })),
   chunk: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.06, 0).scale(1.3, 0.75, 1), { c: '#5e0f10', s: 'skin' }).geo(new THREE.IcosahedronGeometry(0.035, 0), { c: '#7d1f1b', s: 'skin', at: [0.05, 0.02, 0.02] }).geo(new THREE.TetrahedronGeometry(0.045, 0), { c: '#3f0809', s: 'skin', at: [-0.055, 0.01, -0.02], r: [0.5, 0, 0.7] })),
   wrap: () => kit(k => k.geo(lathe([[0.135, 0.15], [0.146, 0.16], [0.146, 0.205], [0.135, 0.215]], 8), { c: COL.chalk })),
@@ -559,6 +559,8 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   // held fast it does not hang there spread out: one arm beats at the beast, the other fends for balance
   const beat = held ? 1 : 0;
   const jolt = f.neck === undefined || tick < f.neck ? 0 : 1.7 * Math.sin((tick - f.neck) * .5) * Math.exp((f.neck - tick) / 9);
+  // a weight on the head is felt before the neck goes: he sags under it at the first touch
+  if (f.neck !== undefined && !f.flat && !f.flung && !drops && f.landed === undefined) { const dent = Math.sin(PI * seg(tick - f.tick, -1, 9)); J[HY] -= .08 * dent; J[TP] += .2 * dent; J[RK] += .3 * dent; J[LK] += .3 * dent; J[RH] -= .15 * dent; J[LH] -= .15 * dent; }
   // it comes to rest half turned, the broken side of the neck uppermost
   if (f.neck !== undefined) J[TY] += (seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * seg(tick - f.neck, 10, 50);
   J[HP] -= .42 * a; J[TP] -= .2 * a; J[TY] += a * .28 * Math.sin(w * .7) + .3 * jolt; J[TR] += a * .14 * Math.sin(w * .9) + .16 * jolt;
