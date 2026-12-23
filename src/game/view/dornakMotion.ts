@@ -107,7 +107,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   p.roll -= side * (LEANS * over - .07 * bounce); p.x += side * .8 * over; p.y += .14 * over + .11 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
   // The neck trails the falling body a little, sinks with it faster and faster in one flow and strikes the ground a moment later than the shoulder.
   const drag = .6 * s(over, .05, .5) * (1 - s(q, -.6, -.1)), slap = q > NODS ? Math.exp(-(q - NODS) * 9) * Math.sin((q - NODS) * 22) : 0, down = clamp((q + .5) / (NODS + .5), 0, 1) ** 5;
-  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.neck += .16 * down - .1 * drag - .04 * slap; p.head += .2 * down - .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
+  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.headRoll -= side * (.48 * down - .06 * slap); p.neck += .42 * down - .1 * drag - .04 * slap; p.head -= .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
   // The legs under it come out from below its flank as it settles on them and lie there, the hind one folded forward along it: a hip does not open sideways past its own back. The other two hang down its belly, and kick a last time.
   for (let i = 0; i < 4; i++) {
     const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .1 : .05, low ? .8 : .85), fore = i < 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
@@ -138,14 +138,15 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
     const thin = half.x < half.y ? half.x < half.z ? 0 : 2 : half.y < half.z ? 1 : 2, long = half.x > half.z ? half.x > half.y ? 0 : 1 : half.z > half.y ? 2 : 1, lie = ground + half.getComponent(thin) + .012 * (i % 4);
     const y0 = Math.max(at.y, lie), vy = .5 + 2 * h(1), T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
     // the way it flies: out from the flank and off to the nearer end, so the middle is left to those who fell there
-    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), far = side * (at.x - side * CLEAR), vx = far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
-    dir.setFromEuler(euler.set(0, h(5) * 3 - 1.5 + (long === 0 ? 0 : Math.PI / 2 * Math.sign(h(6) - .5)), 0)); turnQ.setFromAxisAngle(ahead, 0);
+    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), sway = h(5) * 3 - 1.5, far = side * at.x - CLEAR - half.getComponent(long) * Math.cos(sway), vx = far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
+    dir.setFromEuler(euler.set(0, sway + (long === 0 ? 0 : Math.PI / 2 * Math.sign(h(6) - .5)), 0)); turnQ.setFromAxisAngle(ahead, 0);
     if (thin === 0) turnQ.setFromAxisAngle(ahead, Math.PI / 2 * side); else if (thin === 2) turnQ.setFromAxisAngle(right, Math.PI / 2); dir.multiply(turnQ);
-    turn.slerp(dir, u * u * (3 - 2 * u)); O.set(0, 0, 0).setComponent(long, 1); if (u < 1) turn.multiply(turnQ.setFromAxisAngle(O, TAU * u * Math.round(h(7) * 3 - 1.5)));
+    const wide = () => Math.abs(O.set(0, 0, 0).setComponent(long, half.getComponent(long)).applyQuaternion(turn).x), in0 = side * at.x - wide(); turn.slerp(dir, u * u * (3 - 2 * u)); O.set(0, 0, 0).setComponent(long, 1); if (u < 1) turn.multiply(turnQ.setFromAxisAngle(O, TAU * u * Math.round(h(7) * 3 - 1.5)));
     // one end comes down first and the board claps down after it
     const rock = Math.exp(-after * 7) * Math.sin(Math.min(q, T1) / T1 * Math.PI / 2) * .3 * (h(8) - .5) * Math.cos(after * 24) * (after > .5 ? 0 : 1); if (rock) turn.premultiply(tiltQ.setFromAxisAngle(right, rock));
     at.x += side * vx * slide; at.z += vz * slide; const w = Math.min(q, T1); at.y = Math.max(lie, y0 + vy * w - 4.9 * w * w);
-    M.makeRotationFromQuaternion(turn); const e = M.elements, deep = Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z, hop = after ? .07 * Math.exp(-after * 9) * Math.abs(Math.sin(after * 17)) * (.4 + h(9)) : 0; at.y = Math.max(at.y, ground + deep + .012 * (i % 4)) + hop;
+    M.makeRotationFromQuaternion(turn); const e = M.elements, deep = Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z, hop = after ? .07 * Math.exp(-after * 9) * Math.abs(Math.sin(after * 17)) * (.4 + h(9)) : 0; at.x = side * Math.max(side * at.x, wide() + in0 + (CLEAR - in0) * Math.min(1, 4 * u)); // neither end of it swings in through the back
+    at.y = Math.max(at.y, ground + deep + .012 * (i % 4)) + hop;
   }
   return burst;
 }

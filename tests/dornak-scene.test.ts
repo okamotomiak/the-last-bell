@@ -29,3 +29,13 @@ test('it is fastest as it strikes the wall, not already slowing down', async () 
   const s = await dornakStage(300, t => [0, 1.5, 0, t >= 120 && t < 120 + DEED.ram ? DORNAK_POSE.ram + (t - 120) / DEED.ram : 0]), hit = Math.round(120 + LANDS * DEED.ram), z = (t: number) => { s.draw(t); return s.joint('chest').z; };
   const last = z(hit) - z(hit - 3), before = z(hit - 9) - z(hit - 12); assert.ok(last > .15 && last > before, `${last.toFixed(2)} m in the last twentieth of a second, ${before.toFixed(2)} m before`);
 });
+
+test('thrown off and stunned, a rider lies with his head on the grass and one knee drawn up', async () => {
+  for (const tip of [1.5, -1.5]) {
+    const s = await dornakStage(240, () => [9, 0, 9]); join(s.r, t => [0, t < 60 ? .87 : .3, 0, t < 60 ? 0 : tip, ANIM.move]); indexOf(s.r); const p = new Painter(); p['dornaks'].install(await beast('dornak') as never); p['dornaks'].request = () => {};
+    const people = p['people'], put = people['put'], v = new T.Vector3(), knees: number[] = []; let head = 0; people['put'] = function (this: unknown, slot: string, m: T.Matrix4, ...x: unknown[]) { if (!people['rehearsing']) { if (slot === 'head') head = v.setFromMatrixPosition(m).y; if (slot === 'thigh') knees.push(v.setFromMatrixPosition(m).z); if (slot === 'shin') knees.push(v.setFromMatrixPosition(m).z); } return (put as (...a: unknown[]) => unknown).call(this, slot, m, ...x); } as never;
+    for (let t = 30; t < 200; t += 2) { knees.length = 0; p.paint({ tick: t, time: t / 60, dt: 1 / 30, rec: s.r, still: [], ghosts: [], blueprint: s.r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); }
+    const bent = Math.abs(Math.abs(knees[1] - knees[0]) - Math.abs(knees[3] - knees[2])); if (process.env.SHOW) console.log('head', head.toFixed(2), 'knees', knees.map(k => k.toFixed(2)).join(), bent.toFixed(2));
+    assert.ok(head < .24, `his head is held ${head.toFixed(2)} m up`); assert.ok(bent > .04, 'both legs are as straight as each other');
+  }
+});

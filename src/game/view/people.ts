@@ -539,6 +539,13 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
 // The recorded capsule still drives translation, impact direction and bounce.
 // Use independent joint timings for the buckle, the reach and the final rest.
 // t is elapsed recording time, so pausing or seeking never advances a fall.
+/** Stunned and flat on the ground nobody holds himself up like a board: the head is down on the grass and rolls to one side, one knee is drawn up and falls outward, the other leg trails. */
+function stunned(e: ArrayLike<number>, by: number, seed: number) {
+  const up = e[9] / Math.hypot(e[8], e[9], e[10]); by *= seg(Math.abs(up), .5, .9); if (!by) return;
+  const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, s = seed < .5 ? 1 : -1, back = up > 0;
+  k(TP, back ? -.05 : .15); k(TR, .14 * s); k(HP, back ? -.3 : .5); k(HW, (back ? .6 : 1.2) * s);
+  k(s > 0 ? RH : LH, -.6); k(s > 0 ? RK : LK, 1.1); k(s > 0 ? LH : RH, .06); k(s > 0 ? LK : RK, .14);
+}
 /** Thrown through the air alive nobody is a board: hips and knees fold, first one leg and then the other, the arms beat about and the back rounds. Each does it at his own pace. */
 function flail(t: number, by: number, seed: number) {
   const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, w = t * (7 + 4 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), up = hash(seed * 997, 3) < .5 ? 1 : -1;
@@ -1482,6 +1489,7 @@ export class PeopleArt {
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
     if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed);
     if (!down && raise) { const big = type === 'shield', over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; } // as shields.ts holds them
     if (crossing) balance(crossing, K, seed);

@@ -162,3 +162,12 @@ test('whoever it throws as it dies starts from the board as it hangs, not from w
 const off = (x: number) => { s.view.ride('one', s.a[0] + x, low, s.a[2] - .4); return s.view.moved.y; }, by = (x: number) => off(x) - off(-x);
   assert.ok(by(1.4) < .8 * by(.75) && by(.75) < -.4, `the low side hangs ${by(.75).toFixed(2)} m, and ${by(1.4).toFixed(2)} once he is over the rail`);
 });
+
+test('dead it lies on its cheek, and no board of the platform goes through its body', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90); s.draw(400); const up = v.set(0, 1, 0).applyQuaternion(s.rig().turn[s.rig().id.head]).y; assert.ok(Math.abs(up) < .2, `the top of its head still points ${up.toFixed(2)} up`);
+  let deep = 9; for (let t = 90 + FALLS + 4; t < 90 + FALLS + 70; t += 2) {
+    s.draw(t); const { id, at, turn } = s.rig(), a = at[id.chest].clone(), way = at[id.pelvis].clone().sub(a), long = way.length(); way.normalize();
+    PARTS.forEach(({ half }, i) => { const h = half.toArray(), k = h.indexOf(Math.max(...h)); for (const e of [-1, -.5, 0, .5, 1]) { v.set(0, 0, 0).setComponent(k, h[k] * e).applyQuaternion(turn[id[BOARD[i]]]).add(at[id[BOARD[i]]]).sub(a); const on = v.dot(way); if (on > 0 && on < long) deep = Math.min(deep, v.addScaledVector(way, -on).length()); } });
+  }
+  if (process.env.SHOW) console.log('up', up.toFixed(2), 'deep', deep.toFixed(2)); assert.ok(deep > .6, `a board comes within ${deep.toFixed(2)} m of its spine`);
+});
