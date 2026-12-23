@@ -295,7 +295,8 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
   }
   f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;
   // A boot that still travels stays clear of the ground, or it would skate.
-  const pace = anew || !ticks || wasX !== wasX ? 0 : Math.hypot(f.x - wasX, f.z - wasZ) / ticks * 60 / k, clear = f.step ? 0 : (other.step ? .012 : .026) * k * T.MathUtils.smoothstep(pace, .05, .6) * T.MathUtils.smoothstep(prop, .45, .85);
+  const pace = anew || !ticks || wasX !== wasX ? 0 : Math.hypot(f.x - wasX, f.z - wasZ) / ticks * 60 / k, clear = f.step ? 0 : k * ((other.step ? .012 : .026) * T.MathUtils.smoothstep(pace, .05, .6) * T.MathUtils.smoothstep(prop, .45, .85)
+    + .035 * T.MathUtils.smoothstep(pace, 1.2, 3.5) * (1 - striding)); // stepping into a blow, whatever the other boot does
   if (anew) f.up = 0; else if (ticks) f.up += (Math.max(0, clear + Math.min(0, under) * (1 - down)) - f.up) * (1 - Math.exp(-ticks * (.35 + .6 * down)));
   const up = f.up + (under < 0 ? under * down : under) + (f.step ? .075 * k * Math.sin(Math.PI * f.step) : 0);
   if (Math.abs(f.ox) + Math.abs(f.oz) + Math.abs(f.oyaw) + Math.abs(up) < 1e-5) return;

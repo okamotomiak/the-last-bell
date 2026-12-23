@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { loader } from '../src/game/view/gltf.ts';
-import { choose, newShares, refine, RIDERS, strideOf } from '../src/game/view/gait.ts';
+import { choose, hold, newFoot, newLeg, newShares, refine, RIDERS, strideOf } from '../src/game/view/gait.ts';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -328,4 +328,13 @@ test('a longer stride goes with a quicker one, work keeps its own steps, and loa
     draw(0, code, .3, 1.2, walk);
     assert.ok(walk.gait > .9, String(code));
   }
+});
+
+test('a boot swept along in a blow is off the ground, whatever the other one does', () => {
+  const leg = newLeg(), f = newFoot(), other = newFoot();
+  for (let t = 0; t < 12; t++) {
+    leg.thigh.makeTranslation(0, .9, t * .06); leg.shin.makeTranslation(0, .5, t * .06); leg.heel.makeTranslation(0, .5, t * .06);
+    hold(leg, f, other, 1, 0, 0, 0, 0, t ? 1 : 0, 0, .06, !t);
+  }
+  assert.ok(f.up > .02, `it is ${f.up} m up`);
 });
