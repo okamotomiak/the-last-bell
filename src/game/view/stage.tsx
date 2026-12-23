@@ -152,10 +152,13 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
   for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); }
-  if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); }
+  if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); }
   const blows = indexOf(r).exchanges;
-  for (let i = since(blows, a); i < blows.length && blows[i].tick <= b; i++) {
+  for (let i = since(blows, a - 50); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];
+    if (e.tick > a && e.result === 'windup' && useGame.getState().gore && r.bodies[e.from]?.type === 'warg') { V.set(...e.pos); const near = 1 - cam.position.distanceTo(V) / 38; V.project(cam); play('snarl', 0.6 * near, V.x * 0.7); }
+    // the blade or club is heard coming
+    if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + (by === 'troll' ? 26 : 24); if (at > a && at <= b && (by === 'troll' || by === 'knight' || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('whoosh', (by === 'troll' ? .95 : .5) * near, V.x * .7, by === 'troll' ? .48 : 1.05); } }
     if (e.tick <= a || e.result === 'windup' || (e.result === 'hit' && !e.bash)) continue;
     V.set(...e.pos);
     const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38);

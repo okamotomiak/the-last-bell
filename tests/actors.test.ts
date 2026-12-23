@@ -6,6 +6,7 @@ import { Matrix4, Vector3 } from 'three';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
+import type { Duel } from '../src/game/view/duels.ts';
 
 const art = new PeopleArt(), batches = art.all;
 const actors = art['actors'];
@@ -126,8 +127,10 @@ test('textured hands follow the centre of the bow, stock and two-handed weapons 
     ['footman', 'sword', ANIM.strike], ['captain', 'sword', ANIM.strike],
     ['shield', 'sword', ANIM.shield],
   ] as const;
+  // a cut that takes a head off swings on through, at the reach it was fought at
+  const through = [.9, 1.08, 1.3].map(gap => ['knight', 'longsword', ANIM.strike, { swing: { tick: 0, from: 0, to: 1, result: 'hit', bash: false, pos: [0, 0, 0] }, cleave: 1.42, guard: 0, reaction: 0, facing: 0, gap, height: 0, weight: 1, focus: 1 } as Duel] as const);
   try {
-    for (const [id, item, code] of cases) {
+    for (const [id, item, code, duel] of [...cases.map(c => [...c, undefined] as const), ...through]) {
       const actor = people['actors'][id];
       actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
       const walk = newWalk();
@@ -136,7 +139,7 @@ test('textured hands follow the centre of the bow, stock and two-handed weapons 
         pen.reset();
         walk.d = i * .025;
         const t = i / 100;
-        people.draw(id, new Matrix4(), code, t, code === ANIM.move ? 1.5 : 0, walk, t, .016, 0, 1, 0, 0, 1);
+        people.draw(id, new Matrix4(), code, t, code === ANIM.move ? 1.5 : 0, walk, t, .016, 0, 1, 0, 0, 1, undefined, 0, undefined, undefined, undefined, duel);
         const batch = people['b'][item], where = id + ' at ' + i;
         assert.equal(batch.n, 1, where);
         batch.mesh.getMatrixAt(0, tool);

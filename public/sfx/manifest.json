@@ -436,5 +436,53 @@
   "generation_id": "Q4jMJWlg9x4ICFD00xDi",
   "prompt": "Watermelon bursting under a hammer, wet splat with a hollow crack, short",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "snarl-1.mp3",
+  "generation_id": "A9E7EGMTHnuDyLbhQyIR",
+  "prompt": "Huge wolf lunging, one short vicious snarl ending in a hard jaw snap, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "snarl-2.mp3",
+  "generation_id": "sVN4sOy2dkQDPZKjzfE6",
+  "prompt": "Huge wolf lunging, one short vicious snarl ending in a hard jaw snap, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "snarl-3.mp3",
+  "generation_id": "WxA2aQLHITby0PzwNwbG",
+  "prompt": "Huge wolf lunging, one short vicious snarl ending in a hard jaw snap, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "maul-1.mp3",
+  "generation_id": "tfUxKv0eUB7wxNFnXM0E",
+  "prompt": "Beast thrashing prey in its jaws, muffled growl with wet tearing meat, ending in a rip, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "maul-2.mp3",
+  "generation_id": "AcO26hOGeU8vHABaoYxp",
+  "prompt": "Beast thrashing prey in its jaws, muffled growl with wet tearing meat, ending in a rip, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "maul-3.mp3",
+  "generation_id": "mOSyVV914XT9iAwrgD5L",
+  "prompt": "Beast thrashing prey in its jaws, muffled growl with wet tearing meat, ending in a rip, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "slam-1.mp3",
+  "generation_id": "Pp8qarnpjKr2AkngtArv",
+  "prompt": "Massive boulder slamming into packed dirt, deep sub-bass thump, one hit, short, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "slam-2.mp3",
+  "generation_id": "lJ6gFDEsJ1t335ONvdxY",
+  "prompt": "Massive boulder slamming into packed dirt, deep sub-bass thump, one hit, short, dry",
+  "model": "eleven_text_to_sound_v3"
  }
 ]

@@ -7,6 +7,7 @@ import { alive, pose, POSE, since, type Index, type Recording } from '../recordi
 export interface Duel {
   swing?: Exchange;
   incoming?: Exchange;
+  /** height of a cut that took something off, so the blade goes on through */ cleave?: number;
   guard: number;
   reaction: number;
   facing: number;

@@ -1,5 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
-import { fateAt, parted } from './gore.ts';
+import { fateAt, parted, partHeight, tossed } from './gore.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
@@ -14,6 +14,7 @@ import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
 import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
 
+const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
 attribute vec4 iP; attribute vec4 iV; attribute vec4 iC; attribute vec4 iT;
@@ -87,9 +88,11 @@ void main() {
     c *= .64 + .51 * smoothstep(.18, .86, edge) + .24 * n; }
   a *= vC.a; if (a < 0.004) discard;
   c *= mix(uLight, vec3(1.0), glow); float f = smoothstep(fogNear, fogFar, vFog); c = mix(c, fogColor, f * (1.0 - glow)); a *= 1.0 - f * 0.4;
-  gl_FragColor = vec4(c * a, a * (1.0 - glow * 0.85));
+  float thin = vT.x < 0.5 ? a : 1.0; // tone dust and mist before thinning them, or their edges light up
+  gl_FragColor = vec4(c * a / thin, a * (1.0 - glow * 0.85));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  gl_FragColor.rgb *= thin;
 }`;
 function blob() {
   const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d')!; x.fillStyle = '#808080'; x.fillRect(0, 0, n, n);
@@ -102,33 +105,38 @@ const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, 
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
 const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
+/** Blood hanging in the air is darker than drops of it. */
+const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
 export class Particles {
-  mesh: THREE.InstancedMesh; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
+  mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
   constructor() {
-    const g = new THREE.PlaneGeometry(1, 1), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
-    this.a = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => g.setAttribute(k, this.a[i]));
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor /* over 1 tells the last pass where fire is */ });
+    const g = new THREE.PlaneGeometry(1, 1), sg = g.clone(), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
+    this.a = [mk(), mk(), mk(), mk()]; this.sa = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => { g.setAttribute(k, this.a[i]); sg.setAttribute(k, this.sa[i]); });
+    const look: THREE.ShaderMaterialParameters = { vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor /* over 1 tells the last pass where fire is */ }, mat = new THREE.ShaderMaterial(look), smat = new THREE.ShaderMaterial({ ...look, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }); smat.uniforms = mat.uniforms;
     this.mesh = new THREE.InstancedMesh(g, mat, this.cap); this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.mesh.renderOrder = 5; this.mesh.count = 0;
+    this.soft = new THREE.InstancedMesh(sg, smat, this.cap); this.soft.frustumCulled = false; this.soft.raycast = () => {}; this.soft.renderOrder = 5; this.soft.count = 0; this.mesh.add(this.soft);
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
-    if (this.n >= this.cap || alpha <= 0.004 || size <= 0) return; const o = this.n++ * 4, [P, V, C, T] = this.a;
+    const soft = type === PUFF && !glow; if ((soft ? this.sn : this.n) >= this.cap || alpha <= 0.004 || size <= 0) return; const o = (soft ? this.sn++ : this.n++) * 4, [P, V, C, T] = soft ? this.sa : this.a;
     P.array[o] = x; P.array[o + 1] = y; P.array[o + 2] = z; P.array[o + 3] = size; V.array[o] = vx; V.array[o + 1] = vy; V.array[o + 2] = vz; V.array[o + 3] = stretch; C.array[o] = c.r; C.array[o + 1] = c.g; C.array[o + 2] = c.b; C.array[o + 3] = alpha; T.array[o] = type; T.array[o + 1] = rot; T.array[o + 2] = glow; T.array[o + 3] = seed;
   }
   // Share four recent impacts with the water normal pass. Rebuilt by play()
   // on every seek, including when moving backwards or stepping a single frame.
   readonly ripples = new Float32Array(16);
   rippleCount = 0;
-  begin() { this.rippleCount = this.fragments = this.n = 0; this.arrows.begin(); }
-  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) for (const a of this.a) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } this.arrows.end(); }
+  begin() { this.rippleCount = this.fragments = this.n = this.sn = 0; this.arrows.begin(); }
+  end() { this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
   // ---- bursts: s is seconds since the burst ----
   chips(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, size: number, dx = 0, dy = 0, dz = 0) {
+    if (cols === cBLOOD) { n *= 1.7; size *= 0.58; } // drops, not petals
+    const g = cols === cBLOOD ? 7.5 : 4.9; // and heavy ones
     n = Math.ceil(n * this.density * (this.reduced ? .2 : 1)); for (let i = 0; i < n; i++) {
       const life = 0.7 + hash(key, i * 5) * 1.3; if (s > life) continue; const a = hash(key, i * 5 + 1) * 6.283, k = v * (0.3 + hash(key, i * 5 + 2) * 0.9), vy = v * (0.25 + hash(key, i * 5 + 3) * 0.85) + dy, vx = Math.cos(a) * k * 0.6 + dx, vz = Math.sin(a) * k * 0.6 + dz;
-      let t = s, y = p[1] + vy * s - 4.9 * s * s; if (y < GROUND) { t = (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, p[1] - GROUND))) / 9.8; y = GROUND; }
-      if (this.fragments >= (this.reduced ? 12 : this.gore ? 220 : 96)) return;
+      let t = s, y = p[1] + vy * s - g * s * s; if (y < GROUND) { t = (vy + Math.sqrt(vy * vy + 4 * g * Math.max(0, p[1] - GROUND))) / (2 * g); y = GROUND; }
+      if (this.fragments >= (this.reduced ? 12 : this.gore ? 340 : 96)) return;
       this.fragments++;
       this.put(CHIP, p[0] + vx * t, y, p[2] + vz * t, size * (0.5 + hash(key, i * 5 + 4)), cols[i % cols.length], Math.min(1, (life - s) * 4), 0, i + (t < s ? 0 : s * 9 * (i % 2 ? 1 : -1)), i % 3);
     }
@@ -338,21 +346,28 @@ export class Particles {
           mark(x + (hash(k, i) - .5) * .25, base, z + (hash(k, i + 40) - .5) * .25,
             .07 + .1 * hash(k, i + 80), .85 * fade, hash(k, i), i === 0 && (w.how === 'blow' || w.how === 'cut'));
         }
-      } else if (age > 25) {
+      } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const base = sole(p, b.dims), u = Math.min(1, (age - 25) / 260);
-          mark(p[0], base, p[2], (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
-          for (let i = 0; i < 5; i++) {
-            const a = hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * .6;
+          const base = sole(p, b.dims), u = Math.min(1, (age - 14) / 190), fate = fateAt(r, w.id, tick), flat = fate?.flat ? 1.7 : fate && parted(fate) ? 1.35 : 1;
+          mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
+          // A heavy blow throws most of it the way it was going.
+          const face = Math.atan2(2 * (p[4] * p[6] + p[3] * p[5]), 1 - 2 * (p[3] * p[3] + p[4] * p[4])) + w.yaw, far = w.how !== 'arrow';
+          // whatever was opened empties itself where it lies: under the stump, under the other half, under the part
+          if (fate && parted(fate)) { const grow = 1 - (1 - u) ** 3, off = fate.burst ? 'head' : fate.off;
+            if (fate.half) { const way = (fate.at?.[3] ?? 0) + fate.yaw, d = fate.driven ? 2.1 : 1.15; mark((fate.at?.[0] ?? p[0]) + Math.sin(way) * d, base, (fate.at?.[2] ?? p[2]) + Math.cos(way) * d, (.5 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true); }
+            else if (off) { const arm = off.startsWith('arm'), side = off.endsWith('L') ? 1 : off.endsWith('R') ? -1 : 0; BQ.set(p[3], p[4], p[5], p[6]); BV.set(side * (arm ? .26 : .11), off === 'head' ? .72 : arm ? .42 : -.5, 0).applyQuaternion(BQ); mark(p[0] + BV.x, base, p[2] + BV.z, (.42 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true);
+              const end = tossed(fate, w.tick + 3000, partHeight(fate)), wait = Math.min(1, Math.max(0, age - end.T * HZ) / 120); if (!fate.maul && !end.wet && wait) mark(end.x, base, end.z, .3 * (1 - (1 - wait) ** 3), .92 * fade, hash(k, 6), true); } }
+          for (let i = 0; i < (far ? flat > 1 ? 17 : 11 : 5); i++) {
+            const a = far && i > 2 ? Math.PI / 2 - face + (hash(k, i + 10) - .5) * 1.1 : hash(k, i + 10) * 6.283, q = .5 + hash(k, i + 20) * (far && i > 2 ? 1.7 : .6);
             mark(p[0] + Math.cos(a) * q, base, p[2] + Math.sin(a) * q,
-              .05 + .1 * hash(k, i + 30), .85 * fade * Math.min(1, u * 5), hash(k, i));
+              (.05 + .1 * hash(k, i + 30)) * flat, .85 * fade * Math.min(1, u * 5), hash(k, i));
           }
         }
       }
       if (age < 130 && pose(r, slot, w.tick, frameAt(r, w.tick), this.buf)) {
-        const q = this.buf, yaw = Math.atan2(2 * (q[4] * q[6] + q[3] * q[5]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])) + w.yaw, big = w.last && w.how !== 'arrow', s = age / HZ, y = q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cBLOOD, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
+        const q = this.buf, yaw = Math.atan2(2 * (q[4] * q[6] + q[3] * q[5]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])) + w.yaw, big = w.last && w.how !== 'arrow', s = age / HZ, under = big && w.how === 'blow' && fateAt(r, w.id, tick)?.flat, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
+        this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
       }
     }
   }
@@ -361,11 +376,19 @@ export class Particles {
     const ix = indexOf(r);
     for (let i = since(r.events, tick - 6 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) {
       const e = r.events[i], f = e.type === 'down' ? fateAt(r, e.id, tick) : undefined, slot = ix.slot.get(e.id); if (!f || slot === undefined) continue;
-      const at = (t: number, up: number) => pose(r, slot, t, frameAt(r, t), this.buf) ? [this.buf[0], this.buf[1] + up, this.buf[2]] : null;
-      const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f);
-      if ((open || f.flat) && s < 2) { const p = at(f.tick, f.burst || f.off === 'head' ? 0.65 : 0.1); if (p) { this.chips(p, s, k, 46, cBLOOD, 3.4, 0.036, 0, f.flat ? -0.6 : 0.9); this.dust(p, s, k + 3, 7, cBLOOD, 0.75, 0.42, 0.55, -0.35, 0.9); } }
-      if (open) for (let j = 1; j < 7; j++) { const t = f.tick + j * 13; if (tick < t || tick > t + 90) continue; const p = at(t, 0.15); if (p) this.chips(p, (tick - t) / HZ, k + j * 11, 11 - j, cBLOOD, 0.8, 0.026, 0, 1.5 - j * 0.15); }
-      const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0); if (p) this.chips(p, (tick - hit) / HZ, k + 5, 34, cBLOOD, 2.2, 0.03, 0, 0.3); }
+      // `side` and `up` are measured on the body itself, so a stump is found however it lies
+      const at = (t: number, side: number, up: number, lift = 0) => { if (!pose(r, slot, t, frameAt(r, t), this.buf)) return null; const b = this.buf; BQ.set(b[3], b[4], b[5], b[6]); BV.set(side, up, 0).applyQuaternion(BQ); return [b[0] + BV.x, b[1] + BV.y + lift, b[2] + BV.z]; };
+      const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f), m = f.maul, off = f.burst ? 'head' : f.off, side = off === 'armL' || off === 'legL' ? 1 : off === 'armR' || off === 'legR' ? -1 : 0, arm = off === 'armL' || off === 'armR';
+      const [sx, sy] = off === 'head' ? [0, 0.62] : arm ? [side * 0.26, 0.42] : side ? [side * 0.11, -0.42] : [0, 0.05], way = m ? m.toward : (f.at?.[3] ?? 0) + f.yaw, dx = Math.sin(way), dz = Math.cos(way);
+      // squeezed out from between the teeth at every jerk
+      if (m) for (let j = 0; j < 4; j++) { const t = m.from + j * 7; if (tick < t || tick > t + 80) continue; const p = at(t, sx, m.part === 'body' ? 0.35 : sy); if (p) this.chips(p, (tick - t) / HZ, k + 60 + j, j ? 7 : 12, cBLOOD, 0.9, 0.026, dx * 0.9 + dz * (j % 2 ? 1.1 : -1.1), 0.5, dz * 0.9 - dx * (j % 2 ? 1.1 : -1.1)); }
+      // what comes off leaves a trail, and so does what the beast runs off with
+      if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } const wash = (tick - f.tick) / HZ - end.T; if (end.wet && wash > 0) this.splash([end.x, 0, end.z], wash, k, 0.55); }
+      if (m?.torn) { const b = ix.slot.get(m.by); if (b !== undefined) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { if (tick > t + 60 || !pose(r, b, t, frameAt(r, t), this.buf)) continue; const q = this.buf, h = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); this.chips([q[0] + Math.sin(h) * 0.95, q[1] + 0.12, q[2] + Math.cos(h) * 0.95], (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); } }
+      if (f.flat && s >= 0 && s < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; this.chips(p, s, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, s, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, s, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
+      else if (open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
+      if (open) for (let j = 1; j < 14; j++) { const t = f.tick + j * 14; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05); if (!p) continue; const w = 1 - j / 15; BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar(2.5 * w); for (let q = 0; q < 3; q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : 4 + 5 * w, cBLOOD, 0.22 + 0.25 * hash(k, j), 0.03 + 0.014 * hash(k, j + 20), BV.x * (1 - q * 0.16), Math.max(0, BV.y) + (1.7 - q * 0.3) * w, BV.z * (1 - q * 0.16)); }
+      const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0, 0); if (p) { p[1] = 0.12 + p[1] - r.bodies[slot].dims[0]; this.chips(p, (tick - hit) / HZ, k + 5, 34, cBLOOD, 3, 0.03, 0, -0.4); this.dust(p, (tick - hit) / HZ, k + 6, 9, cDUST, 1.2, 0.5, 0.55, 0.3, 1.2); } }
     }
   }
   private tone = new THREE.Color();
@@ -453,5 +476,5 @@ export class Particles {
       if (s.fire && tick < end + 60) for (let j = 0; j < 9; j++) { const tj = t - j * 0.009, k = stuck ? 1 - (tick - end) / 60 : 1; if (tj < 0) break; const fx = s.from[0] + s.vel[0] * tj + (s.acc[0] * tj * tj) / 2, fy = s.from[1] + s.vel[1] * tj + (s.acc[1] * tj * tj) / 2, fz = s.from[2] + s.vel[2] * tj + (s.acc[2] * tj * tj) / 2; this.put(FLAME, fx, fy + j * 0.015, fz, 0.095 * (1 - j / 11) * (0.8 + 0.4 * hash(tick | 0, j)), cFIRE[j % 2], 0.9 * k * (1 - j / 9), 1, 0, hash(tick | 0, j + 9), stuck ? 0 : -this.d.x, stuck ? 1 : -this.d.y, stuck ? 0 : -this.d.z, 0.12); }
     }
   }
-  dispose() { this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }
+  dispose() { this.soft.geometry.dispose(); (this.soft.material as THREE.Material).dispose(); this.soft.dispose(); this.mesh.geometry.dispose(); const m = this.mesh.material as THREE.ShaderMaterial; m.uniforms.uTex.value.dispose(); m.uniforms.uFire.value.dispose(); m.dispose(); this.mesh.dispose(); this.arrows.dispose(); }
 }

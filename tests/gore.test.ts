@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fateAt, fateOf, goreCues, parted, type Fate } from '../src/game/view/gore.ts';
+import { KEEP, TUG, cleft, fateAt, fateOf, goreCues, parted, type Fate, tossed } from '../src/game/view/gore.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
-import { QP, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
+import { ANIM, QP, QS, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 import type { Harm, Part } from '../src/sim/wounds.ts';
 
 const many = (by: Partial<BodyMeta>, part: Part, how: Harm, victim = 'footman', why = 'Struck') =>
@@ -11,14 +11,14 @@ const some = (list: Fate[], f: (x: Fate) => unknown) => list.filter(f).length;
 
 test('each cause of death leaves its own kind of ruin', () => {
   const rock = many({ kind: 'boulder' }, 'body', 'blow');
-  assert.ok(some(rock, f => f.flat) > 100 && some(rock, f => f.half) > 40 && some(rock, f => f.neck !== undefined) > 60);
+  assert.ok(some(rock, f => f.flat) > 100 && some(rock, f => f.half) === 0 && some(rock, f => f.neck !== undefined) > 60);
   assert.ok(some(many({ kind: 'stone' }, 'head', 'blow'), f => f.burst) > 100);
   assert.equal(some(many({ kind: 'engine' }, 'legL', 'blow', 'footman', 'Cut by stone chips'), f => parted(f) || f.flat || f.cues.length), 0);
   assert.ok(some(many({ kind: 'trap', type: 'pit' }, 'body', 'spike', 'footman', 'Fell into Pit 01'), f => f.broken.legL !== undefined) === 300);
   assert.equal(some(many({}, 'body', 'spike', 'footman', 'Fell into the moat'), f => f.cues.length), 0);
   assert.ok(some(many({ kind: 'unit', type: 'knight' }, 'body', 'cut'), f => f.half) > 80);
   assert.equal(some(many({ kind: 'unit', type: 'footman' }, 'body', 'cut'), f => parted(f) || f.flat), 0);
-  assert.ok(some(many({ kind: 'unit', type: 'warg' }, 'legL', 'cut'), f => f.off === 'legL') > 200);
+  assert.ok(some(many({ kind: 'unit', type: 'warg' }, 'legL', 'cut'), f => f.off === 'legL' && f.maul && f.tick === f.maul.from + TUG) > 200);
   assert.ok(some(many({ kind: 'engine', type: 'ballista' }, 'body', 'bolt'), f => f.half) > 120);
   for (const how of ['arrow', 'burn', 'spike'] as const) assert.equal(some(many({ kind: 'unit' }, 'legL', how), f => parted(f) || f.flat || f.cues.length), 0);
   assert.equal(some(many({ kind: 'boulder' }, 'body', 'blow', 'troll'), f => f.flat || f.half), 0);
@@ -47,4 +47,34 @@ test('a body falling off a wall breaks its legs where it lands, live or on a rew
   live.frames.push(...drop(80).frames.slice(30)); assert.equal(fateAt(live, 'a', 200)?.landed, f.landed);
   const wet = drop(80); wet.events[0].inferred = 'Fell into the moat'; assert.equal(fateAt(wet, 'a', 200), undefined);
   assert.equal(fateAt(drop(80, 1.5), 'a', 200), undefined);
+});
+test('a blade goes through what it takes off, and jaws and rocks do not', () => {
+  const cut = many({ kind: 'unit', type: 'knight' }, 'head', 'cut').find(f => f.off)!;
+  assert.equal(cleft(cut, cut.tick), 1.42); assert.equal(cleft(cut, cut.tick + 9), undefined);
+  const bit = many({ kind: 'unit', type: 'warg' }, 'head', 'cut').find(f => f.off)!; assert.equal(cleft(bit, bit.tick), undefined);
+});
+
+/** A warg takes a raider by the leg at tick 60. It springs away or dies when told to. */
+function bite(leap = Infinity, died = Infinity): Recording {
+  const r = drop(80, 0.87), warg: BodyMeta = { ...r.bodies[0], slot: 1, id: 'w', type: 'warg', died };
+  r.bodies.push(warg); r.events[0].inferred = 'Struck by Warg 01'; Object.assign(r.wounds![0], { part: 'legL', how: 'cut', by: 'w' });
+  for (const f of r.frames) { const xf = new Int16Array(STRIDE * 2); xf[1] = xf[STRIDE + 1] = 0.87 * QP; xf[STRIDE + 2] = QP; if (f.tick >= leap) xf[STRIDE + 8] = Math.ceil(ANIM.leap * QS / 2); Object.assign(f, { n: 2, xf }); }
+  return r;
+}
+test('a bitten limb comes away after the tug, or as the warg springs off, and is dropped later', () => {
+  const at = (r: Recording) => { let f: Fate | undefined; for (let i = 61; i < 230; i += 7) f = fateAt(r, 'a', i); return f!; };
+  // whether a limb comes off is drawn from the tick and the slot: this one does
+  const slow = at(bite()); assert.equal(slow.off, 'legL'); assert.equal(slow.tick, 60 + TUG); assert.equal(slow.maul!.drop, slow.tick + KEEP); assert.ok(slow.maul!.spot);
+  assert.equal(at(bite(72)).tick, 72);
+  assert.deepEqual(at(bite(72)), fateAt(bite(72), 'a', 229), 'live and rewound agree');
+  assert.ok(at(bite(Infinity, 100)).maul!.spot, 'it lets go when it is killed');
+  assert.equal(goreCues(bite(72), 0, 230).filter(c => c.name === 'sever' && c.vol > 0.5).length, 1); // the quiet ones after it are the stump
+});
+
+test('what comes off lies on the ground, or goes under where it lands in the moat', () => {
+  const f = { tick: 100, yaw: 0, at: [0, 0, 0, 0] as [number, number, number, number] }, dry = tossed(f, 400, 1.35);
+  assert.equal(dry.wet, false); assert.ok(dry.y > 0 && dry.y < 0.2, `lies at ${dry.y}`);
+  const wet = tossed({ ...f, moats: [{ x0: -9, x1: 9, z0: 0.2, z1: 9 }] }, 400, 1.35);
+  assert.equal(wet.wet, true); assert.ok(wet.y < -0.35 && wet.T > dry.T);
+  assert.ok(Math.abs(tossed(f, 100, 1.35).y - 1.35) < 1e-9, 'leaves from where it was');
 });

@@ -264,6 +264,13 @@ export class ActorBatch extends Batch {
     return this;
   }
 
+  /** Folds every bone away to one point, so that a single limb can then be drawn by itself. */
+  shut(at: T.Matrix4) {
+    const data = this.poses.value.image.data as Float32Array, row = (this.n - 1) * stride, e = at.elements;
+    data.fill(0, row, row + stride);
+    // never quite nothing: a normal of no length at all lights up as a white hole
+    for (let i = row; i < row + stride; i += 16) { data[i] = data[i + 5] = data[i + 10] = 1e-3; data[i + 12] = e[12]; data[i + 13] = e[13]; data[i + 14] = e[14]; data[i + 15] = 1; }
+  }
   bone(index: number, pose: T.Matrix4) {
     scratch.multiplyMatrices(pose, this.binds[index])
       .toArray(this.poses.value.image.data as Float32Array, (this.n - 1) * stride + index * 16);

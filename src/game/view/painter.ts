@@ -28,7 +28,7 @@ import { BuildingArt } from './buildings.ts';
 import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
-import { fateAt } from './gore.ts';
+import { cleft, fateAt } from './gore.ts';
 import { PeopleArt, newWalk, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -148,6 +148,8 @@ function vibration(age: number, frequency = .31, decay = 14) {
   return age < 0 || age >= decay * 5 ? 0 : Math.sin(age * frequency) * Math.exp(-age / decay);
 }
 
+/** Ticks the dead are still drawn for once the battle has let go of them. */
+const LIE = 720;
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private detailed = false;
@@ -262,6 +264,11 @@ export class Painter {
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
           this.tornFibres(b, r, fi, s.tick);
       }
+      // With blood on the dead are left lying a while after the battle is done with them, then go into the ground.
+      if (this.people.gore) for (const b of r.bodies) if (b && b.kind === 'unit' && s.tick >= b.died && s.tick < b.died + LIE) {
+        const at = frameAt(r, b.died - 1); if (!pose(r, b.slot, r.frames[at].tick, at, this.buf) || Math.floor(this.buf[8] + 1e-3) !== ANIM.down) continue;
+        this.people.sink = 0.5 * THREE.MathUtils.smoothstep(s.tick, b.died + LIE - 110, b.died + LIE); this.buf[1] -= this.people.sink; this.body(b, this.buf, 0, undefined, 0); this.people.sink = 0;
+      }
       for(const [id,events] of this.idx!.engineDamage){
         const slot=this.idx!.slot.get(id), body=slot===undefined?null:r.bodies[slot];
         if(body && s.tick>=body.died && events.some(e=>e.type==='wrecked'&&e.tick<=s.tick))
@@ -354,6 +361,7 @@ export class Painter {
       if(lit)this.blaze(b.id,lit,d,seed);
       return;
     }
+    if (this.people.gore && s.rec?.wounds && (b.kind === 'log' || b.kind === 'board' || b.kind === 'boulder')) { const { r, g, b: blue } = pen; this.people.smears(b.id, s.rec.wounds, s.tick, P, Q, d, b.kind === 'boulder'); pen.r = r; pen.g = g; pen.b = blue; }
     switch (b.kind) {
       case 'log': {
         if(b.parent && b.id.endsWith('h') && !pen.sel && !s.overlay && this.idx && s.rec) {
@@ -715,12 +723,12 @@ export class Painter {
     let bar = pushing && b.side !== 'home' && s.rec && this.idx ? this.grips.at(s.rec, this.idx, a, s.tick) : undefined;
     if (recorded === ANIM.pull && s.rec && this.idx) bar = this.pullGrip(b.id, s.rec, this.idx, s.tick);
     const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
-    if (b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
+    if (!this.people.gore && b.died < Infinity && code === 9 && left < 100) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
     const floor = sole(a, b.dims);
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
-    if (down && b.type === 'warg') {
+    if (b.type === 'warg' && (down || flop > .1)) { // knocked over but alive, it crouches where it is
       // The collider tips along its vertical axis. A four-legged animal's
       // spine runs forward, so keep its heading and roll about the spine.
       const start = this.fallStart;
@@ -744,7 +752,7 @@ export class Painter {
       bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }
     const duel = this.idx && flop < .05 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield) ? this.duels.get(b.slot) : undefined;
-    if (duel) faceOpponent(duel, Q, V);
+    if (duel) { faceOpponent(duel, Q, V); duel.cleave = this.people.gore && s.rec && duel.swing?.result === 'hit' ? cleft(fateAt(s.rec, s.rec.bodies[duel.swing.to].id, s.tick), duel.swing.tick) : undefined; }
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
     const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }
