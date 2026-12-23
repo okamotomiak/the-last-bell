@@ -4,7 +4,8 @@ import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
 import { snapped } from '../src/game/view/deaths.ts';
-import { fateAt } from '../src/game/view/gore.ts';
+import { fateAt, tossed } from '../src/game/view/gore.ts';
+import { pushOut, type Trunks } from '../src/game/view/overlog.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
 
 const WEAPON = /^(sword|longsword|axe|spear|bow|club|hammer|cleaver)$/;
@@ -91,4 +92,14 @@ test('a neck breaks within two ticks of the crack', () => {
 test('the axe of a beheaded man lies beside him and not beside his head', async () => {
   const r = staged(6), [id, d] = [...indexOf(r).down][0], s = await studio(r), w = s.at(d + 120), at = (k: string) => new Vector3().setFromMatrixPosition(w.get(`${id}${k}`)!), axe = at(' axe'), head = at('~ #1');
   assert.ok(axe.distanceTo(head) > 2.6, `${axe.distanceTo(head)} m from his head`); assert.ok(head.y > .11, `his head lies ${head.y} m up`); s.painter.dispose();
+});
+test('a weapon that a swinging log knocks from a hand towards a canal lies on the bank or sinks, and never sticks out over the water', () => {
+  const moats = [{ x0: -20, x1: 20, z0: 3, z1: 8 }];
+  for (let tick = 300; tick < 340; tick++) for (let near = .2; near < 2.6; near += .3) {
+    const t = tossed({ tick, yaw: .1, at: [0, 0, near, 0], moats, hung: true }, tick + 200, 1, 1, 71); assert.ok(t.wet ? t.z > 3.5 : t.z < 2.15, `${t.wet ? 'in the water' : 'dry'} ${(3 - t.z).toFixed(2)} m from the edge`);
+  }
+});
+test('a log does not press the legs of somebody who lies lower than its middle into the ground', () => {
+  const logs: Trunks = { n: 1, list: [{ x: 0, y: .25, z: 0, ax: 1, ay: 0, az: 0, nx: 0, nz: -1, half: 2, r: .25 }], tick: 0, slots: [], bodies: 0 }, flat = (z: number) => new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, .1, z), thigh = flat(.55), shin = flat(.14), s = new Float32Array(12);
+  pushOut(thigh, shin, undefined, logs, s, 0, 1, 1, true); const ends = [new Vector3().setFromMatrixPosition(shin).y, new Vector3(0, -.36, 0).applyMatrix4(shin).y]; assert.ok(Math.min(...ends) > .05, `knee and ankle at ${ends.map(y => y.toFixed(2))}`);
 });
