@@ -193,7 +193,7 @@ export class Painter {
   private readonly steps = new Map<number,Footfalls>();
   private readonly strides = new Map<number,Strides>();
   private walker = '';
-  private readonly past = new Float32Array(POSE);
+  private readonly earlier = new Float32Array(POSE);
   private readonly ills = (tick: number, hp: number) => {
     const ws = activeWounds(this.idx!, this.walker, tick, this.injuries);
     ailing(ws, hp < .67 && !ws.length, tick);
@@ -798,7 +798,7 @@ export class Painter {
     const dtick = s.tick-w.tick;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
       if (this.people.recorded && this.idx && b.type !== 'golem' && (dtick < -30 || dtick > 120 || w.tick < 0)) {
-        this.rehearse(b, w, seed, this.past);
+        this.rehearse(b, w, seed, this.earlier);
         Q.set(a[3], a[4], a[5], a[6]);
         w.tick = s.tick - 1;
       }
