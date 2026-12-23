@@ -261,9 +261,10 @@ export class AnimalMotion {
         const w = i < 2 ? s(t, 0, 18) : step(t, i * 9 - 8, i * 9 + 6);
         air *= i < 2 ? 0 : 1;
         move(i, by * (1 - w), .05);
+        if (i < 2) shift[i][3] = .8 * push * fade; // the forepaw it leans on stays low
       }
       // The hind paws walk up behind the pinned body and back again on release.
-      for (let i = 2; i < 4; i++) { const w = step(t, i * 9 - 8, i * 9 + 6) * (grip ? 1 : 0); move(i, clamp(gap0 - 1.32, -.3, .3) * w * fade, .07); }
+      for (let i = 2; i < 4; i++) { const w = step(t, i * 9 - 8, i * 9 + 6) * (grip ? 1 : 0); move(i, clamp(gap0 - 1.32, -.3, .3) * w * fade, .03); shift[i][3] = .6 * pin * fade; } // while it holds him down they hardly leave the ground
     }
 
     const busy = Math.min(1, attack + pull + held * .5);
@@ -513,9 +514,11 @@ export class AnimalMotion {
     add(p, rig, BEAR.tug, ((grip?.pull ?? 0) + .75 * snap + 1.2 * heave) * fade * active);
     add(p, rig, BEAR.withdraw, kick * active);
     // With its weight on the paws it tears from side to side with the neck.
-    const worry = pin * fade * active * (.25 + .75 * snap);
+    const worry = pin * fade * active * (.5 + .5 * snap);
     p.headYaw += worry * .3 * Math.sin(age * .33); p.headRoll += worry * .2 * Math.sin(age * .33 - .7); p.neckYaw += worry * .14 * Math.sin(age * .33 - .5);
     p.yaw += worry * .07 * Math.sin(age * .165); p.roll += (worry * .1 + heave * fade * active * .05) * Math.sin(age * .165 - .6); p.twist += worry * .12 * Math.sin(age * .165 - .4);
+    // The haunches shove after the shoulders, first off one hind leg, then off the other.
+    p.x += rig.hip * .07 * worry * Math.sin(age * .165 - 1.2); p.bend += worry * .16 * Math.sin(age * .165 - 1.6);
     p.headYaw += .5 * kick * Math.sin(elapsed * .14) * active;
     p.jaw += active * Math.min(1, fade * (.75 * push + .65 * snap + .2 * pin) + .6 * kick) * (1 - p.jaw);
   }

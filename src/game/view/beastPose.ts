@@ -26,7 +26,8 @@ export const DOG: Partial<Record<Names, Shape>> = {
 };
 export const BEAR: Partial<Record<Names, Shape>> = {
   gather: { y: -.05, z: -.12, pitch: -.13, flex: .2, neck: .04, head: .06, ears: .8 },
-  drive: { y: .13, z: .1, pitch: -.42, yaw: -.12, bend: -.16, twist: -.2, roll: .05, flex: -.2, neck: -.02, head: .14, headYaw: .16, ears: 1, near: [-.12, .96, .74, .3, .1], off: [.04, .66, .5, .5, .4] },
+  // One paw strikes, the other stays on the ground and carries the weight.
+  drive: { y: .06, z: .12, pitch: -.3, yaw: -.2, bend: -.2, twist: -.24, roll: .1, flex: -.2, neck: -.02, head: .14, headYaw: .16, ears: 1, near: [-.12, .96, .84, .2, .1] },
   pin: { y: -.19, z: .06, pitch: .2, flex: .1, neck: .3, head: .4, ears: 1, arms: [.02, .2, .56, .12, .1] },
   tug: { y: .05, z: -.19, pitch: -.13, neck: -.12, head: -.1, headYaw: .2, headRoll: .12 },
   withdraw: { y: .07, z: -.13, pitch: -.24, neck: .02, head: -.1, ears: .7, arms: [.02, .3, .14, .7, .5] },
