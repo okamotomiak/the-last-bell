@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { murmur } from '../src/game/murmur.ts';
 import type { Noise } from '../src/game/view/gait.ts';
+import { killed, path } from './beasts.ts';
 
 const cam = new THREE.PerspectiveCamera(50, 16 / 9, .1, 200); cam.position.set(0, 1.5, 0); cam.lookAt(0, 1, 5); cam.updateMatrixWorld();
 const step = (type: string, z: number, x = 0): Noise => ({ what: 'step', type, x, y: 0, z, speed: 2 });
@@ -23,4 +24,11 @@ test('steps fade with distance and out of sight, and orcs tread deeper than men'
   assert.ok(vol(step('orc', 4), 5e4)[2] < .8); assert.equal(vol(step('dog', 4), 6e4)[0], 'paw');
   const bow = (z: number): Noise => ({ ...step('archer', z), what: 'draw', speed: 0 });
   assert.ok(vol(bow(-6), 7e4)[1] < .25 * vol(bow(3), 8e4)[1], 'a bow drawn behind the camera does not drown the one in front');
+});
+test('a dog that dies later in the recording is still heard running', async () => {
+  const s = await killed('dog', path('dog', 600, t => [-10 + 4.85 * t / 60, 0, Math.PI / 2]), 300), heard: Noise[] = s.motion.noises = [];
+  for (let t = 100; t < 220; t++) s.draw(t);
+  assert.ok(heard.length > 8, `${heard.length} paws`);
+  heard.length = 0; for (let t = 330; t < 400; t++) s.draw(t);
+  assert.equal(heard.length, 0);
 });

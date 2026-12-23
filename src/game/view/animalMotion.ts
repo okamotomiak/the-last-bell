@@ -344,7 +344,7 @@ export class AnimalMotion {
       hip = v!.y;
     }
     const stamp = this.stance(now, rig, k, b, a, tick, seed, r, idx, ws, gore);
-    if (wild(b) && !(way && tick <= way.end) && r && !idx?.down.has(b.id)) {
+    if (wild(b) && !(way && tick <= way.end) && r && !dead) {
       const track = this.track(k, rig, b.slot, seed, r); let on = 0;
       track.out.paw.forEach((q, i) => { if (q.air >= 0) return; on |= 1 << i; if (!(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: k, x: q.x, y: floor, z: q.z, speed: track.out.speed }); });
       track.stood = on;
