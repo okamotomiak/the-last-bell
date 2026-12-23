@@ -298,3 +298,40 @@ test('a bear comes round heavily and ignores a wobble in its heading',async()=>{
   assert.ok(quick>-1.1,'not in a tenth of a second: '+quick);
   assert.ok(wobble<.4,'wobble '+wobble);
 });
+
+test('a bear that slows down and turns sharply steps round on paws that stay where they are',async()=>{
+  // Out of the gate at a gallop, down to a walk, then right round.
+  const at:[number,number,number][]=[[-6,0,Math.PI/2]];
+  for(let t=1;t<=560;t++){
+    const [x,z,yaw]=at[t-1],v=(t<240?2.5:Math.max(1.1,2.5-(t-240)*.015))/HZ,spin=t>300&&t<420?-2.3/HZ:0;
+    at.push([x+Math.sin(yaw)*v,z+Math.cos(yaw)*v,yaw+spin]);
+  }
+  const s=await stage('bear',path('bear',560,t=>at[t])),rig=s.motion.rig('bear',s.mesh),ahead=new T.Vector3();
+  let both=0,twist=0,short=0,was:number[]=[];
+  for(let t=242;t<470;t++){
+    s.draw(t);
+    const st=s.steps(t),paws=st.paw.map(p=>p.air<0&&p.since>.05),now=s.balls.map(i=>{ahead.setFromMatrixColumn(s.mesh.skeleton.bones[i].matrixWorld,0).transformDirection(s.mesh.matrix);return Math.atan2(ahead.x,ahead.z)});
+    if(st.speed<2)both=Math.max(both,Math.min(s.joint(s.balls[0]).y,s.joint(s.balls[1]).y)-s.mesh.matrix.elements[13]);
+    paws.forEach((on,i)=>{
+      if(!on)return;
+      short=Math.max(short,rig.short[i]);
+      if(was[i]!==undefined)twist+=Math.abs(Math.atan2(Math.sin(now[i]-was[i]),Math.cos(now[i]-was[i])));
+    });
+    was=now.map((v,i)=>paws[i]?v:undefined!);
+  }
+  assert.ok(both<.2,'both forepaws '+both+' m up while it slows down');
+  assert.ok(twist<1,'planted paws turned '+twist);
+  assert.ok(short<.1,'a leg '+short+' m short of its paw');
+});
+
+test('a dog that already has its opponent in reach bites again from where it stands',async()=>{
+  const r=fight('dog','squad'),s=await stage('dog',r),a=new Float32Array(POSE),b=new Float32Array(POSE);
+  const gap=(e:{from:number,to:number},t:number)=>pose(r,e.from,t,frameAt(r,t),a)&&pose(r,e.to,t,frameAt(r,t),b)?Math.hypot(a[0]-b[0],a[2]-b[2]):9;
+  const again=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='windup'&&gap(e,e.tick)<.72&&e.tick<(s.idx.down.get(s.b.id)??Infinity)-60).slice(0,6);
+  assert.ok(again.length);
+  for(const e of again){
+    let high=0;
+    for(let t=e.tick;t<e.tick+42;t++){s.draw(t);high=Math.max(high,Math.min(...s.balls.map(i=>s.joint(i).y))-s.mesh.matrix.elements[13])}
+    assert.ok(high<.1,'all four paws '+high+' m up after '+e.tick);
+  }
+});
