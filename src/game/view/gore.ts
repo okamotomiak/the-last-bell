@@ -31,9 +31,9 @@ export interface Fate {
   cues: Cue[];
 }
 export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number }
-/** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands: 33 leaves from the shield arm and the rest from the other, outwards and a little the way of the blow, clear of the body. */
-export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat' | 'swung' | 'off'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
-  let [x, g, z, face] = w.at ?? [0, -9, 0, 0]; const key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29 && i !== 57, out = i === 33 ? Math.PI / 2 : -Math.PI / 2, a = face + (arms ? out + Math.sign(Math.sin(w.yaw - out) || 1) * (0.35 + 0.35 * hash(key, 6)) : w.yaw + (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, swung = !i && w.swung, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9) + (swung ? (w.flung ? 2 : 1.2) + (w.off === 'head' ? 1.8 : 0) : 0), vy = (swung && w.flung ? 1.2 : 0) + push * (swung && w.off === 'head' ? w.flung ? .4 : .25 : swung && !w.flung ? .6 : 1) * (arms ? 0.6 + 0.9 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
+/** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands: 33 leaves from the shield arm and the rest from the other, outwards and a little the way of the blow, clear of the body, or right along with the blade, the club or the bolt unless the body is in the way of that. A helmet squeezed off by a weight shoots out sideways from under it. */
+export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat' | 'swung' | 'driven' | 'off'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
+  let [x, g, z, face] = w.at ?? [0, -9, 0, 0]; const key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29 && i !== 57, out = i === 33 ? Math.PI / 2 : -Math.PI / 2, along = arms && !!(w.swung || w.driven) && Math.sin(w.yaw) * Math.sin(out) > -.2, shot = !i && !!w.burst && !w.flung && !w.swung, a = face + (along ? w.yaw + 0.5 * (hash(key, 6) - 0.5) : shot ? w.yaw + 2.8 : arms ? out + Math.sign(Math.sin(w.yaw - out) || 1) * (0.35 + 0.35 * hash(key, 6)) : w.yaw + (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, swung = !i && w.swung, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9) + (swung ? (w.flung ? 2 : 1.2) + (w.off === 'head' ? 1.8 : 0) : along ? w.driven ? 3 : w.flung ? 2 : 1 : shot ? 1.2 : 0), vy = (swung && w.flung ? 1.2 : 0) + push * (shot ? .25 : swung && w.off === 'head' ? w.flung ? .4 : .25 : swung && !w.flung ? .6 : 1) * (arms ? 0.6 + 0.9 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
   if (arms) { x += Math.sin(face + out) * 0.42 * K; z += Math.cos(face + out) * 0.42 * K; }
   // the club carries the body along for a moment, and what it tears off it with it: see shoved in deaths.ts
   if (w.flung && swung) { const on = 0.5 * Math.min(1, Math.max(0, tick - w.tick) / 5), way = face + w.yaw - w.swung!; x += Math.sin(way) * on; z += Math.cos(way) * on; }
@@ -126,7 +126,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     f.broken.legL = f.broken.legR = t; if (r(1) < 0.5) f.neck = t;
   }
   if (parted(f) && !f.maul && by?.kind === 'unit' && !by.animal && (club || w.how === 'cut' && CLEAVES.has(by.type ?? ''))) f.yaw += f.swung = f.off === 'head' ? HEADLONG : club ? CLUBBED : ROUNDHOUSE;
-  if (f.burst) f.cues.push([f.tick, 'burst', 0.9]);
+  if (f.burst) { f.cues.push([f.tick, 'burst', 0.9]); if (!f.flung && ARMED.has(victim ?? '')) f.cues.push([f.tick, 'clash', 0.7, 1.6]); }
   if ((f.off || f.half) && !f.maul) f.cues.push([f.tick, 'sever', 0.85, f.half ? 0.82 : 1]);
   // several under one trap are heard one after another, not as a single crack
   const lag = f.flat && by?.kind !== 'boulder' ? Math.floor(r(9) * 9) : 0;
@@ -137,7 +137,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   // a stump is heard as it pumps
   if (parted(f) && !f.half && !f.flat && !f.maul) f.cues.push(...pumps(f.tick));
   // and once more at the last jerk of a head knocked over, where it is seen: see snapped in deaths.ts
-  if (f.neck !== undefined) { f.cues.push([f.neck, 'neck', w.part === 'head' ? 1 : 0.8]); if (w.part === 'head' && !f.maul) f.cues.push([f.neck + 26, 'neck', 1, 0.88], [f.neck + 26, 'bone', 0.62, 1.35]); }
+  if (f.neck !== undefined) { f.cues.push([f.neck, 'neck', w.part === 'head' ? 1 : 0.8]); if (w.part === 'head' && !f.maul) f.cues.push([f.neck, 'snap', 0.6, 1.5], [f.neck + 26, 'neck', 1, 0.88], [f.neck + 26, 'bone', 0.62, 1.35]); }
   const n = Object.keys(f.broken).length; if (n && !f.maul && !f.flat) f.cues.push([t + 9, 'bone', 0.75]); if (n > 2 && !f.flat) f.cues.push([t + 16, 'bone', 0.6, 0.86]);
   return f;
 }
@@ -208,7 +208,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     const face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), low = P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1];
     const t = m ? m.from : f.tick; if (pose(r, slot, t, frameAt(r, t), P)) f.at = [P[0], low, P[2], face];
     // what they held is heard where it is seen to hit the ground, and so is a head or a limb, softly
-    const type = r.bodies[slot].type ?? '', lands = (i: number, up: number, push: number, from = f.tick) => from + Math.round(tossed({ tick: from, yaw: f.yaw, at: f.at }, tick, up, 1, i, push).T * HZ);
+    const type = r.bodies[slot].type ?? '', lands = (i: number, up: number, push: number, from = f.tick) => from + Math.round(tossed({ ...f, tick: from }, tick, up, 1, i, push).T * HZ);
     if (ARMED.has(type) && (parted(f) || f.flat || f.flung)) { const from = m ? m.from : f.tick; f.cues.push([lands(71, 0.85, 0.85, from), 'clash', 0.36, 0.66 + 0.2 * hash(f.tick, 11)]); if (SHIELDED.has(type)) f.cues.push([lands(33, 0.85, 0.85, from), 'knock', 0.34, 0.8]); }
     if (f.off && !m) { const s = tossed({ ...f, moats: r.scenario.moats }, tick, partHeight(f)); if (!s.wet) f.cues.push([f.tick + Math.round(s.T * HZ), 'thud', f.off === 'head' ? 0.34 : 0.26, f.off === 'head' ? 1.5 : 1.7]); }
     // the empty helmet rings where it comes down
@@ -223,7 +223,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   }
   if (!k.wet && f.landed === undefined && k.read !== r.frames.length && (k.read === 0 || r.frames[k.read - 1].tick < down + 5 * HZ)) {
     k.read = r.frames.length; const t = landing(r, slot, down, f.flung ? -2.5 : -6);
-    if (t !== undefined) { f.landed = t; if (pose(r, slot, t, frameAt(r, t), P)) f.fell = [P[0], P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1] * Math.abs(1 - 2 * (P[3] ** 2 + P[5] ** 2)), P[2], f.at?.[3] ?? 0]; f.cues.push([t, 'slam', 0.7, 1.15]); if (!f.flung) for (const l of ['legL', 'legR'] as const) if (l !== f.off) f.broken[l] ??= t; if (!f.burst && f.off !== 'head' && hash(down, slot) < 0.55) f.neck ??= t; f.cues.push([t, 'crush', 0.6, 1.15], [t + 4, 'bone', 0.9]); }
+    if (t !== undefined) { f.landed = t; if (pose(r, slot, t, frameAt(r, t), P)) f.fell = [P[0], P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1] * Math.abs(1 - 2 * (P[3] ** 2 + P[5] ** 2)), P[2], f.at?.[3] ?? 0]; f.cues.push([t, 'slam', 0.7, 1.15]); if (!f.flung) for (const l of ['legL', 'legR'] as const) if (l !== f.off) f.broken[l] ??= t; if (!f.burst && f.off !== 'head' && hash(down, slot) < 0.55 && f.neck === undefined) { f.neck = t; f.cues.push([t, 'neck', 0.9]); } f.cues.push([t, 'crush', 0.6, 1.15], [t + 4, 'bone', 0.9]); }
   }
   return f.flat || m || f.cues.some(c=>c[1]==='maul') || parted(f) || f.neck !== undefined || Object.keys(f.broken).length ? f : undefined;
 }

@@ -38,8 +38,8 @@ const spot = (m: Matrix4, x = 0, y = 0, z = 0) => new Vector3(x, y, z).applyMatr
 function when(make: (t: number) => Recording, want: (f: Fate) => unknown) { for (let t = 120; t < 400; t++) { const r = make(t), f = fateAt(r, 'a', t + 200); if (f && want(f)) return { r, f, t }; } throw new Error('never'); }
 
 /** A knight cuts down whoever stands in front of him. They stand half turned away from him in the recording. */
-const cutDown = (type: BodyMeta['type'], part: Wound['part']) => (T: number) => scene([
-  { meta: { type, side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 2.4 + s * .5); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a).multiply(AX(0, 1, 0, .5)), t > T ? ANIM.down : 0]; } },
+const cutDown = (type: BodyMeta['type'], part: Wound['part'], slow = 1) => (T: number) => scene([
+  { meta: { type, side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60 / slow, a = -1.5 * Math.min(1, s * s * 2.4 + s * .5); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a).multiply(AX(0, 1, 0, .5)), t > T ? ANIM.down : 0]; } },
   { meta: { type: 'knight', side: 'home' }, at: t => { const p = .55 + (t - T) / 72; return [0, .87, 1.08, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.strike + p * .999 : 0]; } },
 ], { tick: T, part, how: 'cut' }, 'Struck', [{ tick: T - 40, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .9, .4] }, { tick: T, from: 1, to: 0, bash: false, result: 'hit', pos: [0, .9, .4] }]);
 
@@ -206,4 +206,18 @@ test('someone under a bear shoves at its muzzle with the free hand', () => {
   r.wounds = []; r.events = []; (s.p as never as { wildlife: { noses?: Map<number, Vector3> } }).wildlife.noses?.set(1, nose); let near = 9;
   for (let t = T - 30; t < T + 80; t++) { const seen = s.at(t); if (t > T + 40) near = Math.min(near, spot(seen.get('a fore 2')!, 0, -.255).distanceTo(nose)); }
   assert.ok(near < .15, `the hand stays ${near} m from it`);
+});
+test('what was in the hands goes with the blade, the club or the bolt, and a helmet shoots out away from the rock', () => {
+  const by = { kind: 'unit', type: 'troll' } as never, bolt = { kind: 'engine', type: 'ballista' } as never, rock = { kind: 'boulder' } as never; let axe = 9, sword = 9, helmet = -9, high = 0, n = 0;
+  for (let t = 100; t < 400; t++) {
+    const go = (f: Fate, i: number, up: number) => gore.tossed({ ...f, at: [0, 0, 0, 0] }, f.tick + 15, up, 1, i);
+    const a = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: Math.PI }, by, 'Struck', 'axeman', t * 31); if (a.off) { const e = go(a, 71, .85); axe = Math.min(axe, e.x * Math.sin(a.yaw) + e.z * Math.cos(a.yaw)); }
+    const b = gore.fateOf({ tick: t, part: 'body', how: 'bolt', yaw: Math.PI }, bolt, 'Hit by a bolt', 'footman', t * 31); if (b.half) sword = Math.min(sword, -go(b, 71, .85).z);
+    const c = gore.fateOf({ tick: t, part: 'head', how: 'blow', yaw: Math.PI / 2 }, rock, 'Struck by a rock', 'footman', t * 31); if (c.burst) { const e = go(c, 0, 1.5); helmet = Math.max(helmet, e.x); high = Math.max(high, e.y); n++; assert.ok(c.cues.some(q => q[0] === t && q[1] === 'clash'), 'the helmet rings when it is hit'); }
+  }
+  assert.ok(n && axe > .5, `the axe is only ${axe} m along the swing`); assert.ok(sword > .8, `the sword is only ${sword} m after the bolt`); assert.ok(helmet < -.5 && high < 1.6, `the helmet is at ${helmet}, ${high} up`);
+});
+test('nothing holds up the half of someone that has no legs under it, however long the battle lets them stand', () => {
+  const { r, t: T } = when(cutDown('footman', 'body', 3), f => f.half), s = studio(r), high = (t: number) => spot(s.at(t).get('a torso')!).y, from = high(T); let up = -9;
+  for (let t = T + 8; t < T + 28; t++) up = Math.max(up, high(t) - Math.max(.25, 1.12 - 4.9 * ((t - T - 5) / 60) ** 2)); assert.ok(up < .06, `${up} m higher than anything that falls`); assert.ok(from > .7);
 });
