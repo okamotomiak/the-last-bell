@@ -8,7 +8,8 @@ import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recording.ts';
 import { BACK, FACE } from './fall-data.ts';
-import { fateAt, type Fate } from './gore.ts';
+import { WRING, fateAt, type Fate } from './gore.ts';
+import { wring } from './bites.ts';
 import { joint } from './engines.ts';
 import { HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
@@ -68,6 +69,21 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   J[HW] *= 1 - k;
 }
 
+/** In the jaws of a warg: down on one knee or dragged over by the arm, thrown about by every jerk, and let go of again when it tears. */
+export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
+  const m = f.maul!, end = f.off ? f.tick : m.from + WRING, a = tick - m.from, by = seg(a, 0, 9) * (1 - seg(tick, end, end + 18)); if (by <= 0) return;
+  const up = seg(Math.abs(e[5]), .1, .75), part = m.part, right = part.endsWith('R'), low = seg(a, 5, 28) * up, jerk = wring(f, tick - 2), to = m.toward - Math.atan2(e[8], e[10]), leg = part[0] === 'l', arm = part[0] === 'a', wild = tick * .33 + seed * 9;
+  const set = (i: number, v: number, k = by) => { J[i] = mix(J[i], v, k); }, near = Math.atan2(e[4] * Math.sin(m.toward) + e[6] * Math.cos(m.toward), Math.abs(e[5])), lean = leg ? -.34 : arm ? Math.min(1.3, Math.max(-.3, .3 - near)) : .12; // whoever hangs by the arm is kept upright by it
+  // away from it when it has a leg, bent down over it when it has an arm
+  set(TP, Math.cos(to) * lean * (.5 + .5 * low) * (arm ? 1 : up)); set(TR, -Math.sin(to) * lean * (arm ? 1 : up) + .2 * jerk); set(TY, .26 * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
+  set(HY, (leg ? -.3 : arm ? -.28 : -.27) * low);
+  // one knee on the ground, or both when it is dragged forwards
+  const knee = (thigh: number, shin: number, on: boolean) => { set(thigh, (on ? .06 : -.95) * low); set(shin, .12 + (on ? 1.42 : 1.2) * low); };
+  if (leg) knee(right ? LH : RH, right ? LK : RK, true); else { knee(RH, RK, right || !arm); knee(LH, LK, !right && arm); }
+  // the free hands beat at it, or feel for the ground
+  const beat = (x: number, z: number, elbow: number, s: number, prop: boolean) => { const k = by * up; set(x, prop ? .55 : -1.15 + .5 * Math.sin(wild), k); set(z, s * (prop ? .5 : .12) + .15 * Math.cos(wild), k); set(elbow, prop ? -.25 : -.7 + .35 * Math.sin(wild + 1), k); };
+  if (part !== 'armR') beat(RX, RZ, RE, -1, leg && !right); if (part !== 'armL') beat(LX, LZ, LE, 1, leg && right);
+}
 /** Not everyone is dead when they lie there. A few lift the head and reach for something, or draw a knee up, then it leaves them. */
 export function lastBreath(e: ArrayLike<number>, t: number, seed: number, w: Last) {
   const r = hash(Math.round(seed * 9973), 21); if (r > .3 || w?.part === 'head') return;

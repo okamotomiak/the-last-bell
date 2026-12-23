@@ -28,9 +28,9 @@ import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { TUG, WRING, parted, type Fate, tossed } from './gore.ts';
-import { dying, lastBreath, settle, type Last } from './deaths.ts';
-import { LIMP, newStance, type Stance } from './stance.ts';
-import { gripHeight, haul, limbInto, muzzle, wring, type Hunt } from './bites.ts';
+import { bitten, dying, lastBreath, settle, type Last } from './deaths.ts';
+import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
+import { SHIN, WRIST, gripHeight, haul, limbInto, muzzle, wring, type Hunt } from './bites.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, HIP = 0.84;
 const lathe = (pts: [number, number][], n = 9, z = 1) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).scale(1, 1, z);
@@ -536,7 +536,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
 // t is elapsed recording time, so pausing or seeking never advances a fall.
 /** The shock of a terrible blow on top of the collapse: arms thrown wide, legs kicking, for as long as they are held or in the air. */
 function reel(f: Fate, tick: number, t: number, seed: number, /** gone at once: nothing left to throw the arms with */ out = false) {
-  const air = (f.landed !== undefined && tick < f.landed) || (f.flung && f.landed === undefined && t < 1), held = f.maul && tick < f.tick;
+  const air = (f.landed !== undefined && tick < f.landed) || (f.flung && f.landed === undefined && t < 1), held = f.maul?.dog && tick < f.tick;
   const a = Math.max(Math.exp(-t * 3.4), air || held ? 1 : f.landed === undefined ? 0 : Math.exp((f.landed - tick) / 9)) * seg(t, 0, .07) * (out ? .12 : 1), w = t * 19 + seed * 9;
   // the knees go first, and a last twitch comes when it is all over
   const buckle = f.maul || air || out ? 0 : Math.sin(PI * seg(t, 0, .42)), twitch = f.half ? 0 : Math.exp(-(((t - 1.05 - seed * .35) / .13) ** 2)) * Math.sin(t * 46);
@@ -607,13 +607,13 @@ function collapse(type: string, t: number, feet: THREE.Matrix4, seed: number) {
 
 // Rotate the entire leg at the hip so a lifted boot comes to rest as
 // the body rolls onto its side. Keep the knee bend and both segment lengths.
-function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: number, weight: number) {
+function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: number, weight: number, solid = 1) {
   joint(M2, upper, 0, -.41, 0, knee);
   const e = M2.elements;
   const bottom = floor + .04 * scale + .09 * Math.abs(e[9]) + .058 * Math.abs(e[1]);
   O.setFromMatrixPosition(upper);
   T.set(0, -.392, .045).applyMatrix4(M2).sub(O);
-  const len = T.length(), y = Math.max(bottom - O.y, mix(T.y, bottom - O.y, weight));
+  const len = T.length(), y = Math.max(mix(T.y, bottom - O.y, solid), mix(T.y, bottom - O.y, weight));
   const lateral = Math.hypot(T.x, T.z);
   if (lateral < .001 || Math.abs(y) >= len) return;
   const k = Math.sqrt(len * len - y * y) / lateral;
@@ -1200,7 +1200,8 @@ export class PeopleArt {
     if (this.tick < m.drop && socket && !m.dog) {
       const half = f.off?.startsWith('leg') ? .2 : f.off?.startsWith('arm') ? .24 : 0, lag = .5 * wring(f, this.tick - 3) + .1 * Math.sin(this.tick * .16);
       joint(M3, socket, 0, 0, 0, .3 * lag, lag, .1 + .4 * lag);
-      return (half ? joint(out, M3, -half * K, 0, 0, 0, 0, PI / 2) : joint(out, M3, 0, -.2 * K, .06, 0, .4, .2)).scale(SV.setScalar(K));
+      // the toes hang down
+      return (half ? joint(out, joint(out, M3, -half * K, 0, 0, 0, 0, PI / 2), 0, 0, 0, 0, -PI / 2, 0) : joint(out, M3, 0, -.2 * K, .06, 0, .4, .2)).scale(SV.setScalar(K));
     }
     if (this.tick < m.drop && socket) return joint(out, socket, 0, f.off?.startsWith('arm') ? 0.2 * K : f.off?.startsWith('leg') ? 0.16 * K : 0, 0, 0, f.off?.startsWith('leg') ? PI / 2 : 0).scale(SV.setScalar(K));
     const [x, g, z] = f.at ?? [0, -9, 0], s = Math.max(0, this.tick - m.drop) / 60, at = m.spot ?? [x, z, 0];
@@ -1371,7 +1372,7 @@ export class PeopleArt {
         const turn = Math.atan2(Math.sin(by), Math.cos(by)) * (1 - ease((tick - end) / 22)) * ease((tick - from + 4) / 6);
         if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
         bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick);
-        const far = muzzle(Math.hypot(dx, dz), f, tick), side = .15 * bite.shake;
+        const far = muzzle(Math.hypot(dx, dz), f, tick), side = .22 * bite.shake;
         bite.at.set(e[12] + Math.sin(aim) * far + Math.cos(aim) * side, e[13] + gripHeight(f, tick), e[14] + Math.cos(aim) * far - Math.sin(aim) * side);
         bite.reach = Math.min(1, (tick - from + 2) / 4) * (1 - ease((tick - end) / 14)); bite.carry = f.off ? ease((tick - end) / 10) : 0;
         if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; }
@@ -1379,6 +1380,7 @@ export class PeopleArt {
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type), bite, duel?.swing ? Math.max(0, 1.2 - duel.gap) : 0, this.spill);
       if (owner) { let j = this.jaws.get(owner); if (!j) this.jaws.set(owner, j = new THREE.Matrix4()); j.copy(maw); j.ghost = pen.ghost; }
       if (fate?.flat) this.chunks(fate, 5, 0.5);
+      w.fresh = false; if (tick) w.seen = tick;
       return;
     }
     const halved = apart && !!fate?.half;
@@ -1391,6 +1393,7 @@ export class PeopleArt {
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && !fate?.flung && !fate?.flat && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (down && fate) reel(fate, tick, prog, seed, !!skull && !fate.flung && !m);
+    if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     if (!down) setPose(type, job || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down && raise) { const big = type === 'shield', over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; } // as shields.ts holds them
@@ -1506,7 +1509,7 @@ export class PeopleArt {
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
     if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - ease(prog * 60 / LIMP));
-    if (down && floor !== undefined && !halved && !fate?.flat && !(m && !apart && tick < m.from + WRING)) pelvis += settle(R0, P, pelvis, floor, K, seg(Math.abs(R0.elements[5]) / K, .03, .71) * seg(prog, 0, .15) * (1 - seg(root.elements[13] - floor, .2, .6)));
+    if (down && floor !== undefined && !halved && !fate?.flat && !(m?.dog && !apart)) pelvis += (m && !m.dog ? ease((tick - (fate!.off ? fate!.tick : m.from + WRING)) / 18) : 1) * settle(R0, P, pelvis, floor, K, seg(Math.abs(R0.elements[5]) / K, .03, .71) * seg(prog, 0, .15) * (1 - seg(root.elements[13] - floor, .2, .6)));
     // The other parts are dyed brighter than the scanned bodies they stand in for.
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
@@ -1754,11 +1757,13 @@ export class PeopleArt {
     if (jumped) w.busy = 9;
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
     const been = ease(w.busy / TAKE), settling = been < 1 && follows ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows ? ease(w.busy / TAKE) : 1; if (follows) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
+    const undone = !down ? -1 : m && apart ? tick - fate!.tick : prog * 60; // since they were killed, or torn loose
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); gait?.ease(M1, r ? 'thR' : 'thL'); }
-      const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'), into = grip || (!!m && !apart && m.part === (r ? 'armR' : 'armL')) ? this.jaws.get(m!.by) : undefined; if (into) TEETH.setFromMatrixPosition(into); if (grip && into) { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); knee = mix(knee, limbInto(M1, .41, .17, TEETH, V1.setFromMatrixColumn(feet, 2), 1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
+      const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'), into = grip || (!!m && !apart && m.part === (r ? 'armR' : 'armL')) ? this.jaws.get(m!.by) : undefined; if (into) TEETH.setFromMatrixPosition(into); if (grip && into) { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); knee = mix(knee, limbInto(M1, .41, SHIN, TEETH, V1.setFromMatrixColumn(feet, 2), 1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
       else if (grip) joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip - 0.75 * ease((tick - m.from) / 8), 0, s * 0.05);
-      else if (landed && floor !== undefined) landBoot(M1, knee, floor, K, down ? landed * seg(prog, .31, 1.13) : 0);
+      else if (landed && floor !== undefined) landBoot(M1, knee, floor, K, down ? landed * seg(prog, .31, 1.13) : 0, fate?.flat ? 1 : seg(landed, 0, .1));
+      knee = easeLimb(w.stance.limbs[r ? 0 : 1], M1, R0, solved && !grip ? bendOf(M1, LEG[r ? 0 : 1].shin) : knee, tick, fate?.flat && down ? LIMP : undone);
       if (halved && actor) { HALF[r ? 0 : 2].copy(M1); actor.bone(r ? 4 : 8, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.set(1, 0.02, 1))); }
       else if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
@@ -1788,7 +1793,7 @@ export class PeopleArt {
         // A hand goes to a bow, and from it, by turning the arm there. Moving only the target would throw the elbow over.
         if (taking) { const t = seg(held, 0, 1); solvedBend = bend; ARM.extractRotation(M1); joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); turnArm(M1, t); bend = mix(r ? P[RE] : P[LE], bend, t); } }
       const caught = !!m && !apart && m.part === (r ? 'armR' : 'armL');
-      if (caught && into) { joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], 0, r ? P[RZ] : P[LZ]); bend = mix(bend, limbInto(M1, UA, .13, TEETH, V1.setFromMatrixColumn(feet, 2), -1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
+      if (caught && into) { joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], 0, r ? P[RZ] : P[LZ]); bend = mix(bend, limbInto(M1, UA, WRIST, TEETH, V1.setFromMatrixColumn(feet, 2), -1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
       else if (caught) joint(M1, PV, s * shoulder, 0.48, 0, -1.15 * ease((tick - m.from) / 8), 0, s * 0.3);
       else if (landed && floor !== undefined && (r || !holding)) {
         const laid = r ? landed : landed * shoves;
@@ -1818,6 +1823,7 @@ export class PeopleArt {
       }
       if (share) swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest', share);
       if (follows && !caught) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
+      if (gone !== arm) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone);
       const bare = !!actor && gone === arm; if (bare) { joint(M3, M1, 0, -0.02, 0).scale(SV.setScalar(1.5)); this.put('stump', M3, null); M1.scale(SV.setScalar(1e-3)); }
       if (actor) actor.bone(r ? 2 : 6, M1);
       else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);

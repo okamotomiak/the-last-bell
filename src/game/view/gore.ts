@@ -2,7 +2,7 @@
 // alone, so a battle plays the same with blood off and a rewind looks the same.
 import { hash } from '../../sim/math.ts';
 import { MOAT } from '../../sim/model.ts';
-import { ANIM, HZ, QP, QS, STRIDE, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
+import { ANIM, HZ, QP, QS, STRIDE, type BodyMeta, type Exchange, type SimEvent } from '../../sim/tune.ts';
 import type { Part, Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { POSE, indexOf, pose, since, frameAt, type Recording } from '../recording.ts';
@@ -43,14 +43,16 @@ export const partHeight = (f: Fate) => f.burst || f.off === 'head' ? 1.5 : f.off
 /** How long a dog worries a limb before it comes away, and how long a beast keeps it. */
 export const TUG = 24, KEEP = 84;
 /** A warg only holds on for so long, then shakes until it comes away. */
-export const HOLD = 24, WRING = 44;
+export const HOLD = 12, WRING = 78;
+/** How far the battle may have moved a warg on, in metres, before it cannot be drawn holding on any longer. */
+const REACH = 1.3;
 /** Something came off, so the body has to be drawn in parts. */
 export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 
 /** How high the cut went that ended someone at this tick, if it took something off. */
 export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' ? 1.54 : f.off?.startsWith('arm') ? 1.28 : 0.62;
 
-const shaken = (t: number): Cue[] => [[t + HOLD + 2, 'maul', 0.9, 1.05], [t + HOLD + 12, 'maul', 1, 1.14]];
+const shaken = (t: number): Cue[] => [0, 1, 2, 3].map((j): Cue => [t + HOLD + 3 + j * 16, 'maul', 0.8 + 0.07 * j, 1.02 + 0.05 * j]);
 const pumps = (from: number) => [1, 2, 3, 4, 5, 6].map((j): Cue => [from + j * 14, 'sever', 0.2 - 0.022 * j, 1.75 + 0.1 * (j % 2)]);
 type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
@@ -58,7 +60,7 @@ const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by &
 const SHIELDED = new Set(['footman', 'shield', 'guard']);
 const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went. */
-const ROUNDHOUSE = .95;
+export const ROUNDHOUSE = .95;
 /** Ticks from the count of a club's blow until it is seen to touch. */
 const CLUB = 2;
 const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
@@ -102,7 +104,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     f.cues.push([t, 'maul', .88, 1.14], [t + 10, 'maul', .55, 1.22]);
   } else if (by?.type === 'warg' && w.how === 'cut') {
     const part = w.part === 'shield' ? 'body' : w.part; f.maul = { by: '', from: t, part, toward: 0, drop: Infinity };
-    if (part === 'body') f.neck = t + HOLD + 7; else if (!big && r(1) < 0.85) { f.off = part; f.tick = t + WRING; } else if (limb) f.broken[limb] = t + HOLD + 5;
+    if (part === 'body') f.neck = t + HOLD + 19; else if (!big && r(1) < 0.85) { f.off = part; f.tick = t + WRING; } else if (limb) f.broken[limb] = t + HOLD + 5;
     // the jaws close, then each jerk is heard. A bite that slips off early is not shaken
     f.cues.push([t + 2, 'maul', 0.8, 0.92], [t + 4, 'bone', 0.6, 1.1]); if (!f.off) f.cues.push(...shaken(t));
   } else if (w.how === 'blow' && by?.kind === 'unit') {
@@ -141,6 +143,8 @@ export function landing(r: Recording, slot: number, from: number, hard = -6): nu
   }
 }
 
+/** It has begun to go for somebody else. */
+const bites = (all: Exchange[], from: number, after: number, at: number) => { for (let i = since(all, after + 1); i < all.length && all[i].tick <= at - 13; i++) if (all[i].from === from && all[i].result === 'windup') return true; return false; };
 const P = new Float32Array(POSE);
 interface Known { down: number; /** water breaks nothing */ wet: boolean; wound?: Wound; fate?: Fate; /** frames read when the landing was last looked for */ read: number }
 const known = new WeakMap<Recording, Map<string, Known>>();
@@ -161,7 +165,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     let start: [number, number] | undefined;
     for (let i = frameAt(r, down) + (m.dog ? 1 : 0); b !== undefined && i < r.frames.length && r.frames[i].tick <= Math.min(tick, down + (m.dog ? TUG : WRING)); i++) {
       const { xf, n, tick: at } = r.frames[i], o = b * STRIDE, v = slot * STRIDE; if (b >= n || slot >= n) continue;
-      if (!m.dog) { if (!start) { start = [xf[o], xf[o + 2]]; } if (at >= (ix.down.get(m.by) ?? Infinity) || at >= down + 12 && Math.hypot(xf[o] - start[0], xf[o + 2] - start[1]) > 0.75 * QP) { f.tick = at; m.torn = true; break; } }
+      if (!m.dog) { if (!start) { start = [xf[o], xf[o + 2]]; } if (at >= (ix.down.get(m.by) ?? Infinity) || at >= down + 12 && Math.hypot(xf[o] - start[0], xf[o + 2] - start[1]) > REACH * QP || bites(ix.exchanges, b, down, at)) { f.tick = at; m.torn = true; break; } }
       else if (at >= down + 6 && (Math.floor((xf[o + 8] * 2) / QS + 1e-3) === ANIM.leap || Math.hypot(xf[o] - xf[v], xf[o + 2] - xf[v + 2]) > 1.6 * QP)) { f.tick = at; m.torn = true; break; }
     }
     if (tick >= down + (m.dog ? TUG : WRING)) m.torn = true;

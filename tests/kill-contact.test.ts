@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import { fateAt, type Fate } from '../src/game/view/gore.ts';
-import { newRecording, type Recording } from '../src/game/recording.ts';
+import { elbowRoom, hunting } from '../src/game/view/bites.ts';
+import { frameAt, newRecording, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -64,4 +65,30 @@ test('a knight does not lean on his sword in the one he killed', () => {
   const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); let low = 9;
   for (let t = T - 30; t < T + 200; t++) { const seen = s.at(t); if (t > T + 60) low = Math.min(low, spot(seen.get('b longsword')!, 0, 0, 1.2).y); }
   assert.ok(low > .6, `the point comes down to ${low}`);
+});
+
+/** A warg has an archer by the leg, stays or runs on after a while, and another one stands where it would be. */
+const bitten = (part: Wound['part']) => (T: number) => scene([
+  { meta: { type: 'archer', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, .05 * s + .62 * s ** 3); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+  { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: t => { const p = .55 + (t - T) / 49; return [0, .57, 1.3, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.strike + p * .999 : 0]; } },
+  { meta: { type: 'warg', side: 'raid', dims: [.25, .32, .25] }, at: () => [.3, .57, 1.5, AX(0, 1, 0, 2.9), 0] },
+], { tick: T, part, how: 'cut' }, 'Struck by Warg 01');
+test('the jaws close on the shin or the forearm, well away from the trunk, and bring whoever it is down', () => {
+  for (const part of ['legL', 'legR', 'armL', 'armR'] as const) {
+    const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), people = s.p.people as never as { jaws: Map<string, Matrix4> }; let low = 9, sum = 0, n = 0;
+    assert.equal(f.tick, T + 78);
+    for (let t = T - 60; t < f.tick; t++) {
+      const seen = s.at(t); if (t < T + 12) continue; const maw = spot(people.jaws.get('b')!), hips = spot(seen.get('a torso')!), axis = spot(seen.get('a torso')!, 0, .45).sub(hips), up = Math.min(1, Math.max(0, maw.clone().sub(hips).dot(axis) / axis.lengthSq()));
+      const far = maw.distanceTo(hips.clone().addScaledVector(axis, up)); sum += far; n++; assert.ok(far > .12, `the teeth are ${far} m from the spine at ${t - T}, holding ${part}`); if (t < T + 40) low = Math.min(low, hips.y);
+    }
+    assert.ok(sum / n > (part[0] === 'l' ? .45 : .3), `the teeth are ${sum / n} m from the spine, holding ${part}`); assert.ok(low < .62, `still on its feet: hips at ${low}`);
+  }
+});
+test('two wargs keep apart while one of them has hold of someone, and after', () => {
+  const { r, t: T } = when(bitten('legL'), f => f.off), v = new Vector3(); let near = 9;
+  for (let t = T - 30; t < T + 160; t++) {
+    const h = hunting(r, 'b', 1, t), k = h ? 1 - h.firm : 1, hx = h?.dx ?? 0, hz = h?.dz ?? 0, a = { ...elbowRoom(r, 1, t, frameAt(r, t), 0, 1.3, Math.PI, true) }, b = { ...elbowRoom(r, 2, t, frameAt(r, t), .3, 1.5, 2.9, true) };
+    for (const mine of [.4, -.45]) for (const theirs of [.4, -.45]) near = Math.min(near, v.set(a.x * k + hx - b.x - .3 - Math.sin(2.9) * theirs, 0, 1.3 - mine + a.z * k + hz - 1.5 - b.z - Math.cos(2.9) * theirs).length());
+  }
+  assert.ok(near > .4, `chest and haunches come within ${near} m of each other`);
 });

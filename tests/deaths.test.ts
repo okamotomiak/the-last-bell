@@ -118,7 +118,7 @@ test('a warg that bites the body has it between its teeth', () => {
     [{ id: 'a', type: 'archer' }, t => { const u = Math.min(1, Math.max(0, t - 100) / 90) ** 3; return { p: [0, .27 + .6 * Math.cos(1.5 * u), 0], q: lean(1, 0, -1.5 * u), aux: t >= 100 ? ANIM.down : 0, hp: t >= 100 ? 0 : 1 }; }]], 240, last('a', 'w', 'body', 'cut'));
   try {
     const m = fateAt(s.r, 'a', 200)?.maul; assert.ok(m, 'not held'); let sum = 0, n = 0;
-    for (let t = 110; t < 138; t++) { s.draw(t); const d = s.at('warg', 1, 0, -.26, .34).distanceTo(s.at('archer', 0, 0, .42)); sum += d; n++; assert.ok(d < .3, `${d} from the teeth on tick ${t}`); }
+    for (let t = 110; t < 138; t++) { s.draw(t); const d = s.at('warg', 1, 0, -.33, .36).distanceTo(s.at('archer', 0, 0, .42)); sum += d; n++; assert.ok(d < .3, `${d} from the teeth on tick ${t}`); }
     assert.ok(sum / n < .22, `${sum / n} from the teeth on average`);
   } finally { s.p.dispose(); }
 });
