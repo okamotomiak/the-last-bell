@@ -135,8 +135,9 @@ export class Particles {
 
   // ---- bursts: s is seconds since the burst ----
   chips(p: readonly number[], s: number, key: number, n: number, cols: Cols, v: number, size: number, dx = 0, dy = 0, dz = 0) {
-    if (cols === cBLOOD) { n *= 1.7; size *= 0.58; } // drops, not petals
-    const g = cols === cBLOOD ? 7.5 : 4.9; // and heavy ones
+    if (s < 0) return;
+    if (cols === cBLOOD) { n *= 1.7; size *= 0.58; s += 0.03; } // drops, not petals, and out through the skin by the first picture
+    const g = cols === cBLOOD ? 13 : 4.9; // and heavy ones
     n = Math.ceil(n * this.density * (this.reduced ? .2 : 1)); for (let i = 0; i < n; i++) {
       const life = 0.7 + hash(key, i * 5) * 1.3; if (s > life) continue; const a = hash(key, i * 5 + 1) * 6.283, k = v * (0.3 + hash(key, i * 5 + 2) * 0.9), vy = v * (0.25 + hash(key, i * 5 + 3) * 0.85) + dy, vx = Math.cos(a) * k * 0.6 + dx, vz = Math.sin(a) * k * 0.6 + dz;
       let t = s, y = p[1] + vy * s - g * s * s; if (y < GROUND) { t = (vy + Math.sqrt(vy * vy + 4 * g * Math.max(0, p[1] - GROUND))) / (2 * g); y = GROUND; }
@@ -433,10 +434,10 @@ export class Particles {
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
       const under = f.flat ? s - (f.slow ? 0 : SQUEEZED) : -1;
       if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
-      if (!(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
+      if (!(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
       // the body is not drawn exactly where the battle has it, least of all while it flies: the blood comes from the end that is seen
       const raw = open && !f.half ? STUMPS.get(e.id) : undefined, from = raw && Math.abs(raw.tick - tick) < 2 ? at(tick, sx, sy) : null, ox = from ? raw!.x - from[0] : 0, oy = from ? raw!.y - from[1] : 0, oz = from ? raw!.z - from[2] : 0;
-      if (open) for (let j = 1; j < 20; j++) { const t = f.tick + j * 14; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05 + oy); if (!p) continue; p[0] += ox; p[2] += oz; const w = 1 - j / 21; BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar(2.5 * w); for (let q = 0; q < 3; q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : 4 + 5 * w, cBLOOD, 0.22 + 0.25 * hash(k, j), 0.03 + 0.014 * hash(k, j + 20), BV.x * (1 - q * 0.16), Math.max(0, BV.y) + (1.7 - q * 0.3) * w, BV.z * (1 - q * 0.16)); }
+      if (open) for (let j = 1; j < 20; j++) { const t = f.tick + j * 14; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05 + oy); if (!p) continue; const was = at(t - 4, sx, sy, 0.05 + oy) ?? p, mx = (p[0] - was[0]) * 15, my = (p[1] - was[1]) * 15, mz = (p[2] - was[2]) * 15; at(t, sx, sy); /* it goes on with the body it leaves */ p[0] += ox; p[2] += oz; const w = 1 - j / 21; BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar(1.7 * w); for (let q = 0; q < 3; q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : 4 + 5 * w, cBLOOD, 0.45 + 0.4 * hash(k, j), 0.026 + 0.014 * hash(k, j + 20), mx + BV.x * (1 - q * 0.16), my + Math.max(0, BV.y) + (1.1 - q * 0.2) * w, mz + BV.z * (1 - q * 0.16)); }
       const hit = f.landed; if (hit !== undefined && tick >= hit && tick < hit + 120) { const p = at(hit, 0, 0); if (p) { p[1] = 0.12 + p[1] - r.bodies[slot].dims[0]; this.chips(p, (tick - hit) / HZ, k + 5, 34, cBLOOD, 3, 0.03, 0, -0.4); this.dust(p, (tick - hit) / HZ, k + 6, 9, cDUST, 1.2, 0.5, 0.55, 0.3, 1.2); } }
     }
   }
