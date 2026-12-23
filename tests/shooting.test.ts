@@ -279,3 +279,13 @@ test('the hand that lets the string go flies straight back along the arrow befor
     assert.ok(back > .2 && down > -.16, `${kind}: ${back} back, ${down} up`);
   }
 });
+
+test('after the loose the elbow stays bent and the hand ends behind the ear, and two orcs do not work in step', () => {
+  for (const kind of ['archer', 'orcbow'] as Kind[]) {
+    let far = 0;
+    shots(kind, 190, (p, t) => { if (p === undefined || t < 250 || p < .57 || p > .625) return; const l = palm(kind, true).applyMatrix4(bone(kind, 1).invert()); far = Math.max(far, Math.hypot(l.x, l.y - .1, l.z)); });
+    if (process.env.SHOW) console.log(kind, far);
+    assert.ok(far < .33, `${kind}: his hand flies out ${far.toFixed(2)} m from his ear`);
+  }
+  assert.ok(Math.abs(tempo(.25, .37) - tempo(.25, .1)) > .05 && Math.abs(tempo(.75, .37) - tempo(.75, .1)) > .03);
+});

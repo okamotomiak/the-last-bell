@@ -279,7 +279,8 @@ function sway(d: number) {
 /** Both soles flat, the hips round to the side and the face to the mark, with a breath and a little sway in the aim. */
 function stand(p: number, time: number, seed: number) {
   const still = seg(p, .4, .46) * (1 - seg(p, .52, .55)), breath = Math.sin(time * 1.9 + seed * 20), own = seed * 37 % 1 - .5;
-  if (J[OZ]) sway(J[OZ]);
+  // The weight wanders from leg to leg while the string is slack, and no two set their feet at the same angle.
+  if (J[OZ]) { J[ST] += .3 * own; sway(J[OZ] + (.035 * Math.sin(time * 1.1 + seed * 53) + .05 * own) * (1 - still)); }
   J[RA] = -J[RH] - J[RK]; J[LA] = -J[LH] - J[LK];
   // Everybody breathes, and stands and holds his head a little in his own way.
   J[TP] += .02 * breath * (1 - .7 * still) + .1 * own * (1 - still); J[TR] += .012 * Math.sin(time * .8 + seed * 40) * (1 - still); J[HP] += .012 * breath - .08 * own; J[GY] += .006 * breath * (1 - still) + still * (.004 * breath + .0015 * Math.sin(time * 23 + seed * 9)); J[GX] += still * .004 * Math.sin(time * 1.3 + seed * 31);
