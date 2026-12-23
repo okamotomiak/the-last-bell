@@ -166,6 +166,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   const lunge = seg(p, .25, .51) * (1 - seg(p, .74, 1));
   F[OZ] = F[OZ] * (1 - shows) + (step + (open ? .05 * on : 0)) * lunge + Math.min(-.1, step - .17) * back * (1 - seg(p, .27, .5)); // drawn back first, so that it always goes in with the hips
   gives = Math.min(0, step + .02) * shows;
+  // The board keeps his chest upright, so the weight goes in from below: back and up on the rear leg, then in over the front knee with that shoulder dropped and the hip brought in under it.
+  if (w.board === 'tower') { const down = seg(p, .36, .56) * (1 - seg(p, .72, .96)), load = back * (1 - seg(p, .3, .46)); F[OZ] += .08 * down - .09 * load; F[HY] -= .02 * down + .035 * load; F[TR] += .2 * down - .12 * load; F[OW] -= .16 * load; }
   F[OX] *= 1 - shows;
   const through = open ? on : 0, jolt = open ? 0 : Math.sin(PI * clamp((p - .55) / .2, 0, 1)) * .5;
   if (shove) {

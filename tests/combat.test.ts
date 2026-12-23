@@ -207,6 +207,17 @@ test('the dead go for him in three ways: with one arm flung out and the other ba
   assert.ok(wide > .4, `the heads are only ${wide} apart`);
 });
 
+test('behind a big shield it is the hips and not the wrist that carry a blow', () => {
+  const r = fight('guard', 'shield', 900), s = stage(r), slot = r.bodies.findIndex(b => b.type === 'shield'), all = indexOf(r).exchanges, goes: number[] = [];
+  for (const e of all) if (e.from === slot && e.result === 'windup') {
+    const land = all.find(x => x.from === slot && x.result !== 'windup' && x.tick > e.tick); if (!land || land.tick - e.tick > 50) continue;
+    let back = 9, on = -9; for (let t = e.tick; t < land.tick + 10; t++) { s.at(t); const z = s.p['walks'].get(slot)!.pose[OZ]; if (t < land.tick - 5) back = Math.min(back, z); else on = Math.max(on, z); }
+    goes.push(on - back);
+  }
+  assert.ok(goes.length > 1 && goes.reduce((a, b) => a + b) / goes.length > .31, `the hips go in ${goes.map(g => g.toFixed(2))} m`);
+  s.p.dispose();
+});
+
 test('a troll winds up far behind himself, and the club comes up slowly after the blow', () => {
   const r = fight('knight', 'troll', 700), s = stage(r); let back = 9, rise = 0, last: number | undefined;
   for (let t = 92; t < 700; t++) {
