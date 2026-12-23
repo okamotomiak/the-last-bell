@@ -777,6 +777,11 @@ function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: 
   }
   return out;
 }
+/** Turns the weapon in GM from the way it hangs in the fist to where the pose has it. By way of straight ahead: the straight way round is now one way and now the other, and it would jump. */
+function comeRound(u: number, lying: boolean) {
+  GM.decompose(O, boardTurn, SV); HR.decompose(T, boardQ, V1); if (lying) { GM.compose(O, boardQ.slerp(boardTurn, u), SV); return; } OVERHEAD.setFromRotationMatrix(CHEST.extractRotation(PV)); drawn.copy(OVERHEAD);
+  GM.compose(O, boardQ.slerp(OVERHEAD, u).slerp(drawn.slerp(boardTurn, u), u), SV);
+}
 /** The right hand goes back over the shoulder to the hilt, and from there to where the arm has it. */
 function toHilt(upper: THREE.Matrix4, bend: number, type: string, L: Parameters<typeof onBack>[2], slung: number, shoulder: number) {
   const a = 1 - slung, k = seg(a, 0, .32) * (1 - seg(a, .38, .95)); if (!k) return bend;
@@ -2102,11 +2107,10 @@ export class PeopleArt {
       this.letGo(L.bow ? HL : HR, fate, K, 71, 0, L.bow ? PI / 2 : 0, 0); if (L.shield) this.letGo(SH, fate, K, 33, PI / 2, 0, 1);
     }
     const lying = this.maimed.find(l => l.off === 'armR'); if (lying && !fate) this.letGo(HR, lying, K, 71, 0, 0, 0); // its club goes with the arm
-    const inGrip = led && P[GR] > (duel ? .001 : .4) && !free;
+    const inGrip = led && P[GR] > (duel || down ? .001 : .4) && !free;
     if (inGrip && P[GR] < .999 && FIGHTS.has(type) && L.right) {
       // Coming on guard: from hanging in the fist to pointing where the pose has it.
-      GM.decompose(O, boardTurn, SV); HR.decompose(T, boardQ, V1);
-      GM.compose(O, boardQ.slerp(boardTurn, ease(P[GR])), SV);
+      comeRound(ease(P[GR]), !down && flop > 0);
       joint(M3, GM, 0, 0, 0); GM.setPosition(O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] * P[GR] : 0).transformDirection(M3).multiplyScalar(L.right === 'spear' ? P[GS] * P[GR] * K : 0)));
     } else if (inGrip && (L.right === 'sword' || L.right === 'spear')) {
       // Reach limits or injury can shift the palm away from the ideal pose.
