@@ -465,9 +465,9 @@ raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
 raider('golem', [['Army', 'Fantasy'], ['Height', 'Three times a footman']], {
   what: 'A guardian of moss and stone, woken by the war. It is slow, and very hard to stop.',
   how: ['A golem joins Fantasy in wave six of Survival and wave eight of The Long Siege, and comes back every few waves after that.', 'It sweeps an arm through everyone in front of it and hits walls, gates and towers with the same blow.', 'Its carved runes burn bright before each attack. When it lifts both fists, the ground is about to jump.'],
-  steps: ['The runes flare and both arms go up. Get your people away from its feet.', 'The slam knocks down everyone close by and shakes loose whatever is nearby and badly held.', 'Cracks spread as it takes damage. A hard enough hit makes it stagger, and the slam is lost.'],
+  steps: ['The runes flare and both arms go up. Get your people away from its feet.', 'The slam knocks down everyone close by and shakes loose whatever is nearby and badly held.', 'Cracks spread as it takes damage. A hard enough hit makes it stagger, and the slam is lost.', 'About two solid hits from a siege engine on the same arm or leg, or one very heavy load, break it off. With one arm its reach is shorter and there is no slam. Without a leg it crashes down and drags itself on by its fists.'],
   good: ['Arrows and swords alone, which hardly mark it', 'Guards packed tightly behind a gate'],
-  bad: ['Several mangonels and ballistas firing at it together', 'Slowing it with two or three walls while the engines reload', 'Stone tied with mortar, which lasts longer than timber'], also: ['troll', 'mangonel', 'ballista', 'mortar'],
+  bad: ['Several mangonels and ballistas firing at it together', 'A heavy trap, such as a swinging log or a falling load, that catches an arm or a leg', 'Slowing it with two or three walls while the engines reload', 'Stone tied with mortar, which lasts longer than timber'], also: ['troll', 'mangonel', 'ballista', 'mortar'],
   know: { text: 'In Jewish folklore a golem is a figure of clay brought to life with sacred words. The word appears once in the Hebrew Bible, for something still unfinished.', source: 'Encyclopaedia Britannica, Golem', url: 'https://www.britannica.com/topic/golem-Jewish-folklore' },
 });
 raider('footman', [], {

@@ -13,7 +13,7 @@ export function portraitFor(type: BodyMeta['type'], id: string) {
   return actorName(type, type === 'villager' ? villagerSeed(rootId(id)) : 0);
 }
 
-export type Injury = Pick<Wound, 'how' | 'part' | 'old'>;
+export type Injury = Pick<Wound, 'how' | 'part' | 'old' | 'off'>;
 export type Region = { slot: number; name: string; detail: string; state: 'hurt' | 'bound' | 'sound' };
 const harms = { arrow: 'Arrow wound', bolt: 'Bolt wound', cut: 'Deep cut', blow: 'Heavy blow', spike: 'Spike in foot', burn: 'Burn' };
 /** Stone chips, splits and cracks. It has no wounds. */
@@ -43,7 +43,7 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind 
   PARTS.forEach((part, i) => {
     const wounds = hurt.filter(w => w.part === part);
     if (!wounds.length) return;
-    const counts = new Map<string, number>();
+    const counts = new Map<string, number>(); if (wounds.some(w => w.off)) { rows.push({ name: part.startsWith('arm') ? part.endsWith('L') ? 'Left arm' : 'Right arm' : part.endsWith('L') ? 'Left leg' : 'Right leg', slot: i + 1, detail: 'Broken off', state: 'hurt' }); return; }
     for (const w of wounds) {
       let cause = (kind === 'golem' ? stoneHarms : harms)[w.how];
       if (kind === 'golem') { if (part === 'body' && w.how === 'blow') cause = 'Core light failing'; }

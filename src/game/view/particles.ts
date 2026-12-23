@@ -237,7 +237,7 @@ export class Particles {
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
-      case 'part': this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
+      case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'wrecked': this.dust(p, s, k, 22, cDUST, 2.2, 1.2, 0.5, 0.9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, 0.09); break;
       case 'trap': this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
       case 'down': this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
@@ -265,10 +265,21 @@ export class Particles {
   /** Stone, not blood, comes off a golem. */
   private stonework(r: Recording, tick: number) {
     const ix = indexOf(r);
+    if (!this.reduced) for (const b of ix.golemsAt(tick)) for (const w of ix.wounds.get(b.id) ?? []) if (w.off && tick > w.tick + 20 && tick < w.tick + 5 * HZ) for (let i = 0; i < 6; i++) {
+      // small spits, each from where the stump was when it left
+      const at = w.tick + 20 + i * 14 + Math.floor((tick - w.tick - 20 - i * 14) / 84) * 84, s = (tick - at) / HZ; if (at < w.tick || at > w.tick + 4 * HZ || at >= b.died || s < 0 || !pose(r, b.slot, at, frameAt(r, at), this.buf)) continue;
+      const q = this.buf, f = 2 * Math.atan2(q[4], q[6]), arm = w.part.startsWith('arm'), low = ix.wounds.get(b.id)!.some(x => x.off && x.part.startsWith('leg') && x.tick + 70 < at), side = (w.part.endsWith('L') ? 1 : -1) * (arm ? 1.25 : .55), fore = low ? arm ? .5 : -1.1 : 0, y = q[1] + (low ? arm ? -.7 : -1.7 : arm ? 1.2 : -.5);
+      const p = [q[0] + Math.cos(f) * side + Math.sin(f) * fore, y, q[2] - Math.sin(f) * side + Math.cos(f) * fore]; this.sparks(p, s, at * 13 + b.slot + i, 5, cRUNE, 1.7, .5, 6); this.chips(p, s, at * 17 + i, 3, cSTONE, .9, .04);
+    }
     for (const b of ix.golemsAt(tick)) for (const w of ix.wounds.get(b.id) ?? []) {
       const s = (tick - w.tick) / HZ; if (s < 0 || s > 2 || !pose(r, b.slot, w.tick, frameAt(r, w.tick), this.buf)) continue;
       const q = this.buf, k = w.tick * 31 + b.slot, yaw = 2 * Math.atan2(q[4], q[6]) + w.yaw, side = w.part.endsWith('L') ? 1 : w.part.endsWith('R') ? -1 : 0, up = w.part === 'head' ? 1.7 : w.part === 'body' ? .7 : w.part.startsWith('arm') ? 1.2 : -1.1;
       const face = 2 * Math.atan2(q[4], q[6]), p = [q[0] + Math.cos(face) * side * 1.1 + Math.sin(yaw) * -.6, q[1] + up, q[2] - Math.sin(face) * side * 1.1 + Math.cos(yaw) * -.6];
+      if (w.off) { // the limb goes: a burst of stone, dust and torn moss, then the stump spits sparks and grit until it cools
+        const few = this.reduced ? .3 : 1; this.chips(p, s, k, 46 * few, cSTONE, 5.2, .12); this.chips(p, s, k + 7, 24 * few, cLEAF, 3, .05, 0, 1.4); this.dust(p, s, k + 1, 16 * few, cSTONE, 1.9, .95, .55, .3, 1.8); this.sparks(p, s, k + 2, 30 * few, cRUNE, 4.8, .8, 6);
+        if (!this.reduced && s < .3) this.put(HALO, p[0], p[1], p[2], 1.3, cRUNE[0], .5 * (1 - s / .3), .9);
+        continue;
+      }
       const n = w.how === 'blow' || w.how === 'bolt' ? 26 : 9; this.chips(p, s, k, n, cSTONE, 2.6, .085); this.dust(p, s, k + 1, n / 4, cSTONE, .8, .6, .5, 0, .9); this.sparks(p, s, k + 2, n / 3, cRUNE, 2.2, .6, 5);
     }
   }

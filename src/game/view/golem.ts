@@ -7,36 +7,39 @@ import { loader } from './gltf.ts';
 import { uniforms } from './material.ts';
 import { ACT, CONTACT, CRUMBLES, FALLS, GOLEM_POSE, type Act } from '../../sim/golem.ts';
 import { HZ } from '../../sim/tune.ts';
+import type { Limb } from '../../sim/wounds.ts';
+import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past } from './golemLimbs.ts';
 
 /** The model is 2.85 m tall and the golem 4.7 m. */
 export const SCALE = 1.65;
 /** Metres walked in one turn of the walk clip, which covers 2.24 at the model's own size. */
 export const STRIDE_M = 2.24 * SCALE;
-const CLIPS = ['Idle', 'Awaken', 'Walk', 'Strike', 'Stagger', 'Quake', 'Fall'] as const;
+const CLIPS = ['Idle', 'Awaken', 'Walk', 'Strike', 'StrikeL', 'Stagger', 'Quake', 'Fall'] as const;
 type Clip = typeof CLIPS[number];
-const LENGTH: Record<Clip, number> = { Idle: 3.5, Awaken: 4, Walk: 3, Strike: 3, Stagger: 1.5, Quake: 5, Fall: 2.5 };
-const OF: Record<Act, Clip> = { awaken: 'Awaken', strike: 'Strike', quake: 'Quake', stagger: 'Stagger' };
-const ACTS = new Map((Object.keys(ACT) as Act[]).map(a => [GOLEM_POSE[a], a]));
+const LENGTH: Record<Clip, number> = { Idle: 3.5, Awaken: 4, Walk: 3, Strike: 3, StrikeL: 3, Stagger: 1.5, Quake: 5, Fall: 2.5 };
+const OF: Record<Act, Clip> = { awaken: 'Awaken', strike: 'Strike', quake: 'Quake', stagger: 'Stagger', torn: 'Stagger', crash: 'Fall', grab: 'Idle', stamp: 'Idle', barge: 'Idle' };
 const smooth = T.MathUtils.smoothstep;
 
 export interface Pose { clip: Clip; time: number; weight: number }
 /** What the recording says about one golem at one moment. `before` is the pose code and progress just ahead of the current act. */
-export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number }
-const act = (aux: number) => ACTS.get(Math.floor(aux + 1e-3));
-const part = (aux: number) => Math.max(0, aux - Math.floor(aux + 1e-3));
+export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past }
 
 /** Which clips to show, where in them, and how much of each. Weights add up to one. */
 export function poses(o: Told): Pose[] {
+  // killed after it lost a leg, it goes on falling just as it was, or is already flat
+  const leg = legless(o.off ?? [], o.fell); if (o.fell !== undefined && leg) o = { ...o, fell: undefined, speed: 0, aux: leg * HZ < ACT.crash ? GOLEM_POSE.crash + leg * HZ / ACT.crash : 0 };
   const stride = smooth(o.speed, .08, .55), rest: Pose[] = [
     { clip: 'Walk', time: (o.walked / STRIDE_M % 1) * LENGTH.Walk, weight: stride },
     { clip: 'Idle', time: o.seconds % LENGTH.Idle, weight: 1 - stride }];
   const kind = act(o.aux), down = o.fell !== undefined;
+  // the clip swings the right arm, so without that one it is played in a mirror
+  const of = (a: Act): Clip => a === 'strike' && o.off?.some(l => l.part === 'armR') ? 'StrikeL' : OF[a], when = (a: Act, u: number) => a === 'crash' ? Math.min(1, u / CONTACT.crash * .7) * LENGTH.Fall : u * LENGTH[OF[a]];
   if (!kind && !down) return rest.filter(p => p.weight > 0);
   // an act cut short carries straight on into the next one from where it stood
-  const cut = o.before === undefined ? undefined : act(o.before), under: Pose[] = cut ? [{ clip: OF[cut], time: part(o.before!) * LENGTH[OF[cut]], weight: 1 }] : rest;
+  const cut = o.before === undefined ? undefined : act(o.before), under: Pose[] = cut ? [{ clip: of(cut), time: when(cut, part(o.before!)), weight: 1 }] : rest;
   const age = down ? o.fell! : part(o.aux) * ACT[kind!] / HZ, left = down ? 9 : (1 - part(o.aux)) * ACT[kind!] / HZ;
   const w = smooth(age, 0, kind === 'awaken' ? .01 : .28) * smooth(left, 0, .3), from = left < .3 ? rest : under;
-  return [{ clip: down ? 'Fall' : OF[kind!], time: down ? Math.min(LENGTH.Fall, age * .8 * LENGTH.Fall * HZ / FALLS) : part(o.aux) * LENGTH[OF[kind!]], weight: w },
+  return [{ clip: down ? 'Fall' : of(kind!), time: down ? Math.min(LENGTH.Fall, age * .8 * LENGTH.Fall * HZ / FALLS) : when(kind!, part(o.aux)), weight: w },
     ...from.map(p => ({ ...p, weight: p.weight * (1 - w) }))].filter(p => p.weight > 0);
 }
 /** How bright the runes burn: 0 dark, 1 at rest, about 2 at the top of a slam. */
@@ -45,9 +48,9 @@ export function runes(o: Told, hp: number) {
   if (o.fell !== undefined) return pulse * (1 - smooth(o.fell, 0, 1.84));
   const kind = act(o.aux), u = part(o.aux), weak = .55 + .45 * smooth(hp, .1, .8);
   if (kind === 'awaken') return pulse * smooth(u, .16, .46);
-  const c = kind === 'quake' ? CONTACT.quake : CONTACT.strike;
-  const rise = kind === 'quake' ? 1.1 : kind === 'strike' ? .6 : 0, ready = rise * smooth(u, .04, c - .1) * (1 - smooth(u, c, c + .29));
-  const hurt = kind === 'stagger' ? .45 + .55 * Math.abs(Math.sin(u * 21)) : 1;
+  const c = CONTACT[kind as keyof typeof CONTACT] ?? .5;
+  const rise = kind === 'quake' ? 1.1 : kind === 'strike' || kind === 'grab' || kind === 'stamp' || kind === 'barge' ? .6 : 0, ready = rise * smooth(u, .04, c - .1) * (1 - smooth(u, c, c + .29));
+  const hurt = kind === 'stagger' || kind === 'torn' || kind === 'crash' ? .45 + .55 * Math.abs(Math.sin(u * 21)) : 1;
   return (weak * hurt + ready) * pulse;
 }
 
@@ -78,7 +81,7 @@ function sway(m: T.MeshStandardMaterial, stir: { value: number }) {
   m.customProgramCacheKey = () => 'golem-moss';
 }
 
-interface Kit { root: T.Object3D; levels: T.BufferGeometry[]; clips: T.AnimationClip[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4 }
+interface Kit { root: T.Object3D; levels: T.BufferGeometry[]; clips: T.AnimationClip[]; mats: T.MeshStandardMaterial[]; skeleton: T.Skeleton; bind: T.Matrix4; limbs: Map<Limb, T.BufferGeometry>; joints: Map<Limb, T.Vector3> }
 const NAMES = ['position', 'normal', 'uv', 'color', 'skinIndex', 'skinWeight'];
 /** Every part as a skinned piece in the same space, so a whole golem is four draws rather than twenty five. */
 function pieces(root: T.Object3D) {
@@ -127,12 +130,21 @@ function build(scene: T.Object3D, clips: T.AnimationClip[]): Kit {
   for (const p of out) p.g.dispose(); for (const g of by) g.dispose();
   // only the bones are copied for each golem
   const gone: T.Object3D[] = []; scene.traverse(o => { if ((o as T.Mesh).isMesh) gone.push(o); }); for (const o of gone) o.removeFromParent();
-  return { root: scene, levels, clips, mats: order, skeleton, bind };
+  return { root: scene, levels, clips: [...clips, mirror(clips.find(c => c.name === 'Strike')!)], mats: order, skeleton, bind, limbs: new Map(), joints: new Map((['armL', 'armR', 'legL', 'legR'] as const).map(l => [l, jointOf(skeleton, l)])) };
+}
+/** The same swing with the other arm. */
+function mirror(c: T.AnimationClip) {
+  const swap = (n: string) => n.replace(/^[LR](?=[A-Z])/, x => x === 'L' ? 'R' : 'L');
+  return new T.AnimationClip('StrikeL', c.duration, c.tracks.map(t => {
+    const k = t.clone(), size = k.getValueSize(), turn = size === 4; k.name = swap(k.name);
+    for (let i = 0; i < k.values.length; i += size) if (turn) { k.values[i + 1] *= -1; k.values[i + 2] *= -1; } else if (!k.name.endsWith('scale')) k.values[i] *= -1;
+    return k;
+  }));
 }
 
 class Golem {
   root: T.Object3D; private mixer: T.AnimationMixer; private actions = new Map<Clip, T.AnimationAction>(); private mats: T.MeshStandardMaterial[];
-  private hurt = { value: 0 }; private power = { value: 1 }; private stir = { value: .004 }; private skins: T.SkinnedMesh[] = []; lod = new T.LOD();
+  private hurt = { value: 0 }; private power = { value: 1 }; private stir = { value: .004 }; private skins: T.SkinnedMesh[] = []; lod = new T.LOD(); bent: Bent;
   constructor(kit: Kit) {
     this.root = clone(kit.root); const bones = kit.skeleton.bones.map(b => this.root.getObjectByName(b.name) as T.Bone), skeleton = new T.Skeleton(bones, kit.skeleton.boneInverses);
     this.mats = kit.mats.map(m => m.clone()); crack(this.mats[0], this.hurt, this.power); sway(this.mats[2], this.stir);
@@ -140,12 +152,12 @@ class Golem {
       const s = new T.SkinnedMesh(g, i ? this.mats.slice(0, 3) : this.mats); s.bind(skeleton, kit.bind); s.boundingSphere = g.boundingSphere!.clone();
       s.castShadow = s.receiveShadow = true; s.raycast = () => {}; this.skins.push(s); this.lod.addLevel(s, [0, 17, 36][i], .06);
     });
-    this.root.add(this.lod); this.mixer = new T.AnimationMixer(this.root);
+    this.bent = new Bent(this.root); this.root.add(this.lod); this.mixer = new T.AnimationMixer(this.root);
     for (const c of CLIPS) { const a = this.mixer.clipAction(kit.clips.find(x => x.name === c)!); a.setLoop(T.LoopOnce, 1); a.clampWhenFinished = true; this.actions.set(c, a); }
   }
   show(list: Pose[], power: number, hp: number, stir: number, near: number) {
     for (const [c, a] of this.actions) { const w = list.reduce((n, p) => n + (p.clip === c ? p.weight : 0), 0); if (!w) { if (a.enabled) a.stop(); a.enabled = false; continue; } a.enabled = true; a.paused = false; a.play(); a.setEffectiveWeight(w); a.time = Math.min(LENGTH[c] - 1e-4, list.findLast(p => p.clip === c)!.time); }
-    this.mixer.update(0); this.power.value = power; this.hurt.value = T.MathUtils.clamp((1 - hp) * 1.1, 0, 1); this.stir.value = stir;
+    this.bent.before(); this.mixer.update(0); this.power.value = power; this.hurt.value = T.MathUtils.clamp((1 - hp) * 1.1, 0, 1); this.stir.value = stir;
     const glow = this.mats[1]; glow.emissiveIntensity = 1.35 * power; this.lod.levels[1].distance = 17 * near; this.lod.levels[2].distance = 36 * near;
   }
   tint(ghost: number, heat: number, sel: boolean) {
@@ -153,7 +165,7 @@ class Golem {
     for (const [i, m] of this.mats.entries()) { if (i !== 1) m.emissive.setHex(mark); m.opacity = 1 - ghost; if (m.transparent !== ghost > 0) { m.transparent = ghost > 0; m.needsUpdate = true; } }
     for (const s of this.skins) s.castShadow = !ghost;
   }
-  dispose() { this.mixer.stopAllAction(); this.skins[0].skeleton.dispose(); for (const m of this.mats) m.dispose(); }
+  dispose() { this.bent.dispose(); this.mixer.stopAllAction(); this.skins[0].skeleton.dispose(); for (const m of this.mats) m.dispose(); }
 }
 
 let shared: Promise<Kit> | undefined;
@@ -161,7 +173,7 @@ export const loadGolem = () => shared ??= loader.loadAsync('/actors/golem.glb').
 const UP = new T.Vector3(0, 1, 0);
 
 export class Golems {
-  private kit?: Kit; private asked = false; private pool: Golem[] = []; private used = 0; redraw?: () => void; private group: T.Group;
+  private kit?: Kit; private asked = false; private pool: Golem[] = []; private used = 0; redraw?: () => void; private group: T.Group; private by = new Map<string, Golem>(); private limbs: Severed[] = []; private lying = 0;
   constructor(group: T.Group) { this.group = group; }
   request() { if (this.asked) return; this.asked = true; loadGolem().then(k => { this.kit = k; this.redraw?.(); }).catch(e => console.warn('Using a troll for the golem', e)); }
   /** Gets the first one ready while the castle is still being built, so nothing halts the moment it rises. */
@@ -174,17 +186,24 @@ export class Golems {
       const was = gl.getRenderTarget(), aim = new T.WebGLRenderTarget(1, 1); gl.setRenderTarget(aim); void gl.compileAsync(g.root, camera, scene); gl.setRenderTarget(was); aim.dispose();
     }).catch(() => {});
   }
-  begin() { for (let i = 0; i < this.used; i++) this.pool[i].root.visible = false; this.used = 0; }
+  begin() { for (let i = 0; i < this.used; i++) this.pool[i].root.visible = false; for (let i = 0; i < this.lying; i++) this.limbs[i].root.visible = false; this.used = this.lying = 0; this.by.clear(); }
   /** Draws one and says how bright its runes are, or undefined while the model is still on its way. */
-  draw(x: number, floor: number, z: number, yaw: number, o: Told, hp: number, ghost: number, heat: number, sel: boolean, reduced: boolean): number | undefined {
+  draw(x: number, floor: number, z: number, yaw: number, o: Told, hp: number, ghost: number, heat: number, sel: boolean, reduced: boolean, id = '', tick = 0): number | undefined {
     if (!this.kit) { this.request(); return; }
     let g = this.pool[this.used++]; if (!g) { this.pool.push(g = new Golem(this.kit)); this.group.add(g.root); }
-    const power = runes(o, hp), sink = o.fell === undefined ? 0 : .3 * smooth(o.fell, 1.2, 2.3) + .7 * smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ); // its weight presses it into the earth, and then it falls apart
+    const power = runes(o, hp), early = legless(o.off ?? [], o.fell) ? 0 : .3, sink = o.fell === undefined ? 0 : early * smooth(o.fell, 1.2, 2.3) + (1 - early) * smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ); // its weight presses it into the earth, and then it falls apart
     g.root.visible = true; g.root.position.set(x, floor - .02 - sink * 1.4, z); g.root.quaternion.setFromAxisAngle(UP, yaw); g.root.scale.setScalar(SCALE);
-    g.show(poses(o), power, hp, reduced ? 0 : .004 + .009 * smooth(o.speed, .1, 1) + (act(o.aux) ? .01 : 0), reduced ? .5 : 1); g.tint(ghost, heat, sel);
+    g.show(poses(o), power, hp, reduced ? 0 : .004 + .009 * smooth(o.speed, .1, 1) + (act(o.aux) ? .01 : 0), reduced ? .5 : 1); g.tint(ghost, heat, sel); this.by.set(id, g);
+    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, tick }, stump, power);
     return power;
   }
-  dispose() { for (const g of this.pool) { this.group.remove(g.root); g.dispose(); } this.pool = []; this.used = 0; }
+  /** A limb that came off. False while the model is on its way. */
+  limb(l: Limb, from: string, at: T.Vector3, q: T.Quaternion, seconds: number, ghost: number, mark: number) {
+    if (!this.kit) { this.request(); return false; }
+    let m = this.limbs[this.lying++]; if (!m) { this.limbs.push(m = new Severed(this.kit, (mats, power) => { crack(mats[0], { value: .75 }, power); sway(mats[2], { value: 0 }); })); this.group.add(m.root); }
+    m.root.visible = true; m.draw(l, at, q, seconds, this.by.get(from)?.bent.was.get(l), ghost, mark); return true;
+  }
+  dispose() { for (const m of this.limbs) { this.group.remove(m.root); m.dispose(); } this.limbs = []; for (const g of this.pool) { this.group.remove(g.root); g.dispose(); } this.pool = []; this.used = 0; }
 }
 export const isAct = (aux: number) => !!act(aux);
 export const actAge = (aux: number) => { const k = act(aux); return k ? part(aux) * ACT[k] : 0; };

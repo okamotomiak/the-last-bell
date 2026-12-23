@@ -54,3 +54,5 @@ export const hash = (a: number, b: number) => {
 };
 /** Launch velocity that carries a stone from a to b in T seconds under gravity g. */
 export const ballistic = (a: V3, b: V3, T: number, g = 9.81): V3 => [(b[0] - a[0]) / T, (b[1] - a[1]) / T + 0.5 * g * T, (b[2] - a[2]) / T];
+/** Turns a long body's own axis (y) along d. */
+export function along(d: V3): Q4 { const L = len(d) || 1, u: V3 = [d[0] / L, d[1] / L, d[2] / L], w = 1 + u[1]; if (w < 1e-6) return [1, 0, 0, 0]; const m = Math.hypot(u[2], u[0], w); return [u[2] / m, 0, -u[0] / m, w / m]; }

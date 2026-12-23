@@ -89,7 +89,7 @@ export function PersonCondition({ hp, list, bow, out = false, describesLeg = fal
   const { rows, blocked, penalties } = bodyChart(list, bow, kind);
   // The movement effect comes first when a leg is injured. Keep any arm effect visible.
   const remaining = (describesLeg ? penalties.slice(1) : penalties).map(effect =>    animal === 'bear' && effect === 'slower to bite' ? 'slower to swipe' : effect);
-  const status = kind === 'golem' ? (out ? 'Collapsed' : hp <= .34 ? 'Core failing' : hp <= .67 ? 'Fractured' : hp < 1 ? 'Chipped' : 'Whole') : out ? 'Fallen' : hp <= .34 ? 'Critical' : rows.some(r => r.state === 'hurt') ? 'Wounded' : rows.length ? 'Bandaged' : hp < 1 ? 'Hurt' : 'Unhurt';
+  const status = kind === 'golem' ? (out ? 'Collapsed' : rows.some(r => r.detail === 'Broken off') ? 'Maimed' : hp <= .34 ? 'Core failing' : hp <= .67 ? 'Fractured' : hp < 1 ? 'Chipped' : 'Whole') : out ? 'Fallen' : hp <= .34 ? 'Critical' : rows.some(r => r.state === 'hurt') ? 'Wounded' : rows.length ? 'Bandaged' : hp < 1 ? 'Hurt' : 'Unhurt';
   return <>
     <Diagram kind={kind} portrait={animal ?? portraitFor(type, id)} inactive={out} hp={out ? 0 : hp} rows={rows} status={status} warning={out || hp <= .34} />
     {blocked > 0 && <p className="dim">Shield caught {blocked === 1 ? 'one arrow' : `${blocked} arrows`}</p>}

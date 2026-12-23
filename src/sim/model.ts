@@ -240,6 +240,7 @@ export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (/^slick-plank-\d+$/.test(id)) return 'Oil slick ' + id.slice(12).padStart(2,'0');
   if (/^(ashlar|chip)-/.test(id)) return 'Loose stone';
+  if (id.startsWith('limb-')) return `The golem’s broken ${id[5] === 'a' ? 'arm' : 'leg'}`;
   if (id === 'bell') return 'Bell';
   if (id === 'east-bell') return 'East bell';
   const m = /^(frame-)?([a-z]+)-(\d+)([a-z]*)$/.exec(id);
