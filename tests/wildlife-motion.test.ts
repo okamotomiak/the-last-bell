@@ -347,6 +347,19 @@ test('a dog that already has its opponent in reach bites again from where it sta
   }
 });
 
+test('a dog that has its opponent in reach walks in for the next bite and does not glide in on four paws at once',async()=>{
+  let glides=0,seen=0;const a=new Float32Array(POSE),b=new Float32Array(POSE);
+  for(const foe of ['scout','squad','zombies','troll'] as const){
+    const r=fight('dog',foe),s=await stage('dog',r),end=(s.idx.down.get(s.b.id)??Infinity)-60;
+    for(const e of s.idx.exchanges)if(e.from===s.b.slot&&e.result==='windup'&&e.tick<end){
+      const hit=s.idx.exchanges.find(x=>x.from===e.from&&x.result!=='windup'&&x.tick>e.tick);
+      if(!hit||hit.tick-e.tick>45||!pose(r,e.from,e.tick,frameAt(r,e.tick),a)||!pose(r,hit.to,e.tick,frameAt(r,e.tick),b)||Math.hypot(a[0]-b[0],a[2]-b[2])>.78)continue;
+      let was:T.Vector3[]|undefined;for(let t=hit.tick-14;t<=hit.tick;t++){s.draw(t);const now=s.balls.map(i=>s.joint(i));if(was){seen++;if(now.every((v,i)=>Math.hypot(v.x-was![i].x,v.z-was![i].z)>.02))glides++}was=now}
+    }
+  }
+  assert.ok(seen>30&&glides<.4*seen,`all four paws move along the ground at once in ${glides} of ${seen} ticks`);
+});
+
 test('a dog that bites shakes its head, not its whole body, and hops back as it lets go',async()=>{
   const r=fight('dog','scout'),s=await stage('dog',r),pelvis=s.mesh.skeleton.bones.findIndex(b=>b.name==='pelvis'),head=s.motion.rig('dog',s.mesh).id.head,foe=new Float32Array(POSE);
   const hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.result==='hit')!,far=(t:number)=>{s.draw(t);const q=s.joint(pelvis);pose(r,hit.to,t,frameAt(r,t),foe);return Math.hypot(q.x-foe[0],q.z-foe[2])};
