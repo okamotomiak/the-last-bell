@@ -44,11 +44,11 @@ export function dornakScene(g: Show, only: string) {
         const [out, up, round] = descent(Math.min(1, u), px, side, DECK - s.sunk), turn = Math.min(1, far * 1.2);
         put([out + side * far * 1.1 * turn, up, pz + far * .5 * turn], s.yaw - side * Math.PI / 2 * round + side * 2.7 * ease(turn)); a[8] = u < 1 ? ANIM.climb + u * .999 : 0;
       } else if (late) { // each his own way, and none of them up into the air: one headlong over the low front corner, one forward over the front rail and round onto his back, one off his feet and out sideways into the gap the platform leaves
-        const [out, along, up, turn, rest] = [[2.3, 2.7, .9, .4, 2.6], [1.7, 2.9, 1.1, 2.4, 2.1], [3.9, .3, .7, -1.5, 3.1]][i];
+        const [out, along, up, turn, rest] = [[2.3, 2.7, .5, .4, 60], [1.7, 2.9, .6, 2.4, 60], [3.9, .3, .4, -1.5, 60]][i];
         const h = DECK - s.sunk, T1 = (up + Math.sqrt(up * up + 19.6 * (h + .63))) / 9.8, w = Math.min(late, T1), far = w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1))), y = s.yaw + turn * ease(w / T1);
         put([px + side * out * far, Math.max(late < T1 + rest + .6 ? -.63 : 0, h + up * w - 4.9 * w * w), pz + along * far], y); a[8] = 0;
-        // his feet stay behind at the rail, so he goes over it head first, toward where he flies. Then he lies, and gets up again
-        const lie = 1.5 * Math.min(1, w / T1) ** 1.3 * (1 - ease((late - T1 - rest) / .7)), L = Math.hypot(out, along), dx = (side * out * cos + along * sin) / L, dz = (along * cos - side * out * sin) / L, h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6];
+        // his feet stay behind at the rail, so he goes over it head first, toward where he flies. Then he lies stunned
+        const lie = 1.5 * Math.min(1, w / T1) ** .8 * (1 - ease((late - T1 - rest) / .7)), L = Math.hypot(out, along), dx = (side * out * cos + along * sin) / L, dz = (along * cos - side * out * sin) / L, h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6];
         a[3] = h2 * (dz * cy + dx * sy); a[4] = c2 * sy; a[5] = h2 * (dz * sy - dx * cy); a[6] = c2 * cy; if (lie > .01) a[1] = Math.max(a[1], .26 + .63 * Math.cos(lie)); }
     });
   });

@@ -2,13 +2,14 @@
 // All from the beast's own deed and stride, so any moment can be drawn from cold.
 import * as T from 'three';
 import { hash } from '../../sim/math.ts';
-import { DEED, LANDS, POSTS, type Deed } from '../../sim/dornak.ts';
+import { DECK, DEED, LANDS, POSTS, type Deed } from '../../sim/dornak.ts';
 import { HZ } from '../../sim/tune.ts';
 import type { WorkPose } from './work.ts';
+import { HIGH } from './dornakDeck.ts';
 
 const { smoothstep: s, clamp } = T.MathUtils, TAU = Math.PI * 2;
 /** The rail round the platform, measured from the recorded body: how far to the side, behind, ahead, and how high. */
-export const RAIL = [.75, 2.84, -1.25, .45] as const;
+export const RAIL = [.75, DECK + HIGH - .03, -1.25, .45] as const;
 /** While its rules have them hold on: from and to which part of a deed. */
 const HOLD: Partial<Record<Deed, [number, number]>> = { ram: [.3, .85], toss: [.3, .8], bellow: [0, .6] };
 /** What a beast is doing under them. */
@@ -55,7 +56,7 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
 /** Riding on while it walks: he gives at the knees at every footfall and leans against the roll, each in his own time. */
 export function sway(b: Under, x: number, z: number, out: Float32Array) {
   const post = postAt(x, z), a = TAU * b.phase - [.35, .75, 1.3][post], k = clamp(b.going, 0, 1), big = [1, .8, 1.25][post];
-  // low over bent knees, the body held up against the way the platform goes
-  out[0] = [-.05, .07, -.02][post] + .08 * k * big * Math.sin(2 * a + .6); out[1] = .13 * k * big * Math.sin(a); out[2] = [.26, .36, .3][post] + k * (.03 + .05 * Math.sin(2 * a)) * big;
+  // one easy, one low over bent knees, one upright with his back to the rail
+  out[0] = [-.03, .13, -.07][post] + .08 * k * big * Math.sin(2 * a + .6); out[1] = .13 * k * big * Math.sin(a); out[2] = [.08, .27, .02][post] + k * (.05 + .05 * Math.sin(2 * a)) * big;
   return out;
 }
