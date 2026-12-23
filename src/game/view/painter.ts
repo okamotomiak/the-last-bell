@@ -369,7 +369,7 @@ export class Painter {
     if(animal(species)){
       const floor=b.animal ? sole(a,d) : P.y-d[1]/2;
       const wounds=this.idx && b.animal ? activeWounds(this.idx,b.id,s.tick,this.injuries) : [];
-      if(this.wildlife.draw(species,b,a,floor,speed,s.tick,seed,pen.ghost,pen.heat,!!pen.sel,s.rec,this.idx,
+      if(this.wildlife.draw(species,b,a,floor,s.tick,seed,pen.ghost,pen.heat,!!pen.sel,s.rec,this.idx,
         wounds,this.people.blood,this.people.gore,this.people.dogJaws))return;
       if(!b.animal){
         const r=species==='bear'?.34:.25;

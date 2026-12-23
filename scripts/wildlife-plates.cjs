@@ -1,4 +1,4 @@
-// Offline only. Run with Node, Playwright and Chrome after pack-wildlife.mjs or pack-bear.mjs.
+// Offline only. Run with Node, Playwright and Chrome after pack-beasts.mjs. With `dog` or `bear`, only that one.
 // Render once for colour and once for visible surface IDs. The nearest surface
 // wins even where the near leg hides the far leg. Cell order matches PARTS.
 const {chromium}=require('playwright');
@@ -19,25 +19,25 @@ async function render(page, key){
     const rim=new T.DirectionalLight(0xffcd83,3);
     rim.position.set(-3,4,-2);
     scene.add(rim);
-    const h=dog?.65:1.24, y=dog?.47:.72;
+    const h=dog?.68:1.24, y=dog?.36:.72;
     const c=new T.OrthographicCamera(-h,h,h,-h,.01,50);
     c.position.set(3,y+.72,3.65);
-    c.lookAt(0,y,dog?.1:0);
+    c.lookAt(0,y,dog?-.05:0);
     function png(){
       r.render(scene,c);
       return r.domElement.toDataURL().split(',')[1];
     }
     const colour=png();
     mesh.material=new T.ShaderMaterial({
-      uniforms:{cut:{value:dog?new T.Vector3(.425,.42,.06):new T.Vector3(.68,.65,-.28)}},
+      uniforms:{cut:{value:dog?new T.Vector3(.45,.32,.05):new T.Vector3(.68,.65,-.28)}},
       vertexShader:`varying vec3 p;
         void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader:`varying vec3 p;
         uniform vec3 cut;
         void main(){
           float slot=2.;
-          if(p.y<cut.y) slot=(p.z>cut.z?3.:5.)+float(p.x<0.);
-          else if(p.z>cut.x && p.y>cut.y*1.45) slot=1.;
+          if(p.y<cut.y${dog?' && p.z>-.46':''}) slot=(p.z>cut.z?3.:5.)+float(p.x<0.);
+          else if(p.z>cut.x && p.y>cut.y*${dog?'1.3':'1.45'}) slot=1.;
           gl_FragColor=vec4(slot/255.,0.,0.,1.);
         }`
     });
@@ -45,10 +45,8 @@ async function render(page, key){
     r.dispose();
     return [colour,ids];
   },key);
-  if(key==='bear'){
-    await sharp(Buffer.from(colour,'base64')).trim({threshold:6}).resize(146,146,{fit:'contain',background:'#0000'})
-      .extend({top:7,left:7,bottom:7,right:7,background:'#0000'}).webp({quality:93}).toFile('public/ui/icons/shop-bear.webp');
-  }
+  await sharp(Buffer.from(colour,'base64')).trim({threshold:6}).resize(146,146,{fit:'contain',background:'#0000'})
+      .extend({top:7,left:7,bottom:7,right:7,background:'#0000'}).webp({quality:93}).toFile('public/ui/icons/shop-'+key+'.webp');
   const rgba=await sharp(Buffer.from(parts,'base64')).ensureAlpha().raw().toBuffer();
   const size=320;
   const layers=[{input:await sharp(Buffer.from(colour,'base64')).resize(size).png().toBuffer(),left:0,top:0}];

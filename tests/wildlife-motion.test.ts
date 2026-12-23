@@ -1,129 +1,175 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import {bench,openDesign} from '../src/game/designer.ts';
 import {applyTest,DesignTest} from '../src/game/designerTest.ts';
 import {starterPlans} from '../src/game/starterPlans.ts';
-import {frameAt,indexOf,newRecording,pose,POSE} from '../src/game/recording.ts';
-import {AnimalMotion,mouth,type AnimalModel} from '../src/game/view/animalMotion.ts';
+import {frameAt,newRecording,pose,POSE} from '../src/game/recording.ts';
+import {mouth} from '../src/game/view/animalMotion.ts';
+import {strideAt} from '../src/game/view/beastGait.ts';
 import {dogPose} from '../src/game/view/dogPose.ts';
 import {Duels} from '../src/game/view/duels.ts';
-import {loader} from '../src/game/view/gltf.ts';
+import {path,stage} from './beasts.ts';
 
 await R.init();
-for(const k of ['dog','bear'] as const){
-  test(k+' uses the packed poses at contact, on rewind and when falling',async t=>{
-    // Exercise the real exported morph targets without decoding textures in Node.
-    const bytes=readFileSync(new URL('../public/actors/'+k+'.glb',import.meta.url));
-    const end=20+bytes.readUInt32LE(12);
-    const gltf=JSON.parse(bytes.toString('utf8',20,end));
-    gltf.materials=[{}];
-    bytes.write(JSON.stringify(gltf).padEnd(end-20),20,end-20);
-    const {scene}=await loader.parseAsync(Uint8Array.from(bytes).buffer,'');
-    const mesh=scene.children[0] as AnimalModel;
-    if(k==='bear'){
-      const weights=mesh.morphTargetInfluences!, names=mesh.morphTargetDictionary!;
-      assert.equal(weights.length,35);
-      assert.ok(weights.slice().every(w=>w===0),'load the rest mesh before the first animation update');
-      const at=(name:string,i:number)=>{
-        weights.fill(0);
-        weights[names[name]]=1;
-        return mesh.getVertexPosition(i,new T.Vector3());
-      };
-      const nose=mesh.userData.muzzle;
-      assert.ok(at('look',nose).distanceTo(at('breath',nose))>.1);
-      assert.ok(at('pin',nose).y<.5 && at('withdraw',nose).y>1);
-      for(const [side,sign] of [['L',1],['R',-1]] as const){
-        const base=mesh.geometry.attributes.position;
-        const toes:number[]=[];
-        for(let i=0;i<base.count;i++){
-          if(base.getY(i)<.09 && base.getZ(i)>.18 && base.getX(i)*sign>0)toes.push(i);
-        }
-        assert.ok(toes.length>10);
-        const center=(pose:string)=>toes.reduce((v,i)=>v.add(at(pose,i)),new T.Vector3()).divideScalar(toes.length);
-        assert.ok(center('look').y<.1,'looking around must leave paws planted');
-        assert.ok(center('wind'+side).x*sign>.45);
-        assert.ok(center('strike'+side).z>1.2 && center('strike'+side).y>.75);
-        assert.ok(center('follow'+side).x*sign<0,'swipe must cross the midline');
+const HZ=60;
+type Stage=Awaited<ReturnType<typeof stage>>;
+/** Everything drawn: every joint and where the model stands. */
+const picture=(s:Stage)=>[...s.mesh.skeleton.bones.flatMap(b=>b.matrixWorld.toArray()),...s.mesh.matrix.toArray()];
+/** The hardest jerk of any joint, in metres per tick per tick. */
+function jerk(s:Stage,from:number,to:number,joints=s.mesh.skeleton.bones.map((_,i)=>i)){
+  const back=joints.map(()=>[new T.Vector3(),new T.Vector3()]);
+  let worst=0;
+  for(let t=from;t<=to;t++){
+    s.draw(t);
+    joints.forEach((j,i)=>{
+      const [a,b]=back[i],c=s.joint(j);
+      if(t>from+1)worst=Math.max(worst,a.add(c).addScaledVector(b,-2).length());
+      back[i]=[b,c];
+    });
+  }
+  return worst;
+}
+const line=(k:'dog'|'bear',v:number)=>path(k,600,t=>[-10+v*t/HZ,0,Math.PI/2]);
+
+for(const [k,speeds] of [['dog',[1.05,2.04,2.4,3.5,4.85]],['bear',[.8,1.28,2,2.7]]] as const){
+  test(k+' keeps every planted paw on its spot at the speeds of the game',async()=>{
+    for(const v of speeds){
+      const s=await stage(k,line(k,v)),down=s.balls.map(()=>null as T.Vector3|null);
+      let worst=0;
+      for(let t=180;t<420;t++){
+        s.draw(t);
+        const {paw}=s.steps(t);
+        s.balls.forEach((j,i)=>{
+          if(paw[i].air>=0){down[i]=null;return}
+          const at=s.joint(j);
+          assert.ok(at.y<.075,'a paw that carries weight is on the ground');
+          const from=down[i]??=at;
+          worst=Math.max(worst,Math.hypot(at.x-from.x,at.z-from.z));
+        });
       }
-      weights.fill(0);
+      assert.ok(worst<.006,k+' at '+v+' m/s slides '+(worst*100).toFixed(2)+' cm');
+      // The drawn sole must agree: a paw in mid swing clears the ground instead of scraping along it.
+      const g=s.mesh.geometry.attributes.position,q=new T.Vector3(),soles:number[][]=[[],[],[],[]];
+      for(let i=0;i<g.count;i++)if(g.getY(i)<(k==='dog'?.03:.05))soles[(g.getZ(i)<0?2:0)+(g.getX(i)<0?1:0)].push(i);
+      for(let t=200;t<320;t++){
+        s.draw(t);
+        s.steps(t).paw.forEach((p,i)=>{
+          if(p.air<.3||p.air>.7)return;
+          for(const j of soles[i])assert.ok(s.mesh.getVertexPosition(j,q).applyMatrix4(s.mesh.matrix).y>.015,k+' scrapes a paw at '+v+' m/s');
+        });
+      }
     }
-    const m=new AnimalMotion(),a=new Float32Array(POSE);
+  });
+}
+
+test('the order of the paws belongs to the speed',async()=>{
+  const beats=async(k:'dog'|'bear',v:number)=>{
+    const s=await stage(k,line(k,v)),was=[false,false,false,false],land:number[][]=[[],[],[],[]];
+    let flight=0,most=0;
+    for(let t=200;t<440;t+=.5){
+      const {paw}=s.steps(t),up=paw.filter(p=>p.air>=0).length;
+      paw.forEach((p,i)=>{if(p.air<0&&was[i])land[i].push(t);was[i]=p.air>=0});
+      if(up===4)flight++;
+      most=Math.max(most,up);
+    }
+    const stride=(land[2].at(-1)!-land[2][0])/(land[2].length-1);
+    const phase=land.map(l=>{const d=(l.find(t=>t>=land[2][0])!-land[2][0])/stride;return d-Math.floor(d+.05)});
+    return {phase,flight:flight/480,most,length:stride/HZ*v};
+  };
+  const walk=await beats('dog',1.05),trot=await beats('dog',2.4),run=await beats('dog',4.85),bear=await beats('bear',1.28);
+  for(const w of [walk,bear]){
+    // Left hind, left fore, right hind, right fore, evenly, with at least two paws always down.
+    [.24,.74,0,.5].forEach((want,i)=>assert.ok(Math.abs(w.phase[i]-want)<.06,'walk '+w.phase));
+    assert.equal(w.flight,0);assert.ok(w.most<=2);
+  }
+  assert.ok(Math.abs(trot.phase[0]-.5)<.06 && Math.abs(trot.phase[3]-.5)<.06 && Math.abs(trot.phase[1]-(trot.phase[1]>.5?1:0))<.06,'trot '+trot.phase);
+  assert.ok(trot.flight>.05,'a trot springs off the ground');
+  assert.ok(run.phase[3]>.06 && run.phase[1]>run.phase[3]+.2 && run.phase[0]>run.phase[1]+.06,'gallop '+run.phase);
+  assert.ok(run.flight>.15 && Math.abs(run.length-strideAt('dog',4.85,2))<.05);
+});
+
+test('dog and bear pass through all their gaits without a jump',async()=>{
+  for(const [k,top] of [['dog',4.85],['bear',2.7]] as const){
+    const x=[0];
+    for(let t=1;t<=900;t++)x.push(x[t-1]+top*(t<450?t/450:Math.max(0,1-(t-450)/300))/HZ);
+    const s=await stage(k,path(k,900,t=>[-10+x[t],0,Math.PI/2]));
+    const worst=jerk(s,3,880);
+    assert.ok(worst<.1,k+' '+worst);
+    s.draw(333);
+    const at=picture(s);
+    s.draw(870);s.draw(20);s.draw(333);
+    assert.deepEqual(picture(s),at,'the same picture after rewinding');
+  }
+});
+
+for(const k of ['dog','bear'] as const){
+  test(k+' strikes on the recorded tick, looks the same on rewind and falls onto the ground',async t=>{
     const bp=openDesign(starterPlans().find(p=>p.icon==='shop-'+k)!.plan);
     if(typeof bp==='string')assert.fail(bp);
     const d=new DesignTest(R,bp,[0,0,4.5]);
     t.after(()=>d.free());
     const r=newRecording(1,bp,bench);
     applyTest(r,d.advance(880));
-    const b=r.bodies.find(x=>x.animal===k)!,idx=indexOf(r);
-    const hit=idx.exchanges.find(e=>e.from===b.slot&&e.result==='hit')!;
+    const s=await stage(k,r),{mesh,idx,b}=s,hit=idx.exchanges.find(e=>e.from===b.slot&&e.result==='hit')!;
     assert.ok(hit);
-    const sample=(tick:number,gore=true)=>{
-      assert.ok(pose(r,b.slot,tick,frameAt(r,tick),a));
-      const stamp=m.apply(mesh,k,b,a,0,1,tick,.32,r,idx,[],gore);
-      mesh.updateMatrix();
-      return {stamp,weights:mesh.morphTargetInfluences!.slice(),matrix:mesh.matrix.toArray()};
-    };
-    const weight=(name:string)=>mesh.morphTargetInfluences![mesh.morphTargetDictionary![name]];
-    const contact=sample(hit.tick);
-    assert.equal(contact.stamp,hit.tick);
-    assert.ok(weight(k==='dog'?'bite':hit.bear==='rush'?'drive':'strikeL')>.99);
+    const v=new T.Vector3(),foe=new Float32Array(POSE),muzzle=()=>mesh.getVertexPosition(mesh.userData.muzzle,new T.Vector3()).applyMatrix4(mesh.matrix);
+    const gapTo=(tick:number)=>{pose(r,hit.to,tick,frameAt(r,tick),foe);return muzzle().setY(foe[1]).distanceTo(v.set(foe[0],foe[1],foe[2]))};
+    assert.equal(s.draw(hit.tick),hit.tick);
+    const contact=picture(s);
+    assert.ok(jerk(s,hit.tick-40,hit.tick+100)<.15,'no jump through the blow');
     if(k==='dog'){
-      const pos=new T.Vector3().setFromMatrixPosition(mouth(mesh,new T.Matrix4(),hit.tick,contact.stamp));
-      const jaw=mesh.getVertexPosition(mesh.userData.muzzle,new T.Vector3()).applyMatrix4(mesh.matrix);
-      assert.ok(Math.abs(jaw.distanceTo(pos)-.019)<1e-5);
-      const duels=new Duels(),foe=new Float32Array(POSE);
-      const pads=()=>{
-        const g=mesh.geometry.attributes.position,low=[Infinity,Infinity,Infinity,Infinity];
-        for(let i=0;i<g.count;i++){
-          if(g.getY(i)>.08 || Math.abs(g.getX(i))<.058)continue;
-          const paw=(g.getZ(i)>0?2:0)+(g.getX(i)>0?1:0);
-          low[paw]=Math.min(low[paw],mesh.getVertexPosition(i,jaw).applyMatrix4(mesh.matrix).y);
-        }
-        return low;
-      };
-      sample(hit.tick-6);
-      assert.ok(weight('spring')>.5 && weight('gape')>.7);
-      assert.ok(pads().every(y=>y>.08 && y<.5),'four paws leave the ground');
-      const tug=sample(hit.tick+7);
-      assert.ok(weight('brace')>.85 && weight('catch')>.98);
-      assert.ok(pads().every(y=>Math.abs(y)<.023),'plant both pairs of paws during the pull');
+      const stamp=s.draw(hit.tick,true),pos=new T.Vector3().setFromMatrixPosition(mouth(mesh,new T.Matrix4(),hit.tick,stamp));
+      assert.ok(Math.abs(muzzle().distanceTo(pos)-.019)<1e-5);
+      const pads=()=>s.balls.map(j=>s.joint(j).y-mesh.userData.rest[j*3+1]);
+      s.draw(hit.tick-6);
+      assert.ok(pads().every(y=>y>.06 && y<.5),'four paws leave the ground '+pads());
+      const duels=new Duels();
       for(const age of [0,3,7,11]){
-        const tick=hit.tick+age,fi=frameAt(r,tick);
-        sample(tick,false);
-        assert.ok(pose(r,hit.to,tick,fi,foe));
-        duels.prepare(r,idx,tick,fi);
-        const bite=duels.get(hit.to)?.bite;
-        assert.equal(bite?.hold,1);
-        assert.equal(weight('bite'),1);
-        if(age===7)assert.ok(bite!.pull>.95);
-        mesh.getVertexPosition(mesh.userData.muzzle,jaw).applyMatrix4(mesh.matrix);
-        const distance=Math.hypot(jaw.x-foe[0],jaw.z-foe[2]);
-        assert.ok(distance>.09 && distance<.22 && jaw.y>.34 && jaw.y<.7,'stay at the near leg');
+        const tick=hit.tick+age;
+        s.draw(tick);
+        const distance=gapTo(tick),{y}=muzzle();
+        assert.ok(distance>.09 && distance<.22 && y>.34 && y<.7,'stay at the near leg '+age+' '+distance+' '+y);
+        if(age===7)assert.ok(pads().every(y=>Math.abs(y)<.023),'plant both pairs of paws during the pull '+pads());
+        duels.prepare(r,idx,tick,frameAt(r,tick));
+        assert.equal(duels.get(hit.to)?.bite?.hold,1);
       }
-      sample(hit.tick+15);
-      assert.ok(weight('gape')>.7,'open before moving away');
-      sample(hit.tick+20);
-      assert.equal(weight('bite'),0);
-      assert.deepEqual(sample(hit.tick+7),tug,'direct seek into a pull');
+      s.draw(hit.tick+20);
+      {const free=gapTo(hit.tick+20);assert.ok(free>.24,'it lets go '+free)}
+    }else{
+      const paws=()=>[0,1].map(i=>s.joint(s.balls[i]));
+      s.draw(hit.tick);
+      assert.ok(paws().every(q=>q.y>.6),'it rears on to its opponent with both paws');
+      s.draw(hit.tick+50);
+      assert.ok(muzzle().y<.6 && paws().every(q=>q.y<.5),'and holds it down');
     }
-    sample(hit.tick+90);
-    assert.deepEqual(sample(hit.tick),contact);
-    assert.deepEqual(sample(hit.tick,false),contact);
+    s.draw(hit.tick+90);s.draw(hit.tick);
+    assert.deepEqual(picture(s),contact);
     idx.down.set(b.id,hit.tick);
-    for(const age of [0,12,25,36,48,60,75]){
-      sample(hit.tick+age,false);
-      const v=new T.Vector3();
+    for(const age of [0,12,25,36,48,60,75,140]){
+      s.draw(hit.tick+age);
       let min=Infinity;
       for(let i=0;i<mesh.geometry.attributes.position.count;i++)
         min=Math.min(min,mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrix).y);
-      assert.ok(Math.abs(min)<.025,'ground error at '+age+' ticks = '+min);
+      assert.ok(Math.abs(min)<.03,'ground error at '+age+' ticks = '+min);
     }
-    assert.equal(weight('rest'),1);
+    const back=mesh.skeleton.bones.findIndex(q=>q.name==='chest');
+    assert.ok(s.joint(back).y<(k==='dog'?.25:.55),'it lies on its side');
   });
 }
+
+test('the bear swings its paw from outside the shoulder across to the far side',async()=>{
+  // An unaimed swing of 72 ticks: the paw lands at 55% of it.
+  const s=await stage('bear',path('bear',420,t=>[0,0,0,t<300||t>=372?0:1+(t-300)/72]));
+  const near=(u:number)=>{s.draw(300+Math.round(u*72));return [0,1].map(i=>s.joint(s.balls[i]))};
+  const hand=near(.55)[0].z>near(.55)[1].z?0:1,sign=hand?-1:1;
+  const wind=near(.31)[hand],blow=near(.55)[hand],through=near(.68)[hand];
+  assert.ok(wind.x*sign>.42 && wind.y>.6,'drawn back wide and high '+wind.toArray());
+  assert.ok(blow.z>1.05 && blow.y>.7,'out in front at the blow '+blow.toArray());
+  assert.ok(through.x*sign<0,'across the middle '+through.toArray());
+  assert.ok(near(.31).length && s.joint(s.balls[2]).y<.08 && s.joint(s.balls[3]).y<.08,'it rears on planted hind paws');
+});
 
 test('only a confirmed dog bite can pull a standing opponent within reach',()=>{
   const hit={tick:110,to:2,from:3,bash:false,pos:[0,0,0],result:'hit'} as const;
