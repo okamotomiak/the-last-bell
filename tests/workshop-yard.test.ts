@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bench, blank, designPlan, parts, setPart, stock, locate, join, joints } from '../src/game/designer.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
-import { landAt, landUnder, nearbyFit, trail, workCentre, yardFit } from '../src/game/designYard.ts';
+import { clearStart, landAt, landUnder, nearbyFit, testSite, trail, workCentre, yardFit } from '../src/game/designYard.ts';
 import { toolHelp, controlHint } from '../src/game/ui/designHints.ts';
 import { jointOptions, jointValue, jointHelp, jointHint } from '../src/game/ui/jointHelp.ts';
 import { connect, drawWire, setLine } from '../src/game/ropeEditor.ts';
-import { cost, wireError, wirePoints, type Blueprint } from '../src/sim/model.ts';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { DesignTest } from '../src/game/designerTest.ts';
+import { HZ } from '../src/sim/tune.ts';
+import { inRect, cost, wireError, wirePoints, type Blueprint } from '../src/sim/model.ts';
 
 function check(value: Blueprint | string) {
   if (typeof value === 'string') assert.fail(value);
@@ -181,4 +184,29 @@ test('On a cliff the tripwire stakes stand at its foot, and the cord goes over t
   };
   assert.equal(wired(3, 1), null);
   assert.match(wireError({ ...draft.pieces[0], x: yard.centre.x, z: yard.centre.z }, sc, { mode: 'wire', dx: 0, dz: 0, threshold: 150, wire: [0, 0, 3, 0] })!, /same level/);
+});
+
+test('a test in the yard keeps the raider out of its rock and water, and leaves the draft and the yard alone', async (t) => {
+  await RAPIER.init();
+  // Rock across the yard but for a gap on the left, and water behind it: the straight way from the start is shut.
+  const sc = { ...bench, moats: [{ x0: -1, x1: 9, z0: -3, z1: -1 }], terrain: [{ c: [4, 1.5, 1] as [number, number, number], h: [6, 1.5, 0.5] as [number, number, number] }] };
+  const draft = post(-1, -4), there = post(3, 5), kept = structuredClone({ draft, there });
+  const yard = { bp: there, sc, centre: { x: 1, z: 0 }, floor: 0 }, site = testSite(draft, yard);
+  assert.deepEqual({ draft, there }, kept);
+  assert.deepEqual(site.bp.pieces.map((p) => [p.id === 'post-1', p.x, p.z]), [[true, 0, -4], [false, 3, 5]]);
+  assert.equal(new Set(site.bp.fastenings.map((f) => f.id)).size, 2);
+  assert.ok(site.bp.fastenings.every((f) => site.bp.pieces.some((p) => p.id === f.a)));
+  assert.deepEqual(clearStart(site, [0, 0, 4]), [0, 0, 4]);
+  const moved = clearStart(site, [2, 0, 1])!; assert.ok(moved && Math.abs(moved[2] - 1) > 0.5, 'not inside the rock');
+  const run = new DesignTest(RAPIER, site.bp, [1, 0, 4], 'scout', site.sc); t.after(() => run.free());
+  let left = 9;
+  for (let i = 0; i < 14 * HZ; i += 6) {
+    run.advance(6);
+    for (const u of run.sim.units.raiders) {
+      left = Math.min(left, u.x);
+      assert.ok(!sc.moats.some((m) => inRect(m, u.x, u.z, -0.4)) || u.y > 0.5, 'never walks on the water');
+      assert.ok(!(u.x > -1.8 && Math.abs(u.z - 1) < 0.4 && u.y < 2), 'never walks through the rock');
+    }
+  }
+  assert.ok(left < -1.8, 'went round by the gap');
 });

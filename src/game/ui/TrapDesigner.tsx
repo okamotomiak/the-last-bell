@@ -1,7 +1,7 @@
 'use client';
 import { cuttingList } from '../assembly.ts';
 import { starterPlans } from '../starterPlans.ts';
-import { nearbyFit, workCentre, yardFit, type Centre } from '../designYard.ts';
+import { clearStart, nearbyFit, testSite, workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, type Change } from '../workshopEdits.ts';
@@ -12,7 +12,7 @@ import { buildLock, constructionIssue, priceOf, priceText, tieLock } from '../..
 import { useGame } from '../store.ts';
 import { Cost } from './Long.tsx';
 import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.ts';
-import { blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, mechanismParts, type Stock } from '../designer.ts';
+import { bench, blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, mechanismParts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { testLimit, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
@@ -470,7 +470,20 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   function run(raider = withScout) {
     if (!built || test.busy) return;
     chooseArea(false);
-    const issue = raider && scoutError(bp, scout);
+    // With the yard shown the test runs in it, so its rock, water, walls and people all count. Cost and banned materials don't.
+    const place = yard ?? film?.site?.yard;
+    const clash = place && yardFit(bp, place.bp, { ...place.sc, allowed: bench.allowed, budget: null, stoneSupply: Infinity }, place.centre).error;
+    if (clash) return warn(clash + '. Move the trap, or hide the yard to test on open ground.');
+    const site = place && testSite(bp, place);
+    let start = scout;
+    if (site && raider) {
+      const spot = clearStart(site, scout);
+      if (spot && (spot[0] !== scout[0] || spot[2] !== scout[2])) {
+        setScout((start = spot));
+        message('The raider starts on the nearest clear ground.');
+      }
+    }
+    const issue = raider && (site ? (clearStart(site, start) ? null : 'No clear ground near the raider start. Pick another spot with Raider start.') : scoutError(bp, start));
     if (issue) {
       if (testing) test.stop();
       activate('entry');
@@ -480,7 +493,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     activate('select');
     arrive(raider);
     scissors(false);
-    test.start(bp, raider ? scout : undefined, opponent);
+    test.start(bp, raider ? start : undefined, opponent, site);
   }
   function stop() {
     test.stop();

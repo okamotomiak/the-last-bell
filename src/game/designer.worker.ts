@@ -7,7 +7,7 @@ self.onmessage = async ({ data }: MessageEvent<TestCommand>) => {
     await ready;
     if ('start' in data) {
       test?.free();
-      test = new DesignTest(RAPIER, data.start, data.scout, data.opponent);
+      test = new DesignTest(RAPIER, data.start, data.scout, data.opponent, data.sc);
       self.postMessage(test.advance(0));
     } else if (test) self.postMessage(test.advance(data.steps, data.snip));
   } catch (e) {

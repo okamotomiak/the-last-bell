@@ -1,4 +1,4 @@
-import { groundUnder, obb, pieceLabel, surfaceAt, TOUCH, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
+import { groundUnder, obb, pieceLabel, surfaceAt, TOUCH, unitError, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
 import type { BuildingSupplies } from '../sim/village.ts';
 import { previewTrap, trapFoot } from './trapPlans.ts';
 import { round } from './designer.ts';
@@ -73,6 +73,37 @@ export function yardFit(
     return { ...result, floor, error, conflict: [first, other] };
   }
   return { ...result, floor, conflict: undefined };
+}
+
+/** A test inside the yard, in the yard's own coordinates. `at` is where the middle of the bench is. */
+export type Site = { bp: Blueprint; sc: Scenario; at: V3; yard: Yard };
+/** The draft standing in the yard with everything that is already there, but without its raiders or its rules.
+ * The draft keeps its names, so ropes can still be picked and cut. The yard's parts are renumbered instead. */
+export function testSite(draft: Blueprint, yard: Yard): Site {
+  const { centre: c, floor } = yard, taken = [...draft.pieces, ...draft.fastenings, ...draft.units].map((p) => +(/(\d+)$/.exec(p.id)?.[1] ?? 0));
+  const base = Math.max(500, ...taken), own = new Map<string, string>();
+  for (const p of [...yard.bp.pieces, ...yard.bp.units]) own.set(p.id, p.id.replace(/\d+$/, (n) => String(+n + base)));
+  for (const f of yard.bp.fastenings) own.set(f.id, 'yard-' + f.id);
+  const there: Blueprint = JSON.parse(JSON.stringify(yard.bp), (_, v) => (typeof v === 'string' ? own.get(v) ?? v : v));
+  delete there.rigMotion;
+  return {
+    yard, at: [c.x, floor, c.z],
+    bp: { ...there,
+      pieces: [...draft.pieces.map((p) => ({ ...p, x: round(p.x + c.x), y: round(p.y + floor), z: round(p.z + c.z) })), ...there.pieces],
+      fastenings: [...draft.fastenings, ...there.fastenings] },
+    // ponytail: a Long Siege yard brings its ground and walls but not its houses, which only stand while the village runs.
+    sc: { ...yard.sc, groups: [], impacts: [], engines: [], budget: null, stoneSupply: Infinity, duration: Infinity, objective: false, repel: false,
+      goal: undefined, must: undefined, village: undefined, convoy: undefined },
+  };
+}
+/** Nearest clear ground to where the raider should start, on the bench, or undefined. Raiders come in on foot, so never on a ledge. */
+export function clearStart(site: Site, from: V3): V3 | undefined {
+  const { sc, bp, at } = site, free = { ...sc, build: sc.yard, posts: false, crew: undefined };
+  const spots: V3[] = [];
+  for (let i = -32; i <= 32; i++) for (let j = -32; j <= 32; j++) spots.push([from[0] + i / 4, 0, from[2] + j / 4]);
+  const far = (p: V3) => Math.hypot(p[0] - from[0], p[2] - from[2]);
+  return spots.filter((p) => far(p) <= 8).sort((a, b) => far(a) - far(b)).find(([x, , z]) =>
+    !unitError({ id: 'scout', kind: 'guard', x: x + at[0], y: 0, z: z + at[2], yaw: 0 }, bp.pieces, bp.units, free));
 }
 
 // Search nearby grid points only on request. Keep every joint and stake in

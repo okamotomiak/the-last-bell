@@ -1,6 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation, type Out } from '../sim/sim.ts';
-import { type Blueprint, type V3 } from '../sim/model.ts';
+import { inRect, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
 import { HZ, SETTLE } from '../sim/tune.ts';
 import { addBuilt, type Recording } from './recording.ts';
 import { bench } from './designer.ts';
@@ -10,15 +10,17 @@ import { bench } from './designer.ts';
 export const testLimit = 30 * HZ;
 export type Snip = { kind: 'cord' | 'rope'|'test'|'open'|'close'|'sever'; id: string; target?:string };
 export type Opponent = 'scout' | 'squad' | 'zombies' | 'troll';
-export type TestCommand = { start: Blueprint; scout?: V3; opponent?: Opponent } | { steps: number; snip?: Snip };
+export type TestCommand = { start: Blueprint; scout?: V3; opponent?: Opponent; sc?: Scenario } | { steps: number; snip?: Snip };
 export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number> };
 export class DesignTest {
   sim: Simulation;
   start?: V3;
   opponent: Opponent;
-  constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3, opponent: Opponent = 'scout') {
+  sc: Scenario;
+  constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3, opponent: Opponent = 'scout', sc: Scenario = bench) {
     this.opponent = opponent;
-    this.sim = new Simulation(R, structuredClone(bp), bench);
+    this.sc = sc;
+    this.sim = new Simulation(R, structuredClone(bp), sc);
     this.start = scout;
   }
   advance(steps: number, cut?: Snip): Feedback {
@@ -59,7 +61,8 @@ export class DesignTest {
               [-1.5, 0.94],
               [0, 1.89],
             ]) {
-              if (Math.abs(x + u) > 9.7 || Math.abs(z + v) > 6.9) continue;
+              if (this.sc === bench ? Math.abs(x + u) > 9.7 || Math.abs(z + v) > 6.9
+                : !inRect(this.sc.yard, x + u, z + v) || this.sc.moats?.some((m) => inRect(m, x + u, z + v))) continue;
               if (
                 !s.w.intersectionWithShape(
                   { x: x + u, y: 0.98, z: z + v },
@@ -91,10 +94,10 @@ export class DesignTest {
     this.sim.free();
   }
 }
-export function applyTest(rec: Recording, { data }: Feedback) {
+export function applyTest(rec: Recording, { data }: Feedback, yard = false) {
   // The off-board bell is the scout's navigation target, not a workshop
   // part. Retain slots for frame decoding, hide only its visual assembly.
-  for (const b of data.bodies) rec.bodies[b.slot] = b.frame || b.kind === 'bell' ? { ...b, died: b.born } : b;
+  for (const b of data.bodies) rec.bodies[b.slot] = !yard && (b.frame || b.kind === 'bell') ? { ...b, died: b.born } : b;
   for (const f of data.frames) {
     if (rec.frames.at(-1)?.tick === f.tick) rec.frames.pop();
     rec.frames.push(f);

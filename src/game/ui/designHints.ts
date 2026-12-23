@@ -108,7 +108,7 @@ const buttons: Record<string, string> = {
   'Test enemy': 'Choose a soldier, a group, zombies or a troll for the next test.',
   'Raider start': toolHelp.entry,
   'Gravity only': 'Run the draft without raiders. Check for sagging, tipping and early releases.',
-  'Test with raider': 'Send the selected enemy through the draft. The reference yard stays out of the test.',
+  'Test with raider': 'Send the selected enemy through the draft. With the yard shown, the test runs in it.',
   Edit: 'Stop testing and return to the original draft.',
   'Pause test': 'Freeze the action to inspect forces or cut a line.',
   'Play test': 'Resume from the current moment.',

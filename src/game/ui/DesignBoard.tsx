@@ -42,7 +42,7 @@ import {
   type Stock,
 } from '../designer.ts';
 import { addPulley, connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
-import { bench as testSite } from '../designer.ts';
+import { bench as stressSite } from '../designer.ts';
 import { BenchHelp } from './BenchHelp.tsx';
 import { jointHelp, jointHint, jointValue, jointOptions } from './jointHelp.ts';
 import { StressScale } from './Ropes.tsx';
@@ -52,7 +52,7 @@ import type { StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import type { Yard, Centre } from '../designYard.ts';
-import { landAt, landUnder, yardFit } from '../designYard.ts';
+import { clearStart, landAt, landUnder, testSite, yardFit } from '../designYard.ts';
 import { DesignScene, YardLayer, linesAt, type Film } from './DesignScene.tsx';
 import {
   drawingSpace,
@@ -190,7 +190,6 @@ function Grid({ space, view, plane }: { space: Space; view: Viewpoint; plane: nu
 }
 export function DesignBoard(props: DesignBoardProps) {
   const {
-    bp,
     coach,
     film,
     view,
@@ -209,6 +208,8 @@ export function DesignBoard(props: DesignBoardProps) {
     warn,
     remove,
   } = props;
+  // A test in the yard has everything in the yard's coordinates, so the camera goes there instead.
+  const site = props.film?.site, bp = site?.bp ?? props.bp;
   const host = useRef<HTMLDivElement>(null);
   const [heat, showLoad] = useState<StressMode>(),
     [path, showPath] = useState(false);
@@ -226,7 +227,7 @@ export function DesignBoard(props: DesignBoardProps) {
           worker?.terminate();
         };
         worker.onerror = () => warn('Load preview unavailable. Try a test instead.');
-        worker.postMessage({ bp, scenario: testSite, path: targets ? targets.split('|') : undefined });
+        worker.postMessage({ bp, scenario: stressSite, path: targets ? targets.split('|') : undefined });
       } catch {
         warn('Load preview unavailable. Try a test instead.');
       }
@@ -246,7 +247,8 @@ export function DesignBoard(props: DesignBoardProps) {
   const snap = props.snap !== flip;
   const [moved, setMoved] = useState(false);
   const top = useMemo(() => Math.max(0, ...bp.pieces.map((p) => p.y + half(p)[1])), [bp]);
-  const frame = useMemo(() => drawingSpace(dim.w, dim.h, view, top), [view, dim, top]);
+  const bench0 = useMemo(() => drawingSpace(dim.w, dim.h, view, top), [view, dim, top]);
+  const frame = useMemo(() => (site ? drawingSpace(dim.w, dim.h, { ...view, focus: add(view.focus, site.at) }, top) : bench0), [bench0, site]);
   const { world, screen, hit, axis } = frame;
   const yard = props.yard;
   const showAll = !!props.pickArea;
@@ -262,7 +264,7 @@ export function DesignBoard(props: DesignBoardProps) {
   }
   function fitBoard() {
     if (yard && (showAll || !bp.pieces.length)) fitArea();
-    else camera(fitView(view, props.guide?.parts ?? bp.pieces, dim.w, dim.h));
+    else camera(fitView(view, props.guide?.parts ?? props.bp.pieces, dim.w, dim.h));
   }
   useEffect(() => {
     if (showAll) fitArea();
@@ -286,7 +288,7 @@ export function DesignBoard(props: DesignBoardProps) {
     setMoved(false);
   }, [view.view, tool, !!film]);
   useEffect(() => setOp(undefined), [view.view, tool, !!film, bp, props.ids.join('|')]);
-  const routes = useMemo(() => linesAt(bp, film?.rec ?? null, film?.tick ?? 0, undefined, yard), [bp, film, yard]);
+  const routes = useMemo(() => linesAt(bp, film?.rec ?? null, film?.tick ?? 0, site?.sc, yard), [bp, film, yard, site]);
   const lines = useMemo(
     () => routes.filter((r) => !r.release).map((r) => ({ ...r, ends: r.points.map(screen), ground: r.wire?.map(screen) })),
     [routes, frame],
@@ -456,7 +458,7 @@ export function DesignBoard(props: DesignBoardProps) {
       return true;
     }
     if (key === 'focus') {
-      const group = bp.pieces.filter((p) => props.ids.includes(p.id));
+      const group = props.bp.pieces.filter((p) => props.ids.includes(p.id));
       if (group.length)
         camera({
           ...view,
@@ -671,9 +673,10 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (tool === 'entry') {
-      const loc = floor(pt);
+      const at = stake(pt), loc: V3 = [at[0], 0, at[2]];
       if (Math.abs(loc[0]) > 10 || Math.abs(loc[2]) > 7) return warn('Choose a spot inside the grid.');
-      const issue = scoutError(bp, loc);
+      const spot = yard && clearStart(testSite(bp, yard), loc);
+      const issue = yard ? (spot && spot[0] === loc[0] && spot[2] === loc[2] ? null : 'Pick clear ground for the raider. That spot is blocked, raised or in water.') : scoutError(bp, loc);
       if (issue) return warn(issue);
       props.placeScout(loc);
       activate('select');
@@ -789,7 +792,7 @@ export function DesignBoard(props: DesignBoardProps) {
     focus?.ground && drag?.stake !== undefined && cursor
       ? focus.ground.map((p, i) => (drag.stake === i ? screen(stake(cursor)) : p))
       : undefined;
-  const scoutAt = screen(scout);
+  const scoutAt = screen([scout[0], yard ? -yard.floor : 0, scout[2]]);
   return (
     <div className="bench-viewport">
       <div className="bench-readouts">
@@ -841,7 +844,7 @@ export function DesignBoard(props: DesignBoardProps) {
         }
       >
         {props.yard && <YardLayer space={frame} yard={props.yard}/>}
-        <Grid space={frame} view={view.view} plane={plane} />
+        <Grid space={bench0} view={view.view} plane={plane} />
         <DesignScene
           space={frame}
           heat={heat}

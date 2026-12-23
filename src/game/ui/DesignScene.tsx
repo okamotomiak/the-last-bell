@@ -1,7 +1,7 @@
 'use client';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as T from 'three';
-import { trail, type Yard } from '../designYard.ts';
+import { trail, type Site, type Yard } from '../designYard.ts';
 import type { Blueprint, Piece, Scenario, V3 } from '../../sim/model.ts';
 import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
@@ -69,6 +69,8 @@ export function linesAt(bp: Blueprint, rec: Recording | null, tick: number, sc: 
 export type Routes = ReturnType<typeof linesAt>;
 export interface Film {
   rec: Recording;
+  /** set when it runs inside the yard. Everything in rec is then in the yard's own coordinates. */
+  site?: Site;
   tick: number;
   end: number;
   tension: Record<string, number>;
@@ -87,7 +89,7 @@ type Props = {
   trial?: Stress;
 };
 
-function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scenario) {
+function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scenario, site?: Site) {
   const r = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
   r.setPixelRatio(background ? 1 : Math.min(devicePixelRatio, 1.6));
   r.toneMapping = T.ACESFilmicToneMapping;
@@ -102,7 +104,10 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   haze.fogFar.value = 1e5;
   painter.people.gore = false;
   const light = new T.DirectionalLight('#ffe8be', 2.45);
-  light.position.set(-6, 12, 6);
+  const [ax, ay, az] = site?.at ?? [0, 0, 0];
+  light.position.set(ax - 6, ay + 12, az + 6);
+  light.target.position.set(ax, ay, az);
+  light.target.updateMatrixWorld();
   light.castShadow = true;
   light.shadow.mapSize.set(1024, 1024);
   Object.assign(light.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.4, far: 50 });
@@ -110,7 +115,9 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   light.shadow.bias = -0.00035;
   const floor = new T.Mesh(new T.PlaneGeometry(20, 14), new T.ShadowMaterial({ opacity: 0.42 }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.01;
+  floor.position.set(ax, -0.01, az);
+  // The shadow it catches lies over the water, which must still show.
+  if (site) { floor.scale.setScalar(2); floor.material.depthWrite = false; }
   floor.receiveShadow = true;
   const cord = new T.InstancedMesh(new T.CylinderGeometry(0.5, 0.5, 1, 9), new T.MeshStandardMaterial({ roughness: 0.76 }), capacity);
   const twist = new T.InstancedBufferAttribute(new Float32Array(cord.instanceMatrix.count), 1);
@@ -122,18 +129,20 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   cord.frustumCulled = false;
   scene.add(floor, cord, new T.HemisphereLight('#f2f6ff', '#b99d81', 1.65), light, painter.group, fx.mesh, fx.arrows.mesh);
   // In the planning layer show the exact solid bounds of raised ground.
-  const land = background && new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(),
-    background.terrain.length + (background.moats?.length ?? 0));
-  if (land && background) {
+  // During a test in the yard it is see-through, so a cliff in front never hides the trap.
+  const ground = background ?? site?.sc;
+  const land = ground && new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(site ? { transparent: true, opacity: 0.62, depthWrite: false } : {}),
+    ground.terrain.length + (ground.moats?.length ?? 0));
+  if (land && ground) {
     land.count = 0;
     const box = (at:V3, size:V3, tint:string) => {
       land.setMatrixAt(land.count,new T.Matrix4().makeScale(...size).setPosition(...at));
       land.setColorAt(land.count++,new T.Color(tint));
     };
-    for (const t of background.terrain) box(t.c,[t.h[0]*2,t.h[1]*2,t.h[2]*2],t.as?'#aaa593':'#858862');
-    for (const m of background.moats ?? []) box([(m.x0+m.x1)/2,-.06,(m.z0+m.z1)/2],[m.x1-m.x0,.1,m.z1-m.z0],'#3186ab');
+    for (const t of ground.terrain) box(t.c,[t.h[0]*2,t.h[1]*2,t.h[2]*2],t.as?'#aaa593':'#858862');
+    for (const m of ground.moats ?? []) box([(m.x0+m.x1)/2,-.06,(m.z0+m.z1)/2],[m.x1-m.x0,.1,m.z1-m.z0],'#3186ab');
     scene.add(land);
-    floor.visible=false;
+    if (background) floor.visible=false;
   }
   let active = true,
     redraw = () => {};
@@ -321,19 +330,19 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
 export function DesignScene(props: Props) {
   const el = useRef<HTMLCanvasElement>(null);
   const art = useRef<ReturnType<typeof sceneFor> | null>(null);
-  const ties = useMemo(() => makeTies(props.bp, props.background?.terrain ?? []), [props.bp, props.background]);
+  const ties = useMemo(() => makeTies(props.bp, (props.background ?? props.film?.site?.sc)?.terrain ?? []), [props.bp, props.background, props.film?.site]);
   // Keep the normal allocation for small builds. Grow in buckets for large
   // assemblies so the renderer doesn't silently cut off the end of a line.
   const spans = props.routes.reduce((n, r) => n + r.route.path.length - 1, 0);
   const capacity = 12288 * 2 ** Math.ceil(Math.log2(Math.max(1, spans * 80 / 12288)));
   useLayoutEffect(() => {
-    const scene = sceneFor(el.current!, capacity, props.background);
+    const scene = sceneFor(el.current!, capacity, props.background, props.film?.site);
     art.current = scene;
     return () => {
       art.current = null;
       scene.dispose();
     };
-  }, [capacity, props.background]);
+  }, [capacity, props.background, props.film?.site]);
   useLayoutEffect(() => art.current?.draw(props, ties), [props, ties]);
   return <canvas ref={el} className={props.background ? 'yard-layer' : undefined}
     aria-label={props.background ? 'Existing yard' : '3D working model'} />;

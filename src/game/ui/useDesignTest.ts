@@ -13,6 +13,7 @@ import {
 } from '../designerTest.ts';
 import { newRecording, firstFailure, joinKind, since, type Recording } from '../recording.ts';
 import type { Film } from './DesignScene.tsx';
+import type { Site } from '../designYard.ts';
 import { loadPhysics } from '../view/wreck.ts';
 import { play as effect, preload, soundOf, strainSound } from '../sound.ts';
 
@@ -65,7 +66,7 @@ function runner(
       .then((R) => {
         if (stopped) return;
         const copy = structuredClone(start);
-        trial = new DesignTest(R, copy.start, copy.scout, copy.opponent);
+        trial = new DesignTest(R, copy.start, copy.scout, copy.opponent, copy.sc);
         step(0);
       })
       .catch((e) => {
@@ -135,19 +136,21 @@ export function useDesignTest(error: (message: string) => void) {
   }, [present]);
   useEffect(() => () => job.current?.terminate(), []);
   const start = useCallback(
-    (bp: Blueprint, scout?: V3, opponent?: Opponent) => {
+    (draft: Blueprint, scout?: V3, opponent?: Opponent, site?: Site) => {
+      const bp = site?.bp ?? draft;
+      if (site && scout) scout = [scout[0] + site.at[0], 0, scout[2] + site.at[2]];
       stop();
       preload();
       rate(1);
       let slow = false;
-      const rec: Recording = newRecording(1, bp, bench);
+      const rec: Recording = newRecording(1, bp, site?.sc ?? bench);
       wait(true);
       pending.current = true;
       job.current = runner(
-        { start: bp, scout, opponent },
+        { start: bp, scout, opponent, sc: site?.sc },
         (data) => {
           const first = !live.current;
-          applyTest(rec, data);
+          applyTest(rec, data, !!site);
           if (!slow && data.data.events.length) {
             const failure = firstFailure(rec);
             if (failure && failure.type !== 'shift') {
@@ -158,7 +161,7 @@ export function useDesignTest(error: (message: string) => void) {
           const q = queued.current;
           queued.current = {};
           if (q.seek === undefined) listen(rec, live.current?.tick ?? -1, data.tick);
-          present({ rec, end: data.tick, tick: q.seek ?? data.tick, tension: data.tension });
+          present({ rec, site, end: data.tick, tick: q.seek ?? data.tick, tension: data.tension });
           if (data.message) error(data.message);
           pending.current = false;
           wait(false);
