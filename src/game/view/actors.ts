@@ -3,13 +3,15 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Batch, pen } from './batch.ts';
+import { GAIT_JOINTS, refine, RIDERS, TOE_Z } from './gait.ts';
 import { depth, modelMaterial } from './material.ts';
 
 const identity = new T.Matrix4(), scratch = new T.Matrix4();
+const origin = new T.Vector3(), size = new T.Vector3(), turnA = new T.Quaternion(), turnB = new T.Quaternion();
 const ankle = .333;
-const joints = 18, stride = joints * 16;
-function palette(rows: number) {
-  return new T.DataTexture(new Float32Array(rows * stride), joints * 4, rows, T.RGBAFormat, T.FloatType);
+const plain = 18;
+function palette(rows: number, joints: number) {
+  return new T.DataTexture(new Float32Array(rows * joints * 16), joints * 4, rows, T.RGBAFormat, T.FloatType);
 }
 
 const skin = /* glsl */ `
@@ -85,10 +87,19 @@ export class ActorBatch extends Batch {
     const bone = right ? 5 : 9;
     this.bone(bone, shin);
     if (!this.soles.length) return;
+    this.bone(right ? 14 : 15, this.boot(shin, roll), bone);
+    return this.foot;
+  }
+  boot(shin: T.Matrix4, roll: number) {
     const ca = Math.cos(roll), sa = Math.sin(roll);
-    this.foot.makeRotationX(roll).setPosition(0, ankle*(ca-1), ankle*sa).premultiply(shin);
-    scratch.multiplyMatrices(this.foot, this.binds[bone])
-      .toArray(this.poses.value.image.data as Float32Array, (this.n-1)*stride + (right ? 14 : 15)*16);
+    return this.foot.makeRotationX(roll).setPosition(0, ankle*(ca-1), ankle*sa).premultiply(shin);
+  }
+  /** Lowest point under a boot that bends at the toes, along the upright of the ground it stands on. */
+  lowest(right: boolean, heel: T.Matrix4, toe: T.Matrix4, ground: T.Matrix4) {
+    let low = Infinity;
+    scratch.copy(ground).invert();
+    for (const p of this.soles[right ? 0 : 1] ?? []) low = Math.min(low, origin.copy(p).applyMatrix4(p.z > TOE_Z ? toe : heel).applyMatrix4(scratch).y);
+    return low;
   }
 
   // The scanned upper arm and forearm can have very different lengths.
@@ -147,16 +158,25 @@ export class ActorBatch extends Batch {
       weights.setW(i, left / 255);
     }
   }
-  elbow(right: boolean, forearm: T.Matrix4, bend: number) {
+  /** A recorded arm also twists, so its elbow sits half way between both links. */
+  elbow(right: boolean, forearm: T.Matrix4, bend: number, upper?: T.Matrix4) {
     this.bone(right ? 3 : 7, forearm);
     const i = right ? 0 : 1;
     if (!this.hinges[i]) return;
-    scratch.makeRotationX(-bend * .5).premultiply(forearm).multiply(this.hinges[i])
-      .toArray(this.poses.value.image.data as Float32Array, (this.n-1)*stride + (16+i)*16);
+    if (upper) {
+      upper.decompose(origin, turnA, size);
+      forearm.decompose(origin, turnB, size);
+      scratch.compose(origin, turnA.slerp(turnB, .5), size);
+    } else scratch.makeRotationX(-bend * .5).premultiply(forearm);
+    scratch.multiply(this.hinges[i])
+      .toArray(this.poses.value.image.data as Float32Array, ((this.n-1)*this.joints + 16+i)*16);
   }
 
   private binds: T.Matrix4[] = [];
-  private poses = { value: palette(16) };
+  private joints = plain;
+  /** The mesh carries the finer skeleton that recorded strides need. */
+  get fine() { return this.joints > plain; }
+  private poses = { value: palette(16, plain) };
   private started = false;
   private generation = 0;
   private surface = new T.MeshStandardMaterial();
@@ -241,6 +261,12 @@ export class ActorBatch extends Batch {
           }
         }
       }
+      if (name === 'villager' || name === 'goodwife') {
+        refine(g, this.binds);
+        this.joints = GAIT_JOINTS;
+        this.poses.value.dispose();
+        this.poses.value = palette(16, GAIT_JOINTS);
+      }
       this.install({ geometry:g, materials:[this.surface] });
       g.dispose();
     } catch (error) {
@@ -253,7 +279,7 @@ export class ActorBatch extends Batch {
     if (!this.binds.length) return;
     const old = this.poses.value;
     if (this.n >= old.image.height) {
-      const next = palette(old.image.height * 2);
+      const next = palette(old.image.height * 2, this.joints);
       next.image.data!.set(old.image.data!);
       this.poses.value = next;
       old.dispose();
@@ -264,9 +290,13 @@ export class ActorBatch extends Batch {
     return this;
   }
 
-  bone(index: number, pose: T.Matrix4) {
-    scratch.multiplyMatrices(pose, this.binds[index])
-      .toArray(this.poses.value.image.data as Float32Array, (this.n - 1) * stride + index * 16);
+  bone(index: number, pose: T.Matrix4, bind = index) {
+    this.set(index, pose, bind);
+    if (this.fine && RIDERS[index]) for (const slot of RIDERS[index]) this.set(slot, pose, bind);
+  }
+  set(slot: number, pose: T.Matrix4, bind: number) {
+    scratch.multiplyMatrices(pose, this.binds[bind])
+      .toArray(this.poses.value.image.data as Float32Array, ((this.n - 1) * this.joints + slot) * 16);
   }
   override end() {
     super.end();

@@ -3,6 +3,7 @@ import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
 import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
+import { Gait, jogging, strideAt } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
@@ -216,8 +217,9 @@ const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY = 8, LX
   /** what both hands hold: where it is above the soles, how it is turned, how firmly each hand has it, and two more for the crossbow */
   GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, N = 36;
 const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
-export interface Walk { d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number }
-export const newWalk = (): Walk => ({ d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1 });
+export interface Walk { d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
+  /** Recorded stride: where in it, the distance already walked, the eased speed, how far from walk to jog, and how much of it shows. */ phase: number; from: number; pace: number; run: number; gait: number; striding: boolean; sway: number[] }
+export const newWalk = (): Walk => ({ d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, run: 0, gait: 0, striding: false, sway: [0, 0, 0] });
 
 const grip = (x: number, y: number, z: number, pitch: number, yaw = 0, roll = 0, r = 1, l = 1) => { J[GX] = x; J[GY] = y; J[GZ] = z; J[GP] = pitch; J[GW] = yaw; J[GO] = roll; J[GR] = r; J[GL] = l; }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The people who lead with what is in their hands. The arms follow, see reach. */
@@ -922,6 +924,9 @@ export class PeopleArt {
   readonly blood = new BloodHistory();
   private wheat = false;
   private actors = Object.fromEntries([...Object.keys(LOOK), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
+  /** Healthy villagers walk and jog with recorded motion. ?gait=classic keeps the older steps, to compare. */
+  recorded = typeof location === 'undefined' || new URLSearchParams(location.search).get('gait') !== 'classic';
+  private gait = new Gait();
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
     for (const b of Object.values(this.actors)) b.stain = new StainLayer('actor', this.blood.stamp);
@@ -1042,19 +1047,68 @@ export class PeopleArt {
     const k = crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
+    // A replay stepping backwards also arrives fresh, but the person has hardly moved: keep easing.
+    const jumped = w.fresh && !(Math.abs(w.d - w.from) < .6);
     w.fresh = false;
     const name = actorName(type, seed);
     const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
     const actor = off ? undefined : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
-    const pelvis = (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01 ? HIP + P[HY]
+    const loose = (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01;
+    let pelvis = loose ? HIP + P[HY]
       : Math.max(
           actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
+    let gait: Gait | undefined;
+    if (this.recorded && type === 'villager' && actor?.fine) {
+      const able = code === ANIM.move && !ws.length && !hurt && flop < .01 && !bar && !job && !lift && !duel && !crossing && !ascent;
+      const show = able ? seg(speed, .2, .65) : 0;
+      if (jumped) {
+        w.pace = speed; w.run = jogging(speed); w.gait = show;
+      } else {
+        // Arms need a moment to drop from a jog to a walk, however hard the stop.
+        w.run += (jogging(w.pace) - w.run) * (1 - Math.exp(-dt * 5));
+        w.pace += (speed - w.pace) * (1 - Math.exp(-dt * 9)); w.gait += clamp(show - w.gait, -dt / .4, dt / .4);
+      }
+      // Until the recording shows, count the ordinary steps so it takes over on the same foot. From a standstill
+      // either foot will do, and neighbours who set off together should not march in step.
+      if (!w.striding) w.phase = w.d / (stride * K) + (w.pace > .4 && !jumped ? 0 : seed * 7);
+      else w.phase += (w.d - w.from) / (strideAt(w.pace, w.run) * K);
+      // Ease in and out: starting to let go at full rate would kick the legs.
+      const weight = w.gait * w.gait * (3 - 2 * w.gait);
+      w.striding = weight > .004;
+      w.from = w.d;
+      // The recording already leans into its own speed. Add only braking, turning and landing. They are known
+      // every few ticks, so ease between them.
+      for (let i = 0; i < 3; i++) {
+        const goal = !lean ? 0 : i ? lean[i] : clamp(lean[0] - speed * .042, -.18, .2);
+        w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-dt * 13));
+      }
+      if (w.striding) {
+        gait = this.gait;
+        if (w.run < .004) w.run = 0; else if (w.run > .996) w.run = 1;
+        gait.pose(R0, w.phase, w.pace, w.run, actorName(type, seed) === 'goodwife' ? .178 : .25,
+          w.sway[0], w.sway[1], w.sway[2], weight);
+        if (!loose) {
+          // Half way between two strides both boots can be under the ground or over it. Stand the body on the lower one,
+          // except where a jog takes off.
+          let low = Infinity;
+          for (const s of [-1, 1]) {
+            const r = s < 0;
+            joint(M1, R0, s * 0.105, pelvis + 0.01, 0, r ? P[RH] : P[LH], 0, s * 0.05); gait.ease(M1, r ? 'thR' : 'thL');
+            joint(M2, M1, 0, -0.41, 0, r ? P[RK] : P[LK]); gait.hang(M2, r ? 'shR' : 'shL', M1, r ? 'thR' : 'thL');
+            gait.sole(r, actor.boot(M2, r ? P[RA] : P[LA]), M2);
+            low = Math.min(low, actor.lowest(r, gait.heel, gait.toe, R0) + .01 * (1 - weight));
+          }
+          if (low > 0) low *= 1 - Math.min(w.run, jogging(w.pace));
+          pelvis -= low; gait.lift(R0, -low); joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
+        }
+      }
+    }
     this.torch = null;
     // Front and back panels follow the leading leg on each side of the belt.
     // The loose cut clears the first .2 radians. Pack centiradians into iB.z.
@@ -1069,7 +1123,8 @@ export class PeopleArt {
     const fittedWorker = actor && name === 'goodwife';
     const shoulder = fittedWorker ? .178 : .25;
     pen.bite = hem;
-    if (actor) actor.bone(0, PV);
+    if (gait) gait.trunk(actor!, PV);
+    else if (actor) actor.bone(0, PV);
     else this.put(L.torso ?? 'torso', PV, cloth, j);
     pen.bite = bite;
     this.marks('body', -1, PV, 0.12, 0.44, 0.17);
@@ -1084,6 +1139,7 @@ export class PeopleArt {
     }
     if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
     joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW], 0);
+    gait?.hang(M1, 'head', PV, 'chest');
     if (actor) actor.bone(1, M1);
     else {
       if (off?.part === 'head') { joint(M2, PV, 0, 0.62, 0); this.put('stump', M2, null); this.thrown(M1, feet, off); }
@@ -1177,13 +1233,15 @@ export class PeopleArt {
       }
     }
     for (const s of [-1, 1]) {
-      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05);
+      const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); gait?.ease(M1, r ? 'thR' : 'thL');
       if (down && floor !== undefined) landBoot(M1, knee, floor, K, landed * seg(prog, .31, 1.13));
       if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
-      const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
-      if (actor) actor.shin(r, M2, r ? P[RA] : P[LA]);
-      else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
+      const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = off?.part; this.marks(leg, 0, M1, -0.1, -0.34, 0.088); joint(M2, M1, 0, -0.41, 0, knee); gait?.hang(M2, r ? 'shR' : 'shL', M1, r ? 'thR' : 'thL'); if (gone === leg) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
+      if (actor) {
+        const foot = actor.shin(r, M2, r ? P[RA] : P[LA]);
+        if (gait && foot) gait.boot(actor, r, foot, M2);
+      } else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
       joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE]; const hold = job ? 1 : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL];
       if (job) {
@@ -1210,15 +1268,19 @@ export class PeopleArt {
         bend = reach(M1, PV, s, T, shoulder, landed);
       }
 
+      // Hands on a tool or a load let go of the recording at once.
+      const swing = hold > .01 ? undefined : gait;
+      swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest');
       if (actor) actor.bone(r ? 2 : 6, M1);
       else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);
-      this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
-      if (actor) actor.elbow(r, M2, bend);
+      this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); swing?.hang(M2, r ? 'faR' : 'faL', M1, r ? 'uaR' : 'uaL'); if (gone === arm) { this.put('stump', M2, null); this.thrown(M2, feet, off!); }
+      if (actor) actor.elbow(r, M2, bend, swing && M1);
       else this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j);
       if (!actor && L.bare && gone !== arm) this.put('cuff', M2, L.S, j);
       if (gone !== arm) this.marks(arm, 1, M2, -0.04, -0.18, 0.06);
       const hand = r ? HR : HL;
       joint(hand, M2, 0, -FA, 0, r ? P[WR] : P[WL]);
+      if (swing) { swing.hang(hand, r ? 'haR' : 'haL', M2, r ? 'faR' : 'faL'); swing.wrist(actor!, r, M2, hand); }
       if (actor) {
         if (type === 'zombie') {
           joint(M3, hand, 0, 0, 0, 0, 0, -s * hold);
@@ -1238,6 +1300,7 @@ export class PeopleArt {
           // Extreme wrist pitches aim a prop, they shouldn't fold the
           // fingers back through the cuff.
           joint(M3, M2, 0, -FA, 0, clamp(pitch, -.55, .55));
+          swing?.hang(M3, r ? 'haR' : 'haL', M2, r ? 'faR' : 'faL');
           joint(M3, M3, s * .029 * close, -.022 * close, 0, 0, 0, -s * mix(.17, 1.24, close));
           actor.bone(r ? 10 : 11, M3);
           joint(M3, M3, 0, -.045, 0, 0, 0, -s * mix(.18, 1.29, close));
