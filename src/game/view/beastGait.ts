@@ -61,8 +61,10 @@ export class PawTrack {
     const h = this.home[leg], sin = Math.sin(yaw), cos = Math.cos(yaw), v = Math.hypot(s[VX], s[VZ]), g = s[GAIT];
     // At speed the paws land closer to the middle line.
     const narrow = 1 - ss(v, .3, 2.2) * (this.kind === 'dornak' ? .1 : this.kind === 'dog' ? .34 : .22) - .1 * Math.max(0, g - 1), k = v > .01 ? ahead / v : 0;
-    s[to] = x + h.x * narrow * cos + h.z * sin + s[VX] * k;
-    s[to + 1] = z - h.x * narrow * sin + h.z * cos + s[VZ] * k;
+    // Turning, a dog throws its forepaws ahead into the bend, the outer one across the inner. No further than a leg may stand sideways.
+    const side = h.x * narrow + (this.kind === 'dog' && leg < 2 ? clamp(h.z * s[SPIN] * k, -.26 * this.hip, .26 * this.hip) : 0);
+    s[to] = x + side * cos + h.z * sin + s[VX] * k;
+    s[to + 1] = z - side * sin + h.z * cos + s[VZ] * k;
   }
   private settle(s: Float64Array, x: number, z: number, yaw: number) {
     s.fill(0);
