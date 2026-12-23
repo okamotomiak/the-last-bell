@@ -306,6 +306,11 @@ test('a log on ropes hurls those it hits, no two alike, and a deck that stays up
     let up = 0, out = 0; for (let t = T; t < T + 40; t++) { const at = spot(s.at(t).get('a torso')!); up = Math.max(up, at.y); out = Math.min(out, at.z); } tops.push(up); assert.ok(out < -.35, `${out} m along the swing`); assert.ok(new Vector3().setFromMatrixColumn(s.at(T + 8).get('a torso')!, 1).normalize().y < .72, 'he stands there after it hit him');
   }
   assert.ok(Math.max(...tops) - Math.min(...tops) > .04, `they all rise to ${tops}`);
+  for (const face of [-Math.PI / 2, Math.PI / 2]) { // his shield towards the log, and away from it
+    const T = 150, r = scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const [x, y, z, q, a] = fall(T)(t); return [x, y, z, q.multiply(AX(0, 1, 0, face)), a]; } }, { meta: { kind: 'log', type: 'post', side: 'home', dims: [.2, 3, .2] }, at: t => [0, 1.4, .5 - Math.max(-9, Math.min(9, t - T)) * .06, AX(0, 0, 1, Math.PI / 2), 0] }], { tick: T, part: 'armL', how: 'blow', yaw: Math.PI - face }, 'Crushed by Log 01'), f = fateAt(r, 'a', T + 200)!, s = studio(r);
+    for (let t = T + 2; t < T + 30; t++) { const p = spot(s.at(t).get('a round')!); if (p.y > 1) assert.ok(p.z < .5 - Math.min(9, t - T) * .06 - .05, `the shield goes through the log ${t - T} ticks after it hit him`); }
+    assert.ok(spot(s.at(T + 60).get('a round')!).z < -.1, 'and lands ahead of it'); assert.equal(f.cues.filter(c => c[1] === 'crush' && c[0] < T + 20).length, 1); assert.equal(f.cues.filter(c => c[1] === 'bone' && c[0] < T + 20).length, 1, 'one crunch as it hits him');
+  }
   const { r, t: T } = when(T => scene([{ meta: { type: 'shield', side: 'raid' }, at: t => [0, .87, 0, new Quaternion(), t > T ? ANIM.down : 0] }, { meta: { kind: 'board', side: 'home', type: 'plank', dims: [3, .1, 3] }, at: () => [0, 1.9, 0, new Quaternion(), 0] }], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01'), f => f.flat && !f.burst && !f.off), s = studio(r);
   const seen = s.at(T + 60).get('a torso')!; assert.ok(new Vector3(0, 1, 0).transformDirection(seen).y > .2, 'he folds flat under nothing');
 });
