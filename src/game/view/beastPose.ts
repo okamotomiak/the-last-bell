@@ -91,7 +91,7 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   p.tailYaw += on * (.14 * walk * wave(1, .1) + .07 * trot * wave(1, .1));
   p.slide = H * (dog ? .05 : .085) * (1 - run * .4);
   // Lean into a bend, sit back to stop, drive forward to start.
-  p.roll -= clamp(s.speed * s.spin / 9.8 * .7, -.24, .24); const curl = clamp(s.spin * (dog ? .16 : .11), dog ? -.6 : -.3, dog ? .6 : .3) * (on * .8 + .2); p.bend += curl; if (dog) p.neckYaw += curl * .5; p.headYaw += clamp(s.spin * .13, -.45, .45);
+  p.roll -= clamp(s.speed * s.spin / 9.8 * .7, -.24, .24); const most = dog ? .85 : .45, curl = clamp(s.spin * (dog ? .2 : .17), -most, most) * (on * .8 + .2); p.bend += curl; p.tailYaw += curl * .9; p.neckYaw += curl * (dog ? .5 : .3); p.headYaw += clamp(s.spin * .14, -.55, .55); // head and shoulders are round first, the tail swings out against them
   p.pitch += clamp(-s.pull * .012, -.07, .07) * on; p.z += clamp(s.pull * .006, -.05, .05) * on;
 
   // Standing: weight goes from paw to paw, the head turns to something and stays on it a while.

@@ -388,7 +388,7 @@ test('in a sharp turn a dog bends its back and throws a forepaw across the other
   }
   if(process.env.SHOW)console.log('cross',cross,'bend',bend);
   assert.ok(cross<-.15,'its forepaws are never less than '+cross.toFixed(3)+' m apart');
-  assert.ok(bend>.12,'its head is '+bend.toFixed(2)+' m to the side of its hips');
+  assert.ok(bend>.155,'its head is '+bend.toFixed(2)+' m to the side of its hips');
 });
 
 test('a dog hangs on to a leg for a third of a second, sits back against it and does not let go to wind up again',async()=>{
