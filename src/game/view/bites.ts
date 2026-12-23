@@ -8,11 +8,11 @@ import { HOLD, KEEP, WRING, fateAt, type Fate } from './gore.ts';
 const smooth = THREE.MathUtils.smoothstep;
 /** How far below the knee and the elbow the teeth close. */
 export const SHIN = .25, WRIST = .17;
-/** Side to side, -1 to 1: nothing while the jaws only hold, then to and fro, harder and harder until it tears. Then it shakes what it has three times as hard as it can, and once more long after. */
+/** Side to side, -1 to 1: nothing while the jaws only hold, then to and fro, harder and harder until it tears. Then it shakes what it has three times as hard as it can, and once more before it lets it fall. */
 export function wring(f: Fate, tick: number) {
   const a = tick - f.maul!.from, whole = f.off ? Math.min(f.tick - f.maul!.from, WRING) : WRING; if (a < whole) return shaken(a);
   // a bite that slips off early lets the head swing out
-  const u = a - whole; return shaken(whole) * Math.exp(-u / 4) + 1.1 * Math.sin((u - 5) * .42) * smooth(u, 5, 10) * (1 - smooth(u, 36, 50)) + .6 * Math.sin(u * .55) * Math.exp(-(((u - 80) / 9) ** 2));
+  const u = a - whole; return shaken(whole) * Math.exp(-u / 4) + 1.1 * Math.sin((u - 5) * .42) * smooth(u, 5, 10) * (1 - smooth(u, 36, 50)) + .6 * Math.sin(u * .55) * Math.exp(-(((u - 66) / 9) ** 2));
 }
 const shaken = (a: number) => a < HOLD ? 0 : Math.sin((a - HOLD) / (WRING - HOLD) * 8 * Math.PI) * smooth(a, HOLD, HOLD + 3) * (.72 + .28 * smooth(a, HOLD, HOLD + 30));
 /** How hard it pulls, 0 to 1. */

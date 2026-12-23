@@ -5,6 +5,9 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, type Fate } from '../src/game/view/gore.ts';
+import { bitten as inJaws } from '../src/game/view/deaths.ts';
+import { J, TP, TR } from '../src/game/view/people.ts';
+import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting } from '../src/game/view/bites.ts';
 import { Particles, splashed } from '../src/game/view/particles.ts';
 import { frameAt, newRecording, type Recording } from '../src/game/recording.ts';
@@ -251,4 +254,18 @@ test('whoever a warg holds goes down on the ground with it, is dragged along and
     assert.ok(most - least > .08, `the free leg moves ${most - least} m, held by the ${part}`);
     for (const t of [0, 3, 12]) { const at = spot(s.at(f.tick + t).get(limb)!, 0, -.2).distanceTo(spot(jaws.get('b')!)); assert.ok(at < .4, `the ${part} is ${at} m from the teeth ${t} ticks after it came off`); }
   }
+});
+test('what a warg tore off does not jump as it is let go, and nobody flat on the ground bends the other way in one tick', () => {
+  for (const part of ['legL', 'legR', 'armL', 'armR'] as const) {
+    const { r, f } = when(bitten(part), f => f.off === part), s = studio(r), limb = `a ${part[0] === 'a' ? 'fore' : 'shin'}${part[3] === 'L' ? ' 2' : ''}`, drop = fateAt(r, 'a', f.tick + 150)!.maul!.drop; let old: Vector3 | undefined;
+    for (let t = drop - 12; t < drop + 12; t++) { const at = spot(s.at(t).get(limb)!); if (old) assert.ok(at.distanceTo(old) < .25, `the ${part} jumps ${at.distanceTo(old)} m at ${t - drop}`); old = at; }
+  }
+  // which way someone faces turns right round as the back comes past level
+  const { f } = when(bitten('armR'), f => f.off === 'armR'), bend = (a: number) => { J.fill(0); inJaws(new Matrix4().makeRotationX(Math.PI / 2 + a).elements, f, f.tick - 4, .3); return [J[TP], J[TR]]; }, a = bend(-.02), b = bend(.02);
+  assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < .3, `the trunk goes from ${a} to ${b}`);
+});
+test('whoever is shot off the wall in the gallery is heard to land as the head touches the ground, not after it sank in', () => {
+  const { r, t: T, f } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), s = studio(r); let touch = 0, low = 9;
+  for (let t = T - 30; t < T + 100; t++) { const y = spot(s.at(t).get('a head')!, 0, .25).y; if (t <= T) continue; low = Math.min(low, y); if (!touch && y < .05) touch = t; }
+  assert.ok(low > -.08, `the head goes ${low} m into the ground`); assert.ok(Math.abs(f.landed! - touch) <= 3, `it touches at ${touch - T} and lands at ${f.landed! - T}`);
 });
