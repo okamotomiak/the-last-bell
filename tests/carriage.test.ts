@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { Matrix4, Vector3 } from 'three';
+import { pen } from '../src/game/view/batch.ts';
+import { actorName } from '../src/game/view/cast.ts';
+import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { ANIM } from '../src/sim/tune.ts';
+
+// Load the shipped models the way the game does, with a blank picture for the texture.
+const web = globalThis.fetch;
+Object.assign(globalThis, {
+  self: globalThis, ProgressEvent: globalThis.ProgressEvent ?? class {}, createImageBitmap: async () => ({ width: 1, height: 1, close() {} }),
+  window: globalThis,
+  fetch: (r: Request | string, o?: RequestInit) => {
+    const url = typeof r === 'string' ? r : r.url, name = /actors\/(\w+)\.glb/.exec(url)?.[1];
+    return name ? Promise.resolve(new Response(readFileSync(new URL(`../public/actors/${name}.glb`, import.meta.url)))) : web(r, o);
+  },
+  Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
+});
+const art = new PeopleArt(), actors = art['actors'];
+type Kind = Parameters<PeopleArt['draw']>[0];
+const SEEDS = [.07, .23, .41, .58, .76, .91], DEG = 180 / Math.PI;
+for (const name of new Set((['footman', 'orc', 'zombie'] as Kind[]).flatMap(k => SEEDS.map(s => actorName(k, s)!))) as Set<keyof typeof actors>) await actors[name]['load'](name as string);
+
+/** One person going straight on. Per tick: the chest's lean and turn against the hips, where the wrists and boots are, and the ground a standing boot slid. */
+function go(kind: Kind, seed: number, ticks: number, pace: (t: number) => number) {
+  const walk = newWalk(), at = new Matrix4(), actor = actors[actorName(kind, seed)!], out = [];
+  let z = 0, last: number[][] | undefined;
+  const { position, _bones: b, _blend: w } = actor.mesh.geometry.attributes, soles = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getY(i) < .03);
+  for (let t = 1; t < ticks; t++) {
+    const speed = pace(t); walk.d = z += speed / 60;
+    for (const x of art.all) x.begin();
+    pen.reset();
+    art.draw(kind, at.makeTranslation(0, 0, z), ANIM.move, 0, speed, walk, t / 60, 1 / 60, seed, 1, 0, 0, 1, [], t);
+    const poses = Array.from({ length: 28 }, (_, i) => new Matrix4().fromArray(actor['poses'].value.image.data as Float32Array, i * 16));
+    const turn = (i: number) => poses[i].clone().multiply(actor['binds'][i].clone().invert()), chest = turn(0).elements, hip = [4, 8].map(i => new Vector3().setFromMatrixPosition(turn(i))), arm = (i: number) => { const e = turn(i).elements; return Math.atan2(-e[6], e[5]) * DEG; };
+    const boots: number[][] = [];
+    for (const i of soles) {
+      const p = new Vector3(), v = new Vector3();
+      for (let k = 0; k < 4; k++) if (w.getComponent(i, k)) p.addScaledVector(v.fromBufferAttribute(position as never, i).applyMatrix4(poses[b.getComponent(i, k)]), w.getComponent(i, k));
+      boots.push([p.x, p.y, p.z, position.getX(i)]);
+    }
+    // the least any part of the lower boot moved while it was on the ground
+    const slip = [-1, 1].map(s => Math.min(...boots.map((p, i) => { const q = last?.[i]; return q && p[3] * s > 0 && p[1] < .012 && q[1] < .012 ? Math.hypot(p[0] - q[0], p[2] - q[2]) : Infinity; }))).reduce((n, x) => n + (x < 1 ? x : 0), 0);
+    const mid = (s: number, k: number) => { const own = boots.filter(p => p[3] * s > 0); return own.reduce((n, p) => n + p[k], 0) / own.length; };
+    last = boots;
+    out.push({ lean: Math.asin(chest[6] / Math.hypot(chest[4], chest[5], chest[6])) * DEG, twist: (Math.atan2(chest[8], chest[10]) - Math.atan2(hip[0].z - hip[1].z, hip[1].x - hip[0].x)) * DEG, arms: [arm(2), arm(6)], slip,
+      apart: Math.abs(mid(-1, 0) - mid(1, 0)), ahead: Math.max(mid(-1, 2), mid(1, 2)) - z, hips: (hip[0].y + hip[1].y) / 2 });
+  }
+  return out;
+}
+const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length, wide = (v: number[]) => Math.max(...v) - Math.min(...v);
+
+test('footmen lean into a run, wind their shoulders against their hips, and no two alike', () => {
+  const men = SEEDS.map(s => go('footman' as Kind, s, 200, () => 2.2).slice(90)), leans = men.map(m => mean(m.map(x => x.lean))), winds = men.map(m => wide(m.map(x => x.twist)));
+  assert.ok(Math.min(...leans) > 7.5, `lean ${leans}`); assert.ok(wide(leans) > 2, `all lean alike ${leans}`);
+  assert.ok(Math.min(...winds) > 20, `shoulders wind ${winds}`); assert.ok(wide(winds) > 3, `all wind alike ${winds}`);
+});
+
+test('an orc charges bent low on wide feet', () => {
+  const orc = go('orc' as Kind, .41, 200, () => 2.4).slice(90), man = go('footman' as Kind, .41, 200, () => 2.4).slice(90);
+  assert.ok(mean(orc.map(x => x.lean)) > mean(man.map(x => x.lean)) + 10, `leans ${mean(orc.map(x => x.lean))} beside ${mean(man.map(x => x.lean))}`);
+  assert.ok(mean(orc.map(x => x.apart)) > mean(man.map(x => x.apart)) + .08, `feet ${mean(orc.map(x => x.apart))} apart beside ${mean(man.map(x => x.apart))}`);
+});
+
+test('the arms of the dead hang and reach each in their own way', () => {
+  const arms = SEEDS.map(s => { const m = go('zombie' as Kind, s, 200, () => 2.5).slice(90); return [0, 1].map(i => mean(m.map(x => x.arms[i]))); }), all = arms.flat(), m = mean(all);
+  const spread = Math.sqrt(mean(all.map(x => (x - m) ** 2)));
+  assert.ok(spread > 15, `arms within ${spread} degrees`); assert.ok(mean(arms.map(a => Math.abs(a[0] - a[1]))) > 20, `both arms alike ${arms}`);
+});
+
+/** Set off, run, and pull up hard, late ticks after the usual moment so that the stop meets the stride in different places. */
+const stop = (kind: Kind, seed: number, late: number) => go(kind, seed, 200 + late, t => t < 30 ? 0 : t < 130 + late ? Math.min(2.2, (t - 30) * .15) : Math.max(0, 2.2 - (t - 130 - late) * .1));
+
+test('setting off and pulling up do not skate', () => {
+  for (const kind of ['footman', 'orc', 'zombie'] as Kind[]) {
+    const slip = mean(SEEDS.slice(0, 3).map(s => stop(kind, s, 0).slice(20).reduce((n, x) => n + x.slip, 0)));
+    assert.ok(slip < .33, `${kind} skates ${slip}`);
+  }
+});
+
+test('whoever pulls up puts a boot out ahead and sinks onto it', () => {
+  const ways = SEEDS.flatMap(s => [0, 6, 12, 18, 24].map(late => stop('footman' as Kind, s, late).slice(131 + late, 158 + late)));
+  const ahead = mean(ways.map(w => Math.max(...w.map(x => x.ahead)))), hips = mean(ways.map(w => Math.min(...w.map(x => x.hips))));
+  assert.ok(ahead > .3, `boot only ${ahead} ahead`);
+  assert.ok(hips < .76, `hips stay at ${hips}`);
+});
+
+test('a man running round a bend banks into it', () => {
+  const lean = (way: number) => {
+    const walk = newWalk(), at = new Matrix4(), actor = actors[actorName('footman' as Kind, .41)!], R = 5, tilt = new Float32Array([2.2 * .042, -way * .09, 0]); // as momentum() tells it
+    let sum = 0;
+    for (let t = 1; t < 160; t++) {
+      const a = t * 2.2 / 60 / R; walk.d = a * R;
+      for (const x of art.all) x.begin();
+      pen.reset();
+      at.makeRotationY(way * a).setPosition(way * R * (1 - Math.cos(a)), 0, R * Math.sin(a));
+      art.draw('footman' as Kind, at, ANIM.move, 0, 2.2, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t, tilt);
+      const chest = new Matrix4().fromArray(actor['poses'].value.image.data as Float32Array, 0).multiply(actor['binds'][0].clone().invert()).premultiply(at.clone().invert()).elements;
+      if (t > 90) sum += Math.atan2(chest[4], chest[5]) * DEG / 69;
+    }
+    return sum;
+  };
+  const bank = (lean(1) - lean(-1)) / 2;
+  assert.ok(bank > 8, `leans only ${bank} degrees into the bend`);
+});
