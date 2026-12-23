@@ -11,7 +11,7 @@ import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure
 export interface Who { name: string; many: string; line: string }
 export const RAIDERS: Record<RaiderType, Who> = {
   zombie: { name: 'Zombie', many: 'zombies', line: 'Never retreats. A crowd can form a living ramp over your wall. Break the base to drop climbers.' },
-  zombear: { name: 'Zombie bear', many: 'zombie bears', line: 'Fast and dead. Its claws take it over any wall, up to towers and down inside. It hunts the nearest person, not the bell.' },
+  zombear: { name: 'Zombie bear', many: 'zombie bears', line: 'Fast and dead. Its claws take it over any wall, up to towers and down inside. It swims a moat too, but slowly. It hunts the nearest person, not the bell.' },
   orcbow: { name: 'Orc archer', many: 'orc archers', line: 'Hangs back and shoots your people who have no cover.' },
   orc: { name: 'Orc', many: 'orcs', line: 'A quick axe fighter that hacks through timber when the road is blocked.' },
   warg: { name: 'Warg', many: 'wargs', line: 'A fast, leaping predator. It can clear low stonework and spring at defenders.' },
@@ -92,11 +92,11 @@ const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: 
   trap: [2.3, 1, e => e.device === 'alarm' || e.device === 'slick' ? e.observed : null],
   jam: [3.5, 1, e => e.device ? e.observed : null],
   fired: [1.6, 1, e => e.device === 'bolt' ? e.observed : null],
-  splash: [1.7, 1, e => e.device === 'water' ? e.observed : null],
+  splash: [1.7, 1, e => e.device === 'water' || e.observed.endsWith(' swimming across') ? e.observed : null],
   fracture: [4, 2, e => e.masonry ? e.observed : null],
   breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`],
   'ladder-up': [6, 2, e => e.crossing ? 'A ladder spans the moat' : 'A ladder is up against your wall'],
-  climb: [3, 2, e => e.crossing ? `${label(e.id)} is crossing the moat` : `${label(e.id)} is climbing in`],
+  climb: [3, 2, e => e.crossing ? `${label(e.id)} is crossing the moat` : `${label(e.id)} is climbing ${e.observed.endsWith('out of the water') ? 'out of the water' : 'in'}`],
   'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)-/.test(e.id) ? (e.observed.endsWith(' caught fire') ? e.observed.slice(0, -12) : label(e.id)) + ' is on fire' : null)],
   chop: [4, 1, e => (e.id.startsWith('ram') ? `${label(e.id)} is striking ${label(e.other ?? 'your wall')}` : e.observed)],
 };

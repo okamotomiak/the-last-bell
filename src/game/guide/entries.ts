@@ -198,7 +198,7 @@ piece('gates', 'gate', [['Opens in', '2.2 s']], {
 });
 piece('gates', 'bridge', [['Moves in', '2.8 s']], {
   what: 'A deck across a moat that you can lift. It starts raised.',
-  how: ['Lowered, it is the easy way over, and raiders will take it. Raised, it leaves them at the water’s edge.', 'Lift it while they are on it and they go in. Nobody in this yard can swim in armour. In the demo a footman finds that out.'],
+  how: ['Lowered, it is the easy way over, and raiders will take it. Raised, it leaves them at the water’s edge.', 'Lift it while they are on it and they go in. Nobody in this yard can swim in armour, only the zombie bear can swim at all. In the demo a footman finds that out.'],
   steps: ['You need a yard with a moat.', 'Pick Drawbridge and point at your own bank. The hinge goes on your side, the free end over the water. Turn it [with {turn}|] if it faces the wrong way.', 'During the siege use Open gates [({order5})|] to lower it, and again to raise it.'],
   good: ['Sallies across the moat', 'Luring raiders to one spot, then lifting it', 'Keeping rams and towers away from the wall'],
   bad: ['Ladder carriers, who lay a ladder over a narrow moat', 'Axemen and fire, once they reach it'], also: ['gate', 'ladder', 'guard'],
@@ -430,12 +430,12 @@ raider('zombie', [['Army', 'Zombie horde'], ['Morale', 'Never retreats']], {
   bad: ['Bring down one of the supports to drop the climbers', 'Leave a guard inside to catch the ones that get over'], also: ['rocks', 'archer', 'guard'],
   know: { text: 'The zombie has roots in Haitian folklore. Here in the bell yard the dead share a curious talent for climbing.', source: 'University of Arizona, Haitian Origins', url: 'https://experts.arizona.edu/en/publications/haitian-origins/' },
 });
-raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Morale', 'Never retreats']], {
+raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Swims', 'Slowly'], ['Morale', 'Never retreats']], {
   what: 'A dead bear, much faster than the dead who walk. It hunts people and forgets the bell.',
-  how: ['Zombie bears join the Zombie horde from wave four, a few at a time.', 'It runs at the nearest person it can get to, on the ground, on a wall or up a tower. People indoors are safe from it.', 'It only goes for the bell when there is nobody left to hunt.'],
+  how: ['Zombie bears join the Zombie horde from wave four, a few at a time.', 'It runs at the nearest person it can get to, on the ground, on a wall or up a tower. People indoors are safe from it.', 'It only goes for the bell when there is nobody left to hunt.', 'A moat slows it down but does not stop it. It takes a bridge if one is close, and it can climb a wall straight out of the water.'],
   steps: ['It sinks its claws into the wall and goes straight up.', 'If its prey is up there it runs along the top. If not, it climbs down inside, head first.', 'It bites and swipes, and knocks people off their feet.'],
   good: ['A high wall with nobody behind it', 'Archers left alone on a tower'],
-  bad: ['Shoot it on the open ground, because it has little health for its size', 'Strike it on the wall. It can lose its grip, and the fall hurts it', 'Keep guards or a knight beside your archers', 'Build in a yard with a moat. It cannot swim, and with no way across it only paces the bank'], also: ['zombie', 'guard', 'snare'],
+  bad: ['Shoot it on the open ground, because it has little health for its size', 'Strike it on the wall. It can lose its grip, and the fall hurts it', 'Keep guards or a knight beside your archers', 'Shoot it in the moat. It swims across, but only at a third of its speed, and it cannot bite anybody from the water'], also: ['zombie', 'guard', 'snare'],
   know: { text: 'Living bears climb too. American black bears go up trees to feed, to escape enemies and even to sleep through the winter.', source: 'Wikipedia, American black bear', url: 'https://en.wikipedia.org/wiki/American_black_bear' },
 });
 raider('orc', [['Army', 'Fantasy']], {

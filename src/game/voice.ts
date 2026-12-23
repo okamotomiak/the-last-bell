@@ -67,7 +67,7 @@ export function cueOf(e: SimEvent, b: Pick<BodyMeta, 'kind' | 'type' | 'fitting'
     case 'wave': return e.observed.includes('large') ? 'big' : 'wave';
     case 'spawn': return long ? null : 'wave'; // the other sieges have no wave call, the first raider is the start
     case 'ladder-up': return e.crossing ? null : 'ladder';
-    case 'climb': return 'climb';
+    case 'climb': return e.observed.endsWith('out of the water') ? null : 'climb';
     case 'docked': return 'tower';
     case 'chop': return b?.type === 'ram' ? 'ram' : null;
     case 'impact': return b?.kind === 'engine' && b.type !== 'ram' ? 'stones' : null;

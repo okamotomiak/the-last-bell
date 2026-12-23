@@ -137,6 +137,7 @@ export function grounded(r: Recording, id: string): number | undefined {
   let k = all.get(id); if (!k || k.down !== down) all.set(id, k = { down, read: Math.max(1, frameAt(r, down) + 1) });
   if (k.at !== undefined) return k.at; const o = slot * STRIDE, start = r.frames[frameAt(r, down)];
   // A dead bear is drawn falling by its own clock, not by its short round body in the battle. Off a wall the two come down together.
+  if (r.bodies[slot].type === 'zombear' && start.xf[o + 1] < 0) return; // it dies swimming and sinks: nothing hits the ground
   if (r.bodies[slot].type === 'zombear' && slot < start.n && Math.floor(start.xf[o + 8] * 2 / QS + .001) !== ANIM.climb) return k.at = down + BEAR_LANDS;
   for (; k.read < r.frames.length && r.frames[k.read].tick < down + 5 * HZ; k.read++) {
     const a = r.frames[k.read - 1], b = r.frames[k.read]; if (slot >= a.n || slot >= b.n) continue;

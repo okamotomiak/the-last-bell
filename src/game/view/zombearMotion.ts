@@ -110,6 +110,20 @@ export function flail(p: Pose, rig: BeastRig, tick: number, w: number) {
   p.pitch += .1 * Math.sin(tick * .11) * w; p.neck -= .3 * w; p.jaw += (1 - p.jaw) * w;
 }
 
+/** Swimming, `w` of the way in: low and level, nose held up, the forelegs paddling in turn under the chest, the hind legs trailing. `down` is how steeply it slides in, head first. */
+export function paddle(p: Pose, rig: BeastRig, tick: number, seed: number, w: number, down: number) {
+  if (!w) return;
+  const t = tick / HZ + seed * 40, beat = t * TAU * 1.1, pull = Math.sin(beat);
+  for (const c of CH) if (c !== 'jaw' && c !== 'ears') p[c] *= 1 - w;
+  p.y += (-.3 + .035 * Math.sin(t * 2.3) + .02 * Math.cos(beat * 2)) * w; p.z += .03 * Math.cos(beat * 2) * w;
+  p.pitch += (-.2 + .03 * Math.sin(t * 2.3 - .8) + .5 * down) * w; p.roll += .06 * pull * w; p.bend += .07 * pull * w; p.twist += .05 * pull * w; p.flex -= .08 * w;
+  p.neck += (-.7 + .03 * Math.cos(beat * 2) - .2 * down) * w; p.head += (-.25 + .04 * Math.sin(t * 2.3)) * w; p.headRoll += (.12 + .06 * Math.sin(t * 1.3)) * w; p.headYaw -= .06 * pull * w; p.tail += .2 * w; p.jaw += (.3 + .1 * Math.sin(t * 5) - p.jaw) * w;
+  for (let i = 0; i < 4; i++) {
+    const a = beat + (i === 0 || i === 3 ? 0 : Math.PI), front = i < 2;
+    lift(p, rig, i, front ? [-.02, .14 + .16 * Math.cos(a), .24 + .26 * Math.sin(a), .5 - .4 * Math.sin(a), .4] : [.02, .12 + .08 * Math.cos(a), -.34 + .16 * Math.sin(a), .9, .8], w);
+  }
+}
+
 // ---- on the wall ----
 /** Reach of the body ahead of and behind its middle, where it is laid onto the line. */
 const SPAN = .62;

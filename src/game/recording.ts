@@ -254,7 +254,7 @@ export class Index {
   soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
   /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
   private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut') {
-    if (this.r.scenario.village || y > 1.5 || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
+    if (this.r.scenario.village || y > 1.5 || y < 0 && this.r.scenario.moats?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
     let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
     this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z] });
   }
@@ -452,7 +452,7 @@ export class Index {
     }
     // twice a second: ground that enough boots have crossed turns to mud
     if (!r.scenario.village && i % 10 === 0) for (let s = 0; s < b.n; s++) {
-      const m = r.bodies[s], o = s * STRIDE; if (m?.kind !== 'unit' || m.died <= b.tick || b.xf[o + 1] > 1.3 * QP) continue;
+      const m = r.bodies[s], o = s * STRIDE; if (m?.kind !== 'unit' || m.died <= b.tick || b.xf[o + 1] > 1.3 * QP || b.xf[o + 1] < 0) continue;
       const x = b.xf[o] / QP, z = b.xf[o + 2] / QP, key = `${Math.round(x / 1.3)},${Math.round(z / 1.3)}`, n = (this.trod.get(key) ?? 0) + 1; this.trod.set(key, n); if (n === 5) this.dirty(b.tick, [x, 0, z], 'mud');
     }
     for (let s = 0; s < a.n; s++) {

@@ -1,6 +1,7 @@
 // The zombie bear. It runs at the nearest living person it can get to on foot or with its claws, and any wall is a way in.
+// Water only slows it: it swims, and takes the bank out of the water like a low wall.
 // Its climbs are its own: nobody else can use them, and the paths, piles and plans of the other raiders never hear of them.
-import { label, type V3 } from './model.ts';
+import { inRect, label, type V3 } from './model.ts';
 import { CELL, STEP, type Nav, type NavLink } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
 import { add, clamp, dist, mul, qo, sub, v, wrap, yawQ } from './math.ts';
@@ -13,6 +14,8 @@ export const CLAWS = { up: 1.75, over: 1.5, down: 2.5, drop: 1.25, every: 62, re
 export const HEAVE = .62;
 /** Middle of the body from the face of the wall while it hangs there. */
 export const HANG = .4;
+/** Swimming: how deep its feet hang under the edge of the bank, what is left of its speed, ticks between two splashes, and how big those are: going in, on the way, coming out. */
+export const SWIM = { feet: -1.125, pace: 1 / 3, stroke: 95, plunge: 1.25, paddle: .45, leave: .8 };
 /** It leaves its prey for another only when that one is this much nearer: half the way, and a metre less. */
 const NEARER = { share: .55, cells: 4 };
 /** Hit points a fall takes: nothing for the first metre, then one for about every metre and a quarter. */
@@ -24,7 +27,7 @@ export type { Leg };
 export interface Climb { via: V3[]; legs: Leg[]; yaw: number }
 /** From cell a over the edge at cell c to cell b. For a plain wall c is its top, where one of the two ends. */
 interface Face { a: number; b: number; c: number; dir: number }
-export type ClawLink = NavLink & Climb & { tops: [cell: number, height: number][] };
+export type ClawLink = NavLink & Climb & { tops: [cell: number, height: number][]; /** a slide off the bank into the water, which needs no claws */ slide?: boolean };
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], ROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
 /** Someone it hunts: living people, whoever they are. Not beasts, and nobody who is indoors. */
@@ -36,11 +39,12 @@ const near = (us: Units, u: Person, o: Person) => Math.hypot(o.x - u.x, o.z - u.
 class Walls {
   private at = -1; private n: Nav; private from = new Map<number, Face[]>();
   /** Cells with something solid less than half a metre off. It is broad and long, so it goes round a corner with room to spare. */ tight: Uint8Array;
+  /** Open water with room for it to swim, and how high its feet are everywhere, there too. */ swim: Uint8Array; H: Float32Array;
   g: Float32Array; prev: Int32Array; seen: Int32Array; shut: Int32Array; mark: Int32Array; run = 0;
-  constructor(n: Nav) { this.n = n; const k = n.n * 2; this.g = new Float32Array(k); this.prev = new Int32Array(k); this.seen = new Int32Array(k); this.shut = new Int32Array(k); this.mark = new Int32Array(k); this.tight = new Uint8Array(k); }
+  constructor(n: Nav) { this.n = n; const k = n.n * 2; this.g = new Float32Array(k); this.prev = new Int32Array(k); this.seen = new Int32Array(k); this.shut = new Int32Array(k); this.mark = new Int32Array(k); this.tight = new Uint8Array(k); this.swim = new Uint8Array(k); this.H = n.height; }
   faces(tick: number) {
     if (tick === this.at) return this.from;
-    this.at = tick; this.from.clear(); const n = this.n, H = n.height, B = n.blocked[1], put = (f: Face) => { const l = this.from.get(f.a); if (l) l.push(f); else this.from.set(f.a, [f]); };
+    this.at = tick; this.from.clear(); const n = this.n, wet = this.pools(), H = this.H, B = n.blocked[1], put = (f: Face) => { const l = this.from.get(f.a); if (l) l.push(f); else this.from.set(f.a, [f]); };
     for (let a = 0; a < n.n * (n.tall ? 2 : 1); a++) {
       this.tight[a] = 0; if (B[a]) continue; const o = a % n.n, i = o % n.w, j = (o / n.w) | 0;
       for (const [x, z] of ROUND) { const q = i + x, w = j + z; if (q >= 0 && w >= 0 && q < n.w && w < n.d) { const m = n.lift(a, w * n.w + q); if (B[m] && H[m] > -.3) { this.tight[a] = 1; break; } } }
@@ -48,7 +52,13 @@ class Walls {
         const [dx, dz] = DIRS[d]; let c = a, roof = a < n.n && n.tall && H[a + n.n] > -9 ? H[a + n.n] : 99;
         for (let k = 1; k <= 7; k++) {
           const x = i + dx * k, z = j + dz * k; if (x < 0 || z < 0 || x >= n.w || z >= n.d) break; const m = z * n.w + x;
-          if (H[m] < -.3 || n.aloft(m)) break; // water, or the roof of a house or an engine
+          if (n.aloft(m)) break; // the roof of a house or an engine
+          if (wet && n.height[m] < -.3) { // down into the water and up out of it, where there is room to swim
+            if (!this.swim[m]) continue;
+            if (H[c] < roof - 1) { put({ a, b: m, c, dir: d }); put({ a: m, b: a, c, dir: d ^ 1 }); }
+            break;
+          }
+          if (H[m] < -.3 || k > 1 && n.height[m - dx - dz * n.w] < -.3) break; // the other side of a ditch too narrow for it
           if (H[m] > H[c]) c = m;
           if (!B[m]) {
             if (H[c] < roof - 1) { // nothing overhead in the way
@@ -63,6 +73,15 @@ class Walls {
     }
     return this.from;
   }
+  /** Looks where it can swim: water with water all round it. */
+  private pools() {
+    const n = this.n, h = n.height; let any = false; this.swim.fill(0);
+    for (let c = 0; c < n.n; c++) if (h[c] < -.3) { const i = c % n.w, j = (c / n.w) | 0; let ok = i > 0 && j > 0 && i < n.w - 1 && j < n.d - 1; for (let k = 0; ok && k < 8; k++) ok = h[c + ROUND[k][0] + ROUND[k][1] * n.w] < -.3; if (ok) this.swim[c] = 1; any = true; }
+    if (any) { if (this.H === h) this.H = h.slice(); else this.H.set(h); for (let c = 0; c < n.n; c++) if (h[c] < -.3) this.H[c] = SWIM.feet; }
+    return any;
+  }
+  /** The nearest place to swim for one that is in the water. */
+  pool(u: Person) { const n = this.n; let best: number | undefined, bd = 1.6; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const c = n.cell(u.x + i * CELL, u.z + j * CELL); if (c < 0 || !this.swim[c]) continue; const d = Math.hypot(n.x(c) - u.x, n.z(c) - u.z); if (d < bd) { bd = d; best = c; } } return best; }
 }
 const walls = new WeakMap<Units, Walls>();
 const wallsOf = (us: Units) => { let w = walls.get(us); if (!w) walls.set(us, w = new Walls(us.sim.nav)); return w; };
@@ -82,13 +101,17 @@ function feel(us: Units, x: number, z: number, d: number[], lo: number, hi: numb
 }
 /** The climb over one face, or up one and down the next when only a few steps lie between. */
 function claws(us: Units, f: Face, next: Face | null): ClawLink {
-  const n = us.sim.nav, H = n.height, last = next ?? f, via: V3[] = [], legs: Leg[] = [], rises = H[f.c] > H[f.a] + STEP, drops = H[last.c] > H[last.b] + STEP;
+  const n = us.sim.nav, { H, swim } = wallsOf(us), last = next ?? f, via: V3[] = [], legs: Leg[] = [], rises = H[f.c] > H[f.a] + STEP, drops = H[last.c] > H[last.b] + STEP;
   const go = (p: V3, leg: Leg) => { if (via.length) legs.push(leg); via.push(p); }, spot = (c: number, y = H[c]): V3 => [n.x(c), y, n.z(c)];
   const side = (foot: number, c: number, dir: number) => {
     const d = DIRS[dir], x = n.x(foot), z = n.z(foot), w = feel(us, x, z, d, H[foot], H[c]), reach = isFinite(w.off) ? w.off : Math.hypot(n.x(c) - x, n.z(c) - z) - CELL / 2, k = reach - HANG;
     return { low: [x + d[0] * k, H[foot], z + d[1] * k] as V3, high: [x + d[0] * k, H[c], z + d[1] * k] as V3, yaw: Math.atan2(d[0], d[1]) + (d[0] ? -w.turn * d[0] : w.turn * d[1]) };
   };
   let yaw = 0; const top = spot(f.c); go(rises ? spot(f.a) : top, 'to');
+  if (swim[f.b] && H[f.c] < STEP) { // off the bank it slides on its belly
+    const s = side(f.b, f.c, f.dir ^ 1), [x, z] = DIRS[f.dir], y = H[f.c]; go([s.high[0] - x * HANG, y, s.high[2] - z * HANG], 'to'); go([s.low[0] + x * .25, H[f.b], s.low[2] + z * .25], 'down'); go(spot(f.b), 'away');
+    return { id: `claws-${f.a}-${f.b}`, a: f.a, b: f.b, cost: 0, rate: CLAWS.down, via, legs, yaw: Math.atan2(x, z), tops: [[f.c, y]], slide: true };
+  }
   if (rises) { const s = side(f.a, f.c, f.dir); yaw = s.yaw; go(s.low, 'to'); go(s.high, 'up'); go(top, 'over'); }
   if (next) go(spot(next.c), 'top');
   if (drops) { const s = side(last.b, last.c, last.dir ^ 1); if (!rises) yaw = s.yaw + Math.PI; go(s.high, 'off'); go(s.low, 'down'); go(spot(last.b), 'away'); }
@@ -97,8 +120,8 @@ function claws(us: Units, f: Face, next: Face | null): ClawLink {
 
 /** Looks for the nearest person from here over ground and walls, in one sweep, and stays with the one it has unless another is clearly nearer. */
 function search(us: Units, u: Person) {
-  const S = us.sim, n = S.nav, W = wallsOf(us), faces = W.faces(S.navChangedAt), run = ++W.run, { g, prev, seen, shut, mark } = W, B = n.blocked[1], H = n.height;
-  let s = us.cell(u); if (s < 0) return null; if (B[s] || Math.abs(H[s] - us.feet(u)) > .8) s = ledge(us, u) ?? n.nearestFree(s, 1);
+  const S = us.sim, n = S.nav, W = wallsOf(us), faces = W.faces(S.navChangedAt), run = ++W.run, { g, prev, seen, shut, mark, swim, H } = W, B = n.blocked[1];
+  let s = us.cell(u); if (s < 0) return null; const pool = swims(us, u) ? W.pool(u) : undefined; if (pool !== undefined) s = pool; else if (B[s] || Math.abs(H[s] - us.feet(u)) > .8) s = ledge(us, u) ?? n.nearestFree(s, 1);
   mark.fill(0); const people = us.list.filter(human), around = (x: number, z: number, y: number, r: number, id: number) => {
     const k = Math.ceil(r / CELL), c = n.cell(x, z); if (c < 0) return; const ci = c % n.w, cj = (c / n.w) | 0;
     for (let j = Math.max(0, cj - k); j <= Math.min(n.d - 1, cj + k); j++) for (let i = Math.max(0, ci - k); i <= Math.min(n.w - 1, ci + k); i++) {
@@ -120,21 +143,21 @@ function search(us: Units, u: Person) {
   while (heap.length) {
     const c = pop(); if (shut[c] === run) continue; shut[c] = run;
     if (first >= 0 && (old < 0 || g[c] > g[first] / NEARER.share + NEARER.cells)) break;
-    const far = Math.hypot(n.x(c) - bell[0], n.z(c) - bell[2]); if (far < cd) { cd = far; closest = c; }
-    if (beat) { const d = Math.hypot(n.x(c) - beat[0], n.z(c) - beat[1]); if (d < bd) { bd = d; bank = c; } }
+    const far = Math.hypot(n.x(c) - bell[0], n.z(c) - bell[2]); if (far < cd && !swim[c]) { cd = far; closest = c; }
+    if (beat) { const d = Math.hypot(n.x(c) - beat[0], n.z(c) - beat[1]); if (d < bd && !swim[c]) { bd = d; bank = c; } }
     const k = mark[c];
     if (k) {
       const o = people[k - 1];
       if (!o || S.shots.sees([n.x(c), H[c] + .9, n.z(c)], [o.x, o.y + .2, o.z])) { if (first < 0) first = c; if (old >= 0 && k === 1) { mine = c; break; } if (old < 0) break; }
     }
-    const o = c % n.n, i = o % n.w, j = (o / n.w) | 0, step = (di: number, dj: number) => { if (i + di < 0 || j + dj < 0 || i + di >= n.w || j + dj >= n.d) return -1; const m = n.lift(c, (j + dj) * n.w + i + di); return n.passable(c, m, 1) ? m : -1; };
+    const o = c % n.n, i = o % n.w, j = (o / n.w) | 0, step = (di: number, dj: number) => { if (i + di < 0 || j + dj < 0 || i + di >= n.w || j + dj >= n.d) return -1; const m = n.lift(c, (j + dj) * n.w + i + di); return (swim[c] ? swim[m] : n.passable(c, m, 1)) ? m : -1; }, slow = swim[c] ? 1 / SWIM.pace : 1;
     const l = step(-1, 0), r = step(1, 0), a = step(0, -1), b = step(0, 1);
-    for (const m of [l, r, a, b]) if (m >= 0) relax(c, m, 1 + n.crowd[m % n.n] * .5 + W.tight[m] * .8 + full(m));
-    if (l >= 0 && a >= 0) { const m = step(-1, -1); if (m >= 0) relax(c, m, 1.4142); } if (r >= 0 && a >= 0) { const m = step(1, -1); if (m >= 0) relax(c, m, 1.4142); }
-    if (l >= 0 && b >= 0) { const m = step(-1, 1); if (m >= 0) relax(c, m, 1.4142); } if (r >= 0 && b >= 0) { const m = step(1, 1); if (m >= 0) relax(c, m, 1.4142); }
+    for (const m of [l, r, a, b]) if (m >= 0) relax(c, m, slow + n.crowd[m % n.n] * .5 + W.tight[m] * .8 + full(m));
+    if (l >= 0 && a >= 0) { const m = step(-1, -1); if (m >= 0) relax(c, m, slow * 1.4142); } if (r >= 0 && a >= 0) { const m = step(1, -1); if (m >= 0) relax(c, m, slow * 1.4142); }
+    if (l >= 0 && b >= 0) { const m = step(-1, 1); if (m >= 0) relax(c, m, slow * 1.4142); } if (r >= 0 && b >= 0) { const m = step(1, 1); if (m >= 0) relax(c, m, slow * 1.4142); }
     for (const f of faces.get(c) ?? []) {
       const foot = H[f.c] > H[f.a] + STEP ? f.a : f.b, x = n.x(foot), z = n.z(foot);
-      relax(c, f.b, 8 + (H[f.c] - H[f.a]) * 9 + (H[f.c] - H[f.b]) * 5 + (taken.some(p => Math.hypot(p[0] - x, p[2] - z) < 1.3) ? 30 : 0) + (Math.hypot(Number(u.mem.badX ?? 1e6) - x, Number(u.mem.badZ ?? 0) - z) < 1.5 ? 60 : 0) + (us.horde?.near(x, z) ? 60 : 0));
+      relax(c, f.b, (H[f.c] < STEP && (swim[f.a] || swim[f.b]) ? 3 + (H[f.c] - H[f.a]) * 5 + (H[f.c] - H[f.b]) * 3 : 8 + (H[f.c] - H[f.a]) * 9 + (H[f.c] - H[f.b]) * 5) + (taken.some(p => Math.hypot(p[0] - x, p[2] - z) < 1.3) ? 30 : 0) + (Math.hypot(Number(u.mem.badX ?? 1e6) - x, Number(u.mem.badZ ?? 0) - z) < 1.5 ? 60 : 0) + (us.horde?.near(x, z) ? 60 : 0));
     }
   }
   const ok = first >= 0 || cd < 1.2; if (first < 0 && ok) first = closest; if (!ok && beat) closest = bank;
@@ -147,7 +170,7 @@ function ledge(us: Units, u: Person) {
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const x = u.x + i * CELL, z = u.z + j * CELL, c = n.cell(x, z) < 0 ? -1 : n.node(x, z, feet); if (c < 0 || n.blocked[1][c] || Math.abs(n.height[c] - feet) > .5) continue; const d = Math.hypot(n.x(c) - u.x, n.z(c) - u.z); if (d < bd) { bd = d; best = c; } }
   return best;
 }
-/** With no way in it does not stand still: it goes up and down the edge of the water, or whatever stops it. Where to, this time. */
+/** With no way in it does not stand still: it goes up and down in front of whatever stops it. Where to, this time. */
 function prowl(us: Units, u: Person, bell: V3): [number, number] | null {
   const m = u.mem; if (!m.lost) { m.beat = 0; return null; }
   if (!m.beat) { if (Math.hypot(u.vx, u.vz) > .4) return null; m.beat = us.sim.tick; m.beatX = u.x; m.beatZ = u.z; }
@@ -175,6 +198,7 @@ export function room(us: Units, u: Person): [number, number] {
     // the one with its teeth in somebody stands its ground
     const f = (WIDE - best) / WIDE * (u.state === 'fight' && o.state !== 'fight' ? 1 : 4.5); x += bx / best * f; z += bz / best * f;
   }
+  if (u.mem.wet) return [x, z]; // the bank holds a swimmer up, it does not push it off
   if (us.high(u)) { x = z = 0; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, s = Math.sin(a), c = Math.cos(a); for (const r of [.2, .4]) { const q = n.cell(u.x + s * r, u.z + c * r); if (q < 0 || Math.abs(n.height[n.node(u.x + s * r, u.z + c * r, feet)] - feet) > .6) { x -= s * .3; z -= c * .3; } } } }
   else {
     // its rump swings wide: away from the wall it would swing into
@@ -189,13 +213,13 @@ export function room(us: Units, u: Person): [number, number] {
 const KEEP = 1.2;
 /** Whether a straight line leaves it room at the corners. Otherwise it keeps to the way it planned. */
 export function wide(us: Units, a: number, b: number) {
-  const n = us.sim.nav, { tight } = wallsOf(us), x = n.x(a), z = n.z(a), dx = n.x(b) - x, dz = n.z(b) - z, k = Math.ceil(Math.hypot(dx, dz) / CELL); let c = a;
-  for (let i = 1; i <= k; i++) { c = n.lift(c, n.cell(x + dx * i / k, z + dz * i / k)); if (tight[c]) return false; } return true;
+  const n = us.sim.nav, { tight, swim } = wallsOf(us), wet = n.height[a] < -.3, x = n.x(a), z = n.z(a), dx = n.x(b) - x, dz = n.z(b) - z, k = Math.ceil(Math.hypot(dx, dz) / CELL); let c = a;
+  for (let i = 1; i <= k; i++) { c = n.lift(c, n.cell(x + dx * i / k, z + dz * i / k)); if (wet ? !swim[c] : tight[c]) return false; } return true;
 }
 /** Plans its way and keeps the first stretch: on foot to the first wall, and the climb that begins there. */
 function track(us: Units, u: Person) {
   const S = us.sim, r = search(us, u), m = u.mem; m.scan = S.tick + 30 + (u.i % 5) * 3; u.route = undefined; if (!r) return;
-  const n = S.nav, C = r.cells, leap = (k: number) => k + 1 < C.length && (Math.abs(n.height[C[k]] - n.height[C[k + 1]]) > STEP || Math.hypot(n.x(C[k]) - n.x(C[k + 1]), n.z(C[k]) - n.z(C[k + 1])) > CELL * 1.6) ? r.faces.get(C[k])?.find(f => f.b === C[k + 1]) : undefined;
+  const n = S.nav, { H } = wallsOf(us), C = r.cells, leap = (k: number) => k + 1 < C.length && (Math.abs(H[C[k]] - H[C[k + 1]]) > STEP || Math.hypot(n.x(C[k]) - n.x(C[k + 1]), n.z(C[k]) - n.z(C[k + 1])) > CELL * 1.6) ? r.faces.get(C[k])?.find(f => f.b === C[k + 1]) : undefined;
   let k = 0, f: Face | undefined; while (k < C.length && !(f = leap(k))) k++;
   m.prey = r.prey?.id ?? null; m.lost = r.ok ? 0 : 1; u.path = f ? C.slice(0, k + 1) : C; u.pi = 0; u.ok = r.ok || !!f; u.plannedAt = S.tick;
   const o = r.prey; us.go(u, o ? { x: o.x, z: o.z, y: us.feet(o), r: .5, why: 'Hunting' } : null); u.plannedAt = S.tick;
@@ -208,7 +232,7 @@ export function zombearBrain(us: Units, u: Person) {
   const S = us.sim, m = u.mem, t = S.tick; if (u.state !== 'capture') { u.pose = ANIM.move; u.poseT = 0; } u.face = null;
   let prey = m.prey ? us.find(String(m.prey)) : undefined; if (prey && !human(prey)) { prey = undefined; m.prey = null; m.scan = 0; }
   // a beast that has just bitten it gets its answer, and nothing else distracts it
-  const beast = t - Number(m.stung ?? -999) < 3 * HZ ? us.find(String(m.beast)) : undefined, far = CLAWS.reach + (m.swung === t - 1 ? .2 : 0) /* a blow once begun follows them a step */, reach = (o: Person) => near(us, u, o) <= far && S.shots.sees(us.at(u), us.at(o)), foe = [prey, beast].find(o => o && !o.b.gone && o.hp > 0 && reach(o));
+  const beast = t - Number(m.stung ?? -999) < 3 * HZ ? us.find(String(m.beast)) : undefined, far = CLAWS.reach + (m.swung === t - 1 ? .2 : 0) /* a blow once begun follows them a step */, reach = (o: Person) => !swims(us, u) && near(us, u, o) <= far && S.shots.sees(us.at(u), us.at(o)), foe = [prey, beast].find(o => o && !o.b.gone && o.hp > 0 && reach(o));
   if (foe) {
     if (u.cap > 0) us.letGo(u); us.go(u, null); us.root(u); u.path = []; u.route = undefined; u.face = us.at(foe); m.scan = Math.min(Number(m.scan), t + 6);
     us.note(u, 'fight', `Mauling ${us.name(foe)}`);
@@ -222,12 +246,32 @@ export function zombearBrain(us: Units, u: Person) {
     if (us.list.some(o => o !== u && o.climb && [foot, R.via[R.via.length - 1]].some(f => o.climb!.link.via.some(p => Math.hypot(p[0] - f[0], p[2] - f[2]) < 1.15)))) {
       if (!m.queued || t - Number(m.queuedAt) > 90) m.queued = t; m.queuedAt = t; if (t - Number(m.queued) > 80) { m.badX = foot[0]; m.badZ = foot[2]; m.queued = m.scan = 0; } // too long: another place, even a longer way
       us.root(u, 4); u.face = R.via[1]; return us.note(u, 'wait', 'Waiting for room on the wall'); }
-    u.climb = { link: R, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', prey ? `Climbing after ${us.name(prey)}` : 'Climbing to the bell'); regrip(us, u); return;
+    u.climb = { link: R, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', R.slide ? 'Going into the water' : banks(R) ? 'Climbing out of the water' : prey ? `Climbing after ${us.name(prey)}` : 'Climbing to the bell'); regrip(us, u); return;
   }
-  if (prey) us.note(u, 'seek', `Hunting ${us.name(prey)}`); else us.note(u, m.lost ? 'wait' : 'seek', m.lost ? 'Finds no way in, prowling outside' : 'Nobody it can reach, going for the bell');
+  if (m.wet) us.note(u, 'seek', 'Swimming across');
+  else if (prey) us.note(u, 'seek', `Hunting ${us.name(prey)}`); else us.note(u, m.lost ? 'wait' : 'seek', m.lost ? 'Finds no way in, prowling outside' : 'Nobody it can reach, going for the bell');
 }
 /** The climb as the replay needs it. Told again when a new recording starts halfway up. */
-export function regrip(us: Units, u: Person) { const l = u.climb!.link as ClawLink; us.sim.emit('climb', u.id, `${label(u.id)} went ${l.legs.includes('up') ? 'up' : 'down'} the wall with its claws`, us.at(u), { claws: { via: l.via, legs: l.legs, yaw: l.yaw } }); }
+export function regrip(us: Units, u: Person) { const l = u.climb!.link as ClawLink; if (!l.slide) us.sim.emit('climb', u.id, `${label(u.id)} ${banks(l) ? 'climbed out of the water' : `went ${l.legs.includes('up') ? 'up' : 'down'} the wall with its claws`}`, us.at(u), { claws: { via: l.via, legs: l.legs, yaw: l.yaw } }); }
+
+/** Out of the water onto a bank and no further. */
+const banks = (l: Climb) => l.via[0][1] === SWIM.feet && l.via[l.via.length - 1][1] < STEP && Math.max(...l.via.map(p => p[1])) < STEP;
+/** Whether it is in the water. On a bridge or a raft it is not. */
+export const swims = (us: Units, u: Person) => u.y - u.hh - u.r < -.45 && !!us.sim.s.moats?.some(m => inRect(m, u.x, u.z));
+/** One tick in the water: it stays up as long as it lives, awake or not, and it can be heard. True while it is in there. */
+function swim(us: Units, u: Person) {
+  const S = us.sim, m = u.mem, wet = swims(us, u), was = !!m.wet, splash = (says: string, power: number) => { m.stroke = S.tick; S.emit('splash', u.id, `${label(u.id)} ${says}`, us.at(u), { power }); };
+  m.wet = wet ? 1 : 0; if (u.hp <= 0) { if (wet && !was) splash('fell in the water', 1); return wet; }
+  if (wet !== was) splash(wet ? 'is swimming across' : 'came out of the water', wet ? SWIM.plunge : SWIM.leave);
+  else if (wet && !u.climb && S.tick - Number(m.stroke) >= SWIM.stroke) splash('is still swimming', SWIM.paddle);
+  if (wet && !u.climb && u.state !== 'recovering') { const l = u.b.rb.linvel(), want = clamp((SWIM.feet - us.feet(u)) * 4, -1, 1); u.b.rb.setLinvel({ x: l.x, y: l.y + (want - l.y) * .15 + S.T.gravity / HZ, z: l.z }, true); }
+  return wet;
+}
+/** A blow in the water does not throw it down, it only loses its hold on the bank. */
+export function ducked(us: Units, u: Person) {
+  if (!swims(us, u)) return false;
+  if (u.climb) { u.climb = null; u.pose = ANIM.move; u.poseT = 0; u.path = []; u.mem.scan = 0; u.mem.thin = us.sim.tick + 20; us.note(u, 'seek', 'Swimming across'); } return true;
+}
 
 /** The strength of a bear: whoever stands firm behind a shield keeps their feet, everyone else is thrown down. */
 function maul(us: Units, u: Person, o: Person) {
@@ -254,14 +298,14 @@ export function claw(us: Units, u: Person) {
   c.d += pull(leg, d, left, S.T.gravity) * (leg === 'down' ? 1 : u.limp) / HZ;
   const a = via[k], e = via[k + 1], q = add(a, mul(sub(e, a), clamp(d / Math.max(.01, long), 0, 1))), on = Math.max(0, 1 - c.d / .4), rb = u.b.rb;
   rb.setTranslation({ x: q[0] + (c.x - via[0][0]) * on, y: q[1] + u.hh + u.r + .02, z: q[2] + (c.z - via[0][2]) * on }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
-  u.yaw += wrap(L.yaw - u.yaw) * .2; rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = ANIM.climb; u.poseT = .5; u.air = 0;
+  u.yaw += wrap(L.yaw - u.yaw) * .2; rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = L.slide ? ANIM.move : ANIM.climb; u.poseT = L.slide ? 0 : .5; u.air = 0;
   if (k === legs.length - 1 && d >= long) {
     u.climb = null; u.pose = ANIM.move; u.poseT = 0; u.path = []; u.mem.scan = 0; u.mem.thin = S.tick + 20; const f = Math.hypot(e[0] - a[0], e[2] - a[2]) || 1; rb.setLinvel(v([(e[0] - a[0]) / f * 1.6, 0, (e[2] - a[2]) / f * 1.6]), true);
-    us.note(u, 'seek', legs.includes('down') ? 'Down on the other side' : 'On top of the wall');
+    us.note(u, 'seek', e[1] === SWIM.feet ? 'Swimming across' : banks(L) ? 'Out of the water' : legs.includes('down') ? 'Down on the other side' : 'On top of the wall');
   }
 }
 /** Hanging by its claws, with nothing under its feet. */
-const hangs = (u: Person) => { const c = u.climb, L = c?.link as ClawLink | undefined; if (!c || !L?.legs) return false; let d = c.d, k = 0; while (k < L.legs.length - 1 && d >= dist(L.via[k], L.via[k + 1])) { d -= dist(L.via[k], L.via[k + 1]); k++; } return L.legs[k] === 'up' || L.legs[k] === 'down'; };
+const hangs = (u: Person) => { const c = u.climb, L = c?.link as ClawLink | undefined; if (!c || !L?.legs || L.slide) return false; let d = c.d, k = 0; while (k < L.legs.length - 1 && d >= dist(L.via[k], L.via[k + 1])) { d -= dist(L.via[k], L.via[k + 1]); k++; } return L.legs[k] === 'up' || L.legs[k] === 'down'; };
 /** After every wound: who bit it, and whether its claws still hold. An arrow shakes it off one time in three, anything heavier always does. */
 export function stung(us: Units, u: Person, by: string, kind: Harm) {
   if (us.sim.body(by)?.animal) { u.mem.beast = by; u.mem.stung = us.sim.tick; }
@@ -269,6 +313,7 @@ export function stung(us: Units, u: Person, by: string, kind: Harm) {
 }
 /** How much of its speed it dares to use: slower along the top of a wall, and it brakes where the way ends. */
 export function footing(us: Units, u: Person, here: number) {
+  if (u.mem.wet) return SWIM.pace;
   // the last two steps to its prey it takes slower, to rear up in front of them and not on top of them
   const o = u.mem.prey ? us.find(String(u.mem.prey)) : undefined, close = o ? clamp((near(us, u, o) - 1.2) * .7, .3, 1) : 1;
   const n = us.sim.nav, end = u.path[u.path.length - 1], up = Math.min(close, here >= 0 && n.height[here] > .9 ? .62 : u.mem.beat ? .5 : 1); if (end === undefined || u.ok && (up === 1 || !u.route)) return up;
@@ -276,8 +321,8 @@ export function footing(us: Units, u: Person, here: number) {
 }
 /** Falls hurt it. It counts from the highest point since it last had ground under it. */
 export function landing(us: Units, u: Person) {
-  const m = u.mem, vy = u.b.rb.linvel().y, y = u.y - u.hh - u.r, was = Number(m.vy ?? 0); m.vy = vy;
-  if (u.climb || vy > -.5 && was > -.5) { m.high = y; return; }
+  const m = u.mem, wet = swim(us, u), vy = u.b.rb.linvel().y, y = u.y - u.hh - u.r, was = Number(m.vy ?? 0); m.vy = vy;
+  if (wet || u.climb || vy > -.5 && was > -.5) { m.high = y; return; }
   m.high = Math.max(Number(m.high ?? y), y);
   if (was < -2.5 && vy > was + 1.5) { const n = fallHurts(Number(m.high) - y); m.high = y; if (n && u.hp > 0 && u.state !== 'down') us.hurt(u, n, 'ground', 'Fell from the wall', 'blow', undefined, [0, -1, 0]); }
 }
