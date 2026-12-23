@@ -71,3 +71,10 @@ test('whoever a club takes the head off does not roll on and on over flat grass:
   assert.ok(Math.abs(rolled) < Math.PI, `he rolls ${rolled.toFixed(1)} radians after he is down`); assert.ok(front.y < -.5, `he does not lie on his chest: ${front.y.toFixed(2)}`);
   s.painter.dispose();
 });
+test('nobody whom a thick log runs down has a shin left standing in it', async () => {
+  const r = battle('log-road', 520), s = await studio(r), log = r.bodies.find(b => b?.id === 'beam-1')!, down = indexOf(r).down, stuck = new Map<string, number>(); let worst = 0;
+  for (let t = 385; t < 500; t++) { const seen = s.at(t), inside = depthIn(r, log, t); for (const [id, d] of down) if (t >= d) for (const k of [5, 9]) {
+    const m = seen.get(`${id} #${k}`); if (!m) continue; const key = id + k, deep = Math.max(...[0, -.2, -.36].map(y => inside(new Vector3(0, y, 0).applyMatrix4(m)))); stuck.set(key, deep > .1 ? (stuck.get(key) ?? 0) + 1 : 0); worst = Math.max(worst, stuck.get(key)!);
+  } }
+  assert.ok(worst < 9, `a shin is in the log for ${worst} ticks`); s.painter.dispose();
+});
