@@ -1510,6 +1510,7 @@ export class PeopleArt {
       else if (type === 'crossbow' && !free && !bar) fitShaft(0, 0, K, shoulder, P, code);
       else if (type === 'knight' && !lift) fitShaft(0, -.14, K, shoulder);
     }
+    if (led && P[GR] > .3 && (duel || code === ANIM.sweep)) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS]);
     // At a parry the blades meet at one recorded point. Rotate around the
     // grip before solving the elbows so the hand follows even in slow motion.
     const mid = duel?.swing ? seg(prog, .15, .34) * (1 - seg(prog, .6, .8)) : 0, met = mid > .5 ? duel!.lands : duel?.comes, cross = met?.result === 'parry' ? met : undefined;
@@ -1523,10 +1524,9 @@ export class PeopleArt {
       if (near) {
         boardTurn.setFromUnitVectors(V1, T).multiply(boardQ);
         // Never a wild swing of the blade to get there.
-        GM.compose(O, boardQ.slerp(boardTurn, Math.min(1, .8 / Math.max(.01, boardQ.angleTo(boardTurn))) * near * (tick < cross.tick ? seg(tick - cross.tick, -9, 0) : 1 - seg(tick - cross.tick, 1, 9))), SV);
+        GM.compose(O, boardQ.slerp(boardTurn, Math.min(1, .9 / Math.max(.01, boardQ.angleTo(boardTurn))) * near * (tick < cross.tick ? seg(tick - cross.tick, -9, 0) : 1 - seg(tick - cross.tick, 1, 9))), SV);
       }
     }
-    if (led && P[GR] > .3 && (duel || code === ANIM.sweep)) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS]);
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH], knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); gait?.ease(M1, r ? 'thR' : 'thL'); }
       const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'); if (grip) joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip - 0.75 * ease((tick - m.from) / 8), 0, s * 0.05);

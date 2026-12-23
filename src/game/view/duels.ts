@@ -23,6 +23,7 @@ export interface Duel {
   /** steps back and to the left, to leave room between two fighters and between two of a crowd */ back: number; aside: number; away?: number;
   /** a number that stays the same through one blow, the own one and the one that comes, so each can be another kind of blow */ blow: number; theirs: number;
   /** what the one in front has in hand */ foe: string;
+  /** with two enemies in reach the feet stand between them: how far trunk and weapon turn back to the one they fight, and the shield to the other */ twist?: number; flank?: number;
   /** where the own shield has to stop, because an enemy's begins there: which way that is on the ground, and how far off. Up to six */ walls?: Float32Array;
   /** sums while it is worked out */ own: number; sin: number; cos: number; sum: number;
 }
@@ -33,7 +34,7 @@ const smooth = THREE.MathUtils.smoothstep;
 const LEAD = 75;
 /** Those who came to fight at arm's length. The rest only fight back when they are hit. */
 const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
-const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18);
+const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24);
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
 interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number }
 const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);
@@ -60,7 +61,7 @@ export class Duels {
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
     d.incoming = d.swing = d.lands = d.comes = undefined;
-    d.bite = undefined; d.walls!.fill(9);
+    d.bite = undefined; d.walls!.fill(9); d.twist = d.flank = 0;
     this.active.set(slot, d);
     return d;
   }
@@ -164,7 +165,7 @@ export class Duels {
       // Hewing at a wall or a gate, they mind that.
       const mine = this.latest.get(p.slot);
       if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60)) continue;
-      let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0;
+      let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0, foes = 0;
       for (let j = 0; j < n; j++) {
         const q = all[j]; if (q === p || !q.live) continue;
         const dx = q.x - p.x, dz = q.z - p.z, gap = Math.hypot(dx, dz);
@@ -186,6 +187,7 @@ export class Duels {
         ready = Math.max(ready, near);
         s += dx / gap * w; c += dz / gap * w; sum += w; far += gap * w; high += (q.y - p.y) * w;
         if (w > best) { best = w; foe = q.type; }
+        if (gap < 1.9 && foes < 6) { FOES[foes * 4] = dx / gap; FOES[foes * 4 + 1] = dz / gap; FOES[foes * 4 + 2] = w; FOES[foes++ * 4 + 3] = (1 - smooth(gap, 1.3, 1.9)) * q.live; }
       }
       if (ready <= 0 || !sum) continue;
       const d = this.member(p.slot), yaw = Math.atan2(s, c);
@@ -199,6 +201,15 @@ export class Duels {
       const k = d.focus;
       if (k) { d.facing = yaw + Math.atan2(Math.sin(d.facing - yaw), Math.cos(d.facing - yaw)) * k; d.gap += (far / sum - d.gap) * (1 - k); d.height += (high / sum * .5 - d.height) * (1 - k); }
       else { d.facing = yaw; d.gap = far / sum; d.height = high / sum * .5; d.foe = foe; }
+      // Anyone else within reach is not shown the back: the feet stay between the two, only the trunk goes round, and the shield minds that one.
+      let ox = 0, oz = 0;
+      for (let j = 0; j < foes; j++) { const m = FOES[j * 4 + 3] * (1 - FOES[j * 4 + 2] / best); ox += FOES[j * 4] * m; oz += FOES[j * 4 + 1] * m; }
+      const by = Math.min(1, Math.hypot(ox, oz)) * ready;
+      if (by > .01 && p.code !== ANIM.sweep && p.type !== 'zombie') {
+        const side = Math.atan2(ox, oz) - d.facing, to = Math.atan2(Math.sin(side), Math.cos(side)), sees = by * (1 - smooth(Math.abs(to), 2, 2.8));
+        const half = THREE.MathUtils.clamp(to * .4, -.5, .5) * sees;
+        d.facing += half; d.twist = -half; d.flank = THREE.MathUtils.clamp(to - half, -.4, .9) * sees;
+      }
       const l = Math.hypot(ax, az), most = Math.min(1, .13 / (l || 1)) * ready;
       d.aside = (ax * Math.cos(d.facing) - az * Math.sin(d.facing)) * most;
       d.away = Math.max(0, -(ax * Math.sin(d.facing) + az * Math.cos(d.facing))) * most;

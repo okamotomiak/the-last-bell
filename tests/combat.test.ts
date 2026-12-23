@@ -9,7 +9,7 @@ import { ANIM } from '../src/sim/tune.ts';
 import { D } from './designs.ts';
 import { RAPIER } from './lab.ts';
 
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'troll', ticks = 420, z = .55) {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'troll' | 'shield' | 'orc', ticks = 420, z = .55) {
   const bp = D('sandbox', []);
   bp.seed = 2;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
@@ -31,11 +31,14 @@ function stage(r: Recording) {
   }) as typeof draw;
   const at = (tick: number) => { folk.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }); };
   /** A thing they hold, or a point on it, seen from between their feet. */
-  const held = (who: string, item: 'spear' | 'club', v = new Vector3()) => { const m = new Matrix4(); assert.ok(art['b'][item].n, item); art['b'][item].mesh.getMatrixAt(0, m); return v.applyMatrix4(m).applyMatrix4(folk.get(who)!.feet.clone().invert()); };
+  const held = (who: string, item: 'spear' | 'club' | 'longsword' | 'heater' | 'tower' | 'round', v = new Vector3()) => { const m = new Matrix4(); assert.ok(art['b'][item].n, item); art['b'][item].mesh.getMatrixAt(0, m); return v.applyMatrix4(m).applyMatrix4(folk.get(who)!.feet.clone().invert()); };
   const hand = (who: string, bone: 3 | 7) => new Vector3(0, -.255, 0).applyMatrix4(new Matrix4().fromArray(folk.get(who)!.bones, bone * 16)).applyMatrix4(folk.get(who)!.feet.clone().invert());
   return { p, folk, at, held, hand };
 }
 const blows = (r: Recording) => indexOf(r).exchanges.filter(e => e.result !== 'windup');
+/** Where a point fixed to one of someone's bones is in the world. */
+const on = (s: ReturnType<typeof stage>, who: string, bone: number, y: number) => new Vector3(0, y, 0).applyMatrix4(new Matrix4().fromArray(s.folk.get(who)!.bones, bone * 16));
+const thing = (s: ReturnType<typeof stage>, item: 'spear' | 'longsword' | 'heater' | 'tower') => { const m = new Matrix4(); s.p.people['b'][item].mesh.getMatrixAt(0, m); return m; };
 
 test('between blows a weapon stays up and pointed at the enemy, and nothing held jumps', () => {
   const r = fight('guard', 'footman'), s = stage(r), all = blows(r);
@@ -48,8 +51,9 @@ test('between blows a weapon stays up and pointed at the enemy, and nothing held
     last = tip;
     if (t < all[0].tick) continue;
     seen++;
-    const along = tip.clone().sub(butt).normalize();
-    if (along.z > .8 && tip.y > .8) ready++;
+    // On the enemy, not straight ahead of the guard's own feet: a spear held under the right arm comes in from the side.
+    const along = tip.clone().sub(butt).setY(0), foe = on(s, 'footman', 0, .25).applyMatrix4(s.folk.get('guard')!.feet.clone().invert()).sub(butt), off = Math.abs(along.x * foe.z - along.z * foe.x) / along.length();
+    if (along.z > 0 && off < .25 && tip.y > .8) ready++;
   }
   assert.ok(ready / seen > .85, `spear on the enemy for ${ready} of ${seen} ticks`);
   assert.ok(leap < .75, 'spear point moved ' + leap.toFixed(2) + ' m in a tick');
@@ -101,5 +105,63 @@ test('the troll drags its club back, swings it clear of its own body and carries
   assert.ok(back < -.8, 'the club only went back to ' + back.toFixed(2));
   assert.ok(inside > 1, 'the club went into the troll');
   assert.ok(low < .8, 'the club is carried at ' + low.toFixed(2));
+  s.p.dispose();
+});
+
+test('two shield bearers keep their faces behind their boards, the boards apart and the elbow from flipping', () => {
+  const r = fight('guard', 'shield', 700), s = stage(r), boards = [['guard', 'heater', .27, .36], ['shield', 'tower', .33, .6]] as const, last = new Vector3(), first = blows(r)[0].tick;
+  let face = -9, cross = 0, leap = 0, seen = 0, code = -1;
+  for (let t = 92; t < 700; t++) {
+    s.at(t);
+    const up = boards.every(([who]) => s.folk.get(who) && s.folk.get(who)!.code !== ANIM.down);
+    if (!up || t < first - 40) { code = -1; continue; }
+    seen++;
+    const m = boards.map(([, item]) => thing(s, item)), back = m.map(v => v.clone().invert());
+    boards.forEach(([who, , w, h], i) => {
+      const head = on(s, who, 1, .12).applyMatrix4(back[i]);
+      if (Math.abs(head.x) < w && Math.abs(head.y) < h) face = Math.max(face, head.z);
+      const [, , W, H] = boards[1 - i];
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { const v = new Vector3(x * w * .8, y * h * .8, 0).applyMatrix4(m[i]).applyMatrix4(back[1 - i]); if (Math.abs(v.x) < W && Math.abs(v.y) < H) cross = Math.max(cross, -v.z); }
+    });
+    const g = s.folk.get('guard')!, elbow = on(s, 'guard', 3, 0).applyMatrix4(g.feet.clone().invert());
+    if (code === ANIM.strike && g.code === ANIM.strike) leap = Math.max(leap, elbow.distanceTo(last));
+    last.copy(elbow); code = g.code;
+  }
+  const said = `${seen} ticks, face ${face.toFixed(3)}, boards ${cross.toFixed(3)}, elbow ${leap.toFixed(3)}`;
+  assert.ok(seen > 150, said);
+  assert.ok(face < -.05, 'a face is at its own board: ' + said);
+  assert.ok(cross < .1, 'the boards are in each other: ' + said);
+  assert.ok(leap < .2, 'the elbow flips: ' + said);
+  s.p.dispose();
+});
+
+test('spear and long sword are at the body on the tick they hit', () => {
+  for (const [kind, item, to] of [['guard', 'spear', 1.4], ['knight', 'longsword', 1.17]] as const) {
+    const r = fight(kind, 'footman'), s = stage(r), hit = blows(r).find(e => e.result === 'hit' && r.bodies[e.from].type === kind)!;
+    for (let t = 92; t <= hit.tick; t++) s.at(t);
+    const m = thing(s, item), a = on(s, 'footman', 0, 0), b = on(s, 'footman', 1, .12), d = b.clone().sub(a);
+    let gap = 9;
+    for (let k = 0; k <= 20; k++) { const v = new Vector3(0, 0, to * k / 20).applyMatrix4(m), u = Math.max(0, Math.min(1, v.clone().sub(a).dot(d) / d.lengthSq())); gap = Math.min(gap, v.distanceTo(a.clone().addScaledVector(d, u)) - .13); }
+    assert.ok(gap < .1, `${kind} hits ${gap.toFixed(2)} m short`);
+    s.p.dispose();
+  }
+});
+
+test('a knight on guard holds the sword low and forward, point at the enemy, and never through himself', () => {
+  const r = fight('knight', 'troll', 700), s = stage(r);
+  let good = 0, seen = 0, inside = 9;
+  for (let t = 100; t < 700; t++) {
+    s.at(t);
+    const k = s.folk.get('knight'), foe = s.folk.get('troll');
+    if (!k || !foe || k.code === ANIM.down || new Vector3().setFromMatrixPosition(k.feet).distanceTo(new Vector3().setFromMatrixPosition(foe.feet)) > 2.2) continue;
+    const tip = s.held('knight', 'longsword', new Vector3(0, 0, 1.17)), hilt = s.held('knight', 'longsword'), slope = Math.atan2(tip.y - hilt.y, Math.hypot(tip.x - hilt.x, tip.z - hilt.z));
+    const chest = new Matrix4().fromArray(k.bones, 0).invert().multiply(k.feet);
+    for (let i = 1; i < 9; i++) { const v = s.held('knight', 'longsword', new Vector3(0, 0, i * .13)).applyMatrix4(chest); if (v.y > 0 && v.y < .45) inside = Math.min(inside, Math.hypot(v.x / .15, v.z / .11)); }
+    if (k.code === ANIM.strike && k.t > .12 && k.t < .8) continue;
+    seen++;
+    if (slope > .3 && slope < 1.13 && tip.z > hilt.z + .3 && hilt.y < 1.3) good++;
+  }
+  assert.ok(seen > 60 && good / seen > .5, `on guard for ${good} of ${seen} ticks`);
+  assert.ok(inside > 1, 'the sword went into the knight: ' + inside.toFixed(2));
   s.p.dispose();
 });

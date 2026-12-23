@@ -99,6 +99,9 @@ function stance(type: string, w: Arms, t: number, half: number) {
   if (w.board === 'tower') { F[BX] = .13; F[BY] = .93 + .012 * breath; F[BZ] = z; F[BP] = -.06; F[BW] = .06 + .04 * drift; }
   else { F[BX] = .15 + .015 * drift; F[BY] = 1.15 + .014 * breath; F[BZ] = z; F[BP] = -.05; F[BW] = .16 + .05 * drift; }
   F[BO] = w.board ? 1 : 0;
+  // Nobody only waits: now and then they press in for a moment and take it back.
+  const u = (t * .37) % 1, feint = u < .24 && type !== 'troll' ? Math.sin(PI * u / .24) ** 2 : 0;
+  if (feint) { F[OZ] += .07 * feint; F[HY] += .035 * feint; F[TP] += .09 * feint; F[GZ] += .1 * feint; F[GP] += (type === 'guard' ? .1 : .22) * feint; F[BZ] += .05 * feint; }
 }
 
 /** How far they bend into it. Whoever has a shield stays behind it. */
@@ -162,7 +165,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     // The shaft runs through one line all the way: drawn back, driven in, drawn back out.
     const slide = clamp(1.44 - Math.hypot(hand[0], high - hand[1], far - step - hand[2]), .12, 1), drawn = back * (1 - go), driven = go * (1 - seg(p, .62, .82));
     const hx = mix(mix(F[GX], -.42, drawn), hand[0], driven), hy = mix(mix(1.03, .95, drawn), hand[1], driven), hz = mix(mix(.02, -.14, drawn), hand[2] + .08 * through, driven);
-    const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2(-hx, Math.max(.2, far - step - hz + .3 * (1 - driven)));
+    // A shield stops the point short of him, but it still points at the man.
+    const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2(-hx, Math.max(.2, (open ? far : 2 * half) - step - hz + .3 * (1 - driven)));
     const pt = mix(F[GP], pitchTo, eye), yw = mix(F[GW], yawTo, eye), sl = mix(F[GS], slide, eye);
     wield(hx - Math.sin(yw) * Math.cos(pt) * sl, hy + Math.sin(pt) * sl, hz - Math.cos(yw) * Math.cos(pt) * sl, pt, yw, 0); F[GS] = sl;
     if (w.board) shield(shows * .7, .24, 1.1, .36, -.05, .42);
@@ -191,9 +195,9 @@ function heave(p: number, d: Duel | undefined, k: number) {
   const back = seg(p, .02, .36), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .2, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .78, 1), shows = seg(p, 0, .15) * (1 - rest);
   recorded(body, 'two', p);
   // The arms take the club round behind. The trunk goes only so far that the eyes stay on the victim.
-  F[OW] = mix(F[OW], body[0] * .5, shows); F[TY] = mix(F[TY], body[1] * .6 - body[0] * .5, shows);
-  F[TP] = mix(F[TP], .3 + .16 * back * (1 - u) + .2 * go * (1 - on * .5), shows); F[TR] = mix(F[TR], body[3] * .35, shows);
-  F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.34;
+  F[OW] = mix(F[OW], body[0] * .25, shows); F[TY] = mix(F[TY], body[1] * .36 - body[0] * .25, shows);
+  F[TP] = mix(F[TP], .24 - .06 * back * (1 - u) + .24 * go * (1 - on * .5), shows); F[TR] = mix(F[TR], body[3] * .35, shows);
+  F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.3 - .25 * back * (1 - go);
   // The victim is only as tall as his hip.
   const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, high = .8 + (d?.height ?? 0) / k;
   F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + clamp(far - .95, 0, .3) * go + .2 * on, shows); F[OX] *= 1 - shows;
@@ -249,7 +253,7 @@ function away(x: number, y: number, z: number, bx: number, by: number, bz: numbe
     know which way to bend. G and C: the weapon and the chest in the world, both of scale k. left: where on the handle the other hand is. */
 export function clear(G: number[], C: number[], type: string, k: number, left: number, slid: number) {
   const w = ARMS[type]; if (!w) return;
-  const fat = type === 'troll' ? .1 : .035, butt = w.edge ? -.33 : -.05;
+  const fat = type === 'troll' ? .1 : .02, butt = w.edge ? -.33 : -.05;
   // Along the handle, seen from the chest.
   const see = (a: number, b: number) => (G[b] * C[a] + G[b + 1] * C[a + 1] + G[b + 2] * C[a + 2]) / k / k;
   const ux = see(0, 8), uy = see(4, 8), uz = see(8, 8), X = G[12] - C[12], Y = G[13] - C[13], Z = G[14] - C[14];
@@ -329,6 +333,11 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   if (type !== 'guard' && !sweep && SHIELDED.has(d.foe)) short(w, half, d.swing && d.lands && (d.lands.result === 'hit' || d.lands.result === 'evade') ? 1 - seg(p, .36, .5) * (1 - seg(p, .7, .86)) : 1);
   // Two hands on one handle stay ahead of the chest, however far they lean, or the arms would have to fold up behind it.
   if (w.two && type !== 'troll' && !d.cleave) F[GZ] = mix(F[GZ], Math.max(F[GZ], .5 * Math.sin(F[TP]) + (type === 'knight' ? 0 : .1)), d.swing ? seg(p, .4, .53) : 1);
+  if (d.twist || d.flank) {
+    const a = d.twist ?? 0, c = Math.cos(a), n = Math.sin(a), b = d.flank ?? 0, cb = Math.cos(b), nb = Math.sin(b), x = F[GX], bx = F[BX];
+    F[GX] = x * c + F[GZ] * n; F[GZ] = F[GZ] * c - x * n; F[GW] += a; F[TY] += a;
+    F[BX] = bx * cb + F[BZ] * nb; F[BZ] = F[BZ] * cb - bx * nb; F[BW] += b;
+  }
   const wide = .19 + .05 * (F[HY] - w.low) * 4;
   leg(true, -wide - F[OZ] * .3, F[HY], .3); leg(false, wide + .02 - F[OZ] * .2, F[HY], 0);
   settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk), true);
