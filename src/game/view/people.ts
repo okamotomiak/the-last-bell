@@ -2,6 +2,7 @@ import type { RailPose } from '../../sim/railCrossing.ts';
 import { bowShock, heaveAt, rungOffset } from './response.ts';
 import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
+import type { OverPose } from './overWall.ts';
 import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, stepOf, tread, type Foot, type Noise } from './gait.ts';
@@ -699,12 +700,19 @@ function gripStep(a: Ascent, right: boolean) {
   return clamp(a.grip + rungOffset(a.grip, pitch, right), pitch / 2, a.length - pitch / 2) - a.grip;
 }
 
+/** A hand on its way from the ladder in GM to the edge of the wall in T. */
+function fromRung(over: OverPose, a: Ascent, right: boolean, scale: number) {
+  const k = right ? over.handR : over.handL; if (k === 1) return;
+  T.lerp(V1.set(right ? -.165 : .165, gripStep(a, right), 0).applyMatrix4(GM), 1 - k); T.y += .09 * scale * Math.sin(PI * k);
+}
+
 function plantBoots(a: Ascent, feet: THREE.Matrix4, scale: number) {
   const pitch = a.length / LADDER_RUNGS;
   toBoot.copy(feet).invert().multiply(a.frame);
   // Pitch the shoulders into a sloping ladder, especially near the lip.
   J[TP] += .38 * Math.abs(toBoot.elements[6]);
-  J[HP] -= .17;
+  // Near the top he looks up at what he has to get over.
+  J[HP] -= .17 + .3 * seg(a.distance / a.length, .3, .6);
   const distance = a.distance + .21 * scale;
   for (const left of [false, true]) {
     const target = clamp(distance + rungOffset(distance, pitch, left), pitch / 2, a.length - pitch / 2);
@@ -1227,7 +1235,8 @@ export class PeopleArt {
   /** How far a body that has lain long enough has gone into the ground, and all that came off it. */ sink = 0;
   /** What was heard since the last picture. Whoever plays them empties it. */
   readonly noises: Noise[] = [];
-  private noise(what: Noise['what'], type: string, x: number, y: number, z: number, speed: number) { if (!this.rehearsing && this.noises.length < 64) this.noises.push({ what, type, x, y, z, speed }); }
+  /** How far the legs of somebody who has just come off a wall still hang free. */ slack = 0;
+  noise(what: Noise['what'], type: string, x: number, y: number, z: number, speed: number) { if (!this.rehearsing && this.noises.length < 64) this.noises.push({ what, type, x, y, z, speed }); }
   readonly dogJaws = new Map<string,THREE.Matrix4>();
   /** The teeth of each warg, by its name. Wargs are drawn before anyone they hold. */
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
@@ -1468,7 +1477,8 @@ export class PeopleArt {
     if (down && fate) bearing(root.elements, fate, tick, this.over / scale, seed);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
-    if (!down) setPose(type, job || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    const over = job && 'apply' in job ? job as OverPose : undefined;
+    if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed);
     if (!down && raise) { const big = type === 'shield', over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; } // as shields.ts holds them
     if (crossing) balance(crossing, K, seed);
@@ -1493,7 +1503,7 @@ export class PeopleArt {
       const up = seg(Math.abs(bar.elements[5]), .05, .5) * (1 - lower);
       J[TP] += .2 * up; J[HP] -= .3 * up; J[RH] += .34 * up; J[LH] -= .46 * up; J[LK] += .62 * up; J[RK] += .1 * up;
     }
-    if (job) {
+    if (job && !over) {
       J[TP] = job.lean;
       J[TY] = job.twist;
       J[HP] = job.look;
@@ -1535,6 +1545,7 @@ export class PeopleArt {
     }
     if (!down && !job && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = code === ANIM.repair ? 1.88 : 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     if (code===ANIM.vault) vaultPose(prog);
+    if (over) over.apply(J);
     if (rail && !rail.vault && code!==ANIM.vault && (rail.duck || code === ANIM.move || code === ANIM.carry)) negotiateRail(rail,K,w.d,code === ANIM.move || code === ANIM.carry);
     else rail = undefined;
     // A new prop needs a valid transform immediately. Easing its local
@@ -1561,7 +1572,7 @@ export class PeopleArt {
     const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : quick ? 26 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
-    const k = code===ANIM.vault ? 1 : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
+    const k = code===ANIM.vault ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     const right = P[GR], left = P[GL];
     if (down && w.stance.seen && tick) { const by = ease(prog * 60 / LIMP), was = w.stance.pose; for (let i = 0; i < N; i++) P[i] = mix(was[i], J[i], by); if (halved) halfStands(P, was, prog); }
@@ -1586,6 +1597,7 @@ export class PeopleArt {
           actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
+    if (!loose && this.slack) pelvis += (HIP + P[HY] - pelvis) * this.slack;
     if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - (halved ? buckled(prog) : ease(prog * 60 / LIMP)));
     if (down && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * settle(R0, P, pelvis, floor, K, seg(Math.abs(R0.elements[5]) / K, .03, .71) * seg(prog, 0, .15) * (1 - seg(root.elements[13] - floor, .2, .6)), m && !m.dog ? fate : undefined, tick);
     // The other parts are dyed brighter than the scanned bodies they stand in for.
@@ -1656,11 +1668,11 @@ export class PeopleArt {
           SOLE[r ? 0 : 1] = actor.lowest(r, leg.heel, leg.toe, R0) + .01 * (1 - weight); DOWN[r ? 0 : 1] = gait ? mix(1, gait.stand[r ? 0 : 1], weight) : 1;
         }
         const planted = (able || code === ANIM.shoot || code === ANIM.repair || code === ANIM.sweep || code === ANIM.cower || code === ANIM.capture || code === ANIM.move)
-          && !loose && !job && !rail && !crossing && !ascent && !fate && !lift;
+          && !loose && !job && !rail && !crossing && !ascent && !fate && !lift && !this.slack;
         const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
         if (low > 0) low *= 1 - jogShare(w.shares) * weight;
         if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
-        pelvis -= low; joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
+        pelvis -= low *= 1 - this.slack; joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
         const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
         solved = true;
         // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.
@@ -1827,7 +1839,7 @@ export class PeopleArt {
     if (led && P[GR] > .3 && (duel || code === ANIM.sweep)) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS]);
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
-    const task = down || fate ? -1 : job ? 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0;
+    const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0;
     if (task !== w.task) { if (w.task > -2) w.busy = task < 0 || w.task < 0 ? 9 : 0; w.task = task; }
     if (jumped) w.busy = 9;
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
@@ -1852,7 +1864,8 @@ export class PeopleArt {
       joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE], nod = 0; const there = grasp ? grasp.grasp(r ? 0 : 1, HELD) : 1, held = job ? 1 : grasp ? Math.min(1, there * 5) : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL];
       const taking = (!!L.bow || !!grasp) && !job && led && held > .01 && held < .99; let solvedBend = bend;
       if (job) {
-        T.copy(r ? job.right : job.left).applyMatrix4(R0).applyMatrix4(INV.copy(PV).invert());
+        T.copy(r ? job.right : job.left).applyMatrix4(R0); if (over && bar && ascent) fromRung(over, ascent, r, K);
+        T.applyMatrix4(INV.copy(PV).invert());
         bend = reach(M1, PV, s, T, shoulder);
       } else if (led && held > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
         // On its way to a rail a hand swings out in front of the shoulder, not through it.

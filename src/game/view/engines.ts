@@ -431,6 +431,10 @@ const RAMP_LENGTH = 2.05;
 function rampAngle(landing?: number) {
   return landing === undefined ? PI / 2 + .08 : Math.acos(clamp((landing - TOWER_HINGE[0]) / RAMP_LENGTH, -.9, .9));
 }
+/** How far the ramp reaches ahead of the tower's middle once it lies on a wall, how much of that is ramp, and how steep it is. */
+export function rampAt(landing: number) {
+  const long = RAMP_LENGTH * Math.sin(rampAngle(landing)); return { tip: TOWER_HINGE[1] + long, long, slope: (TOWER_HINGE[0] - landing) / long };
+}
 
 // A nav link crosses at one constant wall height. The timber deck stays
 // at a fixed height on the wagon, so its last planks slope to the landing.

@@ -360,7 +360,7 @@ export class Index {
       }
       if (e.type === 'chop') { const hit = this.slot.get(e.other ?? ''); this.chops.set(hit !== undefined && r.bodies[hit].kind !== 'unit' ? e.other! : e.id, e.pos); };
       if (e.type === 'down') { this.down.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'mud'); }
-      if (e.type === 'climb' && e.other && r.scenario.moats?.length) {
+      if (e.type === 'climb' && e.other) {
         const trips = this.climbs.get(e.id);
         if (trips) trips.push(e);
         else this.climbs.set(e.id, [e]);
