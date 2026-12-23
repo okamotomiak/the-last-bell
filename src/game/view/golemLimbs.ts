@@ -109,6 +109,7 @@ export class Bent {
       P1.position.z -= w * (.2 * hit + .2 * back); P1.position.x -= w * s * .1 * hit; P1.position.y -= w * (.05 * hit + .13 * sag + .2 * give);
       feet[i].add(V.set(s * .2 * back, .32 * air, -.86 * back).multiplyScalar(S * w).applyQuaternion(this.root.quaternion)); this.plant(feet, w);
       this.add('Ribcage', -.2 * hit + .34 * sag, -s * .85 * hit, -s * (.3 * hit + .16 * sag)); this.add('Brow', .1 * sag, s * .4 * hit, 0);
+      const flung = w * smooth(u, .06, .32) * (1 - smooth(u, .5, .92)); if (to) { this.add(to > 0 ? 'RUpper' : 'LUpper', -.6 * flung, 0, -to * .6 * flung); this.add(to > 0 ? 'RElbow' : 'LElbow', -.35 * flung, 0, 0); } // the arm it has left flies out and up against the fall
     }
     if (kind !== 'stamp' && kind !== 'barge') return;
     const at = CONTACT[kind], up = smooth(u, .05, at - .16), down = T.MathUtils.clamp((u - at + .16) / .16, 0, 1) ** 2.4, back = 1 - smooth(u, at + .16, .98), P0 = this.b.Pelvis, feet = this.feet();
