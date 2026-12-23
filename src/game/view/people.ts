@@ -29,7 +29,7 @@ import { fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
-import { pushOut, rideOver, stepOver, type Trunks } from './overlog.ts';
+import { pushOut, rideOver, shunned, stepOver, type Trunks } from './overlog.ts';
 import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, partHeight, type Fate, tossed } from './gore.ts';
 import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
@@ -217,7 +217,9 @@ const shapes = {
     // torn, not sawn: flaps of every length stand up round the edge and hang over it
     for (let i = 0; i < 13; i++) { const a = i * 0.483 + 0.3 * hash(i, 1), long = 0.05 + 0.1 * hash(i, 2) ** 1.6, out = 0.15 + 0.5 * hash(i, 3); k.geo(new THREE.CylinderGeometry(0.012 + 0.016 * hash(i, 5), 0.045 + 0.02 * hash(i, 4), long, 4), { c: ['#6d1412', '#560d0c', '#7d2a22'][i % 3], s: 'skin', at: [Math.sin(a) * 0.125, 0.015 + 0.3 * long, Math.cos(a) * 0.125], r: [Math.cos(a) * out, 0, -Math.sin(a) * out] }); }
     for (let i = 0; i < 5; i++) k.ball(0.042 + (i % 2) * 0.014, { c: i % 2 ? '#8d3029' : '#741d1a', s: 'skin', at: [Math.sin(i * 1.3) * 0.065, 0.04, 0.02 + Math.cos(i * 1.3) * 0.05] }); }),
-  shard: () => kit(k => k.geo(new THREE.ConeGeometry(0.03, 0.31, 3), { c: '#e9dfc8', s: 'skin', at: [0, -0.14, 0], r: [PI, 0, 0] }).geo(new THREE.ConeGeometry(0.018, 0.13, 3), { c: '#d8c8a8', s: 'skin', at: [0.024, -0.06, 0.012], r: [PI, 0.7, 0.3] }).pole(0.046, 0.072, 0.075, 5, { c: '#4a0908', s: 'skin' })),
+  shard: () => kit(k => { k.pole(0.02, 0.026, 0.125, 5, { c: '#e9dfc8', s: 'skin', at: [0, -0.06, 0], r: [PI, 0, 0] }).pole(0.046, 0.072, 0.075, 5, { c: '#4a0908', s: 'skin' });
+    // it snapped, so its end is a ragged edge of short teeth and dark inside, not a point
+    for (const [a, long] of [[0.4, 0.032], [2.3, 0.018], [4.4, 0.025]]) k.geo(new THREE.ConeGeometry(0.0115, long, 3), { c: '#d8c8a8', s: 'skin', at: [Math.sin(a) * 0.01, -0.12 - long / 2, Math.cos(a) * 0.01], r: [PI, 0, 0] }); k.pole(0.011, 0.011, 0.008, 5, { c: '#4a0908', s: 'skin', at: [0, -0.121, 0] }); }),
   gob: () => kit(k => k.geo(new THREE.TetrahedronGeometry(0.075, 1).scale(1.7, 0.3, 0.8), { c: '#4a0a0c', s: 'skin' }).geo(new THREE.TetrahedronGeometry(0.05, 0).scale(1.2, 0.5, 1), { c: '#6d1614', s: 'skin', at: [0.07, 0.012, 0.03], r: [0.4, 0.9, 0] })),
   chunk: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.06, 0).scale(1.3, 0.75, 1), { c: '#5e0f10', s: 'skin' }).geo(new THREE.IcosahedronGeometry(0.035, 0), { c: '#7d1f1b', s: 'skin', at: [0.05, 0.02, 0.02] }).geo(new THREE.TetrahedronGeometry(0.045, 0), { c: '#3f0809', s: 'skin', at: [-0.055, 0.01, -0.02], r: [0.5, 0, 0.7] })),
   wrap: () => kit(k => k.geo(lathe([[0.135, 0.15], [0.146, 0.16], [0.146, 0.205], [0.135, 0.215]], 8), { c: COL.chalk })),
@@ -614,9 +616,9 @@ function fells(e: number[], f: Fate, tick: number, over: number, seed: number, l
 function sprawl(by: number, seed: number) { for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(seed, i)), by); }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
 const PARTED = .14;
-/** The upper half is off the legs in seven ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
+/** The upper half is off the legs in five ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
 function dropped(f: Fate, y: number, tick: number, K: number) {
-  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 7) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
+  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 5) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 3) return up;
   return Math.min(up, Math.max(g + .2 * K, g + .92 * K - 6.8 * ((t - 3) / 60) ** 2));
 }
 /** Legs with nothing on them stand for so long, in seconds, before the knees give. The half above them does not wait. */
@@ -1365,7 +1367,7 @@ export class PeopleArt {
   private letGo(at: THREE.Matrix4, f: Fate, K: number, i: number, lay: number, roll: number, spin: number) {
     // whoever drops from a height keeps hold of it until they hit the ground
     const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
-    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung;
+    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung; LET.half = f.half;
     // a warg's head comes in under the shield and knocks it up and out of its way
     const butted = i === 33 && f.maul && !f.maul.dog, u = ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2 : 6)); this.thrown(M3, LET, (falls ? .25 : butted ? 1.05 : .85) * K, K, i, lay, falls ? .8 : butted ? 1.7 : .85, roll, falls ? 0 : spin);
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV);
@@ -1456,7 +1458,7 @@ export class PeopleArt {
     m.premultiply(M3.makeRotationY(turn)).setPosition(x0, y0, z0);
   }
   /** The bone that comes through where a limb is broken. */
-  private shard(upper: THREE.Matrix4, y: number, key: number) { joint(M3, upper, 0, y, 0, 0.5 - hash(key, 3), 0, 0.7 - hash(key, 4) * 1.4); this.put('shard', M3, null); }
+  private shard(upper: THREE.Matrix4, y: number, key: number) { joint(M3, upper, 0, y, 0, 0.5 - hash(key, 3), 0, 0.7 - hash(key, 4) * 1.4); if (this.logs?.n) shunned(M3, this.logs); this.put('shard', M3, null); }
   /** What the next person drawn has of a ladder that is carried. */
   grasp: Hold | undefined;
   // What follows is kept out of draw: past a certain size a browser no longer speeds a function up, and draw is close to it.

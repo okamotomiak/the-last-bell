@@ -89,3 +89,10 @@ export function rideOver(root: Matrix4, trunk: Matrix4, logs: Trunks, K: number)
   KNEE.copy(CHEST).add(up).sub(HIP).sub(FOOT); turn(trunk, H, KNEE);
   for (const m of [root, trunk]) { m.elements[12] += FOOT.x; m.elements[13] += FOOT.y; m.elements[14] += FOOT.z; }
 }
+/** Broken bone never sticks into the log that broke it: one that would point at a log close by leans along it and out instead. */
+export function shunned(m: Matrix4, logs: Trunks) {
+  for (let n = 0; n < logs.n; n++) {
+    const o = logs.list[n], e = m.elements; if (!reach(o, m)) continue; A.set(o.ax, o.ay, o.az); B.set(e[12] - o.x, e[13] - o.y, e[14] - o.z); B.addScaledVector(A, -B.dot(A)); if (B.length() > o.r + .35) continue;
+    G.set(-e[4], -e[5], -e[6]).normalize(); H.copy(G); const in2 = G.dot(B.normalize()); if (in2 < .35) turn(m, H, G.addScaledVector(B, .35 - in2));
+  }
+}

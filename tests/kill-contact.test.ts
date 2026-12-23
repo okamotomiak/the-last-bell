@@ -457,6 +457,12 @@ test('a blade that cuts someone apart starts from behind the hip and runs on rou
     assert.ok(back > 1.6, `drawn back only to ${back}`); assert.ok(on > 1.08, `the blade stops at ${on}, not past his own side`);
   }
 });
+test('the blade that cuts someone in half is up beside the shoulder until it comes, and is not in him before he parts', () => {
+  const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); for (let t = T - 45; t < T + 36; t++) {
+    const seen = s.at(t), m = seen.get('b longsword')!, near = Math.min(...Array.from({ length: 60 }, (_, i) => spot(m, 0, 0, i * .02)).filter(p => p.y > .2 && p.y < 1.6).map(p => Math.hypot(p.x, p.z)));
+    if (t > T - 40 && t < T - 1) assert.ok(near > .3, `${t - T}: the blade is ${near} m from the middle of him`); if (t === T - 5) assert.ok(spot(m, 0, 0, 1.17).y > 1.9, 'it lies across him before it comes');
+    if (t === T + 2) assert.ok(near > .5, `it is still in him, ${near} m`); if (t === T + 35) assert.ok(spot(seen.get('a round')!).x < -.2, 'his shield goes with the cut'); }
+});
 test('the club is at whoever it kills on the very tick that kills them', () => {
   const { r, t: T, f } = when(T => scene([
     { meta: { type: 'axeman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, AX(1, 0, 0, -1.5 * Math.min(1, s)), t > T ? ANIM.down : 0]; } },
@@ -575,6 +581,13 @@ test('hips and chest of someone a log rolls over go over it', () => {
   const { r, t: T } = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst), s = studio(r), at = new Float32Array(POSE); let deep = -1;
   for (let t = T - 10; t < T + 40; t++) { const m = s.at(t).get('a torso')!; if (t < T || !pose(r, 1, t, frameAt(r, t), at)) continue; for (const y of [0, .42]) { const p = spot(m, 0, y); if (Math.abs(p.x) < .5) deep = Math.max(deep, .2 - Math.hypot(p.y - at[1], p.z - at[2])); } }
   assert.ok(deep < 0, `the trunk is ${deep} m inside the log`);
+});
+test('a bone that breaks through is a short stump that points away from the log, and it cracks as the log is on him', () => {
+  const { r, t: T, f } = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst && f.broken.legL && f.broken.legR), s = studio(r), at = new Float32Array(POSE); let n = 0;
+  for (let t = T; t < T + 60; t++) { const seen = s.at(t), end = Math.max(f.broken.legL!, f.broken.legR!); if (t < end + 10 || !pose(r, 1, t, frameAt(r, t), at)) continue;
+    for (const k of ['a shard', 'a shard 2']) { const m = seen.get(k); if (!m) continue; const from = spot(m, 0, -.05), to = spot(m, 0, -.15), d = (p: Vector3) => Math.hypot(p.y - at[1], p.z - at[2]); n++; if (d(from) < .45) assert.ok(d(to) > d(from) - .02, `${t - T}: it points into the log`); } }
+  assert.ok(n > 5, 'no bone to be seen'); const bone = (s.p.people as never as { b: Record<string, { mesh: { geometry: { boundingBox: { min: Vector3 } | null; computeBoundingBox(): void } } }> }).b.shard.mesh.geometry; bone.computeBoundingBox(); const long = -bone.boundingBox!.min.y; assert.ok(long < .17, `${long} m of bone`);
+  const cracks = f.cues.filter(c => c[1] === 'bone').map(c => c[0]); assert.ok(cracks.length && cracks[0] <= T + 8, `the bone cracks ${cracks.map(c => c - T)} ticks after the log is at him`);
 });
 test('the legs of someone a log rolls over are the same the first time it is played and the second', () => {
   const T = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst).t, r = rolled(T) /* one nobody has looked ahead in */, play = () => { const s = studio(r); return Array.from({ length: 60 }, (_, i) => { const k = s.at(T - 10 + i); return ['a shin', 'a shin 2'].map(n => spot(k.get(n)!, 0, -.36)); }); };

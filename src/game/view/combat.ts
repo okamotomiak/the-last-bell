@@ -206,12 +206,12 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
 /** The level part of a killing cut, in the hands and the trunk. high: at what height, by: how much of it shows. */
 function level(p: number, high: number, by: number) {
   // A killing cut swoops in from the side, is level and through them as it lands, and is held a moment beyond.
-  const cut = 2 * seg(p, .42, .68) - 1, dip = cut < 0 ? cut * cut : 0, down = clamp(1.54 - high, 0, 1);
+  const cut = 2 * seg(p, .46, .64) - 1, dip = cut < 0 ? cut * cut : 0, down = clamp(1.54 - high, 0, 1);
   // Until it lands the trunk turns less than after, or the elbow goes into the ribs.
   F[OW] = mix(F[OW], (cut < 0 ? .14 : .4) * cut, by); F[TY] = mix(F[TY], (cut < 0 ? .11 : .4) * cut, by); F[HW] = mix(F[HW], (cut < 0 ? -.2 : -.38) * cut, by); F[TP] = mix(F[TP], .2 + .7 * down, by); F[TR] *= 1 - by; F[HY] = mix(F[HY], .02, by); F[GE] = mix(F[GE], 1, by);
   // It starts from behind the hip, and past them it runs on round to the other side until the arms stop it.
-  const past = seg(p, .57, .78), yet = 1 - seg(p, .36, .5);
-  toward(by, .32 * cut + .13 + .05 * past - .1 * yet, high + .02 + .14 * dip, .55 - .22 * down - .2 * past - .3 * yet, -.02 - .5 * dip + .19 * down, 1.5 * cut + .8 * past - .85 * yet, 0);
+  const past = seg(p, .57, .78), yet = 1 - seg(p, .42, .53);
+  toward(by, .32 * cut + .13 + .05 * past - .1 * yet, high + .02 + .14 * dip, .55 - .22 * down - .2 * past - .3 * yet, -.02 - 1.25 * dip + .19 * down, 1.5 * cut + .8 * past - .85 * yet, 0);
 }
 /** What a killing cut has left in it. The next blow may begin two ticks after it lands: the blade still runs on through them first, and only then is drawn back for that one. */
 function onward(d: Duel, p: number, k: number) {
@@ -398,7 +398,7 @@ function settle(t: number, legs: number, armed: boolean) {
 let gives = 0, catches = 0; // how far both boots stand back, to leave room for the blow, and how far the front one is set ahead to stop a fall
 /** While a killing cut goes through they stand tall over a shorter step: from bent knees the arms would fold into the chest and the blade come in low. */
 const SIDEWAYS = [-.43, 1.14, -.02, -.12, -2.35, 1.3] as const;
-const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .8, .99));
+const upright = (p: number) => seg(p, .37, .49) * (1 - seg(p, .8, .99));
 function footwork(w: Arms, p: number, half: number, struck: number, tall: number, t: number, calm: number) {
   const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - seg(p, .72, .95));
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
