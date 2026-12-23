@@ -1340,7 +1340,7 @@ export class PeopleArt {
   /** A raw end at the joint. A scanned body folds the rest of the limb into it. */
   private sever(m: THREE.Matrix4, scanned: boolean) { if (scanned) M3.copy(m).scale(SV.setScalar(1.3)); this.raw(scanned ? M3 : m); if (scanned) m.scale(SV.setScalar(1e-3)); }
   /** A broken limb lies turned about the break, flat along the ground, with the bone through the skin. m is the lower part, upper the part it hangs from. */
-  private snapped(m: THREE.Matrix4, upper: THREE.Matrix4, y: number, since: number, key: number, /** which leg, of someone who came down on both: one shin is folded right round and the other only a little */ side = 0) {
+  private snapped(m: THREE.Matrix4, upper: THREE.Matrix4, y: number, since: number, key: number, /** which leg, of someone whose legs broke as they came down on them: one shin is folded right round and the other only a little */ side = 0) {
     const e = m.elements, x0 = e[12], y0 = e[13], z0 = e[14], worst = hash(key - side, 1) < .5 ? -1 : 1, u = upper.elements, turn = (side ? Math.sign(side * (e[4] * u[2] - e[6] * u[0])) : hash(key, 1) < 0.5 ? -1 : 1) * (side ? side === worst ? 2.15 : -.4 : 1.15 + hash(key, 2) * 1.1) * ease(since / 9);
     m.premultiply(M3.makeRotationY(turn)).setPosition(x0, y0, z0);
     joint(M3, upper, 0, y, 0, 0.5 - hash(key, 3), 0, 0.7 - hash(key, 4) * 1.4); this.put('shard', M3, null);
@@ -1485,7 +1485,7 @@ export class PeopleArt {
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
     if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m, root.elements[9] / scale);
-    if (down && fate) { bearing(root.elements, fate, tick, this.over / scale, seed); buckles(fate, tick, this.over / scale, seed, this.lies); planted(root.elements); halfTurned(root.elements, fate, tick, seed); strewn(root.elements, fate, tick); }
+    if (down && fate) { bearing(root.elements, fate, tick, this.over / scale, seed); buckles(fate, tick, this.over / scale, seed, this.lies); planted(root.elements, fate); halfTurned(root.elements, fate, tick, seed); strewn(root.elements, fate, tick); }
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     if (!down) setPose(type, job || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
@@ -1864,7 +1864,7 @@ export class PeopleArt {
       else if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
       const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', gone = lost; if (solved && !grip) M2.copy(LEG[r ? 0 : 1].shin); else { joint(M2, M1, 0, -0.41, 0, knee); gait?.hang(M2, r ? 'shR' : 'shL', M1, r ? 'thR' : 'thL'); }
-      this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (gone === leg) { this.sever(M2, !!actor); if (!actor) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, -0.39, tick - fate.broken[leg]!, fate.tick + s, fate.landed === undefined ? 0 : s);
+      this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (gone === leg) { this.sever(M2, !!actor); if (!actor) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, -0.39, tick - fate.broken[leg]!, fate.tick + s, fate.broken[leg] === fate.landed ? s : 0);
       if ((down || flop > .01) && floor !== undefined && this.logs?.n && !halved && gone !== leg) { pushOut(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, this.logs, w.clear, r ? 0 : 1, K, Math.min(ticks, dt * 60), jumped); if (actor) actor.bone(r ? 4 : 8, M1); }
       if (halved && actor) { HALF[r ? 1 : 3].copy(M2); actor.shin(r, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.setScalar(1e-3)), 0); }
       else if (actor) actor.shin(r, M2, r ? P[RA] : P[LA], solved && !grip && gone !== leg ? LEG[r ? 0 : 1] : undefined);

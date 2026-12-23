@@ -5,8 +5,8 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
-import { bitten as inJaws, deathSounds, strewn } from '../src/game/view/deaths.ts';
-import { J, TP, TR, clearOf, reach } from '../src/game/view/people.ts';
+import { bitten as inJaws, deathSounds, halfTurned, strewn } from '../src/game/view/deaths.ts';
+import { J, TP, TR, TY, clearOf, reach } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting, teeth } from '../src/game/view/bites.ts';
 import { Particles, splashed } from '../src/game/view/particles.ts';
@@ -483,4 +483,20 @@ test('the arms of someone cut in half go on moving while the legs still stand', 
   const { r, t: T } = when(cutDown('footman', 'body'), f => f.half), s = studio(r); let old: Vector3 | undefined, far = 0, way = 0;
   for (let t = T - 30; t < T + 12; t++) { const seen = s.at(t), hand = spot(seen.get('a fore')!, 0, -.25).applyMatrix4(seen.get('a torso')!.clone().invert()); if (old && t > T) { far = Math.max(far, hand.distanceTo(old)); if (t < T + 8) way += hand.distanceTo(old); } old = hand; }
   assert.ok(far < .14, `a hand jumps ${far} m in a tick`); assert.ok(way > .1, `it is held still: ${way} m`);
+});
+test('whoever a club throws turns over in the air in one piece: neither shin nor back swaps sides, and it does not start in mid leap', () => {
+  // over and over while they roll about their own length, as the battle has them do
+  const { r, t: T } = when(T => scene([
+    { meta: { type: 'footman', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -5 * Math.min(s, 1.1); return [0, Math.max(.3, .87 + 4 * s - 4.9 * s * s), 3 * Math.min(s, 1.1), AX(1, 0, 0, a).multiply(AX(0, 1, 0, 3 * Math.min(s, 1.1))), t > T ? ANIM.down : 0]; } },
+    { meta: { type: 'troll', side: 'raid', dims: [.34, 1.4, .34] }, at: () => [0, 1.74, -1.6, new Quaternion(), 0] },
+  ], { tick: T, part: 'body', how: 'blow', yaw: Math.PI }, 'Struck'), f => f.flung && !f.half && !f.burst && !f.off && f.neck !== undefined && (f.broken.legL ?? f.broken.legR) !== undefined), s = studio(r);
+  const was = new Map<string, Vector3>(); let start = 0;
+  for (let t = T - 20; t < T + 50; t++) { const k = s.at(t), hips = spot(k.get('a torso')!), from = was.get('hips'); was.set('hips', hips);
+    if (from && t > T && t < T + 5) start = Math.max(start, Math.hypot(hips.x - from.x, hips.z - from.z));
+    for (const n of ['a shin', 'a shin 2']) { const to = spot(k.get(n)!, 0, -.36, 0).sub(hips), o = was.get(n); was.set(n, to); if (o && t > T + 12) assert.ok(o.distanceTo(to) < .22, `${n} jumps ${o.distanceTo(to)} m at ${t - T}`); }
+  }
+  assert.ok(start < .16, `they leave with a jump of ${start} m`);
+  // on their side in the air, a hair's breadth to either side of plumb
+  const twist = (up: number) => { J[TY] = 0; halfTurned([0, .99, 0, 0, 0, 0, 1, 0, 0, up, 1, 0], { tick: 0, yaw: 0, flat: 0, broken: {}, cues: [], flung: true, neck: 1 } as never, 60, .2); return J[TY]; };
+  assert.ok(Math.abs(twist(.1) - twist(-.1)) < .3, `the back twists by ${twist(.1) - twist(-.1)}`);
 });

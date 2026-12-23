@@ -150,8 +150,8 @@ export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number
 /** From this high up somebody who dies has an edge to go over. */
 const UP = .6;
 /** Up there the soles stay flat on the stone until he goes over: on the tips of his toes he seems to jump off. */
-export function planted(e: ArrayLike<number>) {
-  if (e[13] < UP) return; const lean = Math.asin(clamp(-e[9], -1, 1)), k = 1 - seg(Math.abs(lean), .6, 1.2);
+export function planted(e: ArrayLike<number>, f: Fate) {
+  if (e[13] < UP || f.flung) return; const lean = Math.asin(clamp(-e[9], -1, 1)), k = 1 - seg(Math.abs(lean), .6, 1.2);
   J[RA] = mix(J[RA], clamp(-J[RH] - J[RK] - lean, -.9, .6), k); J[LA] = mix(J[LA], clamp(-J[LH] - J[LK] - lean, -.9, .6), k);
 }
 /** How far somebody who dies up on a wall has come clear of its top: legs that fold while he is still up there must bring him down, or he hops. */
@@ -165,7 +165,7 @@ const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 /** With a broken neck they come to rest half turned. Whoever goes over on one side rolls on towards the back or the face, or an arm would be left up in the air with nothing under it. */
 export function halfTurned(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   if (f.neck === undefined) return; const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
-  J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + ROLL * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
+  J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + (f.flung ? 0 /* he turns over and over, and would flop from side to side */ : ROLL) * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
 }
 const ROLL = 1.1;
 const NECK = { by: 0, yaw: 0, roll: 0, turn: 0 };
@@ -239,7 +239,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
 /** Someone with a voice, on dry land. */
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */
-export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * seg(t, -1, 5) * (1 - seg(t, 8, 44)) : 0; }
+export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * (f.hung ? seg(t, -1, 5) : seg(t, 1, 6) /* it shows him going down a tick or two late, and he must not start with a jump */) * (1 - seg(t, 8, 44)) : 0; }
 /** What a hanging log hits goes over at once, chest first and the boots behind, until the battle has them that far over itself. Radians. */
 export const bowled = (f: Fate, tick: number) => f.hung ? .85 * seg(tick - f.tick, -1, 8) * (1 - seg(tick - f.tick, 12, 30)) : 0;
 /** One goes over on his face, the next rolls over his left shoulder and the one after that over his right. Radians round his own length. */
