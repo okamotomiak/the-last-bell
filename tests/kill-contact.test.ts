@@ -332,6 +332,13 @@ test('whoever a warg holds goes down on the ground with it, is dragged along and
     for (const t of [0, 3, 12]) { const at = spot(s.at(f.tick + t).get(limb)!, 0, -.2).distanceTo(spot(jaws.get('b')!)); assert.ok(at < .4, `the ${part} is ${at} m from the teeth ${t} ticks after it came off`); }
   }
 });
+test('every shake of a warg goes through the hips and the trunk of whoever it has by the leg, and the other leg fights until it cannot', () => {
+  for (const part of ['legL', 'legR'] as const) {
+    const { r, f } = when(bitten(part), f => f.off === part), s = studio(r), from = f.maul!.from, span = (a: number, b: number, of: (m: Map<string, Matrix4>) => number) => { let lo = 9, hi = -9; for (let t = a; t < b; t++) { const v = of(s.at(t)); lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; };
+    const roll = span(from + 30, from + 74, m => new Vector3(1, 0, 0).transformDirection(m.get('a torso')!).y), kick = (a: number) => span(from + a, from + a + 18, m => new Vector3(0, 1, 0).transformDirection(m.get(part === 'legL' ? 'a thigh' : 'a thigh 2')!).y);
+    assert.ok(roll > .8, `the trunk turns only ${roll}`); const early = kick(34), late = kick(60); assert.ok(early > .3 && late < early * .6, `the free leg goes ${early} and then ${late}`);
+  }
+});
 test('what a warg tears open bleeds from between its teeth and after it, not off behind the back of whoever it was', () => {
   for (const part of ['legL', 'legR', 'armL', 'armR'] as const) {
     const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws; let far = 0;
