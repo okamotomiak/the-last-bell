@@ -369,6 +369,14 @@ test('a rock on somebody never leaves every limb straight, and one that only bre
   let sparks = 0, dust = 0; const fx = Object.assign(Object.create(Particles.prototype), { chips() { }, dust() { dust++; }, sparks() { sparks++; } }) as { thump(t: object, s: number, k: number): void }, thump = (y: number) => fx.thump({ p: [0, y, 0], v: [0, -5, 0], power: 1.5, slot: 0, stone: true, tick: 0 }, 0, 1);
   thump(.36); assert.deepEqual([sparks, dust], [0, 1], 'a rock on grass throws up dust and no sparks'); thump(1.5); assert.equal(sparks, 1);
 });
+test('whoever is shot off a wall does not hop off it, and a leg breaks on the sound, as it lands', () => {
+  const { r, t: T, f } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), s = studio(r);
+  for (let t = T - 4; t < T + 24; t++) { const k = s.at(t), low = Math.min(...['a shin', 'a shin 2'].map(n => spot(k.get(n)!, 0, -.42).y)); assert.ok(low < f.at![1] + .06, `${t - T} ticks after it both boots are ${low - f.at![1]} m off the wall`); }
+  assert.ok(f.cues.some(c => c[1] === 'bone' && c[0] === f.landed), 'the crack comes on the landing');
+  for (let t = T + 24; t < T + 120; t++) s.at(t); const k = s.at(T + 120);
+  const bend = ['', ' 2'].map(n => { const a = spot(k.get(`a thigh${n}`)!, 0, 0), b = spot(k.get(`a shin${n}`)!, 0, 0), c = spot(k.get(`a shin${n}`)!, 0, -.4); return b.clone().sub(a).setY(0).angleTo(c.sub(b).setY(0)); });
+  assert.ok(Math.max(...bend) > 1.9 && Math.min(...bend) < .8, `one lower leg is broken for all to see, not both folded alike: ${bend}`);
+});
 test('the shield of whoever is shot off the wall comes to lie on the ground, clear of his legs', () => {
   const { r, t: T } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), at = spot(studio(r).at(T + 200).get('a round')!);
   assert.ok(at.y < .12 && at.y > 0, `it hangs ${at.y} m up`); assert.ok(Math.abs(at.x) > .8, `it is ${at.x} m to the side`);

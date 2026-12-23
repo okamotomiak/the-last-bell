@@ -53,7 +53,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
     // a broken neck drops them sideways over the knee that went first, the head loose on the shoulder
     else if (skull === 'neck') { const way = Math.abs(e[1]) > .06 ? Math.sign(e[1]) : seed < .5 ? -1 : 1, over = seg(t, .04, .3) * (1 - seg(s, .75, 1)); ROW[2] += way * .35 * over; ROW[3] += way * .55 * over; ROW[4] = mix(ROW[4], .1, over); }
   }
-  else if (behind) { const thrown = seg(t, .02, .22) * (1 - seg(t, .34, .66)), up = r(3); ROW[1] = mix(ROW[1], -.34, thrown); ROW[4] = mix(ROW[4], -.55, thrown); arm(true, -1.5 - .7 * up, .75, -.4, 0, thrown); arm(false, -2.1 + .7 * up, .75, -.5, 0, thrown); }
+  else if (behind) { const thrown = seg(t, .02, .22) * (1 - seg(t, .34, .66)), up = r(3); ROW[1] = mix(ROW[1], -.34, thrown); ROW[4] = mix(ROW[4], -.55, thrown); const fling = e[13] > UP ? .3 : 1; /* up on a wall that would make a leap of it */ arm(true, (-1.5 - .7 * up) * fling, .75 * fling, -.4, 0, thrown); arm(false, (-2.1 + .7 * up) * fling, .75 * fling, -.5, 0, thrown); }
   else if (part === 'armL' || part === 'armR') { const hurt = part === 'armR'; arm(!hurt, -.72, -.32, -1.45, 1, hold); arm(hurt, -.12, .1, -.75, .3, hold); }
   else if (part === 'legL' || part === 'legR') {
     const right = part === 'legR', give = seg(t, .03, .3) * (1 - seg(s, .55, 1)); arm(right, -.62, .02, -.35, .2, hold); arm(!right, -1.1, .95, -.5, 0, hold);
@@ -146,6 +146,19 @@ export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number
   // as long as it is dragged about it is only kept out of the ground, not set down on it, and straight up: along the spine it would slide away from the jaws
   if (loose < 1) root.elements[13] += Math.max(0, floor - legs, to) * seg(tick, m!.from, m!.from + 8) * (1 - loose);
   return to * loose / up / K;
+}
+/** From this high up somebody who dies has an edge to go over. */
+const UP = .6;
+/** Up there the soles stay flat on the stone until he goes over: on the tips of his toes he seems to jump off. */
+export function planted(e: ArrayLike<number>) {
+  if (e[13] < UP) return; const lean = Math.asin(clamp(-e[9], -1, 1)), k = 1 - seg(Math.abs(lean), .6, 1.2);
+  J[RA] = mix(J[RA], clamp(-J[RH] - J[RK] - lean, -.9, .6), k); J[LA] = mix(J[LA], clamp(-J[LH] - J[LK] - lean, -.9, .6), k);
+}
+/** How far somebody who dies up on a wall has come clear of its top: legs that fold while he is still up there must bring him down, or he hops. */
+export function rises(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, top: number, K: number) {
+  let low = 9; for (const right of [true, false]) { joint(THIGH, root, right ? -.105 : .105, pelvis + .01, 0, P[right ? RH : LH], 0, right ? -.05 : .05); joint(SHIN, THIGH, 0, -.41, 0, P[right ? RK : LK]); low = Math.min(low, SHIN.elements[13] - .065 * K); const e = joint(SHIN, SHIN, 0, -.42, 0, P[right ? RA : LA]).elements; low = Math.min(low, e[13] - .05 * e[9], e[13] + .15 * e[9]); }
+  joint(HIPS, root, 0, pelvis, 0, P[TP], P[TY], P[TR]); const e = HIPS.elements; for (const y of [0, .42, .74]) low = Math.min(low, e[13] + y * e[5] - .12 * K);
+  return Math.max(0, low - top);
 }
 const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 
