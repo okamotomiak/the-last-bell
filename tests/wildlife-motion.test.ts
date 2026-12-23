@@ -289,12 +289,12 @@ test('the bear keeps its hind legs under it as it pulls up to strike',async()=>{
 });
 
 test('a bear comes round heavily and ignores a wobble in its heading',async()=>{
-  // Thirty degrees to one side and back within half a second, then right round to the other side at once.
-  const s=await stage('bear',path('bear',500,t=>[t*.02,0,t>=300&&t<330?.52:t>=400?-1.6:0]));
+  // Thirty degrees to one side and back within a fifth of a second, then right round to the other side at once.
+  const s=await stage('bear',path('bear',500,t=>[t*.02,0,t>=300&&t<312?.52:t>=400?-1.6:0]));
   let wobble=0,last=0,fast=0;
   for(let t=290;t<500;t++){const {yaw}=s.steps(t);if(t<400)wobble=Math.max(wobble,Math.abs(yaw));if(t>400)fast=Math.max(fast,Math.abs(yaw-last)*HZ);last=yaw}
   assert.ok(fast<7.4 && Math.abs(last+1.6)<.05,'it gets there: '+last);
   const quick=s.steps(406).yaw;
   assert.ok(quick>-1.1,'not in a tenth of a second: '+quick);
-  assert.ok(wobble<.52,'wobble '+wobble);
+  assert.ok(wobble<.4,'wobble '+wobble);
 });
