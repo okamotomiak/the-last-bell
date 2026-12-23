@@ -234,3 +234,8 @@ test('hauling in the man it holds it rears back, and does not put its face throu
   const brow = (u: number) => { show(500, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u * .999 }); return bone('Brow'); }, at = brow(CONTACT.grab + .02), b = brow(.8); if (process.env.SHOW) console.log('brow', (b.y - at.y).toFixed(2), (b.z - at.z).toFixed(2));
   assert.ok(b.y - at.y > 0, `its face goes ${(b.y - at.y).toFixed(2)} m up`); assert.ok(b.z - at.z < 0, `and ${(b.z - at.z).toFixed(2)} m toward him`);
 });
+test('with its one arm thrown out no stone is drawn out between the arm and the hip', () => {
+  const at = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: u > 1 ? 0 : GOLEM_POSE.torn + u * .999 }); const m = stage.group.children[0].getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh, p = m.geometry.attributes.position; return Array.from({ length: m.geometry.groups[0].count }, (_, i) => m.applyBoneTransform(i, new T.Vector3().fromBufferAttribute(p, i)).applyMatrix4(m.matrixWorld)); };
+  const rest = at(99), edge = (v: T.Vector3[], i: number) => v[i].distanceTo(v[i % 3 === 2 ? i - 2 : i + 1]);
+  for (const u of [.35, .5]) { const now = at(u), longer = Math.max(...now.map((_, i) => edge(now, i) - edge(rest, i))); assert.ok(longer < .45, `a side of a stone grows ${longer.toFixed(2)} m, at ${u} of the way`); }
+});
