@@ -6,7 +6,7 @@ import { frameAt, hpAt, indexOf, rootId, type Index, type Recording } from './re
 
 // Recording metadata also names structures. Never build an image URL from an arbitrary save value.
 const people = new Set<string>([...Object.keys(UNIT_SPEC), 'footman', 'axeman', 'shield', 'ladder', 'bowman',
-  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'warg']);
+  'captain', 'crew', 'torch', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'warg']);
 const isPerson = (type: string): type is UnitKind | RaiderType => people.has(type);
 export function portraitFor(type: BodyMeta['type'], id: string) {
   if (!type || !isPerson(type)) return 'guard';
@@ -16,6 +16,8 @@ export function portraitFor(type: BodyMeta['type'], id: string) {
 export type Injury = Pick<Wound, 'how' | 'part' | 'old'>;
 export type Region = { slot: number; name: string; detail: string; state: 'hurt' | 'bound' | 'sound' };
 const harms = { arrow: 'Arrow wound', bolt: 'Bolt wound', cut: 'Deep cut', blow: 'Heavy blow', spike: 'Spike in foot', burn: 'Burn' };
+/** Stone chips, splits and cracks. It has no wounds. */
+const stoneHarms: typeof harms = { arrow: 'Chipped', bolt: 'Split stone', cut: 'Notched', blow: 'Stone fracture', spike: 'Iron wedged in', burn: 'Scorched moss' };
 
 /** A healer removes the oldest injury. Arrows in a shield stay there. */
 export function activeWounds(idx: Index, id: string, tick: number, out: Wound[]) {
@@ -43,8 +45,9 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind 
     if (!wounds.length) return;
     const counts = new Map<string, number>();
     for (const w of wounds) {
-      let cause = harms[w.how];
-      if (w.how === 'spike') {
+      let cause = (kind === 'golem' ? stoneHarms : harms)[w.how];
+      if (kind === 'golem') { if (part === 'body' && w.how === 'blow') cause = 'Core light failing'; }
+      else if (w.how === 'spike') {
         cause = kind === 'warg' ? (w.old ? 'Paw wound' : 'Spike in paw') : (w.old ? 'Foot wound' : 'Spike in foot');
       } else if (wearsHelmet(kind) && part === 'head' && !w.old) {
         if (w.how === 'arrow') cause = 'Arrow in helmet';

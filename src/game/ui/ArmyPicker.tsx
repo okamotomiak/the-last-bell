@@ -4,7 +4,7 @@ import { Icon } from './icons.tsx';
 const descriptions = {
   classic: 'Human raiders bring ladders, bows and siege engines.',
   zombies: 'Only the dead attack. Thin their ranks before they climb over each other.',
-  fantasy: 'Wargs leap ahead of human soldiers and orcs. Trolls join the later waves.',
+  fantasy: 'Wargs leap ahead of human soldiers and orcs. Trolls join the later waves, and at last a stone golem.',
 };
 
 export function ArmyPicker({ army, choose }: { army: Army; choose: (value: Army) => void }) {

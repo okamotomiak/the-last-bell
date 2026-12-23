@@ -158,6 +158,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   for (let i = since(blows, a - 50); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];
     if (e.tick > a && e.result === 'windup' && useGame.getState().gore && r.bodies[e.from]?.type === 'warg') { V.set(...e.pos); const near = 1 - cam.position.distanceTo(V) / 38; V.project(cam); play('snarl', 0.6 * near, V.x * 0.7); }
+    if (e.tick > a && e.result === 'windup' && r.bodies[e.from]?.type === 'golem') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play('golem-wind', 0.7 * near, V.x * 0.7); }
     // the blade or club is heard coming
     if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + (by === 'troll' ? 26 : 24); if (at > a && at <= b && (by === 'troll' || by === 'knight' || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('whoosh', (by === 'troll' ? .95 : .5) * near, V.x * .7, by === 'troll' ? .48 : 1.05); } }
     if (e.tick <= a || e.result === 'windup' || (e.result === 'hit' && !e.bash)) continue;
@@ -170,7 +171,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   }
   // arrows are many and are not events: one launch entry each, then one for the landing
   for (let i = r.shots.length - 1, n = 0; i >= 0 && n < 120; i--, n++) { const x = r.shots[i], land = x.hit !== null && x.end > a && x.end <= b; if (!land && !(x.born > a && x.born <= b)) continue; const t = land ? (x.end - x.born) / HZ : 0; V.set(x.from[0] + x.vel[0] * t + x.acc[0] * t * t / 2, x.from[1], x.from[2] + x.vel[2] * t + x.acc[2] * t * t / 2); const near = Math.max(0.1, 1 - cam.position.distanceTo(V) / 45); V.project(cam); play(land ? 'stick' : 'arrow', (land ? 0.22 : 0.3) * near, V.x * 0.7); }
-  const steps = indexOf(r).treads; for (let i = since(steps, a); i < steps.length && steps[i].tick <= b; i++) { const t = steps[i]; if (t.tick <= a) continue; V.set(...t.p); const d = cam.position.distanceTo(V), near = Math.max(0.1, 1 - d / 50); V.project(cam); play(t.water ? 'splash' : 'thud', 0.8 * near, V.x * 0.7, 0.55); live.shake = Math.max(live.shake, 0.2 * near); }
+  const steps = indexOf(r).treads; for (let i = since(steps, a); i < steps.length && steps[i].tick <= b; i++) { const t = steps[i]; if (t.tick <= a) continue; V.set(...t.p); const d = cam.position.distanceTo(V), near = Math.max(0.1, 1 - d / 50); V.project(cam); play(t.water ? 'splash' : 'golem-step', 0.7 * near, V.x * 0.7); live.shake = Math.max(live.shake, 0.2 * near); }
   const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
 }
 const put = { c: [0, 0, 0] as V3, h: [0, 0, 0] as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as OBB;

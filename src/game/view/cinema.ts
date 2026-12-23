@@ -8,7 +8,7 @@ import { HZ, SETTLE } from './types.ts';
 /** at runs 0..1 over the film. */
 export interface Move { at: number; eye: V3; look: V3; fov: number }
 export interface Cinema { fromTick: number; toTick: number; peak: number; focus: V3; moves: Move[]; big: boolean; /** seconds of film */ length: number; /** film seconds passed at each tick from fromTick */ passed: Float32Array }
-const WORTH: Record<string, number> = { split: 3, fracture: 3, release: 1.2, shift: 0.8, burnt: 2, wrecked: 6, 'bell-fell': 8, 'bell-detached': 5, breach: 2 }, SPAN = 2.5 * HZ;
+const WORTH: Record<string, number> = { split: 3, fracture: 3, release: 1.2, shift: 0.8, burnt: 2, wrecked: 6, 'bell-fell': 8, 'bell-detached': 5, breach: 2, slam: 4 }, SPAN = 2.5 * HZ;
 
 /** Slow near the peak, close to real time at both ends. */
 export const speedAt = (tick: number, peak: number) => { const d = (tick - peak) / HZ; return d < 0 ? 0.22 + 0.68 * clamp((-d - 0.25) / 1.1, 0, 1) : 0.22 + 0.5 * clamp((d - 0.7) / 1.6, 0, 1); };

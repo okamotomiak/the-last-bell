@@ -462,6 +462,14 @@ raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot'], also: ['orc', 'snare', 'archer'],
   know: { text: 'In Norwegian tales the first sunlight can turn a troll to stone. The trolls in this yard walk in broad daylight.', source: 'Visit Norway, Mythical Norway', url: 'https://www.visitnorway.com/typically-norwegian/mythical-norway/' },
 });
+raider('golem', [['Army', 'Fantasy'], ['Height', 'Three times a footman']], {
+  what: 'A guardian of moss and stone, woken by the war. It is slow, and very hard to stop.',
+  how: ['A golem joins Fantasy in wave six of Survival and wave eight of The Long Siege, and comes back every few waves after that.', 'It sweeps an arm through everyone in front of it and hits walls, gates and towers with the same blow.', 'Its carved runes burn bright before each attack. When it lifts both fists, the ground is about to jump.'],
+  steps: ['The runes flare and both arms go up. Get your people away from its feet.', 'The slam knocks down everyone close by and shakes loose whatever is nearby and badly held.', 'Cracks spread as it takes damage. A hard enough hit makes it stagger, and the slam is lost.'],
+  good: ['Arrows and swords alone, which hardly mark it', 'Guards packed tightly behind a gate'],
+  bad: ['Several mangonels and ballistas firing at it together', 'Slowing it with two or three walls while the engines reload', 'Stone tied with mortar, which lasts longer than timber'], also: ['troll', 'mangonel', 'ballista', 'mortar'],
+  know: { text: 'In Jewish folklore a golem is a figure of clay brought to life with sacred words. The word appears once in the Hebrew Bible, for something still unfinished.', source: 'Encyclopaedia Britannica, Golem', url: 'https://www.britannica.com/topic/golem-Jewish-folklore' },
+});
 raider('footman', [], {
   what: 'The ordinary raider. He is quick, he has no special tool, and he wants the bell.',
   how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege. In the Long Siege it takes ${HOLD}.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],

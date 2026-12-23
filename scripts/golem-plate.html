@@ -1,0 +1,38 @@
+<!doctype html><!-- Draws public/condition/golem.webp. Offline only, needs no server:
+  chrome --headless --allow-file-access-from-files --default-background-color=00000000 --window-size=2520,360 --virtual-time-budget=20000 --screenshot=plate.png scripts/golem-plate.html
+  then: cwebp -q 91 plate.png -o public/condition/golem.webp
+  The first cell is the model, then one white mask for each part, in the order of PARTS. Add #bust for a close view of the head (window 640 by 640). -->
+<style>body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const bust = location.hash === '#bust', N = bust ? 640 : 360, cells = bust ? 1 : 7;
+const { scene, animations } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('../public/actors/golem.glb');
+const mixer = new T.AnimationMixer(scene); mixer.clipAction(animations.find(a => a.name === 'Idle')).play(); mixer.setTime(0);
+const r = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(N * cells, N); r.setScissorTest(true); document.body.append(r.domElement);
+const light = new T.DirectionalLight(0xffe0bd, 3.2); light.position.set(3, 5, 5); const rim = new T.DirectionalLight(0xffcd83, 2); rim.position.set(-4, 3, -2);
+const world = new T.Scene(); world.add(scene, light, rim, new T.HemisphereLight(0xfff4dc, 0xcda27e, 1.8));
+world.updateMatrixWorld(true); const box = new T.Box3().setFromObject(scene, true), mid = box.getCenter(new T.Vector3()), size = box.getSize(new T.Vector3());
+const h = bust ? .62 : Math.max(size.x, size.y) / 2 * 1.04, at = bust ? new T.Vector3(0, box.max.y - .58, 0) : mid;
+const c = new T.OrthographicCamera(-h, h, h, -h, .01, 50); c.position.copy(at).add(bust ? new T.Vector3(3, .6, 8) : new T.Vector3(0, .3, 10)); c.lookAt(at);
+const cell = i => { r.setViewport(i * N, 0, N, N); r.setScissor(i * N, 0, N, N); r.render(world, c); };
+cell(0);
+if (!bust) {
+  const slot = n => n === 'Brow' ? 1 : /^L(Upper|Elbow|Fist)/.test(n) ? 3 : /^R(Upper|Elbow|Fist)/.test(n) ? 4 : /^L/.test(n) ? 5 : /^R/.test(n) && n !== 'Ribcage' ? 6 : 2;
+  const pick = { value: 0 }, m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+  m.onBeforeCompile = s => { s.uniforms.pick = pick; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float pick;\nvoid main() {').replace(/}\s*$/, 'gl_FragColor = abs(vColor.r * 8. - pick) < .5 ? vec4(1.) : vec4(0.);\n}'); };
+  const meshes = []; scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), n = g.attributes.position.count, col = new Float32Array(n * 3); let b = o; while (b && !b.isBone) b = b.parent;
+    for (let i = 0; i < n; i += 3) {
+      let s; if (o.isSkinnedMesh) { const w = new Map(); for (let v = i; v < i + 3; v++) for (let k = 0; k < 4; k++) { const q = slot(o.skeleton.bones[g.attributes.skinIndex.getComponent(v, k)].name); w.set(q, (w.get(q) ?? 0) + g.attributes.skinWeight.getComponent(v, k)); } s = [...w].sort((x, y) => y[1] - x[1])[0][0]; } else s = b ? slot(b.name) : 2;
+      col.fill(s / 8, i * 3, i * 3 + 9);
+    }
+    g.setAttribute('color', new T.BufferAttribute(col, 3)); o.geometry = g; o.material = m;
+  }
+  for (let i = 1; i <= 6; i++) { pick.value = i; cell(i); }
+}
+document.title = 'done';
+</script>

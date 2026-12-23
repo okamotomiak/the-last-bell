@@ -56,13 +56,15 @@ function crack(m: T.MeshStandardMaterial, hurt: { value: number }, power: { valu
   m.onBeforeCompile = s => {
     s.uniforms.uHurt = hurt; s.uniforms.uPower = power; s.uniforms.uN = uniforms.uN;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uHurt, uPower; uniform mediump sampler3D uN; float gCrack;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform float uHurt, uPower; uniform mediump sampler3D uN; float gCrack, gCore;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float n1 = texture(uN, vRest * .09).r, n2 = texture(uN, vRest * .21 + .37).r;
         float line = abs(n1 * .7 + n2 * .3 - .5), where = texture(uN, vRest * .045 + .61).r;
-        gCrack = (1. - smoothstep(.004, .008 + .016 * uHurt, line)) * smoothstep(1. - uHurt * .8, 1.06 - uHurt * .8, where + .24);
-        diffuseColor.rgb *= 1. - .82 * gCrack;`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.09, .85, .52) * gCrack * uHurt * uPower * .55;');
+        float slope = max(length(vec2(dFdx(n1 * .7 + n2 * .3), dFdy(n1 * .7 + n2 * .3))), .0004) / max(length(dFdx(vRest)) + length(dFdy(vRest)), .0004);
+        float far = line / slope, wide = .008 + .014 * uHurt, run = smoothstep(1. - uHurt * .8, 1.06 - uHurt * .8, where + .24) * step(.001, uHurt);
+        gCrack = (1. - smoothstep(wide * .5, wide, far)) * run; gCore = (1. - smoothstep(0., wide * .4, far)) * run;
+        diffuseColor.rgb *= 1. - .88 * gCrack;`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.09, .85, .52) * gCore * smoothstep(.35, .9, uHurt) * uPower * .5;');
   };
   m.customProgramCacheKey = () => 'golem-stone';
 }
@@ -144,7 +146,7 @@ class Golem {
   show(list: Pose[], power: number, hp: number, stir: number, near: number) {
     for (const [c, a] of this.actions) { const w = list.reduce((n, p) => n + (p.clip === c ? p.weight : 0), 0); if (!w) { if (a.enabled) a.stop(); a.enabled = false; continue; } a.enabled = true; a.paused = false; a.play(); a.setEffectiveWeight(w); a.time = Math.min(LENGTH[c] - 1e-4, list.findLast(p => p.clip === c)!.time); }
     this.mixer.update(0); this.power.value = power; this.hurt.value = T.MathUtils.clamp((1 - hp) * 1.1, 0, 1); this.stir.value = stir;
-    const glow = this.mats[1]; glow.emissiveIntensity = 2.3 * power; this.lod.levels[1].distance = 17 * near; this.lod.levels[2].distance = 36 * near;
+    const glow = this.mats[1]; glow.emissiveIntensity = 1.35 * power; this.lod.levels[1].distance = 17 * near; this.lod.levels[2].distance = 36 * near;
   }
   tint(ghost: number, heat: number, sel: boolean) {
     const mark = heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : sel ? 0x4a2c0a : 0;

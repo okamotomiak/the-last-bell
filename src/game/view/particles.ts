@@ -256,7 +256,7 @@ export class Particles {
     this.chips(low, s, k, 40 * w, cSTONE, 6 * w, .1); this.chips(low, s, k + 9, 16, cLEAF, 3.4, .045, 0, 1.2);
     if (power < 1) return;
     this.sparks(low, s, k + 3, this.reduced ? 5 : 26, cRUNE, 5.4, .8, 7);
-    if (s < .85) { const u = s / .85; for (let i = 0; i < (this.reduced ? 1 : 2); i++) this.put(RING, p[0], p[1] + .05, p[2], .6 + 5.6 * u - i * .5, cRUNE[i], .8 * (1 - u) ** 1.5, .9, 0, .4 * i); if (!this.reduced) this.put(HALO, p[0], p[1] + .5, p[2], 3.6, cRUNE[0], .5 * Math.exp(-4.3 * s), .9); }
+    if (s < .85) { const u = s / .85; for (let i = 0; i < (this.reduced ? 1 : 2); i++) this.put(RING, p[0], p[1] + .05, p[2], .6 + 5.6 * u - i * .5, cRUNE[i], .8 * (1 - u) ** 1.5, .9, 0, .4 * i); if (!this.reduced) this.put(HALO, p[0], p[1] + 1.1, p[2], 1.9, cRUNE[0], .34 * Math.exp(-4.3 * s), .9); }
   }
   private tread(t: Thump, s: number, k: number) {
     if (t.water) return this.splash(t.p, s, k, 1.2);

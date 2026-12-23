@@ -8,6 +8,7 @@ const TAKES = {
   parting: 2, fibre: 1, snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
   fall: 2, charge: 2, horn: 2, bell: 2, toll: 2, splash: 2, gate: 2, hammer: 2, place: 3, trap: 2, ignite: 2,
   bone: 3, neck: 2, crush: 3, sever: 3, burst: 2, snarl: 3, maul: 3, slam: 2,
+  'golem-step': 2, 'golem-slam': 1, 'golem-wake': 1, 'golem-wind': 1,
 } as const;
 export type SoundName = keyof typeof TAKES;
 export type LoopName = 'fire' | 'rain' | 'wind';
@@ -158,7 +159,8 @@ export function strainSound(r: Recording, from: number, to: number) {
 export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, number, number?] | null {
   switch (e.type) {
     case 'split': return ['snap', 0.8];
-    case 'slam': return (e.power ?? 1) < .5 ? ['thud', .8, .7] : ['collapse', 1, e.power === 1 ? .62 : .75];
+    case 'spawn': return type === 'golem' ? ['golem-wake', .95] : null;
+    case 'slam': return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
     case 'fracture': return ['crack', 0.8];
     case 'release':
       if (e.rupture?.material === 'rope') return ['parting', Math.min(1, 0.72 + e.rupture.ratio * 0.1), e.rupture.ratio >= 2.8 ? 1.1 : 0.94];
