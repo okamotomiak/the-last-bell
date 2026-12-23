@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { GP, GY, J, LH, LK, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { GP, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -38,7 +38,7 @@ function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' | 'orc' | 'shi
 }
 async function stage(r: Recording) {
   const p = new Painter(), actors = p.people['actors'] as unknown as Record<string, { load(n: string): Promise<unknown> }>;
-  for (const name of ['guard', 'knight', 'footman', 'veteran', 'shield', 'orc']) await actors[name]?.load(name);
+  for (const name of ['guard', 'knight', 'footman', 'veteran', 'shield', 'orc', 'troll']) await actors[name]?.load(name);
   return { p, draw: (tick: number) => p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }), of: (id: string) => p['walks'].get(r.bodies.findIndex(b => b.id === id))! };
 }
 
@@ -143,6 +143,18 @@ test('the club carries a troll on round and a step along, but not after the one 
     was = P[OZ];
   }
   assert.ok(lurch < .035 && round > .7 && along > .25, `at most ${lurch} in a tick, ${along} along and ${round} round`);
+  s.p.dispose();
+});
+
+test('a troll throws the free arm back against the swing and stops himself with a long step', async () => {
+  const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
+  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!, arm: number[] = []; let x = 0, z = 0, step = 0;
+  for (let t = hit.tick - 45; t < hit.tick + 25; t++) {
+    s.draw(t); const w = s.of(id), f = w.feet[1]; arm.push(w.pose[LX]);
+    if (t === hit.tick - 6) { x = f.x; z = f.z; } else if (t > hit.tick) step = Math.max(step, Math.hypot(f.x - x, f.z - z));
+  }
+  const fore = Math.min(...arm.slice(0, 45)), aft = Math.max(...arm.slice(45));
+  assert.ok(fore < -.8 && aft > .5, `the arm goes from ${fore} to ${aft}`); assert.ok(step > .4, `the boot is set ${step} m ahead`);
   s.p.dispose();
 });
 

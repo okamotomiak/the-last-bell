@@ -203,7 +203,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
 /** The great club: dragged back and down behind the hip, then hips, trunk and arms unwind in turn and it comes round low and wide,
     clear of the legs, through whoever stands there at 55%. Its weight takes the giant a step along. */
 function heave(p: number, d: Duel | undefined, k: number) {
-  const back = seg(p, .02, .36), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .27, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .8, 1), shows = seg(p, 0, .15) * (1 - rest);
+  const back = seg(p, .02, .36), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .27, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .74, 1), shows = seg(p, 0, .15) * (1 - rest);
   recorded(body, 'two', p);
   // The arms take the club round behind. The trunk goes only so far that the eyes stay on the victim.
   F[OW] = mix(F[OW], body[0] * .25, shows); F[TY] = mix(F[TY], body[1] * .36 - body[0] * .25, shows);
@@ -219,8 +219,12 @@ function heave(p: number, d: Duel | undefined, k: number) {
   toward(on, .32, 1.1, .2, -.2, 2.35, 1.6);
   const drag = on * shows; F[TY] += .3 * drag; F[OW] += .22 * drag; F[TP] += .1 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
   toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
-  // One hand lets it trail behind. The other takes hold again as it comes round.
-  F[GL] = seg(p, .34, .47) * (1 - seg(p, .78, .95)); F[GE] = .55 * shows;
+  // One hand is enough for him. The free arm goes ahead of the chest as the club goes back, is flung down and behind as it comes round,
+  // under its path, and swings back last of all.
+  const fling = seg(p, .4, .6), free = seg(p, .02, .2) * (1 - seg(p, .84, 1));
+  J[LX] = mix(J[LX], mix(-1.15 * back, .8, fling), free); J[LZ] = mix(J[LZ], mix(.2, .5, fling), free); J[LE] = mix(J[LE], mix(-.75, -.35, fling), free); J[LY] *= 1 - free;
+  F[GL] = 0; F[GE] = .55 * shows;
+  catches = .36 * seg(p, .53, .64) * (1 - seg(p, .84, 1));
 }
 
 /** What comes at them: the shield or the blade goes to meet it, the knees and elbows give, and a hit throws back what it struck. */
@@ -346,13 +350,13 @@ function settle(t: number, legs: number, armed: boolean) {
 
 /** The boots of someone on guard. The hips go to and fro over them. Into a blow the front boot steps ahead, heel first, the back one
     pushes off, and afterwards the front one comes back. Whoever is struck catches himself on the back boot. p: how far the own blow has got. */
-let gives = 0; // how far both boots stand back, to leave room for the blow
+let gives = 0, catches = 0; // how far both boots stand back, to leave room for the blow, and how far the front one is set ahead to stop a fall
 /** While a killing cut goes through they stand tall over a shorter step: from bent knees the arms would fold into the chest and the blade come in low. */
 const upright = (p: number) => seg(p, .34, .47) * (1 - seg(p, .86, .99));
 function footwork(w: Arms, p: number, half: number, struck: number, tall: number) {
   const wide = .14 + .6 * w.low, step = clamp(half - .33, .17, .32) * seg(p, .2, .32) * (1 - seg(p, .64, .82)), push = seg(p, .34, .54) * (1 - seg(p, .72, .95));
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
-  const behind = Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives), ahead = Math.min(mix(.35, .28, tall), wide + .02 - F[OZ] + step - .08 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
+  const behind = Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives), ahead = Math.min(mix(.35, .28, tall) + .5 * catches, catches + wide + .02 - F[OZ] + step - .08 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
   const low = Math.max(F[HY], ANKLE - Math.sqrt(mix(.715, .735, tall) ** 2 - ahead * ahead), ANKLE - Math.sqrt(.735 * .735 - behind * behind));
   leg(true, behind, low, .3 + .5 * push); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
 }
@@ -361,7 +365,7 @@ function footwork(w: Arms, p: number, half: number, struck: number, tall: number
 export function combat(type: string, sweep: boolean, p: number, d: Duel, k: number, seed: number, tick: number, walk: number) {
   const w = ARMS[type], ready = d.ready; if (!w || !(ready > 0) && !sweep) return;
   const t = tick / 60 * (.92 + .16 * seed) + seed * 40, half = Math.max(.3, d.gap * .5 / k), swing = sweep || !!d.swing;
-  stance(type, w, t, half); F0.set(F); gives = 0;
+  stance(type, w, t, half); F0.set(F); gives = catches = 0;
   if (sweep) heave(p, d, k); else if (d.swing) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
   // Only an open blow goes past the other's shield, and only while it lands.
