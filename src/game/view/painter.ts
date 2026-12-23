@@ -236,7 +236,7 @@ export class Painter {
   /** After a jump in the recording nobody knows where the boots were put down. Walk the last moments again, unseen. */
   private rehearse(b: BodyMeta, w: Walk, seed: number, at: Float32Array) {
     const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
-    this.people.rehearsing = true;
+    this.people.rehearsing = true; const { whirl } = this.people; this.people.whirl = [0, 0];
     w.fresh = true;
     let last = -1, since = 0;
     // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it.
@@ -247,7 +247,7 @@ export class Painter {
       const code = Math.floor(at[8] + 1e-3), upy = 1 - 2 * (at[3] * at[3] + at[5] * at[5]);
       if (code !== last) { last = code; since = t; }
       // The stance they fell from still shows in the first moments of the fall.
-      if (code === ANIM.down && until - t < ROUND) return void (this.people.rehearsing = false);
+      if (code === ANIM.down && until - t < ROUND) { this.people.whirl = whirl; return void (this.people.rehearsing = false); }
       if (code === ANIM.down || code === ANIM.hide) { w.fresh = true; continue; }
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
@@ -260,7 +260,7 @@ export class Painter {
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, duel);
     }
-    this.people.rehearsing = false;
+    this.people.rehearsing = false; this.people.whirl = whirl;
     // Hands that went to a rail or a tool within the last moments are still on their way there.
     if (last === ANIM.climb || last === ANIM.push || last === ANIM.work || last === ANIM.repair) { w.task = -2; w.busy = (until - since) / HZ; w.arms.set(HANGING); }
   }
@@ -848,6 +848,13 @@ export class Painter {
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;
   }
+  /** How much someone alive is tossed about in the air at this moment, by how fast he rises or falls and how far he has tipped. */
+  private whirl(r: Recording, slot: number, flop: number) {
+    const i = this.fi, o = slot * STRIDE + 1; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
+    // a little way back too, so that he does not stiffen at the top of the arc
+    for (let k = Math.max(1, i - 3); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.abs(q.xf[o] - p.xf[o]) / QP * HZ / Math.max(1, q.tick - p.tick)); }
+    return Math.min(1, flop * 4) * THREE.MathUtils.smoothstep(most, 1, 2.4);
+  }
   /** Until its model arrives, a plain back with a head and a platform. */
   private dornak(b: BodyMeta, a: Float32Array, seed: number) {
     const s = this.s, floor = sole(a, b.dims);
@@ -900,6 +907,7 @@ export class Painter {
       if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1)); }
       if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
     }
+    this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
     if (riding) V.add(this.dornaks.moved);
     if (b.type === 'warg') { // knocked over but alive, it goes down on its side and scrambles on

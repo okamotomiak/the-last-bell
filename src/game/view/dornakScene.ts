@@ -33,7 +33,7 @@ export function dornakScene(g: Show, only: string) {
   if (fell < 99) { const s = now(fell); g.wound(fell, id, 'body', 'blow', { last: true }); g.at(fell, 'down', id, [s.x, 1, s.z]); g.at(fell + FALLS / HZ, 'slam', id, [s.x, 0, s.z - 1], .8); }
   const kneels = plan.find(p => p[1] === 'kneel')?.[0] ?? Infinity;
   if (only !== 'leaving' && only !== 'charge') POSTS.forEach(([px, pz], i) => {
-    const off = kneels + T('kneel') + i * next, side = px >= 0 ? 1 : -1, thrown = fell + (16 + i * 13) / HZ;
+    const off = kneels + T('kneel') + i * next, side = px >= 0 ? 1 : -1, thrown = fell + (26 + i * 12) / HZ; // the last moments of the rules' own order: by now the platform hangs well over
     g.man('bowman', 'raid', 0, 0, 0, (t, a) => {
       const s = now(Math.min(t, thrown)), sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), put = (q: V3, y: number) => { a[0] = s.x + q[0] * cos + q[2] * sin; a[1] = q[1] + .89; a[2] = s.z - q[0] * sin + q[2] * cos; a[4] = Math.sin(y / 2); a[6] = Math.cos(y / 2); };
       const u = (t - off) / climb, late = Math.max(0, t - thrown), deed = s.code % 1, what = s.what;
@@ -43,11 +43,13 @@ export function dornakScene(g: Show, only: string) {
         const far = Math.max(0, t - off - climb);
         const [out, up, round] = descent(Math.min(1, u), px, side, DECK - s.sunk), turn = Math.min(1, far * 1.2);
         put([out + side * far * 1.1 * turn, up, pz + far * .5 * turn], s.yaw - side * Math.PI / 2 * round + side * 2.7 * ease(turn)); a[8] = u < 1 ? ANIM.climb + u * .999 : 0;
-      } else if (late) { // each his own way: one over the front corner, one spinning with his feet first, one over the rear corner, so the platform comes down between them. They are not up again together either
-        const [out, along, spin, turn, rest] = [[2.4, 2.3, 1, .5, 1.3], [2.1, -.5, -1, 2.3, 2.1], [2.8, -2.2, 1, -.9, 2]][i];
-        const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + (h + .63) / 4.9), w = Math.min(late, T1), far = w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1))); put([px + side * out * far, Math.max(late < T1 + rest + .6 ? -.63 : 0, h + 1.6 * w - 4.9 * w * w), pz + along * far], s.yaw + turn * w); a[8] = 0;
-        // over the rail headlong, on the ground, and up again
-        const lie = 1.5 * spin * (1 - (1 - w / T1) ** 2) * (1 - ease((late - T1 - rest) / .7)), h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6]; a[3] = -side * h2 * sy; a[4] = sy * c2; a[5] = -side * h2 * cy; a[6] = cy * c2; if (Math.abs(lie) > .01) a[1] = Math.max(a[1], .26 + .63 * Math.abs(Math.cos(lie))); }
+      } else if (late) { // each his own way, and none of them up into the air: one headlong over the low front corner, one forward over the front rail and round onto his back, one off his feet and out sideways into the gap the platform leaves
+        const [out, along, up, turn, rest] = [[2.3, 2.7, .9, .4, 2.6], [1.7, 2.9, 1.1, 2.4, 2.1], [3.9, .3, .7, -1.5, 3.1]][i];
+        const h = DECK - s.sunk, T1 = (up + Math.sqrt(up * up + 19.6 * (h + .63))) / 9.8, w = Math.min(late, T1), far = w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1))), y = s.yaw + turn * ease(w / T1);
+        put([px + side * out * far, Math.max(late < T1 + rest + .6 ? -.63 : 0, h + up * w - 4.9 * w * w), pz + along * far], y); a[8] = 0;
+        // his feet stay behind at the rail, so he goes over it head first, toward where he flies. Then he lies, and gets up again
+        const lie = 1.5 * Math.min(1, w / T1) ** 1.3 * (1 - ease((late - T1 - rest) / .7)), L = Math.hypot(out, along), dx = (side * out * cos + along * sin) / L, dz = (along * cos - side * out * sin) / L, h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6];
+        a[3] = h2 * (dz * cy + dx * sy); a[4] = c2 * sy; a[5] = h2 * (dz * sy - dx * cy); a[6] = c2 * cy; if (lie > .01) a[1] = Math.max(a[1], .26 + .63 * Math.cos(lie)); }
     });
   });
   if (only === 'attack') { // a wall three courses high. The first blow cracks it, the second goes through

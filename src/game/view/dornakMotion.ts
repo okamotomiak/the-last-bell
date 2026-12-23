@@ -11,6 +11,7 @@ import { loader } from './gltf.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
 import { add, carry, lift } from './beastPose.ts';
+import { BOARD, breakable, PARTS } from './dornakDeck.ts';
 import { brace, RAIL, sway, type Under } from './dornakCrew.ts';
 import type { BloodHistory } from './blood.ts';
 import type { Noise } from './gait.ts';
@@ -80,22 +81,24 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
 }
 /** Its death, `t` seconds in. Its legs give way one after another, fore before hind and the low side first, it goes over on its `side`, and head and tail come down last. */
 function fall(rig: BeastRig, t: number, side: number, seed: number) {
-  const b = BUCKLES / HZ, f = FALLS / HZ, front = s(t, 0, b), hind = s(t, b * .8, f * .72), over = clamp((t - f * .46) / (f * .54), 0, 1) ** 2.7, flat = s(over, .55, 1), rest = s(t, f, f + 1.1);
+  const b = BUCKLES / HZ, f = FALLS / HZ, front = s(t, 0, b), hind = s(t, b * .8, f * .72), flat = s(t, f * .8, f), rest = s(t, f, f + 1.1);
+  // One roll from the first knee to the ground: the low side gives and the platform tips with it, then its own weight takes it over, faster and faster.
+  const over = .33 * s(t, .04, .85) + .67 * clamp((t - .5) / (f - .5), 0, 1) ** 2.1;
   for (const k of ['x', 'z', 'yaw', 'roll', 'flex', 'bend', 'twist', 'neck', 'neckYaw', 'head', 'headYaw', 'headRoll', 'jaw', 'tail', 'tailYaw', 'curl', 'breath'] as const) p[k] *= 1 - front;
   p.y *= 1 - front; p.pitch *= 1 - front;
   // A groan of effort half way: it tries to come up again and cannot.
   const try1 = swell(t, b * .9, b * 1.5, b * 1.6, f * .72);
-  p.y -= .5 * front + .42 * hind - .1 * try1; p.pitch += .2 * front - .2 * hind - .05 * try1; p.neck += .1 * front - .18 * try1; p.head += .24 * front - .3 * try1 - .1 * flat;
+  p.y -= .5 * front + .42 * hind - .1 * try1; p.pitch += .2 * front - .2 * hind - .05 * try1; p.neck += .04 * front - .18 * try1; p.head += .02 * front - .3 * try1;
   p.z += .16 * front; p.jaw += .7 * front - 1.1 * flat;
   for (let i = 0; i < 2; i++) { const late = rig.limbs[i].side === side ? 0 : .3; lift(p, rig, i, KNELT, s(t, .03 + late, b * .72 + late)); }
   // For a moment three legs hold it, then two: the weight lurches over each that has gone.
-  const lurch = swell(t, .04, .3, .4, .75) + .7 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66); p.roll -= side * .13 * lurch; p.x += side * .1 * lurch; p.twist -= side * .1 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66);
+  const lurch = swell(t, .04, .3, .4, .75) + .7 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66); p.roll -= side * .07 * lurch; p.x += side * .1 * lurch; p.twist -= side * .1 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66);
   // Over: the back goes out to the low side and down until the shoulder and the platform meet the ground.
   const q = t - f, bounce = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0;
   p.roll -= side * (1.42 * over - .1 * bounce); p.x += side * 1.05 * over; p.y += .06 * over * (1 - flat) + .11 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
   // The neck hangs behind the falling body, then whips down after it and strikes the ground a moment later than the shoulder.
   const drag = s(over, .05, .8) * (1 - s(q, .03, .22)), slap = q > .22 ? Math.exp(-(q - .22) * 8) * Math.sin((q - .22) * 20) : 0, down = s(q, .06, .24);
-  p.neckYaw += side * (.1 * down - .3 * drag - .1 * slap); p.headYaw += side * (.16 * down - .34 * drag - .16 * slap); p.neck += .13 * rest - .1 * drag; p.head += .17 * rest; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
+  p.neckYaw += side * (.17 * down - .3 * drag - .1 * slap); p.headYaw += side * (.22 * down - .34 * drag - .16 * slap); p.neck += .13 * down - .1 * drag; p.head += .17 * down; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
   for (let i = 0; i < 4; i++) {
     const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .25 : .05, low ? .95 : .85), fore = i < 2;
     const kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
@@ -109,31 +112,6 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   p.breath += breath(f + 1.5, .04) + breath(f + 3.6, .025) * (hash(seed * 97, 2) > .3 ? 1 : 0);
 }
 
-/** The platform breaks into four: left and right, front and rear. Middle and half extents of each, at rest. */
-const BOARD = ['board0', 'board1', 'board2', 'board3'], PARTS: { at: T.Vector3; half: T.Vector3; left: number; front: number }[] = [];
-/** Gives every quarter of the platform a bone of its own. Alive they all go with the back, so it is one platform. */
-function breakable({ geometry: g, userData: d }: Body) {
-  if (d.joints.includes(BOARD[0]) || !d.deck) return;
-  const pos = g.attributes.position, idx = Array.from(g.index!.array), n = pos.count, key = new Map<string, number>(), up: number[] = [], of = new Int32Array(n), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-  for (let i = 0; i < n; i++) { const k = `${Math.round(pos.getX(i) * 2e3)},${Math.round(pos.getY(i) * 2e3)},${Math.round(pos.getZ(i) * 2e3)}`; let j = key.get(k); if (j === undefined) { j = up.length; up.push(j); key.set(k, j); } of[i] = j; }
-  for (let t = 0; t < idx.length; t += 3) { up[root(of[idx[t]])] = root(of[idx[t + 1]]); up[root(of[idx[t + 1]])] = root(of[idx[t + 2]]); }
-  // what stands free of the body and wholly under or above the floor is platform. The straps stay on the beast
-  const box = new Map<number, T.Box3>(); for (let i = 0; i < n; i++) { const r = root(of[i]); let b = box.get(r); if (!b) box.set(r, b = new T.Box3()); b.expandByPoint(point.fromBufferAttribute(pos, i)); }
-  const first = d.joints.length, twin = new Map<string, number>(), from: number[] = [], bone: number[] = [], size = [0, 1, 2, 3].map(() => new T.Box3());
-  for (let t = 0; t < idx.length; t += 3) {
-    const b = box.get(root(of[idx[t]]))!; if (b.min.y < 2) continue;
-    let x = 0, z = 0; if (b.max.x - b.min.x < .3) { x = b.min.x + b.max.x; z = (b.min.z + b.max.z) / 2; } else for (let k = 0; k < 3; k++) { x += pos.getX(idx[t + k]) / 3; z += pos.getZ(idx[t + k]) / 3; }
-    const part = (x < 0 ? 2 : 0) + (z < d.deck[2] ? 1 : 0);
-    for (let k = 0; k < 3; k++) { const i = idx[t + k], name = `${i},${part}`; let j = twin.get(name); if (j === undefined) { twin.set(name, j = n + from.length); from.push(i); bone.push(first + part); size[part].expandByPoint(point.fromBufferAttribute(pos, i)); } idx[t + k] = j; }
-  }
-  for (const [name, a] of Object.entries(g.attributes)) {
-    const w = a.itemSize, old = a.array, all = new (old.constructor as Float32ArrayConstructor)((n + from.length) * w); all.set(old);
-    from.forEach((i, j) => { for (let k = 0; k < w; k++) all[(n + j) * w + k] = name === 'skinIndex' ? k ? 0 : bone[j] : name === 'skinWeight' ? k ? 0 : a.normalized ? 255 : 1 : old[i * w + k]; });
-    g.setAttribute(name, new T.BufferAttribute(all, w, a.normalized));
-  }
-  g.setIndex(idx);
-  size.forEach((b, i) => { const at = b.getCenter(new T.Vector3()); PARTS[i] = { at, half: b.getSize(new T.Vector3()).multiplyScalar(.5), left: i < 2 ? 1 : -1, front: i % 2 ? -1 : 1 }; d.joints.push(BOARD[i]); d.parents.push(d.joints.indexOf('spine2')); d.rest.push(at.x, at.y, at.z); });
-}
 /** The platform `t` seconds after the death blow. The straps slip as it goes over, and when it meets the ground the platform bursts: its high side topples outward. */
 function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: number) {
   const f = FALLS / HZ, back = rig.id.spine2, slip = s(t, f * .55, f);
