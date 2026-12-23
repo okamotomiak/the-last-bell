@@ -231,7 +231,7 @@ export function regrip(us: Units, u: Person) { const l = u.climb!.link as ClawLi
 
 /** The strength of a bear: whoever stands firm behind a shield keeps their feet, everyone else is thrown down. */
 function maul(us: Units, u: Person, o: Person) {
-  const heavy = o.type === 'knight' || o.type === 'guard', brace = heavy && o.limp >= .94 && o.hp > o.maxHp * .5 && o.state !== 'fallen', d = flat(u, o) || 1, k = brace ? 1.5 : heavy ? 2.45 : 3.45;
+  const heavy = o.type === 'knight' || o.type === 'guard', brace = heavy && o.limp >= .94 && o.hp > o.maxHp * .5 && o.state !== 'fallen', d = flat(u, o) || 1, k = brace ? 2.1 : heavy ? 2.45 : 3.45;
   o.b.rb.applyImpulse({ x: (o.x - u.x) / d * k * o.mass, y: 0, z: (o.z - u.z) / d * k * o.mass }, true);
   us.hurt(o, brace ? 2 : 3, u.id, `Mauled by ${us.name(u)}`, 'cut');
   if (o.hp > 0 && !brace && o.size < 2) us.topple(o, `Thrown down by ${us.name(u)}`, u.id);
@@ -269,7 +269,9 @@ export function stung(us: Units, u: Person, by: string, kind: Harm) {
 }
 /** How much of its speed it dares to use: slower along the top of a wall, and it brakes where the way ends. */
 export function footing(us: Units, u: Person, here: number) {
-  const n = us.sim.nav, end = u.path[u.path.length - 1], up = here >= 0 && n.height[here] > .9 ? .62 : u.mem.beat ? .5 : 1; if (end === undefined || u.ok && (up === 1 || !u.route)) return up;
+  // the last two steps to its prey it takes slower, to rear up in front of them and not on top of them
+  const o = u.mem.prey ? us.find(String(u.mem.prey)) : undefined, close = o ? clamp((near(us, u, o) - 1.2) * .7, .3, 1) : 1;
+  const n = us.sim.nav, end = u.path[u.path.length - 1], up = Math.min(close, here >= 0 && n.height[here] > .9 ? .62 : u.mem.beat ? .5 : 1); if (end === undefined || u.ok && (up === 1 || !u.route)) return up;
   return Math.min(up, .12 + Math.hypot(n.x(end) - u.x, n.z(end) - u.z) * (u.mem.beat ? .9 : .45));
 }
 /** Falls hurt it. It counts from the highest point since it last had ground under it. */

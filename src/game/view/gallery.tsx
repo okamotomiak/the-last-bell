@@ -112,7 +112,7 @@ function zombears(o: Partial<Scenario>, only: string) {
       run(X: number, Z: number, v = 2.35) { const to = Math.atan2(X - x, Z - z); for (;;) { const d = Math.hypot(X - x, Z - z), s = v / HZ; if (d < s) return b; x += (X - x) / d * s; z += (Z - z) / d * s; yaw += Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw)) * .12; step(); } },
       blow(foe: string, last = false) {
         const from = path.length, slot = (who: string) => g.extra.findIndex(q => q.b.id === who), put = (tick: number, result: Exchange['result']) => { g.blows.push({ tick, from: slot(id), to: slot(foe), bash: false, result, pos: [x + Math.sin(yaw), .8, z + Math.cos(yaw)] }); };
-        put(from, 'windup'); for (let i = 0; i < 62; i++) step(i < 34 ? ANIM.strike + i / 62 : 0); const at = from + 34; put(at, 'hit'); g.wounds.push({ tick: at, id: foe, part: last ? 'body' : 'armL', how: 'cut', by: id, yaw: yaw + Math.PI, pitch: 0, last: last || undefined }); if (last) g.events.push({ tick: at, type: 'down', id: foe, other: id, contacts: [], observed: 'down', pos: [x + Math.sin(yaw), .9, z + Math.cos(yaw)], power: 1500 }); return b;
+        put(from, 'windup'); for (let i = 0; i < 62; i++) step(i < 34 || !last ? ANIM.strike + i / 62 : 0); const at = from + 34; put(at, 'hit'); g.wounds.push({ tick: at, id: foe, part: last ? 'body' : 'armL', how: 'cut', by: id, yaw: yaw + Math.PI, pitch: 0, last: last || undefined }); if (last) g.events.push({ tick: at, type: 'down', id: foe, other: id, contacts: [], observed: 'down', pos: [x + Math.sin(yaw), .9, z + Math.cos(yaw)], power: 1500 }); return b;
       },
       climb(claws: Climb, stop = Infinity) {
         g.events.push({ tick: path.length, type: 'climb', id, contacts: [], observed: 'climb', pos: [x, y, z], claws }); const { via, legs } = claws; let gone = 0;
@@ -128,7 +128,9 @@ function zombears(o: Partial<Scenario>, only: string) {
   const top = rows * .502, over = (x: number, from: number, down = true): Climb => ({ via: [[x, 0, from], [x, 0, face + HANG], [x, top, face + HANG], [x, top, .25], ...(down ? [[x, top, -.25], [x, top, -face - HANG], [x, 0, -face - HANG], [x, 0, -1.2]] as V3[] : [])], legs: down ? ['to', 'up', 'over', 'top', 'off', 'down', 'away'] : ['to', 'up', 'over'], yaw: Math.PI });
   const fall = (from: () => number, z0: number, dir: number): Anim => (t, a) => { const s = Math.max(0, t - from()), u = Math.min(1, s * s * 5 + s * .8); a[2] = z0 + dir * .9 * (1 - Math.exp(-3 * s)); if (s > 0) { tip(a, [1, 0, 0], 1.5 * u * dir); a[1] -= .6 * u; a[8] = 9; a[9] = 0; } };
   if (only === 'attack') {
-    let end = 0; const b = bear(0, 6, Math.PI), foe = g.man('guard', 'home', 0, 0, 0, fall(() => end, 0, -1)); b.run(0, 1.4); for (let i = 0; i < 4; i++) b.blow(foe, i === 3); end = b.now() - 28 / HZ; b.wait(300);
+    let end = 0; const b = bear(0, 6, Math.PI), at: number[] = [], drop = fall(() => end, 0, -1);
+    // every blow throws the guard back a step and bends them over, and they come back for more
+    const foe = g.man('guard', 'home', 0, 0, 0, (t, a) => { for (const q of at) { const s = t - q, u = s > 0 && s < .75 ? Math.sin(Math.PI * Math.sqrt(s / .75)) : 0; if (u && t < end) { tip(a, [1, 0, 0], -.3 * u); a[2] -= .3 * u; } } drop(t, a); }); b.run(0, 2.2).run(0, 1.7, 1.5); for (let i = 0; i < 4; i++) { b.blow(foe, i === 3); at.push(b.now() - 28 / HZ); } end = b.now() - 28 / HZ; b.wait(300);
   } else if (only === 'climb') {
     wall(-2.7, 7); const b = bear(0, 6, Math.PI); b.run(0, 1.1).climb(over(0, 1.1)).run(0, -7).wait(200);
   } else if (only === 'hunt') {

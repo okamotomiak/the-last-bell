@@ -6,7 +6,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, rot, savage } from './zombearMotion.ts';
+import { Climbs, flail, LATE, linger, rot, savage, stand, thrown } from './zombearMotion.ts';
 import { PawTrack } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
@@ -104,7 +104,7 @@ export class AnimalMotion {
     const travel = live ? this.track(k, rig, b.slot, seed, r).at(r.frames, b.slot, frameAt(r, tick), tick) : this.track(k, rig, -1, seed).still(a[0], a[2], yaw(a));
     let face = travel.yaw, gap = dog ? .92 : 1.45, gap0 = gap, gapB = gap, pull = 0, shake = 0, held = 0;
     let phase = code === ANIM.strike && !dead ? a[8] - code : 0, side = seed < .5 ? 1 : -1;
-    let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0;
+    let stamp = -Infinity, action: Exchange | undefined, pounce: DogPose | undefined, spacing = 0, fresh = true, skin = .3, result: Exchange['result'] | undefined, circle = 0, leaving = false, since0 = 0;
     // Which blow this is hangs on when it was begun.
     let pick = 0;
     if (undead && live) { const l = idx.exchanges; for (let i = since(l, tick + .001) - 1; i >= 0 && l[i].tick > tick - 90; i--) if (l[i].from === b.slot && !lands(l[i])) { pick = hash(l[i].tick, 23); break; } }
@@ -120,6 +120,7 @@ export class AnimalMotion {
         const to = aim(exchanges, i), elapsed = tick - e.tick, target = r.bodies[to];
         if (!target) break;
         if (e.bear) action = e;
+        if (undead) { skin = target.type === 'guard' || target.type === 'knight' ? .46 : .3; for (let j = i; j >= 0 && exchanges[j].tick > tick - 100; j--) if (exchanges[j].from === b.slot && lands(exchanges[j]) && (e.result === 'windup' || exchanges[j] !== e)) { fresh = false; break; } }
         if (e.result !== 'windup') {
           // Keep the follow-through after the AI acquires its next target.
           stamp = e.tick;
@@ -222,7 +223,12 @@ export class AnimalMotion {
         move(i, reach * land + room * rest * (1 - land), (t < to + .01 ? .17 : .06) * drive, (front ? .19 : .02) * (pounce?.side ?? 0) * land);
       }
     }
-    if (!dog && phase > 0 && !action) {
+    // The dead one keeps its head out of whoever it mauls, from its first blow until it turns away.
+    const mauls = undead && phase > 0 && !action, inn = fresh ? s(phase, 0, .16) : 1, out0 = code === ANIM.strike ? 1 : 1 - s(phase, .72, .98), engaged = mauls ? inn * out0 * active : 0;
+    if (mauls) {
+      const by = stand(gap0, skin);
+      for (let i = 0; i < 4; i++) { const at = [.06, 0, .04, .1][i], w = (fresh ? step(phase, at, at + .13) : 1) * (code === ANIM.strike ? 1 : 1 - step(phase, .7 + at, .7 + at + .15)); move(i, by * w * active, .09); if (i > 1) shift[i][3] = .85 * s(phase, .2, .32) * (1 - s(phase, .62, .75)); } // it throws itself in off both hind paws
+    } else if (!dog && phase > 0 && !action) {
       const want = clamp(gap - 1.42, -.56, .06);
       ahead = want * active * s(phase, 0, .24) * (1 - s(phase, .67, .97));
       const by = clamp(gap0 - 1.42, -.56, .06);
@@ -279,6 +285,7 @@ export class AnimalMotion {
         ahead = back + (along - back) * anchor + wind; across = over * anchor;
       }
     } else if (dog) ahead = clamp(gap - .89, -.38, 0) * spacing * drive;
+    else if (mauls) { at(x, z); rig.solve(p); ahead = thrown(rig, gap, skin, phase, pick) * engaged; }
     x += sin * ahead + cos * across; z += cos * ahead - sin * across;
     at(x, z);
     pack(out, x, z, face);

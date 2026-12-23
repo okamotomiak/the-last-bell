@@ -16,29 +16,32 @@ type Shape = Parameters<typeof add>[2];
 
 // ---- on the ground ----
 const BITE: Record<'wind' | 'strike' | 'follow', Shape> = {
-  wind: { y: .03, z: -.17, pitch: -.12, flex: .16, neck: -.24, head: -.34, headRoll: .2, ears: 1 },
-  strike: { y: -.05, z: .2, pitch: .12, flex: -.12, neck: .3, head: .1, headRoll: -.24, ears: 1 },
-  follow: { y: -.08, z: .02, pitch: .14, neck: .42, head: .42, headYaw: .3, ears: .8 },
+  wind: { y: .06, pitch: -.5, flex: .16, bend: .16, twist: .12, roll: .06, neck: .16, head: -.02, headYaw: .2, headRoll: .36, ears: 1, near: [.12, .62, .12, .7, .5], off: [.08, .5, .02, .7, .5] },
+  strike: { y: -.1, pitch: .06, flex: -.24, bend: -.12, neck: .06, head: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
+  follow: { y: -.2, pitch: .2, flex: .12, neck: .34, head: .4, headYaw: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
 };
 const SWIPE: Record<'wind' | 'reach' | 'strike' | 'follow', Shape> = {
-  wind: { y: .16, z: -.1, pitch: -.42, yaw: .24, bend: .34, twist: .2, roll: -.12, neck: .3, head: .12, headYaw: -.2, headRoll: .3, near: [.36, 1.0, -.04, .7, .5], off: [-.02, .1, .06, .4, .3] },
-  reach: { y: .16, z: .06, pitch: -.36, yaw: .1, bend: .12, twist: .1, neck: .26, head: .1, headYaw: -.1, headRoll: .2, near: [.26, 1.06, .66, .1, 0], off: [-.02, .08, .04, .3, .2] },
-  strike: { y: .04, z: .16, pitch: -.18, yaw: -.2, bend: -.28, twist: -.16, neck: .2, head: .16, headYaw: .2, headRoll: -.1, near: [-.2, .86, .98, .3, .1], off: [0, .0, 0, 0, 0] },
-  follow: { y: -.12, z: .12, pitch: .14, yaw: -.3, bend: -.4, twist: -.22, roll: .14, neck: .3, head: .3, headYaw: .34, headRoll: -.2, near: [-.62, .14, .42, .7, .5], off: [.03, 0, .04, 0, 0] },
+  wind: { y: .1, pitch: -.6, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.32, -.16, .7, .5], off: [.0, .34, .12, .6, .4] },
+  reach: { y: .12, pitch: -.56, yaw: .14, bend: .2, twist: .14, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.42, 1.3, .5, .1, 0], off: [-.02, .32, .14, .5, .3] },
+  strike: { y: .02, pitch: -.26, yaw: -.24, bend: -.34, twist: -.26, roll: .08, neck: .16, head: .14, headYaw: .3, headRoll: -.16, near: [-.28, .92, .94, .2, .1], off: [0, .04, .1, .1, 0] },
+  follow: { y: -.2, pitch: .2, yaw: -.4, bend: -.5, twist: -.34, roll: .2, neck: .3, head: .3, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
 };
+/** The jaws, or which forepaw: 1 the left, -1 the right. */
+const jaws = (pick: number) => pick > .62, which = (pick: number) => pick > .81 || pick > .31 && pick <= .62 ? 1 : -1;
 /** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
   if (!u) return;
-  const load = s(u, .03, .3), high = s(u, .32, .46), hit = s(u, .45, .55), through = s(u, .55, .69), home = s(u, .72, .98);
-  if (pick > .62) {
-    const side = pick > .81 ? 1 : -1, shake = Math.sin((u - .55) * 40) * s(u, .56, .62) * (1 - s(u, .74, .9));
-    add(p, rig, BITE.wind, (load - hit) * active, side);
-    add(p, rig, BITE.strike, (hit - through * .5 - home * .5) * active, side);
-    add(p, rig, BITE.follow, (through - home) * active * .6, side);
-    p.headYaw += .34 * shake * active; p.neckYaw += .2 * shake * active; p.roll += .05 * shake * active;
-    p.jaw += ((1.05 * load * (1 - s(u, .51, .56)) + .1) - p.jaw) * active * (load - home);
+  const load = s(u, .02, .3), high = s(u, .34, .47), hit = s(u, .46, .55), through = s(u, .55, .68), home = s(u, .74, .99), side = which(pick);
+  if (jaws(pick)) {
+    // It pulls up, throws itself in, and once it has hold it tears from side to side with its whole forehand.
+    const lunge = s(u, .4, .54), shake = Math.sin((u - .56) * 44) * s(u, .56, .61) * (1 - s(u, .78, .94));
+    add(p, rig, BITE.wind, (load - lunge) * active, side);
+    add(p, rig, BITE.strike, (lunge - through) * active, side);
+    add(p, rig, BITE.follow, (through - home) * active, side);
+    p.headYaw += .42 * shake * active; p.neckYaw += .3 * shake * active; p.headRoll += .3 * shake * active; p.bend += .16 * shake * active; p.roll += .08 * shake * active;
+    for (let i = 0; i < 2; i++) p.paw[i][1] += .1 * Math.sin(Math.PI * home) * active; // both forepaws step back under it
+    p.jaw += (1.1 * load * (1 - s(u, .53, .58)) + .12 - p.jaw) * active * (load - home);
   } else {
-    const side = pick > .31 ? 1 : -1;
     add(p, rig, SWIPE.wind, (load - high) * active, side);
     add(p, rig, SWIPE.reach, (high - hit) * active, side);
     add(p, rig, SWIPE.strike, (hit - through) * active, side);
@@ -46,6 +49,19 @@ export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: 
     p.jaw += active * load * (1 - home) * (.95 - p.jaw);
   }
 }
+/** Nose ahead of the middle of the body as it stands. */
+const NOSE = 1.36, tip = new T.Vector3();
+/** Where the body stands to somebody `gap` metres off, whose skin or shield is `skin` metres nearer: back on its haunches, then thrown in. */
+export function stand(gap: number, skin: number) { return clamp(gap - skin - NOSE, -.75, .12); }
+/** How far the body is ahead of its recorded place through a blow, from the pose without that. The blow meets the skin at .55 and the head never goes through it. */
+export function thrown(rig: BeastRig, gap: number, skin: number, u: number, pick: number) {
+  const back = stand(gap, skin) - .24 * s(u, .03, .32), hit = s(u, .4, .55), away = s(u, .66, .97), side = which(pick), base = stand(gap, skin);
+  rig.nose(tip); const free = gap - skin + .04 - tip.z; let meet = free;
+  if (!jaws(pick)) { const i = side > 0 ? 0 : 1; meet = Math.min(free, gap - skin + .1 - rig.at[rig.limbs[i].ids[4]].z - CLAW); }
+  return Math.min(free, lerp(lerp(back, clamp(meet, -.7, .5), hit), base, away));
+}
+/** From the ball of a forepaw to the points of its claws. */
+const CLAW = .16;
 
 /** Lays the dead way of moving over the steps of a bear: the bare foreleg gives under it, the head hangs and swings late, the jaw never rests. */
 export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number, busy: number) {

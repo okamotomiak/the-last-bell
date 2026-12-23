@@ -58,3 +58,13 @@ test('it goes on for half a second after its death, then drops, lies on the grou
   assert.ok(y(at + 24) > y(at - 1) - .2, 'it fell at once'); assert.ok(y(at + 110) < .7, `still up at ${y(at + 110).toFixed(2)}`); const l = low(at + 200); assert.ok(l > -.12 && l < .02, `lowest point at ${l.toFixed(2)}`);
   const rest = PAWS.map(n => v.mesh.skeleton.bones.findIndex(b => b.name === n)), still = (t: number) => { v.draw(t); return rest.map(i => v.joint(i)); }, a = still(at + 220), b = still(at + 400); a.forEach((q, i) => assert.ok(q.distanceTo(b[i]) < .02));
 });
+
+test('mauling somebody it rears up and strikes them, and between blows its head is not inside them', async () => {
+  const r = battle(0, 'guard'), v = await drawn(r), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 3), at = v.mesh.geometry.attributes.position, p = new T.Vector3(), foe = new Float32Array(POSE); assert.ok(hits.length > 1);
+  const near = (e: typeof hits[number], t: number) => { v.draw(t); pose(r, e.to, t, frameAt(r, t), foe); let d = 9; for (let i = 0; i < at.count; i += 5) { v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix); if (Math.abs(p.y - foe[1]) < .65) d = Math.min(d, Math.hypot(p.x - foe[0], p.z - foe[2])); } return d; };
+  for (const e of hits) {
+    for (const dt of [-14, 8, 16]) { const d = near(e, e.tick + dt); assert.ok(d > .4, `${d.toFixed(2)} m from the middle of its victim ${dt} ticks from the blow`); }
+    const d = near(e, e.tick); assert.ok(d < .5, `${d.toFixed(2)} m short at the blow`); for (const n of ['padL', 'padR']) assert.ok(v.joint(n).y < .12, `${n} ${v.joint(n).y.toFixed(2)} m up at the blow`);
+    v.draw(e.tick - 14); const up = v.joint('head').y; v.draw(e.tick + 8); assert.ok(up - v.joint('head').y > .3, 'no weight behind it');
+  }
+});
