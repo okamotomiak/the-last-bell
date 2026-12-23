@@ -297,3 +297,8 @@ test('standing it does not freeze: it shifts from side to side, swings its head 
   if (process.env.SHOW) console.log('sway', (r - l).toFixed(2), 'head', (nose[1] - nose[0]).toFixed(2), 'paw', up.toFixed(2));
   assert.ok(r - l > .15, `it sways ${(r - l).toFixed(2)} m`); assert.ok(nose[1] - nose[0] > .3, `its head moves ${(nose[1] - nose[0]).toFixed(2)} m`);
 });
+
+test('once it is down it stays down: neither rump nor shoulders come up again under its last breath', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at);
+  for (const n of ['pelvis', 'chest'] as const) { let low = 9, up = 0; for (let t = at + 40; t < at + 130; t += 2) { v.draw(t); const y = v.joint(v.mesh.skeleton.bones.findIndex(b => b.name === n)).y; low = Math.min(low, y); up = Math.max(up, y - low); } assert.ok(up < .1, `${n} comes up ${up.toFixed(2)} m`); }
+});
