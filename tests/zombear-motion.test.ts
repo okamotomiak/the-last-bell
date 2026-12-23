@@ -417,3 +417,9 @@ test('beheaded its hips give way right after its shoulders, and the rump does no
   for (let t = at + 6; t < at + 60; t++) { v.draw(t); high = Math.max(high, rump.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9)); }
   if (process.env.SHOW) console.log('rump', high.toFixed(2)); assert.ok(high < .42, `its rump hangs ${high.toFixed(2)} m up`);
 });
+
+test('one paw sweeps in from the side and the other comes down from above, they are not each other in a mirror', async () => {
+  const v = await drawn(battle(5, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(1, 3);
+  const top = hits.map(h => { let y = 0; for (let t = h.tick - 16; t < h.tick; t++) { v.draw(t); y = Math.max(y, v.joint('pawL').y, v.joint('pawR').y); } return y; }), apart = Math.abs(top[0] - top[1]);
+  if (process.env.SHOW) console.log('paws up', top.map(y => y.toFixed(2)).join()); assert.ok(apart > .25, `both paws are raised alike, ${apart.toFixed(2)} m apart`);
+});

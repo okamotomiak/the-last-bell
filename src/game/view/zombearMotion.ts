@@ -27,6 +27,14 @@ const SWIPE: Blow[] = [
   /* across */ { y: .2, z: -.04, pitch: -.8, yaw: -.75, bend: -.36, twist: -.6, roll: .16, neck: .12, head: -.02, headYaw: .65, headRoll: -.24, near: [-.92, 1.2, .6, .35, .3], off: [.14, 1, .46, .3, .2] },
   /* follow */ { y: .1, z: -.08, pitch: -.6, yaw: -.65, bend: -.38, twist: -.5, roll: .2, neck: .02, head: .06, headYaw: .55, headRoll: -.26, near: [-.6, .85, .6, .5, .4], off: [.03, .8, .5, .3, .2] },
 ];
+/** The other paw comes over the top: it rears higher, the hips stay behind while the shoulders wind up over them, and it hacks down across him to the ground. */
+const HACK: Blow[] = [
+  /* wind */ { y: .34, z: -.1, pitch: -1.12, yaw: -.06, bend: -.12, twist: .62, roll: -.3, neck: .5, head: .2, headYaw: -.2, headRoll: .1, near: [.34, 2.15, .1, 1.1, .8], off: [.2, 1.2, .7, .5, .3] },
+  /* reach */ { y: .36, z: -.06, pitch: -1.14, yaw: .1, bend: 0, twist: .34, roll: -.22, neck: .4, head: .1, headYaw: -.12, headRoll: .06, near: [.26, 2.1, .46, .5, .2], off: [.22, 1.05, .64, .3, .2] },
+  /* strike */ { y: .22, pitch: -.88, yaw: -.2, bend: -.1, twist: -.46, roll: .24, neck: .1, head: 0, headYaw: .26, headRoll: -.2, near: [-.22, 1.4, .8, .2, .1], off: [.24, .8, .48, .5, .4] },
+  /* across */ { y: .1, z: -.02, pitch: -.62, yaw: -.4, bend: -.3, twist: -.66, roll: .34, neck: .02, head: .04, headYaw: .4, headRoll: -.3, near: [-.5, .8, .72, .3, .2], off: [.2, .6, .46, .5, .4] },
+  /* follow */ { y: 0, z: -.06, pitch: -.36, yaw: -.36, bend: -.34, twist: -.5, roll: .3, neck: 0, head: .1, headYaw: .36, headRoll: -.26, near: [-.46, .4, .5, .5, .4], off: [.1, .5, .5, .3, .2] },
+];
 const PAWS = ['near', 'off'] as const, blend: Blow = { near: [0, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] };
 /** The pose `v` of the way along a row of them. A paw goes straight from one place to the next instead of dipping to the ground between them. */
 function between(row: Blow[], v: number) {
@@ -59,7 +67,7 @@ export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: 
   } else {
     // At the height of his chest the paw goes on through and out on the other side. Only then does the forehand come down.
     const past = s(u, .55, .64), sunk = s(u, .64, .77), i = side > 0 ? 0 : 1;
-    add(p, rig, between(SWIPE, high + hit + past + sunk), (load - home) * active, side);
+    add(p, rig, between(side > 0 ? SWIPE : HACK, high + hit + past + sunk), (load - home) * active, side);
     p.paw[i][0] -= .1 * (hit - past) * active; // a shield is on his left arm
     p.jaw += active * load * (1 - home) * (.95 - p.jaw);
   }
