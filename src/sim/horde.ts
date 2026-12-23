@@ -17,6 +17,8 @@ const near = (u: Person, p: V3) => Math.hypot(u.x - p[0], u.z - p[2]);
 const rise = 1.03, step = .72, WALK_IN = .45;
 
 export class Horde {
+  /** Zombies are heaping up at this spot. */
+  near(x: number, z: number) { return this.piles.some(p => Math.hypot(p.toe[0] - x, p.toe[2] - z) < 2 || Math.hypot(p.approach[0] - x, p.approach[2] - z) < 2); }
   private us: Units;
   private piles: Pile[] = [];
   private destination = new Map<Person, Pile>();

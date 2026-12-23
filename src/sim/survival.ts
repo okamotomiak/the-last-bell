@@ -58,7 +58,7 @@ export function newSurvival(difficulty: Difficulty, seed: number, army: Army = '
 }
 
 type Engine = EngineSpec['type'];
-type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'warg'>;
+type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'warg'>;
 interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
 const waves: Wave[] = [
   { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },
@@ -168,7 +168,7 @@ export function survivalScenario(s: SurvivalState): Scenario {
     if (s.rival.by === 'traps' && g.type !== 'footman') g.t += 5;
     if (s.rival.by && s.rival.side && g.type === ANSWER[s.rival.by]) g.from = s.rival.side === 'left' ? 'right' : 'left';
   }
-  return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? 'The dead climb over each other. Break the crowd at the foot of your wall.' :
+  return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? horde?.zombear ? 'Zombie bears run with the dead. No wall keeps them out, and they hunt whoever is nearest.' : 'The dead climb over each other. Break the crowd at the foot of your wall.' :
       army === 'fantasy' ? horde?.golem ? 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
@@ -184,7 +184,7 @@ export function preview(s: SurvivalState) {
     counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
     counts.set('crew member', (counts.get('crew member') ?? 0) + e.crew!);
   }
-  const names: Record<string, string> = { ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer' };
+  const names: Record<string, string> = { ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer', zombear: 'zombie bear' };
   const list = Array.from(counts, ([type, n]) => {
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');

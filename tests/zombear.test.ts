@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { RAPIER, D, yard, posts, stones, man, Simulation } from './people.lab.ts';
+import { BEAR, creatures } from '../src/sim/armies.ts';
+import { fallHurts, human, type ClawLink } from '../src/sim/zombear.ts';
+import { HZ, type Exchange } from '../src/sim/tune.ts';
+import { bench, blank, stock } from '../src/game/designer.ts';
+import type { Blueprint, Scenario } from '../src/sim/model.ts';
+import type { Person } from '../src/sim/units.ts';
+
+const run = (s: Simulation, n: number, until: () => unknown = () => false) => { for (let i = 0; i < n && !until(); i++) s.step(); };
+/** A yard with these defenders, after it has settled, and one bear in it. */
+function scene(bp: Blueprint, x = 0, z = 6, o: Partial<Scenario> = {}, go = (_s: Simulation, _u: Person) => {}) {
+  const s = new Simulation(RAPIER, bp, yard([], { duration: 200, ...o })); run(s, 95); const u = s.units.recruit('zombear', x, z); go(s, u); return { s, u };
+}
+/** Every blow from here on, as it is told to the recording. */
+function cues(s: Simulation) { const out: Exchange[] = [], tell = s.exchange.bind(s); s.exchange = e => { out.push(e); tell(e); }; return out; }
+const link = (u: Person) => u.climb?.link as ClawLink | undefined;
+
+test('it is the size of the home bear, far faster than a zombie, and nothing frightens it', () => {
+  const s = new Simulation(RAPIER, D('timber', []), yard([]));
+  try {
+    run(s, 95); const u = s.units.recruit('zombear', 2, 9), z = s.units.recruit('zombie', -2, 9), a = [u.z, z.z];
+    assert.equal(+(2 * (u.hh + u.r)).toFixed(2), 1.5); run(s, 90); const pace = (a[0] - u.z) / (a[1] - z.z);
+    assert.ok(pace > 1.5, `only ${pace.toFixed(2)} times a zombie`); s.units.fright(u, 50, 'stones'); run(s, 60); assert.notEqual(u.state, 'retreat');
+  } finally { s.free(); }
+});
+
+test('it goes for the nearest person it can get to and leaves the bell alone', () => {
+  const bp = D('timber', []); man(bp, 'archer', 2.8, -5); man(bp, 'mason', -1, -10);
+  const { s, u } = scene(bp, 0, -4.5);
+  try { run(s, 40); assert.equal(u.mem.prey, 'archer-1'); let held = 0; run(s, 240, () => (held = Math.max(held, u.cap), !human(s.units.find('archer-1')!))); assert.equal(held, 0); assert.equal(s.units.find('archer-1')!.state, 'down'); }
+  finally { s.free(); }
+});
+
+test('it stays with its prey until somebody else is clearly nearer', () => {
+  const bp = D('timber', []); man(bp, 'archer', 2.6, -5); man(bp, 'mason', -2.6, -5); const { s, u } = scene(bp, .4, 5);
+  try {
+    run(s, 40); const first = u.mem.prey as string, other = s.units.list.find(o => human(o) && o.id !== first)!; assert.ok(first);
+    // half a metre nearer is not enough
+    const p = s.units.find(first)!, put = (o: Person, x: number, z: number) => { o.b.rb.setTranslation({ x, y: o.y, z }, true); o.home = [x, 0, z]; o.x = x; o.z = z; };
+    put(p, 1, -4.5); put(other, -1, -3.9); run(s, 24); assert.equal(u.mem.prey, first);
+    put(other, u.x, u.z - 2.2); run(s, 45); assert.equal(u.mem.prey, other.id);
+  } finally { s.free(); }
+});
+
+test('people indoors and animals are not prey', () => {
+  const bp = D('timber', []); man(bp, 'archer', 2, -5); const { s, u } = scene(bp, 0, 5);
+  try { const a = s.units.find('archer-1')!; assert.ok(human(a)); a.mem.hidden = 'house-1'; assert.ok(!human(a)); run(s, 45); assert.equal(u.mem.prey, null); a.mem.hidden = null; a.b.animal = 'dog'; assert.ok(!human(a)); }
+  finally { s.free(); }
+});
+
+for (const [name, wall, high] of [['a stone wall', () => stones(5), 2], ['a palisade', () => posts(), 2]] as const) test(`it climbs ${name} with its claws alone and comes down on the far side`, () => {
+  const bp = D('timber', wall()); man(bp, 'mason', 0, -6);
+  const { s, u } = scene(bp, 0, 4);
+  try {
+    let top = 0, seen: ClawLink | undefined; run(s, 600, () => { if (u.climb) { seen ??= link(u); top = Math.max(top, s.units.feet(u)); assert.ok(!s.nav.links.some(l => l.id === u.climb!.link.id)); } return u.state === 'fight'; });
+    assert.ok(seen); assert.deepEqual(seen!.legs.filter(l => l !== 'top'), ['to', 'up', 'over', 'off', 'down', 'away']); assert.ok(top > high); assert.equal(u.state, 'fight'); assert.ok(u.z < -3 && s.units.feet(u) < .3); assert.equal(u.hp, u.maxHp);
+  } finally { s.free(); }
+});
+
+test('it stays on top when its prey stands there', () => {
+  const bp = D('timber', stones(5)); const { s, u } = scene(bp, 0, 4);
+  try {
+    const n = s.nav, c = n.cell(1.2, -2.4), a = s.units.enlist({ id: 'mason-9', kind: 'mason', x: n.x(c), y: n.height[c], z: n.z(c), yaw: 0 });
+    run(s, 700, () => u.state === 'fight'); assert.equal(u.mem.prey, a.id); assert.equal(u.state, 'fight'); assert.ok(s.units.feet(u) > 1.5, `feet at ${s.units.feet(u).toFixed(2)}`);
+  } finally { s.free(); }
+});
+
+/** A bear hanging at least `high` metres up a wall. */
+function hanging(high = 1.3) {
+  const bp = D('timber', stones(6)); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 3);
+  run(s, 600, () => u.climb && s.units.feet(u) > high); assert.ok(u.climb && s.units.feet(u) > high); return { s, u };
+}
+test('a bolt or a stone always shakes it off, an arrow one time in three, and the fall hurts', () => {
+  let off = 0; for (let k = 0; k < 24; k++) { const { s, u } = hanging(1); s.tick += k; s.units.hurt(u, 1, 'x', 'Hit', 'arrow', 'body', [0, 0, 1]); off += +!u.climb; s.free(); }
+  assert.ok(off >= 4 && off <= 13, `${off} of 24 arrows`);
+  const { s, u } = hanging(1.9);
+  try {
+    s.units.hurt(u, 1, 'x', 'Hit', 'bolt', 'body', [0, 0, 1]); assert.equal(u.state, 'fallen'); assert.equal(u.climb, null); const hp = u.hp;
+    run(s, 90); assert.ok(u.hp < hp, 'the fall did nothing'); assert.ok(u.z > -2, 'fell into the wall'); run(s, 260); assert.ok(able(u), 'never got up');
+  } finally { s.free(); }
+  assert.deepEqual([.8, 1.5, 2.4, 3.6, 4.8].map(fallHurts), [0, 0, 1, 2, 3]);
+});
+const able = (u: Person) => !['fallen', 'recovering', 'down'].includes(u.state);
+
+test('it falls when the wall is broken away under its claws', () => {
+  const { s, u } = hanging();
+  try { for (const b of [...s.bodies]) if (b.kind === 'stone' && Math.abs(b.home[0] - u.x) < 1.6) s.discard(b); run(s, 20); assert.equal(u.climb, null); assert.notEqual(u.state, 'climb'); }
+  finally { s.free(); }
+});
+
+test('several bears take their own stretch of the wall', () => {
+  const bp = D('timber', stones(5)); man(bp, 'mason', 0, -6); const { s } = scene(bp, -.6, 3, {}, s => { s.units.recruit('zombear', .8, 3); s.units.recruit('zombear', 0, 5); });
+  try {
+    let both = 0, least = 9; run(s, 700, () => { const up = s.units.list.filter(u => u.climb); if (up.length > 1) { both++; for (const a of up) for (const b of up) if (a !== b) least = Math.min(least, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)); } return false; });
+    assert.ok(both > 20, `only ${both} ticks together`); assert.ok(least > .95, `${least.toFixed(2)} m apart`);
+  } finally { s.free(); }
+});
+
+test('it does not climb out of or over water', () => {
+  const bp = D('timber', stones(4)); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 4, { moats: [{ x0: -10, x1: 10, z0: -1.7, z1: .4 }] });
+  try { run(s, 420); assert.ok(u.z > .2 && u.hp === u.maxHp, `at ${u.z.toFixed(1)} with ${u.hp}`); } finally { s.free(); }
+});
+
+test('its blow has the strength of a bear, lands at 55 percent of the swing, and it pins nobody', () => {
+  const bp = D('timber', []); man(bp, 'archer', 0, -5); const { s, u } = scene(bp, 0, -2);
+  try {
+    const a = s.units.find('archer-1')!; a.maxHp = a.hp = 9; const told = cues(s); run(s, 300, () => a.hp < 9);
+    const mine = told.filter(e => e.from === u.b.slot), start = mine.findLast(e => e.result === 'windup')!, hit = mine.find(e => e.result === 'hit')!;
+    assert.equal(a.hp, 6); assert.equal(a.state, 'fallen'); assert.equal(hit.tick - start.tick, Math.round(62 * .55)); assert.ok(mine.every(e => !e.bear));
+  } finally { s.free(); }
+});
+
+test('the bell is only for a yard without people', () => {
+  const bp = D('timber', []), { s, u } = scene(bp, 0, 0);
+  try { run(s, 500, () => u.cap > 0); assert.ok(u.cap > 0); s.units.enlist({ id: 'guard-9', kind: 'guard', x: 2.4, y: 0, z: -3.4, yaw: 0 }); run(s, 40); assert.equal(u.cap, 0); assert.equal(u.mem.prey, 'guard-9'); }
+  finally { s.free(); }
+});
+
+test('the home bear fights it without holding it down', () => {
+  const bp = blank(), part = stock(bp, 'bear'); part.y = .75; bp.pieces.push(part); const s = new Simulation(RAPIER, bp, bench);
+  try {
+    run(s, 91); const b = s.units.find(part.id)!, u = s.units.recruit('zombear', 0, 5.5); const told = cues(s);
+    run(s, 900, () => u.state === 'down' || b.state === 'down');
+    assert.ok(told.length > 2); assert.ok(told.every(e => !e.bear)); assert.ok(u.hp < u.maxHp, 'the home bear did nothing'); assert.ok(b.hp < b.maxHp, 'it did not bite back');
+  } finally { s.free(); }
+});
+
+test('a snare holds it three seconds, not eight', () => {
+  const bp = D('timber', [['snare', 0, 1]]); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 4);
+  try { run(s, 200, () => u.hold > 60); assert.ok(u.hold > 60 && u.hold <= 3 * HZ, `held ${u.hold}`); } finally { s.free(); }
+});
+
+test('it joins the zombies from the fourth wave and the zombies pay for it', () => {
+  for (const village of [false, true]) for (const level of ['easy', 'normal', 'hard'] as const) for (let n = 1; n <= 24; n++) {
+    const p = creatures('zombies', n, level, village), size = village ? (3 + n * 1.65) * (n % 5 ? 1 : 1.45) : 7 + n * 2.7, all = Math.min(60, Math.max(5, Math.round(size * { easy: .75, normal: 1, hard: 1.28 }[level] * 1.48)));
+    if (n < 4) assert.deepEqual(p, { zombie: all }); else { assert.ok(p.zombear! >= 1 && p.zombear! <= 5); assert.equal(p.zombie, Math.max(5, all - BEAR * p.zombear!)); }
+    assert.equal(creatures('fantasy', n, level, village).zombear, undefined);
+  }
+});

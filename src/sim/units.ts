@@ -19,6 +19,7 @@ import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 import { DRILL, rankOf } from './veterans.ts';
 import { railPose } from './railCrossing.ts';
+import { claw, footing, landing, regrip, stung, type ClawLink } from './zombear.ts';
 import { battered, collapse, crawls, CRUMBLES, haul, maim, partAt, rattle, SPARED, soak, stagger, touch, wrench, type Act } from './golem.ts';
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
@@ -27,6 +28,7 @@ export const crushing = (kg: number, speed: number, joules: number) => Math.floo
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
   warg: { hp: 3, pace: 1.88, big: 0, name: 'Warg' },
   zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
+  zombear: { hp: 6, pace: 2.35, big: 1, name: 'Zombie bear' },
   orc: { hp: 4, pace: 1.04, big: .65, name: 'Orc' },
   orcbow: { hp: 3, pace: 1, big: .3, name: 'Orc archer' },
   troll: { hp: 12, pace: .68, big: 1, name: 'Troll' },
@@ -71,6 +73,8 @@ export interface Person {
   leap?: { start: number; duration: number };
   sweep?: { start: number; duration: number; yaw: number; hit: boolean };
   mem: Record<string, number | string | null | undefined>;
+  /** The wall a zombie bear is running to. */
+  route?: ClawLink;
   /** What has struck a golem, when it last touched, and the most it brought. */
   blows?: Map<string, { t: number; force: number; harm: number }>;
 }
@@ -107,8 +111,8 @@ export class Units {
     const size = type === 'golem' ? 3 : type === 'troll' ? 2 : big ? 1 : 0, r = RADII[size];
     // Capsule height drives both the physics body and the rendered rig.
     const beast = wild?.gear?.kind;
-    const hh = wild ? wild.cut![1] / 2 - r : type === 'golem' ? 2.35 - r : type === 'troll' ? 1.74 - r : type === 'warg' ? .32 : big ? .62 : .6;
-    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'troll' ? 295 : type === 'warg' ? 65 : big ? 112 : 78;
+    const hh = wild ? wild.cut![1] / 2 - r : type === 'golem' ? 2.35 - r : type === 'troll' ? 1.74 - r : type === 'zombear' ? .41 : type === 'warg' ? .32 : big ? .62 : .6;
+    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : big ? 112 : 78;
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size: Math.min(size, 1), type, side: wild ? undefined : side, nameId, ...(animal(beast) && {animal:beast}) });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
@@ -117,7 +121,7 @@ export class Units {
     this.list.push(u); this.byBody.set(b, u); return u;
   }
   /** A new recording needs to know how everyone is and what they are doing. */
-  again() { const S = this.sim, tick = S.tick; this.list = this.list.filter(u => !u.b.gone); this.captains = this.captains.filter(u => !u.b.gone); for (const u of this.list) { S.note({ tick, id: u.id, state: u.state, reason: u.reason, route: null }); for (const w of u.wounds) S.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); if (u.mood < 1) S.mood({ tick, id: u.id, v: u.mood, why: u.dread }); } }
+  again() { const S = this.sim, tick = S.tick; this.list = this.list.filter(u => !u.b.gone); this.captains = this.captains.filter(u => !u.b.gone); for (const u of this.list) { S.note({ tick, id: u.id, state: u.state, reason: u.reason, route: null }); for (const w of u.wounds) S.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); if (u.mood < 1) S.mood({ tick, id: u.id, v: u.mood, why: u.dread }); if (u.climb && u.type === 'zombear') regrip(this, u); } }
   /** Takes someone on while the siege runs. */
   enlist(d: Unit): Person { this.sim.bp.units.push(d); return this.join(d); }
   private join(d: Unit): Person { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, isBlade(d.kind), (d.yaw * Math.PI) / 180, d.nameId); u.nerve = 9; u.mem.held = d.held; for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); return u; }
@@ -126,7 +130,7 @@ export class Units {
   recruit(type: RaiderType, x: number, z: number, nameId?: string): Person {
     const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${(this.named[type] = (this.named[type] ?? 0) + 1)}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI, nameId);
     u.pace = F.pace;
-    if (type === 'golem') u.nerve = Infinity;
+    if (type === 'golem' || type === 'zombear') u.nerve = Infinity;
     if (type === 'zombie') { u.nerve = Infinity; this.horde ??= new Horde(this); }
     if (type === 'troll') u.nerve *= 2.5;
     this.sim.emit('spawn', u.id, `${label(u.id)} entered the yard`, [x, 0, z]); raiderInit(this, u); return u;
@@ -306,6 +310,7 @@ export class Units {
     const S = this.sim; this.feel();this.bears.check(this);
     for (const u of this.list) {
       if (u.b.gone) continue;
+      if (u.type === 'zombear') landing(this, u);
       if (u.state === 'down') { if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (S.tick - u.since > 300) S.later(() => S.remove(u.b)); this.show(u); continue; }
       if (u.state === 'fallen') {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
@@ -356,6 +361,7 @@ export class Units {
   private broken(u: Person, i: number) { const n = this.sim.nav; return n.blocked[u.size][u.path[i]] || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size) && !this.linkStep(u, i - 1)); }
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
   plan(u: Person) {
+    if (u.type === 'zombear') return; // finds its own way, walls included
     const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = this.objective(u), e = S.s.entry, out = u.state === 'retreat';
     if (u.side === 'home' && !u.goal) return;
     const g: { x: number; z: number; r: number; y?: number } = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: u.size === 3 ? 1.6 : 1.05 }), toBell = !out && !u.goal;
@@ -427,7 +433,7 @@ export class Units {
       u.pose = ANIM.move; u.poseT = 0; u.air = 0; u.next = S.tick; u.plannedAt = -1;
       this.note(u, 'seek', 'Landed');
     }
-    if (u.climb) return this.ascend(u);
+    if (u.climb) return u.type === 'zombear' ? claw(this, u) : this.ascend(u);
     const n = S.nav, feet = p.y - u.hh - u.r, here = n.node(p.x, p.z, feet); let wx = 0, wz = 0, hop = false; const B = this.objective(u), db = Math.hypot(p.x - B[0], p.z - B[2]);
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
     if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
@@ -459,7 +465,7 @@ export class Units {
     // tired legs slow down, and come back with rest
     const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
-    if (S.cartTracks.length && u.type !== 'warg' && !tall(u)) {
+    if (S.cartTracks.length && u.type !== 'warg' && u.type !== 'zombear' && !tall(u)) {
       const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
       if (crossing?.vault && !u.seat && !u.hold && (wx || wz)) {
         const {track,across,spacing,height}=crossing;
@@ -477,6 +483,7 @@ export class Units {
         }
       } else if (crossing) sp *= 1 - crossing.weight * (crossing.duck ? .41 : .36);
     }
+    if (u.type === 'zombear') sp *= footing(this, u, here); // at full speed it would run over the edge
     u.slow = 1; let pressure = 0;
     const thin = S.tick < ((u.mem.thin as number) ?? 0);
     if (!u.seat && !thin) for (const o of this.list) {
@@ -495,10 +502,10 @@ export class Units {
       if (S.tick < Number(u.mem.unsteady ?? 0)) sp *= 0.8;
       u.mem.squeeze = crowd;
     }
-    let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.type === 'golem' ? 4 * u.mass : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
+    let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (u.type === 'golem' ? 4 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
-    const facingPrey = u.b.animal === 'bear' && (u.state === 'fight' || S.tick < Number(u.mem.rest));
+    const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
     const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (crawls(u) ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
@@ -591,7 +598,7 @@ export class Units {
   }
 
   combat(u: Person) {
-    if (u.type === 'zombie') return COMBAT.steady;
+    if (u.type === 'zombie' || u.type === 'zombear') return COMBAT.steady;
     const mood = COMBAT[combatMood(this.nerve(u), u.side === 'raid', this.sim.fire.frightens(u.x, u.y, u.z), this.led(u))], rank = rankOf(u.mem.held as number | undefined);
     if (!rank) return mood;
     const drill = DRILL[rank]; return { time: mood.time * drill.time, spread: mood.spread * drill.spread, hit: mood.hit * drill.hit, hesitate: mood.hesitate };
@@ -686,7 +693,7 @@ export class Units {
     }
     this.fright(u, 0.5 * this.calm(u), 'hurt'); this.scare(p, 2.5, 0.15, 'others', u);
     if (u.type === 'golem' && u.hp > 0) rattle(this, u, amount);
-    if (u.hp > 0) { S.emit('hurt', u.id, action ?? `${name} was hurt${says ? `: ${says}` : ''}`, p, { other: by, inferred: how }); this.waver(u); return; }
+    if (u.hp > 0) { S.emit('hurt', u.id, action ?? `${name} was hurt${says ? `: ${says}` : ''}`, p, { other: by, inferred: how }); if (u.type === 'zombear') stung(this, u, by, kind); this.waver(u); return; }
     if (S.realm && u.side === 'raid') S.realm.s.downed++; if (u.state !== 'fallen') this.topple(u, how, by, true); u.state = 'down'; this.quit(u); if (u.type === 'zombie') u.b.rb.setAngularDamping(3); if (u.mem.load) S.realm?.dropped(u); u.reason = how; u.since = S.tick; u.pose = ANIM.down; u.b.col.setCollisionGroups(THIN); S.note({ tick: S.tick, id: u.id, state: 'down', reason: how, route: null });
     S.emit('down', u.id, action ? action + ' · out of the fight' : `${name} is out of the fight`, p, { other: by, inferred: how }); this.scare(p, 4, 0.5, 'others', u); if (u.type === 'captain') this.scare(p, 7, 0.8, 'captain', u);
   }
@@ -694,7 +701,7 @@ export class Units {
   private calm(u: Person) { return this.sim.tick - ((u.mem.led as number) ?? -999) < 60 ? 0.5 : 1; }
   drown(b: Body) { const u = this.byBody.get(b); if (!u || u.state === 'down') return; this.sim.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u)); const by = u.mem.flung ? u.mem.swept as string | undefined : undefined; this.hurt(u, 99, by ?? 'water', by ? `Swept into the water by ${label(by)}` : 'Fell into the moat'); }
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
-  private fright(u: Person, amount: number, why: Fear) {
+  fright(u: Person, amount: number, why: Fear) {
     const f = u.fears, keys = Object.keys(f) as Fear[], sum = keys.reduce((s, k) => s + f[k]!, 0), left = sum ? Math.min(1, u.stress / sum) : 0;
     for (const k of keys) f[k]! *= left;
     f[why] = (f[why] ?? 0) + amount; u.stress += amount; if (!u.dread || f[why]! >= (f[u.dread] ?? 0)) u.dread = why;
@@ -730,6 +737,7 @@ export class Units {
     }
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation());
     if (u.resolve) u.resolve.reaction = undefined;
+    if (u.climb && u.type === 'zombear') { const y = (u.climb.link as ClawLink).yaw; rb.setLinvel({ x: -Math.sin(y) * .9, y: 0, z: -Math.cos(y) * .9 }, true); } // clear of the wall
     u.climb = null; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
     if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { other: by ?? undefined, inferred: why });
     u.cap = 0; u.since = S.tick; this.fright(u, this.calm(u), 'fall'); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();
@@ -745,7 +753,7 @@ export class Units {
   /** Shoves someone back: guards at a gap, raiders at a guard. */
   push(u: Person, dir: V3, speed: number, by: string) { if (!able(u)) return;
     // A guard's shove carries the same momentum into a heavier opponent.
-    if (tall(u)) speed *= 112 / u.mass;
+    if (tall(u) || u.type === 'zombear') speed *= 112 / u.mass;
     const L = Math.hypot(dir[0], dir[2]) || 1; u.b.rb.applyImpulse({ x: (dir[0] / L) * speed * u.mass, y: 0.12 * speed * u.mass, z: (dir[2] / L) * speed * u.mass }, true); if (speed > 3.2) this.topple(u, `Shoved by ${label(by)}`, by); }
   private tryRise(u: Person) {
     const S = this.sim, rb = u.b.rb, p = arr(rb.translation()), lv = rb.linvel(); if (S.tick - u.since <= 80 || (S.tick + u.i) % 12 || Math.hypot(lv.x, lv.y, lv.z) >= 0.5) return;
@@ -769,6 +777,7 @@ export class Units {
   }
   // ---- the bell ----
   private grab(u: Person) {
+    if (u.type === 'zombear' && u.mem.prey !== null) return; // people first
     const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing, guarded = false;
     if (inRing && !S.bellLost) {
       const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(B === S.s.watchBell && S.watch ? S.watch : S.bell), o), L = len(d);

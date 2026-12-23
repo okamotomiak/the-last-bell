@@ -19,7 +19,7 @@ export interface Resolve {
 // Prefer a captain or someone still advancing to following a second frightened man.
 function canRally(o: Person) {
   return able(o) && o.state !== 'retreat' && !o.resolve?.reaction && !o.resolve?.routed &&
-    o.type !== 'zombie' && o.type !== 'warg' && o.type !== 'golem' && !o.engine && !o.mem.load;
+    o.type !== 'zombie' && o.type !== 'warg' && o.type !== 'golem' && o.type !== 'zombear' && !o.engine && !o.mem.load;
 }
 
 function rallyPoint(us: Units, u: Person) {

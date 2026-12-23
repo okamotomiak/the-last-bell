@@ -99,7 +99,7 @@ function aches(wounds: Wound[], who: string, type: BodyMeta['type']) {
 
 const shaken: Record<Fear, string> = {
   hurt: 'getting hurt', fall: 'being knocked down', others: 'seeing others go down', captain: 'losing the captain',
-  arrows: 'arrows flying close by', stones: 'stones flying close by', fire: 'burning oil', breaking: 'things breaking apart nearby', engine: 'a siege engine being wrecked nearby',
+  arrows: 'arrows flying close by', stones: 'stones flying close by', fire: 'burning oil', breaking: 'things breaking apart nearby', engine: 'a siege engine being wrecked nearby', beast: 'a zombie bear close by',
 };
 
 /** Read the same morale thresholds as combat, using only the selected replay tick. */

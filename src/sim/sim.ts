@@ -1197,7 +1197,8 @@ export class Simulation {
     for (const r of this.units.list) { if (r.b.gone || r.state === 'down') continue; const p = r.b.rb.translation(), c = n.cell(p.x, p.z); if (c < 0) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = c + dj * n.w + di; if (m >= 0 && m < n.n) n.crowd[m] += 0.35; } }
     const first = !n.giants && this.units.list.some(u => u.type === 'troll'); if (first) n.giants = true;
     const vast = !n.colossi && this.units.list.some(u => u.type === 'golem'); if (vast) n.colossi = true;
-    if (n.rebuild(solids, this.tick) || first || vast) this.navChangedAt = this.tick;
+    const claws = !n.tall && this.units.list.some(u => u.type === 'zombear'); if (claws) n.tall = true; // it hunts under decks and on them
+    if (n.rebuild(solids, this.tick) || first || vast || claws) this.navChangedAt = this.tick;
   }
 
   // ---- verdict ----
