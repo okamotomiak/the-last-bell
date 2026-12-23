@@ -221,6 +221,20 @@ function leapt(v: Awaited<ReturnType<typeof drawn>>, from: number, to: number) {
   for (let t = from; t < to; t++) { v.draw(t); const c = v.joint('chest'), d = was ? c.distanceTo(was) - Math.hypot(v.a[0] - x, v.a[1] - y, v.a[2] - z) : 0; if (d > far) { far = d; at = t; } was = c; [x, y, z] = v.a; }
   return { far, at };
 }
+test('it pushes itself up the wall off its hind paws: one of them is always on the stone, and both come over the edge', async () => {
+  for (const n of [5, 6]) {
+    const r = battle(n), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, up = c.legs.indexOf('up'), face = c.via[up][2] - .4, top = c.via[up + 1][1];
+    let off = 0, at = 0, over = 0;
+    for (let t = e.tick + 24; t < e.tick + 180; t++) {
+      v.draw(t); const [l, q] = ['padL', 'padR'].map(v.joint), gap = (p: T.Vector3) => Math.max(p.z - face, 0);
+      if (v.joint('head').z < face - 1.3) { over = Math.min(l.y, q.y) - top; break; }
+      const near = Math.min(gap(l), gap(q)); if (near > off) { off = near; at = t - e.tick; }
+    }
+    assert.ok(off < .22, `${n} courses: both hind paws hang ${off.toFixed(2)} m clear of the stone at tick ${at}`);
+    assert.ok(over > -.05, `${n} courses: a hind paw still hangs ${(-over).toFixed(2)} m below the edge as it gathers itself on the top`);
+  }
+});
+
 test('whichever of two it is, it comes down off the wall without a jump from one tick to the next', async () => {
   for (const n of [3, 6]) for (const id of ['zombear-1', 'zombear-2']) {
     const r = battle(n), b = r.bodies.find(q => q?.type === 'zombear')!, e = r.events.find(q => q.claws)!; for (const q of r.events) if (q.id === b.id) q.id = id; b.id = id;

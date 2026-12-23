@@ -310,6 +310,8 @@ function clamber(W: Way, L: Leap, rig: BeastRig, t: number, a: number) {
     const flat = tip + tilt * Math.PI / 2 + (front ? 0 : .8 * s(u, .2, .5) * (1 - tilt) * (1 - s(u, .9, 1.1))); if (on) { pads[i][0] = lerp(pads[i][0], flat + .06 + .5 * flying, on); pads[i][1] = lerp(pads[i][1], flat + .2 * tilt + .5 * flying, on); }
   }
 }
+/** How far the hind paws rein the body in: up a wall it never rises further than they reach, so that it has to push itself up off them. */
+let reined = 0;
 /** Lays the body on the wall at distance d along the way: `place`, `turn`, the pose, and where each paw is in the yard. */
 function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /** seconds since the climb was over */ gone = 0) {
   const p = wall, v = middle(W, d), n = read(W.d, W.n, d), f = W.fold, { leap } = W, landed = !leap ? 0 : leap.down === undefined || d < leap.foot ? since(leap, d) + gone : (tick - leap.down) / HZ - leap.late; on(W, leap ? Math.min(v + SPAN, leap.edge) : v + SPAN, fore); on(W, v - SPAN, hind);
@@ -336,7 +338,11 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   if (eyes) { on(W, f.edge[0], spot); const far = Math.max(.4, (spot.x - fore.x) * W.sin + (spot.z - fore.z) * W.cos), aim = clamp(a - Math.atan2(spot.y - fore.y - Y.y * .5 - Z.y * .3, far), 0, 1.3); p.neck += .5 * aim * eyes; p.head += .5 * aim * eyes; } p.headRoll = .2 + .14 * Math.sin(now * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
   p.jaw = .25 + .55 * s(Math.sin(now * 6.1), -.6, .8) + .2 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
   if (leap) { const g = s(landed, -leap.air - GATHER, -leap.air); p.y -= .26 * g; p.z -= .18 * g; p.flex += .42 * g; p.pitch -= .2 * g; p.neck += .16 * g; }
-  paws(W, d);
+  paws(W, d); reined = up > 0 ? 1 : 0;
+  if (leap && W.up) { // the hind leg that still hangs below the edge comes over it before it gathers itself on the top
+    const top = f.edge[0] + .13; reined = 1 - s(landed, -leap.air - .1, -leap.air + .05);
+    for (let i = 2; i < 4; i++) { const h = planted[i], from = W.up[1] + .1 + .12 * (i - 2), u = s(d, from, from + .5); if (u > 0 && h.v < top) { h.v = lerp(h.v, top, u); h.up = Math.max(h.up, .2 * Math.sin(Math.PI * u)); if (u < 1) h.held = false; } }
+  }
   for (let i = 0; i < 4; i++) {
     const h = planted[i]; on(W, h.v, spot, .1 + 1.2 * h.up); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);
     spot.x += X.x * out * rig.limbs[i].side - W.sin * Math.sin(b) * h.up; spot.y += Math.cos(b) * h.up; spot.z += X.z * out * rig.limbs[i].side - W.cos * Math.sin(b) * h.up;
@@ -484,6 +490,12 @@ export class Climbs {
     for (let i = 0; i < 4; i++) {
       const g = p.paw[i], hop = w < 1 ? g[1] : 0; rel.subVectors(feet[i], place).applyQuaternion(inv);
       g[0] = rel.x; g[1] = (rel.y + hop) / k; g[2] = rel.z; if (w >= 1) { g[3] = pads[i][0]; g[4] = pads[i][1]; g[5] = planted[i].held ? .8 : .2; g[6] = 0; }
+    }
+    if (reined * w) for (let n = 0; n < 2; n++) { // out of reach of a hind paw, the body comes down to it and in to the stone
+      rig.solve(p); was.set(0, 0, 0);
+      for (let i = 2; i < 4; i++) if (rig.short[i]) was.addScaledVector(rel.subVectors(feet[i], place).applyQuaternion(inv).sub(rig.at[rig.limbs[i].ids[0]]).normalize(), rig.short[i] * reined * w * .45);
+      if (was.lengthSq() < 1e-6) break;
+      for (let i = 0; i < 4; i++) { const g = p.paw[i]; g[0] -= was.x; g[1] -= was.y / k; g[2] -= was.z; } place.add(was.applyQuaternion(turn));
     }
     mesh.position.copy(place); mesh.quaternion.copy(turn);
     return d;
