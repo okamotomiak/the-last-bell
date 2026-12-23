@@ -225,6 +225,9 @@ export class Index {
   shots = new Map<number, Shot>();
   shotList: Shot[] = [];
   thumps: Thump[] = [];
+  /** where a golem's feet came down */
+  treads: Thump[] = [];
+  private golems: { b: BodyMeta; walked: number }[] = [];
   /** events by tick, the ones that make something fly */
   loud: SimEvent[] = [];
   marks: SimEvent[] = [];
@@ -321,6 +324,7 @@ export class Index {
       if (b.kind === 'engine' && (b.type === 'ram' || b.type === 'tower')) this.carts.push(b);
       if (b.kind === 'engine' && b.type === 'rocks') this.rockPiles.push(b);
       if (b.kind === 'unit' && isBlade(b.type)) this.guards.push(b);
+      if (b.type === 'golem') this.golems.push({ b, walked: 0 });
       if (p !== undefined && b.kind !== 'boulder' && b.kind !== 'bolt') this.kids.set(p, [...(this.kids.get(p) ?? []), b.slot]);
     }
     for (; this.ne < r.events.length; this.ne++) {
@@ -423,6 +427,16 @@ export class Index {
       d1 = (b.tick - a.tick) / HZ,
       d2 = (c.tick - b.tick) / HZ;
     if (d1 <= 0 || d2 <= 0) return;
+    // the walk is drawn from the ground covered, so a foot lands every half stride of it
+    for (const g of this.golems) {
+      const s = g.b.slot, o = s * STRIDE; if (s >= a.n || g.b.died <= b.tick) continue;
+      const dx = (b.xf[o] - a.xf[o]) / QP, dz = (b.xf[o + 2] - a.xf[o + 2]) / QP, d = Math.hypot(dx, dz), half = Math.floor(g.walked / PACE), was = g.walked; if (d >= .6) continue;
+      g.walked += d; if (Math.floor(g.walked / PACE) === half || was === 0 || Math.floor(b.xf[o + 8] / QS + 1e-3) % 5) continue;
+      const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = half % 2 ? -1.05 : 1.05, x = b.xf[o] / QP + Math.sin(yaw) * .85 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * .85 - Math.sin(yaw) * side;
+      const wet = !!r.scenario.moats?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;
+      this.treads.push({ tick: b.tick, p: [x, wet ? MOAT.water : b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: false, water: wet });
+      if (!wet) this.dirty(b.tick, [x, 0, z], 'rut');
+    }
     // twice a second: ground that enough boots have crossed turns to mud
     if (!r.scenario.village && i % 10 === 0) for (let s = 0; s < b.n; s++) {
       const m = r.bodies[s], o = s * STRIDE; if (m?.kind !== 'unit' || m.died <= b.tick || b.xf[o + 1] > 1.3 * QP) continue;
@@ -465,6 +479,7 @@ export class Index {
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
   }
+  golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }
   /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */
   turn(id: string, tick: number, x: number, z: number, yaw: number): number {
     const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
@@ -493,7 +508,9 @@ export class Index {
     return null;
   }
 }
-const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired']);
+const LOUD = new Set<EvType>(['strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam']);
+/** Half a golem's stride in metres, see STRIDE_M in view/golem.ts. */
+const PACE = 2.24 * 1.65 / 2;
 const indexes = new WeakMap<Recording, Index>();
 export const indexOf = (r: Recording) => {
   let i = indexes.get(r);

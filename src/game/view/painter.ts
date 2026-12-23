@@ -1,4 +1,5 @@
 import { Wildlife } from './wildlife.ts';
+import { Golems, actAge, isAct } from './golem.ts';
 import { animal } from '../../sim/fittings.ts';
 import type { Bow } from '../../sim/timber.ts';
 import { hingeSeat } from '../../sim/hinge.ts';
@@ -155,6 +156,8 @@ const LIE = 720;
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group);
+  private golems = new Golems(this.group);
+  /** cold light from a golem's runes, for the yard's lamps */ glows: Flame[] = []; nGlows = 0;
   private detailed = false;
   private crowns = new Set<string>();
   private fitted = new Set<string>();
@@ -197,7 +200,7 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
-    this.wildlife.redraw=()=>{if(active()) redraw?.()};
+    this.wildlife.redraw=this.golems.redraw=()=>{if(active()) redraw?.()};
     loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
@@ -234,6 +237,8 @@ export class Painter {
 
   paint(s: PaintState, column?: import('./column.ts').Column) {
     this.wildlife.begin();
+    this.golems.begin(); this.nGlows = 0;
+    if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     this.timber.begin();
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
@@ -270,7 +275,7 @@ export class Painter {
           this.tornFibres(b, r, fi, s.tick);
       }
       // With blood on the dead are left lying a while after the battle is done with them, then go into the ground.
-      if (this.people.gore) for (const b of r.bodies) if (b && b.kind === 'unit' && s.tick >= b.died && s.tick < b.died + LIE) {
+      if (this.people.gore) for (const b of r.bodies) if (b && b.kind === 'unit' && b.type !== 'golem' && s.tick >= b.died && s.tick < b.died + LIE) {
         const at = frameAt(r, b.died - 1); if (!pose(r, b.slot, r.frames[at].tick, at, this.buf) || Math.floor(this.buf[8] + 1e-3) !== ANIM.down) continue;
         this.people.sink = 0.5 * THREE.MathUtils.smoothstep(s.tick, b.died + LIE - 110, b.died + LIE); this.buf[1] -= this.people.sink; this.body(b, this.buf, 0, undefined, 0); this.people.sink = 0;
       }
@@ -716,6 +721,21 @@ export class Painter {
     }
   }
   private readonly injuries: Wound[] = [];
+  private prior = new Float32Array(POSE);
+  /** Its whole pose comes from the recorded act and the ground it has covered. */
+  private golem(b: BodyMeta, a: Float32Array, speed: number, seed: number, walked: number) {
+    const s = this.s, r = s.rec, onset = r ? this.idx?.down.get(b.id) : undefined, fell = onset === undefined ? undefined : Math.max(0, s.tick - onset) / HZ;
+    let before: number | undefined;
+    if (r && b.slot >= 0 && (fell !== undefined || isAct(a[8]))) {
+      const t = (fell !== undefined ? onset! : s.tick - actAge(a[8])) - 5;
+      if (t > b.born && pose(r, b.slot, t, frameAt(r, t), this.prior)) before = this.prior[8];
+    }
+    const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
+    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced);
+    if (power === undefined) return false;
+    if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7, a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
+    return true;
+  }
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     if (b.side === 'home' && !pen.heat && !pen.ghost) pen.heat = HOME;
@@ -731,6 +751,7 @@ export class Painter {
     }
     if(dtick<0 || dtick>30)w.fresh=true;
     w.x=a[0];w.z=a[2];w.tick=s.tick;
+    if (b.type === 'golem' && this.golem(b, a, speed, seed, w.d)) return;
     const recorded = Math.floor(a[8] + 1e-3);
     // A crew member can have a walking frame between decisions while still
     // assigned to push. Never replace a dodge, attack or fall.
@@ -795,7 +816,7 @@ export class Painter {
     const rail = this.cartTracks.length && !down && !job && !lift && !span && !flop && code !== ANIM.climb && b.type !== 'troll'
       ? railPose(this.cartTracks, V.x, V.y, V.z, 2*(Q.x*Q.z+Q.w*Q.y), 1-2*(Q.x*Q.x+Q.y*Q.y), tall)
       : undefined;
-    this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
+    this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined);
@@ -941,5 +962,5 @@ export class Painter {
   /** Poses of the pieces in the blueprint being edited, by id. */
   at = new Map<string, Float32Array>();
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
-  dispose() { this.wildlife.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
+  dispose() { this.wildlife.dispose(); this.golems.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

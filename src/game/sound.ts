@@ -158,6 +158,7 @@ export function strainSound(r: Recording, from: number, to: number) {
 export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, number, number?] | null {
   switch (e.type) {
     case 'split': return ['snap', 0.8];
+    case 'slam': return (e.power ?? 1) < .5 ? ['thud', .8, .7] : ['collapse', 1, e.power === 1 ? .62 : .75];
     case 'fracture': return ['crack', 0.8];
     case 'release':
       if (e.rupture?.material === 'rope') return ['parting', Math.min(1, 0.72 + e.rupture.ratio * 0.1), e.rupture.ratio >= 2.8 ? 1.1 : 0.94];

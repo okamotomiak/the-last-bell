@@ -548,7 +548,7 @@ export class World {
     }
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
-  update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean) {
+  update(t: number, cam: THREE.Vector3, yaw: number, fires: Flame[], n: number, calm: boolean, glows?: Flame[], nGlows = 0) {
     this.meadow?.tick(calm ? 0 : t, cam);
     this.forest?.tick(calm ? 0 : t);
     this.border?.tick(calm ? 0 : t);
@@ -556,7 +556,7 @@ export class World {
     this.cloth.begin(); this.raiderCloth?.begin(); pen.reset(); for (const [i, c] of this.clothAt.entries()) { pen.seed = i * 0.19; pen.tint(c.c); c.m.makeRotationY(yaw + Math.sin(t * 0.7 + i) * 0.12).scale(V.set(c.k, 1, 1)).setPosition(c.p[0], c.p[1], c.p[2]); (c.turn && this.raiderCloth ? this.raiderCloth : this.cloth).put(c.m); } this.cloth.end(); this.raiderCloth?.end();
     if (this.w.sky === 'storm') { const k = Math.floor(t / 7), a = t - k * 7 - hash(k, 2) * 5; this.flash = !calm && hash(k, 1) > 0.45 && a > 0 && a < 0.5 ? Math.max(0, Math.sin(a * 24)) * (1 - a * 2) : 0; this.hemi.intensity = K.amb + this.flash * 3.5; }
     // four lamps follow whatever burns brightest: live fires first, then torches
-    for (let i = 0; i < 4; i++) { const p = this.points[i], live = n > 0 && i < Math.min(3, n), f = live ? fires[Math.floor((i * n) / Math.min(3, n))] : this.torches[i - Math.min(3, n)]; if (!f) { p.intensity = 0; continue; } p.position.set(f.x, f.y + 0.5, f.z); p.intensity = (live ? (4.8 + K.lamp * 3) * (.24 + .76 * (f.stage ?? 1)) : K.lamp * 5.5) * f.k * (0.86 + 0.14 * Math.sin(t * 11 + i * 2) * Math.sin(t * 7.3 + i)); }
+    for (let i = 0; i < 4; i++) { const p = this.points[i], live = n > 0 && i < Math.min(3, n), f = live ? fires[Math.floor((i * n) / Math.min(3, n))] : this.torches[i - Math.min(3, n)]; const g = glows?.[3 - i]; if (g && 3 - i < Math.min(2, nGlows)) { p.color.set('#53ffca'); p.position.set(g.x, g.y, g.z); p.intensity = 9 * g.k; continue; } p.color.set('#ff9a4a'); if (!f) { p.intensity = 0; continue; } p.position.set(f.x, f.y + 0.5, f.z); p.intensity = (live ? (4.8 + K.lamp * 3) * (.24 + .76 * (f.stage ?? 1)) : K.lamp * 5.5) * f.k * (0.86 + 0.14 * Math.sin(t * 11 + i * 2) * Math.sin(t * 7.3 + i)); }
   }
   /** Redraws the grass without the tufts under anything that stands on the ground. */
   groom(pieces: Piece[]) {

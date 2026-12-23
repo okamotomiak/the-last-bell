@@ -56,7 +56,7 @@ const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
 export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number): Fate {
   const f: Fate = { tick: w.tick, yaw: w.yaw, flat: 0, broken: {}, cues: [] }, r = (i: number) => hash(key, i), t = w.tick;
-  const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, big = victim === 'troll';
+  const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, big = victim === 'troll', club = by?.type === 'troll' || by?.type === 'golem';
   const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = t; };
   const deck = by?.kind === 'board';
   if (heavy(w.how, by, why)) {
@@ -70,7 +70,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     // the neck goes once the body is down, where it can be seen and heard
     if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 16 : 24);
     if (w.part !== 'head') snap(0.5);
-  } else if (w.how === 'blow' && by?.type === 'troll') {
+  } else if (w.how === 'blow' && club) {
     f.flung = true;
     if (w.part === 'head') { if (r(1) < 0.5) f.burst = true; else f.off = 'head'; }
     else if (limb && r(1) < 0.45) f.off = limb;
@@ -98,7 +98,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   // several under one trap are heard one after another, not as a single crack
   const lag = f.flat && by?.kind !== 'boulder' ? Math.floor(r(9) * 9) : 0;
   if (f.flat) f.cues.push([t + lag, 'crush', 1, 0.9 + 0.2 * r(8)], [t + lag + 8, 'crush', 0.6, 0.78], [t + lag + 20, 'thud', 0.45, 0.8]);
-  if (by?.kind === 'boulder' || by?.type === 'troll' || f.flat) f.cues.push([t, 'slam', by?.type === 'troll' ? 1.15 : deck ? 1.2 : 0.95, deck ? 0.72 : undefined]);
+  if (by?.kind === 'boulder' || club || f.flat) f.cues.push([t, 'slam', club ? 1.15 : deck ? 1.2 : 0.95, deck ? 0.72 : undefined]);
   // the whole weight of a deck comes down through armour and bone together
   if (deck && f.flat) f.cues.push([t + 1, 'crush', 1.2, 0.62], [t + 3, 'bone', 0.9, 0.7], [t + 5, 'clash', 0.5, 0.55]);
   // a stump is heard as it pumps
@@ -125,7 +125,7 @@ interface Known { down: number; /** water breaks nothing */ wet: boolean; wound?
 const known = new WeakMap<Recording, Map<string, Known>>();
 /** How someone met their end, or nothing while they live and after an arrow or a burn. */
 export function fateAt(r: Recording, id: string, tick: number): Fate | undefined {
-  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick) return;
+  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick || r.bodies[slot].type === 'golem') return;
   let all = known.get(r); if (!all) known.set(r, all = new Map());
   const wound = ix.wounds.get(id)?.findLast(w => w.last); let k = all.get(id);
   if (!k || k.down !== down || k.wound !== wound) {

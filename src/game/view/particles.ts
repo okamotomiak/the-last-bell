@@ -103,7 +103,7 @@ function blob() {
 function sheet() { const t = new THREE.TextureLoader().load('/fx/fire.webp'); t.flipY = false; t.format = THREE.RedFormat; t.unpackAlignment = 1; return t; }
 const PUFF = 0, FLAME = 1, CHIP = 2, SPARK = 3, RING = 4, POOL = 5, FINE = 5.2, LARGE = 5.4, FIRE = 6, SMOKE = 7, HALO = 8, GROUND = 0.03;
 const WOOD = ['#d9ab6d', '#b98548', '#8a5c34'], STONE = ['#c4beae', '#a39d90', '#8a857c'], DUST = ['#b7a886', '#a69878', '#c6b998'], lin = (h: string) => new THREE.Color(h);
-const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
+const cWOOD = WOOD.map(lin), cSTONE = STONE.map(lin), cDUST = DUST.map(lin), cSTEAM = [lin('#e6ebea')], cROPE = [lin('#d8c79a')], cWATER = [lin('#bcd6d8'), lin('#dfeced')], cSMOKE = [lin('#2c2725'), lin('#3a3431')], cHEARTH = [lin('#cfc9bf'), lin('#b9b3aa')], cRUNE = [lin('#8fffd4'), lin('#53ffbe')], cLEAF = [lin('#5d7a3a'), lin('#7d9a4c'), lin('#d9d3e6')], cPALE = [lin('#8acbae'), lin('#b9b39a')], cFIRE = [lin('#ff8a1e'), lin('#ff5a12')], cGLOW = [lin('#ffc24a'), lin('#ff8a2a')], cMORTAR = [lin('#fff0c8'), lin('#ffd98a')], cBLOOD = [lin('#9a1512'), lin('#7c0f0d'), lin('#b5211a')], DRIED = lin('#4a0e0b'), WHITE = lin('#fff');
 type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
@@ -233,6 +233,7 @@ export class Particles {
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
       case 'splash': this.splash(p, s, k, 1); break;
+      case 'slam': this.slam(p, s, k, e.power ?? 1); break;
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
@@ -244,6 +245,31 @@ export class Particles {
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;
       case 'fired': this.dust([p[0], Math.max(0.15, p[1] - 1), p[2]], s, k, 8, cDUST, 1.3, 0.55, 0.28); break;
+    }
+  }
+  /** A golem's fists, or the golem itself, coming down: dust along the ground, broken stone, and on a full slam a ring of cold light. */
+  private slam(p: readonly number[], s: number, k: number, power: number) {
+    const w = .5 + power * .7;
+    if (power < .5) { this.dust(p, s, k, 6, cSTONE, .9, .6, .42); this.chips(p, s, k, 10, cSTONE, 3.2, .06); this.sparks(p, s, k, 6, cRUNE, 2.4, .5, 4); return; }
+    const low = [p[0], p[1] + .12, p[2]];
+    this.dust(low, s, k, 22, cDUST, 3.4 * w, 1.5 * w, .6, .7, 1.9); this.dust(low, s, k + 5, 14, cPALE, 4.2 * w, 1.1 * w, .42, .35, 1.5);
+    this.chips(low, s, k, 40 * w, cSTONE, 6 * w, .1); this.chips(low, s, k + 9, 16, cLEAF, 3.4, .045, 0, 1.2);
+    if (power < 1) return;
+    this.sparks(low, s, k + 3, this.reduced ? 5 : 26, cRUNE, 5.4, .8, 7);
+    if (s < .85) { const u = s / .85; for (let i = 0; i < (this.reduced ? 1 : 2); i++) this.put(RING, p[0], p[1] + .05, p[2], .6 + 5.6 * u - i * .5, cRUNE[i], .8 * (1 - u) ** 1.5, .9, 0, .4 * i); if (!this.reduced) this.put(HALO, p[0], p[1] + .5, p[2], 3.6, cRUNE[0], .5 * Math.exp(-4.3 * s), .9); }
+  }
+  private tread(t: Thump, s: number, k: number) {
+    if (t.water) return this.splash(t.p, s, k, 1.2);
+    this.dust(t.p, s, k, 8, cDUST, 1.15, .62, .42, .35, 1.1); this.chips([t.p[0], t.p[1] + .05, t.p[2]], s, k, 7, cSTONE, 1.7, .045);
+  }
+  /** Stone, not blood, comes off a golem. */
+  private stonework(r: Recording, tick: number) {
+    const ix = indexOf(r);
+    for (const b of ix.golemsAt(tick)) for (const w of ix.wounds.get(b.id) ?? []) {
+      const s = (tick - w.tick) / HZ; if (s < 0 || s > 2 || !pose(r, b.slot, w.tick, frameAt(r, w.tick), this.buf)) continue;
+      const q = this.buf, k = w.tick * 31 + b.slot, yaw = 2 * Math.atan2(q[4], q[6]) + w.yaw, side = w.part.endsWith('L') ? 1 : w.part.endsWith('R') ? -1 : 0, up = w.part === 'head' ? 1.7 : w.part === 'body' ? .7 : w.part.startsWith('arm') ? 1.2 : -1.1;
+      const face = 2 * Math.atan2(q[4], q[6]), p = [q[0] + Math.cos(face) * side * 1.1 + Math.sin(yaw) * -.6, q[1] + up, q[2] - Math.sin(face) * side * 1.1 + Math.cos(yaw) * -.6];
+      const n = w.how === 'blow' || w.how === 'bolt' ? 26 : 9; this.chips(p, s, k, n, cSTONE, 2.6, .085); this.dust(p, s, k + 1, n / 4, cSTONE, .8, .6, .5, 0, .9); this.sparks(p, s, k + 2, n / 3, cRUNE, 2.2, .6, 5);
     }
   }
   private thump(t: Thump, s: number, k: number) {
@@ -329,7 +355,7 @@ export class Particles {
     for (const w of r.wounds ?? []) {
       if (w.tick > tick) break;
       const age = tick - w.tick, slot = ix.slot.get(w.id);
-      if (w.part === 'shield' || w.how === 'burn' || w.old || slot === undefined || age > 3000) continue;
+      if (w.part === 'shield' || w.how === 'burn' || w.old || slot === undefined || age > 3000 || r.bodies[slot].type === 'golem') continue;
       const b = r.bodies[slot], k = w.tick * 31 + slot, fade = Math.min(1, (3000 - age) / 600);
       this.tone.copy(cBLOOD[0]).lerp(DRIED, Math.min(1, age / 1500));
       if (!w.last) {
@@ -443,6 +469,8 @@ export class Particles {
       if (e.result === 'block') this.chips(e.pos, age, key, 4, cWOOD, 1.35, .021);
       if (e.bash || e.result === 'evade') this.dust([e.pos[0], Math.max(.03, e.pos[1] - 1.25), e.pos[2]], age, key, 4, cDUST, .32, .18, .34, .17, .36);
     }
+    for (i = since(ix.treads, tick - 120); i < ix.treads.length; i++) { const t = ix.treads[i]; if (t.tick > tick) break; this.tread(t, (tick - t.tick) / HZ, t.tick * 19 + t.slot); }
+    this.stonework(r, tick);
     for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot); }
     if (!this.reduced) for (i = since(ix.rolls, tick - 126); i < ix.rolls.length; i++) { const t = ix.rolls[i]; if (t.tick > tick) break; const s = (tick - t.tick) / HZ, k = t.tick * 13 + t.slot; this.dust(t.p, s, k, 5 + t.power * 6, cDUST, 0.5 + t.power * 0.7, 0.42 + t.power * 0.6, 0.42 + t.power * 0.3, 0.7); if (t.power > 0.15) this.chips(t.p, s, k, 4, cDUST, 1.4 + t.power, 0.035); }
     const fi = frameAt(r, tick); for (const b of r.bodies) if (b && b.kind === 'boulder' && alive(b, tick)) for (let j = 1; j < 9; j++) { // a pale streak behind a flying stone
