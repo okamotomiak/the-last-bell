@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { GP, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -99,6 +99,19 @@ test('in close nobody holds a sword bolt upright or stays down on one knee, and 
   assert.ok(steep / waits < .1, `upright for ${steep} of ${waits} ticks`);
   assert.ok(kneels / seen < .02, `down on one knee for ${kneels} of ${seen} ticks`);
   assert.ok(low > .45, `the axe goes down to ${low}`);
+});
+
+test('an axe that a shield stops comes round in one swing and is not thrown over to the other side in a moment', async () => {
+  let most = 0, blows = 0;
+  for (const kind of ['guard', 'knight'] as const) {
+    const r = fight(kind, 'orc', .55, 700), s = await stage(r), id = r.bodies.find(b => b.type === 'orc')!.id, slot = r.bodies.findIndex(b => b.id === id);
+    for (const e of indexOf(r).exchanges.filter(e => e.from === slot && e.result === 'block' && e.tick < 680)) {
+      blows++; let was = NaN;
+      for (let t = e.tick - 8; t < e.tick + 10; t++) { s.draw(t); const yaw = s.of(id).pose[GW]; if (t > e.tick - 8) most = Math.max(most, Math.abs(yaw - was)); was = yaw; }
+    }
+    s.p.dispose();
+  }
+  assert.ok(blows > 1, `${blows} blocked blows`); assert.ok(most < .7, `it turns ${most} in a tick`);
 });
 
 test('someone thrown down alive lies with his hand and his sword on the ground', async () => {

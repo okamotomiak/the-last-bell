@@ -274,7 +274,7 @@ export class LadderGrips {
           if (!h.rail || across * h.rail < -.07) h.rail = Math.sign(across) || side;
           if (low) h.rail = Math.sign(right.y) || 1;
           // Off their heads, only the arm under it has any work, unless it lies across them.
-                    const mine = foot.crossVectors(up, along).multiplyScalar(rails.side), aside = mine.z * Math.sin(hold.yaw) - mine.x * Math.cos(hold.yaw);
+          const mine = foot.crossVectors(up, along).multiplyScalar(rails.side), aside = mine.z * Math.sin(hold.yaw) - mine.x * Math.cos(hold.yaw);
           hold.shoulder = rails.tuck; h.idle = rails.tuck > .25 && side * aside > (h.idle ? .3 : .5);
           // Now and then one hand lets the rail slide on a little and takes hold again, never both at once.
           const u = (tick / 210 + id * .37 + s * .5) % 1, slid = .07 * (ease(u / .9) - ease((u - .93) / .07)) - .035;
@@ -282,8 +282,9 @@ export class LadderGrips {
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           if (h.part > 0 && tick >= b.born + 3 && goal.distanceTo(h.at) > .16) { h.from.multiplyScalar(1 - ease(h.age / TAKE)).add(h.at).sub(goal); h.age = 0; }
           h.at.copy(goal);
-          // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it.
-          h.near = Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : h.near ? .56 : .5) * tall;
+          // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
+          // but nobody runs with an arm twisted behind his back.
+          h.near = goal.z > (h.near ? -.1 : -.02) * tall && Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : h.near ? .56 : .5) * tall;
         }
         h.seen = Math.min(TAKE, h.age + by);
         const wanted = slot !== undefined && !h.idle && (h.near || tick < b.born + 3);

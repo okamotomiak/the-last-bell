@@ -257,16 +257,16 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
   } else { F[OZ] -= .12 * give; F[TP] -= .15 * give; F[TY] -= .13 * give * side; F[HP] += .08 * give; }
 }
 
-/** Holds a weapon short of a shield it is not meant to get past. First the hands come back, then it is turned across the body, and
-    only then the point goes up. */
-function short(w: Arms, half: number, t: number) {
+/** Holds a weapon short of a shield it is not meant to get past. First the hands come back, but not behind the hip, then it is turned across the body, and
+    only then the point goes up. turns: how far it may be turned. In a swing it comes round by itself, and would be thrown over to the other side at once. */
+function short(w: Arms, half: number, t: number, turns: number) {
   const ahead = Math.cos(F[GP]) * Math.cos(F[GW]) * w.tip, over = (F[OZ] + F[GZ] + ahead - half + .04) * t;
   if (over <= 0 || ahead < .05) return;
-  const pull = Math.min(over, w.two ? .04 : .16), room = ahead - over + pull; F[GZ] -= pull;
+  const pull = Math.min(over, w.two ? .04 : clamp(F[GZ] - .08, 0, .16)), room = ahead - over + pull; F[GZ] -= pull;
   if (over <= pull) return;
   // One that points the other way at that moment is not swept past the shield for it.
-  const across = Math.min(1, Math.acos(clamp(room / Math.cos(F[GP]) / w.tip, 0, 1))); if (across > F[GW]) F[GW] += (across - F[GW]) * seg(F[GW], -.35, .1);
-  const less = Math.acos(clamp(room / Math.max(.01, Math.abs(Math.cos(F[GW])) * w.tip), 0, 1)); if (less > Math.abs(F[GP])) F[GP] = F[GP] > .2 ? Math.max(F[GP], Math.min(less, .45)) : -less; // never on into the ground
+  const across = Math.min(1, Math.acos(clamp(room / Math.cos(F[GP]) / w.tip, 0, 1))); if (across > F[GW]) F[GW] += (across - F[GW]) * seg(F[GW], -.35, .1) * turns;
+  const less = Math.acos(clamp(room / Math.max(.01, Math.abs(Math.cos(F[GW])) * w.tip), 0, 1)); if (less > Math.abs(F[GP])) F[GP] = mix(-less, Math.max(F[GP], Math.min(less, .45)), seg(F[GP], 0, .4)); // never on into the ground, and up from there by and by
 }
 const off = new Float32Array(3);
 /** The way out for a point too near to something at the origin: rather to the side of b than straight, so it never flips from one side to the other. */
@@ -369,7 +369,7 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   if (sweep) heave(p, d, k); else if (d.swing) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
   // Only an open blow goes past the other's shield, and only while it lands.
-  if (type !== 'guard' && !sweep && SHIELDED.has(d.foe)) short(w, half, d.swing && d.lands && (d.lands.result === 'hit' || d.lands.result === 'evade') ? 1 - seg(p, .36, .5) * (1 - seg(p, .7, .86)) : 1);
+  if (type !== 'guard' && !sweep && SHIELDED.has(d.foe)) short(w, half, d.swing && d.lands && (d.lands.result === 'hit' || d.lands.result === 'evade') ? 1 - seg(p, .36, .5) * (1 - seg(p, .7, .86)) : 1, d.swing ? 1 - seg(p, .18, .34) * (1 - seg(p, .62, .9)) : 1);
   // Two hands on one handle stay ahead of the chest, however far they lean, or the arms would have to fold up behind it.
   if (w.two && type !== 'troll' && !d.cleave) F[GZ] = mix(F[GZ], Math.max(F[GZ], .5 * Math.sin(F[TP]) + (type === 'knight' ? 0 : .1)), d.swing ? seg(p, .4, .53) : 1);
   if (d.twist || d.flank) {

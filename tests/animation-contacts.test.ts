@@ -98,6 +98,7 @@ test('a ladder is on its bearers’ shoulders from the first, also when they set
         assert.ok(Math.abs(e[1]) > .9 && e[13] < 1.5, `ladder ${x.slot} at tick ${t}: on edge ${e[1].toFixed(2)}, ${e[13].toFixed(2)} m up`);
         if (t > 200) pitch.push(e[5]);
       }
+      for (const h of p['rails']['holds'].values()) for (const hand of h.hands) if (hand.shown > .95) assert.ok(hand.at.z > -.2, `tick ${t}: a hand holds on ${hand.at.z.toFixed(2)} m behind his back`);
     }
     assert.ok(seen > 200 && Math.max(...pitch) - Math.min(...pitch) > .012, 'it goes along like a plank on wheels');
   } finally { p.dispose(); }
