@@ -80,7 +80,7 @@ test('a wound stains a patch of it, not the whole side, and dogs and bears are s
 });
 
 test('a rider climbing down holds the rail and then the harness on the flank, one hand after the other, and lets go as he drops', async () => {
-  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), m = s.draw(119 + DEED.kneel), i = s.rig().id.spine2, rest = s.rig().rest[i], feet = new T.Matrix4();
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), m = s.draw(119 + DEED.kneel), i = s.rig().id.deck, rest = s.rig().rest[i], feet = new T.Matrix4();
   for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .16; u <= .82; u += .02) {
     const [out, up, round] = descent(u, x, side, DECK - KNEELS); feet.makeRotationY(-side * Math.PI / 2 * round).setPosition(s.a[0] + out, up, s.a[2] + z); const c = s.view.cling(feet, u); assert.ok(c, `not holding at ${u.toFixed(2)}`);
     let rail = 0, flank = 0; for (const h of [c.left, c.right]) { v.copy(h).applyMatrix4(feet).applyMatrix4(m.matrix.clone().invert()).applyMatrix4(m.skeleton.bones[i].matrixWorld.clone().invert()).add(rest); if (Math.abs(Math.abs(v.x) - .75) < .02 && Math.abs(v.y - RAIL[1]) < .02) rail++; else if (Math.abs(Math.abs(v.x) - .83) < .02 && Math.abs(v.y - RAIL[1] + .88) < .02) flank++; }

@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { hash } from '../../sim/math.ts';
 import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS, LANDS, type Deed } from '../../sim/dornak.ts';
-import { HZ, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
+import { ANIM, HZ, QP, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { frameAt, pose, POSE as NUMBERS, type Index, type Recording } from '../recording.ts';
 import { loader } from './gltf.ts';
@@ -44,6 +44,8 @@ const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
 const KNELT: [number, number, number, number, number] = [.03, .3, -.3, 2.3, .3];
 
+/** So many ticks after he lets go of the scales a rider has his bow in his hand again and his arm down. */
+const FETCH = 50;
 const still = [0, 1, 2, 3].map(() => new Float64Array(4)), shift = still.map(v => v.slice());
 const p = newPose(), up = new T.Vector3(0, 1, 0), point = new T.Vector3(), one = new T.Vector3(1, 1, 1), turnQ = new T.Quaternion(), tiltQ = new T.Quaternion(), ahead = new T.Vector3(0, 0, 1), right = new T.Vector3(1, 0, 0), dir = new T.Quaternion(), M = new T.Matrix4(), M2 = new T.Matrix4(), M3 = new T.Matrix4(), euler = new T.Euler();
 const codeAt = (r: Recording, i: number, slot: number) => { const f = r.frames[i]; return f && slot < f.n ? f.xf[slot * STRIDE + 8] * 2 / QS : -1; };
@@ -97,6 +99,11 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     p.neck += w * (.12 * e - .2 * ahead - .1 * heave); p.head += w * (.1 * e - .16 * ahead - .06 * heave); p.jaw += w * 1.3 * e * e * e; p.breath += w * .03 * heave; p.tail += w * (.25 * ahead - .1 * heave); // the snout is tucked in, clear of what stands before it
     for (let i = 0; i < 2; i++) { lift(p, rig, i, KNELT, w * knee[i]); p.paw[i][1] += w * .16 * Math.sin(Math.PI * knee[i]); }
   }
+}
+/** Down on its knees it waits: the ribs go slowly out and in, the head sinks with each breath out, and now and then head and tail are laid another way. */
+function rest(w: number, time: number) {
+  const air = Math.sin(time * TAU / 3.4), n = Math.floor(time / 2.7), lay = (k: number) => hash(n - 1, k) + (hash(n, k) - hash(n - 1, k)) * s(time / 2.7 - n, .1, .5) - .5;
+  p.breath += w * .05 * air; p.y += w * .02 * air; p.neck -= w * .06 * air; p.head += w * (.1 * Math.sin(time * TAU / 3.4 - .7) + .16 * lay(1)); p.headYaw += w * .3 * lay(2); p.headRoll += w * .2 * lay(3); p.tailYaw += w * .6 * lay(4); p.curl += w * .3 * lay(5);
 }
 /** Its death, `t` seconds in. Its legs give way one after another, fore before hind and the low side first, it goes over on its `side`, and head and tail come down last. */
 function fall(rig: BeastRig, t: number, side: number, seed: number) {
@@ -251,6 +258,7 @@ export class Dornaks {
     rig.tip = jammed = 0;
     if (cut && cutW) act(rig, cut, cutAt, cutW, side);
     if (kind) act(rig, kind, u, 1, side);
+    if (kind === 'kneel') rest(s(u, .75, 1), time + seed * 40);
     if (dead) fall(rig, age, u > .5 ? 1 : -1, seed);
     rig.solve(p); jam(rig); wreck(rig, dead ? age : 0, u > .5 ? 1 : -1, seed, 0);
     // The snout also turns from side to side, which no jaw does.
@@ -354,11 +362,11 @@ export class Dornaks {
       const side = Math.sign(x) || 1, grip = s(u, .02, .13) * (1 - s(u, .83, .88)), late = s(u, .84, .91), round = climbing(u, 1)[2]; M2.copy(feet).invert();
       // looking ahead he has the rail beside him, one hand before the other. Turned to the scales he has it before him, and when it is out of his reach one hand and then the other takes the harness on the flank
       for (const left of [1, -1]) { const to = left > 0 ? c.left : c.right, low = s(u, left > 0 ? .59 : .64, left > 0 ? .64 : .7); to.set(side * (RAIL[0] + .08 * low + .12 * Math.sin(Math.PI * low)), RAIL[1] - .88 * low, Math.min(z + .3 * (1 - round) + side * left * (.12 + .09 * round), RAIL[3])).applyMatrix4(B.at).applyMatrix4(M2); O.set(left * (.3 + .1 * late), .92 + .4 * late, .12 + .2 * late); to.lerp(O, 1 - (left > 0 ? s(u, .1, .158) * (1 - s(u, .83, .88)) : grip)); }
-      // First of all he puts the bow over his shoulder, and he takes it off again when he is down
-      c.slung = s(u, .03, .08) * (1 - s(u, .91, .97)); const over = swell(u, 0, .05, .06, .12) + swell(u, .84, .9, .93, 1); c.left.lerp(O.set(.2, 1.42, .02), over);
+      // First of all he puts the bow over his shoulder. He takes it off again once he has walked clear, see `fetch`
+      c.slung = s(u, .03, .08); const over = swell(u, 0, .05, .06, .12); c.left.lerp(O.set(.2, 1.42, .02), over);
       // bent low while the rail is at his knees, stretched out when it is over his head
-      point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .91, 1.005);
-      c.lean = .1 + 1.2 * near + .4 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
+      point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .92, 1.04); // his knees take it, his back stays up: bent over he would butt it in the flank
+      c.lean = .1 + 1.2 * near + .06 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
       // the leg by the rail goes over first and then the other
       const one = swell(u, .12, .2, .26, .32), two = swell(u, .31, .38, .43, .5), l = side > 0 ? 1 : 0;
       // Then one boot stays on its foothold while he comes down past it, and the other finds the next one below
@@ -368,6 +376,16 @@ export class Dornaks {
       return c;
     }
     return undefined;
+  }
+  /** How far the left hand of someone who has climbed off is on its way up over his shoulder, for the bow. */
+  fetching = 0;
+  /** How far the bow of someone who has climbed off still lies on his back: he steps clear and turns first, then reaches for it, and it comes down with his hand. */
+  fetch(r: Recording, slot: number, tick: number, code: number) {
+    this.fetching = 0; if (!this.n || code !== ANIM.move) return 0;
+    const fi = frameAt(r, tick); let i = fi; while (i >= 0 && tick - r.frames[i].tick < FETCH && Math.floor(codeAt(r, i, slot) + 1e-3) !== ANIM.climb) i--;
+    if (i < 0 || tick - r.frames[i].tick >= FETCH || codeAt(r, i, slot) % 1 < .9) return 0;
+    const xf = r.frames[i].xf, near = (n: number) => Math.hypot(xf[slot * STRIDE] - xf[n * STRIDE], xf[slot * STRIDE + 2] - xf[n * STRIDE + 2]) / QP < 3; if (!r.bodies.some(b => b?.type === 'dornak' && b.slot < r.frames[i].n && near(b.slot))) return 0;
+    const t = tick - r.frames[i].tick; this.fetching = swell(t, 8, 24, 30, FETCH); return 1 - s(t, 24, 40);
   }
   private readonly hold = new WorkPose();
   dispose() {

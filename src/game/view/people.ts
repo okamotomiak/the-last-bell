@@ -1118,8 +1118,11 @@ function intoStirrup(P: Float32Array, solved: boolean, pelvis: number, K: number
   V1.set(0, -.44, .115).applyMatrix4(M3); V2.set(0, 0, .545).applyMatrix4(GM); V1.y += .09 * K;
   GM.setPosition(V2.subVectors(V1, V2).multiplyScalar(P[SZ]).add(V1.setFromMatrixPosition(GM)));
 }
+/** How far the left hand is up over the shoulder, for the bow on the back. */
+let fetching = 0; const OVER = new THREE.Matrix4();
 /** Turns the upper arm in M1 from where it was in the last picture, part of the way to where it is now, and the elbow with it. Remembers that for the next one. */
 function settleArm(a: Float32Array, o: number, settling: number, bend: number) {
+  if (o && fetching) { const by = reach(OVER, PV, 1, T.set(.17, .62, -.14), .25, 0, 1); ARM.extractRotation(OVER); turnArm(M1, fetching); bend = mix(bend, by, fetching); }
   M1.decompose(O, boardTurn, SV);
   if (settling < 1) {
     M1.compose(O, boardTurn.copy(boardQ.fromArray(a, o).premultiply(TRUNK).slerp(boardTurn, settling)), SV); bend = mix(a[o + 4], bend, settling);
@@ -1512,6 +1515,7 @@ export class PeopleArt {
   }
   /** How far the bow is on its way from the hand to the back. */
   slung = 0;
+  set fetching(by: number) { fetching = by; }
   /** A bow in the left hand or across the back, its string, and the arrow while a hand has it. */
   private drawBow(dyed: THREE.Color, P: Float32Array, free: boolean, shooting: boolean, led: boolean, prog: number, K: number, fireArrow: boolean) {
     const bite = pen.bite, nocked = shooting && prog >= aim.NOCK && prog < aim.LOOSE;
