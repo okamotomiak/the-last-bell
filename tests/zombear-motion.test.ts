@@ -276,3 +276,7 @@ test('earth goes up from under its paws as it brakes in front of a wall, and not
   const fx = Object.assign(Object.create(Particles.prototype), { reduced: false, buf: new Float32Array(POSE), chips() {}, dust(p: number[], s: number) { assert.ok(s >= 0 && Math.hypot(p[0] - e.pos[0], p[2] - e.pos[2]) < 1.5); n++; } }), dust = (t: number) => { n = 0; fx.brakes(r, t); return n; };
   assert.equal(dust(e.tick - 30), 0); assert.ok(dust(e.tick - 6) >= 2, 'it stops dead without a trace');
 });
+test('killed on its feet it sends up no dust until it lands', () => {
+  const puffs = (id: string) => { let n = 0; const fx = Object.assign(Object.create(Particles.prototype), { reduced: false, dust() { n++; }, gore() {}, chips() {}, sparks() {} }); fx.event({ type: 'down', id, pos: [0, 1, 0], tick: 10, seq: 1 }, .1, () => .5); return n; };
+  assert.equal(puffs('zombear-1'), 0, 'a pale patch between its forelegs'); assert.ok(puffs('knight-1') > 0);
+});
