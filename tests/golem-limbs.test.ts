@@ -167,3 +167,18 @@ test('fists are heard and leave marks, and a recording from before limbs draws a
   } finally { s.free(); }
   show(1, 0, {}); const y = bone('Brow').y; show(1, 0, { off: [] }); assert.equal(bone('Brow').y, y);
 });
+test('when a leg goes the hips drop to that side at once, and the hands are down before the chest', () => {
+  const crash = (t: number) => show(t, 0, { off: off(['legL'], t / 60), aux: GOLEM_POSE.crash + t / ACT.crash * .999 }); show(0, 0, {}); const hip = bone('Pelvis').y, chest = bone('Ribcage').y;
+  crash(24); const sunk = hip - bone('Pelvis').y, lean = bone('RHip').y - bone('LHip').y; let hands = 0; while (hands < 160 && (crash(hands), Math.max(bone('LFist').y, bone('RFist').y) > .8)) hands++; crash(160); const flat = bone('Ribcage').y; let down = 0; while (crash(down), bone('Ribcage').y > flat + .2) down++;
+  if (process.env.SHOW) console.log('sunk', sunk.toFixed(2), 'lean', lean.toFixed(2), 'hands', hands, 'chest', down, chest.toFixed(1), flat.toFixed(1));
+  assert.ok(sunk > .5, `after .4 s its hips are ${sunk.toFixed(2)} m lower`); assert.ok(lean > .2, `they lean ${lean.toFixed(2)} m`); assert.ok(hands < down, `hands at ${hands}, chest at ${down}`);
+});
+test('it grabs with both hands, and the leg it has left draws up and pushes', () => {
+  const at = GOLEM_POSE.grab + (CONTACT.grab + .06) * .999; show(500, 0, { off: off(['legL'], 9), aux: at }); const l = bone('LFist'), r = bone('RFist'); if (process.env.SHOW) console.log('hands', l.toArray().map(x => x.toFixed(2)).join(), r.toArray().map(x => x.toFixed(2)).join());
+  assert.ok(l.distanceTo(r) < 1.7 && l.x > .3 && r.x < -.3, `hands ${l.distanceTo(r).toFixed(2)} m apart`); assert.ok(Math.min(l.z, r.z) > 2, 'both reach forward');
+  const knee = (p: number) => { show(500, 0, { off: off(['legL'], 9), aux: CRAWL + p / 2 }); return bone('RSole').z - bone('Pelvis').z; }, drawn = knee(PLANT) - knee(.96); if (process.env.SHOW) console.log('foot moves', drawn.toFixed(2), 'at', [0, .2, PLANT, .7, .96].map(p => { knee(p); return bone('RSole').y.toFixed(2) + '/' + bone('RKnee').y.toFixed(2) }).join(' ')); assert.ok(drawn > .4, `the foot pushes ${drawn.toFixed(2)} m`);
+});
+test('losing an arm it steps back to catch itself, and then it limps', () => {
+  const torn = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: GOLEM_POSE.torn + u * .999 }); return bone('LSole').z; }, step = torn(.01) - torn(.4); if (process.env.SHOW) console.log('step', step.toFixed(2)); assert.ok(step > .4, `its foot goes back ${step.toFixed(2)} m`);
+  const tilt = [0, 1].map(k => { show(900, 0, { off: off(['armL'], 9), speed: 1.15, walked: 7.392 + 3.696 * (k ? .75 : .25) }); return bone('RUpper').y - bone('LUpper').y; }); if (process.env.SHOW) console.log('tilt', tilt.map(t => t.toFixed(2)).join()); assert.ok(Math.abs(tilt[0] - tilt[1]) > .28, `its shoulders tilt ${tilt.map(t => t.toFixed(2)).join(' and ')} m`);
+});
