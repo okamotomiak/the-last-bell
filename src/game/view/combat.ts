@@ -16,7 +16,7 @@ interface Arms { tip: number; good: number; edge: number; two: boolean; low: num
 const ARMS: Record<string, Arms> = {
   footman: { tip: .71, good: .5, edge: 0, two: false, low: .075, lean: .17, coil: .62, board: 'small' },
   captain: { tip: .71, good: .52, edge: 0, two: false, low: .06, lean: .12, coil: .72, board: '' },
-  shield: { tip: .71, good: .54, edge: 0, two: false, low: .11, lean: .24, coil: .42, board: 'tower' },
+  shield: { tip: .71, good: .54, edge: 0, two: false, low: .11, lean: .24, coil: .66, board: 'tower' },
   guard: { tip: 1.44, good: 1.4, edge: 0, two: false, low: .08, lean: .16, coil: .6, board: 'small' },
   knight: { tip: 1.17, good: .84, edge: 0, two: true, low: .075, lean: .14, coil: .72, board: '' },
   axeman: { tip: .84, good: .7, edge: .2, two: true, low: .09, lean: .22, coil: .85, board: '' },
@@ -81,10 +81,12 @@ function stance(type: string, w: Arms, t: number, half: number) {
   F[TP] = w.lean + .02 * breath + .03 * sway; F[TR] = .035 * drift; F[HP] = -F[TP] * .5 - (beast ? .12 : .02) + .02 * breath;
   F[HY] = w.low + .012 * breath + .016 * Math.abs(sway);
   F[GE] = 0; F[GS] = 0;
+  // The big shield is heavy: whoever holds it shifts it from one leg to the other.
+  if (w.board === 'tower') { const shift = Math.sin(t * 1.9); F[OZ] += .05 * shift; F[OX] += .045 * Math.sin(t * .95); F[HY] += .025 * (1 - shift); F[TP] += .05 * shift; }
   if (type === 'guard') {
-    // The point stays between the two. In close they hold the shaft further up and let the butt go out behind.
-    const point = Math.min(half - .1, 1.15), pitch = mix(-.3, -.56, close) + .03 * sway, z = mix(.1, -.04, close), slide = clamp(1.44 - (point - z) / Math.cos(pitch), .13, .92);
-    wield(-.36, 1.05 + .012 * breath, z - slide * Math.cos(pitch), pitch, .1, 0); F[GY] += slide * Math.sin(pitch); F[GS] = slide;
+    // The point stays between the two. In close it lies over the rim of the shield, level with the other's face.
+    const point = mix(Math.min(half - .1, 1.15), Math.max(.5, 2 * half - .5), close), pitch = mix(-.3, -.34, close) + .03 * sway, z = mix(.1, -.04, close), slide = clamp(1.44 - (point - z) / Math.cos(pitch), .13, .92);
+    wield(-.36, mix(1.05, 1.3, close) + .012 * breath, z - slide * Math.cos(pitch), pitch, .1, 0); F[GY] += slide * Math.sin(pitch); F[GS] = slide;
   } else if (w.two) {
     if (type === 'troll') wield(LOW[0] + .02 * drift, LOW[1] + .02 * breath, LOW[2], LOW[3] + .05 * sway, LOW[4], 0);
     // In close the hands go back beside the hip. The point stays at the other's face.
@@ -123,6 +125,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   F[OW] = mix(F[OW], body[0] * coil * .45, shows);
   F[TY] = mix(F[TY], body[1] * coil - body[0] * coil * .45, shows);
   F[TP] = mix(F[TP], bent(w, blow, body) - (.16 + (type === 'orc' ? .1 : 0)) * back * (1 - seg(p, .33, .52)) + (type === 'orc' || type === 'axeman' ? .2 * on * (open ? 1 : .4) : 0), shows);
+  if (spear) F[TP] += .13 * go * (1 - rest); // the whole trunk goes in behind the shaft
   F[TR] = mix(F[TR], body[3] * .3 * coil, shows);
   F[HY] = low; F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15); F[HP] = -F[TP] * .45;
   // Where it meets: the other's body, the face of the shield, or a blade half way.
@@ -147,7 +150,8 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (w.two) step = Math.min(step, Math.max(-.24, hand[2] - arm[2] - .2));
   if (shove) step = clamp(half - .5, -.05, .2) + .1;
   if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .46); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
-  if (w.board) step = Math.min(step, .16);
+  // Behind the big shield it is the step that carries the blow, not the arm alone.
+  if (w.board) step = Math.min(step, .16); if (w.board === 'tower') step = Math.max(step, .1);
   const lunge = seg(p, .27, .55) * (1 - seg(p, .74, 1));
   F[OZ] = F[OZ] * (1 - shows) + (step + (open ? .05 * on : 0)) * lunge - .07 * back * (1 - seg(p, .3, .5));
   F[OX] *= 1 - shows;
@@ -164,7 +168,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (spear) {
     // The shaft runs through one line all the way: drawn back, driven in, drawn back out.
     const slide = clamp(1.44 - Math.hypot(hand[0], high - hand[1], far - step - hand[2]), .12, 1), drawn = back * (1 - go), driven = go * (1 - seg(p, .62, .82));
-    const hx = mix(mix(F[GX], -.42, drawn), hand[0], driven), hy = mix(mix(1.03, .95, drawn), hand[1], driven), hz = mix(mix(.02, -.14, drawn), hand[2] + .08 * through, driven);
+    const hx = mix(mix(F[GX], -.42, drawn), hand[0], driven), hy = mix(mix(1.03, .95, drawn), hand[1], driven), hz = mix(mix(.02, -.26, drawn), hand[2] + .08 * through, driven);
     // A shield stops the point short of him, but it still points at the man.
     const eye = back * (1 - rest), pitchTo = clamp(-Math.atan2(high - hy, Math.max(.3, far - step - hz)), -.5, .4), yawTo = Math.atan2(-hx, Math.max(.2, (open ? far : 2 * half) - step - hz + .3 * (1 - driven)));
     const pt = mix(F[GP], pitchTo, eye), yw = mix(F[GW], yawTo, eye), sl = mix(F[GS], slide, eye);

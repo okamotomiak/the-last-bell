@@ -242,9 +242,9 @@ export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1)
 export interface Walk { /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
-  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; yaw: number; behind: number; free: boolean }
+  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; yaw: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; free: boolean }
 export const newWalk = (): Walk => ({ task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
-  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, yaw: 0, behind: 0, free: false });
+  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, yaw: 0, behind: 0, spin: 0, free: false });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [-.12, -.98, -.18], captain: [-.12, -.98, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
   mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
@@ -1030,8 +1030,14 @@ function fight(type: string, code: number, p: number, d: Duel, scale: number, se
 const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
 
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
-/** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off. */
-const keen = (code: number, p: number, d: Duel) => 15 + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' ? 0 : 1) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0);
+/** Brings the body round to where the recording faces. It gathers speed and never spins faster than the feet can step. */
+function turnRound(w: Walk, ticks: number, most: number) {
+  const by = Math.atan2(Math.sin(w.behind), Math.cos(w.behind)), far = Math.abs(by), step = Math.min(far * (1 - Math.exp(-ticks * .16)), Math.min(.13, w.spin + .02 * ticks) * ticks);
+  w.behind = clamp(by - Math.sign(by) * step, -most, most); w.spin = ticks ? step / ticks : w.spin;
+}
+/** How closely the drawn pose keeps up: exact while something lands, looser between blows, so that nothing jumps when a blow is broken off.
+    After a blow that went home the weight comes back over about a third of a second. */
+const keen = (code: number, p: number, d: Duel) => 15 * (1 - .9 * seg(d.since ?? 0, 0, 2) * (1 - seg(d.since ?? 0, 6, 26))) + 100 * (d.swing ? seg(p, .42, .53) * (1 - seg(p, .6, .72)) : 0) + 45 * Math.max(d.bite ? 1 : d.incoming ? seg(d.guard, .5, .95) * (d.comes?.result === 'hit' ? 0 : 1) : 0, d.swing || code === ANIM.sweep ? seg(p, .32, .5) * (1 - seg(p, .66, .85)) : 0);
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
   SH.decompose(O, boardQ, SV);
@@ -1319,11 +1325,11 @@ export class PeopleArt {
       // They may be told to face another way from one moment to the next. Let the body come round, unless it holds on to
       // something, or did so until now. A blow still lands exactly where it is aimed.
       const e = feet.elements, yaw = Math.atan2(e[8], e[10]), by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)), free = !lift && !bar && !job && !fate;
-      if (w.fresh || ticks > 30 || !free || !w.free) w.behind = 0;
+      if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = 0;
       else {
         if ((code === ANIM.move || code === ANIM.work || code === ANIM.strike || code === ANIM.shield || code === ANIM.shoot) && Math.abs(by) > (duel ? .05 : .19) + .06 * Math.max(1, ticks)) w.behind -= by;
-        const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .6 ? PI * (1 - seg(prog, .3, .5)) : PI;
-        w.behind = clamp(Math.atan2(Math.sin(w.behind), Math.cos(w.behind)) * Math.exp(-ticks * .16), -most, most);
+        const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
+        turnRound(w, ticks, most);
         if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind).premultiply(feet); else w.behind = 0;
       }
       w.yaw = yaw; w.free = free;

@@ -12,6 +12,7 @@ export interface Duel {
   /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   /** the same for the blow that is coming at them */ comes?: Exchange;
+  /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number;
   guard: number;
   reaction: number;
   facing: number;
@@ -47,6 +48,7 @@ export class Duels {
   private latest = new Map<number, Exchange>();
   private next = new Map<number, Exchange>();
   private began = new Map<number, Exchange>();
+  private home = new Map<number, number>();
   private active = new Map<number, Duel>();
   private people: Near[] = [];
   clear() { this.active.clear(); }
@@ -72,6 +74,7 @@ export class Duels {
     this.latest.clear();
     this.next.clear();
     this.began.clear();
+    this.home.clear();
     const events = ix.exchanges;
     // Only one weapon and one shield per person. In a crowd, give the
     // closest contact in time priority over the next attacker's wind-up.
@@ -82,6 +85,7 @@ export class Duels {
       if (e.tick > tick) { if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
       if (e.result !== 'chop') this.latest.set(e.from, e);
+      if (e.result === 'hit') this.home.set(e.from, tick - e.tick);
     }
     // A blow that was broken off lands on nobody.
     for (const e of this.next.values()) if (e.result === 'windup') this.next.delete(e.from);
@@ -92,7 +96,8 @@ export class Duels {
     }
     for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; }
     this.stand(r, ix, tick, fi, only);
-    for (const d of this.active.values()) {
+    for (const [slot, d] of this.active) {
+      d.since = this.home.get(slot);
       d.turn = Math.max(d.weight, d.turn);
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
       d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - d.gap) * .5)) * d.turn;
@@ -165,6 +170,8 @@ export class Duels {
       // Hewing at a wall or a gate, they mind that.
       const mine = this.latest.get(p.slot);
       if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60)) continue;
+      // A wind-up counts for the one it will land on, not for the one it was meant for, or they would turn as it lands.
+      const aim = mine?.result === 'windup' ? this.next.get(p.slot)?.to ?? mine.to : mine?.to;
       let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0, foes = 0;
       for (let j = 0; j < n; j++) {
         const q = all[j]; if (q === p || !q.live) continue;
@@ -182,7 +189,7 @@ export class Duels {
         const theirs = this.latest.get(q.slot);
         // The one they are trading blows with counts for more than one who only stands closer.
         let w = Math.exp(-2.6 * gap) * near;
-        if (mine?.to === q.slot) w *= 1 + 14 * (mine.result === 'windup' ? smooth(tick - mine.tick, -1, 10) : 1 - smooth(tick - mine.tick, 25, 85));
+        if (mine && aim === q.slot) w *= 1 + 14 * (mine.result === 'windup' ? smooth(tick - mine.tick, -1, 10) : 1 - smooth(tick - mine.tick, 25, 85));
         if (theirs?.to === p.slot) w *= 1 + 6 * (theirs.result === 'windup' ? smooth(tick - theirs.tick, -1, 14) : 1 - smooth(tick - theirs.tick, 15, 70));
         ready = Math.max(ready, near);
         s += dx / gap * w; c += dz / gap * w; sum += w; far += gap * w; high += (q.y - p.y) * w;
