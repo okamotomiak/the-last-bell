@@ -158,6 +158,7 @@ function limbs(o: Partial<Scenario>, only: string) {
   // what it does and when it starts. It walks or hauls itself on in between.
   const plan: [number, Act | 'down'][] = ({ armshot: [[1, 'stagger'], [3, 'torn'], [6.4, 'strike'], [10, 'torn']], armless: [[1, 'stamp'], [5, 'barge']], mangonel: [[2, 'torn'], [6, 'strike'], [8.5, 'strike']], trap: [[2, 'crash'], [9, 'grab']], crawl: [[-1.4, 'crash'], [8, 'grab'], [11.2, 'stagger']], death: [[.5, 'torn'], [3.4, 'crash'], [9.5, 'down']] } as Record<string, [number, Act | 'down'][]>)[only] ?? [];
   const lose = ({ armshot: [[3, 'armL'], [10, 'armR']], armless: [[-9, 'armL'], [-9, 'armR']], mangonel: [[2, 'armR']], trap: [[2, 'legL']], crawl: [[-1.4, 'legR']], death: [[.5, 'armR'], [3.4, 'legL']] } as Record<string, [number, Limb][]>)[only] ?? [];
+  const hop = (t: number, h: number, T: number) => t > 0 && t < T ? 4 * h * t / T * (1 - t / T) : 0;
   const legAt = lose.find(l => l[1].startsWith('leg'))?.[0] ?? Infinity, path = new Map<number, [number, number]>(); let z = 1, haul = 0, was = false;
   for (let k = 0; k <= (LENGTH * HZ) / SAMPLE; k++) { // one step of the recording at a time, the way the simulator would leave it
     const t = (k * SAMPLE - 90) / HZ, a = plan.findLast(p => t >= p[0] && (p[1] === 'down' || t < p[0] + ACT[p[1]] / HZ)); let code = 0;
@@ -168,38 +169,46 @@ function limbs(o: Partial<Scenario>, only: string) {
   }
   const at = (t: number) => path.get(Math.max(0, Math.min(path.size - 1, Math.round(tickOf(t) / SAMPLE))))!, end = plan.find(p => p[1] === 'down')?.[0];
   const id = g.body('unit', 'golem', 'raid', [r, h, r], [0, feet, 0], 0, (t, a) => { const [z, code] = at(t); a[2] = z; a[8] = code; a[9] = t < 1 ? 1 : .55; if (end !== undefined && t >= end) a[9] = 0; });
+  const bow = only === 'armshot' ? g.engine('ballista', 'home', 1.4, 12, 180, cyc(4, .4)) : '';
   for (const [t, part] of lose) {
-    const arm = part.startsWith('arm'), s = part.endsWith('L') ? 1 : -1, [out, up, fore, tilt] = HANGS[arm ? 'arm' : 'leg'], R = arm ? .4 : .42, from: V3 = [s * out, up, at(t)[0] + fore], vel: V3 = arm ? [s * 2, 2.2, -5.4] : only === 'trap' ? [-.2, 3.4, -6] : [s * 2.2, 3.2, -4.4]; // a log from ahead knocks it out behind
-    g.wound(t, id, part, only === 'armshot' ? 'bolt' : 'blow', { off: true, yaw: Math.PI, by: '' });
+    const arm = part.startsWith('arm'), s = part.endsWith('L') ? 1 : -1, [out, up, fore, tilt] = HANGS[arm ? 'arm' : 'leg'], R = arm ? .4 : .42, from: V3 = [s * out, up, at(t)[0] + fore], vel: V3 = arm ? [s * 2, 2.2, -5.4] : only === 'trap' ? [1.5, 2.4, -5.6] : [s * 2.2, 3.2, -4.4]; // a log from ahead knocks it out behind
+    g.wound(t, id, part, only === 'armshot' ? 'bolt' : 'blow', { off: true, yaw: Math.PI, by: bow });
     g.extra.push({ b: { slot: 0, id: `limb-${part}-${id}`, parent: id, kind: 'boulder', dims: [R, 0, 0], born: tickOf(t), died: Infinity, frame: false, cut: [false, false], side: 'raid' }, a: [...from, 0, 0, Math.sin(s * tilt / 2), Math.cos(s * tilt / 2), 0, 0, 1], f: (now, a) => {
       const T = Math.max(0, now - t), T1 = (vel[1] + Math.sqrt(vel[1] ** 2 + 19.6 * (up - R))) / 9.8, u = Math.min(T, T1), slide = 1 - Math.exp(-Math.max(0, T - T1) * 3), far = u + slide * .22;
-      a[0] = from[0] + vel[0] * far; a[1] = Math.max(R, from[1] + vel[1] * u - 4.9 * u * u); a[2] = from[2] + vel[2] * far; tip(a, [-1, 0, 0], (Math.PI / 2 + (arm ? 0 : Math.PI)) * Math.min(1, u / T1) ** .9);
+      a[0] = from[0] + vel[0] * far; a[1] = Math.max(R, from[1] + vel[1] * u - 4.9 * u * u) + hop(T - T1, .17, .37) + hop(T - T1 - .37, .04, .18); /* half a tonne of stone hardly bounces, but it does */ a[2] = from[2] + vel[2] * far; tip(a, [-1, 0, 0], (arm ? 1 : -1) * Math.PI / 2 * Math.min(1, u / T1) ** .9);
     } });
     g.at(t, 'part', id, arm ? [s * 1.4, 3.4, from[2]] : [from[0], from[1], from[2]], 1500, 'x'); if (!arm) g.at(t + ACT.crash * .4 / HZ, 'slam', id, [0, 0, at(t)[0] + 1.4], .7);
   }
   if (only === 'armshot') {
-    g.engine('ballista', 'home', 1.4, 12, 180, cyc(4, .4));
     for (const [t, part] of [[1, 'armL'], [3, 'armL'], [10, 'armR']] as const) { const x = part === 'armL' ? 1.45 : -1.45, z1 = at(t)[0] + .7, T = (12 - z1) / 30; // the point of the bolt in the shoulder joint
-      if (t === 1) g.wound(t, id, part, 'bolt'); g.body('bolt', undefined, 'home', [.05, 1.3, .05], [0, 0, 0], 0, (now, a) => { const u = Math.min(1, (now - t + T) / T); a[0] = 1.4 + (x - 1.4) * u; a[1] = 1.2 + 2.2 * u; a[2] = 12 + (z1 - 12) * u; a[3] = -Math.SQRT1_2; a[4] = a[5] = 0; a[6] = Math.SQRT1_2; }, { born: tickOf(t - T), died: tickOf(t) }); }
+      if (t === 1) g.wound(t, id, part, 'bolt'); g.body('bolt', undefined, 'home', [.05, 1.3, .05], [0, 0, 0], 0, (now, a) => { const u = Math.min(1, (now - t + T) / T); a[0] = 1.4 + (x - 1.4) * u; a[1] = 1.2 + 2.2 * u; a[2] = 12 + (z1 - 12) * u; a[3] = -Math.SQRT1_2; a[4] = a[5] = 0; a[6] = Math.SQRT1_2; }, { born: tickOf(t - T), died: tickOf(t), parent: bow }); }
   }
   if (only === 'mangonel' || only === 'death') for (const [t, part] of lose) { const arm = part.startsWith('arm'), x = (arm ? 1.75 : 1.05) * (part.endsWith('L') ? 1 : -1), y = arm ? 2.8 : 1.2, z1 = at(t)[0] + (arm ? .15 : .5), T = 1.6, z0 = 14; g.body('boulder', undefined, 'home', [.2, 0, 0], [0, 0, 0], 0, (now, a) => { const u = Math.min(T, now - t + T), late = Math.max(0, now - t); a[0] = x * .4 + (x * .6) * (u / T); a[1] = Math.max(.2, 1.4 + (y - 1.4 + 4.9 * T * T) * (u / T) - 4.9 * u * u - 4.9 * late * late); a[2] = z0 + (z1 - z0) * (u / T) + Math.min(late, .7) * 2.2; }, { born: tickOf(t - T) }); }
   if (only === 'mangonel' || only === 'death') g.engine('mangonel', 'home', 0, 14, 180, cyc(5, .3));
   if (only === 'trap') { // a hanging log, let go from ahead and to its left. Two ropes from two arms keep it level, it hits the knee just past its lowest point, bounces off and swings until it hangs still
     const u = [.77, .64], v = [.64, -.77], top = 5.4, L = 4.5, hit = .35, C = [1.16, at(2)[0] - .14], P = C.map((c, i) => c + (2.4 + L * Math.sin(hit)) * u[i]), w = Math.sqrt(9.81 / L);
-    const swung = (t: number) => { const s = t - 2; return s > 0 ? Math.exp(-.9 * s) * (.6 * Math.sin(w * s) - hit * Math.cos(w * s)) : Math.cos(Math.max(0, w * s + Math.acos(-hit))); }, lay = (a: number[], q: number[], ang: number) => tip(a, [q[1], 0, -q[0]], ang);
-    g.body('log', 'post', 'home', [.24, 4.8, .24], [0, 0, 0], 0, (t, a) => { const an = swung(t); a[0] = P[0] + L * Math.sin(an) * u[0]; a[1] = top - L * Math.cos(an); a[2] = P[1] + L * Math.sin(an) * u[1]; lay(a, u, Math.PI / 2); });
+    const swung = (t: number) => { const s = t - 2; return s > 0 ? Math.exp(-.75 * s) * (.95 * Math.sin(w * s) - hit * Math.cos(w * s)) : Math.cos(Math.max(0, w * s + Math.acos(-hit))); }, lay = (a: number[], q: number[], ang: number) => tip(a, [q[1], 0, -q[0]], ang);
+    const slack = (t: number) => hop(t - 2, .3, .42) + hop(t - 2.42, .09, .24); // the blow throws the log up off its ropes, and they go slack until it drops back into them
+    g.body('log', 'post', 'home', [.24, 4.8, .24], [0, 0, 0], 0, (t, a) => { const an = swung(t); a[0] = P[0] + L * Math.sin(an) * u[0]; a[1] = top - L * Math.cos(an) + slack(t); a[2] = P[1] + L * Math.sin(an) * u[1]; lay(a, u, Math.PI / 2); });
     for (const k of [-1.6, 1.6]) {
       const x = P[0] + k * u[0], z = P[1] + k * u[1];
       g.body('log', 'post', 'home', [.17, 5.7, .17], [x + 1.5 * v[0], 2.85, z + 1.5 * v[1]], 0); g.body('log', 'post', 'home', [.13, 1.8, .13], [x + .8 * v[0], top + .1, z + .8 * v[1]], 0, (_, a) => lay(a, v, Math.PI / 2));
-      g.body('log', 'post', 'home', [.035, L, .035], [0, 0, 0], 0, (t, a) => { const an = swung(t), d = L / 2; a[0] = x + d * Math.sin(an) * u[0]; a[1] = top - d * Math.cos(an); a[2] = z + d * Math.sin(an) * u[1]; lay(a, u, -an); });
+      for (const end of [0, 1]) g.body('log', 'post', 'home', [.035, L / 2 + .02, .035], [0, 0, 0], 0, (t, a) => { // each rope in two halves, with a knee between them while it is slack
+        const an = swung(t), y = L * Math.cos(an) - slack(t), far = L * Math.sin(an), d = Math.hypot(y, far), knee = Math.sqrt(Math.max(0, L * L - d * d)) / 2, mx = far / 2 + knee * y / d, my = y / 2 - knee * far / d, x0 = end ? mx : 0, y0 = end ? my : 0, x1 = end ? far : mx, y1 = end ? y : my, m = (x0 + x1) / 2;
+        a[0] = x + m * u[0]; a[1] = top - (y0 + y1) / 2; a[2] = z + m * u[1]; lay(a, u, -Math.atan2(x1 - x0, y1 - y0));
+      });
     }
   }
   if (only === 'trap' || only === 'crawl') { // caught between both fists he is dragged in and shaken, then let go, and reels back
     const t0 = plan.find(p => p[1] === 'grab')![0], hit = t0 + ACT.grab * CONTACT.grab / HZ, e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     const foe = g.man('guard', 'home', 0, at(t0)[0] + 2.5, 180, (t, a) => {
-      const s = t - hit, held = e(s, 0, .2) * (1 - e(s, .5, .7)); if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
-      a[2] += .12 * e(s, -.5, -.05) - .42 * e(s, .02, .32) + 1.15 * e(s, .52, 1.35); tip(a, [1, 0, 0], .16 * e(s, -.5, -.1) * (1 - e(s, 0, .15)) - .34 * held + .26 * e(s, .55, .8) * (1 - e(s, 1, 1.6))); if (held) tip(a, [0, 0, 1], .13 * held * Math.sin(s * 19));
+      const s = t - hit, tug = .6 * e(s, .05, .34) + .4 * e(s, .47, .7), held = e(s, 0, .12) * (1 - e(s, .78, .86)), flung = Math.max(0, s - .8), air = Math.min(1, flung / .55); if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
+      if (s > -.9 && s < .1) a[8] = ANIM.shield + .5;
+      a[2] += .12 * e(s, -.5, -.05) - .72 * tug + 2.3 * (1 - (1 - air) ** 1.6); a[1] += (.45 * 4 * air * (1 - air)) - .55 * air;
+      tip(a, [1, 0, 0], .2 * e(s, -.5, -.1) * (1 - e(s, 0, .15)) - held * (.16 + .34 * tug) + 1.5 * air ** .8); if (held) tip(a, [0, 0, 1], .13 * held * Math.sin(s * 19)); // dragged in by the shoulders with his heels ploughing, then thrown on his back
+      if (flung > .15) { a[8] = ANIM.down; a[9] = .3; }
     });
+
     const slot = (who: string) => g.make().bodies.findIndex(b => b.id === who); g.blows.push({ tick: tickOf(hit), from: slot(id), to: slot(foe), bash: true, result: 'hit', pos: [0, 1, at(t0)[0] + 2.4] });
   }
   if (end !== undefined) { g.at(end, 'down', id, [0, 1, at(end)[0]]); g.at(end + .7, 'slam', id, [0, 0, at(end)[0] + 1], .45); }

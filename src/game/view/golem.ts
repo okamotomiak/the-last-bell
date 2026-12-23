@@ -203,6 +203,8 @@ export class Golems {
     let m = this.limbs[this.lying++]; if (!m) { this.limbs.push(m = new Severed(this.kit, (mats, power) => { crack(mats[0], { value: .75 }, power); sway(mats[2], { value: 0 }); })); this.group.add(m.root); }
     m.root.visible = true; m.draw(l, at, q, seconds, this.by.get(from)?.bent.was.get(l), ghost, mark); return true;
   }
+  /** Where a bolt sticks in the limb drawn last. */
+  stuck(yaw: number, out: T.Matrix4) { return this.limbs[this.lying - 1].stuck(yaw, out); }
   dispose() { for (const m of this.limbs) { this.group.remove(m.root); m.dispose(); } this.limbs = []; for (const g of this.pool) { this.group.remove(g.root); g.dispose(); } this.pool = []; this.used = 0; }
 }
 export const isAct = (aux: number) => !!act(aux);
