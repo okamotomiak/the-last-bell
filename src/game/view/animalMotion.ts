@@ -553,8 +553,8 @@ export class AnimalMotion {
   private rush(rig: BeastRig, phase: number, since: number, active: number, side: number) {
     const u = since >= 0 ? 1 : phase, load = s(u, .02, .27), high = s(u, .2, .38), hit = s(u, .31, .53), through = s(since, 0, 13);
     // It sits down on its haunches first, and pushes itself up from there.
-    const sit = (s(u, 0, .12) - s(u, .14, .32)) * active;
-    p.y -= rig.hip * .2 * sit; p.pitch -= .2 * sit; p.flex += .26 * sit; p.neck += .16 * sit;
+    const sit = (s(u, 0, .1) - s(u, .12, .26)) * active;
+    p.y -= rig.hip * .07 * sit; p.pitch -= .2 * sit; p.flex += .26 * sit; p.neck += .16 * sit;
     add(p, rig, BEAR.rear, (load - high) * active, side);
     add(p, rig, BEAR.over, (high - hit) * active, side);
     add(p, rig, BEAR.drive, (hit - through) * active, side);
@@ -563,12 +563,12 @@ export class AnimalMotion {
   /** The blow of its rush comes down on his chest, wherever he stands by then, and goes with him as he is thrown back. */
   private land(rig: BeastRig, e: Exchange, phase: number, tick: number, active: number, side: number, mx: number, mz: number, face: number) {
     const past = e.start !== undefined ? tick - e.start : e.result === 'windup' ? -1 : tick - e.tick;
-    const u = past < 0 ? phase : 1, w = active * (past < 0 ? s(u, .33, .53) : 1 - s(past, 2, 11));
+    const u = past < 0 ? phase : 1, w = active * (past < 0 ? s(u, .4, .54) : 1 - s(past, 2, 11));
     if (!w) return;
     // The middle of his chest is a little above the middle of his body, along it. The paw comes round to it from outside the head and stops at the near side.
     chest.set(0, .16, 0).applyQuaternion(tilt.set(other[3], other[4], other[5], other[6]));
     const dx = other[0] + chest.x - mx, dz = other[2] + chest.z - mz, sin = Math.sin(face), cos = Math.cos(face), q = p.paw[side > 0 ? 0 : 1];
-    q[0] += (dx * cos - dz * sin + side * (.06 + .34 * (1 - s(u, .42, .55))) - q[0]) * w; q[2] += (dx * sin + dz * cos - .08 - q[2]) * w; q[1] += (other[1] + chest.y + .2 * (1 - s(u, .42, .55)) - q[1]) * w;
+    q[0] += (dx * cos - dz * sin + side * (.06 + .34 * (1 - s(u, .42, .55))) - q[0]) * w; q[2] += (Math.min(1.35, dx * sin + dz * cos - .08) - q[2]) * w; q[1] += (other[1] + chest.y + .2 * (1 - s(u, .42, .55)) - q[1]) * w;
   }
   private maul(rig: BeastRig, e: Exchange, grip: ReturnType<typeof struggle>, phase: number, tick: number, active: number, side: number) {
     const elapsed = tick - e.tick, age = grip?.age ?? 0, fade = grip?.fade ?? 1, snap = grip?.snap ?? 0;
