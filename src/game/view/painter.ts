@@ -38,7 +38,7 @@ import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
 import { weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
-import { lifted, bumped, crash, grounded, shoved, underfoot } from './deaths.ts';
+import { lifted, bowled, bumped, crash, grounded, shoved, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { WRING, cleft, fateAt } from './gore.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
@@ -984,7 +984,8 @@ export class Painter {
       const p = elbowRoom(s.rec, b.slot, s.tick, frameAt(s.rec, s.tick), V.x, V.z, Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), this.people.gore);
       const h = this.people.hunt = this.people.gore && !down ? hunting(s.rec, b.id, b.slot, s.tick) : undefined, k = h ? 1 - h.firm : 1; V.x += p.x * k + (h?.dx ?? 0); V.y += h?.dy ?? 0; V.z += p.z * k + (h?.dz ?? 0);
     } else if (own?.maul && !own.maul.dog && s.rec) { const p = dragged(s.rec, own, b.slot, s.tick); V.x += p.x; V.z += p.z; }
-    else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by; }
+    else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by;
+      const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); } }
     if (down && b.type === 'troll' && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg') { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     if (b.type === 'knight') this.overBody(down, s.tick);

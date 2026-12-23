@@ -239,7 +239,7 @@ test('a log on ropes hurls those it hits, no two alike, and a deck that stays up
   for (const T of [150, 171, 192]) {
     const r = scene([{ meta: { type: 'footman', side: 'raid' }, at: fall(T) }, { meta: { kind: 'log', type: 'post', side: 'home', dims: [.2, 3, .2] }, at: t => [0, 1.4, .5 - Math.max(-1, Math.min(8, t - T)) * .04, AX(0, 0, 1, Math.PI / 2), 0] }], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Log 01'), f = fateAt(r, 'a', T + 200)!, s = studio(r);
     assert.ok(!f.flat && Object.values(f.broken).every(b => b! <= f.landed!), 'nothing presses him later'); assert.ok(f.cues.some(c => c[0] === T && c[1] === 'slam'));
-    let up = 0, out = 0; for (let t = T; t < T + 40; t++) { const at = spot(s.at(t).get('a torso')!); up = Math.max(up, at.y); out = Math.min(out, at.z); } tops.push(up); assert.ok(out < -.35, `${out} m along the swing`);
+    let up = 0, out = 0; for (let t = T; t < T + 40; t++) { const at = spot(s.at(t).get('a torso')!); up = Math.max(up, at.y); out = Math.min(out, at.z); } tops.push(up); assert.ok(out < -.35, `${out} m along the swing`); assert.ok(new Vector3().setFromMatrixColumn(s.at(T + 8).get('a torso')!, 1).normalize().y < .72, 'he stands there after it hit him');
   }
   assert.ok(Math.max(...tops) - Math.min(...tops) > .04, `they all rise to ${tops}`);
   const { r, t: T } = when(T => scene([{ meta: { type: 'shield', side: 'raid' }, at: t => [0, .87, 0, new Quaternion(), t > T ? ANIM.down : 0] }, { meta: { kind: 'board', side: 'home', type: 'plank', dims: [3, .1, 3] }, at: () => [0, 1.9, 0, new Quaternion(), 0] }], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01'), f => f.flat && !f.burst && !f.off), s = studio(r);
