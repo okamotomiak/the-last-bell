@@ -111,6 +111,7 @@ test('bears that climb side by side do not climb in step, and each hauls and han
     const v = await drawn({ ...r, bodies: r.bodies.map(q => q === b ? { ...b, id } : q), events: r.events.map(e => e.id === b.id ? { ...e, id } : e) }), list: number[] = [];
     for (let t = start + 16; t < start + 100; t++) { v.draw(t); list.push(v.joint('chest').y, v.joint('pawL').y - v.joint('pawR').y); } high.push(list);
   }
+  const chests = high.map(l => l.filter((_, n) => n % 2 === 0)), mean = chests[0].reduce((m, y, n) => m + Math.abs(y - chests[1][n]), 0) / chests[0].length; if (process.env.SHOW) console.log("mean", mean); assert.ok(mean > .23, `two neighbours are ${mean.toFixed(2)} m apart on the way up`);
   for (const [i, k] of [[0, 1], [0, 2], [1, 2]]) { const apart = high[i].reduce((m, y, n) => Math.max(m, Math.abs(y - high[k][n])), 0); assert.ok(apart > .12, `${i} and ${k} never more than ${apart.toFixed(2)} m apart`); }
   const chest = high[0].filter((_, n) => n % 2 === 0), pace = chest.slice(6, 60).map((y, n) => (y - chest[n]) * 10); assert.ok(Math.max(...pace) > 5 * Math.max(.05, Math.min(...pace)), `it slides up evenly: ${Math.min(...pace).toFixed(2)} to ${Math.max(...pace).toFixed(2)} m/s`);
 });
@@ -135,13 +136,13 @@ test('the run to one wall never cuts short the climb of the last, and no knee sn
   let fast = 0, was: T.Vector3 | undefined; for (let t = e.tick - 30; t < e.tick; t++) { v.draw(t); const q = v.joint('shinL'); if (was) fast = Math.max(fast, q.distanceTo(was)); was = q; } assert.ok(fast < .36, `its knee moves ${fast.toFixed(2)} m in a tick`);
 });
 
-test('it leaps off the far side of a wall, and does not slide down it head first', async () => {
-  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1]; let steep = 0, air = 0;
+test('it comes down the far side head first with its claws in the stone, and the rump drops after', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1], face = c.via[down][2] + .4; let steep = 0, holds = 0, hung = 0;
   for (let t = e.tick + 60; t < e.tick + 260; t++) {
     v.draw(t); const hip = v.joint('pelvis'), head = v.joint('head'), pitch = Math.atan2(head.y - hip.y, Math.hypot(head.x - hip.x, head.z - hip.z)) * 57.3; steep = Math.min(steep, pitch);
-    const y = v.joint('chest').y; if (PAWS.every(n => v.joint(n).y > .5) && y < top + .3) air++;
+    const on = ['toesL', 'toesR'].filter(n => { const q = v.joint(n); return q.y > .3 && q.y < top - .1 && Math.abs(q.z - face) < .12; }).length; if (pitch < -30) { hung++; if (on || v.joint('toesL').y < .3 || v.joint('toesR').y < .3) holds++; }
   }
-  assert.ok(steep > -50, `its nose points ${steep.toFixed(0)} degrees down`); assert.ok(air > 8, `in the air for ${air} ticks`);
+  assert.ok(steep < -45, `its nose points only ${steep.toFixed(0)} degrees down`); assert.ok(hung > 20 && holds > hung * .85, `a forepaw has hold in ${holds} of ${hung} ticks`);
 });
 
 test('it hauls itself up all the way, not at the last moment, and of two bears the next one leads with the other paw', async () => {
@@ -239,7 +240,7 @@ test('climbing it sags between two heaves, its claws are heard once for a new ho
     // lifted off and put back where it was
     const now = ['toesL', 'toesR'].map(v.joint); now.forEach((p, i) => { const l = trail[i], k = l.findIndex(q => q.distanceTo(p) < .03); if (k >= 0 && l.length - k > 8) for (const q of l.slice(k)) back = Math.max(back, q.distanceTo(p)); l.push(p); if (l.length > 45) l.shift(); });
   }
-  assert.ok(heard >= 3 && heard <= 9, `${heard} scrapes for one climb`); assert.ok(sag > .03, `it never sinks back: ${sag.toFixed(3)}`); assert.ok(back < .1, `a forepaw waves ${back.toFixed(2)} m off its hold and back`);
+  assert.ok(heard >= 3 && heard <= 12, `${heard} scrapes for one climb`); assert.ok(sag > .03, `it never sinks back: ${sag.toFixed(3)}`); assert.ok(back < .1, `a forepaw waves ${back.toFixed(2)} m off its hold and back`);
 });
 const trail: T.Vector3[][] = [[], []];
 

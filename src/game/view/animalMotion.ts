@@ -349,7 +349,7 @@ export class AnimalMotion {
       this.climbs.apply(way, rig, p, mesh, a, a, b.dims, tick, seed, r!, b.slot); rig.solve(p); rig.write(mesh, 0); mesh.scale.setScalar(1);
       // the claws of the forepaws are what is heard, once for every new hold. The hind paws only push
       const on = this.climbs.grip(); let { stood } = this.track(k, rig, b.slot, seed, r);
-      for (let i = 0; i < 2; i++) if (on & ~stood & 1 << i && this.noises.length < 64) this.noises.push({ what: 'step', type: 'claws', x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, speed: 1 });
+      for (let i = 0; i < 2; i++) if (on & ~stood & 1 << i && this.noises.length < 64) this.noises.push({ what: 'step', type: this.climbs.landed(i) ? k : 'claws', x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, speed: 1 });
       this.track(k, rig, b.slot, seed, r).stood = on;
       return -Infinity;
     }
