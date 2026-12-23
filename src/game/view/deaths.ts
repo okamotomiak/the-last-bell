@@ -22,9 +22,9 @@ const SLOTS = [0, 1, 3, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16];
 const ROW = new Float32Array(SLOTS.length);
 
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
-export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken */ skull?: 'gone' | 'neck') {
+export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under') {
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
-  const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
+  const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = skull !== 'under' && Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
   const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), limp = (part === 'head' || skull === 'gone') && type !== 'troll', dead = type === 'zombie';
   if (type === 'troll') {
@@ -37,7 +37,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   // which way: the wound says first, and the battle as soon as it tips
   const lean = Math.hypot(e[1], e[9]), first = limp ? .5 : behind ? 1 : arrow ? .1 : part === 'body' ? .95 : r(1) < .5 ? .85 : .2;
   const face = mix(first, seg(-e[9] / Math.max(lean, .01), -.5, .4), seg(lean, .12, .42));
-  let s = t / ((limp ? .62 : arrow ? 1.45 : 1.12) * (.86 + .34 * r(2)));
+  let s = t / ((limp ? .62 : skull === 'under' ? .72 : arrow ? 1.45 : 1.12) * (.86 + .34 * r(2)));
   // an orc gets half way up again, and staggers on
   if (type === 'orc' && !limp) s -= .3 * Math.sin(Math.PI * seg(t, .34, .98));
   const x = clamp(s, 0, 1) * (FACE.length - 1.001), i = Math.floor(x), f = x - i;
@@ -94,16 +94,20 @@ export function lastBreath(e: ArrayLike<number>, t: number, seed: number, w: Las
   J[right ? LK : RK] += (down ? .35 : .7) * a; J[right ? LH : RH] -= .35 * a;
 }
 
-/** How far to raise the hips so that whichever comes first, a knee, a boot, the chest or the head, meets the floor and does not go through it. `root` carries the scale of the body. */
-export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, weight: number) {
-  joint(HIPS, root, 0, pelvis, 0, P[TP], P[TY], P[TR]); let legs = 9, trunk = 9;
+/** How far to raise the hips so that whichever comes first, a knee, a boot, the chest or the head, meets the floor and does not go through it. `root` carries the scale of the body, and is itself lifted while a warg has hold of it. */
+export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, weight: number, /** in the jaws of a warg */ held?: Fate, tick = 0) {
+  joint(HIPS, root, 0, pelvis, 0, P[TP], P[TY], P[TR]); let legs = 9, trunk = 9; const m = held?.maul, loose = m ? seg(tick, held!.off ? held!.tick : m.from + WRING, (held!.off ? held!.tick : m.from + WRING) + 18) : 1;
   const low = (m: THREE.Matrix4, x: number, y: number, z: number, thick: number) => { const e = m.elements; return e[1] * x + e[5] * y + e[9] * z + e[13] - thick * K; };
   for (const s of [-1, 1]) {
-    const right = s < 0; joint(THIGH, root, s * .105, pelvis + .01, 0, P[right ? RH : LH], 0, s * .05); joint(SHIN, THIGH, 0, -.41, 0, P[right ? RK : LK]);
+    const right = s < 0; if (loose < 1 && m!.part === (right ? 'legR' : 'legL')) continue; // that one is where the jaws are
+    joint(THIGH, root, s * .105, pelvis + .01, 0, P[right ? RH : LH], 0, s * .05); joint(SHIN, THIGH, 0, -.41, 0, P[right ? RK : LK]);
     legs = Math.min(legs, low(SHIN, 0, 0, 0, .065), low(SHIN, 0, -.42, -.05, 0), low(SHIN, 0, -.42, .15, 0)); trunk = Math.min(trunk, low(HIPS, s * .16, .42, 0, .1));
   }
   trunk = Math.min(trunk, low(HIPS, 0, .3, 0, .13), low(HIPS, 0, 0, 0, .12), low(HIPS, 0, .74, .02, .13));
-  const up = Math.max(.35, root.elements[5] / K), by = (floor - legs) * weight; return Math.max(by, floor - trunk > by ? Math.min(.25 * K, floor - trunk) : by) / up / K;
+  const up = Math.max(.35, root.elements[5] / K), by = (floor - legs) * weight, to = Math.max(by, floor - trunk > by ? Math.min(.25 * K, floor - trunk) : by);
+  // as long as it is dragged about it is only kept out of the ground, not set down on it, and straight up: along the spine it would slide away from the jaws
+  if (loose < 1) root.elements[13] += Math.max(0, floor - legs, to) * seg(tick, m!.from, m!.from + 8) * (1 - loose);
+  return to * loose / up / K;
 }
 const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 

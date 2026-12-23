@@ -31,7 +31,7 @@ import { pushOut, stepOver, type Trunks } from './overlog.ts';
 import { STUMPS, TUG, WRING, parted, type Fate, tossed } from './gore.ts';
 import { bitten, dying, lastBreath, settle, snapped, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
-import { SHIN, WRIST, gripHeight, haul, limbInto, muzzle, wring, type Hunt } from './bites.ts';
+import { SHIN, WRIST, gripHeight, haul, haulIn, limbInto, muzzle, wring, type Hunt } from './bites.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, HIP = 0.84;
 const lathe = (pts: [number, number][], n = 9, z = 1) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).scale(1, 1, z);
@@ -1047,6 +1047,11 @@ function fight(type: string, code: number, p: number, d: Duel, scale: number, se
     J[TY] -= recoil * .21;
   }
 }
+/** Moves the free hand onto the muzzle of the bear, shoving it off with a bent elbow, again and again. */
+function fendOff(hand: THREE.Vector3, arm: THREE.Matrix4, nose: THREE.Vector3, tick: number, weight: number, K: number) {
+  O.setFromMatrixPosition(arm); V1.copy(nose).sub(O); const far = V1.length() || 1;
+  V1.multiplyScalar(Math.min(far - .05 * K, (.46 + .05 * Math.sin(tick * .23)) * K) / far).add(O); hand.lerp(V1, weight);
+}
 const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
 
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
@@ -1189,6 +1194,7 @@ export class PeopleArt {
   readonly dogJaws = new Map<string,THREE.Matrix4>();
   /** The teeth of each warg, by its name. Wargs are drawn before anyone they hold. */
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
+  /** The muzzle of the bear that has the next person drawn on the ground. */ nose?: THREE.Vector3;
   /** What the warg about to be drawn has hold of. */
   hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** 1 while a dying body drops through the air. */ air = 0; /** How high over the ground whatever crushes them still is. */ over = 0; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0 };
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
@@ -1404,7 +1410,7 @@ export class PeopleArt {
     // Someone thrown down alive lies on the ground too, hands and weapon with him.
     const landed = down ? collapse(type, prog, root, seed) : lie(w, seg(flop, .3, 1), ticks, feet.elements), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
-    if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
+    if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m, root.elements[9] / scale);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
@@ -1522,16 +1528,11 @@ export class PeopleArt {
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
     if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - ease(prog * 60 / LIMP));
-    if (down && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (m && !m.dog ? ease((tick - (fate!.off ? fate!.tick : m.from + WRING)) / 18) : 1 - squash) * settle(R0, P, pelvis, floor, K, seg(Math.abs(R0.elements[5]) / K, .03, .71) * seg(prog, 0, .15) * (1 - seg(root.elements[13] - floor, .2, .6)));
+    if (down && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * settle(R0, P, pelvis, floor, K, seg(Math.abs(R0.elements[5]) / K, .03, .71) * seg(prog, 0, .15) * (1 - seg(root.elements[13] - floor, .2, .6)), m && !m.dog ? fate : undefined, tick);
     // The other parts are dyed brighter than the scanned bodies they stand in for.
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
-    if (m && !m.dog && tick < (fate!.off ? fate!.tick : m.from + WRING + 30) && (m.part === 'body' || m.part === 'head') && this.jaws.has(m.by)) {
-      // The neck of a warg reaches only so far. The rest of the way the victim is hauled to the teeth.
-      T.setFromMatrixPosition(this.jaws.get(m.by)!); O.set(0, m.part === 'head' ? .62 : .42, 0).applyMatrix4(PV); T.sub(O); T.y = clamp(T.y, -.14 * K, .1 * K);
-      const far = T.length(), by = ease((tick - m.from) / 6) * (1 - ease((tick - m.from - WRING) / 30)) * Math.max(0, far - .1 * K) / (far || 1); T.multiplyScalar(by);
-      R0.premultiply(M3.makeTranslation(T.x, T.y, T.z)); PV.premultiply(M3);
-    }
+    if (m && !m.dog) haulIn(R0, PV, pelvis, fate!, this.jaws.get(m.by), w.stance.hauled, tick, K);
     let gait: Gait | undefined, solved = false; const hauling = !!bar && code === ANIM.carry && type === 'ladder', load = hauling ? LOADS.ladder : type !== 'villager' ? undefined : code === ANIM.carry ? LOADS.sack : code === ANIM.water ? LOADS.bucket : undefined;
     // A body in two halves has nothing left to stride with.
     // the last stride leaves a falling body soon, or it would push the boots into the ground
@@ -1776,7 +1777,7 @@ export class PeopleArt {
       const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'), into = grip || (!!m && !apart && m.part === (r ? 'armR' : 'armL')) ? this.jaws.get(m!.by) : undefined; if (into) TEETH.setFromMatrixPosition(into); if (grip && into) { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); knee = mix(knee, limbInto(M1, .41, SHIN, TEETH, V1.setFromMatrixColumn(feet, 2), 1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
       else if (grip) joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip - 0.75 * ease((tick - m.from) / 8), 0, s * 0.05);
       else if (landed && floor !== undefined) landBoot(M1, knee, floor, K, down ? landed * seg(prog, .31, 1.13) : 0, mix(seg(landed, 0, .1), 1, squash));
-      knee = easeLimb(w.stance.limbs[r ? 0 : 1], M1, R0, solved && !grip ? bendOf(M1, LEG[r ? 0 : 1].shin) : knee, tick, squash > .5 && down ? LIMP : undone);
+      knee = easeLimb(w.stance.limbs[r ? 0 : 1], M1, R0, solved && !grip ? bendOf(M1, LEG[r ? 0 : 1].shin) : knee, tick, squash > .5 && down ? LIMP : undone, into ? 3 : 1);
       if (halved && actor) { HALF[r ? 0 : 2].copy(M1); actor.bone(r ? 4 : 8, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.set(1, 0.02, 1))); }
       else if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
@@ -1816,6 +1817,7 @@ export class PeopleArt {
         joint(M2, M1, 0, -UA, 0, bend);
         T.set(0, -FA, 0).applyMatrix4(M2);
         T.y = mix(T.y, floor + K * (r && type === 'troll' ? .16 : .085), laid);
+        if (!r && shoves < 1 && this.nose) fendOff(T, M1, this.nose, tick, (1 - shoves) * seg(flop, .2, .9), K);
         bend = reach(M1, PV, s, T.applyMatrix4(INV.copy(PV).invert()), shoulder, laid);
       }
       if (!r && holding) {
@@ -1838,7 +1840,7 @@ export class PeopleArt {
       }
       if (share) swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest', share);
       if (follows && !caught) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
-      if (gone !== arm) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone);
+      if (gone !== arm) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone, into ? 3 : 1);
       const bare = !!actor && gone === arm; if (bare) { joint(M3, M1, 0, -0.02, 0).scale(SV.setScalar(1.5)); this.raw(M3); M1.scale(SV.setScalar(1e-3)); }
       if (actor) actor.bone(r ? 2 : 6, M1);
       else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);

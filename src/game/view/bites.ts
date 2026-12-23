@@ -83,4 +83,26 @@ export function limbInto(upper: THREE.Matrix4, a: number, b: number, target: THR
   goal.setFromRotationMatrix(basis.makeBasis(X, Y, Z)); upper.decompose(at, was, size); upper.compose(at, was.slerp(goal, weight), size);
   return knee * bend;
 }
+/** The neck of a warg reaches only so far, and an arm or a leg too. The rest of the way the whole body is hauled to the teeth, and when they let go it sinks back.
+    `last` keeps how far, because the jaws run off with what they tore. ponytail: a jump into the half second after that shows the body without it. */
+export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number, f: Fate, jaws: THREE.Matrix4 | undefined, last: { by: THREE.Vector3; tick: number }, tick: number, K: number) {
+  const m = f.maul!, end = f.off ? f.tick : m.from + WRING, limb = m.part !== 'body' && m.part !== 'head', side = m.part[3] === 'R' ? -1 : 1;
+  if (tick < end) {
+    if (!jaws) return; R.setFromMatrixPosition(jaws);
+    if (!limb) G.set(0, m.part === 'head' ? .62 : .42, 0).applyMatrix4(chest); else if (m.part[0] === 'l') G.set(side * .105, pelvis, 0).applyMatrix4(root); else G.set(side * .25, .48, 0).applyMatrix4(chest);
+    R.sub(G); const up = clamp(R.y, limb ? 0 : -.14 * K, .1 * K), free = (!limb ? .07 : m.part[0] === 'l' ? .41 + SHIN - .01 : .27 + WRIST) * K;
+    if (limb) { const far = Math.hypot(R.x, R.z), flat = Math.sqrt(Math.max(0, free * free - R.y * R.y)); R.y = Math.min(up, Math.max(0, R.y - free)); const by = Math.max(0, far - flat) / (far || 1); R.x *= by; R.z *= by; }
+    else { R.y = up; const far = R.length(); R.multiplyScalar(Math.max(0, far - free) / (far || 1)); }
+    R.multiplyScalar(smooth(tick, m.from, m.from + 6));
+    // the body is heavy: it comes after the head that shakes it
+    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? 1 - .72 ** since : 1); R.copy(last.by); last.tick = tick;
+    if (m.part[0] === 'a') {
+      // and an arm keeps the teeth out of the ribs
+      X.setFromMatrixPosition(jaws).sub(R); G.setFromMatrixPosition(chest); Y.set(0, .45, 0).applyMatrix4(chest).sub(G); Z.subVectors(X, G);
+      Z.addScaledVector(Y, -clamp(Z.dot(Y) / Y.lengthSq(), 0, 1)); const near = Z.length(), off = .18 * K; if (near < off) R.addScaledVector(Z.setY(0).normalize(), near - off);
+      last.by.copy(R);
+    }
+  } else if (Math.abs(last.tick - end) < 2.5) R.copy(last.by).multiplyScalar(1 - smooth(tick, end, end + 30)); else return;
+  root.premultiply(basis.makeTranslation(R.x, R.y, R.z)); chest.premultiply(basis);
+}
 const goal = new THREE.Quaternion(), was = new THREE.Quaternion(), basis = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3();
