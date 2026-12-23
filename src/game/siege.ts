@@ -2,7 +2,7 @@ import { chapter } from '../sim/campaign.ts';
 import { campaignYard, type Journey } from './campaign/journey.ts';
 // The siege a player sets up in Sandbox and Simulator, and reading saved or shared designs of any age. Pure, no store.
 import {
-  cableError, wireError, cleanRig, fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
+  SANDBOX_TEAM_LIMIT, blueprintUnitLimit, cableError, wireError, cleanRig, fastenKinds, isWood, pairKey, parseBlueprint, placementError, pruneFastenings, unitError,
   type Blueprint, type Box, type EngineSpec, type Kind, type Piece, type Scenario, type Unit, type Weather,
 } from '../sim/model.ts';
 import type { Build } from '../sim/fortifications.ts';
@@ -39,7 +39,7 @@ export interface Siege {
   /** true when the run ends once the bell is taken */
   bell: boolean; duration: number; weather: Weather; stones: Stones | null;
 }
-export const LIMIT = { people: 45, engines: 5, pieces: 400 };
+export const LIMIT = { people: SANDBOX_TEAM_LIMIT, engines: 5, pieces: 400 };
 export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
 export const SIEGE0: Siege = {
   people: Object.fromEntries(TROOPS.map(t => [t, t === 'footman' ? 8 : 0])) as Siege['people'], waves: 1, gap: 12,
@@ -152,7 +152,7 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
       pieces.push(...fitted.pieces.slice(pieces.length));
     } catch { /* Only discard the assembly whose anchors no longer fit. */ }
   }
-  for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, 60)) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
+  for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, blueprintUnitLimit(s))) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
   const kind = new Map(pieces.map(p => [p.id, p.kind])), seen = new Set<string>();
   const ties = (Array.isArray(raw.fastenings) ? raw.fastenings : []).filter(f => {
     if (!f || typeof f.id !== 'string' || !kind.has(f.a) || (f.b !== 'ground' && !kind.has(f.b))) return false;

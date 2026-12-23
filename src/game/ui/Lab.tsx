@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { UNIT_SPEC, type Fighter } from '../../sim/model.ts';
+import { defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
 import { COMPANIES } from '../../sim/roster.ts';
 import { painted, portrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
@@ -44,10 +44,11 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
           if (!next && isUnitTool(tool)) pickTool('select');
         }} />
         <div className="row">
-          {defending ? <span>Pick a defender, then click in the yard.</span> :
+          {defending ? <span className="num">{defenderCount(bp.units)} / {LIMIT.people} with riders</span> :
             <><span className="num">{n} / {LIMIT.people} with crew</span><button type="button" className="btn" disabled={!n}
               onClick={() => put({ people: Object.fromEntries(TROOPS.map(t=>[t,0])) as Siege['people'], engines:[] })} title="Remove all attacking troops and siege engines">Clear army</button></>}
         </div>
+        <span className="dim">{defending ? 'Pick a defender, then click in the yard.' : 'Shift-click + to add 5 at once.'}</span>
         <div className="companies" role="group" aria-label="Troop group">
           {COMPANIES.map(({name,kinds},i)=>{
             const total = kinds.reduce((sum:number,t)=>sum+count(t),0);
@@ -64,7 +65,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
             title={spec.blurb} aria-pressed={tool===t} onClick={()=>pickTool(tool===t?'select':t)}>
             {badge}<span>{spec.name}</span><b className="num">{count(t)||'+'}</b>
           </button> :
-            <Count key={t} icon={t} badge={badge} label={a.many[0].toUpperCase()+a.many.slice(1)} value={x.people[t]}
+            <Count key={t} shiftStep={5} icon={t} badge={badge} label={a.many[0].toUpperCase()+a.many.slice(1)} value={x.people[t]}
               max={x.people[t]+Math.floor(Math.max(0,room)/heads(t))} go={v=>put({people:{...x.people,[t]:v}})} />;
         })}
       </div>

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
-import { headcount, LIMIT, readSiege, siegeScenario, TROOPS } from '../src/game/siege.ts';
+import { fit, headcount, LIMIT, readSiege, siegeScenario, TROOPS } from '../src/game/siege.ts';
 import { ordersFor } from '../src/game/story.ts';
 import { plan } from '../src/sim/layout.ts';
-import { DORNAK_RIDERS, parseBlueprint, UNIT_SPEC, unitError, type Fighter } from '../src/sim/model.ts';
+import { defenderCount, DORNAK_RIDERS, parseBlueprint, UNIT_SPEC, unitError, type Fighter } from '../src/sim/model.ts';
 import { FIGHTERS } from '../src/sim/roster.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { Simulation } from '../src/sim/sim.ts';
@@ -43,6 +43,25 @@ test('saved attacker timing is stable, including multi-wave and mounted crew lim
   const many=readSiege({people:{dornak:100,knight:100},engines:[]});
   assert.equal(headcount(many),LIMIT.people);
   assert.equal(many.people.dornak,Math.floor(LIMIT.people/(1+DORNAK_RIDERS)));
+});
+
+test('large Sandbox teams survive saving, ground edits and wave splits with crew counted',()=>{
+  const siege=readSiege({large:true,people:{footman:999},engines:[{type:'catapult',at:0}],waves:3});
+  const s=siegeScenario(siege);
+  assert.equal(headcount(siege),LIMIT.people);
+  assert.equal(s.groups.reduce((sum,g)=>sum+g.count,0),LIMIT.people-2);
+  assert.deepEqual(readSiege(JSON.parse(JSON.stringify(siege))),siege);
+
+  const bp=plan(s,[],null,Array.from({length:LIMIT.people},(_,i)=>['guard',i%24-11.5,Math.floor(i/24)-5]));
+  assert.ok(bp.units.length>60);
+  assert.deepEqual(parseBlueprint(JSON.parse(JSON.stringify(bp)),{sandbox:s}).units,bp.units);
+  assert.deepEqual(fit(bp,s).units,bp.units);
+  const first=bp.units[0];
+  assert.equal(unitError(first,[],bp.units,s),null);
+  assert.match(unitError({...first,id:'guard-999'},[],bp.units,s)!,/room for/);
+  const mount={...first,id:'dornak-1',kind:'dornak' as const};
+  assert.equal(defenderCount([mount]),1+DORNAK_RIDERS);
+  assert.match(unitError(mount,[],bp.units.slice(DORNAK_RIDERS),s)!,/including riders/);
 });
 
 function battle(home:Fighter,raid:Fighter) {

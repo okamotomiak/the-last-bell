@@ -225,6 +225,7 @@
 .sandbox-roster .place-defender b { margin-left: auto; }
 .sandbox-roster img { object-fit: contain; flex: none; }
 .sandbox-roster .count { gap: 4px; }
+.sandbox-roster .count output { min-width: 3ch; }
 .sandbox-roster .count span { line-height: 1.08; }
 :is(.sandbox-roster,.siege-costs) .team-diamond, :is(.sandbox-roster,.siege-costs) .team-circle { display: inline-block; width: .62em; height: .62em; margin-inline: 2px 4px; border: 2px solid #48e7cb; border-radius: 50%; box-shadow: 0 0 0 1px #152323; }
 :is(.sandbox-roster,.siege-costs) .team-diamond { border-radius: 0; border-color: #ff7954; rotate: 45deg; }
