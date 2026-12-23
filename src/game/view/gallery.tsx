@@ -168,18 +168,18 @@ function limbs(o: Partial<Scenario>, only: string) {
   const at = (t: number) => path.get(Math.max(0, Math.min(path.size - 1, Math.round(tickOf(t) / SAMPLE))))!, end = plan.find(p => p[1] === 'down')?.[0];
   const id = g.body('unit', 'golem', 'raid', [r, h, r], [0, feet, 0], 0, (t, a) => { const [z, code] = at(t); a[2] = z; a[8] = code; a[9] = t < 1 ? 1 : .55; if (end !== undefined && t >= end) a[9] = 0; });
   for (const [t, part] of lose) {
-    const arm = part.startsWith('arm'), s = part.endsWith('L') ? 1 : -1, [out, up, fore, tilt] = HANGS[arm ? 'arm' : 'leg'], R = arm ? .4 : .42, from: V3 = [s * out, up, at(t)[0] + fore], vel: V3 = arm ? [s * 1.5, .7, -3.2] : only === 'trap' ? [-.2, 3.4, -6] : [s * 2.2, 3.2, -4.4]; // a log from ahead knocks it out behind
+    const arm = part.startsWith('arm'), s = part.endsWith('L') ? 1 : -1, [out, up, fore, tilt] = HANGS[arm ? 'arm' : 'leg'], R = arm ? .4 : .42, from: V3 = [s * out, up, at(t)[0] + fore], vel: V3 = arm ? [s * 2, 2.2, -5.4] : only === 'trap' ? [-.2, 3.4, -6] : [s * 2.2, 3.2, -4.4]; // a log from ahead knocks it out behind
     g.wound(t, id, part, only === 'armshot' ? 'bolt' : 'blow', { off: true, yaw: Math.PI, by: '' });
     g.extra.push({ b: { slot: 0, id: `limb-${part}-${id}`, parent: id, kind: 'boulder', dims: [R, 0, 0], born: tickOf(t), died: Infinity, frame: false, cut: [false, false], side: 'raid' }, a: [...from, 0, 0, Math.sin(s * tilt / 2), Math.cos(s * tilt / 2), 0, 0, 1], f: (now, a) => {
       const T = Math.max(0, now - t), T1 = (vel[1] + Math.sqrt(vel[1] ** 2 + 19.6 * (up - R))) / 9.8, u = Math.min(T, T1), slide = 1 - Math.exp(-Math.max(0, T - T1) * 3), far = u + slide * .22;
       a[0] = from[0] + vel[0] * far; a[1] = Math.max(R, from[1] + vel[1] * u - 4.9 * u * u); a[2] = from[2] + vel[2] * far; tip(a, [-1, 0, 0], (Math.PI / 2 + (arm ? 0 : Math.PI)) * Math.min(1, u / T1) ** .9);
     } });
-    g.at(t, 'part', id, [from[0], from[1], from[2]], 1500, 'x'); if (!arm) g.at(t + ACT.crash * .4 / HZ, 'slam', id, [0, 0, at(t)[0] + 1.4], .7);
+    g.at(t, 'part', id, arm ? [s * 1.4, 3.4, from[2]] : [from[0], from[1], from[2]], 1500, 'x'); if (!arm) g.at(t + ACT.crash * .4 / HZ, 'slam', id, [0, 0, at(t)[0] + 1.4], .7);
   }
   if (only === 'armshot') {
     g.engine('ballista', 'home', 1.4, 12, 180, cyc(4, .4));
-    for (const [t, part] of [[1, 'armL'], [3, 'armL'], [10, 'armR']] as const) { const x = part === 'armL' ? 1.78 : -1.78, z1 = at(t)[0] + 1.25, T = (12 - z1) / 34; // the point of the bolt on the elbow
-      if (t === 1) g.wound(t, id, part, 'bolt'); g.body('bolt', undefined, 'home', [.05, 1.3, .05], [0, 0, 0], 0, (now, a) => { const u = Math.min(1, (now - t + T) / T); a[0] = 1.4 + (x - 1.4) * u; a[1] = 1.2 + 1.6 * u; a[2] = 12 + (z1 - 12) * u; a[3] = -Math.SQRT1_2; a[4] = a[5] = 0; a[6] = Math.SQRT1_2; }, { born: tickOf(t - T), died: tickOf(t) }); }
+    for (const [t, part] of [[1, 'armL'], [3, 'armL'], [10, 'armR']] as const) { const x = part === 'armL' ? 1.45 : -1.45, z1 = at(t)[0] + .7, T = (12 - z1) / 30; // the point of the bolt in the shoulder joint
+      if (t === 1) g.wound(t, id, part, 'bolt'); g.body('bolt', undefined, 'home', [.05, 1.3, .05], [0, 0, 0], 0, (now, a) => { const u = Math.min(1, (now - t + T) / T); a[0] = 1.4 + (x - 1.4) * u; a[1] = 1.2 + 2.2 * u; a[2] = 12 + (z1 - 12) * u; a[3] = -Math.SQRT1_2; a[4] = a[5] = 0; a[6] = Math.SQRT1_2; }, { born: tickOf(t - T), died: tickOf(t) }); }
   }
   if (only === 'mangonel' || only === 'death') for (const [t, part] of lose) { const arm = part.startsWith('arm'), x = (arm ? 1.75 : 1.05) * (part.endsWith('L') ? 1 : -1), y = arm ? 2.8 : 1.2, z1 = at(t)[0] + (arm ? .15 : .5), T = 1.6, z0 = 14; g.body('boulder', undefined, 'home', [.2, 0, 0], [0, 0, 0], 0, (now, a) => { const u = Math.min(T, now - t + T), late = Math.max(0, now - t); a[0] = x * .4 + (x * .6) * (u / T); a[1] = Math.max(.2, 1.4 + (y - 1.4 + 4.9 * T * T) * (u / T) - 4.9 * u * u - 4.9 * late * late); a[2] = z0 + (z1 - z0) * (u / T) + Math.min(late, .7) * 2.2; }, { born: tickOf(t - T) }); }
   if (only === 'mangonel' || only === 'death') g.engine('mangonel', 'home', 0, 14, 180, cyc(5, .3));
