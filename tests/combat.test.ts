@@ -200,11 +200,12 @@ test('one of the dead throws his shoulders into a blow, and the other hand comes
   assert.ok(Math.abs(right - left) >= 8, `the hands are highest at ${right} and ${left} hundredths`);
 });
 
-test('the dead go for him in three ways: with one arm flung out and the other back, with the teeth, and with both hands', () => {
-  const at = (seed: number) => { hunger(.55, seed, 0, 0, 0); return { near: Math.min(J[RX], J[LX]), far: Math.max(J[RX], J[LX]), head: J[HP] + J[TP] }; }, all = Array.from({ length: 40 }, (_, i) => at(i / 40 + .003));
-  const lone = all.filter(a => a.near < -1 && a.far > .4), both = all.filter(a => a.far < -.6), heads = all.map(a => a.head), wide = Math.max(...heads) - Math.min(...heads);
+test('the dead go for him in three ways: with one arm ahead of the other, with the teeth, and with both hands, and no arm stands out behind the back', () => {
+  const at = (seed: number) => { hunger(.62, seed, 0, 0, 0); return { near: Math.min(J[RX], J[LX]), far: Math.max(J[RX], J[LX]), head: J[HP] + J[TP] }; }, all = Array.from({ length: 40 }, (_, i) => at(i / 40 + .003));
+  const lone = all.filter(a => a.near < -1 && a.far - a.near > .3), both = all.filter(a => a.far - a.near < .3), heads = all.map(a => a.head), wide = Math.max(...heads) - Math.min(...heads);
   assert.ok(lone.length > 7 && both.length > 7, `${lone.length} with one arm and ${both.length} with both of ${all.length}`);
   assert.ok(wide > .4, `the heads are only ${wide} apart`);
+  for (let i = 0; i < 40; i++) for (let p = 0; p < 1; p += .05) { hunger(p, i / 40 + .003, 0, 0, 0); const behind = Math.max(J[RX], J[LX]) + J[TP]; assert.ok(behind < .3, `an arm ${behind.toFixed(2)} behind the back at ${p.toFixed(2)}`); }
 });
 
 test('behind a big shield it is the hips and not the wrist that carry a blow', () => {
