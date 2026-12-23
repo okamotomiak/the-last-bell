@@ -26,8 +26,8 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.bad = seed * 997 % 1 > .5 ? 1 : 0; // the same as in tread
     // One drags a leg, the next keeps it stiff and swings it round, and some do a little of both.
     own.drag = (.5 + .4 * b) * go; own.stiff = (.03 + (1 - b) * .07) * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
-    own.drop = (.03 + .04 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = .7 * go;
-    own.pitch += mix(.12, .36, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .1 * trait(seed, 7)) * go; own.rock = .1 * go;
+    own.drop = (.1 + .05 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = 1 * go;
+    own.pitch += mix(.04, .52, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .16 * trait(seed, 7)) * go; own.rock = .1 * go;
     own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.18 + .32 * trait(seed, 9)); own.nod = mix(-.3, .3, trait(seed, 10));
   } else if (TRAINED.has(type)) {
     own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;

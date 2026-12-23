@@ -357,7 +357,7 @@ test('a dog that bites shakes its head, not its whole body, and hops back as it 
     was=q;const w=side(h)-side(q);left=Math.min(left,w);right=Math.max(right,w);
   }
   assert.ok(slide<.06,'the body slides sideways '+slide.toFixed(3)+' m in a tick');
-  assert.ok(right-left>.1,'the head swings '+(right-left).toFixed(2)+' m');
+  assert.ok(right-left>.18,'the head swings '+(right-left).toFixed(2)+' m');
   const back=far(hit.tick+24)-far(hit.tick);
   assert.ok(back>.4,'it hops back '+back.toFixed(2)+' m');
 });
@@ -412,4 +412,14 @@ test('a dog that is cut throws its head aside, and a man under a bear starts as 
   assert.ok(cut>.08,'its head goes '+cut.toFixed(2)+' m aside');
   const jolt=(age:number)=>struggle({tick:800,from:0,to:1,start:100,result:'hit',bear:'maul'} as never,100+age)!.jolt;
   assert.ok(jolt(60)<.4 && jolt(BEAR.first+3)>.9 && jolt(90)<.2 && jolt(BEAR.last+3)>.9);
+});
+
+test('the back of a dog bends and stretches with every bound, on the way out of its pen too',async()=>{
+  const bend:number[]=[];
+  for(const v of [2.4,4.85]){
+    const s=await stage('dog',line('dog',v)),{at,id}=s.motion.rig('dog',s.mesh),a:number[]=[];
+    for(let t=200;t<280;t++){s.draw(t);a.push((at[id.chest].clone().sub(at[id.spine2])).angleTo(at[id.spine2].clone().sub(at[id.pelvis]))*57.3)}
+    bend.push(Math.max(...a)-Math.min(...a));
+  }
+  assert.ok(bend[0]>5&&bend[1]>30,'the back bends '+bend.map(x=>x.toFixed(1))+' degrees');
 });

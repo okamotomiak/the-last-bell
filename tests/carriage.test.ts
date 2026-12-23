@@ -80,7 +80,6 @@ test('runners stand tall over the pushing leg, the sword arm swings, and the axe
     art.draw('orc' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.4, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t);
     if (t > 90) high.push(walk.pose[GY]);
   }
-  if (process.env.SHOW) console.log(hips, low, arms, wide(high));
   assert.ok(hips > .815 && low > .78, `hips of footmen at ${hips}, of orcs at ${low}`);
   assert.ok(arms > 26, `the sword arm swings ${arms}`);
   assert.ok(wide(high) > .06, `the axe goes up and down ${wide(high)}`);
@@ -167,4 +166,14 @@ test('an arm comes to rest with the legs when someone stops, without a snap', ()
     const jerk = Math.max(...arms.slice(2).map((a, i) => Math.abs(a - 2 * arms[i + 1] + arms[i])));
     assert.ok(jerk < 6, `the arm jerks by ${jerk} degrees`);
   }
+});
+
+test('one of the dead goes almost upright, another bent double, and they limp more than they bounce', () => {
+  const dead = [.05, .13, .29, .41, .57, .68, .83, .95].map(x => go('zombie' as Kind, x, 260, () => 2.04).slice(90)), leans = dead.map(m => mean(m.map(x => x.lean)));
+  // What both steps of a stride have in common is a bounce, where they differ is a limp.
+  const parts = dead.map(m => {
+    const h = m.map(x => x.hips), off = (T: number) => mean(h.slice(0, 80).map((x, i) => Math.abs(x - h[i + T]))); let T = 30; for (let n = 30; n < 88; n++) if (off(n) < off(T)) T = n;
+    const half = T >> 1, pair = h.slice(0, T).map((x, i) => [x + h[i + half], x - h[i + half]]); return [wide(pair.map(x => x[0])) / 2, wide(pair.map(x => x[1])) / 2];
+  }), bounce = mean(parts.map(x => x[0])), limp = mean(parts.map(x => x[1]));
+  assert.ok(wide(leans) > 15, `leans ${leans}`); assert.ok(limp > .12 && bounce < .04, `limps ${limp} and bounces ${bounce}`);
 });

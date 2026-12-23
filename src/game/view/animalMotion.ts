@@ -471,7 +471,7 @@ export class AnimalMotion {
       p.y += q.lift * drive; p.yaw += q.twist * drive * .7; p.bend += q.twist * drive * .8;
       // Holding on: the shake starts at the skull, runs down the neck and rocks the shoulders after it.
       const beat = (late: number) => Math.sin((q.t - 1 - late) * .62) * -q.side * q.hold * s(q.t, 2, 6) * drive * thrash;
-      p.headYaw += .46 * beat(0); p.headRoll += .34 * beat(.6); p.neckYaw += .22 * beat(1); p.bend += .2 * beat(1.8); p.roll += .1 * beat(2.4);
+      p.headYaw += .6 * beat(0); p.headRoll += .4 * beat(.6); p.neckYaw += .36 * beat(1); p.bend += .28 * beat(1.8); p.roll += .15 * beat(2.4);
       // It drags with its haunches, down and back over planted hind paws.
       add(p, rig, DOG.brace, .7 * q.pull * drive);
       p.jaw += (.95 * q.jaw * drive) * (1 - p.jaw) - p.jaw * .55 * q.hold * (1 - q.jaw);
