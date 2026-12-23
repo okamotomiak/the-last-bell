@@ -134,3 +134,10 @@ test('without a head they go over stiff, with a broken neck they fold sideways',
   const upright = new Matrix4().elements, shape = (skull: 'gone' | 'neck', seed: number) => { J.fill(0); dying(upright, .35, 'footman', seed, { part: 'head', how: 'blow', yaw: Math.PI }, 1, skull); return Float32Array.from(J); }, apart = (a: Float32Array, b: Float32Array) => a.some((v, i) => Math.abs(v - b[i]) > .25);
   for (const seed of [.1, .4, .7]) assert.ok(apart(shape('gone', seed), shape('neck', seed)), 'the same death'); assert.ok(apart(shape('neck', .2), shape('neck', .8)), 'always the same side');
 });
+test('nobody without a head, or with a broken neck, is heard gasping as they land', () => {
+  let n = 0; for (let t = 60; t < 90; t++) {
+    const r = fall('head'); r.bodies.push({ ...r.bodies[0], slot: 1, id: 'k', kind: 'boulder', type: undefined }); r.events[0].tick = r.wounds![0].tick = t; Object.assign(r.wounds![0], { by: 'k', how: 'blow' });
+    const all = deathSounds(r, t, 180, true).map(s => s.name); if (!fateAt(r, 'a', 180)) continue; n++; assert.deepEqual(all, ['thud']);
+  }
+  assert.ok(n > 20);
+});

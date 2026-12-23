@@ -93,7 +93,9 @@ test('jaws hold still, then jerk both ways for a second, and the beast stays by 
   for (let t = 60; t < 60 + HOLD; t++) assert.equal(wring(f, t), 0);
   for (let t = 60 + HOLD + 1, was = 0; t < 60 + WRING; t++) { const now = Math.sign(Math.round(wring(f, t) * 9)); if (now && now !== was) swings.push(was = now); }
   assert.deepEqual(swings, [1, -1, 1, -1, 1, -1, 1, -1]); assert.ok(WRING - HOLD >= 60 && WRING - HOLD <= 72);
-  const h = hunting(r, 'w', 1, 90)!; assert.ok(h.holding && Math.abs(h.dz + 0.5) < 0.01, `drawn ${h.dz} from where the battle has it`);
+  const h = hunting(r, 'w', 1, 90)!; assert.ok(h.holding && Math.abs(h.dz + 0.5) < 0.12, `drawn ${h.dz} from where the battle has it`);
+  // it backs off with whoever it holds, and lurches as the limb gives
+  const pulled = hunting(r, 'w', 1, 60 + WRING - 1)!.dz, free = hunting(r, 'w', 1, 60 + WRING + 7)!.dz; assert.ok(pulled > -.25, `dragged only ${pulled + .5} m`); assert.ok(free > pulled + .15, `lurches ${free - pulled} m`);
   // the held limb reaches the teeth exactly
   const leg = new Matrix4().makeTranslation(0, 0.85, 0), at = new Vector3(0.1, 0.42, 0.3), knee = limbInto(leg, 0.41, 0.2, at, new Vector3(0, 0, 1), 1, 1, 1);
   const v = new Vector3(0, -0.2, 0).applyMatrix4(leg.multiply(new Matrix4().makeTranslation(0, -0.41, 0)).multiply(new Matrix4().makeRotationX(knee))); assert.ok(v.distanceTo(at) < 0.001, `${v.distanceTo(at)} m from the teeth`);

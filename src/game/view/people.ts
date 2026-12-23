@@ -566,6 +566,11 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
 }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
 const PARTED = .14;
+/** The upper half is off the legs in four ticks, and from then on nothing holds it up: it falls as fast as anything does, whatever the battle still has of the body standing. */
+function dropped(f: Fate, y: number, tick: number, K: number) {
+  const t = tick - f.tick, u = clamp(t / 32, 0, 1), up = y + (f.driven ? .25 : .22) * u * (1 - u) + PARTED * ease(t / 4) * (1 - ease((t - 5) / 18)), g = f.at?.[1]; if (g === undefined || t < 5) return up;
+  return Math.min(up, Math.max(g + .2 * K, g + 1.05 * K - 4.9 * ((t - 5) / 60) ** 2));
+}
 /** Whoever a warg lets go of is on their knees already: this many seconds into the way down. */
 const KNELT = .4;
 /** How high a body lies that nothing weighs on. */
@@ -1230,7 +1235,7 @@ export class PeopleArt {
   private letGo(at: THREE.Matrix4, f: Fate, K: number, i: number, lay: number, roll: number, spin: number) {
     // whoever drops from a height keeps hold of it until they hit the ground
     const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
-    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats;
+    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung;
     const u = ease((this.tick - LET.tick) / 6); this.thrown(M3, LET, (falls ? .25 : .85) * K, K, i, lay, falls ? .3 : .85, roll, falls ? 0 : spin);
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV);
   }
@@ -1243,20 +1248,23 @@ export class PeopleArt {
   }
   /** Knocked over the way the weight was going, sooner than the battle tips them: a log sweeps the legs along with it, a deck comes straight down. It ends where the battle leaves them. */
   private laid(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), ease((on - 6) / 44)));
+    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? ease((on - 6) / 44) : 0)); // nothing but the deck itself lays them down under it;
     return this.tipped(feet, floor, K, Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0), by);
   }
-  /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off. */
+  /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off.
+      One that has an arm drags them over onto the side of that arm. Whoever is down stays down, also when the battle still has them half on their feet. */
   private felled(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const m = f.maul; if (!m || m.dog || m.part[0] !== 'l') return feet; const end = f.off ? f.tick : m.from + WRING;
-    return this.tipped(feet, floor, K, m.toward + PI, seg(this.tick, m.from + 5, m.from + 33) * (1 - seg(this.tick, end, end + 45)));
+    const m = f.maul; if (!m || m.dog || m.part === 'body' || m.part === 'head') return feet; const end = f.off ? f.tick : m.from + WRING, e = feet.elements, arm = m.part[0] === 'a', up = e[5] / Math.hypot(e[4], e[5], e[6]);
+    const held = Math.sin((f.at?.[3] ?? 0) + (m.part[3] === 'L' ? PI / 2 : -PI / 2) - m.toward) < 0 ? -1 : 1;
+    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from + (arm ? 3 : 5), m.from + (arm ? 44 : 33)) * Math.max(1 - seg(this.tick, end, end + 45), seg(up, .1, .5) * (1 - seg(this.tick, end + 60, end + 150))), arm);
   }
   /** Laid down by this much, the head towards `a`. */
-  private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number) {
+  private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number, /** straight that way, whatever the battle does with them */ held = false) {
     if (by <= 0) return feet;
     const e = feet.elements, tall = .9 * K, up = V1.set(e[4], e[5], e[6]).normalize(), x = e[12] + up.x * tall, z = e[14] + up.z * tall;
+    const own = held ? .1 : 2, lead = held ? 1 : .3 * (1 - by);
     // the head falls towards the log that takes the feet, or away from a rock
-    T.set(up.x * 2 + Math.sin(a) * .3 * (1 - by), .001, up.z * 2 + Math.cos(a) * .3 * (1 - by)); if (T.x * T.x + T.z * T.z < 1e-4) T.set(Math.sin(a), 0, Math.cos(a)); T.setY(0).normalize();
+    T.set(up.x * own + Math.sin(a) * lead, .001, up.z * own + Math.cos(a) * lead); if (T.x * T.x + T.z * T.z < 1e-4) T.set(Math.sin(a), 0, Math.cos(a)); T.setY(0).normalize();
     const tip = Math.acos(clamp(up.dot(T), -1, 1)) * by, axis = V2.crossVectors(up, T); if (axis.lengthSq() < 1e-6) return feet;
     LAID.makeRotationAxis(axis.normalize(), tip); LAID.multiply(M3.makeTranslation(-x, -(e[13] + up.y * tall), -z));
     const high = mix(e[13] + up.y * tall, Math.min(e[13] + up.y * tall, floor + .17 * K), by); return LAID.premultiply(M3.makeTranslation(x, high, z)).multiply(feet);
@@ -1394,7 +1402,7 @@ export class PeopleArt {
       w.yaw = yaw; w.free = free;
     }
     // whatever weighs on them, they go down before it and lie flat, and only then are they pressed
-    const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) : 0;
+    const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) * ease((tick - (fate.pressed ?? -9)) / 9) : 0;
     if (fate && floor !== undefined && type !== 'warg') feet = fate.flat ? this.laid(feet, floor, fate, scale) : this.felled(feet, floor, fate, scale);
     const root = feet; if (fate?.flat && floor !== undefined) { const on = tick - fate.tick - (fate.slow ?? 0); feet = this.pressed(feet, floor, squash * fate.flat * (ease(on / 10) + .16 * Math.sin(PI * clamp((on - 4) / 16, 0, 1)))); }
     this.mine = this.rehearsing ? '' : owner ?? '';
@@ -1648,7 +1656,7 @@ export class PeopleArt {
       // The legs hang from the feet and the chest from PV, so the cut is just PV leaving.
       const e = R0.elements, u = clamp((tick - fate.tick) / 32, 0, 1), a = (fate.at?.[3] ?? Math.atan2(e[8], e[10])) + fate.yaw, far = (fate.driven ? 2.1 : 1.15) * K * (1 - (1 - u) ** 2);
       joint(M2, R0, 0, pelvis + 0.01, 0).scale(SV.set(1.08, 1, 0.84)); this.put('waist', M2, null);
-      const p = PV.elements, x = p[12], y = p[13], z = p[14]; PV.premultiply(M3.makeRotationY((fate.yaw < 0 ? -1 : 1) * 1.25 * u)).setPosition(x + Math.sin(a) * far, y + (fate.driven ? 0.25 : 0.22) * u * (1 - u) + PARTED * ease((tick - fate.tick) / 4) * (1 - ease((tick - fate.tick - 5) / 18)), z + Math.cos(a) * far);
+      const p = PV.elements, x = p[12], y = p[13], z = p[14]; PV.premultiply(M3.makeRotationY((fate.yaw < 0 ? -1 : 1) * 1.25 * u)).setPosition(x + Math.sin(a) * far, dropped(fate, y, tick, K), z + Math.cos(a) * far);
       if (fate.driven) PV.multiply(M3.makeRotationX(1.05 * Math.cos(fate.yaw) * Math.sin(PI * Math.min(1, u * 1.35))));
       joint(M2, PV, 0, -0.05, 0, PI).scale(SV.set(1.02, 1, 0.8)); this.put('waist', M2, null); this.chunks(fate, 9, 0.95 * K);
     }

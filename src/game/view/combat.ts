@@ -207,12 +207,12 @@ function heave(p: number, d: Duel | undefined, k: number) {
   F[OW] = mix(F[OW], body[0] * .25, shows); F[TY] = mix(F[TY], body[1] * .36 - body[0] * .25, shows);
   F[TP] = mix(F[TP], .24 - .06 * back * (1 - u) + .24 * go * (1 - on * .5), shows); F[TR] = mix(F[TR], body[3] * .35, shows);
   F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.3 - .25 * back * (1 - go);
-  // The victim is only as tall as his hip.
-  const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, high = .8 + (d?.height ?? 0) / k;
+  // The victim is only as tall as his hip. For a head he lifts hands and club to where it is, so that the whole length of it comes round there.
+  const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, head = (d?.cleave ?? 0) > 1.4, high = head ? d!.cleave! / k + .04 : .8 + (d?.height ?? 0) / k, hold = head ? high + .06 : .96;
   F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + clamp(far - .95, 0, .3) * go + .34 * on, shows); F[OX] *= 1 - shows;
   toward(back, -.43, .84, -.1, .34, -2.5, 1.1);
   const reach = Math.max(.3, clamp(far - F[OZ] - .62, .3, .52));
-  wield(mix(F[GX], -.1, go), mix(F[GY], .96, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((.96 - high) / .6, -.3, .5)), go), mix(F[GW], 0, u * go), mix(F[GO], 1.5, go));
+  wield(mix(F[GX], -.1, go), mix(F[GY], hold, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), go), mix(F[GW], 0, u * go), mix(F[GO], 1.5, go));
   // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
   toward(on, .32, 1.1, .2, -.2, 2.35, 1.6);
   const drag = on * shows; F[TY] += .3 * drag; F[OW] += .22 * drag; F[TP] += .1 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
@@ -267,7 +267,7 @@ function away(x: number, y: number, z: number, bx: number, by: number, bz: numbe
     know which way to bend. G and C: the weapon and the chest in the world, both of scale k. left: where on the handle the other hand is. */
 export function clear(G: number[], C: number[], type: string, k: number, left: number, slid: number) {
   const w = ARMS[type]; if (!w) return;
-  const fat = type === 'troll' ? .1 : .02, butt = w.edge ? -.33 : -.05;
+  const fat = type === 'troll' ? .1 : .02, butt = type === 'troll' ? -.12 : w.edge ? -.33 : -.05; // a club has hardly any handle behind the fist: reckoned longer, it threw the hands half a metre aside as the blow landed
   // Along the handle, seen from the chest.
   const see = (a: number, b: number) => (G[b] * C[a] + G[b + 1] * C[a + 1] + G[b + 2] * C[a + 2]) / k / k;
   const ux = see(0, 8), uy = see(4, 8), uz = see(8, 8), X = G[12] - C[12], Y = G[13] - C[13], Z = G[14] - C[14];

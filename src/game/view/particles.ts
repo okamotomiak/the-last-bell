@@ -17,6 +17,8 @@ import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
 
 /** Seconds since a rock, a log or a deck came down on whoever is under it, less than none while they are still up: see press in gore.ts. */
 const squeezed = (f: Fate, tick: number) => f.pressed === undefined ? -1 : (tick - f.pressed) / HZ;
+/** A neck that only snapped hardly bleeds. */
+const dry = (f: Fate | undefined, w: Wound) => f?.neck !== undefined && w.part === 'head' && !parted(f) && !f.flat;
 const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
@@ -402,7 +404,7 @@ export class Particles {
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const base = sole(p, b.dims), u = Math.min(1, (age - 14) / 190), fate = fateAt(r, w.id, tick), flat = fate?.flat ? 1.7 : fate && parted(fate) ? 1.35 : 1;
+          const base = sole(p, b.dims), fate = fateAt(r, w.id, tick), u = Math.min(1, (age - 14) / (fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && parted(fate) ? 1.35 : dry(fate, w) ? .4 : 1;
           mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';
@@ -419,8 +421,8 @@ export class Particles {
         }
       }
       if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
-        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat, s = under ? squeezed(fate!, tick) : age / HZ, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        if (s < 2.17) this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
+        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat && squeezed(fate, tick) >= 0, s = under ? squeezed(fate!, tick) : age / HZ, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
+        if (s < 2.17) this.chips([q[0], y, q[2]], s, k, dry(fate, w) ? 9 : big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, dry(fate, w) ? 0 : big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
       }
     }
   }

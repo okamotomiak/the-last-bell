@@ -8,20 +8,23 @@ import { HOLD, KEEP, WRING, fateAt, type Fate } from './gore.ts';
 const smooth = THREE.MathUtils.smoothstep;
 /** How far below the knee and the elbow the teeth close. */
 export const SHIN = .25, WRIST = .17;
-/** Side to side, -1 to 1: nothing while the jaws only hold, then to and fro, harder and harder until it tears, and twice more long after, to kill what it carries. */
+/** Side to side, -1 to 1: nothing while the jaws only hold, then to and fro, harder and harder until it tears. Then it shakes what it has three times as hard as it can, and once more before it lets it fall. */
 export function wring(f: Fate, tick: number) {
   const a = tick - f.maul!.from, whole = f.off ? Math.min(f.tick - f.maul!.from, WRING) : WRING; if (a < whole) return shaken(a);
   // a bite that slips off early lets the head swing out
-  return shaken(whole) * Math.exp((whole - a) / 4) + .55 * Math.sin((a - whole) * .5) * Math.exp((whole - a) / 7) + [36, 66].reduce((s, at) => s + .6 * Math.sin((a - whole) * .55) * Math.exp(-(((a - whole - at) / 9) ** 2)), 0);
+  const u = a - whole; return shaken(whole) * Math.exp(-u / 4) + 1.1 * Math.sin((u - 5) * .42) * smooth(u, 5, 10) * (1 - smooth(u, 36, 50)) + .6 * Math.sin(u * .55) * Math.exp(-(((u - 66) / 9) ** 2));
 }
 const shaken = (a: number) => a < HOLD ? 0 : Math.sin((a - HOLD) / (WRING - HOLD) * 8 * Math.PI) * smooth(a, HOLD, HOLD + 3) * (.72 + .28 * smooth(a, HOLD, HOLD + 30));
 /** How hard it pulls, 0 to 1. */
 export const haul = (f: Fate, tick: number) => smooth(tick - f.maul!.from, 1, HOLD);
 /** How high over the ground the jaws close, and where they drag it to. */
 export function gripHeight(f: Fate, tick: number) {
-  const a = tick - f.maul!.from, p = f.maul!.part, [from, to] = p === 'head' ? [1.4, 1] : p === 'body' ? [1.02, .7] : p[0] === 'a' ? [.94, .6] : [.36, .4];
+  const a = tick - f.maul!.from, p = f.maul!.part, [from, to] = p === 'head' ? [1.4, 1] : p === 'body' ? [1.02, .7] : p[0] === 'a' ? [.94, .3] : [.36, .4];
   return from + (to - from) * smooth(a, 4, 44);
 }
+/** How far it has backed off with whoever it holds, a little with every jerk, and the lurch as the limb gives. Metres. */
+const backed = (f: Fate, tick: number) => { const a = tick - f.maul!.from; return .3 * smooth(a, HOLD, WRING) + .01 * Math.sin((a - HOLD) / (WRING - HOLD) * 16 * Math.PI) * smooth(a, HOLD, HOLD + 6) * (1 - smooth(a, WRING - 6, WRING)); };
+const lurch = (u: number) => .32 * smooth(u, 0, 6) * (1 - smooth(u, 10, LET));
 export interface Hunt { fate: Fate; /** where the victim stands */ x: number; z: number; /** how far the beast is drawn from where the battle has it: it cannot spring away from what it holds */ dx: number; dy: number; dz: number; /** 1 while nobody may jostle it */ firm: number; /** still has hold of the whole body */ holding: boolean }
 /** Ticks it takes to be back where the battle has it. */
 const LET = 40;
@@ -36,6 +39,7 @@ export function hunting(r: Recording, id: string, slot: number, tick: number): H
     HUNT.fate = f; HUNT.holding = tick < end; HUNT.dx = HUNT.dy = HUNT.dz = 0; HUNT.firm = smooth(tick, m.from, m.from + 6) * (1 - smooth(tick, end, end + LET));
     if (!pose(r, slot, m.from, frameAt(r, m.from), P)) return; const x = P[0], y = P[1], z = P[2], t = Math.min(tick, end);
     if (pose(r, slot, t, frameAt(r, t), P)) { const k = 1 - smooth(tick, end, end + LET); HUNT.dx = (x - P[0]) * k; HUNT.dy = (y - P[1]) * k; HUNT.dz = (z - P[2]) * k; }
+    if (f.at) { const ax = x - f.at[0], az = z - f.at[2], n = Math.hypot(ax, az) || 1, by = backed(f, t) * (1 - smooth(tick, end, end + LET)) + (f.off ? lurch(tick - end) : 0); HUNT.dx += ax / n * by; HUNT.dz += az / n * by; }
     if (!pose(r, v, tick, frameAt(r, tick), P)) return; HUNT.x = P[0]; HUNT.z = P[2]; return HUNT;
   }
 }
@@ -44,9 +48,9 @@ export const muzzle = (dist: number, f: Fate, tick: number) => clamp(dist - .14,
 /** How far a victim is drawn from where the battle has the body: dragged as far as the held limb does not reach, and swung with every jerk. */
 export function dragged(r: Recording, f: Fate, slot: number, tick: number) {
   const m = f.maul!, end = f.off ? f.tick : m.from + WRING, b = indexOf(r).slot.get(m.by), t = Math.min(tick, end); push.x = push.z = 0;
-  if (b === undefined || !pose(r, b, m.from, frameAt(r, m.from), P)) return push; const x = P[0], z = P[2]; if (!pose(r, slot, t, frameAt(r, t), P)) return push;
+  if (b === undefined || !pose(r, b, m.from, frameAt(r, m.from), P)) return push; let x = P[0], z = P[2]; if (f.at) { const ax = x - f.at[0], az = z - f.at[2], n = Math.hypot(ax, az) || 1, by = backed(f, t); x += ax / n * by; z += az / n * by; } if (!pose(r, slot, t, frameAt(r, t), P)) return push;
   // as they tip over, the hips go the other way from the head
-  const h = m.part === 'body' || m.part === 'head' ? 0 : .6, dx = x - P[0] + h * (P[3] * P[4] - P[6] * P[5]), dz = z - P[2] + h * (P[4] * P[5] + P[6] * P[3]), d = Math.hypot(dx, dz) || 1, [least, most] = m.part[0] === 'l' ? [.46, .52] : m.part[0] === 'a' ? [.36, .42] : [.1, .1], gap = d - muzzle(d, f, t), by = (gap - clamp(gap, least, most)) * smooth(tick, m.from, m.from + 7) * (1 - smooth(tick, end, end + 45)), side = .12 * wring(f, tick) * (1 - smooth(tick, end, end + 12));
+  const h = m.part === 'body' || m.part === 'head' ? 0 : .6, dx = x - P[0] + h * (P[3] * P[4] - P[6] * P[5]), dz = z - P[2] + h * (P[4] * P[5] + P[6] * P[3]), d = Math.hypot(dx, dz) || 1, [least, most] = m.part[0] === 'l' ? [.46, .52] : m.part[0] === 'a' ? [.36, .42] : [.1, .1], gap = d - muzzle(d, f, t), by = (gap - clamp(gap, least, most)) * smooth(tick, m.from, m.from + 7) * (1 - smooth(tick, end, end + 110)), side = .12 * wring(f, tick) * (1 - smooth(tick, end, end + 12));
   push.x = dx / d * by + dz / d * side; push.z = dz / d * by - dx / d * side; return push;
 }
 const spot = new Float32Array(POSE), push = { x: 0, z: 0 };
@@ -61,7 +65,7 @@ export function elbowRoom(r: Recording, slot: number, tick: number, fi: number, 
     // whoever has hold of someone faces them, whatever the battle says
     if (h) { const to = Math.atan2(h.x - bx, h.z - bz); S += (Math.sin(to) - S) * h.firm; C += (Math.cos(to) - C) * h.firm; }
     for (const mine of ENDS) for (const theirs of ENDS) {
-      const ROOM = mine > .8 || theirs > .8 ? .42 : SIDES, dx = x + s * mine - bx - S * theirs, dz = z + c * mine - bz - C * theirs, d = Math.hypot(dx, dz); if (d > ROOM) continue;
+      const ROOM = mine > .8 || theirs > .8 ? .52 : SIDES, dx = x + s * mine - bx - S * theirs, dz = z + c * mine - bz - C * theirs, d = Math.hypot(dx, dz); if (d > ROOM) continue;
       // two on one spot still part, always the same way, and never swap sides in a moment
       const ox = dx + .2 * way, oz = dz + .06 * way, by = share * there * (ROOM - d) / (Math.hypot(ox, oz) || 1); px += ox * by; pz += oz * by;
     }
@@ -95,7 +99,7 @@ export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number
     else { R.y = up; const far = R.length(); R.multiplyScalar(Math.max(0, far - free) / (far || 1)); }
     R.multiplyScalar(smooth(tick, m.from, m.from + 6));
     // the body is heavy: it comes after the head that shakes it, but never so late that the teeth lose the limb
-    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? Math.max(1 - .72 ** since, m.part[0] === 'a' ? 0 : 1 - .1 / (last.by.distanceTo(R) || 1)) : 1); R.copy(last.by); last.tick = tick;
+    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? Math.max(1 - .72 ** since, 1 - (m.part[0] === 'a' ? .15 : .1) / (last.by.distanceTo(R) || 1)) : 1); R.copy(last.by); last.tick = tick;
     if (m.part[0] === 'a') {
       // and an arm keeps the teeth out of the ribs
       X.setFromMatrixPosition(jaws).sub(R); G.setFromMatrixPosition(chest); Y.set(0, .45, 0).applyMatrix4(chest).sub(G); Z.subVectors(X, G);

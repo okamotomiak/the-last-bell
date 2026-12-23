@@ -8,7 +8,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recording.ts';
 import { BACK, FACE } from './fall-data.ts';
-import { WRING, fateAt, type Fate } from './gore.ts';
+import { HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
 import { joint } from './engines.ts';
 import { HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
@@ -75,13 +75,18 @@ export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number
   const up = seg(Math.abs(e[5]), .1, .75), part = m.part, right = part.endsWith('R'), low = seg(a, 5, 28) * up, jerk = wring(f, tick - 2), to = m.toward - Math.atan2(e[8], e[10]), leg = part[0] === 'l', arm = part[0] === 'a', wild = tick * .33 + seed * 9;
   const set = (i: number, v: number, k = by) => { J[i] = mix(J[i], v, k); }, near = Math.atan2(e[4] * Math.sin(m.toward) + e[6] * Math.cos(m.toward), Math.abs(e[5])), lean = leg ? -.34 : arm ? Math.min(1.3, Math.max(-.3, .3 - near)) : .12; // whoever hangs by the arm is kept upright by it
   // away from it when it has a leg, bent down over it when it has an arm
-  set(TP, Math.cos(to) * lean * (.5 + .5 * low) * (arm ? 1 : up)); set(TR, -Math.sin(to) * lean * (arm ? 1 : up) + .2 * jerk); set(TY, .26 * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
+  // flat on the face or the back there is no way they face, and it must not swap ends in one tick
+  const faces = seg(Math.hypot(e[8], e[10]) / Math.hypot(e[8], e[9], e[10]), 0, .12) * lean * (arm ? 1 : up);
+  set(TP, Math.cos(to) * faces * (.5 + .5 * low)); set(TR, -Math.sin(to) * faces + .2 * jerk); set(TY, .26 * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
   set(HY, (leg ? -.3 : arm ? -.4 : -.27) * low);
   // one knee on the ground, or both when it is dragged forwards
   const knee = (thigh: number, shin: number, on: boolean) => { set(thigh, (on ? .06 : arm ? -1.45 : -.95) * low); set(shin, .12 + (on ? 1.42 : arm ? 1.33 : 1.2) * low); }; // a foot flat in front of them, not under the ground, or it would hold them up
   if (leg) knee(right ? LH : RH, right ? LK : RK, true); else { knee(RH, RK, right || !arm); knee(LH, LK, !right && arm); }
   // the free hands beat at it, or feel for the ground
   const beat = (x: number, z: number, elbow: number, s: number, prop: boolean) => { const k = by * up; set(x, prop ? .55 : -1.15 + .5 * Math.sin(wild), k); set(z, s * (prop ? .5 : .12) + .15 * Math.cos(wild), k); set(elbow, prop ? -.25 : -.7 + .35 * Math.sin(wild + 1), k); };
+  // on the ground they kick at it with whatever it does not hold, and claw at the dirt
+  const lies = by * seg(1 - up, .35, .9) * seg(a, 26, 44), kick = (thigh: number, shin: number, o: number) => { const u = .65 + .36 * Math.sin(wild + o); set(thigh, -u, lies); set(shin, 1.25 * u, lies); } /* the heel stays off the ground, or it would push them up */, claw = (x: number, z: number, elbow: number, s: number) => { set(x, -.7 + .6 * Math.sin(wild * .8 + s), lies); set(z, s * (.55 + .25 * Math.cos(wild * .8)), lies); set(elbow, -.7 + .4 * Math.sin(wild + s), lies); };
+  if (part !== 'legR') kick(RH, RK, 0); if (part !== 'legL') kick(LH, LK, 2.4); if (part !== 'armR') claw(RX, RZ, RE, -1); if (part !== 'armL') claw(LX, LZ, LE, 1);
   if (part !== 'armR') beat(RX, RZ, RE, -1, leg && !right); if (part !== 'armL') beat(LX, LZ, LE, 1, leg && right);
 }
 /** Not everyone is dead when they lie there. A few lift the head and reach for something, or draw a knee up, then it leaves them. */
@@ -170,7 +175,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'groan' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const at = f?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
-    if (at > a && at <= b) out.push({ e, name: big ? 'thud' : 'fall', vol: big ? 1.1 : .55, rate: big ? .7 : 1 });
+    if (at > a && at <= b) { const mute = f && (f.burst || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
   return out;
@@ -178,4 +183,6 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
 /** Someone with a voice, on dry land. */
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */
-export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? .5 * seg(t, -1, 5) * (1 - seg(t, 8, 44)) : 0; }
+export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * seg(t, -1, 5) * (1 - seg(t, 8, 44)) : 0; }
+/** And whoever a hanging log sweeps off their feet leaves the ground, some higher than others. Metres. */
+export const lifted = (f: Fate, tick: number) => f.hung ? (.18 + .4 * hash(f.tick, 32)) * Math.sin(Math.PI * clamp((tick - f.tick) / HURLED, 0, 1)) : 0;

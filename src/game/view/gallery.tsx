@@ -19,6 +19,7 @@ import { HANG, HEAVE, pull, type Climb } from '../../sim/zombear.ts';
 import { ACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { dornakScene } from './dornakScene.ts';
+import { topple } from './wallFall.ts';
 
 type Anim = (t: number, a: number[]) => void; // a is px py pz qx qy qz qw load aux hp
 const LENGTH = 14, RAID = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew'] as const;
@@ -208,13 +209,13 @@ function wounds(o: Partial<Scenario>) {
 }
 /** One way to die per spot, two rows of five from x = -6, a second and a half in. Needs &gore. &only=0..9 stages one alone. */
 function gore(o: Partial<Scenario>, only: string | null) {
-  const g = new Show(o), at = 1.5; for (let i = 0; i < 7; i++) g.put('block', 6, -1.6); const first = g.make().bodies.length; // a wall to be shot off
-  const doom = (i: number, victim: BodyMeta['type'], by: 'rock' | 'log' | 'fall' | 'knight' | 'troll' | 'warg' | 'ballista', part: Wound['part'], how: Harm, want: (f: Fate) => unknown) => {
+  const g = new Show(o), at = 1.5; for (let i = 0; i < 5; i++) g.put('block', 6, -1.6); const first = g.make().bodies.length; // a wall to be shot off
+  const doom = (i: number, victim: BodyMeta['type'], by: 'rock' | 'log' | 'fall' | 'knight' | 'troll' | 'warg' | 'ballista', part: Wound['part'], how: Harm, want: (f: Fate, slot: number) => unknown) => {
     if (only && +only !== i) return;
-    const x = -6 + (i % 5) * 3, z = i < 5 ? 0 : 6, when = { t: at }, high = by === 'fall' ? 5 : 0, slot = first + g.extra.length;
+    const x = -6 + (i % 5) * 3, z = i < 5 ? 0 : 6, when = { t: at }, high = by === 'fall' ? 3.5 : 0, slot = first + g.extra.length;
     const front = by === 'warg' ? 1.3 : by === 'troll' ? 1.75 : 1.08, T = by === 'warg' ? 49 / HZ : by === 'troll' ? 103 / HZ : 72 / HZ;
     const id = g.man(victim, 'raid', x, z, 0, (t, a) => {
-      const s = Math.max(0, t - when.t), u = Math.min(1, by === 'log' ? s * s * 3 + s * 0.8 : by === 'rock' && part === 'body' ? s * s * 5 + s : by === 'warg' ? 0.05 * s + 0.62 * s ** 3 : high ? Math.max(0, (s - 1.01) / 0.42) : s * s * 3.4 + s * 0.9); const lean = (by === 'log' ? 1.5 : -1.5) * u - (high ? 1.15 * Math.min(1, s / 0.95) ** 1.4 * (1 - u) : 0); tip(a, i === 1 ? [-0.5, 0, -0.87] : i === 2 ? [-0.6, 0, 0.8] : i === 4 ? [-0.9, 0, -0.44] : [1, 0, 0], lean); const lower = 0.6 * (1 - Math.cos(lean)); a[1] -= lower; if (by === 'log') a[2] -= 0.95 * (1 - Math.exp(-2.6 * s)); if (high) { a[1] = Math.max(0.87 - lower, a[1] + lower - 4.9 * s * s); a[2] -= 1.6 * Math.max(0, 1 - s * 2); }
+      const s = Math.max(0, t - when.t), u = Math.min(1, by === 'log' ? s * s * 3 + s * 0.8 : by === 'rock' && part === 'body' ? s * s * 5 + s : by === 'warg' ? 0.05 * s + 0.62 * s ** 3 : s * s * 3.4 + s * 0.9); const over = high ? topple(s) : undefined, lean = over ? -over[0] : (by === 'log' ? 1.5 : -1.5) * u; tip(a, i === 1 ? [-0.5, 0, -0.87] : i === 2 ? [-0.6, 0, 0.8] : i === 4 ? [-0.9, 0, -0.44] : [1, 0, 0], lean); const lower = 0.6 * (1 - Math.cos(lean)); a[1] -= lower; if (by === 'log') a[2] -= 0.95 * (1 - Math.exp(-2.6 * s)); if (over) { a[1] = over[1]; a[2] += over[2]; }
       if (by === 'troll') { const f = Math.min(s, 0.97), slide = 0.5 * (1 - Math.exp(-4 * Math.max(0, s - 0.97))); a[2] -= 4.2 * f + slide; a[1] += Math.max(0, 4.5 * f - 4.9 * f * f) + 0.25 * Math.sin(Math.PI * Math.min(1, s)); } // clubs send people flying in a real siege
       if (s > 0) { a[8] = 9; a[9] = 0; }
     }, high);
@@ -223,23 +224,23 @@ function gore(o: Partial<Scenario>, only: string | null) {
     if (by === 'rock') { kind = 'boulder'; why = 'Struck by a rock'; const head = part === 'head'; killer = g.body(kind, undefined, 'home', [0.36, 0.36, 0.36], [x, 12, z], 0, (t, a) => { const s = t - when.t, m = Math.max(0, s), roll = head ? 1.9 * (1 - Math.exp(-3.4 * m)) : 1.35 * (1 - Math.exp(-1.8 * Math.max(0, m - 0.28)));
       a[1] = s < 0 ? 1.95 - 9 * s : head ? Math.max(0.36, 1.95 - 1.6 * m - 4.9 * m * m) : Math.max(0.36, Math.max(roll < 0.8 ? 0.36 + 0.12 * Math.sqrt(1 - (roll / 0.8) ** 2) : 0, 1.95 - 9 * m - 4.9 * m * m)); /* away from the shield arm if there is one */ const way = i === 1 ? -1 : 1; if (head) a[0] += way * roll; else a[2] -= 0.55 * Math.min(1, m * 4) + roll; tip(a, head ? [0, 0, way] : [1, 0, 0], -roll / 0.36); }); }
     else if (by === 'log') { kind = 'log'; why = 'Crushed by a rolling log'; killer = g.body(kind, 'post', 'home', [0.2, 1.1, 0.2], [x, 0.2, z + 0.42], 0, (t, a) => { const s = t - when.t, d = s < 0 ? s * 5 : 2.3 * (1 - Math.exp(-2.5 * s)); a[2] -= d; a[1] += 0.07 * Math.min(1, Math.max(0, (d - 0.6) * 2)) * Math.min(1, Math.max(0, (2.1 - d) * 3)); tip(a, [0, 0, 1], Math.PI / 2); tip(a, [1, 0, 0], -d / 0.2); }); }
-    else if (by === 'ballista') { kind = 'engine'; why = 'Hit by a bolt'; killer = g.engine('ballista', 'home', x, z + 6, 180, (t, a) => { a[8] = t < when.t - 0.16 ? 1 : 0; }); g.body('bolt', undefined, 'home', [0.05, 1.3, 0.05], [x, 1.05, z], 0, (t, a) => { const s = t - when.t; a[2] -= Math.min(9, Math.max(-5, s * 30)); a[1] -= 0.75 * Math.min(1, Math.max(0, s * 3.4)); tip(a, [1, 0, 0], -Math.PI / 2 - 0.12 * Math.min(1, Math.max(0, s * 3.4))); }); }
+    else if (by === 'ballista') { kind = 'engine'; why = 'Hit by a bolt'; killer = g.engine('ballista', 'home', x, z + 6, 180, (t, a) => { a[8] = t < when.t - 0.16 ? 1 : 0; }); g.body('bolt', undefined, 'home', [0.05, 1.3, 0.05], [x, 1.05, z], 0, (t, a) => { const s = t - when.t; a[2] -= Math.min(6.85, Math.max(-5, s * 30)); a[1] -= 0.75 * Math.min(1, Math.max(0, s * 3.4)); tip(a, [1, 0, 0], -Math.PI / 2 - 0.12 * Math.min(1, Math.max(0, s * 3.4))); }); }
     else if (by !== 'fall') { why = 'Struck'; const r = by === 'troll' ? 0.34 : 0.25, h = by === 'troll' ? 1.4 : by === 'warg' ? 0.32 : 0.6; killer = g.body('unit', by, 'home', [r, h, r], [x, r + h, z + front], 180, (t, a) => { const s = t - when.t, p = 0.55 + s / T; a[2] += (by === 'warg' ? 4.5 : 1.3) * Math.max(0, -s - 0.55 * T - 0.12) + (by === 'warg' && s > 0.95 ? 0.9 * (1 - Math.exp(-2.2 * (s - 0.95))) : 0); if (p > 0 && p < 1) a[8] = (by === 'troll' ? ANIM.sweep : ANIM.strike) + p * 0.999; }); }
     // the outcome hangs on the tick, so shift the moment until it is the one wanted
     const yaw = by === 'rock' && part === 'head' ? (i === 1 ? -1 : 1) * Math.PI / 2 : Math.PI; // a rock takes them the way it rolls
     const w = (t: number) => ({ tick: tickOf(t), part, how, yaw }), k = { kind, type: by as BodyMeta['type'] };
-    for (let n = 0; n < 200; n++) { when.t = at + n / HZ; if (want(fateOf(w(when.t), k, why, victim, tickOf(when.t) * 31 + slot))) break; }
+    for (let n = 0; n < 200; n++) { when.t = at + n / HZ; if (want(fateOf(w(when.t), k, why, victim, tickOf(when.t) * 31 + slot), slot)) break; }
     if (by !== 'fall') g.wound(when.t, id, part, how, { by: killer, yaw, pitch: -0.4, last: true });
     if (by === 'fall') { const from: V3 = [x + 9, high + 0.4, z - 9], T = Math.hypot(9, 7.55) / 24 + 0.15; /* shot from behind, off the front of the wall */ g.arrow(when.t - T, from, [x, high + 1.05, z - 1.45], 'home', false, id); g.wound(when.t, id, 'body', 'arrow', { yaw: -0.87, pitch: -0.1, last: true }); }
-    else if (by === 'ballista') g.at(when.t - 0.16, 'fired', killer, [x, 1, z + 6]);
+    else if (by === 'ballista') { g.at(when.t - 0.16, 'fired', killer, [x, 1, z + 6]); g.at(when.t + 0.23, 'fracture', 'bolt', [x, 0.4, -1.2]); } // it sticks in the wall behind
     else if (kind === 'unit') { const k = first + g.extra.findIndex(e => e.b.id === killer), pos: V3 = [x, 0.9, z + 0.4]; g.blows.push({ tick: tickOf(when.t - 0.55 * T), from: k, to: slot, bash: false, result: 'windup', pos }); g.blows.push({ tick: tickOf(when.t), from: k, to: slot, bash: false, result: 'hit', pos }); }
     g.at(when.t, 'down', id, [x, 0.9, z], 0, killer || undefined); g.events.at(-1)!.inferred = why;
   };
   doom(0, 'footman', 'rock', 'body', 'blow', f => f.flat && f.neck === undefined && Object.keys(f.broken).length > 1);
   doom(1, 'footman', 'rock', 'head', 'blow', f => f.burst);
-  doom(2, 'bowman', 'rock', 'head', 'blow', f => f.neck && !f.burst && Object.keys(f.broken).length < 2);
+  doom(2, 'axeman', 'rock', 'head', 'blow', f => f.neck && !f.burst && Object.keys(f.broken).length < 2);
   doom(3, 'bowman', 'log', 'legR', 'blow', f => !f.burst && !f.off && f.flat < 0.66 && f.broken.legL && f.broken.legR);
-  doom(4, 'footman', 'fall', 'body', 'spike', () => true);
+  doom(4, 'footman', 'fall', 'body', 'spike', (f, slot) => hash(f.tick, slot) < 0.55 && !(f.tick % SAMPLE)); // the neck goes as well, see fateAt, and he lands on a recorded tick, or it is heard late
   doom(5, 'footman', 'knight', 'body', 'cut', f => f.half);
   doom(6, 'axeman', 'knight', 'head', 'cut', f => f.off);
   doom(7, 'axeman', 'troll', 'armR', 'blow', f => f.off && f.neck && Object.keys(f.broken).length > 1);
