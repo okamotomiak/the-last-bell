@@ -204,7 +204,7 @@ function limbs(o: Partial<Scenario>, only: string) {
     const foe = g.man('guard', 'home', 0, at(t0)[0] + 2.5, 180, (t, a) => {
       const s = t - hit, tug = .6 * e(s, .05, .34) + .4 * e(s, .47, .7), held = e(s, 0, .12) * (1 - e(s, .78, .86)), flung = Math.max(0, s - .8), air = Math.min(1, flung / .55); if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
       if (s > -2.3 && s < .1) a[8] = ANIM.shield + .5; if (only === 'crawl') a[2] -= .55 * (1 - e(s, -2.25, -1.75)); // the fist comes down at his toes: he gives ground and gets his shield up
-      a[2] += .12 * e(s, -.5, -.05) - .72 * tug + 2.3 * (1 - (1 - air) ** 1.6); a[1] += (.45 * 4 * air * (1 - air)) - .55 * air;
+      a[2] += .12 * e(s, -.5, -.05) - .5 * tug + 2.3 * (1 - (1 - air) ** 1.6); a[1] += (.45 * 4 * air * (1 - air)) - .55 * air;
       tip(a, [1, 0, 0], .2 * e(s, -.5, -.1) * (1 - e(s, 0, .15)) - held * (.16 + .34 * tug) + 1.5 * air ** .8); if (held) tip(a, [0, 0, 1], .13 * held * Math.sin(s * 19)); // dragged in by the shoulders with his heels ploughing, then thrown on his back
       if (flung > .15) { a[8] = ANIM.down; a[9] = .3; }
     });

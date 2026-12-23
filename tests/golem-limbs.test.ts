@@ -230,3 +230,7 @@ test('losing an arm it throws the other one out and up against the fall, over a 
   if (process.env.SHOW) console.log('arm', up.toFixed(2), 'knee', bend.toFixed(0), 'slide', slide.toFixed(3));
   assert.ok(up > .5, `its fist goes ${up.toFixed(2)} m over its shoulder`); assert.ok(bend < 105, `its knee bends to ${bend.toFixed(0)} degrees`); assert.ok(slide < .02, `its foot slides ${slide.toFixed(2)} m`);
 });
+test('hauling in the man it holds it rears back, and does not put its face through him', () => {
+  const brow = (u: number) => { show(500, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u * .999 }); return bone('Brow'); }, at = brow(CONTACT.grab + .02), b = brow(.8); if (process.env.SHOW) console.log('brow', (b.y - at.y).toFixed(2), (b.z - at.z).toFixed(2));
+  assert.ok(b.y - at.y > 0, `its face goes ${(b.y - at.y).toFixed(2)} m up`); assert.ok(b.z - at.z < 0, `and ${(b.z - at.z).toFixed(2)} m toward him`);
+});

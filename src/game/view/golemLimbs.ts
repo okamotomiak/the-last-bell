@@ -150,7 +150,7 @@ export class Bent {
       groan = kind === 'crash' ? smooth(u, .48, .64) * (1 - smooth(u, .78, .94)) * (1 - dead) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
     // propped on its fists, chest and face clear of the ground: it heaves itself up after the crash, and dying it sinks from wherever it had got to
     if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? smooth(part(last), .5, .8) : 1);
-    out[0] = (one ? 1.27 : 1.17) - prop - .17 * up * (one ? .3 : 1) + .07 * pull - .34 * rear + .2 * tug - .22 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull - (one ? .3 : .1) * wind + (one ? .34 : .08) * hit); out[2] = side * (.13 * up - .05 * pull + .14 * wind) + shake;
+    out[0] = (one ? 1.27 : 1.17) - prop - .17 * up * (one ? .3 : 1) + .07 * pull - .34 * rear - .2 * tug - .22 * groan + .05 * dead; out[1] = side * (.2 * up - .13 * pull - (one ? .3 : .1) * wind + (one ? .34 : .08) * hit); out[2] = side * (.13 * up - .05 * pull + .14 * wind) + shake;
     out[3] = side * -.05 * up + shake * .3; out[4] = .27 + .035 * pull; out[5] = -.62 + .5 * prop - .05 * up + .06 * pull + .22 * rear - .16 * groan; out[6] = -.5 * prop - .12 * wind + .1 * groan * Math.sin(u * 34); out[7] = .42 * dead; out[8] = pull;
     out[17] = hauling ? smooth(p, .04, PLANT) * (1 - smooth(p, PLANT + .04, .92)) : grab ? smooth(u, .04, .36) * (1 - smooth(u, at + .04, .86)) : .6 * groan; // the knee comes up while the fist reaches, and pushes while it pulls
     for (let i = 0; i < 2; i++) {
