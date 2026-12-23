@@ -24,6 +24,7 @@ import { spendShot } from './ammunition.ts';
 import { railPose } from './railCrossing.ts';
 import { SWIM, claw, ducked, footing, landing, regrip, room, stung, swims, wide, type ClawLink } from './zombear.ts';
 import { battered, collapse, crawls, CRUMBLES, haul, maim, partAt, rattle, SPARED, soak, stagger, touch, vast, wrench, type Act } from './golem.ts';
+import { caught, torn } from './limbs.ts';
 import { expire, flinch, harness, hide, LIES, perish, pricked, sore, steer, unseat, type Deed } from './dornak.ts';
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
@@ -154,7 +155,7 @@ export class Units {
     this.named[type] = n;
     return `${stem}-${n}`;
   }
-  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how, ...(w.origin && { origin: w.origin }), ...(w.off && { off: w.off }) }); u.limp = u.type === 'dornak' ? .75 + .25 * Math.min(1, 2 * u.hp / u.maxHp) : limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); }
+  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how, ...(w.origin && { origin: w.origin }), ...(w.off && { off: w.off }) }); u.limp = u.type === 'dornak' ? .75 + .25 * Math.min(1, 2 * u.hp / u.maxHp) : limpOf(u.wounds, bodyKind(u.type)); u.grip = gripOf(u.wounds, isBow(u.type)); }
   /** Brings a raider in. Used by waves, siege engines and their crews. */
   recruit(type: Fighter, x: number, z: number, nameId?: string, crew?: number): Person {
     const i = this.spawned++, folk = isRaiderKind(type) ? FOLK[type] : undefined;
@@ -642,9 +643,9 @@ export class Units {
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
     const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak') u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
-    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (crawls(u) ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
+    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
-    if (!vast(u) && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < 0.7) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
+    if (!vast(u) && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < (u.limp < .5 ? .2 : 0.7)) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
     else if (u.mem.thin && !thin && u.state !== 'retreat' && !this.list.some(o => o !== u && !o.b.gone && Math.hypot(o.x - p.x, o.z - p.z) < 0.55)) { u.mem.thin = 0; u.b.col.setCollisionGroups(SOLID); }
     u.air = lv.y < -3.2 && !u.mem.wet ? u.air + 1 : 0; if (u.air > 4) this.topple(u, 'Lost footing and fell', null);
   }
@@ -695,12 +696,12 @@ export class Units {
     // A workshop trap's heavy load falling, swinging or rolling into someone
     // puts them out of the fight. Everything else keeps the ordinary blow.
     const crushed = !S.rigged(o) ? 0 : crushing(o.rb.mass(), len(velocity), S.T.crush);
-    const mass = o.rb.mass();
+    const mass = o.rb.mass(), heavy = S.engines.throwing.speed(o) ?? (f.incoming && S.rigged(o) ? velocity : null), force = heavy ? Math.max(f.J, len(heavy) * mass) : f.J;
     S.later(() => {
       this.fling(u, velocity, mass); u.mem.swept = by;
       const struck = hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
-      if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity);
-      else if (struck) this.hurt(u, struck, by, `Struck by ${label(by)}`, 'blow', undefined, velocity);
+      if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity, false, force);
+      else if (struck) this.hurt(u, struck, by, `Struck by ${label(by)}`, 'blow', undefined, velocity, false, force);
       if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by);
     });
     return true;
@@ -869,7 +870,7 @@ export class Units {
     }
     u.contributors = undefined;
   }
-  hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3, off = false) {
+  hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3, off = false, /** how hard it struck, where it was something heavy, in newton seconds */ force = 0) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return;
     if (u.type === 'captain' && kind === 'arrow') return; // Plate deflects arrows. Bolts and ground fire are separate damage types.
     if (u.type === 'golem') amount = soak(amount, kind);
@@ -886,8 +887,8 @@ export class Units {
     const source = S.body(by), attacker = source?.animal;
     const action = attacker ? fittings[attacker].label + (attacker === 'dog' ? ' bit ' : ' mauled ') + name : undefined;
     if (amount < 99) {
-      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind, ...(off && { off: true as const }) };
-      if (!off && lost(u.wounds, w.part)) w.part = 'body';
+      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? caught(u, pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), force, S.rand(k, 101 + n), S.rand(k, 111 + n)), how: kind, ...(off && { off: true as const }) };
+      if (!off && lost(u.wounds, w.part)) w.part = 'body'; if (torn(u, w.part, force)) w.off = true;
       const from = !dir && source ? S.pos(source) : null;
       this.scar(u, { ...w, origin: woundOrigin(by, source, S.bp) }); says = woundText(w, bodyKind(u.type)).toLowerCase();
       S.wound({ tick: S.tick, id: u.id, ...w, by, ...this.way(u, dir ?? (from ? [p[0] - from[0], 0, p[2] - from[2]] : [0, 0, -1])), ...(u.hp > 0 ? null : { last: true as const }) });

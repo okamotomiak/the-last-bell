@@ -48,7 +48,7 @@ export function activeWounds(idx: Index, id: string, tick: number, out: Wound[])
   if (heals) for (const t of heals) if (t <= tick) remaining++;
   for (const w of list) {
     if (w.tick > tick) continue;
-    if (remaining && w.part !== 'shield') remaining--;
+    if (remaining && w.part !== 'shield' && !w.off) remaining--;
     else out.push(w);
   }
   return out;
@@ -62,7 +62,7 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind 
   PARTS.forEach((part, i) => {
     const wounds = hurt.filter(w => w.part === part);
     if (!wounds.length) return;
-    const counts = new Map<string, number>(); if (wounds.some(w => w.off)) { rows.push({ name: part.startsWith('arm') ? part.endsWith('L') ? 'Left arm' : 'Right arm' : part.endsWith('L') ? 'Left leg' : 'Right leg', slot: i + 1, detail: 'Broken off', state: 'hurt' }); return; }
+    const counts = new Map<string, number>(); if (wounds.some(w => w.off)) { rows.push({ name: partName(part, kind === 'golem' ? 'person' : kind), slot: i + 1, detail: kind === 'golem' ? 'Broken off' : 'Torn off', state: 'hurt' }); return; }
     for (const w of wounds) {
       let cause = (kind === 'golem' ? stoneHarms : harms)[w.how];
       if (kind === 'golem') { if (part === 'body' && w.how === 'blow') cause = 'Core light failing'; }

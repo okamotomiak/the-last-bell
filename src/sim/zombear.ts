@@ -8,6 +8,7 @@ import { ANIM, HZ } from './tune.ts';
 import { add, clamp, dist, mul, qo, sub, v, wrap, yawQ } from './math.ts';
 import type { Person, Units } from './units.ts';
 import type { Harm } from './wounds.ts';
+import { clawless, grounded } from './limbs.ts';
 
 /** Metres per second with its claws in a wall, metres it lets itself fall at the end, ticks from one blow to the next, and how far a blow reaches. */
 export const CLAWS = { up: 1.75, over: 1.5, down: 2.5, drop: 1.25, every: 62, reach: 1.55 };
@@ -149,7 +150,7 @@ function search(us: Units, u: Person) {
   const heap: number[] = [], key: number[] = [], push = (c: number, f: number) => { let i = heap.length; heap.push(c); key.push(f); while (i) { const p = (i - 1) >> 1; if (key[p] <= f) break; heap[i] = heap[p]; key[i] = key[p]; i = p; } heap[i] = c; key[i] = f; };
   const pop = () => { const top = heap[0], c = heap.pop()!, f = key.pop()!, L = heap.length; if (L) { let i = 0; for (;;) { let l = 2 * i + 1; if (l >= L) break; if (l + 1 < L && key[l + 1] < key[l]) l++; if (key[l] >= f) break; heap[i] = heap[l]; key[i] = key[l]; i = l; } heap[i] = c; key[i] = f; } return top; };
   const relax = (c: number, m: number, w: number) => { const f = g[c] + w; if (shut[m] !== run && (seen[m] !== run || f < g[m])) { seen[m] = run; g[m] = f; prev[m] = c; push(m, f); } };
-  let first = -1, mine = -1, closest = s, cd = Infinity, bank = s, bd = Infinity; const beat = prowl(us, u, bell);
+  const lame = grounded(u); let first = -1, mine = -1, closest = s, cd = Infinity, bank = s, bd = Infinity; const beat = prowl(us, u, bell);
   g[s] = 0; prev[s] = -1; seen[s] = run; push(s, 0);
   while (heap.length) {
     const c = pop(); if (shut[c] === run) continue; shut[c] = run;
@@ -167,6 +168,7 @@ function search(us: Units, u: Person) {
     if (l >= 0 && a >= 0) { const m = step(-1, -1); if (m >= 0) relax(c, m, slow * 1.4142); } if (r >= 0 && a >= 0) { const m = step(1, -1); if (m >= 0) relax(c, m, slow * 1.4142); }
     if (l >= 0 && b >= 0) { const m = step(-1, 1); if (m >= 0) relax(c, m, slow * 1.4142); } if (r >= 0 && b >= 0) { const m = step(1, 1); if (m >= 0) relax(c, m, slow * 1.4142); }
     for (const f of faces.get(c) ?? []) {
+      if (lame && H[f.c] > Math.max(H[f.a], 0) + STEP) continue; // down a wall or out over a low bank, never up
       const foot = H[f.c] > H[f.a] + STEP ? f.a : f.b, x = n.x(foot), z = n.z(foot);
       relax(c, f.b, (H[f.c] < STEP && (swim[f.a] || swim[f.b]) ? 3 + (H[f.c] - H[f.a]) * 5 + (H[f.c] - H[f.b]) * 3 : 8 + (H[f.c] - H[f.a]) * 9 + (H[f.c] - H[f.b]) * 5) + (taken.some(p => Math.hypot(p[0] - x, p[2] - z) < 1.3) ? 30 : 0) + (Math.hypot(Number(u.mem.badX ?? 1e6) - x, Number(u.mem.badZ ?? 0) - z) < 1.5 ? 60 : 0) + (us.horde?.near(x, z) ? 60 : 0));
     }
@@ -290,10 +292,10 @@ export function ducked(us: Units, u: Person) {
 
 /** The strength of a bear: whoever stands firm behind a shield keeps their feet, everyone else is thrown down. */
 function maul(us: Units, u: Person, o: Person) {
-  const heavy = o.type === 'knight' || o.type === 'guard', brace = heavy && o.limp >= .94 && o.hp > o.maxHp * .5 && o.state !== 'fallen', d = flat(u, o) || 1, k = brace ? 2.1 : heavy ? 2.45 : 3.45;
+  const heavy = o.type === 'knight' || o.type === 'guard', brace = heavy && o.limp >= .94 && o.hp > o.maxHp * .5 && o.state !== 'fallen', d = flat(u, o) || 1, k = (brace ? 2.1 : heavy ? 2.45 : 3.45) * (clawless(u) ? .6 : 1);
   o.b.rb.applyImpulse({ x: (o.x - u.x) / d * k * o.mass, y: 0, z: (o.z - u.z) / d * k * o.mass }, true);
-  us.hurt(o, brace ? 2 : 3, u.id, `Mauled by ${us.name(u)}`, 'cut');
-  if (o.hp > 0 && !brace && o.size < 2) us.topple(o, `Thrown down by ${us.name(u)}`, u.id);
+  const weak = clawless(u); us.hurt(o, (brace ? 2 : 3) - +weak, u.id, `Mauled by ${us.name(u)}`, 'cut');
+  if (o.hp > 0 && !brace && !weak && o.size < 2) us.topple(o, `Thrown down by ${us.name(u)}`, u.id);
 }
 /** People who see it close lose heart once: they strike and shoot a little worse. */
 function alarm(us: Units, u: Person) {

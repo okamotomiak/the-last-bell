@@ -10,6 +10,7 @@ import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recordin
 import { BACK, FACE } from './fall-data.ts';
 import { HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
+import { kneels, SUNK, tornOff } from './creatureLimbs.ts';
 import { joint } from './engines.ts';
 import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
@@ -191,6 +192,7 @@ export function grounded(r: Recording, id: string): number | undefined {
   const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
   let all = rests.get(r); if (!all) rests.set(r, all = new Map());
   let k = all.get(id); if (!k || k.down !== down) all.set(id, k = { down, read: Math.max(1, frameAt(r, down) + 1) });
+  if (r.bodies[slot].type === 'troll' && kneels(r, id, down)) return k.at = down + SUNK;
   if (k.at !== undefined) return k.at; const o = slot * STRIDE, start = r.frames[frameAt(r, down)];
   // A dead bear is drawn falling by its own clock, not by its short round body in the battle. Off a wall the two come down together.
   if (r.bodies[slot].type === 'zombear' && start.xf[o + 1] < 0) return; // it dies swimming and sinks: nothing hits the ground
@@ -201,6 +203,8 @@ export function grounded(r: Recording, id: string): number | undefined {
     if (Math.abs(up) < .57 && v > -.8 && b.xf[o + 1] < start.xf[o + 1] - .2 * QP) return k.at = b.tick;
   }
 }
+/** The same, as it is drawn: without its head a bear does not hang on for a moment, see LATE in zombearMotion.ts. */
+export const lands = (r: Recording, id: string, gore: boolean) => { const at = grounded(r, id); return at !== undefined && gore && r.bodies[indexOf(r).slot.get(id)!].type === 'zombear' && fateAt(r, id, at)?.off === 'head' ? at - 12 : at; };
 /** A troll comes down like a tree and leaves the ground once more. Metres. */
 export function crash(at: number | undefined, tick: number) { const t = at === undefined ? -1 : tick - at; return t <= 0 || t >= 16 ? 0 : .16 * Math.sin(Math.PI * t / 16); }
 /** A log rides up over each body it runs down. Metres. */
@@ -225,15 +229,18 @@ export interface Heard { e: SimEvent; name: SoundName; vol: number; rate?: numbe
 export function deathSounds(r: Recording, a: number, b: number, gore = false) {
   const out: Heard[] = [], ix = indexOf(r);
   for (let i = since(r.events, a - 5 * HZ); i < r.events.length && r.events[i].tick <= b; i++) {
-    const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot]; if (!dies(e, who)) continue;
+    const e = r.events[i], slot = ix.slot.get(e.id), who = slot === undefined ? undefined : r.bodies[slot];
+    // one that loses a limb and lives cries out
+    if (e.type === 'hurt' && who && e.tick > a && tornOff(r, e.id, e.tick).some(l => l.tick === e.tick)) out.push({ e, name: who.type === 'troll' ? 'grunt' : 'roar', vol: 1, rate: who.type === 'troll' ? .5 : who.type === 'zombear' ? .66 : 1.1 });
+    if (!dies(e, who)) continue;
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = type === 'troll' || bear, beast = type === 'dornak', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head, or has none left. A club is seen to touch a little after its blow counts
     const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : e.tick;
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
-    const at = f?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
+    const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
     if (at > a && at <= b) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }
-    if (bear && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
+    if (bear && !bare && at + BEAR_HEAVES - 8 > a && at + BEAR_HEAVES - 8 <= b) out.push({ e, name: 'groan', vol: .8, rate: .5 });
     if (big && at + 16 > a && at + 16 <= b) out.push({ e, name: 'thud', vol: .6, rate: .9 });
   }
   return out;

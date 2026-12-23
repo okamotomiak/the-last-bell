@@ -4,6 +4,7 @@
 import { MathUtils } from 'three';
 import { HZ, QP, QQ, STRIDE, type Frame } from '../../sim/tune.ts';
 import type { Beast } from './beastRig.ts';
+import { inward, shorter } from './beastLame.ts';
 
 const { clamp, lerp } = MathUtils, ss = MathUtils.smoothstep;
 const frac = (v: number) => v - Math.floor(v), near = (v: number) => v - Math.round(v);
@@ -55,6 +56,9 @@ export class PawTrack {
   /** Which paws stood in the last picture, one bit each. */
   stood = 15;
   private origin?: Frame;
+  /** The legs it has lost and when, one bit each, and which of them were gone at the moment that is being worked out. */
+  gone: readonly { bit: number; tick: number }[] = []; private less = 0;
+  private lacks(tick: number) { this.less = 0; for (const g of this.gone) if (g.tick <= tick) this.less |= g.bit; }
   readonly out: Steps = { yaw: 0, back: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, left: 0, since: 0, yaw: 0 })) };
   private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number; /** how long its stride is beside another of its kind, so that two that run together fall out of step */ private reach = 1; private trail: number;
   constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number, /** hangs back in a run */ trails = false) { this.trail = trails ? TRAIL : 0; this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; if (kind === 'zombear') this.reach = .97 + .06 * seed; }
@@ -64,7 +68,7 @@ export class PawTrack {
     // At speed the paws land closer to the middle line.
     const narrow = 1 - ss(v, .3, 2.2) * (this.kind === 'dornak' ? .1 : this.kind === 'dog' ? .34 : .22) - .1 * Math.max(0, g - 1), k = v > .01 ? ahead / v : 0;
     // Turning, a dog throws its forepaws ahead into the bend, the outer one across the inner. No further than a leg may stand sideways.
-    const side = h.x * narrow + (this.kind === 'dog' && leg < 2 ? clamp(h.z * s[SPIN] * k, -.26 * this.hip, .26 * this.hip) : 0);
+    const side = h.x * narrow * inward(this.less, leg) + (this.kind === 'dog' && leg < 2 ? clamp(h.z * s[SPIN] * k, -.26 * this.hip, .26 * this.hip) : 0);
     s[to] = x + side * cos + h.z * sin + s[VX] * k;
     s[to + 1] = z - side * sin + h.z * cos + s[VZ] * k;
   }
@@ -86,8 +90,8 @@ export class PawTrack {
     }
     const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]) * COME[this.kind], -TURN[this.kind] * dt, TURN[this.kind] * dt);
     if (step > 1.2 || dt > .5) { this.settle(s, x, z, yaw); return; }
-    const v = Math.hypot(s[VX], s[VZ]), g = s[GAIT], duty = dutyAt(this.kind, g, v), size = this.hip, slow = 1 - ss(v, .12, .4);
-    const stride = this.reach * strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;
+    const v = Math.hypot(s[VX], s[VZ]), g = s[GAIT], duty = dutyAt(this.kind, g, v), size = this.hip, own = this.reach * shorter(this.less), slow = 1 - ss(v, .12, .4);
+    const stride = own * strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;
     const yaw0 = s[YAW], vx = s[VX], vz = s[VZ], spin = s[SPIN], tx = dt ? dx / dt : 0, tz = dt ? dz / dt : 0, ts = dt ? turn / dt : 0;
     // Speed and gait ease towards what the body does. `now` sets them for a moment within the step,
     // so the spot a paw is aimed at moves smoothly and it lands exactly there.
@@ -95,7 +99,7 @@ export class PawTrack {
     const now = (t: number) => {
       const e = Math.exp(-t / .11);
       s[VX] = tx + (vx - tx) * e; s[VZ] = tz + (vz - tz) * e; s[SPIN] = ts + (spin - ts) * e;
-      const w = Math.hypot(s[VX], s[VZ]), h = gaitAt(this.kind, w), length = this.reach * strideAt(this.kind, w, s[GAIT] = h + (g - h) * Math.exp(-t / .16));
+      const w = Math.hypot(s[VX], s[VZ]), h = gaitAt(this.kind, w), length = own * strideAt(this.kind, w, s[GAIT] = h + (g - h) * Math.exp(-t / .16));
       pace = w / length;
       half = dutyAt(this.kind, s[GAIT], w) * length * .5 * ss(w, .1, .78);
     };
@@ -109,7 +113,7 @@ export class PawTrack {
     const swing = (rate: number, from: number) => clamp(rate, (1 - from) * slack, (1 - from) * least * 2);
     let flying = 0, gone = 0, worst = -1, far = 1, fresh = 1, landing = 0;
     for (let i = 0; i < 4; i++) {
-      const o = HEAD + i * LEG;
+      const o = HEAD + i * LEG; if (this.less >> i & 1) continue;
       if (s[o + 1]) { const u = (s[o] - s[o + 2]) / (1 - s[o + 2]); flying |= 1 << i; fresh = Math.min(fresh, u); if (heavy && u > .8) landing |= 1 << i; continue; }
       // A paw the body has turned away from steps round after it, and does not twist on its spot.
       let off = Math.abs(turnBy(yaw0 - s[o + 8])) / .3;
@@ -120,7 +124,7 @@ export class PawTrack {
     /** How far a paw trails behind the place under its shoulder or hip, along the way the body goes. */
     const behind = (i: number) => ((x0 + this.home[i].z * Math.sin(yaw0) - s[HEAD + i * LEG + 3]) * dx + (z0 + this.home[i].z * Math.cos(yaw0) - s[HEAD + i * LEG + 4]) * dz) / step;
     for (let i = 0; i < 4; i++) {
-      const o = HEAD + i * LEG, air = s[o + 1] > 0;
+      const o = HEAD + i * LEG, air = s[o + 1] > 0; if (this.less >> i & 1) { this.spot(s, i, x, z, yaw0 + turn, 0, o + 3); s[o] = .3; s[o + 1] = 0; s[o + 7] += dt; s[o + 8] = yaw0 + turn; continue; }
       // Drift towards this gait's place in the stride without ever running backwards.
       const want = near(s[PHASE] - rate * dt - landAt(this.kind, i, g) - s[o]);
       const hurry = clamp(1 + want * 2.6, .5, 1.75);
@@ -189,6 +193,7 @@ export class PawTrack {
     while (this.frame < fi) {
       const next = ++this.frame;
       if (has(next)) {
+        this.lacks(frames[next].tick);
         const fresh = next === 0 || !has(next - 1);
         place(frames[next], (x, z, yaw) => fresh ? this.settle(this.s, x, z, yaw) : this.advance(this.s, x, z, yaw, (frames[next].tick - frames[next - 1].tick) / HZ));
       }
@@ -198,7 +203,7 @@ export class PawTrack {
     s.set(this.s);
     const a = frames[fi], b = frames[fi + 1];
     if (b && has(fi) && has(fi + 1) && tick > a.tick) {
-      const u = Math.min(1, (tick - a.tick) / (b.tick - a.tick));
+      const u = Math.min(1, (tick - a.tick) / (b.tick - a.tick)); this.lacks(tick);
       let ax = 0, az = 0;
       place(a, (x, z) => { ax = x; az = z; });
       place(b, (x, z, yaw) => this.advance(s, ax + (x - ax) * u, az + (z - az) * u, s[YAW] + turnBy(yaw - s[YAW]) * u, (tick - a.tick) / HZ));
