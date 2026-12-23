@@ -1,0 +1,49 @@
+// Boots, paws and bows: small sounds, heard from close by. In a crowd the nearest few carry and the rest go under.
+import * as THREE from 'three';
+import type { SoundName } from './sound.ts';
+import type { Noise } from './view/gait.ts';
+
+type Say = (n: SoundName, vol: number, pan?: number, rate?: number) => void;
+const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
+/** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
+const FEET: Record<string, readonly [SoundName, number, number]> = {
+  orc: ['tread', .95, .74], orcbow: ['tread', .85, .78], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
+  bear: ['paw', 1, .6], zombear: ['paw', 1, .52], dog: ['paw', .7, 1.2],
+};
+const BOOT = ['tread', .5, 1] as const;
+/** What was just heard covers anything fainter for a while: how loud that was and when, by the clock of the battle. */
+interface Cover { vol: number; tick: number; /** ticks until it covers nothing a third as loud */ fades: number }
+const feet: Cover = { vol: 0, tick: -1e9, fades: 48 }, bows: Cover = { vol: 0, tick: -1e9, fades: 60 };
+/** Whether a sound this loud gets through, which then covers the next. A clock that went back starts over. */
+function carries(c: Cover, vol: number, tick: number) {
+  const since = tick - c.tick;
+  if (since >= 0 && vol < 1.12 * c.vol * Math.exp(-since / c.fades)) return false;
+  c.vol = vol; c.tick = tick; return true;
+}
+/** Plays what was noted since the last picture. say: play() of sound.ts. shake: how hard the ground shakes the view. */
+export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number, say: Say, shake: (by: number) => void) {
+  const all = noises.map(n => {
+    const d = cam.position.distanceTo(V.set(n.x, n.y, n.z)); V.project(cam);
+    // What nobody sees is kept behind what is shown.
+    const seen = V.z < 1 && Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.3 ? 1 : .4, far = (reach: number, by: number) => Math.max(0, 1 - d / reach) ** by;
+    return { ...n, pan: V.x * .7, seen, far, near: far(28, 1.3), soft: far(20, 1.7) * seen * Math.min(1, .55 + n.speed * .2) };
+  }).sort((a, b) => b.soft - a.soft);
+  for (const { what, type, speed, pan, seen, far, near, soft } of all) {
+    const hard = near * Math.min(1, .55 + speed * .2);
+    if (what === 'draw') { const v = .42 * far(14, 1.5) * seen ** 1.5; if (v > .02 && carries(bows, v, tick)) say('bend', v, pan); }
+    else if (what === 'span') { if (near) say('span', .9 * far(20, 1.3) * seen, pan); }
+    else if (type === 'dornak') { const big = far(45, 1.3), h = big * Math.min(1, .55 + speed * .2); if (big) { say('golem-step', .6 * h, pan, 1.15); say('creak', .1 * big, pan, .8); shake(.1 * big * Math.min(2, speed)); } }
+    else if (!near) continue;
+    else if (type === 'troll') say('golem-step', .6 * hard, pan, 1.3);
+    else if (type === 'claws') { say('stick', .5 * near, pan, .7); if (Math.random() < .3) say('crack', .1 * near, pan, 1.7); } // claws going into the wall
+    else {
+      const [name, vol, rate] = FEET[type] ?? BOOT, v = vol * soft;
+      if (v < .02 || !carries(feet, v, tick)) continue;
+      say(name, v, pan, rate);
+      if (ARMOURED.has(type)) say('mail', .13 * soft, pan, .95);
+      if (type === 'zombie' && Math.random() < .12) say('groan', .3 * near, pan);
+      if (type === 'zombear' && Math.random() < .07) say('groan', .4 * near, pan, .62);
+      if (type === 'orc' && speed > 1.6 && Math.random() < .12) say('grunt', .3 * near, pan);
+    }
+  }
+}
