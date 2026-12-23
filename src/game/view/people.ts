@@ -1259,7 +1259,7 @@ export class PeopleArt {
   }
   /** Knocked over the way the weight was going, sooner than the battle tips them: a log sweeps the legs along with it, a deck comes straight down. It ends where the battle leaves them. */
   private laid(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? ease((on - 6) / 44) : ease((on - spent(f)) / 34))); // only the deck itself lays them down under it, unless they are past standing
+    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? log ? ease((on - 2) / 32) : ease((on - 6) / 44) : ease((on - spent(f)) / 34))); // only the deck itself lays them down under it, unless they are past standing
     return this.tipped(feet, floor, K, Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0), by);
   }
   /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off.

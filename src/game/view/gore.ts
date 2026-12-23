@@ -27,7 +27,7 @@ export interface Fate {
   /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** by a log that hangs on its ropes and never comes down on them */ hung?: true; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
   maul?: Maul;
-  /** water that what comes off may land in */ moats?: Recording['scenario']['moats'];
+  /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
   cues: Cue[];
 }
 export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number }
@@ -218,12 +218,16 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     const face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), low = P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1];
     const t = m ? m.from : f.tick; if (pose(r, slot, t, frameAt(r, t), P)) f.at = [P[0], low, P[2], face];
     // what they held is heard where it is seen to hit the ground, and so is a head or a limb, softly
-    const type = r.bodies[slot].type ?? '', lands = (i: number, up: number, push: number, from = f.tick) => from + Math.round(tossed({ ...f, tick: from }, tick, up, 1, i, push).T * HZ);
-    if (ARMED.has(type) && (parted(f) || f.flat || f.flung)) { const from = m ? m.from : f.tick; f.cues.push([lands(71, 0.85, 0.85, from), 'clash', 0.36, 0.66 + 0.2 * hash(f.tick, 11)]); if (SHIELDED.has(type)) f.cues.push([lands(33, 0.85, 0.85, from), 'knock', 0.34, 0.8]); }
-    if (f.off && !m) { const s = tossed({ ...f, moats: r.scenario.moats }, tick, partHeight(f)); if (!s.wet) f.cues.push([f.tick + Math.round(s.T * HZ), 'thud', f.off === 'head' ? 0.34 : 0.26, f.off === 'head' ? 1.5 : 1.7]); }
+    if (r.scenario.moats?.length) f.moats = r.scenario.moats;
+    // or splashes
+    const type = r.bodies[slot].type ?? '', lands = (i: number, up: number, push: number, from: number, size: number, dry?: [SoundName, number, number]) => {
+      const s = tossed({ ...f, tick: from }, tick, up, 1, i, push), at = from + Math.ceil(s.T * HZ - .5);
+      if (s.wet) { const end = tossed({ ...f, tick: from }, at, up, 1, i, push); (f.wash ??= []).push([end.x, end.z, at, size]); f.cues.push([at, 'splash', size, 0.8 + 0.17 / size]); } else if (dry) f.cues.push([at, ...dry]);
+    };
+    if (ARMED.has(type) && (parted(f) || f.flat || f.flung)) { const from = m ? m.from : f.tick; lands(71, 0.85, 0.85, from, 0.36, ['clash', 0.36, 0.66 + 0.2 * hash(f.tick, 11)]); if (SHIELDED.has(type)) lands(33, 0.85, 0.85, from, 0.42, ['knock', 0.34, 0.8]); }
+    if (f.off && !m) lands(0, partHeight(f), 1, f.tick, 0.55, ['thud', f.off === 'head' ? 0.34 : 0.26, f.off === 'head' ? 1.5 : 1.7]);
     // the empty helmet rings where it comes down
-    if (f.burst && ARMED.has(type)) { const s = tossed(f, tick, partHeight(f)); f.cues.push([f.tick + Math.round(s.T * HZ), 'clash', 0.5, 1.45]); }
-    if (r.scenario.moats?.length) { f.moats = r.scenario.moats; if ((f.off || f.burst) && !m) { const s = tossed(f, tick, partHeight(f)); if (s.wet) f.cues.push([f.tick + Math.ceil(s.T * HZ), 'splash', 0.55, 1.1]); } }
+    else if (f.burst) lands(0, partHeight(f), 1, f.tick, 0.55, ARMED.has(type) ? ['clash', 0.5, 1.45] : undefined);
   }
   if (m) {
     const b = ix.slot.get(m.by || (m.by = wound?.by ?? ''));

@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
-import { fateAt, type Fate } from '../src/game/view/gore.ts';
+import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
 import { bitten as inJaws } from '../src/game/view/deaths.ts';
 import { J, TP, TR } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting } from '../src/game/view/bites.ts';
 import { Particles, splashed } from '../src/game/view/particles.ts';
-import { frameAt, newRecording, type Recording } from '../src/game/recording.ts';
+import { frameAt, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -282,4 +282,14 @@ test('under a deck that hangs, whoever has a head stays under it and one without
   assert.ok(chest(whole.r, whole.t + 40) > .85, `lies there before the deck comes: ${chest(whole.r, whole.t + 40)}`);
   assert.ok(chest(whole.r, whole.t + 110) < .5, 'and is down once it has');
   assert.ok(chest(none.r, none.t + 45) < .5, `stands without a head: ${chest(none.r, none.t + 45)}`);
+});
+
+test('a dead man who rolls into the moat splashes once, and so does what flies in from his hands', () => {
+  const T = 120, make = (T: number) => { const r = scene([
+    { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T); return [s < 40 ? 0 : Math.min(2.4, (s - 40) * .04), s < 80 ? .87 - .57 * Math.min(1, s / 30) : Math.max(-1.2, .3 - (s - 80) * .03), 0, AX(1, 0, 0, Math.min(1.5, s * .05)), s ? ANIM.down : 0]; } },
+    { meta: { kind: 'log', dims: [.36, 5, .36] }, at: t => [-1.6 + Math.max(0, t - T + 40) * .02, .36, 0, AX(1, 0, 0, Math.PI / 2), 0] },
+  ], { tick: T, part: 'legL', how: 'blow' }, 'Crushed by Log 01'); r.scenario = { ...r.scenario, moats: [{ x0: .3, x1: 9, z0: -9, z1: 9 }, { x0: -9, x1: -.3, z0: -9, z1: 9 }, { x0: -9, x1: 9, z0: -9, z1: -.3 }, { x0: -9, x1: 9, z0: .3, z1: 9 }] }; return r; };
+  const r = make(T), wet = indexOf(r).thumps.filter(t => t.water && t.slot === 0); assert.equal(wet.length, 1); assert.ok(Math.abs(wet[0].tick - T - 97) < 8, `at ${wet[0].tick - T}`);
+  const cues = goreCues(r, T, T + 90); assert.ok(cues.some(c => c.name === 'splash'), 'nothing heard of the sword'); assert.ok(!cues.some(c => c.name === 'clash' && c.vol < .4), 'and no ring of steel on stone');
+  assert.equal(fateAt(r, 'a', T + 90)!.wash?.length, cues.filter(c => c.name === 'splash').length);
 });
