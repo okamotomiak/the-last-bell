@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
+import * as gore from '../src/game/view/gore.ts';
 import { fateAt, type Fate } from '../src/game/view/gore.ts';
 import { elbowRoom, hunting } from '../src/game/view/bites.ts';
 import { frameAt, newRecording, type Recording } from '../src/game/recording.ts';
@@ -101,4 +102,14 @@ test('nobody is pressed flatter than the rock over them has come down', () => {
   for (let t = T - 30; t < T + 200; t++) { const e = s.at(t).get('a torso')!.elements; thick.set(t - T, Math.hypot(e[1], e[5], e[9])); }
   const full = thick.get(-10)!; for (let t = 0; t < 88; t++) assert.ok(thick.get(t)! > .95 * full, `pressed to ${thick.get(t)! / full} at ${t} with the rock still ${high(t) - .36} up`);
   assert.ok(thick.get(180)! < (1.1 - f.flat) * full, 'and flat once it lies on him');
+});
+test('what a club tears off goes on along its swing, and the blood comes from the shoulder that is seen', () => {
+  let sum = 0, n = 0;
+  for (let t = 100; t < 400; t++) { const f = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: 0 }, { kind: 'unit', type: 'troll' } as never, 'Struck', 'axeman', t * 31); if (f.off !== 'armR') continue; const e = gore.tossed({ ...f, at: [0, 0, 0, 0] }, t + 200, 1.35); sum += Math.atan2(e.x, e.z); n++; }
+  assert.ok(sum / n > 1.1 && sum / n < 1.5, `${sum / n} rad round from the blow`); // the head of the club moves at 1.3 to 1.6 when it touches
+  const { r, t: T } = when(T => scene([
+    { meta: { type: 'axeman', side: 'home' }, at: t => { const s = Math.min(1, Math.max(0, (t - T) / 60)), a = -1.5 * s; return [0, .27 + .6 * Math.cos(a) + 3 * s * (1 - s), -3 * s, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+    { meta: { type: 'troll', side: 'raid', dims: [.34, 1.4, .34] }, at: () => [0, 1.74, 1.75, AX(0, 1, 0, Math.PI), 0] },
+  ], { tick: T, part: 'armR', how: 'blow' }, 'Struck by Troll 01'), f => f.off === 'armR'), s = studio(r);
+  for (let t = T - 30; t < T + 90; t++) { const seen = s.at(t); if (t < T + 3) continue; const at = gore.STUMPS.get('a')!, far = spot(seen.get('a torso')!, -.2, .45).distanceTo(new Vector3(at.x, at.y, at.z)); assert.ok(at.tick === t && far < .35, `${far} m from the shoulder`); }
 });

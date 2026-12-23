@@ -22,7 +22,7 @@ export interface Fate {
   /** how flat it is pressed, 0 to 1 */ flat: number; /** ticks before the weight is on the body: a log takes the legs first */ slow?: number;
   /** torn off */ off?: Part; /** the head is gone for good */ burst?: true; /** cut through at the waist */ half?: true;
   /** when the neck went */ neck?: number; /** when each limb broke */ broken: Partial<Record<Limb, number>>;
-  /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** what came off goes on with the blade or the club */ swung?: true; /** a bolt that carries what it hits along */ driven?: true;
+  /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
   maul?: Maul;
   /** water that what comes off may land in */ moats?: Recording['scenario']['moats'];
@@ -46,6 +46,8 @@ export const TUG = 24, KEEP = 84;
 export const HOLD = 12, WRING = 78;
 /** How far the battle may have moved a warg on, in metres, before it cannot be drawn holding on any longer. */
 const REACH = 1.3;
+/** Where the raw end was last drawn on whoever lost a part, and when. The blood comes from there. */
+export const STUMPS = new Map<string, { x: number; y: number; z: number; tick: number }>();
 /** Something came off, so the body has to be drawn in parts. */
 export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 
@@ -60,7 +62,7 @@ const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by &
 const SHIELDED = new Set(['footman', 'shield', 'guard']);
 const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went. */
-export const ROUNDHOUSE = .95;
+const ROUNDHOUSE = .95, CLUBBED = 1.25;
 /** Ticks from the count of a club's blow until it is seen to touch. */
 const CLUB = 2;
 const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
@@ -117,7 +119,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if (by?.kind === 'trap' && why.startsWith('Fell into')) {
     f.broken.legL = f.broken.legR = t; if (r(1) < 0.5) f.neck = t;
   }
-  if (parted(f) && !f.maul && by?.kind === 'unit' && !by.animal && (club || w.how === 'cut' && CLEAVES.has(by.type ?? ''))) { f.yaw += ROUNDHOUSE; f.swung = true; }
+  if (parted(f) && !f.maul && by?.kind === 'unit' && !by.animal && (club || w.how === 'cut' && CLEAVES.has(by.type ?? ''))) f.yaw += f.swung = club ? CLUBBED : ROUNDHOUSE;
   if (f.burst) f.cues.push([f.tick, 'burst', 0.9]);
   if ((f.off || f.half) && !f.maul) f.cues.push([f.tick, 'sever', 0.85, f.half ? 0.82 : 1]);
   // several under one trap are heard one after another, not as a single crack

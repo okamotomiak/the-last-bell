@@ -27,7 +27,7 @@ import { fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
-import { TUG, WRING, parted, type Fate, tossed } from './gore.ts';
+import { STUMPS, TUG, WRING, parted, type Fate, tossed } from './gore.ts';
 import { bitten, dying, lastBreath, settle, type Last } from './deaths.ts';
 import { LIMP, bendOf, easeLimb, newStance, type Stance } from './stance.ts';
 import { SHIN, WRIST, gripHeight, haul, limbInto, muzzle, wring, type Hunt } from './bites.ts';
@@ -1239,8 +1239,13 @@ export class PeopleArt {
     const e = feet.elements, wide = 1 + by * 0.35, low = 1 - by;
     return PRESSED.multiplyMatrices(PRESS.makeScale(wide, low, wide).setPosition(e[12] * (1 - wide), floor * (1 - low), e[14] * (1 - wide)), feet);
   }
+  private mine = '';
+  private raw(m: THREE.Matrix4) {
+    this.put('stump', m, null); if (!this.mine) return; let at = STUMPS.get(this.mine); if (!at) STUMPS.set(this.mine, at = { x: 0, y: 0, z: 0, tick: 0 });
+    const e = m.elements; at.x = e[12]; at.y = e[13]; at.z = e[14]; at.tick = this.tick;
+  }
   /** A raw end at the joint. A scanned body folds the rest of the limb into it. */
-  private sever(m: THREE.Matrix4, scanned: boolean) { if (scanned) M3.copy(m).scale(SV.setScalar(1.3)); this.put('stump', scanned ? M3 : m, null); if (scanned) m.scale(SV.setScalar(1e-3)); }
+  private sever(m: THREE.Matrix4, scanned: boolean) { if (scanned) M3.copy(m).scale(SV.setScalar(1.3)); this.raw(scanned ? M3 : m); if (scanned) m.scale(SV.setScalar(1e-3)); }
   /** A broken limb lies turned about the break, flat along the ground, with the bone through the skin. m is the lower part, upper the part it hangs from. */
   private snapped(m: THREE.Matrix4, upper: THREE.Matrix4, y: number, since: number, key: number) {
     const e = m.elements, x0 = e[12], y0 = e[13], z0 = e[14], turn = (hash(key, 1) < 0.5 ? -1 : 1) * (1.15 + hash(key, 2) * 1.1) * ease(since / 9);
@@ -1364,6 +1369,7 @@ export class PeopleArt {
     const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) : 0;
     if (fate?.flat && floor !== undefined && type !== 'warg') feet = this.laid(feet, floor, fate, scale);
     const root = feet; if (fate?.flat && floor !== undefined) { const on = tick - fate.tick - (fate.slow ?? 0); feet = this.pressed(feet, floor, squash * fate.flat * (ease(on / 10) + .16 * Math.sin(PI * clamp((on - 4) / 16, 0, 1)))); }
+    this.mine = this.rehearsing ? '' : owner ?? '';
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
     this.torch = null;
     const raise = code === ANIM.wall || code === ANIM.roof ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
@@ -1656,7 +1662,7 @@ export class PeopleArt {
     joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW] + 1.1 * wrung, 1.3 * wrung);
     gait?.hang(M1, 'head', PV, 'chest');
     if (lost === 'head') {
-      joint(M2, PV, 0, 0.6, 0.01); if (actor) { actor.bone(1, SHUT.copy(M2).scale(SV.setScalar(1e-3))); M2.scale(SV.setScalar(1.25)); } this.put('stump', M2, null);
+      joint(M2, PV, 0, 0.6, 0.01); if (actor) { actor.bone(1, SHUT.copy(M2).scale(SV.setScalar(1e-3))); M2.scale(SV.setScalar(1.25)); } this.raw(M2);
       this.severed(M1, fate!, 1.5 * K, K); if (fate!.burst) this.chunks(fate!, 9, 1.55 * K);
     } else if (actor) actor.bone(1, M1);
     if (!actor) {
@@ -1827,7 +1833,7 @@ export class PeopleArt {
       if (share) swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest', share);
       if (follows && !caught) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
       if (gone !== arm) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone);
-      const bare = !!actor && gone === arm; if (bare) { joint(M3, M1, 0, -0.02, 0).scale(SV.setScalar(1.5)); this.put('stump', M3, null); M1.scale(SV.setScalar(1e-3)); }
+      const bare = !!actor && gone === arm; if (bare) { joint(M3, M1, 0, -0.02, 0).scale(SV.setScalar(1.5)); this.raw(M3); M1.scale(SV.setScalar(1e-3)); }
       if (actor) actor.bone(r ? 2 : 6, M1);
       else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);
       this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (share) swing?.hang(M2, r ? 'faR' : 'faL', M1, r ? 'uaR' : 'uaL', share); if (gone === arm && !bare) { this.sever(M2, false); this.severed(M2, fate!, 1.15 * K, K); } else if (!bare && fate && tick >= fate.broken[arm]!) this.snapped(M2, M1, -0.25, tick - fate.broken[arm]!, fate.tick + s + 7);
