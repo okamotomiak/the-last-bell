@@ -121,7 +121,7 @@ const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
-const dead = manner({ shamble: 1 }, { jog: .75, limp: .25 }, 1.57, { shamble: .5, limp: .5 }, .8);
+const dead = manner({ shamble: 1 }, { jog: .68, limp: .32 }, 1.57, { shamble: .5, limp: .5 }, .8);
 const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
@@ -168,8 +168,10 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
     else if (w.part === 'body') ail.hurt = Math.max(ail.hurt, since * .85);
   }
 }
-/** How long a person's steps are beside the recorded ones. With a ladder on the shoulder they are long and slow, and the dead are in no hurry. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'ladder' ? 1.06 : type === 'zombie' ? 1.36 : 1);
+/** How long a person's steps are beside the recorded ones. With a ladder on the shoulder they are short and quick, and the dead are in no hurry. */
+export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'ladder' ? .92 : type === 'zombie' ? 1.36 : 1);
+/** How much shorter the steps are of somebody who goes another way than he faces. At full length his legs would straddle. */
+export const sidestep = (way: number) => 1 - .55 * ss(Math.abs(Math.sin(way)), .2, .8);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
 export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, loaded: boolean, seed: number, K: number, anew: boolean) {
   w.pace = anew ? speed / K : w.pace + (speed / K - w.pace) * (1 - Math.exp(-seconds * 9));
@@ -261,7 +263,7 @@ export const newLeg = (): Leg => ({ thigh: new T.Matrix4(), shin: new T.Matrix4(
 /** Where a boot stands in the world, and how far that is from where the pose alone would put it. step: 0 standing, up to 1 while it is
     carried to a new spot. idle: ticks it has stood a little out of place. */
 /** Something heard where it happens: a boot or paw coming down, a bow drawn, a crossbow spanned. */
-export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span'; type: string; speed: number }
+export interface Noise { x: number; y: number; z: number; what: 'step' | 'draw' | 'span' | 'latch'; type: string; speed: number }
 export interface Foot { /** Ticks since it last stood. */ air: number; /** How far it is kept off the ground because it still travels. */ up: number; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; step: number; idle: number; fx: number; fz: number; fyaw: number }
 export const newFoot = (): Foot => ({ air: 0, up: 0, x: NaN, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, step: 0, idle: 0, fx: 0, fz: 0, fyaw: 0 });
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

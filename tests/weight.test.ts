@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { GP, GY, J, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { GP, GW, GY, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -25,20 +25,20 @@ Object.assign(globalThis, {
   Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
 });
 /** One of ours against one of theirs who walks in, as the battle records it. */
-function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' = 'footman', away = .55) {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' | 'orc' | 'shield' = 'footman', away = .55, ticks = 320) {
   const bp = D('sandbox', []);
   bp.seed = 2;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
   const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {});
   try {
-    for (let i = 0; i < 320; i++) { if (i === 92) sim.units.recruit(foe, 0, away); sim.step(); }
+    for (let i = 0; i < ticks; i++) { if (i === 92) sim.units.recruit(foe, 0, away); sim.step(); }
     const { bodies, events, wounds, frames } = sim.drain();
     return Object.assign(newRecording(1, bp, sc), { bodies, events, wounds, frames });
   } finally { sim.free(); }
 }
 async function stage(r: Recording) {
   const p = new Painter(), actors = p.people['actors'] as unknown as Record<string, { load(n: string): Promise<unknown> }>;
-  for (const name of ['guard', 'knight', 'footman', 'veteran']) await actors[name]?.load(name);
+  for (const name of ['guard', 'knight', 'footman', 'veteran', 'shield', 'orc', 'troll']) await actors[name]?.load(name);
   return { p, draw: (tick: number) => p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }), of: (id: string) => p['walks'].get(r.bodies.findIndex(b => b.id === id))! };
 }
 
@@ -79,6 +79,39 @@ test('in close the spear is held almost level', async () => {
   }
   assert.ok(n > 100 && steep / n < .39, `the shaft slopes ${steep / n} over ${n} ticks`);
   s.p.dispose();
+});
+
+test('in close nobody holds a sword bolt upright or stays down on one knee, and an axe that goes home does not end in the ground', async () => {
+  let steep = 0, waits = 0, kneels = 0, seen = 0, low = 9;
+  for (const [kind, foe] of [['guard', 'footman'], ['guard', 'shield'], ['knight', 'footman'], ['guard', 'orc']] as const) {
+    const r = fight(kind, foe, .55, 700), s = await stage(r), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && r.bodies[e.from].type === 'orc');
+    for (let t = 100; t < 699; t++) {
+      s.draw(t);
+      for (const [slot, b] of r.bodies.entries()) {
+        const d = s.p['duels'].get(slot), w = s.p['walks'].get(slot); if (t < 150 || !b?.type || !w || !d || d.gap > 1.4 || d.ready < .95) continue;
+        const P = w.pose; seen++; if (.41 * Math.cos(P[LH]) + .333 * Math.cos(P[LH] + P[LK]) < .565) kneels++;
+        if (b.type !== 'guard' && !d.swing && !d.incoming) { waits++; if (P[GP] < -1) steep++; }
+        if (hits.some(e => t > e.tick && t < e.tick + 14)) if (b.type === 'orc') low = Math.min(low, P[GY] - Math.sin(P[GP]) * .84);
+      }
+    }
+    s.p.dispose();
+  }
+  assert.ok(steep / waits < .1, `upright for ${steep} of ${waits} ticks`);
+  assert.ok(kneels / seen < .02, `down on one knee for ${kneels} of ${seen} ticks`);
+  assert.ok(low > .45, `the axe goes down to ${low}`);
+});
+
+test('an axe that a shield stops comes round in one swing and is not thrown over to the other side in a moment', async () => {
+  let most = 0, blows = 0;
+  for (const kind of ['guard', 'knight'] as const) {
+    const r = fight(kind, 'orc', .55, 700), s = await stage(r), id = r.bodies.find(b => b.type === 'orc')!.id, slot = r.bodies.findIndex(b => b.id === id);
+    for (const e of indexOf(r).exchanges.filter(e => e.from === slot && e.result === 'block' && e.tick < 680)) {
+      blows++; let was = NaN;
+      for (let t = e.tick - 8; t < e.tick + 10; t++) { s.draw(t); const yaw = s.of(id).pose[GW]; if (t > e.tick - 8) most = Math.max(most, Math.abs(yaw - was)); was = yaw; }
+    }
+    s.p.dispose();
+  }
+  assert.ok(blows > 1, `${blows} blocked blows`); assert.ok(most < .7, `it turns ${most} in a tick`);
 });
 
 test('someone thrown down alive lies with his hand and his sword on the ground', async () => {
@@ -123,6 +156,18 @@ test('the club carries a troll on round and a step along, but not after the one 
     was = P[OZ];
   }
   assert.ok(lurch < .035 && round > .7 && along > .25, `at most ${lurch} in a tick, ${along} along and ${round} round`);
+  s.p.dispose();
+});
+
+test('a troll throws the free arm back against the swing and stops himself with a long step', async () => {
+  const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
+  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!, arm: number[] = []; let x = 0, z = 0, step = 0;
+  for (let t = hit.tick - 45; t < hit.tick + 25; t++) {
+    s.draw(t); const w = s.of(id), f = w.feet[1]; arm.push(w.pose[LX]);
+    if (t === hit.tick - 6) { x = f.x; z = f.z; } else if (t > hit.tick) step = Math.max(step, Math.hypot(f.x - x, f.z - z));
+  }
+  const fore = Math.min(...arm.slice(0, 45)), aft = Math.max(...arm.slice(45));
+  assert.ok(fore < -.8 && aft > .5, `the arm goes from ${fore} to ${aft}`); assert.ok(step > .4, `the boot is set ${step} m ahead`);
   s.p.dispose();
 });
 

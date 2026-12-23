@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { behind } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BW, BZ, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -62,6 +62,22 @@ test('between blows a weapon stays up and pointed at the enemy, and nothing held
   s.p.dispose();
 });
 
+test('claws stop at a shield that stops them, and the shield jumps', () => {
+  const r = fight('guard', 'zombie', 1500, 4), s = stage(r), stops = blows(r).filter(e => r.bodies[e.from].type === 'zombie' && e.result === 'block'); let deep = 0, seen = 0, shakes = 0;
+  assert.ok(stops.length, `${stops.length} blocked bites`);
+  const last = stops.at(-1)!.tick + 14, tilt: number[] = [];
+  for (let t = 92; t < last; t++) {
+    s.at(t); const e = stops.find(e => t >= e.tick - 12 && t < e.tick + 14); if (!e) continue;
+    const P = s.p['walks'].get(e.to)!.pose, back = s.folk.get('guard')!.feet.clone().invert();
+    if (t >= e.tick - 1) tilt.push(P[BP]); if (t === e.tick + 13) { let n = 0; for (let i = 2; i < tilt.length; i++) if ((tilt[i] - tilt[i - 1]) * (tilt[i - 1] - tilt[i - 2]) < 0) n++; if (n && Math.max(...tilt) - Math.min(...tilt) > .1) shakes++; tilt.length = 0; }
+    if (t < e.tick - 1 || s.folk.get('zombie')?.code !== ANIM.strike) continue;
+    for (const b of [3, 7] as const) { const h = s.hand('zombie', b).applyMatrix4(s.folk.get('zombie')!.feet).applyMatrix4(back); if (Math.abs(h.x - P[BX]) < .28 && Math.abs(h.y - P[BY]) < .4) { seen++; if (h.z < P[BZ] - .12) deep++; } }
+  }
+  assert.ok(seen > 5 && deep / seen < .1, `a claw is through the board for ${deep} of ${seen} ticks`);
+  assert.ok(shakes === stops.length, `the board jumps at ${shakes} of ${stops.length}`);
+  s.p.dispose();
+});
+
 test('the dead rear back and bring an arm down on whoever they bite', () => {
   const r = fight('guard', 'zombie', 900, 4), s = stage(r), bite = blows(r).find(e => r.bodies[e.from].type === 'zombie')!;
   assert.ok(bite, 'a bite is on record');
@@ -112,7 +128,7 @@ test('the troll drags its club back, swings it clear of its own body and carries
 
 test('two shield bearers keep their faces behind their boards, the boards apart and the elbow from flipping', () => {
   const r = fight('guard', 'shield', 700), s = stage(r), boards = [['guard', 'heater', .27, .36], ['shield', 'tower', .33, .6]] as const, last = new Vector3(), first = blows(r)[0].tick;
-  let face = -9, cross = 0, leap = 0, seen = 0, code = -1;
+  let face = -9, cross = 0, leap = 0, high = -9, seen = 0, code = -1;
   for (let t = 92; t < 700; t++) {
     s.at(t);
     const up = boards.every(([who]) => s.folk.get(who) && s.folk.get(who)!.code !== ANIM.down && s.folk.get(who)!.feet.elements[5] > .8); // knocked flat, the board lies on the ground
@@ -128,12 +144,14 @@ test('two shield bearers keep their faces behind their boards, the boards apart 
     const g = s.folk.get('guard')!, elbow = on(s, 'guard', 3, 0).applyMatrix4(g.feet.clone().invert());
     if (code === ANIM.strike && g.code === ANIM.strike) leap = Math.max(leap, elbow.distanceTo(last));
     last.copy(elbow); code = g.code;
+    high = Math.max(high, on(s, 'shield', 3, 0).applyMatrix4(new Matrix4().fromArray(s.folk.get('shield')!.bones, 16).invert()).y);
   }
   const said = `${seen} ticks, face ${face.toFixed(3)}, boards ${cross.toFixed(3)}, elbow ${leap.toFixed(3)}`;
   assert.ok(seen > 150, said);
   assert.ok(face < -.05, 'a face is at its own board: ' + said);
   assert.ok(cross < .1, 'the boards are in each other: ' + said);
   assert.ok(leap < .2, 'the elbow flips: ' + said);
+  assert.ok(high < .02, `his sword elbow comes ${high.toFixed(2)} m up before his own face`);
   s.p.dispose();
 });
 

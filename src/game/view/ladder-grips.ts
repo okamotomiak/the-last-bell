@@ -6,7 +6,7 @@ import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '.
 
 const sample = new Float32Array(POSE), point = new Vector3(), rotation = new Quaternion();
 const up = new Vector3(0, 1, 0), along = new Vector3(), right = new Vector3(), normal = new Vector3();
-const center = new Vector3(), facing = new Vector3(), foot = new Vector3();
+const center = new Vector3(), facing = new Vector3(), foot = new Vector3(), toSide = new Vector3();
 function ease(value: number) {
   const t = Math.min(1, Math.max(0, value));
   return t * t * (3 - 2 * t);
@@ -20,7 +20,7 @@ const TAKE = 18, WINDOW = TAKE * 4;
 /** How far a carried ladder moves in a tick at most, and how far it swings. The recorded one can be metres away at once. */
 const HEAVE = .1, SWING = .08;
 /** On the march it hangs on one shoulder, on edge: how far it is to that side and below where it goes overhead, and ticks to get it there or up again. */
-const BESIDE = .2, BELOW = .5, SHRUG = 40;
+const BESIDE = .22, BELOW = .5, SHRUG = 40;
 /** One hand of a bearer: which rail it has, where that is from where he stands, what is left of the way there from the last
     one, how long ago it changed, and how much of the way to the rail it is. */
 class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = new Vector3(); age = TAKE; part = 0; seen = TAKE; shown = 0; }
@@ -60,11 +60,12 @@ export class LadderGrips {
   private crossing: Crossing = { distance: 0, length: 0 };
   // Who has which ladder now and a moment from now, and how far their hands and it have got. Rebuilt from the last ticks after a jump.
   private holds = new Map<number, Hold>();
-  private drawn = new Map<number, { at: Vector3; along: Vector3; late: boolean; firm: number; tuck: number; side: number }>();
+  private drawn = new Map<number, { at: Vector3; along: Vector3; late: boolean; firm: number; tuck: number; coming: boolean }>();
   private kept = new Map<number, number>();
   private soon = new Map<number, number>();
   /** The ladder somebody has or will have within a moment, and until when. */
   private plans = new Map<number, { ladder: number; until: number }>();
+  private sides = new Map<number, number>();
   private began = 0;
   private clock = NaN;
   private of: Recording | undefined;
@@ -155,6 +156,7 @@ export class LadderGrips {
   prepare(r: Recording, idx: Index, tick: number, fi: number) {
     const now = Math.floor(tick);
     if (this.of !== r || !(now >= this.clock && now < this.clock + WINDOW)) {
+      if (this.of !== r) this.sides.clear();
       this.of = r; this.began = this.clock = now - WINDOW;
       for (const m of [this.active, this.hands, this.holds, this.drawn, this.kept, this.soon, this.plans]) m.clear();
     }
@@ -176,6 +178,25 @@ export class LadderGrips {
     this.settle(r, idx, tick, fi, tick - now, false);
   }
 
+  /** Whether somebody is about to have this one. */
+  private awaited(slot: number, tick: number) { for (const p of this.plans.values()) if (p.ladder === slot && p.until >= tick) return true; return false; }
+
+  /** Which side of the ladder goes on a shoulder, the same from first to last: the right one, or whoever sets off across it has it in front of him. */
+  private sideOf(r: Recording, idx: Index, rails: Rails) {
+    const known = this.sides.get(rails.slot); if (known) return known;
+    const t = rails.born + 14, fi = frameAt(r, t); if (!pose(r, rails.slot, t, fi, sample)) return 1;
+    const x = sample[0], z = sample[2]; toSide.set(0, 1, 0).applyQuaternion(rotation.fromArray(sample, 3)).setY(0).normalize(); toSide.set(toSide.z, 0, -toSide.x);
+    let near = Infinity, side = 1;
+    for (const b of idx.raiders) {
+      if (!alive(b, t) || !pose(r, b.slot, t, fi, sample)) continue;
+      const d = Math.hypot(sample[0] - x, sample[2] - z); if (d >= near) continue; near = d;
+      point.set(0, 0, 1).applyQuaternion(rotation.fromArray(sample, 3));
+      const ahead = toSide.dot(point); side = Math.abs(ahead) > .5 ? Math.sign(ahead) : Math.sign(toSide.z * point.x - toSide.x * point.z) || 1;
+    }
+    if (r.frames[r.frames.length - 1].tick >= t) this.sides.set(rails.slot, side);
+    return side;
+  }
+
   /** Tips the ladder on edge and brings it down beside the head: first over to that side, then down. */
   private tuck(rails: Rails) {
     const m = rails.shown.copy(rails.frame); if (!rails.tuck) return;
@@ -183,6 +204,9 @@ export class LadderGrips {
     along.setFromMatrixColumn(m, 1); right.crossVectors(up, along).normalize(); normal.crossVectors(right, along);
     // The rail on that side goes down, the other comes up and over.
     point.setFromMatrixPosition(m).addScaledVector(right, rails.side * BESIDE * over); point.y -= BELOW * ease((rails.tuck - .3) / .7);
+    // It rides up and down with their steps, one end after the other. Told by where it is, so that it lies still when they stand.
+    const step = (point.x * .6 + point.z) * 9; point.y += .012 * over * Math.sin(step);
+    along.y += .01 * over * Math.sin(step * .5 + 1); along.normalize(); normal.crossVectors(right, along);
     right.multiplyScalar(Math.cos(turn)).addScaledVector(normal, -rails.side * Math.sin(turn) * (normal.y < 0 ? -1 : 1));
     m.makeBasis(right, along, normal.crossVectors(right, along)).setPosition(point);
   }
@@ -191,10 +215,11 @@ export class LadderGrips {
   private settle(r: Recording, idx: Index, tick: number, fi: number, by: number, keep: boolean) {
     for (const rails of this.active.values()) {
       let was = this.drawn.get(rails.slot);
-      // Whoever comes on with a ladder has had it all along.
-      const fresh = !was || tick < rails.born + 3, m = rails.frame;
-      if (!was) this.drawn.set(rails.slot, was = { at: new Vector3(), along: new Vector3(), late: false, firm: 1, tuck: 0, side: 0 });
-      center.setFromMatrixPosition(m); along.setFromMatrixColumn(m, 1);
+      // Whoever comes on with it has it there from the first, though it takes the sim a moment to put it in his hands.
+      const coming = !rails.carried && (tick < rails.born + 30 || !!was?.coming) && this.awaited(rails.slot, tick);
+      const fresh = !was || tick < rails.born + 3 || coming || was.coming && rails.carried, m = rails.frame;
+      if (!was) this.drawn.set(rails.slot, was = { at: new Vector3(), along: new Vector3(), late: false, firm: 1, tuck: 0, coming });
+      center.setFromMatrixPosition(m); along.setFromMatrixColumn(m, 1); if (coming) { center.y += BELOW - .08; m.setPosition(center); }
       // Whichever way round it was recorded, it looks the same.
       if (along.dot(was.along) < 0) along.negate();
       let late = false;
@@ -213,14 +238,15 @@ export class LadderGrips {
       }
       rails.sinking = late && !rails.carried;
       // Once they have it up they let it down on to the right shoulder. It stays on that side of the ladder until it is off again.
-      const lined = Math.abs(along.x * Math.sin(rails.yaw) + along.z * Math.cos(rails.yaw)); // whoever stands across it would have it through him
+      rails.side = this.sideOf(r, idx, rails);
+      // Along his way it is beside his head, across it in front of his chest. Behind him it would be through his back.
+      along.setFromMatrixColumn(m, 1); right.crossVectors(up, along).normalize();
+      const dx = Math.sin(rails.yaw), dz = Math.cos(rails.yaw), lined = Math.abs(along.x * dx + along.z * dz), ahead = rails.side * (right.x * dx + right.z * dz);
       // It stays there when others take over: every time it comes up and down again, the hands have to change rails.
-      const rest = rails.carried && !rails.raising && (!late || was.tuck) && lined > (was.tuck ? .7 : .85) ? 1 : 0;
+      const rest = coming || rails.carried && !rails.raising && (!late || was.tuck) && (ahead > 0 || lined > (was.tuck ? .7 : .85)) ? 1 : 0;
       rails.tuck = fresh ? rest : Math.min(1, Math.max(0, was.tuck + (rest ? by : -by) / SHRUG));
-      right.crossVectors(up, along).normalize();
-      rails.side = was.tuck && !fresh ? was.side : Math.sign(right.z * Math.sin(rails.yaw) - right.x * Math.cos(rails.yaw)) || 1;
       this.tuck(rails);
-      if (keep) { was.at.copy(center); was.along.copy(along); was.late = late; was.firm = 0; was.tuck = rails.tuck; was.side = rails.side; }
+      if (keep) { was.at.copy(center); was.along.copy(along); was.late = late; was.firm = 0; was.tuck = rails.tuck; was.coming = coming; }
     }
     for (const b of idx.raiders) {
       const id = b.slot, has = this.kept.get(id), plan = this.plans.get(id);
@@ -247,17 +273,18 @@ export class LadderGrips {
           const across = goal.dot(right), end = rails.length / 2 - .05;
           if (!h.rail || across * h.rail < -.07) h.rail = Math.sign(across) || side;
           if (low) h.rail = Math.sign(right.y) || 1;
-          // Off their heads, only the arm under it has any work.
-          const mine = foot.crossVectors(up, along).multiplyScalar(rails.side), busySide = Math.sign(mine.z * Math.sin(hold.yaw) - mine.x * Math.cos(hold.yaw)) > 0 ? -1 : 1;
-          hold.shoulder = rails.tuck; h.idle = rails.tuck > .25 && side !== busySide;
+          // Off their heads, only the arm under it has any work, unless it lies across them.
+          const mine = foot.crossVectors(up, along).multiplyScalar(rails.side), aside = mine.z * Math.sin(hold.yaw) - mine.x * Math.cos(hold.yaw);
+          hold.shoulder = rails.tuck; h.idle = rails.tuck > .25 && side * aside > (h.idle ? .3 : .5);
           // Now and then one hand lets the rail slide on a little and takes hold again, never both at once.
           const u = (tick / 210 + id * .37 + s * .5) % 1, slid = .07 * (ease(u / .9) - ease((u - .93) / .07)) - .035;
           const on = Math.max(-end, Math.min(end, goal.dot(along) + slid));
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           if (h.part > 0 && tick >= b.born + 3 && goal.distanceTo(h.at) > .16) { h.from.multiplyScalar(1 - ease(h.age / TAKE)).add(h.at).sub(goal); h.age = 0; }
           h.at.copy(goal);
-          // They can bend for it, but not grow.
-          h.near = Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (h.near ? .56 : .5) * tall;
+          // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
+          // but nobody runs with an arm twisted behind his back.
+          h.near = goal.z > (h.near ? -.1 : -.02) * tall && Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : h.near ? .56 : .5) * tall;
         }
         h.seen = Math.min(TAKE, h.age + by);
         const wanted = slot !== undefined && !h.idle && (h.near || tick < b.born + 3);
