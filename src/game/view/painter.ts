@@ -377,7 +377,7 @@ export class Painter {
       if(lit)this.blaze(b.id,lit,d,seed);
       return;
     }
-    if (this.people.gore && s.rec?.wounds && (b.kind === 'log' || b.kind === 'board' || b.kind === 'boulder')) { const { r, g, b: blue } = pen; this.people.smears(b.id, s.rec.wounds, s.tick, P, Q, d, b.kind === 'boulder'); pen.r = r; pen.g = g; pen.b = blue; }
+    if (this.people.gore && s.rec?.wounds && (b.kind === 'log' || b.kind === 'board' || b.kind === 'boulder')) { const { r, g, b: blue } = pen; this.people.smears(b.id, s.rec, s.tick, P, Q, d, b.kind === 'boulder'); pen.r = r; pen.g = g; pen.b = blue; }
     switch (b.kind) {
       case 'log': {
         if(b.parent && b.id.endsWith('h') && !pen.sel && !s.overlay && this.idx && s.rec) {
@@ -768,7 +768,7 @@ export class Painter {
       bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }
     const duel = this.idx && flop < .05 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield) ? this.duels.get(b.slot) : undefined;
-    if (duel) { faceOpponent(duel, Q, V); duel.cleave = this.people.gore && s.rec && duel.swing?.result === 'hit' ? cleft(fateAt(s.rec, s.rec.bodies[duel.swing.to].id, s.tick), duel.swing.tick) : undefined; }
+    if (duel) { faceOpponent(duel, Q, V); const hit = duel.lands; duel.cleave = this.people.gore && s.rec && hit ? cleft(fateAt(s.rec, s.rec.bodies[hit.to].id, Math.max(s.tick, hit.tick)), hit.tick) : undefined; }
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
     const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }

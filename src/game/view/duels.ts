@@ -2,12 +2,14 @@
 // optional so older recordings still play their original combat animations.
 import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
+import { LEAD } from './response.ts';
 import { alive, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 export interface Duel {
   swing?: Exchange;
   incoming?: Exchange;
-  /** height of a cut that took something off, so the blade goes on through */ cleave?: number;
+  /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number;
+  /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   guard: number;
   reaction: number;
   facing: number;
@@ -22,6 +24,7 @@ const smooth = THREE.MathUtils.smoothstep;
 export class Duels {
   private pool = new Map<number, Duel>();
   private latest = new Map<number, Exchange>();
+  private next = new Map<number, Exchange>();
   private active = new Map<number, Duel>();
   get(slot: number) { return this.active.get(slot); }
   private member(slot: number) {
@@ -33,7 +36,7 @@ export class Duels {
       this.pool.set(slot, d);
     }
     d.guard = d.reaction = d.weight = d.focus = 0;
-    d.incoming = d.swing = undefined;
+    d.incoming = d.swing = d.lands = undefined;
     this.active.set(slot, d);
     return d;
   }
@@ -41,12 +44,14 @@ export class Duels {
   prepare(r: Recording, ix: Index, tick: number, fi: number) {
     this.active.clear();
     this.latest.clear();
+    this.next.clear();
     const events = ix.exchanges;
     // Only one weapon and one shield per person. In a crowd, give the
     // closest contact in time priority over the next attacker's wind-up.
     for (let i = since(events, tick - 105); i < events.length; i++) {
       const e = events[i];
-      if (e.tick > tick) break;
+      if (e.tick > tick + LEAD) break;
+      if (e.tick > tick) { if (e.result === 'hit' && !this.next.has(e.from) && this.latest.get(e.from)?.to === e.to) this.next.set(e.from, e); continue; }
       if (e.result !== 'chop') this.latest.set(e.from, e);
     }
     for (const e of this.latest.values()) {
@@ -65,6 +70,7 @@ export class Duels {
       if (p >= 0 && p < 1 && (ready || p > .45)) {
         const attacker = this.member(e.from);
         attacker.swing = e;
+        attacker.lands = ready ? this.next.get(e.from) : e.result === 'hit' ? e : undefined;
         const weight = ready ? .2 + strength * .8 : strength;
         if (weight >= attacker.focus) {
           attacker.focus = weight;

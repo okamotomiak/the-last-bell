@@ -21,6 +21,7 @@ import { joint, span } from './engines.ts';
 import type { Duel } from './duels.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { fxCloth } from './material.ts';
+import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { KEEP, TUG, parted, type Fate, tossed } from './gore.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, HIP = 0.84;
@@ -193,7 +194,8 @@ const shapes = {
     for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2; k.geo(new THREE.ConeGeometry(0.05, 0.1 + (i % 3) * 0.035, 4), { c: i % 2 ? '#6d1412' : '#560d0c', s: 'skin', at: [Math.sin(a) * 0.125, 0.045, Math.cos(a) * 0.125], r: [Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45] }); }
     for (let i = 0; i < 5; i++) k.ball(0.042 + (i % 2) * 0.014, { c: i % 2 ? '#8d3029' : '#741d1a', s: 'skin', at: [Math.sin(i * 1.3) * 0.065, 0.04, 0.02 + Math.cos(i * 1.3) * 0.05] }); }),
   shard: () => kit(k => k.geo(new THREE.ConeGeometry(0.036, 0.2, 5), { c: '#e9dfc8', s: 'skin', at: [0, -0.08, 0], r: [PI, 0, 0] }).pole(0.06, 0.075, 0.06, 6, { c: '#560d0c', s: 'skin' })),
-  chunk: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.06, 0).scale(1.3, 0.75, 1), { c: '#5e0f10', s: 'skin' }).geo(new THREE.IcosahedronGeometry(0.035, 0), { c: '#7d1f1b', s: 'skin', at: [0.05, 0.02, 0.02] }).pole(0.014, 0.018, 0.12, 5, { c: '#e6dcc4', s: 'skin', at: [-0.02, 0.01, 0], r: [0, 0, 1.2] })),
+  gob: () => kit(k => k.geo(new THREE.TetrahedronGeometry(0.075, 1).scale(1.7, 0.3, 0.8), { c: '#4a0a0c', s: 'skin' }).geo(new THREE.TetrahedronGeometry(0.05, 0).scale(1.2, 0.5, 1), { c: '#6d1614', s: 'skin', at: [0.07, 0.012, 0.03], r: [0.4, 0.9, 0] })),
+  chunk: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.06, 0).scale(1.3, 0.75, 1), { c: '#5e0f10', s: 'skin' }).geo(new THREE.IcosahedronGeometry(0.035, 0), { c: '#7d1f1b', s: 'skin', at: [0.05, 0.02, 0.02] }).geo(new THREE.TetrahedronGeometry(0.045, 0), { c: '#3f0809', s: 'skin', at: [-0.055, 0.01, -0.02], r: [0.5, 0, 0.7] })),
   wrap: () => kit(k => k.geo(lathe([[0.135, 0.15], [0.146, 0.16], [0.146, 0.205], [0.135, 0.215]], 8), { c: COL.chalk })),
 };
 type Shape = keyof typeof shapes;
@@ -465,8 +467,8 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   actionPose(type, code, p);
   if (code === ANIM.sweep) {
     // Plant, load the back leg, then drive the club across chest height.
-    // Centre contact is at 55% of the recorded swing, including slow swings.
-    const load = seg(p, 0, .36), cross = seg(p, .4, .68), recover = seg(p, .8, 1), through = seg(p, .54, .72) * (1 - recover);
+    // The blow lands at 55% of the recorded swing, as the near side of the club's head touches.
+    const load = seg(p, 0, .4), cross = seg(p, .44, .71), recover = seg(p, .82, 1), through = seg(p, .56, .74) * (1 - recover);
     const weight = load * (1 - recover), turn = (2 * cross - 1) * weight;
     const dip = seg(p, .33, .54) * (1 - seg(p, .65, .97));
     J[TY] = turn * (.84 + .36 * through); J[HW] = -turn * .65;
@@ -509,7 +511,7 @@ function reel(f: Fate, tick: number, t: number, seed: number) {
   // the knees go first, and a last twitch comes when it is all over
   const buckle = f.maul || air ? 0 : Math.sin(PI * seg(t, 0, .42)), twitch = f.half ? 0 : Math.exp(-(((t - 1.05 - seed * .35) / .13) ** 2)) * Math.sin(t * 46);
   J[HY] -= .13 * buckle; J[RH] -= .62 * buckle; J[LH] -= .5 * buckle; J[RK] += 1.15 * buckle; J[LK] += .95 * buckle + .22 * twitch; J[LH] -= .1 * twitch; J[RE] -= .3 * twitch;
-  const wide = f.flat ? .45 : 1;
+  const wide = f.flat ? .45 : 1, limp = f.flat ? seg(tick - f.tick, 0, 9) : 0;
   // held fast it does not hang there spread out: one arm beats at the beast, the other fends for balance
   const beat = held ? 1 : 0;
   const jolt = f.neck === undefined || tick < f.neck ? 0 : 1.7 * Math.sin((tick - f.neck) * .5) * Math.exp((f.neck - tick) / 9);
@@ -518,7 +520,10 @@ function reel(f: Fate, tick: number, t: number, seed: number) {
   J[RZ] += a * (-(beat ? .12 : .95) * wide + .3 * Math.cos(w) - J[RZ]); J[LZ] += a * ((beat ? .5 : .95) * wide + .3 * Math.cos(w + 1.4) - J[LZ]);
   J[RE] += a * (-.55 + .35 * Math.sin(w * 1.3) - J[RE]); J[LE] += a * (-.55 + .35 * Math.sin(w * 1.3 + 2) - J[LE]);
   const k = air ? .55 : .24; J[RH] += a * k * Math.sin(w * .9) - .3 * jolt; J[LH] -= a * k * Math.sin(w * .9 + .6); J[RK] += a * k * (1 + Math.cos(w)) * .8; J[LK] += a * k * (1 + Math.cos(w + 2)) * .8 + .4 * jolt;
+  // whoever is pressed flat lies spread out, with nothing left to prop them up
+  if (limp) for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(f.tick, i)), limp);
 }
+const SPRAWL = [[HY, 0], [TP, 0], [TR, 0], [TY, .1], [HP, .05], [RX, -.2], [LX, .15], [RZ, -1.15], [LZ, 1.3], [RE, -.35], [LE, -.6], [RH, -.08], [LH, .06], [RK, .12], [LK, .3]];
 function collapse(type: string, t: number, feet: THREE.Matrix4, seed: number) {
   const e = feet.elements, back = e[9], side = e[1], roll = seed < .5 ? -1 : 1;
   const age = t / (type === 'troll' ? 1.27 : .91 + .17 * seed);
@@ -971,10 +976,10 @@ function fight(type: string, p: number, d: Duel, scale: number) {
       const z = mix(.34 - .11 * raised, Math.max(.17, distance - (across ? .25 : .18)), beat) + .09 * open;
       const pitch = mix(-1.13 - .88 * raised, across ? -.84 : -.96, beat) + .59 * open;
       const yaw = mix(.15 - reverse * .68 * raised, across ? .77 : .48, beat);
-      // A killing cut goes on through whoever it hit, and is held a moment on the far side.
-      const through = d.cleave ? seg(p, .55, .66) * (1 - seg(p, .86, .99)) : 0;
-      if (through) { J[TY] -= .55 * through; J[TP] += .12 * through; }
-      grip(mix(x, -.2, through), mix(y, (d.cleave ?? 0) / scale, through), mix(z, clamp(distance * 2 - .72, .3, .62), through), mix(pitch, .05, through), mix(yaw, -1.8, through), reverse * .17 * raised, 1, two ? 1 : 0);
+      // A killing cut comes in level from the side, is through them as it lands, and is held a moment beyond.
+      const level = d.cleave ? seg(p, .36, .5) * (1 - seg(p, .86, .99)) : 0, cut = 2 * seg(p, .43, .67) - 1;
+      if (level) { J[TY] = mix(J[TY], .44 * cut, level); J[HW] = mix(J[HW], -.35 * cut, level); J[TP] += .06 * level; }
+      grip(mix(x, .29 * cut - .04, level), mix(y, (d.cleave ?? 0) / scale, level), mix(z, clamp(distance * 2 - .72, .3, .5) * .89 - .04 * cut * cut, level), mix(pitch, -.02, level), mix(yaw, 1.54 * cut, level), reverse * .17 * raised, 1, two ? 1 : 0);
     }
   }
   if (incoming) {
@@ -1003,6 +1008,7 @@ function cover(d: Duel, strength: number, scale: number, tower: boolean) {
 }
 
 const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear']);
+const SPOT = new Float32Array(POSE);
 const LET: Fate = { tick: 0, yaw: 0, flat: 0, broken: {}, cues: [] };
 const PRESS = new THREE.Matrix4(), PRESSED = new THREE.Matrix4(), SHUT = new THREE.Matrix4(), HALF = [0, 1, 2, 3].map(() => new THREE.Matrix4()), LOOSE = new THREE.Matrix4(), TUGGED = new THREE.Matrix4();
 /** How far a body is swung from side to side while a beast has hold of it. */
@@ -1012,7 +1018,7 @@ export class PeopleArt {
   private wheat = false;
   private actors = Object.fromEntries([...Object.keys(LOOK).filter(k => k !== 'orcbow'), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; /** fewer pieces */ reduced = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
-  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'shard', 'chunk', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
+  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'shard', 'gob', 'chunk', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
     for (const b of Object.values(this.actors)) b.stain = new StainLayer('actor', this.blood.stamp);
     for (const [name,b] of Object.entries(this.b)) if (receivesBlood(name)) b.stain = new StainLayer(name,this.blood.stamp);
   }
@@ -1042,21 +1048,28 @@ export class PeopleArt {
   private blot(m: THREE.Matrix4, y: number, r: number, size: number) { size = Math.min(size, r * 0.8); DV.y *= 0.3; DV.normalize(); QW.setFromUnitVectors(ZF, DV.negate()); PW.copy(DV).multiplyScalar(r * 0.93); PW.y += y; this.b.stain.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.set(size, size * 1.25, size * 0.5)))); }
   private killers = new Map<string, Wound[]>(); private read?: readonly Wound[]; private seen = -1;
   /** What a log, a deck or a rock carries away from those it crushed. d is half its size. */
-  smears(id: string, wounds: readonly Wound[], tick: number, p: THREE.Vector3, q: THREE.Quaternion, d: readonly number[], rock: boolean) {
-    if (this.read !== wounds || this.seen !== wounds.length) { this.read = wounds; this.seen = wounds.length; this.killers.clear(); for (const w of wounds) if (w.last && w.how === 'blow') { const l = this.killers.get(w.by); if (l) l.push(w); else this.killers.set(w.by, [w]); } }
+  smears(id: string, r: Recording, tick: number, p: THREE.Vector3, q: THREE.Quaternion, d: readonly number[], rock: boolean) {
+    const wounds = r.wounds!; if (this.read !== wounds || this.seen !== wounds.length) { this.read = wounds; this.seen = wounds.length; this.killers.clear(); for (const w of wounds) if (w.last && w.how === 'blow') { const l = this.killers.get(w.by); if (l) l.push(w); else this.killers.set(w.by, [w]); } }
     const all = this.killers.get(id); if (!all) return;
     // logs lie along any of their sides, and decks have one thin one
     const long = d.indexOf(Math.max(...d)), thin = d.indexOf(Math.min(...d)), s = (long + 1) % 3, u = (long + 2) % 3, flat = d[thin] * 2.5 < d[0] + d[1] + d[2] - d[long] - d[thin];
-    for (const w of all) { if (w.tick > tick) break; pen.tint(tick - w.tick > 900 ? DRY : RED);
+    for (const w of all) { if (w.tick > tick) break; const hit = this.touched(r, w), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = rock ? Math.atan2(hit.z, hit.x) : Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
       for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 24); i++) {
         // one cluster of drops for each of them, thick in the middle
-        const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = hash(c, 1) * 6.283 + (hash(k, 1) - .5) * (rock ? 1.5 * far : 4.6), y = clamp((hash(c, 2) - .5) * (rock ? 1 : .8) + (hash(k, 2) - .5) * (rock ? .9 : .13) * far, -.5, .5), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
+        const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = (rock && i % 3 ? hash(c, 1) * 6.283 : turned) + (hash(k, 1) - .5) * (rock ? 1.5 * far : 4.6), y = rock ? clamp(hash(c, 2) - .5 + (hash(k, 2) - .5) * .9 * far, -.5, .5) : clamp(part + (hash(k, 2) - .5) * .45 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
         if (rock) PW.copy(DV.set(Math.cos(a), y * 1.6, Math.sin(a)).normalize()).multiplyScalar(d[0] * .96);
-        else if (flat) { const face = i % 2 ? 1 : -1; for (let n = 0; n < 3; n++) PW.setComponent(n, n === thin ? d[n] * face * 1.01 : d[n] * 1.7 * clamp(hash(c, 4 + n) - .5 + (hash(k, 4 + n) - .5) * .4 * far, -.5, .5)); DV.set(0, 0, 0).setComponent(thin, face); }
-        else { DV.set(0, 0, 0).setComponent(s, Math.cos(a)).setComponent(u, Math.sin(a)); PW.copy(DV).multiplyScalar(d[s] * .97).setComponent(long, y * d[long] * 1.6); }
+        else if (flat) { const face = i % 2 ? 1 : -1; for (let n = 0; n < 3; n++) PW.setComponent(n, n === thin ? d[n] * face * .51 : d[n] * clamp(hit.getComponent(n) / d[n] + (hash(k, 4 + n) - .5) * .4 * far, -.46, .46)); DV.set(0, 0, 0).setComponent(thin, face); }
+        else { DV.set(0, 0, 0).setComponent(s, Math.cos(a)).setComponent(u, Math.sin(a)); PW.copy(DV).multiplyScalar(d[s] * .97).setComponent(long, y * d[long]); }
         QW.setFromUnitVectors(ZF, DV); this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(PRESS.compose(PW, QW, SV.set(size, size * (rock ? 1 : 1.9), .012))));
       } }
   }
+  /** Where whoever it was stood when it hit them, seen from the thing itself. Logs and decks are measured by their whole length. */
+  private touched(r: Recording, w: Wound) {
+    let at = this.spots.get(w); if (at) return at; const ix = indexOf(r), a = ix.slot.get(w.by), b = ix.slot.get(w.id), fi = frameAt(r, w.tick);
+    this.spots.set(w, at = new THREE.Vector3()); if (a === undefined || b === undefined || !pose(r, b, w.tick, fi, SPOT)) return at;
+    at.set(SPOT[0], SPOT[1], SPOT[2]); if (pose(r, a, w.tick, fi, SPOT)) at.sub(O.set(SPOT[0], SPOT[1], SPOT[2])).applyQuaternion(QW.set(SPOT[3], SPOT[4], SPOT[5], SPOT[6]).invert()); return at;
+  }
+  private spots = new WeakMap<Wound, THREE.Vector3>();
   /** Arrows standing in a shield. */
   private caught(m: THREE.Matrix4, w0: number, h0: number) { pen.r = pen.g = pen.b = 1; for (const w of this.ws) { if (w.part !== 'shield' || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - 0.5, y = hash(k, 5) - 0.5; DV.set(-x * 0.5, Math.sin(w.pitch) + y * 0.3, -1).normalize(); QW.setFromUnitVectors(YUP, DV); PW.set(x * w0, y * h0, 0.02); this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); } }
   /** How far a body that has lain long enough has gone into the ground, and all that came off it. */ sink = 0;
@@ -1084,7 +1097,9 @@ export class PeopleArt {
   /** Bits of whoever it was, thrown wide and left lying. */
   private chunks(w: Fate, n: number, up = 1.1) {
     if (this.reduced) n = Math.ceil(n / 3);
-    for (let i = 1; i <= n; i++) { const h = hash(w.tick + i, 7); this.put('chunk', this.thrown(M3, w, up, 1, i, PI / 2, 1.3).scale(SV.set(0.35 + h * 1.1, 0.35 + hash(w.tick + i, 8) * 0.7, 0.4 + (1 - h) * 0.6)), null); }
+    // mostly scraps and a lump or two, no two alike
+    for (let i = 1; i <= n; i++) { const k = w.tick + i * 7, h = hash(k, 7), size = 0.3 + 1.2 * h * h;
+      this.put(hash(k, 9) < 0.55 ? 'gob' : 'chunk', this.thrown(M3, w, up * (0.86 + 0.2 * hash(k, 6)), 1, i, PI / 2, 1.3).scale(SV.set(size * (0.8 + 0.7 * hash(k, 8)), size, size * (0.7 + 0.5 * hash(k, 5)))), null); }
   }
   /** Squashed towards the floor and spread sideways, all joints with it. */
   private pressed(feet: THREE.Matrix4, floor: number, by: number) {
@@ -1126,12 +1141,13 @@ export class PeopleArt {
     this.torch = null;
     const raise = code === ANIM.wall || code === ANIM.roof ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
     if (type === 'warg') {
-      const p = this.gore ? this.prey.get(owner ?? '') : undefined, f = p?.fate, held = f && tick >= f.maul!.from - 1 && tick < Math.min(f.maul!.drop, (f.off ? f.tick : f.maul!.from + TUG) + KEEP);
+      const p = this.gore ? this.prey.get(owner ?? '') : undefined, f = p?.fate; if (f && tick < f.maul!.from) this.prey.delete(owner!); // wound back to before it
+      const held = f && tick >= f.maul!.from && tick < Math.min(f.maul!.drop, (f.off ? f.tick : f.maul!.from + TUG) + KEEP);
       if (p && f && held) {
         // It keeps facing what it has hold of, then turns with the rest of the body.
         const end = f.off ? f.tick : f.maul!.from + TUG, e = feet.elements, turn = Math.atan2(Math.sin(f.maul!.toward + PI - Math.atan2(e[8], e[10])), Math.cos(f.maul!.toward + PI - Math.atan2(e[8], e[10]))) * (1 - ease((tick - end) / 14)) * ease((tick - f.maul!.from + 4) / 6);
         if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
-        p.bite.reach = Math.min(1, (tick - f.maul!.from + 3) / 5) * (1 - ease((tick - end) / 9));
+        p.bite.reach = Math.min(1, (tick - f.maul!.from + 1) / 4) * (1 - ease((tick - end) / 9));
         p.bite.shake = worry(f, tick); p.bite.carry = f.off ? ease((tick - end) / 7) : 0;
       }
       drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type), held ? p!.bite : undefined, duel?.swing ? Math.max(0, 1.2 - duel.gap) : 0);
@@ -1227,7 +1243,7 @@ export class PeopleArt {
       joint(M2, R0, 0, pelvis + 0.01, 0).scale(SV.set(1.08, 1, 0.84)); this.put('waist', M2, null);
       const p = PV.elements, x = p[12], y = p[13], z = p[14]; PV.premultiply(M3.makeRotationY((fate.yaw < 0 ? -1 : 1) * 1.25 * u)).setPosition(x + Math.sin(a) * far, y + (fate.driven ? 0.25 : 0.22) * u * (1 - u), z + Math.cos(a) * far);
       if (fate.driven) PV.multiply(M3.makeRotationX(1.05 * Math.cos(fate.yaw) * Math.sin(PI * Math.min(1, u * 1.35))));
-      joint(M2, PV, 0, -0.05, 0, PI).scale(SV.set(1.02, 1, 0.8)); this.put('waist', M2, null); this.chunks(fate, 7);
+      joint(M2, PV, 0, -0.05, 0, PI).scale(SV.set(1.02, 1, 0.8)); this.put('waist', M2, null); this.chunks(fate, 9, 0.95 * K);
     }
     this.torch = null;
     // Front and back panels follow the leading leg on each side of the belt.

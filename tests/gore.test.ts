@@ -4,6 +4,9 @@ import { KEEP, TUG, cleft, fateAt, fateOf, goreCues, parted, type Fate, tossed }
 import { newRecording, type Recording } from '../src/game/recording.ts';
 import { ANIM, QP, QS, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 import type { Harm, Part } from '../src/sim/wounds.ts';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { pen } from '../src/game/view/batch.ts';
 
 const many = (by: Partial<BodyMeta>, part: Part, how: Harm, victim = 'footman', why = 'Struck') =>
   Array.from({ length: 300 }, (_, i) => fateOf({ tick: i, part, how, yaw: 0 }, by as BodyMeta, why, victim, i * 31));
@@ -57,7 +60,7 @@ test('a body falling off a wall breaks its legs where it lands, live or on a rew
 });
 test('a blade goes through what it takes off, and jaws and rocks do not', () => {
   const cut = many({ kind: 'unit', type: 'knight' }, 'head', 'cut').find(f => f.off)!;
-  assert.equal(cleft(cut, cut.tick), 1.42); assert.equal(cleft(cut, cut.tick + 9), undefined);
+  assert.equal(cleft(cut, cut.tick), 1.54); assert.equal(cleft(cut, cut.tick + 9), undefined);
   const bit = many({ kind: 'unit', type: 'warg' }, 'head', 'cut').find(f => f.off)!; assert.equal(cleft(bit, bit.tick), undefined);
 });
 
@@ -84,4 +87,25 @@ test('what comes off lies on the ground, or goes under where it lands in the moa
   const wet = tossed({ ...f, moats: [{ x0: -9, x1: 9, z0: 0.2, z1: 9 }] }, 400, 1.35);
   assert.equal(wet.wet, true); assert.ok(wet.y < -0.35 && wet.T > dry.T);
   assert.ok(Math.abs(tossed(f, 100, 1.35).y - 1.35) < 1e-9, 'leaves from where it was');
+});
+
+test('blood lands on the log where it hit them, never past its ends', () => {
+  const r = drop(80, 0.87), log: BodyMeta = { ...r.bodies[0], slot: 1, id: 'log', kind: 'log', type: 'post', dims: [0.2, 3, 0.2] };
+  r.bodies.push(log); Object.assign(r.wounds![0], { how: 'blow', by: 'log' });
+  // it lies along x, and catches them 1.2 m from its middle
+  const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -Math.PI / 2), lying = turn.toArray().map(v => Math.round(v * QS));
+  for (const f of r.frames) { const xf = new Int16Array(STRIDE * 2); xf[0] = 1.2 * QP; xf[1] = xf[STRIDE + 1] = 0.87 * QP; xf[6] = QS; xf.set(lying, STRIDE + 3); Object.assign(f, { n: 2, xf }); }
+  const people = new PeopleArt(), stains = people['b'].stain, m = new Matrix4(), v = new Vector3();
+  people.smears('log', r, 90, new Vector3(0, 0.87, 0), turn, log.dims, false);
+  assert.ok(stains.n > 10); for (let i = 0; i < stains.n; i++) { stains.mesh.getMatrixAt(i, m); v.setFromMatrixPosition(m); assert.ok(v.x < 1.5 && v.x > 0.6, `blood at ${v.x} on a log that ends at 1.5`); }
+});
+
+test('the blade crosses the neck on the tick the head comes off', () => {
+  const people = new PeopleArt(), actor = people['actors'].knight, walk = newWalk(), m = new Matrix4(), swing = { tick: 0, from: 0, to: 1, bash: false, pos: [0, 0, 0] as [number, number, number] };
+  actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
+  const tip = (p: number) => { for (const b of people.all) b.begin(); pen.reset();
+    people.draw('knight', new Matrix4(), ANIM.strike, p, 0, walk, p, 1, 0, 1, 0, 0, 1, undefined, 0, undefined, undefined, undefined, { swing: { ...swing, result: p < 0.55 ? 'windup' : 'hit' }, cleave: 1.54, guard: 0, reaction: 0, facing: 0, gap: 1.08, height: 0, weight: 1, focus: 1 });
+    people['b'].longsword.mesh.getMatrixAt(0, m); return new Vector3(0, 0, 1).applyMatrix4(m); };
+  const before = tip(0.5), at = tip(0.55), after = tip(0.6);
+  assert.ok(before.x < -0.6 && Math.abs(at.x) < 0.15 && after.x > 0.6, `${before.x} ${at.x} ${after.x}`); assert.ok(Math.abs(at.y - 1.54) < 0.08 && Math.abs(before.y - 1.54) < 0.08, `at ${at.y}`);
 });

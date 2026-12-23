@@ -29,8 +29,8 @@ export interface Fate {
 }
 export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number }
 /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands. */
-export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
-  const [x, g, z, face] = w.at ?? [0, -9, 0, 0], key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29, a = face + w.yaw + (arms ? (hash(key, 1) < 0.5 ? -1 : 1) * (0.5 + 0.7 * hash(key, 6)) : (hash(key, 1) - 0.5) * (i ? 1.4 : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, v = push * far * (1.5 + hash(key, 2) * 1.9), vy = push * (arms ? 0.1 + 0.6 * hash(key, 3) : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
+export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
+  const [x, g, z, face] = w.at ?? [0, -9, 0, 0], key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29, a = face + w.yaw + (arms ? (hash(key, 1) < 0.5 ? -1 : 1) * (0.5 + 0.7 * hash(key, 6)) : (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9), vy = push * (arms ? 0.1 + 0.6 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
   const air = (floor: number) => (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, g + up - floor))) / 9.8; let T = air(g + rest);
   const ex = x + Math.sin(a) * v * T, ez = z + Math.cos(a) * v * T, wet = !!w.moats?.some(m => ex > m.x0 && ex < m.x1 && ez > m.z0 && ez < m.z1); if (wet) T = air(MOAT.water);
   const s = Math.max(0, tick - w.tick) / HZ, hop = Math.min(1, Math.max(0, (s - T) / 0.26)), gone = v * (Math.min(s, T) + (wet ? 0 : 0.13 * hop * (2 - hop)));
@@ -44,7 +44,7 @@ export const TUG = 24, KEEP = 84;
 export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 
 /** How high the cut went that ended someone at this tick, if it took something off. */
-export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' ? 1.42 : f.off?.startsWith('arm') ? 1.28 : 0.62;
+export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' ? 1.54 : f.off?.startsWith('arm') ? 1.28 : 0.62;
 
 const pumps = (from: number) => [1, 2, 3, 4, 5, 6].map((j): Cue => [from + j * 14, 'sever', 0.2 - 0.022 * j, 1.75 + 0.1 * (j % 2)]);
 type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
@@ -58,13 +58,14 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   const f: Fate = { tick: w.tick, yaw: w.yaw, flat: 0, broken: {}, cues: [] }, r = (i: number) => hash(key, i), t = w.tick;
   const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, big = victim === 'troll';
   const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = t; };
+  const deck = by?.kind === 'board';
   if (heavy(w.how, by, why)) {
     if (w.part === 'head') { if (r(1) < 0.62) f.burst = true; else f.neck = t; }
     else if (w.part === 'body' && by?.kind === 'boulder' && r(4) < 0.12) f.burst = true;
     // a log or a deck takes heads and limbs as it presses the rest flat
-    else if (by?.kind !== 'boulder' && r(4) < 0.16) f.burst = true;
+    else if (by?.kind !== 'boulder' && r(4) < (deck ? 0.3 : 0.16)) f.burst = true;
     else if (limb && r(1) < 0.4) f.off = limb;
-    if (!big && w.part !== 'head' && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = 0.56 + 0.2 * r(2);
+    if (!big && w.part !== 'head' && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = (deck ? 0.7 : 0.56) + (deck ? 0.12 : 0.2) * r(2);
     if (!f.burst && r(3) < 0.4) f.neck = t;
     // the neck goes once the body is down, where it can be seen and heard
     if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 16 : 24);
@@ -97,7 +98,9 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   // several under one trap are heard one after another, not as a single crack
   const lag = f.flat && by?.kind !== 'boulder' ? Math.floor(r(9) * 9) : 0;
   if (f.flat) f.cues.push([t + lag, 'crush', 1, 0.9 + 0.2 * r(8)], [t + lag + 8, 'crush', 0.6, 0.78], [t + lag + 20, 'thud', 0.45, 0.8]);
-  if (by?.kind === 'boulder' || by?.type === 'troll' || f.flat) f.cues.push([t, 'slam', by?.type === 'troll' ? 1.15 : 0.95]);
+  if (by?.kind === 'boulder' || by?.type === 'troll' || f.flat) f.cues.push([t, 'slam', by?.type === 'troll' ? 1.15 : deck ? 1.2 : 0.95, deck ? 0.72 : undefined]);
+  // the whole weight of a deck comes down through armour and bone together
+  if (deck && f.flat) f.cues.push([t + 1, 'crush', 1.2, 0.62], [t + 3, 'bone', 0.9, 0.7], [t + 5, 'clash', 0.5, 0.55]);
   // a stump is heard as it pumps
   if (parted(f) && !f.half && !f.flat && !f.maul) f.cues.push(...pumps(f.tick));
   if (f.neck !== undefined) f.cues.push([f.neck, 'neck', w.part === 'head' ? 1 : 0.8]);
