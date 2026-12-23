@@ -391,3 +391,12 @@ test('killed, its shoulders go over before its hips, no paw is carried round in 
   v.draw(at + 150); const apart = Math.abs(v.joint(bone('hockL')).z - v.joint(bone('hockR')).z);
   if (process.env.SHOW) console.log('ahead', first.toFixed(2), 'paw', high.toFixed(2), 'hind legs apart', apart.toFixed(2)); assert.ok(first > .25, 'it goes over like a barrel'); assert.ok(high < .56, `a paw is ${high.toFixed(2)} m up as it falls`); assert.ok(apart > .2, 'both hind legs lie alike');
 });
+
+test('beheaded its hips give way right after its shoulders, and the rump does not stand in the air on the stump', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, p = new T.Vector3(); (v.motion as unknown as { bare(): boolean }).bare = () => true;
+  const share = (i: number, what: RegExp) => [0, 1, 2, 3].reduce((w, j) => w + (what.test(v.mesh.skeleton.bones[skinIndex.getComponent(i, j)].name) ? skinWeight.getComponent(i, j) : 0), 0);
+  v.mesh.userData = { ...v.mesh.userData, support: v.mesh.userData.support.filter((i: number) => share(i, /head|jaw|ear/) < .5) }; // as the drawn body without a head has it
+  const rump = Array.from({ length: position.count }, (_, i) => i).filter(i => share(i, /pelvis|thigh/) > .5); let high = 0;
+  for (let t = at + 6; t < at + 60; t++) { v.draw(t); high = Math.max(high, rump.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9)); }
+  if (process.env.SHOW) console.log('rump', high.toFixed(2)); assert.ok(high < .42, `its rump hangs ${high.toFixed(2)} m up`);
+});
