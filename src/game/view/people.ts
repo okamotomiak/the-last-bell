@@ -273,6 +273,8 @@ function stand(p: number, time: number, seed: number) {
   J[HW] -= J[TY] * .96; J[TY] -= J[ST];
 }
 /** The people who lead with what is in their hands. The arms follow, see reach. */
+/** Where along an axe or a club the right and the left hand are, from the point it is posed by. Near the butt, so that the head swings. */
+export const HAFT = [-.17, .08] as const;
 const usesShaft = (type: string) => type === 'axeman' || type === 'orc' || type === 'troll';
 /** 1 where the point of a long sword would come to stand in someone who lies there. */
 let shouldered = 0;
@@ -1009,7 +1011,7 @@ function keepBehind(P: Float32Array, type: string, d: Duel, k: number) {
 }
 /** The last word on where a weapon is, once chest, parry and arms are known: off the own body and in both hands. */
 function inHand(type: string, scale: number, shoulder: number, left: number, slid: number) {
-  const axe = usesShaft(type), right = axe ? -.12 : 0, other = !left ? 0 : axe ? .13 : -.14;
+  const axe = usesShaft(type), right = axe ? HAFT[0] : 0, other = !left ? 0 : axe ? HAFT[1] : -.14;
   for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); }
 }
 
@@ -1341,7 +1343,7 @@ export class PeopleArt {
     else if (type === 'knight') T.set(0, 0, r ? 0 : -0.14);
     else if (type === 'guard') T.set(0, 0, P[GS]);
     else if (LOOK[type as UnitKind]?.right === 'sword') T.set(0, 0, 0);
-    else if (usesShaft(type)) T.set(0, 0, r ? -.12 : .13);
+    else if (usesShaft(type)) T.set(0, 0, HAFT[r ? 0 : 1]);
     else if (code === ANIM.carry) T.set(-.045, -.09, .19);
     else if (code === ANIM.throw || code === ANIM.water) T.set(s * .175, .035, 0);
     else if (LOOK[type as UnitKind]?.bow) T.set(r ? -.012 : 0, r ? .13 + P[SX] : -.07, r ? .065 : 0); else T.set(0, 0, r ? .12 - slide : -.28 - .3 * slide);
@@ -1767,7 +1769,7 @@ export class PeopleArt {
     }
     let slide = 0;
     if (led && P[GL] > .4) {
-      if (usesShaft(type)) fitShaft(-.12, .13, K, shoulder);
+      if (usesShaft(type)) fitShaft(HAFT[0], HAFT[1], K, shoulder);
       else if (type === 'villager' && (code === ANIM.work || code === ANIM.strike)) {
         // Slide the forward hand down the mattock as it swings past the
         // chest. The butt must clear the smock even when leaning forward.
