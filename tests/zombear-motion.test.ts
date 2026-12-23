@@ -317,9 +317,10 @@ test('it heaves and hangs: between two pulls its chest drops back to the length 
 });
 
 test('dying it sinks onto its hind legs and goes over them: its rump is never levered up off the ground', async () => {
-  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), p = new T.Vector3(), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, bones = v.mesh.skeleton.bones, rump = Array.from({ length: position.count }, (_, i) => i).filter(i => { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; return /^pelvis/.test(bones[skinIndex.getComponent(i, k)].name); });
-  let high = 0; for (let t = at + 15; t < at + 44; t += 2) { v.draw(t); let y = 9; for (const i of rump) y = Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); high = Math.max(high, y); }
-  if (process.env.SHOW) console.log('off the ground', high.toFixed(2)); assert.ok(high < .28, `its rump is ${high.toFixed(2)} m up`);
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), p = new T.Vector3(), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, bones = v.mesh.skeleton.bones, of = (what: RegExp) => Array.from({ length: position.count }, (_, i) => i).filter(i => { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; return what.test(bones[skinIndex.getComponent(i, k)].name); }), rump = of(/^pelvis/), fore = of(/fore|upper|blade|paw|toes|chest|head|jaw|neck/);
+  const low = (part: number[]) => part.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9);
+  let high = 0, front = 0; for (let t = at + 15; t < at + 44; t++) { v.draw(t); high = Math.max(high, low(rump)); front = Math.max(front, low(fore)); }
+  if (process.env.SHOW) console.log('off the ground', high.toFixed(2), 'forehand', front.toFixed(2)); assert.ok(high < .28, `its rump is ${high.toFixed(2)} m up`); assert.ok(front < .125, `its forehand hangs ${front.toFixed(2)} m up`);
 });
 
 test('it cuts with one forepaw and then with the other, blow after blow, its shoulders swing right round, and its hind paws do not slide meanwhile', async () => {
