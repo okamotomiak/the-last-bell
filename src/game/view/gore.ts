@@ -63,7 +63,9 @@ export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math
 
 // quieter than the tear they lead up to
 const shaken = (t: number): Cue[] => [[t + 6, 'thrash', 0.55], ...[0, 1, 2, 3].map((j): Cue => [t + HOLD + 3 + j * 16, 'maul', 0.3 + 0.05 * j, 1.02 + 0.05 * j])];
-const pumps = (from: number) => [1, 2, 3, 4, 5, 6].map((j): Cue => [from + j * 14, 'sever', 0.2 - 0.022 * j, 1.75 + 0.1 * (j % 2)]);
+/** When a stump pumps, in ticks after it came to be one, and how hard: once at the start and then, far enough apart to be counted, five times where they lie. */
+export const BEATS = [[14, .95], [30, 1], [48, .85], [67, .7], [87, .56], [109, .42]] as const;
+const pumps = (from: number) => BEATS.map(([at, w], j): Cue => [from + at, 'sever', (j ? 0.34 : 0.2) * w, (j ? 1.45 : 1.75) + 0.1 * (j % 2)]);
 type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
 const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !why.startsWith('Cut by');
