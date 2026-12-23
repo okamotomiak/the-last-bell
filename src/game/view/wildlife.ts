@@ -52,6 +52,8 @@ type Pack={base?:Body; pool:Instance[];used:number};
 export class Wildlife {
   private packs=new Map<Animal,Pack>();
   readonly motion=new AnimalMotion();
+  /** Where the muzzle of every bear was last drawn, by its slot: whoever lies under it shoves at that. */
+  readonly noses=new Map<number,T.Vector3>();
   redraw?:()=>void;
   private group:T.Group;
   constructor(group:T.Group){this.group=group}
@@ -89,6 +91,12 @@ export class Wildlife {
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
     const contact=this.motion.apply(mesh,k,b,a,floor,tick,seed,r,idx,ws,gore);
+    if(k==='bear' && b.animal && !ghost){
+      let at=this.noses.get(b.slot);
+      if(!at)this.noses.set(b.slot,at=new T.Vector3());
+      mesh.getVertexPosition(mesh.userData.muzzle,at);
+      mesh.updateMatrix(); at.applyMatrix4(mesh.matrix);
+    }
     if(gore && b.animal && !ghost){
       blood.select(b.id,seed);
       stamp.copy(blood.stamp);

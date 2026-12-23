@@ -14,7 +14,7 @@ export function struggle(e:Exchange,tick:number) {
   const bite=(at:number)=>s(age,at-14,at-6)-s(age,at-6,at+1);
   const pull=s(age,BEAR.drag,BEAR.drag+14)-s(age,BEAR.drag+14,BEAR.plant);
   const snap=bite(BEAR.first)+bite(BEAR.last);
-  return {age,fade,pull,snap};
+  return {age,fade,pull,snap,bear:e.from};
 }
 
 export function pinned(ix:Index,slot:number,tick:number){
