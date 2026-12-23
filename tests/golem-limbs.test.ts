@@ -124,6 +124,8 @@ test('nothing pops when a limb goes, when it falls or when it dies on the ground
   const act = (k: keyof typeof ACT, t: number) => t < ACT[k] ? GOLEM_POSE[k] + t / ACT[k] * .999 : 0;
   assert.ok(run(260, t => ({ off: t < 10 ? [] : off(['legR'], (t - 10) / 60), aux: t < 10 ? 0 : act('crash', t - 10) })) < 14);
   assert.ok(run(220, t => ({ off: t < 10 ? [] : off(['armR'], (t - 10) / 60), aux: t < 10 ? 0 : act('torn', t - 10) }), names.filter(n => n !== 'RFist')) < 14);
+  // stopped dead in the middle of a stride, its feet do not jump under it
+  for (const [k, limb] of [['crash', 'legL'], ['torn', 'armL']] as const) assert.ok(run(60, t => ({ off: t < 10 ? [] : off([limb], (t - 10) / 60), aux: t < 10 ? 0 : act(k, t - 10), walked: 4, speed: t < 10 ? 1.15 : 0, before: 0, pace: 1.15 }), ['Pelvis', 'Brow', 'RSole']) < 14, k);
   for (const k of ['stamp', 'barge'] as const) assert.ok(run(ACT[k] + 40, t => ({ off: off(['armL', 'armR'], 9), aux: act(k, t) }), ['Pelvis', 'Ribcage', 'Brow', 'LSole', 'RSole']) < 16, k);
   assert.ok(run(ACT.grab + 40, t => ({ off: off(['legL'], 9), aux: act('grab', t) }), names.slice(0, 5)) < 16);
   assert.ok(run(200, t => ({ off: off(['legL'], 9 + t / 60), ...(t > 20 && { fell: (t - 20) / 60 }) }), names.slice(0, 5)) < 8);

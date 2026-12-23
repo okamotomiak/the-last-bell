@@ -836,14 +836,14 @@ export class Painter {
   private golem(b: BodyMeta, a: Float32Array, speed: number, seed: number, walked: number) {
     const s = this.s, r = s.rec, onset = r ? this.idx?.down.get(b.id) : undefined, fell = onset === undefined ? undefined : Math.max(0, s.tick - onset) / HZ;
     const off = this.lost; off.length = 0; if (r) for (const w of this.idx?.wounds.get(b.id) ?? []) if (w.off && w.tick <= s.tick && isLimb(w.part)) off.push({ part: w.part, age: (s.tick - w.tick) / HZ });
-    let before: number | undefined; const leg = legless(off, fell);
+    let before: number | undefined, pace: number | undefined; const leg = legless(off, fell);
     if (r && b.slot >= 0 && (fell !== undefined || isAct(a[8]))) {
       const t = s.tick - (fell === undefined ? actAge(a[8]) : (leg || fell) * HZ) - 5;
-      if (t > b.born && pose(r, b.slot, t, frameAt(r, t), this.prior)) before = this.prior[8];
+      if (t > b.born && pose(r, b.slot, t, frameAt(r, t), this.prior)) { before = this.prior[8]; pace = this.speed(r, b.slot, frameAt(r, t)); }
     }
     this.whose = b;
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
-    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, off, past: off.length ? this.past : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
+    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, off, past: off.length ? this.past : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
     if (power === undefined) return false;
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;
