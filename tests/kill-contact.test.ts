@@ -144,8 +144,23 @@ test('a broken neck lies over sideways on the ground where it can be seen, and j
     const bends: number[] = [];
     for (let t = T - 30; t < T + 120; t++) { const seen = s.at(t); if (t < T) continue; const head = seen.get('a head')!, torso = seen.get('a torso')!; bends.push(axis(head, 0, 1, 0).angleTo(axis(torso, 0, 1, 0))); if (t === T + 119) assert.ok(axis(head, 0, 1, 0).y > -.3, `the head points ${axis(head, 0, 1, 0).y} into the ground`); }
     const n = f.neck! - T, rest = bends.at(-1)!, kick = Math.max(...bends.slice(n + 22, n + 45).map(b => Math.abs(b - rest)));
+    const hung = bends[n + 25], cracked = Math.max(...bends.slice(n + 26, n + 31)); assert.ok(hung < rest * .7, `it hangs at ${hung} of ${rest} before the second crack`); assert.ok(cracked > hung + .25, `the second crack takes it from ${hung} to ${cracked}`);
     assert.ok(rest > 1, `bent by ${rest}`); assert.ok(kick > .15, `the late jerk is ${kick} rad`); assert.ok(bends.every((b, i) => !i || Math.abs(b - bends[i - 1]) < .4), 'no jump');
   }
+});
+test('whoever goes over on one side with a broken neck rolls on until both hands lie on the ground', () => {
+  const side = AX(-.6, 0, .8, 0); const { r, t: T } = when(T => scene([{ meta: { type: 'axeman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 3.4 + s * .9); return [0, .87 - .6 * (1 - Math.cos(a)), 0, side.clone().setFromAxisAngle(new Vector3(-.6, 0, .8), a), t > T ? ANIM.down : 0]; } },
+    { meta: { kind: 'boulder', type: undefined, side: 'home', dims: [.36, .36, .36] }, at: () => [3, .36, 0, new Quaternion(), 0] }], { tick: T, part: 'head', how: 'blow', yaw: Math.PI / 2 }, 'Struck by a rock'), f => f.neck !== undefined && !f.burst), s = studio(r);
+  for (let t = T - 5; t <= T + 70; t++) { const seen = s.at(t); if (t === T + 70) for (const arm of ['a fore', 'a fore 2']) { const y = spot(seen.get(arm)!, 0, -.255).y; assert.ok(y < .13, `the hand of ${arm} is ${y} m up`); } }
+});
+test('the shins of someone a log rolls over go before it or over it, not through it', () => {
+  const { r, t: T } = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst && f.broken.legL && f.broken.legR), s = studio(r), at = new Float32Array(POSE); let deep = 0;
+  for (let t = T - 10; t < T + 30; t++) { const seen = s.at(t); if (t < T || !pose(r, 1, t, frameAt(r, t), at)) continue; for (const n of ['a shin', 'a shin 2']) for (const y of [0, -.2, -.36]) { const p = spot(seen.get(n)!, 0, y); deep = Math.max(deep, .2 - Math.hypot(p.y - at[1], p.z - at[2])); } }
+  assert.ok(deep < .06, `a shin is ${deep} m inside the log`);
+});
+test('the blow that kills leaves no mark on anybody the battle still has on their feet', () => {
+  const { r, t: T } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => [0, .87, 0, new Quaternion(), t > T + 3 ? ANIM.down : 0] }, { meta: { kind: 'boulder', type: undefined, side: 'home', dims: [.36, .36, .36] }, at: () => [3, .36, 0, new Quaternion(), 0] }], { tick: T, part: 'head', how: 'blow' }, 'Struck by a rock'), f => f.burst && !(f.tick % 3)), s = studio(r);
+  const people = s.p.people as never as { blot(): void }; let n = 0; s.at(T - 1); people.blot = () => { n++; }; s.at(T); assert.equal(n, 0, 'a mark before the head goes');
 });
 test('the jaws have the limb a tenth of a second after they snap and keep it, and the free leg stays above the ground', () => {
   for (const part of ['legL', 'legR', 'armL', 'armR'] as const) {

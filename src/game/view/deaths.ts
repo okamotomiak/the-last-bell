@@ -162,10 +162,16 @@ export function rises(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number,
 }
 const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 
+/** With a broken neck they come to rest half turned. Whoever goes over on one side rolls on towards the back or the face, or an arm would be left up in the air with nothing under it. */
+export function halfTurned(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
+  if (f.neck === undefined) return; const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
+  J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + ROLL * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
+}
+const ROLL = 1.1;
 const NECK = { by: 0, yaw: 0, roll: 0, turn: 0 };
-/** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies, with one more jerk well after the crack. `chest` is where the trunk is, `n` counts ticks from the crack. */
-export function snapped(chest: THREE.Matrix4, n: number, seed: number) {
-  const e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, way = seed < .5 ? -1 : 1, by = seg(n, 0, 6), late = Math.max(0, n - 24);
+/** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies, and where it is heard to crack again only half way until then. `chest` is where the trunk is. */
+export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: number) {
+  const n = tick - f.neck!, twice = f.cues.some(c => c[1] === 'neck' && c[0] === f.neck! + 26), e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, way = seed < .5 ? -1 : 1, by = seg(n, 0, 5) * (twice ? .55 + .45 * seg(n, 25, 29) : 1), late = Math.max(0, n - (twice ? 27 : 24));
   // the way round that lets it down to just above the ground, whichever side the body lies on
   const side = -way * e[1] / k, top = Math.atan2(up, side), over = Math.max(-.9, Math.min(.9, top - 1.25 * Math.sign(top))) * Math.min(1, Math.abs(up) * 1.8) * Math.min(1, Math.hypot(up, side) * 1.4);
   const low = Math.max(0, -side - .15) * (1 - Math.abs(over)), jerk = .42 * Math.sin(late * .45) * Math.exp(-late / 8); // on its side, the head can only sink to the ground
