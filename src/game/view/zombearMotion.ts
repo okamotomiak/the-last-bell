@@ -16,22 +16,25 @@ type Shape = Parameters<typeof add>[2];
 
 // ---- on the ground ----
 const BITE: Record<'wind' | 'strike' | 'follow', Shape> = {
-  wind: { y: .06, pitch: -.5, flex: .16, bend: .16, twist: .12, roll: .06, neck: .16, head: -.02, headYaw: .2, headRoll: .36, ears: 1, near: [.12, .62, .12, .7, .5], off: [.08, .5, .02, .7, .5] },
+  wind: { y: .16, pitch: -.72, flex: .12, bend: .16, twist: .12, roll: .06, neck: .16, head: -.02, headYaw: .2, headRoll: .36, ears: 1, near: [.12, .95, .16, .7, .5], off: [.08, .8, .06, .7, .5] },
   strike: { y: -.1, pitch: .06, flex: -.24, bend: -.12, neck: .06, head: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
-  follow: { y: -.2, pitch: .2, flex: .12, neck: .34, head: .4, headYaw: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
+  follow: { y: -.09, z: -.06, pitch: .1, flex: .14, neck: .36, head: .42, headYaw: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
 };
 const SWIPE: Record<'wind' | 'reach' | 'strike' | 'follow', Shape> = {
-  wind: { y: .1, pitch: -.6, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.32, -.16, .7, .5], off: [.0, .34, .12, .6, .4] },
-  reach: { y: .12, pitch: -.56, yaw: .14, bend: .2, twist: .14, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.42, 1.3, .5, .1, 0], off: [-.02, .32, .14, .5, .3] },
+  wind: { y: .22, z: -.08, pitch: -.84, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.7, -.1, .7, .5], off: [.0, .85, .2, .6, .4] },
+  reach: { y: .22, pitch: -.72, yaw: .14, bend: .2, twist: .14, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.42, 1.66, .5, .1, 0], off: [-.02, .7, .24, .5, .3] },
   strike: { y: .02, pitch: -.26, yaw: -.24, bend: -.34, twist: -.26, roll: .08, neck: .16, head: .14, headYaw: .3, headRoll: -.16, near: [-.28, .92, .94, .2, .1], off: [0, .04, .1, .1, 0] },
-  follow: { y: -.2, pitch: .2, yaw: -.4, bend: -.5, twist: -.34, roll: .2, neck: .3, head: .3, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
+  follow: { y: -.09, z: -.04, pitch: .08, yaw: -.4, bend: -.5, twist: -.34, roll: .2, neck: .3, head: .3, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
 };
 /** The jaws, or which forepaw: 1 the left, -1 the right. */
 const jaws = (pick: number) => pick > .62, which = (pick: number) => pick > .81 || pick > .31 && pick <= .62 ? 1 : -1;
+/** Down on its haunches before it goes up. */
+const COIL: Shape = { y: -.16, z: -.16, pitch: -.08, flex: .3, neck: .1, head: -.14 };
 /** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
   if (!u) return;
-  const load = s(u, .02, .3), high = s(u, .34, .47), hit = s(u, .46, .55), through = s(u, .55, .68), home = s(u, .74, .99), side = which(pick);
+  add(p, rig, COIL, s(u, 0, .09) * (1 - s(u, .11, .26)) * active);
+  const load = s(u, .07, .32), high = s(u, .34, .47), hit = s(u, .46, .55), through = s(u, .55, .68), home = s(u, .74, .99), side = which(pick);
   if (jaws(pick)) {
     // It pulls up, throws itself in, and once it has hold it tears from side to side with its whole forehand.
     const lunge = s(u, .4, .54), shake = Math.sin((u - .56) * 44) * s(u, .56, .61) * (1 - s(u, .78, .94));
@@ -114,18 +117,18 @@ interface Fold { x: number[]; y: number[]; z: number[]; at: number[]; tilt: numb
 export interface Way {
   tick: number; c: Climb; end: number; fell: boolean; cold: boolean; /** seconds from its death on the wall to the ground */ land?: number; /** how far behind its foothold it began, a gap the battle closes as it climbs */ off: number; fold: Fold; sin: number; cos: number;
   /** distance travelled at each point of the path, where that lies on the line, and how many strokes were made by then */ d: number[]; s: number[]; n: number[];
-  up?: [low: number, high: number, rise: number]; down?: [high: number, low: number, fall: number]; /** the stroke at which it lets itself drop */ let: number;
+  /** which paw leads, and how many ticks it hangs back on the stone: two of them never climb in step */ lead: 0 | 1; lag: number; up?: [low: number, high: number, rise: number]; down?: [high: number, low: number, fall: number]; /** the stroke at which it lets itself drop */ let: number; brakes?: boolean;
 }
 const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const read = (xs: readonly number[], ys: readonly number[], x: number) => {
   let i = 0; while (i < xs.length - 2 && x > xs[i + 1]) i++;
   const w = xs[i + 1] - xs[i]; return w ? ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / w : ys[i];
 };
-function way(tick: number, c: Climb): Way {
+function way(tick: number, c: Climb, own: number): Way {
   const { via, legs } = c, sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), fold: Fold = { x: [], y: [], z: [], at: [], tilt: [], corner: [], edge: [] };
   const put = (x: number, y: number, z: number, tilt: number) => { const f = fold, k = f.x.length; f.at.push(k ? f.at[k - 1] + gap([x, y, z], [f.x[k - 1], f.y[k - 1], f.z[k - 1]]) : 0); f.x.push(x); f.y.push(y); f.z.push(z); if (k) f.tilt.push(tilt); return f.at[k]; };
   const d = [0]; for (let i = 0; i < legs.length; i++) d.push(d[i] + gap(via[i], via[i + 1]));
-  const at: number[] = [], n: number[] = [], iu = legs.indexOf('up'), id = legs.indexOf('down'), W: Way = { tick, c, end: Infinity, fell: false, cold: false, off: 0, fold, sin, cos, d, s: at, n, let: Infinity };
+  const at: number[] = [], n: number[] = [], iu = legs.indexOf('up'), id = legs.indexOf('down'), W: Way = { tick, c, end: Infinity, fell: false, cold: false, off: 0, fold, sin, cos, d, s: at, n, let: Infinity, lead: hash(own, 3) < .5 ? 0 : 1, lag: 11 * hash(own, 4) };
   if (iu > 0) {
     const [x, y, z] = via[iu], [, h] = via[iu + 1]; put(x - sin * 3, y, z - cos * 3, 0);
     const foot = put(x + sin * HANG, y, z + cos * HANG, 0); fold.corner.push(foot);
@@ -164,6 +167,8 @@ function middle(W: Way, d: number) {
   let v = read(W.d, W.s, d); const { up, down } = W;
   if (up) v += Math.min(.8, up[2] * .4) * s(d, up[0] - 1.8, up[0] + .7) * (1 - s(d, Math.max(up[0] + .3, up[1] - .7), up[1] + .4));
   if (down) v -= Math.min(.55, down[2] * .28) * s(d, down[0] - .3, down[0] + 1) * (1 - s(d, down[1] - .8, down[1] + .1));
+  // It hauls itself up and then hangs there to reach again. At a whole stroke this is nothing, so no hold moves.
+  if (up) v -= .05 * Math.sin(TAU * read(W.d, W.n, d)) * s(d, up[0], up[0] + .3) * (1 - s(d, up[1] - .3, up[1]));
   return v;
 }
 const spot = new T.Vector3(), fore = new T.Vector3(), hind = new T.Vector3(), rel = new T.Vector3();
@@ -190,7 +195,7 @@ const planted: Planted[] = [0, 1, 2, 3].map(() => ({ v: 0, up: 0, held: false, s
 export function paws(W: Way, d: number) {
   const n = read(W.d, W.n, d), last = W.n[W.n.length - 1];
   for (let i = 0; i < 4; i++) {
-    const q = planted[i], odd = i === 0 || i === 3 ? 0 : 1, late = i < 2 ? -.06 : .1, half = .33;
+    const q = planted[i], odd = (i === 0 || i === 3 ? 0 : 1) ^ W.lead, late = i < 2 ? -.06 : .1, half = .33;
     // strokes are counted from one reach of this paw to the next
     const t = Math.min(n, W.let), m = 2 * Math.round((t - odd - late) / 2) + odd, u = (t - late - m + half) / (2 * half);
     if (u <= 0) { q.v = hold(W, i, m - 1); q.up = 0; q.held = true; q.stroke = m - 1; }
@@ -218,10 +223,10 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   // Reared up at the foot of the wall it stands on its hind legs, rump off the grass. Coming down, its nose stays out of it.
   const low = Math.min(...f.y), dip = low + (a > 0 ? .12 + 1.1 * sa - .6 * ca : .2 - 1.25 * sa - .75 * ca) - place.y; place.y += .5 * (dip + Math.sqrt(dip * dip + .01)) * Math.abs(sa);
   for (const k of CH) p[k] = 0;
-  const steep = Math.abs(sa), beat = Math.sin(Math.PI * n), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), t = tick / HZ + seed * 40;
+  const steep = Math.abs(sa), beat = Math.sin(Math.PI * n) * (W.lead ? -1 : 1), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), t = tick / HZ + seed * 40;
   p.y = PRESS * (.45 + .55 * steep) + .1 * clear; p.slide = rig.hip * .07;
   // The shoulder of the reaching paw goes up with it, the hips swing the other way.
-  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .1 * Math.cos(TAU * n) + .45 * clear - .1 * s(nook, 0, 1);
+  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + .45 * clear - .1 * s(nook, 0, 1);
   p.neck = -.2 - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1; p.headRoll = .2 + .14 * Math.sin(t * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
   p.jaw = .45 + .4 * Math.max(0, Math.sin(t * 6.1)) + .15 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
   const down = W.down; if (down && n > W.let) { const u = s(n, W.let, W.n[W.n.length - 1]), hit = s(d, down[1] - .12, down[1]); p.neck -= .3 * u; p.flex -= .2 * Math.sin(Math.PI * u); p.y -= .16 * hit; p.pitch += .1 * hit; }
@@ -240,16 +245,26 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
 const squat = (rig: BeastRig, y: number) => clamp(1 + y / (rig.hip * .45), .4, 1);
 
 /** Ticks from the run to the wall, and from the wall back to the ground. */
-const IN = 16, UP = 16, OUT = 24, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
+const LOOK = 30, IN = 16, UP = 16, OUT = 24, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
 const died = new Float32Array(POSE), HUNG = { W: undefined as unknown as Way, side: 0, low: 0, long: 0, d: 0, yaw: 0 };
+const own = (id: string) => { let n = 7; for (let i = 0; i < id.length; i++) n = n * 31 + id.charCodeAt(i) | 0; return n; };
+/** The last stride before the wall: rump down, head up, the weight thrown back off forelegs held out stiff. */
+const BRAKE: Shape = { y: -.13, z: -.2, pitch: -.2, flex: .22, neck: -.3, head: -.12, jaw: .2 };
 /** The climbs of one recording. */
 export class Climbs {
   private of?: Recording; private read = 0; private by = new Map<string, Way[]>();
   /** The climb a bear is on, or has just left, at a tick. */
   find(r: Recording, id: string, slot: number, tick: number) {
     if (this.of !== r || this.read > r.events.length) { this.of = r; this.read = 0; this.by.clear(); }
-    for (; this.read < r.events.length; this.read++) { const e = r.events[this.read]; if (e.claws) { const l = this.by.get(e.id); if (l) l.push(way(e.tick, e.claws)); else this.by.set(e.id, [way(e.tick, e.claws)]); } }
-    const W = this.by.get(id)?.findLast(w => w.tick - IN <= tick); if (!W) return;
+    for (; this.read < r.events.length; this.read++) { const e = r.events[this.read]; if (e.claws) { const l = this.by.get(e.id); if (l) l.push(way(e.tick, e.claws, own(e.id))); else this.by.set(e.id, [way(e.tick, e.claws, own(e.id))]); } }
+    const l = this.by.get(id), i = l ? l.findLastIndex(w => w.tick - LOOK <= tick) : -1; if (i < 0) return;
+    let W = this.ended(l![i], r, slot); const last = i ? this.ended(l![i - 1], r, slot) : undefined;
+    // Straight from one wall onto the next there is no run to brake.
+    W.brakes = !last || last.end + OUT <= W.tick - LOOK; if (last && !W.brakes && tick < W.tick - IN) W = last;
+    return tick < W.end + OUT ? W : undefined;
+  }
+  /** The climb with its end known, as far as it is recorded. */
+  private ended(W: Way, r: Recording, slot: number) {
     if (W.end === Infinity) { // it ends with the first frame in which it no longer climbs
       const fs = r.frames, o = slot * STRIDE; let i = fs.length - 1, lo = 0; while (lo < i) { const m = (lo + i) >> 1; if (fs[m].tick < W.tick) lo = m + 1; else i = m; }
       for (let seen = false; i < fs.length; i++) {
@@ -261,13 +276,18 @@ export class Climbs {
         else if (seen || fs[i].tick > W.tick + 8) { const f = fs[Math.max(0, i - 1)]; W.end = f.tick; W.fell = this.far(W, f.xf, o, r.bodies[slot].dims) < W.d[W.d.length - 1] - .25; break; }
       }
     }
-    return tick < W.end + OUT ? W : undefined;
+    return W;
   }
   private far(W: Way, xf: ArrayLike<number>, o: number, dims: readonly number[]) { return progress(W, xf[o] / QP, xf[o + 1] / QP - dims[0] - dims[1] - .02, xf[o + 2] / QP); }
+  /** How far along its way it is drawn: on the stone each hangs a moment behind its body in the battle, in its own time, and has caught up at both ends. */
+  private along(W: Way, r: Recording, slot: number, dims: readonly number[], at: Float32Array, tick: number) {
+    const d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), a = W.up ? W.up[0] : 0, n = read(W.d, W.n, d), back = W.lag * s(d, a + .1, a + .9) * (1 - s(n, Math.min(W.let, W.n[W.n.length - 1]) - 1.8, Math.min(W.let, W.n[W.n.length - 1]) - .1));
+    return back > .01 && pose(r, slot, tick - back, frameAt(r, tick - back), past) ? Math.min(d, progress(W, past[0], past[1] - dims[0] - dims[1] - .02, past[2])) : d;
+  }
   /** The climb it was killed on, if it was hanging on a face then. */
   hung(r: Recording, b: { id: string; slot: number; dims: readonly number[] }, down: number) {
     const W = this.find(r, b.id, b.slot, down); if (!W || W.end === Infinity || down - W.end > 4 || !pose(r, b.slot, W.end, frameAt(r, W.end), died)) return;
-    const y = died[1] - b.dims[0] - b.dims[1] - .02, d = progress(W, died[0], y, died[2]), side = W.up && d <= W.up[1] + .05 ? 1 : W.down && d >= W.down[0] - .3 ? -1 : 0; if (!side) return;
+    const y = died[1] - b.dims[0] - b.dims[1] - .02, d = this.along(W, r, b.slot, b.dims, died, W.end), side = W.up && d <= W.up[1] + .05 ? 1 : W.down && d >= W.down[0] - .3 ? -1 : 0; if (!side) return;
     const low = side > 0 ? W.fold.y[0] : W.fold.y[W.fold.y.length - 1], h = y - low; if (h < .3) return;
     HUNG.W = W; HUNG.side = side; HUNG.low = low; HUNG.long = this.fell(W, r, b, low, h); HUNG.d = d; HUNG.yaw = W.c.yaw + (side > 0 ? Math.PI : 0); return HUNG;
   }
@@ -306,7 +326,8 @@ export class Climbs {
   whole(W: Way, tick: number) { return tick <= W.end && (W.cold || tick >= W.tick + UP); }
   /** Puts the climb over the pose that is there, wholly or in part. `a` is the recorded body, `last` where it was as the climb ended. */
   apply(W: Way, rig: BeastRig, p: Pose, mesh: T.Object3D, a: Float32Array, last: Float32Array, dims: readonly number[], tick: number, seed: number, r: Recording, slot: number) {
-    const over = tick > W.end, at = over ? last : a, d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), w = over ? 1 - s(tick, W.end, W.end + 20) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + UP);
+    const over = tick > W.end, at = over ? last : a, d = this.along(W, r, slot, dims, at, Math.min(tick, W.end)), w = over ? 1 - s(tick, W.end, W.end + 20) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + UP);
+    if (W.brakes) add(p, rig, BRAKE, s(tick, W.tick - LOOK, W.tick - 14) * (1 - s(tick, W.tick - 14, W.tick - 2)));
     // It comes down on its forepaws. The hindquarters are still in the air then, and drop a quarter of a second behind them.
     const late = W.down && !W.fell ? s(read(W.d, W.n, d), W.let, W.let + .5) : 0; let dh = d;
     if (late) {

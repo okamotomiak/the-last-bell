@@ -35,7 +35,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (type === 'dornak') { const big = far(45, 1.3), h = big * Math.min(1, .55 + speed * .2); if (big) { say('golem-step', .6 * h, pan, 1.15); say('creak', .1 * big, pan, .8); shake(.1 * big * Math.min(2, speed)); } }
     else if (!near) continue;
     else if (type === 'troll') say('golem-step', .6 * hard, pan, 1.3);
-    else if (type === 'claws') { say('stick', .5 * near, pan, .7); if (Math.random() < .3) say('crack', .1 * near, pan, 1.7); } // claws going into the wall
+    else if (type === 'claws') say('scrape', (.45 + .3 * Math.random()) * near, pan, .8 + .3 * Math.random()); // claws bite the wall and drag before they hold
     else {
       const [name, vol, rate] = FEET[type] ?? BOOT, v = vol * soft;
       if (v < .02 || !carries(feet, v, tick)) continue;

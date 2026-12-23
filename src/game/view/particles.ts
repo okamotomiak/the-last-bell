@@ -1,5 +1,6 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { HOLD, STUMPS, fateAt, parted, partHeight, tossed, type Fate } from './gore.ts';
+import { grounded } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
@@ -264,6 +265,11 @@ export class Particles {
     this.sparks(low, s, k + 3, this.reduced ? 5 : 26, cRUNE, 5.4, .8, 7);
     if (s < .85) { const u = s / .85; for (let i = 0; i < (this.reduced ? 1 : 2); i++) this.put(RING, p[0], p[1] + .05, p[2], .6 + 5.6 * u - i * .5, cRUNE[i], .8 * (1 - u) ** 1.5, .9, 0, .4 * i); if (!this.reduced) this.put(HALO, p[0], p[1] + 1.1, p[2], 1.9, cRUNE[0], .34 * Math.exp(-4.3 * s), .9); }
   }
+  /** Half a tonne of dead bear meets the ground. */
+  private drop(r: Recording, id: string, tick: number) {
+    const at = grounded(r, id), slot = indexOf(r).slot.get(id); if (at === undefined || tick < at || !pose(r, slot!, at, frameAt(r, at), this.buf)) return;
+    this.dust([this.buf[0], Math.max(.1, this.buf[1] - .6), this.buf[2]], (tick - at) / HZ, at * 7, 14, cDUST, 1.9, .8, .5, .4, 1.4);
+  }
   private tread(t: Thump, s: number, k: number) {
     if (t.water) return this.splash(t.p, s, k, 1.2);
     this.dust(t.p, s, k, 8, cDUST, 1.15, .62, .42, .35, 1.1); this.chips([t.p[0], t.p[1] + .05, t.p[2]], s, k, 7, cSTONE, 1.7, .045);
@@ -284,7 +290,7 @@ export class Particles {
       const q = this.buf, k = w.tick * 31 + b.slot, yaw = 2 * Math.atan2(q[4], q[6]) + w.yaw, side = w.part.endsWith('L') ? 1 : w.part.endsWith('R') ? -1 : 0, up = w.part === 'head' ? 1.7 : w.part === 'body' ? .7 : w.part.startsWith('arm') ? 1.2 : -1.1;
       const face = 2 * Math.atan2(q[4], q[6]), p = [q[0] + Math.cos(face) * side * 1.1 + Math.sin(yaw) * -.6, q[1] + up, q[2] - Math.sin(face) * side * 1.1 + Math.cos(yaw) * -.6];
       if (w.off) { // the limb goes: a burst of stone, dust and torn moss, then the stump spits sparks and grit until it cools
-        const few = this.reduced ? .3 : 1; this.chips(p, s, k, 46 * few, cSTONE, 5.2, .12); this.chips(p, s, k + 7, 24 * few, cLEAF, 3, .05, 0, 1.4); this.dust(p, s, k + 1, 16 * few, cSTONE, 1.9, .95, .55, .3, 1.8); this.sparks(p, s, k + 2, 30 * few, cRUNE, 4.8, .8, 6);
+        const few = this.reduced ? .3 : 1; this.chips(p, s, k, 46 * few, cSTONE, 5.2, .12); this.chips(p, s, k + 5, 14 * few, cSTONE, 3.4, .27); this.chips(p, s, k + 7, 24 * few, cLEAF, 3, .05, 0, 1.4); this.dust(p, s, k + 1, 9 * few, cSTONE, 2.1, .6, .4, .1, 1.8); this.sparks(p, s, k + 2, 30 * few, cRUNE, 4.8, .8, 6);
         if (!this.reduced && s < .3) this.put(HALO, p[0], p[1], p[2], 1.3, cRUNE[0], .5 * (1 - s / .3), .9);
         continue;
       }
@@ -476,7 +482,7 @@ export class Particles {
   play(r: Recording, tick: number, ghost = 0) {
     this.tracks(r, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;

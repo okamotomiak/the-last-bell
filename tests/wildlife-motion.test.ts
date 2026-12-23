@@ -335,3 +335,35 @@ test('a dog that already has its opponent in reach bites again from where it sta
     assert.ok(high<.1,'all four paws '+high+' m up after '+e.tick);
   }
 });
+
+test('a dog that bites shakes its head, not its whole body, and hops back as it lets go',async()=>{
+  const r=fight('dog','scout'),s=await stage('dog',r),pelvis=s.mesh.skeleton.bones.findIndex(b=>b.name==='pelvis'),head=s.motion.rig('dog',s.mesh).id.head,foe=new Float32Array(POSE);
+  const hit=s.idx.exchanges.find(e=>e.from===s.b.slot&&e.result==='hit')!,far=(t:number)=>{s.draw(t);const q=s.joint(pelvis);pose(r,hit.to,t,frameAt(r,t),foe);return Math.hypot(q.x-foe[0],q.z-foe[2])};
+  let slide=0,was:T.Vector3|undefined,left=9,right=-9;
+  for(let t=hit.tick;t<=hit.tick+11;t++){
+    s.draw(t);
+    const q=s.joint(pelvis),h=s.joint(head),e=s.mesh.matrix.elements,yaw=Math.atan2(e[8],e[10]),side=(v:T.Vector3)=>v.x*Math.cos(yaw)-v.z*Math.sin(yaw);
+    if(was)slide=Math.max(slide,Math.abs(side(q)-side(was)));
+    was=q;const w=side(h)-side(q);left=Math.min(left,w);right=Math.max(right,w);
+  }
+  assert.ok(slide<.06,'the body slides sideways '+slide.toFixed(3)+' m in a tick');
+  assert.ok(right-left>.1,'the head swings '+(right-left).toFixed(2)+' m');
+  const back=far(hit.tick+24)-far(hit.tick);
+  assert.ok(back>.4,'it hops back '+back.toFixed(2)+' m');
+});
+
+test('a bear closes in with its rump no higher than its shoulders, then hauls back with them',async()=>{
+  const s=await stage('bear',fight('bear','scout')),{at,id}=s.motion.rig('bear',s.mesh),ex=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.bear);
+  const rush=ex.find(e=>e.result==='windup')!,grip=ex.find(e=>e.result==='grapple'||e.start!==undefined);
+  const mid=(a:number,b:number,k:'y'|'z')=>(at[a][k]+at[b][k])/2;
+  let low=9;
+  for(let t=rush.tick-60;t<rush.tick+30;t+=2){s.draw(t);low=Math.min(low,mid(id.upperL,id.upperR,'y')-mid(id.thighL,id.thighR,'y'))}
+  assert.ok(low>-.1,'the shoulders are '+(-low).toFixed(2)+' m below the hips');
+  const start=grip?.start??grip?.tick,at0=new T.Vector3();
+  assert.ok(start);
+  // Its chest goes back along the way it faces while it holds him down.
+  const chest:number[]=[],{matrix}=s.mesh;
+  for(let t=start+30;t<start+70;t+=2){s.draw(t);const e=matrix.elements;chest.push(s.joint(id.chest,at0).x*e[8]+at0.z*e[10])}
+  const haul=Math.max(...chest)-Math.min(...chest);
+  assert.ok(haul>.23,'it hauls '+haul.toFixed(2)+' m');
+});

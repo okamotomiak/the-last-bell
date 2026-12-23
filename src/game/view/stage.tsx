@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { SPEC, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf } from '../../sim/tune.ts';
-import { ballistic } from '../../sim/math.ts';
+import { ballistic, hash } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
@@ -204,7 +204,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   rolls(r, a, b, cam);
   // arrows are many and are not events: one launch entry each, then one for the landing
   for (let i = r.shots.length - 1, n = 0; i >= 0 && n < 120; i--, n++) { const x = r.shots[i], land = x.hit !== null && x.end > a && x.end <= b; if (!land && !(x.born > a && x.born <= b)) continue; const t = land ? (x.end - x.born) / HZ : 0; V.set(x.from[0] + x.vel[0] * t + x.acc[0] * t * t / 2, x.from[1], x.from[2] + x.vel[2] * t + x.acc[2] * t * t / 2); const near = Math.max(0.1, 1 - cam.position.distanceTo(V) / 45) ** 2; V.project(cam); play(land ? 'stick' : 'arrow', (land ? 0.22 : 0.45) * near, V.x * 0.7); }
-  const steps = indexOf(r).treads; for (let i = since(steps, a); i < steps.length && steps[i].tick <= b; i++) { const t = steps[i]; if (t.tick <= a) continue; V.set(...t.p); const d = cam.position.distanceTo(V), near = Math.max(0.1, 1 - d / 50); V.project(cam); play(t.water ? 'splash' : 'golem-step', 0.7 * near, V.x * 0.7, t.stone ? .8 : 1); if (t.stone) play('golem-drag', .8 * near, V.x * .7); /* its bulk scrapes after the fist */ live.shake = Math.max(live.shake, 0.2 * near); }
+  const steps = indexOf(r).treads; for (let i = since(steps, a); i < steps.length && steps[i].tick <= b; i++) { const t = steps[i]; if (t.tick <= a) continue; V.set(...t.p); const d = cam.position.distanceTo(V), near = Math.max(0.1, 1 - d / 50); V.project(cam); play(t.water ? 'splash' : 'golem-step', 0.7 * near, V.x * 0.7, t.stone ? .8 : 1); if (t.stone) play('golem-drag', (.6 + .3 * hash(t.tick, 3)) * near, V.x * .7, .7 + .5 * hash(t.tick, t.slot)); /* its bulk scrapes after the fist */ live.shake = Math.max(live.shake, 0.2 * near); }
   const th = indexOf(r).thumps; for (let i = since(th, a); i < th.length && th[i].tick <= b; i++) { const t = th[i]; if (t.tick <= a) continue; V.set(...t.p); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); if (t.power > 0.5) play(t.water ? 'splash' : r.bodies[t.slot]?.kind === 'boulder' ? 'boulder' : t.power > 1.5 ? 'collapse' : 'thud', Math.min(0.9, t.power * 0.4) * near, V.x * 0.7); if (r.bodies[t.slot]?.id.startsWith('limb-')) play('golem-slam', .8 * near, V.x * .7, 1.2); if (t.power > 1.3) live.shake = Math.max(live.shake, 0.3); }
 }
 const put = { c: [0, 0, 0] as V3, h: [0, 0, 0] as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } as OBB;

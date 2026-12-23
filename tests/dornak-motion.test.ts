@@ -90,4 +90,24 @@ test('the platform is one with the back while it lives, and lies broken on the g
   const apart = (t: number) => { s.draw(t); let most = 0; for (const a of names) for (const b of names) { const i = s.rig().id[a], j = s.rig().id[b]; most = Math.max(most, Math.abs(s.joint(a).distanceTo(s.joint(b)) - s.rig().rest[i].distanceTo(s.rig().rest[j]))); } return most; };
   for (const t of [40, 80, 95]) assert.ok(apart(t) < .005, `split at tick ${t}`);
   assert.ok(apart(400) > .4, 'still in one piece'); for (const n of names) assert.ok(s.joint(n).y < 1.4, `${n} hangs ${s.joint(n).y.toFixed(2)} m up`);
+  const m = s.draw(400), { position, skinIndex } = m.geometry.attributes, low = new Map(names.map(n => [s.rig().id[n], 9]));
+  for (let i = 0; i < position.count; i++) { const j = skinIndex.getX(i); if (low.has(j)) low.set(j, Math.min(low.get(j)!, m.getVertexPosition(i, v).applyMatrix4(m.matrix).y)); }
+  for (const [j, y] of low) assert.ok(y < .3, `${m.skeleton.bones[j].name} floats ${y.toFixed(2)} m over the ground`);
+});
+
+test('its legs give one after another, its head comes down after its shoulder, and the platform leaves clear ground where its riders lie', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), knees = (t: number) => { s.draw(t); return [s.joint('foreL').y, s.joint('foreR').y]; };
+  const gone = [0, 1].map(i => { const from = knees(89)[i]; let t = 90; while (knees(t)[i] > from - .3) t++; return t; }); assert.ok(Math.abs(gone[0] - gone[1]) >= 10, `its forelegs give at ${gone.map(t => t - 90)}`);
+  // The shoulder is down at FALLS. The head is still on its way then, and fast.
+  let whip = 0; for (let t = 90 + FALLS + 2; t < 90 + FALLS + 18; t++) { s.draw(t); const h = s.joint('head').clone(); s.draw(t + 1); whip = Math.max(whip, h.distanceTo(s.joint('head')) * 60); } assert.ok(whip > 2, `its head sinks at ${whip.toFixed(1)} m/s`);
+  s.draw(400); for (const n of ['board0', 'board1', 'board2', 'board3']) { const f = s.joint(n).z - s.a[2]; assert.ok(Math.abs(f + .4) > .7, `${n} lies across the middle, ${f.toFixed(2)} m ahead`); }
+});
+
+test('it kneels in front first, sits back before the ram, shakes its head after it, and its tail swings as it walks', async () => {
+  const y = (s: Awaited<ReturnType<typeof doing>>, n: string, t: number) => { s.draw(Math.round(t)); return s.joint(n).y; };
+  const k = await doing('kneel'), drop = (n: string, u: number) => y(k, n, 118) - y(k, n, 120 + u * DEED.kneel); if (process.env.SHOW) console.log('kneel at .4: chest', drop('chest', .4).toFixed(2), 'pelvis', drop('pelvis', .4).toFixed(2));
+  assert.ok(drop('chest', .4) > drop('pelvis', .4) + .25, 'both ends sink together');
+  const r = await doing('ram'), sat = y(r, 'pelvis', 118) - y(r, 'pelvis', 120 + .34 * DEED.ram); if (process.env.SHOW) console.log('sits', sat.toFixed(2)); assert.ok(sat > .22, `its rump sinks ${sat.toFixed(2)} m`);
+  let turns = 0, was = 0; for (let t = 120 + .74 * DEED.ram; t < 120 + DEED.ram; t++) { r.draw(Math.round(t)); const q = r.rig().turn[r.rig().id.head], roll = Math.sign(v.set(1, 0, 0).applyQuaternion(q).y); if (was && roll !== was) turns++; was = roll; } if (process.env.SHOW) console.log('turns', turns); assert.ok(turns >= 2, `its head goes over ${turns} times`);
+  const w = await dornakStage(420, t => [0, t / 60, 0]); let left = -9, right = 9; for (let t = 200; t < 400; t += 2) { w.draw(t); const x = w.joint('tail4').x; left = Math.max(left, x); right = Math.min(right, x); } if (process.env.SHOW) console.log('tail', (left - right).toFixed(2)); assert.ok(left - right > .5, `tail swings ${(left - right).toFixed(2)} m`);
 });

@@ -706,5 +706,13 @@
   "generation_id": "C8A5Rlu7bjeQK6hqodFN",
   "prompt": "Single enormous wooden club swung through the air, slow deep whoosh with low rumble, close, dry, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scrape-1.mp3",
+  "made_from": "claw-1.mp3 slowed to 0.62 and low-passed, over golem-drag-1.mp3"
+ },
+ {
+  "file": "scrape-2.mp3",
+  "made_from": "claw-2.mp3 slowed to 0.62 and low-passed, over golem-drag-2.mp3"
  }
 ]

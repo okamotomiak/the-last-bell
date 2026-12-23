@@ -1,0 +1,58 @@
+// The three on a Dornak's back: how each of them rides out the walk, and how each takes hold when it strikes, bellows or dies.
+// All from the beast's own deed and stride, so any moment can be drawn from cold.
+import * as T from 'three';
+import { hash } from '../../sim/math.ts';
+import { DEED, LANDS, POSTS, type Deed } from '../../sim/dornak.ts';
+import { HZ } from '../../sim/tune.ts';
+import type { WorkPose } from './work.ts';
+
+const { smoothstep: s, clamp } = T.MathUtils, TAU = Math.PI * 2;
+/** The rail round the platform, measured from the recorded body: how far to the side, behind, ahead, and how high. */
+export const RAIL = [.75, 2.84, -1.25, .45] as const;
+/** While its rules have them hold on: from and to which part of a deed. */
+const HOLD: Partial<Record<Deed, [number, number]>> = { ram: [.3, .85], toss: [.3, .8], bellow: [0, .6] };
+/** What a beast is doing under them. */
+export interface Under { id: string; deed?: Deed; u: number; /** seconds dead, or -1 */ dead: number; phase: number; going: number }
+/** Their own ways: at the front rail with both hands, down on one knee with one hand on the side and the bow held in, and low at the back with the arms spread.
+ *  When they start and let go in seconds, how far round the hands reach, lean, bend of the knees, turn, how the legs stand, and the head. */
+const WAYS = [
+  { late: .02, early: .12, left: .3, right: .3, lean: .72, knee: 1.35, twist: -.1, step: [0, .22], look: -.35 },
+  { late: .2, early: .3, left: NaN, right: .95, lean: .42, knee: 1.75, twist: -.32, step: [-.5, .1], look: .3 },
+  { late: .11, early: .02, left: 1.2, right: 1.2, lean: .3, knee: 1.05, twist: .16, step: [.12, -.2], look: -.05 },
+] as const;
+const at = new T.Vector3(), rest = new T.Vector3(), inv = new T.Matrix4(), dir = new T.Vector3();
+
+/** Whose place on the platform this is. */
+export function postAt(x: number, z: number) { let best = 0, far = 9; POSTS.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < far) { far = d; best = i; } }); return best; }
+/** Where a hand meets the rail, going out from (x, z) at an angle and then further round until it is near enough. */
+function rail(x: number, z: number, yaw: number, turn: number, side: number) {
+  for (let k = 0; ; k++) {
+    const a = yaw + side * (turn + k * .2), dx = Math.sin(a), dz = Math.cos(a), d = Math.min(((dx > 0 ? RAIL[0] : -RAIL[0]) - x) / (dx || 1e-6), ((dz > 0 ? RAIL[3] : RAIL[2]) - z) / (dz || 1e-6));
+    if (d < .74 || k > 9) return at.set(x + dx * d, RAIL[1], z + dz * d);
+  }
+}
+/** Holding on at (x, z) of the platform `board`, with his feet here. */
+export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, x: number, z: number): WorkPose {
+  const post = postAt(x, z), way = WAYS[post], own = hash(b.id.length * 31 + b.id.charCodeAt(b.id.length - 1), post), span = b.deed && HOLD[b.deed], late = way.late + .07 * own;
+  let w = 1, q = -1;
+  if (b.dead >= 0) { w = s(b.dead, late * .7, late * .7 + .2); q = b.dead - .1; }
+  else if (span && b.deed) { const T1 = DEED[b.deed] / HZ, t = (b.u - span[0]) * T1; w = s(t, late, late + .24) * s((span[1] - b.u) * T1, way.early, way.early + .22); q = b.deed === 'bellow' ? -1 : (b.u - LANDS) * T1; }
+  // the blow goes through the boards into each of them a little later than the last
+  q -= .03 + .035 * post; const jolt = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0, shiver = .02 * Math.sin(b.u * 60 + post * 2) * w;
+  inv.copy(feet).invert();
+  for (const left of [1, -1]) {
+    const to = left > 0 ? c.left : c.right, turn = left > 0 ? way.left : way.right; rest.set(left * .3, .95, .16);
+    if (turn !== turn) { to.copy(rest).lerp(at.set(.08, .82, .34), w); continue; } // his own knee and the bow against it
+    dir.setFromMatrixColumn(feet, 2).transformDirection(inv.copy(board).invert()); const yaw = Math.atan2(dir.x, dir.z); inv.copy(feet).invert();
+    to.copy(rail(x, z, yaw, turn, left)).applyMatrix4(board).applyMatrix4(inv); to.lerp(rest, 1 - w); to.y += .1 * Math.sin(Math.PI * w);
+  }
+  c.lean = .08 + way.lean * w + .3 * jolt * w; c.twist = way.twist * w + .12 * jolt * (post - 1); c.look = way.look * w - .35 * jolt; c.knee = .32 + way.knee * w + .4 * Math.max(0, jolt) + shiver;
+  c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
+  return c;
+}
+/** Riding on while it walks: he gives at the knees at every footfall and leans against the roll, each in his own time. */
+export function sway(b: Under, x: number, z: number, out: Float32Array) {
+  const post = postAt(x, z), a = TAU * b.phase - [.35, .75, 1.3][post], k = clamp(b.going, 0, 1), big = [1, .8, 1.25][post];
+  out[0] = .045 * k * big * Math.sin(2 * a + .6); out[1] = .1 * k * big * Math.sin(a); out[2] = .035 + k * (.045 + .035 * Math.sin(2 * a)) * big;
+  return out;
+}
