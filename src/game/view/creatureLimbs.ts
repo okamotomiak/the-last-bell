@@ -48,7 +48,7 @@ function read(r: Recording, w: Wound): Loss {
   f.at = [P[0], P[1] - b.dims[0] - b.dims[1], P[2], Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4]))]; if (r.scenario.moats?.length) f.moats = r.scenario.moats;
   dropped(r, f, t);
   const K = f.size!, end = tossed(f, t + 9999, partHeight(f) * K, K), on = t + Math.ceil(end.T * HZ - .5);
-  f.cues.push([t, 'sever', 1, .82 * foul], [t, 'bone', .85, .8 * foul], [t + 2, 'crush', .6, .85 * foul], ...[1, 2, 3, 4].map((j): Fate['cues'][number] => [t + j * 16, 'sever', .2 - .03 * j, 1.5 * foul]));
+  f.cues.push([t, 'rend', 1, foul], [t, 'bone', .7, .8 * foul], [t + 5, kind === 'troll' ? 'bellow' : 'bawl', .9, kind === 'zombear' ? .72 : 1], [t + 2, 'crush', .6, .85 * foul], ...[1, 2, 3, 4].map((j): Fate['cues'][number] => [t + j * 16, 'sever', .2 - .03 * j, 1.5 * foul]));
   if (end.wet) { f.wash = [[end.x, end.z, on, .7]]; f.cues.push([on, 'splash', .7, .85]); } else f.cues.push([on, 'thud', .5, 1.05]);
   return f;
 }

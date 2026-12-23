@@ -982,5 +982,101 @@
   "generation_id": "B0NnmsxJ9f8yoPm9BYN3",
   "prompt": "Leather and wool dragged over a rough stone edge by a climbing man, short scuffing scrape, close, dry, no voice, no music",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rend-1.mp3",
+  "generation_id": "QcUvJeDDvjV6soNnkAIM",
+  "prompt": "Fantasy game sound: thick monster limb torn off, low heavy wet rip of hide and sinew ending in a dull crack, short, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rend-2.mp3",
+  "generation_id": "FnUjdI0HkTUpotIav7sQ",
+  "prompt": "Fantasy game sound: thick monster limb torn off, low heavy wet rip of hide and sinew ending in a dull crack, short, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rend-3.mp3",
+  "generation_id": "61l7l4ZYbdeQW70qH4mJ",
+  "prompt": "Fantasy game sound: thick monster limb torn off, low heavy wet rip of hide and sinew ending in a dull crack, short, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rend-4.mp3",
+  "generation_id": "SwthXSQFx3bRvquuuOsX",
+  "prompt": "Fantasy game sound: thick monster limb torn off, low heavy wet rip of hide and sinew ending in a dull crack, short, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bawl-1.mp3",
+  "generation_id": "DIACXfPWlqq6uZX9SlR4",
+  "prompt": "Fantasy game sound: big bear crying out in pain, short high bawl that breaks into a deep groan, single animal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bawl-2.mp3",
+  "generation_id": "UNXC1KqnuH4imOEt71XQ",
+  "prompt": "Fantasy game sound: big bear crying out in pain, short high bawl that breaks into a deep groan, single animal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bawl-3.mp3",
+  "generation_id": "kgJsY3sYsJvmy7vRXJJr",
+  "prompt": "Fantasy game sound: big bear crying out in pain, short high bawl that breaks into a deep groan, single animal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bawl-4.mp3",
+  "generation_id": "90oEQQySfDpQQ0byoLYs",
+  "prompt": "Fantasy game sound: big bear crying out in pain, short high bawl that breaks into a deep groan, single animal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bellow-1.mp3",
+  "generation_id": "zvCUP5yRv1mLXG2mbaZ0",
+  "prompt": "Fantasy game sound: huge troll bellowing in pain, deep hoarse guttural roar, one short shout, no words, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bellow-2.mp3",
+  "generation_id": "hmuk36bVV1gCVSXDRUca",
+  "prompt": "Fantasy game sound: huge troll bellowing in pain, deep hoarse guttural roar, one short shout, no words, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bellow-3.mp3",
+  "generation_id": "kfnEIG8I4KRVKC2qqaA1",
+  "prompt": "Fantasy game sound: huge troll bellowing in pain, deep hoarse guttural roar, one short shout, no words, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bellow-4.mp3",
+  "generation_id": "vHsl5MYTlvO6iae8VqSW",
+  "prompt": "Fantasy game sound: huge troll bellowing in pain, deep hoarse guttural roar, one short shout, no words, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "haul-1.mp3",
+  "generation_id": "E7BLoZvHpCHEEulHd7As",
+  "prompt": "Very heavy body dragged one pull over dry earth and grass, deep rough scrape with small stones, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "haul-2.mp3",
+  "generation_id": "1lKaN4iIFkOGVC1bC13W",
+  "prompt": "Very heavy body dragged one pull over dry earth and grass, deep rough scrape with small stones, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "haul-3.mp3",
+  "generation_id": "uCCpD3xRWWcDdukFYmV8",
+  "prompt": "Very heavy body dragged one pull over dry earth and grass, deep rough scrape with small stones, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "haul-4.mp3",
+  "generation_id": "Ts3FirpItboqv9rVowdY",
+  "prompt": "Very heavy body dragged one pull over dry earth and grass, deep rough scrape with small stones, close, dry, no voice, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]
