@@ -15,7 +15,7 @@ const TAKES = {
 export type SoundName = keyof typeof TAKES;
 export type LoopName = 'fire' | 'rain' | 'wind';
 /** Takes thrown out for noise leave gaps in the numbering. */
-const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] };
+const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3], scrape: [3, 4] };
 /** Only heard, and only fetched, with blood on. */
 const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash']);
 /** Shortest gap between two plays of the same sound, seconds. */

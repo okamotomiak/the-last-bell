@@ -132,3 +132,19 @@ test('the run to one wall never cuts short the climb of the last, and no knee sn
   const w = await drawn({ ...r, events: [...r.events, { ...e, tick: on + 20 }] }); for (let t = on - 12; t < on + 3; t++) { v.draw(t); w.draw(t); for (const n of PAWS) assert.ok(v.joint(n).distanceTo(w.joint(n)) < .001, `${n} jumps at ${t - on}`); }
   let fast = 0, was: T.Vector3 | undefined; for (let t = e.tick - 30; t < e.tick; t++) { v.draw(t); const q = v.joint('shinL'); if (was) fast = Math.max(fast, q.distanceTo(was)); was = q; } assert.ok(fast < .36, `its knee moves ${fast.toFixed(2)} m in a tick`);
 });
+
+test('it leaps off the far side of a wall, and does not slide down it head first', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1]; let steep = 0, air = 0;
+  for (let t = e.tick + 60; t < e.tick + 260; t++) {
+    v.draw(t); const hip = v.joint('pelvis'), head = v.joint('head'), pitch = Math.atan2(head.y - hip.y, Math.hypot(head.x - hip.x, head.z - hip.z)) * 57.3; steep = Math.min(steep, pitch);
+    const y = v.joint('chest').y; if (PAWS.every(n => v.joint(n).y > .5) && y < top + .3) air++;
+  }
+  assert.ok(steep > -50, `its nose points ${steep.toFixed(0)} degrees down`); assert.ok(air > 8, `in the air for ${air} ticks`);
+});
+
+test('it hauls itself up all the way, not at the last moment, and of two bears the next one leads with the other paw', async () => {
+  const r = battle(5), b = r.bodies.find(q => q?.type === 'zombear')!, start = r.events.find(q => q.claws)!.tick, as = (id: string) => drawn({ ...r, bodies: r.bodies.map(q => q === b ? { ...b, id } : q), events: r.events.map(e => e.id === b.id ? { ...e, id } : e) });
+  const one = await as('zombear-1'), two = await as('zombear-2'), y = (v: typeof one, t: number, n = 'chest') => { v.draw(start + t); return v.joint(n).y; };
+  assert.ok(y(one, 60) > y(one, 16) + .3, `up ${(y(one, 60) - y(one, 16)).toFixed(2)} m in three quarters of a second`);
+  let other = 0; for (let t = 4; t < 30; t++) if ((y(one, t, 'pawL') - one.joint('pawR').y) * (y(two, t, 'pawL') - two.joint('pawR').y) < -.02) other++; assert.ok(other > 12, `with the other paw for ${other} ticks`);
+});

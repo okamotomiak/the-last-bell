@@ -684,12 +684,12 @@
   "model": "eleven_text_to_sound_v3"
  },
  {
-  "file": "scrape-1.mp3",
-  "made_from": "claw-1.mp3 slowed to 0.62 and low-passed, over golem-drag-1.mp3"
+  "file": "scrape-3.mp3",
+  "made_from": "golem-drag-1.mp3 without its low end, over the chips of crack-1.mp3"
  },
  {
-  "file": "scrape-2.mp3",
-  "made_from": "claw-2.mp3 slowed to 0.62 and low-passed, over golem-drag-2.mp3"
+  "file": "scrape-4.mp3",
+  "made_from": "golem-drag-2.mp3 without its low end, over the chips of crack-2.mp3"
  },
  {
   "file": "tread-1.mp3",
