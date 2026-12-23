@@ -43,7 +43,7 @@ export function dornakScene(g: Show, only: string) {
         const far = Math.max(0, t - off - climb);
         const [out, up, round] = descent(Math.min(1, u), px, side, DECK - s.sunk), turn = Math.min(1, far * 1.2);
         put([out + side * far * 1.1 * turn, up, pz + far * .5 * turn], s.yaw - side * Math.PI / 2 * round + side * 2.7 * ease(turn)); a[8] = u < 1 ? ANIM.climb + u * .999 : 0;
-      } else if (late) { const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + h / 4.9), w = Math.min(late, T1); put([px + side * 2.6 * (w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1)))), Math.max(late < T1 + 2 ? -.63 : 0, h + 1.6 * w - 4.9 * w * w), pz], s.yaw); a[8] = 0;
+      } else if (late) { const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + (h + .63) / 4.9), w = Math.min(late, T1); put([px + side * 2.6 * (w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1)))), Math.max(late < T1 + 2 ? -.63 : 0, h + 1.6 * w - 4.9 * w * w), pz], s.yaw); a[8] = 0;
         // over the rail headlong, on the ground, and up again
         const lie = 1.5 * (1 - (1 - w / T1) ** 2) * (1 - ease((late - T1 - 1.4) / .7)), h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6]; a[3] = -side * h2 * sy; a[4] = sy * c2; a[5] = -side * h2 * cy; a[6] = cy * c2; if (lie > .01) a[1] = Math.max(a[1], .26 + .63 * Math.abs(Math.cos(lie))); }
     });
