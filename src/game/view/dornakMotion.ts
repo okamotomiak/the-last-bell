@@ -317,10 +317,10 @@ export class Dornaks {
   brace(feet: T.Matrix4) { return brace(this.hold, this.under!, this.under!.at, feet, this.sx, this.sz); }
   /** Whether he lowers his bow after this shot, since it kneels to let them off. One does so sooner than the next. */
   landing(shot: number) { return this.under!.deed === 'kneel' && shot > .56 + .05 * postAt(this.sx, this.sz); }
-  /** When each of the three reaches for the string and draws it: they stand too close to one another to do it as one. The arrow leaves when it did. */
-  tempo(p: number) { return p < LOOSE ? p + (postAt(this.sx, this.sz) - 1) * .15 * Math.sin(Math.PI * p / LOOSE) : p; }
+  /** When each of the three reaches for the string and draws it: they stand too close to one another to do it as one. The arrow leaves when it did, and one lowers his bow at once while another still looks after it. */
+  tempo(p: number) { return p < LOOSE ? p + (postAt(this.sx, this.sz) - 1) * .15 * Math.sin(Math.PI * p / LOOSE) : p + (postAt(this.sx, this.sz) - 1) * .12 * Math.sin(Math.PI * (p - LOOSE) / (1 - LOOSE)); }
   /** How he gives with the walk: forward, sideways and down. Climbing off he is done with that: his bent knees on top of the leg he lifts over the rail would fold it through itself. */
-  sway(out: Float32Array) { sway(this.under!, this.sx, this.sz, out); for (let i = 0; i < 3; i++) out[i] *= 1 - this.off; return out; }
+  sway(out: Float32Array, shot = 0) { sway(this.under!, this.sx, this.sz, out, this.tempo(shot)); for (let i = 0; i < 3; i++) out[i] *= 1 - this.off; return out; }
   /** Someone climbing down from it with his feet here, `u` of the way: which hand holds the rail where, and what his legs do. */
   cling(feet: T.Matrix4, u: number): WorkPose | undefined {
     const e = feet.elements, c = this.hold;

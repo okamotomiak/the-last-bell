@@ -965,7 +965,7 @@ export class Painter {
     // the skeleton NaN joint angles once enough frames exist for momentum.
     if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }
     const lean = !down && b.slot >= 0 && s.rec && b.type !== 'warg' && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push || riding > .5) ? this.lean : undefined;
-    if (lean && riding > .5) this.dornaks.sway(lean);
+    if (lean && riding > .5) this.dornaks.sway(lean, code === ANIM.shoot ? a[8] - code : 0);
     else if (lean && s.rec) {
       const i = frameAt(s.rec,s.tick);
       momentum(s.rec,b.slot,i,lean);

@@ -49,3 +49,10 @@ test('climbing off, no leg is folded through itself: the crouch he rides in is o
   }
   if (process.env.SHOW) console.log('knee', knee.toFixed(2), 'hip', hip.toFixed(2), seen); assert.ok(seen > 60, `${seen} poses`); assert.ok(knee < 2.7, `a knee bends ${knee.toFixed(2)}`); assert.ok(hip < 2.15, `a thigh comes up ${hip.toFixed(2)}`);
 });
+
+test('between two shots each of the three has a stance of his own, and lowers his bow in his own time', async () => {
+  const under = { id: 'd', u: 0, dead: -1, phase: .3, going: 1 }, at = POSTS.map(([x, z]) => [...sway(under, x, z, new Float32Array(3), .85)]);
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.hypot(...at[a].map((q, k) => q - at[b][k])) > .4, `${a} and ${b} stand alike`);
+  const s = await dornakStage(60, () => [0, 0, 0]); s.draw(30); const after = POSTS.map(([px, pz], i) => { s.view.ride('r' + i, s.a[0] + px, DECK, s.a[2] + pz); assert.equal(s.view.tempo(.55), .55); return s.view.tempo(.75); });
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(after[a] - after[b]) > .08, `${a} and ${b} lower their bows together`);
+});

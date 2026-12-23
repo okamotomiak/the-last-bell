@@ -1382,7 +1382,7 @@ export class PeopleArt {
     pen.bite = aim.bentBow(pull); this.put('bow', B, null); pen.bite = bite;
     const tip = aim.together(.66, pull), give = .13 + aim.GIVE * pull;
     V1.set(0, give, tip).applyMatrix4(B); V2.set(0, give, -tip).applyMatrix4(B);
-    pen.tint(CORD); span(this.cord, V1, V3, .006); span(this.cord, V3, V2, .006);
+    pen.tint(CORD); span(this.cord, V1, V3, .009); span(this.cord, V3, V2, .009);
     if (nocked || shooting && prog >= aim.GRAB && prog < aim.NOCK) {
       // The same arrow mesh used for impacts, with its nock at the fingers from the quiver on.
       V3.setFromMatrixPosition(HR); DV.set(-.045, -.07, .065).applyMatrix4(B).sub(V3).normalize();
