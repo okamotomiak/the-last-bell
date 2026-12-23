@@ -423,3 +423,15 @@ test('the back of a dog bends and stretches with every bound, on the way out of 
   }
   assert.ok(bend[0]>5&&bend[1]>30,'the back bends '+bend.map(x=>x.toFixed(1))+' degrees');
 });
+
+test('a bear that throws a man down swings a raised paw across him, and steps with its hind paws while it holds him',async()=>{
+  const s=await stage('bear',fight('bear','scout')),ex=s.idx.exchanges.filter(e=>e.from===s.b.slot),hit=ex.find(e=>e.bear==='rush'&&e.result==='hit'&&e.start!==undefined)!,paw=(i:number)=>s.joint(s.balls[i]);
+  const across=(t:number)=>{s.draw(t);const e=s.mesh.matrix.elements,l=Math.hypot(e[0],e[2]);return [0,1].map(i=>{const p=paw(i);return[((p.x-e[12])*e[0]+(p.z-e[14])*e[2])/l,p.y]})};
+  const high=[0,1].map(i=>Math.max(...[16,14,12,10].map(n=>across(hit.tick-n)[i][1]))),k=high[0]>high[1]?0:1,out=across(hit.tick-12)[k][0],over=across(hit.tick+12)[k][0];
+  let slid=0;const was=[2,3].map(paw);
+  for(let t=hit.tick+13;t<hit.tick+160;t++){s.draw(t);[2,3].forEach((n,i)=>{const p=paw(n);if(t>hit.tick+13&&Math.max(p.y,was[i].y)-s.mesh.matrix.elements[13]<.08)slid+=Math.hypot(p.x-was[i].x,p.z-was[i].z);was[i].copy(p)})}
+  if(process.env.SHOW)console.log('paw up',high[k],'swings',out-over,'hind paws slide',slid);
+  assert.ok(high[k]>1,'its paw goes '+high[k].toFixed(2)+' m up');
+  assert.ok(Math.abs(out-over)>.55,'and '+Math.abs(out-over).toFixed(2)+' m across');
+  assert.ok(slid<.25,'its hind paws slide '+slid.toFixed(2)+' m');
+});

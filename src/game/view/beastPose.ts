@@ -11,7 +11,7 @@ const { clamp } = MathUtils, ss = MathUtils.smoothstep, TAU = Math.PI * 2;
 /** x (outward), y, z from where the paw stands at rest, heel, toes */
 type Reach = [number, number, number, number, number];
 type Shape = Partial<Record<Channel, number>> & { arms?: Reach; legs?: Reach; near?: Reach; off?: Reach };
-type Names = 'buckle' | 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'gather' | 'drive' | 'pin' | 'tug' | 'withdraw' | 'shove' | 'wind' | 'reach' | 'strike' | 'follow';
+type Names = 'buckle' | 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'rear' | 'over' | 'drive' | 'across' | 'pin' | 'tug' | 'withdraw' | 'shove' | 'wind' | 'reach' | 'strike' | 'follow';
 export const DOG: Partial<Record<Names, Shape>> = {
   crouch: { y: -.085, z: -.07, pitch: .12, flex: .2, neck: .16, head: -.06, tail: .1, ears: .8 },
   spring: { pitch: -.24, flex: -.34, neck: -.12, head: -.02, tail: .5, ears: 1, arms: [.0, .17, .2, .75, .5], legs: [.01, .11, -.1, .85, .9] },
@@ -25,9 +25,11 @@ export const DOG: Partial<Record<Names, Shape>> = {
   rest: { pitch: 0, flex: .12, neck: .1, head: .1, tail: -.2, jaw: -.05, ears: .3, arms: [.02, .06, .12, .6, .7], legs: [.01, .05, -.02, .5, .7] },
 };
 export const BEAR: Partial<Record<Names, Shape>> = {
-  gather: { y: -.05, z: -.12, pitch: -.13, flex: .2, neck: .04, head: .06, ears: .8 },
-  // One paw strikes, the other stays on the ground and carries the weight.
-  drive: { y: .06, z: .12, pitch: -.3, yaw: -.2, bend: -.2, twist: -.24, roll: .1, flex: -.2, neck: -.02, head: .14, headYaw: .16, ears: 1, near: [-.12, .96, .84, .2, .1] },
+  // The rush ends in one blow: up off that paw with the shoulder drawn back, down across him from outside, and on past the other foreleg.
+  rear: { y: .15, z: -.1, pitch: -.36, yaw: .24, bend: .3, twist: .3, roll: -.12, neck: .16, head: .06, headYaw: -.26, ears: 1, near: [.36, 1.02, .1, .7, .5] },
+  over: { y: .15, pitch: -.38, yaw: .12, bend: .16, twist: .2, roll: -.06, neck: .14, head: .06, headYaw: -.14, ears: 1, near: [.46, 1.36, .72, .1, 0] },
+  drive: { y: .07, z: .12, pitch: -.32, yaw: -.24, bend: -.28, twist: -.34, roll: .1, flex: -.2, neck: -.02, head: .14, headYaw: .2, ears: 1, near: [-.16, 1.1, .92, .2, .1] },
+  across: { y: -.06, z: .1, pitch: -.02, yaw: -.42, bend: -.5, twist: -.46, roll: .2, neck: .06, head: .16, headYaw: .3, ears: 1, near: [-.56, .3, .56, .5, .4] },
   pin: { y: -.19, z: .06, pitch: .2, flex: .1, neck: .3, head: .4, ears: 1, arms: [.02, .2, .56, .12, .1] },
   tug: { y: .05, z: -.19, pitch: -.13, neck: -.12, head: -.1, headYaw: .2, headRoll: .12 },
   withdraw: { y: .07, z: -.13, pitch: -.24, neck: .02, head: -.1, ears: .7, arms: [.02, .3, .14, .7, .5] },
