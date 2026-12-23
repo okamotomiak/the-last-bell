@@ -28,7 +28,7 @@ export const BEAR: Partial<Record<Names, Shape>> = {
   // The rush ends in one blow: up off that paw with the shoulder drawn back, down across him from outside, and on past the other foreleg.
   rear: { y: .15, z: -.1, pitch: -.36, yaw: .24, bend: .3, twist: .3, roll: -.12, neck: .16, head: .06, headYaw: -.26, ears: 1, near: [.36, 1.02, .1, .7, .5] },
   over: { y: .15, pitch: -.38, yaw: .12, bend: .16, twist: .2, roll: -.06, neck: .14, head: .06, headYaw: -.14, ears: 1, near: [.46, 1.36, .72, .1, 0] },
-  drive: { y: .07, z: .12, pitch: -.32, yaw: -.24, bend: -.28, twist: -.34, roll: .1, flex: -.2, neck: -.02, head: .14, headYaw: .2, ears: 1, near: [-.16, 1.1, .92, .2, .1] },
+  drive: { y: .07, z: -.03, pitch: -.32, yaw: -.24, bend: -.28, twist: -.34, roll: .1, flex: -.2, neck: -.1, head: .1, headYaw: .4, ears: 1, near: [-.16, 1.1, .92, .2, .1] },
   across: { y: -.06, z: .1, pitch: -.02, yaw: -.42, bend: -.5, twist: -.46, roll: .2, neck: .06, head: .16, headYaw: .3, ears: 1, near: [-.56, .3, .56, .5, .4] },
   pin: { y: -.19, z: .06, pitch: .2, flex: .1, neck: .3, head: .4, ears: 1, arms: [.02, .2, .56, .12, .1] },
   tug: { y: .05, z: -.19, pitch: -.13, neck: -.12, head: -.1, headYaw: .2, headRoll: .12 },

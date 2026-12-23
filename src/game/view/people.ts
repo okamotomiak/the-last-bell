@@ -1601,12 +1601,12 @@ export class PeopleArt {
       // One hand shoves at the bear while the other keeps the weapon down beside him, and the legs kick in turn.
       const {age,pull,snap,jolt,fade}=grip, beat=Math.sin(age*.23), turn=Math.sin(age*.16);
       const mix=(i:number,n:number)=>{J[i]+=(n-J[i])*fade*flop};
-      mix(RX,-.35+.2*beat);mix(LX,-1.35-.25*beat);
+      mix(RX,-.5+.4*beat);mix(LX,-1.4-.4*beat);
       mix(RE,-.7-.3*turn);mix(LE,-.5+.4*beat);
       mix(RZ,-.85);mix(LZ,.23);mix(TP,.16+.2*pull+.16*snap);
-      mix(HP,.31+.15*beat);mix(TR,.21*turn);
-      mix(RH,-.52-.4*beat);mix(LH,-.53+.4*beat);
-      mix(RK,.81+.59*beat);mix(LK,.82-.59*beat);
+      mix(HP,.31+.22*beat);mix(TR,.38*turn);
+      mix(RH,-.6-.6*beat);mix(LH,-.6+.6*beat);
+      mix(RK,.85+.7*beat);mix(LK,.85-.7*beat);
       startle(jolt*fade*flop);
     }
     if (!down && !job && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = code === ANIM.repair ? 1.88 : 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
