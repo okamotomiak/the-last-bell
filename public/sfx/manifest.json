@@ -484,5 +484,143 @@
   "generation_id": "lJ6gFDEsJ1t335ONvdxY",
   "prompt": "Massive boulder slamming into packed dirt, deep sub-bass thump, one hit, short, dry",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "golem-break-1.mp3",
+  "generation_id": "IW7Jw2rHDsADKYOrbqI4",
+  "prompt": "Huge stone pillar cracking and snapping off, deep sharp rock fracture with tearing roots, then falling rubble",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "golem-break-2.mp3",
+  "generation_id": "smaQowRnnnyxYnoHJKFm",
+  "prompt": "Huge stone pillar cracking and snapping off, deep sharp rock fracture with tearing roots, then falling rubble",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "golem-drag-1.mp3",
+  "generation_id": "9QU2z5YNDRxAgCII2nZe",
+  "prompt": "Massive boulder dragged across dirt once, deep grinding scrape, heavy",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "golem-drag-2.mp3",
+  "generation_id": "W7syIkEiJvypefgTsRQG",
+  "prompt": "Massive boulder dragged across dirt once, deep grinding scrape, heavy",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "mail-1.mp3",
+  "generation_id": "UibpnFlzPetupbeXvxT0",
+  "prompt": "Single heavy footstep of a knight in plate armour and chainmail on dirt, dull thump with a soft metal rattle, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "mail-2.mp3",
+  "generation_id": "wRMfkJXfldx3HDt0QjoK",
+  "prompt": "Single heavy footstep of a knight in plate armour and chainmail on dirt, dull thump with a soft metal rattle, close-mic, dry",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rip-1.mp3",
+  "generation_id": "XBP95wO29XtxBeM4xMh9",
+  "prompt": "Wet meat and cloth ripped apart in one hard pull, sinew snapping, close-mic, short",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rip-2.mp3",
+  "generation_id": "N8WWJ7FIi5hoG7bAJaJn",
+  "prompt": "Wet meat and cloth ripped apart in one hard pull, sinew snapping, close-mic, short",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "span-1.mp3",
+  "generation_id": "Ssk2iKNKPtRh2CO1ZicC",
+  "prompt": "Crossbow string pulled back by hand and clicking into its latch, wood creak then one sharp metal click, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "span-2.mp3",
+  "generation_id": "8AqYHf5qQwc6TspZx5aq",
+  "prompt": "Crossbow string pulled back by hand and clicking into its latch, wood creak then one sharp metal click, close-mic",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "step-1.mp3",
+  "generation_id": "c66k7pSiR0GWudnBYOIM",
+  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "step-2.mp3",
+  "generation_id": "c66k7pSiR0GWudnBYOIM",
+  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "step-3.mp3",
+  "generation_id": "q7i3K3OzGElEeE4ohW5X",
+  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "step-4.mp3",
+  "generation_id": "DJNr5HckYCf2N2dbPt52",
+  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "groan-1.mp3",
+  "generation_id": "MHfxtDSSRFqfp8CUI2OI",
+  "prompt": "Single low raspy zombie groan from a dry dead throat, breathy, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "groan-2.mp3",
+  "generation_id": "jQlpdEthD5ggGo65JI7o",
+  "prompt": "Single low raspy zombie groan from a dry dead throat, breathy, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "grunt-1.mp3",
+  "generation_id": "HWTbHnB3AvwE2cNix7W7",
+  "prompt": "Single short deep guttural orc battle grunt, brutal and throaty, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "grunt-2.mp3",
+  "generation_id": "SVgBPSmkYnttSjYXIiRP",
+  "prompt": "Single short deep guttural orc battle grunt, brutal and throaty, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "roar-1.mp3",
+  "generation_id": "pO5x8wAgtLepUGxj8Yxn",
+  "prompt": "Single angry grizzly bear roar, deep chest, short, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "gnash-1.mp3",
+  "generation_id": "4EXiRv2eNd44MKRM165O",
+  "prompt": "Large mastiff dog snarling while biting and shaking its head, vicious muffled growl, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "gnash-2.mp3",
+  "generation_id": "ZIusgunSWzd2VU0mBX6p",
+  "prompt": "Large mastiff dog snarling while biting and shaking its head, vicious muffled growl, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "effort-1.mp3",
+  "generation_id": "McmGdV84OO6yms4JcIw3",
+  "prompt": "Single short male effort grunt of a soldier swinging a heavy sword, hard exhale, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "effort-2.mp3",
+  "generation_id": "DajQAkg1wQB3CcwluDyf",
+  "prompt": "Single short male effort grunt of a soldier swinging a heavy sword, hard exhale, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]

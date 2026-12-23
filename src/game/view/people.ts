@@ -4,7 +4,7 @@ import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
 import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
-import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, stepOf, tread, type Foot } from './gait.ts';
+import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, stepOf, tread, type Foot, type Noise } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
@@ -231,11 +231,11 @@ const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY = 8, LX
   /** what both hands hold: where it is above the soles, how it is turned, how firmly each hand has it, and two more for the crossbow */
   GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, /** how far the elbows are held up and out in front, clear of the chest */ GE = 36, N = 37;
 const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
-export interface Walk { d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
+export interface Walk { /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
   /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; yaw: number; behind: number; free: boolean }
-export const newWalk = (): Walk => ({ d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0],
+export const newWalk = (): Walk => ({ shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0],
   feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, yaw: 0, behind: 0, free: false });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [-.12, -.98, -.18], captain: [-.12, -.98, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
@@ -1112,6 +1112,9 @@ export class PeopleArt {
   private caught(m: THREE.Matrix4, w0: number, h0: number) { pen.r = pen.g = pen.b = 1; for (const w of this.ws) { if (w.part !== 'shield' || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - 0.5, y = hash(k, 5) - 0.5; DV.set(-x * 0.5, Math.sin(w.pitch) + y * 0.3, -1).normalize(); QW.setFromUnitVectors(YUP, DV); PW.set(x * w0, y * h0, 0.02); this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); } }
   /** How far a body that has lain long enough has gone into the ground, and all that came off it. */ sink = 0;
   /** By beast: whom it has hold of and where, and what it carries across its jaws. */
+  /** What was heard since the last picture. Whoever plays them empties it. */
+  readonly noises: Noise[] = [];
+  private noise(what: Noise['what'], type: string, x: number, y: number, z: number, speed: number) { if (!this.rehearsing && this.noises.length < 64) this.noises.push({ what, type, x, y, z, speed }); }
   readonly dogJaws = new Map<string,THREE.Matrix4>();
   private prey = new Map<string, { fate: Fate; bite: Bite; maw: THREE.Matrix4 }>();
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
@@ -1249,6 +1252,11 @@ export class PeopleArt {
       J[LH] = -.46 * J[LK];
       J[WR] = J[WL] = -.22;
     }
+    if (code === ANIM.shoot && !fate) {
+      const at = type === 'crossbow' ? .77 : .1;
+      if (w.shot < at && prog >= at && prog < at + .1) this.noise(type === 'crossbow' ? 'span' : 'draw', type, feet.elements[12], feet.elements[13] + 1, feet.elements[14], 0);
+      w.shot = prog;
+    } else w.shot = 0;
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     const bracing = duel ? fight(type, prog, duel, K) : 0;
@@ -1386,8 +1394,12 @@ export class PeopleArt {
         for (let i = 0; i < 2; i++) {
           const leg = LEG[i];
           nudge(leg.thigh, up); nudge(leg.shin, up); nudge(leg.heel, up); nudge(leg.toe, up);
-          if (planted) hold(leg, w.feet[i], w.feet[1 - i], K, (low - SOLE[i]) * K, DOWN[i], DOWN[1 - i], weight, ticks, w.vx, w.vz, jumped);
-          else if (ascent || crossing || rail || lift) w.feet[i].x = NaN;
+          if (planted) {
+            const f = w.feet[i];
+            hold(leg, f, w.feet[1 - i], K, (low - SOLE[i]) * K, DOWN[i], DOWN[1 - i], weight, ticks, w.vx, w.vz, jumped);
+            if (DOWN[i] > .5 && !f.step) { if (f.air > 5 && ticks < 8 && !jumped) this.noise('step', type, f.x, feet.elements[13], f.z, speed); f.air = 0; }
+            else f.air += ticks;
+          } else if (ascent || crossing || rail || lift) w.feet[i].x = NaN;
           else hold(leg, w.feet[i], w.feet[1 - i], K, 0, 0, 0, 1, ticks, 0, 0, jumped);
         }
       } else w.feet[0].x = w.feet[1].x = NaN;

@@ -7,6 +7,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
+import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
 import { fateAt, KEEP, TUG } from './gore.ts';
 
@@ -60,6 +61,8 @@ const LONGEST = 26, moments: number[] = [];
 // same contacts after seeking backwards.
 export class AnimalMotion {
   private tracks = new Map<number, PawTrack>();
+  /** Paws that came down since the last picture was heard. */
+  noises: Noise[] = [];
   private rigs = new Map<Animal, BeastRig>();
   private current?: Recording;
   private breaks = new Map<number, Break[]>();
@@ -285,6 +288,11 @@ export class AnimalMotion {
       hip = v!.y;
     }
     const stamp = this.stance(now, rig, k, b, a, tick, seed, r, idx, ws, gore);
+    if (b.animal && r && !idx?.down.has(b.id)) {
+      const track = this.track(k, rig, b.slot, seed, r); let on = 0;
+      track.out.paw.forEach((q, i) => { if (q.air >= 0) return; on |= 1 << i; if (!(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: k, x: q.x, y: floor, z: q.z, speed: track.out.speed }); });
+      track.stood = on;
+    }
     if (live) this.bridge(rig, k, b, tick, seed, r, idx, ws, gore, dead ? down : undefined);
     unpack(now);
     const turn = side * -(roll * 1.52 + .07 * Math.sin(Math.PI * rest));

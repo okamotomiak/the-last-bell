@@ -51,7 +51,7 @@ type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4};
 type Pack={base?:Body; pool:Instance[];used:number};
 export class Wildlife {
   private packs=new Map<Animal,Pack>();
-  private motion=new AnimalMotion();
+  readonly motion=new AnimalMotion();
   redraw?:()=>void;
   private group:T.Group;
   constructor(group:T.Group){this.group=group}

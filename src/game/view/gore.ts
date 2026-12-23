@@ -152,7 +152,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
       if (at >= down + 6 && (Math.floor((xf[o + 8] * 2) / QS + 1e-3) === ANIM.leap || Math.hypot(xf[o] - xf[v], xf[o + 2] - xf[v + 2]) > 1.6 * QP)) { f.tick = at; m.torn = true; break; }
     }
     if (tick >= down + TUG) m.torn = true;
-    if (m.torn) { m.drop = f.tick + KEEP; f.cues.push([f.tick, 'sever', 0.9], ...pumps(f.tick)); }
+    if (m.torn) { m.drop = f.tick + KEEP; f.cues.push([f.tick, 'rip', 0.85], [f.tick, 'sever', 0.6], ...pumps(f.tick)); }
   }
   // Release before the next committed bite, also on a direct seek into a replay.
   if (m?.dog && f.off && m.torn && !m.spot) {

@@ -8,6 +8,7 @@ const TAKES = {
   parting: 2, fibre: 1, snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
   fall: 2, charge: 2, horn: 2, bell: 2, toll: 2, splash: 2, gate: 2, hammer: 2, place: 3, trap: 2, ignite: 2,
   bone: 3, neck: 2, crush: 3, sever: 3, burst: 2, snarl: 3, maul: 3, slam: 2,
+  step: 4, mail: 2, span: 2, groan: 2, grunt: 2, effort: 2, roar: 1, gnash: 2, rip: 2, 'golem-break': 2, 'golem-drag': 2,
   'golem-step': 2, 'golem-slam': 1, 'golem-wake': 1, 'golem-wind': 1,
 } as const;
 export type SoundName = keyof typeof TAKES;
@@ -15,9 +16,11 @@ export type LoopName = 'fire' | 'rain' | 'wind';
 /** Takes thrown out for noise leave gaps in the numbering. */
 const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] };
 /** Only heard, and only fetched, with blood on. */
-const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam']);
+const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip']);
 /** Shortest gap between two plays of the same sound, seconds. */
-const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, arrow: 0.07, gate: 1, whoosh: 0.25 };
+const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, arrow: 0.07, gate: 1, whoosh: 0.25, step: 0.035, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8 };
+/** The first to give way when much is going on. */
+const SMALL = new Set<SoundName>(['step', 'mail', 'groan', 'effort']);
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
 const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};
@@ -53,7 +56,7 @@ export function preload() { try { audio(); const { gore } = useGame.getState(); 
 export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   if (!useGame.getState().sound || vol < 0.02) return;
   try {
-    const c = audio(), t = c.currentTime; if (voices > 28 || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05)) return; lastAt[n] = t;
+    const c = audio(), t = c.currentTime; if (voices > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05)) return; lastAt[n] = t;
     const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all, pick = rest[(Math.random() * rest.length) | 0]; lastTake[n] = pick;
     void load(`sfx/${n}-${pick}`).then(b => {
       if (!b || c.currentTime - t > 0.25) return; // still loading: a late bang is worse than none

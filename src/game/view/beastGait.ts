@@ -43,6 +43,8 @@ export class PawTrack {
   private work = new Float64Array(SIZE);
   private marks: Float64Array[] = [];
   private frame = -1;
+  /** Which paws stood in the last picture, one bit each. */
+  stood = 15;
   private origin?: Frame;
   readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0 })) };
   private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number;

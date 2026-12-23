@@ -221,3 +221,18 @@ test('arriving by a jump along the time line shows what playing up to there show
   assert.ok(off.length > 20, `only ${off.length} boots`);
   assert.ok(Math.max(...off) < .03, `a boot is ${Math.max(...off)} away`);
 });
+
+test('each boot is heard once when it comes down, and only then', () => {
+  const heard = (kind: Kind, speed: number) => {
+    let left = 0, n = 0, z = 0;
+    slid(kind, 240, (t, w) => { if (t > 60) for (const s of art.noises) { n++; left = Math.max(left, Math.abs(s.z - z)); } art.noises.length = 0; z = w.d = t * speed / 60; at.makeTranslation(0, 0, z); return speed; });
+    return { n, left };
+  };
+  for (const kind of ['footman', 'archer', 'orc', 'zombie'] as Kind[]) for (const speed of [1.1, 2.4]) {
+    const { n, left } = heard(kind, speed);
+    // Three seconds: people take between one and four steps in each.
+    assert.ok(n >= 4 && n <= 12, `${kind} at ${speed} is heard ${n} times`);
+    assert.ok(left < .9, `${kind} is heard ${left} m away from the boot`);
+  }
+  assert.ok(heard('footman', 0).n <= 2, 'standing, they settle on their feet once and are quiet');
+});
