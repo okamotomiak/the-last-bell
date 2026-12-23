@@ -240,3 +240,10 @@ test('whoever holds the big shield strikes round it, not through it', async () =
   assert.ok(seen > 200 && through / seen < .07, `through it for ${through} of ${seen} ticks`);
   s.p.dispose();
 });
+
+test('a troll steps far out into the swing before the club gets there', () => {
+  const d = { guard: 0, reaction: 0, facing: 0, gap: 1.8, height: 0, weight: 1, focus: 1, ready: 1, turn: 1, back: 0, aside: 0, blow: 0, theirs: 0, foe: 'guard', own: 1, sin: 0, cos: 0, sum: 0, swing: { tick: 0, from: 0, to: 1, result: 'windup', pos: [0, 0, 0] } } as unknown as Parameters<typeof combat>[3];
+  // where the front sole is ahead of where he stands
+  const boot = (p: number) => { J.fill(0); combat('troll', true, p, d, 2, .4, 0, 0); return J[OZ] - Math.sin(J[LH]) * .41 - Math.sin(J[LH] + J[LK]) * .333; };
+  assert.ok(boot(.5) - boot(.2) > .2, `${boot(.2)} ahead as he winds up, ${boot(.5)} as it comes round`);
+});

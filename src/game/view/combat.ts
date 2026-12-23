@@ -219,10 +219,10 @@ function heave(p: number, d: Duel | undefined, k: number) {
   F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.3 - .25 * back * (1 - go);
   // The victim is only as tall as his hip. For a head he lifts hands and club to where it is, so that the whole length of it comes round there.
   const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, head = (d?.cleave ?? 0) > 1.4, high = head ? d!.cleave! / k + .04 : .8 + (d?.height ?? 0) / k, hold = head ? high + .06 : .96;
-  F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + clamp(far - .95, 0, .3) * go + .34 * on, shows); F[OX] *= 1 - shows;
+  F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + (.15 * seg(far, .7, .85) + clamp(far - .95, 0, .2)) * go + .33 * on, shows); F[OX] *= 1 - shows;
   toward(back, -.43, .88, -.14, .3, -2.75, 1.1);
   const reach = Math.max(.3, clamp(far - F[OZ] - .62, .3, .52));
-  wield(mix(F[GX], -.1, go), mix(F[GY], hold, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), go), mix(F[GW], 0, u * go), mix(F[GO], 1.5, go));
+  wield(mix(F[GX], -.1, go), mix(F[GY], hold, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((hold - high) / .6, -.3, .5)), go), mix(F[GW], .22, u * go), mix(F[GO], 1.5, go)); // turned a little past him: the drawn club trails the pose by a tick or two
   // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
   toward(on, .32, head ? 1.1 : .92, .2, head ? -.2 : .2, 2.35, 1.6); // level where it takes a head, else it sinks low
   const drag = on * shows; F[TY] += .3 * drag; F[OW] += .22 * drag; F[TP] += .1 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
@@ -232,7 +232,8 @@ function heave(p: number, d: Duel | undefined, k: number) {
   const fling = seg(p, .4, .6), free = seg(p, .02, .2) * (1 - seg(p, .84, 1));
   J[LX] = mix(J[LX], mix(-1.15 * back, .8, fling), free); J[LZ] = mix(J[LZ], mix(.2, .5, fling), free); J[LE] = mix(J[LE], mix(-.75, -.35, fling), free); J[LY] *= 1 - free;
   F[GL] = 0; F[GE] = .55 * shows;
-  catches = .36 * seg(p, .53, .64) * (1 - seg(p, .84, 1));
+  // The front boot goes far out ahead as the hips turn in, and is down before the club gets there.
+  catches = .36 * seg(p, .3, .42) * (1 - seg(p, .84, 1));
 }
 
 /** What comes at them: the shield or the blade goes to meet it, the knees and elbows give, and a hit throws back what it struck. */
