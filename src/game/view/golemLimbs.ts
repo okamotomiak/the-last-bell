@@ -145,6 +145,7 @@ export class Bent {
   private drop(o: Broken, gone: (l: Limb) => boolean) {
     const t = legless(o.off, o.fell) * HZ, k = smooth(t, 0, 24), hands = smooth(t, 12, 46), L = gone('legL'), R = gone('legR'), s = L === R ? 0 : L ? 1 : -1, feet = this.feet(), P0 = this.b.Pelvis;
     P0.position.x += s * .3 * k; P0.position.y -= .5 * k * (1 - lying(o.off, o.fell)); this.add('Pelvis', .16 * k, 0, -s * .5 * k); this.add('Ribcage', .08 * k, -s * .3 * k, s * .04 * k);
+    const flung = smooth(t, 0, 9) * (1 - smooth(t, 22, 46)); if (s) { this.add(s > 0 ? 'LUpper' : 'RUpper', .9 * flung, 0, s * .2 * flung); this.add(s > 0 ? 'LElbow' : 'RElbow', -.3 * flung); } // the arm on that side is thrown back, out of the way of what struck
     this.root.updateMatrixWorld(true); this.plant(feet, k, (['L', 'R'] as const).filter(k => !gone(`leg${k}`)));
     this.root.updateMatrixWorld(true); for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`arm${k}`)) { // exactly where the crawl will want its fists
       this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P.set(s * OUT, FIST, REST).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(this.root.position), W0.set(s * .75, .8, -.6).applyQuaternion(this.root.quaternion), hands); this.level(`${k}Fist`, hands, .25);

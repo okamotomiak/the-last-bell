@@ -8,7 +8,7 @@ import { armsLeft, effects, legsLeft, lost, readScars, woundText, type Limb, typ
 import type { V3 } from '../src/sim/model.ts';
 import type { Person } from '../src/sim/units.ts';
 import { bodyChart } from '../src/game/condition.ts';
-import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { frameAt, indexOf, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import { loader } from '../src/game/view/gltf.ts';
 import { Golems, type Told } from '../src/game/view/golem.ts';
 import { golemScene } from '../src/game/view/golemScene.ts';
@@ -248,4 +248,14 @@ test('with its one arm thrown out no stone is drawn out between the arm and the 
   const at = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: u > 1 ? 0 : GOLEM_POSE.torn + u * .999 }); const m = stage.group.children[0].getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh, p = m.geometry.attributes.position; return Array.from({ length: m.geometry.groups[0].count }, (_, i) => m.applyBoneTransform(i, new T.Vector3().fromBufferAttribute(p, i)).applyMatrix4(m.matrixWorld)); };
   const rest = at(99), edge = (v: T.Vector3[], i: number) => v[i].distanceTo(v[i % 3 === 2 ? i - 2 : i + 1]);
   for (const u of [.35, .5]) { const now = at(u), longer = Math.max(...now.map((_, i) => edge(now, i) - edge(rest, i))); assert.ok(longer < .45, `a side of a stone grows ${longer.toFixed(2)} m, at ${u} of the way`); }
+});
+test('the log that takes its leg off neither hangs in its arm afterwards nor goes through it on the way back', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'trap').make(), hit = r.events.find(e => e.type === 'part')!.tick, a = new Float32Array(12), at = (slot: number, t: number) => { pose(r, slot, t, frameAt(r, t), a); return a; };
+  const log = r.bodies.find(b => b!.kind === 'log' && b!.dims[0] === .24)!, golem = r.bodies.find(b => b!.type === 'golem')!, near = new T.Vector3(), far = new T.Vector3(), q = new T.Quaternion(), line = new T.Line3(), p = new T.Vector3(); let least = 9, when = 0;
+  for (let t = hit + 14; t < hit + 380; t += 3) {
+    at(golem.slot, t); show(t, a[2], { off: off(['legL'], (t - hit) / 60), aux: a[8] }); at(log.slot, t); q.set(a[3], a[4], a[5], a[6]);
+    near.set(0, -log.dims[1] / 2, 0).applyQuaternion(q); far.copy(near).negate(); p.set(a[0], a[1], a[2]); line.set(near.add(p), far.add(p));
+    const S = bone('LUpper'), E = bone('LElbow'), F = bone('LFist'); for (let k = 0; k <= 20; k++) { const x = k < 10 ? S.clone().lerp(E, k / 10) : E.clone().lerp(F, k / 10 - 1), d = line.closestPointToPoint(x, true, new T.Vector3()).distanceTo(x); if (d < least) { least = d; when = t - hit; } }
+  }
+  if (process.env.SHOW) console.log('log and arm', least.toFixed(2), 'at', when); assert.ok(least > .5, `the middle of the arm comes within ${least.toFixed(2)} m of the middle of the log, ${when} ticks after the blow`);
 });
