@@ -74,7 +74,9 @@ export function rungs(u: number) { const x = clamp((u - .46) / .32, 0, 1) * RUNG
 export function over(u: number, high: number): [out: number, up: number, round: number] {
   const hang = Math.min(.4, high), rise = .07 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
   const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = rungs(u) / RUNGS, fall = clamp((u - .77) / .11, 0, 1) ** 2;
-  return [.38 * out, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
+  // standing at the rail with a leg still down he keeps back from it, or his boot goes out through the boards
+  const back = .24 * ease(u / .09) * (1 - ease((u - .17) / .08));
+  return [.38 * out - back, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
 }
 const FLAT = 1.62, axis = new T.Vector3(), over90 = new T.Quaternion();
 /** Someone shot on its back tips over as the recording has him, but only until he lies in the air. What the recording turns him further, on to his head, becomes a roll about his own length.

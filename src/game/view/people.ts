@@ -1186,8 +1186,9 @@ function fendOff(hand: THREE.Vector3, arm: THREE.Matrix4, nose: THREE.Vector3, t
 }
 const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
 
-/** A bow slung over the shoulder: flat and steep across the back outside the quiver, its upper tip no higher than the head. */
-const bowOnBack = () => joint(M3, PV, 0, .16, -.3, -1.2, -PI / 2);
+/** A bow slung over the shoulder: flat on the back beside the quiver and along it, its upper tip no higher than the head.
+ *  Of someone bent forward it slides up and round towards the other hip: straight along him it would stick out behind him like a tail. */
+export function bowOnBack(back = PV) { const e = back.elements, bent = seg(-e[9] / Math.hypot(e[8], e[9], e[10]), .3, .75); return joint(M3, back, -.11, .16 + .2 * bent, -.2, -1.94 - .35 * bent, -PI / 2); }
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
 /** How far the arms and the weapon of someone thrown down alive lie on the ground. He may be stood up again in a tenth of a second:
     they come after him instead of whipping round, from the way he lay: someone upright lies no way at all. */
