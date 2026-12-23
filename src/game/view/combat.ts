@@ -16,7 +16,7 @@ interface Arms { tip: number; good: number; edge: number; two: boolean; low: num
 const ARMS: Record<string, Arms> = {
   footman: { tip: .71, good: .5, edge: 0, two: false, low: .075, lean: .17, coil: .62, board: 'small' },
   captain: { tip: .71, good: .52, edge: 0, two: false, low: .06, lean: .12, coil: .72, board: '' },
-  shield: { tip: .71, good: .54, edge: 0, two: false, low: .11, lean: .24, coil: .66, board: 'tower' },
+  shield: { tip: .71, good: .54, edge: 0, two: false, low: .11, lean: .24, coil: .95, board: 'tower' },
   guard: { tip: 1.44, good: 1.4, edge: 0, two: false, low: .08, lean: .16, coil: .6, board: 'small' },
   knight: { tip: 1.17, good: .84, edge: 0, two: true, low: .11, lean: .14, coil: .72, board: '' },
   axeman: { tip: .84, good: .7, edge: .2, two: true, low: .09, lean: .22, coil: .85, board: '' },
@@ -124,7 +124,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   const blow = d.cleave ? CUTS.long[2] : spear || shove ? CUTS.sword[2] : type === 'shield' ? CUTS.sword[n % 2 && !dog ? 2 : 0] : cuts[dog ? w.edge ? 1 : 0 : n % cuts.length];
   const back = seg(p, 0, .32), u = clamp((p - .35) / .2, 0, 1), go = u * u, v = clamp((p - .55) / .2, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .74, 1);
   // Hips and shoulders as recorded. They are ahead of the hands all the way.
-  const shows = seg(p, 0, .15) * (1 - seg(p, .74, 1)), coil = w.coil * (shove ? .55 : 1);
+  const shows = seg(p, 0, .15) * (1 - seg(p, .74, 1)), coil = w.coil * (shove ? .8 : 1);
   recorded(body, blow.clip, p); recorded(met, blow.clip, .55);
   // Stopped dead by a shield or a blade, the trunk does not wind on past the arms.
   if (!open && p > .55) for (let i = 0; i < 2; i++) body[i] = mix(body[i], met[i], .6);

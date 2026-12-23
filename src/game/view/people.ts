@@ -539,9 +539,21 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
 // The recorded capsule still drives translation, impact direction and bounce.
 // Use independent joint timings for the buckle, the reach and the final rest.
 // t is elapsed recording time, so pausing or seeking never advances a fall.
+/** On the way down, or back up, nobody goes over like a plank: the seat drops, the knees fold, the chin comes down on the chest. Backwards the arms fly out and what he
+    carries swings off his chest; forwards the hands go ahead to meet the ground. */
+function tumble(up: number, tall: number, by: number, seed: number) {
+  const back = seg(up, -.3, .3), one = seed < .5 ? 1 : 0;
+  by *= seg(1 - tall, .1, .4) * seg(tall, -.1, .3);
+  const k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
+  k(HY, -.2); k(TP, mix(-.1, .5, back)); k(HP, mix(-.35, .45, back));
+  k(RH, mix(-.3, -1.05 - .25 * one, back)); k(LH, mix(-.1, -1.3 + .25 * one, back)); k(RK, mix(.7, 1.25, back)); k(LK, mix(.45, 1.45, back));
+  k(RX, mix(-1.7, .55, back)); k(LX, mix(-1.5, -.5, back)); k(RZ, mix(-.35, -.8, back)); k(LZ, mix(.35, 1.15, back)); k(RE, -.5); k(LE, -.4);
+  k(SX, .74, by * back); k(SZ, .16, by * back); k(SR, .5, by * back);
+}
 /** Stunned and flat on the ground nobody holds himself up like a board: the head is down on the grass and rolls to one side, one knee is drawn up and falls outward, the other leg trails. */
 function stunned(e: ArrayLike<number>, by: number, seed: number) {
-  const up = e[9] / Math.hypot(e[8], e[9], e[10]); by *= seg(Math.abs(up), .5, .9); if (!by) return;
+  if (!by) return;
+  const up = e[9] / Math.hypot(e[8], e[9], e[10]); tumble(up, e[5] / Math.hypot(e[4], e[5], e[6]), Math.min(1, by * 4), seed); by *= seg(Math.abs(up), .5, .9); if (!by) return;
   const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, s = seed < .5 ? 1 : -1, back = up > 0;
   k(TP, back ? -.05 : .15); k(TR, .14 * s); k(HP, back ? -.3 : .5); k(HW, (back ? .6 : 1.2) * s);
   k(s > 0 ? RH : LH, -.6); k(s > 0 ? RK : LK, 1.1); k(s > 0 ? LH : RH, .06); k(s > 0 ? LK : RK, .14);
@@ -1170,6 +1182,12 @@ function cover(pose: Float32Array) {
   SH.compose(O.lerp(T, pose[BO]), boardQ.slerp(boardTurn, pose[BO]), SV);
 }
 
+/** A cape hangs from the shoulders of whoever stands. Of someone who lies on his side it does not stand up from his back like a board: it turns about
+    the length of him until it lies flat, and sinks to the ground behind him. */
+function drape(out: THREE.Matrix4, swing: number, turn: number, tilt: number) {
+  const e = PV.elements, k = Math.hypot(e[0], e[1], e[2]), flat = 1 - seg(e[5] / k, .3, .75), side = e[1] / k, up = Math.abs(e[9] / k);
+  joint(out, PV, -.14 * side * flat, .52, -.17, swing * (1 - flat), -.46 * turn * (1 - flat) + Math.atan2(side, up) * flat, -.32 * tilt * (1 - flat));
+}
 const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear']);
 /** What people do with their own weapon in hand. */
 const ARMED = new Set<number>([ANIM.move, ANIM.strike, ANIM.shoot, ANIM.throw, ANIM.shield, ANIM.sweep]);
@@ -1636,7 +1654,7 @@ export class PeopleArt {
     const shooter = L.bow || type === 'crossbow';
     const quick = !(shooter && prog < .07) && (code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot);
     // Getting up off the knees takes a moment, and from a crossbow half spanned the longer the deeper they are bent over it.
-    const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : quick ? 26 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13));
+    const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : quick ? 26 : w.lies ? 18 : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 : 13));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     const k = code===ANIM.vault ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
@@ -2092,7 +2110,7 @@ boardAt(P, w.slung, tower, code === ANIM.move, raise, swung);
     }
     if (L.cape) {
       const sweep = duel ? .16 * duel.reaction + .1 * Math.abs(P[TY]) : 0;
-      joint(M3, PV, 0, .52, -.17, .16 + clamp(speed, 0, 2) * .22 + sweep, -.46 * P[TY], -.32 * P[TR]);
+      drape(M3, .16 + clamp(speed, 0, 2) * .22 + sweep, P[TY], P[TR]);
       this.put('cape', M3, L.banner && pen.heat===HOME ? CASTLE_CLOTH : L.C, j);
     }
     if (L.banner && PV.elements[5] > .5) {

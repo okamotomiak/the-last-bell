@@ -162,6 +162,11 @@ const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48], /** and o
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
+/** How high the foot end of somebody recorded is, `o` being where his height is kept. In the units of the recording. */
+function footEnd(xf: ArrayLike<number>, o: number, legs: number) {
+  const x = xf[o + 2], y = xf[o + 3], z = xf[o + 4], w = xf[o + 5];
+  return xf[o] - legs * QP * (1 - 2 * (x * x + z * z) / (x * x + y * y + z * z + w * w || 1));
+}
 function vibration(age: number, frequency = .31, decay = 14) {
   return age < 0 || age >= decay * 5 ? 0 : Math.sin(age * frequency) * Math.exp(-age / decay);
 }
@@ -879,11 +884,11 @@ export class Painter {
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;
   }
-  /** How much someone alive is tossed about in the air at this moment, by how fast he rises or falls and how far he has tipped. */
+  /** How much someone alive is tossed about in the air at this moment, by how fast he rises or falls and how far he has tipped. Whoever only goes over where he stands sinks as well, but not at the foot end. */
   private whirl(r: Recording, slot: number, flop: number) {
-    const i = this.fi, o = slot * STRIDE + 1; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
+    const i = this.fi, o = slot * STRIDE + 1, legs = r.bodies[slot].dims[1]; let most = 0; this.people.whirl[0] = this.s.tick / HZ;
     // a little way back too, so that he does not stiffen at the top of the arc
-    for (let k = Math.max(1, i - 3); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.abs(q.xf[o] - p.xf[o]) / QP * HZ / Math.max(1, q.tick - p.tick)); }
+    for (let k = Math.max(1, i - 3); k <= Math.min(r.frames.length - 1, i + 1); k++) { const p = r.frames[k - 1], q = r.frames[k]; if (p.n > slot && q.n > slot) most = Math.max(most, Math.min(Math.abs(q.xf[o] - p.xf[o]), Math.abs(footEnd(q.xf, o, legs) - footEnd(p.xf, o, legs))) / QP * HZ / Math.max(1, q.tick - p.tick)); }
     return Math.min(1, flop * 4) * THREE.MathUtils.smoothstep(most, 1, 2.4);
   }
   /** Until its model arrives, a plain back with a head and a platform. */
