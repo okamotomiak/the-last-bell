@@ -242,3 +242,13 @@ test('a log on ropes hurls those it hits, no two alike, and a deck that stays up
   const { r, t: T } = when(T => scene([{ meta: { type: 'shield', side: 'raid' }, at: t => [0, .87, 0, new Quaternion(), t > T ? ANIM.down : 0] }, { meta: { kind: 'board', side: 'home', type: 'plank', dims: [3, .1, 3] }, at: () => [0, 1.9, 0, new Quaternion(), 0] }], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01'), f => f.flat && !f.burst && !f.off), s = studio(r);
   const seen = s.at(T + 60).get('a torso')!; assert.ok(new Vector3(0, 1, 0).transformDirection(seen).y > .2, 'he folds flat under nothing');
 });
+test('whoever a warg holds goes down on the ground with it, is dragged along and fights, and what it tears off is in its teeth at once', () => {
+  for (const part of ['legL', 'armL', 'armR'] as const) {
+    const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, arm = part[0] === 'a', limb = `a ${arm ? 'fore' : 'shin'}${part[3] === 'L' ? ' 2' : ''}`; let least = 9, most = -9;
+    const chest = spot(s.at(T + 46).get('a torso')!, 0, .3); assert.ok(chest.y < .4, `held by the ${part} the chest is still ${chest.y} m up`);
+    const from = spot(s.at(T + 38).get('a torso')!).z, to = spot(s.at(T + 76).get('a torso')!).z; if (!arm) assert.ok(to - from > .1, `dragged ${to - from} m`);
+    for (let t = T + 46; t < T + 76; t++) { const seen = s.at(t), up = spot(seen.get('a shin')!, 0, -.4).distanceTo(spot(seen.get('a torso')!)); least = Math.min(least, up); most = Math.max(most, up); }
+    assert.ok(most - least > .08, `the free leg moves ${most - least} m, held by the ${part}`);
+    for (const t of [0, 3, 12]) { const at = spot(s.at(f.tick + t).get(limb)!, 0, -.2).distanceTo(spot(jaws.get('b')!)); assert.ok(at < .4, `the ${part} is ${at} m from the teeth ${t} ticks after it came off`); }
+  }
+});

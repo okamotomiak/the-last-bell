@@ -1235,7 +1235,7 @@ export class PeopleArt {
   private letGo(at: THREE.Matrix4, f: Fate, K: number, i: number, lay: number, roll: number, spin: number) {
     // whoever drops from a height keeps hold of it until they hit the ground
     const falls = f.landed !== undefined && !f.maul && !f.flung && !f.flat && !parted(f); if (falls && this.tick < f.landed!) return;
-    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung;
+    LET.tick = falls ? f.landed! : f.maul ? f.maul.from : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : f.at; LET.moats = f.moats; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung;
     const u = ease((this.tick - LET.tick) / 6); this.thrown(M3, LET, (falls ? .25 : .85) * K, K, i, lay, falls ? .3 : .85, roll, falls ? 0 : spin);
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV);
   }
@@ -1251,17 +1251,20 @@ export class PeopleArt {
     const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? ease((on - 6) / 44) : 0)); // nothing but the deck itself lays them down under it;
     return this.tipped(feet, floor, K, Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0), by);
   }
-  /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off. */
+  /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off.
+      One that has an arm drags them over onto the side of that arm. Whoever is down stays down, also when the battle still has them half on their feet. */
   private felled(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const m = f.maul; if (!m || m.dog || m.part[0] !== 'l') return feet; const end = f.off ? f.tick : m.from + WRING;
-    return this.tipped(feet, floor, K, m.toward + PI, seg(this.tick, m.from + 5, m.from + 33) * (1 - seg(this.tick, end, end + 45)));
+    const m = f.maul; if (!m || m.dog || m.part === 'body' || m.part === 'head') return feet; const end = f.off ? f.tick : m.from + WRING, e = feet.elements, arm = m.part[0] === 'a', up = e[5] / Math.hypot(e[4], e[5], e[6]);
+    const held = Math.sin((f.at?.[3] ?? 0) + (m.part[3] === 'L' ? PI / 2 : -PI / 2) - m.toward) < 0 ? -1 : 1;
+    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from + (arm ? 3 : 5), m.from + (arm ? 44 : 33)) * Math.max(1 - seg(this.tick, end, end + 45), seg(up, .1, .5) * (1 - seg(this.tick, end + 60, end + 150))), arm);
   }
   /** Laid down by this much, the head towards `a`. */
-  private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number) {
+  private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number, /** straight that way, whatever the battle does with them */ held = false) {
     if (by <= 0) return feet;
     const e = feet.elements, tall = .9 * K, up = V1.set(e[4], e[5], e[6]).normalize(), x = e[12] + up.x * tall, z = e[14] + up.z * tall;
+    const own = held ? .1 : 2, lead = held ? 1 : .3 * (1 - by);
     // the head falls towards the log that takes the feet, or away from a rock
-    T.set(up.x * 2 + Math.sin(a) * .3 * (1 - by), .001, up.z * 2 + Math.cos(a) * .3 * (1 - by)); if (T.x * T.x + T.z * T.z < 1e-4) T.set(Math.sin(a), 0, Math.cos(a)); T.setY(0).normalize();
+    T.set(up.x * own + Math.sin(a) * lead, .001, up.z * own + Math.cos(a) * lead); if (T.x * T.x + T.z * T.z < 1e-4) T.set(Math.sin(a), 0, Math.cos(a)); T.setY(0).normalize();
     const tip = Math.acos(clamp(up.dot(T), -1, 1)) * by, axis = V2.crossVectors(up, T); if (axis.lengthSq() < 1e-6) return feet;
     LAID.makeRotationAxis(axis.normalize(), tip); LAID.multiply(M3.makeTranslation(-x, -(e[13] + up.y * tall), -z));
     const high = mix(e[13] + up.y * tall, Math.min(e[13] + up.y * tall, floor + .17 * K), by); return LAID.premultiply(M3.makeTranslation(x, high, z)).multiply(feet);

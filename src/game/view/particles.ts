@@ -404,7 +404,7 @@ export class Particles {
       } else if (age > 14) {
         const at = Math.min(tick, b.died - 1, w.tick + 280), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
-          const base = sole(p, b.dims), u = Math.min(1, (age - 14) / 190), fate = fateAt(r, w.id, tick), flat = fate?.flat ? 1.7 : fate && parted(fate) ? 1.35 : dry(fate, w) ? .4 : 1;
+          const base = sole(p, b.dims), fate = fateAt(r, w.id, tick), u = Math.min(1, (age - 14) / (fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && parted(fate) ? 1.35 : dry(fate, w) ? .4 : 1;
           mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';

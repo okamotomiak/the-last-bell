@@ -115,7 +115,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   if (bite) goal.copy(bite.at).applyMatrix4(inverse.copy(feet).invert());
   if (bite) k *= smooth(goal.z / (Math.hypot(goal.x, goal.z) || 1), .25, .7); // it cannot bite behind itself
   // it sits back against the weight, more with every jerk, and is thrown back when it comes away
-  const pull = bite ? k * bite.haul * clamp((.75 - goal.y) / .2, 0, 1) * (.09 + .07 * Math.abs(shake)) + .3 * bite.yank : 0, grip = bite ? k * bite.haul : 0;
+  const pull = bite ? k * bite.haul * clamp((.75 - goal.y) / .2, 0, 1) * (.09 + .07 * Math.abs(shake)) + .34 * bite.yank : 0, grip = bite ? k * bite.haul : 0;
   const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) : 0), clamp(goal.z - .98, -.75, .6), k) - pull, rear = k * clamp(goal.y - .92, 0, .55);
   const breath = fallen ? 0 : Math.sin(time * 3.6 + seed * 9);
   const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .11 * crawl * (1 - roll) - sag + .4 * rear - .13 * grip;
@@ -124,7 +124,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   if (actor) actor.bone(0, body); else parts.barrel.put(body);
   joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat) + .31 * rest, .2 * breath + direction * .38 * rest);
   if (actor) actor.bone(2, limb); else parts.brush.put(limb);
-  joint(head, body, 0, .191 - .07 * lunge + .05 * carry, .548 + .12 * lunge, .055 + .08 * breath - pitch * .45 + .58 * fold - .22 * rest - .3 * carry, .048 * breath - direction * .14 * rest + .5 * shake * carry, .25 * shake * carry);
+  joint(head, body, 0, .191 - .07 * lunge + .05 * carry, .548 + .12 * lunge, .055 + .08 * breath - pitch * .45 + .58 * fold - .22 * rest - .3 * carry, .048 * breath - direction * .14 * rest + .62 * shake * carry, .3 * shake * carry);
   if (bite && k > 0) {
     // Point the muzzle at the limb and stretch the neck to it.
     neck.set(0, .17, .4).applyMatrix4(body); goal.copy(bite.at).sub(neck).normalize();
