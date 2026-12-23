@@ -1,4 +1,5 @@
 'use client';
+import { isRaiderKind } from '../../sim/roster.ts';
 import { useRef, useState } from 'react';
 import { XP, depth, effect, grade, level, paths, pending, readCareer } from '../../sim/veterans.ts';
 import { counter, type Intel } from '../../sim/scouting.ts';
@@ -29,7 +30,7 @@ export function Company({initial}:{initial?:string}) {
   const promote=useGame(s=>s.promote), locked=useGame(s=>s.locked);
   const ref=useRef<HTMLDialogElement>(null), resume=useRef(false);
   const [id,pick]=useState(initial), [message,say]=useState('');
-  const rows=units.flatMap(u=>u.kind==='villager'?[]:[{u,role:u.kind,c:readCareer(u.career,u.held)}])
+  const rows=units.flatMap(u=>u.kind==='villager'||isRaiderKind(u.kind)?[]:[{u,role:u.kind,c:readCareer(u.career,u.held)}])
     .sort((a,b)=>pending(b.c)-pending(a.c)||b.c.xp-a.c.xp);
   const count=rows.reduce((n,r)=>n+pending(r.c),0);
   const active=rows.find(r=>r.u.id===id)??rows[0];

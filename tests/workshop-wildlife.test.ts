@@ -108,3 +108,59 @@ test('a bear changes targets when its first opponent falls', t=>{
   assert.equal(first.state,'down');
   assert.equal(u.mem.prey,second.id);
 });
+
+for (const k of ['dog','bear'] as const) {
+  test(k+' waits inside a closed pen, runs out through an open gate and leaves alive', t=>{
+    const bp=pen(k), id=bp.pieces.find(p=>p.gear?.kind===k)!.id;
+    const d=new DesignTest(R,bp);
+    t.after(()=>d.free());
+    d.advance(SETTLE+120);
+    const u=d.sim.units.find(id)!;
+    assert.equal(u.state,'wait');
+    assert.ok(Math.abs(u.z+2)<.1);
+    d.advance(170,{kind:'open',id:bp.pieces[0].id});
+    assert.equal(String(u.state),'retreat');
+    assert.ok(u.z > -1);
+    const r=d.advance(1250).data;
+    assert.ok(u.b.gone && u.hp>0 && d.sim.units.escaped.has(id));
+    assert.ok(!r.events.some(e=>e.id===id && e.type==='down'));
+    assert.ok(!d.sim.survey('live').pieces.some(p=>p.id===id));
+    assert.ok(d.sim.survey('save').pieces.some(p=>p.id===id));
+  });
+
+  test(k+' ignores a person behind a shut gate and does not turn back for a late arrival', t=>{
+    const bp=pen(k), beast=bp.pieces.find(p=>p.gear?.kind===k)!;
+    delete bp.pieces.find(p=>p.gear?.kind==='trip')!.gear!.cords;
+    bp.units.push({kind:'guard',id:'guard-1',x:0,y:0,z:beast.z,yaw:0});
+    beast.z=3;
+    const d=new DesignTest(R,bp);
+    t.after(()=>d.free());
+    d.advance(SETTLE+80);
+    const u=d.sim.units.find(beast.id)!;
+    assert.equal(u.state,'retreat');
+    assert.equal(u.mem.prey,undefined);
+    assert.ok(u.z>3);
+    d.sim.units.recruit('footman',u.x+2,u.z);
+    d.advance(24);
+    assert.equal(u.state,'retreat');
+    assert.equal(u.mem.prey,undefined);
+  });
+
+  test(k+' runs away after its last reachable target goes down', t=>{
+    const bp=blank(), beast=stock(bp,k);
+    beast.y=k==='bear'?.75:.5;
+    bp.pieces.push(beast);
+    const d=new DesignTest(R,bp);
+    t.after(()=>d.free());
+    d.advance(SETTLE);
+    const foe=d.sim.units.recruit('footman',0,3);
+    const u=d.sim.units.find(beast.id)!;
+    d.advance(2);
+    assert.equal(u.mem.prey,foe.id);
+    d.sim.units.hurt(foe,99,'test','test');
+    d.advance(90);
+    assert.equal(u.state,'retreat');
+    assert.equal(u.mem.prey,undefined);
+    assert.ok(u.z>0);
+  });
+}

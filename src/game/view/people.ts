@@ -15,7 +15,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { wargShapes, drawWarg, maw, type Bite } from './warg.ts';
 import { BloodHistory, StainLayer, receivesBlood } from './blood.ts';
 import { ActorBatch } from './actors.ts';
-import { Batch, pen } from './batch.ts';
+import { Batch, HOME, pen } from './batch.ts';
 import type { Crossing } from './ladder-grips.ts';
 import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
 import { joint, span } from './engines.ts';
@@ -233,7 +233,7 @@ const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear'> 
 const FOLK: Look[] = outfits.map(([tunic, sleeve, leg, head, headC, hair, x]) => ({ tunic, sleeve, leg: leg || '#5d4c3a', head, headC, hair, under: [...(head === 'straw' || head === 'cap' ? ['hair' as const] : []), ...(leg ? (x ? ['whiskers' as const] : []) : ['braid' as const])], extra: leg ? [['smock']] : [], bare: true, skirt: leg ? undefined : x, k: leg ? 1 : 0.95 }));
 const look = Object.fromEntries([...Object.entries(LOOK), ...FOLK.map((l, i) => [`folk${i}`, l] as const)].map(([k, l]) => [k, { ...l, T: new THREE.Color(l.tunic), S: new THREE.Color(l.sleeve), L: new THREE.Color(l.leg), H: new THREE.Color(l.headC ?? '#fff'), D: new THREE.Color(l.shieldC ?? '#fff'), C: new THREE.Color(l.cape ?? '#fff'), R: new THREE.Color(l.hair ?? '#fff'), K: new THREE.Color(l.skirt ?? '#fff'), X: l.extra.map(([s, c]) => ({ s, c: new THREE.Color(c ?? '#fff') })) }])) as unknown as Record<string, Look & Record<'T' | 'S' | 'L' | 'H' | 'D' | 'C' | 'R' | 'K', THREE.Color> & { X: { s: Shape; c: THREE.Color }[] }>;
 const RAGS = ['#80674f', '#666f6a', '#8e8463', '#6e4d3e', '#554b4f'].map(c => new THREE.Color(c));
-const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), FLESH = new THREE.Color(COL.skin);
+const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), CASTLE_CLOTH = new THREE.Color('#148574'), FLESH = new THREE.Color(COL.skin);
 
 // pose slots
 export const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY = 8, LX = 9, LZ = 10, LE = 11, LY = 12, RH = 13, RK = 14, LH = 15, LK = 16, WR = 17, WL = 18, SX = 19, SYY = 20, SZ = 21, SR = 22, HW = 23,
@@ -2005,7 +2005,7 @@ export class PeopleArt {
     if (L.cape) {
       const sweep = duel ? .16 * duel.reaction + .1 * Math.abs(P[TY]) : 0;
       joint(M3, PV, 0, .52, -.17, .16 + clamp(speed, 0, 2) * .22 + sweep, -.46 * P[TY], -.32 * P[TR]);
-      this.put('cape', M3, L.C, j);
+      this.put('cape', M3, L.banner && pen.heat===HOME ? CASTLE_CLOTH : L.C, j);
     }
     if (L.banner && PV.elements[5] > .5) {
       // The whole hoist follows the leaning pole, the fly follows the wind.
@@ -2015,7 +2015,7 @@ export class PeopleArt {
       B3.crossVectors(B1, B2).normalize();
       B1.crossVectors(B2, B3);
       M3.makeBasis(B1, B2, B3).setPosition(V1).scale(SV.setScalar(K));
-      this.put('banner', M3, EMB);
+      this.put('banner', M3, pen.heat===HOME ? CASTLE_CLOTH : EMB);
     }
   }
 }

@@ -24,13 +24,8 @@ type Level = 'easy' | 'normal' | 'hard';
 type Machine = EngineSpec['type'];
 type Ranks = Partial<Record<RaiderType, number>>;
 
-// One scale across both modes. A footman is the baseline. Price mobility,
-// formation support and breach potential as well as health and armour.
-export const TROOP_COST = {
-  crew: 2, zombie: 3, footman: 4, torch: 5, warg: 5, ladder: 6, axeman: 6,
-  orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, troll: 20, golem: 40,
-  zombear: 15, dornak: 50,
-} as const satisfies Record<RaiderType, number>;
+import { TROOP_COST } from './roster.ts';
+export { TROOP_COST };
 // Formation prices include the three riders. Each body earns only its own
 // share of XP and scouting value, even after the bowmen dismount.
 export function bodyCost(type: RaiderType) {

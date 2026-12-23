@@ -26,6 +26,7 @@ import { ZUP, hash, qmul } from '../../sim/math.ts';
 import { sole } from './contact.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
 import { capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, tieKey, type Index, type Recording } from '../recording.ts';
+import { bodyShape } from '../../sim/roster.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
@@ -71,8 +72,8 @@ export function pieceThing(p: Piece, tone = 0): Thing {
   if (p.sling?.deadfall === 'grate') return { meta: { ...meta(p.id, 'board', dims, p.kind), grate: true }, pose: at([p.x, p.y, p.z], q), wear: p.wear, tone };
   return { meta: { ...meta(p.id, shapeOfPart(p), log ? (post ? [dims[0]/2, dims[1], dims[0]/2] : [dims[1]/2, dims[0], dims[1]/2]) : dims, p.kind), cord: p.mounted ? .4 : undefined, round: p.round, rim: p.rim }, pose: at([p.x, p.y, p.z], log && !post ? qmul(q, ZUP) : q, isBuilding(p.kind) ? 1 : trapDepletion(p)), wear: p.wear, tone };
 }
-const HALF = 0.87, tilt = new THREE.Quaternion();
-export const unitThing = (u: Unit, tone = 0): Thing => { const t = { meta: meta(u.id, 'unit', [0.27, 0.6, 0.27] as V3, u.kind), pose: at([u.x, u.y + HALF, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
+const tilt = new THREE.Quaternion();
+export const unitThing = (u: Unit, tone = 0): Thing => { const {r,hh} = bodyShape(u.kind); const t = { meta: meta(u.id, 'unit', [r,hh,r], u.kind), pose: at([u.x, u.y + r + hh + .02, u.z], [0, Math.sin((u.yaw * Math.PI) / 360), 0, Math.cos((u.yaw * Math.PI) / 360)]), tone }; t.pose[9] = u.hp !== undefined ? Math.min(1, u.hp / 3) : 1; return t; };
 export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   const b = s.bell, log = (id: string, d: V3, p: V3, q: readonly number[]) => ({ meta: meta(id, 'log', d, undefined, 'home', true), pose: at(p, q) });
   return [
@@ -177,6 +178,11 @@ export class Painter {
   private crowns = new Set<string>();
   private fitted = new Set<string>();
   private b = {
+    // Mixed Sandbox teams can field identical models. Shape also encodes the side.
+    allyMark: new Batch(new THREE.RingGeometry(.83,1,28).rotateX(-Math.PI/2), {
+      mat:new THREE.MeshBasicMaterial({color:0x48e7cb,toneMapped:false}), cast:false, receive:false }),
+    raidMark: new Batch(new THREE.RingGeometry(.80,1,4).rotateX(-Math.PI/2), {
+      mat:new THREE.MeshBasicMaterial({color:0xff7954,toneMapped:false}), cast:false, receive:false }),
     ...hardware(),
     drum: new Batch(new THREE.BufferGeometry()), snarePost: new Batch(G.snareGeo(false,false)),
     peg: new Batch(new THREE.BufferGeometry()), mount: new Batch(new THREE.BufferGeometry()),
@@ -449,6 +455,12 @@ export class Painter {
       pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
     } else if ((b.kind === 'stone' || b.kind === 'wedge') && this.idx?.fires.size) pen.scorch = this.idx.soot(root, s.tick) * .7;
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
+    if (b.kind==='unit' && b.side && !pen.ghost && s.rec?.scenario.id==='sandbox' &&
+        Math.floor(aux+.001)!==ANIM.down && Math.floor(aux+.001)!==ANIM.hide) {
+      const radius = b.type==='dornak' ? 1.6 : b.type==='golem' ? 1.1 : b.type==='troll' || b.type==='zombear' ? .76 : .45;
+      const mark = b.side==='home' ? B.allyMark : B.raidMark;
+      mark.put(M2.makeScale(radius,1,radius).setPosition(a[0],sole(a,d)+.045,a[2]));
+    }
     const species=b.type==='zombear' ? b.type : b.animal ?? b.fitting?.gear?.kind, alone=!!b.animal || species==='zombear';
     if(species==='zombear' || animal(species)){
       const floor=alone ? sole(a,d) : P.y-d[1]/2;
@@ -866,7 +878,8 @@ export class Painter {
   }
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
-    if (b.side === 'home' && !pen.heat && !pen.ghost) pen.heat = HOME;
+    // The creature shaders use negative heat for a valid placement ghost.
+    if (b.side === 'home' && b.type !== 'dornak' && b.type !== 'golem' && !pen.heat && !pen.ghost) pen.heat = HOME;
     if (b.type === 'dornak') return this.dornak(b, a, seed);
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w) : 0;
@@ -1123,5 +1136,7 @@ export class Painter {
   /** Poses of the pieces in the blueprint being edited, by id. */
   at = new Map<string, Float32Array>();
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
-  dispose() { this.wildlife.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
+  dispose() {
+    for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
+    this.wildlife.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

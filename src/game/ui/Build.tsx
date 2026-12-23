@@ -22,6 +22,7 @@ import { handles } from '../triggers.ts';
 import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, standing, type Tool } from '../editing.ts';
 import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
+import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
 import { painted, portrait } from '../portraits.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
@@ -41,7 +42,7 @@ import { Between } from './Survival.tsx';
 
 export const toolCost = (t: Tool) => (isBuild(t) ? buildCost(t) : isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
 export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.every(([kind]) => s.allowed.includes(kind)) : isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
-const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: [...UNIT_KINDS,...survivalOnlyUnits] }];
+const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: [...UNIT_KINDS,...survivalOnlyUnits,...FIGHTERS.filter(isRaiderKind)] }];
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
@@ -59,13 +60,13 @@ function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
   const shown = anchor ? 'Tree anchor' : a.name;
   const credits = useMemo(() => listPrice(t, wall, fasten), [wall,fasten,t]);
   const icon = anchor ? 'tree' : t;
-  const [pic, setPic] = useState<string | null>(painted(icon));
-  useEffect(() => setPic(painted(icon) ?? thumb(t)), [icon,t]);
+  const [pic, setPic] = useState<string | null>(painted(icon) ?? portrait(t));
+  useEffect(() => setPic(painted(icon) ?? portrait(t) ?? thumb(t)), [icon,t]);
   const lock = wave && waveLock(t,wave);
   if (lock) return <button type="button" className="tile wave-lock" data-tool={t} aria-disabled="true"
       title={lock} aria-label={lock} onClick={()=>useGame.getState().say(lock)}>
       <Icon n={icon} size={26}/><span>{shown}</span><i>After {unlockAfter(t)}</i></button>;
-  const price = `${shown}, ${credits} credits on flat ground, ties included. ${anchor ? 'Supports a hanging load.' : a.line}`;
+  const price = isUnitTool(t) && isRaiderKind(t) ? `${shown}. ${a.line}` : `${shown}, ${credits} credits on flat ground, ties included. ${anchor ? 'Supports a hanging load.' : a.line}`;
   return <button type="button" className="tile" data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
     {pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />}
     <span>{shown}</span><i className="num">{credits}</i><Kbd k={t} />
@@ -137,7 +138,7 @@ export function Tip() {
     <span className="sr-only">{tag.error || (tag.breakdown ?? '') + tag.price}</span>
     <b>{tag.detail}</b>
   </p>;
-  return <p className="tip panel" role="status">{tag && <span className="sr-only">{tag.error || (tag.breakdown ?? '') + tag.price}</span>}{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool} /></p>;
+  return <p className="tip panel" role="status">{tag && <span className="sr-only">{tag.error || (tag.breakdown ?? '') + tag.price}</span>}{a && <b>{a.name}. </b>}{how ?? a?.line} <About id={tool==='ladder'?'ladderman':tool} /></p>;
 }
 const Count = ({ label, n, min, max, go }: { label: string; n: number; min: number; max: number; go: (n: number) => void }) => <div className="count" role="group" aria-label={label}><span>{label}</span><button type="button" className="btn" aria-label={`${label}: fewer`} disabled={n <= min} onClick={() => go(n - 1)}>−</button><output>{n}</output><button type="button" className="btn" aria-label={`${label}: more`} disabled={n >= max} onClick={() => go(n + 1)}>+</button></div>;
 /** Beside the thumb: what can be done with the piece in hand. */
@@ -183,7 +184,7 @@ function hardwareHint(g: Gear) {
     case 'bow': return g.fireBolt ? 'One fire bolt. Can light wood or spilled oil on impact.' : 'Fires one bolt when the cord pulls. Reloads free between raids.';
     case 'pitch': return 'Tips or breaks to spill oil. A flame can light the slick.';
     case 'water': return 'Tips or breaks to put out nearby fires.';
-    case 'dog': case 'bear': return 'Keep it behind a closed gate. Once loose, it attacks the nearest person on either side.';
+    case 'dog': case 'bear': return 'Once loose, it attacks the nearest person it can see and reach on either side. With nobody nearby, it runs away.';
   }
 }
 /** What moves together with the selected piece, and the way in and out of that. */
@@ -207,7 +208,7 @@ export function Inspector() {
   const connections = fitting && (triggers(fitting.kind)
     ? (fitting.cords ?? []).map(c => c.line ? 'Release line' : pieceLabel(c.to, bp.pieces.find(q => q.id === c.to)))
     : bp.pieces.filter(q => q.gear?.cords?.some(c => c.to === sel && !c.line)).map(q => pieceLabel(q.id, q)));
-  const pic = fitting ? '/ui/icons/shop-' + fitting.kind + '.webp' : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : painted(kind);
+  const pic = fitting ? '/ui/icons/shop-' + fitting.kind + '.webp' : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : painted(kind) ?? portrait(kind);
   const linked = p && attached(p.id,bp), all = p ? chosen({ sel, squad, bp }) : [], many = all.length > 1, stuck = linked && !many;
   const ties = wood && !p?.sling ? joints.filter(f => !f.cable && f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.some(f=>!f.cable) : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };
@@ -225,7 +226,7 @@ export function Inspector() {
       {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(fitting ? weightOfGear(p) : p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
       {p?.cut && !fitting && <p className="figures">Size <b>{sizeOf(p).map(v => +v.toFixed(3)).join(' × ')} m</b></p>}
       {fitting && !animal(fitting.kind) && <p className="joints">{connections?.length ? (triggers(fitting.kind) ? 'Pulls ' : fitting.drop ? 'Held by ' : 'Linked to ') + connections.join(', ') : fitting.kind === 'slide' ? (fitting.follow ? 'Responds to gate orders' : 'Individual control') : fitting.drop ? 'Rolls downhill automatically' : 'No trigger cord'}</p>}
-      {!fitting && !p?.tree && !p?.sling && !p?.cargo && !(p?.kind === 'beam' && p.cut) && <About id={kind} />}
+      {!fitting && !p?.tree && !p?.sling && !p?.cargo && !(p?.kind === 'beam' && p.cut) && <About id={kind==='ladder'?'ladderman':kind} />}
       {p && (!fitting || joints.length > 0) && !p.sling && !p.tree && !p.cargo && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${f.cable?.material==='chain'?'Chain':FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
       {p && !p.fixed && <SaveTrap key={'save-' + p.id} id={p.id} bp={bp} />}
       {p && !animal(fitting?.kind) && <Ropes key={'ropes-' + p.id} id={p.id} />}
@@ -237,7 +238,7 @@ export function Inspector() {
         : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
-      {u && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}
+      {u && !isRaiderKind(u.kind) && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {capacity ? 'Rearm' : 'Repair'} for {fix}</button>}
       {p?.fixed ? <p>Built into the castle. It can break in battle.</p> : stuck ? null : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !many && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}

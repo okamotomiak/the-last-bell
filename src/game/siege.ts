@@ -7,12 +7,16 @@ import {
 } from '../sim/model.ts';
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
-import { POSTS } from '../sim/dornak.ts';
+import { FIGHTERS } from '../sim/roster.ts';
+import { raidBodies, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
 
-export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem', 'dornak', 'zombear'] as const;
+// Preserve the arrival order and times of saved sieges. New lineups use
+// the occupied groups only, so a lone knight arrives at the opening bell.
+const original: Fighter[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem', 'dornak', 'zombear'];
+export const TROOPS = [...original, ...FIGHTERS.filter(t => !original.includes(t))];
 export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
 export const SHAPES = ['open', 'mouth', 'stair', 'custom'] as const;
 export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
@@ -32,13 +36,13 @@ export interface Siege {
 export const LIMIT = { people: 45, engines: 5, pieces: 400 };
 export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
 export const SIEGE0: Siege = {
-  people: { footman: 8, axeman: 0, shield: 0, ladder: 0, bowman: 0, captain: 0, golem: 0, dornak: 0, zombear: 0 }, waves: 1, gap: 12,
+  people: Object.fromEntries(TROOPS.map(t => [t, t === 'footman' ? 8 : 0])) as Siege['people'], waves: 1, gap: 12,
   engines: [{ type: 'catapult', at: 0 }], shape: 'open', rocks: [], moat: false, large: false, bell: false, duration: 60,
   weather: { rain: 0, wind: [0, 0], sky: 'day' }, stones: null,
 };
 /** A Dornak brings its three riders. */
-export const heads = (t: Troop) => t === 'dornak' ? 1 + POSTS.length : 1;
-export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + x.people[t] * heads(t), 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
+export const heads = (t: Troop) => raidBodies(t);
+export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
 
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
@@ -63,7 +67,9 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
     return { id: `${e.type}-${n}`, type: e.type, x: at * step + (row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
   });
-  const groups = Array.from({ length: x.waves }, (_, w) => TROOPS.map((type, i) => ({ type, t: w * x.gap + (w || i ? i * 0.6 : 0), count: Math.floor(x.people[type] / x.waves) + (w < x.people[type] % x.waves ? 1 : 0) }))).flat().filter(g => g.count).sort((a, b) => a.t - b.t);
+  const active = TROOPS.filter(t => x.people[t] > 0);
+  const order = active.some(t => !original.includes(t)) ? active : original;
+  const groups = Array.from({ length: x.waves }, (_, w) => order.map((type, i) => ({ type, t: w * x.gap + i * (order === original ? .6 : Math.min(.6, x.gap / order.length)), count: Math.floor(x.people[type] / x.waves) + (w < x.people[type] % x.waves ? 1 : 0) }))).flat().filter(g => g.count).sort((a, b) => a.t - b.t);
   const s = x.stones, impacts = s ? Array.from({ length: s.count }, (_, i) => ({ t: s.first + i * s.gap, from: [s.aim * 0.5, 3.5, 17] as [number, number, number], target: [s.aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5, s.height, 0] as [number, number, number], mass: s.mass, flight: Math.max(0.4, 17 / s.speed) })) : [];
   return {
     ...base, yard, build, entry: big ? BIG.entry : base.entry, duration: x.duration, objective: x.bell, groups, impacts, engines, weather: x.weather,
@@ -111,7 +117,7 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
       pieces.push(...fitted.pieces.slice(pieces.length));
     } catch { /* Only discard the assembly whose anchors no longer fit. */ }
   }
-  for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, 40)) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
+  for (const u of (Array.isArray(raw.units) ? raw.units : []).slice(0, 60)) { const v = alone(null, u)?.units[0]; if (v && !units.some(o => o.id === v.id) && !unitError(v, pieces, units, s)) units.push(v); }
   const kind = new Map(pieces.map(p => [p.id, p.kind])), seen = new Set<string>();
   const ties = (Array.isArray(raw.fastenings) ? raw.fastenings : []).filter(f => {
     if (!f || typeof f.id !== 'string' || !kind.has(f.a) || (f.b !== 'ground' && !kind.has(f.b))) return false;

@@ -1,3 +1,4 @@
+import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
 import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, creatures, dornaksIn, readArmy, type Army } from './armies.ts';
@@ -110,7 +111,7 @@ export function tiePrice(f: Fastening,pieces: Piece[]): Price {
   const fee=fasteningCost(f,pieces);
   return f.cable.material==='chain' ? {stone:fee} : {wood:fee};
 }
-export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(materialPrice), ...(o.units ?? []).map(u => PRICE[u.kind]), ...(o.fastenings ?? []).map(f => tiePrice(f,o.pieces ?? []))].reduce<Price>((s, p) => add(s, p), {});
+export const priceOf = (o: { pieces?: Piece[]; fastenings?: Fastening[]; units?: Unit[] }): Price => [...(o.pieces ?? []).map(materialPrice), ...(o.units ?? []).flatMap(u => isRaiderKind(u.kind) ? [] : [PRICE[u.kind]]), ...(o.fastenings ?? []).map(f => tiePrice(f,o.pieces ?? []))].reduce<Price>((s, p) => add(s, p), {});
 export const priceText = (p: Price) => GOODS.filter(g => Math.ceil(p[g] ?? 0)).map(g => `${Math.ceil(p[g]!)} ${g}`).join(', ') || 'Free';
 
 /** What one building of a kind can hold of each good. */

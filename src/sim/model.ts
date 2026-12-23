@@ -1,4 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
+import { bodyShape, reserves } from './roster.ts';
 import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
@@ -13,6 +14,9 @@ export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 's
 export type FastenKind = 'rope' | 'iron' | 'mortar';
 export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch';
+/** Sandbox allegiance belongs to the instance, not the species or profession. */
+export type Fighter = RaiderType | Exclude<UnitKind, 'villager'>;
+export type FieldKind = Fighter | 'villager';
 export type EngineType = 'catapult' | 'trebuchet' | 'ballista' | 'mangonel' | 'ram' | 'tower' | 'rocks';
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
@@ -91,7 +95,7 @@ export function withWheels(c: Cable, path: Wheel[]): Cable {
 }
 export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
-export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
+export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
 export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
@@ -109,10 +113,10 @@ export interface Impact { t: number; from: V3; target: V3; mass: number; flight:
 /** A solid that never moves. `as` says what it is drawn as. Left out, it is rock. */
 export interface Box { c: V3; h: V3; as?: 'wall' | 'parapet' | 'tower' | 'keep' | 'court' | 'step' | 'house' | 'abbey' | 'spire' | 'arch'; roof?: string }
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
-export interface Group { t: number; count: number; type?: RaiderType; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
+export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
 export const DORNAK_RIDERS = 3;
-export const raidBodies = (type?: RaiderType) => type === 'dornak' ? 1 + DORNAK_RIDERS : 1;
+export const raidBodies = (type?: Fighter) => type === 'dornak' ? 1 + DORNAK_RIDERS : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
 export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, rocks: 0, ram: 4, tower: 4 };
 export interface EngineSpec {
@@ -129,7 +133,7 @@ export interface Scenario {
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
   /** the third star, the bell frame when there is none */
   goal?: import('./goals.ts').Goal;
-  budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: UnitKind[];
+  budget: number | null; thrift: number; stoneSupply: number; allowed: Kind[]; units?: FieldKind[];
   /** defenders need posts: archers on the castle, guards on it or by a gate, masons beside it */
   posts?: boolean;
   /** most defenders who can be placed, when fewer than the usual 40 */
@@ -140,7 +144,7 @@ export interface Scenario {
   rush?: number;
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
-  groups: Group[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
+  groups: Group<Fighter>[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
   /** set to false when driving every raider off should not end the run early */
   repel?: boolean;
   /** Holding the bell is not enough here, this has to be done as well. */
@@ -200,7 +204,8 @@ export const SPEC: Record<Kind, Spec> = {
   healer: { size: [2.4, 2.2, 2.2], cost: 30, name: 'Healer', pitch: 2.42, mat: 'house', shape: 'building', blurb: 'One villager tends the wounded nearby between fights.' },
 };
 export const FASTEN_COST: Record<FastenKind, number> = { rope: 1, iron: 2, mortar: 1 };
-export const UNIT_SPEC: Record<UnitKind, { cost: number; name: string; hp: number; blurb: string }> = {
+export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: number; blurb: string }> = {
+  ...reserves,
   archer: { cost: 11, name: 'Archer', hp: 2, blurb: 'Shoots from a distance. Best on high ground.' },
   guard: { cost: 14, name: 'Guard', hp: 5, blurb: 'Holds a gap, pushes ladders away and tips rocks.' },
   mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
@@ -609,16 +614,20 @@ export const rubbleObb = (r: Rubble): OBB => ({
 });
 /** Why a defender cannot stand here, or null. */
 export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario): string | null {
+  if (s.id === 'sandbox' && units.filter(v=>v.id!==u.id).length >= 60) return 'The yard has room for 60 defenders';
   if (s.convoy && u.z < -7.45) return 'Keep the cart road clear';
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
   if (u.x < s.yard.x0 || u.x > s.yard.x1) return 'Outside the yard';
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5 && (!s.watchBell || Math.hypot(u.x-s.watchBell[0],u.z-s.watchBell[2])>s.ring+1.5)) return 'Outside the build area';
   if ((s.moats ?? []).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
-  const body: OBB = { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
+  const {size, r, hh} = bodyShape(u.kind);
+  const body: OBB = s.id==='sandbox' && (size>=2 || u.kind==='warg' || u.kind==='zombear')
+    ? { c:[u.x,u.y+hh+r+.05,u.z], h:[r,hh+r-.05,r], ax:WORLD }
+    : { c: [u.x, u.y + 0.95, u.z], h: [0.24, 0.85, 0.24], ax: WORLD };
   for (const t of s.terrain) if (overlaps(body, boxObb(t))) return t.as ? 'The castle is in the way' : 'Embedded in rock';
   for (const q of pieces) if (!isTrap(q.kind) && overlaps(body, obb(q))) return `${label(q.id)} is in the way`;
   if (pieces.some(q => SPEC[q.kind].mat === 'engine' && Math.abs(q.y + aabbHalf(obb(q))[1] - u.y) < 0.1 && overlaps(flat(body), flat(obb(q))))) return 'Nobody can stand on an engine';
-  if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < 0.6)) return 'Someone already stands there';
+  if (units.some(v => v.id !== u.id && Math.abs(v.y - u.y) < 1.5 && Math.hypot(v.x - u.x, v.z - u.z) < (s.id==='sandbox' ? Math.max(.6, r + bodyShape(v.kind).r) : .6))) return 'Someone already stands there';
   if (s.posts && u.kind !== 'villager') { const why = postError(u, pieces, s); if (why) return why; }
   return null;
 }
@@ -813,7 +822,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
   const units: Unit[] = [];
   if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > 60)) fail('Bad defender list');
   for (const u of b.units ?? []) {
-    if (!u || typeof u.id !== 'string' || typeof u.kind !== 'string' || !Object.hasOwn(UNIT_SPEC, u.kind) || !new RegExp(`^${u.kind}-\\d{1,3}$`).test(u.id) || units.some(v => v.id === u.id)) fail('Bad defender');
+    if (!u || typeof u.id !== 'string' || typeof u.kind !== 'string' || !Object.hasOwn(UNIT_SPEC, u.kind) || !new RegExp(`^${u.kind === 'ladder' ? 'ladderman' : u.kind}-\\d{1,3}$`).test(u.id) || units.some(v => v.id === u.id)) fail('Bad defender');
     if (!(s.units ?? []).includes(u.kind)) fail(`${UNIT_SPEC[u.kind].name}s are not available in this challenge`);
     if (!num(u.x, u.y, u.z, u.yaw)) fail(`Bad position for ${u.id}`);
     const v: Unit = { id: u.id, kind: u.kind, x: u.x, y: u.y, z: u.z, yaw: u.yaw }, err = unitError(v, pieces, units, s);
@@ -920,10 +929,10 @@ export function autoFasten(added: string[], pieces: Piece[], existing: Fastening
 export const used: Record<string, number> = {};
 /** A free name for a group of pieces that move as one. */
 export const nextSet = (pieces: Piece[]) => `set-${Math.max(0, ...pieces.map(p => +(p.group?.slice(4) || 0))) + 1}`;
-export function nextId(kind: Kind | UnitKind, pieces: { id: string; kind: string }[]): string {
+export function nextId(kind: Kind | FieldKind, pieces: { id: string; kind: string }[]): string {
   let n = used[kind] ?? 0;
   for (const p of pieces) if (p.kind === kind) n = Math.max(n, +p.id.split('-')[1]);
-  return `${kind}-${n + 1}`;
+  return `${kind === 'ladder' ? 'ladderman' : kind}-${n + 1}`;
 }
 /** Seven arch stones standing at x,z with their feet at height y. */
 export function archPieces(x: number, y: number, z: number, yaw: number, from: number): Piece[] {

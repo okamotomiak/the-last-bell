@@ -1,5 +1,6 @@
 // The forest golem: slow, enormously heavy, and only siege stones, bolts and falling loads really hurt it.
 // It commits to one act at a time. The act and its progress travel in the ordinary pose channel, so replays need nothing new.
+import { guardApproach } from './duty.ts';
 import { label, type V3 } from './model.ts';
 import { LIMBS, PARTS, armsLeft, isLimb, legsLeft, lost, type Harm, type Limb, type Part } from './wounds.ts';
 import type { Body } from './sim.ts';
@@ -119,7 +120,7 @@ export function maim(us: Units, u: Person, limb: Limb, dir: V3, force: number, b
   const S = us.sim, arm = limb.startsWith('arm'), side = limb.endsWith('L') ? 1 : -1, feet = us.feet(u), sn = Math.sin(u.yaw), cs = Math.cos(u.yaw), falling = u.act?.kind === 'crash' && !u.act.hit, low = !falling && legsLeft(u.wounds) < (arm ? 2 : 1);
   const h = HANGS[arm ? 'arm' : 'leg'], [out, up, fore] = low ? arm ? [1.5, 1, 1] : [.9, .6, -1.4] : [Math.max(1.25, h[0]), h[1], h[2]], mass = arm ? 330 : 420, r = arm ? .4 : .42;
   const at: V3 = [u.x + cs * side * out + sn * fore, feet + up, u.z - sn * side * out + cs * fore], L = Math.hypot(dir[0], dir[2]) || 1, w = clamp(force / mass, 2.4, 6);
-  const b = S.make(`limb-${limb}-${u.id}`, u.id, 'boulder', [r, 0, 0], at, qmul(yawQ(u.yaw), axisQ([0, 0, 1], side * h[3])), false, { mass, side: 'raid', shape: S.R.ColliderDesc.capsule(.5, r).setMass(mass).setFriction(.8) });
+  const b = S.make(`limb-${limb}-${u.id}`, u.id, 'boulder', [r, 0, 0], at, qmul(yawQ(u.yaw), axisQ([0, 0, 1], side * h[3])), false, { mass, side: u.side, shape: S.R.ColliderDesc.capsule(.5, r).setMass(mass).setFriction(.8) });
   b.rb.setLinvel(v([dir[0] / L * w + cs * side * 1.6, arm ? 2.6 : 2, dir[2] / L * w - sn * side * 1.6]), true); b.rb.setAngvel(v([dir[2] / L * 3.2, side * 1.2, -dir[0] / L * 3.2]), true); b.rb.setAngularDamping(1.2);
   const name = `${limb.endsWith('L') ? 'left' : 'right'} ${arm ? 'arm' : 'leg'}`; S.emit('part', u.id, `${us.name(u)} lost its ${name}`, at, { other: by, inferred: 'A heavy blow broke the stone' });
   if (u.hp <= 0) return;
@@ -168,6 +169,7 @@ export function stagger(us: Units, u: Person, why: string) {
 }
 
 /** Everything standing that its fists could break. Never the bell or its frame. */
+const hostileEngine = (b: Body) => !b.gone && b.kind === 'engine' && b.side === 'raid';
 export const breakable = (b: Body) => !b.gone && !b.frame && b.side !== 'raid' && (isPiece(b) || isRigid(b) || b.kind === 'building' || b.kind === 'engine');
 /** A blow of so many seconds of axe work, less for stone and for a part that others hold up. */
 export function smash(us: Units, u: Person, b: Body, force: number, at: V3, push: V3) {
@@ -205,7 +207,7 @@ function strike(us: Units, u: Person) {
     knock(us, u, o, dx / d, dz / d, 3 + 4.5 * soft, 2 + 2.6 * soft, w.harm, 'Struck down by a golem');
   }
   const P: V3 = [u.x + x * .6 * w.reach, feet + w.at, u.z + z * .6 * w.reach];
-  for (const b of S.bodies.filter(breakable)) {
+  for (const b of S.bodies.filter(u.side === 'home' ? hostileEngine : breakable)) {
     // the fist comes through at every height from knee to chest
     const at = nearest(S, b, P), d = Math.hypot(at[0] - P[0], Math.max(0, Math.abs(at[1] - P[1]) - Math.min(.9, w.at)), at[2] - P[2]); if (d > 1.5) continue;
     const near = 1 - d / 1.5 * .8; smash(us, u, b, w.force * near, at, [x * 4 * near * soft, near * soft, z * 4 * near * soft]);
@@ -222,7 +224,7 @@ const LANDS: Partial<Record<Act, (us: Units, u: Person) => void>> = { strike, qu
 function quake(us: Units, u: Person) {
   const S = us.sim, { yaw } = u.act!, feet = us.feet(u), C: V3 = [u.x + Math.sin(yaw) * 2, feet, u.z + Math.cos(yaw) * 2];
   shock(us, u, C, SHOCK, 3, 'Crushed by the golem’s slam');
-  for (const b of S.bodies.filter(breakable)) {
+  for (const b of S.bodies.filter(u.side === 'home' ? hostileEngine : breakable)) {
     const at = nearest(S, b, C), d = Math.hypot(at[0] - C[0], at[2] - C[2]); if (d > SHOCK || at[1] > feet + .7) continue;
     const near = (1 - d / SHOCK) ** 1.3, k = d || 1; smash(us, u, b, 21 * near, at, [(at[0] - C[0]) / k * 4 * near, 2 * near, (at[2] - C[2]) / k * 4 * near]);
   }
@@ -256,6 +258,11 @@ export function golemBrain(us: Units, u: Person) {
     const low = foes.filter(o => us.feet(o) - feet < .6), f = foes.reduce((a, b) => Math.hypot(a.x - u.x, a.z - u.z) <= Math.hypot(b.x - u.x, b.z - u.z) ? a : b);
     if (ready && low.length >= 3) return slam(aim(low.reduce((s, o) => s + o.x, 0) / low.length, low.reduce((s, o) => s + o.z, 0) / low.length), 'Raising both fists');
     if (Math.hypot(f.x - u.x, f.z - u.z) < (w === BOTH ? 2.9 : w.reach - .2)) { const foot = blow === 'barge' && us.feet(f) - feet < .6; begin(us, u, foot ? 'stamp' : blow, aim(f.x, f.z), f); return us.note(u, 'fight', foot ? `Stamping on ${us.name(f)}` : `Swinging at ${us.name(f)}`); }
+  }
+  if (u.side === 'home') {
+    const e = S.bodies.find(b => hostileEngine(b) && dist(nearest(S, b, eye), eye) < w.reach - .1);
+    if (e) { const p = S.pos(e); begin(us, u, blow, aim(p[0], p[2])); return us.note(u, 'fight', 'Smashing ' + label(e.id)); }
+    return guardApproach(us, u, 1.65);
   }
   const touch = (b: Body, r: number) => { const q = nearest(S, b, [u.x, feet + w.at, u.z]); return q[1] - feet < w.high + .1 && Math.hypot(q[0] - u.x, q[2] - u.z) < r ? q : null; };
   const hit = (b: Body, q: V3) => {

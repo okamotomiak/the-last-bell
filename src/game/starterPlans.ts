@@ -129,8 +129,8 @@ export function starterPlans() {
     { icon: 'grate', plan: suspended('drop'), hint: 'One tripwire lowers both ends of the loaded deck at once.' },
     { icon: 'plank', plan: logRamp(), hint: 'Stand it beside the path, with the tripwire where raiders come from.' },
     { icon: 'gate', plan: gate(true), hint: 'A chain over two pulleys lowers a stone as the panel rises. Leave room behind it.' },
-    { icon: 'shop-dog', plan: pen('dog'), hint: 'A raider trips the gate. The dog bites the nearest person on either side.' },
-    { icon: 'shop-bear', plan: pen('bear'), hint: 'Face the gate toward the enemy. Keep your own troops away from the bear.' },
+    { icon: 'shop-dog', plan: pen('dog'), hint: 'A raider trips the gate. The dog bites either side or flees if nobody is in reach.' },
+    { icon: 'shop-bear', plan: pen('bear'), hint: 'Face the gate toward the enemy. The bear attacks either side or runs away without a target.' },
     { icon: 'bridge', plan: counterweightBridge(), hint: 'Place the hinge at the bank. A guard or mason can lower it once and raise it once.' },
   ];
 }

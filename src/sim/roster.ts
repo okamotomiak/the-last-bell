@@ -1,0 +1,70 @@
+// The field roster is shared by the two Sandbox teams. Keeping these values
+// here lets the editor use the same health and prices without importing physics.
+import type { Fighter, RaiderType, FieldKind } from './model.ts';
+
+/** hp is how many arrows they can take. pace multiplies walking speed. */
+export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
+  warg: { hp: 3, pace: 1.88, big: 0, name: 'Warg' },
+  zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
+  zombear: { hp: 6, pace: 2.35, big: 1, name: 'Zombie bear' },
+  orc: { hp: 4, pace: 1.04, big: .65, name: 'Orc' },
+  orcbow: { hp: 3, pace: 1, big: .3, name: 'Orc archer' },
+  troll: { hp: 12, pace: .68, big: 1, name: 'Troll' },
+  golem: { hp: 24, pace: .52, big: 1, name: 'Forest golem' },
+  dornak: { hp: 26, pace: .5, big: 1, name: 'Dornak' },
+  footman: { hp: 3, pace: 1, big: 0.35, name: 'Footman' }, axeman: { hp: 3, pace: 0.96, big: 0.6, name: 'Axeman' }, shield: { hp: 5, pace: 0.82, big: 1, name: 'Shield' },
+  ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
+};
+
+// One scale across both modes. A footman is the baseline. Price mobility,
+// formation support and breach potential as well as health and armour.
+export const TROOP_COST = {
+  crew: 2, zombie: 3, footman: 4, torch: 5, warg: 5, ladder: 6, axeman: 6,
+  orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, troll: 20, golem: 40,
+  zombear: 15, dornak: 50,
+} as const satisfies Record<RaiderType, number>;
+
+export const isRaiderKind = (type: string): type is RaiderType => Object.hasOwn(FOLK, type);
+
+export const RADII = [0.25, 0.34, 0.34, 0.72]; // normal, heavy, troll, colossus
+/** Keep the placement ghost, clearance check and live physics capsule in step. */
+export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].big >= .5 : type==='guard'||type==='knight') {
+  const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' ? 2 : big ? 1 : 0;
+  const r = RADII[size];
+  const hh = type === 'golem' ? 2.35 - r : type === 'dornak' ? 1.05 - r : type === 'troll' ? 1.74 - r :
+    type === 'zombear' ? .41 : type === 'warg' ? .32 : big ? .62 : .6;
+  return {size, r, hh};
+}
+
+export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' ||
+  (isRaiderKind(kind) && kind!=='bowman' && kind!=='orcbow'));
+export const COMPANIES = [
+  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight'] },
+  { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew'] },
+  { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'dornak'] },
+  { name: 'Undead', kinds: ['zombie', 'zombear'] },
+] as const satisfies readonly { name: string; kinds: readonly Fighter[] }[];
+export const FIGHTERS: Fighter[] = COMPANIES.flatMap<Fighter>(c => c.kinds);
+
+const duties: Record<RaiderType, string> = {
+  footman: 'Fights with a short sword and a small round shield.',
+  axeman: 'Holds the line and chops at enemy siege engines.',
+  shield: 'Raises a broad shield against incoming arrows. Place in front of archers.',
+  ladder: 'Keeps enemy ladders off the wall and defends the landing.',
+  bowman: 'Covers the approach with arrows. Place on high ground.',
+  captain: 'Inspires nearby allies. Plate turns aside arrows, though bolts get through.',
+  torch: 'Sets enemy siege engines on fire at close range.',
+  crew: 'Works a nearby engine or fights on foot when none needs help.',
+  orc: 'An axe fighter who can take a hit and cut through engine crews.',
+  orcbow: 'A hardy archer. Shoots from cover or from the wall.',
+  warg: 'Runs down nearby enemies and leaps into the fight.',
+  troll: 'Sweeps a heavy club through a group, knocking attackers back.',
+  golem: 'Wakes at its post. Heavy blows scatter enemies nearby.',
+  dornak: 'Carries three bowmen. Tramples attackers who come too close.',
+  zombie: 'Fights at close range and never flees.',
+  zombear: 'Charges at attackers. Unafraid of fire or fallen allies.',
+};
+const roles: Partial<Record<RaiderType, string>> = { shield: 'Shield bearer', ladder: 'Ladder carrier', golem: 'Forest golem' };
+export const reserves = Object.fromEntries((Object.keys(FOLK) as RaiderType[]).map(k => [
+  k, { name: roles[k] ?? FOLK[k].name, hp: FOLK[k].hp, cost: TROOP_COST[k], blurb: duties[k] },
+])) as Record<RaiderType, { name: string; hp: number; cost: number; blurb: string }>;

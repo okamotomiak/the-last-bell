@@ -1,6 +1,7 @@
 // The zombie bear. It runs at the nearest living person it can get to on foot or with its claws, and any wall is a way in.
 // Water only slows it: it swims, and takes the bank out of the water like a low wall.
 // Its climbs are its own: nobody else can use them, and the paths, piles and plans of the other raiders never hear of them.
+import { called, post } from './duty.ts';
 import { inRect, label, type V3 } from './model.ts';
 import { CELL, STEP, type Nav, type NavLink } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -32,6 +33,16 @@ export type ClawLink = NavLink & Climb & { tops: [cell: number, height: number][
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], ROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
 /** Someone it hunts: living people, whoever they are. Not beasts, and nobody who is indoors. */
 export const human = (o: Person) => o.side === 'home' && !o.b.animal && o.type !== 'warg' && !o.b.gone && o.hp > 0 && o.state !== 'down' && !o.mem.hidden;
+// A bear in the regular campaign hunts the original human roster. In a
+// mirrored siege it can also pick up rival creatures, never its own team.
+function quarry(us: Units, u: Person, o: Person) {
+  if (us.sim.s.id !== 'sandbox') return human(o);
+  if (o.side === u.side || o.b.animal || o.b.gone || o.hp <= 0 || o.state === 'down' || o.mem.hidden || o.mem.ride) return false;
+  if (u.side === 'raid' || (us.sim.orders.sally && !called(us, u))) return true;
+  if (near(us, u, o) <= CLAWS.reach) return true;
+  const back = called(us, u), p = back ? us.objective(u) : u.home;
+  return !u.mem.march && Math.hypot(o.x - p[0], o.z - p[2]) <= (back ? 4 : 8);
+}
 const flat = (u: Person, o: { x: number; z: number }) => Math.hypot(o.x - u.x, o.z - u.z);
 const near = (us: Units, u: Person, o: Person) => Math.hypot(o.x - u.x, o.z - u.z, us.feet(o) - us.feet(u));
 
@@ -122,7 +133,7 @@ function claws(us: Units, f: Face, next: Face | null): ClawLink {
 function search(us: Units, u: Person) {
   const S = us.sim, n = S.nav, W = wallsOf(us), faces = W.faces(S.navChangedAt), run = ++W.run, { g, prev, seen, shut, mark, swim, H } = W, B = n.blocked[1];
   let s = us.cell(u); if (s < 0) return null; const pool = swims(us, u) ? W.pool(u) : undefined; if (pool !== undefined) s = pool; else if (B[s] || Math.abs(H[s] - us.feet(u)) > .8) s = ledge(us, u) ?? n.nearestFree(s, 1);
-  mark.fill(0); const people = us.list.filter(human), around = (x: number, z: number, y: number, r: number, id: number) => {
+  mark.fill(0); const people = us.list.filter(o => quarry(us, u, o)), around = (x: number, z: number, y: number, r: number, id: number) => {
     const k = Math.ceil(r / CELL), c = n.cell(x, z); if (c < 0) return; const ci = c % n.w, cj = (c / n.w) | 0;
     for (let j = Math.max(0, cj - k); j <= Math.min(n.d - 1, cj + k); j++) for (let i = Math.max(0, ci - k); i <= Math.min(n.w - 1, ci + k); i++) {
       const m = j * n.w + i; if (Math.hypot(n.x(m) - x, n.z(m) - z) > r) continue; for (const q of n.tall ? [m, m + n.n] : [m]) if (!B[q] && Math.abs(H[q] - y) < .8 && !mark[q]) mark[q] = id;
@@ -131,7 +142,7 @@ function search(us: Units, u: Person) {
   // whoever it hunts now is marked first, so that a friend at their side does not hide them
   const old = people.findIndex(o => o.id === u.mem.prey); if (old > 0) people.unshift(...people.splice(old, 1));
   people.forEach((o, i) => around(o.x, o.z, us.feet(o), CLAWS.reach - .4, i + 1));
-  const bell = us.objective(u); if (!people.length) around(bell[0], bell[2], bell[1], 1.05, 1);
+  const bell = u.side === 'home' && !called(us, u) ? u.home : us.objective(u); if (!people.length) around(bell[0], bell[2], bell[1], 1.05, 1);
   // other bears' holds and the zombies' pile are left alone while there is another place
   const taken = us.list.filter(o => o !== u && o.type === 'zombear' && (o.climb || o.route) && !o.b.gone && o.hp > 0).flatMap(o => { const { via } = (o.climb?.link ?? o.route) as ClawLink; return [via[0], via[via.length - 1]]; });
   const rivals = us.list.filter(o => o !== u && o.type === 'zombear' && o.state === 'fight' && o.hp > 0), full = (c: number) => { const x = n.x(c), z = n.z(c); return rivals.some(o => Math.abs(us.feet(o) - H[c]) < 1 && Math.hypot(...off(o, x, z)) < WIDE) ? 8 : 0; };
@@ -230,7 +241,7 @@ function track(us: Units, u: Person) {
 
 export function zombearBrain(us: Units, u: Person) {
   const S = us.sim, m = u.mem, t = S.tick; if (u.state !== 'capture') { u.pose = ANIM.move; u.poseT = 0; } u.face = null;
-  let prey = m.prey ? us.find(String(m.prey)) : undefined; if (prey && !human(prey)) { prey = undefined; m.prey = null; m.scan = 0; }
+  let prey = m.prey ? us.find(String(m.prey)) : undefined; if (prey && !quarry(us, u, prey)) { prey = undefined; m.prey = null; m.scan = 0; }
   // a beast that has just bitten it gets its answer, and nothing else distracts it
   const beast = t - Number(m.stung ?? -999) < 3 * HZ ? us.find(String(m.beast)) : undefined, far = CLAWS.reach + (m.swung === t - 1 ? .2 : 0) /* a blow once begun follows them a step */, reach = (o: Person) => !swims(us, u) && near(us, u, o) <= far && S.shots.sees(us.at(u), us.at(o)), foe = [prey, beast].find(o => o && !o.b.gone && o.hp > 0 && reach(o));
   if (foe) {
@@ -241,12 +252,16 @@ export function zombearBrain(us: Units, u: Person) {
   if (t >= Number(m.scan ?? 0)) { track(us, u); if (m.prey && u.state === 'capture') us.letGo(u); prey = m.prey ? us.find(String(m.prey)) : undefined; }
   if (u.state === 'capture' && !m.prey) return;
   if (S.tick % 12 === u.i % 12) alarm(us, u);
+  if (u.side === 'home' && !prey && !m.wet && !u.route) {
+    if ((t + u.i) % 6 === 0) post(us, u, 'Watching for attackers');
+    return;
+  }
   const R = u.route, foot = R?.via[0];
   if (R && foot && u.hold < 5 && Math.hypot(foot[0] - u.x, foot[2] - u.z) < .42 && Math.abs(foot[1] - us.feet(u)) < .6) {
     if (us.list.some(o => o !== u && o.climb && [foot, R.via[R.via.length - 1]].some(f => o.climb!.link.via.some(p => Math.hypot(p[0] - f[0], p[2] - f[2]) < 1.15)))) {
       if (!m.queued || t - Number(m.queuedAt) > 90) m.queued = t; m.queuedAt = t; if (t - Number(m.queued) > 80) { m.badX = foot[0]; m.badZ = foot[2]; m.queued = m.scan = 0; } // too long: another place, even a longer way
       us.root(u, 4); u.face = R.via[1]; return us.note(u, 'wait', 'Waiting for room on the wall'); }
-    u.climb = { link: R, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', R.slide ? 'Going into the water' : banks(R) ? 'Climbing out of the water' : prey ? `Climbing after ${us.name(prey)}` : 'Climbing to the bell'); regrip(us, u); return;
+    u.climb = { link: R, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', R.slide ? 'Going into the water' : banks(R) ? 'Climbing out of the water' : prey ? `Climbing after ${us.name(prey)}` : u.side === 'home' ? 'Returning to its post' : 'Climbing to the bell'); regrip(us, u); return;
   }
   if (m.wet) us.note(u, 'seek', 'Swimming across');
   else if (prey) us.note(u, 'seek', `Hunting ${us.name(prey)}`); else us.note(u, m.lost ? 'wait' : 'seek', m.lost ? 'Finds no way in, prowling outside' : 'Nobody it can reach, going for the bell');
@@ -282,7 +297,7 @@ function maul(us: Units, u: Person, o: Person) {
 }
 /** People who see it close lose heart once: they strike and shoot a little worse. */
 function alarm(us: Units, u: Person) {
-  for (const o of us.list) if (human(o) && dist([o.x, o.y, o.z], [u.x, u.y, u.z]) < 6 && !o.mem[`saw ${u.id}`]) { o.mem[`saw ${u.id}`] = 1; us.fright(o, 1.3, 'beast'); }
+  for (const o of us.list) if (quarry(us, u, o) && dist([o.x, o.y, o.z], [u.x, u.y, u.z]) < 6 && !o.mem[`saw ${u.id}`]) { o.mem[`saw ${u.id}`] = 1; us.fright(o, 1.3, 'beast'); }
 }
 
 /** Metres per second, d along one leg of a climb with `left` still to go. Down the last stretch it lets go, and it takes a moment to gather itself where it lands. */

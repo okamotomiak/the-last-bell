@@ -2,7 +2,7 @@
 import {
   cableError, fasteningMembers, wireError,
   suspensionError, canRound, roundStone, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
-  type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type UnitKind, type V3,
+  type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3,
 } from '../sim/model.ts';
 
 import type { BuildingSupplies } from '../sim/village.ts';
@@ -11,9 +11,9 @@ import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
 import { BUILDS, isBuild, timber, type Build, type Part } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
-export type Tool = Build | 'select' | Kind | UnitKind | 'arch' | 'fasten' | 'erase';
+export type Tool = Build | 'select' | Kind | FieldKind | 'arch' | 'fasten' | 'erase';
 export const isPieceTool = (t: Tool): t is Kind => Object.hasOwn(SPEC, t);
-export const isUnitTool = (t: Tool): t is UnitKind => Object.hasOwn(UNIT_SPEC, t);
+export const isUnitTool = (t: Tool): t is FieldKind => Object.hasOwn(UNIT_SPEC, t);
 /** Tools that put something down under the cursor. */
 export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === 'arch' || isBuild(t);
 
@@ -187,8 +187,9 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   if ((b.tool === 'stone' || b.tool === 'block') && b.wall && !b.wall.round && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift);
   if (isUnitTool(b.tool)) {
-    const units = [...(bp.units ?? [])], n = Math.min(12, Math.floor(L / 0.8 + 0.3));
-    for (let i = 0; i <= n; i++) { const x = r3(from.x + (L ? (dx / L) * i * 0.8 : 0)), z = r3(from.z + (L ? (dz / L) * i * 0.8 : 0)), unit: Unit = { id: nextId(b.tool, units), kind: b.tool, x, y: i === 0 && from.y !== undefined ? from.y : r3(surfaceAt(x, z, bp.pieces, sc.terrain)), z, yaw: from.yaw }, error = unitError(unit, bp.pieces, units, sc); out.push({ unit, error }); if (!error) units.push(unit); }
+    const spacing = b.tool==='dornak' ? 3 : b.tool==='golem' ? 2 : b.tool==='troll' || b.tool==='zombear' ? 1.3 : .8;
+    const units = [...(bp.units ?? [])], n = Math.min(12, Math.floor(L / spacing + 0.3));
+    for (let i = 0; i <= n; i++) { const x = r3(from.x + (L ? (dx / L) * i * spacing : 0)), z = r3(from.z + (L ? (dz / L) * i * spacing : 0)), unit: Unit = { id: nextId(b.tool, units), kind: b.tool, x, y: i === 0 && from.y !== undefined ? from.y : r3(surfaceAt(x, z, bp.pieces, sc.terrain)), z, yaw: from.yaw }, error = unitError(unit, bp.pieces, units, sc); out.push({ unit, error }); if (!error) units.push(unit); }
     return out;
   }
   if (!isPieceTool(b.tool)) return out;

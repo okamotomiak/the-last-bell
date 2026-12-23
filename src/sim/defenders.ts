@@ -2,11 +2,17 @@
 import { isBlade, isBow, label, type V3 } from './model.ts';
 import { add, dist, rot } from './math.ts';
 import { CELL } from './nav.ts';
-import { ANIM, HZ, type AgentState } from './tune.ts';
+import { ANIM, HZ } from './tune.ts';
 import { isPiece, isWooden, type Body, type Link, type Simulation } from './sim.ts';
 import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
-import { heart, vast } from './golem.ts';
+import { called, job, post, walk, guardApproach } from './duty.ts';
+import { strike, raiderStrike } from './melee.ts';
+import { isRaiderKind } from './roster.ts';
+import { pounce, sweep } from './fantasy.ts';
+import { dornakBrain, ride } from './dornak.ts';
+import { zombearBrain } from './zombear.ts';
+import { awaken, golemBrain, heart, vast } from './golem.ts';
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { bonus } from './veterans.ts';
@@ -19,18 +25,38 @@ export const REPAIR = 5 * HZ, REACH = 24;
 export const remember = (S: Simulation, l: Link) => { if (!l.retainer) ties.get(S)?.push(asTie(S, l)); };
 export const forget = (S: Simulation, id: string) => { const t = ties.get(S); if (t) ties.set(S, t.filter(x => x.id !== id)); };
 const asTie = (S: Simulation, l: Link): Tie => ({ id: l.id, a: l.a?.id ?? null, b: l.b.id, p: add(S.pos(l.b), rot(S.rotation(l.b), l.pb)), kind: l.kind as FastenKind });
-export function defenderInit(us: Units, u: Person) { void us; u.mem.job = ''; u.reason = 'On watch'; }
+export function defenderInit(us: Units, u: Person) { u.mem.job = ''; u.reason = 'On watch'; if (u.type === 'golem') awaken(us, u); }
 export function defendersBefore(us: Units) {
   const S = us.sim; if (ties.has(S) || !us.home.some(u => u.type === 'mason')) return;
   ties.set(S, S.links.filter(l => !l.retainer && l.kind !== 'hook' && l.kind !== 'frame').map(l => asTie(S, l)));
 }
 
 export function defenderBrain(us: Units, u: Person) {
+  if (u.mem.ride) return ride(us, u);
+  if (u.type === 'dornak') return dornakBrain(us, u);
+  if (u.type === 'golem') return golemBrain(us, u);
+  if (u.type === 'zombear') return zombearBrain(us, u);
+  if (u.sweep) return sweep(us, u);
   if (u.type === 'villager') return us.sim.realm?.think(u); const S = us.sim; u.pose = 0; u.poseT = 0; const due = (S.tick + u.i) % 6 === 0;
   if (S.traps.operate(u) || S.rigging.operate(u) || S.machines.operate(u)) return;
   if (ledge(us, u, due)) return;
   if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
-  if (isBow(u.type)) archer(us, u, due); else if (isBlade(u.type)) guard(us, u, due); else mason(us, u, due);
+  if (u.type === 'troll' || u.type === 'warg') {
+    const troll = u.type === 'troll';
+    const f = us.foe(u, troll ? 2.14 : 1.35, o => S.shots.sees(us.at(u), us.at(o)));
+    if (f) {
+      us.go(u, null); u.face = us.at(f); us.note(u, 'fight', 'Fighting ' + us.name(f));
+      if (troll) sweep(us, u, f);
+      else { us.root(u); raiderStrike(us, u, f); }
+    } else if (due) {
+      guardApproach(us, u, troll ? 1.65 : .93);
+      if (!troll && u.face && !called(us, u)) pounce(us, u);
+    }
+    return;
+  }
+  if (isBow(u.type)) archer(us, u, due);
+  else if (u.type === 'mason') mason(us, u, due);
+  else guard(us, u, due);
 }
 /** Up on a deck there are no routes. When it burns they feel their way along it to boards that do not, or else jump down on the bell's side. */
 function ledge(us: Units, u: Person, due: boolean): boolean {
@@ -46,11 +72,7 @@ function ledge(us: Units, u: Person, due: boolean): boolean {
   const dx = (u.mem.lx as number) - u.x, dz = (u.mem.lz as number) - u.z, d = Math.hypot(dx, dz); if (d > 0.12 && t < (u.mem.until as number) && able(u)) { const k = Math.min(1, 1 / d); u.seat = [u.x + dx * k, 0, u.z + dz * k]; return true; }
   u.seat = null; u.mem.lx = null; u.mem.job = ''; u.state = 'guard'; u.reason = ''; return false;
 }
-const job = (us: Units, u: Person, j: string, state: AgentState, why: string) => { u.mem.job = j; us.note(u, state, why); };
-const walk = (us: Units, u: Person, x: number, z: number, r: number, why: string, fear = 1, y?: number) => us.go(u, { x, z, y, r, why }, { map: us.sim.nav.homeDanger, fear });
 const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-/** Told to fall back. An order to move takes someone off the bell again. */
-const called = (us: Units, u: Person) => us.sim.orders.stance === 'back' && !u.mem.sent;
 /** Where somebody sent to a point would stand, or -1. */
 export function standing(us: Units, x: number, y: number, z: number) { const n = us.sim.nav; if (!n.tall) { n.tall = true; us.sim.refresh(); } let at = n.node(x, z, y); if (at >= 0 && n.blocked[1][at]) at = n.nearestFree(at, 1); return at < 0 || n.blocked[1][at] || Math.abs(n.height[at] - y) > 1 ? -1 : at; }
 /** Sends soldiers to new posts around a point. They spread out over ground that is joined to it. */
@@ -67,21 +89,6 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
     u.home = [+n.x(c).toFixed(3), +n.height[c].toFixed(3), +n.z(c).toFixed(3)]; taken.push(u.home); us.quit(u); u.mem.moved = u.mem.sent = u.mem.march = 1; u.mem.work = u.mem.mark = null; if (u.mem.job !== 'dodge') u.mem.job = ''; sent++;
   }
   if (!sent) return no('No room there'); if (!quiet) S.emit('moved', 'bell', `Order: ${sent === 1 ? label(go[0].id) : `${sent} soldiers`} to a new post${sent < who.length ? `. ${who.length - sent} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]);
-}
-/** Back to their post, or to the bell when told to fall back. Returns true while there is still walking to do. */
-function post(us: Units, u: Person, why: string): boolean {
-  const S = us.sim, B = us.objective(u), back = called(us, u), go = !back && !!u.mem.march, to = back ? 'Falling back to the bell' : go ? 'Moving to a new post' : 'Going back to their post'; let [x, y, z] = u.home;
-  if (back) { y = B[1]; const all = us.home.filter(o => able(o) && o.type !== 'villager'), k = all.indexOf(u), a = ((k + 0.5) / all.length - 0.5) * 3.6; x = B[0] + Math.sin(a) * 1.5; z = B[2] + Math.cos(a) * 1.5; const c = S.nav.cell(x, z); if (c >= 0 && S.nav.blocked[u.size][c]) { const q = S.nav.nearestFree(c, u.size); x = S.nav.x(q); z = S.nav.z(q); } }
-  const d = Math.hypot(x - u.x, z - u.z), level = !S.nav.tall || Math.abs(us.feet(u) - y) < 0.8; if (S.nav.tall ? us.war.at(u) !== us.war.ground(x, z, y) : us.perched(u)) { u.mem.march = 0; if (S.nav.tall && u.goal) us.go(u, null); job(us, u, 'post', 'guard', back ? 'No way down, fighting on from here' : why); return false; }
-  if (us.war.burning(x, z, u.home[1])) { u.mem.march = 0; if (u.goal) us.go(u, null); job(us, u, 'post', 'guard', 'Waiting for the fire to die down'); return false; }
-  if (d < 0.45 && level) { u.mem.march = 0; if (u.goal) us.go(u, null); job(us, u, 'post', 'guard', back ? 'Standing at the bell' : why); return false; }
-  walk(us, u, x, z, 0.2, to, 1, y); if (u.plannedAt > 0 && !u.ok && S.tick - u.plannedAt < 100 && u.path.length < 3) { u.mem.march = 0; job(us, u, 'post', 'guard', 'The way back is blocked, standing here'); return false; }
-  job(us, u, 'post', 'return', to); return true;
-}
-/** Blows with a rhythm. A guard's shield blows put people on the ground. */
-function strike(us: Units, u: Person, f: Person) {
-  const S = us.sim, g = isBlade(u.type), big = u.type === 'knight'; u.face = [f.x, f.y, f.z];
-  us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => { const n = (u.mem.blows = ((u.mem.blows as number) ?? 0) + 1), hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * us.combat(u).hit; if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut'); if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (n % 4 === 0 ? 3.4 : 1.5) : 0.6, u.id); }, f);
 }
 /** Within reach of a blow. A bear is longer than a man and has to be met a step sooner. */
 const facing = (us: Units, u: Person, r: number, pick?: (o: Person) => boolean) => us.foe(u, r, pick) ?? us.foe(u, 1.62, o => o.type === 'zombear');
@@ -104,7 +111,7 @@ function mark(us: Units, u: Person) {
   const S = us.sim, eye = us.eye(u), range = (REACH + (u.type === 'archer' ? bonus(u.career,2) : 0) + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
-    if (o.type === 'captain' && u.type === 'archer') continue;
+    if (o.type === 'captain' && u.type !== 'crossbow') continue;
     const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
     if (o.type === 'zombear') { s -= 9; why ||= 'a zombie bear'; }
@@ -127,12 +134,12 @@ function guard(us: Units, u: Person, due: boolean) {
     if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (vast(f) ? 1.95 : f.type === 'troll' || f.type === 'zombear' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
       // Leave room for the giant's shoulders and club during the wind-up.
       if (f.type === 'troll' && gap(f, u) < 1.5) us.root(u);
-      strike(us, u, f);
+      if (isRaiderKind(u.type)) raiderStrike(us, u, f); else strike(us, u, f);
     }
   }
   else if (j === 'shove') { const l = us.ladders.list.find(l => l.id === u.mem.piece), h = l && us.ladders.head(l); if (h && reach(h)) { us.root(u); u.face = h; u.pose = ANIM.push; u.poseT = l.shoved; us.ladders.shove(l, u.id); } }
   else if (j === 'tip') { const e = S.engines.find(u.mem.piece as string), f = us.find(u.mem.foe as string); if (e && f) { us.root(u); u.face = [f.x, f.y, f.z]; us.swing(u, 110, ANIM.throw, () => { const k = 0.5 * Math.sqrt(Math.max(0.5, u.y)); if (!S.engines.tip(e, [f.x + f.vx * k, 0, f.z + f.vz * k], u.id)) u.mem.dry = t + 120; }); } }
-  else if (j === 'raid') { const e = S.engines.find(u.mem.piece as string); if (e?.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.15) { us.root(u); u.face = q; us.note(u, 'sally', `Wrecking ${label(e.id)}`); us.swing(u, 60, ANIM.strike, () => { if (S.engines.damage(e, e.maxHp / 10, u.id, 'Wrecked')) S.emit('sally', u.id, `${label(u.id)} wrecked ${label(e.id)}`, q, { other: e.id }); }); } } }
+  else if (j === 'raid') { const e = S.engines.find(u.mem.piece as string); if (e?.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.15) { us.root(u); u.face = q; us.note(u, 'sally', `Wrecking ${label(e.id)}`); us.swing(u, 60, ANIM.strike, () => { if (u.type === 'torch' && !e.b.fire) S.fire.ignite(e.b, u.id); if (S.engines.damage(e, e.maxHp / (u.type === 'axeman' || u.type === 'orc' ? 7 : 10), u.id, 'Wrecked')) S.emit('sally', u.id, `${label(u.id)} wrecked ${label(e.id)}`, q, { other: e.id }); }); } } }
 
   function reach(h: V3) { return Math.hypot(h[0] - u.x, h[2] - u.z) < 1.7 && h[1] - (u.y - 0.87) < 2.5 && h[1] - (u.y - 0.87) > -0.6; }
   function decide() {
@@ -160,7 +167,7 @@ function guard(us: Units, u: Person, due: boolean) {
         const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.1 && (fresh || !u.goal || gap(u.goal, { x: p[0], z: p[2] }) > 3.5)) { const c = us.war.beside(u, e.b, side(us, u, e.b), c => us.war.comp[c] === us.war.at(u)); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Sallying out', 0.5); else walk(us, u, q[0], q[2], 0.8, 'Sallying out', 0.5); } return;
       }
     }
-    if (!back && man(us, u)) return; post(us, u, 'Holding this spot');
+    if (!back && u.type !== 'zombie' && man(us, u)) return; post(us, u, 'Holding this spot');
   }
 }
 /** The nearest free footing on their own side from which the top of a ladder can be pushed, or -1. */

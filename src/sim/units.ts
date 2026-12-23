@@ -3,7 +3,7 @@ import { bodyCost, RAID_LIMIT } from './armies.ts';
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { BearCombat } from './bearCombat.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
-import { raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
 import { CELL, RADII, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -28,19 +28,8 @@ import { expire, flinch, harness, hide, LIES, perish, pricked, sore, steer, unse
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
 export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
-/** hp is how many arrows they can take. pace multiplies walking speed. */
-export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
-  warg: { hp: 3, pace: 1.88, big: 0, name: 'Warg' },
-  zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
-  zombear: { hp: 6, pace: 2.35, big: 1, name: 'Zombie bear' },
-  orc: { hp: 4, pace: 1.04, big: .65, name: 'Orc' },
-  orcbow: { hp: 3, pace: 1, big: .3, name: 'Orc archer' },
-  troll: { hp: 12, pace: .68, big: 1, name: 'Troll' },
-  golem: { hp: 24, pace: .52, big: 1, name: 'Forest golem' },
-  dornak: { hp: 26, pace: .5, big: 1, name: 'Dornak' },
-  footman: { hp: 3, pace: 1, big: 0.35, name: 'Footman' }, axeman: { hp: 3, pace: 0.96, big: 0.6, name: 'Axeman' }, shield: { hp: 5, pace: 0.82, big: 1, name: 'Shield' },
-  ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
-};
+import { bodyShape, FOLK, isRaiderKind } from './roster.ts';
+export { FOLK };
 /** People whose middle is far above everyone else's: compare feet, not centres. */
 const tall = (u: { type: string }) => u.type === 'troll' || vast(u);
 /** Collision groups: solid to everything, or to everything but other people. */
@@ -96,7 +85,9 @@ export class Units {
   private captains: Person[] = [];
   list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   private largeWave: boolean;
+  private readonly placedIds: Set<string>;
   constructor(sim: Simulation) {
+    this.placedIds = new Set(sim.bp.units?.map(u => u.id));
     this.largeWave = sim.s.groups.reduce((sum,g) => sum + g.count * raidBodies(g.type), 0) > 45;
     this.sim = sim; this.ladders = new Ladders(sim, this); this.war = new War(sim, this); this.lastWave = Math.max(0, ...sim.s.groups.map(g => tickOf(g.t) + Math.ceil(g.count / 3) * 24));
     for (const u of sim.bp.units ?? []) this.join(u);
@@ -119,10 +110,10 @@ export class Units {
   // ---- arriving ----
   private person(id: string, side: 'raid' | 'home', type: Person['type'], x: number, y: number, z: number, hp: number, maxHp: number, big: boolean, yaw: number, nameId?: string, wild?: Piece): Person {
     const S = this.sim, i = this.born++, h = (n: number) => hash(S.bp.seed + i * 17, n);
-    const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' ? 2 : big ? 1 : 0, r = RADII[size];
+    const { size, r, hh: height } = bodyShape(type, big);
     // Capsule height drives both the physics body and the rendered rig.
     const beast = wild?.gear?.kind;
-    const hh = wild ? wild.cut![1] / 2 - r : type === 'golem' ? 2.35 - r : type === 'dornak' ? 1.05 - r : type === 'troll' ? 1.74 - r : type === 'zombear' ? .41 : type === 'warg' ? .32 : big ? .62 : .6;
+    const hh = wild ? wild.cut![1] / 2 - r : height;
     const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'dornak' ? 4000 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : big ? 112 : 78;
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size: Math.min(size, 1), type, side: wild ? undefined : side, nameId, ...(animal(beast) && {animal:beast}) });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
@@ -135,17 +126,46 @@ export class Units {
   again() { const S = this.sim, tick = S.tick; this.list = this.list.filter(u => !u.b.gone); this.captains = this.captains.filter(u => !u.b.gone); for (const u of this.list) { S.note({ tick, id: u.id, state: u.state, reason: u.reason, route: null }); for (const w of u.wounds) S.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); if (u.mood < 1) S.mood({ tick, id: u.id, v: u.mood, why: u.dread }); if (u.climb && u.type === 'zombear') regrip(this, u); } }
   /** Takes someone on while the siege runs. */
   enlist(d: Unit): Person { this.sim.bp.units.push(d); return this.join(d); }
-  private join(d: Unit): Person { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, isBlade(d.kind), (d.yaw * Math.PI) / 180, d.nameId); u.nerve = 9; u.mem.held = d.held;
-    if (d.kind !== 'villager' && (this.sim.s.village || this.sim.s.id === 'survival')) u.career = readCareer(d.career,d.held); for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); return u; }
+  private join(d: Unit): Person {
+    const spec = UNIT_SPEC[d.kind], folk = isRaiderKind(d.kind) ? FOLK[d.kind] : undefined;
+    const big = folk ? hash(this.sim.bp.seed + this.born * 17, 1) < folk.big : isBlade(d.kind);
+    const u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? spec.hp, spec.hp, big, d.yaw * Math.PI / 180, d.nameId);
+    u.nerve = 9; u.mem.held = d.held;
+    if (folk) {
+      u.pace = folk.pace;
+      if (u.type === 'zombie' || u.type === 'zombear' || u.type === 'golem') u.nerve = Infinity;
+      if (u.type === 'troll') u.nerve *= 2.5;
+    } else if (d.kind !== 'villager' && (this.sim.s.village || this.sim.s.id === 'survival')) u.career = readCareer(d.career,d.held);
+    for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); }
+    defenderInit(this, u);
+    if (u.type === 'dornak') harness(this, u);
+    return u;
+  }
+  /** A mounted bowman belongs to the mount's side. A defensive rider must
+   * not consume an entry lane or collide with a bowman placed later. */
+  rider(u: Person): Person {
+    if (u.side === 'raid') return this.recruit('bowman', u.x, u.z);
+    return this.join({ id: this.freshId('bowman'), kind: 'bowman', x: u.x, y: this.feet(u), z: u.z, yaw: u.yaw * 180 / Math.PI });
+  }
+  private freshId(type: Fighter) {
+    const stem = type === 'ladder' ? 'ladderman' : type;
+    let n = this.named[type] ?? 0;
+    do n++; while (this.placedIds.has(`${stem}-${n}`));
+    this.named[type] = n;
+    return `${stem}-${n}`;
+  }
   private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how, ...(w.origin && { origin: w.origin }), ...(w.off && { off: w.off }) }); u.limp = u.type === 'dornak' ? .75 + .25 * Math.min(1, 2 * u.hp / u.maxHp) : limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); }
   /** Brings a raider in. Used by waves, siege engines and their crews. */
-  recruit(type: RaiderType, x: number, z: number, nameId?: string, crew?: number): Person {
-    const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${(this.named[type] = (this.named[type] ?? 0) + 1)}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI, nameId);
-    u.pace = F.pace;
+  recruit(type: Fighter, x: number, z: number, nameId?: string, crew?: number): Person {
+    const i = this.spawned++, folk = isRaiderKind(type) ? FOLK[type] : undefined;
+    const big = folk ? hash(this.sim.bp.seed + i * 17, 1) < folk.big : isBlade(type);
+    const hp = UNIT_SPEC[type].hp;
+    const u = this.person(this.freshId(type), 'raid', type, x, 0, z, hp, hp, big, Math.PI, nameId);
+    u.pace = folk?.pace ?? 1;
     if (type === 'golem' || type === 'zombear') u.nerve = Infinity;
     if (type === 'zombie') { u.nerve = Infinity; this.horde ??= new Horde(this); }
     if (type === 'troll') u.nerve *= 2.5;
-    if (this.sim.study) {
+    if (this.sim.study && isRaiderKind(type)) {
       const arrivals = this.sim.study.entered;
       arrivals[type] = (arrivals[type] ?? 0)+1;
     }
@@ -164,7 +184,7 @@ export class Units {
     }
     return Math.max(0, room);
   }
-  clearEntry(type: RaiderType, x: number, z: number) {
+  clearEntry(type: Fighter, x: number, z: number) {
     const radius = type === 'golem' || type === 'dornak' ? RADII[3] : RADII[1];
     return this.roomy(x,z) && !this.list.some(u => !u.b.gone && u.state !== 'down' &&
       Math.hypot(u.x-x, u.z-z) < Math.max(.9, radius + u.r + .06));
@@ -282,11 +302,51 @@ export class Units {
     this.note(u, 'wait', 'Waiting for a way out');
   }
 
+  readonly escaped = new Set<string>();
+  /** Loose trap animals leave by a walkable exit. Never treat the partial
+   * path to the inside of a closed gate as a way out. */
+  private escape(u: Person) {
+    const S = this.sim, m = u.mem;
+    if (u.state === 'retreat' && u.goal) {
+      if (this.arrived(u, .35)) {
+        S.later(() => {
+          if (!u.b.gone && u.hp > 0) { this.escaped.add(u.id); S.remove(u.b); }
+        });
+        return;
+      }
+      if (u.ok && u.path.length && !(S.navChangedAt > u.plannedAt && this.cut(u))) return;
+    }
+    this.go(u, null); u.face = null;
+    if (S.tick < Number(m.exitCheck ?? 0) && S.navChangedAt <= Number(m.checkedAt ?? -1)) return;
+    m.checkedAt = S.tick; m.exitCheck = S.tick + HZ;
+    const { yard: y, entry: e } = S.s;
+    const front = Math.min(e.z1, y.z1) - .55;
+    const lane = clamp(u.x, e.x0 + .5, e.x1 - .5);
+    // Use the open end first. A moat or a complete wall can cut that off,
+    // in which case make for cover at the tree line on this side.
+    const side = u.x < (y.x0 + y.x1) / 2 ? y.x0 + .5 : y.x1 - .5;
+    const exits = [[lane, front], [(e.x0+e.x1)/2, front], [side, clamp(u.z, y.z0+1, y.z1-1)],
+      [clamp(u.x, y.x0+1, y.x1-1), y.z0+.5], [y.x0+y.x1-side, clamp(u.z, y.z0+1, y.z1-1)]];
+    for (const [x,z] of exits) {
+      if (S.nav.tall && Math.abs(this.feet(u)) > 1 && this.war.at(u) !== this.war.ground(x,z)) continue;
+      this.go(u, { x, y:0, z, r:.4, why:'Running for cover' }, {links:false, fear:0});
+      this.plan(u);
+      if (!u.ok || !u.path.length) continue;
+      this.note(u, 'retreat', 'No target in reach, running away', true);
+      m.fleeing = 1;
+      return;
+    }
+    this.go(u, null);
+    m.quietSince = undefined;
+    this.note(u, 'wait', 'No way out of the pen');
+  }
+
   private hunt(u: Person) {
     const S = this.sim, k = u.b.animal!, bear = k === 'bear';
     u.pose = ANIM.move; u.poseT = 0;
     if (S.tick <= SETTLE) return;
-    if(bear && this.bears.handle(this,u))return;
+    if (bear && this.bears.handle(this,u)) return;
+    if (u.mem.fleeing) return this.escape(u);
     const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && o.type !== 'warg' && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
     const distance = (o: Person) => Math.hypot(u.x-o.x, u.z-o.z, (u.y-u.hh-u.r)-(o.y-o.hh-o.r));
     const canStrike = (o: Person) => distance(o) <= (bear ? 1.53 : 1.06) && S.shots.sees(this.at(u), this.at(o));
@@ -296,22 +356,31 @@ export class Units {
     if (S.tick >= Number(u.mem.scan ?? 0) || (prey && !eligible(prey))) {
       u.mem.scan = S.tick + 12;
       const region = this.war.at(u);
-      const candidates = this.list.filter(eligible).sort((a,b)=>distance(a)-distance(b));
+      const candidates = this.list.filter(o => eligible(o) && o.state !== 'retreat' &&
+        !o.mem.ride && distance(o) <= (o === prey ? 11 : 9)).sort((a,b)=>distance(a)-distance(b));
       prey = undefined;
       for (const o of candidates) {
         if (canStrike(o)) { prey = o; break; }
+        // A post can briefly hide a moving target as it rounds the corner.
         if (region && this.war.at(o) !== region && !S.shots.sees(this.at(u),this.at(o))) continue;
         this.go(u, {x:o.x,z:o.z,y:this.feet(o),r:.56,why:'Chasing the nearest person'}, {links:false,fear:0});
         this.plan(u);
         if (u.ok) { prey = o; break; }
       }
       u.mem.prey = prey?.id;
+      // Only commit to an exit immediately after a fresh target scan. A
+      // gate opening between two scans must not pre-empt an actual attack.
+      if (!prey) {
+        u.mem.quietSince ??= S.tick;
+        if (S.tick - Number(u.mem.quietSince) >= HZ / 2) return this.escape(u);
+      }
     }
     if (!prey) {
       this.go(u,null); u.face = null;
-      this.note(u,'wait','No one within reach');
+      this.note(u,'wait','Looking for a target');
       return;
     }
+    u.mem.quietSince = undefined;
     const target = prey;
     if (!canStrike(target)) {
       if(bear && distance(target)>1.72 && Math.hypot(u.vx,u.vz)>1.05)u.mem.runAt=S.tick;
@@ -373,12 +442,12 @@ export class Units {
         }
         if(!this.bears.held(u))this.tryRise(u); this.show(u); continue; }
       if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault) { this.show(u); continue; }
-      if (u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
+      if (!u.b.animal && u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
       if (!u.resolve?.reaction || !react(this, u)) {
         if (this.bears.help(this, u)) { this.show(u); continue; }
         if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride) this.grab(u);
-        if (u.side === 'home' && u.type === 'warg') this.ally(u);
+        if (u.side === 'home' && u.type === 'warg' && S.s.id !== 'sandbox') this.ally(u);
         else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
         this.cover(u);
       }
@@ -417,7 +486,7 @@ export class Units {
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
   plan(u: Person) {
     if (u.type === 'zombear') return; // finds its own way, walls included
-    const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = this.objective(u), e = S.s.entry, out = u.state === 'retreat' && !(u.type === 'dornak' && u.goal);
+    const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = this.objective(u), e = S.s.entry, out = !u.b.animal && u.state === 'retreat' && !(u.type === 'dornak' && u.goal);
     if (u.side === 'home' && !u.goal) return;
     const g: { x: number; z: number; r: number; y?: number } = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: u.size === 3 ? 1.6 : 1.05 }), toBell = !out && !u.goal;
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
@@ -473,7 +542,7 @@ export class Units {
       }
       return;
     }
-    if (u.type === 'zombie' && this.horde?.brace(u)) {
+    if (u.type === 'zombie' && u.side === 'raid' && this.horde?.brace(u)) {
       u.b.col.setCollisionGroups(PILE);
       return;
     }
@@ -559,11 +628,19 @@ export class Units {
       u.mem.squeeze = crowd;
     }
     if (u.type === 'dornak') sp *= steer(u, wx, wz);
+    // Plant the paws and pivot before accelerating away from a defeated foe.
+    // Walking backwards at full speed twists the hind legs through the turn.
+    const fleeing = u.b.animal && u.state==='retreat' && (wx || wz);
+    if (fleeing) {
+      const turn = wrap(Math.atan2(wx,wz)-u.yaw);
+      u.yaw += clamp(turn, -.085, .085);
+      sp *= Math.max(0, Math.cos(turn));
+    }
     let ix = (wx * sp + ax - lv.x) * u.mass * 0.35, iz = (wz * sp + az - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const facingPrey = (u.b.animal === 'bear' || u.type === 'zombear') && (u.state === 'fight' || S.tick < Number(u.mem.rest));
-    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && u.type !== 'dornak') u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
+    const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act ?? u.deed, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || facingPrey || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > (u.mem.wet ? .15 : 0.5) ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look && !fleeing && u.type !== 'dornak') u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
     if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (crawls(u) ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
@@ -650,7 +727,7 @@ export class Units {
   private nerve(u: Person) { return nerveLeft(u.stress, u.side === 'raid' ? u.nerve : 5); }
 
   led(u: Person) {
-    return u.side === 'raid' && this.captains.some(k => k !== u && able(k) && k.state !== 'retreat' && k.state !== 'hesitate' && k.state !== 'regroup' &&
+    return !u.b.animal && this.captains.some(k => k !== u && k.side === u.side && able(k) && k.state !== 'retreat' && k.state !== 'hesitate' && k.state !== 'regroup' &&
       Math.hypot(k.x - u.x, k.z - u.z) < CAPTAIN_RADIUS);
   }
 
