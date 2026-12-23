@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
-import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { PeopleArt, newWalk, SYY, SZ } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
@@ -56,6 +56,18 @@ test('footmen lean into a run, wind their shoulders against their hips, and no t
   const men = SEEDS.map(s => go('footman' as Kind, s, 200, () => 2.2).slice(90)), leans = men.map(m => mean(m.map(x => x.lean))), winds = men.map(m => wide(m.map(x => x.twist)));
   assert.ok(Math.min(...leans) > 7.5, `lean ${leans}`); assert.ok(wide(leans) > 2, `all lean alike ${leans}`);
   assert.ok(Math.min(...winds) > 20, `shoulders wind ${winds}`); assert.ok(wide(winds) > 3, `all wind alike ${winds}`);
+});
+
+test('the shield of a running footman sinks and swings with every step', () => {
+  for (const seed of SEEDS) {
+    const walk = newWalk(), high: number[] = [], out: number[] = [];
+    for (let t = 1; t < 160; t++) {
+      walk.d = t * 2.2 / 60; for (const x of art.all) x.begin(); pen.reset();
+      art.draw('footman' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.2, walk, t / 60, 1 / 60, seed, 1, 0, 0, 1, [], t);
+      if (t > 90) { high.push(walk.pose[SYY]); out.push(walk.pose[SZ]); }
+    }
+    assert.ok(wide(high) > .04 && wide(out) > .07, `${seed}: ${wide(high)} up and down, ${wide(out)} to and fro`);
+  }
 });
 
 test('an orc charges bent low on wide feet', () => {

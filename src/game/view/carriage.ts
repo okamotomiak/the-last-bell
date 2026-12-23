@@ -2,7 +2,7 @@
 // do with their load, and what is wrong with the legs of the dead. A function of who they are, their eased speed and the stride alone.
 import { own } from './gait.ts';
 import { ANIM } from '../../sim/tune.ts';
-import { J, TP, TR, HP, RX, RZ, RE, RY, LX, LZ, LE, LY, WR, WL, SX, SYY, SR, GX, GY, GZ, GP, GW } from './people.ts';
+import { J, TP, TR, HP, RX, RZ, RE, RY, LX, LZ, LE, LY, WR, WL, SX, SYY, SZ, SR, GX, GY, GZ, GP, GW } from './people.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -15,7 +15,7 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   own.pitch = own.roll = own.wind = own.rock = own.wide = own.dip = own.nod = own.loll = own.warp = own.drag = own.stiff = own.drop = own.flat = 0; own.bad = -1; own.swing = 1;
   const go = seg(pace, .3, 1.4), run = seg(pace, 1.3, 2.3), a = trait(seed, 1), b = trait(seed, 2), c = trait(seed, 3), d = trait(seed, 4);
   // Whoever comes heavily needs more to stop.
-  const heavy = type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake; own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
+  const heavy = type === 'orc' || type === 'orcbow' ? 1.7 : TRAINED.has(type) ? 1.3 : 1; own.brake = brake * Math.max(1, heavy - .2); own.dip = .08 * brake * heavy; own.pitch = -.12 * brake * heavy;
   // The dead limp on into whatever they do next, for as long as the stride takes to fade. Dropped at once, the hips would jump back from the lurch.
   if (loaded && type !== 'zombie') return;
   if (type === 'orc' || type === 'orcbow') {
@@ -31,7 +31,7 @@ export function carriage(type: string, seed: number, pace: number, brake: number
     own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.18 + .32 * trait(seed, 9)); own.nod = mix(-.3, .3, trait(seed, 10));
   } else if (TRAINED.has(type)) {
     own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
-    own.wind = (.07 + .13 * d) * go; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go; own.loll = (trait(seed, 5) - .5) * .14 * go;
+    own.wind = (.07 + .13 * d) * go + .08 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go; own.loll = (trait(seed, 5) - .5) * .14 * go;
   }
 }
 
@@ -41,6 +41,8 @@ export function carry(type: string, code: number, seed: number, amp: number, gai
   const go = seg(amp, .1, .7), a = trait(seed, 11) - .5, b = trait(seed, 12) - .5, st = Math.sin(gait);
   if (type === 'footman' || type === 'captain') {
     J[SX] += .05 * a * go; J[SYY] += (.07 * b - .035) * go; J[SR] += .5 * a * go;
+    // The shield weighs on the arm: it sinks at every footfall a little after the hips, and goes to and fro with the shoulder.
+    const run = seg(amp, .3, .9); J[SYY] += .07 * Math.cos(gait * 2 - .2) * run; J[SZ] += .08 * st * run; J[SR] += .1 * st * run;
     // At a run the arm hangs longer and the blade points at the ground ahead.
     const low = seg(amp, .3, .9); J[RX] = mix(J[RX], .02, low); J[RE] = mix(J[RE], -.55, low); J[WR] = mix(J[WR] + (.1 + .6 * b) * go, .42 + .3 * b - J[TP] - J[RX] - J[RE], low);
   } else if (type === 'orc') {
