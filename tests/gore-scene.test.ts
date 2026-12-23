@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { indexOf, type Recording } from '../src/game/recording.ts';
+import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
 import { fateAt } from '../src/game/view/gore.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
 
@@ -77,4 +77,10 @@ test('nobody whom a thick log runs down has a shin left standing in it', async (
     const m = seen.get(`${id} #${k}`); if (!m) continue; const key = id + k, deep = Math.max(...[0, -.2, -.36].map(y => inside(new Vector3(0, y, 0).applyMatrix4(m)))); stuck.set(key, deep > .1 ? (stuck.get(key) ?? 0) + 1 : 0); worst = Math.max(worst, stuck.get(key)!);
   } }
   assert.ok(worst < 9, `a shin is in the log for ${worst} ticks`); s.painter.dispose();
+});
+test('a falling deck bursts only the heads that are under it', async () => {
+  const r = battle('deck-road', 360), s = await studio(r), P = new Float32Array(POSE), hit = [...indexOf(r).down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], slot = indexOf(r).slot.get('plank-1')!, { dims } = r.bodies[slot]; let burst = 0;
+  pose(r, slot, T - 1, frameAt(r, T - 1), P); const deck = new Matrix4().compose(new Vector3(P[0], P[1], P[2]), new Quaternion(P[3], P[4], P[5], P[6]), new Vector3(1, 1, 1)).invert(), seen = s.at(T - 1);
+  for (const [id] of hit) { const head = new Vector3(0, .12, 0).applyMatrix4(seen.get(`${id} #1`)!).applyMatrix4(deck); if (!fateAt(r, id, T)!.burst) continue; burst++; assert.ok(Math.abs(head.x) < dims[0] / 2 + .1 && Math.abs(head.z) < dims[2] / 2 + .1, `${id} bursts ${(Math.abs(head.z) - dims[2] / 2).toFixed(2)} m in front of the deck`); }
+  assert.ok(burst > 1, `${burst} heads burst`); s.painter.dispose();
 });

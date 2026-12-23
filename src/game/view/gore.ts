@@ -98,7 +98,7 @@ const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the b
 const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
 
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
-export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number, /** what hit them hangs on ropes: see hangs */ hung = false): Fate {
+export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number, /** what hit them hangs on ropes: see hangs */ hung = false, /** a deck that misses their head: see beside */ misses = false): Fate {
   const f: Fate = { tick: w.tick, yaw: w.yaw, flat: 0, broken: {}, cues: [] }, r = (i: number) => hash(key, i), t = w.tick;
   const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, beast = victim === 'bear' || victim === 'zombear', big = victim === 'troll' || beast /* too thick to be halved, and only a heavy edge goes through a limb */, club = by?.type === 'troll' || by?.type === 'golem' || by?.type === 'dornak';
   const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = f.flat && !(l === limb && by?.kind === 'log') || f.flung && l !== limb && l[0] === 'l' ? Infinity : t; }; // the leg a log rolls into goes at once, those of whoever is sent flying as he comes down on them
@@ -113,7 +113,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     if (w.part === 'head') { if (r(1) < 0.62 && by?.kind !== 'log') { if (beast) f.off = 'head'; else f.burst = true; } else f.neck = t; } // a log on the ground does not reach a head
     else if (!beast && w.part === 'body' && by?.kind === 'boulder' && r(4) < 0.12) f.burst = true;
     // a deck lands on the heads first. A log comes along the ground and has only the legs
-    else if (!beast && deck && r(4) < 0.3) f.burst = true;
+    else if (!beast && deck && !misses && r(4) < 0.3) f.burst = true;
     else if (limb && r(1) < 0.4 && !(by?.kind === 'log' && limb.startsWith('arm'))) f.off = limb;
     if (victim !== 'troll' && victim !== 'zombear' && w.part !== 'head' && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = (deck ? 0.7 : 0.56) + (deck ? 0.12 : 0.2) * r(2);
     if (f.flat) f.slow = deck ? 0 : by?.kind === 'log' ? 6 : 2;
@@ -208,6 +208,11 @@ const P = new Float32Array(POSE);
 const ground = (d: readonly number[]) => P[1] - d[0] - d[1] * Math.abs(1 - 2 * (P[3] ** 2 + P[5] ** 2));
 /** Whether a log that hits someone is well off the ground, on its ropes. */
 const hangs = (r: Recording, slot: number, by: number, tick: number) => { const fi = frameAt(r, tick); if (r.bodies[by].kind !== 'log' || !pose(r, slot, tick, fi, P)) return false; const low = P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1]; return pose(r, by, tick, fi, P) && P[1] - low > .9 && P[1] - low < 2.4; };
+/** A deck comes down beside someone's head: its edge takes them in the back and leaves the head alone. A head is a little ahead of the feet. */
+const beside = (r: Recording, slot: number, by: number, tick: number) => {
+  const fi = frameAt(r, tick - 1), b = r.bodies[by]; if (b.kind !== 'board' || !pose(r, slot, tick - 1, fi, P)) return false; const x = P[0] + .3 * (P[3] * P[5] + P[6] * P[4]), z = P[2] + .15 * (1 - 2 * (P[3] * P[3] + P[4] * P[4])); if (!pose(r, by, tick - 1, fi, P)) return false;
+  const e = 2 * (P[3] * P[5] + P[6] * P[4]), c = 1 - 2 * (P[3] * P[3] + P[4] * P[4]), dx = x - P[0], dz = z - P[2]; return Math.abs(dx * c - dz * e) > b.dims[0] / 2 + .05 || Math.abs(dx * e + dz * c) > b.dims[2] / 2 + .05;
+};
 interface Known { down: number; /** water breaks nothing */ wet: boolean; wound?: Wound; fate?: Fate; /** frames read when the landing was last looked for */ read: number; /** and when the ground under it was */ sunk?: number }
 const known = new WeakMap<Recording, Map<string, Known>>();
 /** How someone met their end, or nothing while they live and after an arrow or a burn. */
@@ -219,7 +224,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   if (!k || k.down !== down || k.wound !== wound) {
     let why = '', by = wound?.by; for (let i = since(r.events, down); i < r.events.length && r.events[i].tick === down; i++) { const e = r.events[i]; if (e.type === 'down' && e.id === id) { why = e.inferred ?? ''; by ??= e.other; } }
     const killer = ix.slot.get(by ?? ''), w = wound ?? { tick: down, part: 'body' as const, how: 'spike' as const, yaw: 0 };
-    all.set(id, k = { down, wound, read: 0, wet: /moat|water/.test(why), fate: fateOf(tornOff(r, id, down).some(l => l.off === w.part) ? { ...w, part: 'body' } : w /* what is gone cannot come off again */, killer === undefined ? undefined : r.bodies[killer], why, type, down * 31 + slot, killer !== undefined && w.how === 'blow' && hangs(r, slot, killer, down)) });
+    all.set(id, k = { down, wound, read: 0, wet: /moat|water/.test(why), fate: fateOf(tornOff(r, id, down).some(l => l.off === w.part) ? { ...w, part: 'body' } : w /* what is gone cannot come off again */, killer === undefined ? undefined : r.bodies[killer], why, type, down * 31 + slot, killer !== undefined && w.how === 'blow' && hangs(r, slot, killer, down), killer !== undefined && beside(r, slot, killer, down)) });
   }
   const f = k.fate!, m = f.maul;
   if (undead && !parted(f)) return; // it is not held up by its bones: whole, it only drops

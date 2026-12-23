@@ -352,11 +352,19 @@ export class Particles {
       (.4 + t.power * .35) * scale, .13 + t.power * .08 + (bare ? .42 : 0), .3, .54 + t.power * .14);
     if (t.stone && t.power > 1) { this.chips(p, s, k, t.power * 3, t.p[1] < .8 ? cDUST : cSTONE, 1.6 + t.power, .038); if (t.p[1] >= .8) this.sparks(p, s, k, 6, cMORTAR, 3.5, 0.35); /* no sparks off grass */ }
   }
+  /** Whether anybody lies dead about there. */
+  private dead(r: Recording, tick: number, x: number, z: number) {
+    const ix = indexOf(r); for (const [id, down] of ix.down) { const f = down < tick && fateAt(r, id, tick); if (f && f.at && Math.hypot(f.at[0] - x, f.at[2] - z) < 1.4) return true; } return false;
+  }
   /** A deck that comes down flat drives the dust out from under its edges all the way round: from its middle nobody would see it. */
   private rim(r: Recording, t: Thump, tick: number) {
     const { dims } = r.bodies[t.slot], p = this.buf, s = (tick - t.tick) / HZ, k = t.tick * 23 + t.slot; if (s > 1.7 || !pose(r, t.slot, t.tick, frameAt(r, t.tick), p)) return; BQ.set(p[3], p[4], p[5], p[6]);
+    const tip = Math.abs(BV.set(1, 0, 0).applyQuaternion(BQ).y) * dims[0] / 2 + Math.abs(BV.set(0, 0, 1).applyQuaternion(BQ).y) * dims[2] / 2; // how far its lowest corner hangs below its middle
     for (let j = 0; j < 12; j++) { const a = j * Math.PI / 6, c = Math.cos(a), d = Math.sin(a), m = 1 / Math.max(Math.abs(c), Math.abs(d)); BV.set(c * m * (dims[0] / 2 + .1), 0, d * m * (dims[2] / 2 + .1)).applyQuaternion(BQ);
-      this.dust([p[0] + BV.x, .05, p[2] + BV.z], s, k + j, 3, cDUST, .8, .3, .3, .2, 1.1); }
+      this.dust([p[0] + BV.x, .05, p[2] + BV.z], s, k + j, 3, cDUST, .8, .3, .3, .2, 1.1);
+      // the edge that comes down first drives out most of the dust, and blood if it comes down on the dead
+      const low = Math.max(0, 1 - (tip + BV.y) / .5), l = Math.hypot(BV.x, BV.z) || 1, out = .2 + .7 * (1 - (1 - Math.min(1, s * 1.6)) ** 2); if (low <= 0) continue; this.dust([p[0] + BV.x * (1 + out / l), .05, p[2] + BV.z * (1 + out / l)], s, k + j + 40, 3 * low, cDUST, .6, .4, .4, .35, 1);
+      if (this.gore && s < 1.5 && this.dead(r, t.tick, p[0] + BV.x, p[2] + BV.z)) this.chips([p[0] + BV.x, .12, p[2] + BV.z], s, k + j + 60, 12 * low, cBLOOD, 1.6, .045, BV.x / l * 1.6, .7, BV.z / l * 1.6); }
   }
   /** One filmed flame standing on x, y, z. w is half its width, look picks the sheet and which way round, u runs through the loop. */
   private flame(x: number, y: number, z: number, w: number, alpha: number, look: number, u: number, wx: number, wz: number) {
@@ -578,7 +586,9 @@ export class Particles {
   }
   play(r: Recording, tick: number, ghost = 0) {
     this.tracks(r, tick); this.brakes(r, tick);
-    if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
+    const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
+    for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with
+    if (this.gore) this.blood(r, tick); i = since(ix.loud, tick - 160);
     for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
@@ -602,7 +612,7 @@ export class Particles {
     for (i = since(ix.treads, tick - 120); i < ix.treads.length; i++) { const t = ix.treads[i]; if (t.tick > tick) break; this.tread(t, (tick - t.tick) / HZ, t.tick * 19 + t.slot); }
     this.stonework(r, tick);
     if (r.scenario.moats?.length) this.wakes(r, tick);
-    for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot, r.bodies[t.slot]?.id.startsWith('limb-')); if (flops(r, t)) this.rim(r, t, tick); }
+    for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot, r.bodies[t.slot]?.id.startsWith('limb-')); }
     if (!this.reduced) for (i = since(ix.rolls, tick - 126); i < ix.rolls.length; i++) { const t = ix.rolls[i]; if (t.tick > tick) break; const s = (tick - t.tick) / HZ, k = t.tick * 13 + t.slot; this.dust(t.p, s, k, 5 + t.power * 6, cDUST, 0.5 + t.power * 0.7, 0.42 + t.power * 0.6, 0.42 + t.power * 0.3, 0.7); if (t.power > 0.15) this.chips(t.p, s, k, 4, cDUST, 1.4 + t.power, 0.035); }
     const fi = frameAt(r, tick); for (const b of r.bodies) if (b && b.kind === 'boulder' && alive(b, tick)) for (let j = 1; j < 9; j++) { // a pale streak behind a flying stone
       const f = r.frames[fi - j], g = r.frames[fi - j + 1], o = b.slot * STRIDE; if (!f || !g || b.slot >= f.n || f.tick < b.born) break; const x = f.xf[o] / QP, y = f.xf[o + 1] / QP, z = f.xf[o + 2] / QP, vx = g.xf[o] / QP - x, vy = g.xf[o + 1] / QP - y, vz = g.xf[o + 2] / QP - z; if (vx * vx + vy * vy + vz * vz < 0.12) continue;
