@@ -1,4 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import { SWIM } from '../../sim/zombear.ts';
 import { HOLD, STUMPS, fateAt, parted, partHeight, tossed, type Fate } from './gore.ts';
 import { grounded } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
@@ -144,7 +145,7 @@ export class Particles {
     const g = cols === cBLOOD ? 13 : 4.9; // and heavy ones
     n = Math.ceil(n * this.density * (this.reduced ? .2 : 1)); for (let i = 0; i < n; i++) {
       const life = 0.7 + hash(key, i * 5) * 1.3; if (s > life) continue; const a = hash(key, i * 5 + 1) * 6.283, k = v * (0.3 + hash(key, i * 5 + 2) * 0.9), vy = v * (0.25 + hash(key, i * 5 + 3) * 0.85) + dy, vx = Math.cos(a) * k * 0.6 + dx, vz = Math.sin(a) * k * 0.6 + dz;
-      let t = s, y = p[1] + vy * s - g * s * s; if (y < GROUND) { t = (vy + Math.sqrt(vy * vy + 4 * g * Math.max(0, p[1] - GROUND))) / (2 * g); y = GROUND; }
+      let t = s, y = p[1] + vy * s - g * s * s; if (y < GROUND) { if (p[1] < 0) continue; /* out of the water and back into it */ t = (vy + Math.sqrt(vy * vy + 4 * g * Math.max(0, p[1] - GROUND))) / (2 * g); y = GROUND; }
       if (this.fragments >= (this.reduced ? 12 : this.gore ? 340 : 96)) return;
       this.fragments++;
       this.put(CHIP, p[0] + vx * t, y, p[2] + vz * t, size * (0.5 + hash(key, i * 5 + 4)), cols[i % cols.length], Math.min(1, (life - s) * 4), 0, i + (t < s ? 0 : s * 9 * (i % 2 ? 1 : -1)), i % 3);
@@ -241,7 +242,7 @@ export class Particles {
           this.dust(p, s, k, 7, cDUST, .48, .4, .42, .68, .65);
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
-      case 'splash': this.splash(p, s, k, 1); break;
+      case 'splash': this.splash(p, s, k, e.id.startsWith('zombear') ? e.power ?? 1 : 1); break;
       case 'slam': this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
@@ -249,7 +250,7 @@ export class Particles {
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'wrecked': this.dust(p, s, k, 22, cDUST, 2.2, 1.2, 0.5, 0.9, 2.4); this.chips(p, s, k, 40, cWOOD, 5, 0.09); break;
       case 'trap': this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
-      case 'down': this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
+      case 'down': if (p[1] > 0) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;
@@ -271,6 +272,15 @@ export class Particles {
   private drop(r: Recording, id: string, tick: number) {
     const at = grounded(r, id), slot = indexOf(r).slot.get(id); if (at === undefined || tick < at || !pose(r, slot!, at, frameAt(r, at), this.buf)) return;
     this.dust([this.buf[0], Math.max(.1, this.buf[1] - .6), this.buf[2]], (tick - at) / HZ, at * 7, 14, cDUST, 1.9, .8, .5, .4, 1.4);
+  }
+  /** Water runs out of its coat after it has climbed out, wherever it goes by then. */
+  private runoff(r: Recording, id: string, out: number, tick: number) {
+    const slot = indexOf(r).slot.get(id)!, few = this.reduced ? 3 : 1;
+    for (let at = Math.max(out, tick - 32); at <= Math.min(tick, out + 120); at++) for (let i = 0; i < 3; i++) {
+      const k = at * 7 + i, s = (tick - at) / HZ; if (k % few || hash(k, 1) < (at - out) / 120 || !pose(r, slot, at, frameAt(r, at), this.buf)) continue;
+      const q = this.buf, f = 2 * Math.atan2(q[4], q[6]), a = (hash(k, 2) - .5) * 1.9, b = (hash(k, 3) - .5) * .8, y = q[1] - .05 + .25 * hash(k, 4) - 4.9 * s * s; if (y < q[1] - .72) continue;
+      this.put(SPARK, q[0] + Math.sin(f) * a + Math.cos(f) * b, y, q[2] + Math.cos(f) * a - Math.sin(f) * b, .014 + .014 * hash(k, 5), cWATER[k % 2], .8, 0, 0, 0, 0, -9.8 * s, 0, .016);
+    }
   }
   private tread(t: Thump, s: number, k: number) {
     if (t.water) return this.splash(t.p, s, k, 1.2);
@@ -484,7 +494,7 @@ export class Particles {
   play(r: Recording, tick: number, ghost = 0) {
     this.tracks(r, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); }
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); if (e.type === 'splash' && e.power === SWIM.leave && e.id.startsWith('zombear')) this.runoff(r, e.id, e.tick, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;

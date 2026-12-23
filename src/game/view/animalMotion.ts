@@ -6,7 +6,9 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, THUD, rot, savage, stand, thrown } from './zombearMotion.ts';
+import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, stand, thrown } from './zombearMotion.ts';
+import { inRect } from '../../sim/model.ts';
+import { sole } from './contact.ts';
 import { Ground } from './zombearGround.ts';
 import { PawTrack } from './beastGait.ts';
 import type { Noise } from './gait.ts';
@@ -266,10 +268,10 @@ export class AnimalMotion {
       for (let i = 2; i < 4; i++) { const w = step(t, i * 9 - 8, i * 9 + 6) * (grip ? 1 : 0); move(i, clamp(gap0 - 1.32, -.3, .3) * w * fade, .07); }
     }
 
-    const busy = Math.min(1, attack + pull + held * .5);
+    const busy = Math.min(1, attack + pull + held * .5), wet = undead && live ? this.wet(r!, b, a) * (1 - fold) : 0;
     const at = (mx: number, mz: number, thrash = 1) => {
       carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
-      if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick)); }
+      if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick) * (1 - wet)); paddle(p, rig, tick, seed, wet, wet && this.sinking(r!, b, a, tick)); }
       if (last && active > .5) {
         // The hurt leg is held up at rest. On the move it is snatched off the ground and the head jerks as it lands.
         const i = LEGS.indexOf(last.part as typeof LEGS[number]), q = travel.paw[i], front = i < 2, on = s(travel.speed, .06, .5);
@@ -351,8 +353,8 @@ export class AnimalMotion {
     }
     const stamp = this.stance(now, rig, k, b, a, tick, seed, r, idx, ws, gore);
     if (wild(b) && !(way && tick >= way.tick && tick <= way.end) && r && !dead) {
-      const track = this.track(k, rig, b.slot, seed, r); let on = 0;
-      track.out.paw.forEach((q, i) => { if (q.air >= 0) return; on |= 1 << i; if (!(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: k, x: q.x, y: floor, z: q.z, speed: track.out.speed }); });
+      const track = this.track(k, rig, b.slot, seed, r), swims = this.undead && live && this.wet(r, b, a) > 0; let on = 0;
+      track.out.paw.forEach((q, i) => { if (q.air >= 0) return; on |= 1 << i; if (!swims && !(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: k, x: q.x, y: floor, z: q.z, speed: track.out.speed }); });
       track.stood = on;
     }
     if (live) this.bridge(rig, k, b, tick, seed, r, idx, ws, gore, dead ? down : undefined);
@@ -402,6 +404,10 @@ export class AnimalMotion {
   }
   /** The zombie bear goes on for a moment after it is dead. Off a wall it falls at once, and settles as it reaches the ground. */
   private late(r: Recording, b: BodyMeta, down: number, age: number) { const h = this.climbs.hung(r, b, down); return h ? Math.max(1e-3, age - Math.max(0, h.long - .2)) : pose(r, b.slot, down - 3, frameAt(r, down - 3), self) && Math.floor(self[8] + .001) === ANIM.climb ? age : Math.max(0, age - LATE); }
+  /** 0 on dry land, 1 where the water carries it. */
+  private wet(r: Recording, b: BodyMeta, a: Float32Array) { return r.scenario.moats?.some(m => inRect(m, a[0], a[2])) ? s(-sole(a, b.dims), .2, 1) : 0; }
+  /** How steeply it goes down into the water, up to 1. */
+  private sinking(r: Recording, b: BodyMeta, a: Float32Array, tick: number) { return pose(r, b.slot, tick - 6, frameAt(r, tick - 6), self) ? s(self[1] - a[1], .1, .45) : 0; }
   /** 1 while it drops through the air. */
   private falling(r: Recording, slot: number, tick: number) {
     if (!pose(r, slot, tick, frameAt(r, tick), self)) return 0; const y = self[1];

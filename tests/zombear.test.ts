@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RAPIER, D, yard, posts, stones, man, Simulation } from './people.lab.ts';
 import { BEAR, creatures } from '../src/sim/armies.ts';
-import { fallHurts, human, type ClawLink } from '../src/sim/zombear.ts';
+import { SWIM, fallHurts, human, swims, type ClawLink } from '../src/sim/zombear.ts';
 import { HZ, type Exchange } from '../src/sim/tune.ts';
 import { bench, blank, stock } from '../src/game/designer.ts';
 import { newSurvival, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
@@ -17,6 +17,7 @@ function scene(bp: Blueprint, x = 0, z = 6, o: Partial<Scenario> = {}, go = (_s:
 }
 /** Every blow from here on, as it is told to the recording. */
 function cues(s: Simulation) { const out: Exchange[] = [], tell = s.exchange.bind(s); s.exchange = e => { out.push(e); tell(e); }; return out; }
+const moat = (z0: number, z1: number) => [{ x0: -10, x1: 10, z0, z1 }], dead = (s: Simulation, id: string) => s.units.find(id)!.hp <= 0;
 const link = (u: Person) => u.climb?.link as ClawLink | undefined;
 
 test('it is the size of the home bear, far faster than a zombie, and nothing frightens it', () => {
@@ -100,9 +101,9 @@ test('several bears take their own stretch of the wall', () => {
   } finally { s.free(); }
 });
 
-test('it does not climb out of or over water', () => {
-  const bp = D('timber', stones(4)); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 4, { moats: [{ x0: -10, x1: 10, z0: -1.9, z1: -.9 }] });
-  try { run(s, 420); assert.ok(u.z > -1 && u.hp === u.maxHp, `at ${u.z.toFixed(1)} with ${u.hp}`); } finally { s.free(); }
+test('a ditch in front of a wall is one more thing to get over', () => {
+  const bp = D('timber', stones(4)); man(bp, 'mason', 0, -6); const { s } = scene(bp, 0, 4, { moats: [{ x0: -10, x1: 10, z0: -1.9, z1: -.9 }] });
+  try { run(s, 900, () => dead(s, 'mason-1')); assert.ok(dead(s, 'mason-1')); } finally { s.free(); }
 });
 
 test('its blow has the strength of a bear, lands at 55 percent of the swing, and it pins nobody', () => {
@@ -207,9 +208,57 @@ test('two bears after the same person keep out of each other', () => {
   } finally { s.free(); }
 });
 
-test('with water all round the yard it goes up and down the bank', () => {
-  const bp = D('timber', []); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 6, { moats: [{ x0: -10, x1: 10, z0: 1.5, z1: 3 }] });
-  try { run(s, 240); let lo = 9, hi = -9, still = 0; run(s, 900, () => { lo = Math.min(lo, u.x); hi = Math.max(hi, u.x); if (Math.hypot(u.vx, u.vz) < .15) still++; return false; }); assert.equal(u.mem.lost, 1); assert.ok(u.z > 3); assert.ok(hi - lo > 2, `only ${(hi - lo).toFixed(1)} m of the bank`); assert.ok(still < 500, `stood still ${still} of 900 ticks`); }
+test('it swims a moat all round the yard and gets the one inside, at a third of its pace', () => {
+  const bp = D('timber', []); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 9, { moats: moat(0, 5) });
+  try {
+    let dry = 0, wet = 0, says = ''; run(s, 900, () => { const v = Math.hypot(u.vx, u.vz); if (swims(s.units, u)) { if (u.z > 1 && u.z < 4) wet = Math.max(wet, v); if (!u.climb) says = u.reason; } else if (u.z > 5) dry = Math.max(dry, v); return dead(s, 'mason-1'); });
+    assert.ok(dead(s, 'mason-1')); assert.equal(says, 'Swimming across'); assert.ok(wet > .2 * dry && wet < .4 * dry, `${wet.toFixed(2)} m/s in the water, ${dry.toFixed(2)} on land`);
+    assert.deepEqual(s.drain().events.filter(e => e.type === 'splash' && !/still/.test(e.observed)).map(e => e.observed), ['Zombie bear 01 is swimming across', 'Zombie bear 01 came out of the water']);
+  } finally { s.free(); }
+});
+
+test('it takes a bridge when that is not much longer, and swims when it is', () => {
+  for (const [x, wades] of [[0, false], [-9, true]] as const) {
+    const bp = D('timber', []); man(bp, 'mason', x, -6); const { s, u } = scene(bp, x, 6, { moats: [{ x0: -14, x1: 1, z0: 0, z1: 3 }, { x0: 2.5, x1: 14, z0: 0, z1: 3 }], terrain: [] });
+    try { let wet = false; run(s, 900, () => { wet ||= swims(s.units, u); return u.z < -2; }); assert.ok(u.z < -2, 'it is over'); assert.equal(wet, wades, `from x ${x}`); } finally { s.free(); }
+  }
+});
+
+test('it mauls nobody from the water, only once it is out', () => {
+  const bp = D('timber', []); man(bp, 'mason', 0, -.6); const { s, u } = scene(bp, 0, 6, { moats: moat(0, 4) });
+  try {
+    const g = s.units.find('mason-1')!, told = cues(s); let wet = 0, close = 0; g.maxHp = g.hp = 50; s.units.root(g, 5);
+    run(s, 900, () => { g.x = 0; g.b.rb.setTranslation({ x: 0, y: g.y, z: -.6 }, true); if (swims(s.units, u)) { if (Math.hypot(u.x - g.x, u.z - g.z) < 1.6) close++; wet = told.filter(e => e.from === u.b.slot).length; } return g.hp < 50; });
+    assert.ok(close > 5, `${close} ticks within its reach`); assert.equal(wet, 0); assert.ok(g.hp < 50 && !swims(s.units, u));
+  } finally { s.free(); }
+});
+
+test('it climbs a wall straight out of the water', () => {
+  const bp = D('timber', stones(4)); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 5, { moats: moat(-2, 2) });
+  try { let foot = 9; run(s, 1200, () => { const l = link(u); if (l?.legs.includes('up')) foot = Math.min(foot, l.via[0][1]); return dead(s, 'mason-1'); }); assert.equal(foot, SWIM.feet); assert.ok(dead(s, 'mason-1')); } finally { s.free(); }
+});
+
+test('it can be killed in the water, and sinks to the bottom like the rest', () => {
+  const bp = D('timber', []); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 7, { moats: moat(0, 5) });
+  try {
+    run(s, 600, () => u.z < 2.5); assert.ok(swims(s.units, u)); s.units.hurt(u, 1, 'archer-1', 'an arrow', 'arrow'); assert.notEqual(u.state, 'fallen'); s.units.hurt(u, 99, 'archer-1', 'an arrow', 'arrow'); assert.equal(u.state, 'down');
+    run(s, 300); const p = u.b.rb.translation(); assert.ok(p.y < -.7 && p.y > -1.6, `lies at ${p.y.toFixed(2)}`); assert.ok(p.z > 0 && p.z < 5); assert.ok(Math.hypot(...Object.values(u.b.rb.linvel())) < .1);
+  } finally { s.free(); }
+});
+
+test('a bear that burns is put out by the water', () => {
+  const bp = D('timber', []); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 7, { moats: moat(0, 5) });
+  try { u.maxHp = u.hp = 99; run(s, 600, () => u.z < 5.4); u.b.fire = 1; run(s, 200); assert.equal(u.b.fire, 0); } finally { s.free(); }
+});
+
+test('nobody else learns to swim from it', () => {
+  const bp = D('timber', []); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 7, { moats: moat(0, 3) }, s => { for (const [k, x] of [['footman', -2], ['zombie', 2], ['orc', -1]] as const) s.units.recruit(k, x, 7); });
+  try { run(s, 900, () => dead(s, 'mason-1')); assert.ok(u.z < 0); for (const o of s.units.list) if (o.side === 'raid' && o !== u) assert.ok(o.z > 2.9 && o.y > 0, `${o.id} at ${o.z.toFixed(1)}`); } finally { s.free(); }
+});
+
+test('with no way in at all it still goes up and down outside', () => { // a ditch it has no room to swim in
+  const bp = D('timber', []); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 6, { moats: moat(1.5, 2) });
+  try { run(s, 240); let lo = 9, hi = -9, still = 0; run(s, 900, () => { lo = Math.min(lo, u.x); hi = Math.max(hi, u.x); if (Math.hypot(u.vx, u.vz) < .15) still++; return false; }); assert.equal(u.mem.lost, 1); assert.ok(u.z > 2); assert.ok(hi - lo > 2, `only ${(hi - lo).toFixed(1)} m of the bank`); assert.ok(still < 500, `stood still ${still} of 900 ticks`); }
   finally { s.free(); }
 });
 

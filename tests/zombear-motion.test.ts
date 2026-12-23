@@ -163,3 +163,16 @@ test('a blow with the jaws comes with one paw over the top, and the back works i
   const run = await killed('zombear', path('zombear', 700, t => [0, t * 5 / 60, 0, ANIM.move]), 690), at = (n: string) => run.joint(run.mesh.skeleton.bones.findIndex(b => b.name === n)); let near = 9, far = 0; for (let t = 300; t < 420; t++) { run.draw(t); const d = at('chest').distanceTo(at('thighL').lerp(at('thighR'), .5)); near = Math.min(near, d); far = Math.max(far, d); }
   assert.ok(far - near > .06, `its back works by ${((far - near) * 100).toFixed(1)} cm`);
 });
+
+test('it swims with its head and back out and its paws under, without a jump, and the same from cold', async () => {
+  const bp = D('timber', []); man(bp, 'mason', 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200, moats: [{ x0: -10, x1: 10, z0: 0, z1: 5 }] })), r = newRecording(1, bp, s.s);
+  try { for (let i = 0; i < 95; i++) s.step(); s.units.recruit('zombear', .4, 8); for (let i = 1; i <= 600; i++) { s.step(); if (i % 90 === 0) applyTest(r, { data: s.drain() } as Parameters<typeof applyTest>[1], true); } } finally { s.free(); }
+  const v = await drawn(r), [into, out] = [/swimming across/, /out of the water$/].map(q => r.events.find(e => q.test(e.observed))!.tick), seen = new Map<number, number[]>(), bones = () => PAWS.concat('head').map(n => v.joint(n));
+  let was: T.Vector3[] = [], jump = 0;
+  for (let t = into - 40; t < out + 90; t++) {
+    v.draw(t); const now = bones(); if (was.length) now.forEach((p, i) => { jump = Math.max(jump, p.distanceTo(was[i])); }); was = now; if (t % 29 === 0) seen.set(t, now.flatMap(p => p.toArray()));
+    if (t > into + 40 && t < out - 5) { assert.ok(now[4].y > -.35, `head at ${now[4].y.toFixed(2)}, tick ${t}`); for (const p of now.slice(0, 4)) assert.ok(p.y < -.35 && p.y > -1.75, `paw at ${p.y.toFixed(2)}, tick ${t}`); }
+  }
+  assert.ok(jump < .35, `${jump.toFixed(2)} m in one tick`);
+  for (const [t, want] of [...seen].reverse()) { v.draw(t, new AnimalMotion()); bones().flatMap(p => p.toArray()).forEach((q, i) => assert.ok(Math.abs(q - want[i]) < 1e-3, `tick ${t}`)); }
+});
