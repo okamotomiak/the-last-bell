@@ -89,10 +89,11 @@ export function rideOver(root: Matrix4, trunk: Matrix4, logs: Trunks, K: number)
   KNEE.copy(CHEST).add(up).sub(HIP).sub(FOOT); turn(trunk, H, KNEE);
   for (const m of [root, trunk]) { m.elements[12] += FOOT.x; m.elements[13] += FOOT.y; m.elements[14] += FOOT.z; }
 }
-/** Broken bone never sticks into the log that broke it: one that would point at a log close by leans along it and out instead. */
+/** Broken bone never sticks into the log that broke it: one that would point at a log close by leans along it and out instead, the less the further off the log is, or it would snap round as that rolls away. */
 export function shunned(m: Matrix4, logs: Trunks) {
   for (let n = 0; n < logs.n; n++) {
-    const o = logs.list[n], e = m.elements; if (!reach(o, m)) continue; A.set(o.ax, o.ay, o.az); B.set(e[12] - o.x, e[13] - o.y, e[14] - o.z); B.addScaledVector(A, -B.dot(A)); if (B.length() > o.r + .35) continue;
-    G.set(-e[4], -e[5], -e[6]).normalize(); H.copy(G); const in2 = G.dot(B.normalize()); if (in2 < .35) turn(m, H, G.addScaledVector(B, .35 - in2));
+    const o = logs.list[n], e = m.elements; if (!reach(o, m)) continue; A.set(o.ax, o.ay, o.az); B.set(e[12] - o.x, e[13] - o.y, e[14] - o.z); const a = B.dot(A); B.addScaledVector(A, -a);
+    const near = Math.min(1, (o.r + .75 - B.length()) / .5, (o.half + .4 - Math.abs(a)) / .3); if (near <= 0) continue;
+    G.set(-e[4], -e[5], -e[6]).normalize(); H.copy(G); const in2 = G.dot(B.normalize()); if (in2 < .35) turn(m, H, G.addScaledVector(B, (.35 - in2) * near));
   }
 }

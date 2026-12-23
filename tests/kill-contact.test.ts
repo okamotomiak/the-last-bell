@@ -611,6 +611,8 @@ test('a bone that breaks through is a short stump that points away from the log,
   const { r, t: T, f } = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst && f.broken.legL && f.broken.legR), s = studio(r), at = new Float32Array(POSE); let n = 0;
   for (let t = T; t < T + 60; t++) { const seen = s.at(t), end = Math.max(f.broken.legL!, f.broken.legR!); if (t < end + 10 || !pose(r, 1, t, frameAt(r, t), at)) continue;
     for (const k of ['a shard', 'a shard 2']) { const m = seen.get(k); if (!m) continue; const from = spot(m, 0, -.05), to = spot(m, 0, -.15), d = (p: Vector3) => Math.hypot(p.y - at[1], p.z - at[2]); n++; if (d(from) < .45) assert.ok(d(to) > d(from) - .02, `${t - T}: it points into the log`); } }
+  const bones = ['a shard', 'a shard 2'].map(() => undefined as Vector3 | undefined); // and it does not snap round as the log rolls away from it
+  for (let t = T + 30; t < T + 120; t++) { const seen = s.at(t); ['a shard', 'a shard 2'].forEach((k, i) => { const m = seen.get(k); if (!m) return; const to = new Vector3(0, 1, 0).transformDirection(m); if (bones[i]) assert.ok(to.angleTo(bones[i]!) < .2, `${t - T}: the bone turns ${to.angleTo(bones[i]!)} in a tick`); bones[i] = to; }); }
   assert.ok(n > 5, 'no bone to be seen'); const bone = (s.p.people as never as { b: Record<string, { mesh: { geometry: { boundingBox: { min: Vector3 } | null; computeBoundingBox(): void } } }> }).b.shard.mesh.geometry; bone.computeBoundingBox(); const long = -bone.boundingBox!.min.y; assert.ok(long < .17, `${long} m of bone`);
   const cracks = f.cues.filter(c => c[1] === 'bone').map(c => c[0]); assert.ok(cracks.length && cracks[0] <= T + 8, `the bone cracks ${cracks.map(c => c - T)} ticks after the log is at him`);
 });
