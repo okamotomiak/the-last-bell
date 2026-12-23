@@ -1,6 +1,7 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
 import { creatures, readArmy, withDornaks, type Army } from './armies.ts';
 import { hash } from './math.ts';
+import { ALONE } from './dornak.ts';
 import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
@@ -220,7 +221,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   let intact = result.frameIntact ?? true;
   for (const e of events) {
     if (e.tick > tick) continue;
-    if ((e.type === 'down' && RAIDER.test(e.id)) || (e.type === 'retreat' && e.id.startsWith('dornak-'))) down.add(e.id); // a Dornak that walks home is beaten
+    if ((e.type === 'down' && RAIDER.test(e.id)) || (e.type === 'retreat' && e.id.startsWith('dornak-') && e.inferred === ALONE)) down.add(e.id); // a Dornak that lost its riders is beaten, one that let them down is not
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RAPIER, D, yard, posts, stones, man, Simulation } from './people.lab.ts';
 import { DORNAK_PRICE, dornaksIn, withDornaks } from '../src/sim/armies.ts';
-import { aboard, BUCKLES, DECK, DEED, DORNAK_POSE, FALLS, LANDS, LIES, POSTS, scaled } from '../src/sim/dornak.ts';
+import { aboard, ALONE, BUCKLES, DECK, DEED, DORNAK_POSE, FALLS, LANDS, LIES, POSTS, scaled } from '../src/sim/dornak.ts';
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
-import { newSurvival, preview, survivalScenario } from '../src/sim/survival.ts';
+import { applyResult, newSurvival, preview, survivalScenario } from '../src/sim/survival.ts';
 import type { Person } from '../src/sim/units.ts';
 import type { Blueprint, Scenario, V3 } from '../src/sim/model.ts';
 
@@ -18,16 +18,17 @@ function stage(bp: Blueprint, x: number, z: number, o: Partial<Scenario> = {}): 
 const on = (s: Simulation, u: Person, x: number, y: number, z: number): V3 => { const c = Math.cos(u.yaw), n = Math.sin(u.yaw); return [u.x + x * c + z * n, s.units.feet(u) + y, u.z - x * n + z * c]; };
 
 for (const [name, bp] of [['wood', () => D('timber', posts())], ['stone', () => D('timber', stones(3), 'mortar')]] as const) test(`it breaks through ${name}, kneels inside and lets three bowmen down who fight on foot`, () => {
-  const { s, u, crew } = stage(bp(), .5, 8);
+  const { s, u, crew } = stage(bp(), .5, 8), wall = s.bp.pieces[0].z;
   try {
     assert.equal(crew.length, 3); assert.ok(crew.every(o => o.type === 'bowman'));
     until(s, () => u.deed?.kind === 'ram', 900); const start = u.deed!.start; assert.equal(u.pose, DORNAK_POSE.ram);
     until(s, () => u.deed?.hit, 200); assert.ok(Math.abs(s.tick - start - DEED.ram * LANDS) < 3, 'a wind-up of over a second before it lands');
     until(s, () => u.deed?.kind === 'kneel', 2400); const broke = s.drain().events.filter(e => (e.type === 'split' || e.type === 'fracture') && e.other === u.id).length;
     assert.ok(broke >= 2 && broke / Number(u.mem.rams) >= .6, `${broke} pieces in ${u.mem.rams} blows`); assert.ok(Number(u.mem.rams) <= 8);
-    assert.equal(aboard(s.units, u).length, 3); const down: number[] = [];
+    assert.equal(aboard(s.units, u).length, 3); assert.ok(u.z < wall - 1.3, `it kneels at ${u.z.toFixed(1)} with the wall at ${wall}`); const down: number[] = [];
     until(s, () => { const n = 3 - aboard(s.units, u).length; while (down.length < n) down.push(s.tick); return n === 3; }, 500);
     assert.ok(down[1] - down[0] > 30 && down[2] - down[1] > 30, 'one after another'); for (const o of crew) assert.ok(s.units.feet(o) < .5 && o.hp === o.maxHp, `${o.id} stands on the ground unhurt`);
+    for (const o of crew) assert.ok(o.z < wall - .3, `${o.id} came down at ${o.z.toFixed(1)}, outside the wall at ${wall}`);
     until(s, () => s.ended, 1800); assert.equal(s.result!.won, false); assert.ok(!s.units.war.reach(u) || u.state === 'retreat');
   } finally { s.free(); }
 });
@@ -56,6 +57,7 @@ test('its crew killed on the way, it calms, holds nothing up, turns and walks ou
   try {
     steps(s, 120); for (const o of crew) s.units.hurt(o, 9, 'archer-1', 'Hit by an arrow', 'arrow'); steps(s, 8);
     assert.equal(u.state, 'retreat'); assert.equal(u.deed?.kind, 'settle'); assert.ok(s.units.done(), 'the wave no longer waits for it'); assert.ok(!u.mem.rams);
+    s.units.recruit('footman', 6, 9).hold = 1e6; // the wave goes on without it
     const z = u.z; until(s, () => u.b.gone, 1600); assert.ok(u.z > z + 1.5, 'it left by the entry'); assert.equal(s.drain().events.filter(e => e.type === 'retreat' && e.id === u.id).length, 1);
   } finally { s.free(); }
 });
@@ -106,7 +108,7 @@ test('killed with its crew aboard it goes down slowly, they are thrown clear, an
   const { s, u, crew } = stage(man(man(D('timber', []), 'knight', 6, -5), 'knight', -6, -5), 0, 5);
   try {
     steps(s, 10); s.units.hurt(u, 99, 'x', 'End'); steps(s, 3); assert.equal(u.state, 'down'); assert.equal(aboard(s.units, u).length, 3, 'still aboard as it buckles');
-    const up = s.rotation(u.b); steps(s, BUCKLES + 20); assert.equal(aboard(s.units, u).length, 0); assert.ok(crew.every(o => o.state !== 'down')); s.units.home.forEach((o, i) => { o.hold = 1e6; const x = i ? 1.7 : -1.7; o.b.rb.setTranslation({ x, y: o.y, z: u.z - .4 }, true); }); steps(s, FALLS - BUCKLES);
+    const up = s.rotation(u.b); steps(s, BUCKLES + 20); assert.equal(aboard(s.units, u).length, 0); assert.ok(crew.every(o => o.state !== 'down')); for (const o of crew) o.hold = 1e6; s.units.recruit('footman', 6, 9).hold = 1e6; s.units.home.forEach((o, i) => { o.hold = 1e6; const x = i ? 1.7 : -1.7; o.b.rb.setTranslation({ x, y: o.y, z: u.z - .4 }, true); }); steps(s, FALLS - BUCKLES);
     assert.equal(s.drain().events.filter(e => e.type === 'slam' && e.id === u.id).length, 1); assert.ok(s.units.home.some(o => o.hp < o.maxHp), 'someone under it was hurt'); assert.ok(Math.abs(up[0]) + Math.abs(up[2]) < .01);
     steps(s, 200); assert.ok(!u.b.gone); const n = LIES - (s.tick - u.since) + 3; steps(s, n); assert.ok(u.b.gone);
   } finally { s.free(); }
@@ -164,4 +166,32 @@ test('a saved village keeps it with the riders it had left', () => {
     const r = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } }))); assert.deepEqual(r.village.raid.map(o => [o.type, o.crew]), [['dornak', 2]]);
     const t = new Simulation(RAPIER, r.blueprint, longScenario(r.village)); try { steps(t, 60); const v = t.units.list.find(o => o.type === 'dornak')!; assert.equal(aboard(t.units, v).length, 2); assert.equal(v.hp, u.hp); assert.equal(t.units.list.filter(o => o.type === 'bowman').length, 2); } finally { t.free(); }
   } finally { s.free(); }
+});
+
+test('one hard blow while the way is open does not hold it up for long', () => {
+  const go = (blow: number) => { const { s, u } = stage(D('timber', []), 0, 8); try { steps(s, 120); if (blow) s.units.hurt(u, blow, 'x', 'Hit by a stone', 'blow'); return until(s, () => u.deed?.kind === 'kneel', 1800); } finally { s.free(); } };
+  const calm = go(0), hurt = go(3); assert.ok(hurt - calm < 200, `${hurt - calm} ticks later than unhurt`);
+});
+
+for (const [name, bp] of [['wood', () => D('timber', posts())], ['stone', () => D('timber', stones(5), 'mortar')]] as const) test(`it turns like a heavy animal in front of ${name}, and does not swing between two pieces of it`, () => {
+  const { s, u } = stage(bp(), -4, 8);
+  try {
+    let was = u.yaw, most = 0; const yaws: number[] = [];
+    for (let i = 0; i < 3000 && u.deed?.kind !== 'kneel'; i++) { s.step(); const d = u.yaw - was, turn = Math.atan2(Math.sin(d), Math.cos(d)); most = Math.max(most, Math.abs(turn)); yaws.push((yaws.at(-1) ?? 0) + turn); was = u.yaw; }
+    assert.ok(most < .0115, `${(most * 60 * 57.3).toFixed(0)} degrees a second`);
+    let swung = 0; for (let i = 60; i < yaws.length; i++) swung = Math.max(swung, Math.abs(yaws[i] - yaws[i - 60])); assert.ok(swung < .7, `${(swung * 57.3).toFixed(0)} degrees within a second`);
+  } finally { s.free(); }
+});
+
+test('calmed inside a closed wall it leaves the standing wall alone at first', () => {
+  const { s, u, crew } = stage(D('timber', posts()), 0, -4.6);
+  s.units.recruit('footman', 6, 9).hold = 1e6; // the wave goes on without it
+  try { steps(s, 5); for (const o of crew) s.units.hurt(o, 9, 'x', 'Hit'); steps(s, 25 * 60); assert.equal(u.state, 'retreat'); assert.equal(u.reason, 'Waiting for a way out'); assert.ok(!u.mem.rams, `${u.mem.rams} blows`); } finally { s.free(); }
+});
+
+test('Survival pays for a Dornak whose riders are beaten, not for one that let them down', () => {
+  const pay = (why?: string) => { const q = { ...newSurvival('normal', 1), wave: 9 }, h = applyResult(q, { won: true, reason: 'x', tick: 3000, events: why ? [{ tick: 2000, type: 'retreat', id: 'dornak-1', inferred: why, contacts: [] }] : [], survey: q.blueprint, frameIntact: true } as never).history.at(-1)!; return [h.earned, h.down]; };
+  const none = pay(), beaten = pay(ALONE); assert.deepEqual(pay('Its riders are down, walking home'), none); assert.equal(beaten[1], none[1] + 1); assert.ok(beaten[0] > none[0]);
+  // and that is what the battle says
+  for (const kill of [true, false]) { const { s, u, crew } = stage(D('timber', []), 0, 8); try { if (kill) for (const o of crew) s.units.hurt(o, 9, 'x', 'Hit'); until(s, () => u.state === 'retreat', 2400); assert.equal(s.drain().events.find(e => e.type === 'retreat' && e.id === u.id)!.inferred === ALONE, kill); } finally { s.free(); } }
 });
