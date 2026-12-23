@@ -45,7 +45,7 @@ export function horde(army: Exclude<Army, 'classic'>, n: number, level: 'easy' |
 }
 
 /** What a Dornak costs a classic wave, its three bowmen included. */
-export const DORNAK_PRICE = 40;
+export const DORNAK_PRICE = 50;
 /** One comes with every third classic wave from the ninth, and two together only from the twenty-fourth. */
 export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
 /** Makes room for them in a wave that is already made up: the engine nearest in price stays at home, then troops, the commonest first. */
