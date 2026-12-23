@@ -1,0 +1,29 @@
+// Whoever is killed on his feet goes down on his knees and then over, drawn from real battles with the shipped models.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { indexOf, newRecording } from '../src/game/recording.ts';
+import { fateAt } from '../src/game/view/gore.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { Simulation } from '../src/sim/sim.ts';
+import { RAPIER } from './lab.ts';
+import { watch } from './over-wall.lab.ts';
+
+for (const yard of ['duel-yard', 'horde-yard'] as const) test(`${yard}: the dying kneel on the ground, not in it and not over it, and do not bob up again`, async () => {
+  const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+  for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free();
+  let kneeling = 0, squats = 0;
+  for (const [who, down] of indexOf(r).down) {
+    if (down > 870 || r.bodies[indexOf(r).slot.get(who)!]?.kind !== 'unit') continue; const f = fateAt(r, who, down + 1); if (f?.half || f?.flat || f?.flung) continue;
+    const w = await watch(r, who); w.painter.people.gore = true; let least = 9, upright = false;
+    for (let t = down - 20; t < down + 75; t++) {
+      const d = w.see(t); if (!d || t <= down) continue; const low = Math.min(...d.knees.map(k => k.y), ...d.boots.map(b => b.y)), up = d.chest.elements[5]; if (t === down + 1) upright = d.hips.y > .6;
+      assert.ok(low > -.075, `${who} is ${low.toFixed(2)} m in the ground at ${t}`); if (!upright) continue;
+      assert.ok(d.hips.y - least < .13, `${who} comes up ${(d.hips.y - least).toFixed(2)} m again at ${t}`); least = Math.min(least, d.hips.y);
+      // hips down and the back upright: on his knees, unless he hangs over his heels
+      if (up > .7 && d.hips.y > .3 && d.hips.y < .52) if (Math.min(d.knees[0].y, d.knees[1].y) < .17) kneeling++; else squats++;
+    }
+    w.painter.dispose();
+  }
+  assert.ok(kneeling > 3 * squats && kneeling > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing`);
+});

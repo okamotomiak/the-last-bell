@@ -23,7 +23,7 @@ const SLOTS = [0, 1, 3, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16];
 const ROW = new Float32Array(SLOTS.length);
 
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
-export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under') {
+export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under', /** something lies on them or has them in its jaws */ held?: unknown) {
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
   const r = (i: number) => hash(Math.round(seed * 9973), i), part = w?.part ?? 'body', how = w?.how ?? 'cut', behind = skull !== 'under' && Math.cos(w?.yaw ?? Math.PI) > .35, arrow = how === 'arrow' || how === 'bolt';
   // how far it has tipped forwards already, and sideways
@@ -64,12 +64,25 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
   else if (arrow) { arm(true, -.68, -.12, -2.02, .75, hold); arm(false, r(4) < .5 ? -.5 : -.95, r(4) < .5 ? -.05 : .8, r(4) < .5 ? -1.9 : -.6, r(4) < .5 ? .7 : 0, hold); }
   else { arm(true, -.3 - .2 * r(4), -.06, -1.42, .95, hold); arm(false, -.22 - .2 * r(5), -.04, -1.55, .95, hold); ROW[1] += .2 * hold; }
   if (dead) { ROW[11] += .3 * Math.sin(t * 9 + seed * 6) * (1 - seg(t, .3, .9)); ROW[13] -= .4 * r(11); }
+  if (skull !== 'under' && !held) kneel(e, t, r, limp, skull === 'gone' ? .08 : 0, part === 'legR' ? 11 : part === 'legL' ? 13 : r(12) < .5 ? 11 : 13, upright);
   // the recording knows only the world, the joints hang from a body that tips
   ROW[1] -= pitch; ROW[3] -= .7 * side; ROW[11] -= pitch; ROW[13] -= pitch;
   const k = upright * seg(t, 0, .2); for (let n = 0; n < SLOTS.length; n++) J[SLOTS[n]] = mix(J[SLOTS[n]], ROW[n], k);
   J[HW] *= 1 - k;
 }
 
+/** The battle keeps some standing for a second after their death. Nobody waits for the fall crouched over his heels: the knees give, first the one and then the other, come down on the
+    ground with the shins behind them, and there he sinks together until he tips. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
+function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: boolean, late: number, first: number, upright: number) {
+  const up = e[5] / Math.hypot(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */, k = low * (1 - seg(Math.hypot(e[1], e[9]), .4, .95)), folded = low * seg(up, .05, .5); t -= late; if (folded <= 0 || t <= 0) return;
+  const down = seg(t, 0, .24) * k, sunk = seg(t, .3, 1.1) * (.35 + .4 * r(14)), way = first === 11 ? -1 : 1, slack = seg(t, .3, .7) * k, set = (i: number, v: number, by = down) => { ROW[i] = mix(ROW[i], v, by); };
+  set(0, -.36 - .16 * sunk); set(1, .16 + .5 * sunk + .12 * r(15)); set(2, way * .12 + .4 * ROW[2]); set(3, way * .14 + .5 * ROW[3]); set(4, limp ? .7 : .3 + .3 * sunk);
+  for (const thigh of [11, 13]) { const lead = thigh === first, by = lead ? seg(t, 0, .24) : seg(t, .06, .32); set(thigh, -.08 - .8 * sunk - (lead ? 0 : .1), by * k);
+    // the shins stay along the ground until he is nearly down, whichever way he goes
+    set(thigh + 1, clamp(1.57 - ROW[thigh], .1, 2.35), by * folded); J[thigh === 11 ? RA : LA] = 1.15 * seg(by, .6, 1) * folded * upright; }
+  // hands that were pressed to the wound slide off it
+  for (const s of [-1, 1]) { const o = s < 0 ? 5 : 8; set(o, -.1 - .5 * sunk - .15 * r(16 + s), slack); set(o + 1, s * (.14 + .12 * r(18 + s)), slack); set(o + 2, -.3 - .3 * r(20 + s), slack); }
+}
 /** In the jaws of a warg: down on one knee or dragged over by the arm, thrown about by every jerk, and let go of again when it tears. */
 export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) { clenched(e, f, tick, seed); ripped(f, tick); }
 function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {

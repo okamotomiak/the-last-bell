@@ -583,7 +583,7 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   const a = drops ? seg(t, .25, .75) : Math.max(Math.exp(-t * 3.4), air || held ? 1 : f.landed === undefined ? 0 : Math.exp((f.landed - tick) / 9)) * seg(t, 0, .07) * (out ? .12 : 1), w = t * 19 + seed * 9;
   // the knees go first, and a last twitch comes when it is all over
   const buckle = f.maul || air || out ? 0 : Math.sin(PI * seg(t, 0, .42)), twitch = f.half ? 0 : Math.exp(-(((t - 1.05 - seed * .35) / .13) ** 2)) * Math.sin(t * 46);
-  J[HY] -= .13 * buckle; J[RH] -= .62 * buckle; J[LH] -= .5 * buckle; J[RK] += 1.15 * buckle; J[LK] += .95 * buckle + .22 * twitch; J[LH] -= .1 * twitch; J[RE] -= .3 * twitch;
+  J[HY] -= .13 * buckle; { const has = f.flat ? 0 : 1 / 1.5, r = buckle * clamp(1 - J[RK] * has, 0, 1), l = buckle * clamp(1 - J[LK] * has, 0, 1); /* knees that are folded already fold no further */ J[RH] -= .62 * r; J[LH] -= .5 * l; J[RK] += 1.15 * r; J[LK] += .95 * l + .22 * twitch; } J[LH] -= .1 * twitch; J[RE] -= .3 * twitch;
   // thrown through the air they curl up and tumble. Whoever drops off a wall goes limp over the edge first
   const fly = air ? 1 : f.landed === undefined ? 0 : a, tuck = fly * (f.flung ? seg(t, .06, .4) : .6 * seg(t, .35, .8));
   const wide = (1 - .55 * squash) * (1 - .5 * fly) * edge, limp = squash * seg(tick - f.tick, 0, 9);
@@ -1596,7 +1596,7 @@ export class PeopleArt {
     // Someone thrown down alive lies on the ground too, hands and weapon with him.
     const landed = down ? collapse(type, prog, root, seed) : lie(w, seg(flop, .3, 1), ticks, feet.elements), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
-    if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
+    if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) { const since = m ? (tick - (apart ? fate!.tick : m.from + WRING)) / 60 + (m.dog ? 0 : KNELT) : prog; dying(root.elements, since, type, seed, this.last, (1 - this.air) * (1 - squash) * (1 - seg(root.elements[13] - (floor ?? root.elements[13]), .2, .6)), fate?.flat && (skull || fate.off) ? 'under' : skull, fate?.flat || m); lastBreath(root.elements, prog, seed, fate && (fate.neck !== undefined || fate.burst || fate.off === 'head') ? HEADLESS : this.last); }
     if (this.slump) sprawl(this.slump, seed * 997);
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m, root.elements[9] / scale);
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies);
