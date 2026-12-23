@@ -151,12 +151,12 @@ export function collapse(us: Units, u: Person) {
   if (t === FALLS) { const C: V3 = [u.x + x * 1.6, feet, u.z + z * 1.6]; shock(us, u, C, 2.8, 2, 'Crushed under the falling golem'); S.emit('slam', u.id, 'The golem crashed down', C, { power: .7 }); }
   if (t !== CRUMBLES) return;
   S.later(() => {
-    S.remove(u.b);
+    S.remove(u.b); S.emit('slam', u.id, 'Only stone is left', [u.x + x, feet, u.z + z], { power: .45 });
     // ponytail: at most three heaps' worth of stone, fewer pieces once the yard is crowded
     const mass = [700, 500, 450, 350, 250, 150].slice(0, S.bodies.filter(b => !b.gone).length > 500 ? 3 : 6);
     mass.forEach((m, k) => {
       const f = [.9, 2, -.1, 1.5, 2.6, .5][k], s = [0, .55, .6, -.75, -.4, -.7][k];
-      const b = S.boulder([u.x + x * f + z * s, feet + .6, u.z + z * f - x * s], [z * s, 0, -x * s], m, 'raid', u.id); b.rb.setAngularDamping(4);
+      const b = S.boulder([u.x + x * f + z * s, feet + .5 - k * .04, u.z + z * f - x * s], [z * s, 0, -x * s], m, 'raid', u.id); b.rb.setAngularDamping(4);
     });
   });
 }

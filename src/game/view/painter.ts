@@ -172,7 +172,7 @@ export class Painter {
     ashlar: new Batch(new THREE.BufferGeometry()), great: new Batch(new THREE.BufferGeometry()),
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
-    merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
+    merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
@@ -448,7 +448,7 @@ export class Painter {
       case 'stone': {
         // The balls use their own recorded rigid body, never a projectile's launch offset.
         if (b.round || piece?.cargo || b.cargo || (b.parent && this.map.get(root)?.cargo)) {
-          pen.tint(b.parent?.startsWith('golem') ? C.golem : C.boulder, 0.9 + seed * 0.2);
+          pen.tint(C.boulder, 0.9 + seed * 0.2);
           B.boulder.put(M.compose(P, Q, S.set(...d).multiplyScalar(.5)));
           break;
         }
@@ -473,6 +473,7 @@ export class Painter {
       case 'boulder':
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
         if (s.rec && this.idx && b.parent) this.rocks.release(s.rec, this.idx, b, s.tick, P);
+        if (b.parent?.startsWith('golem')) { pen.tint(C.golem, 0.85 + seed * 0.3); P.y -= d[0] * .28; B.lump.put(M.compose(P, Q, S.set(1.35 + seed * .3, .8 + seed * .25, 1.1).multiplyScalar(d[0]))); break; } // broken lumps, not shot
         pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
       case 'bolt':
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);

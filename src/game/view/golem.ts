@@ -179,8 +179,8 @@ export class Golems {
   draw(x: number, floor: number, z: number, yaw: number, o: Told, hp: number, ghost: number, heat: number, sel: boolean, reduced: boolean): number | undefined {
     if (!this.kit) { this.request(); return; }
     let g = this.pool[this.used++]; if (!g) { this.pool.push(g = new Golem(this.kit)); this.group.add(g.root); }
-    const power = runes(o, hp), sink = o.fell === undefined ? 0 : smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ);
-    g.root.visible = true; g.root.position.set(x, floor - .02 - sink * 1.1, z); g.root.quaternion.setFromAxisAngle(UP, yaw); g.root.scale.setScalar(SCALE);
+    const power = runes(o, hp), sink = o.fell === undefined ? 0 : .3 * smooth(o.fell, 1.2, 2.3) + .7 * smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ); // its weight presses it into the earth, and then it falls apart
+    g.root.visible = true; g.root.position.set(x, floor - .02 - sink * 1.4, z); g.root.quaternion.setFromAxisAngle(UP, yaw); g.root.scale.setScalar(SCALE);
     g.show(poses(o), power, hp, reduced ? 0 : .004 + .009 * smooth(o.speed, .1, 1) + (act(o.aux) ? .01 : 0), reduced ? .5 : 1); g.tint(ghost, heat, sel);
     return power;
   }
