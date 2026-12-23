@@ -4,7 +4,7 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { HZ, LOST, QS, SAMPLE, tickOf, type BodyMeta, } from './types.ts';
+import { HZ, LOST, QS, tickOf, type BodyMeta, } from './types.ts';
 import { SPEC, UNIT_KINDS, surfaceAt, BUILDINGS, type Kind, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { ballistic, hash } from '../../sim/math.ts';
 import { ANIM, type Exchange, } from '../../sim/tune.ts';
@@ -150,9 +150,9 @@ function gore(o: Partial<Scenario>, only: string | null) {
     }, high);
     let killer = '', kind: BodyMeta['kind'] = 'unit', why = '';
     // off the head it glances aside; off a body it settles, then rolls away
-    if (by === 'rock') { kind = 'boulder'; why = 'Struck by a rock'; const head = part === 'head'; killer = g.body(kind, undefined, 'home', [0.36, 0.36, 0.36], [x, 12, z], 0, (t, a) => { const s = t - when.t, m = Math.max(0, s), roll = head ? 1.9 * (1 - Math.exp(-3.4 * m)) : 2.15 * (1 - Math.exp(-1.8 * Math.max(0, m - 0.45)));
-      a[1] = s < 0 ? 2.11 - 9 * s : head ? Math.max(0.36, 2.11 - 1.6 * m - 4.9 * m * m) : Math.max(0.36, Math.max(roll < 0.8 ? 0.36 + 0.12 * Math.sqrt(1 - (roll / 0.8) ** 2) : 0, 2.11 - 6.4 * m - 4.9 * m * m)); /* off a head away from the shield arm if there is one, off a chest over the arm it broke, clear of the face */ const way = i === 1 || !head ? -1 : 1; a[0] += way * roll; if (!head) a[2] -= 0.15 * Math.min(1, m * 4); tip(a, [0, 0, way], -roll / 0.36); }); }
-    else if (by === 'log') { kind = 'log'; why = 'Crushed by a rolling log'; killer = g.body(kind, 'post', 'home', [0.2, 1.1, 0.2], [x, 0.2, z + 0.42], 0, (t, a) => { const s = t - when.t, d = s < 0 ? s * 5 : 2.3 * (1 - Math.exp(-2.5 * s)) - .14 * (1 - Math.exp(-30 * s)) * Math.exp(-7 * s); /* checked for a moment by the shins it takes away */ a[2] -= d; a[1] += 0.07 * Math.min(1, Math.max(0, (d - 0.6) * 2)) * Math.min(1, Math.max(0, (2.1 - d) * 3)); tip(a, [0, 0, 1], Math.PI / 2); tip(a, [1, 0, 0], -d / 0.2); }); }
+    if (by === 'rock') { kind = 'boulder'; why = 'Struck by a rock'; const head = part === 'head'; killer = g.body(kind, undefined, 'home', [0.36, 0.36, 0.36], [x, 12, z], 0, (t, a) => { const s = t - when.t, m = Math.max(0, s), roll = head ? (i === 1 ? 1.7 : 1.55) * (1 - Math.exp(-6 * m)) : 2.15 * (1 - Math.exp(-1.8 * Math.max(0, m - 0.45)));
+      a[1] = s < 0 ? 2.11 - 9 * s : head ? Math.max(0.36, 2.11 - 6 * m - 4.9 * m * m) : Math.max(0.36, Math.max(roll < 0.8 ? 0.36 + 0.12 * Math.sqrt(1 - (roll / 0.8) ** 2) : 0, 2.11 - 6.4 * m - 4.9 * m * m)); /* off a head away from the shield arm if there is one, off a chest over the arm it broke, clear of the face */ const way = i === 1 || !head ? -1 : 1; a[0] += way * roll; if (!head) a[2] -= 0.15 * Math.min(1, m * 4); tip(a, [0, 0, way], -roll / 0.36); }); }
+    else if (by === 'log') { kind = 'log'; why = 'Crushed by a rolling log'; killer = g.body(kind, 'post', 'home', [0.2, 1.1, 0.2], [x, 0.2, z + 0.3], 0, (t, a) => { const s = t - when.t, d = s < 0 ? s * 5 : 2.3 * (1 - Math.exp(-2.5 * s)) - .14 * (1 - Math.exp(-30 * s)) * Math.exp(-7 * s); /* checked for a moment by the shins it takes away */ a[2] -= d; a[1] += 0.07 * Math.min(1, Math.max(0, (d - 0.6) * 2)) * Math.min(1, Math.max(0, (2.1 - d) * 3)); tip(a, [0, 0, 1], Math.PI / 2); tip(a, [1, 0, 0], -d / 0.2); }); }
     else if (by === 'ballista') { kind = 'engine'; why = 'Hit by a bolt'; killer = g.engine('ballista', 'home', x, z + 6, 180, (t, a) => { a[8] = t < when.t - 0.12 ? 1 : 0; }); g.body('bolt', undefined, 'home', [0.05, 1.3, 0.05], [x, 1.05, z], 0, (t, a) => { const s = t - when.t; a[2] -= Math.min(6.85, Math.max(-5, s * 30 - 1.45)); /* its point is at the chest as it kills, not its middle */ a[1] -= 0.75 * Math.min(1, Math.max(0, s * 3.4)); tip(a, [1, 0, 0], -Math.PI / 2 - 0.12 * Math.min(1, Math.max(0, s * 3.4))); }); }
     else if (by !== 'fall') { why = 'Struck'; const r = by === 'troll' ? 0.34 : 0.25, h = by === 'troll' ? 1.4 : by === 'warg' ? 0.32 : 0.6; killer = g.body('unit', by, 'home', [r, h, r], [x, r + h, z + front], 180, (t, a) => { const s = t - when.t, p = 0.55 + s / T; a[2] += (by === 'warg' ? 4.5 : 1.3) * Math.max(0, -s - 0.55 * T - 0.12) + (by === 'warg' && s > 0.95 ? 0.9 * (1 - Math.exp(-2.2 * (s - 0.95))) : 0); if (p > 0 && p < 1) a[8] = (by === 'troll' ? ANIM.sweep : ANIM.strike) + p * 0.999; }); }
     // the outcome hangs on the tick, so shift the moment until it is the one wanted
@@ -169,7 +169,7 @@ function gore(o: Partial<Scenario>, only: string | null) {
   doom(1, 'footman', 'rock', 'head', 'blow', f => f.burst);
   doom(2, 'axeman', 'rock', 'head', 'blow', f => f.neck && !f.burst && Object.keys(f.broken).length < 2);
   doom(3, 'bowman', 'log', 'legR', 'blow', f => !f.burst && !f.off && f.flat < 0.66 && f.broken.legL && f.broken.legR);
-  doom(4, 'footman', 'fall', 'body', 'spike', (f, slot) => hash(f.tick, slot) < 0.55 && !(f.tick % SAMPLE)); // the neck goes as well, see fateAt, and he lands on a recorded tick, or it is heard late
+  doom(4, 'footman', 'fall', 'body', 'spike', (f, slot) => hash(f.tick, slot) < 0.55); // the neck goes as well, see fateAt
   doom(5, 'footman', 'knight', 'body', 'cut', f => f.half);
   doom(6, 'axeman', 'knight', 'head', 'cut', f => f.off);
   doom(7, 'axeman', 'troll', 'armR', 'blow', f => f.off && f.neck && Object.keys(f.broken).length > 1);

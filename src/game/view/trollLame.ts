@@ -48,13 +48,13 @@ function upright(r: Recording, b: BodyMeta, w: Trail, tick: number) {
 /** The way of the fist or the club from the knees, for the right hand: sideways, up, ahead, and the wrist. */
 const REST = [-.34, .5, .4, .5], HIGH = [-.26, 1.42, -.1, .35], HIT = [-.06, .5, 1.15, 1.35], LOW = [-.05, .12, .98, 1.1];
 export class LamePose extends OverPose {
-  private low = 0; private beat = 0; private sway = 0; private strain = 0; private missing = 0; private readonly wrist = [0, 0]; private live = 0;
+  private low = 0; private beat = 0; private sway = 0; private strain = 0; private missing = 0; private readonly wrist = [0, 0]; private live = 0; private hands = true;
   /** The pose of a troll that has lost a leg, or nothing. `place` and `turn` are where its feet would be. */
   at(r: Recording, b: BodyMeta, ls: readonly Loss[], tick: number, place: T.Vector3, turn: T.Quaternion, K: number, flop: number, code: number, p: number, seed: number): this | undefined {
     const first = ls.find(l => l.off[0] === 'l'); if (!first) return;
     const w = trail(r, b, first.tick), d = gone(r, w, tick), up = upright(r, b, w, tick), v = clamp((d - gone(r, w, tick - 10)) * HZ / 10 / .3, 0, 1), armed = (s: number) => !ls.some(l => l.off === (s < 0 ? 'armR' : 'armL'));
     this.missing = ls.reduce((a, l) => a | (l.off === 'legL' ? 1 : l.off === 'legR' ? 2 : 0), 0); this.live = 1 - flop;
-    this.into = ease(first.old ? 1 : (tick - first.tick) / 20) * (1 - flop); this.low = up; this.beat = d / TURN;
+    this.into = ease(first.old ? 1 : (tick - first.tick) / 20) * (1 - flop); this.low = up; this.beat = d / TURN; this.hands = armed(-1) && armed(1);
     const swings = code === ANIM.strike || code === ANIM.sweep, load = swings ? seg(p, 0, .4) * (1 - seg(p, .47, HITS)) : 0, fall = swings ? seg(p, .44, HITS + .01) * (1 - seg(p, .78, 1)) : 0;
     this.strain = fall - load * .5; this.sway = 0; const main = armed(-1) ? -1 : 1, back = mix(BACK, .12 * fall, up) * K;
     inv.compose(place, turn, one).invert(); HAND[0] = HAND[1] = 0;
@@ -90,6 +90,8 @@ export class LamePose extends OverPose {
     place.y = floor + mix(was, .17, by) * K - leg * Math.cos(tip) + back * Math.sin(tip); turn.multiply(over.setFromAxisAngle(side, tip)); this.into = 1 - by; return this;
   }
   private shift = 0;
+  /** How often a hand has taken hold and pulled so far. */
+  get pulls() { return this.beat * (this.hands ? 2 : 1); }
   apply(J: Float32Array) {
     const { into, low: up, strain, missing } = this, to = (i: number, v: number) => { J[i] += (v - J[i]) * into; }, roll = Math.sin(this.beat * 2 * PI) * (1 - up), pull = Math.sin(this.beat * 4 * PI) * (1 - up);
     // On its belly with the chest held up by the arms, or up on its knees with the back thrown into the blow.

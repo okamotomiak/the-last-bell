@@ -117,6 +117,6 @@ export const jerked = (f: Fate, j: number) => Math.round(f.maul!.from + HOLD + (
 export function teeth(r: Recording, f: Fate, tick: number): [number, number, number] | undefined {
   const m = f.maul!, slot = indexOf(r).slot.get(m.by); if (slot === undefined || !pose(r, slot, m.from, frameAt(r, m.from), P)) return;
   // it leans back into its grip as it pulls
-  const out = backed(f, tick) - .95 + .33 * smooth(tick - m.from, HOLD, HOLD + 18), side = (m.part[0] === 'l' ? .3 : .2) * wring(f, tick), s = Math.sin(m.toward), c = Math.cos(m.toward), [half, tall] = r.bodies[slot].dims;
+  const out = backed(f, tick) - .95 + .33 * smooth(tick - m.from, HOLD, HOLD + 18), side = .3 * wring(f, tick), s = Math.sin(m.toward), c = Math.cos(m.toward), [half, tall] = r.bodies[slot].dims;
   return [P[0] + s * out - c * side, P[1] - half - tall + gripHeight(f, tick), P[2] + c * out + s * side];
 }

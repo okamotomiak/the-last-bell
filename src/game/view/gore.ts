@@ -27,7 +27,7 @@ export interface Fate {
   /** when a weight had come down as far as the limbs under it */ pressed?: number;
   /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** by a log that hangs on its ropes and never comes down on them */ hung?: true; /** how many the same weight had killed before, so that no two in a row go down alike */ nth?: number; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
-  maul?: Maul;
+  maul?: Maul; /** a deck over them is heard to creak */ groans?: true;
   /** how high a part of a beast on four legs was, and how much bigger than a person it came from */ up?: number; size?: number; /** and how far to the left of its middle and ahead of it that was */ from?: [number, number];
   /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** rock and masonry it may fly against */ walls?: Recording['scenario']['terrain']; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
   cues: Cue[];
@@ -48,7 +48,7 @@ function stopped(walls: NonNullable<Fate['walls']>, b: number[], e: number[], m:
 }
 /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands: 33 leaves from the shield arm and the rest from the other, outwards and a little the way of the blow, clear of the body, or right along with the blade, the club or the bolt unless the body is in the way of that. A helmet squeezed off by a weight shoots out sideways from under it. */
 export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat' | 'swung' | 'driven' | 'off' | 'maul' | 'walls' | 'from'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
-  let [x, g, z, face] = w.at ?? [0, -9, 0, 0]; const key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29 && i !== 57, out = i === 33 ? Math.PI / 2 : -Math.PI / 2, along = arms && !!(w.swung || w.driven || w.flung) && Math.sin(w.yaw) * Math.sin(out) > -.2, shot = !i && !!w.burst && !w.flung && !w.swung, a = face + (along ? w.yaw + 0.5 * (hash(key, 6) - 0.5) : shot ? w.yaw + 2.8 : arms && w.maul && !w.maul.dog ? w.maul.toward - face + (Math.sin(face + out - w.maul.toward) < 0 ? -1.9 : 1.9) /* clear of the beast */ : arms ? out + Math.sign(Math.sin(w.yaw - out) || 1) * (0.35 + 0.35 * hash(key, 6)) : w.yaw + (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, swung = !i && w.swung, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9) + (swung ? (w.flung ? w.off === 'head' ? 2 : 3.2 : 1.2) + (w.off === 'head' ? 1.8 : 0) : along ? w.driven ? 3 : w.flung ? 2 : 1 : shot ? 1.2 : 0), vy = (swung && w.flung ? 1.2 : 0) + push * (shot ? w.flat ? -.3 /* the deck is right over it */ : .25 : swung && w.off === 'head' ? w.flung ? .4 : .25 : swung ? .55 : 1) * (arms ? 0.6 + 0.9 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i === 33 ? 0.095 + 0.02 * hash(key, 8) /* on its rims and the grip: any lower and the ground swallows it */ : i ? 0.045 : 0.085) * K;
+  let [x, g, z, face] = w.at ?? [0, -9, 0, 0]; const key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29 && i !== 57, out = i === 33 ? Math.PI / 2 : -Math.PI / 2, along = arms && !!(w.swung || w.driven || w.flung) && Math.sin(w.yaw) * Math.sin(out) > -.2, shot = !i && !!w.burst && !w.flung && !w.swung, a = face + (along ? w.yaw + 0.5 * (hash(key, 6) - 0.5) : shot ? w.yaw - 2.8 : arms && w.maul && !w.maul.dog ? w.maul.toward - face + (Math.sin(face + out - w.maul.toward) < 0 ? -1.9 : 1.9) /* clear of the beast */ : arms ? out + Math.sign(Math.sin(w.yaw - out) || 1) * (0.35 + 0.35 * hash(key, 6)) : w.yaw + (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, swung = !i && w.swung, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9) + (swung ? (w.flung ? w.off === 'head' ? 2 : 3.2 : 1.2) + (w.off === 'head' ? 1.8 : 0) : along ? w.driven ? 3 : w.flung ? 2 : 1 : shot ? 1.2 : 0), vy = (swung && w.flung ? 1.2 : 0) + push * (shot ? w.flat ? -.3 /* the deck is right over it */ : .25 : swung && w.off === 'head' ? w.flung ? .4 : .25 : swung ? .55 : 1) * (arms ? 0.6 + 0.9 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i === 33 ? 0.095 + 0.02 * hash(key, 8) /* on its rims and the grip: any lower and the ground swallows it */ : i ? 0.045 : 0.085) * K;
   if (arms) { x += Math.sin(face + out) * 0.42 * K; z += Math.cos(face + out) * 0.42 * K; }
   if (!i && w.from) { const [left, ahead] = w.from; x += Math.cos(face) * left + Math.sin(face) * ahead; z += Math.cos(face) * ahead - Math.sin(face) * left; }
   // the club carries the body along for a moment, and what it tears off it with it: see shoved in deaths.ts
@@ -64,7 +64,7 @@ export const partHeight = (f: Fate) => f.up ?? (f.burst || f.off === 'head' ? 1.
 /** How long a dog worries a limb before it comes away, and how long a beast keeps it. */
 export const TUG = 24, KEEP = 84;
 /** A warg only holds on for so long, then shakes until it comes away. */
-export const HOLD = 12, WRING = 78;
+export const HOLD = 12, WRING = 78, /** ticks after the blow until its teeth are drawn on the limb: see haulIn in bites.ts */ BITE = 3;
 /** How far the battle may have moved a warg on, in metres, before it cannot be drawn holding on any longer. */
 const REACH = 1.3;
 /** Where the raw end was last drawn on whoever lost a part, and when. The blood comes from there. */
@@ -97,7 +97,7 @@ const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
 export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number, /** what hit them hangs on ropes: see hangs */ hung = false): Fate {
   const f: Fate = { tick: w.tick, yaw: w.yaw, flat: 0, broken: {}, cues: [] }, r = (i: number) => hash(key, i), t = w.tick;
   const limb = w.part !== 'head' && w.part !== 'body' && w.part !== 'shield' ? w.part : undefined, beast = victim === 'bear' || victim === 'zombear', big = victim === 'troll' || beast /* too thick to be halved, and only a heavy edge goes through a limb */, club = by?.type === 'troll' || by?.type === 'golem' || by?.type === 'dornak';
-  const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = f.flat && !(l === limb && by?.kind === 'log') ? Infinity : t; }; // the leg a log rolls into goes at once
+  const snap = (odds: number) => { for (const [i, l] of LIMBS.entries()) if (l !== f.off && (l === limb || r(20 + i) < odds)) f.broken[l] = f.flat && !(l === limb && by?.kind === 'log') || f.flung && l !== limb && l[0] === 'l' ? Infinity : t; }; // the leg a log rolls into goes at once, those of whoever is sent flying as he comes down on them
   const deck = by?.kind === 'board';
   if (hung) {
     // it takes them in the chest and knocks them off their feet. Everything it does to them it does there and then
@@ -139,7 +139,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     const part = w.part === 'shield' ? 'body' : w.part; f.maul = { by: '', from: t, part, toward: 0, drop: Infinity };
     if (part === 'body') f.neck = t + HOLD + 19; else if (!big && r(1) < 0.85) { f.off = part; f.tick = t + WRING; } else if (limb) f.broken[limb] = t + HOLD + 5;
     // the jaws close, then each jerk is heard. A bite that slips off early is not shaken
-    f.cues.push([t + 2, 'maul', 0.62, 0.92], [t + 4, 'bone', 0.36, 1.1]); if (!f.off) f.cues.push(...shaken(t));
+    f.cues.push([t + BITE, 'maul', 0.62, 0.92], [t + BITE, 'bone', 0.36, 1.1]); if (!f.off) f.cues.push(...shaken(t));
   } else if (w.how === 'blow' && by?.kind === 'unit') {
     if (w.part === 'head') f.neck = t; else if (limb && !big && r(1) < 0.25) f.off = limb;
     snap(0.12);
@@ -163,7 +163,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   if (parted(f) && !f.half && !f.flat && !f.maul) f.cues.push(...pumps(f.tick));
   // and once more at the last jerk of a head knocked over, where it is seen: see snapped in deaths.ts
   if (f.neck !== undefined) { f.cues.push([f.neck, 'neck', w.part === 'head' ? 1 : 0.8]); if (w.part === 'head' && !f.maul) f.cues.push([f.neck, 'snap', 0.6, 1.5], [f.neck + 26, 'neck', 1, 0.88], [f.neck + 26, 'bone', 0.62, 1.35]); }
-  const n = Object.keys(f.broken).length; if (n && !f.maul && !f.flat) f.cues.push([t + 9, 'bone', 0.75]); if (n > 2 && !f.flat) f.cues.push([t + 16, 'bone', 0.6, 0.86]);
+  const n = Object.values(f.broken).filter(Number.isFinite).length; if (n && !f.maul && !f.flat) f.cues.push([t + 9, 'bone', 0.75]); if (n > 2 && !f.flat) f.cues.push([t + 16, 'bone', 0.6, 0.86]);
   return f;
 }
 
@@ -184,11 +184,12 @@ function press(r: Recording, f: Fate, slot: number, by: string, rock: boolean, t
 export const HURLED = 28;
 /** When a body that dropped hard hits the ground, if the recording has got that far. Under about 2 m nothing breaks. */
 export function landing(r: Recording, slot: number, from: number, hard = -6): number | undefined {
-  let fast = false;
+  let fast = false, speed = 1;
   for (let i = frameAt(r, from) + 1; i < r.frames.length && r.frames[i].tick < from + 5 * HZ; i++) {
     const a = r.frames[i - 1], b = r.frames[i], o = slot * STRIDE + 1; if (slot >= a.n) continue;
     const v = ((b.xf[o] - a.xf[o]) / QP) * HZ / Math.max(1, b.tick - a.tick);
-    if (fast && v > -2) return b.tick; if (v < hard) fast = true;
+    // between two pictures: as long as it takes to fall that last bit as fast as before
+    if (fast && v > -2) return Math.min(b.tick, a.tick + Math.ceil(Math.max(0, a.xf[o] - b.xf[o]) / QP / speed * HZ)); if (v < hard) fast = true; speed = Math.max(1, -v);
   }
 }
 
@@ -214,8 +215,10 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   }
   const f = k.fate!, m = f.maul;
   if (undead && !parted(f)) return; // it is not held up by its bones: whole, it only drops
-  if (f.nth === undefined && (f.hung || f.slow === 6)) { f.nth = 0; for (const w of r.wounds ?? []) if (w.last && w.by === wound?.by && (w.tick < down || w.tick === down && w.id < id)) f.nth++; }
+  if (f.nth === undefined && (f.hung || f.flat && f.slow !== 2)) { f.nth = 0; for (const w of r.wounds ?? []) if (w.last && w.by === wound?.by && (w.tick < down || w.tick === down && w.id < id)) f.nth++; }
   if (f.flat && f.pressed === undefined) { const by = wound?.by ?? '', b = ix.slot.get(by); press(r, f, slot, by, b !== undefined && r.bodies[b].kind === 'boulder', tick); }
+  // a deck that hangs on them, or on its own ropes, groans before it comes down the rest of the way
+  if (f.flat && f.slow === 0 && !f.nth && !f.groans && tick >= down + 26 && (f.pressed ?? tick) >= down + 26) { f.groans = true; f.cues.push([down + 26, 'creak', .55, .72], [down + 62, 'creak', .7, .62]); }
   if (m && f.off && !m.torn) {
     // It comes away after the tug, or when the beast is off with it: a dog at once, a warg only when it would be drawn out of reach.
     const b = ix.slot.get(m.by || (m.by = wound?.by ?? ''));
@@ -266,7 +269,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   }
   if (!k.wet && !undead && f.landed === undefined && k.read !== r.frames.length && (k.read === 0 || r.frames[k.read - 1].tick < down + 5 * HZ)) {
     k.read = r.frames.length; const t = landing(r, slot, down, f.flung ? -2.5 : -6) ?? (f.hung && r.frames.at(-1)!.tick >= down + HURLED ? down + HURLED : undefined);
-    if (t !== undefined) { f.landed = t; if (pose(r, slot, t, frameAt(r, t), P)) f.fell = [P[0], ground(r.bodies[slot].dims), P[2], f.at?.[3] ?? 0]; f.cues.push([t, 'slam', 0.7, 1.15]); if (!f.flung) for (const l of ['legL', 'legR'] as const) if (l !== f.off) f.broken[l] ??= t; if (!f.hung && !f.burst && f.off !== 'head' && hash(down, slot) < 0.55 && f.neck === undefined) { f.neck = t; f.cues.push([t, 'neck', 0.9]); } f.cues.push([t, 'crush', 0.6, 1.15], [t, 'bone', 0.9]); }
+    if (t !== undefined) { f.landed = t; if (pose(r, slot, t, frameAt(r, t), P)) f.fell = [P[0], ground(r.bodies[slot].dims), P[2], f.at?.[3] ?? 0]; f.cues.push([t, 'slam', 1, 0.86]); for (const l of ['legL', 'legR'] as const) if (f.broken[l] === Infinity || !f.flung && l !== f.off) f.broken[l] = Math.min(t, f.broken[l] ?? t); if (!f.hung && !f.burst && f.off !== 'head' && hash(down, slot) < 0.55 && f.neck === undefined) { f.neck = t; f.cues.push([t, 'neck', 0.9]); } f.cues.push([t, 'crush', 0.6, 1.15], [t, 'bone', 0.9]); }
   }
   // he may come down on his head and be a hand above the ground still: the ground is where he has sunk to a moment later
   if (f.fell && k.sunk !== r.frames.length && !(k.sunk && r.frames[k.sunk - 1].tick >= f.landed! + 24)) { k.sunk = r.frames.length; for (let t = f.landed!, end = Math.min(t + 24, r.frames[k.sunk - 1].tick); t <= end; t += 3) if (pose(r, slot, t, frameAt(r, t), P)) f.fell[1] = Math.min(f.fell[1], ground(r.bodies[slot].dims)); }

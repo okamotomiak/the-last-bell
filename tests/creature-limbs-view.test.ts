@@ -89,3 +89,12 @@ test('a killing blow with a big blade takes heads and limbs off all three, some 
   for (const victim of ['troll', 'bear', 'zombear']) { let head = 0, limb = 0, whole = 0; for (let t = 0; t < 400; t++) for (const part of ['head', 'legL', 'body'] as const) { const f = fateOf({ tick: t, part, how: 'cut', yaw: 1 }, { kind: 'unit', type: 'knight' }, 'Struck', victim, t * 31 + 5); assert.ok(!f.half && !f.burst); if (f.off === 'head') head++; else if (f.off) limb++; else whole++; } assert.ok(head > 40 && limb > 40 && whole > 500, `${victim}: ${head} heads, ${limb} limbs, ${whole} whole`); }
 });
 test('it is heard on the frame it comes off, and once more as it lands', () => { for (const k of ['troll', ...KINDS] as const) { const r = lamed(k, ['armL']); assert.ok(goreCues(r, HIT - 1, HIT).some(c => c.name === 'rend') && goreCues(r, HIT, HIT + 9).some(c => c.name === (k === 'troll' ? 'bellow' : 'bawl')), k); assert.ok(!goreCues(r, HIT - 40, HIT - 1).length); assert.ok(goreCues(r, HIT + 5, HIT + 150).some(c => c.name === 'thud'), k); } });
+test('a troll on its arms and a bear on two legs are heard at every pull, close by, and not while they are whole', async () => {
+  const { murmur } = await import('../src/game/murmur.ts'), cam = new T.PerspectiveCamera(50, 16 / 9, .1, 200); cam.lookAt(0, 0, 5); cam.updateMatrixWorld();
+  for (const [k, limbs, gore] of [['troll', ['legL'], true], ['troll', ['legL'], false], ['zombear', ['armL', 'legL'], true]] as ['troll' | 'zombear', Limb[], boolean][]) {
+    const r = lamed(k, limbs), p = new Painter(); p.people.gore = gore; if (k !== 'troll') (p as unknown as { wildlife: { packs: Map<string, unknown> } }).wildlife.packs.set(k, { base: await base(k), pool: [], used: 0, parts: [], shown: 0 });
+    let whole = 0, pulls = 0; for (let t = 100; t < 700; t++) { p.people.noises.length = 0; p.paint({ tick: t, time: t / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never); const n = p.people.noises.filter(q => q.what === 'haul').length; if (t < HIT) whole += n; else pulls += n; }
+    assert.equal(whole, 0); assert.ok(pulls >= 4 && pulls < 20, `${k}: ${pulls} pulls in eight seconds`);
+  }
+  const loud = (z: number) => { let v = 0; murmur([{ what: 'haul', type: 'troll', x: 0, y: 0, z, speed: 0 }], cam, 1e6, (n, vol) => { if (n === 'haul') v = vol; }, () => { }); return v; }; assert.ok(loud(3) > .4 && loud(25) === 0);
+});
