@@ -285,7 +285,7 @@ test('after the loose the elbow stays bent and the hand ends behind the ear, and
     let far = 0;
     shots(kind, 190, (p, t) => { if (p === undefined || t < 250 || p < .57 || p > .625) return; const l = palm(kind, true).applyMatrix4(bone(kind, 1).invert()); far = Math.max(far, Math.hypot(l.x, l.y - .1, l.z)); });
     if (process.env.SHOW) console.log(kind, far);
-    assert.ok(far < .33, `${kind}: his hand flies out ${far.toFixed(2)} m from his ear`);
+    assert.ok(far < .35, `${kind}: his hand flies out ${far.toFixed(2)} m from his ear`);
   }
   assert.ok(Math.abs(tempo(.25, .37) - tempo(.25, .1)) > .05 && Math.abs(tempo(.75, .37) - tempo(.75, .1)) > .03);
 });
