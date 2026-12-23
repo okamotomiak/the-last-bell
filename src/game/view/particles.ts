@@ -12,6 +12,7 @@ import { hash } from '../../sim/math.ts';
 import { POSE, alive, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
+import { ROCK } from './deaths.ts';
 import { sole, stainHeight } from './contact.ts';
 import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
@@ -472,6 +473,8 @@ export class Particles {
       if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } }
       for (const [x, z, at, size] of f.wash ?? []) if (tick > at) this.splash([x, 0, z], (tick - at) / HZ, k + at, size);
       if (m?.torn) { const b = ix.slot.get(m.by); if (b !== undefined) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { if (tick > t + 60 || !pose(r, b, t, frameAt(r, t), this.buf)) continue; const q = this.buf, h = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); this.chips([q[0] + Math.sin(h) * 0.95, q[1] + 0.12, q[2] + Math.cos(h) * 0.95], (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); } }
+      // a rock is dusty: it shows at the first touch, over the head it comes down on
+      if (f.flat && f.slow === ROCK && s >= 0 && s < 1) { const p = at(f.tick, 0, 0.86); if (p) { this.dust(p, s + 0.07, k + 12, 14, cSTONE, 0.95, 0.36, 0.85, 0.1, 0.8); } }
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
       const under = f.flat ? squeezed(f, tick) : -1;
       if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; /* a log drives it out ahead of itself */ if (f.slow) this.chips(p, under, k, 64, cBLOOD, 2.6, 0.05, dx * 3, 1.1, dz * 3); else this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); /* a deck that hung first drives it out from under its edges, a rock would only veil whoever it lies on */ if (f.pressed! - f.tick > 40 && !f.slow) this.dust(p, under, k + 9, 16, cDUST, 2.8, 0.95, 0.8, 1.2, 1.5); else this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }

@@ -11,7 +11,7 @@ import { BACK, FACE } from './fall-data.ts';
 import { HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
 import { joint } from './engines.ts';
-import { HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
+import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -107,6 +107,21 @@ export function bearing(e: ArrayLike<number>, f: Fate, tick: number, over: numbe
   // one knee is down before the other, and the arms come up over the head on the way
   for (const s of [-1, 1]) { const right = s < 0, late = s === way ? knees : seg(on, 2, 20); set(right ? RH : LH, -.35 * late - 1.15 * fold); set(right ? RK : LK, 1.75 * late + .65 * fold); set(right ? RX : LX, -2.3 * knees + .5 * fold + shake * s); set(right ? RZ : LZ, s * .35); set(right ? RE : LE, -1.5 * knees); }
 }
+/** How much of the way down a rock has driven whoever is under it, 0 to 1: `over` is how high its underside still is. From there on they lie down under it. */
+export const stooped = (over: number) => clamp((1.75 - over) / 1, 0, 1);
+/** A rock comes down on somebody on their feet. The head goes under its lower face and stays there: the back rounds, the knees fold as far as that takes, and only then does it lay them down. `lies` is how far they are down already. */
+export function buckles(f: Fate, tick: number, over: number, seed: number, lies: number) {
+  if (f.slow !== ROCK || f.burst || f.off === 'head') return; const s = stooped(over), k = seg(s, 0, .06) * (1 - seg(lies, .6, 1)) * (1 - seg(tick - f.tick, 40, 60)); if (k <= 0) return;
+  // whoever it throws on his back sits down under it, chin on the chest. Whoever goes down on his face bows
+  const way = seed < .5 ? -1 : 1, bow = (Math.cos(f.yaw) < 0 ? .6 : 1.25) * s, nod = 1.35 * s, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
+  set(TP, bow); set(HP, nod - .5 * bow); set(TR, way * .16 * s); set(TY, way * .3 * s); set(HW, way * .35 * s);
+  // as deep as it takes to get the back of the neck under it, and no deeper than a crouch
+  const hips = clamp(over - .1 - .55 * Math.cos(bow) - .26 * Math.max(0, Math.cos(nod)), .27, STAND), bend = Math.acos(clamp((hips - .06) / (STAND - .06), 0, 1)); set(HY, hips - STAND);
+  // one foot is further forward than the other, both on the ground, and the arms are thrown out to the sides
+  for (const side of [-1, 1]) { const right = side < 0, fore = side === way ? 1.2 : .8; set(right ? RH : LH, -bend * fore); set(right ? RK : LK, 2 * bend); set(right ? RA : LA, bend * (fore - 2)); set(right ? RX : LX, -.5 * s); set(right ? RZ : LZ, side * (.2 + .9 * s)); set(right ? RE : LE, -.5 - .5 * s); }
+}
+/** What `slow` is under a rock, and under nothing else. And how high the hips are of someone who stands. */
+export const ROCK = 2, STAND = .84;
 /** Not everyone is dead when they lie there. A few lift the head and reach for something, or draw a knee up, then it leaves them. */
 export function lastBreath(e: ArrayLike<number>, t: number, seed: number, w: Last) {
   const r = hash(Math.round(seed * 9973), 21); if (r > .3 || w?.part === 'head') return;
@@ -124,7 +139,7 @@ export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number
   for (const s of [-1, 1]) {
     const right = s < 0; if (loose < 1 && m!.part === (right ? 'legR' : 'legL')) continue; // that one is where the jaws are
     joint(THIGH, root, s * .105, pelvis + .01, 0, P[right ? RH : LH], 0, s * .05); joint(SHIN, THIGH, 0, -.41, 0, P[right ? RK : LK]);
-    legs = Math.min(legs, low(SHIN, 0, 0, 0, .065), low(SHIN, 0, -.42, -.05, 0), low(SHIN, 0, -.42, .15, 0)); trunk = Math.min(trunk, low(HIPS, s * .16, .42, 0, .1));
+    legs = Math.min(legs, low(SHIN, 0, 0, 0, .065), low(joint(SHIN, SHIN, 0, -.42, 0, P[right ? RA : LA]), 0, 0, -.05, 0), low(SHIN, 0, 0, .15, 0)); trunk = Math.min(trunk, low(HIPS, s * .16, .42, 0, .1));
   }
   trunk = Math.min(trunk, low(HIPS, 0, .3, 0, .13), low(HIPS, 0, 0, 0, .12), low(HIPS, 0, .74, .02, .13));
   const up = Math.max(.35, root.elements[5] / K), by = (floor - legs) * weight, to = Math.max(by, floor - trunk > by ? Math.min(.25 * K, floor - trunk) : by);

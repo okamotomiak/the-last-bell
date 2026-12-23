@@ -111,6 +111,20 @@ test('nobody is pressed flatter than the rock over them has come down', () => {
   let out = 0; for (let t = T; t < T + 200 && !out; t++) { s.at(t); const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(_p: number[], sec: number) { if (sec >= 0) out ||= t; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t); }
   assert.ok(out && high(out - T) - .36 < .7, `blood runs out with the rock still ${high(out - T) - .36} up`);
 });
+test('whoever a rock comes down on folds up under it, and it never goes through the head or the chest', () => {
+  // as it falls in the gallery: it touches the helmet on the tick it kills
+  const drop = (s: number) => s < 0 ? 2.11 - 9 * s : Math.max(.48, 2.11 - 4.5 * s - 2 * s * s), rock = (T: number) => scene([
+    { meta: { type: 'footman', side: 'home' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 5 + s); return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+    { meta: { kind: 'boulder', type: undefined, side: 'raid', dims: [.36, .36, .36] }, at: t => [0, drop((t - T) / 60), -.15 * Math.min(1, Math.max(0, t - T) / 15), new Quaternion(), 0] },
+  ], { tick: T, part: 'body', how: 'blow' }, 'Struck by a rock');
+  const { r, t: T } = when(rock, f => f.flat && !f.burst && Object.keys(f.broken).length), s = studio(r); let dust = 0;
+  for (let t = T - 20; t < T + 18; t++) { // from then on he lies pressed flat under it
+    const k = s.at(t); if (t < T) continue; const at = new Vector3(0, drop((t - T) / 60), -.15 * Math.min(1, (t - T) / 15));
+    for (const [n, y, thick] of [['a head', .12, .1], ['a torso', .35, .1], ['a torso', .1, .08]] as const) { const gap = spot(k.get(n)!, 0, y, 0).distanceTo(at) - .36 - thick; assert.ok(gap > -.08, `the rock is ${-gap} m into ${n} ${t - T} ticks after it touched`); }
+    if (t === T + 9) assert.ok(k.get('a torso')!.elements[13] < .5, `the knees have not given: hips at ${k.get('a torso')!.elements[13]}`);
+  }
+  const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, chips() { }, dust(p: number[], sec: number) { if (sec >= 0 && p[1] > 1.4) dust++; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, T + 1); assert.ok(dust, 'stone dust flies on the first touch');
+});
 test('what a club tears off goes on along its swing, and the blood comes from the shoulder that is seen', () => {
   // it sends the body itself off at 4 to 6 m/s along the blow: what comes loose must not be left behind beside the troll
   let on = 0, aside = 0, n = 0;
