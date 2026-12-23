@@ -236,5 +236,18 @@ export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: 
 export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * seg(t, -1, 5) * (1 - seg(t, 8, 44)) : 0; }
 /** What a hanging log hits goes over at once, chest first and the boots behind, until the battle has them that far over itself. Radians. */
 export const bowled = (f: Fate, tick: number) => f.hung ? .85 * seg(tick - f.tick, -1, 8) * (1 - seg(tick - f.tick, 12, 30)) : 0;
+/** One goes over on his face, the next rolls over his left shoulder and the one after that over his right. Radians round his own length. */
+export const spun = (f: Fate, tick: number) => f.hung ? [.3, 1.9, -1.5][(f.nth ?? 0) % 3] * (.8 + .4 * hash(f.tick, 33)) * seg(tick - f.tick, 0, 16) * (1 - seg(tick, (f.landed ?? f.tick + HURLED) - 2, (f.landed ?? f.tick + HURLED) + 16)) : 0;
+/** What the limbs do meanwhile: reach ahead with the legs trailing, curl round what hurts, or be thrown open with one leg in front of the other. Whoever is down again has both legs down. */
+const STREWN = () => [
+  [[TP, -.1], [HP, .35], [RX, -2.7], [LX, -2.2], [RZ, -.25], [LZ, .5], [RE, -.2], [LE, -.5], [RH, .15], [LH, -.2], [RK, .3], [LK, .75]],
+  [[TP, .75], [HP, .75], [RX, -.7], [LX, -.95], [RZ, .25], [LZ, -.15], [RE, -1.7], [LE, -1.4], [RH, -1.5], [LH, -1.05], [RK, 1.7], [LK, 1.35]],
+  [[TP, -.3], [HP, .1], [RX, -.5], [LX, .7], [RZ, -1.5], [LZ, .9], [RE, -.5], [LE, -.15], [RH, -1.1], [LH, .1], [RK, .5], [LK, .6]],
+] as const;
+export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
+  if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
+  for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);
+  for (const [thigh, shin] of [[RH, RK], [LH, LK]]) { J[thigh] = mix(J[thigh], prone + clamp(J[thigh], -.1, 0), lies); J[shin] = mix(J[shin], Math.min(J[shin], .12), lies); }
+}
 /** And whoever a hanging log sweeps off their feet leaves the ground, some higher than others. Metres. */
 export const lifted = (f: Fate, tick: number) => f.hung ? (.18 + .4 * hash(f.tick, 32)) * Math.sin(Math.PI * clamp((tick - f.tick) / HURLED, 0, 1)) : 0;

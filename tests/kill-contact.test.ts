@@ -259,6 +259,15 @@ test('a log on ropes hurls those it hits, no two alike, and a deck that stays up
   const { r, t: T } = when(T => scene([{ meta: { type: 'shield', side: 'raid' }, at: t => [0, .87, 0, new Quaternion(), t > T ? ANIM.down : 0] }, { meta: { kind: 'board', side: 'home', type: 'plank', dims: [3, .1, 3] }, at: () => [0, 1.9, 0, new Quaternion(), 0] }], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01'), f => f.flat && !f.burst && !f.off), s = studio(r);
   const seen = s.at(T + 60).get('a torso')!; assert.ok(new Vector3(0, 1, 0).transformDirection(seen).y > .2, 'he folds flat under nothing');
 });
+test('three men swept away by the same log do not dive alike, and none of them leaves a leg in the air', () => {
+  const T = 150, fall = (x: number) => (t: number): [number, number, number, Quaternion, number] => { const u = Math.min(1, Math.max(0, t - T) / 30), a = -1.5 * u * u; return [x, .27 + .6 * Math.cos(a), -1.2 * u, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; }, man = (x: number) => ({ meta: { type: 'footman' as const, side: 'raid' as const }, at: fall(x) });
+  const r = scene([man(0), { meta: { kind: 'log', type: 'post', side: 'home', dims: [.2, 5, .2] }, at: t => [0, 1.4, .6 - Math.max(-1, Math.min(8, t - T)) * .04, AX(0, 0, 1, Math.PI / 2), 0] }, man(1.3), man(-1.3)], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Log 01');
+  for (const id of ['c', 'd']) { r.wounds!.push({ ...r.wounds![0], id }); r.events.push({ ...r.events[0], id }); }
+  const s = studio(r), limbs = (id: string, t: number) => { const seen = s.at(t), back = seen.get(`${id} torso`)!.clone().invert(); return ['fore', 'fore 2', 'shin', 'shin 2'].map(k => spot(back.clone().multiply(seen.get(`${id} ${k}`)!), 0, -.3)); };
+  for (let t = T - 5; t < T + 14; t++) s.at(t);
+  const all = ['a', 'c', 'd'].map(id => limbs(id, T + 14)); for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) { const apart = all[i].reduce((n, p, k) => n + p.distanceTo(all[j][k]), 0) / 4; assert.ok(apart > .3, `${i} and ${j} hold their limbs ${apart} m from alike`); }
+  for (let t = T + 14; t < T + 44; t++) s.at(t); const seen = s.at(T + 44); for (const id of ['a', 'c', 'd']) for (const k of ['shin', 'shin 2']) { const y = spot(seen.get(`${id} ${k}`)!, 0, -.38).y; assert.ok(y < .32, `the foot of ${id} is ${y} m up`); }
+});
 test('whoever a warg holds goes down on the ground with it, is dragged along and fights, and what it tears off is in its teeth at once', () => {
   for (const part of ['legL', 'armL', 'armR'] as const) {
     const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, arm = part[0] === 'a', limb = `a ${arm ? 'fore' : 'shin'}${part[3] === 'L' ? ' 2' : ''}`; let least = 9, most = -9;

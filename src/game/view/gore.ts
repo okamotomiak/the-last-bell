@@ -24,7 +24,7 @@ export interface Fate {
   /** torn off */ off?: Part; /** the head is gone for good */ burst?: true; /** cut through at the waist */ half?: true;
   /** when the neck went */ neck?: number; /** when each limb broke */ broken: Partial<Record<Limb, number>>;
   /** when a weight had come down as far as the limbs under it */ pressed?: number;
-  /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** by a log that hangs on its ropes and never comes down on them */ hung?: true; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
+  /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** by a log that hangs on its ropes and never comes down on them */ hung?: true; /** how many the same weight had killed before, so that no two in a row go down alike */ nth?: number; /** what came off goes on with the blade or the club */ swung?: number; /** a bolt that carries what it hits along */ driven?: true;
   /** x, floor, z and heading at that moment */ at?: [number, number, number, number]; /** and where a long drop ended */ fell?: [number, number, number, number];
   maul?: Maul;
   /** water that what comes off may land in */ moats?: Recording['scenario']['moats']; /** x, z, tick and size of the splash of everything that did */ wash?: [number, number, number, number][];
@@ -193,6 +193,7 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     all.set(id, k = { down, wound, read: 0, wet: /moat|water/.test(why), fate: fateOf(w, killer === undefined ? undefined : r.bodies[killer], why, r.bodies[slot].type, down * 31 + slot, killer !== undefined && w.how === 'blow' && hangs(r, slot, killer, down)) });
   }
   const f = k.fate!, m = f.maul;
+  if (f.nth === undefined && (f.hung || f.slow === 6)) { f.nth = 0; for (const w of r.wounds ?? []) if (w.last && w.by === wound?.by && (w.tick < down || w.tick === down && w.id < id)) f.nth++; }
   if (f.flat && f.pressed === undefined) { const by = wound?.by ?? '', b = ix.slot.get(by); press(r, f, slot, by, b !== undefined && r.bodies[b].kind === 'boulder', tick); }
   if (m && f.off && !m.torn) {
     // It comes away after the tug, or when the beast is off with it: a dog at once, a warg only when it would be drawn out of reach.
