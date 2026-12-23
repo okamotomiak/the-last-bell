@@ -38,7 +38,7 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
 /** How far it lies over in the end, how many seconds after its flank its head strikes the ground, and how far out from its middle the boards lie. */
 const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
 /** How long the platform takes to break up, in seconds. */
-const BREAKS = 20 / HZ;
+const BREAKS = 17 / HZ;
 /** How far its legs have stopped propping it up. They give way under it at the end of the fall, so that it is the trunk that strikes the ground. */
 const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
@@ -135,7 +135,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
  *  every board and post flies off on its own, turns over in the air and lies flat where it comes down. Returns whether it has burst. */
 function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: number) {
   const back = rig.id.spine2, deck = rig.id.deck, crushed = t - FALLS / HZ + 1 / HZ; if (deck === undefined) return false;
-  const slip = s(t, FALLS / HZ * .6, FALLS / HZ), D = rig.at[deck], Dq = rig.turn[deck];
+  const slip = clamp((t - FALLS / HZ) / .34 + 1, 0, 1) ** 2, D = rig.at[deck], Dq = rig.turn[deck];
   tiltQ.setFromAxisAngle(ahead, -side * .16 * slip); Dq.copy(rig.turn[back]).multiply(tiltQ); D.copy(rig.rest[deck]).sub(rig.rest[back]).applyQuaternion(rig.turn[back]).add(rig.at[back]);
   if (slip) { // down the flank, as far as there is room under it
     let low = Infinity; for (const x of [.8, -.8]) for (const y of [-.05, HIGH]) for (const z of [1, -1]) low = Math.min(low, O.set(x, y, z).applyQuaternion(Dq).y); O.set(side, 0, 0).applyQuaternion(Dq);

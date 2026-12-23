@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import { dornakScene } from '../src/game/view/dornakScene.ts';
 import { dornakStage } from './dornakStage.ts';
 import { BROW, BUCKLES, descent, DEED, DECK, DORNAK_POSE, FALLS, KNEELS, LANDS, POSTS, type Deed } from '../src/sim/dornak.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -211,4 +212,12 @@ test('with every stride its head nods down and its tail comes up against it, and
   assert.ok(span(head) > .32, `its head nods ${span(head).toFixed(2)} m`); assert.ok(span(tail) > .35, `its tail moves ${span(tail).toFixed(2)} m`); assert.ok(against < -.6, `head and tail go together: ${against.toFixed(2)}`);
   const low = POSTS.map(([x, z]) => { let best = 0, at = 0, least = 9; for (let k = 0; k < 50; k++) { const d = sway({ id: 'd', u: 0, dead: -1, phase: k / 100, going: 1 }, x, z, new Float32Array(3))[2]; if (d > best) { best = d; at = k; } least = Math.min(least, d); } return [at, best - least]; });
   for (const [, deep] of low) assert.ok(deep > .22, `a rider gives ${deep.toFixed(2)}`); for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(low[a][0] - low[b][0]) > 3, `${a} and ${b} dip together`);
+});
+
+test('the platform rides the flank down and tears off only in the last third of a second, and whoever it throws skids and rolls over', async () => {
+  const s = await dornakStage(400, () => [0, 0, 0, 0], 90); s.draw(90 + FALLS - 24); const r = s.rig(), at = r.at[r.id.deck].clone().sub(r.at[r.id.spine2]).applyQuaternion(r.turn[r.id.spine2].clone().invert());
+  if (process.env.SHOW) console.log('slid', at.x.toFixed(2)); assert.ok(Math.abs(at.x) < .06, `it has slid ${at.x.toFixed(2)} m down the flank in one piece while the beast is still falling`);
+  const men: ((t: number, a: number[]) => void)[] = [], g = { body: () => 'd', wound() {}, at() {}, man: (_: string, __: string, ___: number, ____: number, _____: number, f: (t: number, a: number[]) => void) => { men.push(f); return 'm'; } }; dornakScene(g as never, 'death'); assert.equal(men.length, 3);
+  const rolled = men.map(f => { const at = (t: number) => { const a = [0, .89, 0, 0, 0, 0, 1, 0, 0, 1]; f(t, a); return a; }, face = (a: number[]) => new T.Vector3(0, 0, 1).applyQuaternion(new T.Quaternion(a[3], a[4], a[5], a[6])).y; let t = 1.9; while (at(t)[1] > .5 || at(t)[1] < .2 || t < 2.4) t += 1 / 60; const a = at(t), b = at(t + 1.5); assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) > .5, 'he stops dead where he lands'); const turned = Array.from({ length: 13 }, (_, i) => face(at(t + i / 10))); return Math.max(...turned) - Math.min(...turned) > .9; });
+  assert.equal(rolled.filter(Boolean).length, 2);
 });
