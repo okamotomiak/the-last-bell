@@ -7,7 +7,7 @@ import { newRecording, type Recording } from '../src/game/recording.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
-import { GP, GW } from '../src/game/view/people.ts';
+import { GP, GW, GX, GY, GZ } from '../src/game/view/people.ts';
 import { watch } from './over-wall.lab.ts';
 
 let kept: Recording | undefined;
@@ -50,4 +50,8 @@ test('the blade that takes a head off runs on through, though the next blow is a
 test('a long sword stopped by a shield glances off across the body and is not held up before the face', async () => {
   const r = yard(), w = await watch(r, 'knight-04'), slot = r.bodies.findIndex(b => b?.id === 'knight-04');
   for (let t = 360; t < 430; t++) { w.see(t); const up = -w.painter['walks'].get(slot)!.pose[GP]; if (t >= 421) assert.ok(up < .95, `at ${t} it points up by ${up.toFixed(2)}`); }
+});
+test('one killing cut goes over into the next without a jerk of the hands', async () => {
+  const r = yard(), w = await watch(r, 'knight-05'), slot = r.bodies.findIndex(b => b?.id === 'knight-05'); w.painter.people.gore = true; let was: number[] | undefined;
+  for (let t = 380; t < 430; t++) { w.see(t); const P = w.painter['walks'].get(slot)!.pose, now = [P[GX], P[GY], P[GZ]]; if (was && t > 406) { const n = Math.hypot(...now.map((v, i) => v - was![i])); assert.ok(n < .22, `the hands jump ${n.toFixed(2)} m at ${t}`); } was = now; }
 });

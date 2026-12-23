@@ -215,7 +215,7 @@ function level(p: number, high: number, by: number) {
 /** What a killing cut has left in it. The next blow may begin two ticks after it lands: the blade still runs on through them first, and only then is drawn back for that one. */
 function onward(d: Duel, p: number, k: number) {
   const s = d.since!, by = (1 - seg(s, 10, 21)) * (d.swing ? 1 - seg(p, .24, .36) : 1);
-  if (by > 0) level(.55 + s * .02, d.cut! / k, by);
+  if (by > 0) { level(.55 + s * .02, d.cut! / k, by); F[OZ] = mix(F[OZ], .08, by); } // the hips stay over the front boot as long
   return by;
 }
 
@@ -415,7 +415,8 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
   stance(type, w, t, half); F0.set(F); gives = catches = 0;
   if (sweep) heave(p, d, k); else if (d.swing) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
-  const runs = d.cut && !d.cleave && !sweep && type !== 'guard' ? onward(d, p, k) : 0;
+  // The blow after it may be a killing one too. Only while the first is still drawn itself is there nothing to add.
+  const runs = d.cut && d.lands !== d.last && !sweep ? onward(d, p, k) : 0;
   // Two hands on one handle stay ahead of the chest, however far they lean, or the arms would have to fold up behind it.
   if (w.two && type !== 'troll' && !d.cleave) F[GZ] = mix(F[GZ], Math.max(F[GZ], .5 * Math.sin(F[TP]) + (type === 'knight' ? 0 : .1)), d.swing ? seg(p, .4, .53) : 1);
   // Only an open blow goes past the other's shield, and only while it lands.
@@ -427,7 +428,7 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
     F[GX] = x * c + F[GZ] * n; F[GZ] = F[GZ] * c - x * n; F[GW] += a; F[TY] += a;
     F[BX] = bx * cb + F[BZ] * nb; F[BZ] = F[BZ] * cb - bx * nb; F[BW] += b;
   }
-  footwork(w, d.swing && !sweep ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .7) : 0, d.swing && d.cleave ? upright(p) : 0, t, sweep ? 0 : (d.swing ? 1 - seg(p, 0, .15) * (1 - seg(p, .74, 1)) : 1) * (d.incoming && !d.bite ? 1 - d.guard : 1));
+  footwork(w, d.swing && !sweep ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .7) : 0, Math.max(runs, d.swing && d.cleave ? upright(p) : 0), t, sweep ? 0 : (d.swing ? 1 - seg(p, 0, .15) * (1 - seg(p, .74, 1)) : 1) * (d.incoming && !d.bite ? 1 - d.guard : 1));
   settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk * (d.paw ? 1 - d.guard : 1)), true); // shoved back he skids on bent legs, he does not walk
 }
 
