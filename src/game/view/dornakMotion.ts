@@ -216,7 +216,8 @@ export class Dornaks {
       }
       if (kind === 'rise' || (kind && kind === cut)) cutW = 0;
     }
-    const busy = Math.max(cutW, kind ? kind === 'kneel' || kind === 'rise' ? 1 : swell(u, 0, .15, .85, 1) : 0, dead ? 1 : 0), pace = steps.speed, on = s(pace, .06, .5), time = tick / HZ;
+    const still = (t: number) => s(t, 0, .25); // whatever its walk had its head and tail do dies away, and is not gone from one tick to the next
+    const busy = Math.max(cutW, kind ? kind === 'kneel' ? still(u * DEED.kneel / HZ) : kind === 'rise' ? 1 : swell(u, 0, .15, .85, 1) : 0, dead ? still(age) : 0), pace = steps.speed, on = s(pace, .06, .5), time = tick / HZ;
     // Going into a ram a hind foot is set back to push from and then the forefoot across from it stamps forward to take the weight. Both are taken back after it.
     for (const v of shift) v.fill(0);
     if (kind === 'ram' && !dead) { const i = side > 0 ? 0 : 1, step = (n: number, far: number, out: number, home: number) => { const by = far * (out - home), v = shift[n]; v[0] = sin * by; v[2] = cos * by; v[1] = .2 * (Math.sin(Math.PI * out) + .7 * Math.sin(Math.PI * home)); };
@@ -242,7 +243,7 @@ export class Dornaks {
     p.neck += .05 * stroll * on; p.head += .05 * stroll * on; p.tailYaw += .25 * stroll * on * wave(1, .66);
     add(p, rig, POSE.low, wary * .8);
     // The more it has taken, the lower its head and the shorter its breath.
-    const weak = dead ? 0 : 1 - s(hp, .15, .7); p.neck += .12 * weak; p.head += .08 * weak; p.y -= .04 * weak; p.breath += weak * .02 * Math.sin(time * TAU * .8);
+    const weak = (1 - s(hp, .15, .7)) * (dead ? 1 - still(age) : 1); p.neck += .12 * weak; p.head += .08 * weak; p.y -= .04 * weak; p.breath += weak * .02 * Math.sin(time * TAU * .8);
     const lame = ws.findLast(w => w.tick <= tick && (w.part.startsWith('arm') || w.part.startsWith('leg')));
     if (lame && !dead) { const i = ['armL', 'armR', 'legL', 'legR'].indexOf(lame.part), w = steps.paw[i], load = w.air < 0 ? Math.sin(Math.PI * Math.min(1, w.stand * 1.3)) * on : 0; p.y -= .035 * load; p.x -= rig.limbs[i].side * .05 * (load + calm); if (i < 2) { p.neck -= .1 * load; p.head -= .05 * load; } }
     const hit = live && !dead ? idx.hurts.get(b.id)?.findLast(t => t <= tick) : undefined;

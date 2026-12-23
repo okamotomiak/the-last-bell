@@ -221,3 +221,10 @@ test('the platform rides the flank down and tears off only in the last third of 
   const rolled = men.map(f => { const at = (t: number) => { const a = [0, .89, 0, 0, 0, 0, 1, 0, 0, 1]; f(t, a); return a; }, face = (a: number[]) => new T.Vector3(0, 0, 1).applyQuaternion(new T.Quaternion(a[3], a[4], a[5], a[6])).y; let t = 1.9; while (at(t)[1] > .5 || at(t)[1] < .2 || t < 2.4) t += 1 / 60; const a = at(t), b = at(t + 1.5); assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) > .5, 'he stops dead where he lands'); const turned = Array.from({ length: 13 }, (_, i) => face(at(t + i / 10))); return Math.max(...turned) - Math.min(...turned) > .9; });
   assert.equal(rolled.filter(Boolean).length, 2);
 });
+
+test('killed or told to kneel in mid stride, its head and tail go on from where that stride had them', async () => {
+  for (const at of [100, 110, 120, 130, 140, 150]) for (const code of [ANIM.down + .75, DORNAK_POSE.kneel]) {
+    const dies = code !== DORNAK_POSE.kneel, s = await dornakStage(at + 60, t => [0, Math.min(t, at) / 60, 0, t < at ? 0 : dies ? code : code + (t - at) / DEED.kneel], dies ? at : undefined); s.draw(at - 2);
+    for (const n of ['head', 'jaw', 'tail4']) for (let t = at - 2; t < at + 2; t++) { s.draw(t); const a = s.joint(n); s.draw(t + 1); const d = s.joint(n).distanceTo(a); assert.ok(d < .12, `${n} jumps ${d.toFixed(2)} m from tick ${t - at} to the next, ${dies ? 'killed' : 'kneeling'} at ${at}`); }
+  }
+});
