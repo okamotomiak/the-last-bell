@@ -160,7 +160,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   // A long handle needs its hands well in front of the chest, or the arms fold up behind it.
   if (w.two) step = Math.min(step, Math.max(-.24, hand[2] - arm[2] - .2));
   if (shove) step = clamp(half - .5, -.05, .2) + .1;
-  if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .46); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
+  if (spear) hand[2] = Math.min(arm[2] + out * .93, far - step - .7); else hand[2] = Math.min(hand[2] - step, arm[2] + out);
   // Behind the big shield it is the step that carries the blow, not the arm alone.
   if (w.board) step = Math.min(step, .22); if (w.board === 'tower') step = Math.max(step, .1);
   const lunge = seg(p, .25, .51) * (1 - seg(p, .74, 1));
