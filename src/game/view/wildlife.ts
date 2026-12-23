@@ -1,21 +1,62 @@
 import * as T from 'three';
 import { loader } from './gltf.ts';
+import { AnimalMotion,mouth,type AnimalModel } from './animalMotion.ts';
+import { bloodMaps,type BloodHistory } from './blood.ts';
 import type { Animal } from '../../sim/fittings.ts';
-import { ANIM,HZ } from '../../sim/tune.ts';
+import type { BodyMeta } from '../../sim/tune.ts';
+import type { Wound } from '../../sim/wounds.ts';
+import type { Recording,Index } from '../recording.ts';
 
-// Only load animals present in this yard. Share mesh and morph buffers between
-// instances. Pose weights are evaluated at the recording clock, including seeks.
-type Model = T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
-type Pack = { base?: Model; pool: Model[]; used: number };
-const up = new T.Vector3(0,1,0);
+// Sample the same masks and drying clocks as armour, in undeformed model
+// coordinates so stains stay on the muzzle, shoulder or paw throughout a swing.
+function coat(mat:T.MeshStandardMaterial,k:Animal,stamp:T.Vector4){
+  mat.customProgramCacheKey=()=> 'wildlife-'+k;
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.spots={value:stamp};
+    shader.uniforms.tLarge=bloodMaps.tLarge;
+    shader.uniforms.tFine=bloodMaps.tFine;
+    shader.vertexShader='varying vec3 coatP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoatP=position;');
+    shader.fragmentShader='varying vec3 coatP; uniform vec4 spots; uniform sampler2D tLarge,tFine;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`
+      if(spots.x>.0){
+        vec3 q=coatP;
+        float dirt=0.,wet=0.;
+        vec2 uv=vec2(q.x*.81+q.z,q.y+.21*q.x);
+        float leftSide=smoothstep(-.05,.05,q.x);
+        float fore=smoothstep(-.1,.2,q.z);
+        float head=smoothstep(${k==='dog'?'.34,.55':'.66,.94'},q.z)*smoothstep(${k==='dog'?'.53,.71':'.75,1.'},q.y);
+        float leg=1.-smoothstep(${k==='dog'?'.31,.52':'.52,.99'},q.y);
+        for(int i=0;i<6;i++){
+          float packedSpot=mod(floor(spots[i/2]/(i%2==0?1.:4096.)),4096.);
+          if(packedSpot<.5)break;
+          float part=floor(packedSpot/512.),clock=mod(packedSpot,512.);
+          float area=part<1.5?head:part<2.5?(1.-leg)*(1.-head):part<6.5?
+            leg*(part<4.5?fore:1.-fore)*(mod(part,2.)>.5?leftSide:1.-leftSide):
+            ${k==='dog'?'head*(1.-smoothstep(.73,.83,q.y))':'fore*leg*(1.-smoothstep(.24,.51,q.y))'};
+          vec2 st=uv*1.3+vec2(float(i)*.313,spots.w*.91);
+          float mask=texture2D(tLarge,st).r;
+          float dots=texture2D(tFine,st*1.53).r;
+          float weight=area*max(dots,.32+.68*smoothstep(.14,.74,mask))*clamp(1.-.25*(clock-508.),0.,1.);
+          dirt+=weight;
+          wet=max(wet,weight*min(1.,clock/508.));
+        }
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.047,.003,.002)+vec3(.19,.005,.001)*wet,min(.91,dirt));
+        roughnessFactor=mix(roughnessFactor,.32,min(1.,wet));
+      }
+      #include <lights_physical_fragment>`);
+  };
+}
+
+type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4};
+type Pack={base?:AnimalModel; pool:Instance[];used:number};
 export class Wildlife {
-  private packs = new Map<Animal,Pack>();
-  redraw?: () => void;
+  private packs=new Map<Animal,Pack>();
+  private motion=new AnimalMotion();
+  redraw?:()=>void;
   private group:T.Group;
   constructor(group:T.Group){this.group=group}
   begin(){
     for(const pack of this.packs.values()){
-      for(let i=0;i<pack.used;i++) pack.pool[i].visible=false;
+      for(let i=0;i<pack.used;i++)pack.pool[i].mesh.visible=false;
       pack.used=0;
     }
   }
@@ -23,48 +64,36 @@ export class Wildlife {
     const pack:Pack={pool:[],used:0};
     this.packs.set(k,pack);
     loader.loadAsync('/actors/'+k+'.glb').then(({scene})=>{
-      const base=scene.children[0] as Model;
-      if(!this.packs.has(k)){this.free(base);return}
+      const base=scene.children[0] as AnimalModel;
+      if(!this.packs.has(k)||!base.userData.support){this.free(base);return}
       pack.base=base;
       this.redraw?.();
     }).catch(e=>console.warn('Using fallback quadruped',e));
     return pack;
   }
-  draw(k:Animal,p:T.Vector3,q:T.Quaternion,floor:number,aux:number,speed:number,tick:number,
-       seed:number,age:number,ghost:number,heat:number,selected:boolean){
+  draw(k:Animal,b:BodyMeta,a:Float32Array,floor:number,speed:number,tick:number,seed:number,
+       ghost:number,heat:number,selected:boolean,r:Recording|null|undefined,idx:Index|null,
+       ws:readonly Wound[],blood:BloodHistory,gore:boolean,jaws:Map<string,T.Matrix4>){
     const pack=this.packs.get(k)??this.request(k);
     if(!pack.base)return false;
-    let mesh=pack.pool[pack.used++];
-    if(!mesh){
-      mesh=pack.base.clone();
+    let item=pack.pool[pack.used++];
+    if(!item){
+      const mesh=pack.base.clone();
       mesh.material=pack.base.material.clone();
       mesh.castShadow=mesh.receiveShadow=true;
-      pack.pool.push(mesh);
+      item={mesh,stamp:new T.Vector4(),jaw:new T.Matrix4()};
+      coat(mesh.material,k,item.stamp);
+      pack.pool.push(item);
       this.group.add(mesh);
     }
+    const {mesh,stamp,jaw}=item;
     mesh.visible=true;
-    const code=Math.floor(aux+.001),down=code===ANIM.down, strike=code===ANIM.strike;
-    const w=mesh.morphTargetInfluences!;
-    w.fill(0);
-    const stride=down||strike?0:T.MathUtils.smoothstep(speed,.08,.85);
-    const phase=(tick/HZ*(k==='bear'?1.45:2.15)+seed)*12;
-    const frame=Math.floor(phase),frac=phase-frame;
-    w[1+frame%12]=(1-frac)*stride;
-    w[1+(frame+1)%12]=frac*stride;
-    const pulse=strike?Math.sin(Math.PI*Math.min(1,(aux-code)/1.1))**3:0;
-    w[13]=pulse;
-    w[0]=(1-stride)*(1-pulse)*(.5+.5*Math.sin(tick/HZ*2.75+seed*6));
-    mesh.quaternion.setFromAxisAngle(up,Math.atan2(2*(q.x*q.z+q.y*q.w),1-2*(q.x*q.x+q.y*q.y)));
-    mesh.position.set(p.x,floor,p.z);
-    if(down){
-      const fall=T.MathUtils.smoothstep(age,0,.48);
-      mesh.rotateZ(fall*Math.PI*.5*(seed>.5?1:-1));
-      mesh.position.y+=fall*(k==='bear'?.36:.14);
-    }else if(strike){
-      mesh.translateZ(pulse*.14);
-      mesh.rotateX(.12*pulse);
-      mesh.position.y+=pulse*.055;
-    }
+    const contact=this.motion.apply(mesh,k,b,a,floor,speed,tick,seed,r,idx,ws,gore);
+    if(gore && b.animal && !ghost){
+      blood.select(b.id,seed);
+      stamp.copy(blood.stamp);
+      if(k==='dog' && Number.isFinite(contact))jaws.set(b.id,mouth(mesh,jaw,tick,contact));
+    }else stamp.setScalar(0);
     const mat=mesh.material;
     mat.emissive.set(heat>0?0xa32210:heat<0?0x16542a:selected?0x714211:0);
     mat.opacity=1-ghost;
@@ -72,11 +101,11 @@ export class Wildlife {
     mesh.castShadow=!ghost;
     return true;
   }
-  private free(m:Model){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}
+  private free(m:AnimalModel){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}
   dispose(){
     for(const pack of this.packs.values()){
       if(pack.base)this.free(pack.base);
-      for(const mesh of pack.pool){this.group.remove(mesh);mesh.material.dispose()}
+      for(const {mesh} of pack.pool){this.group.remove(mesh);mesh.material.dispose()}
     }
     this.packs.clear();
   }

@@ -459,7 +459,7 @@ export class Particles {
     for (i = since(ix.exchanges, tick - 33); i < ix.exchanges.length; i++) {
       const e = ix.exchanges[i];
       if (e.tick > tick) break;
-      if (e.result === 'windup') continue;
+      if (e.result === 'windup' || e.result === 'grapple') continue;
       const age = (tick - e.tick) / HZ, key = e.tick * 31 + e.to;
       if (e.result === 'parry') this.sparks([e.pos[0], e.pos[1] + .12, e.pos[2]], age, key, 6, cMORTAR, 2.7, .17, 9);
       if (e.result === 'chop') {
