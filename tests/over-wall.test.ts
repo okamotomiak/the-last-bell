@@ -104,7 +104,7 @@ test('a jump to just after the landing shows the arms on their way too', async (
   assert.equal(w.painter.overWall.slack, 0);
 });
 
-test('he is over the edge in a hurry, falls as things fall, and shield and sword come off his back in his hands', async () => {
+test('he is over the edge in a hurry, falls as things fall, and shield and sword come into his hands', async () => {
   const r = ladders(4), id = 'footman-1', { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, held = new Map<string, Vector3>(); let mine = false;
   art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
   art.put = function (item, m, ...x) { if (mine) held.set(item, new Vector3().setFromMatrixPosition(m)); put.call(this, item, m, ...x); };
@@ -128,7 +128,7 @@ test('whoever comes off with the ladder falls all the way down once', async () =
   let y = NaN; for (let t = e.tick; t < e.tick + 60; t++) { const { hips } = w.see(t)!; assert.ok(!(hips.y - y > .03), `lifted ${(hips.y - y).toFixed(2)} m up ${t - e.tick} ticks into the fall`); y = hips.y; }
 });
 
-test('the blade turns over his shoulder on to his back and into the hand again and does not flip on the way', async () => {
+test('the blade goes away and comes into the hand again and does not flip on the way', async () => {
   const r = ladders(4);
   for (const id of ['footman-1', 'captain-1']) {
     const { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, now = new Vector3(), end = seen.at(-1)!.tick; let mine = false, was: Vector3 | undefined;
@@ -159,4 +159,17 @@ test('across a broad top he hurries on hands and feet, sits on the edge no longe
     assert.ok(y(-10) - y(0) < .06, `${id} sinks ${(y(-10) - y(0)).toFixed(2)} m before he lets go`); spots.push(seen[at + 30].d.hips.x - seen[at].d.hips.x);
   }
   assert.ok(spots.some(s => Math.abs(s) > .15), `both come straight down: ${spots.map(s => s.toFixed(2))}`);
+});
+test('the sword stays at his hip until he is down, and leaves it only with his hand on the hilt', async () => {
+  const r = ladders(4), id = 'footman-1', { w, seen } = await crossing(r, id), art = w.painter.people as unknown as { draw(...a: unknown[]): void; put(item: string, m: Matrix4, ...x: unknown[]): void }, { draw, put } = art, sword = new Matrix4(); let mine = false;
+  art.draw = function (...a) { mine = a[25] === id; draw.apply(this, a); mine = false; };
+  art.put = function (item, m, ...x) { if (mine && item === 'sword') sword.copy(m); put.call(this, item, m, ...x); };
+  const end = seen.at(-1)!.tick; let home: Vector3 | undefined, drawn = 0;
+  for (let t = end - 110; t < end + 40; t++) {
+    const d = w.see(t)!, hilt = new Vector3().setFromMatrixPosition(sword), at = hilt.clone().applyMatrix4(d.chest.clone().invert());
+    if (!home) { home = at; assert.ok(hilt.distanceTo(d.hips) < .4, `the hilt hangs ${hilt.distanceTo(d.hips).toFixed(2)} m from his hips`); }
+    if (at.distanceTo(home) < .03) { assert.equal(drawn, 0); continue; }
+    drawn++; assert.ok(d.hips.y < 1.2, `draws it at ${t}, still up on the wall`); assert.ok(hilt.distanceTo(d.hands[0]) < .16, `the hand is ${hilt.distanceTo(d.hands[0]).toFixed(2)} m from the hilt at ${t}`);
+  }
+  assert.ok(drawn > 20, 'never drawn');
 });

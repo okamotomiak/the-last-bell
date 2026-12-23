@@ -250,6 +250,7 @@ test('knees give in the draw, the orc draws to the jaw, and a crossbow is hauled
   assert.ok(at(ORC, n, .5)[Y] > 1.22, `the orc draws at ${at(ORC, n, .5)[Y]}`);
   const m = SPAN.length / 201, string = 17; let hauled = 0; for (let i = 110; i < 200; i++) { const s = SPAN[i * m + string]; if (s > .02 && s < .98) hauled++; }
   assert.ok(hauled / 200 * 4.2 > .5, `spanned in ${hauled / 200 * 4.2} s`);
+  let snap = 0; for (let i = 110; i < 165; i++) snap = Math.max(snap, (SPAN[(i + 1) * m + string] - SPAN[i * m + string]) * 200 / 4.2); assert.ok(snap < 3.2, `the string comes up at ${snap} of its way a second`);
   const click = Array.from({ length: 200 }, (_, i) => aim.heard(true, i / 200, (i + 1) / 200)).findIndex(x => x === 'latch');
   assert.ok(click > 0 && SPAN[(click + 1) * m + string] > .98, 'it clicks when the string is home');
 });
