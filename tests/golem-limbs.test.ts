@@ -259,3 +259,7 @@ test('the log that takes its leg off neither hangs in its arm afterwards nor goe
   }
   if (process.env.SHOW) console.log('log and arm', least.toFixed(2), 'at', when); assert.ok(least > .5, `the middle of the arm comes within ${least.toFixed(2)} m of the middle of the log, ${when} ticks after the blow`);
 });
+test('the bolt that takes an arm throws the shoulder round at once', () => {
+  const at = (t: number) => { show(500, 0, { off: off(['armL'], t / 60), aux: GOLEM_POSE.torn + t / ACT.torn * .999 }); return bone('RUpper'); }, first = at(0), far = at(20).distanceTo(first), soon = at(5).distanceTo(first);
+  if (process.env.SHOW) console.log('soon', soon.toFixed(2), 'far', far.toFixed(2)); assert.ok(soon > .3 * far, `after 5 ticks it has gone ${soon.toFixed(2)} of ${far.toFixed(2)} m`);
+});
