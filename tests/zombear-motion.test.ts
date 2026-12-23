@@ -126,3 +126,9 @@ test('dying, its forehand goes down first, and its head strikes the ground after
   const lands = (n: string) => { const end = y(n, at + 220); let t = at + 160; while (y(n, t) < end + .15) t--; return t - at; }; if (process.env.SHOW) console.log('chest', lands('chest'), 'pelvis', lands('pelvis'), 'head', lands('head'));
   assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest'); assert.ok(lands('pelvis') > lands('chest'), 'its rump is down first');
 });
+
+test('the run to one wall never cuts short the climb of the last, and no knee snaps as it brakes', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let on = e.tick + 5; const f = new Float32Array(POSE), climbs = (t: number) => { pose(r, v.b.slot, t, frameAt(r, t), f); return Math.floor(f[8] + .001) === ANIM.climb; }; while (climbs(on)) on++;
+  const w = await drawn({ ...r, events: [...r.events, { ...e, tick: on + 20 }] }); for (let t = on - 12; t < on + 3; t++) { v.draw(t); w.draw(t); for (const n of PAWS) assert.ok(v.joint(n).distanceTo(w.joint(n)) < .001, `${n} jumps at ${t - on}`); }
+  let fast = 0, was: T.Vector3 | undefined; for (let t = e.tick - 30; t < e.tick; t++) { v.draw(t); const q = v.joint('shinL'); if (was) fast = Math.max(fast, q.distanceTo(was)); was = q; } assert.ok(fast < .36, `its knee moves ${fast.toFixed(2)} m in a tick`);
+});

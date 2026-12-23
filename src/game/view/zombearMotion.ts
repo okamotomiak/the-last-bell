@@ -117,7 +117,7 @@ interface Fold { x: number[]; y: number[]; z: number[]; at: number[]; tilt: numb
 export interface Way {
   tick: number; c: Climb; end: number; fell: boolean; cold: boolean; /** seconds from its death on the wall to the ground */ land?: number; /** how far behind its foothold it began, a gap the battle closes as it climbs */ off: number; fold: Fold; sin: number; cos: number;
   /** distance travelled at each point of the path, where that lies on the line, and how many strokes were made by then */ d: number[]; s: number[]; n: number[];
-  /** which paw leads, and how many ticks it hangs back on the stone: two of them never climb in step */ lead: 0 | 1; lag: number; up?: [low: number, high: number, rise: number]; down?: [high: number, low: number, fall: number]; /** the stroke at which it lets itself drop */ let: number;
+  /** which paw leads, and how many ticks it hangs back on the stone: two of them never climb in step */ lead: 0 | 1; lag: number; up?: [low: number, high: number, rise: number]; down?: [high: number, low: number, fall: number]; /** the stroke at which it lets itself drop */ let: number; brakes?: boolean;
 }
 const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const read = (xs: readonly number[], ys: readonly number[], x: number) => {
@@ -257,7 +257,14 @@ export class Climbs {
   find(r: Recording, id: string, slot: number, tick: number) {
     if (this.of !== r || this.read > r.events.length) { this.of = r; this.read = 0; this.by.clear(); }
     for (; this.read < r.events.length; this.read++) { const e = r.events[this.read]; if (e.claws) { const l = this.by.get(e.id); if (l) l.push(way(e.tick, e.claws, own(e.id))); else this.by.set(e.id, [way(e.tick, e.claws, own(e.id))]); } }
-    const W = this.by.get(id)?.findLast(w => w.tick - LOOK <= tick); if (!W) return;
+    const l = this.by.get(id), i = l ? l.findLastIndex(w => w.tick - LOOK <= tick) : -1; if (i < 0) return;
+    let W = this.ended(l![i], r, slot); const last = i ? this.ended(l![i - 1], r, slot) : undefined;
+    // Straight from one wall onto the next there is no run to brake.
+    W.brakes = !last || last.end + OUT <= W.tick - LOOK; if (last && !W.brakes && tick < W.tick - IN) W = last;
+    return tick < W.end + OUT ? W : undefined;
+  }
+  /** The climb with its end known, as far as it is recorded. */
+  private ended(W: Way, r: Recording, slot: number) {
     if (W.end === Infinity) { // it ends with the first frame in which it no longer climbs
       const fs = r.frames, o = slot * STRIDE; let i = fs.length - 1, lo = 0; while (lo < i) { const m = (lo + i) >> 1; if (fs[m].tick < W.tick) lo = m + 1; else i = m; }
       for (let seen = false; i < fs.length; i++) {
@@ -269,7 +276,7 @@ export class Climbs {
         else if (seen || fs[i].tick > W.tick + 8) { const f = fs[Math.max(0, i - 1)]; W.end = f.tick; W.fell = this.far(W, f.xf, o, r.bodies[slot].dims) < W.d[W.d.length - 1] - .25; break; }
       }
     }
-    return tick < W.end + OUT ? W : undefined;
+    return W;
   }
   private far(W: Way, xf: ArrayLike<number>, o: number, dims: readonly number[]) { return progress(W, xf[o] / QP, xf[o + 1] / QP - dims[0] - dims[1] - .02, xf[o + 2] / QP); }
   /** How far along its way it is drawn: on the stone each hangs a moment behind its body in the battle, in its own time, and has caught up at both ends. */
@@ -320,7 +327,7 @@ export class Climbs {
   /** Puts the climb over the pose that is there, wholly or in part. `a` is the recorded body, `last` where it was as the climb ended. */
   apply(W: Way, rig: BeastRig, p: Pose, mesh: T.Object3D, a: Float32Array, last: Float32Array, dims: readonly number[], tick: number, seed: number, r: Recording, slot: number) {
     const over = tick > W.end, at = over ? last : a, d = this.along(W, r, slot, dims, at, Math.min(tick, W.end)), w = over ? 1 - s(tick, W.end, W.end + 20) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + UP);
-    add(p, rig, BRAKE, s(tick, W.tick - LOOK, W.tick - 14) * (1 - s(tick, W.tick - 8, W.tick + 4)));
+    if (W.brakes) add(p, rig, BRAKE, s(tick, W.tick - LOOK, W.tick - 14) * (1 - s(tick, W.tick - 14, W.tick - 2)));
     // It comes down on its forepaws. The hindquarters are still in the air then, and drop a quarter of a second behind them.
     const late = W.down && !W.fell ? s(read(W.d, W.n, d), W.let, W.let + .5) : 0; let dh = d;
     if (late) {
