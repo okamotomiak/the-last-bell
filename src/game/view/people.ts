@@ -575,6 +575,14 @@ function stunned(e: ArrayLike<number>, by: number, seed: number) {
   // face down there is grass under the knees: the legs trail flat, one a little drawn up
   k(s > 0 ? RH : LH, back ? -.6 : -.8); k(s > 0 ? RK : LK, back ? 1.1 : .9); k(s > 0 ? LH : RH, back ? .06 : -.2); k(s > 0 ? LK : RK, back ? .14 : .1);
 }
+/** Knocked over alive, before he lies: the knees give at the first lean and the hips sit down under him, the back rounds against the fall and the arms go out. A big shield pulls him round to its side. */
+function gives(e: ArrayLike<number>, seed: number, shield: boolean) {
+  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, by = seg(1 - tall, .03, .24) * seg(tall, .02, .45); if (by <= 0 || tall < 0) return;
+  const back = seg(e[9] / K, -.25, .25), s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
+  k(HY, -.4); k(TP, mix(.3, .62, back)); k(HP, mix(-.3, .4, back)); k(TR, shield ? .42 : .2 * s); k(TY, shield ? .35 : .22 * s);
+  k(RH, mix(-.35, -1.3 - .12 * s, back)); k(LH, mix(-.2, -1.15 + .12 * s, back)); k(RK, mix(1.35, 1.75, back)); k(LK, mix(1.15, 1.6, back));
+  k(RX, mix(-1.5, -.75, back)); k(RZ, -.75); k(RE, -.55); if (!shield) { k(LX, mix(-1.3, -.95, back)); k(LZ, .85); k(LE, -.5); }
+}
 /** Thrown through the air alive nobody is a board: hips and knees fold, first one leg and then the other, the arms beat about and the back rounds. Each does it at his own pace. */
 function flail(t: number, by: number, seed: number) {
   const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, w = t * (7 + 4 * seed) + seed * 40, s = Math.sin(w), c = Math.cos(w), up = hash(seed * 997, 3) < .5 ? 1 : -1;
@@ -1642,6 +1650,7 @@ export class PeopleArt {
     if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed);
+    if (!down && !ascent && !crossing && code !== ANIM.climb && code !== ANIM.vault) gives(root.elements, seed, type === 'shield');
     if (!down && raise) shieldUp(type === 'shield', raise, lock);
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);

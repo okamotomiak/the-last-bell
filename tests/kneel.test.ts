@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { indexOf, newRecording } from '../src/game/recording.ts';
+import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { fateAt } from '../src/game/view/gore.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
@@ -36,4 +36,17 @@ test('a leg folded up under the falling is not thrown up in one tick as he comes
   const w = await watch(r, 'orc-1'), down = indexOf(r).down.get('orc-1')!; w.painter.people.gore = true; let was: number[] | undefined; assert.ok(down < 520);
   for (let t = down - 20; t < down + 40; t++) { const now = w.see(t)!.knees.map(k => k.y); if (was) for (const i of [0, 1]) assert.ok(Math.abs(now[i] - was[i]) < .12, `knee ${i} goes ${(now[i] - was[i]).toFixed(2)} m up at ${t - down}`); was = now; }
   w.painter.dispose();
+});
+test('whoever is knocked over alive sits down on giving knees, he does not fall like a plank', async () => {
+  const { id, bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+  for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free(); const ix = indexOf(r), out = new Float32Array(POSE); let falls = 0;
+  for (const b of r.bodies) {
+    if (b?.kind !== 'unit') continue; const down = ix.down.get(b.id) ?? 960; let was = 1;
+    for (let t = 1; t < Math.min(down, 960) - 1; t++) {
+      if (!pose(r, b.slot, t, frameAt(r, t), out)) continue; const up = 1 - 2 * (out[3] ** 2 + out[5] ** 2), fell = was > .55 && up <= .55; was = up; if (!fell) continue;
+      const w = await watch(r, b.id); let d; for (let s = t - 20; s <= t; s++) d = w.see(s); w.painter.dispose(); if (!d) continue;
+      falls++; const c = d.chest.elements, back = c[5] / Math.hypot(c[4], c[5], c[6]); assert.ok(back > up + .2, `${b.id} at ${t}: back ${back.toFixed(2)} upright in a fall of ${up.toFixed(2)}, hips ${d.hips.y.toFixed(2)}`);
+    }
+  }
+  assert.ok(falls > 0, 'nobody was knocked over');
 });
