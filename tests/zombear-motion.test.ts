@@ -347,3 +347,25 @@ test('struck dead in the middle of a blow it sits down with its knees up before 
     if (process.env.SHOW) console.log('knee', by, fast.toFixed(2)); assert.ok(fast < .25, `killed ${by} ticks after a blow its knee flies ${fast.toFixed(2)} m in a tick`);
   }
 });
+
+test('as a blow goes home its body is not jerked back to a hind leg that trails', async () => {
+  let jerk = 0; for (const v of [await drawn(battle(4, 'guard')), await drawn(battle(5, 'guard'))]) for (const h of v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit')) {
+    let was: T.Vector3 | undefined; for (let t = h.tick - 2; t < h.tick + 3; t++) { v.draw(t); const q = v.mesh.position.clone().setY(0); q.x -= v.a[0]; q.z -= v.a[2]; if (was) jerk = Math.max(jerk, q.distanceTo(was)); was = q; }
+  }
+  if (process.env.SHOW) console.log('jerk', jerk.toFixed(2)); assert.ok(jerk < .1, `its body is thrown ${jerk.toFixed(2)} m in one tick`);
+});
+
+test('watched live, when nobody knows yet when the climb will end, a bear that made room does not jump sideways as it ends', async () => {
+  const r = battle(5), e = r.events.find(q => q.claws)!; r.events.push({ ...e, id: 'zombear-9', claws: { ...e.claws!, via: e.claws!.via.map(([a, b, c]) => [a + 1.5, b, c] as [number, number, number]) } });
+  const v = await drawn(r), all = r.frames; let far = 0, was: number | undefined;
+  for (let t = e.tick + 20; t < e.tick + 260; t++) { r.frames = all.filter(f => f.tick <= t + 2); v.draw(t); const x = v.joint('pelvis').x; if (was !== undefined) far = Math.max(far, Math.abs(x - was)); was = x; }
+  if (process.env.SHOW) console.log('sideways', far.toFixed(2)); assert.ok(far < .1, `it jumps ${far.toFixed(2)} m sideways in one tick`);
+});
+
+test('thrown off a wall it lands on forepaws that stand before its chest, clear of the stone like the rest of it', async () => {
+  const r = battle(5), e = r.events.find(q => q.claws)!, slot = r.bodies.findIndex(q => q?.type === 'zombear'), o = slot * STRIDE; let end = e.tick + 20; const f = new Float32Array(POSE);
+  for (;; end++) { pose(r, slot, end, frameAt(r, end), f); if (Math.floor(f[8] + .001) !== ANIM.climb) break; }
+  const v = await drawn({ ...r, frames: r.frames.map(q => { if (q.tick < end || q.tick > end + 60) return q; const xf = q.xf.slice(); xf.set(r.frames[frameAt(r, end)].xf.subarray(o, o + 8), o); return { ...q, xf }; }) });
+  let least = 9; for (let t = end + 34; t < end + 56; t++) { v.draw(t); const out = Math.sign(v.mesh.position.z - e.claws!.via[2][2]) || 1; for (const n of ['toesL', 'toesR']) least = Math.min(least, (v.joint(n).z - v.joint('pelvis').z) * out); }
+  if (process.env.SHOW) console.log('before its rump', least.toFixed(2)); assert.ok(least > .9, `a forepaw is ${least.toFixed(2)} m before its rump`);
+});

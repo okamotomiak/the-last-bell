@@ -347,8 +347,8 @@ export class AnimalMotion {
     x += sin * ahead + cos * across; z += cos * ahead - sin * across;
     at(x, z);
     // The blow has gone home. A hind leg that does not reach its paw any more would drag it along: the body stays back over it instead.
-    if (mauls && phase > .5) {
-      rig.solve(p); const i = rig.short[2] > rig.short[3] ? 2 : 3, ids = rig.limbs[i].ids, hip = rig.at[ids[0]], dx = p.paw[i][0] - hip.x, dz = p.paw[i][2] - hip.z, by = Math.min(.25, 1.4 * rig.short[i]) * s(phase, .5, .56) / Math.max(.1, Math.hypot(dx, dz));
+    if (mauls && phase > .55) {
+      rig.solve(p); const i = rig.short[2] > rig.short[3] ? 2 : 3, ids = rig.limbs[i].ids, hip = rig.at[ids[0]], dx = p.paw[i][0] - hip.x, dz = p.paw[i][2] - hip.z, by = Math.min(.25, 1.4 * rig.short[i]) * s(phase, .55, .7) / Math.max(.1, Math.hypot(dx, dz));
       if (by) { x += (cos * dx + sin * dz) * by; z += (cos * dz - sin * dx) * by; at(x, z); }
     }
     pack(out, x, z, face);
@@ -358,7 +358,7 @@ export class AnimalMotion {
   /** Down off a wall it stands clear of the stone, though its small body in the battle has it at its back. A paw that stands was put down where the body was then. */
   private unwall(r: Recording, b: BodyMeta, tick: number, travel: Steps, move: (dx: number, dz: number) => void) {
     const { climbs } = this; climbs.clear(r, b.id, b.slot, tick, off1); climbs.clear(r, b.id, b.slot, tick - 9, off2); move((off1.x + off2.x) / 2, (off1.z + off2.z) / 2);
-    for (let i = 0; i < 4; i++) { const q = travel.paw[i], w = q.air < 0 ? 0 : s(q.air, 0, 1); climbs.clear(r, b.id, b.slot, tick - q.since * HZ, off2); shift[i][0] += off2.x + (off1.x - off2.x) * w; shift[i][2] += off2.z + (off1.z - off2.z) * w;
+    for (let i = 0; i < 4; i++) { const q = travel.paw[i], w = q.air < 0 ? 0 : s(q.air, 0, 1); climbs.clear(r, b.id, b.slot, Math.max(tick - q.since * HZ, off1.W?.end ?? 0), off2); shift[i][0] += off2.x + (off1.x - off2.x) * w; shift[i][2] += off2.z + (off1.z - off2.z) * w;
       if (off1.W) { const by = lacks(off1, q.x + shift[i][0], q.z + shift[i][2]); shift[i][0] += off1.W.sin * by; shift[i][2] += off1.W.cos * by; } }
   }
   /** How far the bear's body is held back from its own path as it closes in, at any tick up to the blow. */

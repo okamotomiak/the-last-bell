@@ -400,12 +400,13 @@ export class Climbs {
     }
     return back > .01 && pose(r, slot, tick - back, frameAt(r, tick - back), past) ? Math.min(d, progress(W, past[0], past[1] - dims[0] - dims[1] - .02, past[2])) : d;
   }
-  /** How far along the wall it keeps out of the way of another that climbs close beside it, to its left. */
-  aside(W: Way, id: string, tick: number) {
-    let by = 0; for (const [other, l] of this.by) if (other !== id) for (const o of l) {
+  /** Moves the climb that is laid out along the wall, out of the way of another that climbs close beside it. It comes back over the last `d` metres of its way: when the climb ends is not known while it is played. */
+  private aside(W: Way, d: number, tick: number) {
+    const len = W.d[W.d.length - 1]; let by = 0; for (const l of this.by.values()) if (!l.includes(W)) for (const o of l) {
       const dx = o.c.via[0][0] - W.c.via[0][0], dz = o.c.via[0][2] - W.c.via[0][2], side = dx * W.cos - dz * W.sin, far = Math.abs(side); if (Math.abs(o.tick - W.tick) > 120 || Math.cos(o.c.yaw - W.c.yaw) < .9 || Math.abs(dx * W.sin + dz * W.cos) > 1 || far > 2.1 || far < .05) continue;
-      const from = Math.max(o.tick, W.tick) - 10; by -= Math.sign(side) * Math.min(ASIDE, (2.1 - far) / 2) * s(tick, from, from + 30) * (1 - s(tick, W.end - 40, W.end - 5));
-    } return by;
+      const from = Math.max(o.tick, W.tick) - 10; by -= Math.sign(side) * Math.min(ASIDE, (2.1 - far) / 2) * s(tick, from, from + 30) * (1 - s(d, len - 1.2, len - .2));
+    }
+    if (by) { was.copy(X).multiplyScalar(by); place.add(was); for (const f of feet) f.add(was); }
   }
   /** How far it is drawn out from the wall it has climbed down, while its small body in the battle stands with its back to the stone. */
   clear(r: Recording, id: string, slot: number, tick: number, out: Room) {
@@ -431,7 +432,7 @@ export class Climbs {
   drop(H: typeof HUNG, rig: BeastRig, p: Pose, mesh: AnimalModel, a: Float32Array, age: number, tick: number, seed: number) {
     const { W, side, long, d } = H, slack = s(age, .02, .3), lie = s(age, long - .06, long + .5);
     if (lie < 1) {
-      cling(W, rig, d, W.end, seed); inv.copy(turn).invert(); const k = squat(rig, wall.y);
+      cling(W, rig, d, W.end, seed); this.aside(W, d, W.end); inv.copy(turn).invert(); const k = squat(rig, wall.y);
       for (let i = 0; i < 4; i++) {
         const g = p.paw[i], o = rig.limbs[i].side, home = rig.home[i], sway = .05 * Math.sin(tick * .21 + i * 1.7) * slack; rel.subVectors(feet[i], place).applyQuaternion(inv);
         const x = lerp(rel.x, home.x + o * .12, slack), y = lerp(rel.y / k, i < 2 ? .34 : .3, slack), z = lerp(rel.z, home.z + side * (i < 2 ? .3 : .22) + sway, slack);
@@ -461,7 +462,7 @@ export class Climbs {
     if (W.brakes) add(p, rig, BRAKE, s(tick, W.tick - LOOK, W.tick - 14) * (1 - s(tick, W.tick - 14, W.tick - 2)));
     cling(W, rig, d, tick, seed, over ? (tick - W.end) / HZ : 0);
     // Shaken off, it comes away paws and all. Otherwise only the body moves on.
-    const by = this.aside(W, r.bodies[slot].id, Math.min(tick, W.end)); if (by) { was.copy(X).multiplyScalar(by); place.add(was); for (const f of feet) f.add(was); }
+    this.aside(W, d, Math.min(tick, W.end));
     if (over) { was.set(a[0] - last[0], a[1] - last[1], a[2] - last[2]); place.add(was); if (W.fell) for (const f of feet) f.add(was); }
     if (w < 1) {
       const k = squat(rig, p.y);
