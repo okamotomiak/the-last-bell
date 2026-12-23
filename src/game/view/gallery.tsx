@@ -104,7 +104,7 @@ function zombears(o: Partial<Scenario>, only: string) {
   const wall = (x0: number, n: number, z = 0) => { const k = g.pieces.length; for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) g.put('stone', x0 + i * .91, z, 0, { y: .25 + j * .502 }); g.tie('mortar', g.pieces.slice(k).map(p => p.id)); };
   /** Puts down where it is at every tick, one stretch after another, the way the battle would move it. */
   const bear = (x: number, z: number, yaw: number) => {
-    const path: number[][] = []; let y = 0, hp = 1; const id = g.body('unit', 'zombear', 'raid', [.34, .41, .34], [0, 0, 0], 0, (t, a) => { const q = path[Math.max(0, Math.min(path.length - 1, Math.round(t * HZ) + 90))]; a[0] = q[0]; a[1] = q[1] + feet; a[2] = q[2]; a[3] = a[5] = 0; a[4] = Math.sin(q[3] / 2); a[6] = Math.cos(q[3] / 2); if (q[6]) tip(a, [1, 0, 0], q[6]); a[8] = q[4]; a[9] = q[5]; });
+    const path: number[][] = []; let y = 0, hp = 1; const id = g.body('unit', 'zombear', 'raid', [.34, .41, .34], [0, 0, 0], 0, (t, a) => { const q = path[Math.max(0, Math.min(path.length - 1, Math.round(t * HZ) + 90))]; a[0] = q[0]; a[1] = q[1] + feet - .41 * (1 - Math.cos(q[6])); a[2] = q[2]; a[3] = a[5] = 0; a[4] = Math.sin(q[3] / 2); a[6] = Math.cos(q[3] / 2); if (q[6]) tip(a, [1, 0, 0], q[6]); a[8] = q[4]; a[9] = q[5]; });
     const step = (code = 0, over = 0) => { path.push([x, y, z, yaw, code, hp, over]); };
     const b = {
       id, now: () => (path.length - 90) / HZ, at: () => [x, y + .7, z] as V3,
@@ -121,7 +121,7 @@ function zombears(o: Partial<Scenario>, only: string) {
       },
       die(drop = false) {
         hp = 0; const at = path.length; g.wounds.push({ tick: at, id, part: 'body', how: 'bolt', by: '', yaw: 0, pitch: -.2, last: true }); g.events.push({ tick: at, type: 'down', id, contacts: [], observed: 'down', pos: b.at(), power: 1500 });
-        let v = 0, over = 0, go = drop ? .5 : 1.6; for (let i = 0; i < 600; i++) { if (y > 0) { v -= 9.81 / HZ; y = Math.max(0, y + v / HZ); over = Math.min(1.2, over + .02); z += .4 / HZ; } else { z += (drop ? 1 : -1) * go / HZ; go *= .93; over += (1.5 - over) * .06; } step(9, drop ? -over : 0); } return b;
+        let v = 0, over = 0, go = drop ? .5 : 1.6; for (let i = 0; i < 600; i++) { if (y > 0) { v -= 9.81 / HZ; y = Math.max(0, y + v / HZ); over = Math.min(1.2, over + .02); z += .9 / HZ; } else { z += (drop ? 1 : -1) * go / HZ; go *= .93; over += (1.5 - over) * .06; } step(9, drop ? -over : 0); } return b;
       },
     }; return b;
   };
@@ -135,7 +135,7 @@ function zombears(o: Partial<Scenario>, only: string) {
     let end = 0; wall(-4.5, 10); const b = bear(-3, 5, Math.PI), foe = g.man('mason', 'home', 3.4, -4.4, 0, fall(() => end, -4.4, -1)); b.run(-3, 1.1).climb(over(-3, 1.1, false)); b.run(1.6, .1, 1.46);
     b.climb({ via: [[1.6, top, .1], [1.6, top, -face - HANG], [1.6, 0, -face - HANG], [1.6, 0, -1.2]], legs: ['off', 'down', 'away'], yaw: Math.PI }).run(2.8, -3.1).blow(foe, true); end = b.now() - 28 / HZ; b.wait(300);
   } else if (only === 'death') {
-    bear(-3, 4, Math.PI).run(-3, .6).die(); wall(1, 5); bear(2.8, 5, Math.PI).run(2.8, 1.1).climb(over(2.8, 1.1), HEAVE * 3.6).die(true);
+    bear(-3, 9, Math.PI).run(-3, .6).die(); wall(1, 5); bear(2.8, 8, Math.PI).run(2.8, 1.1).climb(over(2.8, 1.1), HEAVE * 3.6).die(true);
   } else bear(0, -14, 0).run(0, 1).wait(300);
   const first = g.make().bodies.length - g.extra.length; for (const e of g.blows) { e.from += first; e.to += first; }
   return g;

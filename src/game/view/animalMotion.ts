@@ -70,6 +70,7 @@ export class AnimalMotion {
   private current?: Recording;
   private breaks = new Map<number, Break[]>();
   private climbs = new Climbs();
+  private undead = false;
   private hips = new Map<number, { down: number; gore: boolean; y: number }>();
   rig(k: Beast, body: { userData: Body['userData'] | T.SkinnedMesh['userData']; geometry: T.BufferGeometry }) {
     let rig = this.rigs.get(k);
@@ -300,7 +301,8 @@ export class AnimalMotion {
     tick: number, seed: number, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], gore: boolean) {
     const dog = k === 'dog', live = wild(b) && b.slot >= 0 && !!r?.frames.length && !!idx, rig = this.rig(k, mesh), side = seed < .5 ? 1 : -1;
     const down = live ? idx.down.get(b.id) : undefined, dead = down !== undefined && tick >= down, age = dead ? k === 'zombear' ? this.late(r!, b, down!, (tick - down) / HZ) : (tick - down) / HZ : 0;
-    const roll = dead ? ease(.17, dog ? .72 : 1.02, age) : 0, rest = dead ? ease(.34, dog ? .88 : 1.22, age) : 0;
+    const quick = k === 'zombear' ? .72 : 1; // nothing in it tries to stay up
+    const roll = dead ? ease(.17 * quick, (dog ? .72 : 1.02) * quick, age) : 0, rest = dead ? ease(.34 * quick, (dog ? .88 : 1.22) * quick, age) : 0;
     const fold = dead ? 1 : live ? .63 * clamp((.85 - (1 - 2 * (a[3] ** 2 + a[5] ** 2))) / .35, 0, 1) : 0;
     const way = k === 'zombear' && live ? this.climbs.find(r!, b.id, b.slot, tick) : undefined;
     if (way && this.climbs.whole(way, tick)) {
@@ -310,6 +312,7 @@ export class AnimalMotion {
       this.track(k, rig, b.slot, seed, r).stood = on;
       return -Infinity;
     }
+    this.undead = k === 'zombear';
     let hip = Infinity;
     if (dead && live) {
       // How high its hips were drawn when it died. They only go down from there.
@@ -356,7 +359,7 @@ export class AnimalMotion {
         low = Math.min(low, point.x * sn + point.y * cs);
       }
       // Lying down the lowest corner touches the ground. While it still stands, its paws do.
-      mesh.position.y -= dead ? low * (low > 0 ? s(roll, .02, .4) : ease(0, .2, age)) + (dog ? .014 * rest : 0) : low * fold;
+      mesh.position.y -= dead ? low * (low > 0 ? s(roll, .02, .4) : ease(0, .2, age)) + (dog ? .014 : this.undead ? .06 : 0) * rest : low * fold;
       const off = dog ? .27 : .46;
       mesh.position.x += cos * sn * off; mesh.position.z -= sin * sn * off;
       if (dead && gore && r) {
@@ -496,7 +499,7 @@ export class AnimalMotion {
     }
     p.y -= size * (dog ? .2 : .26) * rest * (1 - s(roll, .75, 1));
     // Low side is `side`. The legs above sag towards the ground, the head goes down last.
-    const slump = ease(dog ? .5 : .75, dog ? 1.05 : 1.5, age), kick = Math.exp(-(((age - (dog ? 1.25 : 1.75)) / .16) ** 2)) * Math.sin(age * 38);
+    const slump = ease(dog ? .5 : .75, dog ? 1.05 : 1.5, age), kick = Math.exp(-(((age - (dog ? 1.25 : 1.75)) / .16) ** 2)) * Math.sin(age * 38) * (this.undead ? 0 : 1);
     for (let i = 0; i < 4; i++) {
       if (rig.limbs[i].side !== side) p.paw[i][0] += side * size * (dog ? .4 : .55) * roll;
       p.paw[i][2] += kick * size * (i === 1 || i === 2 ? .035 : .015);
@@ -505,6 +508,8 @@ export class AnimalMotion {
     p.headYaw += side * (dog ? .07 : .3) * slump; p.neckYaw += side * (dog ? .06 : .14) * slump; p.tailYaw += side * .15 * slump;
     // Two last breaths, the second shallower. Then nothing.
     const breath = (at: number, deep: number) => deep * Math.exp(-(((age - at) / .3) ** 2));
+    // The dead bear has no breath to lose. It drops with its legs flung out, so that the deep chest comes to lie on the ground.
+    if (this.undead) { p.breath = 0; for (let i = 0; i < 4; i++) { const q = p.paw[i]; q[2] += size * (i < 2 ? .42 : -.3) * rest; q[0] -= size * .16 * rig.limbs[i].side * rest; } return; }
     p.breath = dog ? breath(1.5, .05) + breath(2.75, .028) : breath(1.9, .045) + breath(3.6, .025);
   }
 }

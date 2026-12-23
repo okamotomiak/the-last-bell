@@ -94,7 +94,7 @@ const HOLD = [[.8, .3], [.74, .32], [-.56, .36], [-.6, .34]];
 const SHORT = .4;
 interface Fold { x: number[]; y: number[]; z: number[]; at: number[]; tilt: number[]; corner: number[]; edge: number[] }
 export interface Way {
-  tick: number; c: Climb; end: number; fell: boolean; cold: boolean; fold: Fold; sin: number; cos: number;
+  tick: number; c: Climb; end: number; fell: boolean; cold: boolean; /** how far behind its foothold it began, a gap the battle closes as it climbs */ off: number; fold: Fold; sin: number; cos: number;
   /** distance travelled at each point of the path, where that lies on the line, and how many strokes were made by then */ d: number[]; s: number[]; n: number[];
   up?: [low: number, high: number, rise: number]; down?: [high: number, low: number, fall: number]; /** the stroke at which it lets itself drop */ let: number;
 }
@@ -107,7 +107,7 @@ function way(tick: number, c: Climb): Way {
   const { via, legs } = c, sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), fold: Fold = { x: [], y: [], z: [], at: [], tilt: [], corner: [], edge: [] };
   const put = (x: number, y: number, z: number, tilt: number) => { const f = fold, k = f.x.length; f.at.push(k ? f.at[k - 1] + gap([x, y, z], [f.x[k - 1], f.y[k - 1], f.z[k - 1]]) : 0); f.x.push(x); f.y.push(y); f.z.push(z); if (k) f.tilt.push(tilt); return f.at[k]; };
   const d = [0]; for (let i = 0; i < legs.length; i++) d.push(d[i] + gap(via[i], via[i + 1]));
-  const at: number[] = [], n: number[] = [], iu = legs.indexOf('up'), id = legs.indexOf('down'), W: Way = { tick, c, end: Infinity, fell: false, cold: false, fold, sin, cos, d, s: at, n, let: Infinity };
+  const at: number[] = [], n: number[] = [], iu = legs.indexOf('up'), id = legs.indexOf('down'), W: Way = { tick, c, end: Infinity, fell: false, cold: false, off: 0, fold, sin, cos, d, s: at, n, let: Infinity };
   if (iu > 0) {
     const [x, y, z] = via[iu], [, h] = via[iu + 1]; put(x - sin * 3, y, z - cos * 3, 0);
     const foot = put(x + sin * HANG, y, z + cos * HANG, 0); fold.corner.push(foot);
@@ -128,7 +128,13 @@ function way(tick: number, c: Climb): Way {
 }
 /** How far along its path the recorded body is. */
 function progress(W: Way, x: number, y: number, z: number) {
-  let best = Infinity, d = 0; const { via } = W.c;
+  let best = Infinity, d = 0; const { via } = W.c, { up, down } = W;
+  // On a face its height says it all: it is still drifting in from where it took hold.
+  for (const [k, l] of [[1, up], [-1, down]] as const) if (l) {
+    const i = W.d.indexOf(l[0]), low = via[k > 0 ? i : i + 1], high = via[k > 0 ? i + 1 : i], out = ((x - low[0]) * W.sin + (z - low[2]) * W.cos) * k;
+    if (k > 0 && i === 1 && W.off && y <= low[1] + .01 && out < .1) return clamp((l[0] + out - W.off) / (1 - W.off / .4), 0, l[0]);
+    if (y > low[1] + .01 && y < high[1] - .01 && out < .1) return l[0] + (k > 0 ? y - low[1] : high[1] - y);
+  }
   for (let i = 0; i < via.length - 1; i++) {
     const a = via[i], b = via[i + 1], L = W.d[i + 1] - W.d[i], u = L ? clamp(((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1]) + (z - a[2]) * (b[2] - a[2])) / (L * L), 0, 1) : 0;
     const o = Math.hypot(a[0] + (b[0] - a[0]) * u - x, a[1] + (b[1] - a[1]) * u - y, a[2] + (b[2] - a[2]) * u - z); if (o < best - 1e-4) { best = o; d = W.d[i] + L * u; }
@@ -145,11 +151,11 @@ function middle(W: Way, d: number) {
 const spot = new T.Vector3(), fore = new T.Vector3(), hind = new T.Vector3(), rel = new T.Vector3();
 /** A place on the line, and in `tilt` which way the surface runs there: 0 level, 1 straight up, -1 straight down. */
 let tilt = 0;
-function on(W: Way, v: number, out: T.Vector3) {
+function on(W: Way, v: number, out: T.Vector3, /** how near a fold it begins to turn */ R = .1) {
   const f = W.fold; let i = 0; while (i < f.at.length - 2 && v > f.at[i + 1]) i++;
   const w = (v - f.at[i]) / Math.max(1e-6, f.at[i + 1] - f.at[i]); tilt = f.tilt[i];
   // close to a fold a paw is turned half way
-  const R = .1, a = v - f.at[i], b = f.at[i + 1] - v; if (b < R && i < f.tilt.length - 1) tilt += (f.tilt[i + 1] - tilt) * .5 * (1 - b / R); else if (a < R && i) tilt += (f.tilt[i - 1] - tilt) * .5 * (1 - a / R);
+  const a = v - f.at[i], b = f.at[i + 1] - v; if (b < R && i < f.tilt.length - 1) tilt += (f.tilt[i + 1] - tilt) * .5 * (1 - b / R); else if (a < R && i) tilt += (f.tilt[i - 1] - tilt) * .5 * (1 - a / R);
   return out.set(lerp(f.x[i], f.x[i + 1], w), lerp(f.y[i], f.y[i + 1], w), lerp(f.z[i], f.z[i + 1], w));
 }
 /** The hold paw `i` keeps through stroke `k`: never on the very edge, and never in the fold at the foot. */
@@ -202,7 +208,7 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number) {
   const down = W.down; if (down && n > W.let) { const u = s(n, W.let, W.n[W.n.length - 1]), hit = s(d, down[1] - .12, down[1]); p.neck -= .3 * u; p.flex -= .2 * Math.sin(Math.PI * u); p.y -= .16 * hit; p.pitch += .1 * hit; }
   paws(W, d);
   for (let i = 0; i < 4; i++) {
-    const h = planted[i]; on(W, h.v, spot); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);
+    const h = planted[i]; on(W, h.v, spot, .1 + 1.2 * h.up); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);
     spot.x += X.x * out * rig.limbs[i].side - W.sin * Math.sin(b) * h.up; spot.y += Math.cos(b) * h.up; spot.z += X.z * out * rig.limbs[i].side - W.cos * Math.sin(b) * h.up;
     feet[i].copy(spot);
     // Pads flat on the stone, toes bent in so that the claws bite. A paw on its way hangs from the wrist.
@@ -227,7 +233,10 @@ export class Climbs {
       const fs = r.frames, o = slot * STRIDE; let i = fs.length - 1, lo = 0; while (lo < i) { const m = (lo + i) >> 1; if (fs[m].tick < W.tick) lo = m + 1; else i = m; }
       for (let seen = false; i < fs.length; i++) {
         if (slot >= fs[i].n) continue; const code = Math.floor(fs[i].xf[o + 8] * 2 / QS + .001);
-        if (code === ANIM.climb) { if (!seen) { seen = true; W.cold = this.far(W, fs[i].xf, o, r.bodies[slot].dims) > .7; } }
+        if (code === ANIM.climb) { if (!seen) { seen = true; 
+            W.cold = this.far(W, fs[i].xf, o, r.bodies[slot].dims) > .7; const [x, , z] = W.c.via[0], d = (fs[i].tick - W.tick) * 2.4 / HZ, at = (fs[i].xf[o] / QP - x) * W.sin + (fs[i].xf[o + 2] / QP - z) * W.cos;
+            if (!W.cold && d < .3) W.off = clamp((at - d) / (1 - d / .4), -.5, 0);
+          } }
         else if (seen || fs[i].tick > W.tick + 8) { const f = fs[Math.max(0, i - 1)]; W.end = f.tick; W.fell = this.far(W, f.xf, o, r.bodies[slot].dims) < W.d[W.d.length - 1] - .25; break; }
       }
     }
@@ -237,10 +246,10 @@ export class Climbs {
   /** Which paws hold, one bit each. */
   grip() { return planted.reduce((m, q, i) => m | (q.held ? 1 << i : 0), 0); }
   /** Whether the climb is all there is to see. */
-  whole(W: Way, tick: number) { return tick <= W.end && (W.cold || tick >= W.tick + 3); }
+  whole(W: Way, tick: number) { return tick <= W.end && (W.cold || tick >= W.tick + 9); }
   /** Puts the climb over the pose that is there, wholly or in part. `a` is the recorded body, `last` where it was as the climb ended. */
   apply(W: Way, rig: BeastRig, p: Pose, mesh: T.Object3D, a: Float32Array, last: Float32Array, dims: readonly number[], tick: number, seed: number) {
-    const over = tick > W.end, at = over ? last : a, d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), w = over ? 1 - s(tick, W.end, W.end + 16) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + 3);
+    const over = tick > W.end, at = over ? last : a, d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), w = over ? 1 - s(tick, W.end, W.end + 20) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + 9);
     cling(W, rig, d, tick, seed);
     // Shaken off, it comes away paws and all. Otherwise only the body moves on.
     if (over) { was.set(a[0] - last[0], a[1] - last[1], a[2] - last[2]); place.add(was); if (W.fell) for (const f of feet) f.add(was); }
