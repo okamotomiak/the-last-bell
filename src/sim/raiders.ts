@@ -334,7 +334,7 @@ function melee(us: Units, W: War, u: Person): boolean {
     us.go(u, { x: u.x, z: u.z, r: .5, why: 'Planting feet' });
     return true;
   }
-  u.mem.foe = f.id; u.face = [f.x, f.y, f.z]; W.job(u, 'fight', 'fight', `Fighting ${label(f.id)}`); if (Math.hypot(f.x - u.x, f.z - u.z) > 1.15) us.go(u, { x: f.x, z: f.z, r: 0.9, why: 'Closing in' }, { fear: 0 }); else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }, {}); return true;
+  u.mem.foe = f.id; u.face = [f.x, f.y, f.z]; W.job(u, 'fight', 'fight', `Fighting ${us.name(f)}`); if (Math.hypot(f.x - u.x, f.z - u.z) > 1.15) us.go(u, { x: f.x, z: f.z, r: 0.9, why: 'Closing in' }, { fear: 0 }); else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }, {}); return true;
 }
 /** Wrecks home engines they can walk up to. */
 function sack(us: Units, W: War, u: Person): boolean {
@@ -414,7 +414,7 @@ function shootFrom(us: Units, W: War, u: Person, open: boolean): boolean {
   let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const eye = us.eye(u), can = (o: Person) => o.side === 'home' && !o.b.gone && !o.mem.hidden && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < 20 && S.shots.sees(eye, [o.x, o.y + 0.25, o.z]);
   if ((t + u.i) % 30 < 6 || !f) { f = us.list.filter(o => o.side === 'home' && !o.b.gone && !o.mem.hidden && o.state !== 'down').sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - draw(a) - Math.hypot(b.x - u.x, b.z - u.z) + draw(b)).find(can); u.mem.mark = f?.id ?? null; }
   if (f && u.mem.job === 'shoot') { u.mem.calm = t; return true; }
-  if (f && (open || ((us.arrived(u, 0.6) || !u.goal) && (u.mem.chose !== undefined || !W.eyes.length)))) { u.mem.calm = t; us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Shooting' }, {}); W.job(u, 'shoot', 'shoot', `Shooting at ${label(f.id)}`); return true; }
+  if (f && (open || ((us.arrived(u, 0.6) || !u.goal) && (u.mem.chose !== undefined || !W.eyes.length)))) { u.mem.calm = t; us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Shooting' }, {}); W.job(u, 'shoot', 'shoot', `Shooting at ${us.name(f)}`); return true; }
   if (u.mem.job === 'shoot') u.mem.job = ''; if (open && t - ((u.mem.calm as number) ?? t - 400) > 240) return false; // nobody left to shoot at
   if (!W.eyes.length) return false; if (u.mem.job === 'stalk' && t - (u.mem.chose as number) < 300) return true; const comp = W.at(u); let best = -1, bs = 1e9;
   for (let j = 2; j < n.d; j += 4) for (let i = 2; i < n.w; i += 4) { const c = j * n.w + i, k = W.seen(c); if (!k || W.comp[c] !== comp || W.risk(n.x(c), n.z(c)) > 1 || W.wall[c] < WALL_GAP) continue; const x = n.x(c), z = n.z(c); let d = 99; W.eyes.forEach((e, q) => { if (W.tileSeenBy(c, q)) d = Math.min(d, Math.hypot(e.x - x, e.z - z)); }); if (d < 7 || d > 17) continue; const hide = [c - 4, c + 4, c - 4 * n.w, c + 4 * n.w].some(m => m >= 0 && m < n.n && !W.seen(m)); const s = k * 1.2 + Math.abs(d - 12) * 0.25 + Math.hypot(x - u.x, z - u.z) * 0.12 - (hide ? 1.5 : 0) + (us.list.some(o => o !== u && o.type === 'bowman' && o.goal && Math.hypot(o.goal.x - x, o.goal.z - z) < 1.2) ? 9 : 0); if (s < bs) { bs = s; best = c; } }

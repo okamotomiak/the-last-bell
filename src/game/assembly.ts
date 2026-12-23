@@ -1,6 +1,6 @@
 // A cutting list is editor guidance only. Each operation uses the ordinary
 // workshop validators, costs and undo history. No recipe survives into physics.
-import { fitGear } from '../sim/fittings.ts';
+import { animal, fitGear } from '../sim/fittings.ts';
 import { knotAt, sizeOf, wheels, wirePoints, type Blueprint, type Piece, type V3 } from '../sim/model.ts';
 import { blank, bench, centre, join, joints, linkWire, setPart, stock, timberParts, type Stock } from './designer.ts';
 import { addPulley, connect, knotWorld, setLine } from './ropeEditor.ts';
@@ -20,9 +20,9 @@ export function cuttingList(plan: TrapPlan): AssemblyStep[] {
   const hardware: AssemblyStep[] = [];
   const part = (id: string) => plan.pieces.find(p => p.id === id)!;
   for (const p of plan.pieces) {
-    const tool = p.gear?.kind === 'lever' ? 'lever' : p.sawn ? 'sawn' :
+    const tool = p.gear && (animal(p.gear.kind) || p.gear.kind==='trip' || p.gear.kind==='lever') ? p.gear.kind : p.sawn ? 'sawn' :
       timberParts.find(k => k === p.kind);
-    if (!tool || (p.gear && !['lever','slide'].includes(p.gear.kind)))
+    if (!tool || (p.gear && !animal(p.gear.kind) && !['lever','slide','trip'].includes(p.gear.kind)))
       throw new Error('Unsupported stock in starter ' + plan.name);
     const make = (bp: Blueprint): Piece => {
       const cut = stock(bp,tool,p.yaw,p.postHeight);
@@ -84,6 +84,12 @@ export function cuttingList(plan: TrapPlan): AssemblyStep[] {
       targets:ends,build:bp=>linkWire(bp,ids.map(id=>lineOf(bp,id)),...ends)});
   }
   for (const p of plan.pieces) for (const cord of p.gear?.cords ?? []) {
+    if (!cord.line) {
+      steps.push({tool:'signal',detail:'Connect the trip line to the gate',
+        targets:[centre(p),centre(part(cord.to))],
+        build:bp=>signal(bp,bp.pieces.find(q=>q.id===p.id)!,cord)});
+      continue;
+    }
     const f=lineOf(plan,cord.to);
     if (!cord.line || !f?.cable) throw new Error('Missing release line in ' + plan.name);
     const a=knotAt(part(f.a),f.cable.a), b=knotAt(part(f.b),f.cable.b);

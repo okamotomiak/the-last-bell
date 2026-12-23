@@ -57,7 +57,7 @@ export class Realm {
   knows(id: string) { return this.s.known.includes(id); }
   private pad(u: Person) { if (u.mem.padded) return; u.mem.padded = 1; u.maxHp++; u.hp++; }
   get villagers() { return this.sim.units.list.filter(u => u.type === 'villager' && !u.b.gone && u.state !== 'down'); }
-  get people() { return this.sim.units.list.filter(u => u.side === 'home' && !u.b.gone && u.state !== 'down').length; }
+  get people() { return this.sim.units.list.filter(u => u.side === 'home' && !u.b.animal && !u.b.gone && u.state !== 'down').length; }
   private whole(kind: BuildingKind) { let n = 0; for (const p of this.places.values()) if (p.kind === kind && this.usable(p)) n++; return n; }
   get room() {
     let n = BASE.room;
@@ -338,8 +338,8 @@ export class Realm {
       // Dismantle the load first, or removing a support would fire it.
       for (const other of removed) if (other !== id) this.sell(other, true);
     }
-    const S = this.sim, u = S.units.find(id); if (u) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z, u.b.nameId ?? u.id); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
-    const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || b.kind === 'unit' || b.side === 'raid') return; const kind = b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
+    const S = this.sim, u = S.units.find(id); if (u && !u.b.animal) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z, u.b.nameId ?? u.id); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
+    const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || (b.kind === 'unit' && !b.animal) || b.side === 'raid') return; const kind = b.animal ? 'plank' : b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
     const original = S.bp.pieces.find(p=>p.id===id);
     const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) :
       original?.cut ? priceOf({pieces:[original]}) :

@@ -148,17 +148,17 @@ export function Picked({ children }: { children?: ReactNode }) {
   const empty = status?.rack === 'spent' || status?.rack === 'lost' || (rack && logsSpent(r, b.slot, c));
   if(g&&b&&alive(b,c))line=fitting?.inactive?'Awaiting restoration':evt?.observed??(motion?.used?'Spent this raid':'Ready');
   else if (rack) line = status?.observed ?? (empty ? 'Logs released' : b.cord !== undefined ? 'Wall rack ready. A guard or mason must reach the pull cord.' : 'Trip line armed. You can also send a guard or mason.');
-  else if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : n ? (b.type === 'villager' && n.state === 'guard' ? n.reason : DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
+  else if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? 'Out of the fight' : b.animal && n ? n.reason : n ? (b.type === 'villager' && n.state === 'guard' ? n.reason : DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
   else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
   return (
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected">
-      <header>{g ? <img src={'/ui/icons/shop-' + g.kind + '.webp'} width={28} height={28} alt="" /> : <Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} />}<b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
+      <header>{b?.animal ? <img src={'/ui/icons/shop-'+b.animal+'.webp'} width={36} height={36} alt="" /> : g ? <img src={'/ui/icons/shop-' + g.kind + '.webp'} width={28} height={28} alt="" /> : <Icon n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} />}<b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}<B n="close" label="Close" go={() => set({ sel: null, isolate: false })} /></header>
       {b?.kind === 'engine' && b.type ? (b.born <= c
         ? <EngineCondition key={b.id} type={b.type as EngineType} {...engineAt(r, b, c)} />
         : <p>Not in the yard yet</p>) : <p>{name && <span className="dim">{label(sel)} · </span>}{typeof line === 'string' ? namesIn(line, r) : line}</p>}
       {b && !person && <SaveTrap key={'save-' + root} id={root} bp={r.blueprint} />}
       {phase === 'run' && !r.result && b?.type === 'plank' && !g && alive(b,c) && <BridgeOrder r={r} deck={sel} tick={c} />}
-      <Ropes key={'ropes-' + root} id={root} />
+      {!b?.animal && <Ropes key={'ropes-' + root} id={root} />}
       {fitting&&g&&<small className="dim">{weightOfGear({...fitting,motion})} kg{g.kind==='plate'?' · Trips at '+g.threshold+' kg':''}{motion?.used?' · Spent this raid':''}{motion?.jam?' · '+motion.jam:''}</small>}
       {official&&g?.kind==='lever'&&<button type="button" className="btn" onClick={()=>order({type:'lever',id:sel,cancel:evt?.device==='walk'})}>{evt?.device==='walk'?'Cancel lever order':'Send guard or mason'}</button>}
       {official&&g?.kind==='slide'&&<button type="button" className="btn" onClick={()=>order({type:'gate',id:sel,open:!raised})}>{raised?'Shut this gate':'Open this gate'}</button>}
@@ -169,7 +169,7 @@ export function Picked({ children }: { children?: ReactNode }) {
       {why && <p className="dim">{namesIn(why, r)}</p>}
       {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
       {squad.length === 1 && <Squad kinds={[b!.type!]} />}
-      {!g && b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{b?.type && (person || b.kind === 'engine' || (isKind(b.type) && isTrap(b.type))) && <Tally r={r} id={b.id} at={phase === 'review' ? Infinity : c} folk={person} />}{children}
+      {!g && !b?.animal && b?.type && <About id={b.side === 'raid' ? ({ ladder: 'ladderman', ballista: 'bolt' }[b.type as string] ?? b.type) : b.type} />}{b?.type && (person || b.kind === 'engine' || (isKind(b.type) && isTrap(b.type))) && <Tally r={r} id={b.id} at={phase === 'review' ? Infinity : c} folk={person} />}{children}
       {phase === 'review' && <><ol className="events">{mine.filter(e => e.observed).slice(0, 40).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} onClick={() => { const keepSel = sel; jump(e); set({ sel: keepSel }); }}><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}</ol><div className="tools"><B n="eye" label="Look closer" k="focus" go={focusSelected} /><button type="button" className="btn" aria-pressed={isolate} onClick={() => set({ isolate: !isolate })}>Only what it touched</button></div></>}
     </aside>
   );
@@ -196,6 +196,10 @@ function MoodSymbol({ icon }: { icon: MoodIcon }) {
 /** Current thoughts share the diagram's wounds and the replay cursor. */
 function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
   const c = player.cursor, out = isDown(r, b.id, c), hp = out ? 0 : hpAt(r, b.slot, c);
+  if (b.animal) return <>
+    <PersonCondition type={b.type} animal={b.animal} id={b.id} hp={hp} out={out} list={injuriesAt(r,b.id,c)} bow={false} />
+    <p className="dim">Wild animal · Attacks the nearest person on either side.</p>
+  </>;
   const list = injuriesAt(r, b.id, c), thoughts = moodletsAt(r, b, c, list);
   const held = r.events.findLast(e => e.type === 'rank' && e.id === b.id && e.tick <= c)?.power ?? r.blueprint.units.find(u => u.id === b.id)?.held;
   return <>

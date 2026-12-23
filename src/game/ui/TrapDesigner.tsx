@@ -1002,7 +1002,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 Mechanisms
               </button>
             </div>
-            <div className="bench-parts">{(mechanisms ? mechanismParts.filter(k=>k!=='gate' && k!=='logroll') : timberParts).map(toolButton)}</div>
+            <div className="bench-parts">{(mechanisms ? mechanismParts.filter(k=>k!=='gate' && k!=='logroll' && k!=='dog' && k!=='bear') : timberParts).map(toolButton)}</div>
+            {mechanisms && <><h2>Wild animals</h2><div className="bench-parts">{toolButton('dog')}{toolButton('bear')}</div>
+              <small>Pen them behind a gate. They attack either side.</small></>}
             <h2>Tools</h2>
             <div className="bench-tools">{tools.map(toolButton)}</div>
           </>

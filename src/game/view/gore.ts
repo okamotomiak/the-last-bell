@@ -47,7 +47,7 @@ export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' ? 1.42 : f.off?.startsWith('arm') ? 1.28 : 0.62;
 
 const pumps = (from: number) => [1, 2, 3, 4, 5, 6].map((j): Cue => [from + j * 14, 'sever', 0.2 - 0.022 * j, 1.75 + 0.1 * (j % 2)]);
-type Killer = Pick<BodyMeta, 'kind' | 'type'> | undefined;
+type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
 const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !why.startsWith('Cut by');
 const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard']);
@@ -75,6 +75,9 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     else if (limb && r(1) < 0.45) f.off = limb;
     if (w.part === 'body' || r(3) < 0.35) f.neck = t;
     snap(0.6);
+  } else if (by?.animal && w.how === 'cut') {
+    // Neutral animals share the warg simulation type but have no carry pose or jaw socket.
+    f.cues.push([t, 'maul', 0.8, by.animal === 'bear' ? 0.92 : 1.12]);
   } else if (by?.type === 'warg' && w.how === 'cut') {
     const part = w.part === 'shield' ? 'body' : w.part; f.maul = { by: '', from: t, part, toward: 0, drop: Infinity };
     if (part === 'body') f.neck = t + 17; else if (!big && r(1) < 0.85) { f.off = part; f.tick = t + TUG; } else if (limb) f.broken[limb] = t + 6;

@@ -23,6 +23,13 @@ test('each cause of death leaves its own kind of ruin', () => {
   for (const how of ['arrow', 'burn', 'spike'] as const) assert.equal(some(many({ kind: 'unit' }, 'legL', how), f => parted(f) || f.flat || f.cues.length), 0);
   assert.equal(some(many({ kind: 'boulder' }, 'body', 'blow', 'troll'), f => f.flat || f.half), 0);
 });
+test('pen animals never use the warg carry animation', () => {
+  for (const animal of ['dog', 'bear'] as const) {
+    const hits = many({ kind: 'unit', type: 'warg', animal }, 'legL', 'cut');
+    assert.ok(hits.every(f => !f.maul && !parted(f) && f.cues.some(c => c[1] === 'maul')));
+  }
+});
+
 test('a limb that is gone is not also broken, and a burst head has no neck to snap', () => {
   for (const part of ['head', 'armL', 'legR'] as const) for (const by of [{ kind: 'boulder' }, { kind: 'unit', type: 'troll' }] as Partial<BodyMeta>[])
     for (const f of many(by, part, 'blow')) { assert.ok(!f.off || !(f.off in f.broken)); assert.ok(!f.burst || f.off !== 'head'); }

@@ -1,3 +1,5 @@
+import { Wildlife } from './wildlife.ts';
+import { animal } from '../../sim/fittings.ts';
 import type { Bow } from '../../sim/timber.ts';
 import { hingeSeat } from '../../sim/hinge.ts';
 import { trackFor, railPose, type Track } from '../../sim/railCrossing.ts';
@@ -152,6 +154,7 @@ function vibration(age: number, frequency = .31, decay = 14) {
 const LIE = 720;
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
+  private wildlife = new Wildlife(this.group);
   private detailed = false;
   private crowns = new Set<string>();
   private fitted = new Set<string>();
@@ -194,6 +197,7 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
+    this.wildlife.redraw=()=>{if(active()) redraw?.()};
     loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
@@ -229,6 +233,7 @@ export class Painter {
   private list = this.batches;
 
   paint(s: PaintState, column?: import('./column.ts').Column) {
+    this.wildlife.begin();
     this.timber.begin();
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
@@ -351,6 +356,17 @@ export class Painter {
       pen.scorch = Math.max(lit * this.stage * .42, Math.min(1, burnTime * 2.65));
     } else if ((b.kind === 'stone' || b.kind === 'wedge') && this.idx?.fires.size) pen.scorch = this.idx.soot(root, s.tick) * .7;
     P.set(a[0], a[1], a[2]); Q.set(a[3], a[4], a[5], a[6]); const d = b.dims, j = 0.86 + seed * 0.28;
+    const species=b.animal ?? b.fitting?.gear?.kind;
+    if(animal(species)){
+      const floor=b.animal ? sole(a,d) : P.y-d[1]/2;
+      const onset=this.idx?.down.get(b.id);
+      if(this.wildlife.draw(species,P,Q,floor,aux,speed,s.tick,seed,onset===undefined?1:(s.tick-onset)/HZ,pen.ghost,pen.heat,!!pen.sel))return;
+      if(!b.animal){
+        const r=species==='bear'?.34:.25;
+        this.person({...b,kind:'unit',type:'warg',dims:[r,d[1]/2-r,r]},a,0,seed);
+        return;
+      }
+    }
     if (b.wreckPart) {
       (b.wreckPart==='bow'?B.bowHead:B.stave).put(M.compose(P,Q,S.setScalar(1)));
       if(lit)this.blaze(b.id,lit,d,seed);
@@ -925,5 +941,5 @@ export class Painter {
   /** Poses of the pieces in the blueprint being edited, by id. */
   at = new Map<string, Float32Array>();
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
-  dispose() { this.timber.dispose(); for (const b of this.list) b.dispose(); }
+  dispose() { this.wildlife.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

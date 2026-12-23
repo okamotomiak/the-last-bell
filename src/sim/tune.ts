@@ -35,6 +35,7 @@ export const LADDER = { width: 0.55, thick: 0.1, length: 4.8 };
 export type BodyKind = 'log' | 'board' | 'stone' | 'wedge' | 'boulder' | 'bolt' | 'bell' | 'unit' | 'engine' | 'ladder' | 'trap' | 'gate' | 'bridge' | 'stairs' | 'building';
 export type Side = 'raid' | 'home';
 export interface BodyMeta {
+  animal?: import('./fittings.ts').Animal;
   fitting?:Piece;
   wreckPart?:'bow'|'stave';
   /** a dressed ball, or a piece broken off one */

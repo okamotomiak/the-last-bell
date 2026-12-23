@@ -34,7 +34,7 @@ import { knots, lengthOf, wireShift, type Knot } from './ropeEditor.ts';
 
 type Axis = 0 | 1 | 2;
 const axes = [0, 1, 2] as const;
-import { triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
+import { animal, triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
 export type Measure = [label: string, axis: Axis, step: number];
 export function measures(p: Piece): Measure[] {
   if (p.tree || p.kind === 'gate' || p.kind === 'logroll') return [];
@@ -709,7 +709,7 @@ export function signal(bp: Blueprint, source: Piece, target: Cord): Blueprint | 
   if (!g || !triggers(g.kind)) return 'First pick a trip line, pressure plate, lever or contact switch.';
   if (g.cords?.some((c) => cordId(c) === cordId(target)))
     return 'Already linked. Select the trigger to reroute or remove the cord.';
-  if (!target.line && !bp.pieces.some((p) => p.id === target.to && p.gear && !triggers(p.gear.kind)))
+  if (!target.line && !bp.pieces.some((p) => p.id === target.to && p.gear && !animal(p.gear.kind) && !triggers(p.gear.kind)))
     return 'Choose a mechanism or a rope to release.';
   return configureGear(bp, source, { ...g, cords: [...(g.cords ?? []), target] });
 }

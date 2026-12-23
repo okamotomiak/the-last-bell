@@ -91,7 +91,7 @@ export const canOrder = () => { const g = G(), L = g.ledger, o = ordersFor(L ? g
 export function orderLimits() {
   const { rec, orders } = G(), c = player.cursor;
   if (!rec || c <= 0) return {};
-  const able = rec.bodies.filter(b => b?.kind === 'unit' && b.side !== 'raid' && b.type !== 'villager' && alive(b, c) && !isDown(rec, b.id, c));
+  const able = rec.bodies.filter(b => b?.kind === 'unit' && !b.animal && b.side !== 'raid' && b.type !== 'villager' && alive(b, c) && !isDown(rec, b.id, c));
   return {
     2: !able.length ? 'No soldiers' : '',
     3: !orders.sally && !able.some(b => b.type === 'guard' || b.type === 'knight') ? 'No guards' : '',
