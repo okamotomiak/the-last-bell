@@ -249,8 +249,8 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */
 export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * (f.hung ? seg(t, -1, 5) : seg(t, 0, 4)) * (1 - seg(t, 8, 44)) : 0; }
-/** And sideways, the way the club goes round, for as long as it is at him. Metres. */
-export const swept = (f: Fate, tick: number) => f.flung && !f.hung ? .5 * seg(tick - f.tick, 0, 5) * (1 - seg(tick - f.tick, 8, 50)) : 0;
+/** And sideways, the way the club goes round, for as long as it is at him. One that takes the head goes over the rest of him, which stays behind. Metres. */
+export const swept = (f: Fate, tick: number) => f.flung && !f.hung && f.off !== 'head' ? .5 * seg(tick - f.tick, 0, 5) * (1 - seg(tick - f.tick, 8, 50)) : 0;
 /** What a hanging log hits goes over at once, chest first and the boots behind, until the battle has them that far over itself. Radians. */
 export const bowled = (f: Fate, tick: number) => f.hung ? .85 * seg(tick - f.tick, -1, 8) * (1 - seg(tick - f.tick, 12, 30)) : 0;
 /** A club takes him round with it the way it swings: once about his own length while he is in the air, so that he comes down just as the battle has him. Radians. */

@@ -5,7 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
-import { bitten as inJaws, deathSounds, halfTurned, strewn, spun } from '../src/game/view/deaths.ts';
+import { bitten as inJaws, deathSounds, halfTurned, strewn, spun, swept } from '../src/game/view/deaths.ts';
 import { J, TP, TR, TY, clearOf, reach } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting, teeth } from '../src/game/view/bites.ts';
@@ -569,6 +569,7 @@ test('whoever a club hits goes on the tick it lands, and legs that break as he c
   ], { tick: T, part: 'armR', how: 'blow' }, 'Struck by Troll 01'), { r, t: T, f } = when(thrown, f => f.off === 'armR' && f.landed && f.broken.legL), s = studio(r);
   let still = new Vector3(); for (let t = T - 20; t < T + 2; t++) { const at = spot(s.at(t).get('a torso')!, 0, .3); if (t === T - 1) still = at; else if (t === T + 1) assert.ok(at.distanceTo(still) > .1, `he has gone ${at.distanceTo(still)} m`); }
   assert.equal(f.broken.legL, f.landed); let bones = 0; for (let t = T + 2; t < f.landed! - 1; t++) bones += [...s.at(t).keys()].filter(k => k.startsWith('a shard')).length; assert.equal(bones, 0, 'bones come out of him in the air');
+  assert.ok(swept(f, T + 5) > .3); assert.equal(swept({ ...f, off: 'head' }, T + 5), 0, 'the head parts from a body that stays behind');
 });
 test('hips and chest of someone a log rolls over go over it', () => {
   const { r, t: T } = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst), s = studio(r), at = new Float32Array(POSE); let deep = -1;
