@@ -575,6 +575,10 @@ test('hips and chest of someone a log rolls over go over it', () => {
   for (let t = T - 10; t < T + 40; t++) { const m = s.at(t).get('a torso')!; if (t < T || !pose(r, 1, t, frameAt(r, t), at)) continue; for (const y of [0, .42]) { const p = spot(m, 0, y); if (Math.abs(p.x) < .5) deep = Math.max(deep, .2 - Math.hypot(p.y - at[1], p.z - at[2])); } }
   assert.ok(deep < 0, `the trunk is ${deep} m inside the log`);
 });
+test('the legs of someone a log rolls over are the same the first time it is played and the second', () => {
+  const T = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst).t, r = rolled(T) /* one nobody has looked ahead in */, play = () => { const s = studio(r); return Array.from({ length: 60 }, (_, i) => { const k = s.at(T - 10 + i); return ['a shin', 'a shin 2'].map(n => spot(k.get(n)!, 0, -.36)); }); };
+  const first = play(), again = play(); let off = 0; first.forEach((a, i) => a.forEach((p, j) => { off = Math.max(off, p.distanceTo(again[i][j])); })); assert.ok(off < 1e-6, `a boot is ${off} m from where it was`);
+});
 test('a rock is clean until it lies on somebody, and then only where it does; no bone comes out of an arm beside it', () => {
   const down = (t: number, T: number) => Math.max(.42, 1.95 - Math.max(0, t - T) * .05), rock = (T: number) => scene([
     { meta: { type: 'footman', side: 'home' }, at: t => { const u = Math.min(1, Math.max(0, t - T) / 24), a = -1.5 * u; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
