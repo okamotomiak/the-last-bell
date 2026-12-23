@@ -202,3 +202,19 @@ test('the step it takes as an arm goes is heard once, on the side of the arm, as
     const t = indexOf(r).treads.filter(x => x.tick > from + 5 && x.tick < from + ACT.torn * .5); assert.equal(t.length, 1); assert.ok(Math.abs(t[0].tick - from - ACT.torn * .2) < 5, `${t[0].tick - from} ticks`); assert.ok((t[0].p[0] - g.x) * Math.cos(g.yaw) > .5);
   } finally { s.free(); }
 });
+test('it rears up to grab, hauls in what it holds, and never lies still before it crawls', () => {
+  const at = (kind: 'grab' | 'crash', u: number) => show(500, 0, { off: off(['legL'], kind === 'crash' ? u * ACT.crash / 60 : 20), aux: GOLEM_POSE[kind] + u * .999 }), brow = (u: number) => { at('grab', u); return bone('Brow').y; };
+  const up = brow(CONTACT.grab) - brow(0), hands = (u: number) => { at('grab', u); return (bone('LFist').z + bone('RFist').z) / 2; }, pull = hands(CONTACT.grab + .02) - hands(.82); if (process.env.SHOW) console.log('up', up.toFixed(2), 'pull', pull.toFixed(2));
+  assert.ok(up > .5, `its face comes up ${up.toFixed(2)} m`); assert.ok(pull > .5, `it drags him ${pull.toFixed(2)} m`);
+  let still = 0, run = 0; const was = new T.Vector3(); for (let u = .5; u < 1; u += 6 / ACT.crash) { at('crash', u); const b = bone('RFist').add(bone('Brow')); run = b.distanceTo(was) < .02 ? run + 6 : 0; still = Math.max(still, run); was.copy(b); } if (process.env.SHOW) console.log('still', still);
+  assert.ok(still <= 30, `it lies frozen for ${still} ticks`);
+});
+test('its knee gives as it catches itself, and it goes on hanging to the side the arm was', () => {
+  const hip = (u: number) => { show(50, 0, { off: off(['armL'], u * ACT.torn / 60), aux: GOLEM_POSE.torn + u * .999 }); return bone('Pelvis').y; }, dip = hip(.05) - hip(.27); let lean = 0;
+  for (const k of [.25, .75]) { show(900, 0, { off: off(['armL'], 9), speed: 1.15, walked: 7.392 + 3.696 * k }); lean += (bone('LUpper').y - bone('RUpper').y) / 2; } if (process.env.SHOW) console.log('dip', dip.toFixed(2), 'lean', lean.toFixed(2));
+  assert.ok(dip > .4, `its hips drop ${dip.toFixed(2)} m`); assert.ok(Math.abs(lean) > .62, `one shoulder hangs ${lean.toFixed(2)} m off the other`);
+});
+test('the bolt that breaks an arm off stays in it', async () => {
+  const { lodged } = await import('../src/game/view/golemLimbs.ts'), bolt = { id: 'bolt-2', kind: 'bolt', parent: 'ballista-1', born: 90 }, r = { bodies: [{ ...bolt, id: 'bolt-1', born: 10 }, bolt, { ...bolt, id: 'bolt-3', born: 300 }] } as unknown as Recording, w = [{ tick: 120, id: 'golem-1', part: 'armL', how: 'bolt', by: 'ballista-1', yaw: Math.PI, pitch: 0, off: true }] as never;
+  assert.equal(lodged(r, w, 'armL', 119), undefined); assert.equal(lodged(r, w, 'armL', 120)!.bolt.id, 'bolt-2'); assert.equal(lodged(r, w, 'armR', 120), undefined);
+});

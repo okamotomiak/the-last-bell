@@ -36,14 +36,16 @@ const landAt = (kind: Beast, leg: number, g: number) => {
 // State of one animal: x z yaw | velocity | turning | gait | phase of the stride | pull (speeding up) |
 // then for each paw: phase, in the air, phase at lift-off, x z of the last spot, x z of the next, seconds since it last came down,
 // heading of the last spot, heading of the next.
-const HEAD = 9, LEG = 10, SIZE = HEAD + 4 * LEG;
-const PX = 0, PZ = 1, YAW = 2, VX = 3, VZ = 4, SPIN = 5, GAIT = 6, PHASE = 7, PULL = 8;
+const HEAD = 10, LEG = 10, SIZE = HEAD + 4 * LEG;
+const PX = 0, PZ = 1, YAW = 2, VX = 3, VZ = 4, SPIN = 5, GAIT = 6, PHASE = 7, PULL = 8, BACK = 9;
 const EVERY = 64;
 /** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
-const TURN = 7.3;
+const TURN: Record<Beast, number> = { dog: 7.3, bear: 7.3, dornak: 7.3, zombear: 3.6 };
 /** Share of what is left of a turn that is made from one recorded frame to the next. A heavy body comes round slowly and ignores a wobble. */
 const COME: Record<Beast, number> = { dog: .55, bear: .24, dornak: .5, zombear: .3 };
-export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** the same as it was lifted */ left: number; /** seconds since it last came down */ since: number; /** the way it points */ yaw: number }[] }
+/** How far one of two dead bears hangs back in a run, in metres, and how fast it drops back and closes up again. */
+const TRAIL = .7, CLOSE = 2.2;
+export interface Steps { yaw: number; /** metres it is drawn behind its recorded place */ back: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** the same as it was lifted */ left: number; /** seconds since it last came down */ since: number; /** the way it points */ yaw: number }[] }
 
 export class PawTrack {
   private s = new Float64Array(SIZE);
@@ -53,9 +55,9 @@ export class PawTrack {
   /** Which paws stood in the last picture, one bit each. */
   stood = 15;
   private origin?: Frame;
-  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, left: 0, since: 0, yaw: 0 })) };
-  private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number; /** how long its stride is beside another of its kind, so that two that run together fall out of step */ private reach = 1;
-  constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number) { this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; if (kind === 'zombear') this.reach = .92 + .16 * seed; }
+  readonly out: Steps = { yaw: 0, back: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, left: 0, since: 0, yaw: 0 })) };
+  private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number; /** how long its stride is beside another of its kind, so that two that run together fall out of step */ private reach = 1; private trail: number;
+  constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number, /** hangs back in a run */ trails = false) { this.trail = trails ? TRAIL : 0; this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; if (kind === 'zombear') this.reach = .97 + .06 * seed; }
 
   private spot(s: Float64Array, leg: number, x: number, z: number, yaw: number, ahead: number, to: number) {
     const h = this.home[leg], sin = Math.sin(yaw), cos = Math.cos(yaw), v = Math.hypot(s[VX], s[VZ]), g = s[GAIT];
@@ -78,7 +80,11 @@ export class PawTrack {
   }
   /** Moves the state on by `dt` seconds, the body going in a straight line to x, z. Rates are read once at the start, so part of a step lies exactly on the way to the whole. */
   private advance(s: Float64Array, x: number, z: number, yaw: number, dt: number) {
-    const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]) * COME[this.kind], -TURN * dt, TURN * dt);
+    if (this.trail) {
+      const b = s[BACK], sin = Math.sin(s[YAW]), cos = Math.cos(s[YAW]), fast = dt ? Math.hypot(x - s[PX] - b * sin, z - s[PZ] - b * cos) / dt : 0;
+      const to = b + clamp(this.trail * ss(fast, 2.6, 4.2) - b, -CLOSE * dt, CLOSE * .5 * dt); x -= to * sin; z -= to * cos; s[BACK] = to;
+    }
+    const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]) * COME[this.kind], -TURN[this.kind] * dt, TURN[this.kind] * dt);
     if (step > 1.2 || dt > .5) { this.settle(s, x, z, yaw); return; }
     const v = Math.hypot(s[VX], s[VZ]), g = s[GAIT], duty = dutyAt(this.kind, g, v), size = this.hip, slow = 1 - ss(v, .12, .4);
     const stride = this.reach * strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;
@@ -96,7 +102,7 @@ export class PawTrack {
     // No swing lasts longer than this, however slow the body goes. In a sharp turn the steps are quick.
     const least = (1 + Math.min(1, Math.abs(spin) * .3)) / (this.kind === 'dornak' ? .72 : this.kind === 'dog' ? three(g, .46, .32, .3) : three(g, this.kind === 'bear' ? .58 : .64, .55, .48));
     // Only a trot and a gallop take both paws of a pair off the ground, and not a bear's while it slows down.
-    const brakes = g < .4 || this.kind === 'bear' && (s[PULL] < -.3 || g < 1.2);
+    const brakes = g < .4 || this.kind !== 'dog' && (s[PULL] < -.3 || g < 1.2);
     const heavy = this.kind === 'bear' && g < .4;
     // Nor much shorter, so a paw that lifts late does not fly.
     const slack = heavy ? Math.max(least, Math.min(least * 2, rate / (1 - duty))) : least; // a bear at speed swings every paw as fast, whenever it left the ground
@@ -203,7 +209,7 @@ export class PawTrack {
   still(x: number, z: number, yaw: number) { this.settle(this.work, x, z, yaw); return this.read(this.work); }
   private read(s: Float64Array) {
     const { out } = this, sin = Math.sin(s[YAW]), cos = Math.cos(s[YAW]), duty = dutyAt(this.kind, s[GAIT], Math.hypot(s[VX], s[VZ]));
-    out.yaw = s[YAW]; out.speed = Math.hypot(s[VX], s[VZ]); out.gait = s[GAIT]; out.phase = frac(s[PHASE]); out.spin = s[SPIN]; out.pull = s[PULL];
+    out.yaw = s[YAW]; out.back = s[BACK]; out.speed = Math.hypot(s[VX], s[VZ]); out.gait = s[GAIT]; out.phase = frac(s[PHASE]); out.spin = s[SPIN]; out.pull = s[PULL];
     out.side = s[VX] * cos - s[VZ] * sin;
     for (let i = 0; i < 4; i++) {
       const o = HEAD + i * LEG, w = out.paw[i];

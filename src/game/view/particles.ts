@@ -7,7 +7,7 @@ import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
-import { MOAT } from '../../sim/model.ts';
+import { MOAT, inRect } from '../../sim/model.ts';
 import { hash } from '../../sim/math.ts';
 import { POSE, alive, frameAt, indexOf, joinKind, pose, since, type Recording, type Thump } from '../recording.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -18,6 +18,7 @@ import type { Flame } from './painter.ts';
 import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
 
 /** Seconds since a rock, a log or a deck came down on whoever is under it, less than none while they are still up: see press in gore.ts. */
+const WAKE = 26, afloat = new Float32Array(POSE); // ticks between the ripples a swimmer leaves: three of them fill the 1.3 s one lasts
 const squeezed = (f: Fate, tick: number) => f.pressed === undefined ? -1 : (tick - f.pressed) / HZ;
 /** A neck that only snapped hardly bleeds. */
 const dry = (f: Fate | undefined, w: Wound) => w.part === 'head' && closed(f);
@@ -163,6 +164,14 @@ export class Particles {
   }
   // A falling drop disappears into the surface. Ground debris would
   // instead come to rest on an invisible shelf above the moat.
+  /** Behind a swimming bear the water stays troubled between its strokes: ripples left where it was, fainter than a splash. */
+  private wakes(r: Recording, tick: number) {
+    if (this.reduced) return;
+    for (const b of r.bodies) if (b?.type === 'zombear' && alive(b, tick)) for (let at = Math.floor(tick / WAKE) * WAKE; at > tick - 3 * WAKE && at >= b.born && this.rippleCount < 4; at -= WAKE) {
+      if (!pose(r, b.slot, at, frameAt(r, at), afloat) || sole(afloat, b.dims) > -.2 || !r.scenario.moats!.some(m => inRect(m, afloat[0], afloat[2]))) break;
+      this.ripples.set([afloat[0], afloat[2], (tick - at) / HZ, .62], 4 * this.rippleCount++);
+    }
+  }
   private splash(p: readonly number[], age: number, key: number, power: number) {
     if (age > 1.6) return;
     if (!this.reduced && age < 1.3 && this.rippleCount < 4) {
@@ -310,8 +319,9 @@ export class Particles {
       const n = w.how === 'blow' || w.how === 'bolt' ? 26 : 9; this.chips(p, s, k, n, cSTONE, 2.6, .085); this.dust(p, s, k + 1, n / 4, cSTONE, .8, .6, .5, 0, .9); this.sparks(p, s, k + 2, n / 3, cRUNE, 2.2, .6, 5);
     }
   }
-  private thump(t: Thump, s: number, k: number) {
+  private thump(t: Thump, s: number, k: number, limb = false) {
     if (t.water) return this.splash(t.p, s, k, t.power);
+    if (limb) return this.slam([t.p[0], 0, t.p[2]].map((v, i) => i === 1 ? Math.max(0, t.p[1] - .42) : v), s, k, this.reduced ? .3 : .55, true); // a golem's arm or leg weighs what a man and his horse do
     const low = Math.min(t.p[1], 0.25 + t.power * 0.2), p = t.p[1] < 1.2 ? [t.p[0], low, t.p[2]] : t.p;
     const scale = t.p[1] > .8 ? .46 : .78;
     this.dust(p, s, k, 3 + t.power * 3, t.stone ? cSTONE : cDUST, .32 + t.power * .42,
@@ -528,7 +538,8 @@ export class Particles {
     }
     for (i = since(ix.treads, tick - 120); i < ix.treads.length; i++) { const t = ix.treads[i]; if (t.tick > tick) break; this.tread(t, (tick - t.tick) / HZ, t.tick * 19 + t.slot); }
     this.stonework(r, tick);
-    for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot); }
+    if (r.scenario.moats?.length) this.wakes(r, tick);
+    for (i = since(ix.thumps, tick - 150); i < ix.thumps.length; i++) { const t = ix.thumps[i]; if (t.tick > tick) break; this.thump(t, (tick - t.tick) / HZ, t.tick * 17 + t.slot, r.bodies[t.slot]?.id.startsWith('limb-')); }
     if (!this.reduced) for (i = since(ix.rolls, tick - 126); i < ix.rolls.length; i++) { const t = ix.rolls[i]; if (t.tick > tick) break; const s = (tick - t.tick) / HZ, k = t.tick * 13 + t.slot; this.dust(t.p, s, k, 5 + t.power * 6, cDUST, 0.5 + t.power * 0.7, 0.42 + t.power * 0.6, 0.42 + t.power * 0.3, 0.7); if (t.power > 0.15) this.chips(t.p, s, k, 4, cDUST, 1.4 + t.power, 0.035); }
     const fi = frameAt(r, tick); for (const b of r.bodies) if (b && b.kind === 'boulder' && alive(b, tick)) for (let j = 1; j < 9; j++) { // a pale streak behind a flying stone
       const f = r.frames[fi - j], g = r.frames[fi - j + 1], o = b.slot * STRIDE; if (!f || !g || b.slot >= f.n || f.tick < b.born) break; const x = f.xf[o] / QP, y = f.xf[o + 1] / QP, z = f.xf[o + 2] / QP, vx = g.xf[o] / QP - x, vy = g.xf[o + 1] / QP - y, vz = g.xf[o + 2] / QP - z; if (vx * vx + vy * vy + vz * vz < 0.12) continue;

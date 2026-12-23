@@ -2,7 +2,7 @@ import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
 import { Dornaks } from './dornakMotion.ts';
-import { legless, limbOf, lying, type Loss } from './golemLimbs.ts';
+import { legless, limbOf, lodged, lying, type Loss } from './golemLimbs.ts';
 import { animal } from '../../sim/fittings.ts';
 import type { Bow } from '../../sim/timber.ts';
 import { hingeSeat } from '../../sim/hinge.ts';
@@ -574,10 +574,11 @@ export class Painter {
       case 'boulder':
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
         if (s.rec && this.idx && b.parent) this.rocks.release(s.rec, this.idx, b, s.tick, P);
-        { const l = limbOf(b.id); if (l && this.golems.limb(l, b.parent!, P, Q, (s.tick - b.born) / HZ, pen.ghost, pen.heat > 0 ? 0xa32210 : pen.sel ? 0x4a2c0a : 0)) break; }
+        { const l = limbOf(b.id); if (l && this.golems.limb(l, b.parent!, P, Q, (s.tick - b.born) / HZ, pen.ghost, pen.heat > 0 ? 0xa32210 : pen.sel ? 0x4a2c0a : 0)) { const w = s.rec && lodged(s.rec, this.idx?.wounds.get(b.parent!), l, s.tick); if (w) B.bolt.put(this.golems.stuck(w.yaw, M)); break; } }
         if (b.parent?.startsWith('golem')) { pen.tint(C.golem, 0.85 + seed * 0.3); P.y -= d[0] * .28; B.lump.put(M.compose(P, Q, S.set(1.35 + seed * .3, .8 + seed * .25, 1.1).multiplyScalar(d[0]))); break; } // broken lumps, not shot
         pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
       case 'bolt':
+        if (s.rec && this.idx && b.parent && this.inLimb(b, s.rec, s.tick)) break; // drawn with the arm it stuck in
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
         B.bolt.put(M.compose(P, Q, S.set(Math.max(0.035, d[0]), d[1], Math.max(0.035, d[0])))); break;
       case 'bell': {
@@ -844,6 +845,7 @@ export class Painter {
     const s = this.s, r = s.rec, b = this.whose, t = Math.max(b.born, s.tick - ago), q = this.prior; if (!r || b.slot < 0 || !pose(r, b.slot, t, frameAt(r, t), q)) return false;
     out[0] = q[0]; out[1] = q[1] - b.dims[0] - b.dims[1]; out[2] = q[2]; out[3] = 2 * Math.atan2(q[4], q[6]); out[4] = q[8]; return true;
   };
+  private inLimb(b: BodyMeta, r: Recording, tick: number) { return this.idx!.golemsAt(tick).some(g => { const w = this.idx!.wounds.get(g.id); return w?.some(x => x.off && x.how === 'bolt' && isLimb(x.part) && lodged(r, w, x.part, tick)?.bolt === b); }); }
   /** Its whole pose comes from the recorded act and the ground it has covered. */
   private golem(b: BodyMeta, a: Float32Array, speed: number, seed: number, walked: number) {
     const s = this.s, r = s.rec, onset = r ? this.idx?.down.get(b.id) : undefined, fell = onset === undefined ? undefined : Math.max(0, s.tick - onset) / HZ;
@@ -953,6 +955,7 @@ export class Painter {
     const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
+    if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }
     const lean = !down && b.slot >= 0 && s.rec && b.type !== 'warg' && flop < 0.1 && (code === ANIM.move || code === ANIM.carry || code === ANIM.push || riding > .5) ? this.lean : undefined;
     if (lean && riding > .5) this.dornaks.sway(lean);
     else if (lean && s.rec) {

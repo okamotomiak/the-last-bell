@@ -191,7 +191,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = type === 'troll' || bear, beast = type === 'dornak', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head, or has none left. A club is seen to touch a little after its blow counts
     const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : e.tick;
-    if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? 1 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
+    if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const at = f?.flat ? undefined : grounded(r, e.id); if (at === undefined) continue;
     if (at > a && at <= b) { const mute = f && (f.burst || f.half || f.off === 'head' || f.neck !== undefined && f.neck <= at); /* the sound of a fall has a gasp in it */ out.push({ e, name: big || mute ? 'thud' : 'fall', vol: big ? 1.1 : mute ? .45 : .55, rate: big ? .7 : 1 }); }

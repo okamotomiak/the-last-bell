@@ -32,3 +32,9 @@ test('a dog that dies later in the recording is still heard running', async () =
   heard.length = 0; for (let t = 330; t < 400; t++) s.draw(t);
   assert.equal(heard.length, 0);
 });
+test('Dornak is heard on every other foot, a running dead bear once for each pair of paws, and its claws on stone', () => {
+  const count = (at: number, type: string, speed: number, ticks: number[]) => { const h: [string, number, number][] = [], hear = listen(at, h); for (const t of ticks) hear([{ ...step(type, 5), speed }], t); return h.map(x => x[0]); };
+  assert.equal(count(1e5, 'dornak', 1.1, [0, 24, 49, 73, 98, 122, 147, 171]).filter(n => n === 'beast').length, 4);
+  assert.deepEqual(count(2e5, 'zombear', 4.8, [166, 170, 181, 188, 198, 202, 213, 220]), ['bound', 'bound', 'bound', 'bound']);
+  assert.deepEqual(count(3e5, 'claws', 1, [0, 6]), ['rake', 'rake']);
+});
