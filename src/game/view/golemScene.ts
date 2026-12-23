@@ -5,6 +5,8 @@ import { ANIM } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { ACT, CONTACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
 import { LENGTH, cyc, tip, type Show } from './show.ts';
+import { FLUNG, grasp } from './golemLimbs.ts';
+import { Vector3 } from 'three';
 
 export function golemScene(g: Show, only: string) {
   const r = .62, h = 1.73, feet = r + h;
@@ -53,16 +55,18 @@ export function golemScene(g: Show, only: string) {
       });
     }
   }
-  if (only === 'trap' || only === 'crawl') { // caught between both fists he is dragged in and lifted off his feet, and one heave of the arms throws him
-    const t0 = plan.find(p => p[1] === 'grab')![0], hit = t0 + ACT.grab * CONTACT.grab / HZ, e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-    const foe = g.man('guard', 'home', 0, at(t0)[0] + 2.5, 180, (t, a) => {
-      const s = t - hit, tug = .6 * e(s, .05, .34) + .4 * e(s, .31, .49), held = e(s, 0, .12), heave = e(Math.min(s, .6), .44, .86), flung = Math.max(0, s - .6), fly = Math.min(flung, .65), air = fly / .65; // he leaves the fists as fast as they are going
+  if (only === 'trap' || only === 'crawl') { // caught in the bend of one arm he is dragged in and lifted off his feet, swept across the front of it and let go
+    const t0 = plan.find(p => p[1] === 'grab')![0], T0 = ACT.grab / HZ, hit = t0 + T0 * CONTACT.grab, off = t0 + T0 * FLUNG, z0 = at(t0)[0], e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, F = new Vector3();
+    const held = (t: number) => { grasp((t - t0) / T0, F); return [.42 - F.x, .87 + .85 * Math.max(0, F.y - .95), z0 + F.z - .3]; }, up = 2.4, FLY = (up + Math.sqrt(up * up + 19.6 * (held(off)[1] - .3))) / 9.8;
+    const foe = g.man('guard', 'home', 0, z0 + 2.5, 180, (t, a) => {
+      const s = t - hit, caught = e(s, -.04, .1), fly = Math.min(FLY, Math.max(0, t - off)), air = fly / FLY;
       if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
       if (only === 'trap') { a[2] += .55 * e(t, 2.1, 2.5) * (1 - e(t, 3.8, 4.6)); if (t > 2.1 && t < 3.6) a[8] = ANIM.shield + .5; } // the crash makes him start back behind his shield
       if (s > -2.3 && s < .1) a[8] = ANIM.shield + .5; if (only === 'crawl') a[2] -= .55 * (1 - e(s, -2.25, -1.75)); // the fist comes down at his toes: he gives ground and gets his shield up
-      a[2] += .4 * e(s, -.7, -.3) - .28 * e(s, -.06, .1) - .5 * tug + .9 * heave + 3.2 * fly + .15 * e(s, 1.25, 1.6); a[1] += .32 * tug + .48 * heave + 1.7 * fly - 4.8 * fly * fly;
-      tip(a, [1, 0, 0], -.22 * e(s, -.6, -.2) * (1 - e(s, 0, .15)) - held * (.16 + .5 * tug) * (1 - heave) + 1.5 * air ** .8); if (held) tip(a, [0, 0, 1], .13 * held * (1 - air) * Math.sin(s * 19)); // he backs away behind his shield, is dragged in with his heels kicking, and comes down on his back
-      if (heave) a[8] = ANIM.cower + .5; if (flung) a[9] = .3; // nobody is on guard in the air: he curls up
+      a[2] += .4 * e(s, -.7, -.3); const h = held(Math.min(t, off)), late = Math.max(0, t - off - FLY), slide = .25 * (1 - Math.exp(-5 * late)); for (let i = 0; i < 3; i++) a[i] += (h[i] - a[i]) * caught;
+      a[0] += 2.1 * (fly + slide); a[2] += 1.9 * (fly + slide); a[1] += up * fly - 4.9 * fly * fly;
+      tip(a, [0, 1, 0], -1.2 * e(t, off - .16, off + .2)); tip(a, [1, 0, 0], -.22 * e(s, -.6, -.2) * (1 - e(s, 0, .15))); tip(a, [0, 0, 1], .3 * caught * (1 - e(t, off - .14, off)) - 1.5 * air ** .8 + (caught && !air ? .1 * Math.sin(s * 19) : 0)); // he backs away behind his shield, hangs in the arm with his heels kicking, and comes down on his back
+      if (t > off - .1) a[8] = ANIM.cower + .5; if (fly) a[9] = .3; // nobody is on guard in the air: he curls up
     });
 
     const slot = (who: string) => g.make().bodies.findIndex(b => b.id === who); g.blows.push({ tick: tickOf(hit), from: slot(id), to: slot(foe), bash: true, result: 'hit', pos: [0, 1, at(t0)[0] + 2.4] });
