@@ -9,7 +9,8 @@ import type { V3 } from '../../sim/model.ts';
 import { player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import Scene from '../Scene.tsx';
-import { Show, act, burn } from './gallery.tsx';
+import { act, burn } from './gallery.tsx';
+import { Show } from './show.ts';
 
 const LINES = [
   { at: 1.0, to: 4.4, who: 'Aldwyn', text: 'Tomorrow the Old Bell rings for Teodor.' },

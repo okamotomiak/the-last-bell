@@ -3,7 +3,7 @@
 import type { V3 } from '../../sim/model.ts';
 import { DECK, DEED, DORNAK_POSE, descent, DOWN, FALLS, KNEELS, BUCKLES, LANDS, NEXT, POSTS, type Deed } from '../../sim/dornak.ts';
 import { ANIM, HZ } from '../../sim/tune.ts';
-import type { Show } from './gallery.tsx';
+import type { Show } from './show.ts';
 
 const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
 type Step = [at: number, what: Deed | 'walk' | 'stroll' | 'charge' | 'stand' | 'down', turnTo?: number];
