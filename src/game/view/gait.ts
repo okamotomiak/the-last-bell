@@ -120,7 +120,7 @@ const plain = manner({ walk: 1 }, { jog: 1 }, 1.75);
 const soldier = manner({ walk: .65, march: .35 }, { jog: 1 }, 1.66);
 const brute = manner({ heavy: 1 }, { jog: .4, heavy: .6 }, 1.61, { heavy: 1 }, .4);
 const burdened = manner({ heavy: .5, walk: .5 }, { jog: 1 }, 1.81, { heavy: .5, walk: .5 }, .3);
-const dead = manner({ shamble: 1 }, { jog: .75, limp: .25 }, 1.57, { shamble: .5, limp: .5 }, .8);
+const dead = manner({ shamble: 1 }, { jog: .5, limp: .5 }, 1.57, { shamble: .5, limp: .5 }, .8);
 const manners: Record<string, Manner | undefined> = { guard: soldier, footman: soldier, captain: soldier, knight: soldier, crossbow: soldier, shield: burdened, axeman: burdened, orc: brute, orcbow: brute, troll: brute, zombie: dead };
 
 /** People lengthen their stride and quicken it together as they speed up. */
@@ -167,8 +167,8 @@ export function ailing(ws: readonly { part: string; tick: number; old?: boolean 
     else if (w.part === 'body') ail.hurt = Math.max(ail.hurt, since * .85);
   }
 }
-/** How long a person's steps are beside the recorded ones. With a ladder on the shoulder they are long and slow. */
-export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'ladder' ? 1.06 : 1);
+/** How long a person's steps are beside the recorded ones. With a ladder on the shoulder they are long and slow, and the dead are in no hurry. */
+export const stepOf = (seed: number, type?: string) => (.95 + .1 * (seed * 61 % 1)) * (type === 'ladder' ? 1.06 : type === 'zombie' ? 1.36 : 1);
 /** Carry the stride on by some ground covered in some seconds. anew: nothing is known of what went before. */
 export function tread(w: Stride, far: number, speed: number, seconds: number, type: string, loaded: boolean, seed: number, K: number, anew: boolean) {
   w.pace = anew ? speed / K : w.pace + (speed / K - w.pace) * (1 - Math.exp(-seconds * 9));
@@ -290,7 +290,7 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     if ((striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most)) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
   } else {
     // Whoever pulls up throws the boot that is in the air out ahead, to stop against it.
-    const q = Math.exp(-ticks * .16), v = Math.hypot(vx, vz) + 1e-6, ahead = .16 * k * own.brake * striding * Math.min(1, v / .008);
+    const q = Math.exp(-ticks * .16), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
     f.ox = vx / v * ahead + (f.ox - vx / v * ahead) * q; f.oz = vz / v * ahead + (f.oz - vz / v * ahead) * q; f.oyaw *= q;
   }
   f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;

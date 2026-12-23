@@ -105,3 +105,21 @@ test('a man running round a bend banks into it', () => {
   const bank = (lean(1) - lean(-1)) / 2;
   assert.ok(bank > 8, `leans only ${bank} degrees into the bend`);
 });
+
+test('at a run a sword points at the ground ahead, a charging orc stops against a boot, and the dead take their time', () => {
+  const walk = newWalk(), m = new Matrix4(), dips: number[] = [];
+  for (let t = 1; t < 140; t++) {
+    walk.d = t * 2.2 / 60;
+    for (const x of art.all) x.begin();
+    pen.reset();
+    art.draw('footman' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.2, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t);
+    if (t > 90) { art['b'].sword.mesh.getMatrixAt(0, m); dips.push(new Vector3(0, 0, 1).applyMatrix4(m).y - new Vector3().setFromMatrixPosition(m).y); }
+  }
+  assert.ok(Math.max(...dips) < 0, `the blade rises by ${Math.max(...dips)}`);
+  const ways = SEEDS.flatMap(s => [0, 6, 12, 18, 24].map(late => { const run = stop('orc' as Kind, s, late); return mean(run.slice(100, 130).map(x => x.hips)) - Math.min(...run.slice(131 + late, 158 + late).map(x => x.hips)); }));
+  assert.ok(mean(ways) > .025, `sinks only ${mean(ways)} into the stop`);
+  // How often the hips of the dead rise and fall beside those of a soldier, over the same ground.
+  const beats = (kind: Kind) => mean(SEEDS.map(s => { let n = 0, last = 0; const walk = newWalk(); for (let t = 1; t < 240; t++) { walk.d = t * 2.2 / 60; for (const x of art.all) x.begin(); pen.reset(); art.draw(kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.2, walk, t / 60, 1 / 60, s, 1, 0, 0, 1, [], t); if (t === 60) last = walk.phase; if (t === 239) n = walk.phase - last; } return n; }));
+  const dead = beats('zombie' as Kind), man = beats('footman' as Kind);
+  assert.ok(dead < man * .85, `strides ${dead} beside ${man}`);
+});
