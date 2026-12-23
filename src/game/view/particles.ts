@@ -1,5 +1,6 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
 import { HOLD, STUMPS, fateAt, parted, partHeight, tossed, type Fate } from './gore.ts';
+import { grounded } from './deaths.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
@@ -262,6 +263,11 @@ export class Particles {
     this.sparks(low, s, k + 3, this.reduced ? 5 : 26, cRUNE, 5.4, .8, 7);
     if (s < .85) { const u = s / .85; for (let i = 0; i < (this.reduced ? 1 : 2); i++) this.put(RING, p[0], p[1] + .05, p[2], .6 + 5.6 * u - i * .5, cRUNE[i], .8 * (1 - u) ** 1.5, .9, 0, .4 * i); if (!this.reduced) this.put(HALO, p[0], p[1] + 1.1, p[2], 1.9, cRUNE[0], .34 * Math.exp(-4.3 * s), .9); }
   }
+  /** Half a tonne of dead bear meets the ground. */
+  private drop(r: Recording, id: string, tick: number) {
+    const at = grounded(r, id), slot = indexOf(r).slot.get(id); if (at === undefined || tick < at || !pose(r, slot!, at, frameAt(r, at), this.buf)) return;
+    this.dust([this.buf[0], Math.max(.1, this.buf[1] - .6), this.buf[2]], (tick - at) / HZ, at * 7, 14, cDUST, 1.9, .8, .5, .4, 1.4);
+  }
   private tread(t: Thump, s: number, k: number) {
     if (t.water) return this.splash(t.p, s, k, 1.2);
     this.dust(t.p, s, k, 8, cDUST, 1.15, .62, .42, .35, 1.1); this.chips([t.p[0], t.p[1] + .05, t.p[2]], s, k, 7, cSTONE, 1.7, .045);
@@ -472,7 +478,7 @@ export class Particles {
   play(r: Recording, tick: number, ghost = 0) {
     this.tracks(r, tick);
     if (this.gore) this.blood(r, tick); const ix = indexOf(r), P = this.arrows; let i = since(ix.loud, tick - 160);
-    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); }
+    for (; i < ix.loud.length; i++) { const e = ix.loud[i]; if (e.tick > tick) break; this.kind = e.type === 'release' ? joinKind(r, e) : undefined; this.event(e, (tick - e.tick) / HZ, e.tick * 31 + i * 7); if (e.type === 'down' && e.id.startsWith('zombear')) this.drop(r, e.id, tick); }
     // about to give way: grit runs out of the joint before it goes
     if (!this.reduced) for (let n = 0; i < ix.loud.length && ix.loud[i].tick <= tick + LEAD && n < 24; i++) {
       const e = ix.loud[i], s = (tick + LEAD - e.tick) / HZ;

@@ -7,6 +7,7 @@ import { beast, path, killed } from './beasts.ts';
 import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
+import { BEAR_LANDS } from '../src/game/view/deaths.ts';
 import { sole } from '../src/game/view/contact.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
@@ -111,4 +112,17 @@ test('bears that climb side by side do not climb in step, and each hauls and han
   }
   for (const [i, k] of [[0, 1], [0, 2], [1, 2]]) { const apart = high[i].reduce((m, y, n) => Math.max(m, Math.abs(y - high[k][n])), 0); assert.ok(apart > .12, `${i} and ${k} never more than ${apart.toFixed(2)} m apart`); }
   const chest = high[0].filter((_, n) => n % 2 === 0), pace = chest.slice(6, 60).map((y, n) => (y - chest[n]) * 10); assert.ok(Math.max(...pace) > 5 * Math.max(.05, Math.min(...pace)), `it slides up evenly: ${Math.min(...pace).toFixed(2)} to ${Math.max(...pace).toFixed(2)} m/s`);
+});
+
+test('it rears well up before a blow and comes down on its forepaws, not on its belly', async () => {
+  const r = battle(0, 'guard'), v = await drawn(r), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 3); let up = 9, belly = 9;
+  for (const e of hits) { let high = 0; for (let t = e.tick - 26; t < e.tick - 6; t++) { v.draw(t); high = Math.max(high, v.joint('chest').y); } up = Math.min(up, high); for (let t = e.tick + 6; t < e.tick + 14; t++) { v.draw(t); belly = Math.min(belly, v.joint('chest').y); } }
+  if (process.env.SHOW) console.log('up', up.toFixed(2), 'after', belly.toFixed(2));
+  assert.ok(up > 1.45, `its chest is only ${up.toFixed(2)} m up`); assert.ok(belly > .85, `its chest drops to ${belly.toFixed(2)} m`);
+});
+
+test('dying, its forehand goes down first, and its head strikes the ground after the body', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), i = (n: string) => v.mesh.skeleton.bones.findIndex(b => b.name === n), y = (n: string, t: number) => { v.draw(t); return v.joint(i(n)).y; };
+  const lands = (n: string) => { const end = y(n, at + 220); let t = at + 160; while (y(n, t) < end + .15) t--; return t - at; }; if (process.env.SHOW) console.log('chest', lands('chest'), 'pelvis', lands('pelvis'), 'head', lands('head'));
+  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest'); assert.ok(lands('pelvis') > lands('chest'), 'its rump is down first');
 });

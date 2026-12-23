@@ -16,22 +16,25 @@ type Shape = Parameters<typeof add>[2];
 
 // ---- on the ground ----
 const BITE: Record<'wind' | 'strike' | 'follow', Shape> = {
-  wind: { y: .06, pitch: -.5, flex: .16, bend: .16, twist: .12, roll: .06, neck: .16, head: -.02, headYaw: .2, headRoll: .36, ears: 1, near: [.12, .62, .12, .7, .5], off: [.08, .5, .02, .7, .5] },
+  wind: { y: .16, pitch: -.72, flex: .12, bend: .16, twist: .12, roll: .06, neck: .16, head: -.02, headYaw: .2, headRoll: .36, ears: 1, near: [.12, .95, .16, .7, .5], off: [.08, .8, .06, .7, .5] },
   strike: { y: -.1, pitch: .06, flex: -.24, bend: -.12, neck: .06, head: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
-  follow: { y: -.2, pitch: .2, flex: .12, neck: .34, head: .4, headYaw: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
+  follow: { y: -.09, z: -.06, pitch: .1, flex: .14, neck: .36, head: .42, headYaw: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
 };
 const SWIPE: Record<'wind' | 'reach' | 'strike' | 'follow', Shape> = {
-  wind: { y: .1, pitch: -.6, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.32, -.16, .7, .5], off: [.0, .34, .12, .6, .4] },
-  reach: { y: .12, pitch: -.56, yaw: .14, bend: .2, twist: .14, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.42, 1.3, .5, .1, 0], off: [-.02, .32, .14, .5, .3] },
+  wind: { y: .22, z: -.08, pitch: -.84, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.7, -.1, .7, .5], off: [.0, .85, .2, .6, .4] },
+  reach: { y: .22, pitch: -.72, yaw: .14, bend: .2, twist: .14, roll: -.08, neck: .26, head: .08, headYaw: -.14, headRoll: .2, near: [.42, 1.66, .5, .1, 0], off: [-.02, .7, .24, .5, .3] },
   strike: { y: .02, pitch: -.26, yaw: -.24, bend: -.34, twist: -.26, roll: .08, neck: .16, head: .14, headYaw: .3, headRoll: -.16, near: [-.28, .92, .94, .2, .1], off: [0, .04, .1, .1, 0] },
-  follow: { y: -.2, pitch: .2, yaw: -.4, bend: -.5, twist: -.34, roll: .2, neck: .3, head: .3, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
+  follow: { y: -.09, z: -.04, pitch: .08, yaw: -.4, bend: -.5, twist: -.34, roll: .2, neck: .3, head: .3, headYaw: .4, headRoll: -.26, near: [-.7, .06, .5, .5, .4], off: [.03, 0, .1, 0, 0] },
 };
 /** The jaws, or which forepaw: 1 the left, -1 the right. */
 const jaws = (pick: number) => pick > .62, which = (pick: number) => pick > .81 || pick > .31 && pick <= .62 ? 1 : -1;
+/** Down on its haunches before it goes up. */
+const COIL: Shape = { y: -.16, z: -.16, pitch: -.08, flex: .3, neck: .1, head: -.14 };
 /** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
   if (!u) return;
-  const load = s(u, .02, .3), high = s(u, .34, .47), hit = s(u, .46, .55), through = s(u, .55, .68), home = s(u, .74, .99), side = which(pick);
+  add(p, rig, COIL, s(u, 0, .09) * (1 - s(u, .11, .26)) * active);
+  const load = s(u, .07, .32), high = s(u, .34, .47), hit = s(u, .46, .55), through = s(u, .55, .68), home = s(u, .74, .99), side = which(pick);
   if (jaws(pick)) {
     // It pulls up, throws itself in, and once it has hold it tears from side to side with its whole forehand.
     const lunge = s(u, .4, .54), shake = Math.sin((u - .56) * 44) * s(u, .56, .61) * (1 - s(u, .78, .94));

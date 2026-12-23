@@ -521,6 +521,10 @@ export class AnimalMotion {
       lift(p, rig, i, (i < 2 ? shape.rest!.arms : shape.rest!.legs)!, s(roll, near, near + .5));
     }
     p.y -= size * (dog ? .2 : .26) * rest * (1 - s(roll, .75, 1));
+    if (this.undead) { // its forehand is on the ground while the rump still stands, and the head swings down last of all
+      const rump = sit * (1 - s(age, .34, .62)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
+      p.pitch += .3 * rump; p.y += size * .1 * rump; p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
+    }
     // Low side is `side`. The legs above sag towards the ground, the head goes down last.
     const slump = ease(dog ? .5 : .75, dog ? 1.05 : 1.5, age), kick = Math.exp(-(((age - (dog ? 1.25 : 1.75)) / .16) ** 2)) * Math.sin(age * 38) * (this.undead ? 0 : 1);
     for (let i = 0; i < 4; i++) {
