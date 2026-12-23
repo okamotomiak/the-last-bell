@@ -4,6 +4,7 @@ import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, typ
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wound } from '../sim/wounds.ts';
+import { CRAWL, PLANT } from '../sim/golem.ts';
 import { MOAT, cost, inRect, isBlade, isStone, isWreck, label, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
 
 /** Everything needed to show a run again. Live view and replay both read from this. */
@@ -431,6 +432,13 @@ export class Index {
     for (const g of this.golems) {
       const s = g.b.slot, o = s * STRIDE; if (s >= a.n || g.b.died <= b.tick) continue;
       const dx = (b.xf[o] - a.xf[o]) / QP, dz = (b.xf[o + 2] - a.xf[o + 2]) / QP, d = Math.hypot(dx, dz), half = Math.floor(g.walked / PACE), was = g.walked; if (d >= .6) continue;
+      // hauling itself along, it is the fists that come down, one at a time
+      const code = b.xf[o + 8] / QS * 2, prior = a.xf[o + 8] / QS * 2; // people are kept at half scale
+      if (Math.floor(code + 1e-3) === CRAWL) {
+        const c = (code - CRAWL) * 2, p = c % 1, before = (prior - CRAWL) * 2; if (Math.floor(prior + 1e-3) !== CRAWL || p < PLANT || (Math.floor(before) === Math.floor(c) && before % 1 >= PLANT)) continue;
+        const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), off = (this.wounds.get(g.b.id) ?? []).filter(w => w.off && w.tick <= b.tick).map(w => w.part), right = off.includes('armR') ? false : off.includes('armL') || c < 1, side = right ? -1.85 : 1.85, x = b.xf[o] / QP + Math.sin(yaw) * 2.15 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * 2.15 - Math.sin(yaw) * side;
+        this.treads.push({ tick: b.tick, p: [x, b.xf[o + 1] / QP - g.b.dims[0] - g.b.dims[1], z], v: [0, -1, 0], power: 1, slot: s, stone: true }); this.dirty(b.tick, [x, 0, z], 'rut'); continue;
+      }
       g.walked += d; if (Math.floor(g.walked / PACE) === half || was === 0 || Math.floor(b.xf[o + 8] / QS + 1e-3) % 5) continue;
       const yaw = 2 * Math.atan2(b.xf[o + 4], b.xf[o + 6]), side = half % 2 ? -1.05 : 1.05, x = b.xf[o] / QP + Math.sin(yaw) * .85 + Math.cos(yaw) * side, z = b.xf[o + 2] / QP + Math.cos(yaw) * .85 - Math.sin(yaw) * side;
       const wet = !!r.scenario.moats?.some(m => inRect(m, x, z)) || r.scenario.land === 'sea' && offshore(r.scenario.yard, x, z) > 0;

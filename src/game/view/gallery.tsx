@@ -1,6 +1,6 @@
 'use client';
 // ?gallery shows every body and state from a made-up recording, without the simulator.
-// Options: row=0..10 (folk: one kind through one swing), scene=pieces|engines|people|folk|beasts|gore|village|traps|castle|load, state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
+// Options: row=0..10 (folk: one kind through one swing), scene=pieces|engines|people|folk|beasts|gore|golem|village|traps|castle|load, only= (gore, golem: armshot|mangonel|trap|crawl|death), state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -15,7 +15,8 @@ import Scene from '../Scene.tsx';
 import type { Harm, Wound } from '../../sim/wounds.ts';
 import { stillThings } from './painter.ts';
 import { fateOf, type Fate } from './gore.ts';
-import { ACT, GOLEM_POSE } from '../../sim/golem.ts';
+import { ACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
+import type { Limb } from '../../sim/wounds.ts';
 
 type Anim = (t: number, a: number[]) => void; // a is px py pz qx qy qz qw load aux hp
 const LENGTH = 14, RAID = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew'] as const;
@@ -78,6 +79,46 @@ function golems(o: Partial<Scenario>) {
   put(8, -4, (t, a) => { a[2] += ((t * 1.2) % 8 + 8) % 8; }); const id = put(12, -1, (t, a) => { if (t > 1) { a[8] = 9; a[9] = 0; } }); g.at(1, 'down', id, [12, 1, -1]); g.at(3, 'slam', id, [12, 0, .6], .7);
   for (const t of [1.33, 6.93]) g.at(t + 1.06, 'slam', 'golem-4', [4, 0, 1], 1);
   for (let i = 0; i < 4; i++) put(-6 + i * 4, 15, (_, a) => { a[9] = 1 - i * .3; }); g.man('guard', 'home', 10, 0, 0); return g;
+}
+/** A golem losing limbs to one thing at a time. only=armshot (a ballista), armless, mangonel, trap (a swinging log), crawl or death. */
+function limbs(o: Partial<Scenario>, only: string) {
+  const g = new Show(o), r = .62, h = 1.73, feet = r + h;
+  // what it does and when it starts. It walks or hauls itself on in between.
+  const plan: [number, Act | 'down'][] = ({ armshot: [[1, 'stagger'], [3, 'torn'], [6.4, 'strike'], [10, 'torn']], armless: [[1, 'stamp'], [5, 'barge']], mangonel: [[2, 'torn'], [6, 'strike'], [8.5, 'strike']], trap: [[2, 'crash'], [9, 'grab']], crawl: [[-1.4, 'crash'], [8, 'grab'], [11.2, 'stagger']], death: [[.5, 'torn'], [3.4, 'crash'], [9.5, 'down']] } as Record<string, [number, Act | 'down'][]>)[only] ?? [];
+  const lose = ({ armshot: [[3, 'armL'], [10, 'armR']], armless: [[-9, 'armL'], [-9, 'armR']], mangonel: [[2, 'armR']], trap: [[2, 'legL']], crawl: [[-1.4, 'legR']], death: [[.5, 'armR'], [3.4, 'legL']] } as Record<string, [number, Limb][]>)[only] ?? [];
+  const legAt = lose.find(l => l[1].startsWith('leg'))?.[0] ?? Infinity, path = new Map<number, [number, number]>(); let z = 1, haul = 0, was = false;
+  for (let k = 0; k <= (LENGTH * HZ) / SAMPLE; k++) { // one step of the recording at a time, the way the simulator would leave it
+    const t = (k * SAMPLE - 90) / HZ, a = plan.findLast(p => t >= p[0] && (p[1] === 'down' || t < p[0] + ACT[p[1]] / HZ)); let code = 0;
+    if (a) { code = a[1] === 'down' ? 0 : GOLEM_POSE[a[1]] + (t - a[0]) * HZ / ACT[a[1]] * .99; was = false; }
+    else if (t < legAt) z += 1.15 * SAMPLE / HZ;
+    else { if (!was) haul = 0; was = true; const c = haul / HAUL, p = c % 1; code = CRAWL + c / 2 % 1 * .999; if (p > PLANT) z += .5 * SAMPLE / HZ * 2 / (1 - PLANT) * Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) ** 2; haul += SAMPLE; }
+    path.set(k, [z, code]);
+  }
+  const at = (t: number) => path.get(Math.max(0, Math.min(path.size - 1, Math.round(tickOf(t) / SAMPLE))))!, end = plan.find(p => p[1] === 'down')?.[0];
+  const id = g.body('unit', 'golem', 'raid', [r, h, r], [0, feet, 0], 0, (t, a) => { const [z, code] = at(t); a[2] = z; a[8] = code; a[9] = t < 1 ? 1 : .55; if (end !== undefined && t >= end) a[9] = 0; });
+  for (const [t, part] of lose) {
+    const arm = part.startsWith('arm'), s = part.endsWith('L') ? 1 : -1, [out, up, fore, tilt] = HANGS[arm ? 'arm' : 'leg'], R = arm ? .4 : .42, from: V3 = [s * out, up, at(t)[0] + fore], vel: V3 = [s * 2.2, 3.2, -4.4];
+    g.wound(t, id, part, only === 'armshot' ? 'bolt' : 'blow', { off: true, yaw: Math.PI, by: '' });
+    g.extra.push({ b: { slot: 0, id: `limb-${part}-${id}`, parent: id, kind: 'boulder', dims: [R, 0, 0], born: tickOf(t), died: Infinity, frame: false, cut: [false, false], side: 'raid' }, a: [...from, 0, 0, Math.sin(s * tilt / 2), Math.cos(s * tilt / 2), 0, 0, 1], f: (now, a) => {
+      const T = Math.max(0, now - t), T1 = (vel[1] + Math.sqrt(vel[1] ** 2 + 19.6 * (up - R))) / 9.8, u = Math.min(T, T1), slide = 1 - Math.exp(-Math.max(0, T - T1) * 3), far = u + slide * .22;
+      a[0] = from[0] + vel[0] * far; a[1] = Math.max(R, from[1] + vel[1] * u - 4.9 * u * u); a[2] = from[2] + vel[2] * far; tip(a, [-1, 0, 0], (Math.PI / 2 + Math.PI) * Math.min(1, u / T1) ** .9);
+    } });
+    g.at(t, 'part', id, [from[0], from[1], from[2]], 1500, 'x'); if (!arm) g.at(t + ACT.crash * .4 / HZ, 'slam', id, [0, 0, at(t)[0] + 1.4], .7);
+  }
+  if (only === 'armshot') {
+    g.engine('ballista', 'home', 1.4, 12, 180, cyc(4, .4));
+    for (const [t, part] of [[1, 'armL'], [3, 'armL'], [10, 'armR']] as const) { const x = part === 'armL' ? 1.5 : -1.5, z1 = at(t)[0] + .3, T = (12 - z1) / 38; if (t === 1) g.wound(t, id, part, 'bolt'); g.body('bolt', undefined, 'home', [.05, 1.3, .05], [0, 0, 0], 0, (now, a) => { const u = Math.min(1, (now - t + T) / T); a[0] = 1.4 + (x - 1.4) * u; a[1] = 1.2 + 1.7 * u; a[2] = 12 + (z1 - 12) * u; a[3] = -Math.SQRT1_2; a[4] = a[5] = 0; a[6] = Math.SQRT1_2; }, { born: tickOf(t - T), died: tickOf(t) }); }
+  }
+  if (only === 'mangonel' || only === 'death') for (const [t, part] of lose) { const x = part.endsWith('L') ? 1.4 : -1.4, y = part.startsWith('arm') ? 3.2 : 1.2, z1 = at(t)[0] + .8, T = 1.6, z0 = 14; g.body('boulder', undefined, 'home', [.2, 0, 0], [0, 0, 0], 0, (now, a) => { const u = Math.min(T, now - t + T), late = Math.max(0, now - t); a[0] = x * .4 + (x * .6) * (u / T); a[1] = Math.max(.2, 1.4 + (y - 1.4 + 4.9 * T * T) * (u / T) - 4.9 * u * u - 4.9 * late * late); a[2] = z0 + (z1 - z0) * (u / T) + Math.min(late, .7) * 2.2; }, { born: tickOf(t - T) }); }
+  if (only === 'mangonel' || only === 'death') g.engine('mangonel', 'home', 0, 14, 180, cyc(5, .3));
+  if (only === 'trap') { // a hanging log, let go from the side
+    const z1 = at(2)[0] + .9; g.put('post', 6.4, z1 - .1, 0, { y: 2.2 }); g.put('post', -6.4, z1 - .1, 0, { y: 2.2 });
+    g.body('log', 'post', 'home', [.24, 2.4, .24], [0, 0, 0], 0, (t, a) => { const an = t < 1.35 ? 1.05 : Math.cos((Math.min(t, 2) - 1.35) * 2.42) * 1.05, u = Math.max(0, t - 2); a[0] = .9; a[1] = Math.max(.24, 5.4 - 4.3 * Math.cos(an) - 4.9 * u * u); a[2] = z1 + 4.3 * Math.sin(an) + .9 + 3.4 * (1 - Math.exp(-1.3 * u)); a[3] = Math.SQRT1_2; a[4] = a[5] = 0; a[6] = Math.SQRT1_2; });
+  }
+  if (only === 'trap' || only === 'crawl') g.man('guard', 'home', .4, at(plan.find(p => p[1] === 'grab')![0])[0] + 2.5, 180);
+  if (end !== undefined) { g.at(end, 'down', id, [0, 1, at(end)[0]]); g.at(end + .7, 'slam', id, [0, 0, at(end)[0] + 1], .45); }
+  for (const p of plan) if (p[1] === 'strike') g.at(p[0] + ACT.strike * .57 / HZ, 'slam', id, [0, 1.2, at(p[0])[0] + 2], .4);
+  return g;
 }
 function people(o: Partial<Scenario>) {
   const g = new Show(o), types = [...RAID.map(t => [t, 'raid'] as const), ...UNIT_KINDS.map(t => [t, 'home'] as const)]; types.forEach(([t, s], i) => { for (let c = 0; c < 13; c++) { const x = -8.4 + c * 1.4, z = -0.4 + i * 1.15; g.man(t, s, x, z, 0, c === 0 ? walk(0, 1, 0.8, i * 0.1) : c === 9 ? (time, a) => { const u = Math.min(1, Math.max(0, (time + 0.5) * 1.5)); tip(a, [1, 0, 0], -1.5 * u); a[1] -= 0.6 * u; a[8] = 9; } : c === 5 ? (time, a) => { act(5, 3)(time, a); a[7] = ((time / 3) % 1 + 1) % 1; } : act(c, 1.1 + c * 0.05, i * 0.13)); } }); return g;
@@ -162,7 +203,7 @@ function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEff
 function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
 const VIEWS: Record<string, number[]> = { golem: [0, 6, 19, 1, 1.8, 0], beasts: [.15, 1.92, 9.3, 0, 1.54, 2.56], pieces: [0, 9, 17, 0, 0.5, 4.4], engines: [0, 8, 17, 0, 1, 4], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], gore: [0, 7, 17, 0, 0.4, 3], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
 export default function Gallery() {
-  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'golem' ? golems(o) : kind === 'beasts' ? beasts(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'gore' ? gore(o, q.get('only')) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
+  const q = useMemo(() => new URLSearchParams(location.search), []), kind = q.get('scene') ?? 'castle', rec = useMemo(() => { const weather: Weather = { sky: (q.get('sky') ?? 'day') as Weather['sky'], rain: +(q.get('rain') ?? 0), wind: [+(q.get('wind') ?? 3), 1] }, o = { weather }; return (kind === 'pieces' ? pieces(o) : kind === 'engines' ? engines(o) : kind === 'golem' ? (q.has('only') ? limbs(o, q.get('only')!) : golems(o)) : kind === 'beasts' ? beasts(o) : kind === 'people' ? people(o) : kind === 'wounds' ? wounds(o) : kind === 'gore' ? gore(o, q.get('only')) : kind === 'traps' ? traps(o) : kind === 'village' ? village(o, q.get('state')) : kind === 'folk' ? folk(o) : castle(o, kind === 'load')).make(); }, [q, kind]);
   useEffect(() => { player.cursor = q.has('t') ? tickOf(+q.get('t')!) : 0; player.jumped++; useGame.setState({ screen: 'play', phase: 'review', rec, bp: rec.blueprint, sel: q.get('sel'), playing: !q.has('t'), quality: q.get('q') === 'low' ? 'low' : q.get('q') === 'medium' ? 'medium' : 'high', isolate: q.has('isolate'), cinema: q.has('cinema'), overlay: q.has('load'), gore: q.has('gore') }); Object.assign(window, { lb: { useGame, player } }); const loop = setInterval(() => { const g = useGame.getState(); if (!q.has('t') && !g.playing && !g.cinema) { player.cursor = 60; player.jumped++; g.set({ playing: true }); } }, 200); return () => clearInterval(loop); }, [rec, q]);
   const cam = q.has('cam') ? q.get('cam')!.split(',').map(Number) : VIEWS[kind]; return <main className="h-dvh w-full relative overflow-hidden"><Scene scenario={rec.scenario}><Meter />{cam && <Cam cam={cam} />}</Scene></main>;
 }

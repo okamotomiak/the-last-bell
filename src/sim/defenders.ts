@@ -6,6 +6,7 @@ import { ANIM, HZ, type AgentState } from './tune.ts';
 import { isPiece, isWooden, type Body, type Link, type Simulation } from './sim.ts';
 import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
+import { heart } from './golem.ts';
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { HANDY, rankOf } from './veterans.ts';
@@ -92,7 +93,7 @@ function archer(us: Units, u: Person, due: boolean) {
   if (due && (t + u.i * 7) % 30 < 6) mark(us, u);
   const m = u.mem.mark as string | null; if (!m) { if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
   const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? 4.2 : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
-  if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, f.y + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
+  if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
   us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))), move = f && !f.climb ? [f.vx, 0, f.vz] as V3 : [0, 0, 0] as V3; us.loose(u, at, move, (0.023 + d * 0.0003) * (1 - 0.06 * up), fire); });
 }
 /** No timber of our own close enough to catch. */
@@ -103,7 +104,7 @@ function mark(us: Units, u: Person) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue; const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
     if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (S.orders.target === o.id || (o.engine && S.orders.target === o.engine)) { s -= 40; why = 'as ordered'; }
-    list.push({ id: o.id, s, p: [o.x, o.y + 0.25, o.z], why });
+    list.push({ id: o.id, s, p: [o.x, heart(o) + 0.25, o.z], why });
   }
   for (const e of S.engines.list) if (e.alive && e.side === 'raid') { const p = S.pos(e.b), d = dist(p, eye), told = S.orders.target === e.id; if (d < range && (S.orders.fire || safe(us, p))) list.push({ id: e.id, s: told && S.orders.fire ? -60 : told ? d - 30 : d + (S.engines.lame(e) ? 60 : 16), p: add(p, [0, 0.3, 0]), why: told ? 'as ordered' : '' }); }
   // fire arrows at oil once a raider is in it or a step away

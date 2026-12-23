@@ -18,6 +18,7 @@ import { trackFor, type Track } from './railCrossing.ts';
 import { Nav, type Solid } from './nav.ts';
 import { lineRating, lineStress } from './cablePhysics.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
+import { LEAST } from './golem.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
@@ -883,7 +884,7 @@ export class Simulation {
         const axis = rot(this.rotation(x), x.kind === 'stone' ? [1, 0, 0] : [0, 1, 0]), along = Math.abs(dir[0] * axis[0] + dir[1] * axis[1] + dir[2] * axis[2]), perp = x.kind === 'log' ? Math.sqrt(Math.max(0, 1 - along * along)) * 0.95 + 0.05 : 1;
         if (y) x.press[from] += was * perp;
         const motion = x.kind === 'unit' && y && this.loads.get(y);
-        if (y && motion && J >= (x.mass ?? 0) * this.T.balance && J > (this.pieceHits.get(x)?.J ?? 0)) {
+        if (y && motion && J >= (x.type === 'golem' ? LEAST : (x.mass ?? 0) * this.T.balance) && J > (this.pieceHits.get(x)?.J ?? 0)) {
           const at = this.contactAt(x, y), [rx, ry, rz] = sub(at, this.pos(y)), [wx, wy, wz] = motion.spin;
           // A swinging beam's end moves faster than its centre. A brush along
           // the surface or a person walking into a still prop isn't a strike.

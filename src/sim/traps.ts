@@ -4,6 +4,7 @@ import { ZUP, add, arr, clamp, dot, len, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
 import { able, crushing, type Person } from './units.ts';
+import { LEAST } from './golem.ts';
 
 export interface OilSpill {
   cask: string;
@@ -320,12 +321,14 @@ export class Traps {
       // doesn't add speed, nor does a previous drop after the log lands.
       const approach = gap < 0.1 ? speed : dot(velocity, normal) / gap;
       const strength = approach * (b.rb.mass() / u.mass) ** 0.75;
-      if (strength < S.T.balance) continue;
+      const force = approach * b.rb.mass(), golem = u.type === 'golem';
+      if (golem ? force < LEAST : strength < S.T.balance) continue;
       hit.add(u);
       // A standard rack at running speed still deals two HP to ordinary troops.
       const damage = Math.max(1, Math.round(strength / 4.25), crushing(b.rb.mass(), approach, S.T.crush));
       S.units.fling(u, velocity, b.rb.mass());
-      S.units.hurt(u, damage, by, 'Crushed by a rolling log', 'blow', undefined, velocity);
+      if (golem) S.units.batter(u, force / 900, by, 'Crushed by a rolling log', 'blow', [c[0] + a[0] * k, y, c[2] + a[2] * k], velocity, force, b.id);
+      else S.units.hurt(u, damage, by, 'Crushed by a rolling log', 'blow', undefined, velocity);
       if (u.hp > 0 && u.state !== 'fallen' && u.state !== 'recovering') S.units.topple(u, 'Bowled over by a rolling log', by);
     }
     return true;

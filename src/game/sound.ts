@@ -176,7 +176,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'bell-fell': case 'captured': case 'lose': return ['toll', 0.9];
     case 'win': return ['bell', 0.9];
     case 'fall': case 'down': return ['fall', e.type === 'down' ? 0.6 : 0.35];
-    case 'hurt': return ['clash', 0.4];
+    case 'hurt': return type === 'golem' && /fractured|split|cracked/.test(e.observed) ? ['crack', .8, .55] : ['clash', 0.4];
     case 'retreat': return null;
     case 'muster': case 'sally': return ['charge', 0.6];
     case 'wave': return ['horn', 0.8];
@@ -193,7 +193,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'ladder-up': case 'ladder-down': return ['knock', 0.7];
     case 'docked': return ['ram', 0.7];
     case 'fired': case 'impact': return e.device==='bolt'?['ballista',.6,1.3]:type === 'boulder' || !type ? ['whoosh', 0.5] : type === 'trebuchet' ? ['trebuchet', 0.9] : type === 'ballista' ? ['ballista', 0.7] : type === 'ram' ? ['ram', 0.8] : type === 'rocks' ? ['place', 0.5] : ['catapult', 0.8];
-    case 'part': return ['collapse', 0.5, 1.4];
+    case 'part': return type === 'golem' ? ['golem-slam', 1, 1.45] : ['collapse', 0.5, 1.4];
     case 'wrecked': return ['collapse', 0.8, 1.15];
     case 'ignite': return ['ignite', 0.7];
     case 'burnt': return ['snap', 0.5, 0.8];

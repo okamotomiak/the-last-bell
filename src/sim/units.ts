@@ -16,10 +16,10 @@ import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft, type Fear } from './mora
 import { react, shaken, type Resolve } from './panic.ts';
 import { Horde } from './horde.ts';
 import { Ladders } from './ladders.ts';
-import { bodyKind, gripOf, limpOf, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
+import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
 import { DRILL, rankOf } from './veterans.ts';
 import { railPose } from './railCrossing.ts';
-import { battered, collapse, CRUMBLES, rattle, soak, stagger, type Act } from './golem.ts';
+import { battered, collapse, crawls, CRUMBLES, haul, maim, partAt, rattle, soak, stagger, wrench, type Act } from './golem.ts';
 
 /** HP a moving load takes: `joules` of it (TUNE.crush) is enough to down a footman. */
 export const crushing = (kg: number, speed: number, joules: number) => Math.floor(1.5 * kg * speed * speed / joules);
@@ -119,7 +119,7 @@ export class Units {
   /** Takes someone on while the siege runs. */
   enlist(d: Unit): Person { this.sim.bp.units.push(d); return this.join(d); }
   private join(d: Unit): Person { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, isBlade(d.kind), (d.yaw * Math.PI) / 180, d.nameId); u.nerve = 9; u.mem.held = d.held; for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); return u; }
-  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how }); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); }
+  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how, ...(w.off && { off: w.off }) }); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); }
   /** Brings a raider in. Used by waves, siege engines and their crews. */
   recruit(type: RaiderType, x: number, z: number, nameId?: string): Person {
     const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${(this.named[type] = (this.named[type] ?? 0) + 1)}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI, nameId);
@@ -455,7 +455,7 @@ export class Units {
       const Y = n.yard, e = u.engine ? S.engines.find(u.engine) : undefined, k = e ? e.crew.indexOf(u.id) : -1, mid = clamp(p.x, Y.x0 + 0.8, Y.x1 - 0.8), q = e && k >= 0 ? S.engines.seat(e, k) : p.z > Y.z1 + 0.5 || Math.abs(mid - p.x) < 0.8 ? [mid, 0, clamp(p.z, Y.z0 + 0.6, Y.z1 - 0.6)] : [p.x, 0, Y.z1 + 1.5], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d > 0.1) { wx = (q[0] - p.x) / d; wz = (q[2] - p.z) / d; }
     }
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
     if (S.cartTracks.length && u.type !== 'warg' && !tall(u)) {
       const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
@@ -498,7 +498,7 @@ export class Units {
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
     const hs = Math.hypot(lv.x, lv.z), aim = u.sweep ?? u.act, look = aim ? [Math.sin(aim.yaw), 0, Math.cos(aim.yaw)] : u.face && (hs < 0.6 || (u.b.animal==='bear' && (u.state==='fight' || S.tick<Number(u.mem.rest))) || u.pose === ANIM.wall || u.pose === ANIM.roof) ? sub(u.face, arr(p)) : hs > 0.5 ? arr(lv) : u.state === 'capture' ? [B[0] - p.x, 0, B[2] - p.z] : null; if (look) u.yaw += wrap(Math.atan2(look[0], look[2]) - u.yaw) * (u.type === 'golem' ? .05 : 0.15);
     rb.setRotation(qo(yawQ(u.yaw + (!u.sweep && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); u.stamina = clamp(u.stamina + (hs > 1.4 ? -0.022 : 0.03) / HZ, 0, 1);
-    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < 0.15) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
+    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (crawls(u) ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
     if (u.type !== 'golem' && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < 0.7) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
     else if (u.mem.thin && !thin && u.state !== 'retreat' && !this.list.some(o => o !== u && !o.b.gone && Math.hypot(o.x - p.x, o.z - p.z) < 0.55)) { u.mem.thin = 0; u.b.col.setCollisionGroups(SOLID); }
@@ -535,13 +535,15 @@ export class Units {
   struck(b: Body, f: Blow): boolean {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return false;
     const S = this.sim, o = S.body(f.by); if (!o || o.kind === 'unit' || o.kind === 'trap') return false;
-    const velocity = f.incoming ?? arr(o.rb.linvel());
+    const golem = u.type === 'golem', thrown = golem && S.engines.throwing.speed(o), velocity = f.incoming ?? (thrown || arr(o.rb.linvel()));
     // Contact impulse already includes mass, drop speed and the angle of impact.
     // Keep the existing projectile thresholds. Light debris can do a single HP.
     const hard = f.J / u.mass, by = f.by;
-    if (u.type === 'golem') {
-      const harm = battered(o, f.J); if (harm < .5 || len(velocity) < .9) return false;
-      S.later(() => this.hurt(u, harm, by, `Struck by ${label(by)}`, 'blow', undefined, velocity));
+    if (golem) {
+      // a stone in flight or the load of a trap brings all its weight and speed, however short the touch
+      const heavy = thrown || (f.incoming && S.rigged(o) && velocity), force = heavy ? len(heavy) * o.rb.mass() : f.J, harm = battered(o, thrown ? f.J : Math.max(f.J, force)); if (harm < .5 || len(velocity) < .9) return false;
+      const at = f.at;
+      S.later(() => this.batter(u, harm, by, `Struck by ${label(by)}`, 'blow', at, velocity, force));
       return true;
     }
     if (len(velocity) < 0.9 || hard < S.T.balance) return false;
@@ -557,6 +559,13 @@ export class Units {
       if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by);
     });
     return true;
+  }
+  /** A heavy blow on a golem lands on the limb nearest to where it hit, and enough force takes that limb off. A limb takes half the harm, until it goes. */
+  batter(u: Person, amount: number, by: string, how: string, kind: Harm, at: V3, dir: V3, force: number, thing = by) {
+    if (u.state === 'down' || u.b.gone) return;
+    const part = partAt(this, u, at), off = wrench(this, u, part, force, thing);
+    this.hurt(u, amount * (isLimb(part) ? .5 : 1) + (off ? 3 : 0), by, how, kind, part, dir, off);
+    if (off) maim(this, u, part, dir, force, by);
   }
   arrow(b: Body, dir: V3, by: string, how: string) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
@@ -657,7 +666,7 @@ export class Units {
   blocked(u: Person, by: string, dir: V3) { if (u.b.gone) return; this.fright(u, 0.05, 'arrows'); this.caught(u, by, dir); }
   private caught(u: Person, by: string, dir: V3) { this.sim.wound({ tick: this.sim.tick, id: u.id, part: 'shield', how: 'arrow', by, ...this.way(u, dir) }); }
   /** dir is the way the blow travels. Without it, it comes from whoever dealt it. 99 takes anyone down at once and leaves no wound. */
-  hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3) {
+  hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3, off = false) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return; if (u.type === 'golem') amount = soak(amount, kind);
     const chip = u.type === 'golem' && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
     const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
@@ -665,7 +674,7 @@ export class Units {
     const attacker = S.body(by)?.animal;
     const action = attacker ? fittings[attacker].label + (attacker === 'dog' ? ' bit ' : ' mauled ') + name : undefined;
     if (amount < 99) {
-      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind }, o = dir ? null : S.body(by), from = o ? S.pos(o) : null; this.scar(u, w); says = woundText(w, bodyKind(u.type)).toLowerCase();
+      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind, ...(off && { off: true as const }) }, o = dir ? null : S.body(by), from = o ? S.pos(o) : null; if (!off && lost(u.wounds, w.part)) w.part = 'body'; this.scar(u, w); says = woundText(w, bodyKind(u.type)).toLowerCase();
       S.wound({ tick: S.tick, id: u.id, ...w, by, ...this.way(u, dir ?? (from ? [p[0] - from[0], 0, p[2] - from[2]] : [0, 0, -1])), ...(u.hp > 0 ? null : { last: true as const }) });
     }
     this.fright(u, 0.5 * this.calm(u), 'hurt'); this.scare(p, 2.5, 0.15, 'others', u);

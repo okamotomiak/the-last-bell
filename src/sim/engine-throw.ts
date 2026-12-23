@@ -4,6 +4,7 @@ import { add, arr, clamp, dist, len, mul, qo, rot, sub, v, wrap } from './math.t
 import { HZ, SETTLE, tickOf } from './tune.ts';
 import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Person } from './units.ts';
+import { crawls, flank, heart } from './golem.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
 
 /** A chosen shot. The crew can still change its aim until release. */
@@ -11,6 +12,8 @@ export interface Pick { who: string | null; to: V3; T: number; noted: V3 }
 interface Flying { b: Body; by: string; acc: V3; vel: V3; people: number; hit: number; through?: Set<string> }
 interface Kit { cad: number; mass: number; /** ticks between choosing and loosing */ lead: number; /** steepness of the throw, best first, or a flat speed */ pitch: number[]; speed: number; min: number; max: number; arc: number; wide: number; up: number; r: number }
 const rad = Math.PI / 180;
+/** An iron head bites into a golem, so all of its force goes into the crack. A round stone glances off. */
+const BITE = 1.25;
 export const KIT: Partial<Record<EngineType, Kit>> = {
   catapult: { cad: 8, mass: 140, lead: 60, pitch: [46, 56, 38, 64], speed: 0, min: 4, max: 34, arc: 180, wide: 1, up: 1.3, r: 1.6 },
   trebuchet: { cad: 16, mass: 340, lead: 24, pitch: [60, 68, 52], speed: 0, min: 8, max: 60, arc: 180, wide: 1.4, up: 2.3, r: 2.2 },
@@ -184,7 +187,8 @@ export class Throw {
     const S = this.S, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), U = S.units, out: { b: Body; p: V3; s: number }[] = [], own = K.speed ? [] : this.standing().map(b => S.pos(b));
     const put = (b: Body, s: number, low = false) => {
       // aim where it will be by the time the shot arrives
-      let p = S.pos(b); const lv = b.rb.linvel(), T = K.speed ? dist(p, at) / K.speed : 1.9, lead = T + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0); p = [p[0] + lv.x * lead, low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
+      let p = S.pos(b); const lv = b.rb.linvel(), T = K.speed ? dist(p, at) / K.speed : 1.9, lead = T + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0); const u = b.kind === 'unit' ? S.units.of(b) : undefined; p = [p[0] + lv.x * lead, u && crawls(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
+      if (u?.type === 'golem' && K.speed) p = add(p, flank(u, e.i));
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.speed ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
     };
@@ -226,6 +230,8 @@ export class Throw {
 
   // ---- in the air ----
   track(b: Body, by: string, acc: V3) { b.rb.setLinearDamping(0); this.air.push({ b, by, acc, vel: arr(b.rb.linvel()), people: 0, hit: 0 }); }
+  /** How fast something thrown was going before it struck. */
+  speed(b: Body) { return this.air.find(f => f.b === b)?.vel; }
   /** Wind on stones, and bolts kept point first. */
   fly() {
     for (const f of this.air) {
@@ -257,7 +263,8 @@ export class Throw {
   }
   /** A bolt kills whoever it goes through, loses a little speed, and flies on. */
   private pierce(f: Flying, u: Person, from: string) {
-    const S = this.S; (f.through ??= new Set()).add(u.id); f.people++; S.units.hurt(u, Math.max(3, Math.min(u.hp, 5)), f.by, `Hit by ${from}`, 'bolt', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
+    const S = this.S; (f.through ??= new Set()).add(u.id); f.people++; if (u.type === 'golem') S.units.batter(u, 5, f.by, `Hit by ${from}`, 'bolt', f.b.fresh?.at ?? S.pos(f.b), f.vel, len(f.vel) * f.b.rb.mass() * BITE, f.b.id);
+    else S.units.hurt(u, Math.max(3, Math.min(u.hp, 5)), f.by, `Hit by ${from}`, 'bolt', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
     f.vel = mul(f.vel, 0.85); f.b.rb.setLinvel(v(f.vel), true); if (len(f.vel) < 12) { f.hit = S.tick; f.b.rb.setLinearDamping(0.02); }
   }
   /** People the bolt passed this tick, found by hand once it no longer collides with them. */
