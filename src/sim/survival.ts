@@ -217,11 +217,12 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   let intact = result.frameIntact ?? true;
   for (const e of events) {
     if (e.tick > tick) continue;
-    if (e.type === 'down' && RAIDER.test(e.id)) down.add(e.id);
+    if (e.type === 'down' && (s.army === 'zombies' ? e.id.startsWith('zombie-') : RAIDER.test(e.id))) down.add(e.id);
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }
-  const earned = won ? pay(s.difficulty, s.wave, down.size, wrecked.size) + (intact ? 20 : 0) : 0;
+  // Count the horde in the battle record without introducing a new bounty.
+  const earned = won ? pay(s.difficulty, s.wave, s.army === 'zombies' ? 0 : down.size, wrecked.size) + (intact ? 20 : 0) : 0;
   let credits=s.credits+earned, stones=s.stones+(won?14:0);
   let pending=s.pending, lastReset:SurvivalState['lastReset'];
   const plan=won?captureTraps(bp):undefined;
@@ -473,10 +474,11 @@ export function parseSurvival(raw: unknown): SurvivalState {
     throw new Error('Invalid credits, stone supply or score.');
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
   const history = Array.from(s.history, (h, i) => {
+    const maxDown = s.army === 'zombies' ? creatures('zombies', i + 1, s.difficulty, false).zombie! : 45;
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, 150) || !whole(h.earned, 440 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, 45) || !whole(h.wrecked, 5) || (h.fell !== undefined && !whole(h.fell, 1200)))
+        !finite(h.t, 150) || !whole(h.earned, 440 + 12 * h.wave) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, 5) || (h.fell !== undefined && !whole(h.fell, 1200)))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
-    const paid = (rate?: number) => { const base = pay(s.difficulty, h.wave, h.down, h.wrecked, rate); return h.earned === base || h.earned === base + 20; };
+    const paid = (rate?: number) => { const base = pay(s.difficulty, h.wave, s.army === 'zombies' ? 0 : h.down, h.wrecked, rate); return h.earned === base || h.earned === base + 20; };
     if (h.won ? !paid() && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');
     return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }) };
   });

@@ -1,3 +1,4 @@
+import { ZOMBIE_LIMIT } from './armies.ts';
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { BearCombat } from './bearCombat.ts';
@@ -129,11 +130,30 @@ export class Units {
     if (type === 'troll') u.nerve *= 2.5;
     this.sim.emit('spawn', u.id, `${label(u.id)} entered the yard`, [x, 0, z]); raiderInit(this, u); return u;
   }
+  activeRaiders() {
+    let count = 0;
+    for (const u of this.list) if (u.side === 'raid' && !u.b.gone && u.state !== 'down' && u.state !== 'retreat') count++;
+    return count;
+  }
+  // Zombie Survival has one group and no engine crews. Its spawn cursor only
+  // advances for actual arrivals, so full ranks never discard a scheduled trio.
+  private get survivalHorde() {
+    const s = this.sim.s;
+    return s.id === 'survival' && s.groups.length === 1 && s.groups[0].type === 'zombie' ? s.groups[0].count : 0;
+  }
   private arrive() {
     const S = this.sim, e = S.s.entry;
-    for (const g of S.s.groups) for (let k = 0; k < g.count; k++) if (tickOf(g.t) + Math.floor(k / 3) * 24 === S.tick) {
-      const cols = g.from ? 3 : 6, w = (e.x1 - e.x0) / 6, x0 = e.x0 + (g.from === 'right' ? 3 * w : 0), rows = Math.max(1, Math.floor((e.z1 - e.z0) / 0.9)), at = (n: number): [number, number] => [x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % rows) * 0.9];
-      let n = this.spawned, p = at(n); for (let i = 1; i < cols * rows && !this.roomy(...p); i++) p = at(n + i); this.recruit(g.type ?? 'footman', ...p, k ? undefined : g.nameId);
+    for (const g of S.s.groups) {
+      const elapsed = S.tick - tickOf(g.t);
+      if (elapsed < 0 || elapsed % 24) continue;
+      const horde = this.survivalHorde;
+      const first = horde ? this.spawned : elapsed / 24 * 3;
+      if (first >= g.count) continue;
+      const count = Math.min(3, g.count - first, horde ? ZOMBIE_LIMIT - this.activeRaiders() : 3);
+      for (let k = first; k < first + count; k++) {
+        const cols = g.from ? 3 : 6, w = (e.x1 - e.x0) / 6, x0 = e.x0 + (g.from === 'right' ? 3 * w : 0), rows = Math.max(1, Math.floor((e.z1 - e.z0) / 0.9)), at = (n: number): [number, number] => [x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % rows) * 0.9];
+        let n = this.spawned, p = at(n); for (let i = 1; i < cols * rows && !this.roomy(...p); i++) p = at(n + i); this.recruit(g.type ?? 'footman', ...p, k ? undefined : g.nameId);
+      }
     }
   }
 
@@ -774,6 +794,6 @@ export class Units {
   }
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** Every raider has come, and none is left who could still win. */
-  done() { return this.sim.tick > this.lastWave && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
+  done() { return this.sim.tick > this.lastWave && this.spawned >= this.survivalHorde && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
   survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down').map(u => ({ ...orig.get(u.id)!, ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2] } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
 }

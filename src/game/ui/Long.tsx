@@ -59,7 +59,8 @@ export function LongStatus() {
         <h3>Wave {L.coming.n}{L.coming.big ? ', a large one' : ''}</h3><ul className="coming two-col">{comers(L.coming).map(x => <li key={x.k}><Icon n={x.k} size={20} /><span>{x.text}</span></li>)}</ul>
         <button type="button" className="btn" data-shut disabled={L.next <= 5} onClick={() => order({ type: 'call' })}>Let them come now</button>
       </Menu>
-      <p title="Raiders in the yard or on the road"><Icon n="footman" size={18} /><b className="num">{L.left}</b><span className="dim">raiders</span></p>
+      {L.army === 'zombies' ? <p title={`${L.left} zombies left, including reinforcements`}><Icon n="footman" size={18} /><b className="num">{L.left - (L.zombieReserve ?? 0)}</b><span className="dim">active</span>{!!L.zombieReserve && <><b className="num warm">+{L.zombieReserve}</b><span className="dim">waiting</span></>}</p>
+        : <p title="Raiders in the yard or on the road"><Icon n="footman" size={18} /><b className="num">{L.left}</b><span className="dim">raiders</span></p>}
       <div className={`bellbox ${c ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{c ? <Meter v={c.p} tone="bad" label="Raiders taking the bell" /> : <span>Safe</span>}</div>
     </div>
   );

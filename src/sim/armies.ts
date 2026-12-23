@@ -12,16 +12,16 @@ export function scoreKey(level: string, army: Army = 'classic') {
   return army === 'classic' ? level : army + '-' + level;
 }
 
-// Keep the existing population limits. A large wave buys tougher creatures
-// once the yard is full. The village starts with only one guard.
+// Limit living attackers, not the number of zombies in a wave.
+export const ZOMBIE_LIMIT = 150;
 export function creatures(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) { return horde(army, n, level, village).people; }
 /** A wave of creatures, and in a Long Siege the strength left over once the yard is full. */
 export function horde(army: Exclude<Army, 'classic'>, n: number, level: 'easy' | 'normal' | 'hard', village: boolean) {
   const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
   const size = village ? (3 + n * 1.65) * (n % 5 === 0 ? 1.45 : 1) : 7 + n * 2.7;
-  let budget = size * scale; const limit = army === 'zombies' ? 60 : village ? 30 : 45;
+  let budget = size * scale; const limit = village ? 30 : 45;
   const people: Partial<Record<RaiderType, number>> = {}; let left = 0;
-  if (army === 'zombies') { people.zombie = Math.min(limit, Math.max(5, Math.round(budget * 1.48))); left = Math.max(0, budget * 1.48 - limit) / 1.48; }
+  if (army === 'zombies') { people.zombie = Math.max(5, Math.round(budget * 1.48)); }
   else {
     // A golem comes with every third late wave (every fourth to a village), and the rest of the wave pays for it.
     const golems = (village ? n >= 8 && n % 4 === 0 : n >= 6 && n % 3 === 0) ? Math.min(3, 1 + Math.floor(n / 15), Math.floor(budget / 16)) : 0;

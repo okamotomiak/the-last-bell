@@ -299,3 +299,14 @@ test('rebuild puts back what a wave broke, with its ties, and pays for it', () =
   assert.ok(back.credits < hit.credits);
   assert.equal(rebuild({ ...hit, credits: 0 }).broken?.pieces.length, 1, 'without credits it stays on the list');
 });
+
+test('Survival saves a whole horde of kills without changing wave pay or accepting extra kills', () => {
+  let s = newSurvival('hard',29,'zombies');
+  while (s.wave < 40) s = clear(s);
+  const events = Array.from({length:218}, (_,i) => ({type:'down', id:'zombie-'+(i+1), tick:200} as SimEvent));
+  const next = parseSurvival(clear(s,events));
+  assert.equal(next.history[39].down,218);
+  assert.equal(next.credits,clear(s).credits);
+  next.history[39].down++;
+  assert.throws(()=>parseSurvival(next));
+});

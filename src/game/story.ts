@@ -81,9 +81,13 @@ function downs(r: Recording) { let o = outOf.get(r); if (!o) outOf.set(r, (o = {
 export const isDown = (r: Recording, id: string, tick: number) => (downs(r).get(id) ?? Infinity) <= tick;
 export const raidersAt = (r: Recording, tick: number) => r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && alive(b, tick) && !isDown(r, b.id, tick));
 /** Raiders in the yard plus those still to come. */
-export function raidersLeft(r: Recording, tick: number) {
+export function raidRanks(r: Recording, tick: number) {
   const came = r.bodies.filter(b => b?.kind === 'unit' && b.side === 'raid' && b.born <= tick).length;
-  return raidersAt(r, tick).length + Math.max(0, raidCount(r.scenario).total - came);
+  return { active: raidersAt(r, tick).length, waiting: Math.max(0, raidCount(r.scenario).total - came) };
+}
+export function raidersLeft(r: Recording, tick: number) {
+  const ranks = raidRanks(r, tick);
+  return ranks.active + ranks.waiting;
 }
 export interface Threat { spatial?: boolean; text: string; level: 0 | 1 | 2; pos?: V3; id?: string }
 const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: Recording) => string | null]>> = {

@@ -33,13 +33,16 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
       const sc = survivalScenario(sv), village = waveOf(20, wave, d, army);
       const heads: typeof village.people = {};
       for (const g of sc.groups) heads[g.type!] = g.count;
-      for (const [people, cap] of [[heads, army === 'zombies' ? 60 : 45], [village.people, army === 'zombies' ? 60 : 30]] as const) {
+      for (const [people, cap] of [[heads, 45], [village.people, 30]] as const) {
         assert.ok(Object.values(people).every(v => v > 0 && Number.isInteger(v)));
-        assert.ok(Object.values(people).reduce((a, b) => a + b, 0) <= cap);
+
         if (army === 'zombies') {
           assert.deepEqual(Object.keys(people), ['zombie']);
+          assert.equal(village.tough, 0);
+          if (wave === 80) assert.ok(people.zombie! > 150);
           assert.equal(sc.engines!.length + village.engines.length, 0);
         } else {
+          assert.ok(Object.values(people).reduce((a, b) => a + b, 0) <= cap);
           assert.ok(people.warg && people.orc && people.footman && !people.zombie);
           if (wave >= 3) assert.ok(people.troll && people.shield && people.bowman);
         }
@@ -437,5 +440,71 @@ for (const spacing of [1, 1.5]) test(`cornered survivors batter out of a ${spaci
       }
     }
     assert.fail('the remaining zombies stayed wedged between the posts');
+  } finally { s.free(); }
+});
+
+test('Hard zombie waves spend the whole budget on numbers, with the fifth-wave surge intact', () => {
+  assert.deepEqual([20,21,22,40,50].map(n => waveOf(29,n,'hard','zombies').people.zombie), [99,71,74,190,235]);
+  assert.equal(survivalScenario({...newSurvival('hard',29,'zombies'),wave:40}).groups[0].count, 218);
+});
+
+test('Long Siege keeps 150 active and the waiting horde separate through a mid-raid save', () => {
+  const { village, blueprint } = newVillage('hard', 29, 'zombies');
+  village.wave = 39;
+  village.next = .1;
+  const s = new Simulation(RAPIER, blueprint, longScenario(village));
+  try {
+    for (let i=0; i<690; i++) s.step();
+    assert.equal(s.units.activeRaiders(), 150);
+    assert.ok(s.units.raiders.every(u => u.hp === 2 && u.maxHp === 2));
+    s.units.raiders[0].hp = 1;
+    const save = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } })));
+    assert.equal(save.village.raid.length, 150);
+    assert.equal(save.village.zombieReserve, 40);
+    assert.throws(() => readLong({...save,village:{...save.village,zombieReserve:-1}}));
+    const resumed = new Simulation(RAPIER, save.blueprint, longScenario(save.village));
+    try {
+      assert.equal(resumed.units.raiders[0].hp, 1);
+      for (let i=0; i<120; i++) resumed.step();
+      assert.equal(resumed.units.raiders.length, 150);
+      for (const u of resumed.units.raiders.slice(0,2)) resumed.units.hurt(u,99,'guard-1','Struck','blow');
+      for (let i=0; i<24; i++) resumed.step();
+      assert.equal(resumed.units.activeRaiders(), 150);
+      assert.equal(resumed.realm!.save().zombieReserve, 38);
+      resumed.realm!.s.next = .1;
+      for (let i=0; i<24; i++) resumed.step();
+      assert.equal(resumed.units.activeRaiders(), 150);
+      assert.equal(resumed.realm!.save().zombieReserve, 38 + waveOf(29,41,'hard','zombies').people.zombie!);
+    } finally { resumed.free(); }
+  } finally { s.free(); }
+});
+
+test('older Long Siege saves keep the queue and shed the old zombie health boost', () => {
+  const { village, blueprint } = newVillage('hard', 29, 'zombies');
+  village.raid = [{ type:'zombie', x:0, z:20, hp:6 }];
+  village.waiting = [{ type:'zombie', tough:2 }];
+  const s = new Simulation(RAPIER, blueprint, longScenario(readLong({village,blueprint}).village));
+  try {
+    for (let i=0; i<120; i++) s.step();
+    assert.deepEqual(s.units.raiders.map(u=>u.hp), [2,2]);
+  } finally { s.free(); }
+});
+
+test('Survival admits replacements after the original spawn schedule runs out', () => {
+  const sv = newSurvival('hard',29,'zombies');
+  sv.wave = 40;
+  const sc = survivalScenario(sv);
+  sc.groups[0].count = 152;
+  sc.objective = false; // Leave the bell out of this isolated arrival test.
+  const s = new Simulation(RAPIER, sv.blueprint, sc);
+  try {
+    for (let i=0; i<1330; i++) s.step();
+    assert.equal(s.units.activeRaiders(),150);
+    assert.equal(s.units.raiders.length,150);
+    for (const u of s.units.raiders.slice(0,3)) s.units.hurt(u,99,'guard-1','Struck','blow');
+    for (let i=0; i<50; i++) s.step();
+    assert.equal(s.units.activeRaiders(),149);
+    assert.equal(s.units.raiders.length,152);
+    assert.ok(s.units.raiders.every(u=>u.maxHp===2));
   } finally { s.free(); }
 });

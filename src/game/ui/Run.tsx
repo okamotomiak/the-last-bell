@@ -13,7 +13,7 @@ import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
 import { canOrder, command, jump, leap, orderLimits, rush, seek, SPEEDS, step, toggle } from '../actions.ts';
 import { alive, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
-import { clock, coming, isDown, isFoe, marksOf, nextWave, raidersLeft, runsOf, threatAt } from '../story.ts';
+import { clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
 import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
 import { live } from '../view/live.ts';
@@ -35,6 +35,8 @@ export const toneOf = (e: { type: EvType }) => (['split', 'fracture', 'release',
 /** Top bar during a siege: time, raiders, bell, and the one thing to watch. */
 export function Status() {
   useTick(); const r = useGame(g => g.rec), last = useRef({ text: '', at: 0 }); if (!r) return null; const c = player.cursor, t = timeOf(c), L = capLeader(r, c), over = r.result && c >= r.result.tick ? r.result : null, th = threatAt(r, c), now = performance.now();
+  const { active, waiting } = raidRanks(r, c);
+  const horde = r.scenario.id === 'survival' && r.scenario.groups[0]?.type === 'zombie';
   if (th.spatial) last.current = { text: '', at: 0 };
   else if (th.text !== last.current.text && (now - last.current.at > 700 || th.level === 2)) last.current = { text: th.text, at: now };
   return (
@@ -42,7 +44,8 @@ export function Status() {
       <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
       {r.scenario.id==='edrun-ash'?<p className="cart-count" title="At least four of six villagers must reach the carts"><b className="num">{r.events.filter(e=>e.type==='delivered'&&e.tick<=c).length}/6</b> safe · need 4</p>:r.scenario.convoy&&<p className="cart-count" title="Carts that have reached safety"><b className="num">{carts(r.scenario,over?timeOf(over.tick):t).cleared}/{r.scenario.convoy}</b> carts</p>}
       {r.scenario.must && <p className="cart-count" title={taskText(r.scenario.must)}>{r.scenario.must.type === 'machine' ? <><b className="num">{goalOf(r.scenario.must, r.blueprint, r.events, c, true).now}/{r.scenario.must.n}</b> by traps</> : <>{goalOf(r.scenario.must, r.blueprint, r.events, c, true).got ? 'Ram broken' : 'Break the ram'}</>}</p>}
-      <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{raidersLeft(r, c)}</b><span>raiders left</span></p>
+      {horde ? <p title={`${active + waiting} zombies left, including reinforcements`}><Icon n="people" size={18} /><b className="num">{active}</b><span>active</span>{waiting > 0 && <><b className="num warm">+{waiting}</b><span>waiting</span></>}</p>
+        : <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{active + waiting}</b><span>raiders left</span></p>}
       {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won || fellShort(over.reason) ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
       <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : namesIn(th.spatial ? th.text : last.current.text, r, true)}</p>
     </div>

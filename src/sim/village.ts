@@ -1,6 +1,6 @@
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
-import { horde, readArmy, type Army } from './armies.ts';
+import { ZOMBIE_LIMIT, horde, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -129,7 +129,7 @@ const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + 
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic'): Wave {
   let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
-  if (army !== 'classic') { const h = horde(army, n, level, true); return { n, people: h.people, big, engines: [], tough: Math.min(2, army === 'zombies' ? Math.max(0, h.left - 10) / 35 : h.left / 15) }; }
+  if (army !== 'classic') { const h = horde(army, n, level, true); return { n, people: h.people, big, engines: [], tough: army === 'zombies' ? 0 : Math.min(2, h.left / 15) }; }
   let pts = (2.2 + 2 * n + 0.22 * n * n) * k * (big ? 1.45 : 1) * (n > 20 ? 1.06 ** (n - 20) : 1); const people: Wave['people'] = {}, engines: Wave['engines'] = [];
   const draw = (pool: Pick[], left: number, have: (k: string) => number) => { const can = pool.filter(p => p.from <= n && p.pts <= left && have(p.k) + 1 <= Math.max(1, p.max(n))), sum = can.reduce((s, p) => s + p.w, 0); let x = rand() * sum; return can.find(p => (x -= p.w) <= 0) ?? can.at(-1); };
   for (let budget = pts * 0.4; engines.length < 3; ) { const p = n >= 7 && (big || rand() < 0.65) ? draw(ENGINES, budget, k => engines.filter(e => e === k).length) : undefined; if (!p) break; engines.push(p.k as EngineSpec['type']); budget -= p.pts; pts -= p.pts; }
@@ -173,6 +173,8 @@ export interface Village {
   /** Separate from ordinary Rebuild. Survives overlapping raids. */
   raidPattern?: RaidPattern;
   spills?: OilSpill[];
+  /** Unspawned zombies, including any backlog from earlier waves. */
+  zombieReserve?: number;
   waiting?: {type:RaiderType;tough:number}[];
   pending?:ResetBill[];
   /** the castle as it stood when the last wave came, to put back what broke */
@@ -262,6 +264,8 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
       spills.push({...entry,point:[...entry.point]});
     }
   }
+  if (v.zombieReserve !== undefined && (v.army !== 'zombies' || !Number.isSafeInteger(v.zombieReserve) || v.zombieReserve < 0 || v.zombieReserve > 1e9))
+    throw new Error('Invalid zombie reserve.');
   const waiting=Array.isArray(v.waiting)?v.waiting.filter(w=>w&&Object.hasOwn(RAID,w.type)&&num(w.tough)).slice(0,1200):undefined;
-  return { village: { ...v, ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid: here(v.raid, RAID).slice(0, v.army === 'zombies' ? ZOMBIE_LIMIT : 60), machines: here(v.machines, ENGINE).slice(0, 6) }, blueprint: { ...b, pieces, fastenings, units } };
 }
