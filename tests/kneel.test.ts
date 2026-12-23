@@ -64,3 +64,19 @@ test('whoever gets up again after a fall comes up bit by bit, not in the tick he
   }
   assert.ok(rises > 0, 'nobody got up');
 });
+test('nobody kneels on upright: half a second after the knees touch the head is nearly down', async () => {
+  let seen = 0;
+  for (const yard of ['orc-yard', 'horde-yard', 'duel-yard'] as const) {
+    const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+    for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free(); const ix = indexOf(r), end = new Float32Array(POSE);
+    for (const [who, down] of ix.down) {
+      const b = r.bodies[ix.slot.get(who)!], f = fateAt(r, who, down + 1); if (down > 840 || b?.kind !== 'unit' || !b.type || ['troll', 'golem', 'warg'].includes(b.type) || f?.half || f?.flung || f?.maul || fateAt(r, who, down + 60)?.flat) continue;
+      // whoever comes to lie on something is left to that
+      if (!pose(r, b.slot, down + 110, frameAt(r, down + 110), end) || end[1] > .5) continue;
+      const w = await watch(r, who); w.painter.people.gore = true; let touch = 0, high = 0;
+      for (let t = down - 20; t < down + 70; t++) { const d = w.see(t); if (!d || t <= down) continue; if (!touch && Math.min(d.knees[0].y, d.knees[1].y) < .1) { touch = t; high = d.head.y; } if (touch && t === touch + 25 && high > .8) { seen++; assert.ok(d.head.y < .6 * high, `${who} in ${yard}: head at ${d.head.y.toFixed(2)} of ${high.toFixed(2)} m`); } }
+      w.painter.dispose();
+    }
+  }
+  assert.ok(seen > 5, `only ${seen}`);
+});
