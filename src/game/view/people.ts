@@ -956,7 +956,7 @@ const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix
 /** Bends an arm so the hand gets to t, in the frame of the chest. s is the side. Writes the upper arm into out and returns the bend of the elbow. */
 /** Turns an upper arm about its shoulder, part of the way to the one worked out in ARM. */
 function turnArm(arm: THREE.Matrix4, t: number) { arm.decompose(O, boardTurn, SV); arm.compose(O, boardTurn.slerp(boardQ.setFromRotationMatrix(ARM), t), SV); }
-function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3, shoulder: number, grounded = 0, high = 0, fights = 0) {
+export function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3, shoulder: number, grounded = 0, high = 0, fights = 0) {
   t.x -= s * shoulder; t.y -= 0.48; const L = clamp(t.length(), 0.14, UA + FA - 0.004), e = Math.acos(clamp((L * L - UA * UA - FA * FA) / (2 * UA * FA), -1, 1)); B2.copy(t).normalize(); H.set(0, -UA - FA * Math.cos(e), FA * Math.sin(e)).normalize();
   B3.set(s * 0.55, -0.8 + 0.8 * high, -0.35 + 0.7 * high);
   if (fights) {
@@ -974,6 +974,13 @@ function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vec
     B3.addScaledVector(B1, grounded * Math.max(0, .15 - B3.dot(B1)));
   }
   B3.addScaledVector(B2, -B3.dot(B2)).normalize(); B1.crossVectors(B2, B3); BB.makeBasis(B1, B2, B3); B3.crossVectors(XA, H); BA.makeBasis(XA, H, B3).transpose(); BB.multiply(BA).setPosition(s * shoulder, 0.48, 0); out.multiplyMatrices(chest, BB); return -e;
+}
+
+/** A hand on the ground right under its own shoulder leaves the arm no way to point, and the elbow would swap sides in one tick. It lies out beside the head instead. */
+export function clearOf(hand: THREE.Vector3, upper: THREE.Matrix4, chest: THREE.Matrix4, s: number, laid: number, K: number) {
+  const near = 1 - V2.setFromMatrixPosition(upper).distanceTo(hand) / (.22 * K); if (near <= 0) return hand;
+  V1.setFromMatrixColumn(chest, 0).multiplyScalar(s); V2.setFromMatrixColumn(chest, 1); V1.addScaledVector(V2, .7); V1.y = 0;
+  return hand.addScaledVector(V1.normalize(), .22 * K * near * laid);
 }
 
 // While spanning, both hands follow the string on either side of the rail.
@@ -1872,7 +1879,7 @@ export class PeopleArt {
         T.set(0, -FA, 0).applyMatrix4(M2);
         T.y = mix(T.y, floor + K * (r && type === 'troll' ? .16 : .085), laid);
         if (!r && shoves < 1 && this.nose) fendOff(T, M1, this.nose, tick, (1 - shoves) * seg(flop, .2, .9), K);
-        bend = reach(M1, PV, s, T.applyMatrix4(INV.copy(PV).invert()), shoulder, laid);
+        bend = reach(M1, PV, s, clearOf(T, M1, PV, s, laid, K).applyMatrix4(INV.copy(PV).invert()), shoulder, laid);
       }
       if (!r && holding) {
         T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV);

@@ -6,7 +6,7 @@ import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
 import { bitten as inJaws, deathSounds } from '../src/game/view/deaths.ts';
-import { J, TP, TR } from '../src/game/view/people.ts';
+import { J, TP, TR, clearOf, reach } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting, teeth } from '../src/game/view/bites.ts';
 import { Particles, splashed } from '../src/game/view/particles.ts';
@@ -327,6 +327,13 @@ test('a warg that comes in from the front knocks the shield up and out of its wa
   const held = at(T - 1); let low = 9; for (let t = T; t < T + 24; t++) { const p = at(t); if (t > T + 3) low = Math.min(low, p.y); }
   assert.ok(f.off && low > held.y - .15, `the shield is down to ${low} m from ${held.y} while the head is under it`);
 });
+test('a hand on the ground that passes under its own shoulder does not swap the elbow over', () => {
+  // three ticks of a man bowled over by the swinging log: which way is up from his chest, and where the hand is from the shoulder
+  const back = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(.76, -.15, -.63).normalize(), new Vector3(0, 1, 0))), arm = new Matrix4(), way = [[.09, .33, .94, .1], [.36, .76, .53, .1], [.47, .87, .16, .16]];
+  const most = (clear: boolean) => { let far = 0, was: Vector3 | undefined; for (const [x, y, z, l] of way) { arm.makeTranslation(-.2, .48, 0).premultiply(back); const hand = new Vector3(x * l - .2, y * l + .48, z * l).applyMatrix4(back); if (clear) clearOf(hand, arm, back, -1, 1, 1); reach(arm, back, -1, hand.applyMatrix4(back.clone().invert()), .2, 1); const elbow = spot(arm, 0, -.27); if (was) far = Math.max(far, elbow.distanceTo(was)); was = elbow; } return far; };
+  const kept = most(true), bare = most(false); assert.ok(bare > .3 && kept < bare * .6, `the elbow goes ${kept} m in a tick, and ${bare} if nothing keeps the hand clear`);
+});
+
 test('the dust of a deck and of a rock that land is seen beside them, not hidden under them', () => {
   // how much dust there is to see further than so many metres from the middle of it
   const beside = (far: number, x: number, z: number, draw: (fx: never) => void) => { let sum = 0; draw(Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), chips() { }, sparks() { }, put(_: number, px: number, _y: number, pz: number, size: number, _c: unknown, alpha: number) { if (Math.hypot(px - x, pz - z) > far) sum += alpha * size; } }) as never); return sum; };
