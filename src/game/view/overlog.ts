@@ -51,8 +51,8 @@ function away(logs: Trunks, p: Vector3, hip: Matrix4, thick: number) {
     const o = logs.list[n]; if (!reach(o, hip)) continue; A.set(o.ax, o.ay, o.az); B.set(p.x - o.x, p.y - o.y, p.z - o.z); const a = B.dot(A), R = o.r + thick; if (Math.abs(a) > o.half) continue;
     B.addScaledVector(A, -a); const in2 = R * R - B.lengthSq(); if (in2 <= 0) continue;
     H.setFromMatrixPosition(hip); H.x -= o.x; H.y -= o.y; H.z -= o.z; H.addScaledVector(A, -H.dot(A)); H.y = Math.max(0, H.y); if (H.lengthSq() < 1e-6) continue;
-    // with the hip right over it, it is about to roll over them and neither side is the way out
-    const aside = Math.min(1, Math.max(0, Math.hypot(H.x, H.z) / R - .4) * 2.5), u = B.dot(H.normalize()), out = (Math.sqrt(u * u + in2) - u) * aside; if (out * out > G.lengthSq()) G.copy(H).multiplyScalar(out);
+    // with the hip right down on it, it is about to roll over them and neither side is the way out. While they are still up in the air over it, the way out is up
+    const aside = Math.min(1, Math.max(0, H.length() / R - .4) * 2.5), u = B.dot(H.normalize()), out = (Math.sqrt(u * u + in2) - u) * aside; if (out * out > G.lengthSq()) G.copy(H).multiplyScalar(out);
   }
   return G;
 }

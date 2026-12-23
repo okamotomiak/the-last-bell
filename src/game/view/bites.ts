@@ -20,7 +20,7 @@ export const haul = (f: Fate, tick: number) => smooth(tick - f.maul!.from, 1, HO
 /** How high over the ground the jaws close, and where they drag it to. */
 export function gripHeight(f: Fate, tick: number) {
   const a = tick - f.maul!.from, p = f.maul!.part, [from, to] = p === 'head' ? [1.4, 1] : p === 'body' ? [1.02, .7] : p[0] === 'a' ? [.94, .3] : [.36, .4];
-  return from + (to - from) * smooth(a, 4, 44);
+  return from + (to - from) * smooth(a, 4, p[0] === 'a' ? 32 : 44);
 }
 /** How far it has backed off with whoever it holds, a little with every jerk, and the lurch as the limb gives. Metres. */
 export const backed = (f: Fate, tick: number) => { const a = tick - f.maul!.from; return .3 * smooth(a, HOLD, WRING) + .01 * Math.sin((a - HOLD) / (WRING - HOLD) * 16 * Math.PI) * smooth(a, HOLD, HOLD + 6) * (1 - smooth(a, WRING - 6, WRING)); };
