@@ -14,6 +14,7 @@ export interface Duel {
   /** the same for the blow that is coming at them */ comes?: Exchange;
   /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number;
   /** how far that swing would have got by now. It is drawn to its end, or the blade would stop dead in the man it felled */ after?: number;
+  /** what comes is the paw of a great beast, with its whole weight behind it */ paw?: boolean;
   guard: number;
   reaction: number;
   facing: number;
@@ -66,7 +67,7 @@ export class Duels {
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
     d.incoming = d.swing = d.lands = d.comes = d.after = undefined; d.floored = false;
-    d.bite = undefined; d.walls!.fill(9); d.twist = d.flank = 0;
+    d.bite = undefined; d.paw = false; d.walls!.fill(9); d.twist = d.flank = 0;
     this.active.set(slot, d);
     return d;
   }
@@ -122,11 +123,12 @@ export class Duels {
     // Whoever the club sent flying is out of it: it was swung at where they stood.
     if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
     const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
-    if (gap < .15 || gap > (giant ? 3 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
+    const bear = src.type === 'zombear'; // it reaches as far as it is long
+    if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
     const yaw = Math.atan2(dx, dz);
     const bite = src.animal === 'dog' && (ready || e.result === 'hit') && (ix.down.get(src.id) ?? Infinity) > tick
       ? dogPose(e, tick, p, gap) : undefined;
-    const strength = ready ? smooth(p, .18, .52) : Math.max(bite?.hold ?? 0, 1 - smooth(age, 1, 19));
+    const strength = ready ? smooth(p, .18, bear ? .44 : .52) : Math.max(bite?.hold ?? 0, 1 - (bear ? smooth(age, 12, 34) : smooth(age, 1, 19)));
     const kind = kindOf(this.began.get(e.from) ?? e);
     if (!pass) {
       if (!(p >= 0 && p < 1 && (ready || p > .45))) return;
@@ -145,9 +147,9 @@ export class Duels {
     if (strength >= target.guard) {
       target.incoming = e; target.theirs = kind;
       target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;
-      target.bite = bite;
+      target.bite = bite; target.paw = bear;
       target.guard = strength;
-      target.reaction = ready ? 0 : smooth(age, 0, 6) * strength;
+      target.reaction = ready ? 0 : bear ? smooth(age, -1, 4) * (1 - smooth(age, 9, 30)) : smooth(age, 0, 6) * strength;
     }
     if (!target.swing && strength > target.focus) target.foe = foeOf(src);
     // In the middle of a blow nobody spins round to one behind them.

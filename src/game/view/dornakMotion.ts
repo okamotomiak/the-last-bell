@@ -6,7 +6,7 @@ import { hash } from '../../sim/math.ts';
 import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, FALLS, KNEELS, LANDS, type Deed } from '../../sim/dornak.ts';
 import { HZ, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
-import { frameAt, type Index, type Recording } from '../recording.ts';
+import { frameAt, pose, POSE as NUMBERS, type Index, type Recording } from '../recording.ts';
 import { loader } from './gltf.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
@@ -52,7 +52,9 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
   const t = u * DEED[k] / HZ;
   if (k === 'ram') {
     // Back over the hind legs, head down, then through the forelegs. The blow runs back along the body and rocks the platform.
-    add(p, rig, POSE.back, w * swell(u, .03, .3, .39, LANDS)); add(p, rig, POSE.drive, w * swell(u, .4, LANDS, .68, .92));
+    // It is fastest as it strikes: the wall stops it, not its own legs.
+    const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 1.9;
+    add(p, rig, POSE.back, w * s(u, .03, .3) * (1 - surge)); add(p, rig, POSE.drive, w * surge * (1 - s(u, .68, .92)));
     const q = t - LANDS * DEED.ram / HZ;
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
@@ -78,14 +80,12 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     const wave = (late: number) => swell(t, late, late + .15, .7 + late, 1.15 + late) * Math.sin((t - late) * 21);
     p.headRoll += w * .3 * wave(.1); p.headYaw += w * .1 * wave(.1); p.twist += w * .07 * wave(.24); p.roll += w * .035 * wave(.28); p.tailYaw += w * .7 * wave(.42);
     add(p, rig, POSE.graze, w * .75 * swell(u, .52, .74, .84, 1)); p.jaw += w * .5 * swell(u, .5, .7, .8, 1) * (1 + .4 * Math.sin(t * 30)); p.breath -= w * .03 * swell(u, .5, .62, .7, .95);
-  } else if (k === 'rise') { // the head swings up, one foreleg after the other plants and heaves the shoulders, and the haunches follow with a lurch
-    const e = 1 - u * u * (3 - 2 * u), first = swell(u, .06, .4, .55, .92), dip = swell(u, 0, .1, .12, .26);
-    p.y -= w * KNEELS * e; p.pitch += w * (-.2 * first + .07 * swell(u, .74, .88, .9, 1)); p.neck += w * (.12 * e - .06 * dip - .22 * first); p.head += w * (.1 * e - .1 * first); p.jaw += w * 1.3 * e * e * e; p.z += w * (.06 * swell(u, .5, .75, .85, 1) - .1 * e); p.breath += w * .03 * first; p.tail -= w * .3 * first;
-    for (let i = 0; i < 2; i++) { const n = 1 - s(u, .06 + i * .16, .3 + i * .16); lift(p, rig, i, KNELT, w * n); p.paw[i][1] += w * .16 * Math.sin(Math.PI * n); }
-  } else { // kneel: one foreleg and then the other folds under it, the hind legs sink after them
-    const v = u, e = v * v * (3 - 2 * v);
-    p.y -= w * KNEELS * e; p.pitch += w * .17 * swell(v, .06, .42, .52, .97); p.neck += w * .12 * e; p.head += w * .1 * e; p.jaw += w * 1.3 * e * e * e; p.z -= w * .1 * e; // the snout is tucked in, clear of what stands before it
-    for (let i = 0; i < 2; i++) { const n = s(v, .12 + i * .22, .5 + i * .22); lift(p, rig, i, KNELT, w * n); p.paw[i][1] += w * .16 * Math.sin(Math.PI * n); }
+  } else {
+    // Down: one front knee, the other, and only then the haunches, with the platform tipping after them. Up is the same way back: the haunches heave first.
+    const v = k === 'rise' ? 1 - u : u, e = v * v * (3 - 2 * v), knee = [s(v, .04, .27), s(v, .2, .45)], front = (knee[0] + knee[1]) / 2, hind = s(v, .47, .93), ahead = front - hind, heave = k === 'rise' ? swell(u, 0, .12, .3, .5) + swell(u, .5, .68, .75, .97) : 0;
+    p.y -= w * KNEELS * (front + hind) / 2; p.pitch += w * .3 * ahead; p.roll += w * .11 * (knee[0] - knee[1]) * rig.limbs[0].side; p.z -= w * .1 * e;
+    p.neck += w * (.12 * e - .2 * ahead - .1 * heave); p.head += w * (.1 * e - .16 * ahead - .06 * heave); p.jaw += w * 1.3 * e * e * e; p.breath += w * .03 * heave; p.tail += w * (.25 * ahead - .1 * heave); // the snout is tucked in, clear of what stands before it
+    for (let i = 0; i < 2; i++) { lift(p, rig, i, KNELT, w * knee[i]); p.paw[i][1] += w * .16 * Math.sin(Math.PI * knee[i]); }
   }
 }
 /** Its death, `t` seconds in. Its legs give way one after another, fore before hind and the low side first, it goes over on its `side`, and head and tail come down last. */
@@ -107,7 +107,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   p.roll -= side * (LEANS * over - .07 * bounce); p.x += side * .8 * over; p.y += .14 * over + .11 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
   // The neck trails the falling body a little, sinks with it faster and faster in one flow and strikes the ground a moment later than the shoulder.
   const drag = .6 * s(over, .05, .5) * (1 - s(q, -.6, -.1)), slap = q > NODS ? Math.exp(-(q - NODS) * 9) * Math.sin((q - NODS) * 22) : 0, down = clamp((q + .5) / (NODS + .5), 0, 1) ** 5;
-  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.neck += .16 * down - .1 * drag - .04 * slap; p.head += .2 * down - .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
+  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.headRoll -= side * (.48 * down - .06 * slap); p.neck += .42 * down - .1 * drag - .04 * slap; p.head -= .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
   // The legs under it come out from below its flank as it settles on them and lie there, the hind one folded forward along it: a hip does not open sideways past its own back. The other two hang down its belly, and kick a last time.
   for (let i = 0; i < 4; i++) {
     const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .1 : .05, low ? .8 : .85), fore = i < 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
@@ -138,14 +138,15 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
     const thin = half.x < half.y ? half.x < half.z ? 0 : 2 : half.y < half.z ? 1 : 2, long = half.x > half.z ? half.x > half.y ? 0 : 1 : half.z > half.y ? 2 : 1, lie = ground + half.getComponent(thin) + .012 * (i % 4);
     const y0 = Math.max(at.y, lie), vy = .5 + 2 * h(1), T1 = (vy + Math.sqrt(vy * vy + 19.6 * (y0 - lie))) / 9.8, u = Math.min(1, q / T1), after = Math.max(0, q - T1), slide = Math.min(q, T1) + .09 * (1 - Math.exp(-9 * after));
     // the way it flies: out from the flank and off to the nearer end, so the middle is left to those who fell there
-    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), far = side * (at.x - side * CLEAR), vx = far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
-    dir.setFromEuler(euler.set(0, h(5) * 3 - 1.5 + (long === 0 ? 0 : Math.PI / 2 * Math.sign(h(6) - .5)), 0)); turnQ.setFromAxisAngle(ahead, 0);
+    const z0 = at.z - D.z, end = Math.sign(z0 || h(2) - .5), sway = h(5) * 3 - 1.5, far = side * at.x - CLEAR - half.getComponent(long) * Math.cos(sway), vx = far < 0 ? -far / T1 + 1.7 * h(3) ** 2 : .1 + 1.5 * h(3) ** 2 - .35 * far, vz = end * (.2 + 2.4 * h(4)) + (Math.abs(z0) < .7 ? end * (.75 - Math.abs(z0)) / T1 : 0);
+    dir.setFromEuler(euler.set(0, sway + (long === 0 ? 0 : Math.PI / 2 * Math.sign(h(6) - .5)), 0)); turnQ.setFromAxisAngle(ahead, 0);
     if (thin === 0) turnQ.setFromAxisAngle(ahead, Math.PI / 2 * side); else if (thin === 2) turnQ.setFromAxisAngle(right, Math.PI / 2); dir.multiply(turnQ);
-    turn.slerp(dir, u * u * (3 - 2 * u)); O.set(0, 0, 0).setComponent(long, 1); if (u < 1) turn.multiply(turnQ.setFromAxisAngle(O, TAU * u * Math.round(h(7) * 3 - 1.5)));
+    const wide = () => Math.abs(O.set(0, 0, 0).setComponent(long, half.getComponent(long)).applyQuaternion(turn).x), in0 = side * at.x - wide(); turn.slerp(dir, u * u * (3 - 2 * u)); O.set(0, 0, 0).setComponent(long, 1); if (u < 1) turn.multiply(turnQ.setFromAxisAngle(O, TAU * u * Math.round(h(7) * 3 - 1.5)));
     // one end comes down first and the board claps down after it
     const rock = Math.exp(-after * 7) * Math.sin(Math.min(q, T1) / T1 * Math.PI / 2) * .3 * (h(8) - .5) * Math.cos(after * 24) * (after > .5 ? 0 : 1); if (rock) turn.premultiply(tiltQ.setFromAxisAngle(right, rock));
     at.x += side * vx * slide; at.z += vz * slide; const w = Math.min(q, T1); at.y = Math.max(lie, y0 + vy * w - 4.9 * w * w);
-    M.makeRotationFromQuaternion(turn); const e = M.elements, deep = Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z, hop = after ? .07 * Math.exp(-after * 9) * Math.abs(Math.sin(after * 17)) * (.4 + h(9)) : 0; at.y = Math.max(at.y, ground + deep + .012 * (i % 4)) + hop;
+    M.makeRotationFromQuaternion(turn); const e = M.elements, deep = Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z, hop = after ? .07 * Math.exp(-after * 9) * Math.abs(Math.sin(after * 17)) * (.4 + h(9)) : 0; at.x = side * Math.max(side * at.x, wide() + in0 + (CLEAR - in0) * Math.min(1, 4 * u)); // neither end of it swings in through the back
+    at.y = Math.max(at.y, ground + deep + .012 * (i % 4)) + hop;
   }
   return burst;
 }
@@ -302,6 +303,12 @@ export class Dornaks {
     }
     this.rides.delete(id); return 0;
   }
+  /** Whether someone was up on a living one at this place when he was killed. */
+  private lost = new Float32Array(NUMBERS);
+  fell(r: Recording, at: Float32Array, onset: number) {
+    const q = this.lost, fi = frameAt(r, onset);
+    return r.bodies.some(b => { if (b?.type !== 'dornak' || !pose(r, b.slot, onset, fi, q) || q[9] <= 0) return false; const yaw = Math.atan2(2 * (q[3] * q[5] + q[4] * q[6]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), dx = at[0] - q[0], dz = at[2] - q[2], sin = Math.sin(yaw), cos = Math.cos(yaw); return Math.abs(dx * cos - dz * sin) < .9 && Math.abs(dx * sin + dz * cos + .41) < 1.2 && at[1] > q[1] + 1.2; });
+  }
   /** How far he is drawn turned from the way the recording has him, while he climbs down. */
   turn = 0;
   /** The board and the place on it of whoever `ride` was last asked about. */
@@ -310,22 +317,22 @@ export class Dornaks {
   brace(feet: T.Matrix4) { return brace(this.hold, this.under!, this.under!.at, feet, this.sx, this.sz); }
   /** Whether he lowers his bow after this shot, since it kneels to let them off. One does so sooner than the next. */
   landing(shot: number) { return this.under!.deed === 'kneel' && shot > .56 + .05 * postAt(this.sx, this.sz); }
-  /** When each of the three reaches for the string and draws it: they stand too close to one another to do it as one. The arrow leaves when it did. */
-  tempo(p: number) { return p < LOOSE ? p + (postAt(this.sx, this.sz) - 1) * .15 * Math.sin(Math.PI * p / LOOSE) : p; }
+  /** When each of the three reaches for the string and draws it: they stand too close to one another to do it as one. The arrow leaves when it did, and one lowers his bow at once while another still looks after it. */
+  tempo(p: number) { return p < LOOSE ? p + (postAt(this.sx, this.sz) - 1) * .15 * Math.sin(Math.PI * p / LOOSE) : p + (postAt(this.sx, this.sz) - 1) * .12 * Math.sin(Math.PI * (p - LOOSE) / (1 - LOOSE)); }
   /** How he gives with the walk: forward, sideways and down. Climbing off he is done with that: his bent knees on top of the leg he lifts over the rail would fold it through itself. */
-  sway(out: Float32Array) { sway(this.under!, this.sx, this.sz, out); for (let i = 0; i < 3; i++) out[i] *= 1 - this.off; return out; }
+  sway(out: Float32Array, shot = 0) { sway(this.under!, this.sx, this.sz, out, this.tempo(shot)); for (let i = 0; i < 3; i++) out[i] *= 1 - this.off; return out; }
   /** Someone climbing down from it with his feet here, `u` of the way: which hand holds the rail where, and what his legs do. */
   cling(feet: T.Matrix4, u: number): WorkPose | undefined {
     const e = feet.elements, c = this.hold;
     for (let i = 0; i < this.n; i++) {
       const B = this.boards[i], dx = e[12] - B.x, dz = e[14] - B.z, sin = Math.sin(B.yaw), cos = Math.cos(B.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos; if (B.sunk < KNEELS * .9 || Math.abs(x) > 1.9 || Math.abs(z + .41) > 1.3) continue;
       // before he takes hold his hands are at his sides, and after he lets go they come down with him
-      const side = Math.sign(x) || 1, grip = s(u, .02, .13) * (1 - s(u, .78, .84)), late = s(u, .8, .9), round = climbing(u, 1)[2]; M2.copy(feet).invert();
-      // looking ahead he has the rail beside him, one hand before the other. Turned to the scales he has it before him
-      for (const left of [1, -1]) { const to = left > 0 ? c.left : c.right; to.set(side * RAIL[0], RAIL[1], Math.min(z + .3 * (1 - round) + side * left * (.12 + .09 * round), RAIL[3])).applyMatrix4(B.at).applyMatrix4(M2); O.set(left * (.3 + .1 * late), .92 + .4 * late, .12 + .2 * late); to.lerp(O, 1 - grip); }
+      const side = Math.sign(x) || 1, grip = s(u, .02, .13) * (1 - s(u, .83, .88)), late = s(u, .84, .91), round = climbing(u, 1)[2]; M2.copy(feet).invert();
+      // looking ahead he has the rail beside him, one hand before the other. Turned to the scales he has it before him, and when it is out of his reach one hand and then the other takes the harness on the flank
+      for (const left of [1, -1]) { const to = left > 0 ? c.left : c.right, low = s(u, left > 0 ? .59 : .64, left > 0 ? .64 : .7); to.set(side * (RAIL[0] + .08 * low + .12 * Math.sin(Math.PI * low)), RAIL[1] - .88 * low, Math.min(z + .3 * (1 - round) + side * left * (.12 + .09 * round), RAIL[3])).applyMatrix4(B.at).applyMatrix4(M2); O.set(left * (.3 + .1 * late), .92 + .4 * late, .12 + .2 * late); to.lerp(O, 1 - grip); }
       // bent low while the rail is at his knees, stretched out when it is over his head
       point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .91, 1.005);
-      c.lean = .1 + 1 * near + .4 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .5 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
+      c.lean = .1 + 1.2 * near + .4 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
       // the leg by the rail goes over first and then the other. Hanging, they feel for the ground in turn
       const one = swell(u, .12, .2, .26, .32), two = swell(u, .31, .38, .43, .5), feel = .16 * swell(u, .5, .58, .7, .78) * Math.sin(u * 45), l = side > 0 ? 1 : 0; c.step[l] = 1.15 * one + Math.max(0, feel); c.step[1 - l] = 1.15 * two + Math.max(0, -feel);
       return c;

@@ -99,7 +99,7 @@ function pieces(root: T.Object3D) {
     put('position', 3, 0); put('normal', 3, 0); put('uv', 2, 0); put('color', 3, 1); put('skinIndex', 4, 0); put('skinWeight', 4, 0);
     return { g, m: (Array.isArray(m) ? m[0] : m) as T.MeshStandardMaterial };
   };
-  for (const s of skins) out.push(plain(s.geometry, s.material));
+  for (const s of skins) { const p = plain(s.geometry, s.material); untie(p.g, skeleton.bones); out.push(p); }
   for (const o of loose) {
     let b: T.Object3D | null = o.parent; while (b && !(b as T.Bone).isBone) b = b.parent;
     const i = skeleton.bones.indexOf(b as T.Bone); if (i < 0) continue;
@@ -109,6 +109,17 @@ function pieces(root: T.Object3D) {
     out.push(p);
   }
   return { out, skeleton, bind: bindMatrix };
+}
+/** The model's own weights tie the forearms to the hips and the sides of the chest to the forearms, only because they hang so close to each other: with an arm up, the stone between them was drawn out into a sheet. Each keeps to the bones it belongs to. The corner under each elbow hung from the hip alone. */
+function untie(g: T.BufferGeometry, bones: T.Bone[]) {
+  const at = g.attributes.position, ix = g.attributes.skinIndex, w = g.attributes.skinWeight, elbow = (left: boolean) => bones.findIndex(b => b.name === (left ? 'LElbow' : 'RElbow')), kind = bones.map(b => /Elbow|Fist/.test(b.name) ? 2 : /Upper/.test(b.name) ? 1 : /Rib|Brow/.test(b.name) ? 3 : 4), sum = [0, 0, 0, 0, 0];
+  for (let i = 0; i < ix.count; i++) {
+    sum.fill(0); for (let k = 0; k < 4; k++) sum[kind[ix.getComponent(i, k)]] += w.getComponent(i, k);
+    if (Math.abs(at.getX(i)) > .8 && at.getY(i) > 1.2 && sum[1] + sum[2] < .5) { ix.setX(i, elbow(at.getX(i) > 0)); w.setXYZW(i, 1, 0, 0, 0); continue; }
+    const arm = sum[1] + sum[2] > sum[3] + sum[4], fore = arm && sum[2] > sum[1], off = (k: number) => arm ? k === 4 || fore && k === 3 : k === 2;
+    let left = 0; for (let k = 0; k < 4; k++) if (!off(kind[ix.getComponent(i, k)])) left += w.getComponent(i, k);
+    if (left > .01) for (let k = 0; k < 4; k++) w.setComponent(i, k, off(kind[ix.getComponent(i, k)]) ? 0 : w.getComponent(i, k) / left);
+  }
 }
 /** Keeps an even share of the leaves. They are loose triangles in pairs, so nothing is left half drawn. */
 function thin(g: T.BufferGeometry, keep: number) {

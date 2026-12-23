@@ -53,18 +53,21 @@ export function brace(c: WorkPose, b: Under, board: T.Matrix4, feet: T.Matrix4, 
   c.step[0] = way.step[0] * w; c.step[1] = way.step[1] * w;
   return c;
 }
-/** Riding on while it walks: he gives at the knees at every footfall and leans against the roll, each in his own time. */
-export function sway(b: Under, x: number, z: number, out: Float32Array) {
+/** Riding on while it walks: he gives at the knees at every footfall and leans against the roll, each in his own time. `shot` is how far he is with his shot. */
+export function sway(b: Under, x: number, z: number, out: Float32Array, shot = 0) {
   const post = postAt(x, z), a = TAU * b.phase - [.35, .75, 1.3][post], k = clamp(b.going, 0, 1), big = [1, .8, 1.25][post];
   // one easy with his knees loose, one low over bent knees, one leaning back into the rail behind him with his legs well under him
   out[0] = [.02, .15, -.09][post] + .09 * k * big * Math.sin(2 * a + .6); out[1] = .17 * k * big * Math.sin(a); out[2] = [.07, .34, .24][post] + k * (.06 + .08 * Math.sin(2 * a)) * big;
+  // between two shots: up on his toes over the rail to see where it went, hunkered down behind the boards, or leaning back on one leg to rest
+  // and all of that is over as soon as they have to hold on
+  const held = b.dead >= 0 ? s(b.dead, 0, .2) : b.deed && HOLD[b.deed] ? s(b.u, 0, .15) * (1 - s(b.u, .9, 1)) : 0, idle = (s(shot, .6, .8) + 1 - s(shot, .02, .16)) * (1 - held); out[0] += [.24, .16, -.16][post] * idle; out[1] += [-.05, .04, .16][post] * idle; out[2] += [-.05, .16, 0][post] * idle;
   return out;
 }
 const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
 /** The way down as it is drawn, beside the one in the rules: how much further out to his side, how much higher, and how far round he has turned.
  *  He stays inside until a leg is over the rail, sits astride it looking ahead, and turns to the scales only once the other leg has followed. He lets go a little sooner, to have the time to land in a crouch. */
 export function over(u: number, high: number): [out: number, up: number, round: number] {
-  const hang = Math.min(.4, high), rise = .15 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
+  const hang = Math.min(.4, high), rise = .07 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
   const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = ease((u - .49) / .29), fall = clamp((u - .77) / .11, 0, 1) ** 2;
   return [.38 * out, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
 }
