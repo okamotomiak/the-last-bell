@@ -820,6 +820,8 @@ export class Units {
   private exposed(x: number, z: number) { const c = this.sim.nav.cell(x, z); return c >= 0 && this.war.seen(c) >= (this.sim.s.rush ?? 99); }
   eye(u: Person): V3 { return [u.x, u.y + 0.62, u.z]; }
   /** Leaves an engine's crew. */
+  /** Lets someone slip between others for a moment. */
+  slip(u: Person) { u.mem.thin = this.sim.tick + 12; u.b.col.setCollisionGroups(THIN); }
   quit(u: Person) { if (!u.engine) return; const e = this.sim.engines.find(u.engine); if (e) { const i = e.crew.indexOf(u.id); if (i >= 0) e.crew.splice(i, 1); } u.engine = null; u.seat = null; }
   /** The way something came, seen from the body it hit. */
   private way(u: Person, d: V3) { return { yaw: wrap(Math.atan2(d[0], d[2]) - u.yaw), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) }; }

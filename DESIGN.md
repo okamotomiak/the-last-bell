@@ -168,6 +168,7 @@ Old ids `timber`, `steps` keep working for saved blueprints. The old `bell` chal
 
 ## Voices (`src/game/voice.ts`, recordings in `public/voice`)
 - A captain calls out what matters during a siege: waves, ladders, rams, fire, breaches, raiders at the bell, the end. Soldiers answer when picked or sent, in one of three voices each.
+- Shield bearers yell as they lock shields, set off (naming whoever they shelter) and are broken open. They are heard from where they stand, wait for the captain to finish, and their text starts with "Raiders:".
 - One captain line at a time. Urgent calls cut in over minor ones, each call has a quiet time before it can come again, and nothing is said while skipping or in replays.
 - Every line also shows as text above the play bar. Settings has a Voices volume. Recorded with ElevenLabs, two takes per line. The script in voice.ts matches the files.
 

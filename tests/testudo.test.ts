@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { D, man, posts, RAPIER, Simulation, timeOf, yard } from './people.lab.ts';
-import { HZ } from '../src/sim/tune.ts';
+import { HZ, type SimEvent } from '../src/sim/tune.ts';
 import { FEWEST, layout } from '../src/sim/testudo.ts';
 import type { V3 } from '../src/sim/model.ts';
 
@@ -21,6 +21,12 @@ test('the layout: a full front, closed sides, everyone has one place and nobody 
 test('six lock shields outside arrow range, five do not, and without archers nobody bothers', () => {
   const s = raid([['shield', 6]]), b = marching(s); assert.equal(b.place.size, 6); assert.ok(Math.hypot(b.x, b.z + 5) > 22, `${b.z}`); s.free();
   for (const [n, a] of [[5, 1], [8, 0]]) { const o = raid([['shield', n]], [], a); for (let i = 0; i < 8 * HZ; i++) { o.step(); assert.equal(o.units.testudos.list.length, 0); } o.free(); }
+});
+test('it calls out as it forms, sets off and breaks, and names the most wanted person inside', () => {
+  const s = raid([['shield', 10], ['axeman', 1], ['captain', 1]]), b = marching(s), all: SimEvent[] = [], told = () => { all.push(...s.drains().flatMap(o => o.events).filter(e => e.testudo)); return all; }, inside = [...b.place].filter(([, p]) => !p.lock).map(([u]) => u);
+  assert.deepEqual(told().map(e => e.testudo), ['forms', 'marches']); const who = inside.find(u => u.type === 'captain') ?? inside[0]; assert.ok(who); assert.equal(told()[1].other, who.b.id);
+  for (const u of inside) { const p = b.place.get(u)!, si = Math.sin(b.yaw), co = Math.cos(b.yaw); assert.ok(Math.hypot(b.x + p.left * co + p.ahead * si - u.x, b.z - p.left * si + p.ahead * co - u.z) < 0.6, `${u.id} is still outside`); }
+  for (const o of [...b.place.keys()].filter(u => u.type === 'shield').slice(0, 6)) s.units.topple(o, 'Test', null); for (let i = 0; i < 3; i++) s.step(); assert.equal(told().at(-1)!.testudo, 'breaks'); s.free();
 });
 test('arrows from a wall and from the sides mostly stay in the shields, also for those in the middle', () => {
   const s = raid([['shield', 12], ['axeman', 4]]), b = marching(s); let hits = 0, shots = 0; assert.ok([...b.place.values()].some(p => !p.lock), 'someone is sheltered');

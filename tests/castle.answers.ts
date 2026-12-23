@@ -44,5 +44,3 @@ export const CASTLE_PLANS: Record<string, Record<string, Plan>> = {
     gate: { bp: man(L, [...row('oil', 2, -0.95, 1.85, 2.8), ...row('oil', 2, -0.95, 1.85, -2.2), ...row('caltrops', 3, -1.6, 1.62, -4.2), ['logroll', 0, -6.4]], [...own(L), ...line('archer', [-15, -14, 14, 15], -1.8), ...line('archer', wide(-6, 6, 6), -11.2)]), script: fire },
   },
 };
-// About half the seeds win here, with or without the testudo. This is one of them.
-CASTLE_PLANS.narrows.best.bp.seed += 2;

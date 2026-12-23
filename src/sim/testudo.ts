@@ -62,7 +62,7 @@ export class Testudos {
       if (i < 0 || this.room(r.cells, i, half) * CELL < 5) continue; // too short a way to be worth it
       const c = r.cells[i], q = r.cells[Math.min(r.cells.length - 1, i + 8)], b: Block = { x: n.x(c), z: n.z(c), yaw: Math.atan2(n.x(q) - n.x(c), n.z(q) - n.z(c)), files: 3, place: new Map(), path: r.cells, pi: i, routed: us.sim.tick, since: us.sim.tick, marching: false, changed: us.sim.tick, close: 0, lost: [], id: lead.id };
       this.list.push(b); for (const u of men) { b.place.set(u, { left: 0, ahead: 0, lock: null }); this.of.set(u, b); if (u !== lead) idle.splice(idle.indexOf(u), 1); } this.arrange(b);
-      us.sim.emit('muster', lead.id, 'Shield bearers lock their shields into a testudo', [b.x, 0, b.z], { inferred: 'Archers are in range' });
+      us.sim.emit('muster', lead.id, 'Shield bearers lock their shields into a testudo', [b.x, 0, b.z], { inferred: 'Archers are in range', testudo: 'forms' });
     }
   }
   private half(men: number) { return ((men >= 10 ? 4 : 3) * FILE) / 2 + 0.25; }
@@ -89,7 +89,7 @@ export class Testudos {
   /** Everyone for himself. */
   scatter(b: Block, why: string, loud = false) {
     const S = this.us.sim, i = this.list.indexOf(b); if (i < 0) return; this.list.splice(i, 1); const men = [...b.place.keys()]; for (const u of men) { this.release(u, 10 * HZ); if (able(u)) this.us.note(u, 'seek', why); }
-    if (loud) S.emit('muster', men[0]?.id ?? b.id, 'The testudo breaks apart', [b.x, 0, b.z], { inferred: why });
+    if (loud) S.emit('muster', men[0]?.id ?? b.id, 'The testudo breaks apart', [b.x, 0, b.z], { inferred: why, testudo: 'breaks' });
   }
 
   private walk(b: Block) {
@@ -106,7 +106,10 @@ export class Testudos {
     if ([...b.place.keys()].some(u => W.burning(u.x, u.z, u.y - 0.9)) || W.laneAt(b.x, b.z)) return this.scatter(b, 'Getting out of the way');
     // a hole stays open for a moment before the others close it
     if (b.close ? t >= b.close : !b.marching && t % 30 === 0) this.arrange(b);
-    if (!b.marching) { if ((worst < 0.45 && t - b.changed > 50) || t - b.since > 7 * HZ) { b.marching = true; b.path = []; } else return; }
+    if (!b.marching) { if ((worst < 0.45 && t - b.changed > 50) || t - b.since > 7 * HZ) {
+      b.marching = true; b.path = []; const guest = [...b.place].filter(([, s]) => !s.lock).map(([u]) => u).sort((p, q) => SHELTERED.indexOf(p.type) - SHELTERED.indexOf(q.type))[0], bearer = [...b.place.keys()].find(u => u.type === 'shield')!;
+      S.emit('muster', bearer.id, 'The testudo sets off', [b.x, 0, b.z], { testudo: 'marches', other: guest?.id });
+    } else return; }
     const lead = b.place.keys().next().value!, g = this.goal(lead); if (!g) return this.scatter(b, 'No way in for now');
     if (!b.path.length || t - b.routed > 90 || b.routed < S.navChangedAt) { b.path = n.path(b.x, b.z, g[0], g[1], g[2], 1, 7).cells; b.pi = 0; b.routed = t; }
     while (b.pi < b.path.length - 1 && Math.hypot(n.x(b.path[b.pi]) - b.x, n.z(b.path[b.pi]) - b.z) < 0.6) b.pi++;
@@ -129,7 +132,7 @@ export class Testudos {
     const b = this.of.get(u), s = b?.place.get(u); if (!b || !s) return false; const us = this.us, S = us.sim;
     if ((S.tick + u.i) % 6 === 0) { const f = prey(us, u); if (f && Math.hypot(f.x - u.x, f.z - u.z) < 1.9) { this.scatter(b, `Breaking up to fight ${us.name(f)}`); return false; } }
     const si = Math.sin(b.yaw), co = Math.cos(b.yaw), x = b.x + s.left * co + s.ahead * si, z = b.z - s.left * si + s.ahead * co, d = Math.hypot(x - u.x, z - u.z), goal = { x, z, r: 0.2, why: 'Keeping in step' };
-    if (d < 1.1) { u.seat = [x, 0, z]; u.goal = goal; } else { u.seat = null; us.go(u, goal, { fear: 0 }); }
+    if (d < 1.1) { u.seat = [x, 0, z]; u.goal = goal; } else { u.seat = null; us.go(u, goal, { fear: 0 }); if (!s.lock && d < 2.8) us.slip(u); } // the shields let the sheltered in
     u.stuck = 0; u.mem.jam = 0; u.mem.job = 'testudo'; u.mem.ward = null;
     // Those at the sides walk half turned, so the shield faces straight out.
     const yaw = b.yaw + (s.lock === 'left' ? Math.PI / 3 : s.lock === 'right' ? -Math.PI / 3 : 0); if (d < 1.1) u.face = [u.x + Math.sin(yaw) * 5, u.y, u.z + Math.cos(yaw) * 5]; else u.face = null;
