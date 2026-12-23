@@ -991,6 +991,7 @@ export class Painter {
         lean[1] -= .092 * Math.sin(turn);
       }
     }
+    if (hold?.turn && !down && !over && !span) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), hold.turn));
     const lift = this.idx && code === ANIM.throw ? this.rocks.get(b.slot) : undefined;
     const job = code === ANIM.work && flop < .05 ? this.stations.workers.get(b.slot) : undefined;
     if (job) {

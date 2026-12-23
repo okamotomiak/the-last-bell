@@ -138,3 +138,16 @@ test('ladder teams keep hold of their ladder through whole battles, played or ju
     for (const b of painter.batches) b.dispose();
   }
 });
+
+test('the last man of a ladder keeps his hand on it while it swings round, and faces along it', async () => {
+  const r = fight(build('ladders', DESIGNS.ladders.best), SCENARIOS.ladders, 300), painter = new Painter(), seen = await watch(painter.people);
+  for (let t = 1; t < 300; t++) {
+    seen.clear(); paint(painter, r, t); if (t < 130) continue;
+    const u = seen.get('ladderman-2')!, x = [...painter['rails']['active'].values()].find(x => x.carried && Math.hypot(x.shown.elements[12] - u.man.elements[12], x.shown.elements[14] - u.man.elements[14]) < x.length / 2)!;
+    const to = x.shown.clone().invert(), near = Math.min(...u.hands.map(h => { const v = h.clone().applyMatrix4(to); return Math.hypot(Math.abs(v.x) - .24, v.z); }));
+    assert.ok(near < .1, `the ladder is ${near} from his hand at tick ${t}`);
+    const m = u.man.elements, l = x.shown.elements, along = Math.abs(m[8] * l[4] + m[10] * l[6]) / Math.hypot(m[8], m[10]) / Math.hypot(l[4], l[6]);
+    if (t > 150) assert.ok(along > .8, `he stands across it at tick ${t}: ${along}`);
+  }
+  for (const b of painter.batches) b.dispose();
+});

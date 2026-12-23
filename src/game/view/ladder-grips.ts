@@ -16,13 +16,15 @@ export interface Ascent { frame: Matrix4; length: number; distance: number; grip
 /** Just clear of a bowed head, so that the elbows stay bent under the weight. */
 const LIFT = .9;
 /** Ticks for a hand to reach a rail or leave it. Hands set out that long before. */
-const TAKE = 18, WINDOW = TAKE * 4;
+const TAKE = 18, WINDOW = TAKE * 10;
 /** How far a carried ladder moves in a tick at most, and how far it swings. The recorded one can be metres away at once. */
 const HEAVE = .1, SWING = .08;
 /** On the march it hangs on one shoulder, on edge: how far it is to that side and below where it goes overhead, and ticks to get it there or up again. */
 const BESIDE = .22, BELOW = .5, SHRUG = 40;
 /** The sim has it up to half a metre off the man at one end. Drawn, it lies this far beside each of them, clear of the cap: how far one end is moved for that at most, and how much in a tick. */
 const CLEAR = .28, FIT = .45, SHIFT = .05;
+/** Whoever has it on his shoulder faces along it, all but this much, and steps sideways or back where it swings round. How fast he comes round, and how far. */
+const ASKEW = .3, COME = .07, ROUND = 2;
 /** One hand of a bearer: which rail it has, where that is from where he stands, what is left of the way there from the last
     one, how long ago it changed, and how much of the way to the rail it is. */
 class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = new Vector3(); age = TAKE; part = 0; seen = TAKE; shown = 0; }
@@ -30,6 +32,7 @@ class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = ne
 export class Hold {
   /** How far the ladder is off their heads and on one shoulder. */ shoulder = 0;
   hands = [new Hand(), new Hand()]; slot = -1; busy = false; yaw = 0; foot = new Vector3();
+  /** How far he is turned from the way he was recorded, and by which end of it he goes first. */ turn = 0; way = 0;
   /** How firmly a hand has its rail by now, and where that is in the world. Right 0, left 1. */
   grasp(side: number, into: Vector3) {
     const h = this.hands[side];
@@ -287,6 +290,9 @@ export class LadderGrips {
       const rails = this.active.get(hold.slot);
       facing.set(0, 0, 1).applyQuaternion(rotation.fromArray(sample, 3));
       hold.yaw = Math.atan2(facing.x, facing.z);
+      const turn = this.along(hold, rails, slot !== undefined && (code === ANIM.carry || code === ANIM.move)), step = COME * by;
+      hold.yaw += tick < b.born + 3 ? turn : hold.turn + Math.max(-step, Math.min(step, turn - hold.turn));
+      if (keep || tick < b.born + 3) hold.turn = hold.yaw - Math.atan2(facing.x, facing.z);
       hold.foot.fromArray(sample).y -= b.dims[0] + b.dims[1];
       let busy = false;
       for (const s of [0, 1]) {
@@ -322,8 +328,21 @@ export class LadderGrips {
         if (keep && rails) { const d = this.drawn.get(hold.slot)!; d.firm = Math.max(d.firm, ease(h.part)); }
       }
       hold.busy = busy;
-      if (!busy && slot === undefined) this.holds.delete(id);
+      if (!busy && slot === undefined && Math.abs(hold.turn) < .01) this.holds.delete(id);
     }
+  }
+
+  /** How far a bearer has to turn to face along the ladder on his shoulder. */
+  private along(hold: Hold, rails: Rails | undefined, carry: boolean) {
+    if (!rails || !carry || rails.tuck < .5 || !(hold.hands[0].part > .5 || hold.hands[1].part > .5)) { hold.way = 0; return 0; }
+    along.setFromMatrixColumn(rails.shown, 1);
+    let off = Math.atan2(along.x, along.z) - hold.yaw; off = Math.atan2(Math.sin(off), Math.cos(off));
+    // Once he has it he keeps the same end before him, though the way to it be the longer one.
+    const other = off - Math.sign(off) * Math.PI, was = hold.way;
+    if (!was) hold.way = Math.abs(off) <= Math.PI / 2 ? 1 : -1;
+    else if (Math.abs(was > 0 ? off : other) > ROUND + .3) hold.way = -was;
+    if (hold.way < 0) off = other;
+    return Math.max(-ROUND, Math.min(ROUND, off - Math.sign(off) * Math.min(Math.abs(off), ASKEW)));
   }
 
   private scan(r: Recording, idx: Index, tick: number, fi: number, kept: Map<number, number>) {
