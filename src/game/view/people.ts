@@ -1117,6 +1117,8 @@ function fendOff(hand: THREE.Vector3, arm: THREE.Matrix4, nose: THREE.Vector3, t
 }
 const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
 
+/** A bow slung over the shoulder: flat and steep across the back outside the quiver, its upper tip no higher than the head. */
+const onBack = () => joint(M3, PV, 0, .16, -.3, -1.2, -PI / 2);
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
 /** How far the arms and the weapon of someone thrown down alive lie on the ground. He may be stood up again in a tenth of a second:
     they come after him instead of whipping round, from the way he lay: someone upright lies no way at all. */
@@ -1408,7 +1410,7 @@ export class PeopleArt {
     const bite = pen.bite, nocked = shooting && prog >= aim.NOCK && prog < aim.LOOSE;
     // Carry by the wrapped centre, which sits 7 cm off the mesh origin.
     // Sling across the back outside the quiver when both hands are busy.
-    if (free) joint(M3, PV, 0, .29, -.32, -.92, -PI / 2);
+    if (free) onBack();
     else {
       joint(M3, HL, 0, .07, 0);
       if (led && P[GL] > .001) {
@@ -1416,7 +1418,7 @@ export class PeopleArt {
         M3.decompose(O, boardQ, SV); GM.decompose(O, boardTurn, SV); boardQ.slerp(boardTurn, seg(P[GL], 0, 1));
         M3.compose(V1.setFromMatrixPosition(HL).add(O.set(0, .07, 0).multiplyScalar(K).applyQuaternion(boardQ)), boardQ, SV);
       }
-      if (this.slung) { M3.decompose(V1, boardQ, SV); joint(M3, PV, 0, .29, -.32, -.92, -PI / 2).decompose(O, boardTurn, SV); M3.compose(V1.lerp(O, this.slung), boardQ.slerp(boardTurn, this.slung), SV); }
+      if (this.slung) { M3.decompose(V1, boardQ, SV); onBack().decompose(O, boardTurn, SV); M3.compose(V1.lerp(O, this.slung), boardQ.slerp(boardTurn, this.slung), SV); }
     }
     const B = GM.copy(M3), age = prog - aim.LOOSE;
     if (nocked) V3.setFromMatrixPosition(HR); else V3.set(0, .13 + (shooting && age >= 0 ? .067 * Math.sin(age * 118) * Math.exp(-age * 24) : 0), 0).applyMatrix4(B);

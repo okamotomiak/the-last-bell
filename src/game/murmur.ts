@@ -44,6 +44,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (!near) continue;
     else if (type === 'troll') say('golem-step', hard, pan, 1.05);
     else if (type === 'claws') say('rake', (.5 + .3 * Math.random()) * near, pan, .85 + .25 * Math.random()); // claws bite the wall and drag before they hold
+    else if (type === 'scales') say('scuff', .3 * soft, pan, 1 + .2 * Math.random()); // a boot finding its foothold on the way down a flank
     else if (type === 'zombear' && speed > 2.5) { if (carries(bounds, near, tick)) { say('bound', .8 * near, pan, .8); say('pound', .9 * near, pan); } }
     else {
       const [name, vol, rate] = FEET[type] ?? BOOT, v = vol * soft;

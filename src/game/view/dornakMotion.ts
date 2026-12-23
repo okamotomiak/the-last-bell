@@ -3,7 +3,7 @@
 // Everything comes from the recording and the tick, so any moment can be drawn from cold.
 import * as T from 'three';
 import { hash } from '../../sim/math.ts';
-import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, FALLS, KNEELS, LANDS, type Deed } from '../../sim/dornak.ts';
+import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS, LANDS, type Deed } from '../../sim/dornak.ts';
 import { HZ, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { frameAt, pose, POSE as NUMBERS, type Index, type Recording } from '../recording.ts';
@@ -337,9 +337,10 @@ export class Dornaks {
   /** When each of the three reaches for the string and draws it: they stand too close to one another to do it as one. The arrow leaves when it did, and one lowers his bow at once while another still looks after it. */
   tempo(p: number) { return p < LOOSE ? p + (postAt(this.sx, this.sz) - 1) * .15 * Math.sin(Math.PI * p / LOOSE) : p + (postAt(this.sx, this.sz) - 1) * .12 * Math.sin(Math.PI * (p - LOOSE) / (1 - LOOSE)); }
   /** How he gives with the walk: forward, sideways and down. Climbing off he is done with that: his bent knees on top of the leg he lifts over the rail would fold it through itself. */
-  sway(out: Float32Array, shot = 0) { sway(this.under!, this.sx, this.sz, out, this.tempo(shot)); for (let i = 0; i < 3; i++) out[i] *= 1 - this.off; return out; }
-  /** Someone climbing down from it with his feet here, `u` of the way: which hand holds the rail where, and what his legs do. */
-  cling(feet: T.Matrix4, u: number): WorkPose | undefined {
+  sway(out: Float32Array, shot = 0) { sway(this.under!, this.sx, this.sz, out, this.tempo(shot)); if (this.under!.deed === 'kneel') { const dip = -this.under!.at.elements[9]; out[0] -= .9 * dip; out[2] += 1.1 * Math.abs(dip); } // as the boards tip he leans the other way, over bent knees
+    for (let i = 0; i < 3; i++) out[i] *= 1 - this.off; return out; }
+  /** Someone climbing down from it with his feet here, `u` of the way: which hand holds the rail where, and what his legs do. Every new foothold is heard. */
+  cling(feet: T.Matrix4, u: number, /** since the last picture */ ticks = 0): WorkPose | undefined {
     const e = feet.elements, c = this.hold;
     for (let i = 0; i < this.n; i++) {
       const B = this.boards[i], dx = e[12] - B.x, dz = e[14] - B.z, sin = Math.sin(B.yaw), cos = Math.cos(B.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos; if (B.sunk < KNEELS * .9 || Math.abs(x) > 1.9 || Math.abs(z + .41) > 1.3) continue;
@@ -348,14 +349,15 @@ export class Dornaks {
       // looking ahead he has the rail beside him, one hand before the other. Turned to the scales he has it before him, and when it is out of his reach one hand and then the other takes the harness on the flank
       for (const left of [1, -1]) { const to = left > 0 ? c.left : c.right, low = s(u, left > 0 ? .59 : .64, left > 0 ? .64 : .7); to.set(side * (RAIL[0] + .08 * low + .12 * Math.sin(Math.PI * low)), RAIL[1] - .88 * low, Math.min(z + .3 * (1 - round) + side * left * (.12 + .09 * round), RAIL[3])).applyMatrix4(B.at).applyMatrix4(M2); O.set(left * (.3 + .1 * late), .92 + .4 * late, .12 + .2 * late); to.lerp(O, 1 - (left > 0 ? s(u, .1, .158) * (1 - s(u, .83, .88)) : grip)); }
       // First of all he puts the bow over his shoulder, and he takes it off again when he is down
-      c.slung = s(u, .03, .08) * (1 - s(u, .93, .98)); const over = swell(u, 0, .05, .06, .12) + swell(u, .87, .93, .95, .995); c.left.lerp(O.set(.2, 1.42, .02), over);
+      c.slung = s(u, .03, .08) * (1 - s(u, .91, .97)); const over = swell(u, 0, .05, .06, .12) + swell(u, .84, .9, .93, 1); c.left.lerp(O.set(.2, 1.42, .02), over);
       // bent low while the rail is at his knees, stretched out when it is over his head
       point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .91, 1.005);
       c.lean = .1 + 1.2 * near + .4 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
       // the leg by the rail goes over first and then the other
       const one = swell(u, .12, .2, .26, .32), two = swell(u, .31, .38, .43, .5), l = side > 0 ? 1 : 0;
       // Then one boot stays on its foothold while he comes down past it, and the other finds the next one below
-      const down = rungs(u), n = Math.min(RUNGS - 1, Math.floor(down)), high = (DECK - B.sunk - .4) / RUNGS, bend = (up: number) => Math.acos(clamp(1 - up * high / .43, -1, 1)) / 1.35 * (1 - s(u, .78, .83)), stays = n % 2 ? 1 - l : l;
+      const down = rungs(u); if (Math.floor(down) > Math.floor(rungs(u - ticks / DOWN)) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'scales', x: e[12], y: e[13], z: e[14], speed: 1 });
+      const n = Math.min(RUNGS - 1, Math.floor(down)), high = (DECK - B.sunk - .4) / RUNGS, bend = (up: number) => Math.acos(clamp(1 - up * high / .43, -1, 1)) / 1.35 * (1 - s(u, .78, .83)), stays = n % 2 ? 1 - l : l;
       c.step[l] = 1.15 * one; c.step[1 - l] = 1.15 * two; c.step[stays] += bend(down - n); if (n) c.step[1 - stays] += bend(1 - down + n);
       return c;
     }
