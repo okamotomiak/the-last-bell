@@ -8,7 +8,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recording.ts';
 import { BACK, FACE } from './fall-data.ts';
-import { WRING, fateAt, type Fate } from './gore.ts';
+import { HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
 import { joint } from './engines.ts';
 import { HP, HW, HY, J, LE, LH, LK, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
@@ -178,4 +178,6 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
 /** Someone with a voice, on dry land. */
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */
-export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? .5 * seg(t, -1, 5) * (1 - seg(t, 8, 44)) : 0; }
+export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * seg(t, -1, 5) * (1 - seg(t, 8, 44)) : 0; }
+/** And whoever a hanging log sweeps off their feet leaves the ground, some higher than others. Metres. */
+export const lifted = (f: Fate, tick: number) => f.hung ? (.18 + .4 * hash(f.tick, 32)) * Math.sin(Math.PI * clamp((tick - f.tick) / HURLED, 0, 1)) : 0;

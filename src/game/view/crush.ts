@@ -8,7 +8,7 @@ const P = new Float32Array(POSE), Q = new Quaternion(), M = new Matrix4(), O = n
 /** Ticks after which a weight has come to rest. */
 const REST = 300;
 /** Nothing over them: more than a man is tall. And how far it comes down on them in a tick at the most, so that what swings in from the side presses and does not snap. */
-const CLEAR = 2, SINK = .2;
+const CLEAR = 2, SINK = .14;
 /** How high the underside of a body is over a point on the ground. Infinite where it does not reach. Leaves its pose in P. */
 function underside(b: BodyMeta, x: number, z: number) {
   const dx = x - P[0], dz = z - P[2], r = b.dims[0];
@@ -21,6 +21,13 @@ function underside(b: BodyMeta, x: number, z: number) {
     const a = (-half - o) / d, c = (half - o) / d; near = Math.max(near, Math.min(a, c)); far = Math.min(far, Math.max(a, c));
   }
   return near < far ? P[1] - 50 + near : Infinity;
+}
+/** Whether anything heavy is over an arm (`end` 1) or a leg (-1) on one side (`left` 1 or -1) of whoever goes down in this slot, measured the way they will lie. */
+export function weighs(r: Recording, slot: number, by: string, tick: number, end: number, left: number) {
+  const fi = frameAt(r, tick), killer = r.bodies[indexOf(r).slot.get(by) ?? -1]; if (!killer || !pose(r, slot, tick, fi, P)) return false;
+  const [px, , pz, qx, qy, qz, qw] = P, out = left * (end > 0 ? .3 : .11), ux = qx * qy - qw * qz, uz = qy * qz + qw * qx, along = end * .5 / Math.max(.01, Math.hypot(ux, uz)), x = px + along * ux + out * (1 - 2 * (qy * qy + qz * qz)), z = pz + along * uz + out * 2 * (qx * qz - qw * qy), high = P[1];
+  // a limb is as long as the thing is wide: near enough counts
+  return r.bodies.some(b => b && (b === killer || killer.kind !== 'boulder' && (b.kind === 'board' || b.kind === 'log')) && tick >= b.born && tick < b.died && pose(r, b.slot, tick, fi, P) && Math.abs(P[0] - x) + Math.abs(P[2] - z) < 6 && [0, .22, -.22].some(d => underside(b, x + d, z) < high + .5 || underside(b, x, z + d) < high + .5));
 }
 interface Weight { from: number; low: number[] }
 const known = new WeakMap<Recording, Map<number, Weight>>();

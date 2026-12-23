@@ -1248,7 +1248,7 @@ export class PeopleArt {
   }
   /** Knocked over the way the weight was going, sooner than the battle tips them: a log sweeps the legs along with it, a deck comes straight down. It ends where the battle leaves them. */
   private laid(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), ease((on - 6) / 44)));
+    const e = feet.elements, log = (f.slow ?? 0) > 3, on = this.tick - f.tick, by = Math.min(ease((on + 1) / (log ? 17 : 11)), Math.max(1 - seg(this.over / K, .35, 1.7), f.slow ? ease((on - 6) / 44) : 0)); // nothing but the deck itself lays them down under it;
     return this.tipped(feet, floor, K, Math.atan2(e[8], e[10]) + f.yaw + (log ? PI : 0), by);
   }
   /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off. */
@@ -1399,7 +1399,7 @@ export class PeopleArt {
       w.yaw = yaw; w.free = free;
     }
     // whatever weighs on them, they go down before it and lie flat, and only then are they pressed
-    const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) : 0;
+    const squash = fate?.flat ? type === 'warg' ? 1 : clamp((1 - this.over / (LYING * scale)) / fate.flat, 0, 1) * ease((tick - (fate.pressed ?? -9)) / 9) : 0;
     if (fate && floor !== undefined && type !== 'warg') feet = fate.flat ? this.laid(feet, floor, fate, scale) : this.felled(feet, floor, fate, scale);
     const root = feet; if (fate?.flat && floor !== undefined) { const on = tick - fate.tick - (fate.slow ?? 0); feet = this.pressed(feet, floor, squash * fate.flat * (ease(on / 10) + .16 * Math.sin(PI * clamp((on - 4) / 16, 0, 1)))); }
     this.mine = this.rehearsing ? '' : owner ?? '';

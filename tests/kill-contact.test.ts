@@ -99,11 +99,11 @@ test('nobody is pressed flatter than the rock over them has come down', () => {
     { meta: { type: 'footman', side: 'home' }, at: t => { const u = Math.min(1, Math.max(0, t - T) / 40), a = -1.5 * u * u; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
     { meta: { kind: 'boulder', type: undefined, side: 'raid', dims: [.36, .36, .36] }, at: t => [0, high(t - T), -.3, new Quaternion(), 0] },
   ], { tick: T, part: 'body', how: 'blow' }, 'Struck by a rock');
-  const { r, t: T, f } = when(rock, f => f.flat && !f.burst), s = studio(r), thick = new Map<number, number>();
+  const { r, t: T, f } = when(rock, f => f.flat && !f.burst && Object.keys(f.broken).length), s = studio(r), thick = new Map<number, number>();
   for (let t = T - 30; t < T + 200; t++) { const e = s.at(t).get('a torso')!.elements; thick.set(t - T, Math.hypot(e[1], e[5], e[9])); }
   const full = thick.get(-10)!; for (let t = 0; t < 88; t++) assert.ok(thick.get(t)! > .95 * full, `pressed to ${thick.get(t)! / full} at ${t} with the rock still ${high(t) - .36} up`);
   assert.ok(thick.get(180)! < (1.1 - f.flat) * full, 'and flat once it lies on him');
-  const bones = Object.values(f.broken); assert.ok(bones.length); for (const b of bones) assert.ok(high(b - T) - .36 < .7, `a bone comes through with the rock still ${high(b - T) - .36} up`);
+  const bones = Object.values(f.broken); assert.ok(bones.length); assert.ok(Object.keys(f.broken).every(l => l.startsWith('arm')), `a rock on the chest breaks ${Object.keys(f.broken)}`); for (const b of bones) assert.ok(high(b - T) - .36 < .7, `a bone comes through with the rock still ${high(b - T) - .36} up`);
   // and what runs out along the ground does so then, not at his feet while he stands
   let out = 0; for (let t = T; t < T + 200 && !out; t++) { s.at(t); const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(_p: number[], sec: number) { if (sec >= 0) out ||= t; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t); }
   assert.ok(out && high(out - T) - .36 < .7, `blood runs out with the rock still ${high(out - T) - .36} up`);
@@ -220,4 +220,25 @@ test('what was in the hands goes with the blade, the club or the bolt, and a hel
 test('nothing holds up the half of someone that has no legs under it, however long the battle lets them stand', () => {
   const { r, t: T } = when(cutDown('footman', 'body', 3), f => f.half), s = studio(r), high = (t: number) => spot(s.at(t).get('a torso')!).y, from = high(T); let up = -9;
   for (let t = T + 8; t < T + 28; t++) up = Math.max(up, high(t) - Math.max(.25, 1.12 - 4.9 * ((t - T - 5) / 60) ** 2)); assert.ok(up < .06, `${up} m higher than anything that falls`); assert.ok(from > .7);
+});
+/** A log rolls over a bowman who stands with his face to it. */
+const rolled = (T: number) => scene([
+  { meta: { type: 'bowman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, a = 1.5 * Math.min(1, s * s * 3 + s * .8); return [0, .27 + .6 * Math.cos(a), -.95 * (1 - Math.exp(-2.6 * s)), AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+  { meta: { kind: 'log', type: 'post', side: 'home', dims: [.2, 1.1, .2] }, at: t => { const s = (t - T) / 60, d = s < 0 ? s * 5 : 2.3 * (1 - Math.exp(-2.5 * s)); return [0, .2 + .07 * Math.min(1, Math.max(0, (d - .6) * 2)) * Math.min(1, Math.max(0, (2.1 - d) * 3)), .42 - d, AX(0, 0, 1, Math.PI / 2).premultiply(AX(1, 0, 0, -d / .2)), 0]; } },
+], { tick: T, part: 'legR', how: 'blow' }, 'Crushed by a rolling log');
+test('a log takes someone down in one movement, and breaks what it rolls over', () => {
+  const { r, t: T, f } = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst), s = studio(r); let was: Vector3 | undefined, most = 0, at = 0;
+  for (let t = T - 30; t < T + 60; t++) { const top = spot(s.at(t).get('a torso')!, 0, .5); if (was && t > T) { const d = top.distanceTo(was); if (d > most) { most = d; at = t - T; } } was = top; }
+  assert.ok(most < .22, `the shoulders jump ${most} m at ${at}`); assert.equal(f.broken.legR, T, 'the leg it rolls into goes at once');
+});
+test('a log on ropes hurls those it hits, no two alike, and a deck that stays up lays nobody down', () => {
+  const fall = (T: number) => (t: number): [number, number, number, Quaternion, number] => { const u = Math.min(1, Math.max(0, t - T) / 45), a = -1.5 * u * u; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; }, tops: number[] = [];
+  for (const T of [150, 171, 192]) {
+    const r = scene([{ meta: { type: 'footman', side: 'raid' }, at: fall(T) }, { meta: { kind: 'log', type: 'post', side: 'home', dims: [.2, 3, .2] }, at: t => [0, 1.4, .5 - Math.max(-1, Math.min(8, t - T)) * .04, AX(0, 0, 1, Math.PI / 2), 0] }], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Log 01'), f = fateAt(r, 'a', T + 200)!, s = studio(r);
+    assert.ok(!f.flat && Object.values(f.broken).every(b => b! <= f.landed!), 'nothing presses him later'); assert.ok(f.cues.some(c => c[0] === T && c[1] === 'slam'));
+    let up = 0, out = 0; for (let t = T; t < T + 40; t++) { const at = spot(s.at(t).get('a torso')!); up = Math.max(up, at.y); out = Math.min(out, at.z); } tops.push(up); assert.ok(out < -.35, `${out} m along the swing`);
+  }
+  assert.ok(Math.max(...tops) - Math.min(...tops) > .04, `they all rise to ${tops}`);
+  const { r, t: T } = when(T => scene([{ meta: { type: 'shield', side: 'raid' }, at: t => [0, .87, 0, new Quaternion(), t > T ? ANIM.down : 0] }, { meta: { kind: 'board', side: 'home', type: 'plank', dims: [3, .1, 3] }, at: () => [0, 1.9, 0, new Quaternion(), 0] }], { tick: T, part: 'body', how: 'blow' }, 'Crushed by Deck 01'), f => f.flat && !f.burst && !f.off), s = studio(r);
+  const seen = s.at(T + 60).get('a torso')!; assert.ok(new Vector3(0, 1, 0).transformDirection(seen).y > .2, 'he folds flat under nothing');
 });
