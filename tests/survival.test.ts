@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MIXED_WAVE_LIMIT } from '../src/sim/armies.ts';
 import { run } from './lab.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
@@ -18,7 +19,7 @@ function checkWave(s: Scenario) {
   assert.ok(s.groups.length && s.groups.every(g => g.type && g.count > 0 && Number.isInteger(g.count) && g.t >= 0 && g.t < s.duration));
   const engines = s.engines!;
   assert.ok(engines.length <= 8 && new Set(engines.map(e => e.id)).size === engines.length);
-  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= 300);
+  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= MIXED_WAVE_LIMIT);
   for (const [i, e] of engines.entries()) {
     assert.ok(Math.abs(e.x) <= 9 && e.hp! > 0 && e.crew! > 0);
     assert.ok(e.z - ENGINE[e.type].dims[2] / 2 > s.build.z1);
@@ -86,8 +87,8 @@ test('the first ten waves introduce the promised threats and the endless mix dep
   assert.deepEqual(wave(10).groups.map(g => g.type).sort(), ['axeman', 'bowman', 'captain', 'footman', 'ladder', 'shield']);
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
   assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
-  assert.equal(count(hard), Math.round(count(wave(2)) * 1.3));
-  assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), Math.round(count(wave(1)) * 0.7));
+  assert.equal(count(hard), 14); // 102 points, including the crewed catapult
+  assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), 8, '32 Easy opening points buy eight footmen');
   assert.notDeepEqual(wave(11).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 11 }).groups);
   for (let n = 11; n < 200; n++) checkWave(wave(n));
 });
@@ -303,9 +304,11 @@ test('rebuild puts back what a wave broke, with its ties, and pays for it', () =
 test('Survival saves a whole horde of kills without changing wave pay or accepting extra kills', () => {
   let s = newSurvival('hard',29,'zombies');
   while (s.wave < 40) s = clear(s);
-  const events = Array.from({length:218}, (_,i) => ({type:'down', id:'zombie-'+(i+1), tick:200} as SimEvent));
+  const total = count(survivalScenario(s));
+  assert.equal(total,439);
+  const events = Array.from({length:total}, (_,i) => ({type:'down', id:'zombie-'+(i+1), tick:200} as SimEvent));
   const next = parseSurvival(clear(s,events));
-  assert.equal(next.history[39].down,218);
+  assert.equal(next.history[39].down,total);
   assert.equal(next.credits,clear(s).credits);
   next.history[39].down++;
   assert.throws(()=>parseSurvival(next));

@@ -1,6 +1,6 @@
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, creatures, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, creatures, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -120,42 +120,41 @@ export const wayTo = (pieces: { kind: string; x: number; z: number }[], x: numbe
 
 // ---- who comes ----
 export interface Wave { n: number; people: Partial<Record<RaiderType, number>>; engines: EngineSpec['type'][]; big: boolean; /** Legacy wave reports. New waves always use base health. */ tough: 0 }
-type Pick = { k: RaiderType | EngineSpec['type']; from: number; pts: number; w: number; max: (n: number) => number };
-const POOL: Pick[] = [
-  { k: 'footman', from: 1, pts: 2, w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: 2, pts: 3, w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: 4, pts: 4, w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: 3, pts: 3, w: 1.6, max: n => 1 + n / 5 },
-  { k: 'bowman', from: 5, pts: 3, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, pts: 3, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, pts: 6, w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
+type Pick<K> = { k: K; from: number; w: number; max: (n: number) => number };
+const POOL: Pick<RaiderType>[] = [
+  { k: 'footman', from: 1, w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: 2, w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: 4, w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: 3, w: 1.6, max: n => 1 + n / 5 },
+  { k: 'bowman', from: 5, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
 ];
-const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, pts: 14, w: 2, max: () => 1 }, { k: 'ballista', from: 11, pts: 10, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, pts: 22, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, pts: 20, w: 2, max: n => n / 12 }];
+const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: 7, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, w: 2, max: () => 1 }, { k: 'ballista', from: 11, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic'): Wave {
-  let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
+  let i = 0;
+  const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0;
   if (army !== 'classic') return { n, people: creatures(army, n, level, true), big, engines: [], tough: 0 };
-  // Keep the opening curve. Linear growth after wave 15 prevents runaway
-  // queues when a village survives for hundreds of waves.
-  let pts = (n <= 15 ? 2.2 + 2 * n + 0.22 * n * n : 82 + 7 * (n - 15)) * k * (big ? 1.45 : 1);
-  const people: Wave['people'] = {}, engines: Wave['engines'] = [];
-  const draw = (pool: Pick[], left: number, have: (k: string) => number) => { const can = pool.filter(p => p.from <= n && p.pts <= left && have(p.k) + 1 <= Math.max(1, p.max(n))), sum = can.reduce((s, p) => s + p.w, 0); let x = rand() * sum; return can.find(p => (x -= p.w) <= 0) ?? can.at(-1); };
-  const engineSlots = Math.min(ENGINE_LIMIT, 3 + Math.floor(Math.max(0, n - 15) / 5));
-  for (let budget = pts * .4; engines.length < engineSlots; ) {
-    if (n < 7 || (!big && n < 20 && rand() >= .65)) break;
-    // A late surge should bring heavy artillery even if the first rolls
-    // picked all light machines. It still pays the full cost from the wave.
-    const heavy = big && n >= 20 && engines.length === engineSlots - 1 && !engines.includes('trebuchet');
-    const p = heavy ? ENGINES.find(e => e.k === 'trebuchet' && e.pts <= pts)
-      : draw(ENGINES, budget, k => engines.filter(e => e === k).length);
-    if (!p) break;
-    engines.push(p.k as EngineSpec['type']);
-    budget -= p.pts;
-    pts -= p.pts;
+  const raid = new RaidBudget(n, level, true), { people, engines } = raid;
+  function draw<K>(pool: Pick<K>[], available: (k: K) => boolean, have: (k: K) => number) {
+    const can = pool.filter(p => p.from <= n && available(p.k) && have(p.k) + 1 <= Math.max(1, p.max(n)));
+    let x = rand() * can.reduce((s, p) => s + p.w, 0);
+    return can.find(p => (x -= p.w) <= 0) ?? can.at(-1);
   }
-  // Grow the vanguard first, then send more specialists and fresh ranks.
+  const engineSlots = Math.min(ENGINE_LIMIT, 3 + Math.floor(Math.max(0, n - 15) / 5));
+  for (let budget = raid.left * .4; engines.length < engineSlots; ) {
+    if (n < 7 || (!big && n < 20 && rand() >= .65)) break;
+    // Late surges may spend some of their infantry allowance on artillery.
+    const heavy = big && n >= 20 && engines.length === engineSlots - 1 && !engines.includes('trebuchet');
+    const type = heavy ? 'trebuchet' : draw(ENGINES, k => engineCost(k, true) <= budget,
+      k => engines.filter(e => e === k).length)?.k;
+    if (!type || !raid.equip(type)) break;
+    budget -= engineCost(type, true);
+  }
   const specialists = POOL.filter(p => p.k !== 'footman');
-  const have = (k: string) => people[k as RaiderType] ?? 0;
-  for (let i = 0; i < MIXED_WAVE_LIMIT; i++) {
-    const p = (i >= 20 && i % 3 !== 0 ? draw(specialists, pts, have) : undefined) ?? draw(POOL, pts, have);
+  const have = (k: RaiderType) => people[k] ?? 0;
+  const affordable = (k: RaiderType) => TROOP_COST[k] <= raid.left;
+  for (let j = 0; raid.slots > 0; j++) {
+    const p = (j >= 20 && j % 3 !== 0 ? draw(specialists, affordable, have) : undefined)
+      ?? draw(POOL, affordable, have);
     if (!p) break;
-    people[p.k as RaiderType] = have(p.k) + 1;
-    pts -= p.pts;
+    raid.recruit(p.k);
   }
   return { n, people, engines, big, tough: 0 };
 }

@@ -1,5 +1,5 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, creatures, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RaidBudget, crewFor, creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
 import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
@@ -38,7 +38,7 @@ function studied(was: Rival | undefined, events: SimEvent[], tick: number): Riva
 }
 /** The raiders a captain asks for once they know what stopped the last ones. */
 export const ANSWER: Record<NonNullable<Rival['by']>, Troop> = { arrows: 'shield', blades: 'bowman', traps: 'footman', walls: 'ladder' };
-/** Swaps a few of the commonest raiders, so the wave is no larger for it. */
+/** Change the preferred mix before paying for the formation. */
 function answered(people: Wave['people'], r: Rival, wave: number): Wave['people'] {
   if (!r.by) return people; const out = { ...people }, want = ANSWER[r.by];
   const swap = (to: Troop) => { const from = (Object.keys(out) as Troop[]).filter(k => k !== to && k !== 'captain').sort((a, b) => out[b]! - out[a]!)[0]; if (from && out[from]! > 2) { out[from]!--; out[to] = (out[to] ?? 0) + 1; } };
@@ -76,31 +76,35 @@ const waves: Wave[] = [
   { people: { shield: 8, captain: 2, axeman: 5, ladder: 4, bowman: 4, footman: 4 }, engines: ['tower', 'ram', 'tower', 'trebuchet', 'trebuchet'],
     warning: 'Two towers and a ram advance together under heavy fire.' },
 ];
-const equipment: Record<Engine, { crew: number; hp: number; points: number }> = {
-  ram: { crew: 4, hp: 12, points: 14 }, tower: { crew: 4, hp: 16, points: 20 }, trebuchet: { crew: 3, hp: 12, points: 22 },
-  ballista: { crew: 2, hp: 6, points: 10 }, catapult: { crew: 2, hp: 8, points: 14 },
-};
-const troopPoints: Record<Troop, number> = { footman: 2, shield: 4, bowman: 3, axeman: 3, captain: 6, ladder: 3 };
+const machineHP: Record<Engine, number> = { ram: 12, tower: 16, trebuchet: 12, ballista: 6, catapult: 8 };
+
+// The opening orders above are mix weights. Spend the same allowance as
+// any other army on the specified machines, then the preferred formation.
+function classic(s: SurvivalState, w: Wave) {
+  const raid = new RaidBudget(s.wave, s.difficulty, false);
+  const omit = s.difficulty === 'easy' && w.engines.length > 2
+    ? w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista') : -1;
+  w.engines.forEach((type,i) => { if (i !== omit) raid.equip(type); });
+  raid.fill(s.rival ? answered(w.people, s.rival, s.wave) : w.people);
+  return raid;
+}
 
 function endless(seed: number, wave: number): Wave {
-  let i = 0, points = Math.round(140 + 9 * (wave - 11));
+  let i = 0;
   const rand = () => hash(seed ^ Math.imul(wave, 7919), ++i);
   const pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
-  const engines: Engine[] = [], people: Wave['people'] = {};
-  const target = Math.min(ENGINE_LIMIT, 4 + Math.floor((wave - 11) / 6), Math.floor(points / 45 + rand() * 2));
-  let slots = MIXED_WAVE_LIMIT;
+  const engines: Engine[] = [];
+  const target = Math.min(ENGINE_LIMIT, 4 + Math.floor((wave - 11) / 6));
   for (let j = 0; j < target; j++) {
     // Six machines fit ahead of the camp. Trebuchets have their own back row.
     const back = engines.filter(k => k === 'trebuchet').length;
-    const type = pick((Object.keys(equipment) as Engine[]).filter(k => k === 'trebuchet' ? back < 5 : j - back < 6));
-    points -= equipment[type].points; slots -= equipment[type].crew; engines.push(type);
+    engines.push(pick((Object.keys(machineHP) as Engine[]).filter(k => k === 'trebuchet' ? back < 5 : j - back < 6)));
   }
-  const captains = Math.min(8, 2 + Math.floor((wave - 11) / 8));
-  for (let j = 0; j < slots && points >= 2; j++) {
-    const options = (Object.keys(troopPoints) as Troop[]).filter(k => troopPoints[k] <= points && (k !== 'captain' || (people[k] ?? 0) < captains));
-    const type = wave >= 20 && j % 6 === 0 && points >= 4 ? 'shield' : pick(options);
-    people[type] = (people[type] ?? 0) + 1; points -= troopPoints[type];
-  }
+  const elite = Math.min(8, Math.floor((wave - 11) / 6));
+  const people = {
+    shield: 10 + elite + pick([0,3,6]), footman: 18 - elite, axeman: pick([8,11,14]),
+    ladder: pick([6,8,10]), bowman: pick([8,10,12]), captain: 2 + Math.floor(elite / 3),
+  };
   const rain = pick([0, 0, 0.4, 0.9]), sky = rain > 0.5 ? 'storm' : pick<Weather['sky']>(['day', 'night', 'dawn', 'dusk']);
   const wind: Weather['wind'] = [Math.round(rand() * 14 - 7), Math.round(rand() * 10 - 5)];
   const warning = rain ? 'Rain weakens bowstrings and loosens the footing under stone.' :
@@ -123,23 +127,16 @@ function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
     while (ids.has(type + '-' + n)) n++;
     const id = type + '-' + n; ids.add(id);
     return { type, id, x, z: far ? camp + 6 : buildFront + (rolling ? 3 : 4.2), t: i * 1.5,
-      crew: equipment[type].crew, hp: equipment[type].hp,
+      crew: crewFor(type, false), hp: machineHP[type],
       aim: type === 'ram' ? 'gate' : type === 'ballista' ? 'unit' : far ? 'high' : 'wall' };
   });
 }
 
-function groupsFor(people: Wave['people'], difficulty: Difficulty, crew: number): Group[] {
-  const entries = (Object.entries(people) as [Troop, number][]).sort(([a], [b]) => Number(b === 'shield') - Number(a === 'shield')), total = entries.reduce((sum, [, n]) => sum + n, 0);
-  const target = Math.min(MIXED_WAVE_LIMIT - crew, Math.round(total * { easy: 0.7, normal: 1, hard: 1.3 }[difficulty]));
-  // Give every specialty a place, then distribute the remaining slots proportionally.
-  // they come on together, shields first: in ones and twos they are only targets
-  const groups = entries.map(([type], i) => ({ type, t: i, count: 1 }));
-  for (let i = groups.length; i < target; i++) {
-    const weight = (j: number) => entries[j][1] * target / total - groups[j].count;
-    const next = groups.reduce((best, _, j) => weight(j) > weight(best) ? j : best, 0);
-    groups[next].count++;
-  }
-  return groups;
+function groupsFor(people: RaidBudget['people']): Group[] {
+  const entries = Object.entries(people) as [RaiderType, number][];
+  // Shields lead, with each following rank a second behind.
+  return entries.sort(([a], [b]) => Number(b === 'shield') - Number(a === 'shield'))
+    .map(([type, count], i) => ({ type, t: i, count }));
 }
 
 const terrain = (): Box[] => [
@@ -160,17 +157,17 @@ export function lodging(s: SurvivalState): { room: number; more: number | null }
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
 export function survivalScenario(s: SurvivalState): Scenario {
-  const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
-  // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
+  const w = waves[s.wave - 1] ?? endless(s.seed, s.wave);
   const army = s.army ?? 'classic';
+  const raid = army === 'classic' ? classic(s, w) : null;
   const horde = army === 'classic' ? null : creatures(army, s.wave, s.difficulty, false);
-  const engines = horde ? [] : deployment(s.difficulty === 'easy' && w.engines.length > 2 ? w.engines.filter((_, i) => i !== last) : w.engines, s);
+  const engines = deployment(raid?.engines ?? [], s);
   // Give the slower trolls a head start. Stagger the ranks so they
   // converge at the defence instead of arriving as separate waves.
   const groups: Group[] = horde ? Object.entries(horde)
     .sort(([a], [b]) => (Number(b === 'troll') + 2 * Number(b === 'golem')) - (Number(a === 'troll') + 2 * Number(a === 'golem')))
     .map(([type, count], i) => ({ type: type as RaiderType, count, t: i * .65 }))
-    : groupsFor(s.rival ? answered(w.people, s.rival, s.wave) : w.people, s.difficulty, engines.reduce((n, e) => n + e.crew!, 0));
+    : groupsFor(raid!.people);
   if (!horde && s.rival) for (const g of groups) {
     if (g.type === 'captain') g.nameId = 'captain-' + s.rival.n;
     if (s.rival.by === 'traps' && g.type !== 'footman') g.t += 5;
@@ -478,7 +475,9 @@ export function parseSurvival(raw: unknown): SurvivalState {
     throw new Error('Invalid credits, stone supply or score.');
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
   const history = Array.from(s.history, (h, i) => {
-    const maxDown = s.army === 'zombies' ? creatures('zombies', i + 1, s.difficulty, false).zombie! : MIXED_WAVE_LIMIT;
+    // Pre-budget saves can include more kills than the new opening wave allows.
+    const maxDown = s.army === 'zombies' ? Math.max(creatures('zombies', i + 1, s.difficulty, false).zombie!,
+      Math.round((7 + (i + 1) * 2.7) * { easy: .75, normal: 1, hard: 1.28 }[s.difficulty] * 1.48)) : MIXED_WAVE_LIMIT;
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
         !finite(h.t, 150) || !whole(h.earned, pay(s.difficulty, h.wave, MIXED_WAVE_LIMIT, ENGINE_LIMIT) + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');

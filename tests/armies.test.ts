@@ -5,9 +5,9 @@ import { newSurvival, parseSurvival, survivalScenario } from '../src/sim/surviva
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 import { plan } from '../src/sim/layout.ts';
 import { FOLK } from '../src/sim/units.ts';
-import { SPEC } from '../src/sim/model.ts';
+import { SPEC, HANDS, type RaiderType } from '../src/sim/model.ts';
 import { sweep } from '../src/sim/fantasy.ts';
-import { scoreKey } from '../src/sim/armies.ts';
+import { scoreKey, waveBudget, MACHINE_COST, TROOP_COST, ARMIES } from '../src/sim/armies.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
 
 test('both campaigns keep classic saves and separate scores by army', () => {
@@ -46,7 +46,11 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
           assert.equal(village.tough, 0);
           if (wave === 80) assert.ok(Object.values(people).reduce((a, b) => a + b, 0) > 60);
           assert.ok(people.warg && people.orc && people.footman && !people.zombie);
-          if (wave >= 3) assert.ok(people.troll && people.shield && people.bowman);
+          if (wave >= 3) {
+            assert.ok(people.troll);
+            const room = waveBudget(wave,d,people === village.people) - (people.golem ?? 0)*40;
+            if (room >= 49) assert.ok(people.shield && people.bowman);
+          }
         }
       }
     }
@@ -446,8 +450,8 @@ for (const spacing of [1, 1.5]) test(`cornered survivors batter out of a ${spaci
 });
 
 test('Hard zombie waves spend the whole budget on numbers, with the fifth-wave surge intact', () => {
-  assert.deepEqual([20,21,22,40,50].map(n => waveOf(29,n,'hard','zombies').people.zombie), [99,71,74,190,235]);
-  assert.equal(survivalScenario({...newSurvival('hard',29,'zombies'),wave:40}).groups[0].count, 218);
+  assert.deepEqual([20,21,22,40,50].map(n => waveOf(29,n,'hard','zombies').people.zombie), [174,127,134,384,490]);
+  assert.equal(survivalScenario({...newSurvival('hard',29,'zombies'),wave:40}).groups[0].count, 439);
 });
 
 test('Long Siege keeps 150 active and the waiting horde separate through a mid-raid save', () => {
@@ -462,7 +466,7 @@ test('Long Siege keeps 150 active and the waiting horde separate through a mid-r
     s.units.raiders[0].hp = 1;
     const save = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } })));
     assert.equal(save.village.raid.length, 150);
-    assert.equal(save.village.zombieReserve, 40);
+    assert.equal(save.village.zombieReserve, 234);
     assert.throws(() => readLong({...save,village:{...save.village,zombieReserve:-1}}));
     const resumed = new Simulation(RAPIER, save.blueprint, longScenario(save.village));
     try {
@@ -472,11 +476,11 @@ test('Long Siege keeps 150 active and the waiting horde separate through a mid-r
       for (const u of resumed.units.raiders.slice(0,2)) resumed.units.hurt(u,99,'guard-1','Struck','blow');
       for (let i=0; i<24; i++) resumed.step();
       assert.equal(resumed.units.activeRaiders(), 150);
-      assert.equal(resumed.realm!.save().zombieReserve, 38);
+      assert.equal(resumed.realm!.save().zombieReserve, 232);
       resumed.realm!.s.next = .1;
       for (let i=0; i<24; i++) resumed.step();
       assert.equal(resumed.units.activeRaiders(), 150);
-      assert.equal(resumed.realm!.save().zombieReserve, 38 + waveOf(29,41,'hard','zombies').people.zombie!);
+      assert.equal(resumed.realm!.save().zombieReserve, 232 + waveOf(29,41,'hard','zombies').people.zombie!);
     } finally { resumed.free(); }
   } finally { s.free(); }
 });
@@ -595,5 +599,33 @@ test('wave 60 giants get through both entrances at base health', () => {
         assert.ok(giants.every(u=>u.maxHp===FOLK[kind].hp));
       }
     } finally { s.free(); }
+  }
+});
+
+test('all armies spend the same allowance on actual troops, machines and their crews', () => {
+  for (const level of ['easy', 'normal', 'hard'] as const) for (const army of ARMIES) {
+    const sv = newSurvival(level, 17, army);
+    for (let n = 1; n <= 100; n++) {
+      const v = waveOf(17, n, level, army);
+      const s = survivalScenario({...sv, wave:n});
+      for (const long of [false,true]) {
+        const budget = waveBudget(n, level, long);
+        const people = long ? Object.entries(v.people) : s.groups.map(g => [g.type!, g.count] as const);
+        const engines = long ? v.engines.map(type => ({type, crew:HANDS[type]})) : s.engines!;
+        let spent = 0;
+        for (const [type, count] of people) {
+          assert.ok(Number.isInteger(count) && count > 0);
+          spent += count * TROOP_COST[type as RaiderType];
+        }
+        for (const e of engines) spent += MACHINE_COST[e.type] + e.crew! * TROOP_COST.crew;
+        const cheapest = army === 'zombies' ? TROOP_COST.zombie : TROOP_COST.footman;
+        assert.ok(spent <= budget && budget - spent < cheapest, JSON.stringify({army,n,level,long,spent,budget}));
+        if (army === 'fantasy' && n >= 60 && n % 10 === 0) {
+          const roster = Object.fromEntries(people);
+          assert.equal(roster.golem, 20);
+          assert.equal(roster.troll, 10);
+        }
+      }
+    }
   }
 });
