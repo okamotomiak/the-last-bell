@@ -1369,7 +1369,7 @@ export class PeopleArt {
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
   /** The muzzle of the bear that has the next person drawn on the ground. */ nose?: THREE.Vector3;
   /** What the warg about to be drawn has hold of. */
-  hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0 };
+  hunt?: Hunt; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
     const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push);
@@ -1385,7 +1385,7 @@ export class PeopleArt {
     if (this.tick < m.drop && socket && !m.dog) {
       const half = f.off?.startsWith('leg') ? .2 : f.off?.startsWith('arm') ? .24 : 0, lag = .34 * wring(f, this.tick - 3) + .1 * Math.sin(this.tick * .16); // no wider, or one end of it would go into the neck
       // it keeps the angle it was torn off at, and only then swings round across them
-      const firm = 1 - ease((this.tick - f.tick - KEEP + 24) / 18), torn = 1 - ease((this.tick - f.tick) / 16); joint(M3, socket, 0, 0, .07 * K * firm, .3 * lag, lag - .75 * torn, .1 + .2 * firm + .4 * lag);
+      const firm = 1 - ease((this.tick - f.tick - KEEP + 24) / 18), torn = 1 - ease((this.tick - f.tick) / 16); joint(M3, socket, 0, 0, .02 * K * firm, .3 * lag, lag - .75 * torn, .1 + .2 * firm + .4 * lag);
       return (half ? joint(out, joint(out, M3, half * K, 0, 0, 0, 0, -PI / 2), 0, 0, 0, 0, -PI / 2, 0) : joint(out, M3, 0, -.2 * K, .06, 0, .4, .2)).scale(SV.setScalar(K));
     }
     if (this.tick < m.drop && socket) return joint(out, socket, 0, f.off?.startsWith('arm') ? 0.2 * K : f.off?.startsWith('leg') ? 0.16 * K : 0, 0, 0, f.off?.startsWith('leg') ? PI / 2 : 0).scale(SV.setScalar(K));
@@ -1456,7 +1456,8 @@ export class PeopleArt {
     const turn = Math.atan2(Math.sin(by), Math.cos(by)) * (1 - ease((tick - end) / 22)) * ease((tick - from + 4) / 6);
     if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
     const bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick); bite.back = backed(f, Math.min(tick, end)); bite.yank = f.off ? ease((tick - end + 1) / 4) * (1 - ease((tick - end - 5) / 20)) : 0;
-    const far = muzzle(Math.hypot(dx, dz), f, tick), side = (f.maul!.part === 'body' || f.maul!.part === 'head' ? .18 : f.maul!.part[0] === 'l' ? .27 : .1) * bite.shake;
+    bite.thick = f.maul!.part === 'body' || f.maul!.part === 'head';
+    const far = muzzle(Math.hypot(dx, dz), f, tick), side = (bite.thick ? .18 : f.maul!.part[0] === 'l' ? .21 : .1) * bite.shake;
     bite.at.set(e[12] + Math.sin(aim) * far + Math.cos(aim) * side, e[13] + gripHeight(f, tick), e[14] + Math.cos(aim) * far - Math.sin(aim) * side);
     bite.reach = Math.min(1, (tick - from + 2) / 4) * (1 - ease((tick - end) / 14)); bite.carry = f.off ? ease((tick - end) / 10) : 0;
     return feet;

@@ -1,7 +1,7 @@
 // What the eye catches in the ways to die, on every tick of the staged ones and of real battles.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { indexOf, type Recording } from '../src/game/recording.ts';
 import { fateAt } from '../src/game/view/gore.ts';
 import { battle, depthIn, staged, studio } from './gore.lab.ts';
@@ -44,5 +44,15 @@ test('no leg whips round as somebody goes over a log', async () => {
     const m = seen.get(`${id} #${k}`)!, at = new Vector3().setFromMatrixPosition(m), w = was[k] ??= []; w.push(at); const n = w.length; if (n > 2) { const jerk = at.clone().add(w[n - 3]).addScaledVector(w[n - 2], -2).length(); assert.ok(jerk < .2, `a knee is thrown ${jerk.toFixed(2)} m aside in one tick, ${t - d} after the hit`); }
     for (const y of [0, -.2, -.36]) assert.ok(inside(new Vector3(0, y, 0).applyMatrix4(m)) < .03, `a shin is in the log ${t - d} ticks after the hit`);
   } }
+  s.painter.dispose();
+});
+test('a warg closes its jaws on the shin it bites, keeps hold of it in one place and carries it off between its teeth', async () => {
+  const r = staged(8), [id] = fallen(r)[0], s = await studio(r), f = fateAt(r, id, 1e6)!, warg = f.maul!.by, teeth = s.people.jaws as Map<string, Matrix4>;
+  for (let t = f.maul!.from + 16; t < f.tick + 80; t++) {
+    const seen = s.at(t), head = seen.get(`${warg} #1`)!, jaw = seen.get(`${warg} #3`)!, open = new Matrix4().copy(head).invert().multiply(jaw).elements;
+    const gape = Math.atan2(-open[9], open[10]); assert.ok(gape < 0, `the lower jaw hangs open by ${gape.toFixed(2)}, ${t - f.tick} ticks after the leg came off`);
+    if (t < f.tick) { const y = new Vector3().setFromMatrixPosition(teeth.get(warg)!).applyMatrix4(seen.get(`${id} #9`)!.clone().invert()).y; assert.ok(Math.abs(y + .25) < .07, `the teeth slide along the shin to ${y.toFixed(2)}`); }
+    else if (t > f.tick + 3) assert.ok(new Vector3(0, -.2, 0).applyMatrix4(seen.get(`${id}~ #9`)!).distanceTo(new Vector3().setFromMatrixPosition(teeth.get(warg)!)) < .06, 'the leg hangs beside the mouth');
+  }
   s.painter.dispose();
 });
