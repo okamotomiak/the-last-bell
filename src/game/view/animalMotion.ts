@@ -27,7 +27,7 @@ let air = 0;
 const step = (t: number, a: number, b: number) => { const u = clamp((t - a) / (b - a), 0, 1); air += Math.sin(Math.PI * u); return s(t, a, b); };
 
 /** Dead weight leaves the ground once more as it lands. Metres, by seconds since it began to fall. */
-const jounce = (age: number) => { const u = clamp((age - THUD) / .17, 0, 1); return .06 * Math.sin(Math.PI * u); };
+const jounce = (age: number) => { const u = clamp((age - THUD) / .17, 0, 1); return .07 * Math.sin(Math.PI * u); };
 const limb = (w: Wound) => w.part.startsWith('leg') || w.part.startsWith('arm');
 /** True for a blow that arrives, whatever comes of it. */
 const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple';

@@ -94,7 +94,7 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
 /** Just after the blow that ends it, in seconds: it is jolted back, and staggers on a step. */
 export const LATE = .2;
 /** And how long after that its trunk strikes the ground. */
-export const THUD = .5;
+export const THUD = .58;
 export function linger(p: Pose, rig: BeastRig, age: number) {
   const w = s(age, 0, .1) * (1 - .6 * s(age, LATE + .2, LATE + .7)), h = s(age, 0, .1) * (1 - s(age, LATE + .02, LATE + .36)), u = clamp(age / LATE, 0, 1), on = 1 - s(age, LATE * .8, LATE + .1);
   const jolt = s(age, 0, .05) * (1 - s(age, .09, .34)); p.z -= .14 * jolt; p.pitch -= .2 * jolt; p.neck -= .5 * jolt; p.head -= .5 * jolt; p.headRoll += .3 * jolt; p.twist += .16 * jolt; p.jaw += jolt * (1 - p.jaw);
