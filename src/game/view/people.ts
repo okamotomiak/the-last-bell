@@ -29,7 +29,7 @@ import { fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
-import { bared, pushOut, rideOver, shunned, stepOver, type Trunks } from './overlog.ts';
+import { bared, pushOut, rideOver, shunned, slideOff, stepOver, type Trunks } from './overlog.ts';
 import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, partHeight, type Fate, tossed } from './gore.ts';
 import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
@@ -784,6 +784,8 @@ function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).a
 const OVERHEAD = new THREE.Quaternion(), CHEST = new THREE.Matrix4(), drawn = new THREE.Quaternion();
 /** The sword in its sheath at the left hip, drawn a stretch out of it. */
 const atHip = (out: THREE.Matrix4, bare = 0) => joint(out, PV, .2, .1 + .5 * bare, .1 + .34 * bare, 2.17, -.1, 0);
+/** The empty sheath of the dead comes to lie along the leg as they go over: hung the way it is on the living it would stand up out of whoever lies on his face. */
+const fallenSheath = (out: THREE.Matrix4, K: number) => { const over = 1 - seg(PV.elements[5] / K, .1, .9); return joint(out, PV, .2, .1, .1 - .08 * over, 2.17 - .6 * over, -.1, 0); };
 /** What somebody has in hand, slung on the back out of the way, a sword at the hip. Coming off it, it goes with the hand that has hold of it and turns on the way. */
 function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: string; banner?: unknown }, slung: number, hand: THREE.Matrix4) {
   if (L.right === 'sword') {
@@ -1435,7 +1437,7 @@ export class PeopleArt {
     // a warg's head comes in under the shield and knocks it up and out of its way
     const butted = i === 33 && f.maul && !f.maul.dog, u = ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2 : 6)); this.thrown(M3, LET, (falls ? .25 : butted ? 1.05 : .85) * K, K, i, lay, falls ? .8 : butted ? 1.7 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
     if (i === 33 && this.roof && boardOver(at, M3, this.roof, this.tick, f.at![1] - this.sink, f.at![3], K)) return;
-    at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV);
+    at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV); if (falls && i !== 33) slideOff(at, PV, T, K, u);
   }
   /** Bits of whoever it was, thrown wide and left lying. */
   private chunks(w: Fate, n: number, up = 1.1) {
@@ -1934,7 +1936,7 @@ export class PeopleArt {
     else if (actor) actor.bone(0, PV);
     else this.put(L.torso ?? 'torso', PV, cloth, j);
     pen.bite = bite;
-    this.marks('body', -1, PV, 0.12, 0.44, 0.17);
+    if (!halved) this.marks('body', -1, PV, 0.12, 0.44, 0.17); // the cut is the wound: a stain of its own would hang over the open waist
     for (const x of L.X) {
       if (actor && !wornGear.has(x.s)) continue;
       if (x.s === 'tabard' || x.s === 'apron') pen.bite = hem;
@@ -2198,7 +2200,7 @@ export class PeopleArt {
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
     } else if (L.right && !(code === ANIM.crank)) { if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * (code === ANIM.shoot ? clamp(P[GS], 0, 1.05) : code === ANIM.move ? 1 : 0)); if ((!w.slung || L.right !== 'hammer' || code === ANIM.repair) && !lying?.old) this.put(L.right, lying ? HR : arms, null); pen.bite = bite; }
-    if (L.right === 'sword' && !halved) this.put('scabbard', atHip(M3), null);
+    if (L.right === 'sword' && !halved) this.put('scabbard', down ? fallenSheath(M3, K) : atHip(M3), null);
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);
       pen.tint(CORD);

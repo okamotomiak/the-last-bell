@@ -1,7 +1,7 @@
 // What the eye catches in the ways to die, on every tick of the staged ones and of real battles.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../src/game/recording.ts';
 import { snapped } from '../src/game/view/deaths.ts';
 import { roofOver } from '../src/game/view/crush.ts';
@@ -80,6 +80,18 @@ test('nobody whom a thick log runs down has a shin left standing in it', async (
     const m = seen.get(`${id} #${k}`); if (!m) continue; const key = id + k, deep = Math.max(...[0, -.2, -.36].map(y => inside(new Vector3(0, y, 0).applyMatrix4(m)))); stuck.set(key, deep > .1 ? (stuck.get(key) ?? 0) + 1 : 0); worst = Math.max(worst, stuck.get(key)!);
   } }
   assert.ok(worst < 9, `a shin is in the log for ${worst} ticks`); s.painter.dispose();
+});
+test('nothing sticks in the dead or stands up out of them that is not there: weapon, sheath and stains', async () => {
+  for (const n of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    const r = staged(n), [id, d] = fallen(r)[0], s = await studio(r), land = fateAt(r, id, d + 200)!.landed ?? d; let seen = s.at(d); const line = new Line3(), near = new Vector3();
+    for (let t = d; t <= d + 160; t++) {
+      seen = s.at(t); if (t < land + 7) continue; const trunk = seen.get(`${id} #0`)!; line.set(new Vector3().applyMatrix4(trunk), new Vector3(0, fateAt(r, id, t)!.off === 'head' || fateAt(r, id, t)!.burst ? .45 : .7, 0).applyMatrix4(trunk));
+      for (const [k, m] of seen) if (k.startsWith(id + ' ') && WEAPON.test(k.split(' ')[1])) { const gap = Math.min(...s.points(k.split(' ')[1], m).map(p => line.closestPointToPoint(p, true, near).distanceTo(p))); assert.ok(gap > (t === d + 160 ? .3 : n === 4 ? .15 : .05), `staged ${n}: ${k} is ${gap.toFixed(2)} m from the middle of him ${t - d} ticks after the hit`); }
+    }
+    const sheath = seen.get(`${id} scabbard`); if (sheath) { const up = new Vector3().setFromMatrixColumn(sheath, 2).normalize().y; assert.ok(up < .35, `staged ${n}: his sheath stands up out of him, ${(Math.asin(up) * 57.3).toFixed(0)} degrees`); }
+    if (n === 9) for (const [k, m] of seen) if (k.includes('stain')) assert.fail(`a stain hangs at ${m.elements[13].toFixed(2)} m over the open waist`);
+    s.painter.dispose();
+  }
 });
 test('a falling deck bursts only the heads that are under it', async () => {
   const r = battle('deck-road', 480), s = await studio(r), P = new Float32Array(POSE), hit = [...indexOf(r).down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], slot = indexOf(r).slot.get('plank-1')!, { dims } = r.bodies[slot]; let burst = 0;

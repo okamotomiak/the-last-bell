@@ -105,3 +105,12 @@ export function shunned(m: Matrix4, logs: Trunks) {
     G.set(-e[4], -e[5], -e[6]).normalize(); H.copy(G); const in2 = G.dot(B.normalize()); if (in2 < .35) turn(m, H, G.addScaledVector(B, (.35 - in2) * near));
   }
 }
+/** Whoever comes down on top of what he held does not keep it inside him: it slides out from under his chest and head, on the side it ends up on. `by`: how far that has gone, 0 to 1. */
+export function slideOff(at: Matrix4, trunk: Matrix4, to: Vector3, K: number, by: number) {
+  const R = .24 * K; let far = 0; CHEST.set(0, .4, 0).applyMatrix4(trunk); G.set(to.x - CHEST.x, 0, to.z - CHEST.z).normalize(); HIP.setFromMatrixPosition(trunk); MID.set(0, .75, 0).applyMatrix4(trunk).sub(HIP);
+  for (let i = 0; i < 8; i++) {
+    A.set(0, 0, -.15 + i * .14).applyMatrix4(at).sub(HIP); A.addScaledVector(MID, -Math.min(1, Math.max(0, A.dot(MID) / MID.lengthSq()))); const in2 = R * R - A.lengthSq(); if (in2 <= 0) continue;
+    const u = A.dot(G); far = Math.max(far, Math.sqrt(u * u + in2) - u);
+  }
+  at.elements[12] += G.x * far * by; at.elements[14] += G.z * far * by;
+}

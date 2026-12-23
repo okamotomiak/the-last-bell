@@ -21,6 +21,7 @@ export async function studio(r: Recording) {
   people.loosePart = function (...a: unknown[]) { const was = who; who += '~'; const x = loosePart.apply(this, a); who = was; return x; };
   const note = (what: string, m: Matrix4) => { if (people.rehearsing) return; let k = `${who} ${what}`; while (seen.has(k)) k += "'"; seen.set(k, m.clone()); };
   people.put = function (s: string, m: Matrix4, ...x: unknown[]) { note(s, m); return put.call(this, s, m, ...x); };
+  { const { stain } = people.b, was = stain.put; stain.put = function (m: Matrix4) { note('stain', m); return was.call(this, m); }; } // laid on without people.put
   for (const a of Object.values(people.actors) as any[]) if (a.bone) { const { bone } = a; a.bone = function (i: number, m: Matrix4, ...x: unknown[]) { note('#' + i, m); return bone.call(this, i, m, ...x); }; }
   return { painter: w.painter, people, at(tick: number) { seen.clear(); w.see(tick); return seen; }, points(shape: string, m: Matrix4) { const g = people.b[shape.replaceAll("'", '')].mesh.geometry.attributes.position; return Array.from({ length: g.count }, (_, i) => new Vector3().fromBufferAttribute(g, i).applyMatrix4(m)); } };
 }
