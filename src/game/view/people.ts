@@ -1464,9 +1464,9 @@ export class PeopleArt {
   /** A warg that has a leg pulls it out from under them: on their back in half a second, however long the battle takes to tip them, and the rest of the way with it once the leg is off.
       One that has an arm drags them over onto the side of that arm. Whoever is down stays down, also when the battle still has them half on their feet. */
   private felled(feet: THREE.Matrix4, floor: number, f: Fate, K: number) {
-    const m = f.maul; if (!m || m.dog || m.part === 'body' || m.part === 'head') return feet; const end = f.off ? f.tick : m.from + WRING, e = feet.elements, arm = m.part[0] === 'a', up = e[5] / Math.hypot(e[4], e[5], e[6]);
+    const m = f.maul; if (!m || m.dog || m.part === 'body' || m.part === 'head') return feet; const arm = m.part[0] === 'a';
     const held = Math.sin((f.at?.[3] ?? 0) + (m.part[3] === 'L' ? PI / 2 : -PI / 2) - m.toward) < 0 ? -1 : 1;
-    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from - (arm ? 1 : 3), m.from + 28) * Math.max(1 - seg(this.tick, end + 15, end + 70), seg(up, 0, .2) * (1 - seg(this.tick, end + 60, end + 150))), arm);
+    return this.tipped(feet, floor, K, m.toward + (arm ? held * 1.8 : PI), seg(this.tick, m.from - (arm ? 1 : 3), m.from + 28) /* for good: the way the battle has them lie is up to half a turn from this, and nothing is there to turn them any more */, arm);
   }
   /** Laid down by this much, the head towards `a`. */
   private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number, /** straight that way, whatever the battle does with them */ held = false) {

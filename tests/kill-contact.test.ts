@@ -588,6 +588,13 @@ test('what is torn off or dropped beside rock falls in front of it and does not 
   }
 });
 
+test('nobody goes on turning on the ground once the jaws have let go of him', () => {
+  for (const part of ['legL', 'legR', 'armL', 'armR'] as const) for (const yaw of [0, 1.2, -1.2, 2.4]) {
+    const { r, f } = when(T => { const r = bitten(part)(T); for (const fr of r.frames) { const q = AX(0, 1, 0, yaw).multiply(new Quaternion(fr.xf[3], fr.xf[4], fr.xf[5], fr.xf[6])); [fr.xf[3], fr.xf[4], fr.xf[5], fr.xf[6]] = [q.x, q.y, q.z, q.w]; } return r; }, f => f.off === part), s = studio(r), way = (t: number) => { const e = s.at(t).get('a torso')!.elements; return Math.atan2(e[4], e[6]); };
+    for (let t = f.tick - 90; t < f.tick + 40; t++) s.at(t); const from = way(f.tick + 40);
+    for (let t = f.tick + 41; t < f.tick + 170; t++) { const d = way(t) - from, turn = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); assert.ok(turn < .26, `${part}, ${yaw}: ${(turn * 57.3).toFixed(0)} degrees round, ${t - f.tick} ticks after`); }
+  }
+});
 test('crunch, bone and cry come as the teeth are on the shin, not before', () => {
   const { r, t: T, f } = when(bitten('legL'), f => f.off === 'legL'), s = studio(r), people = s.p.people as never as { jaws: Map<string, Matrix4> }; let on = 0;
   for (let t = T - 30; t < T + 12 && !on; t++) { const seen = s.at(t), shin = seen.get('a shin 2')!, maw = spot(people.jaws.get('b')!); if (t >= T && Math.min(...[0, -.2, -.42].map(y => spot(shin, 0, y).distanceTo(maw))) < .2) on = t; }
