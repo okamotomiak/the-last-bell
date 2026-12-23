@@ -310,7 +310,7 @@ export function behind(P: Float32Array, type: string, d: Duel, k: number, yaw: n
     if (over > 0) { P[BX] -= x * over; P[BZ] -= z * over; }
   }
   // Never into the own chest: from there the arm gives no further.
-  P[BZ] = Math.max(P[BZ], .21);
+  P[BZ] = Math.max(P[BZ], .21 + .2 * Math.abs(Math.sin(P[BW])));
   // The board covers the face, it does not cut into it: lean less rather than put the head through.
   const cw = Math.cos(P[BW]), sw = Math.sin(P[BW]), top = P[BY] + size[1] * Math.cos(P[BP]) - 1.36;
   if (top > 0) { const lack = .66 * Math.sin(P[TP]) * cw + .3 - (P[BX] * sw + P[BZ] * cw + .3 * P[BP]); if (lack > 0) P[TP] -= Math.min(.6, lack / .66) * Math.min(1, top * 8); }

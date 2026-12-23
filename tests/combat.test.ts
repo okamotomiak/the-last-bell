@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { behind } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
+import { BO, BW, BZ, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -164,4 +166,9 @@ test('a knight on guard holds the sword low and forward, point at the enemy, and
   assert.ok(seen > 60 && good / seen > .5, `on guard for ${good} of ${seen} ticks`);
   assert.ok(inside > 1, 'the sword went into the knight: ' + inside.toFixed(2));
   s.p.dispose();
+});
+
+test('a shield knocked aside does not pull its hand into the chest', () => {
+  const at = (yaw: number) => { const P = new Float32Array(newWalk().pose.length); P[BO] = 1; P[BZ] = .1; P[BW] = yaw; behind(P, 'guard', { walls: new Float32Array(18).fill(9) } as never, 1, 0, 0, 0); return P[BZ]; };
+  assert.ok(Math.abs(at(0) - .21) < 1e-6 && at(1.06) > .35 && at(-1.06) > .35, `the board is ${at(1.06)} m ahead`);
 });
