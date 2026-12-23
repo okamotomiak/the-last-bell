@@ -268,6 +268,18 @@ test('three men swept away by the same log do not dive alike, and none of them l
   const all = ['a', 'c', 'd'].map(id => limbs(id, T + 14)); for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) { const apart = all[i].reduce((n, p, k) => n + p.distanceTo(all[j][k]), 0) / 4; assert.ok(apart > .3, `${i} and ${j} hold their limbs ${apart} m from alike`); }
   for (let t = T + 14; t < T + 44; t++) s.at(t); const seen = s.at(T + 44); for (const id of ['a', 'c', 'd']) for (const k of ['shin', 'shin 2']) { const y = spot(seen.get(`${id} ${k}`)!, 0, -.38).y; assert.ok(y < .32, `the foot of ${id} is ${y} m up`); }
 });
+test('the leg a warg does not have keeps clear of its snout, and whoever it has by the arm is on the ground before the hard shakes', () => {
+  for (const part of ['legL', 'legR'] as const) {
+    const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws; let near = 9;
+    for (let t = T - 20; t < f.tick; t++) { const m = s.at(t).get(part === 'legL' ? 'a shin' : 'a shin 2')!, snout = spot(jaws.get('b')!); if (t > T + 18) for (let y = 0; y < .4; y += .08) near = Math.min(near, spot(m, 0, -y).distanceTo(snout)); }
+    assert.ok(near > .1, `held by the ${part} the other leg comes within ${near} m of the teeth`);
+  }
+  const { r, t: T } = when(bitten('armL'), f => f.off === 'armL'), s = studio(r); for (let t = T - 5; t < T + 26; t++) s.at(t); const y = spot(s.at(T + 26).get('a torso')!, 0, .3).y; assert.ok(y < .32, `the chest is still ${y} m up`);
+});
+test('a shield knocked up by a warg comes down flat and never stands on its point', () => {
+  const { r, t: T, f } = when(bitten('legR', 'footman'), f => f.off === 'legR'), s = studio(r), flat = (t: number) => new Vector3(0, 0, 1).transformDirection(s.at(t).get('a round')!).y; let low = 0;
+  for (let t = T - 5; t < f.tick; t++) { const m = s.at(t).get('a round')!; if (t > T + 12 && spot(m).y < 1) { low++; assert.ok(flat(t) > .9, `it stands on edge ${spot(m).y} m up`); } } assert.ok(low > 10);
+});
 test('whoever a warg holds goes down on the ground with it, is dragged along and fights, and what it tears off is in its teeth at once', () => {
   for (const part of ['legL', 'armL', 'armR'] as const) {
     const { r, t: T, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, arm = part[0] === 'a', limb = `a ${arm ? 'fore' : 'shin'}${part[3] === 'L' ? ' 2' : ''}`; let least = 9, most = -9;
