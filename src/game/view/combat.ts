@@ -259,8 +259,8 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
     const z = clamp(half - .04 - .2 * give - .1 * jolt, .27, .66);
     // Too late or too low against a blow that gets through.
     shield(up, .05, (tower ? .97 : 1.18 + d.height / k) - .05 * give, z, (tower ? -.08 : -.14) - .2 * give - .32 * jolt, .04 + (.26 * give + .22 * jolt) * side);
-    const late = hit && !d.paw ? up * seg(tick - known!.tick, -8, 1) : 0;
-    if (late) shield(late, e.bash ? .06 : .36, tower ? .84 : .96, z - .1, .04, e.bash ? .42 : .95);
+    const late = hit && !d.paw ? Math.max(up, .9 * (1 - seg(tick - known!.tick, 9, 18))) * seg(tick - known!.tick, -14, -5) : 0;
+    if (late) shield(late, e.bash ? .06 : tower ? .5 : .44, tower ? .84 : .96, z - (tower && !e.bash ? .2 : .1), .04, e.bash ? .42 : tower ? .85 : 1.2);
     // A blade that takes them apart beats the board down first and goes over the top of it.
     if (d.cloven) shield(up * seg(tick - known!.tick, -18, -8), .36, Math.min(tower ? .84 : .96, d.cloven / k - .42), z - .06, .6, .5);
   } else if (parry && up > 0) {
