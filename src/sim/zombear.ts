@@ -26,7 +26,7 @@ export interface Climb { via: V3[]; legs: Leg[]; yaw: number }
 interface Face { a: number; b: number; c: number; dir: number }
 export type ClawLink = NavLink & Climb & { tops: [cell: number, height: number][] };
 
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], ROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
 /** Someone it hunts: living people, whoever they are. Not beasts, and nobody who is indoors. */
 export const human = (o: Person) => o.side === 'home' && !o.b.animal && o.type !== 'warg' && !o.b.gone && o.hp > 0 && o.state !== 'down' && !o.mem.hidden;
 const flat = (u: Person, o: { x: number; z: number }) => Math.hypot(o.x - u.x, o.z - u.z);
@@ -35,13 +35,15 @@ const near = (us: Units, u: Person, o: Person) => Math.hypot(o.x - u.x, o.z - u.
 /** Every wall face of the yard, the way it stands now. Shared by all bears and looked over again only when something moved. */
 class Walls {
   private at = -1; private n: Nav; private from = new Map<number, Face[]>();
+  /** Cells with something solid less than half a metre off. It is broad and long, so it goes round a corner with room to spare. */ tight: Uint8Array;
   g: Float32Array; prev: Int32Array; seen: Int32Array; shut: Int32Array; mark: Int32Array; run = 0;
-  constructor(n: Nav) { this.n = n; const k = n.n * 2; this.g = new Float32Array(k); this.prev = new Int32Array(k); this.seen = new Int32Array(k); this.shut = new Int32Array(k); this.mark = new Int32Array(k); }
+  constructor(n: Nav) { this.n = n; const k = n.n * 2; this.g = new Float32Array(k); this.prev = new Int32Array(k); this.seen = new Int32Array(k); this.shut = new Int32Array(k); this.mark = new Int32Array(k); this.tight = new Uint8Array(k); }
   faces(tick: number) {
     if (tick === this.at) return this.from;
     this.at = tick; this.from.clear(); const n = this.n, H = n.height, B = n.blocked[1], put = (f: Face) => { const l = this.from.get(f.a); if (l) l.push(f); else this.from.set(f.a, [f]); };
     for (let a = 0; a < n.n * (n.tall ? 2 : 1); a++) {
-      if (B[a]) continue; const o = a % n.n, i = o % n.w, j = (o / n.w) | 0;
+      this.tight[a] = 0; if (B[a]) continue; const o = a % n.n, i = o % n.w, j = (o / n.w) | 0;
+      for (const [x, z] of ROUND) { const q = i + x, w = j + z; if (q >= 0 && w >= 0 && q < n.w && w < n.d) { const m = n.lift(a, w * n.w + q); if (B[m] && H[m] > -.3) { this.tight[a] = 1; break; } } }
       for (let d = 0; d < 4; d++) {
         const [dx, dz] = DIRS[d]; let c = a, roof = a < n.n && n.tall && H[a + n.n] > -9 ? H[a + n.n] : 99;
         for (let k = 1; k <= 7; k++) {
@@ -96,7 +98,7 @@ function claws(us: Units, f: Face, next: Face | null): ClawLink {
 /** Looks for the nearest person from here over ground and walls, in one sweep, and stays with the one it has unless another is clearly nearer. */
 function search(us: Units, u: Person) {
   const S = us.sim, n = S.nav, W = wallsOf(us), faces = W.faces(S.navChangedAt), run = ++W.run, { g, prev, seen, shut, mark } = W, B = n.blocked[1], H = n.height;
-  let s = us.cell(u); if (s < 0) return null; if (B[s]) s = n.nearestFree(s, 1);
+  let s = us.cell(u); if (s < 0) return null; if (B[s] || Math.abs(H[s] - us.feet(u)) > .8) s = ledge(us, u) ?? n.nearestFree(s, 1);
   mark.fill(0); const people = us.list.filter(human), around = (x: number, z: number, y: number, r: number, id: number) => {
     const k = Math.ceil(r / CELL), c = n.cell(x, z); if (c < 0) return; const ci = c % n.w, cj = (c / n.w) | 0;
     for (let j = Math.max(0, cj - k); j <= Math.min(n.d - 1, cj + k); j++) for (let i = Math.max(0, ci - k); i <= Math.min(n.w - 1, ci + k); i++) {
@@ -108,16 +110,18 @@ function search(us: Units, u: Person) {
   people.forEach((o, i) => around(o.x, o.z, us.feet(o), CLAWS.reach - .4, i + 1));
   const bell = us.objective(u); if (!people.length) around(bell[0], bell[2], bell[1], 1.05, 1);
   // other bears' holds and the zombies' pile are left alone while there is another place
-  const taken = us.list.filter(o => o !== u && o.type === 'zombear' && o.route && !o.b.gone && o.hp > 0).map(o => o.route!.via[0]);
+  const taken = us.list.filter(o => o !== u && o.type === 'zombear' && (o.climb || o.route) && !o.b.gone && o.hp > 0).flatMap(o => { const { via } = (o.climb?.link ?? o.route) as ClawLink; return [via[0], via[via.length - 1]]; });
+  const rivals = us.list.filter(o => o !== u && o.type === 'zombear' && o.state === 'fight' && o.hp > 0), full = (c: number) => { const x = n.x(c), z = n.z(c); return rivals.some(o => Math.abs(us.feet(o) - H[c]) < 1 && Math.hypot(...off(o, x, z)) < WIDE) ? 8 : 0; };
   const heap: number[] = [], key: number[] = [], push = (c: number, f: number) => { let i = heap.length; heap.push(c); key.push(f); while (i) { const p = (i - 1) >> 1; if (key[p] <= f) break; heap[i] = heap[p]; key[i] = key[p]; i = p; } heap[i] = c; key[i] = f; };
   const pop = () => { const top = heap[0], c = heap.pop()!, f = key.pop()!, L = heap.length; if (L) { let i = 0; for (;;) { let l = 2 * i + 1; if (l >= L) break; if (l + 1 < L && key[l + 1] < key[l]) l++; if (key[l] >= f) break; heap[i] = heap[l]; key[i] = key[l]; i = l; } heap[i] = c; key[i] = f; } return top; };
   const relax = (c: number, m: number, w: number) => { const f = g[c] + w; if (shut[m] !== run && (seen[m] !== run || f < g[m])) { seen[m] = run; g[m] = f; prev[m] = c; push(m, f); } };
-  let first = -1, mine = -1, closest = s, cd = Infinity;
+  let first = -1, mine = -1, closest = s, cd = Infinity, bank = s, bd = Infinity; const beat = prowl(us, u, bell);
   g[s] = 0; prev[s] = -1; seen[s] = run; push(s, 0);
   while (heap.length) {
     const c = pop(); if (shut[c] === run) continue; shut[c] = run;
     if (first >= 0 && (old < 0 || g[c] > g[first] / NEARER.share + NEARER.cells)) break;
     const far = Math.hypot(n.x(c) - bell[0], n.z(c) - bell[2]); if (far < cd) { cd = far; closest = c; }
+    if (beat) { const d = Math.hypot(n.x(c) - beat[0], n.z(c) - beat[1]); if (d < bd) { bd = d; bank = c; } }
     const k = mark[c];
     if (k) {
       const o = people[k - 1];
@@ -125,7 +129,7 @@ function search(us: Units, u: Person) {
     }
     const o = c % n.n, i = o % n.w, j = (o / n.w) | 0, step = (di: number, dj: number) => { if (i + di < 0 || j + dj < 0 || i + di >= n.w || j + dj >= n.d) return -1; const m = n.lift(c, (j + dj) * n.w + i + di); return n.passable(c, m, 1) ? m : -1; };
     const l = step(-1, 0), r = step(1, 0), a = step(0, -1), b = step(0, 1);
-    for (const m of [l, r, a, b]) if (m >= 0) relax(c, m, 1 + n.crowd[m % n.n] * .5);
+    for (const m of [l, r, a, b]) if (m >= 0) relax(c, m, 1 + n.crowd[m % n.n] * .5 + W.tight[m] * .8 + full(m));
     if (l >= 0 && a >= 0) { const m = step(-1, -1); if (m >= 0) relax(c, m, 1.4142); } if (r >= 0 && a >= 0) { const m = step(1, -1); if (m >= 0) relax(c, m, 1.4142); }
     if (l >= 0 && b >= 0) { const m = step(-1, 1); if (m >= 0) relax(c, m, 1.4142); } if (r >= 0 && b >= 0) { const m = step(1, 1); if (m >= 0) relax(c, m, 1.4142); }
     for (const f of faces.get(c) ?? []) {
@@ -133,9 +137,60 @@ function search(us: Units, u: Person) {
       relax(c, f.b, 8 + (H[f.c] - H[f.a]) * 9 + (H[f.c] - H[f.b]) * 5 + (taken.some(p => Math.hypot(p[0] - x, p[2] - z) < 1.3) ? 30 : 0) + (Math.hypot(Number(u.mem.badX ?? 1e6) - x, Number(u.mem.badZ ?? 0) - z) < 1.5 ? 60 : 0) + (us.horde?.near(x, z) ? 60 : 0));
     }
   }
-  const ok = first >= 0 || cd < 1.2; if (first < 0 && ok) first = closest;
+  const ok = first >= 0 || cd < 1.2; if (first < 0 && ok) first = closest; if (!ok && beat) closest = bank;
   const end = mine >= 0 ? mine : first >= 0 ? first : closest, cells: number[] = []; for (let c = end; c >= 0; c = prev[c]) cells.push(c); cells.reverse();
   return { prey: first >= 0 && people.length ? people[mark[end] - 1] ?? null : null, cells, ok, faces };
+}
+/** The nearest place to stand at the height of its own feet, for one that hangs half over an edge. */
+function ledge(us: Units, u: Person) {
+  const n = us.sim.nav, feet = us.feet(u); let best: number | undefined, bd = .9;
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const x = u.x + i * CELL, z = u.z + j * CELL, c = n.cell(x, z) < 0 ? -1 : n.node(x, z, feet); if (c < 0 || n.blocked[1][c] || Math.abs(n.height[c] - feet) > .5) continue; const d = Math.hypot(n.x(c) - u.x, n.z(c) - u.z); if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+/** With no way in it does not stand still: it goes up and down the edge of the water, or whatever stops it. Where to, this time. */
+function prowl(us: Units, u: Person, bell: V3): [number, number] | null {
+  const m = u.mem; if (!m.lost) { m.beat = 0; return null; }
+  if (!m.beat) { if (Math.hypot(u.vx, u.vz) > .4) return null; m.beat = us.sim.tick; m.beatX = u.x; m.beatZ = u.z; }
+  const x = Number(m.beatX), z = Number(m.beatZ), d = Math.hypot(x - bell[0], z - bell[2]) || 1, k = (Math.floor((us.sim.tick - Number(m.beat)) / 330) % 2 ? -8 : 8) * (u.i % 2 ? 1 : -1);
+  return [x - (z - bell[2]) / d * k, z + (x - bell[0]) / d * k];
+}
+/** The angle between two of them at the same person, in radians. */
+const APART = 1.5;
+/** Half its length without the head, and the width it needs for itself. */
+const LONG = .8, WIDE = 1.05;
+/** From the nearest spot of its back to a point. */
+function off(o: Person, x: number, z: number): [number, number] { const s = Math.sin(o.yaw), c = Math.cos(o.yaw), k = clamp((x - o.x) * s + (z - o.z) * c, -LONG, LONG); return [x - o.x - s * k, z - o.z - c * k]; }
+/** Which way it gives, in metres per second: off the back of another bear, away from the edge it stands on, and out of the face of the one it mauls. */
+export function room(us: Units, u: Person): [number, number] {
+  const n = us.sim.nav, feet = us.feet(u); let x = 0, z = 0;
+  for (const o of us.list) if (o !== u && o.type === 'zombear' && !o.b.gone && o.hp > 0 && !o.climb && o.state !== 'fallen' && Math.abs(us.feet(o) - feet) < 1 && Math.hypot(o.x - u.x, o.z - u.z) < 2 * LONG + WIDE) {
+    // two after the same person come at them from different sides, so that their heads never meet
+    if (u.mem.prey && u.mem.prey === o.mem.prey) {
+      const q = us.find(String(u.mem.prey)); if (q) { const ax = u.x - q.x, az = u.z - q.z, bx = o.x - q.x, bz = o.z - q.z, d = Math.hypot(ax, az), t = wrap(Math.atan2(ax, az) - Math.atan2(bx, bz)); if (d < 4 && d > .5 && Math.hypot(bx, bz) < 4 && Math.abs(t) < APART) { const f = (APART - Math.abs(t)) * 2 * (Math.abs(t) < .02 ? u.lean : Math.sign(t)); x += az / d * f; z -= ax / d * f; } }
+    }
+    // the closest two spots of the two backs, near enough: from each end and the middle of this one
+    let best = WIDE, bx = 0, bz = 0; for (const k of [-LONG, 0, LONG]) { const [a, b] = off(o, u.x + Math.sin(u.yaw) * k, u.z + Math.cos(u.yaw) * k), d = Math.hypot(a, b); if (d < best) { best = d; bx = a; bz = b; } }
+    for (const k of [-LONG, 0, LONG]) { const [a, b] = off(u, o.x + Math.sin(o.yaw) * k, o.z + Math.cos(o.yaw) * k), d = Math.hypot(a, b); if (d < best) { best = d; bx = -a; bz = -b; } }
+    if (best >= WIDE) continue; if (best < .05) { bx = Math.cos(u.yaw) * u.lean; bz = -Math.sin(u.yaw) * u.lean; best = 1; }
+    // the one with its teeth in somebody stands its ground
+    const f = (WIDE - best) / WIDE * (u.state === 'fight' && o.state !== 'fight' ? 1 : 4.5); x += bx / best * f; z += bz / best * f;
+  }
+  if (us.high(u)) { x = z = 0; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, s = Math.sin(a), c = Math.cos(a); for (const r of [.2, .4]) { const q = n.cell(u.x + s * r, u.z + c * r); if (q < 0 || Math.abs(n.height[n.node(u.x + s * r, u.z + c * r, feet)] - feet) > .6) { x -= s * .3; z -= c * .3; } } } }
+  else {
+    // its rump swings wide: away from the wall it would swing into
+    const s = Math.sin(u.yaw), c = Math.cos(u.yaw), rx = u.x - s * 1.05, rz = u.z - c * 1.05; let a = 0, b = 0;
+    for (let k = 0; k < 8; k++) { const i = Math.sin(k * Math.PI / 4), j = Math.cos(k * Math.PI / 4), q = n.cell(rx + i * .45, rz + j * .45); if (q >= 0 && n.height[q] > feet + .5) { a -= i; b -= j; } }
+    const l = Math.hypot(a, b); if (l) { const f = 4 - Math.min(0, (x * a + z * b) / l); x += a / l * f; z += b / l * f; }
+  }
+  if (u.state === 'fight' && u.face && !us.high(u)) { const dx = u.x - u.face[0], dz = u.z - u.face[2], d = Math.hypot(dx, dz) || 1, f = clamp((KEEP - d) * 3, 0, 1), away = Math.max(0, (x * dx + z * dz) / d) * clamp((d - KEEP) * 5, 0, 1); x += dx / d * (f - away); z += dz / d * (f - away); } // round its prey, not away from it
+  return [x, z];
+}
+/** How near its middle comes to the one it mauls. Its head and paws do the rest. */
+const KEEP = 1.2;
+/** Whether a straight line leaves it room at the corners. Otherwise it keeps to the way it planned. */
+export function wide(us: Units, a: number, b: number) {
+  const n = us.sim.nav, { tight } = wallsOf(us), x = n.x(a), z = n.z(a), dx = n.x(b) - x, dz = n.z(b) - z, k = Math.ceil(Math.hypot(dx, dz) / CELL); let c = a;
+  for (let i = 1; i <= k; i++) { c = n.lift(c, n.cell(x + dx * i / k, z + dz * i / k)); if (tight[c]) return false; } return true;
 }
 /** Plans its way and keeps the first stretch: on foot to the first wall, and the climb that begins there. */
 function track(us: Units, u: Person) {
@@ -153,7 +208,7 @@ export function zombearBrain(us: Units, u: Person) {
   const S = us.sim, m = u.mem, t = S.tick; if (u.state !== 'capture') { u.pose = ANIM.move; u.poseT = 0; } u.face = null;
   let prey = m.prey ? us.find(String(m.prey)) : undefined; if (prey && !human(prey)) { prey = undefined; m.prey = null; m.scan = 0; }
   // a beast that has just bitten it gets its answer, and nothing else distracts it
-  const beast = t - Number(m.stung ?? -999) < 3 * HZ ? us.find(String(m.beast)) : undefined, reach = (o: Person) => near(us, u, o) <= CLAWS.reach && S.shots.sees(us.at(u), us.at(o)), foe = [prey, beast].find(o => o && !o.b.gone && o.hp > 0 && reach(o));
+  const beast = t - Number(m.stung ?? -999) < 3 * HZ ? us.find(String(m.beast)) : undefined, far = CLAWS.reach + (m.swung === t - 1 ? .2 : 0) /* a blow once begun follows them a step */, reach = (o: Person) => near(us, u, o) <= far && S.shots.sees(us.at(u), us.at(o)), foe = [prey, beast].find(o => o && !o.b.gone && o.hp > 0 && reach(o));
   if (foe) {
     if (u.cap > 0) us.letGo(u); us.go(u, null); us.root(u); u.path = []; u.route = undefined; u.face = us.at(foe); m.scan = Math.min(Number(m.scan), t + 6);
     us.note(u, 'fight', `Mauling ${us.name(foe)}`);
@@ -164,10 +219,12 @@ export function zombearBrain(us: Units, u: Person) {
   if (S.tick % 12 === u.i % 12) alarm(us, u);
   const R = u.route, foot = R?.via[0];
   if (R && foot && u.hold < 5 && Math.hypot(foot[0] - u.x, foot[2] - u.z) < .42 && Math.abs(foot[1] - us.feet(u)) < .6) {
-    if (us.list.some(o => o !== u && o.climb && Math.min(...o.climb.link.via.map(p => Math.hypot(p[0] - foot[0], p[2] - foot[2]))) < 1.15)) { us.root(u, 4); u.face = R.via[1]; return us.note(u, 'wait', 'Waiting for room on the wall'); }
+    if (us.list.some(o => o !== u && o.climb && [foot, R.via[R.via.length - 1]].some(f => o.climb!.link.via.some(p => Math.hypot(p[0] - f[0], p[2] - f[2]) < 1.15)))) {
+      if (!m.queued || t - Number(m.queuedAt) > 90) m.queued = t; m.queuedAt = t; if (t - Number(m.queued) > 80) { m.badX = foot[0]; m.badZ = foot[2]; m.queued = m.scan = 0; } // too long: another place, even a longer way
+      us.root(u, 4); u.face = R.via[1]; return us.note(u, 'wait', 'Waiting for room on the wall'); }
     u.climb = { link: R, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', prey ? `Climbing after ${us.name(prey)}` : 'Climbing to the bell'); regrip(us, u); return;
   }
-  if (prey) us.note(u, 'seek', `Hunting ${us.name(prey)}`); else us.note(u, m.lost ? 'wait' : 'seek', m.lost ? 'Finds no way in' : 'Nobody it can reach, going for the bell');
+  if (prey) us.note(u, 'seek', `Hunting ${us.name(prey)}`); else us.note(u, m.lost ? 'wait' : 'seek', m.lost ? 'Finds no way in, prowling outside' : 'Nobody it can reach, going for the bell');
 }
 /** The climb as the replay needs it. Told again when a new recording starts halfway up. */
 export function regrip(us: Units, u: Person) { const l = u.climb!.link as ClawLink; us.sim.emit('climb', u.id, `${label(u.id)} went ${l.legs.includes('up') ? 'up' : 'down'} the wall with its claws`, us.at(u), { claws: { via: l.via, legs: l.legs, yaw: l.yaw } }); }
@@ -184,10 +241,10 @@ function alarm(us: Units, u: Person) {
   for (const o of us.list) if (human(o) && dist([o.x, o.y, o.z], [u.x, u.y, u.z]) < 6 && !o.mem[`saw ${u.id}`]) { o.mem[`saw ${u.id}`] = 1; us.fright(o, 1.3, 'beast'); }
 }
 
-/** Metres per second, d along one leg of a climb with `left` still to go. Down the last stretch it lets go. */
+/** Metres per second, d along one leg of a climb with `left` still to go. Down the last stretch it lets go, and it takes a moment to gather itself where it lands. */
 export function pull(leg: Leg, d: number, left: number, gravity: number) {
   const heave = .5 + Math.sin(Math.PI * d / HEAVE) ** 2, fall = leg === 'down' && left < CLAWS.drop ? Math.sqrt(CLAWS.down ** 2 + 2 * gravity * (CLAWS.drop - left)) : 0;
-  return leg === 'up' ? CLAWS.up * heave : leg === 'down' ? fall || CLAWS.down * heave : leg === 'to' || leg === 'away' ? 2.4 : CLAWS.over * (leg === 'top' ? 1.6 : 1);
+  return leg === 'up' ? CLAWS.up * heave : leg === 'down' ? fall || CLAWS.down * heave : leg === 'to' ? 2.4 : leg === 'away' ? Math.min(2.4, .4 + 4.5 * d) : CLAWS.over * (leg === 'top' ? 1.6 : 1);
 }
 /** One tick on the wall. Its middle follows the climb, and only the wall that is still there holds it. */
 export function claw(us: Units, u: Person) {
@@ -212,8 +269,8 @@ export function stung(us: Units, u: Person, by: string, kind: Harm) {
 }
 /** How much of its speed it dares to use: slower along the top of a wall, and it brakes where the way ends. */
 export function footing(us: Units, u: Person, here: number) {
-  const n = us.sim.nav, end = u.path[u.path.length - 1], up = here >= 0 && n.height[here] > .9 ? .62 : 1; if (u.ok || end === undefined) return up;
-  return Math.min(up, .12 + Math.hypot(n.x(end) - u.x, n.z(end) - u.z) * .45);
+  const n = us.sim.nav, end = u.path[u.path.length - 1], up = here >= 0 && n.height[here] > .9 ? .62 : u.mem.beat ? .5 : 1; if (end === undefined || u.ok && (up === 1 || !u.route)) return up;
+  return Math.min(up, .12 + Math.hypot(n.x(end) - u.x, n.z(end) - u.z) * (u.mem.beat ? .9 : .45));
 }
 /** Falls hurt it. It counts from the highest point since it last had ground under it. */
 export function landing(us: Units, u: Person) {

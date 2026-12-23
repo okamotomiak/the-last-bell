@@ -5,6 +5,8 @@ import { BEAR, creatures } from '../src/sim/armies.ts';
 import { fallHurts, human, type ClawLink } from '../src/sim/zombear.ts';
 import { HZ, type Exchange } from '../src/sim/tune.ts';
 import { bench, blank, stock } from '../src/game/designer.ts';
+import { newSurvival, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
+import { PLANS, shop } from './survival.lab.ts';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import type { Person } from '../src/sim/units.ts';
 
@@ -189,4 +191,36 @@ test('it dies in a pit or in fire like anybody else', () => {
 test('a recording that starts halfway up still knows the climb', () => {
   const { s, u } = hanging();
   try { s.restart(); const d = s.drain(), e = d.events.find(e => e.id === u.id && e.claws); assert.ok(e, 'the new recording does not say where its claws are'); assert.deepEqual(e.claws!.legs, link(u)!.legs); } finally { s.free(); }
+});
+
+/** Metres between the backs of two bears, from the shoulders to the hips. */
+function between(a: Person, b: Person) {
+  const one = (o: Person, x: number, z: number) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw), k = Math.max(-.8, Math.min(.8, (x - o.x) * s + (z - o.z) * c)); return Math.hypot(x - o.x - s * k, z - o.z - c * k); };
+  let d = 9; for (let k = -.8; k < .81; k += .2) d = Math.min(d, one(b, a.x + Math.sin(a.yaw) * k, a.z + Math.cos(a.yaw) * k), one(a, b.x + Math.sin(b.yaw) * k, b.z + Math.cos(b.yaw) * k)); return d;
+}
+test('two bears after the same person keep out of each other', () => {
+  const bp = D('timber', []); man(bp, 'guard', 0, -5); const { s, u } = scene(bp, -.5, 4, {}, s => { s.units.recruit('zombear', .5, 4); });
+  try {
+    const [a, b] = s.units.list.filter(o => o.type === 'zombear'), g = s.units.find('guard-1')!; g.maxHp = g.hp = 60; let near = 0, both = 0, inside = 0;
+    run(s, 900, () => { if (g.hp < 20) return true; if (s.tick > 125 && a.state !== 'fallen' && b.state !== 'fallen') { near++; if (between(a, b) < .6) inside++; if (a.state === 'fight' && b.state === 'fight') both++; } return false; });
+    assert.ok(both > 60, `only ${both} ticks at it together`); assert.ok(inside < near * .06, `inside each other ${inside} of ${near} ticks`); assert.equal(u.type, 'zombear');
+  } finally { s.free(); }
+});
+
+test('with water all round the yard it goes up and down the bank', () => {
+  const bp = D('timber', []); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 6, { moats: [{ x0: -10, x1: 10, z0: 1.5, z1: 3 }] });
+  try { run(s, 240); let lo = 9, hi = -9, still = 0; run(s, 900, () => { lo = Math.min(lo, u.x); hi = Math.max(hi, u.x); if (Math.hypot(u.vx, u.vz) < .15) still++; return false; }); assert.equal(u.mem.lost, 1); assert.ok(u.z > 3); assert.ok(hi - lo > 2, `only ${(hi - lo).toFixed(1)} m of the bank`); assert.ok(still < 500, `stood still ${still} of 900 ticks`); }
+  finally { s.free(); }
+});
+
+test('it goes round the end of a wall with room for its flanks', () => {
+  const bp = D('timber', stones(9)); man(bp, 'archer', -1, -5.2); const { s, u } = scene(bp, -3.6, 3.5, { terrain: [] });
+  try { let least = 9; run(s, 500, () => { if (!u.climb && u.state !== 'fight') least = Math.min(least, Math.hypot(Math.max(0, Math.abs(u.x) - 3.57), Math.max(0, Math.abs(u.z + 2.4) - .25))); return u.state === 'fight'; }); assert.equal(u.state, 'fight'); assert.ok(u.z < -2.7); assert.ok(least > .55, `its middle passed ${least.toFixed(2)} m from the stones`); }
+  finally { s.free(); }
+});
+
+test('it does not walk off a deck after a kill', () => {
+  let c: SurvivalState = { ...newSurvival('normal', 22, 'zombies'), wave: 12, stones: 400 }; c.credits = 2040; c = shop(c, PLANS.decks); const s = new Simulation(RAPIER, c.blueprint, survivalScenario(c), {}); let kills = 0, falls = 0;
+  try { while (!s.ended && s.tick < 1400) s.step(); for (const e of s.drain().events) { if (e.type === 'down' && /Mauled/.test(e.inferred ?? '')) kills++; if (e.type === 'fall' && e.id.startsWith('zombear') && /Lost footing/.test(e.inferred ?? '')) falls++; } assert.ok(kills > 0, `${kills} kills`); assert.equal(falls, 0); }
+  finally { s.free(); }
 });
