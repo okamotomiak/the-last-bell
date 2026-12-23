@@ -90,6 +90,9 @@ test('the platform is one with the back while it lives, and lies broken on the g
   const apart = (t: number) => { s.draw(t); let most = 0; for (const a of names) for (const b of names) { const i = s.rig().id[a], j = s.rig().id[b]; most = Math.max(most, Math.abs(s.joint(a).distanceTo(s.joint(b)) - s.rig().rest[i].distanceTo(s.rig().rest[j]))); } return most; };
   for (const t of [40, 80, 95]) assert.ok(apart(t) < .005, `split at tick ${t}`);
   assert.ok(apart(400) > .4, 'still in one piece'); for (const n of names) assert.ok(s.joint(n).y < 1.4, `${n} hangs ${s.joint(n).y.toFixed(2)} m up`);
+  const m = s.draw(400), { position, skinIndex } = m.geometry.attributes, low = new Map(names.map(n => [s.rig().id[n], 9]));
+  for (let i = 0; i < position.count; i++) { const j = skinIndex.getX(i); if (low.has(j)) low.set(j, Math.min(low.get(j)!, m.getVertexPosition(i, v).applyMatrix4(m.matrix).y)); }
+  for (const [j, y] of low) assert.ok(y < .3, `${m.skeleton.bones[j].name} floats ${y.toFixed(2)} m over the ground`);
 });
 
 test('its legs give one after another, its head comes down after its shoulder, and the platform leaves clear ground where its riders lie', async () => {

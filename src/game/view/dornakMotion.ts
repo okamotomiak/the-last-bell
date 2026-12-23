@@ -145,7 +145,8 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
     // on the ground: the low side on its rail against the flank, the high side on its face further out
     turnQ.setFromEuler(euler.set((h - .5) * .24, o.front * (.1 + .3 * h) * side, -side * (high ? 2.95 : 1.95 - .2 * h), 'YXZ')); turn.slerp(turnQ, u * u * (3 - 2 * u));
     const rock = u < 1 ? 0 : .07 * Math.exp(-(t - f - .62) * 5) * Math.sin((t - f - .62) * 18); if (rock) turn.premultiply(tiltQ.setFromAxisAngle(ahead, side * rock));
-    at.x += side * (high ? .8 + .3 * h : .15) * u; at.z += o.front * (.86 + .3 * h) * u; // it bursts fore and aft: beside its middle lie those it threw at.y -= 2.4 * u * u;
+    // it bursts fore and aft: beside its middle lie those it threw
+    at.x += side * (high ? .8 + .3 * h : .15) * u; at.z += o.front * (.86 + .3 * h) * u; at.y -= 2.4 * u * u;
     M.makeRotationFromQuaternion(turn); const e = M.elements, low = Math.abs(e[1]) * o.half.x + Math.abs(e[5]) * o.half.y + Math.abs(e[9]) * o.half.z; at.y = Math.max(at.y, ground + low);
   }
 }
