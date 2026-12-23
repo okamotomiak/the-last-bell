@@ -156,7 +156,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
 
 const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#3a2c1d'), BURNT = new THREE.Color('#463a2c');
 /** Both arms at somebody's sides: how they are turned beside the chest and how far the elbows are bent. */
-const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48];
+const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48], /** and of one who has just got up inside the wall */ STOOD = [.02, .39, -.09, .915, -.25, .02, -.39, .09, .915, -.25];
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
@@ -239,7 +239,7 @@ export class Painter {
     const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
     this.people.rehearsing = true; const { whirl } = this.people, { nPrints } = this.overWall; this.people.whirl = [0, 0];
     w.fresh = true;
-    let last = -1, since = 0, climbed = -99, over = false;
+    let last = -1, since = 0, climbed = -99;
     // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it.
     for (let t = Math.max(b.born, until - REHEARSAL), by = 1; t < until; t += by) {
       by = until - t > 60 ? 3 : 1;
@@ -256,7 +256,7 @@ export class Painter {
       this.people.logs = logsAt(r, t, fi);
       if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
-      const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = this.overWall.slack; over = !!job; if (over || code === ANIM.climb) climbed = t;
+      const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = this.overWall.slack; if (job?.landed) climbed = t;
       keepStance(w.stance, at, tall, V, Q);
       if (b.type === 'knight') this.overBody(false, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
@@ -264,8 +264,8 @@ export class Painter {
     }
     this.people.rehearsing = false; this.people.whirl = whirl; this.overWall.nPrints = nPrints;
     // Hands that went to a rail or a tool within the last moments are still on their way there.
-    if (last === ANIM.move && !over && until - climbed < 30) { w.task = -2; w.busy = (until - climbed) / HZ; w.arms.set(HANGING); }
-    if (last === ANIM.climb || last === ANIM.push || last === ANIM.work || last === ANIM.repair) { w.task = -2; w.busy = (until - since) / HZ; w.arms.set(HANGING); }
+    if (until - climbed < 10 && pose(r, b.slot, until, frameAt(r, until), at) && Math.floor(at[8] + 1e-3) === ANIM.move) { w.task = -2; w.busy = (until - climbed - 1) / HZ; w.arms.set(STOOD); }
+    else if (last === ANIM.climb || last === ANIM.push || last === ANIM.work || last === ANIM.repair) { w.task = -2; w.busy = (until - since) / HZ; w.arms.set(HANGING); }
   }
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
@@ -949,6 +949,7 @@ export class Painter {
     }
     const span = code === ANIM.climb && this.idx ? this.rails.across(this.idx, b.id, s.tick, V, Q) : undefined;
     if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
+    this.overWall.slack = 0;
     const over = !span && s.rec && this.idx && b.slot >= 0 && b.side !== 'home' ? this.overWall.at(s.rec, this.idx, b, a, s.tick, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74), down) : undefined;
     this.people.slack = this.overWall.slack;
     if (over) { code = ANIM.climb; if (this.overWall.cue) this.people.noise(this.overWall.cue, b.type ?? '', V.x, V.y, V.z, tall / 1.74); }

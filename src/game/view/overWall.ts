@@ -71,7 +71,7 @@ function between(keys: Key[], t: number) {
 }
 
 interface Way {
-  e: SimEvent; kind: 'ladder' | 'tower' | 'heap'; /** it still settles after its ramp is down: where his line and the hinge are in it */ tower?: { cart: BodyMeta; l: number; on: number }; /** the way up the ladder */ slant?: THREE.Vector3; /** where his line meets the near face, and the way he goes */ x: number; z: number; yaw: number;
+  e: SimEvent; kind: 'ladder' | 'tower' | 'heap'; /** it still settles after its ramp is down: where his line and the hinge are in it */ tower?: { cart: BodyMeta; l: number; on: number }; /** the way up the ladder */ slant?: THREE.Vector3; /** past the near face, where the recording has his feet as high as the edge */ start: number; /** where his line meets the near face, and the way he goes */ x: number; z: number; yaw: number;
   top: number; wide: number; /** a tower's ramp comes down to its tip like this */ slope: number; /** down to where he lands */ drop: number; keys: Key[]; rate: number; /** let go, or on a heap: when he comes on to the top */ off?: number; /** landed */ on?: number; /** how high the recording still was, up from his fall */ left?: number;
 }
 const SOLID = new Set(['log', 'board', 'stone', 'wedge', 'stairs', 'building', 'bridge']);
@@ -108,7 +108,7 @@ function legTo(z: number, y: number) {
 /** What somebody on his way over a wall does with his body. The hands go where right and left say, as at work. */
 export class OverPose extends WorkPose {
   /** 0 as on a ladder or walking, 1 all this. */ into = 0; /** what each leg and hand has left the ladder for */ legR = 0; legL = 0; handR = 0; handL = 0;
-  readonly row = new Float32Array(COLS); point = 0;
+  readonly row = new Float32Array(COLS); point = 0; /** down on the ground inside, getting up */ landed = false;
   apply(J: Float32Array) {
     const { row, into } = this, to = (i: number, v: number, w = into) => { J[i] += (v - J[i]) * w; };
     to(HY, 0); to(TP, row[BEND]); to(TR, 0); to(TY, 0); to(HP, row[HEAD]); to(WR, -.3); to(WL, -.3);
@@ -130,6 +130,7 @@ export class OverWall {
   /** 1 as he comes off the wall by a shot or a falling ladder, then back to 0: his hips do not drop on to the bent legs at once. */ slack = 0;
   begin() { this.nPrints = 0; }
 
+  /** The tick is the same whenever he is first seen: a stone that shifts a finger's width later on would have him go over another way. */
   private find(r: Recording, idx: Index, b: BodyMeta, e: SimEvent, tick: number, seed: number, K: number): Way | null {
     const pier = idx.carts.some(c => c.id === e.other && c.type === 'tower'), up = e.other?.startsWith('ladder');
     const kind = pier ? 'tower' : up ? 'ladder' : 'heap'; if (kind === 'heap' && b.type !== 'zombie') return null;
@@ -149,11 +150,13 @@ export class OverWall {
     const step = .04, back = .3, from = pier ? wide : -back, H = heights(r, tick, x + Math.sin(yaw) * from, z + Math.cos(yaw) * from, yaw, pier ? 20 : 90, step);
     let far = pier ? 0 : H.findIndex(h => h > top - .3), by = 0;
     if (!pier) { const near = far < 0 ? Math.round((back + .08) / step) : far; far = near; while (far < 80 && H[far] > top - .3) far++; wide = Math.max(.1, (far - near) * step); by = near * step - back - step / 2; }
+    // The recorded feet come level with the edge a little before the head of the ladder.
+    const start = slant && !pier ? -by - .06 * (slant.x * Math.sin(yaw) + slant.z * Math.cos(yaw)) / slant.y : 0;
     const end = H.length - 1, drop = Math.max(0, top - Math.max(H[Math.min(end, far + 6)], H[Math.min(end, far + 9)]));
     const heavy = b.type === 'orc' || b.type === 'captain' || b.type === 'shield' || b.type === 'crew', pick = seed * 47 % 1;
     const hurt = idx.wounds.get(b.id)?.some(w => w.tick <= e.tick);
     const keys = drop < 1.1 * K ? HOP : drop > 2.8 * K ? BELLY : heavy || hurt ? pick < .3 ? SIT : BELLY : pier ? pick < .5 ? SIT : BELLY : pick < .36 ? BELLY : pick < .68 && wide < NARROW ? VAULT : SIT;
-    return { e, kind, tower, slant, x: x + Math.sin(yaw) * by, z: z + Math.cos(yaw) * by, yaw, top, wide, slope, drop, keys, rate: pier ? 1.4 : 1.1 };
+    return { e, kind, tower, slant, start, x: x + Math.sin(yaw) * by, z: z + Math.cos(yaw) * by, yaw, top, wide, slope, drop, keys, rate: pier ? 1.4 : 1.1 };
   }
   private foot(b: BodyMeta, a: ArrayLike<number>) { return a[1] - b.dims[0] - b.dims[1]; }
   /** When the recorded feet last came down past a height, or over a low wall got past its far side: not later than a tick. */
@@ -171,7 +174,7 @@ export class OverWall {
 
   /** Moves V and Q, where he is drawn, and tells what his body does; nothing while a ladder or a walk will do. a: as recorded. */
   at(r: Recording, idx: Index, b: BodyMeta, a: Float32Array, tick: number, V: THREE.Vector3, Q: THREE.Quaternion, seed: number, K: number, down = false): OverPose | undefined {
-    this.slack = 0; if (this.of !== r) { this.of = r; this.ways.clear(); this.stage.clear(); }
+    this.slack = 0; this.cue = undefined; if (this.of !== r) { this.of = r; this.ways.clear(); this.stage.clear(); }
     const trips = idx.climbs.get(b.id), e = trips?.[since(trips, Math.floor(tick) + 1) - 1]; if (!e || e.crossing || e.claws || b.type === 'zombear' || b.type === 'warg') return;
     if (tick - e.tick > 1500) return;
     let w = this.ways.get(e); if (w === null) return;
@@ -181,11 +184,11 @@ export class OverWall {
       if (!e.other?.startsWith('ladder') && !idx.carts.some(c => c.id === e.other)) {
         // The dead come off the heap and on to the top when they stop climbing. That is seen just before.
         const t = this.crests(r, b, tick); if (t === undefined) return b.type === 'zombie' ? this.claw(tick - e.tick, tick, seed, r, b, Q) : undefined;
-        w = this.find(r, idx, b, e, tick, seed, K); if (w) w.off = t;
-      } else { if (tick < e.tick + 9) return; w = this.find(r, idx, b, e, tick, seed, K); }
+        w = this.find(r, idx, b, e, t, seed, K); if (w) w.off = t;
+      } else { if (tick < e.tick + 9) return; w = this.find(r, idx, b, e, e.tick + 9, seed, K); }
       this.ways.set(e, w); if (!w) return;
     }
-    if (w.kind === 'heap') return down ? undefined : this.tumble(w, r, b, tick, V, Q, seed, K);
+    if (w.kind === 'heap') return down ? undefined : this.tumble(w, r, b, tick, V, Q, seed, K, this.foot(b, a));
     if (climbing) return this.over(w, r, b, tick, V, Q, seed, K, true, this.foot(b, a));
     // Shot down, or the ladder went: from where he was drawn into the fall, not from where the battle had him.
     let i = frameAt(r, tick); while (i > 0 && tick - r.frames[i].tick < 24 && codeOf(r, i, b.slot) !== ANIM.climb) i--;
@@ -208,8 +211,8 @@ export class OverWall {
     const falls = Math.max(0, this.last(w, K) + w.drop - LEG * K), long = Math.sqrt(2 * falls / G) * 60, gives = falls < .02 ? 0 : (.16 + .2 * Math.min(1, falls)) * K, speed = Math.sqrt(2 * G * falls), sinks = gives ? 2 * gives / speed * 60 : 0;
     // He lets go while the recording is still up there, as long before its end as he needs to fall and get up again.
     const low = Math.min(w.drop * .8, w.rate / 60 * (long + sinks + 30 + 14 * Math.min(1, falls)));
-    const thin = Math.min(w.wide, NARROW), past = w.kind === 'tower' ? .1 : .15, crawl = w.wide - thin, first = w.kind === 'tower' ? thin - .6 : -.08, whole = thin + past - first + .05 + w.drop - low;
-    const rising = z < w.wide / 2 && y < .03; let t: number, on = 0;
+    const thin = Math.min(w.wide, NARROW), past = w.kind === 'tower' ? .1 : .15, crawl = w.wide - thin, first = w.kind === 'tower' ? thin - .6 : w.start, whole = thin + past - first + .05 + w.drop - low;
+    const rising = z < w.wide / 2 && y < 0; let t: number, on = 0;
     if (rising && w.kind === 'ladder') { t = y / (REACH * K); if (t <= -1) { this.slip(w, V, y, seed, K); return; } t = Math.min(0, t); }
     else {
       const far = Math.min(z, w.wide + past) - first, at = w.kind === 'tower' ? 0 : UP * whole;
@@ -218,7 +221,7 @@ export class OverWall {
       t = (far - walked) / whole; if (w.kind === 'tower') t = UP + (1 - UP) * t;
       if (z > w.wide / 2) t += (1 - t) * clamp((.02 - y) / (w.drop - low), 0, 1);
     }
-    o.point = 0;
+    o.point = 0; o.landed = false;
     const side = seed * 91 % 1 < .5 ? 1 : -1, y1 = this.last(w, K);
     o.into = w.kind === 'tower' ? seg(t, UP, UP + .24) : seg(t, -1, -.72); o.legR = o.legL = o.handR = o.handL = 1;
     // One boot goes up on to the edge while the other still stands on a rung.
@@ -267,7 +270,7 @@ export class OverWall {
       const turned = yaw * (1 - .22 * ease(age / Math.max(8, long))), wayIn = 2 * Math.atan2(Q.y, Q.w) - w.yaw, home = Math.atan2(Math.sin(wayIn), Math.cos(wayIn)); yaw = turned;
       hz = mix(hz, Math.max(z, hz), ease(age / Math.max(20, long + 6)));
       if (age >= long) {
-        stage = 3; const since = age - long, sunk = Math.min(1, sinks ? since / sinks : 1), deep = gives * (2 * sunk - sunk * sunk), stood = Math.min(HIP * K, (y1 + w.drop));
+        stage = 3; o.landed = true; const since = age - long, sunk = Math.min(1, sinks ? since / sinks : 1), deep = gives * (2 * sunk - sunk * sunk), stood = Math.min(HIP * K, (y1 + w.drop));
         if (w.left === undefined || w.on === undefined) { const t = landing + sinks + 5; if (tick >= t && pose(r, b.slot, t, frameAt(r, t), buf)) { w.on = t; w.left = Math.max(.02, this.foot(b, buf) - w.top + w.drop - .02); } }
         const rise = w.drop < .45 ? clamp(since / 26, 0, 1) : w.on !== undefined && tick > w.on ? Math.min(clamp(1 - (y + w.drop - .02) / w.left!, 0, 1), (tick - w.on) / 18) : 0, got = ease(rise), tall = stood - deep + (HIP * K - stood + deep) * got;
         hy = -w.drop + tall; const bent = clamp((HIP - tall / K) / .45, 0, 1), into = ease(since / 7);
@@ -302,7 +305,7 @@ export class OverWall {
 
   /** Up over the others' backs, bent forward, a hand and then the other dragging at whatever is in front. */
   private claw(age: number, tick: number, seed: number, r?: Recording, b?: BodyMeta, Q?: THREE.Quaternion): OverPose {
-    const o = this.out, m = o.row, beat = tick * .13 + seed * 6; o.into = seg(age, 0, 12); o.legR = o.legL = o.handR = o.handL = 1; o.point = 0;
+    const o = this.out, m = o.row, beat = tick * .13 + seed * 6; o.into = seg(age, 0, 12); o.legR = o.legL = o.handR = o.handL = 1; o.point = 0; o.landed = false;
     // The battle has him face the heap from one tick to the next.
     if (r && b && Q && age < 14 && pose(r, b.slot, tick - age - 1, frameAt(r, tick - age - 1), buf)) Q.copy(q.set(buf[3], buf[4], buf[5], buf[6]).slerp(Q, ease((age + 1) / 15)));
     m[BEND] = .72 + .08 * Math.sin(beat * 2); m[HEAD] = -.75;
@@ -313,26 +316,26 @@ export class OverWall {
     return o;
   }
   /** The dead haul themselves on to the edge on their bellies and go over it head first. The battle lets them fall by themselves. */
-  private tumble(w: Way, r: Recording, b: BodyMeta, tick: number, V: THREE.Vector3, Q: THREE.Quaternion, seed: number, K: number): OverPose | undefined {
+  private tumble(w: Way, r: Recording, b: BodyMeta, tick: number, V: THREE.Vector3, Q: THREE.Quaternion, seed: number, K: number, foot: number): OverPose | undefined {
     const o = this.claw(tick - w.e.tick, tick, seed), t = tick - w.off!; if (t < -16) return o;
-    const ground = w.top - w.drop; if (w.on === undefined && t > 20) w.on = V.y < ground + .06 ? this.passed(r, b, tick, ground + .06) : this.stopped(r, b, tick, w.off! + 20, w.top - .5);
+    const ground = w.top - w.drop; if (w.on === undefined && t > 20) w.on = foot < ground + .06 ? this.passed(r, b, tick, ground + .06) : this.stopped(r, b, tick, w.off! + 20, w.top - .5);
     const landed = w.on !== undefined && tick >= w.on, since = landed ? tick - w.on! : -1; if (since > 22) return;
     const s = Math.sin(w.yaw), c = Math.cos(w.yaw), z = (V.x - w.x) * s + (V.z - w.z) * c, side = seed * 91 % 1 < .5 ? 1 : -1, m = o.row;
-    const down = seg(t, -16, 4), past = z - w.wide, out = seg(past, -.15, .6), high = V.y - ground, fall = !landed ? clamp(1 - high / Math.max(.5, w.drop), 0, 1) : 1, land = since < 0 ? 0 : ease(since / 7);
+    const down = seg(t, -16, 4), past = z - w.wide, out = seg(past, -.15, .6), high = V.y - ground, fall = !landed ? clamp(1 - high / Math.max(.5, w.drop), 0, 1) : 1, land = since < 0 ? 0 : ease(since / 9);
     const into = seg(t, -16, -3); CRAWL.set(m); HANDS[0].copy(o.right); HANDS[1].copy(o.left);
     // Low over the edge, then the legs come up behind and over as the arms go first.
     const over = out * (1 - seg(fall, .35, .95)), pitch = .85 * over, hang = .7 * down * (1 - seg(fall, .05, .9));
     m[BEND] = mix(mix(1.35, .9, out), .5, seg(fall, .5, 1)); m[BEND] = mix(m[BEND], 1.1, land); m[HEAD] = mix(-.7, -.2, out); m[HEAD] = mix(m[HEAD], -.4, land);
     const kick = Math.sin(t * .33 + seed * 6), trail = down * (1 - seg(fall, .3, .9));
     m[RF] = mix(.1, -.62, trail) + .06 * kick; m[RD] = mix(.6, .08 + .12 * out, trail); m[LF] = mix(-.05, -.5, trail) - .06 * kick; m[LD] = mix(.64, .22 - .05 * out, trail);
-    const sunk = land * (1 - .35 * seg(since, 12, 22)), tall = (HIP - .06 * seg(fall, .6, 1) - .34 * sunk) * K; m[RD] = mix(m[RD], tall / K - .09, land); m[LD] = mix(m[LD], tall / K - .09, land);
+    const sunk = land * (1 - seg(since, 8, 22)), tall = (HIP - .06 * seg(fall, .6, 1) - .34 * sunk) * K; m[RD] = mix(m[RD], tall / K - .09, land); m[LD] = mix(m[LD], tall / K - .09, land);
     for (const right of [true, false]) { // clawing at the far edge, then thrown out ahead
       const v = right ? o.right : o.left, first = right === side > 0, reach = first ? .52 : .3; v.set((right ? -1 : 1) * .24, .07 + HIP - .17, reach + .1);
       D.set((right ? -1 : 1) * mix(.34, .42, fall), HIP + .34 - .25 * fall + .07 * kick * (first ? 1 : -1), .42 - .08 * fall); v.lerp(D, out);
       D.set((right ? -1 : 1) * .3, HIP - tall / K + .07, .44); v.lerp(D, land * (1 - seg(since, 14, 22)));
     }
     if (into < 1) { for (let i = BEND; i <= LD; i++) m[i] = mix(CRAWL[i], m[i], into); o.right.lerpVectors(HANDS[0], o.right, into); o.left.lerpVectors(HANDS[1], o.left, into); }
-    const heading = 2 * Math.atan2(Q.y, Q.w) - w.yaw, hy = V.y - w.top - hang * K + (since < 0 ? HIP * K : tall);
+    const heading = 2 * Math.atan2(Q.y, Q.w) - w.yaw, hy = V.y - w.top - hang * K + tall;
     // The battle may already be tipping him over. Only what this adds comes on top.
     q.copy(Q); this.stand(w, V, Q, heading + .5 * side * over, .25 * side * over, pitch, hy, K); if (since >= 0) Q.slerp(q, seg(since, 4, 18));
     this.note(b.slot, tick, since >= 0 ? 3 : t > 0 ? 1 : 0); return o;

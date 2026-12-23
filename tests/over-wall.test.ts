@@ -80,3 +80,25 @@ test('a jump into the middle of it shows what playing up to it shows', async () 
     parts(back).forEach((v, k) => { assert.ok(v.distanceTo(parts(d)[k]) < .05, `part ${k} is off after going back to ${tick - e.tick}`); });
   }
 });
+
+test('at the head of the ladder and out of the tumble nothing starts with a jerk', async () => {
+  const r = record(D('timber', stones(4)), yard([{ t: 0, type: 'ladder', count: 2 }, { t: 0, type: 'orc', count: 2 }, { t: 0, type: 'captain', count: 1 }, { t: 0, type: 'shield', count: 2 }, { t: 0, type: 'torch', count: 2 }, { t: 0, count: 2 }]), 1500);
+  for (const id of ['torch-1', 'torch-2']) {
+    const e = indexOf(r).climbs.get(id)!.at(-1)!, w = await watch(r, id), seen: { tick: number; d: Drawn }[] = []; for (let t = e.tick + 110; t < e.tick + 155; t++) seen.push({ tick: t, d: w.see(t)! });
+    const { far, at } = leap(seen); assert.ok(far < .16, `${id} jerks ${far.toFixed(2)} m ${at - e.tick} ticks up the ladder`);
+  }
+  const h = record(D('timber', posts()), yard([{ t: 0, type: 'zombie', count: 14 }]), 1000);
+  for (const id of ['zombie-1', 'zombie-7', 'zombie-6']) {
+    const e = indexOf(h).climbs.get(id)![0], w = await watch(h, id); let y = NaN;
+    for (let t = e.tick + 150; t < e.tick + 200; t++) { const { hips } = w.see(t)!; assert.ok(!(Math.abs(hips.y - y) > .16), `${id} is moved ${(hips.y - y).toFixed(2)} m up from one tick to the next at ${t - e.tick}`); y = hips.y; }
+  }
+});
+
+test('a jump to just after the landing shows the arms on their way too', async () => {
+  const r = ladders(4), { w, seen } = await crossing(r, 'footman-1'), end = seen.findIndex(s => s.d.code !== ANIM.climb && s.d.hips.z < Z - .5);
+  for (const n of [0, 2, 4, 13]) {
+    const { tick, d } = seen[end + n], cold = (await watch(r, 'footman-1')).see(tick)!;
+    cold.hands.forEach((v, k) => assert.ok(v.distanceTo(d.hands[k]) < .1, `hand ${k} is ${v.distanceTo(d.hands[k]).toFixed(2)} m off ${n} ticks after`));
+  }
+  assert.equal(w.painter.overWall.slack, 0);
+});
