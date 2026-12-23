@@ -91,7 +91,7 @@ export function withWheels(c: Cable, path: Wheel[]): Cable {
 }
 export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
-export interface Unit { id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
+export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: UnitKind; x: number; y: number; z: number; yaw: number; hp?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
 export interface Rubble { wreckPart?:'bow'|'stave'; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
@@ -122,6 +122,7 @@ export interface EngineSpec {
 }
 export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | 'day' | 'dusk' | 'night' | 'storm' }
 export interface Scenario {
+  supply?: import('./ammunition.ts').Supply;
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
   /** the third star, the bell frame when there is none */
   goal?: import('./goals.ts').Goal;

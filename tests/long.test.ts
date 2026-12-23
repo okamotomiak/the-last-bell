@@ -137,9 +137,9 @@ test('one expansion per house, paid once, survives a save and stacks with Lofts'
   next.free();
   s.free();
 });
-test('soldiers who stand through waves earn a rank, once, and keep it when the recording starts over', () => {
+test('standing through a wave counts as service without granting XP', () => {
   const s = fresh('easy'); run(s, 1); s.drains(); const wave = () => { s.realm!.s.next = 0; run(s, 0.1); }, ranks = () => s.drains().flatMap(o => o.events).filter(e => e.type === 'rank' && e.id === 'guard-1');
-  wave(); wave(); assert.equal(ranks().length, 0); wave(); assert.match(ranks()[0].observed, /is now seasoned/); assert.equal(s.survey().units.find(u => u.id === 'guard-1')!.held, 2);
+  wave(); wave(); assert.equal(ranks().length, 0); wave(); assert.equal(ranks().length,0); assert.equal(s.units.find('guard-1')!.career!.xp,0); assert.equal(s.survey().units.find(u => u.id === 'guard-1')!.held, 2);
   const t = again(s); s.free(); assert.equal(t.units.find('guard-1')!.mem.held, 2); assert.ok(t.units.home.every(u => u.type !== 'villager' || !u.mem.held)); t.free();
 });
 

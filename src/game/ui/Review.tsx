@@ -23,6 +23,7 @@ import { MANY, squadOf } from '../squad.ts';
 import { clockAt, coarse, keep, modeOf, order, player, small, useGame } from '../store.ts';
 import { about, clock, firsts, isDown, raidersAt, starsOf, trapEvents, whyFell, type Step } from '../story.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
+import { level, grade } from '../../sim/veterans.ts';
 import { B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, Star } from './icons.tsx';
 import { attributedInjuries, engineAt, hitSource, injuriesAt, sourceName } from '../condition.ts';
@@ -137,7 +138,8 @@ export function Picked({ children }: { children?: ReactNode }) {
     </button>;
   }
   const c = player.cursor, root = rootId(sel), mine = r.events.filter(e => e.type !== 'spawn' && (e.id === sel || rootId(e.id) === root || e.other === sel)), past = mine.filter(e => e.tick <= c), b = r.bodies[replayIndex(r).liveSlot(sel,c)??-1]??r.bodies.find(x => x?.id === sel) ?? r.bodies.find(x => x && rootId(x.id) === root), person = b?.kind === 'unit'; let line: ReactNode, why: string | undefined;
-  const name = person ? humanName(b) : null;
+  const career = person && b.side==='home' ? past.findLast(e=>e.id===b.id && e.promotion)?.promotion ?? r.blueprint.units.find(u=>u.id===b.id)?.career : undefined;
+  const name = person ? humanName({...b,career}) : null;
   const stats = b?.type && (person || b.kind === 'engine' || (isKind(b.type) && isTrap(b.type)))
     ? deeds(r, b.id, phase === 'review' && !person ? Infinity : c) : null;
   const fatal = person && past.findLast(e => e.type === 'down' && e.id === b.id);
@@ -210,9 +212,12 @@ function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
     <p className="dim">Wild animal · Attacks the nearest person on either side.</p>
   </>;
   const thoughts = moodletsAt(r, b, c, list);
+  const soldier = r.blueprint.units.find(u=>u.id===b.id);
+  const earned = r.events.findLast(e=>e.type==='rank' && e.id===b.id && e.tick<=c && e.promotion);
+  const xp = earned?.promotion?.xp ?? soldier?.career?.xp;
   const held = r.events.findLast(e => e.type === 'rank' && e.id === b.id && e.tick <= c)?.power ?? r.blueprint.units.find(u => u.id === b.id)?.held;
   return <>
-    {b.side === 'home' && <Rank held={held} kind={b.type as UnitKind} />}
+    {b.side === 'home' && (xp!==undefined ? <p className="warm">Level {level(xp)} · {grade(level(xp))}</p> : <Rank held={held} kind={b.type as UnitKind} />)}
     {thoughts.length > 0 && <ul className="moodlets" aria-label="Moodlets">
       {thoughts.map(m => <li key={m.icon}><MoodSymbol icon={m.icon} />
         <span><strong className={m.tone}>{m.title}</strong> {m.text}</span></li>)}

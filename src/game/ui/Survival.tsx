@@ -2,8 +2,7 @@
 import { trapCapacity, trapDepletion } from '../../sim/model.ts';
 import { scoreKey } from '../../sim/armies.ts';
 import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
-import { rankOf, rankWord } from '../../sim/veterans.ts';
-import { humanName } from '../names.ts';
+import { Company, Scouts } from './Promotions.tsx';
 import { rivalSays } from '../story.ts';
 import { useGame } from '../store.ts';
 import { usePick, useScenario } from './bits.tsx';
@@ -19,11 +18,14 @@ export function Between() {
   const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
   const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
-  const risen = h?.won ? sv.blueprint.units.filter(u => rankOf(u.held) > rankOf((u.held ?? 0) - 1)).slice(0, 4) : [], learned = rivalSays(sv);
+  const learned = !sv.intel && rivalSays(sv);
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
+      <Company />
+      <p className={sv.credits<1?'warning':'dim'}>Ammo · 12 arrows per credit. {sv.ammoSpent ? sv.ammoSpent+' credits spent last wave.' : 'Keep credits in reserve.'}</p>
+      <Scouts intel={sv.intel} army={sv.army}/>
       {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}
       {!!sv.lastReset?.count&&<p className="dim">{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits?s1(sv.lastReset.credits,'credit')+(sv.lastReset.stones?' and '+sv.lastReset.stones+' stone':''):'Free'}. Intact parts and bolts return free.</p>}
@@ -37,7 +39,6 @@ export function Between() {
         <small className="dim">Select one thing in the yard to mend, heal or clear it alone.</small>
       </div>}
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
-      {risen.length > 0 && <p className="rank"><Icon n="star" size={18} /><span>{risen.map((u, i) => <span key={u.id}>{i ? ', ' : ''}<b>{humanName(u) ?? u.id}</b> is now {rankWord(u.held)}</span>)}.</span></p>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
       {learned && <p className="warning rival"><Icon n="captain" size={18} /> <span>{learned}</span></p>}
       <Coming s={s} />

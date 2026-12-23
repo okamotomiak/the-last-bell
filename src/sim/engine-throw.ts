@@ -1,3 +1,4 @@
+import { spendShot } from './ammunition.ts';
 // Engines that throw: choosing a target, ranging in, loosing, and what stones and bolts do on arrival.
 import { inRect, isBow, label, type EngineType, type Q4, type V3 } from './model.ts';
 import { add, arr, clamp, dist, len, mul, qo, rot, sub, v, wrap } from './math.ts';
@@ -202,6 +203,7 @@ export class Throw {
       const again = e.side === 'home' ? this.homeTargets(e, K).find(t => t.b === b) ?? this.homeTargets(e, K)[0] : b ? { b, p: S.pos(b) } : null; if (!again) { e.next = S.tick + 20; return; }
       to = again.p; T = this.arc(e, K, to, again.b); if (!T) { e.next = S.tick + 20; return; } if (dist(to, k.noted) > 0.5) this.tell(e, { ...k, to, T }, S.tick); k = { ...k, who: again.b.id };
     }
+    if (e.side === 'home' && !spendShot(S,K.speed?'heavy':'stones',e.id)) { e.next = S.tick + 20; return; }
     // Held or abandoned shots teach nothing. Range in on the final aim point
     // after the last check for a moving or replacement target.
     const shift = e.near ? dist(e.near, to) : Infinity;
@@ -217,7 +219,8 @@ export class Throw {
     this.release(e, K, from, this.velocity(from, goal, n / HZ, mul(w, know)), e.spec?.mass && !K.speed ? e.spec.mass : K.mass, to, n / HZ, true, k.who); e.work = 0; e.b.aux = 0;
   }
   private release(e: Engine, K: Kit, from: V3, vel: V3, mass: number, to: V3, T: number, lane: boolean, who: string | null = null) {
-    const S = this.S, bolt = !!K.speed, home = e.side === 'home', L = len(vel); e.shots++;
+    const S = this.S, bolt = !!K.speed, home = e.side === 'home', L = len(vel);
+    e.shots++;
     const b = bolt ? S.make(`bolt-${++this.bolts}`, e.id, 'bolt', [0.05, 1.3, 0.05], from, along(vel), false, { mass, side: e.side }) : S.boulder(from, vel, mass, e.side, e.id); if (bolt) b.rb.setLinvel(v(vel), true);
     this.track(b, e.id, this.wind()); if (lane) this.coming.push({ id: e.id, side: e.side, from, to, r: K.r, flat: bolt, eta: S.tick + Math.round(T * HZ) });
     S.emit(home ? 'fired' : 'impact', e.id, `${label(e.id)} loosed a ${bolt ? 'bolt' : `${mass} kg stone`}${home && who ? ` at ${label(who)}` : ''}`, from, { other: b.id, power: mass });

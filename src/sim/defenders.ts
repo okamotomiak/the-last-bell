@@ -8,7 +8,7 @@ import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
-import { HANDY, rankOf } from './veterans.ts';
+import { bonus } from './veterans.ts';
 
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
 /** Every fastening as it was tied, so a mason can tie it again. */
@@ -98,7 +98,7 @@ function archer(us: Units, u: Person, due: boolean) {
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
 function mark(us: Units, u: Person) {
-  const S = us.sim, eye = us.eye(u), range = (REACH + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
+  const S = us.sim, eye = us.eye(u), range = (REACH + (u.type === 'archer' ? bonus(u.career,2) : 0) + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if (o.type === 'captain' && u.type === 'archer') continue;
@@ -184,11 +184,11 @@ function mason(us: Units, u: Person, due: boolean) {
   }
   const w = u.mem.job === 'mend' ? works.get(u) : undefined; if (!w || w.b.gone || !u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.5) return;
   us.root(u); u.face = w.p; u.pose = ANIM.repair;
-  if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, 0.25, u.id); if (w.b.fire < 0.02) u.mem.job = ''; return; }
-  const quick = HANDY[rankOf(u.mem.held as number | undefined)], p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
-  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 * quick / HZ); if (w.b.wear < 0.02) { S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
+  if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, .25*(1+.25*bonus(u.career,1)), u.id); if (w.b.fire < 0.02) { us.service(u,true); u.mem.job = ''; } return; }
+  const quick = 1+.2*bonus(u.career,0), p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
+  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 * quick / HZ); if (w.b.wear < 0.02) { us.service(u); S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
   us.note(u, 'repair', `Tying ${label(w.b.id)} back in place`); if (p < REPAIR) return; const k = w.tie!, a = k.a ? S.body(k.a) : null; u.mem.job = ''; u.mem.prog = 0; if (a === undefined || !sound(S, w.b) || (a && !sound(S, a))) return;
-  S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });
+  us.service(u); S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });
 }
 const works = new WeakMap<Person, Work>();
 /** Still where it was built. */

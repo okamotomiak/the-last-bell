@@ -451,7 +451,7 @@ for (const spacing of [1, 1.5]) test(`cornered survivors batter out of a ${spaci
 
 test('Hard zombie waves spend the whole budget on numbers, with the fifth-wave surge intact', () => {
   assert.deepEqual([20,21,22,40,50].map(n => waveOf(29,n,'hard','zombies').people.zombie), [174,127,134,384,490]);
-  assert.equal(survivalScenario({...newSurvival('hard',29,'zombies'),wave:40}).groups[0].count, 439);
+  assert.equal(survivalScenario({...newSurvival('hard',29,'zombies'),wave:40}).groups[0].count, 427);
 });
 
 test('Long Siege keeps 150 active and the waiting horde separate through a mid-raid save', () => {

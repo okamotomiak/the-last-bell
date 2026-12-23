@@ -1,3 +1,6 @@
+import { observe, credit, type Observations } from './scouting.ts';
+import type { Supply } from './ammunition.ts';
+import type { RaiderType as RaidKind } from './model.ts';
 import { animal } from './fittings.ts';
 import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
 import { hingeSeat } from './hinge.ts';
@@ -73,7 +76,7 @@ export interface MakeOptions {
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
 }
 /** What is left standing when a run ends, ready for the next survival wave. */
-export interface Survey { held?:string[]; rigMotion?: RigMotion; pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[] }
+export interface Survey { supply?: Supply; study?: Observations; held?:string[]; rigMotion?: RigMotion; pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[] }
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
 /** Wooden things that stand where they were put until they break. */
 export const isRigid = (b: Body) => b.kind === 'gate' || b.kind === 'bridge' || b.kind === 'stairs';
@@ -95,7 +98,11 @@ export class Simulation {
   private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private telling: SimEvent[] = []; private forceFrame = false; private nImpact = 0; private clearSince = -1;
   navChangedAt = 0;
 
+  supply?: Supply;
+  study?: Observations;
   constructor(R: typeof RAPIER, bp: Blueprint, s: Scenario, opt: SimOptions = {}) {
+    if (s.supply) this.supply = structuredClone(s.supply);
+    if (s.id === 'long' || s.id === 'survival') this.study = observe();
     this.R = R; this.s = s.village ? { ...s, groups: [], engines: [] } : s; this.bp = s.village ? structuredClone(bp) : bp; this.T = { ...TUNE, ...(s.village ? { capture: HOLD } : {}), ...opt.tune }; this.weather = s.village ? structuredClone(s.weather ?? CALM) : s.weather ?? CALM; this.script = opt.script ?? [];
     this.machines=new Mechanisms(this);
     this.w = new R.World({ x: 0, y: -this.T.gravity, z: 0 }); this.w.timestep = 1 / HZ; this.eq = new R.EventQueue(true);
@@ -820,6 +827,18 @@ export class Simulation {
     this.readContacts(); this.readLinks(); this.trackStress(); this.shots.step(); this.fire.step();
     const broke = this.breaks.length > 0; for (let i = 0; i < this.breaks.length; i++) this.breaks[i](); this.breaks.length = 0;
     if (this.tick % 12 === 0 || broke) this.rebuildNav();
+    if (this.study && !this.result && this.tick % 60 === 0) {
+      for (const u of this.units.list) {
+        if (u.side !== 'raid' || u.b.animal || u.b.gone || u.state === 'down') continue;
+        const distance = Math.hypot(u.x-this.s.bell[0],u.z-this.s.bell[2]);
+        const progress = distance <= 3 ? 10 : distance <= 9 ? 5 : distance <= 16 ? 1 : 0;
+        const last = Number(u.mem.advance ?? 0);
+        if (progress > last) {
+          credit(this.study,u.type as RaidKind,progress-last,u.x);
+          u.mem.advance = progress;
+        }
+      }
+    }
     this.traps.after(); this.rigging.after();if(this.machines.active)this.machines.after(); this.engines.after(); this.units.after(); this.realm?.after();
     if (this.tick % SAMPLE === 0) this.watchShifts();
     this.judge();
@@ -1007,6 +1026,10 @@ export class Simulation {
   /** Adds wear from chopping, burning or blows. Breaks the body when nothing is left. Returns true when it broke. */
   damage(b: Body, amount: number, by: string, how: string, at?: V3): boolean {
     if (b.gone) return false; const was = b.wear; b.wear = Math.min(1, b.wear + amount);
+    if (this.study && b.wear > was && !this.result) {
+      const attacker = this.units.find(by);
+      if (attacker?.side === 'raid') credit(this.study,attacker.type as RaidKind,(b.wear-was)*6,attacker.x);
+    }
     if (this.realm && b.wear < 1) {
       if (b.kind === 'building') this.realm.stage(b, was);
       if (was < 0.45 && b.wear >= 0.45 && !b.frame && (b.kind !== 'building' || b.wear < 0.55)) this.realm.strain(b, at ?? this.pos(b), b.wear, false);
@@ -1277,7 +1300,8 @@ export class Simulation {
     const fastenings = mode === 'pattern' ? lines.map(f => this.unspent.get(f) ?? f) : lines;
     const rigMotion = resume && this.motion(spent,lines);
     const held=mode==='save'&&this.bp.pieces.some(p=>p.assembly)?[...alive,...this.openedCatches]:undefined;
-    return { pieces, rubble, units: this.units.survivors(), fastenings, ...(held&&{held}), ...(rigMotion && {rigMotion}) };
+    return { ...(this.supply && { supply: structuredClone(this.supply), study: structuredClone(this.study) }),
+      pieces, rubble, units: this.units.survivors(), fastenings, ...(held&&{held}), ...(rigMotion && {rigMotion}) };
   }
 
   private exchanges?: Exchange[];

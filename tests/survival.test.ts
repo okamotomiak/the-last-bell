@@ -305,7 +305,7 @@ test('Survival saves a whole horde of kills without changing wave pay or accepti
   let s = newSurvival('hard',29,'zombies');
   while (s.wave < 40) s = clear(s);
   const total = count(survivalScenario(s));
-  assert.equal(total,439);
+  assert.equal(total,427);
   const events = Array.from({length:total}, (_,i) => ({type:'down', id:'zombie-'+(i+1), tick:200} as SimEvent));
   const next = parseSurvival(clear(s,events));
   assert.equal(next.history[39].down,total);

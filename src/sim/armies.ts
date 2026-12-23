@@ -1,3 +1,4 @@
+import { adapt, type Intel } from './scouting.ts';
 import { HANDS, type EngineSpec, type RaiderType } from './model.ts';
 
 export const ARMIES = ['classic', 'zombies', 'fantasy'] as const;
@@ -49,7 +50,8 @@ export function waveBudget(n: number, level: Level, village: boolean) {
   const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
   const base = village
     ? (n <= 15 ? 15 + 13 * (n - 1) : 197 + 17 * (n - 15)) * (n % 5 === 0 ? 1.45 : 1)
-    : opening[n - 1] ?? (378 + 16 * (n - 10)) * (n % 10 === 0 ? 1.2 : 1);
+    // The extra allowance at each fifth Survival wave is permanent.
+    : opening[n - 1] ?? 378 + 13 * (n - 10) + 39 * Math.floor((n - 10) / 5);
   // Even the first Easy raid needs room for a mixed vanguard.
   return Math.max(n >= 3 ? 35 : 15, Math.round(base * scale));
 }
@@ -98,7 +100,7 @@ export class RaidBudget {
   }
 }
 
-export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean) {
+export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean, intel?: Intel, seed = 0) {
   const raid = new RaidBudget(n, level, village);
   if (army === 'zombies') {
     raid.recruit('zombie', Infinity);
@@ -122,7 +124,7 @@ export function creatures(army: Exclude<Army, 'classic'>, n: number, level: Leve
   if (n >= 3) raid.recruit('shield');
   if (trolls > 1) raid.recruit('troll', trolls - 1);
   const elite = Math.min(5, Math.floor(n / 12));
-  raid.fill({ footman: 10 - elite, warg: 6, orc: 5 + elite,
-    ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) });
+  raid.fill(adapt({ footman: 10 - elite, warg: 6, orc: 5 + elite,
+    ...(n >= 2 && { bowman: 5 }), ...(n >= 3 && { shield: 4 }) },intel,army,seed,n));
   return raid.people;
 }
