@@ -6,6 +6,7 @@ import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { adapt, readIntel, learn, type Intel } from './scouting.ts';
+import { survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
 import { timeOf, type SimEvent } from './tune.ts';
@@ -187,7 +188,8 @@ export function survivalScenario(s: SurvivalState): Scenario {
   }
   return { supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? 'The dead climb over each other. Break the crowd at the foot of your wall.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `${horde.golem} forest golems and ${horde.troll} trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
-    crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
+    crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
+    units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
     duration: Math.min(150, 75 + (s.wave - 1) * 8), objective: true, repel: true, rush: 5, terrain: terrain(),
     yard: { x0: -14, x1: 14, z0: -11, z1: camp }, build: { x0: -11, x1: 11, z0: -6, z1: buildFront },
     entry: { x0: -11, x1: 11, z0: camp - 3.5, z1: camp }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
@@ -342,6 +344,14 @@ export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 
 function quote(s: SurvivalState, after: Blueprint) {
   if (s.over) return 'The siege is over.';
+  // A saved yard can contain pre-unlock equipment from an older version.
+  // Leave it usable, but enforce the same price-list gates on copies and plans.
+  for (const items of [after.pieces,after.units]) for (const item of items) {
+    const issue = waveLock(item.kind,s.wave);
+    if (!issue) continue;
+    const prior = items===after.pieces ? s.blueprint.pieces : s.blueprint.units;
+    if (!prior.some(p=>p.id===item.id && p.kind===item.kind)) return issue;
+  }
   const locked=freezeIssue(s.blueprint,after);
   if(locked)return locked;
   for (const f of after.fastenings) if (f.cable) {
@@ -503,7 +513,8 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!bp || bp.version !== 2 || bp.seed !== s.seed || bp.scenario !== 'survival' || bp.scenarioVersion !== 1 ||
       !Array.isArray(bp.units) || !Array.isArray(bp.fastenings) || !Array.isArray(loose) || bp.fastenings.length + loose.length > 5000)
     throw new Error('Invalid survival blueprint.');
-  const scenario = { ...survivalScenario(newSurvival(s.difficulty, s.seed)), crew: undefined }; // the limit grows, and older saves had none
+  // Loading must preserve earlier yards, including old equipment and crew sizes.
+  const scenario = { ...survivalScenario({...newSurvival(s.difficulty,s.seed),wave:s.wave}), allowed:[...KINDS], crew:undefined };
   const blueprint = parseBlueprint({ ...bp, fastenings: [...bp.fastenings, ...loose] }, { survival: scenario });
   const ids = new Set<string>();
   for (const f of blueprint.fastenings) {

@@ -1,5 +1,6 @@
 'use client';
 import { trapCapacity, trapDepletion } from '../../sim/model.ts';
+import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { scoreKey } from '../../sim/armies.ts';
 import { brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
@@ -18,11 +19,22 @@ export function Between() {
   const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
   const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
+  const nextTool = survivalUnlocks.find(([,n])=>sv.wave<=n);
+  const gained = survivalUnlocks.find(([,n])=>sv.wave===n+1);
   const learned = !sv.intel && rivalSays(sv);
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
+      {gained && <p className="warm"><Icon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
+      <details className="wave-path">
+        <summary>{nextTool?'After wave '+nextTool[1]+' · '+unlockName(nextTool[0]):'All equipment unlocked'}</summary>
+        <p>Hold a wave to unlock new options. Pay the usual price when you build.</p>
+        {survivalUnlocks.map(([kind,n])=><div key={kind}>
+          <Icon n={kind} size={22}/><span>{unlockName(kind)}</span>
+          <b className={n<sv.wave?'good':'dim'}>{n<sv.wave?'Ready':'After wave '+n}</b>
+        </div>)}
+      </details>
       <Company />
       <p className={sv.credits<1?'warning':'dim'}>Ammo · 12 arrows per credit. {sv.ammoSpent ? sv.ammoSpent+' credits spent last wave.' : 'Keep credits in reserve.'}</p>
       <Scouts intel={sv.intel} army={sv.army}/>

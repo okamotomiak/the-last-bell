@@ -13,6 +13,7 @@ import { useMemo, useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
 import { pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
 import { goalText, taskText } from '../../sim/goals.ts';
+import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { duplicate, liftable, pickTool, raise, regroup, remove, tilt, turn } from '../actions.ts';
@@ -40,7 +41,7 @@ import { Between } from './Survival.tsx';
 
 export const toolCost = (t: Tool) => (isBuild(t) ? buildCost(t) : isPieceTool(t) ? SPEC[t].cost : isUnitTool(t) ? UNIT_SPEC[t].cost : t === 'arch' ? 7 * SPEC.wedge.cost : 0);
 export const allowed = (t: Tool, s: Scenario) => (isBuild(t) ? BUILDS[t].parts.every(([kind]) => s.allowed.includes(kind)) : isPieceTool(t) ? s.allowed.includes(t) : isUnitTool(t) ? !!s.units?.includes(t) : t === 'arch' ? s.allowed.includes('wedge') : t !== 'fasten' || !s.fixed);
-const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: UNIT_KINDS }];
+const PALETTE: { name: string; kinds: Tool[] }[] = [...GROUPS, { name: 'Units', kinds: [...UNIT_KINDS,...survivalOnlyUnits] }];
 /** Keeps the chosen tile in sight when a key chose it. */
 export const useInSight = (rail: RefObject<HTMLDivElement | null>, tool: Tool) => useEffect(() => { rail.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [rail, tool]);
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
@@ -51,7 +52,7 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
 const swingIcon = (k: string) => k === 'beam' ? 'swing' : k === 'stone' ? 'swing-stone' : 'swing-deck';
-function Tile({ t, left }: { t: Tool; left: number }) {
+function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
   const on = useGame(g => g.tool === t), a = about(t)!;
   const wall = useGame(g=>g.wall), fasten = useGame(g=>g.fastenWith);
   const anchor = t === 'post' && wall.tree;
@@ -60,6 +61,10 @@ function Tile({ t, left }: { t: Tool; left: number }) {
   const icon = anchor ? 'tree' : t;
   const [pic, setPic] = useState<string | null>(painted(icon));
   useEffect(() => setPic(painted(icon) ?? thumb(t)), [icon,t]);
+  const lock = wave && waveLock(t,wave);
+  if (lock) return <button type="button" className="tile wave-lock" data-tool={t} aria-disabled="true"
+      title={lock} aria-label={lock} onClick={()=>useGame.getState().say(lock)}>
+      <Icon n={icon} size={26}/><span>{shown}</span><i>After {unlockAfter(t)}</i></button>;
   const price = `${shown}, ${credits} credits on flat ground, ties included. ${anchor ? 'Supports a hanging load.' : a.line}`;
   return <button type="button" className="tile" data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
     {pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />}
@@ -82,7 +87,7 @@ export function Dock() {
   }), []);
   const showPlans = allowed('gate', s) || allowed('logroll', s) || !!s.must;
   const groups = PALETTE.map(g => ({
-    ...g, kinds: g.kinds.filter(k => k !== 'gate' && k !== 'logroll' && allowed(k, s)),
+    ...g, kinds: g.kinds.filter(k => k !== 'gate' && k !== 'logroll' && (allowed(k, s) || (live && unlockAfter(k)>0))),
   })).filter(g => g.kinds.length);
   useInSight(rail, tool); const more = () => { const r = rail.current!; r.scrollTo({ left: far === 'next' ? r.scrollLeft + r.clientWidth * 0.8 : 0, behavior: calm() ? 'auto' : 'smooth' }); };
   return (
@@ -97,7 +102,7 @@ export function Dock() {
         onClick={() => rail.current?.querySelector(`[aria-label="${g.name}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })}><img src={`/ui/medals/${g.name}${g.kinds.includes(tool) ? '_on' : ''}.webp`} alt="" width={36} height={36} draggable={false} /><img className="hover" src={`/ui/medals/${g.name}_hover.webp`} alt="" width={36} height={36} draggable={false} /></button>)}</nav>}
       <div ref={rail} className="rail" role="toolbar" aria-label="Pieces and people" onWheel={e => { if (!e.deltaX) rail.current!.scrollLeft += e.deltaY; }}>
         {showPlans && <TrapTile/>}
-        {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} />)}</div></div>)}
+        {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} wave={live?sv?.wave:undefined} />)}</div></div>)}
       </div>
       {far && <B n={far} label={far === 'next' ? 'More pieces' : 'Back to the first pieces'} go={more} className="more" />}
       <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>

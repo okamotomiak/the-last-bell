@@ -16,6 +16,7 @@ import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { FOLK } from '../../sim/units.ts';
 import { HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
+import { unlockAfter } from '../../sim/unlocks.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
 import { ENEMIES, RAIDERS } from '../story.ts';
 
@@ -66,9 +67,9 @@ const isFlat = (k: Kind) => SPEC[k].mat === 'trap' && k !== 'logroll' || k === '
 const all: Entry[] = [];
 const add = (group: Group, id: string, name: string, icon: string, facts: Fact[], t: Text) => { all.push({ id, name, icon, group, facts, ...t }); };
 /** What it takes to have this in the Long Siege. */
-const long = (k: Kind | UnitKind): Fact[] => { const i = lockOf(k, []); return k === 'bridge' || k === 'villager' ? [] : [['In the Long Siege', priceText(PRICE[k])], ...(i ? [['Unlocked by', i.name] as Fact] : [])]; };
+const long = (k: Kind | UnitKind): Fact[] => { const i = lockOf(k, []); return k === 'bridge' || k === 'villager' ? [] : [...(unlockAfter(k)?[['In Survival','After wave '+unlockAfter(k)] as Fact]:[]), ['In the Long Siege', priceText(PRICE[k])], ...(i ? [['Unlocked by', i.name] as Fact] : [])]; };
 const piece = (group: Group, k: Kind, more: Fact[], t: Text) => add(group, k, SPEC[k].name, k, [['Cost', price(SPEC[k].cost)], ...(SPEC[k].mat === 'trap' || isStairs(k) ? [] : [['Weight', kg(weight(k))] as Fact]), ['Size', size(k)], ...more, ...long(k)], t);
-const unit = (k: UnitKind, more: Fact[], t: Text) => { const away = !UNIT_KINDS.includes(k); add('people', k, UNIT_SPEC[k].name, k, [['Cost', !away ? price(UNIT_SPEC[k].cost) : k === 'villager' ? `${BASE.grow} food, by themselves` : priceText(PRICE[k])], ['Health', `${UNIT_SPEC[k].hp} hits`], ...more, ...(away ? [...long(k).slice(1), ['Found in', 'The Long Siege'] as Fact] : long(k))], t); };
+const unit = (k: UnitKind, more: Fact[], t: Text) => { const away = !UNIT_KINDS.includes(k) && !unlockAfter(k); add('people', k, UNIT_SPEC[k].name, k, [['Cost', !away ? price(UNIT_SPEC[k].cost) : k === 'villager' ? `${BASE.grow} food, by themselves` : priceText(PRICE[k])], ['Health', `${UNIT_SPEC[k].hp} hits`], ...more, ...(away ? [...long(k).slice(1), ['Found in', 'The Long Siege'] as Fact] : long(k))], t); };
 const house = (k: BuildingKind, more: Fact[], t: Text) => { const s = SITE[k]; add('village', k, SPEC[k].name, k, [...long(k).map(([a, b]): Fact => [a === 'In the Long Siege' ? 'Cost' : a, b]), ['Goes up in', sec(s.build)], ['Workers', s.hands ? String(s.hands) : 'None'], ...(s.makes ? [['Brings in', `${s.rate} ${s.makes} a second`] as Fact] : []), ...more, ['Found in', 'The Long Siege']], t); };
 const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'ladder' ? 'ladderman' : k, RAIDERS[k].name, k === 'crew' ? 'people' : k, [['Health', `${FOLK[k].hp} hits`], ['Speed', FOLK[k].pace === 1 ? `${m(TUNE.raiderSpeed)} a second` : `${Math.round(FOLK[k].pace * 100)}% of a footman`], ...more], t);
 const siege = (k: EngineType, id: string, more: Fact[], t: Text) => add('siege', id, ENEMIES[k].name, k, [['Weight', kg(ENGINE[k].mass)], ['Crew', String(HANDS[k])], ['Breaks after', `${Math.ceil(TOUGH[k])} hits of a 60 kg stone`], ...more], t);
@@ -402,14 +403,14 @@ unit('mason', [['Ties a joint in', sec(REPAIR / HZ)]], {
 unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', '4.2 s']], {
   what: 'A soldier with a heavy bow on a wooden stock. One shot does the work of two arrows.',
   how: ['The bolt goes straight through a shield and hits twice as hard as an arrow.', 'Then it has to be spanned and loaded again, which takes nearly twice as long as an archer needs. In that time somebody else must hold the line.'],
-  steps: ['Work out Better arrows and then Crossbows in a workshop.', 'Set them high on a deck or behind a wall, with a clear view of the road.', 'Use Focus on a shield bearer or a captain.'],
+  steps: ['In Survival, hold wave 10. In The Long Siege, research Better arrows and then Crossbows.', 'Set them high on a deck or behind a wall, with a clear view of the road.', 'Use Focus on a shield bearer or a captain.'],
   good: ['Shield bearers and captains', 'Crews hiding behind a ram'], bad: ['A fast rush of many footmen', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
   know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Papal Encyclicals Online, Second Lateran Council, canon 29', url: 'https://www.papalencyclicals.net/councils/ecum10.htm' },
 });
 unit('knight', [], {
   what: 'Plate armour, a long sword and years of practice.',
   how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
-  steps: ['Work out Padded coats and then Knights in a workshop.', 'Stand them in the gap you could not close.', 'Keep a healer within reach, since a new knight is very dear.'],
+  steps: ['In Survival, hold wave 5. In The Long Siege, research Padded coats and then Knights.', 'Stand them in the gap you could not close.', 'Keep a healer within reach, since a new knight is very dear.'],
   good: ['The last gap before the bell', 'Meeting axemen at the foot of the wall'], bad: ['Boulders, which do not care about armour', 'Being surrounded far from help'], also: ['guard', 'healer', 'captain'],
   know: { text: 'William Marshal made his name in tournaments, where a beaten knight had to buy himself free. As an old man he reckoned he had beaten about 500 knights. He went on to govern England for a boy king.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Sir_William_Marshal/' },
 });

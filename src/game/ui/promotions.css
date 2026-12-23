@@ -22,3 +22,11 @@
 .company progress::-moz-progress-bar{background:#eeba62}
 .company .training button:disabled{cursor:default}
 @media(max-width:550px){.training{flex-direction:column}.training button{flex-direction:row;padding:7px;text-align:left}.training button>*{flex:1}.training small{margin:auto}.muster{flex-wrap:wrap}.muster select{min-width:70%}}
+
+.wave-path{margin:8px 0 12px;border-block:1px solid #796344;padding:7px 0}
+.wave-path summary{color:#ffce7e;cursor:pointer}
+.wave-path>div{display:flex;gap:7px;align-items:center;min-height:32px}
+.wave-path>div b{margin-left:auto}
+.dock .tile.wave-lock{cursor:help}
+.dock .tile.wave-lock .icon{filter:grayscale(.8);opacity:.65}
+.dock .tile.wave-lock i{color:#eee1c1;background:#303841;white-space:nowrap}

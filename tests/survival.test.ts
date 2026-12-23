@@ -34,7 +34,7 @@ function checkWave(s: Scenario) {
 
 test('both sizes of raider can reach the bell by the front and either flank', () => {
   const s = survivalScenario(start), nav = new Nav(s.yard);
-  assert.deepEqual(s.allowed, KINDS);
+  assert.deepEqual(s.allowed,KINDS.filter(k=>!['rocks','pit','oil','ballista','mangonel'].includes(k)));
   assert.deepEqual(s.units, UNIT_KINDS);
   nav.setFixed(s.terrain.map(t => ({ ...boxObb(t), id: 'rock', fixed: true, moving: false })));
   nav.rebuild([], 0);
@@ -184,7 +184,7 @@ const event = (type: SimEvent['type'], id: string, t = 1): SimEvent => ({ type, 
 test('earnings count raiders and enemy engines once, the finale allows endless play, and a loss ends it', () => {
   let s = clear(start);
   assert.equal(s.credits, 280 + Math.round(1.4 * (58 + 5)) + 20);
-  const built = purchased(s, { ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] });
+  const built: SurvivalState = { ...s,blueprint:{ ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] } }; // existing engine from a pre-unlock save
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
@@ -326,4 +326,42 @@ test('late Classic and Fantasy records survive a save beyond the old troop and m
     assert.equal(saved.history[59].down,count(sc));
     assert.equal(saved.history[59].wrecked,sc.engines!.length);
   }
+});
+
+test('each wave unlock is automatic across armies, persistent and still paid for',()=>{
+  for(const army of ['classic','fantasy','zombies'] as const){
+    let state=newSurvival('normal',823,army);
+    for(let wave=1;wave<=11;wave++){
+      const sc=survivalScenario(state);
+      assert.ok(sc.allowed.includes('logroll') && sc.allowed.includes('snare') && sc.allowed.includes('caltrops'));
+      for(const [kind,after] of [['rocks',1],['pit',2],['oil',3],['ballista',4],['mangonel',7]] as const){
+        assert.equal(sc.allowed.includes(kind),wave>after);
+        const p={...post(1,0),id:kind+'-1',kind,y:.45};
+        const quote=spend(state,{...state.blueprint,pieces:[p]});
+        if(wave<=after) assert.match(String(quote),new RegExp('after wave '+after));
+        else assert.ok(typeof quote==='number'&&quote<state.credits);
+      }
+      for(const [kind,after,cost] of [['knight',5,30],['crossbow',10,18]] as const){
+        assert.equal(sc.units!.includes(kind),wave>after);
+        const unit={kind,id:kind+'-1',x:1,y:0,z:1,yaw:0};
+        const bought=buy(state,{...state.blueprint,units:[unit]});
+        if(wave<=after) assert.match(String(bought),new RegExp('after wave '+after));
+        else {
+          assert.ok(typeof bought!=='string');
+          assert.equal(bought.credits,state.credits-cost);
+          assert.equal(parseSurvival(JSON.stringify(bought)).blueprint.units[0].kind,kind);
+        }
+      }
+      state=clear(state);
+    }
+  }
+});
+
+test('an old mangonel can be moved and saved but cannot be copied before wave eight',()=>{
+  const s=newSurvival('easy',73);
+  const p:Piece={...post(1,0),kind:'mangonel',id:'mangonel-1',y:.45};
+  s.blueprint.pieces=[p];
+  const read=parseSurvival(JSON.stringify(s));
+  assert.equal(spend(read,{...read.blueprint,pieces:[{...p,x:3}]}),read.credits);
+  assert.match(String(spend(read,{...read.blueprint,pieces:[p,{...p,id:'mangonel-2',x:3}]})),/after wave 7/);
 });
