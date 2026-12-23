@@ -684,14 +684,6 @@
   "model": "eleven_text_to_sound_v3"
  },
  {
-  "file": "scrape-3.mp3",
-  "made_from": "golem-drag-1.mp3 without its low end, over the chips of crack-1.mp3"
- },
- {
-  "file": "scrape-4.mp3",
-  "made_from": "golem-drag-2.mp3 without its low end, over the chips of crack-2.mp3"
- },
- {
   "file": "tread-1.mp3",
   "generation_id": "k5N5kdJPjbGmbkSqRxpB",
   "prompt": "One single footstep of a leather boot on soft packed earth and grass, low dull muffled thud with a faint grassy scuff, no click, no heel tap, close, dry, no music",
@@ -796,15 +788,79 @@
   "made_from": "an earlier take reshaped with ffmpeg, softer"
  },
  {
+  "file": "latch-1.mp3",
+  "made_from": "the wooden click at the start of trap-2, cut short and thinned with ffmpeg"
+ },
+ {
+  "file": "rake-1.mp3",
+  "generation_id": "LTJm3kbOM0NaG6exXdQn",
+  "prompt": "One short scratch of huge bear claws raking down a rough stone wall, gritty separate claw ticks and small stone chips, no hiss, no metal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rake-2.mp3",
+  "generation_id": "bwJxvuMJAh3OAA5nohyI",
+  "prompt": "One short scratch of huge bear claws raking down a rough stone wall, gritty separate claw ticks and small stone chips, no hiss, no metal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rake-3.mp3",
+  "generation_id": "DnWuG5MLa3p6ywHbbGWX",
+  "prompt": "One short scratch of huge bear claws raking down a rough stone wall, gritty separate claw ticks and small stone chips, no hiss, no metal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "rake-4.mp3",
+  "generation_id": "QTMFkeFUaEejhmr9wGDW",
+  "prompt": "One short scratch of huge bear claws raking down a rough stone wall, gritty separate claw ticks and small stone chips, no hiss, no metal, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "beast-1.mp3",
+  "generation_id": "IvczxOb1dnwbuz3dhSpr",
+  "prompt": "One single slow footfall of a four tonne elephant-like beast on packed earth, very deep dull ground thud with soil crunching under the weight, not a drum, no ring, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "beast-2.mp3",
+  "generation_id": "nZCKYkCBghlTt7jSIATH",
+  "prompt": "One single slow footfall of a four tonne elephant-like beast on packed earth, very deep dull ground thud with soil crunching under the weight, not a drum, no ring, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bound-1.mp3",
+  "generation_id": "flA6S3ona9wNvLkDzKJu",
+  "prompt": "One single heavy bear paw landing on grassy earth at a run, soft deep padded thump with a little torn turf, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bound-2.mp3",
+  "generation_id": "8TJ5vi46BuRF8S5EJbLr",
+  "prompt": "One single heavy bear paw landing on grassy earth at a run, soft deep padded thump with a little torn turf, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bound-3.mp3",
+  "generation_id": "rpeu7yhPcJkisV4VYdkq",
+  "prompt": "One single heavy bear paw landing on grassy earth at a run, soft deep padded thump with a little torn turf, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bound-4.mp3",
+  "generation_id": "LfMWBTyhGJNjpOeNMFl3",
+  "prompt": "One single heavy bear paw landing on grassy earth at a run, soft deep padded thump with a little torn turf, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
   "file": "gasp-1.mp3",
-  "made_from": "groan-1.mp3 slowed to 0.62, cut short after a second and low-passed"
+  "generation_id": "UVb3mIAFtLnmYhInB7pr",
+  "prompt": "Short choked last groan of a dying bear that breaks off suddenly, low and wet, under one second, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
  },
  {
   "file": "gasp-2.mp3",
-  "made_from": "groan-2.mp3 slowed to 0.62, cut short after a second and low-passed"
- },
- {
-  "file": "latch-1.mp3",
-  "made_from": "the wooden click at the start of trap-2, cut short and thinned with ffmpeg"
+  "generation_id": "oNaawablxqRSkd02klm8",
+  "prompt": "Short choked last groan of a dying bear that breaks off suddenly, low and wet, under one second, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]
