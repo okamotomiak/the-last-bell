@@ -153,5 +153,6 @@ test('drops of blood are on the ground within two thirds of a second, and none i
   const p = Object.assign(Object.create(Particles.prototype), { density: 1, reduced: false }) as { gore: boolean; fragments: number; chips(...a: unknown[]): void; put(...a: unknown[]): void }, ys: number[] = []; p.gore = true;
   p.put = (...a) => { ys.push(a[2] as number); };
   const burst = (s: number) => { ys.length = p.fragments = 0; p.chips([0, 1.4, 0], s, 7, 30, cBLOOD, 1.7, .03); return ys; };
-  assert.equal(burst(-.05).length, 0); assert.ok(burst(.02).length > 20); const late = burst(.66); assert.ok(late.length && late.every(y => y < .1), `still ${Math.max(...late)} m up`);
+  assert.equal(burst(-.05).length, 0); assert.ok(burst(.02).length > 20); const lying = burst(.5).filter(y => y < .1).length; assert.ok(lying > 5, `${lying} lie there after half a second`);
+  const late = burst(.66); assert.ok(late.every(y => y < .1), `still ${Math.max(...late)} m up`); assert.ok(burst(1).length === 0, 'by then they are part of the stain');
 });
