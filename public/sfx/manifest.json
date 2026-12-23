@@ -790,5 +790,13 @@
  {
   "file": "bend-1.mp3",
   "made_from": "an earlier take reshaped with ffmpeg, softer"
+ },
+ {
+  "file": "gasp-1.mp3",
+  "made_from": "groan-1.mp3 slowed to 0.62, cut short after a second and low-passed"
+ },
+ {
+  "file": "gasp-2.mp3",
+  "made_from": "groan-2.mp3 slowed to 0.62, cut short after a second and low-passed"
  }
 ]

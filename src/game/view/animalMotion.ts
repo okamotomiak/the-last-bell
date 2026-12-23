@@ -6,7 +6,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, rot, savage, stand, thrown } from './zombearMotion.ts';
+import { Climbs, flail, LATE, linger, THUD, rot, savage, stand, thrown } from './zombearMotion.ts';
 import { Ground } from './zombearGround.ts';
 import { PawTrack } from './beastGait.ts';
 import type { Noise } from './gait.ts';
@@ -26,6 +26,8 @@ const shin = (gap: number) => gap + Math.min(.15, Math.max(0, .54 - gap * .5)) -
 let air = 0;
 const step = (t: number, a: number, b: number) => { const u = clamp((t - a) / (b - a), 0, 1); air += Math.sin(Math.PI * u); return s(t, a, b); };
 
+/** Dead weight leaves the ground once more as it lands. Metres, by seconds since it began to fall. */
+const jounce = (age: number) => { const u = clamp((age - THUD) / .17, 0, 1); return .06 * Math.sin(Math.PI * u); };
 const limb = (w: Wound) => w.part.startsWith('leg') || w.part.startsWith('arm');
 /** True for a blow that arrives, whatever comes of it. */
 const lands = (e: Exchange) => e.result !== 'windup' && e.result !== 'grapple';
@@ -319,7 +321,7 @@ export class AnimalMotion {
     const dog = k === 'dog', live = wild(b) && b.slot >= 0 && !!r?.frames.length && !!idx, rig = this.rig(k, mesh), side = seed < .5 ? 1 : -1;
     const down = live ? idx.down.get(b.id) : undefined, dead = down !== undefined && tick >= down, age = dead ? k === 'zombear' ? this.late(r!, b, down!, (tick - down) / HZ) : (tick - down) / HZ : 0;
     const hung = dead && live && k === 'zombear' ? this.climbs.hung(r!, b, down!) : undefined;
-    const quick = k === 'zombear' ? .72 : 1; // nothing in it tries to stay up
+    const quick = k === 'zombear' ? .6 : 1; // nothing in it tries to stay up
     const roll = dead ? ease(.17 * quick, (dog ? .72 : 1.02) * quick, age) : 0, rest = dead ? ease(.34 * quick, (dog ? .88 : 1.22) * quick, age) : 0;
     const fold = dead ? 1 : live ? .63 * clamp((.85 - (1 - 2 * (a[3] ** 2 + a[5] ** 2))) / .35, 0, 1) : 0;
     const way = k === 'zombear' && live ? this.climbs.find(r!, b.id, b.slot, tick) : undefined;
@@ -382,6 +384,7 @@ export class AnimalMotion {
       mesh.position.y -= dead ? low * (low > 0 ? s(roll, .02, .4) : ease(0, .2, age)) + (dog ? .014 : this.undead ? .06 : 0) * rest : low * fold;
       const off = dog ? .27 : .46;
       mesh.position.x += cos * sn * off; mesh.position.z -= sin * sn * off;
+      if (dead && this.undead) mesh.position.y += jounce(age);
       if (dead && gore && r) {
         const flat = fateAt(r, b.id, tick)?.flat ?? 0;
         if (flat) mesh.scale.set(1 - flat * roll * .82, 1 + flat * .12, 1);

@@ -15,10 +15,10 @@ const { clamp, lerp, smoothstep: s } = T.MathUtils, TAU = Math.PI * 2;
 type Shape = Parameters<typeof add>[2];
 
 // ---- on the ground ----
-const BITE: Record<'wind' | 'strike' | 'follow', Shape> = {
-  wind: { y: .16, pitch: -.72, flex: .12, bend: .16, twist: .12, roll: .06, neck: .16, head: -.02, headYaw: .2, headRoll: .36, ears: 1, near: [.12, .95, .16, .7, .5], off: [.08, .8, .06, .7, .5] },
-  strike: { y: -.1, pitch: .06, flex: -.24, bend: -.12, neck: .06, head: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
-  follow: { y: -.09, z: -.06, pitch: .1, flex: .14, neck: .36, head: .42, headYaw: .2, headRoll: -.3, ears: 1, near: [.08, 0, .5, 0, 0], off: [.05, 0, .34, 0, 0] },
+const BITE: Record<'wind' | 'strike' | 'follow', Shape> = { // lopsided: one paw comes over the top and hooks down across him while the jaws close
+  wind: { y: .18, z: -.06, pitch: -.76, yaw: .2, flex: .12, bend: .34, twist: .28, roll: .2, neck: .16, head: -.02, headYaw: .1, headRoll: .36, ears: 1, near: [.4, 1.5, .06, .7, .5], off: [.04, .55, .1, .7, .5] },
+  strike: { y: -.1, pitch: .02, yaw: -.16, flex: -.3, bend: -.26, twist: -.24, roll: -.08, neck: .06, head: .2, headYaw: .16, headRoll: -.3, ears: 1, near: [-.12, .5, .74, .3, .1], off: [.05, 0, .3, 0, 0] },
+  follow: { y: -.1, z: -.06, pitch: .1, yaw: -.2, flex: .14, bend: -.2, twist: -.12, neck: .36, head: .42, headYaw: .2, headRoll: -.3, ears: 1, near: [-.3, 0, .56, .1, 0], off: [.05, 0, .3, 0, 0] },
 };
 const SWIPE: Record<'wind' | 'reach' | 'strike' | 'follow', Shape> = {
   wind: { y: .22, z: -.08, pitch: -.84, yaw: .3, bend: .42, twist: .3, roll: -.16, neck: .3, head: .1, headYaw: -.3, headRoll: .3, near: [.5, 1.7, -.1, .7, .5], off: [.0, .85, .2, .6, .4] },
@@ -33,6 +33,7 @@ const COIL: Shape = { y: -.16, z: -.16, pitch: -.08, flex: .3, neck: .1, head: -
 /** One blow, `u` from 0 to 1. It lands at .55 whichever it is: a paw from the left, a paw from the right, or the jaws. */
 export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: number) {
   if (!u) return;
+  const give = s(u, .56, .63) * (1 - s(u, .64, .8)) * active; p.y -= .04 * give; p.pitch += .09 * give; p.head += .1 * give; // its weight comes down through the elbows
   add(p, rig, COIL, s(u, 0, .09) * (1 - s(u, .11, .26)) * active);
   const load = s(u, .07, .32), high = s(u, .34, .47), hit = s(u, .46, .55), through = s(u, .55, .68), home = s(u, .74, .99), side = which(pick);
   if (jaws(pick)) {
@@ -74,6 +75,8 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   p.y -= H * (.05 + .07 * sag * go) * free; p.pitch += (.05 + .1 * sag - .05 * kick) * go * free;
   p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
   if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
+  // Running, the whole back closes over the hind paws and is thrown open again.
+  p.flex += .34 * Math.cos(TAU * (q.phase - .95)) * run * go * free;
   // It never finds an even beat: some strides lurch, some hang.
   const n = Math.floor(t * .8), u = t * .8 - n, odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
   p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
@@ -88,10 +91,13 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   const fit = s(Math.sin(t * .9), -.4, .5), chew = .5 + .5 * Math.sin(t * 7.3 + 2 * Math.sin(t * 2.1));
   p.jaw += ((.32 + .3 * run + .5 * fit * chew) - p.jaw) * free; p.ears = .6; p.tail -= .2; p.breath = 0;
 }
-/** Just after the blow that ends it, in seconds: it does not notice, and staggers on. */
-export const LATE = .35;
+/** Just after the blow that ends it, in seconds: it is jolted back, and staggers on a step. */
+export const LATE = .2;
+/** And how long after that its trunk strikes the ground. */
+export const THUD = .5;
 export function linger(p: Pose, rig: BeastRig, age: number) {
   const w = s(age, 0, .1) * (1 - .6 * s(age, LATE + .2, LATE + .7)), h = s(age, 0, .1) * (1 - s(age, LATE + .02, LATE + .36)), u = clamp(age / LATE, 0, 1), on = 1 - s(age, LATE * .8, LATE + .1);
+  const jolt = s(age, 0, .05) * (1 - s(age, .09, .34)); p.z -= .14 * jolt; p.pitch -= .2 * jolt; p.neck -= .5 * jolt; p.head -= .5 * jolt; p.headRoll += .3 * jolt; p.twist += .16 * jolt; p.jaw += jolt * (1 - p.jaw);
   // One forepaw gropes ahead, the other knee gives, the weight pitches over it and the head swings after.
   p.y -= rig.hip * (.05 + .2 * u * u) * h; p.pitch += .22 * u * h; p.x += .1 * Math.sin(Math.PI * u) * w; p.roll += .2 * Math.sin(u * 4.4) * w; p.bend += .24 * Math.sin(u * 4.4 + .5) * w; p.yaw += .12 * u * w;
   p.neck -= (.16 * h + .12 * w) * u; p.head -= .1 * u * w; p.headYaw += .5 * Math.sin(u * 5.2) * w; p.headRoll += .3 * Math.sin(u * 4 - .6) * w; p.jaw += (.9 - p.jaw) * w;
@@ -287,7 +293,7 @@ const LOOK = 30, IN = 16, UP = 16, OUT = 24, was = new T.Vector3(), foot = [0, 1
 const died = new Float32Array(POSE), HUNG = { W: undefined as unknown as Way, side: 0, low: 0, long: 0, d: 0, yaw: 0 };
 const own = (id: string) => { let n = 7; for (let i = 0; i < id.length; i++) n = n * 31 + id.charCodeAt(i) | 0; return n; };
 /** The last stride before the wall: rump down, head up, the weight thrown back off forelegs held out stiff. */
-const BRAKE: Shape = { y: -.13, z: -.2, pitch: -.2, flex: .22, neck: -.3, head: -.12, jaw: .2 };
+const BRAKE: Shape = { y: -.17, z: -.24, pitch: -.24, flex: .42, neck: -.3, head: -.12, jaw: .2 };
 /** The climbs of one recording. */
 export class Climbs {
   private of?: Recording; private read = 0; private by = new Map<string, Way[]>();
