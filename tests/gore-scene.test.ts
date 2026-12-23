@@ -56,3 +56,9 @@ test('a warg closes its jaws on the shin it bites, keeps hold of it in one place
   }
   s.painter.dispose();
 });
+test('the sword that cuts someone in half goes up over the shoulder once and comes down and across once', async () => {
+  const r = staged(5), [, T] = fallen(r)[0], s = await studio(r), ups: number[] = [];
+  for (let t = T - 34; t <= T; t++) ups.push(new Vector3().setFromMatrixColumn([...s.at(t)].find(([k]) => k.endsWith(' longsword'))![1], 2).normalize().y);
+  const top = ups.indexOf(Math.max(...ups)); for (let i = top + 1; i < ups.length; i++) assert.ok(ups[i] < ups[i - 1] + .01, `the blade goes up again ${ups.length - 1 - i} ticks before it lands`); assert.ok(ups.at(-8)! > .6, 'it is over the shoulder till it comes');
+  s.painter.dispose();
+});

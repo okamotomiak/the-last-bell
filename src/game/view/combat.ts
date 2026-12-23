@@ -191,8 +191,9 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   }
   // for a killing cut the blade is first drawn back level, out to the side
   const b = d.cleave ? SIDEWAYS : blow.back, e = blow.through, whip = go * u; // the blade comes last
-  toward(back, b[0], b[1], b[2], b[3], b[4], b[5]);
-  if (d.cleave) F[GP] -= 1.1 * Math.sin(PI * back) * (1 - go); // up on end while it turns, or it would be whipped across whoever stands there on its way back
+  const over = d.cleave ? waist(d.cleave / k) : 0; // one for the waist goes back over the shoulder and stays up there till it comes down and across, in one sweep
+  toward(back, b[0], b[1], b[2], b[3] - .7 * over, b[4], b[5]);
+  if (d.cleave) F[GP] -= (1.1 - .45 * over) * Math.sin(PI * back) * (1 - go); // up on end while it turns, or it would be whipped across whoever stands there on its way back
   wield(mix(F[GX], hand[0], go), mix(F[GY], hand[1], go), mix(F[GZ], hand[2], go), mix(F[GP], pitch, whip), mix(F[GW], yaw, whip), mix(F[GO], blow.lands[2], go));
   toward(through, past ? -.34 : e[0], e[1], e[2], e[3], e[4], e[5]);
   if (jolt) { const spring = w.edge ? 1.6 : 1; F[GP] -= .5 * spring * jolt; F[GY] += .06 * spring * jolt; F[GZ] -= .1 * spring * jolt; } // a heavy head springs back further
@@ -203,16 +204,18 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
   if (w.board) shield(shows * .65, (blow.clip === 'back' ? .3 : .2), w.board === 'tower' ? .94 : 1.1, .37, -.05, .4);
 }
 
+/** 1 for a cut through the waist, 0 for one through the neck. */
+const waist = (high: number) => clamp((1.54 - high) * 2, 0, 1);
 /** The level part of a killing cut, in the hands and the trunk. high: at what height, by: how much of it shows. */
 function level(p: number, high: number, by: number) {
   // A killing cut swoops in from the side, is level and through them as it lands, and is held a moment beyond.
   // One through the waist waits longer, with the blade up beside the shoulder, and comes round faster: it must not lie across whoever still stands there whole.
-  const down = clamp(1.54 - high, 0, 1), low = clamp(down * 2, 0, 1), cut = 2 * seg(p, .42 + .04 * low, .68 - .04 * low) - 1, dip = cut < 0 ? cut * cut : 0;
+  const down = clamp(1.54 - high, 0, 1), low = waist(high), cut = 2 * seg(p, .42 + .04 * low, .68 - .04 * low) - 1, dip = cut < 0 ? cut * cut : 0;
   // Until it lands the trunk turns less than after, or the elbow goes into the ribs.
   F[OW] = mix(F[OW], (cut < 0 ? .14 : .4) * cut, by); F[TY] = mix(F[TY], (cut < 0 ? .11 : .4) * cut, by); F[HW] = mix(F[HW], (cut < 0 ? -.2 : -.38) * cut, by); F[TP] = mix(F[TP], .2 + .7 * down, by); F[TR] *= 1 - by; F[HY] = mix(F[HY], .02, by); F[GE] = mix(F[GE], 1, by);
   // It starts from behind the hip, and past them it runs on round to the other side until the arms stop it.
   const past = seg(p, .57, .78), yet = 1 - seg(p, .36 + .06 * low, .5 + .03 * low);
-  toward(by, .32 * cut + .13 + .05 * past - .1 * yet, high + .02 + .14 * dip, .55 - .22 * down - .2 * past + .2 * yet, -.02 - (.5 + .75 * low) * dip + .19 * down, 1.5 * cut + .8 * past - .85 * yet, 0);
+  toward(by, .32 * cut + .13 + .05 * past - .1 * yet, high + .02 + .14 * dip, .55 - .22 * down - .2 * past + .2 * yet, -.02 - (.5 + .4 * low) * dip + .19 * down, 1.5 * cut + .8 * past - .85 * yet, 0);
 }
 /** What a killing cut has left in it. The next blow may begin two ticks after it lands: the blade still runs on through them first, and only then is drawn back for that one. */
 function onward(d: Duel, p: number, k: number) {
