@@ -203,7 +203,8 @@ function middle(W: Way, d: number) {
     // Reared up it already reaches most of the way. From there it hauls itself over the edge at an even pace, and hangs after every stroke to reach again. At a whole stroke that is nothing, so no hold moves.
     const reach = Math.min(1.2, up[2] * .6) + HANG, end = W.d[W.d.length - 1], over = leap ? .55 : .12, ahead = lerp(reach, over, clamp((d - up[0]) / up[2], 0, 1)), pace = 1 - (reach - over) / up[2];
     v += ahead * s(d, up[0] - .8, up[0] + .25) * (1 - s(d, up[1], Math.min(up[1] + 1.4, end)));
-    v -= .1 * pace * Math.sin(TAU * read(W.d, W.n, d)) * s(d, up[0], up[0] + .3) * (1 - s(d, up[1] - .3, up[1]));
+    // Between two heaves its weight drags it back a hand's breadth before the next.
+    v -= (.1 * pace + .06) * Math.sin(TAU * read(W.d, W.n, d)) * s(d, up[0], up[0] + .3) * (1 - s(d, up[1] - .3, up[1]));
   }
   // On the far edge it stops and gathers itself.
   if (leap) { const over = v - leap.edge - leap.from; v -= .5 * (over + Math.sqrt(over * over + .01)); }
@@ -241,7 +242,10 @@ export function paws(W: Way, d: number) {
     const t = Math.min(n, W.let), m = 2 * Math.round((t - odd - late) / 2) + odd, u = (t - late - m + half) / (2 * half);
     if (u <= 0) { q.v = hold(W, i, m - 1); q.up = 0; q.held = true; q.stroke = m - 1; }
     else if (u >= 1) { q.v = hold(W, i, m + 1); q.up = 0; q.held = true; q.stroke = m + 1; }
-    else { q.v = lerp(hold(W, i, m - 1), hold(W, i, m + 1), s(u, 0, 1)); q.up = (i < 2 ? .17 : .13) * Math.sin(Math.PI * u); q.held = false; q.stroke = m; }
+    else { // where the next grip is the one it has, as on the edge it hauls itself over, the paw stays on it instead of pawing the air
+      const from = hold(W, i, m - 1), to = hold(W, i, m + 1), w = s(Math.abs(to - from), .04, .3);
+      q.v = lerp(from, to, s(u, 0, 1)); q.up = (i < 2 ? .17 : .13) * Math.sin(Math.PI * u) * w; q.held = !w; q.stroke = w ? m : m - 1;
+    }
   }
   return planted;
 }
@@ -282,15 +286,17 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   const low = Math.min(...f.y), dip = low + (a > 0 ? .12 + 1.1 * sa - .6 * ca : .2 - 1.25 * sa - .75 * ca) - place.y; place.y += .5 * (dip + Math.sqrt(dip * dip + .01)) * Math.abs(sa);
   for (const k of CH) p[k] = 0;
   const steep = Math.abs(sa), beat = Math.sin(Math.PI * n) * (W.lead ? -1 : 1), slip = Math.exp(-((((n / 5 + seed) % 1 - .5) / .04) ** 2)), now = tick / HZ + seed * 40;
-  p.y = PRESS * (.45 + .55 * steep) + .1 * clear; p.slide = rig.hip * .07;
+  // Each heave comes up out of the bent hind legs: the rump sinks away from the stone between two of them and is driven up and in with the next.
+  const low1 = .5 + .5 * Math.cos(TAU * n), haul = a > 0 ? s(steep, .3, .8) : 0; p.z = -.1 * haul * low1; p.pitch = -.1 * haul * (low1 - .5);
+  p.y = PRESS * (.45 + .55 * steep) + .1 * clear - .05 * haul * (1 - low1); p.slide = rig.hip * .07;
   // The shoulder of the reaching paw goes up with it, the hips swing the other way.
-  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + .45 * clear - .1 * s(nook, 0, 1);
+  p.x = -.05 * beat; p.yaw = .07 * beat; p.bend = -.2 * beat; p.roll = .07 * beat; p.twist = .12 * beat; p.flex = .17 * Math.cos(TAU * n) + haul * (.16 * low1 - .12 * (1 - low1)) + .45 * clear - .1 * s(nook, 0, 1);
   p.neck = -.2 - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1;
   // On the way up its eyes are on the edge it grips: above it at first, and level with it as the chest comes over.
   const eyes = f.edge.length && a > 0 ? s(steep, .2, .6) * (1 - s(nook, .1, .5)) : 0;
   if (eyes) { on(W, f.edge[0], spot); const far = Math.max(.4, (spot.x - fore.x) * W.sin + (spot.z - fore.z) * W.cos), aim = clamp(a - Math.atan2(spot.y - fore.y - Y.y * .5, far), 0, 1.3); p.neck += .5 * aim * eyes; p.head += .5 * aim * eyes; } p.headRoll = .2 + .14 * Math.sin(now * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
   p.jaw = .25 + .55 * s(Math.sin(now * 6.1), -.6, .8) + .2 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
-  if (leap) { const g = s(landed, -leap.air - GATHER, -leap.air); p.y -= .2 * g; p.z -= .12 * g; p.flex += .3 * g; p.pitch -= .1 * g; p.neck += .12 * g; }
+  if (leap) { const g = s(landed, -leap.air - GATHER, -leap.air); p.y -= .26 * g; p.z -= .18 * g; p.flex += .42 * g; p.pitch -= .2 * g; p.neck += .16 * g; }
   paws(W, d);
   for (let i = 0; i < 4; i++) {
     const h = planted[i]; on(W, h.v, spot, .1 + 1.2 * h.up); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);

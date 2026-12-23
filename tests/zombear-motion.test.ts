@@ -220,3 +220,16 @@ test('it goes from one blow into the next without a jump', async () => {
   const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit'); assert.ok(hits.length > 1);
   const { far, at } = leapt(v, hits[0].tick + 12, hits[hits.length - 1].tick - 4); assert.ok(far < .2, `${far.toFixed(2)} m at tick ${at}, blows at ${hits.map(e => e.tick)}`);
 });
+
+test('climbing it sags between two heaves, its claws are heard once for a new hold, and a paw that keeps its hold is not lifted', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let heard = 0, high = -9, sag = 0, top = e.claws!.via[2][1];
+  const climbs = (v.motion as unknown as { climbs: { find(r: unknown, id: string, slot: number, tick: number): unknown; grip(): number; whole(w: unknown, t: number): boolean } }).climbs; let back = 0;
+  for (let t = e.tick - 10; t < e.tick + 260; t++) {
+    v.draw(t); heard += v.motion.noises.filter(n => 'type' in n && n.type === 'claws').length; v.motion.noises.length = 0; const w = climbs.find(r, v.b.id, v.b.slot, t); if (!w || !climbs.whole(w, t)) continue;
+    const y = v.joint('chest').y; if (y < top + .2) { high = Math.max(high, y); sag = Math.max(sag, high - y); }
+    // lifted off and put back where it was
+    const now = ['toesL', 'toesR'].map(v.joint); now.forEach((p, i) => { const l = trail[i], k = l.findIndex(q => q.distanceTo(p) < .03); if (k >= 0 && l.length - k > 8) for (const q of l.slice(k)) back = Math.max(back, q.distanceTo(p)); l.push(p); if (l.length > 45) l.shift(); });
+  }
+  assert.ok(heard >= 3 && heard <= 9, `${heard} scrapes for one climb`); assert.ok(sag > .03, `it never sinks back: ${sag.toFixed(3)}`); assert.ok(back < .1, `a forepaw waves ${back.toFixed(2)} m off its hold and back`);
+});
+const trail: T.Vector3[][] = [[], []];
