@@ -57,7 +57,7 @@ const HOP: Key[] = [PRESS, FOURS,
   [.75, -.05, 1, .42, 0, .95, 0, 0, .06, .33, -.04, .32, 1, -.03, -.24, 1, -.03, .24],
   [1, .16, 1, .4, 0, .7, 0, .1, .1, .36, .02, .4, 1, .1, -.32, 1, .1, .32]];
 /** Knees up under him, a hand out, and up again: how far the arms hang from the hips. */
-const FALLING = [.3, .46, .36], WIDE = [.44, .24, .2], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
+const FALLING = [.45, .44, .3], WIDE = [.58, .26, .04], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
 /** Ticks from the edge to letting go, at least. How far he hurries ahead of the battle over the edge, how far he gets out of the way of the next one once he is down, and in how many ticks the battle catches up with that. */
 const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45, /** no fall from a ladder takes longer */ FALL = 90;
 
@@ -324,7 +324,7 @@ export class OverWall {
   }
   /** Across a broad top in a hurry on hands and feet, right hand with left foot, the knees off the ground and the back rolling with it. */
   private scramble(on: number, go: number) {
-    const o = this.out, m = o.row, beat = on / .46; m[Y] += go * (.12 + .03 * Math.cos(4 * PI * beat)); m[BEND] += .06 * go; m[ROLL] += .13 * go * Math.sin(2 * PI * beat);
+    const o = this.out, m = o.row, beat = on / .46; m[Y] += go * (.075 + .025 * Math.cos(4 * PI * beat)); m[BEND] += .06 * go; m[ROLL] += .13 * go * Math.sin(2 * PI * beat);
     for (const right of [true, false]) {
       // How far ahead of where it stands under him in the middle of its step, and how high.
       const step = (n: number) => { const u = ((beat + n) % 1 + 1) % 1; return u < .58 ? [.5 - u / .58, 0] : [-.5 + ease((u - .58) / .42), Math.sin(PI * (u - .58) / .42)]; };
