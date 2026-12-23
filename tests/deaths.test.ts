@@ -16,7 +16,7 @@ const blow = (by: Partial<BodyMeta>, part: Wound['part']) => Array.from({ length
 
 test('a club and a rock are heard when they are seen to touch', () => {
   for (const f of blow({ kind: 'unit', type: 'troll' }, 'head')) { assert.deepEqual(cue(f, 'slam'), [2]); assert.equal(f.tick, 102); }
-  for (const f of blow({ kind: 'boulder' }, 'head')) for (const t of cue(f, 'neck')) assert.ok(t <= 4, `the neck goes ${t} ticks after the rock`);
+  for (const f of blow({ kind: 'boulder' }, 'head')) { const all = cue(f, 'neck'); if (!all.length) continue; assert.ok(all[0] <= 4, `the neck goes ${all[0]} ticks after the rock`); assert.ok(all.length === 2 && all[1] - all[0] === 26, 'and cracks again at its last jerk'); }
 });
 
 test('sword and shield leave on their own sides, along the blow', () => {
@@ -38,6 +38,13 @@ test('the cry comes with the blow and the fall with the ground, whether watched 
   assert.deepEqual(deathSounds(fall('head'), 59, 60), []); assert.equal(deathSounds(fall('body', 'orc'), 59, 60)[0].name, 'grunt');
   // a recording still being made says nothing before it knows
   const live = fall('body'), rest = live.frames.splice(30); assert.equal(grounded(live, 'a'), undefined); live.frames.push(...rest); assert.equal(grounded(live, 'a'), at);
+});
+
+test('nobody without a head cries out, and a club is felt when it is seen to touch', () => {
+  const by = (type: BodyMeta['type'], how: Wound['how'], want: (f: Fate) => unknown) => { for (let t = 60; t < 260; t++) {
+    const r = fall('body'); r.bodies.push({ ...r.bodies[0], slot: 1, id: 'k', type }); r.events[0].tick = r.wounds![0].tick = t; Object.assign(r.wounds![0], { by: 'k', how, part: want.length ? 'body' : 'armR' }); if (type === undefined) r.bodies[1].kind = 'boulder';
+    const f = fateAt(r, 'a', t + 9); if (f && want(f)) return deathSounds(r, t - 1, t + 9, true).filter(s => s.name === 'cry').length ? [0, 1, 2, 3].find(d => deathSounds(r, t + d - 1, t + d, true).some(s => s.name === 'cry')) : 'none'; } };
+  assert.equal(by(undefined, 'blow', f => f.burst), 'none'); assert.equal(by('troll', 'blow', f => f.flung), 2); assert.equal(by('knight', 'cut', f => f.half), 0);
 });
 
 test('they die differently by where they are hit', () => {

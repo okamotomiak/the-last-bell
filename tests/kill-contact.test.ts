@@ -48,7 +48,7 @@ test('someone cut in half falls from the stance they were struck in, and the che
   for (let t = T - 90; t < T + 60; t++) {
     const seen = s.at(t), chest = seen.get('a torso')!; assert.ok(chest, [...seen.keys()].join());
     if (old && t > T - 3 && t < T + 12) { far = Math.max(far, spot(chest, 0, .3).distanceTo(spot(old, 0, .3))); turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(heading(chest) - heading(old)), Math.cos(heading(chest) - heading(old))))); }
-    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); end = spot(chest); old = chest;
+    if (t === T) start = spot(chest); if (t === T + 5) five.push(chest); if (t === T + 8) assert.ok(spot(chest).y - start.y > .09, `nothing shows of the cut: ${spot(chest).y - start.y} m apart`); end = spot(chest); old = chest;
   }
   assert.ok(far < .09, `the chest jumps ${far} m in a tick`); assert.ok(turn < .16, `it turns ${turn} rad in a tick`);
   // the blade comes round from the knight's right, which is +x here
@@ -103,11 +103,13 @@ test('nobody is pressed flatter than the rock over them has come down', () => {
   for (let t = T - 30; t < T + 200; t++) { const e = s.at(t).get('a torso')!.elements; thick.set(t - T, Math.hypot(e[1], e[5], e[9])); }
   const full = thick.get(-10)!; for (let t = 0; t < 88; t++) assert.ok(thick.get(t)! > .95 * full, `pressed to ${thick.get(t)! / full} at ${t} with the rock still ${high(t) - .36} up`);
   assert.ok(thick.get(180)! < (1.1 - f.flat) * full, 'and flat once it lies on him');
+  const bones = Object.values(f.broken); assert.ok(bones.length); for (const b of bones) assert.ok(high(b - T) - .36 < .7, `a bone comes through with the rock still ${high(b - T) - .36} up`);
 });
 test('what a club tears off goes on along its swing, and the blood comes from the shoulder that is seen', () => {
-  let sum = 0, n = 0;
-  for (let t = 100; t < 400; t++) { const f = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: 0 }, { kind: 'unit', type: 'troll' } as never, 'Struck', 'axeman', t * 31); if (f.off !== 'armR') continue; const e = gore.tossed({ ...f, at: [0, 0, 0, 0] }, t + 200, 1.35); sum += Math.atan2(e.x, e.z); n++; }
-  assert.ok(sum / n > 1.1 && sum / n < 1.5, `${sum / n} rad round from the blow`); // the head of the club moves at 1.3 to 1.6 when it touches
+  // it sends the body itself off at 4 to 6 m/s along the blow: what comes loose must not be left behind beside the troll
+  let on = 0, aside = 0, n = 0;
+  for (let t = 100; t < 400; t++) { const f = gore.fateOf({ tick: t, part: 'armR', how: 'blow', yaw: 0 }, { kind: 'unit', type: 'troll' } as never, 'Struck', 'axeman', t * 31); if (f.off !== 'armR') continue; const e = gore.tossed({ ...f, at: [0, 0, 0, 0] }, f.tick + 15, 1.35); on += e.z * 4; aside += e.x * 4; n++; }
+  assert.ok(on / n > 3.8 && aside / n > 2, `${on / n} m/s along the blow, ${aside / n} with the swing`);
   const { r, t: T } = when(T => scene([
     { meta: { type: 'axeman', side: 'home' }, at: t => { const s = Math.min(1, Math.max(0, (t - T) / 60)), a = -1.5 * s; return [0, .27 + .6 * Math.cos(a) + 3 * s * (1 - s), -3 * s, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
     { meta: { type: 'troll', side: 'raid', dims: [.34, 1.4, .34] }, at: () => [0, 1.74, 1.75, AX(0, 1, 0, Math.PI), 0] },

@@ -82,6 +82,9 @@ test('a bitten limb is held, shaken for a second and only then torn off, or soon
   assert.equal(at(off).tick, 78); assert.deepEqual(at(off), fateAt(off, 'a', 229), 'live and rewound agree');
   assert.ok(at(bite(Infinity, 100)).maul!.spot, 'it lets go when it is killed');
   assert.equal(goreCues(off, 0, 230).filter(c => c.name === 'sever' && c.vol > 0.5).length, 1); // the quiet ones after it are the stump
+  // the tear is what is heard, not the chewing before it
+  const held = bite(); at(held); const before = goreCues(held, 0, 59 + WRING).map(c => c.vol), tear = goreCues(held, 59 + WRING, 60 + WRING).map(c => c.vol);
+  assert.ok(Math.max(...tear) >= 1 && tear.reduce((a, b) => a + b) > 3 * Math.max(...before), `${tear} against ${before}`);
 });
 
 test('jaws hold still, then jerk both ways for a second, and the beast stays by what it holds', () => {
