@@ -23,6 +23,7 @@ import type { Duel } from './duels.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
+import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { KEEP, TUG, parted, type Fate, tossed } from './gore.ts';
 
@@ -645,12 +646,6 @@ function gripStep(a: Ascent, right: boolean) {
   return clamp(a.grip + rungOffset(a.grip, pitch, right), pitch / 2, a.length - pitch / 2) - a.grip;
 }
 
-/** Now and then one hand lets the rail slide on a little and takes hold again, never both at once. */
-function regrip(tick: number, seed: number, right: boolean) {
-  const u = (tick / 210 + seed * 7 + (right ? .5 : 0)) % 1;
-  return .07 * (seg(u, 0, .9) - seg(u, .93, 1)) - .035;
-}
-
 function plantBoots(a: Ascent, feet: THREE.Matrix4, scale: number) {
   const pitch = a.length / LADDER_RUNGS;
   toBoot.copy(feet).invert().multiply(a.frame);
@@ -923,7 +918,7 @@ function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vec
 // While spanning, both hands follow the string on either side of the rail.
 // Use these exact points for reach limits and for the final elbow solve.
 function crossbowGrip(out: THREE.Vector3, side: number, code: number, pose: Float32Array) {
-  const haul = code === ANIM.shoot ? clamp(pose[SYY], 0, 1) : 0, pull = STRING * clamp(pose[GS], 0, 1.05), nock = .335 - pull;
+  const haul = code === ANIM.shoot || code === ANIM.move ? clamp(pose[SYY], 0, 1) : 0, pull = STRING * clamp(pose[GS], 0, 1.05), nock = .335 - pull;
   out.set(side * .07 * haul, mix(-.045, .043, haul),
     mix(side < 0 ? -.02 : .25, mix(nock, .345 - aim.GIVE * pull, .07 / aim.together(.37, pull)), haul));
 }
@@ -1075,9 +1070,9 @@ const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear'])
 const ARMED = new Set<number>([ANIM.move, ANIM.strike, ANIM.shoot, ANIM.throw, ANIM.shield, ANIM.sweep]);
 const LEG = [newLeg(), newLeg()], SOLE = [0, 0], DOWN = [0, 0], STOOD = new THREE.Matrix4(), SWAY = new THREE.Matrix4();
 /** What a load does to somebody walking: how far it makes them lean forward and to the left, and how much it bends the knees. */
-const LOADS = { ladder: [.18, 0, .06], sack: [.13, -.1, .05], bucket: [-.08, 0, .05] };
+const LOADS = { ladder: [.24, 0, .06], sack: [.13, -.1, .05], bucket: [-.08, 0, .05] };
 /** Seconds for the hands to get to a new job. */
-const TAKE = .3, TRUNK = new THREE.Quaternion(), ARM = new THREE.Matrix4(), FACED = new THREE.Matrix4(), SQUARE = new THREE.Matrix4();
+const TAKE = .3, HELD = new THREE.Vector3(), TRUNK = new THREE.Quaternion(), ARM = new THREE.Matrix4(), FACED = new THREE.Matrix4(), SQUARE = new THREE.Matrix4();
 const SPOT = new Float32Array(POSE);
 const LET: Fate = { tick: 0, yaw: 0, flat: 0, broken: {}, cues: [] };
 const PRESS = new THREE.Matrix4(), PRESSED = new THREE.Matrix4(), SHUT = new THREE.Matrix4(), HALF = [0, 1, 2, 3].map(() => new THREE.Matrix4()), LOOSE = new THREE.Matrix4(), TUGGED = new THREE.Matrix4();
@@ -1200,6 +1195,8 @@ export class PeopleArt {
     m.premultiply(M3.makeRotationY(turn)).setPosition(x0, y0, z0);
     joint(M3, upper, 0, y, 0, 0.5 - hash(key, 3), 0, 0.7 - hash(key, 4) * 1.4); this.put('shard', M3, null);
   }
+  /** What the next person drawn has of a ladder that is carried. */
+  grasp: Hold | undefined;
   // What follows is kept out of draw: past a certain size a browser no longer speeds a function up, and draw is close to it.
   /** The string of a crossbow and its bolt, on the way from the case into the groove too. B: the stock. */
   private drawString(B: THREE.Matrix4, P: Float32Array, code: number, prog: number, K: number) {
@@ -1330,8 +1327,9 @@ export class PeopleArt {
       J[LH] = -.36 - .32 * pull; J[LK] = .38 + .58 * pull;
       bar = joint(tugGrip, feet, 0, K * (1.58 - .48 * pull), K * (.54 - .24 * pull));
     }
+    if (this.grasp) { const [x, e, z] = CARRIED[type] ?? [-.1, -.35, -.05]; J[RX] = J[LX] = x; J[RE] = J[LE] = e; J[RZ] = z; J[LZ] = -z; }
     if (bar && code === ANIM.carry && type === 'ladder') {
-      const lower = 1 - seg((bar.elements[13] - feet.elements[13]) / K, .86, 1.62);
+      const lower = 1 - seg((bar.elements[13] - feet.elements[13]) / K, .86, 1.5);
       J[TP] += .34 * lower; J[HP] += .1 * lower;
       J[RH] -= .58 * lower; J[LH] -= .42 * lower;
       J[RK] += .92 * lower; J[LK] += .95 * lower;
@@ -1396,8 +1394,8 @@ export class PeopleArt {
     }
     const shooter = L.bow || type === 'crossbow';
     const quick = !(shooter && prog < .07) && (code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot);
-    // Getting up off the knees takes a moment.
-    const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : code === ANIM.move && P[RK] > .6 && P[LK] > .6 ? 7 : 13));
+    // Getting up off the knees, or from a crossbow half spanned, takes a moment.
+    const follow = w.fresh ? 1 : 1 - Math.exp(-dt * (duel ? 52 : quick ? 26 : code === ANIM.move && (P[RK] > .6 && P[LK] > .6 || type === 'crossbow' && P[TP] > .3) ? 7 : 13));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     const k = code===ANIM.vault ? 1 : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
@@ -1465,7 +1463,7 @@ export class PeopleArt {
       }
       if (w.striding) {
         gait = this.gait;
-        gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed), name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
+        gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type), name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
       }
       // Someone knocked over in mid step keeps the last of it, or the boots would jump to where the fall wants them.
       const R = w.feet[0], L = w.feet[1], spare = Math.abs(R.ox) + Math.abs(R.oz) + Math.abs(L.ox) + Math.abs(L.oz) > .001;
@@ -1611,7 +1609,8 @@ export class PeopleArt {
         INV.copy(PV).invert();
       }
     }
-    const led = !job && (!!bar || P[GR] > 0.01 || P[GL] > 0.01);
+    const grasp = this.grasp; this.grasp = undefined;
+    const led = !job && (!!bar || !!grasp || P[GR] > 0.01 || P[GL] > 0.01);
     if (bar) {
       GM.copy(bar);
       INV.copy(PV).invert();
@@ -1663,8 +1662,8 @@ export class PeopleArt {
       }
     }
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
-    const task = down || fate ? -1 : job ? 1 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && !L.bow && task >= 0;
-    if (task !== w.task) { w.busy = task < 0 || w.task < 0 ? 9 : 0; w.task = task; }
+    const task = down || fate ? -1 : job ? 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && !L.bow && task >= 0;
+    if (task !== w.task) { if (w.task > -2) w.busy = task < 0 || w.task < 0 ? 9 : 0; w.task = task; }
     if (jumped) w.busy = 9;
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
     const been = ease(w.busy / TAKE), settling = been < 1 && follows ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows ? ease(w.busy / TAKE) : 1; if (follows) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
@@ -1680,15 +1679,17 @@ export class PeopleArt {
       else if (actor) actor.shin(r, M2, r ? P[RA] : P[LA], solved && !grip && gone !== leg ? LEG[r ? 0 : 1] : undefined);
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
       if (gone !== leg) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
-      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE], nod = 0; const held = job ? 1 : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL];
-      const taking = !!L.bow && !job && led && held > .01 && held < .99; let solvedBend = bend;
+      joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE], nod = 0; const there = grasp ? grasp.grasp(r ? 0 : 1, HELD) : 1, held = job ? 1 : grasp ? Math.min(1, there * 5) : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : 1) : r ? P[GR] : P[GL];
+      const taking = (!!L.bow || !!grasp) && !job && led && held > .01 && held < .99; let solvedBend = bend;
       if (job) {
         T.copy(r ? job.right : job.left).applyMatrix4(R0).applyMatrix4(INV.copy(PV).invert());
         bend = reach(M1, PV, s, T, shoulder);
       } else if (led && held > 0.01) { joint(M2, M1, 0, -UA, 0, bend); V1.set(0, -FA, 0).applyMatrix4(M2).applyMatrix4(INV);
-        if (bar) {
+        // On its way to a rail a hand swings out in front of the shoulder, not through it.
+        if (grasp) { T.copy(HELD).applyMatrix4(INV).sub(V1).multiplyScalar(there).add(V1); T.z += .22 * Math.sin(PI * there); T.x += s * .1 * Math.sin(PI * there); }
+        else if (bar) {
           const rail = code === ANIM.carry || code === ANIM.climb;
-          const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : hauling ? regrip(tick, seed, r) : 0;
+          const step = ascent ? gripStep(ascent, r) : code === ANIM.climb ? s * .146 * Math.sin(prog * 2 * PI) : 0;
           T.set(s * (ascent ? .165 : rail ? .24 : code === ANIM.capture ? .058 : code === ANIM.pull ? .106 : .17), step, 0).applyMatrix4(GM);
           if (cutting && r) T.y += .28 * (1 - seg(prog, .37, .73)) - .05;
           T.applyMatrix4(INV);
@@ -1716,7 +1717,7 @@ export class PeopleArt {
       // goes where that goes. An arm that is caught or cut has nothing left to swing with.
       const kept = r ? L.right : L.bow || holding, swing = caught || gone === arm || (!r && holding) ? undefined : gait;
       // Every zombie reaches out in its own way, somewhere between the recorded one and the old stagger.
-      let share = kept && CARRIED[type] && held < .99 && code !== ANIM.carry ? 0 : (1 - clamp(held, 0, 1)) * (type === 'zombie' ? .2 + .8 * (seed * (r ? 311 : 173) % 1) : 1);
+      let share = kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * (type === 'zombie' ? .2 + .8 * (seed * (r ? 311 : 173) % 1) : 1);
       if (swing && !share && held < .99) {
         const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * (1 - held), by = (r ? -1 : 1) * swing.swing * .42, [x, y, z] = CARRIED[type]!;
         const tilt = sore ? 0 : (x + by - (r ? P[RX] : P[LX])) * easy;

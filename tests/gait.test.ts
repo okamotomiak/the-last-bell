@@ -285,13 +285,13 @@ test('setting off keeps a boot on the ground, and a replay runs back through a h
   }
 });
 
-test('hands are on the tool or the load a third of a second in, and a leg wound makes the walk uneven', () => {
+test('hands go straight to the tool or the load and are there a third of a second in, and a leg wound makes the walk uneven', () => {
   for (const [name, seed] of people) {
     for (const code of [ANIM.work, ANIM.carry, ANIM.water]) {
-      const gap = (recorded: boolean) => {
+      const gap = (recorded: boolean, ticks = 20) => {
         const walk = newWalk();
         for (let t = 0; t < 60; t++) { walk.d += 2.3 / 60; draw(seed, ANIM.move, 0, 2.3, walk, 1 / 60, !recorded); }
-        for (let t = 0; t < 20; t++) draw(seed, code, .1, 0, walk, 1 / 60, !recorded);
+        for (let t = 0; t < ticks; t++) draw(seed, code, .1, 0, walk, 1 / 60, !recorded);
         // Palms relative to the chest they hang from: the trunk may still be easing out of the stride.
         const hand = V.setFromMatrixPosition(slot(name, 10).multiply(actors[name]['binds'][10].clone().invert())).clone();
         hand.z -= here;
@@ -300,6 +300,8 @@ test('hands are on the tool or the load a third of a second in, and a leg wound 
       const d = gap(true).distanceTo(gap(false));
       // The load now rides along with the swaying chest, so it is a little off from where the stiff body had it.
       assert.ok(d < .12, `${name} ${code} hand is ${d} m off`);
+      // On the way there they lag by less and less.
+      for (let t = 1; t < 20; t += 3) { const off = gap(true, t).distanceTo(gap(false, t)); assert.ok(off < 1 - .045 * t, `${name} ${code} hand is ${off} m off after ${t} ticks`); }
     }
     const walk = newWalk();
     for (let t = 0; t < 60; t++) { walk.d += 1.3 / 60; draw(seed, ANIM.move, 0, 1.3, walk); }

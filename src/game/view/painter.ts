@@ -147,6 +147,8 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
 }
 
 const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#3a2c1d'), BURNT = new THREE.Color('#463a2c');
+/** Both arms at somebody's sides: how they are turned beside the chest and how far the elbows are bent. */
+const HANGING = [-.06, 0, -.07, .996, -.48, -.06, 0, .07, .996, -.48];
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
@@ -213,19 +215,23 @@ export class Painter {
     const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
     this.people.rehearsing = true;
     w.fresh = true;
+    let last = -1, since = 0;
     // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it.
     for (let t = Math.max(b.born, until - REHEARSAL), by = 1; t < until; t += by) {
       by = until - t > 60 ? 3 : 1;
       const fi = frameAt(r, t);
       if (!pose(r, b.slot, t, fi, at)) continue;
       const code = Math.floor(at[8] + 1e-3), upy = 1 - 2 * (at[3] * at[3] + at[5] * at[5]);
+      if (code !== last) { last = code; since = t; }
       if (code === ANIM.down || code === ANIM.hide) { w.fresh = true; continue; }
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
-      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
+      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1), this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t);
     }
     this.people.rehearsing = false;
+    // Hands that went to a rail or a tool within the last moments are still on their way there.
+    if (last === ANIM.climb || last === ANIM.push || last === ANIM.work || last === ANIM.repair) { w.task = -2; w.busy = (until - since) / HZ; w.arms.set(HANGING); }
   }
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
@@ -814,7 +820,10 @@ export class Painter {
     // A crew member can have a walking frame between decisions while still
     // assigned to push. Never replace a dodge, attack or fall.
     const pushing = recorded === ANIM.push || (recorded === ANIM.move && b.type === 'crew' && this.idx?.note(b.id, s.tick)?.state === 'push');
-    let code = pushing ? ANIM.push : recorded === ANIM.move && b.slot >= 0 && s.rec && this.rails.holding(b.slot) ? ANIM.carry : recorded;
+    let code = pushing ? ANIM.push : recorded;
+    // From the moment a hand goes to a ladder until it is back they carry, and nobody carries one that is out of reach.
+    const hold = b.slot >= 0 && s.rec && b.side !== 'home' && (code === ANIM.move || code === ANIM.carry || (code === ANIM.climb && !this.rails.holding(b.slot))) ? this.rails.hold(b.slot) : undefined;
+    if (hold?.busy) code = ANIM.carry; else if (b.side !== 'home' && code === ANIM.carry && s.rec) code = ANIM.move;
     let bar = pushing && b.side !== 'home' && s.rec && this.idx ? this.grips.at(s.rec, this.idx, a, s.tick) : undefined;
     if (recorded === ANIM.pull && s.rec && this.idx) bar = this.pullGrip(b.id, s.rec, this.idx, s.tick);
     const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z), flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1), left = b.died - s.tick;
@@ -874,6 +883,7 @@ export class Painter {
     const rail = this.cartTracks.length && !down && !job && !lift && !span && !flop && code !== ANIM.climb && b.type !== 'troll'
       ? railPose(this.cartTracks, V.x, V.y, V.z, 2*(Q.x*Q.z+Q.w*Q.y), 1-2*(Q.x*Q.x+Q.y*Q.y), tall)
       : undefined;
+    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined;
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, duel, down ? floor : undefined, job, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
       code === ANIM.climb && bar && !span ? this.rails.ascent(b.slot, V) : undefined,
