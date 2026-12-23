@@ -9,7 +9,7 @@ import {BEAR} from '../src/sim/bearCombat.ts';
 import {SETTLE} from '../src/sim/tune.ts';
 
 await R.init();
-function encounter(t:TestContext,kind:'footman'|'shield'='footman'){
+function encounter(t:TestContext,kind:'footman'|'shield'|'golem'='footman'){
   const bp=blank(),part=stock(bp,'bear');
   part.y=.75;
   bp.pieces.push(part);
@@ -73,4 +73,12 @@ test('a dead bear cannot hold its victim or deliver delayed damage',t=>{
   advance(146);
   assert.equal(p.hp,2);
   assert.equal(p.state,'seek');
+});
+
+test('a forest golem takes a swipe without being pinned or toppled',t=>{
+  const {p,r,b}=encounter(t,'golem');
+  assert.notEqual(p.state,'fallen');
+  const blows=indexOf(r).exchanges.filter(e=>e.from===b.b.slot && e.to===p.b.slot);
+  assert.ok(blows.some(e=>e.result==='hit'));
+  assert.ok(!blows.some(e=>e.bear==='rush'));
 });

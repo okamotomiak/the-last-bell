@@ -128,7 +128,7 @@ export class BearCombat {
     const S=us.sim,t=S.tick;
     if(b.mem.swung!==t-1 || (t-Number(b.mem.swing))%Number(b.mem.every)===0){
       b.mem.rush=b.mem.runAt && t-Number(b.mem.runAt)<20 && Math.hypot(b.vx,b.vz)>1.05 &&
-        p.size!==2 && t>=Number(p.mem.safeFromPin??0) && standing(p) && !this.held(p)?1:0;
+        p.size<2 && t>=Number(p.mem.safeFromPin??0) && standing(p) && !this.held(p)?1:0;
       b.mem.runAt=0;
     }
     const charge=!!b.mem.rush;
@@ -138,7 +138,7 @@ export class BearCombat {
       const heavy=p.type==='knight'||p.type==='shield'||p.type==='guard'||p.type==='troll';
       const brace=heavy && p.limp>=.94 && p.hp>p.maxHp*.5;
       const d=gap(b,p)||1,x=(p.x-b.x)/d,z=(p.z-b.z)/d;
-      if(charge && standing(p) && !brace && p.size!==2){
+      if(charge && standing(p) && !brace && p.size<2){
         us.hurt(p,1,b.id,'Bowled over by '+us.name(b),'cut','body');
         if(p.hp<=0)return;
         us.topple(p,'Pinned by '+us.name(b),b.id);
@@ -149,9 +149,9 @@ export class BearCombat {
         us.note(b,'fight','Holding down '+us.name(p));
       }else{
         const force=brace?1.5:heavy?2.45:3.45;
-        impulse(p,x*force,z*force);
+        if(p.type!=='golem')impulse(p,x*force,z*force);
         us.hurt(p,brace?2:3,b.id,(charge?'Charged by ':'Struck by ')+us.name(b),'cut');
-        if(p.hp>0 && !brace && p.size!==2)us.topple(p,'Knocked over by '+us.name(b),b.id);
+        if(p.hp>0 && !brace && p.size<2)us.topple(p,'Knocked over by '+us.name(b),b.id);
       }
     },p,charge?'rush':undefined);
   }
