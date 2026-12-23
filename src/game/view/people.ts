@@ -228,7 +228,7 @@ const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), FLESH
 // pose slots
 const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY = 8, LX = 9, LZ = 10, LE = 11, LY = 12, RH = 13, RK = 14, LH = 15, LK = 16, WR = 17, WL = 18, SX = 19, SYY = 20, SZ = 21, SR = 22, HW = 23,
   /** what both hands hold: where it is above the soles, how it is turned, how firmly each hand has it, and two more for the crossbow */
-  GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, N = 36;
+  GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, /** how far the elbows are held up and out in front, clear of the chest */ GE = 36, N = 37;
 const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
 export interface Walk { d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number }
 export const newWalk = (): Walk => ({ d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1 });
@@ -881,9 +881,9 @@ const DV = new THREE.Vector3(), PW = new THREE.Vector3(), SV = new THREE.Vector3
 const R0 = new THREE.Matrix4(), PV = new THREE.Matrix4(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), HR = new THREE.Matrix4(), HL = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), O = new THREE.Vector3();
 const SH = new THREE.Matrix4(), GM = new THREE.Matrix4(), INV = new THREE.Matrix4(), BA = new THREE.Matrix4(), BB = new THREE.Matrix4(), T = new THREE.Vector3(), H = new THREE.Vector3(), B1 = new THREE.Vector3(), B2 = new THREE.Vector3(), B3 = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0), UA = 0.27, FA = 0.255;
 /** Bends an arm so the hand gets to t, in the frame of the chest. s is the side. Writes the upper arm into out and returns the bend of the elbow. */
-function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3, shoulder: number, grounded = 0) {
+function reach(out: THREE.Matrix4, chest: THREE.Matrix4, s: number, t: THREE.Vector3, shoulder: number, grounded = 0, high = 0) {
   t.x -= s * shoulder; t.y -= 0.48; const L = clamp(t.length(), 0.14, UA + FA - 0.004), e = Math.acos(clamp((L * L - UA * UA - FA * FA) / (2 * UA * FA), -1, 1)); B2.copy(t).normalize(); H.set(0, -UA - FA * Math.cos(e), FA * Math.sin(e)).normalize();
-  B3.set(s * 0.55, -0.8, -0.35);
+  B3.set(s * 0.55, -0.8 + 0.8 * high, -0.35 + 0.7 * high);
   if (grounded) {
     // Reject the downward component of the elbow bend as the arm lands.
     const m = chest.elements;
@@ -976,10 +976,10 @@ function fight(type: string, p: number, d: Duel, scale: number) {
       const z = mix(.34 - .11 * raised, Math.max(.17, distance - (across ? .25 : .18)), beat) + .09 * open;
       const pitch = mix(-1.13 - .88 * raised, across ? -.84 : -.96, beat) + .59 * open;
       const yaw = mix(.15 - reverse * .68 * raised, across ? .77 : .48, beat);
-      // A killing cut comes in level from the side, is through them as it lands, and is held a moment beyond.
-      const level = d.cleave ? seg(p, .36, .5) * (1 - seg(p, .86, .99)) : 0, cut = 2 * seg(p, .43, .67) - 1;
-      if (level) { J[TY] = mix(J[TY], .44 * cut, level); J[HW] = mix(J[HW], -.35 * cut, level); J[TP] += .06 * level; }
-      grip(mix(x, .29 * cut - .04, level), mix(y, (d.cleave ?? 0) / scale, level), mix(z, clamp(distance * 2 - .72, .3, .5) * .89 - .04 * cut * cut, level), mix(pitch, -.02, level), mix(yaw, 1.54 * cut, level), reverse * .17 * raised, 1, two ? 1 : 0);
+      // A killing cut swoops in from the side, is level and through them as it lands, and is held a moment beyond.
+      const level = d.cleave ? seg(p, .34, .47) * (1 - seg(p, .86, .99)) : 0, cut = 2 * seg(p, .42, .68) - 1, back = cut < 0 ? cut * cut : 0, low = clamp(1.54 - (d.cleave ?? 0) / scale, 0, 1);
+      if (level) { J[TY] = mix(J[TY], .25 * cut, level); J[HW] = mix(J[HW], -.2 * cut, level); J[TP] = mix(J[TP], .2 + .7 * low, level); J[GE] = level; }
+      grip(mix(x, .32 * cut + .13, level), mix(y, (d.cleave ?? 0) / scale + .14 * back, level), mix(z, .55 - .22 * low, level), mix(pitch, -.02 - .5 * back + .19 * low, level), mix(yaw, 1.5 * cut, level), reverse * .17 * raised, 1, two ? 1 : 0);
     }
   }
   if (incoming) {
@@ -1399,7 +1399,7 @@ export class PeopleArt {
         }
         else if (lift) T.set(s * 0.138, -0.035, -0.016).applyMatrix4(GM).applyMatrix4(INV);
         else this.held(type, r, code, P, slide);
-        bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(Math.min(1, hold)).add(V1), shoulder); }
+        bend = reach(M1, PV, s, T.sub(V1).multiplyScalar(Math.min(1, hold)).add(V1), shoulder, 0, P[GE]); }
       const caught = !!m && !apart && m.part === (r ? 'armR' : 'armL');
       if (caught) joint(M1, PV, s * shoulder, 0.48, 0, -1.15 * ease((tick - m.from) / 8), 0, s * 0.3);
       else if (landed && floor !== undefined && (r || !holding)) {

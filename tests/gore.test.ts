@@ -100,12 +100,21 @@ test('blood lands on the log where it hit them, never past its ends', () => {
   assert.ok(stains.n > 10); for (let i = 0; i < stains.n; i++) { stains.mesh.getMatrixAt(i, m); v.setFromMatrixPosition(m); assert.ok(v.x < 1.5 && v.x > 0.6, `blood at ${v.x} on a log that ends at 1.5`); }
 });
 
-test('the blade crosses the neck on the tick the head comes off', () => {
-  const people = new PeopleArt(), actor = people['actors'].knight, walk = newWalk(), m = new Matrix4(), swing = { tick: 0, from: 0, to: 1, bash: false, pos: [0, 0, 0] as [number, number, number] };
-  actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
-  const tip = (p: number) => { for (const b of people.all) b.begin(); pen.reset();
-    people.draw('knight', new Matrix4(), ANIM.strike, p, 0, walk, p, 1, 0, 1, 0, 0, 1, undefined, 0, undefined, undefined, undefined, { swing: { ...swing, result: p < 0.55 ? 'windup' : 'hit' }, cleave: 1.54, guard: 0, reaction: 0, facing: 0, gap: 1.08, height: 0, weight: 1, focus: 1 });
-    people['b'].longsword.mesh.getMatrixAt(0, m); return new Vector3(0, 0, 1).applyMatrix4(m); };
-  const before = tip(0.5), at = tip(0.55), after = tip(0.6);
-  assert.ok(before.x < -0.6 && Math.abs(at.x) < 0.15 && after.x > 0.6, `${before.x} ${at.x} ${after.x}`); assert.ok(Math.abs(at.y - 1.54) < 0.08 && Math.abs(before.y - 1.54) < 0.08, `at ${at.y}`);
+test('a killing cut crosses on the tick they come apart, and stays out of the body that swings it', () => {
+  const people = new PeopleArt(), m = new Matrix4(), chest = new Matrix4(), v = new Vector3();
+  for (const [id, item] of [['knight', 'longsword'], ['orc', 'axe'], ['axeman', 'axe']] as const) for (const cleave of [1.54, 1, 0.62]) for (const gap of [0.9, 1.08, 1.3]) {
+    const actor = people['actors'][id], walk = newWalk(), tip: Record<number, Vector3> = {}, edge = new Vector3(); actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
+    for (let i = 47; i <= 86; i++) {
+      for (const b of people.all) b.begin(); pen.reset(); const p = i / 100;
+      people.draw(id, new Matrix4(), ANIM.strike, p, 0, walk, p, 1, 0, 1, 0, 0, 1, undefined, 0, undefined, undefined, undefined, { swing: { tick: 0, from: 0, to: 1, bash: false, pos: [0, 0, 0], result: p < 0.55 ? 'windup' : 'hit' }, cleave, guard: 0, reaction: 0, facing: 0, gap, height: 0, weight: 1, focus: 1 });
+      const bones = actor['poses'].value.image.data as Float32Array, where = `${id} ${cleave} ${gap} at ${i}`; chest.fromArray(bones, 0).invert();
+      // the trunk is an oval in the chest's own frame, and the head a ball on top of it
+      const clear = (what: string) => { v.applyMatrix4(chest); assert.ok(v.y < -0.1 || (v.y > 0.6 ? Math.hypot(v.x / 0.13, (v.y - 0.74) / 0.17, (v.z - 0.02) / 0.14) : Math.hypot(v.x / 0.19, v.z / 0.15)) > 1, `${what} is inside ${where}`); };
+      for (const arm of [3, 7]) for (const y of [0, -0.13, -0.255]) { v.set(0, y, 0).applyMatrix4(m.fromArray(bones, arm * 16)); clear(arm === 3 ? 'right arm' : 'left arm'); }
+      people['b'][item].mesh.getMatrixAt(0, m); for (let k = 0; k < 8; k++) { v.set(0, 0, k * 0.14).applyMatrix4(m); clear('blade'); }
+      tip[i] = new Vector3(0, 0, 1).applyMatrix4(m); if (i === 55) edge.set(0, 0, item === 'axe' ? 0.4 : 0.65).applyMatrix4(m);
+    }
+    if (id === 'knight') assert.ok(tip[50].x < -0.6 && Math.abs(tip[55].x) < 0.25 && tip[60].x > 0.6, `${cleave} ${gap}: ${tip[50].x} ${tip[55].x} ${tip[60].x}`);
+    assert.ok(Math.abs(edge.y - cleave) < 0.11, `${id} ${gap} cuts at ${edge.y}, not ${cleave}`);
+  }
 });
