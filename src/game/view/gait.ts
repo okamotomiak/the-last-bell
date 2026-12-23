@@ -311,6 +311,12 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
   leg.heel.premultiply(M2); leg.toe.premultiply(M2);
 }
 
+/** Brings the ankle somewhere else and the boot with it. */
+export function stepTo(leg: Leg, by: T.Vector3, k: number) {
+  O2.set(0, -SHIN, 0).applyMatrix4(leg.heel); D.copy(O2); O2.add(by); X.setFromMatrixColumn(leg.thigh, 0);
+  twoBone(leg.thigh, leg.shin, S2.setFromMatrixPosition(leg.thigh), O2, k); O2.sub(D); nudge(leg.heel, O2); nudge(leg.toe, O2);
+}
+
 export const TOES = [TOE_R, TOE_L];
 export class Gait {
   private w = Object.fromEntries(JOINTS.map(k => [k, new T.Matrix4()])) as Record<Joint, T.Matrix4>;

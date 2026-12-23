@@ -37,6 +37,7 @@ import { loadBlood } from './blood.ts';
 import { weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
 import { bumped, crash, grounded, shoved, underfoot } from './deaths.ts';
+import { logsAt } from './overlog.ts';
 import { cleft, fateAt } from './gore.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
@@ -244,6 +245,7 @@ export class Painter {
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
       const flop = THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
+      this.people.logs = logsAt(r, t, fi);
       if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
       keepStance(w.stance, at, tall, V, Q);
@@ -868,6 +870,7 @@ export class Painter {
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
     let floor = sole(a, b.dims);
     this.people.spill = this.people.air = this.people.over = 0;
+    this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {
       // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
       const o = b.slot * STRIDE, fi = this.fi, one = s.rec.frames[fi - 1], two = s.rec.frames[fi], start = this.fallStart;
