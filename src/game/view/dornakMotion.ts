@@ -14,6 +14,7 @@ import { add, carry, lift } from './beastPose.ts';
 import type { BloodHistory } from './blood.ts';
 import type { Noise } from './gait.ts';
 import type { Walk } from './people.ts';
+import { WorkPose } from './work.ts';
 import { coat } from './wildlife.ts';
 
 const { smoothstep: s, clamp } = T.MathUtils, TAU = Math.PI * 2;
@@ -35,7 +36,7 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
 const KNELT: [number, number, number, number, number] = [.03, .3, -.3, 2.3, .3];
 
 const still = [0, 1, 2, 3].map(() => new Float64Array(4)), shift = still.map(v => v.slice());
-const p = newPose(), up = new T.Vector3(0, 1, 0), point = new T.Vector3(), one = new T.Vector3(1, 1, 1), turnQ = new T.Quaternion(), M = new T.Matrix4(), M2 = new T.Matrix4(), euler = new T.Euler();
+const p = newPose(), up = new T.Vector3(0, 1, 0), point = new T.Vector3(), one = new T.Vector3(1, 1, 1), turnQ = new T.Quaternion(), tiltQ = new T.Quaternion(), ahead = new T.Vector3(0, 0, 1), M = new T.Matrix4(), M2 = new T.Matrix4(), euler = new T.Euler();
 const codeAt = (r: Recording, i: number, slot: number) => { const f = r.frames[i]; return f && slot < f.n ? f.xf[slot * STRIDE + 8] * 2 / QS : -1; };
 const deedOf = (aux: number): Deed | undefined => { const k = NAME.get(Math.floor(aux + 1e-3)); return k && k in DEED ? k as Deed : undefined; };
 /** How far it has knelt by its pose code, exactly as the rules have it. */
@@ -101,6 +102,47 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   p.breath += breath(f + 1.5, .04) + breath(f + 3.6, .025) * (hash(seed * 97, 2) > .3 ? 1 : 0);
 }
 
+/** The platform breaks into four: left and right, front and rear. Middle and half extents of each, at rest. */
+const BOARD = ['board0', 'board1', 'board2', 'board3'], PARTS: { at: T.Vector3; half: T.Vector3; left: number; front: number }[] = [];
+/** Gives every quarter of the platform a bone of its own. Alive they all go with the back, so it is one platform. */
+function breakable({ geometry: g, userData: d }: Body) {
+  if (d.joints.includes(BOARD[0]) || !d.deck) return;
+  const pos = g.attributes.position, idx = Array.from(g.index!.array), n = pos.count, key = new Map<string, number>(), up: number[] = [], of = new Int32Array(n), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < n; i++) { const k = `${Math.round(pos.getX(i) * 2e3)},${Math.round(pos.getY(i) * 2e3)},${Math.round(pos.getZ(i) * 2e3)}`; let j = key.get(k); if (j === undefined) { j = up.length; up.push(j); key.set(k, j); } of[i] = j; }
+  for (let t = 0; t < idx.length; t += 3) { up[root(of[idx[t]])] = root(of[idx[t + 1]]); up[root(of[idx[t + 1]])] = root(of[idx[t + 2]]); }
+  // what stands free of the body and wholly under or above the floor is platform. The straps stay on the beast
+  const box = new Map<number, T.Box3>(); for (let i = 0; i < n; i++) { const r = root(of[i]); let b = box.get(r); if (!b) box.set(r, b = new T.Box3()); b.expandByPoint(point.fromBufferAttribute(pos, i)); }
+  const first = d.joints.length, twin = new Map<string, number>(), from: number[] = [], bone: number[] = [], size = [0, 1, 2, 3].map(() => new T.Box3());
+  for (let t = 0; t < idx.length; t += 3) {
+    const b = box.get(root(of[idx[t]]))!; if (b.min.y < 2) continue;
+    let x = 0, z = 0; if (b.max.x - b.min.x < .3) { x = b.min.x + b.max.x; z = (b.min.z + b.max.z) / 2; } else for (let k = 0; k < 3; k++) { x += pos.getX(idx[t + k]) / 3; z += pos.getZ(idx[t + k]) / 3; }
+    const part = (x < 0 ? 2 : 0) + (z < d.deck[2] ? 1 : 0);
+    for (let k = 0; k < 3; k++) { const i = idx[t + k], name = `${i},${part}`; let j = twin.get(name); if (j === undefined) { twin.set(name, j = n + from.length); from.push(i); bone.push(first + part); size[part].expandByPoint(point.fromBufferAttribute(pos, i)); } idx[t + k] = j; }
+  }
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const w = a.itemSize, old = a.array, all = new (old.constructor as Float32ArrayConstructor)((n + from.length) * w); all.set(old);
+    from.forEach((i, j) => { for (let k = 0; k < w; k++) all[(n + j) * w + k] = name === 'skinIndex' ? k ? 0 : bone[j] : name === 'skinWeight' ? k ? 0 : a.normalized ? 255 : 1 : old[i * w + k]; });
+    g.setAttribute(name, new T.BufferAttribute(all, w, a.normalized));
+  }
+  g.setIndex(idx);
+  size.forEach((b, i) => { const at = b.getCenter(new T.Vector3()); PARTS[i] = { at, half: b.getSize(new T.Vector3()).multiplyScalar(.5), left: i < 2 ? 1 : -1, front: i % 2 ? -1 : 1 }; d.joints.push(BOARD[i]); d.parents.push(d.joints.indexOf('spine2')); d.rest.push(at.x, at.y, at.z); });
+}
+/** The platform `t` seconds after the death blow. The straps slip as it goes over, and when it meets the ground the platform bursts: its high side topples outward. */
+function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: number) {
+  const f = FALLS / HZ, back = rig.id.spine2, slip = s(t, f * .55, f);
+  for (let i = 0; i < PARTS.length; i++) {
+    const o = PARTS[i], j = rig.id[BOARD[i]]; if (j === undefined) return;
+    const at = rig.at[j], turn = rig.turn[j], h = hash(seed * 97 + i * 5, 6), high = o.left !== side;
+    at.copy(o.at).sub(rig.rest[back]); at.x += side * .1 * slip; at.applyQuaternion(tiltQ.setFromAxisAngle(ahead, -side * .13 * slip)).applyQuaternion(rig.turn[back]).add(rig.at[back]); turn.copy(rig.turn[back]).multiply(tiltQ);
+    const u = clamp((t - f + (high ? 0 : .05) - h * .05) / (high ? .62 : .34), 0, 1); if (!u) continue;
+    // on the ground: the low side on its rail against the flank, the high side on its face further out
+    turnQ.setFromEuler(euler.set((h - .5) * .24, o.front * (.1 + .3 * h) * side, -side * (high ? 2.95 : 1.95 - .2 * h), 'YXZ')); turn.slerp(turnQ, u * u * (3 - 2 * u));
+    const rock = u < 1 ? 0 : .07 * Math.exp(-(t - f - .62) * 5) * Math.sin((t - f - .62) * 18); if (rock) turn.premultiply(tiltQ.setFromAxisAngle(ahead, side * rock));
+    at.x += side * (high ? 1.15 + .35 * h : .22) * u; at.z += o.front * (.12 + .3 * h) * u; at.y -= 2.4 * u * u;
+    M.makeRotationFromQuaternion(turn); const e = M.elements, low = Math.abs(e[1]) * o.half.x + Math.abs(e[5]) * o.half.y + Math.abs(e[9]) * o.half.z; at.y = Math.max(at.y, ground + low);
+  }
+}
+
 /** The platform of one Dornak in this picture: how it lies, and how far down the rules have put it. */
 interface Board { id: string; at: T.Matrix4; x: number; z: number; floor: number; yaw: number; sunk: number }
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
@@ -122,8 +164,8 @@ export class Dornaks {
     loader.loadAsync('/actors/dornak.glb').then(({ scene }) => { this.install(scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('Drawing a plain Dornak', e));
   }
   install(base: Body) {
-    this.base = base; const { skinIndex, skinWeight } = base.geometry.attributes, { joints, support } = base.userData;
-    this.props = support.filter(i => { let most = 0; for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k; return !/tail|jaw|head|neck/.test(joints[skinIndex.getComponent(i, most)]); });
+    breakable(base); this.base = base; const { skinIndex, skinWeight } = base.geometry.attributes, { joints, support } = base.userData;
+    this.props = support.filter(i => { let most = 0; for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k; return !/tail|jaw|head|neck|board/.test(joints[skinIndex.getComponent(i, most)]); });
   }
 
   /** Puts the skeleton where it is at this tick. Returns where the model stands and what way it looks. */
@@ -179,7 +221,7 @@ export class Dornaks {
     if (cut && cutW) act(rig, cut, cutAt, cutW, side);
     if (kind) act(rig, kind, u, 1, side);
     if (dead) fall(rig, age, u > .5 ? 1 : -1, seed);
-    rig.solve(p);
+    rig.solve(p); wreck(rig, dead ? age : 0, u > .5 ? 1 : -1, seed, 0);
     // The snout also turns from side to side, which no jaw does.
     const feel = (1 - busy) * (.3 * Math.sin(time * .83 + seed * 31) + .2 * down * Math.sin(time * 5)); if (feel) rig.turn[rig.id.jaw].multiply(turnQ.setFromEuler(euler.set(0, feel, 0)));
     if (live && !dead) {
@@ -203,6 +245,7 @@ export class Dornaks {
     if (o.dead) { // it lies on whatever sticks out furthest
       let low = Infinity; for (const i of this.props) { mesh.getVertexPosition(i, point); low = Math.min(low, point.y); }
       mesh.position.y -= Math.min(low + .06, 0) + Math.max(0, low) * s(o.dead, FALLS / HZ * .8, FALLS / HZ);
+      wreck(rig, o.dead, a[8] % 1 > .5 ? 1 : -1, seed, floor - mesh.position.y); rig.write(mesh, o.breath);
     }
     mesh.updateMatrix(); this.board(b, a, floor, o, mesh.matrix);
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
@@ -234,6 +277,24 @@ export class Dornaks {
     }
     this.rides.delete(id); return 0;
   }
+  /** Someone climbing down from it with his feet here, `u` of the way: which hand holds the rail where, and what his legs do. */
+  cling(feet: T.Matrix4, u: number): WorkPose | undefined {
+    const e = feet.elements, c = this.hold;
+    for (let i = 0; i < this.n; i++) {
+      const B = this.boards[i], dx = e[12] - B.x, dz = e[14] - B.z, sin = Math.sin(B.yaw), cos = Math.cos(B.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos; if (B.sunk < KNEELS * .9 || Math.abs(x) > 1.9 || Math.abs(z + .41) > 1.3) continue;
+      // before he takes hold his hands are at his sides, and after he lets go they come down with him
+      const side = Math.sign(x) || 1, grip = s(u, .03, .15) * (1 - s(u, .79, .87)), late = s(u, .8, .9); M2.copy(feet).invert();
+      for (const left of [1, -1]) { const to = left > 0 ? c.left : c.right; to.set(side * RAIL[0], RAIL[1], z + side * left * .21).applyMatrix4(B.at).applyMatrix4(M2); O.set(left * (.3 + .1 * late), .92 + .4 * late, .12 + .2 * late); to.lerp(O, 1 - grip); }
+      // bent low while the rail is at his knees, stretched out when it is over his head
+      point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .92, .955, .965, 1.04);
+      c.lean = .1 + 1 * near + .35 * land; c.look = -.25 * grip + .3 * near; c.twist = 0; c.knee = .3 + .95 * near + 1.05 * land + .25 * swell(u, .5, .62, .74, .9);
+      // the leg by the rail goes over first. Hanging, they feel for the ground in turn
+      const one = swell(u, .15, .22, .26, .33), two = swell(u, .3, .38, .42, .5), feel = .16 * swell(u, .5, .58, .72, .8) * Math.sin(u * 45), l = side > 0 ? 1 : 0; c.step[l] = one + Math.max(0, feel); c.step[1 - l] = two + Math.max(0, -feel);
+      return c;
+    }
+    return undefined;
+  }
+  private readonly hold = new WorkPose();
   dispose() {
     for (const { mesh } of this.pool) { this.group.remove(mesh); mesh.skeleton.dispose(); mesh.material.dispose(); }
     if (this.base) { this.base.geometry.dispose(); this.base.material.map?.dispose(); this.base.material.dispose(); }
@@ -241,3 +302,5 @@ export class Dornaks {
   }
 }
 const O = new T.Vector3();
+/** The rail at rest: how far out and how high. */
+const RAIL = [.75, 2.84];

@@ -19,7 +19,7 @@ cuts.forEach((row, y) => row.forEach((name, x) => {
   positions.set(name, `${100 * x / (row.length - 1)}% ${100 * y / (cuts.length - 1)}%`);
 }));
 
-for (const [key, source] of [['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone'], ['dornak', 'ram']]) {
+for (const [key, source] of [['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
   positions.set(key, positions.get(source) ?? positions.get('footman')!);
 }
 
@@ -42,6 +42,7 @@ const DRAWN: Record<string, string> = {
   group: 'M2 2h5v2H4v3H2zM17 2h5v5h-2V4h-3zM2 17h2v3h3v2H2zM20 17h2v5h-5v-2h3zM6 6h7v4h5v8h-8v-5H6z',
   ungroup: 'M3 3h8v8H3zM13 13h8v8h-8z',
   more: 'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z',
+  dornak: 'M7 2h2v2h2V2h2v2h2V2h2v6H7zM1 20c-1-6 2-11 7-11h7c3 0 5 1 6 3l1-3 1 5-2 1 2 3-1 2-4-2-1 1v3h-4v-4H9v4H5v-6c-1 1-2 2-2 4z',
   barracks: 'M2 22V6h3v3h3V6h3v3h2V6h3v3h3V6h3v16h-7v-6h-6v6zM11 5V1h6l-2 1.5L17 4h-5v1z',
 };
 export const Icon = ({ n, size = 24, className }: { n: IconName; size?: number; className?: string }) => DRAWN[n] ? <svg className={`drawn ${className ?? ''}`} aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="currentColor"><path d={DRAWN[n]} /></svg> : (

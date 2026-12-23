@@ -1,7 +1,7 @@
 // The Dornak for filming, one main action at a time: /?gallery&scene=dornak&only=approach|attack|unloading|leaving|death|toss|bellow|charge|graze.
 // Made up from the same numbers as the rules, without running them.
 import type { V3 } from '../../sim/model.ts';
-import { DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS, BUCKLES, LANDS, NEXT, POSTS, type Deed } from '../../sim/dornak.ts';
+import { DECK, DEED, DORNAK_POSE, descent, DOWN, FALLS, KNEELS, BUCKLES, LANDS, NEXT, POSTS, type Deed } from '../../sim/dornak.ts';
 import { ANIM, HZ } from '../../sim/tune.ts';
 import type { Show } from './gallery.tsx';
 
@@ -36,13 +36,16 @@ export function dornakScene(g: Show, only: string) {
     const off = kneels + T('kneel') + i * next, side = px >= 0 ? 1 : -1, thrown = fell + (16 + i * 13) / HZ;
     g.man('bowman', 'raid', 0, 0, 0, (t, a) => {
       const s = now(Math.min(t, thrown)), sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), put = (q: V3, y: number) => { a[0] = s.x + q[0] * cos + q[2] * sin; a[1] = q[1] + .89; a[2] = s.z - q[0] * sin + q[2] * cos; a[4] = Math.sin(y / 2); a[6] = Math.cos(y / 2); };
-      const u = (t - off) / climb, k = u <= 0 ? 0 : ease(u * 3), d = ease((u - .3) / .7), late = Math.max(0, t - thrown), deed = s.code % 1, what = s.what;
+      const u = (t - off) / climb, late = Math.max(0, t - thrown), deed = s.code % 1, what = s.what;
       put([px, DECK - s.sunk, pz], s.yaw + .5 * (i - 1) * (what === 'walk' || what === 'stand' ? 1 : .2));
       a[8] = (what === 'ram' && deed > .3 && deed < .85) || (what === 'toss' && deed > .3 && deed < .8) || (what === 'bellow' && deed < .6 && deed > 0) || t >= fell ? ANIM.cower + .5 : what === 'walk' || what === 'stand' ? ANIM.shoot + ((t / 3.2 + i * .31) % 1 + 1) % 1 * .999 : 0;
       if (u > 0) {
         const far = Math.max(0, t - off - climb);
-        put([px + (side * 1.02 - px) * k + side * .5 * d + side * far * 1.1, (DECK - s.sunk) * (1 - d) + .42 * Math.sin(Math.PI * Math.min(1, u * 2.2)) * (1 - d), pz + far * .5], s.yaw + (u < 1 ? -side * Math.PI / 2 : side * 1.1)); a[8] = u < 1 ? ANIM.climb + u * 2 % 1 * .999 : 0;
-      } else if (late) { const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + h / 4.9), w = Math.min(late, T1); put([px + side * 2.6 * (w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1)))), Math.max(late < T1 + 2 ? -.54 : 0, h + 1.6 * w - 4.9 * w * w), pz], s.yaw); if (late > T1 * .6 && late < T1 + 2) a[8] = ANIM.down; else a[8] = 0; }
+        const [out, up, round] = descent(Math.min(1, u), px, side, DECK - s.sunk), turn = Math.min(1, far * 1.2);
+        put([out + side * far * 1.1 * turn, up, pz + far * .5 * turn], s.yaw - side * Math.PI / 2 * round + side * 2.7 * ease(turn)); a[8] = u < 1 ? ANIM.climb + u * .999 : 0;
+      } else if (late) { const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + h / 4.9), w = Math.min(late, T1); put([px + side * 2.6 * (w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1)))), Math.max(late < T1 + 2 ? -.63 : 0, h + 1.6 * w - 4.9 * w * w), pz], s.yaw); a[8] = 0;
+        // over the rail headlong, on the ground, and up again
+        const lie = 1.5 * (1 - (1 - w / T1) ** 2) * (1 - ease((late - T1 - 1.4) / .7)), h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6]; a[3] = -side * h2 * sy; a[4] = sy * c2; a[5] = -side * h2 * cy; a[6] = cy * c2; if (lie > .01) a[1] = Math.max(a[1], .26 + .63 * Math.abs(Math.cos(lie))); }
     });
   });
   if (only === 'attack') { // a wall three courses high. The first blow cracks it, the second goes through

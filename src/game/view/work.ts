@@ -19,6 +19,8 @@ export class WorkPose {
   twist = 0;
   knee = 0;
   look = 0;
+  /** How far the right and the left leg are drawn up besides, from 0 to 1. */
+  readonly step = [0, 0];
   sample(kind: Trade, phase: number) {
     this.kind = kind;
     const angle = phase * 2 * Math.PI, s = Math.sin(angle), c = Math.cos(angle);

@@ -1245,6 +1245,8 @@ export class PeopleArt {
       J[LK] = job.knee * .84;
       J[RH] = -.56 * J[RK];
       J[LH] = -.46 * J[LK];
+      J[RH] -= 1.35 * job.step[0]; J[RK] += 1.5 * job.step[0];
+      J[LH] -= 1.35 * job.step[1]; J[LK] += 1.5 * job.step[1];
       J[WR] = J[WL] = -.22;
     }
     if (code === ANIM.shoot && !fate) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { dornakStage } from './dornakStage.ts';
-import { BROW, BUCKLES, DEED, DECK, DORNAK_POSE, FALLS, KNEELS, LANDS, POSTS, type Deed } from '../src/sim/dornak.ts';
+import { BROW, BUCKLES, descent, DEED, DECK, DORNAK_POSE, FALLS, KNEELS, LANDS, POSTS, type Deed } from '../src/sim/dornak.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); }, v = new T.Vector3();
@@ -74,4 +74,20 @@ test('a wound stains a patch of it, not the whole side, and dogs and bears are s
   const { coat } = await import('../src/game/view/wildlife.ts'), { MeshStandardMaterial, Vector4 } = await import('three');
   const made = (k: 'dog' | 'dornak', own?: string) => { const m = new MeshStandardMaterial(), s = { uniforms: {}, vertexShader: '', fragmentShader: '#include <lights_physical_fragment>' }; coat(m, k, new Vector4(), own); m.onBeforeCompile(s as never, null as never); return s.fragmentShader; };
   assert.ok(!made('dornak', 'float fore=0.,head=0.,leg=0.;').includes('.32+.68')); assert.ok(made('dog').includes('area*max(dots,.32+.68*smoothstep(.14,.74,mask))'));
+});
+
+test('a rider climbing down holds the rail, and lets it go before he lands', async () => {
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), m = s.draw(119 + DEED.kneel), i = s.rig().id.spine2, rest = s.rig().rest[i], feet = new T.Matrix4();
+  for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .16; u <= .78; u += .02) {
+    const [out, up, round] = descent(u, x, side, DECK - KNEELS); feet.makeRotationY(-side * Math.PI / 2 * round).setPosition(s.a[0] + out, up, s.a[2] + z); const c = s.view.cling(feet, u); assert.ok(c, `not holding at ${u.toFixed(2)}`);
+    for (const h of [c.left, c.right]) { v.copy(h).applyMatrix4(feet).applyMatrix4(m.matrix.clone().invert()).applyMatrix4(m.skeleton.bones[i].matrixWorld.clone().invert()).add(rest); assert.ok(Math.abs(Math.abs(v.x) - .75) < .02 && Math.abs(v.y - 2.84) < .02, `hand at ${v.toArray().map(n => n.toFixed(2))}`); }
+  }
+  const [out, up] = descent(.96, .3, 1, DECK - KNEELS); s.view.cling(feet.makeRotationY(-Math.PI / 2).setPosition(s.a[0] + out, up, s.a[2]), .96)!; assert.ok(up < .05);
+});
+
+test('the platform is one with the back while it lives, and lies broken on the ground beside it when it is dead', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), names = ['board0', 'board1', 'board2', 'board3'];
+  const apart = (t: number) => { s.draw(t); let most = 0; for (const a of names) for (const b of names) { const i = s.rig().id[a], j = s.rig().id[b]; most = Math.max(most, Math.abs(s.joint(a).distanceTo(s.joint(b)) - s.rig().rest[i].distanceTo(s.rig().rest[j]))); } return most; };
+  for (const t of [40, 80, 95]) assert.ok(apart(t) < .005, `split at tick ${t}`);
+  assert.ok(apart(400) > .4, 'still in one piece'); for (const n of names) assert.ok(s.joint(n).y < 1.4, `${n} hangs ${s.joint(n).y.toFixed(2)} m up`);
 });
