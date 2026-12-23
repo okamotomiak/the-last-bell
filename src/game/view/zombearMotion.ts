@@ -120,6 +120,11 @@ export function linger(p: Pose, rig: BeastRig, age: number) {
   p.neck -= (.16 * h + .12 * w) * u; p.head -= .1 * u * w; p.headYaw += .5 * Math.sin(u * 5.2) * w; p.headRoll += .3 * Math.sin(u * 4 - .6) * w; p.jaw += (.9 - p.jaw) * w;
   lift(p, rig, 0, [.06, .2 * Math.sin(Math.PI * u), .06 + .3 * u, .5, .5], s(age, 0, .1) * on); lift(p, rig, 3, [.08, .1 * Math.sin(Math.PI * s(u, .3, 1)), .2 * s(u, .3, 1), .4, .4], s(u, .2, .4) * on);
 }
+/** Nothing holds up a leg of the dead. As the trunk goes over, `turn` round its length, the paws on top hang down across the belly instead of being carried round in the air with it. */
+export function limp(p: Pose, rig: BeastRig, turn: number, roll: number) {
+  const sn = Math.sin(turn), cs = Math.cos(turn), ground = -rig.hip * .5 * Math.abs(sn), hang = rig.hip * lerp(.55, .36, s(roll, .4, .9)), w = s(roll, .05, .35);
+  for (const q of p.paw) { const over = Math.max(0, q[0] * sn + q[1] * cs - ground - hang) * w; q[0] -= sn * over; q[1] -= cs * over; }
+}
 /** Nothing under it: the legs keep running on air. */
 export function flail(p: Pose, rig: BeastRig, tick: number, w: number) {
   if (!w) return;

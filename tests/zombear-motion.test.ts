@@ -383,3 +383,11 @@ test('thrown off a wall it lands on forepaws that stand before its chest, clear 
   let least = 9; for (let t = end + 34; t < end + 56; t++) { v.draw(t); const out = Math.sign(v.mesh.position.z - e.claws!.via[2][2]) || 1; for (const n of ['toesL', 'toesR']) least = Math.min(least, (v.joint(n).z - v.joint('pelvis').z) * out); }
   if (process.env.SHOW) console.log('before its rump', least.toFixed(2)); assert.ok(least > .9, `a forepaw is ${least.toFixed(2)} m before its rump`);
 });
+
+test('killed, its shoulders go over before its hips, no paw is carried round in the air, and its hind legs do not lie side by side', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), bone = (n: string) => v.mesh.skeleton.bones.findIndex(b => b.name === n), m = new T.Matrix4(), up = (n: string) => v.mesh.quaternion.clone().multiply(new T.Quaternion().setFromRotationMatrix(m.extractRotation(v.mesh.skeleton.bones[bone(n)].matrixWorld)));
+  v.draw(at - 1); const rest = ['chest', 'pelvis'].map(n => up(n).invert()), lean = (n: string, i: number) => new T.Vector3(0, 1, 0).applyQuaternion(up(n).multiply(rest[i])).y; let first = 0, high = 0;
+  for (let t = at + 30; t < at + 60; t++) { v.draw(t); first = Math.max(first, lean('pelvis', 1) - lean('chest', 0)); if (t > at + 36) for (const n of PAWS) high = Math.max(high, v.joint(bone(n)).y); }
+  v.draw(at + 150); const apart = Math.abs(v.joint(bone('hockL')).z - v.joint(bone('hockR')).z);
+  if (process.env.SHOW) console.log('ahead', first.toFixed(2), 'paw', high.toFixed(2), 'hind legs apart', apart.toFixed(2)); assert.ok(first > .25, 'it goes over like a barrel'); assert.ok(high < .56, `a paw is ${high.toFixed(2)} m up as it falls`); assert.ok(apart > .2, 'both hind legs lie alike');
+});
