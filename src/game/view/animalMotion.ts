@@ -7,6 +7,7 @@ import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
 import { Climbs, flail, LATE, linger, rot, savage, stand, thrown } from './zombearMotion.ts';
+import { Ground } from './zombearGround.ts';
 import { PawTrack } from './beastGait.ts';
 import type { Noise } from './gait.ts';
 import { add, BEAR, carry, DOG, lift } from './beastPose.ts';
@@ -70,6 +71,7 @@ export class AnimalMotion {
   private current?: Recording;
   private breaks = new Map<number, Break[]>();
   private climbs = new Climbs();
+  private ground = new Ground();
   private undead = false;
   private hips = new Map<number, { down: number; gore: boolean; y: number }>();
   rig(k: Beast, body: { userData: Body['userData'] | T.SkinnedMesh['userData']; geometry: T.BufferGeometry }) {
@@ -313,7 +315,7 @@ export class AnimalMotion {
     const fold = dead ? 1 : live ? .63 * clamp((.85 - (1 - 2 * (a[3] ** 2 + a[5] ** 2))) / .35, 0, 1) : 0;
     const way = k === 'zombear' && live ? this.climbs.find(r!, b.id, b.slot, tick) : undefined;
     if (way && this.climbs.whole(way, tick)) {
-      this.climbs.apply(way, rig, p, mesh, a, a, b.dims, tick, seed); rig.solve(p); rig.write(mesh, 0); mesh.scale.setScalar(1);
+      this.climbs.apply(way, rig, p, mesh, a, a, b.dims, tick, seed, r!, b.slot); rig.solve(p); rig.write(mesh, 0); mesh.scale.setScalar(1);
       const on = this.climbs.grip(); let { stood } = this.track(k, rig, b.slot, seed, r);
       for (let i = 0; i < 4; i++) if (on & ~stood & 1 << i && this.noises.length < 64) this.noises.push({ what: 'step', type: 'claws', x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, speed: 1 });
       this.track(k, rig, b.slot, seed, r).stood = on;
@@ -341,6 +343,7 @@ export class AnimalMotion {
       track.stood = on;
     }
     if (live) this.bridge(rig, k, b, tick, seed, r, idx, ws, gore, dead ? down : undefined);
+    if (this.undead && live && !dead && !fold) this.ground.settle(r!, b.slot, tick, a[0], a[2], floor, now, TRUNK, PAW);
     unpack(now);
     const turn = side * -(roll * 1.52 + .07 * Math.sin(Math.PI * rest));
     if (dead && roll < .9) {
@@ -377,7 +380,7 @@ export class AnimalMotion {
     }
     if (way) {
       if (tick > way.end) pose(r!, b.slot, way.end, frameAt(r!, way.end), held0);
-      this.climbs.apply(way, rig, p, mesh, a, held0, b.dims, tick, seed); rig.solve(p); rig.write(mesh, p.breath);
+      this.climbs.apply(way, rig, p, mesh, a, held0, b.dims, tick, seed, r!, b.slot); rig.solve(p); rig.write(mesh, p.breath);
     }
     return stamp;
   }

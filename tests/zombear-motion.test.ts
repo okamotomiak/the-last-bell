@@ -9,11 +9,11 @@ import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recordin
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
-/** One bear after one person, with a wall of stones between them when there are courses. */
-function battle(courses: number, who: 'mason' | 'guard' = 'mason') {
-  const bp = D('timber', stones(courses)); man(bp, who, 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 })), r = newRecording(1, bp, s.s);
+/** One bear after one person, with a wall of stones between them when there are courses, or with the person up on it. */
+function battle(courses: number, who: 'mason' | 'guard' = 'mason', up = false) {
+  const bp = D('timber', stones(courses), up ? 'mortar' : undefined); if (!up) man(bp, who, 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 })), r = newRecording(1, bp, s.s);
   const feed = () => applyTest(r, { data: s.drain() } as Parameters<typeof applyTest>[1], true);
-  for (let i = 0; i < 95; i++) s.step(); s.units.recruit('zombear', .4, 5); for (let i = 1; i <= 780; i++) { s.step(); if (i % 60 === 0) feed(); } s.free(); return r;
+  for (let i = 0; i < 95; i++) s.step(); if (up) { const n = s.nav, c = n.cell(-2.6, -2.4); s.units.enlist({ id: 'mason-9', kind: 'mason', x: n.x(c), y: n.height[c], z: n.z(c), yaw: 0 }); } s.units.recruit('zombear', up ? 2.4 : .4, up ? 3 : 5); for (let i = 1; i <= 780; i++) { s.step(); if (i % 60 === 0) feed(); } s.free(); return r;
 }
 async function drawn(r: ReturnType<typeof battle>) {
   const mesh = await beast('zombear'), motion = new AnimalMotion(), idx = indexOf(r), b = r.bodies.find(v => v?.type === 'zombear')!, a = new Float32Array(POSE);
@@ -67,4 +67,22 @@ test('mauling somebody it rears up and strikes them, and between blows its head 
     const d = near(e, e.tick); assert.ok(d < .5, `${d.toFixed(2)} m short at the blow`); for (const n of ['padL', 'padR']) assert.ok(v.joint(n).y < .12, `${n} ${v.joint(n).y.toFixed(2)} m up at the blow`);
     v.draw(e.tick - 14); const up = v.joint('head').y; v.draw(e.tick + 8); assert.ok(up - v.joint('head').y > .3, 'no weight behind it');
   }
+});
+
+test('it comes down on its forepaws and the hindquarters drop after them, and nowhere does it snap round', async () => {
+  const r = battle(5), v = await drawn(r), start = r.events.find(q => q.claws)!.tick; let was = NaN, most = 0, stand = 0;
+  for (let t = start - 30; t < start + 300; t++) {
+    v.draw(t); const hip = v.joint('pelvis'), head = v.joint('head').sub(hip), pitch = Math.atan2(head.y, Math.hypot(head.x, head.z)) * 57.3; if (t > start - 30) most = Math.max(most, Math.abs(pitch - was)); was = pitch;
+    if (t > start + 150 && Math.max(v.joint('toesL').y, v.joint('toesR').y) < .12 && Math.min(v.joint('padL').y, v.joint('padR').y) > .4) stand++;
+  }
+  assert.ok(most < 9.5, `${most.toFixed(1)} degrees in one tick`); assert.ok(stand >= 6, `on its forepaws alone for ${stand} ticks`);
+});
+
+test('up on a wall its paws come down on the stone', async () => {
+  const r = battle(5, 'mason', true), v = await drawn(r), was = new Map<string, T.Vector3>(); let n = 0, out = 0;
+  for (let t = 200; t < 700; t++) {
+    pose(r, v.b.slot, t, frameAt(r, t), v.a); if (Math.abs(v.a[1] - 3.25) > .1 || Math.floor(v.a[8]) === ANIM.climb) { was.clear(); continue; }
+    v.draw(t); for (const k of ['toesL', 'toesR', 'padL', 'padR']) { const q = v.joint(k), p = was.get(k); if (p && q.y > 2.5 && p.distanceTo(q) < .012) { n++; out = Math.max(out, Math.abs(q.z + 2.4) - .26); } was.set(k, q); }
+  }
+  assert.ok(n > 4, 'never up there'); assert.ok(out < .2, `a paw stands ${out.toFixed(2)} m outside the wall`);
 });

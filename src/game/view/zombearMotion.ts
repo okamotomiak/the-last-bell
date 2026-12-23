@@ -6,7 +6,7 @@ import * as T from 'three';
 import { hash } from '../../sim/math.ts';
 import { CLAWS, HANG, HEAVE, type Climb } from '../../sim/zombear.ts';
 import { ANIM, HZ, QP, QS, STRIDE } from '../../sim/tune.ts';
-import type { Recording } from '../recording.ts';
+import { frameAt, pose, POSE, type Recording } from '../recording.ts';
 import { CH, newPose, type BeastRig, type Pose } from './beastRig.ts';
 import type { Steps } from './beastGait.ts';
 import { add, lift } from './beastPose.ts';
@@ -67,12 +67,12 @@ const CLAW = .16;
 export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number, busy: number) {
   const t = tick / HZ + seed * 40, go = s(q.speed, .15, 1.2), run = s(q.gait, 1, 2), free = 1 - busy, H = rig.hip;
   // The left foreleg, bared to the bone, folds a moment after it takes the weight. The shoulder drops into it and is thrown up again.
-  const bad = q.paw[0], sag = bad.air < 0 ? Math.sin(Math.PI * clamp(bad.stand * 1.25, 0, 1)) ** 2 : 0, kick = bad.air < 0 ? s(bad.stand, .72, 1) : 1 - s(bad.air, 0, .35);
+  const bad = q.paw[0], air = bad.air < 0 ? 1 : 1 - s(bad.air, 0, .35), on = bad.air < 0 ? bad.stand : bad.left, sag = Math.sin(Math.PI * clamp(on * 1.25, 0, 1)) ** 2 * air, kick = s(on, .72, 1) * air;
   p.y -= H * (.05 + .07 * sag * go) * free; p.pitch += (.05 + .1 * sag - .05 * kick) * go * free;
   p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
   if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
   // It never finds an even beat: some strides lurch, some hang.
-  const n = Math.floor(q.phase + t * .8), u = t * .8 - Math.floor(t * .8), odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
+  const n = Math.floor(t * .8), u = t * .8 - n, odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
   p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
   // Head low and lolling, a beat behind the shoulders.
   const loll = Math.sin(TAU * (q.phase - .22)) * go + (1 - go) * (Math.sin(t * .8) * .7 + Math.sin(t * 1.9) * .3), hang = .7 + .3 * Math.sin(t * .47);
@@ -160,7 +160,7 @@ function progress(W: Way, x: number, y: number, z: number) {
 /** The middle of the drawn body on the line. It is longer than the recorded one is wide, so it reaches up early, and lets itself down late. */
 function middle(W: Way, d: number) {
   let v = read(W.d, W.s, d); const { up, down } = W;
-  if (up) v += Math.min(.8, up[2] * .4) * s(d, up[0] - .8, up[0] + .5) * (1 - s(d, Math.max(up[0] + .3, up[1] - .7), up[1] + .4));
+  if (up) v += Math.min(.8, up[2] * .4) * s(d, up[0] - 1.8, up[0] + .7) * (1 - s(d, Math.max(up[0] + .3, up[1] - .7), up[1] + .4));
   if (down) v -= Math.min(.55, down[2] * .28) * s(d, down[0] - .3, down[0] + 1) * (1 - s(d, down[1] - .8, down[1] + .1));
   return v;
 }
@@ -202,12 +202,13 @@ export function paws(W: Way, d: number) {
   return planted;
 }
 const wall = newPose(), place = new T.Vector3(), turn = new T.Quaternion(), X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3(), basis = new T.Matrix4(), feet = [0, 1, 2, 3].map(() => new T.Vector3()), pads = [[0, 0], [0, 0], [0, 0], [0, 0]], q = new T.Quaternion();
+const after = new T.Vector3(), behind: Planted[] = [2, 3].map(() => ({ v: 0, up: 0, held: false, stroke: 0 })), past = new Float32Array(POSE);
 /** Lays the body on the wall at distance d along the way: `place`, `turn`, the pose, and where each paw is in the yard. */
-function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number) {
-  const p = wall, v = middle(W, d), n = read(W.d, W.n, d), f = W.fold; on(W, v + SPAN, fore); on(W, v - SPAN, hind);
+function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /** 0 to 1, how much the hindquarters still come after it, and from where */ late = 0, dh = d) {
+  const p = wall, v = middle(W, d), n = read(W.d, W.n, d), f = W.fold; on(W, v + SPAN, fore); on(W, v - SPAN, hind); hind.lerp(after, late);
   const run = (fore.x - hind.x) * W.sin + (fore.z - hind.z) * W.cos, rise = fore.y - hind.y, a = Math.atan2(rise, run), sa = Math.sin(a), ca = Math.cos(a);
   Z.set(W.sin * ca, sa, W.cos * ca); Y.set(-W.sin * sa, ca, -W.cos * sa); X.set(W.cos, 0, -W.sin);
-  place.addVectors(fore, hind).multiplyScalar(.5);
+  place.addVectors(fore, hind).multiplyScalar(.5).lerp(rel.copy(fore).addScaledVector(Z, -SPAN), late);
   // Over an edge the back bridges it, belly just clear of the stone. In the fold at the foot it keeps its head out of the wall.
   let clear = 0; for (const e of f.edge) if (Math.abs(e - v) < SPAN) clear = Math.max(clear, rel.copy(on(W, e, spot)).sub(place).dot(Y));
   let nook = 0; for (const c of f.corner) nook = Math.max(nook, 1 - Math.abs(c - v) / (SPAN + .5));
@@ -222,7 +223,8 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number) {
   p.neck = -.2 - .34 * s(nook, .2, 1) + .25 * clear * Math.sign(a); p.head = -.14 - .3 * s(nook, .2, 1) + .5 * Math.max(0, -sa) * -1; p.headRoll = .2 + .14 * Math.sin(t * 1.7); p.headYaw = .16 * beat; p.neckYaw = .08 * beat;
   p.jaw = .45 + .4 * Math.max(0, Math.sin(t * 6.1)) + .15 * slip; p.ears = .8; p.tail = -.2; p.tailYaw = .2 * beat;
   const down = W.down; if (down && n > W.let) { const u = s(n, W.let, W.n[W.n.length - 1]), hit = s(d, down[1] - .12, down[1]); p.neck -= .3 * u; p.flex -= .2 * Math.sin(Math.PI * u); p.y -= .16 * hit; p.pitch += .1 * hit; }
-  paws(W, d);
+  if (late) { paws(W, dh); for (const i of [2, 3]) Object.assign(behind[i - 2], planted[i]); }
+  paws(W, d); if (late) for (const i of [2, 3]) Object.assign(planted[i], behind[i - 2]);
   for (let i = 0; i < 4; i++) {
     const h = planted[i]; on(W, h.v, spot, .1 + 1.2 * h.up); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);
     spot.x += X.x * out * rig.limbs[i].side - W.sin * Math.sin(b) * h.up; spot.y += Math.cos(b) * h.up; spot.z += X.z * out * rig.limbs[i].side - W.cos * Math.sin(b) * h.up;
@@ -236,7 +238,7 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number) {
 const squat = (rig: BeastRig, y: number) => clamp(1 + y / (rig.hip * .45), .4, 1);
 
 /** Ticks from the run to the wall, and from the wall back to the ground. */
-const IN = 14, OUT = 24, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
+const IN = 16, UP = 16, OUT = 24, was = new T.Vector3(), foot = [0, 1, 2, 3].map(() => new T.Vector3()), inv = new T.Quaternion();
 /** The climbs of one recording. */
 export class Climbs {
   private of?: Recording; private read = 0; private by = new Map<string, Way[]>();
@@ -262,11 +264,17 @@ export class Climbs {
   /** Which paws hold, one bit each. */
   grip() { return planted.reduce((m, q, i) => m | (q.held ? 1 << i : 0), 0); }
   /** Whether the climb is all there is to see. */
-  whole(W: Way, tick: number) { return tick <= W.end && (W.cold || tick >= W.tick + 9); }
+  whole(W: Way, tick: number) { return tick <= W.end && (W.cold || tick >= W.tick + UP); }
   /** Puts the climb over the pose that is there, wholly or in part. `a` is the recorded body, `last` where it was as the climb ended. */
-  apply(W: Way, rig: BeastRig, p: Pose, mesh: T.Object3D, a: Float32Array, last: Float32Array, dims: readonly number[], tick: number, seed: number) {
-    const over = tick > W.end, at = over ? last : a, d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), w = over ? 1 - s(tick, W.end, W.end + 20) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + 9);
-    cling(W, rig, d, tick, seed);
+  apply(W: Way, rig: BeastRig, p: Pose, mesh: T.Object3D, a: Float32Array, last: Float32Array, dims: readonly number[], tick: number, seed: number, r: Recording, slot: number) {
+    const over = tick > W.end, at = over ? last : a, d = progress(W, at[0], at[1] - dims[0] - dims[1] - .02, at[2]), w = over ? 1 - s(tick, W.end, W.end + 20) : W.cold ? 1 : s(tick, W.tick - IN, W.tick + UP);
+    // It comes down on its forepaws. The hindquarters are still in the air then, and drop a quarter of a second behind them.
+    const late = W.down && !W.fell ? s(read(W.d, W.n, d), W.let, W.let + .5) : 0; let dh = d;
+    if (late) {
+      after.set(0, 0, 0); dh = 0;
+      for (let k = 0; k < 8; k++) { const t = Math.min(tick - 1 - k * 3, W.end), ok = pose(r, slot, t, frameAt(r, t), past), was = ok ? progress(W, past[0], past[1] - dims[0] - dims[1] - .02, past[2]) : d; dh += was / 8; after.addScaledVector(on(W, middle(W, was) - SPAN, spot), 1 / 8); }
+    }
+    cling(W, rig, d, tick, seed, late, dh);
     // Shaken off, it comes away paws and all. Otherwise only the body moves on.
     if (over) { was.set(a[0] - last[0], a[1] - last[1], a[2] - last[2]); place.add(was); if (W.fell) for (const f of feet) f.add(was); }
     if (w < 1) {
