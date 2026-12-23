@@ -1203,6 +1203,8 @@ function fendOff(hand: THREE.Vector3, arm: THREE.Matrix4, nose: THREE.Vector3, t
   O.setFromMatrixPosition(arm); V1.copy(nose).sub(O); const far = V1.length() || 1;
   V1.multiplyScalar(Math.min(far - .05 * K, (.46 + .05 * Math.sin(tick * .23)) * K) / far).add(O); hand.lerp(V1, weight);
 }
+/** Whether someone thrown down alive is on his way to the ground, 1, or lies or gets up again, 0. What he holds tips over with him on the way down. */
+const going = (w: Walk, flop: number) => seg(flop - w.lies, 0, .3);
 const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
 
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
@@ -2113,7 +2115,7 @@ export class PeopleArt {
       lift.matrix.makeScale(1, 1, 1).setPosition(O).scale(SV.setScalar(mix(lift.radius, 0.166, take)));
     }
     if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
-    if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, landed, (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
+    if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
     if (fate && (apart || (m && tick >= m.from))) {
       // long things keep level, or they would stand on end halfway down
       this.letGo(L.bow ? HL : HR, fate, K, 71, 0, L.bow ? PI / 2 : 0, 0); if (L.shield) this.letGo(SH, fate, K, 33, PI / 2, 0, 1);
@@ -2122,7 +2124,7 @@ export class PeopleArt {
     const inGrip = led && P[GR] > (duel || down ? .001 : .4) && !free;
     if (inGrip && P[GR] < .999 && FIGHTS.has(type) && L.right) {
       // Coming on guard: from hanging in the fist to pointing where the pose has it.
-      comeRound(ease(P[GR]), !down && flop > 0);
+      comeRound(ease(P[GR]) * (down ? 1 : 1 - flop * going(w, flop)), !down && flop > 0);
       joint(M3, GM, 0, 0, 0); GM.setPosition(O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] * P[GR] : 0).transformDirection(M3).multiplyScalar(L.right === 'spear' ? P[GS] * P[GR] * K : 0)));
     } else if (inGrip && (L.right === 'sword' || L.right === 'spear')) {
       // Reach limits or injury can shift the palm away from the ideal pose.

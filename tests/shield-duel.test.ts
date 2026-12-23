@@ -8,6 +8,7 @@ import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { RAPIER } from './lab.ts';
 import { GP, GW, GX, GY, GZ } from '../src/game/view/people.ts';
+import { ANIM } from '../src/sim/tune.ts';
 import { watch } from './over-wall.lab.ts';
 
 let kept: Recording | undefined;
@@ -78,4 +79,17 @@ test('a spear that gets home goes past the rim of the shield, which is knocked a
       const at = b.clone().lerp(a, b.z / (b.z - a.z)); assert.ok(Math.hypot(at.x, at.y) > .3, `at ${t} the spear of ${r.bodies[e.from]!.id} is through the board ${Math.hypot(at.x, at.y).toFixed(2)} m from its middle`);
     }
   }
+});
+test('the weapon of someone thrown down alive tips over with him, and does not stand upright in his fist until he lies and then drop flat at once', async () => {
+  const w = await watch(yard(), 'none'), people = w.painter['people'], draw = people.draw, put = people['put'], was = new Map<unknown, Vector3>(), had = new Map<unknown, number>(); let who: unknown = '', flop = 0, t = 0, most = 0, at = '', seen = 0;
+  people.draw = function (...x) { who = x[25]; flop = x[2] === ANIM.down || x[10] < (had.get(who) ?? 0) ? 0 : x[10]; if (!this.rehearsing) { had.set(who, x[10]); if (!flop) was.delete(who); } return draw.apply(this, x); };
+  people['put'] = function (...x) {
+    if (!this.rehearsing && flop && ['axe', 'sword', 'spear'].includes(x[0])) {
+      const now = new Vector3().setFromMatrixColumn(x[1], 2).normalize(), old = was.get(who); was.set(who, now); seen++;
+      if (old && old.angleTo(now) > most) { most = old.angleTo(now); at = `${who} at ${t}`; }
+    }
+    return put.apply(this, x);
+  };
+  for (t = 270; t < 950; t++) w.see(t);
+  assert.ok(seen > 60, `${seen}`); assert.ok(most < .48, `${at}: ${most.toFixed(2)}`);
 });
