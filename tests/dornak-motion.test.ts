@@ -91,3 +91,11 @@ test('the platform is one with the back while it lives, and lies broken on the g
   for (const t of [40, 80, 95]) assert.ok(apart(t) < .005, `split at tick ${t}`);
   assert.ok(apart(400) > .4, 'still in one piece'); for (const n of names) assert.ok(s.joint(n).y < 1.4, `${n} hangs ${s.joint(n).y.toFixed(2)} m up`);
 });
+
+test('its legs give one after another, its head comes down after its shoulder, and the platform leaves clear ground where its riders lie', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), knees = (t: number) => { s.draw(t); return [s.joint('foreL').y, s.joint('foreR').y]; };
+  const gone = [0, 1].map(i => { const from = knees(89)[i]; let t = 90; while (knees(t)[i] > from - .3) t++; return t; }); assert.ok(Math.abs(gone[0] - gone[1]) >= 10, `its forelegs give at ${gone.map(t => t - 90)}`);
+  // The shoulder is down at FALLS. The head is still on its way then, and fast.
+  let whip = 0; for (let t = 90 + FALLS + 2; t < 90 + FALLS + 18; t++) { s.draw(t); const h = s.joint('head').clone(); s.draw(t + 1); whip = Math.max(whip, h.distanceTo(s.joint('head')) * 60); } assert.ok(whip > 2, `its head sinks at ${whip.toFixed(1)} m/s`);
+  s.draw(400); for (const n of ['board0', 'board1', 'board2', 'board3']) { const f = s.joint(n).z - s.a[2]; assert.ok(Math.abs(f + .4) > .7, `${n} lies across the middle, ${f.toFixed(2)} m ahead`); }
+});

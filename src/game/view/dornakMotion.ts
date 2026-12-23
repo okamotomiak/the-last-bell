@@ -76,20 +76,24 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     for (let i = 0; i < 2; i++) { const n = s(v, .12 + i * .22, .5 + i * .22); lift(p, rig, i, KNELT, w * n); p.paw[i][1] += w * .16 * Math.sin(Math.PI * n); }
   }
 }
-/** Its death, `t` seconds in. The forelegs give way, the hindquarters follow, it goes over on its `side`, and the tail lies down last. */
+/** Its death, `t` seconds in. Its legs give way one after another, fore before hind and the low side first, it goes over on its `side`, and head and tail come down last. */
 function fall(rig: BeastRig, t: number, side: number, seed: number) {
-  const b = BUCKLES / HZ, f = FALLS / HZ, front = s(t, 0, b), hind = s(t, b * .8, f * .72), over = clamp((t - f * .5) / (f * .5), 0, 1) ** 2.1, flat = s(over, .55, 1), rest = s(t, f, f + 1.1);
+  const b = BUCKLES / HZ, f = FALLS / HZ, front = s(t, 0, b), hind = s(t, b * .8, f * .72), over = clamp((t - f * .46) / (f * .54), 0, 1) ** 2.7, flat = s(over, .55, 1), rest = s(t, f, f + 1.1);
   for (const k of ['x', 'z', 'yaw', 'roll', 'flex', 'bend', 'twist', 'neck', 'neckYaw', 'head', 'headYaw', 'headRoll', 'jaw', 'tail', 'tailYaw', 'curl', 'breath'] as const) p[k] *= 1 - front;
   p.y *= 1 - front; p.pitch *= 1 - front;
   // A groan of effort half way: it tries to come up again and cannot.
   const try1 = swell(t, b * .9, b * 1.5, b * 1.6, f * .72);
   p.y -= .5 * front + .42 * hind - .1 * try1; p.pitch += .2 * front - .2 * hind - .05 * try1; p.neck += .1 * front - .18 * try1; p.head += .24 * front - .3 * try1 - .1 * flat;
   p.z += .16 * front; p.jaw += .7 * front - 1.1 * flat;
-  for (let i = 0; i < 2; i++) lift(p, rig, i, KNELT, s(t, .06 + i * .13, b + i * .1));
+  for (let i = 0; i < 2; i++) { const late = rig.limbs[i].side === side ? 0 : .3; lift(p, rig, i, KNELT, s(t, .03 + late, b * .72 + late)); }
+  // For a moment three legs hold it, then two: the weight lurches over each that has gone.
+  const lurch = swell(t, .04, .3, .4, .75) + .7 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66); p.roll -= side * .13 * lurch; p.x += side * .1 * lurch; p.twist -= side * .1 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66);
   // Over: the back goes out to the low side and down until the shoulder and the platform meet the ground.
-  const bounce = t > f ? Math.exp(-(t - f) * 6) * Math.sin((t - f) * 17) : 0;
-  p.roll -= side * (1.42 * over - .05 * bounce); p.x += side * 1.05 * over; p.y += .06 * over * (1 - flat) + .05 * bounce;
-  p.neck += .13 * rest; p.head += .17 * rest; p.neckYaw += side * .1 * rest; p.headYaw += side * .16 * rest; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
+  const q = t - f, bounce = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0;
+  p.roll -= side * (1.42 * over - .1 * bounce); p.x += side * 1.05 * over; p.y += .06 * over * (1 - flat) + .11 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
+  // The neck hangs behind the falling body, then whips down after it and strikes the ground a moment later than the shoulder.
+  const drag = s(over, .05, .8) * (1 - s(q, .03, .22)), slap = q > .22 ? Math.exp(-(q - .22) * 8) * Math.sin((q - .22) * 20) : 0, down = s(q, .06, .24);
+  p.neckYaw += side * (.1 * down - .3 * drag - .1 * slap); p.headYaw += side * (.16 * down - .34 * drag - .16 * slap); p.neck += .13 * rest - .1 * drag; p.head += .17 * rest; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
   for (let i = 0; i < 4; i++) {
     const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .25 : .05, low ? .95 : .85), fore = i < 2;
     const kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
@@ -139,7 +143,7 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
     // on the ground: the low side on its rail against the flank, the high side on its face further out
     turnQ.setFromEuler(euler.set((h - .5) * .24, o.front * (.1 + .3 * h) * side, -side * (high ? 2.95 : 1.95 - .2 * h), 'YXZ')); turn.slerp(turnQ, u * u * (3 - 2 * u));
     const rock = u < 1 ? 0 : .07 * Math.exp(-(t - f - .62) * 5) * Math.sin((t - f - .62) * 18); if (rock) turn.premultiply(tiltQ.setFromAxisAngle(ahead, side * rock));
-    at.x += side * (high ? 1.15 + .35 * h : .22) * u; at.z += o.front * (.12 + .3 * h) * u; at.y -= 2.4 * u * u;
+    at.x += side * (high ? .8 + .3 * h : .15) * u; at.z += o.front * (.86 + .3 * h) * u; // it bursts fore and aft: beside its middle lie those it threw at.y -= 2.4 * u * u;
     M.makeRotationFromQuaternion(turn); const e = M.elements, low = Math.abs(e[1]) * o.half.x + Math.abs(e[5]) * o.half.y + Math.abs(e[9]) * o.half.z; at.y = Math.max(at.y, ground + low);
   }
 }
