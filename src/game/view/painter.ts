@@ -42,6 +42,7 @@ import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
 import { weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
+import { struckBack } from './mauled.ts';
 import { flungLow, lifted, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
@@ -1059,10 +1060,11 @@ export class Painter {
       if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = slumps(own) ? 0 : spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
     if (down && !low && b.type === 'troll' && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
+    this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
     if (b.type === 'knight') this.overBody(down, s.tick);
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : code === ANIM.cower && riding > .5 ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
-    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? 0;
+    this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? (b.type === 'bowman' && s.rec && !down ? this.dornaks.fetch(s.rec, b.slot, s.tick, code) : 0); this.people.fetching = climb || b.type !== 'bowman' || down ? 0 : this.dornaks.fetching;
     this.people.maimed = WHOLE; const lame = s.rec ? this.hobble(s.rec, b, s.tick, seed, flop, recorded, a[8] - recorded) : undefined; if (lame) { this.people.slack = lame.into; if (pen.ghost < .3) this.hauls(b, lame.pulls, s.tick, V); }
     this.people.draw((b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, down ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, s.dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, down || flop || w.lies ? floor : undefined, job ?? climb ?? lame ?? over, span,
       code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),

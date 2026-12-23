@@ -138,15 +138,26 @@ test('the run to one wall never cuts short the climb of the last, and no knee sn
   let fast = 0, was: T.Vector3 | undefined; for (let t = e.tick - 30; t < e.tick; t++) { v.draw(t); const q = v.joint('shinL'); if (was) fast = Math.max(fast, q.distanceTo(was)); was = q; } assert.ok(fast < .36, `its knee moves ${fast.toFixed(2)} m in a tick`);
 });
 
-test('it comes down the far side head first with its claws in the stone, and the rump drops after', async () => {
-  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1], face = c.via[down][2] + .4; let steep = 0, holds = 0, hung = 0;
-  for (let t = e.tick + 60; t < e.tick + 260; t++) {
-    v.draw(t); const hip = v.joint('pelvis'), head = v.joint('head'), pitch = Math.atan2(head.y - hip.y, Math.hypot(head.x - hip.x, head.z - hip.z)) * 57.3; steep = Math.min(steep, pitch);
-    const on = ['toesL', 'toesR'].filter(n => { const q = v.joint(n); return q.y > .3 && q.y < top - .1 && Math.abs(q.z - face) < .12; }).length; if (pitch < -30) { hung++; if (on || v.joint('toesL').y < .3 || v.joint('toesR').y < .3) holds++; }
+test('it drops off the far side: forepaws first, chest down between them, hind paws after, and the ground is heard and sends up earth at both', async () => {
+  for (const n of [4, 5, 6]) {
+    const r = battle(n), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, down = c.legs.indexOf('down'), top = c.via[down][1], face = c.via[down][2] + .4, on = (t: number, ...of: string[]) => { v.draw(t); return of.every(q => v.joint(q).y < .2 && v.joint(q).z < face); }, heard: number[] = [];
+    let fore = 0, hind = 0, free = 0, low = 9; const from = e.tick + 90;
+    for (let t = from; t < e.tick + 330 && (!hind || t < hind + 6); t++) {
+      if (!fore && on(t, 'toesL', 'toesR')) fore = t; if (fore && !hind && on(t, 'padL', 'padR')) hind = t;
+      if (['toesL', 'toesR', 'padL', 'padR'].every(q => { v.draw(t); const p = v.joint(q); return p.y > .25 && (p.y > top + .15 || p.z < face - .2); })) free++;
+      for (const q of v.motion.noises) if (q.type === 'zombear' && q.speed > 2.5 && v.joint('chest').z < face - .5) heard.push(t); v.motion.noises.length = 0;
+    }
+    assert.ok(fore && hind - fore >= 5 && hind - fore < 24, `forepaws at ${fore - e.tick}, hind paws at ${hind - e.tick}`); assert.ok(free >= 10, `in the air for ${free} ticks`);
+    v.draw(fore); const high = v.joint('chest').y; for (let t = fore; t < hind + 10; t++) { v.draw(t); low = Math.min(low, v.joint('chest').y); } assert.ok(high - low > .2, `its chest gives by ${(high - low).toFixed(2)} m`);
+    assert.ok(heard.some(t => Math.abs(t - fore) <= 4) && heard.some(t => Math.abs(t - hind) <= 4), `heard at ${heard.map(t => t - e.tick)}, struck at ${fore - e.tick} and ${hind - e.tick}`);
+    const struck: number[] = []; (v.motion as any).climbs.thumps(r, v.b, hind + 6, (_x: number, _y: number, _z: number, at: number) => struck.push(at)); assert.ok(struck.length === 2 && Math.abs(struck[0] - fore) <= 4 && Math.abs(struck[1] - hind) <= 4, `earth goes up at ${struck.map(t => t - e.tick)}`);
   }
-  assert.ok(steep < -45, `its nose points only ${steep.toFixed(0)} degrees down`); assert.ok(hung > 20 && holds > hung * .85, `a forepaw has hold in ${holds} of ${hung} ticks`);
 });
-
+test('going up it keeps its snout off the stone, and two paws always have hold', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, c = e.claws!, up = c.legs.indexOf('up'), face = c.via[up][2] - .4, top = c.via[up + 1][1], nose = new T.Vector3(), climbs = (v.motion as any).climbs; let deep = 0;
+  for (let t = e.tick + 18; t < e.tick + 90; t++) { v.draw(t); v.mesh.getVertexPosition(v.mesh.userData.muzzle, nose).applyMatrix4(v.mesh.matrix); if (nose.y < top) deep = Math.max(deep, face - nose.z); const g = climbs.grip(); assert.ok(PAWS.filter((_, i) => g & 1 << i).length >= 2, `at ${t - e.tick} it holds with ${g.toString(2)}`); }
+  assert.ok(deep < .08, `its snout is ${deep.toFixed(2)} m in the stone`);
+});
 test('it hauls itself up all the way, not at the last moment, and of two bears the next one leads with the other paw', async () => {
   const r = battle(5), b = r.bodies.find(q => q?.type === 'zombear')!, start = r.events.find(q => q.claws)!.tick, as = (id: string) => drawn({ ...r, bodies: r.bodies.map(q => q === b ? { ...b, id } : q), events: r.events.map(e => e.id === b.id ? { ...e, id } : e) });
   const one = await as('zombear-1'), two = await as('zombear-2'), y = (v: typeof one, t: number, n = 'chest') => { v.draw(start + t); return v.joint(n).y; };
@@ -405,4 +416,18 @@ test('beheaded its hips give way right after its shoulders, and the rump does no
   const rump = Array.from({ length: position.count }, (_, i) => i).filter(i => share(i, /pelvis|thigh/) > .5); let high = 0;
   for (let t = at + 6; t < at + 60; t++) { v.draw(t); high = Math.max(high, rump.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9)); }
   if (process.env.SHOW) console.log('rump', high.toFixed(2)); assert.ok(high < .42, `its rump hangs ${high.toFixed(2)} m up`);
+});
+
+test('one paw sweeps in from the side and the other comes down from above, they are not each other in a mirror', async () => {
+  const v = await drawn(battle(5, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(1, 3);
+  const top = hits.map(h => { let y = 0; for (let t = h.tick - 16; t < h.tick; t++) { v.draw(t); y = Math.max(y, v.joint('pawL').y, v.joint('pawR').y); } return y; }), apart = Math.abs(top[0] - top[1]);
+  if (process.env.SHOW) console.log('paws up', top.map(y => y.toFixed(2)).join()); assert.ok(apart > .25, `both paws are raised alike, ${apart.toFixed(2)} m apart`);
+});
+test('dead, it lies with both hind paws on the ground, whichever side it fell on, and they do not prop its trunk up', async () => {
+  for (const seed of [.32, .6]) {
+    const v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), 200), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, p = new T.Vector3(); v.draw(400, false, seed);
+    const low = (n: RegExp) => { let y = 9; for (let i = 0; i < position.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (skinWeight.getComponent(i, q) > skinWeight.getComponent(i, k)) k = q; if (n.test(v.mesh.skeleton.bones[skinIndex.getComponent(i, k)].name)) y = Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); } return y; };
+    for (const n of [/^padL$/, /^padR$/]) assert.ok(Math.abs(low(n)) < .06, `${n} lies ${low(n).toFixed(2)} m up`);
+    const trunk = low(/^(blade|spine|chest|pelvis)/); assert.ok(trunk < -.025, `seed ${seed}: its trunk hangs ${trunk.toFixed(3)} m up`);
+  }
 });

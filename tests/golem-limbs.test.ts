@@ -12,6 +12,7 @@ import { frameAt, indexOf, newRecording, pose, POSE, type Recording } from '../s
 import { loader } from '../src/game/view/gltf.ts';
 import { Golems, type Told } from '../src/game/view/golem.ts';
 import { golemScene } from '../src/game/view/golemScene.ts';
+import { FLUNG } from '../src/game/view/golemLimbs.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { Show } from '../src/game/view/show.ts';
 import { tickOf } from '../src/game/view/types.ts';
@@ -324,4 +325,17 @@ test('watched live, before the end of the act is recorded, it is taken to walk o
   const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), b = r.bodies.find(v => v?.type === 'golem')!, tick = r.wounds!.find(w => w.off)!.tick + 110, a = new Float32Array(POSE);
   const next = (rec: Recording) => { let o: Told | undefined; const p = new Painter() as unknown as { s: unknown; idx: unknown; golems: unknown; golem(...v: unknown[]): boolean }; p.golems = { draw: (...v: unknown[]) => { o = v[4] as Told; } }; p.s = { rec, tick, time: 0 }; p.idx = indexOf(rec); pose(rec, b.slot, tick, frameAt(rec, tick), a); p.golem(b, a, 0, 0, 0); return o!.next!; };
   const replay = next(r), live = next({ ...r, frames: r.frames.filter(f => f.tick <= tick + 6) }); assert.ok(replay > .8 && Math.abs(live - replay) < .2, `${live.toFixed(2)} m/s live, ${replay.toFixed(2)} in the replay`);
+});
+test('it throws him the way he flies, and holds him clear of its face before that', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'crawl').make(), golem = r.bodies.find(b => b!.type === 'golem')!, man = r.bodies.find(b => b!.type === 'guard')!, a = new Float32Array(12), q = new T.Quaternion(), hit = r.frames.flatMap(f => f.exchanges ?? [])[0].tick, from = hit - ACT.grab * CONTACT.grab, let_go = Math.round(from + ACT.grab * FLUNG);
+  const at = (slot: number, t: number) => { pose(r, slot, t, frameAt(r, t), a); return a; }, spot = (t: number, up: number, out = new T.Vector3()) => { at(man.slot, t); return out.set(0, up, 0).applyQuaternion(q.set(a[3], a[4], a[5], a[6])).add(new T.Vector3(a[0], a[1], a[2])); };
+  const draw = (t: number) => { const { 2: z, 8: aux } = at(golem.slot, t); show(t, z, { off: off(['legR'], 9), aux, prey: (ago, _, out) => !!spot(t - ago, .28, out) }); };
+  draw(let_go - 3); const f0 = bone('RFist'); draw(let_go); const hand = bone('RFist').sub(f0), flies = spot(let_go + 9, 0).sub(spot(let_go + 3, 0)), apart = hand.angleTo(flies) * 180 / Math.PI;
+  let clear = 9; const c = new T.Vector3(); for (let t = Math.round(from + ACT.grab * .62); t <= let_go; t += 3) { draw(t); for (const s of stones(/Brow/)) for (const up of [-.7, -.4, 0, .3]) { const p = spot(t, up); clear = Math.min(clear, s.closestPointToPoint(p, c).distanceTo(p)); } }
+  if (process.env.SHOW) console.log('hand and flight', apart.toFixed(0), 'degrees, pace', (hand.length() * 20).toFixed(1), 'clear of its face', clear.toFixed(2));
+  assert.ok(apart < 30, `the hand goes ${apart.toFixed(0)} degrees off the way he flies`); assert.ok(hand.length() * 20 > 2, `it only goes at ${(hand.length() * 20).toFixed(1)} m/s`); assert.ok(clear > .2, `he hangs ${clear.toFixed(2)} m from its face`);
+});
+test('the two steps it takes as an arm goes are not followed by a third that no foot takes', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'armshot').make(), at = indexOf(r).treads.map(t => t.tick); if (process.env.SHOW) console.log(at);
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] > 15, `steps at ${at[i - 1]} and ${at[i]}`); const torn = r.wounds!.find(w => w.off)!.tick, mine = at.filter(t => t > torn && t < torn + ACT.torn + 30); assert.equal(mine.length, 3, `${mine.map(t => t - torn)}`);
 });

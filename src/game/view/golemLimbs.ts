@@ -36,10 +36,10 @@ const STOOD = [1.08 / S, .32 / S, -.21 / S];
 const OUT = 1.12, FIST = .42, REST = 1.08, AHEAD = 1.32;
 
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
-/** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, drags him in, sweeps him across the front and lets go, swings on, and comes down where it started. */
-const GRASP = [[0, 1.85, .5, 1.78], [.12, 2.1, 1.1, 1.7], [.34, 2.15, 2.6, 1.3], [.46, 1.75, 1.6, 2.15], [CONTACT.grab, .5, .95, 2.72], [.62, .4, 1.25, 2.45], [.68, .5, 1.55, 2.2], [.76, -.7, 1.75, 2.2], [.81, -1, 1.95, 2.1], [.88, .5, 2.1, 2.05], [.96, 1.85, .5, 1.78], [1, 1.85, .5, 1.78]] as const;
 /** The act has let go of him by here. */
 export const FLUNG = .76;
+/** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, lifts him out at arm's length to its own side of its face, whips him up and across, lets go and swings on the same way, and only then comes down where it started. */
+const GRASP = [[0, 1.85, .5, 1.78], [.12, 2.1, 1.1, 1.7], [.34, 2.15, 2.6, 1.3], [.46, 1.75, 1.6, 2.15], [CONTACT.grab, .5, .95, 2.72], [.62, .75, 1.2, 2.68], [.67, .78, 1.42, 2.48], [.7, .5, 1.5, 2.46], [FLUNG, 0, 1.8, 2.7], [.81, -.64, 2.15, 2.85], [.885, .2, 2.2, 2.3], [.96, 1.85, .5, 1.78], [1, 1.85, .5, 1.78]] as const;
 /** Where that fist is at one moment of the act, in one curve through all of it. */
 export function grasp(u: number, out: T.Vector3) {
   let i = 1; while (i < GRASP.length - 1 && u > GRASP[i][0]) i++; const a = GRASP[i - 1], b = GRASP[i], c = GRASP[Math.max(0, i - 2)], d = GRASP[Math.min(GRASP.length - 1, i + 1)], w = b[0] - a[0], s = T.MathUtils.clamp((u - a[0]) / w, 0, 1), s2 = s * s, s3 = s2 * s;
@@ -50,7 +50,7 @@ export function grasp(u: number, out: T.Vector3) {
 const PALM = [.34, .3, .13] as const;
 /** Lays the fist against whoever it has caught: it meets him from the side, closes round behind him, and has him before it again as it throws. `at` is where the act alone would take the fist, `was` and `to` are him at the touch and now, from between the golem's feet. He is let go as soon as he is not carried along. */
 function clasp(u: number, at: T.Vector3, was: T.Vector3, to: T.Vector3, first: T.Vector3) {
-  const behind = 1.15 * smooth(u, CONTACT.grab, CONTACT.grab + .07) * (1 - smooth(u, .66, FLUNG)), nx = Math.cos(behind), nz = Math.sin(behind) + .12, d = Math.hypot(PALM[0] * nx, PALM[1] * nz) + PALM[2] - .1 * smooth(u, .66, .7);
+  const behind = 1.15 * smooth(u, CONTACT.grab, CONTACT.grab + .07) * (1 - smooth(u, .62, .71)), nx = Math.cos(behind), nz = Math.sin(behind) + .12, d = Math.hypot(PALM[0] * nx, PALM[1] * nz) + PALM[2] - .1 * smooth(u, .66, .7);
   const lost = u < CONTACT.grab ? 0 : H0.copy(to).sub(at).sub(was).add(first).length(), w = smooth(u, .42, CONTACT.grab - .015) * (1 - smooth(lost, .6, 1.2)) * (1 - smooth(u, FLUNG, FLUNG + .06));
   return at.lerp(H0.set(to.x + d * nx, to.y + .26, to.z + d * nz), w);
 }
@@ -186,7 +186,7 @@ export class Bent {
     // it rears up on the planted fist to throw the other, then drops its chest and drags
     const up = hauling ? Math.sin(Math.min(1, p / PLANT) * Math.PI) ** 1.4 : 0, pull = hauling && p > PLANT ? Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) : 0;
     // the shoulder of the arm that grabs goes back and up with it, comes round, and the whole back turns after the throw. All that while the chest hangs low over the other fist
-    const bell = (a: number, b: number, c: number, d: number) => grab ? smooth(u, a, b) * (1 - smooth(u, c, d)) : 0, wind = bell(.02, .32, .36, .52), hit = bell(.4, .58, .6, .7), cast = bell(.68, .82, .84, .97), busy = bell(.02, .2, .82, .96), thud = grab ? smooth(u, .93, .98) * (1 - dead) : 0,
+    const bell = (a: number, b: number, c: number, d: number) => grab ? smooth(u, a, b) * (1 - smooth(u, c, d)) : 0, wind = bell(.02, .32, .36, .52), hit = bell(.4, .58, .66, .8), cast = bell(.68, .82, .84, .97), busy = bell(.02, .2, .82, .96), thud = grab ? smooth(u, .93, .98) * (1 - dead) : 0,
       groan = kind === 'crash' ? smooth(u, .48, .64) * (1 - smooth(u, .78, .94)) * (1 - dead) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
     // propped on its fists, chest and face clear of the ground: it heaves itself up after the crash, and dying it sinks from wherever it had got to
     if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? .5 + .5 * smooth(part(last), .5, .8) : 1);

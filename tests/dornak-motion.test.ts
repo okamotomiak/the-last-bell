@@ -80,7 +80,7 @@ test('a wound stains a patch of it, not the whole side, and dogs and bears are s
 });
 
 test('a rider climbing down holds the rail and then the harness on the flank, one hand after the other, and lets go as he drops', async () => {
-  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), m = s.draw(119 + DEED.kneel), i = s.rig().id.spine2, rest = s.rig().rest[i], feet = new T.Matrix4();
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), m = s.draw(119 + DEED.kneel), i = s.rig().id.deck, rest = s.rig().rest[i], feet = new T.Matrix4();
   for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .16; u <= .82; u += .02) {
     const [out, up, round] = descent(u, x, side, DECK - KNEELS); feet.makeRotationY(-side * Math.PI / 2 * round).setPosition(s.a[0] + out, up, s.a[2] + z); const c = s.view.cling(feet, u); assert.ok(c, `not holding at ${u.toFixed(2)}`);
     let rail = 0, flank = 0; for (const h of [c.left, c.right]) { v.copy(h).applyMatrix4(feet).applyMatrix4(m.matrix.clone().invert()).applyMatrix4(m.skeleton.bones[i].matrixWorld.clone().invert()).add(rest); if (Math.abs(Math.abs(v.x) - .75) < .02 && Math.abs(v.y - RAIL[1]) < .02) rail++; else if (Math.abs(Math.abs(v.x) - .83) < .02 && Math.abs(v.y - RAIL[1] + .88) < .02) flank++; }
@@ -227,4 +227,17 @@ test('killed or told to kneel in mid stride, its head and tail go on from where 
     const dies = code !== DORNAK_POSE.kneel, s = await dornakStage(at + 60, t => [0, Math.min(t, at) / 60, 0, t < at ? 0 : dies ? code : code + (t - at) / DEED.kneel], dies ? at : undefined); s.draw(at - 2);
     for (const n of ['head', 'jaw', 'tail4']) for (let t = at - 2; t < at + 2; t++) { s.draw(t); const a = s.joint(n); s.draw(t + 1); const d = s.joint(n).distanceTo(a); assert.ok(d < .12, `${n} jumps ${d.toFixed(2)} m from tick ${t - at} to the next, ${dies ? 'killed' : 'kneeling'} at ${at}`); }
   }
+});
+
+test('every forefoot is heard as it comes down, on that very spot, and nothing else is', async () => {
+  const s = await dornakStage(420, t => [0, 1.1 * t / 60, 0]), heard: number[] = [], down: number[] = []; const at: (T.Vector3 | undefined)[] = [], went = [false, false]; s.draw(118); s.view.noises.length = 0; s.draw(119); s.view.noises.length = 0;
+  for (let t = 120; t < 400; t++) { s.draw(t); for (const n of s.view.noises) { heard.push(t); const foot = s.steps(t).paw.slice(0, 2).map(p => Math.hypot(p.x - n.x, p.z - n.z)); assert.ok(Math.min(...foot) < .02, 'heard where no forefoot is'); } s.view.noises.length = 0;
+    ['toesL', 'toesR'].forEach((n, i) => { const p = s.joint(n), goes = !!at[i] && p.distanceTo(at[i]!) > .004; if (went[i] && !goes) down.push(t); went[i] = goes; at[i] = p; }); }
+  if (process.env.SHOW) console.log(heard, down); assert.ok(heard.length >= 5, `${heard.length} steps`); for (const t of heard) assert.ok(Math.min(...down.map(d => Math.abs(d - t))) <= 2, `heard at ${t}, down at ${down}`);
+});
+
+test('dying it goes over slowly at first and comes down fast, and the upper foreleg drops after the body', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), up = new T.Vector3(), tilt = (t: number) => { s.draw(90 + t); return Math.acos(up.set(0, 1, 0).applyQuaternion(s.rig().turn[s.rig().id.spine2]).y); };
+  const early = tilt(76) - tilt(60), late = tilt(FALLS) - tilt(FALLS - 16); if (process.env.SHOW) console.log('roll', early.toFixed(2), late.toFixed(2)); assert.ok(late > 4.5 * early, `it rolls ${early.toFixed(2)} and then ${late.toFixed(2)} rad in 16 ticks`);
+  const high = (t: number) => { s.draw(90 + t); return Math.max(s.joint('toesL').y, s.joint('toesR').y); }, last = high(220), fell = (high(FALLS) - high(FALLS + 8)) / (high(FALLS) - last); if (process.env.SHOW) console.log('leg', high(FALLS).toFixed(2), high(FALLS + 8).toFixed(2), high(FALLS + 20).toFixed(2), last.toFixed(2)); assert.ok(fell < .25, `${(100 * fell).toFixed(0)}% of the way down with the body`);
 });
