@@ -579,7 +579,7 @@ function stunned(e: ArrayLike<number>, by: number, seed: number) {
 }
 /** Knocked over alive, before he lies: the knees give at the first lean and the hips sit down under him, the back rounds against the fall and a free arm goes out. */
 function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shield: boolean, /** nothing gives under him in the air */ stands: number) {
-  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, to = seg(1 - tall, .02, .3) * seg(tall, .02, .5), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 13)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
+  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, to = seg(1 - tall, .02, .3) * seg(tall, .08, .5), by = stands * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 13)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
   const back = seg(e[9] / K, -.25, .25), s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
   k(HY, mix(-.06, -.4, back), by * Math.sqrt(by)); k(TP, mix(.3, .5, back)); k(HP, mix(-.3, .4, back)); k(TR, .12 * s);
   k(RH, mix(-.12, -1.15 - .1 * s, back)); k(LH, mix(-.05, -1.05 + .1 * s, back)); k(RK, mix(.5, 1.75, back)); k(LK, mix(.25, 1.6, back));
