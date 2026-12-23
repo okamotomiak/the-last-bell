@@ -1768,11 +1768,11 @@ export class PeopleArt {
     if (led && P[GR] > .3 && (duel || code === ANIM.sweep)) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS]);
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
-    const task = down || fate ? -1 : job ? 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && !L.bow && task >= 0;
+    const task = down || fate ? -1 : job ? 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0;
     if (task !== w.task) { if (w.task > -2) w.busy = task < 0 || w.task < 0 ? 9 : 0; w.task = task; }
     if (jumped) w.busy = 9;
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
-    const been = ease(w.busy / TAKE), settling = been < 1 && follows ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows ? ease(w.busy / TAKE) : 1; if (follows) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
+    const been = ease(w.busy / TAKE), settling = been < 1 && follows ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows ? ease(w.busy / TAKE) : 1; if (follows || L.bow) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
     const undone = !down ? -1 : m && apart ? tick - fate!.tick : prog * 60; // since they were killed, or torn loose
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); gait?.ease(M1, r ? 'thR' : 'thL'); }
@@ -1841,7 +1841,7 @@ export class PeopleArt {
         if (taking) { const t = seg(held, 0, 1); turnArm(M1, t); bend = mix(bend, solvedBend, t); }
       }
       if (share) swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest', share);
-      if (follows && !caught) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
+      if ((follows || L.bow) && !caught) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
       if (gone !== arm) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone, into ? 3 : 1);
       const bare = !!actor && gone === arm; if (bare) { joint(M3, M1, 0, -0.02, 0).scale(SV.setScalar(1.5)); this.raw(M3); M1.scale(SV.setScalar(1e-3)); }
       if (actor) actor.bone(r ? 2 : 6, M1);

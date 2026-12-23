@@ -11,6 +11,7 @@ import { loader } from './gltf.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
 import { add, carry, lift } from './beastPose.ts';
+import { brace, RAIL, sway, type Under } from './dornakCrew.ts';
 import type { BloodHistory } from './blood.ts';
 import type { Noise } from './gait.ts';
 import type { Walk } from './people.ts';
@@ -144,7 +145,7 @@ function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: num
 }
 
 /** The platform of one Dornak in this picture: how it lies, and how far down the rules have put it. */
-interface Board { id: string; at: T.Matrix4; x: number; z: number; floor: number; yaw: number; sunk: number }
+interface Board extends Under { at: T.Matrix4; x: number; z: number; floor: number; yaw: number; sunk: number }
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
 export class Dornaks {
   private group: T.Group; private base?: Body; private asked = false; private pool: Item[] = []; private used = 0;
@@ -229,7 +230,7 @@ export class Dornaks {
         if (q.since < 1.2 && pace > .25) { const f = this.prints[this.nPrints++] ??= [0, 0, 0, 0, 0]; f[0] = q.x; f[1] = floor; f[2] = q.z; f[3] = q.since; f[4] = b.slot * 13 + i * 7 + Math.round(q.x * 40) + Math.round(q.z * 90); }
         if (!(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'dornak', x: q.x, y: floor, z: q.z, speed: pace }); }); track.stood = bits;
     }
-    return { rig, x, z, yaw, breath: p.breath, sunk: dead ? .9 * s(tick - onset, 0, BUCKLES) : KNEELS * bent(a[8]), dead: age, yaw0 };
+    return { rig, x, z, yaw, breath: p.breath, sunk: dead ? .9 * s(tick - onset, 0, BUCKLES) : KNEELS * bent(a[8]), dead: dead ? age : -1, yaw0, deed: kind, u, phase: steps.phase, going: on };
   }
 
   draw(b: BodyMeta, a: Float32Array, floor: number, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], blood: BloodHistory, gore: boolean) {
@@ -242,7 +243,7 @@ export class Dornaks {
     }
     const { mesh, stamp } = item, o = this.pose(mesh as unknown as Body, b, a, floor, tick, seed, r, idx, ws), { rig } = o; mesh.visible = true;
     rig.write(mesh, o.breath); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
-    if (o.dead) { // it lies on whatever sticks out furthest
+    if (o.dead > 0) { // it lies on whatever sticks out furthest
       let low = Infinity; for (const i of this.props) { mesh.getVertexPosition(i, point); low = Math.min(low, point.y); }
       mesh.position.y -= Math.min(low + .06, 0) + Math.max(0, low) * s(o.dead, FALLS / HZ * .8, FALLS / HZ);
       wreck(rig, o.dead, a[8] % 1 > .5 ? 1 : -1, seed, floor - mesh.position.y); rig.write(mesh, o.breath);
@@ -254,8 +255,8 @@ export class Dornaks {
     return true;
   }
   private board(b: BodyMeta, a: Float32Array, floor: number, o: ReturnType<Dornaks['pose']>, model: T.Matrix4) {
-    const B = this.boards[this.n++] ??= { id: '', at: new T.Matrix4(), x: 0, z: 0, floor: 0, yaw: 0, sunk: 0 }, i = o.rig.id.spine2, q = o.rig.rest[i];
-    B.id = b.id; B.x = a[0]; B.z = a[2]; B.floor = floor; B.yaw = o.yaw0; B.sunk = o.sunk;
+    const B = this.boards[this.n++] ??= { id: '', u: 0, dead: -1, phase: 0, going: 0, at: new T.Matrix4(), x: 0, z: 0, floor: 0, yaw: 0, sunk: 0 }, i = o.rig.id.spine2, q = o.rig.rest[i];
+    B.id = b.id; B.x = a[0]; B.z = a[2]; B.floor = floor; B.yaw = o.yaw0; B.sunk = o.sunk; B.deed = o.deed; B.u = o.u; B.dead = o.dead; B.phase = o.phase; B.going = o.going;
     // From a place on the platform at rest, measured from the recorded body, to where that place is drawn.
     B.at.compose(o.rig.at[i], o.rig.turn[i], one).premultiply(model).multiply(M.makeTranslation(-q.x, -q.y, BEHIND - q.z));
   }
@@ -273,10 +274,17 @@ export class Dornaks {
         O.set(w.px, point.y, w.pz).applyMatrix4(M2); w.px = O.x; w.pz = O.z;
       }
       if (was) { was.inv.copy(B.at).invert(); was.yaw = yaw; } else this.rides.set(id, { inv: B.at.clone().invert(), yaw });
+      this.under = B; this.sx = x; this.sz = z;
       this.moved.set(point.x - fx, point.y - fy, point.z - fz).multiplyScalar(k); return k;
     }
     this.rides.delete(id); return 0;
   }
+  /** The board and the place on it of whoever `ride` was last asked about. */
+  private under?: Board; private sx = 0; private sz = 0;
+  /** How he holds on up there with his feet here. */
+  brace(feet: T.Matrix4) { return brace(this.hold, this.under!, this.under!.at, feet, this.sx, this.sz); }
+  /** How he gives with the walk: forward, sideways and down. */
+  sway(out: Float32Array) { return sway(this.under!, this.sx, this.sz, out); }
   /** Someone climbing down from it with his feet here, `u` of the way: which hand holds the rail where, and what his legs do. */
   cling(feet: T.Matrix4, u: number): WorkPose | undefined {
     const e = feet.elements, c = this.hold;
@@ -302,5 +310,3 @@ export class Dornaks {
   }
 }
 const O = new T.Vector3();
-/** The rail at rest: how far out and how high. */
-const RAIL = [.75, 2.84];
