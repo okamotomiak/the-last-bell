@@ -186,7 +186,7 @@ export class Painter {
   };
   private timber=new TimberArt(this.group);
   private fi=0;
-  private readonly duels = new Duels();
+  private readonly duels = new Duels(); private readonly before = new Duels();
   private readonly rocks = new RockTransfers();
   private readonly rails = new LadderGrips();
   private readonly grips = new CrewGrips();
@@ -208,6 +208,16 @@ export class Painter {
     this.walker = b.id; w.told = true;
     stride.at(rec!.frames, b.slot, fi, tick, b.type!, seed, buildOf(b.type!, seed, (b.dims[0] + b.dims[1]) * 2 / 1.74), this.ills, w);
   }
+  /** How someone faces the enemy in reach. Turns Q to them and moves V. */
+  private onGuard(duels: Duels, slot: number, code: number, flop: number, tick: number) {
+    const r = this.s.rec, d = r && flop < .5 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield || code === ANIM.sweep) ? duels.get(slot) : undefined;
+    if (!r || !d) return;
+    // Knocked off their feet, they are back on guard as they get up.
+    if (flop) { const up = 1 - THREE.MathUtils.smoothstep(flop, .02, .45); d.ready *= up; d.turn *= up; d.weight *= up; d.guard *= up; if (flop > .05) d.swing = d.bite = undefined; }
+    faceOpponent(d, Q, V);
+    const hit = d.lands; d.cleave = this.people.gore && hit ? cleft(fateAt(r, r.bodies[hit.to].id, Math.max(tick, hit.tick)), hit.tick) : undefined;
+    return d;
+  }
   /** After a jump in the recording nobody knows where the boots were put down. Walk the last moments again, unseen. */
   private rehearse(b: BodyMeta, w: Walk, seed: number, at: Float32Array) {
     const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
@@ -222,8 +232,11 @@ export class Painter {
       if (code === ANIM.down || code === ANIM.hide) { w.fresh = true; continue; }
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
+      const flop = THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
+      if (until - t < 90) this.before.prepare(r, this.idx!, t, fi, b.slot); else this.before.clear();
+      const duel = this.onGuard(this.before, b.slot, code, flop, t);
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
-        THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1), this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t);
+        flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, duel);
     }
     this.people.rehearsing = false;
   }
@@ -846,8 +859,7 @@ export class Painter {
     if (!span && s.rec && (code === ANIM.carry || code === ANIM.climb)) {
       bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }
-    const duel = this.idx && flop < .05 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield) ? this.duels.get(b.slot) : undefined;
-    if (duel) { faceOpponent(duel, Q, V); const hit = duel.lands; duel.cleave = this.people.gore && s.rec && hit ? cleft(fateAt(s.rec, s.rec.bodies[hit.to].id, Math.max(s.tick, hit.tick)), hit.tick) : undefined; }
+    const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
     const flinch = down || code === ANIM.sweep || duel?.incoming?.result === 'hit' ? undefined : this.idx?.hurts.get(b.id); if (flinch) for (const t of flinch) { const u = (s.tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), -0.28 * Math.sin(u * Math.PI)); Q.multiply(q2); } }

@@ -108,7 +108,7 @@ test('a killing cut crosses on the tick they come apart, and stays out of the bo
     const actor = people['actors'][id], walk = newWalk(), tip: Record<number, Vector3> = {}, edge = new Vector3(); actor['binds'] = Array.from({ length: 14 }, () => new Matrix4());
     for (let i = 47; i <= 86; i++) {
       for (const b of people.all) b.begin(); pen.reset(); const p = i / 100;
-      people.draw(id, new Matrix4(), ANIM.strike, p, 0, walk, p, 1, 0, 1, 0, 0, 1, undefined, 0, undefined, undefined, undefined, { swing: { tick: 0, from: 0, to: 1, bash: false, pos: [0, 0, 0], result: p < 0.55 ? 'windup' : 'hit' }, cleave, guard: 0, reaction: 0, facing: 0, gap, height: 0, weight: 1, focus: 1 });
+      people.draw(id, new Matrix4(), ANIM.strike, p, 0, walk, p, 1, 0, 1, 0, 0, 1, undefined, 0, undefined, undefined, undefined, { swing: { tick: 0, from: 0, to: 1, bash: false, pos: [0, 0, 0], result: p < 0.55 ? 'windup' : 'hit' }, cleave, guard: 0, reaction: 0, facing: 0, gap, height: 0, weight: 1, focus: 1, ready: 1, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: '', own: 1, sin: 0, cos: 1, sum: 1 });
       const bones = actor['poses'].value.image.data as Float32Array, where = `${id} ${cleave} ${gap} at ${i}`; chest.fromArray(bones, 0).invert();
       // the trunk is an oval in the chest's own frame, and the head a ball on top of it
       const clear = (what: string) => { v.applyMatrix4(chest); assert.ok(v.y < -0.1 || (v.y > 0.6 ? Math.hypot(v.x / 0.13, (v.y - 0.74) / 0.17, (v.z - 0.02) / 0.14) : Math.hypot(v.x / 0.19, v.z / 0.15)) > 1, `${what} is inside ${where}`); };

@@ -2,9 +2,8 @@
 // optional so older recordings still play their original combat animations.
 import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
-import { LEAD } from './response.ts';
 import { dogPose, type DogPose } from './dogPose.ts';
-import { alive, pose, POSE, since, type Index, type Recording } from '../recording.ts';
+import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 export interface Duel {
   swing?: Exchange;
@@ -12,42 +11,64 @@ export interface Duel {
   bite?: DogPose;
   /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
+  /** the same for the blow that is coming at them */ comes?: Exchange;
   guard: number;
   reaction: number;
   facing: number;
-  gap: number;
+  /** between the two as drawn, a little more than as recorded */ gap: number;
   height: number;
   weight: number;
   focus: number;
+  /** how far they stand on guard because an enemy is near, and how far they turn to that enemy */ ready: number; turn: number;
+  /** steps back and to the left, to leave room between two fighters and between two of a crowd */ back: number; aside: number;
+  /** a number that stays the same through one blow, the own one and the one that comes, so each can be another kind of blow */ blow: number; theirs: number;
+  /** what the one in front has in hand */ foe: string;
+  /** sums while it is worked out */ own: number; sin: number; cos: number; sum: number;
 }
 
-const a = new Float32Array(POSE), b = new Float32Array(POSE);
+const a = new Float32Array(POSE), b = new Float32Array(POSE), past = new Float32Array(POSE);
 const smooth = THREE.MathUtils.smoothstep;
+/** How far ahead the end of a wind-up is looked for: the longest one there is, in ticks. */
+const LEAD = 75;
+/** Those who came to fight at arm's length. The rest only fight back when they are hit. */
+const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
+/** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
+interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number }
+const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);
+function look(d: Duel, yaw: number, w: number, gap: number, height: number, focus: number) {
+  w += 1e-6; d.sin += Math.sin(yaw) * w; d.cos += Math.cos(yaw) * w; d.gap += gap * w; d.height += height * w; d.sum += w;
+  d.focus = Math.max(d.focus, focus);
+}
 export class Duels {
   private pool = new Map<number, Duel>();
   private latest = new Map<number, Exchange>();
   private next = new Map<number, Exchange>();
+  private began = new Map<number, Exchange>();
   private active = new Map<number, Duel>();
+  private people: Near[] = [];
+  clear() { this.active.clear(); }
   get(slot: number) { return this.active.get(slot); }
   private member(slot: number) {
     let d = this.active.get(slot);
     if (d) return d;
     d = this.pool.get(slot);
     if (!d) {
-      d = { guard: 0, reaction: 0, facing: 0, gap: 0, height: 0, weight: 0, focus: 0 };
+      d = { guard: 0, reaction: 0, facing: 0, gap: 0, height: 0, weight: 0, focus: 0, ready: 0, turn: 0, back: 0, aside: 0, blow: 0, theirs: 0, foe: '', own: 0, sin: 0, cos: 0, sum: 0 };
       this.pool.set(slot, d);
     }
-    d.guard = d.reaction = d.weight = d.focus = 0;
-    d.incoming = d.swing = d.lands = undefined;
+    d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.own = d.sin = d.cos = d.sum = d.gap = d.height = 0;
+    d.incoming = d.swing = d.lands = d.comes = undefined;
     d.bite = undefined;
     this.active.set(slot, d);
     return d;
   }
 
-  prepare(r: Recording, ix: Index, tick: number, fi: number) {
+  /** only: the one person to work out, when an earlier moment is walked through again for them alone. */
+  prepare(r: Recording, ix: Index, tick: number, fi: number, only = -1) {
     this.active.clear();
     this.latest.clear();
     this.next.clear();
+    this.began.clear();
     const events = ix.exchanges;
     // Only one weapon and one shield per person. In a crowd, give the
     // closest contact in time priority over the next attacker's wind-up.
@@ -55,62 +76,135 @@ export class Duels {
       const e = events[i];
       if (e.bear) continue;
       if (e.tick > tick + LEAD) break;
-      if (e.tick > tick) { if (e.result === 'hit' && !this.next.has(e.from) && this.latest.get(e.from)?.to === e.to) this.next.set(e.from, e); continue; }
+      if (e.tick > tick) { if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
+      if (e.result === 'windup') this.began.set(e.from, e);
       if (e.result !== 'chop') this.latest.set(e.from, e);
     }
-    for (const e of this.latest.values()) {
-      const age = tick - e.tick;
-      const ready = e.result === 'windup';
-      if (!ready && age > 72) continue;
-      const src = r.bodies[e.from], dst = r.bodies[e.to];
-      if (!src || !dst || !alive(src, tick) || !alive(dst, tick)) continue;
-      if (!pose(r, e.from, tick, fi, a) || !pose(r, e.to, tick, fi, b)) continue;
-      const p = a[8] - ANIM.strike;
-      if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) continue;
-      const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
-      if (gap < .15 || gap > 1.85 || Math.abs(b[1] - a[1]) > 1.1) continue;
-      const yaw = Math.atan2(dx, dz);
-      const bite = src.animal === 'dog' && (ready || e.result === 'hit') && (ix.down.get(src.id) ?? Infinity) > tick
-        ? dogPose(e, tick, p, gap) : undefined;
-      const strength = ready ? smooth(p, .18, .52) : Math.max(bite?.hold ?? 0, 1 - smooth(age, 1, 19));
-      if (p >= 0 && p < 1 && (ready || p > .45)) {
-        const attacker = this.member(e.from);
-        attacker.swing = e;
-        attacker.lands = ready ? this.next.get(e.from) : e.result === 'hit' ? e : undefined;
-        const weight = ready ? .2 + strength * .8 : strength;
-        if (weight >= attacker.focus) {
-          attacker.focus = weight;
-          attacker.facing = yaw;
-          attacker.gap = gap;
-          attacker.height = (b[1] - a[1]) * .5;
-        }
-        attacker.weight = Math.max(attacker.weight, ready ? smooth(age, 0, 7) : 1 - smooth(age, 12, 25));
-      }
-      if (b[8] >= ANIM.down && b[8] < ANIM.down + 1 || strength <= 0) continue;
-      const target = this.member(e.to);
-      if (strength >= target.guard) {
-        target.incoming = e;
-        target.bite = bite;
-        target.guard = strength;
-        target.reaction = ready ? 0 : smooth(age, 0, 4) * strength;
-      }
-      if (strength > target.focus) {
-        target.focus = strength;
-        target.facing = yaw + Math.PI;
-        target.gap = gap;
-        target.height = (a[1] - b[1]) * .5;
-      }
-      target.weight = Math.max(target.weight, strength);
+    // A blow that was broken off lands on nobody.
+    for (const e of this.next.values()) if (e.result === 'windup') this.next.delete(e.from);
+    // First everyone's own blow, then what comes at them: that turns nobody away from a blow they are in the middle of.
+    for (let pass = 0; pass < 2; pass++) for (const e of this.latest.values()) {
+      // Now and then the one who is hit is not the one it was meant for at first. The whole swing goes to the one it hits.
+      this.meet(r, ix, tick, fi, e, this.next.get(e.from)?.to ?? e.to, pass, only);
     }
+    for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; }
+    this.stand(r, ix, tick, fi, only);
+    for (const d of this.active.values()) {
+      d.turn = Math.max(d.weight, d.turn);
+      // Room to swing in: both give way by the same amount, so what they share stays half way between them.
+      d.back = Math.min(.17, Math.max(0, (1.24 - d.gap) * .5)) * d.turn;
+      d.gap += 2 * d.back;
+    }
+  }
+
+  /** One exchange as it concerns the one who strikes (pass 0) or the one it is meant for (pass 1). to: the one it goes to. */
+  private meet(r: Recording, ix: Index, tick: number, fi: number, e: Exchange, to: number, pass: number, only: number) {
+    if (only >= 0 && (pass ? to : e.from) !== only) return;
+    const age = tick - e.tick;
+    const ready = e.result === 'windup';
+    if (!ready && age > 72) return;
+    const src = r.bodies[e.from], dst = r.bodies[to];
+    if (!src || !dst || !alive(src, tick) || !alive(dst, tick)) return;
+    if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
+    const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, p = a[8] - (giant ? ANIM.sweep : ANIM.strike);
+    if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
+    const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
+    if (gap < .15 || gap > (giant ? 3 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
+    const yaw = Math.atan2(dx, dz);
+    const bite = src.animal === 'dog' && (ready || e.result === 'hit') && (ix.down.get(src.id) ?? Infinity) > tick
+      ? dogPose(e, tick, p, gap) : undefined;
+    const strength = ready ? smooth(p, .18, .52) : Math.max(bite?.hold ?? 0, 1 - smooth(age, 1, 19));
+    const kind = kindOf(this.began.get(e.from) ?? e);
+    if (!pass) {
+      if (!(p >= 0 && p < 1 && (ready || p > .45))) return;
+      const attacker = this.member(e.from);
+      attacker.swing = e; attacker.blow = kind;
+      attacker.lands = ready ? this.next.get(e.from) : e;
+      const weight = ready ? .2 + smooth(p, 0, .3) * .8 : 1 - smooth(age, 8, 26);
+      look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);
+      attacker.own = weight; attacker.foe = String(dst.type);
+      attacker.weight = Math.max(attacker.weight, giant ? 0 : ready ? smooth(age, 0, 7) : 1 - smooth(age, 12, 25));
+      return;
+    }
+    if (b[8] >= ANIM.down && b[8] < ANIM.down + 1 || strength <= 0) return;
+    const target = this.member(to);
+    if (strength >= target.guard) {
+      target.incoming = e; target.theirs = kind;
+      target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;
+      target.bite = bite;
+      target.guard = strength;
+      target.reaction = ready ? 0 : smooth(age, 0, 6) * strength;
+    }
+    if (!target.swing && strength > target.focus) target.foe = String(src.type);
+    // In the middle of a blow nobody spins round to one behind them.
+    const spin = target.own ? 1 - target.own * (1 - smooth(-(Math.sin(yaw) * target.sin + Math.cos(yaw) * target.cos), -.2, .6)) : 1;
+    look(target, yaw + Math.PI, strength * strength * spin * (1 - target.own) ** 2, gap, (a[1] - b[1]) * .5, strength);
+    target.weight = Math.max(target.weight, giant ? strength * .5 : strength);
+  }
+
+  /** Who has an enemy near enough to be on guard, and which way that is. All of it comes from the recording at this moment. */
+  private stand(r: Recording, ix: Index, tick: number, fi: number, only: number) {
+    const all = this.people; let n = 0;
+    for (const m of r.bodies) {
+      if (!m || m.kind !== 'unit' || !m.side || !alive(m, tick) || !pose(r, m.slot, tick, fi, a)) continue;
+      const code = Math.floor(a[8] + 1e-3);
+      if (code === ANIM.hide || code === ANIM.climb) continue;
+      const p = all[n] ??= { slot: 0, home: false, type: '', x: 0, y: 0, z: 0, code: 0, live: 0 }; n++;
+      p.slot = m.slot; p.home = m.side === 'home'; p.type = String(m.type); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code;
+      // They do not turn their back the moment the other one falls.
+      p.live = code === ANIM.down ? 1 - smooth(tick - (ix.down.get(m.id) ?? tick), 14, 50) : 1;
+    }
+    for (let i = 0; i < n; i++) {
+      const p = all[i];
+      if (only >= 0 && p.slot !== only || !FIGHTERS.has(p.type)) continue;
+      if (p.code !== ANIM.move && p.code !== ANIM.strike && p.code !== ANIM.shield && p.code !== ANIM.sweep) continue;
+      const had = this.active.get(p.slot);
+      // Hewing at a wall or a gate, they mind that.
+      const mine = this.latest.get(p.slot);
+      if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60)) continue;
+      let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0;
+      for (let j = 0; j < n; j++) {
+        const q = all[j]; if (q === p || !q.live) continue;
+        const dx = q.x - p.x, dz = q.z - p.z, gap = Math.hypot(dx, dz);
+        if (gap > 4.2 || gap < .01 || Math.abs(q.y - p.y) > 1.1) continue;
+        if (q.home === p.home) {
+          // Shoulder to shoulder, not one in the other.
+          if (q.code !== ANIM.down && gap < .62) { const w = (.62 - gap) / gap * .4; ax -= dx * w; az -= dz * w; }
+          continue;
+        }
+        const near = (1 - smooth(gap, 2.7, 4.2)) * q.live;
+        const theirs = this.latest.get(q.slot);
+        // The one they are trading blows with counts for more than one who only stands closer.
+        let w = Math.exp(-2.6 * gap) * near;
+        if (mine?.to === q.slot) w *= 1 + 14 * (mine.result === 'windup' ? smooth(tick - mine.tick, -1, 10) : 1 - smooth(tick - mine.tick, 25, 85));
+        if (theirs?.to === p.slot) w *= 1 + 6 * (theirs.result === 'windup' ? smooth(tick - theirs.tick, -1, 14) : 1 - smooth(tick - theirs.tick, 15, 70));
+        ready = Math.max(ready, near);
+        s += dx / gap * w; c += dz / gap * w; sum += w; far += gap * w; high += (q.y - p.y) * w;
+        if (w > best) { best = w; foe = q.type; }
+      }
+      if (ready <= 0 || !sum) continue;
+      const d = this.member(p.slot), yaw = Math.atan2(s, c);
+      // Someone on the way past keeps going the way they go.
+      const back = Math.max(0, tick - 14), moved = pose(r, p.slot, back, frameAt(r, back), past) ? Math.hypot(p.x - past[0], p.z - past[2]) / Math.max(1, tick - back) * 60 : 0;
+      const ahead = moved > .3 ? ((p.x - past[0]) * Math.sin(yaw) + (p.z - past[2]) * Math.cos(yaw)) / (moved * (tick - back) / 60) : 1;
+      const calm = Math.max(1 - smooth(moved, .8, 1.7), smooth(ahead, .2, .8));
+      d.ready = Math.max(ready, d.weight);
+      if (p.code !== ANIM.sweep) d.turn = ready * calm;
+      const k = d.focus;
+      if (k) { d.facing = yaw + Math.atan2(Math.sin(d.facing - yaw), Math.cos(d.facing - yaw)) * k; d.gap += (far / sum - d.gap) * (1 - k); d.height += (high / sum * .5 - d.height) * (1 - k); }
+      else { d.facing = yaw; d.gap = far / sum; d.height = high / sum * .5; d.foe = foe; }
+      const l = Math.hypot(ax, az), most = Math.min(1, .13 / (l || 1)) * ready;
+      d.aside = (ax * Math.cos(d.facing) - az * Math.sin(d.facing)) * most;
+    }
+    for (const d of this.active.values()) if (!d.ready) d.ready = d.weight;
   }
 }
 
 const face = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
 export function faceOpponent(d: Duel, q: THREE.Quaternion, feet: THREE.Vector3) {
   // Do not let the physics capsule's push impulse spin a planted torso.
-  const turn = d.incoming?.result === 'evade' && !d.swing ? 0 : d.weight;
-  q.slerp(face.setFromAxisAngle(up, d.facing), turn);
-  const back = Math.min(.15, Math.max(0, (1.08 - d.gap) * .5)) * turn;
-  feet.x -= Math.sin(d.facing) * back;
-  feet.z -= Math.cos(d.facing) * back;
+  q.slerp(face.setFromAxisAngle(up, d.facing), d.turn);
+  const s = Math.sin(d.facing), c = Math.cos(d.facing);
+  feet.x += c * d.aside - s * d.back;
+  feet.z += -s * d.aside - c * d.back;
 }
