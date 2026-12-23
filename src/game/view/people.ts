@@ -1103,6 +1103,8 @@ const TAKE = .3, HELD = new THREE.Vector3(), TRUNK = new THREE.Quaternion(), ARM
 const SPOT = new Float32Array(POSE);
 const LET: Fate = { tick: 0, yaw: 0, flat: 0, broken: {}, cues: [] };
 const PRESS = new THREE.Matrix4(), PRESSED = new THREE.Matrix4(), SHUT = new THREE.Matrix4(), HALF = [0, 1, 2, 3].map(() => new THREE.Matrix4()), LOOSE = new THREE.Matrix4(), TUGGED = new THREE.Matrix4(), LAID = new THREE.Matrix4();
+/** Held down by a bear, he starts as each bite lands: head back, chest up, arms and knees flung. */
+const startle = (k: number) => { J[TP] += .3 * k; J[HP] -= .75 * k; J[TR] += .2 * k; J[RX] -= .8 * k; J[LX] += .5 * k; J[LZ] += .6 * k; J[RH] -= .5 * k; J[RK] += .6 * k; J[LH] -= .35 * k; };
 /** How far a body is swung from side to side while a dog has hold of it. */
 const worry = (f: Fate, tick: number) => { const from = f.maul!.from, u = (tick - from) / TUG; return u < 0 ? 0 : Math.sin((tick - from) * 0.78) * (u < 1 ? Math.min(1, u * 4) : Math.exp((1 - u) * 3)) + (u > 1 ? 0.7 * Math.sin((tick - from) * 0.6) * Math.exp(-(((tick - from - TUG - 34) / 11) ** 2)) : 0); };
 /** Brings a blade to the point where it was parried. `shoulder` is given for a sword, which must stay within reach of the arm. */
@@ -1502,7 +1504,7 @@ export class PeopleArt {
       mix(HP,.31+.15*beat);mix(TR,.21*turn);
       mix(RH,-.52-.4*beat);mix(LH,-.53+.4*beat);
       mix(RK,.81+.59*beat);mix(LK,.82-.59*beat);
-      const start=jolt*fade*flop; J[TP]+=.3*start;J[HP]-=.75*start;J[TR]+=.2*start;J[RX]-=.8*start;J[LX]+=.5*start;J[LZ]+=.6*start;J[RH]-=.5*start;J[RK]+=.6*start;J[LH]-=.35*start; // he starts at every bite
+      startle(jolt*fade*flop);
     }
     if (!down && !job && L.skirt && flop < 0.3 && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water)) { const low = code === ANIM.repair || code === ANIM.cower; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = code === ANIM.repair ? 1.88 : 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     if (code===ANIM.vault) vaultPose(prog);
