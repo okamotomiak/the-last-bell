@@ -315,3 +315,9 @@ test('it heaves and hangs: between two pulls its chest drops back to the length 
   const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let high = 0, drop = 0; for (let t = e.tick + 20; t < e.tick + 85; t++) { v.draw(t); const y = v.joint('chest').y; high = Math.max(high, y); drop = Math.max(drop, high - y); } assert.ok(drop > .2, `it sinks back ${drop.toFixed(2)} m`);
   const x = (n: number) => { v.draw(e.tick + 45, new AnimalMotion()); return v.joint('chest').x * n; }, alone = x(1); r.events.push({ ...e, id: 'zombear-9', claws: { ...e.claws!, via: e.claws!.via.map(([a, b, c]) => [a + 1.5, b, c] as [number, number, number]) } }); assert.ok(alone - x(1) > .2, 'it does not make room');
 });
+
+test('dying it sinks onto its hind legs and goes over them: its rump is never levered up off the ground', async () => {
+  const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), p = new T.Vector3(), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, bones = v.mesh.skeleton.bones, rump = Array.from({ length: position.count }, (_, i) => i).filter(i => { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; return /^pelvis/.test(bones[skinIndex.getComponent(i, k)].name); });
+  let high = 0; for (let t = at + 15; t < at + 44; t += 2) { v.draw(t); let y = 9; for (const i of rump) y = Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y); high = Math.max(high, y); }
+  if (process.env.SHOW) console.log('off the ground', high.toFixed(2)); assert.ok(high < .28, `its rump is ${high.toFixed(2)} m up`);
+});
