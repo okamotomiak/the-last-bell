@@ -86,7 +86,7 @@ test('the dead draw a claw up before the chest and throw it at whoever they bite
     s.at(t);
     if (s.folk.get('zombie')?.code !== ANIM.strike) continue;
     const a = s.hand('zombie', 3), b = s.hand('zombie', 7), high = a.y > b.y ? a : b, out = a.z > b.z ? a : b;
-    if (t < bite.tick - 4 && high.y > top.y) top.copy(high);
+    if (t < bite.tick - 4 && high.y > .95 && high.z < top.z) top.copy(high); // where it is drawn back the furthest
     if (t >= bite.tick && out.z > far.z) far.copy(out);
   }
   if (process.env.SHOW) console.log('claw', top.toArray(), far.toArray());
