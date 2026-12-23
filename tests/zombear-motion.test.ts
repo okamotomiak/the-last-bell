@@ -246,3 +246,9 @@ test('the blow of a paw is a hook: the chest turns well into it, and the hind pa
   }
   assert.ok(most > 1.4, `the chest turns only ${most.toFixed(2)}`);
 });
+
+test('at a wall it brakes on its forepaws and does not sit down, and does not pound once it pulls up', async () => {
+  const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!; let low = Infinity, loud = 0;
+  for (let t = e.tick - 60; t < e.tick - 2; t++) { v.motion.noises.length = 0; v.draw(t); if (t > e.tick - 18) { for (const n of v.motion.noises) if ('type' in n && n.type === 'zombear' && n.speed > 2.5) loud++; } else if (t > e.tick - 27) low = Math.min(low, v.joint('pelvis').y - v.joint('chest').y); }
+  assert.equal(loud, 0, 'it pounds as it pulls up'); assert.ok(low > -.12, `its rump sits ${(-low).toFixed(2)} m below its chest`);
+});

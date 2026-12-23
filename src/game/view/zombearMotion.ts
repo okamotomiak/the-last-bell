@@ -76,7 +76,7 @@ export function rot(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: number
   p.roll += (.11 * sag - .05 * kick) * go * free; p.twist += .12 * sag * go * free; p.yaw += .05 * Math.sin(TAU * q.phase) * go * free;
   if (bad.air >= 0) { const w = Math.sin(Math.PI * bad.air) * go * free; p.paw[0][0] += .1 * w; p.paw[0][1] *= 1 - .45 * w; p.paw[0][3] += .35 * w; p.paw[0][4] += .4 * w; }
   // Running, the whole back closes over the hind paws and is thrown open again.
-  p.flex += .34 * Math.cos(TAU * (q.phase - .95)) * run * go * free;
+  p.flex += (.5 * Math.cos(TAU * (q.phase - .95)) - .04) * run * go * free; p.pitch += .05 * Math.sin(TAU * (q.phase - .95)) * run * go * free;
   // It never finds an even beat: some strides lurch, some hang.
   const n = Math.floor(t * .8), u = t * .8 - n, odd = lerp(hash(n, 71), hash(n + 1, 71), s(u, 0, 1)) - .5;
   p.x += .06 * odd * go * free; p.roll += .1 * odd * go * free; p.bend += .14 * odd * free;
@@ -317,8 +317,8 @@ const died = new Float32Array(POSE), HUNG = { W: undefined as unknown as Way, si
 /** Which of two it is: neighbours are never the same, so they neither run nor climb in step. */
 export const twin = (id: string) => own(id) & 1 ? 1 : -1;
 const own = (id: string) => { let n = 7; for (let i = 0; i < id.length; i++) n = n * 31 + id.charCodeAt(i) | 0; return n; };
-/** The last stride before the wall: rump down, head up, the weight thrown back off forelegs held out stiff. */
-const BRAKE: Shape = { y: -.17, z: -.24, pitch: -.24, flex: .42, neck: -.3, head: -.12, jaw: .2 };
+/** The last stride before the wall: the forepaws are set down ahead of it and stay there, and the weight runs up against them. The rump stays up on its legs. */
+const BRAKE: Shape = { y: -.13, z: -.26, pitch: .04, flex: .3, neck: -.34, head: -.16, jaw: .3 };
 /** The climbs of one recording. */
 export class Climbs {
   private of?: Recording; private read = 0; private by = new Map<string, Way[]>();
