@@ -17,11 +17,11 @@ test('one walker is heard at every step, a crowd as a few feet and not as a ratt
   for (let t = 0; t < 120; t += 2) many([step('footman', 4 + t % 7), step('guard', 6 + t % 5)], t);
   const n = crowd.filter(x => x[0] === 'tread').length; assert.ok(n >= 8 && n <= 26, `${n} steps in two seconds of a crowd`);
 });
-test('steps fade with distance and out of sight, and orcs tread deeper than men', () => {
-  const vol = (n: Noise, at: number) => { const h: [string, number, number][] = []; listen(at, h)([n], 0); return h.find(x => x[0] === 'tread' || x[0] === 'paw' || x[0] === 'bend') ?? ['', 0, 1] as const; };
+test('steps fade with distance and out of sight, and orcs stomp where men tread', () => {
+  const vol = (n: Noise, at: number) => { const h: [string, number, number][] = []; listen(at, h)([n], 0); return h.find(x => ['tread', 'stomp', 'paw'].includes(x[0]) || x[0] === 'bend') ?? ['', 0, 1] as const; };
   const far = vol(step("footman", 10), 1e4)[1], close = vol(step("footman", 3.4), 2e4)[1]; assert.ok(far < .5 * close, `${far} ${close}`);
   assert.ok(vol(step('footman', -4), 3e4)[1] < .5 * vol(step('footman', 4), 4e4)[1]);
-  assert.ok(vol(step('orc', 4), 5e4)[2] < .8); assert.equal(vol(step('dog', 4), 6e4)[0], 'paw');
+  assert.equal(vol(step('orc', 4), 5e4)[0], 'stomp'); assert.equal(vol(step('dog', 4), 6e4)[0], 'paw');
   const bow = (z: number): Noise => ({ ...step('archer', z), what: 'draw', speed: 0 });
   assert.ok(vol(bow(-6), 7e4)[1] < .25 * vol(bow(3), 8e4)[1], 'a bow drawn behind the camera does not drown the one in front');
 });

@@ -546,30 +546,6 @@
   "model": "eleven_text_to_sound_v3"
  },
  {
-  "file": "step-1.mp3",
-  "generation_id": "c66k7pSiR0GWudnBYOIM",
-  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
-  "model": "eleven_text_to_sound_v3"
- },
- {
-  "file": "step-2.mp3",
-  "generation_id": "c66k7pSiR0GWudnBYOIM",
-  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
-  "model": "eleven_text_to_sound_v3"
- },
- {
-  "file": "step-3.mp3",
-  "generation_id": "q7i3K3OzGElEeE4ohW5X",
-  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
-  "model": "eleven_text_to_sound_v3"
- },
- {
-  "file": "step-4.mp3",
-  "generation_id": "DJNr5HckYCf2N2dbPt52",
-  "prompt": "Single leather boot footstep on packed dirt and dry grass, close, short, dry, no music",
-  "model": "eleven_text_to_sound_v3"
- },
- {
   "file": "groan-1.mp3",
   "generation_id": "MHfxtDSSRFqfp8CUI2OI",
   "prompt": "Single low raspy zombie groan from a dry dead throat, breathy, close, dry, no music",
@@ -714,5 +690,105 @@
  {
   "file": "scrape-2.mp3",
   "made_from": "claw-2.mp3 slowed to 0.62 and low-passed, over golem-drag-2.mp3"
+ },
+ {
+  "file": "tread-1.mp3",
+  "generation_id": "k5N5kdJPjbGmbkSqRxpB",
+  "prompt": "One single footstep of a leather boot on soft packed earth and grass, low dull muffled thud with a faint grassy scuff, no click, no heel tap, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "tread-2.mp3",
+  "generation_id": "ttVpOEghkF5I28WYDDxu",
+  "prompt": "One single footstep of a leather boot on soft packed earth and grass, low dull muffled thud with a faint grassy scuff, no click, no heel tap, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "tread-3.mp3",
+  "generation_id": "AM5d4F88pU1lLxuyQCdX",
+  "prompt": "One single footstep of a leather boot on soft packed earth and grass, low dull muffled thud with a faint grassy scuff, no click, no heel tap, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "tread-4.mp3",
+  "generation_id": "E6dc1T1HohKOBwT64DIW",
+  "prompt": "One single footstep of a leather boot on soft packed earth and grass, low dull muffled thud with a faint grassy scuff, no click, no heel tap, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stomp-1.mp3",
+  "generation_id": "NTi6sw2cBTB1mPtGXKWH",
+  "prompt": "One single heavy footstep of a huge brute on packed dirt, deep weighty earthy thud with a little gravel crunch, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stomp-2.mp3",
+  "generation_id": "dckAGG7iy6SK128XiUDn",
+  "prompt": "One single heavy footstep of a huge brute on packed dirt, deep weighty earthy thud with a little gravel crunch, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stomp-3.mp3",
+  "generation_id": "Ko8RSH3CospFaaCyQ4kd",
+  "prompt": "One single heavy footstep of a huge brute on packed dirt, deep weighty earthy thud with a little gravel crunch, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "stomp-4.mp3",
+  "generation_id": "UBZU4OksNHccpT4TjcTO",
+  "prompt": "One single heavy footstep of a huge brute on packed dirt, deep weighty earthy thud with a little gravel crunch, no click, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "paw-1.mp3",
+  "generation_id": "ClFKozmxP024IWlpPoD0",
+  "prompt": "One single soft paw step of a large dog on dry earth, very short padded pat with a faint scratch of claws, quiet, no clop, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "paw-2.mp3",
+  "generation_id": "RdLcoEtShO8rtZjyt8LD",
+  "prompt": "One single soft paw step of a large dog on dry earth, very short padded pat with a faint scratch of claws, quiet, no clop, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "paw-3.mp3",
+  "generation_id": "alfI0oq1aXoQAhqebTcp",
+  "prompt": "One single soft paw step of a large dog on dry earth, very short padded pat with a faint scratch of claws, quiet, no clop, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "pad-1.mp3",
+  "generation_id": "OxKjYYZmitecDxdbGfzy",
+  "prompt": "One single slow step of a heavy bear paw on dirt, deep soft padded thump with a little loose soil, no clop, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "pad-2.mp3",
+  "generation_id": "stMhHPdCUAEDQIDD7Iz9",
+  "prompt": "One single slow step of a heavy bear paw on dirt, deep soft padded thump with a little loose soil, no clop, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scuff-1.mp3",
+  "generation_id": "0XjOxobZo08mGejVzunE",
+  "prompt": "One limp foot dragged slowly through dirt and dry grass, soft gritty scuff about half a second long, muffled, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scuff-2.mp3",
+  "generation_id": "oJImp726SXuKIZyXVmas",
+  "prompt": "One limp foot dragged slowly through dirt and dry grass, soft gritty scuff about half a second long, muffled, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "scuff-3.mp3",
+  "generation_id": "gsn3kLEQC04fepaRLWjK",
+  "prompt": "One limp foot dragged slowly through dirt and dry grass, soft gritty scuff about half a second long, muffled, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "bend-1.mp3",
+  "made_from": "an earlier take reshaped with ffmpeg, softer"
  }
 ]

@@ -8,7 +8,7 @@ const TAKES = {
   parting: 2, fibre: 1, snap: 3, creak: 3, crack: 3, collapse: 2, thud: 3, knock: 1, catapult: 3, trebuchet: 2, ballista: 2, whoosh: 2, arrow: 3, stick: 1, chop: 2, ram: 2, clash: 2,
   fall: 2, charge: 2, horn: 2, bell: 2, toll: 2, splash: 2, gate: 2, hammer: 2, place: 3, trap: 2, ignite: 2,
   bone: 3, neck: 2, crush: 3, sever: 3, burst: 2, snarl: 3, maul: 3, slam: 2,
-  tread: 4, paw: 3, bend: 1, mail: 2, span: 2, groan: 2, grunt: 2, effort: 2, roar: 1, gnash: 2, rip: 2, 'golem-break': 2, 'golem-drag': 2,
+  tread: 4, stomp: 4, paw: 3, pad: 2, scuff: 3, bend: 1, mail: 2, span: 2, groan: 2, grunt: 2, effort: 2, roar: 1, gnash: 2, rip: 2, 'golem-break': 2, 'golem-drag': 2,
   'golem-step': 2, 'golem-slam': 1, 'golem-wake': 1, 'golem-wind': 1,
   shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, swing: 2, scrape: 2,
 } as const;
@@ -19,9 +19,9 @@ const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] }
 /** Only heard, and only fetched, with blood on. */
 const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash']);
 /** Shortest gap between two plays of the same sound, seconds. */
-const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, paw: 0.03, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, scrape: 0.1, swing: 0.5, boulder: 0.2, shove: 0.2 };
+const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.3, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, scrape: 0.1, swing: 0.5, boulder: 0.2, shove: 0.2 };
 /** The first to give way when much is going on. */
-const SMALL = new Set<SoundName>(['tread', 'paw', 'mail', 'groan', 'effort']);
+const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort']);
 
 let ctx: AudioContext | null = null, out: AudioNode | null = null, voices = 0;
 const files = new Map<string, Promise<AudioBuffer | null>>(), lastAt: Partial<Record<SoundName, number>> = {}, lastTake: Partial<Record<SoundName, number>> = {};

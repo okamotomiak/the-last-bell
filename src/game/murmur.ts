@@ -7,8 +7,8 @@ type Say = (n: SoundName, vol: number, pan?: number, rate?: number) => void;
 const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
 /** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
 const FEET: Record<string, readonly [SoundName, number, number]> = {
-  orc: ['tread', .95, .74], orcbow: ['tread', .85, .78], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
-  bear: ['paw', 1, .6], zombear: ['paw', 1, .52], dog: ['paw', .7, 1.2],
+  orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
+  bear: ['pad', 1, .85], zombear: ['pad', 1, .74], dog: ['paw', .6, 1],
 };
 const BOOT = ['tread', .5, 1] as const;
 /** What was just heard covers anything fainter for a while: how loud that was and when, by the clock of the battle. */
@@ -41,6 +41,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
       if (v < .02 || !carries(feet, v, tick)) continue;
       say(name, v, pan, rate);
       if (ARMOURED.has(type)) say('mail', .13 * soft, pan, .95);
+      if (type === 'zombie' && Math.random() < .45) say('scuff', .5 * soft, pan, .9); // the bad leg drags
       if (type === 'zombie' && Math.random() < .12) say('groan', .3 * near, pan);
       if (type === 'zombear' && Math.random() < .07) say('groan', .4 * near, pan, .62);
       if (type === 'orc' && speed > 1.6 && Math.random() < .12) say('grunt', .3 * near, pan);
