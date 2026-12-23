@@ -235,3 +235,9 @@ test('every forefoot is heard as it comes down, on that very spot, and nothing e
     ['toesL', 'toesR'].forEach((n, i) => { const p = s.joint(n), goes = !!at[i] && p.distanceTo(at[i]!) > .004; if (went[i] && !goes) down.push(t); went[i] = goes; at[i] = p; }); }
   if (process.env.SHOW) console.log(heard, down); assert.ok(heard.length >= 5, `${heard.length} steps`); for (const t of heard) assert.ok(Math.min(...down.map(d => Math.abs(d - t))) <= 2, `heard at ${t}, down at ${down}`);
 });
+
+test('dying it goes over slowly at first and comes down fast, and the upper foreleg drops after the body', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), up = new T.Vector3(), tilt = (t: number) => { s.draw(90 + t); return Math.acos(up.set(0, 1, 0).applyQuaternion(s.rig().turn[s.rig().id.spine2]).y); };
+  const early = tilt(76) - tilt(60), late = tilt(FALLS) - tilt(FALLS - 16); if (process.env.SHOW) console.log('roll', early.toFixed(2), late.toFixed(2)); assert.ok(late > 4.5 * early, `it rolls ${early.toFixed(2)} and then ${late.toFixed(2)} rad in 16 ticks`);
+  const high = (t: number) => { s.draw(90 + t); return Math.max(s.joint('toesL').y, s.joint('toesR').y); }, last = high(220), fell = (high(FALLS) - high(FALLS + 8)) / (high(FALLS) - last); if (process.env.SHOW) console.log('leg', high(FALLS).toFixed(2), high(FALLS + 8).toFixed(2), high(FALLS + 20).toFixed(2), last.toFixed(2)); assert.ok(fell < .25, `${(100 * fell).toFixed(0)}% of the way down with the body`);
+});

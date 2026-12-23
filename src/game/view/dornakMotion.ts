@@ -109,7 +109,7 @@ function rest(w: number, time: number) {
 function fall(rig: BeastRig, t: number, side: number, seed: number) {
   const b = BUCKLES / HZ, f = FALLS / HZ, front = s(t, 0, b), hind = s(t, b * .8, f * .72), flat = s(t, f * .8, f), rest = s(t, f, f + 1.1);
   // One roll from the first knee to the ground: the low side gives and the platform tips with it, then its own weight takes it over, faster and faster.
-  const over = .33 * s(t, .04, .85) + .67 * clamp((t - .5) / (f - .5), 0, 1) ** 2.1;
+  const over = .33 * s(t, .04, .85) + .67 * clamp((t - .5) / (f - .5), 0, 1) ** 2.9;
   for (const k of ['x', 'z', 'yaw', 'roll', 'flex', 'bend', 'twist', 'neck', 'neckYaw', 'head', 'headYaw', 'headRoll', 'jaw', 'tail', 'tailYaw', 'curl', 'breath'] as const) p[k] *= 1 - front;
   p.y *= 1 - front; p.pitch *= 1 - front;
   // A groan of effort half way: it tries to come up again and cannot.
@@ -121,13 +121,13 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   const lurch = swell(t, .04, .3, .4, .75) + .7 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66); p.roll -= side * .07 * lurch; p.x += side * .1 * lurch; p.twist -= side * .1 * swell(t, b * 1.1, b * 1.7, b * 1.8, f * .66);
   // Over: the back goes out to the low side and down until the shoulder and the platform meet the ground.
   const q = t - f, bounce = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0;
-  p.roll -= side * (LEANS * over - .07 * bounce); p.x += side * .8 * over; p.y += .14 * over + .11 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
+  p.roll -= side * (LEANS * over - .07 * bounce); p.x += side * .8 * over; p.y += .14 * over + .09 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
   // The neck trails the falling body a little, sinks with it faster and faster in one flow and strikes the ground a moment later than the shoulder.
   const drag = .6 * s(over, .05, .5) * (1 - s(q, -.6, -.1)), slap = q > NODS ? Math.exp(-(q - NODS) * 9) * Math.sin((q - NODS) * 22) : 0, down = clamp((q + .5) / (NODS + .5), 0, 1) ** 5;
-  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.headRoll -= side * (.12 * down - .06 * slap); p.neck += .62 * down - .1 * drag - .04 * slap; p.head -= .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
+  p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.headRoll -= side * (.12 * down - .06 * slap); p.neck += .62 * down - .1 * drag - .11 * slap; p.head -= .1 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
   // As it goes over, its feet are swept off the ground on the side of its belly. The two underneath lie along the grass, the two on top come down on them, slack, and kick a last time.
   for (let i = 0; i < 4; i++) {
-    const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .3 : .2, low ? .85 : .95), fore = i < 2, drop = clamp((t - f + .1) / .45, 0, 1) ** 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
+    const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .3 : .2, low ? .85 : .95), fore = i < 2, drop = clamp((t - f + (fore ? -.12 : .1)) / .45, 0, 1) ** 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
     const to = low ? [-1.5, .02 + (fore ? .32 : .24) * slack(t), fore ? .3 : .12, .3, .3] : [-1.46, .85 - .55 * drop, (fore ? -.1 : .35) + kick, .6, .5];
     paw[0] += (p.x + side * to[0] - paw[0]) * w; paw[1] += (to[1] - paw[1]) * w; paw[2] += (rig.home[i].z + to[2] - paw[2]) * w; paw[3] += (to[3] - paw[3]) * w; paw[4] += (to[4] - paw[4]) * w; paw[6] += -paw[6] * w;
   }
