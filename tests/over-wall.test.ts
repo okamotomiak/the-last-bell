@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { Matrix4, Vector3 } from 'three';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { D, posts, RAPIER, Simulation, stones, yard } from './people.lab.ts';
@@ -101,4 +102,20 @@ test('a jump to just after the landing shows the arms on their way too', async (
     cold.hands.forEach((v, k) => assert.ok(v.distanceTo(d.hands[k]) < .1, `hand ${k} is ${v.distanceTo(d.hands[k]).toFixed(2)} m off ${n} ticks after`));
   }
   assert.equal(w.painter.overWall.slack, 0);
+});
+
+test('he is over the edge in a hurry, falls as things fall, and shield and sword come off his back in his hands', async () => {
+  const r = ladders(4), id = 'footman-1', { e, w, seen } = await crossing(r, id), art = w.painter.people as unknown as Record<'b', Record<string, { n: number; mesh: { getMatrixAt(i: number, m: Matrix4): void } }>>, m = new Matrix4();
+  const over = seen.filter(s => s.tick > e.tick + 60), edge = over.filter(s => s.d.code === ANIM.climb && s.d.hips.y > 1.8);
+  let still = 0, most = 0; for (let i = 1; i < edge.length; i++) { still = edge[i].d.hips.distanceTo(edge[i - 1].d.hips) < .004 ? still + 1 : 0; most = Math.max(most, still); } assert.ok(most < 15, `sits still for ${most} ticks`);
+  const v = over.map((s, i) => i ? (over[i - 1].d.hips.y - s.d.hips.y) * 60 : 0), fast = v.indexOf(Math.max(...v)); for (let i = fast - 9; i < fast - 1; i++) assert.ok(Math.abs((v[i + 1] - v[i]) * 60 - 9.81) < 1.5, `falls at ${((v[i + 1] - v[i]) * 60).toFixed(1)} m/s2 at ${over[fast].tick - e.tick}`);
+  // Both things, as his chest sees them, from one tick to the next.
+  for (const item of ['round', 'sword']) {
+    let was: Vector3 | undefined, far = 0, at = 0, travel = 0;
+    for (const { tick } of over.slice(fast)) {
+      const d = w.see(tick)!, back = d.chest.clone().invert(); let near = 9, now = new Vector3(); for (let i = 0; i < art.b[item].n; i++) { art.b[item].mesh.getMatrixAt(i, m); const p = new Vector3().setFromMatrixPosition(m), k = p.distanceTo(d.head); if (k < near) { near = k; now = p.applyMatrix4(back); } }
+      if (was) { const n = now.distanceTo(was); travel += n; if (n > far) { far = n; at = tick; } } was = now;
+    }
+    assert.ok(travel > .4, `the ${item} stays where it is`); assert.ok(far < .16, `the ${item} jumps ${far.toFixed(2)} m at ${at}`);
+  }
 });

@@ -242,11 +242,11 @@ export const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY 
   GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, /** how far the elbows are held up and out in front, clear of the chest */ GE = 36,
   /** the shield of someone fighting: where it is above the soles, how it is turned and how far that counts, then how far the whole body has stepped and turned from where they stand */ BX = 37, BY = 38, BZ = 39, BP = 40, BW = 41, BO = 42, OX = 43, OZ = 44, OW = 45, /** how far the hips and boots stand round from the way they face */ ST = 46, N = 47;
 export const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
-export interface Walk { /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
+export interface Walk { /** 1 with shield and weapon slung on the back, 0 with both in hand, and between on the way */ slung: number; /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
   /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; free: boolean; /** how they stood when last seen alive */ stance: Stance }
-export const newWalk = (): Walk => ({ aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
+export const newWalk = (): Walk => ({ slung: 0, aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0],
   feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, along: 0, behind: 0, spin: 0, free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
@@ -720,6 +720,39 @@ function gripStep(a: Ascent, right: boolean) {
 function fromRung(over: OverPose, a: Ascent, right: boolean, scale: number) {
   const k = right ? over.handR : over.handL; if (k === 1) return;
   T.lerp(V1.set(right ? -.165 : .165, gripStep(a, right), 0).applyMatrix4(GM), 1 - k); T.y += .09 * scale * Math.sin(PI * k);
+}
+
+/** Shield and weapon go to the back and come off it in the hands, at the pace of an arm. */
+function sling(w: Walk, goal: number, ticks: number) { w.slung = clamp(goal, w.slung - ticks / 34, w.slung + ticks / 28); }
+/** Where the shield is: before the body or, slung, on the back. Between them it goes round by the left side, never through the ribs. */
+function boardAt(P: Float32Array, slung: number, tower: boolean, walks: boolean, raise: number, swung: number) {
+  const back = tower ? -.38 : -.28; if (slung === 1) { joint(SH, PV, .12, tower ? .16 : .26, back, 0, PI); return; }
+  // Tip the lower rim away from the advancing boot. Limit the tilt near the helmet as the bearer leans forward to strike or block.
+  const tilt = walks ? Math.min(.46, P[TP] + .16) : Math.min(.32, P[TP] + .07);
+  // The board rides on the ribs and gives a little with the arm that carries it.
+  const give = raise ? .3 * swung : swung, z = P[SZ] - .07 * give, pitch = (raise === ANIM.roof ? -PI / 6 : tower ? -tilt : 0) + .1 * give, roll = P[SR] + .16 * give;
+  if (!slung) { joint(SH, PV, P[SX], P[SYY], z, pitch, roll); return; }
+  const k = ease(slung), a = mix(Math.atan2(P[SX], z), Math.atan2(.12, back), k), far = mix(Math.hypot(P[SX], z), Math.hypot(.12, back), k);
+  joint(SH, PV, far * Math.sin(a), mix(P[SYY], tower ? .16 : .26, k), far * Math.cos(a), pitch * (1 - k), mix(roll, PI, k));
+}
+/** A hand as an arm turned and bent like that has it, seen from the chest. */
+function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).applyMatrix4(joint(M2, upper, 0, -UA, 0, bend)).applyMatrix4(INV.copy(PV).invert()); }
+/** What somebody has in hand, slung on the back out of the way. Coming off it, it goes with the hand that has hold of it and turns on the way. */
+function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: string; banner?: unknown }, slung: number, hand: THREE.Matrix4) {
+  if (L.shield) joint(out, PV, -.29, .45, -.21, L.right === 'spear' ? -1.48 : 1.68);
+  else if (L.banner) joint(out, PV, -.215, .13, .02, 1.95);
+  else if (type === 'crossbow') joint(out, PV, -.12, .48, -.23, 1.05, PI / 2, PI / 2);
+  else if (type === 'torch') joint(out, PV, -.22, .28, -.185, -1.24, -PI / 2);
+  else joint(out, PV, -.12, .48, -.215, 1.05, PI / 2, .5);
+  if (slung < 1) { out.decompose(O, boardQ, SV); hand.decompose(T, boardTurn, V1); out.compose(O.lerp(T, seg(1 - slung, .3, .45)), boardQ.slerp(boardTurn, seg(1 - slung, .38, .95)), SV); }
+  return out;
+}
+/** The right hand goes back over the shoulder to the hilt, and from there to where the arm has it. */
+function toHilt(upper: THREE.Matrix4, bend: number, type: string, L: Parameters<typeof onBack>[2], slung: number, shoulder: number) {
+  const a = 1 - slung, k = seg(a, 0, .32) * (1 - seg(a, .38, .95)); if (!k) return bend;
+  H1.setFromMatrixPosition(onBack(M3, type, L, 1, HR)); const from = handOf(upper, bend); T.copy(H1).applyMatrix4(INV); T.lerpVectors(from, T, k);
+  // Out beside the shoulder on the way there and back, not through it.
+  T.x -= .16 * Math.sin(PI * k); T.y += .03 * Math.sin(PI * k); return reach(upper, PV, -1, T, shoulder);
 }
 
 function plantBoots(a: Ascent, feet: THREE.Matrix4, scale: number) {
@@ -1729,6 +1762,8 @@ export class PeopleArt {
       } else w.feet[0].x = w.feet[1].x = NaN;
     }
     if (!down) w.stance.hips = pelvis - HIP - P[HY];
+    const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
+    sling(w, over ? 1 - over.armed : +stowed, jumped || !tick ? 99 : ticks);
     if (this.rehearsing) { w.task = -1; return; }
     if (halved && fate) {
       // The legs hang from the feet and the chest from PV, so the cut is just PV leaving.
@@ -1787,21 +1822,11 @@ export class PeopleArt {
     }
     if (lost !== 'head') this.marks('head', -1, M1, 0.08, 0.2, 0.13);
     if (hurt) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
-    const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw;
-    const stowed = free || code === ANIM.crank || code === ANIM.repair;
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
     const swung = gait ? gait.swing * w.high : 0;
-    const holding = L.shield && !stowed && lost !== 'armL' && !fate;
+    const holding = L.shield && w.slung < .9 && lost !== 'armL' && !fate;
     if (L.shield) {
-      if (stowed) joint(SH, PV, 0.12, tower ? 0.16 : 0.26, tower ? -0.42 : lift ? -0.3 : -0.35, 0, PI);
-      else {
-        // Tip the lower rim away from the advancing boot. Limit the tilt
-        // near the helmet as the bearer leans forward to strike or block.
-        const tilt = code === ANIM.move ? Math.min(0.46, P[TP] + 0.16) : Math.min(0.32, P[TP] + 0.07);
-        // The board rides on the ribs and gives a little with the arm that carries it.
-        const give = raise ? .3 * swung : swung;
-        joint(SH, PV, P[SX], P[SYY], P[SZ] - .07 * give, (raise === ANIM.roof ? -PI / 6 : tower ? -tilt : 0) + .1 * give, P[SR] + .16 * give);
-      }
+boardAt(P, w.slung, tower, code === ANIM.move, raise, swung);
       if (landed && floor !== undefined && holding) {
         // Turn the board flat around its handle before solving the elbow.
         SH.decompose(O, boardQ, SV);
@@ -1818,7 +1843,7 @@ export class PeopleArt {
         const rim = Math.abs(e[1]) * .35 + Math.abs(e[5]) * (tower ? .64 : .36) + Math.abs(e[9]) * .092;
         e[13] = Math.max(e[13], floor + rim);
       }
-      if ((holding || fate && !stowed) && P[BO] > .002) cover(P);
+      if (P[BO] > .002 && !w.slung) cover(P);
       if (holding) {
         // Kick the board before the elbow solve so the grip and every
         // previously embedded shaft follow the same short recoil.
@@ -1873,11 +1898,11 @@ export class PeopleArt {
     if (led && P[GR] > .3 && (duel || code === ANIM.sweep)) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS]);
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
-    const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0;
+    const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0, cold = w.task === -2;
     if (task !== w.task) { if (w.task > -2) w.busy = task < 0 || w.task < 0 ? 9 : 0; w.task = task; }
     if (jumped) w.busy = 9;
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
-    const been = ease(w.busy / TAKE), settling = been < 1 && follows ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows ? ease(w.busy / TAKE) : 1; if (follows || L.bow) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
+    const been = cold ? 0 : ease(w.busy / TAKE), settling = been < 1 && follows ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows ? ease(w.busy / TAKE) : 1; if (follows || L.bow) TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
     const undone = !down ? -1 : m && apart ? tick - fate!.tick : prog * 60; // since they were killed, or torn loose
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * (0.05 + (m ? spare(m, r, tick) : 0))); gait?.ease(M1, r ? 'thR' : 'thL'); }
@@ -1929,10 +1954,11 @@ export class PeopleArt {
         bend = reach(M1, PV, s, clearOf(T, M1, PV, s, laid, K).applyMatrix4(INV.copy(PV).invert()), shoulder, laid);
       }
       if (!r && holding) {
-        T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV);
+        T.set(0, 0, -depth).applyMatrix4(SH).applyMatrix4(INV); if (w.slung) T.lerp(handOf(M1, bend), seg(w.slung, .2, .9));
         bend = reach(M1, PV, s, T, shoulder, landed, 0, duel?.ready);
       }
 
+      if (r && L.right && L.right !== 'hammer' && (!bar || !follows) && w.slung && w.slung < 1 && !fate) bend = toHilt(M1, bend, type, L, w.slung, shoulder);
       // A free arm swings as recorded. One with something in it keeps its own bend and swings less, and one on a grip or a load
       // goes where that goes. An arm that is caught or cut has nothing left to swing with.
       const kept = r ? L.right : L.bow || holding, swing = caught || gone === arm || (!r && holding) ? undefined : gait;
@@ -2034,31 +2060,27 @@ export class PeopleArt {
       O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] : 0).applyMatrix4(GM));
       GM.setPosition(O.add(T.setFromMatrixPosition(GM)));
     }
+    const arms = w.slung && code !== ANIM.repair ? onBack(M3, type, L, w.slung, inGrip ? GM : HR) : inGrip ? GM : HR;
     if (cutting) {
       // A short descending stroke. Orient from the body, not the bent wrist,
       // and keep the pommel in the palm throughout the reach.
       joint(M3, R0, 0, 0, 0, -1.31 + 1.56 * seg(prog,.32,.81), .25, .8, .85);
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
-    } else if (L.right && !(code === ANIM.crank)) { if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * (code === ANIM.shoot ? clamp(P[GS], 0, 1.05) : code === ANIM.move ? 1 : 0)); if (!free) this.put(L.right, inGrip ? GM : HR, null); else if (L.right !== 'hammer') { if (L.shield) joint(M3, PV, -0.29, 0.45, -0.21, L.right === 'spear' ? -1.48 : 1.68);
-        else if (L.banner) joint(M3, PV, -.215, .13, .02, 1.95);
-        else if (type === 'crossbow') joint(M3, PV, -.12, .48, -.23, 1.05, PI / 2, PI / 2);
-        else if (type === 'torch') joint(M3, PV, -.22, .28, -.185, -1.24, -PI / 2);
-        else joint(M3, PV, -.12, .48, -.215, 1.05, PI / 2, .5);
-        this.put(L.right, M3, null); } pen.bite = bite; }
+    } else if (L.right && !(code === ANIM.crank)) { if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * (code === ANIM.shoot ? clamp(P[GS], 0, 1.05) : code === ANIM.move ? 1 : 0)); if (!w.slung || L.right !== 'hammer' || code === ANIM.repair) this.put(L.right, arms, null); pen.bite = bite; }
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);
       pen.tint(CORD);
       span(this.cord, V1, V2, .014);
       span(this.cord, V1.lerp(V2, .5), bell, .014);
     }
-    if (type === 'torch' && code !== ANIM.crank) { if (free) this.tv.set(0, 0, 0.5).applyMatrix4(M3); else this.tv.set(0, 0, 0.5).applyMatrix4(HR); this.torch = this.tv; }
-    if (type === 'crossbow') this.drawString(free ? M3 : inGrip ? GM : HR, P, code, prog, K);
+    if (type === 'torch' && code !== ANIM.crank) this.torch = this.tv.set(0, 0, 0.5).applyMatrix4(arms);
+    if (type === 'crossbow') this.drawString(arms, P, code, prog, K);
     if (L.shield) {
       // reach clamps an overextended arm. Bring the board back to the hand
       // in that case, including during transitions between poses.
       if (holding) {
-        O.setFromMatrixPosition(HL).sub(T.set(0, 0, -depth).applyMatrix4(SH));
+        O.setFromMatrixPosition(HL).sub(T.set(0, 0, -depth).applyMatrix4(SH)).multiplyScalar(1 - seg(w.slung, .2, .9));
         SH.setPosition(O.add(T.setFromMatrixPosition(SH)));
       }
       this.put(L.shield, SH, L.D, j);
