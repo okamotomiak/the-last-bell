@@ -19,7 +19,7 @@ export interface Maul {
 }
 export interface Fate {
   /** when the body gives way: the blow itself, or the end of the tug when it is bitten */ tick: number; /** the way the blow travelled, seen from the body */ yaw: number;
-  /** how flat it is pressed, 0 to 1 */ flat: number;
+  /** how flat it is pressed, 0 to 1 */ flat: number; /** ticks before the weight is on the body: a log takes the legs first */ slow?: number;
   /** torn off */ off?: Part; /** the head is gone for good */ burst?: true; /** cut through at the waist */ half?: true;
   /** when the neck went */ neck?: number; /** when each limb broke */ broken: Partial<Record<Limb, number>>;
   /** when it hit the ground after a long drop */ landed?: number; /** sent flying by a club */ flung?: true; /** a bolt that carries what it hits along */ driven?: true;
@@ -29,9 +29,9 @@ export interface Fate {
   cues: Cue[];
 }
 export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number }
-/** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands. */
+/** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands: 33 leaves on the shield side, the rest on the other, clear of the body. */
 export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
-  const [x, g, z, face] = w.at ?? [0, -9, 0, 0], key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29, a = face + w.yaw + (arms ? (hash(key, 1) < 0.5 ? -1 : 1) * (0.5 + 0.7 * hash(key, 6)) : (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9), vy = push * (arms ? 0.1 + 0.6 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
+  const [x, g, z, face] = w.at ?? [0, -9, 0, 0], key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29, a = face + w.yaw + (arms ? (i === 33 ? 1 : -1) * (Math.cos(w.yaw) < 0 ? -1 : 1) * (0.4 + 0.4 * hash(key, 6)) : (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9), vy = push * (arms ? 0.1 + 0.6 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
   const air = (floor: number) => (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, g + up - floor))) / 9.8; let T = air(g + rest);
   const ex = x + Math.sin(a) * v * T, ez = z + Math.cos(a) * v * T, wet = !!w.moats?.some(m => ex > m.x0 && ex < m.x1 && ez > m.z0 && ez < m.z1); if (wet) T = air(MOAT.water);
   const s = Math.max(0, tick - w.tick) / HZ, hop = Math.min(1, Math.max(0, (s - T) / 0.26)), gone = v * (Math.min(s, T) + (wet ? 0 : 0.13 * hop * (2 - hop)));
@@ -54,7 +54,10 @@ const pumps = (from: number) => [1, 2, 3, 4, 5, 6].map((j): Cue => [from + j * 1
 type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
 const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !why.startsWith('Cut by');
+const SHIELDED = new Set(['footman', 'shield', 'guard']);
 const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard']);
+/** Ticks from the count of a club's blow until it is seen to touch. */
+const CLUB = 2;
 const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
 
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
@@ -70,15 +73,17 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     else if (by?.kind !== 'boulder' && r(4) < (deck ? 0.3 : 0.16)) f.burst = true;
     else if (limb && r(1) < 0.4) f.off = limb;
     if (!big && w.part !== 'head' && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = (deck ? 0.7 : 0.56) + (deck ? 0.12 : 0.2) * r(2);
+    if (f.flat) f.slow = deck ? 0 : by?.kind === 'log' ? 6 : 2;
     if (!f.burst && r(3) < 0.4) f.neck = t;
-    // the neck goes once the body is down, where it can be seen and heard
-    if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 16 : 24);
+    // a rock on the head snaps it there and then. Under a weight it goes once the body is down, where it can be seen
+    if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 3 : 24);
     if (w.part !== 'head') snap(0.5);
   } else if (w.how === 'blow' && club) {
-    f.flung = true;
+    // the club is seen to meet the body a little after the tick the battle counts it on
+    f.flung = true; f.tick = t + CLUB;
     if (w.part === 'head') { if (r(1) < 0.5) f.burst = true; else f.off = 'head'; }
     else if (limb && r(1) < 0.45) f.off = limb;
-    if (w.part === 'body' || r(3) < 0.35) f.neck = t;
+    if (w.part === 'body' || r(3) < 0.35) f.neck = t + CLUB + 1;
     snap(0.6);
   } else if (by?.animal === 'bear' && w.how === 'cut') {
     // The paw follows through. It does not hold the victim like a warg.
@@ -107,19 +112,17 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if (by?.kind === 'trap' && why.startsWith('Fell into')) {
     f.broken.legL = f.broken.legR = t; if (r(1) < 0.5) f.neck = t;
   }
-  if (f.burst) f.cues.push([t, 'burst', 0.9]);
+  if (f.burst) f.cues.push([f.tick, 'burst', 0.9]);
   if ((f.off || f.half) && !f.maul) f.cues.push([f.tick, 'sever', 0.85, f.half ? 0.82 : 1]);
   // several under one trap are heard one after another, not as a single crack
   const lag = f.flat && by?.kind !== 'boulder' ? Math.floor(r(9) * 9) : 0;
   if (f.flat) f.cues.push([t + lag, 'crush', 1, 0.9 + 0.2 * r(8)], [t + lag + 8, 'crush', 0.6, 0.78], [t + lag + 20, 'thud', 0.45, 0.8]);
-  if (by?.kind === 'boulder' || club || f.flat) f.cues.push([t, 'slam', club ? 1.15 : deck ? 1.2 : 0.95, deck ? 0.72 : undefined]);
+  if (by?.kind === 'boulder' || club || f.flat) f.cues.push([club ? f.tick : t, 'slam', club ? 1.15 : deck ? 1.2 : 0.95, deck ? 0.72 : undefined]);
   // the whole weight of a deck comes down through armour and bone together
   if (deck && f.flat) f.cues.push([t + 1, 'crush', 1.2, 0.62], [t + 3, 'bone', 0.9, 0.7], [t + 5, 'clash', 0.5, 0.55]);
   // a stump is heard as it pumps
   if (parted(f) && !f.half && !f.flat && !f.maul) f.cues.push(...pumps(f.tick));
   if (f.neck !== undefined) f.cues.push([f.neck, 'neck', w.part === 'head' ? 1 : 0.8]);
-  // what they held hits the ground a moment after they let go
-  if (ARMED.has(victim ?? '') && (parted(f) || f.flat || f.flung)) f.cues.push([f.tick + 24 + Math.floor(r(10) * 22), 'clash', 0.36, 0.66 + 0.2 * r(11)]);
   const n = Object.keys(f.broken).length; if (n && !f.maul) f.cues.push([t + 9, 'bone', 0.75]); if (n > 2) f.cues.push([t + 16, 'bone', 0.6, 0.86]);
   return f;
 }
@@ -175,8 +178,12 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
   if (!f.at && tick >= (m ? m.from : f.tick) && pose(r, slot, down, frameAt(r, down), P)) {
     const face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), low = P[1] - r.bodies[slot].dims[0] - r.bodies[slot].dims[1];
     const t = m ? m.from : f.tick; if (pose(r, slot, t, frameAt(r, t), P)) f.at = [P[0], low, P[2], face];
+    // what they held is heard where it is seen to hit the ground, and so is a head or a limb, softly
+    const type = r.bodies[slot].type ?? '', lands = (i: number, up: number, push: number, from = f.tick) => from + Math.round(tossed({ tick: from, yaw: f.yaw, at: f.at }, tick, up, 1, i, push).T * HZ);
+    if (ARMED.has(type) && (parted(f) || f.flat || f.flung)) { const from = m ? m.from : f.tick; f.cues.push([lands(71, 0.85, 0.85, from), 'clash', 0.36, 0.66 + 0.2 * hash(f.tick, 11)]); if (SHIELDED.has(type)) f.cues.push([lands(33, 0.85, 0.85, from), 'knock', 0.34, 0.8]); }
+    if (f.off && !m) { const s = tossed({ ...f, moats: r.scenario.moats }, tick, partHeight(f)); if (!s.wet) f.cues.push([f.tick + Math.round(s.T * HZ), 'thud', f.off === 'head' ? 0.34 : 0.26, f.off === 'head' ? 1.5 : 1.7]); }
     // the empty helmet rings where it comes down
-    if (f.burst && ARMED.has(r.bodies[slot].type ?? '')) { const s = tossed(f, tick, partHeight(f)); f.cues.push([f.tick + Math.round(s.T * HZ), 'clash', 0.5, 1.45]); }
+    if (f.burst && ARMED.has(type)) { const s = tossed(f, tick, partHeight(f)); f.cues.push([f.tick + Math.round(s.T * HZ), 'clash', 0.5, 1.45]); }
     if (r.scenario.moats?.length) { f.moats = r.scenario.moats; if ((f.off || f.burst) && !m) { const s = tossed(f, tick, partHeight(f)); if (s.wet) f.cues.push([f.tick + Math.ceil(s.T * HZ), 'splash', 0.55, 1.1]); } }
   }
   if (m) {
