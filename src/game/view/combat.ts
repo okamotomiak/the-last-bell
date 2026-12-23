@@ -244,7 +244,7 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
     const z = clamp(half - .04 - .2 * give - .07 * jolt, .27, .66);
     // Too late or too low against a blow that gets through.
     shield(up, .05, (tower ? .97 : 1.18 + d.height / k) - .05 * give, z, (tower ? -.08 : -.14) - .2 * give - .22 * jolt, .04 + (.26 * give + .16 * jolt) * side);
-    const late = hit ? up * seg(tick - known!.tick, -8, 1) : 0;
+    const late = hit && !d.paw ? up * seg(tick - known!.tick, -8, 1) : 0;
     if (late) shield(late, e.bash ? .06 : .36, tower ? .84 : .96, z - .1, .04, e.bash ? .42 : .95);
     // A blade that takes them apart beats the board down first and goes over the top of it.
     if (d.cloven) shield(up * seg(tick - known!.tick, -18, -8), .36, Math.min(tower ? .84 : .96, d.cloven / k - .42), z - .06, .6, .5);
@@ -257,7 +257,10 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
   // Weight goes on to the back leg, then the knees take it. He is where the blow is meant to land, whatever he was about to do himself.
   F[OZ] = mix(F[OZ], clamp(F[OZ], 0, .1), d.guard);
   F[HY] += .02 * up + .04 * give; F[OZ] -= .03 * up * (1 - attacking);
-  if (evade) { F[TR] -= .3 * give * side; F[TP] -= .16 * give; F[OX] += .1 * give * side; F[OZ] -= .08 * give; }
+  if (d.paw) { // He sets himself low behind it. The paw drives board and arm into his chest, his knees fold and he is shoved back on to the rear boot.
+    const set = up * (1 - give); F[HY] += .05 * set + .13 * give; F[OZ] += .05 * set - .2 * give; F[TP] += .14 * set - .3 * give; F[TR] += .2 * give; F[TY] -= .34 * give; F[HP] += .1 * set - .16 * give; F[HW] += .24 * give;
+    if (w.board) { F[BP] -= .3 * give; F[BW] -= .5 * give; F[BX] -= .1 * give; F[BY] -= .08 * give; }
+  } else if (evade) { F[TR] -= .3 * give * side; F[TP] -= .16 * give; F[OX] += .1 * give * side; F[OZ] -= .08 * give; }
   else if (hit) {
     const hard = e.bash ? 1.35 : 1;
     F[OZ] -= .15 * give * hard; F[TP] -= .42 * give * hard; F[TY] -= .4 * give * side; F[TR] += .16 * give * side; F[HP] += .34 * give * (1 - give) * 4 * .5 - .2 * give; F[HW] += .3 * give * side;
@@ -397,7 +400,7 @@ export function combat(type: string, sweep: boolean, p: number, d: Duel, k: numb
     F[BX] = bx * cb + F[BZ] * nb; F[BZ] = F[BZ] * cb - bx * nb; F[BW] += b;
   }
   footwork(w, d.swing && !sweep ? p : 0, half, d.incoming && !d.bite ? d.reaction * (d.comes?.result === 'hit' ? 1 : .7) : 0, d.swing && d.cleave ? upright(p) : 0, t, sweep ? 0 : (d.swing ? 1 - seg(p, 0, .15) * (1 - seg(p, .74, 1)) : 1) * (d.incoming && !d.bite ? 1 - d.guard : 1));
-  settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk), true);
+  settle(sweep ? 1 : ready, (sweep ? 1 : ready) * (1 - walk * (d.paw ? 1 - d.guard : 1)), true); // shoved back he skids on bent legs, he does not walk
 }
 
 /** Now and then an arm that hangs reaches out, each in its own time. */
