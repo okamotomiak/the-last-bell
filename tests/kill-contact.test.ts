@@ -362,6 +362,10 @@ test('a warg that bites from close by snaps at whoever stands there and not thro
     assert.ok(past > .02 && past < .4, `from ${gap} m its teeth come to ${past} m from the middle of them`);
   }
 });
+test('the sword of someone whose head a rock bursts is thrown out in front of him and not through the rock, and a stump pumps fast at first', () => {
+  for (let tick = 1; tick < 60; tick++) { const at = gore.tossed({ tick, yaw: -Math.PI / 2, at: [0, 0, 0, 0], moats: [], flat: 0, burst: true } as never, tick + 26, .85, 1, 30); assert.ok(at.z > .4 && at.x > -.7, `it goes to ${at.x} ${at.z}`); }
+  const beats = gore.BEATS.map(b => b[0]); assert.ok(beats[3] <= 50, `the fourth comes after ${beats[3]} ticks`); for (let i = 2; i < beats.length; i++) assert.ok(beats[i] - beats[i - 1] >= beats[i - 1] - beats[i - 2], 'slower and slower');
+});
 test('a leg keeps the angle in the jaws at which it was torn off, and the tearing gets louder up to then', () => {
   for (const part of ['legL', 'legR'] as const) {
     const { r, f } = when(bitten(part), f => f.off === part), s = studio(r), jaws = (s.p.people as never as { jaws: Map<string, Matrix4> }).jaws, limb = `a shin${part === 'legL' ? ' 2' : ''}`;
