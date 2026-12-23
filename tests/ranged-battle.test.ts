@@ -117,6 +117,8 @@ test('ladder teams keep hold of their ladder through whole battles, played or ju
       }
       for (const [id, u] of seen) {
         const was = old.get(id); if (t < 5 || !was || u.type !== 'ladder' && u.code !== ANIM.carry) continue;
+        // Letting go of a rail that goes on behind him must not throw the elbow over.
+        if (name === 'ladders' && u.type === 'ladder') for (const b of [3, 7]) { const d = at(u.bone(b), 0).applyMatrix4(u.man.clone().invert()).distanceTo(at(was.bone(b), 0).applyMatrix4(was.man.clone().invert())); assert.ok(d < .3, `${id} elbow ${b} jumps ${d} at tick ${t}`); }
         if (u.code === ANIM.carry && was.code !== ANIM.carry && ++starts) kept.set(t + 5, new Map());
         for (const i of [0, 1]) { const d = u.hands[i].clone().applyMatrix4(u.man.clone().invert()).distanceTo(was.hands[i].clone().applyMatrix4(was.man.clone().invert())); assert.ok(d < .3, `${name} ${id} hand ${i} jumps ${d} at tick ${t}`); }
       }
