@@ -916,12 +916,13 @@ export class Painter {
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
     let floor = sole(a, b.dims);
-    this.people.spill = this.people.air = this.people.over = 0;
+    this.people.spill = this.people.air = this.people.over = this.people.slump = 0;
     this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {
       // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
       const o = b.slot * STRIDE, fi = this.fi, one = s.rec.frames[fi - 1], two = s.rec.frames[fi], start = this.fallStart;
-      if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1)); }
+      if (pose(s.rec, b.slot, onset, frameAt(s.rec, onset), start)) { const dip = sole(start, b.dims) - floor; if (dip > 0) floor += dip * (1 - THREE.MathUtils.smoothstep(dip, .15, .32)) * (1 - THREE.MathUtils.smoothstep(elapsed, .6, 1.1));
+        if (b.type === 'bowman' && elapsed < 1.2 && this.dornaks.fell(s.rec, start, onset)) { this.people.slump = THREE.MathUtils.smoothstep(elapsed, .04, .22) * (1 - THREE.MathUtils.smoothstep(elapsed, .5, .85)); floor -= .8 * this.people.slump; } }
       if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
     }
     this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
@@ -940,7 +941,7 @@ export class Painter {
       V.set(P.x, floor, P.z);
     } else if (down) {
       // Match the chest thickness rather than the radius of the upright capsule.
-      V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy));
+      V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else V.y -= flop * .1;
     if(b.type==='crew' && s.rec && this.idx && !flop &&
         (code===ANIM.crank || (code===ANIM.move && speed<.18 && this.idx.note(b.id,s.tick)?.state==='crew'))) {

@@ -6,7 +6,7 @@ import { hash } from '../../sim/math.ts';
 import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, FALLS, KNEELS, LANDS, type Deed } from '../../sim/dornak.ts';
 import { HZ, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
-import { frameAt, type Index, type Recording } from '../recording.ts';
+import { frameAt, pose, POSE as NUMBERS, type Index, type Recording } from '../recording.ts';
 import { loader } from './gltf.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
@@ -52,7 +52,9 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
   const t = u * DEED[k] / HZ;
   if (k === 'ram') {
     // Back over the hind legs, head down, then through the forelegs. The blow runs back along the body and rocks the platform.
-    add(p, rig, POSE.back, w * swell(u, .03, .3, .39, LANDS)); add(p, rig, POSE.drive, w * swell(u, .4, LANDS, .68, .92));
+    // It is fastest as it strikes: the wall stops it, not its own legs.
+    const surge = clamp((u - .37) / (LANDS - .37), 0, 1) ** 1.9;
+    add(p, rig, POSE.back, w * s(u, .03, .3) * (1 - surge)); add(p, rig, POSE.drive, w * surge * (1 - s(u, .68, .92)));
     const q = t - LANDS * DEED.ram / HZ;
     if (q > 0) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
@@ -301,6 +303,12 @@ export class Dornaks {
       return k;
     }
     this.rides.delete(id); return 0;
+  }
+  /** Whether someone was up on a living one at this place when he was killed. */
+  private lost = new Float32Array(NUMBERS);
+  fell(r: Recording, at: Float32Array, onset: number) {
+    const q = this.lost, fi = frameAt(r, onset);
+    return r.bodies.some(b => { if (b?.type !== 'dornak' || !pose(r, b.slot, onset, fi, q) || q[9] <= 0) return false; const yaw = Math.atan2(2 * (q[3] * q[5] + q[4] * q[6]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), dx = at[0] - q[0], dz = at[2] - q[2], sin = Math.sin(yaw), cos = Math.cos(yaw); return Math.abs(dx * cos - dz * sin) < .9 && Math.abs(dx * sin + dz * cos + .41) < 1.2 && at[1] > q[1] + 1.2; });
   }
   /** How far he is drawn turned from the way the recording has him, while he climbs down. */
   turn = 0;
