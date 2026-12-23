@@ -67,6 +67,29 @@ test('a bow stays in the hand and turns without a snap, and its arrow comes out 
   }
 });
 
+test('an archer shifts his weight over boots that stay put, bends the bow, and carries the arrow where it can be seen', () => {
+  for (const [kind, every] of [['archer', 173], ['orcbow', 190]] as [Kind, number][]) {
+    const sole = (i: number) => new Vector3(0, -.333, 0).applyMatrix4(bone(kind, i)), hips: Record<string, number> = {}, first: Vector3[] = [];
+    let slid = 0, ahead = 1, rest = 0, bent = 0;
+    shots(kind, every, (p, t) => {
+      if (p === undefined || t < 60 + every) return;
+      const boots = [sole(5), sole(9)], z = new Vector3().setFromMatrixPosition(bone(kind, 4)).add(new Vector3().setFromMatrixPosition(bone(kind, 8))).z / 2;
+      if (!first.length) first.push(...boots);
+      boots.forEach((b, i) => { slid = Math.max(slid, Math.hypot(b.x - first[i].x, b.z - first[i].z)); });
+      for (const [name, at] of [['nock', .235], ['drawn', .52], ['gone', .64]] as const) if (Math.abs(p - at) < .5 / every + 1e-6) hips[name] = z;
+      if (p > .175 && p < .235) { const a = item('arrow')!; ahead = Math.min(ahead, on(a, 0, 0, 0).z - on(a, 0, -.8, 0).z); }
+      // How far behind the grip the ends of the string are.
+      const m = new Matrix4(); art['cord'].mesh.getMatrixAt(0, m);
+      const back = Math.max(...[-.5, .5].map(y => on(m, 0, y, 0).applyMatrix4(item('bow')!.invert())).filter(v => Math.abs(v.z) > .3).map(v => v.y));
+      if (p < .2) rest = back; else if (p > .5 && p < .54) bent = Math.max(bent, back - rest);
+    });
+    assert.ok(slid < .015, `${kind} boots slide ${slid}`);
+    assert.ok(hips.nock - hips.drawn > .05 && hips.gone - hips.drawn > .05, `${kind} hips ${JSON.stringify(hips)}`);
+    assert.ok(ahead > .3, `${kind} holds the point ${ahead} ahead of the hand`);
+    assert.ok(bent > (kind === 'archer' ? .16 : .12), `${kind} bends the bow ${bent}`);
+  }
+});
+
 test('a crossbow is spanned with a boot in the stirrup and both hands on the string, and the bolt comes from the hip', () => {
   const leap = leaps(); let hauled = 0;
   shots('crossbow', 252, p => {

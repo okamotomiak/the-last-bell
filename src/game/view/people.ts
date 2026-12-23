@@ -251,10 +251,21 @@ const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> 
 const grip = (x: number, y: number, z: number, pitch: number, yaw = 0, roll = 0, r = 1, l = 1) => { J[GX] = x; J[GY] = y; J[GZ] = z; J[GP] = pitch; J[GW] = yaw; J[GO] = roll; J[GR] = r; J[GL] = l; }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 // Which slots the keys of a shot go to. A shield's slots are free on people who shoot: for a bow the pull and where the drawing hand is off
 // the string, for a crossbow the hand laying the bolt, both hands on the string and the boot in the stirrup.
-const BODY = [TY, HW, ST, TP, TR, HP, RH, RK, LH, LK, GX, GY, GZ, GP, GE], SHOTS = [...BODY, GB, SX, SYY, SZ, SR, GS], SPANS = [...BODY, GW, GO, GS, GB, SX, SYY, SZ];
+const BODY = [TY, HW, ST, TP, TR, HP, RH, RK, LH, LK, GX, GY, GZ, GP, GE], SHOTS = [...BODY, GB, SX, SYY, SZ, SR, GS, OZ], SPANS = [...BODY, GW, GO, GS, GB, SX, SYY, SZ];
+/** Moves the hips over boots that stay where they are, by d along the way the hips face. They sink a little, or the far leg would not reach. */
+function sway(d: number) {
+  const a = .41, b = .333, drop = .25 * Math.abs(d);
+  for (let i = 0; i < 2; i++) {
+    const H = i ? LH : RH, K = i ? LK : RK, back = a * Math.sin(J[H]) + b * Math.sin(J[H] + J[K]) + d, down = a * Math.cos(J[H]) + b * Math.cos(J[H] + J[K]) - drop;
+    const k = Math.acos(clamp((back * back + down * down - a * a - b * b) / (2 * a * b), -1, 1));
+    J[H] = Math.atan2(back, down) - Math.atan2(b * Math.sin(k), a + b * Math.cos(k)); J[K] = k;
+  }
+  J[OX] = Math.sin(J[ST]) * d; J[OZ] = Math.cos(J[ST]) * d;
+}
 /** Both soles flat, the hips round to the side and the face to the mark, with a breath and a little sway in the aim. */
 function stand(p: number, time: number, seed: number) {
   const still = seg(p, .4, .46) * (1 - seg(p, .52, .55)), breath = Math.sin(time * 1.9 + seed * 20);
+  if (J[OZ]) sway(J[OZ]);
   J[RA] = -J[RH] - J[RK]; J[LA] = -J[LH] - J[LK];
   J[TP] += .008 * breath; J[GY] += still * (.004 * breath + .0015 * Math.sin(time * 23 + seed * 9)); J[GX] += still * .004 * Math.sin(time * 1.3 + seed * 31);
   J[HW] -= J[TY] * .96; J[TY] -= J[ST];
@@ -1267,9 +1278,9 @@ export class PeopleArt {
       // The same arrow mesh used for impacts, with its nock at the fingers from the quiver on.
       V3.setFromMatrixPosition(HR); DV.set(-.045, -.07, .065).applyMatrix4(B).sub(V3).normalize();
       if (!nocked) {
-        // Up out of the quiver, round by the outside of the arm and down across the bow.
-        const u = seg(prog, .12, aim.NOCK);
-        DV.multiplyScalar(u * u).addScaledVector(V1.set(.43, -.9, 0).transformDirection(PV), (1 - u) * (1 - u)).addScaledVector(V1.set(-.8, -.25, .1).transformDirection(PV), 2 * u * (1 - u)).normalize();
+        // Up out of the quiver, then the point swings out past the arm and over the bow, where it can be seen, not down along the body.
+        const u = seg(prog, .115, aim.NOCK);
+        DV.multiplyScalar(u * u).addScaledVector(V1.set(.43, -.9, 0).transformDirection(PV), (1 - u) * (1 - u)).addScaledVector(V1.set(-1.1, .15, 1.1).transformDirection(PV), 2 * u * (1 - u)).normalize();
       }
       QW.setFromUnitVectors(YUP, DV);
       PW.copy(V3).addScaledVector(DV, .8 * K);

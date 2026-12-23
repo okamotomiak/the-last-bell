@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { GP, GY, J, TP } from '../src/game/view/people.ts';
+import { GP, GY, J, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -25,13 +25,13 @@ Object.assign(globalThis, {
   Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
 });
 /** One of ours against one of theirs who walks in, as the battle records it. */
-function fight(kind: 'guard' | 'knight') {
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' = 'footman', away = .55) {
   const bp = D('sandbox', []);
   bp.seed = 2;
   bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
   const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {});
   try {
-    for (let i = 0; i < 320; i++) { if (i === 92) sim.units.recruit('footman', 0, .55); sim.step(); }
+    for (let i = 0; i < 320; i++) { if (i === 92) sim.units.recruit(foe, 0, away); sim.step(); }
     const { bodies, events, wounds, frames } = sim.drain();
     return Object.assign(newRecording(1, bp, sc), { bodies, events, wounds, frames });
   } finally { sim.free(); }
@@ -109,5 +109,18 @@ test('someone rolling over on the ground is not spun round with it', async () =>
   let most = 0;
   for (let t = 100; t < 160; t++) { s.draw(t); if (t > 126) most = Math.max(most, Math.abs(s.p['walks'].get(slot)!.behind)); }
   assert.ok(most < .05, `turned ${most} from the way he lies`);
+  s.p.dispose();
+});
+
+test('the club carries a troll on round and a step along, but not after the one it sent flying', async () => {
+  const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
+  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!;
+  let was = NaN, lurch = 0, round = 0, along = 0;
+  for (let t = hit.tick - 30; t < hit.tick + 40; t++) {
+    s.draw(t); const P = s.of(id).pose;
+    if (t > hit.tick) { lurch = Math.max(lurch, Math.abs(P[OZ] - was)); round = Math.max(round, P[OW] + P[TY]); along = Math.max(along, P[OZ]); }
+    was = P[OZ];
+  }
+  assert.ok(lurch < .035 && round > .7 && along > .25, `at most ${lurch} in a tick, ${along} along and ${round} round`);
   s.p.dispose();
 });

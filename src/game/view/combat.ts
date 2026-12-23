@@ -199,7 +199,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
 /** The great club: dragged back and down behind the hip, then hips, trunk and arms unwind in turn and it comes round low and wide,
     clear of the legs, through whoever stands there at 55%. Its weight takes the giant a step along. */
 function heave(p: number, d: Duel | undefined, k: number) {
-  const back = seg(p, .02, .36), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .2, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .78, 1), shows = seg(p, 0, .15) * (1 - rest);
+  const back = seg(p, .02, .36), u = clamp((p - .36) / .19, 0, 1), go = u * u * (.6 + .4 * u), v = clamp((p - .55) / .27, 0, 1), on = 1 - (1 - v) * (1 - v), rest = seg(p, .8, 1), shows = seg(p, 0, .15) * (1 - rest);
   recorded(body, 'two', p);
   // The arms take the club round behind. The trunk goes only so far that the eyes stay on the victim.
   F[OW] = mix(F[OW], body[0] * .25, shows); F[TY] = mix(F[TY], body[1] * .36 - body[0] * .25, shows);
@@ -207,11 +207,13 @@ function heave(p: number, d: Duel | undefined, k: number) {
   F[HY] = .12 + .06 * back * (1 - rest) + .03 * go * (1 - rest); F[HW] = -clamp(F[OW] + F[TY], -1.15, 1.15); F[HP] = -.3 - .25 * back * (1 - go);
   // The victim is only as tall as his hip.
   const far = d?.swing ? clamp(d.gap / k, .7, 1.7) : 1.15, high = .8 + (d?.height ?? 0) / k;
-  F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + clamp(far - .95, 0, .3) * go + .2 * on, shows); F[OX] *= 1 - shows;
+  F[OZ] = mix(F[OZ], -.12 * back * (1 - u) + clamp(far - .95, 0, .3) * go + .34 * on, shows); F[OX] *= 1 - shows;
   toward(back, -.43, .84, -.1, .34, -2.5, 1.1);
   const reach = Math.max(.3, clamp(far - F[OZ] - .62, .3, .52));
   wield(mix(F[GX], -.1, go), mix(F[GY], .96, go), mix(F[GZ], reach, go), mix(F[GP], Math.asin(clamp((.96 - high) / .6, -.3, .5)), go), mix(F[GW], 0, u * go), mix(F[GO], 1.5, go));
-  toward(on, .3, 1.12, .3, -.24, 1.85, 1.6);
+  // Nothing stops that much wood: it drags arms, shoulders and hips on round with it, and he has to catch himself with a step.
+  toward(on, .32, 1.1, .2, -.2, 2.35, 1.6);
+  const drag = on * shows; F[TY] += .3 * drag; F[OW] += .22 * drag; F[TP] += .1 * Math.sin(PI * v) * shows; F[HY] += .05 * Math.sin(PI * v);
   toward(rest, F0[GX], F0[GY], F0[GZ], F0[GP], F0[GW], F0[GO]);
   // One hand lets it trail behind. The other takes hold again as it comes round.
   F[GL] = seg(p, .34, .47) * (1 - seg(p, .78, .95)); F[GE] = .55 * shows;

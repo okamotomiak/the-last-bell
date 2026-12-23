@@ -4,8 +4,9 @@
 /** What the keys move. turn and look: where the chest and the face point, away from the mark, and stance: where hips and boots do.
     x, y, z: what is held, above the soles. nose: how far it tips forward. cant: how far it leans to the side. */
 const BODY = ['turn', 'look', 'stance', 'lean', 'side', 'nod', 'hipR', 'kneeR', 'hipL', 'kneeL', 'x', 'y', 'z', 'nose', 'elbow'] as const;
-/** pull: how far the string is drawn. hx, hy, hz: the drawing hand off the string, seen from the chest. nock: how firmly it is on it. */
-const BOW = [...BODY, 'cant', 'pull', 'hx', 'hy', 'hz', 'nock'] as const;
+/** pull: how far the string is drawn. hx, hy, hz: the drawing hand off the string, seen from the chest. nock: how firmly it is on it.
+    sway: how far the hips move over the feet, towards the mark. */
+const BOW = [...BODY, 'cant', 'pull', 'hx', 'hy', 'hz', 'nock', 'sway'] as const;
 /** yaw, roll: of the stock. string: how far it is spanned. pouch: the right hand at the bolts. lay: that hand over the groove.
     haul: both hands on the string. foot: the boot is in the stirrup. */
 const CROSSBOW = [...BODY, 'yaw', 'roll', 'string', 'pouch', 'lay', 'haul', 'foot'] as const;
@@ -43,6 +44,8 @@ const archer: Keys<typeof BOW[number]> = {
   stance: -.78, turn: [0, -.62, .09, -.72, .235, -.66, .29, -.72, .42, -1.3, .54, -1.35, .575, -1.47, .68, -1.4, .84, -.72],
   look: [0, -.02, .09, -.12, .2, -.2, .28, 0, .7, .04, .84, -.06], nod: [0, .1, .09, .06, .2, .34, .27, .05, .42, .02, .55, .02, .7, -.05, .85, .12],
   lean: [0, .05, .09, -.05, .2, .1, .28, .06, .42, -.045, .54, -.05, .57, -.075, .7, 0, .86, .06], side: [0, 0, .09, .07, .2, 0, .42, .03, .55, .03, .7, 0],
+  // Up to meet the arrow, back on the rear leg with the draw, and forward again as it leaves.
+  sway: [0, 0, .09, -.02, .235, .035, .3, .025, .43, -.075, .55, -.08, .61, .03, .7, .035, .9, 0],
   hipR: .2, kneeR: .14, hipL: [0, -.27, .22, -.27, .42, -.24, .7, -.24, .86, -.27], kneeL: [0, .2, .22, .22, .42, .1, .7, .1, .86, .2],
   x: [0, -.02, .1, .02, .235, -.07, .3, -.09, .42, -.14, .55, -.14, .7, -.13, .86, -.03], y: [0, 1, .1, .97, .235, 1.06, .28, 1.08, .42, 1.385, .55, 1.385, .6, 1.37, .7, 1.33, .87, 1.02],
   z: [0, .49, .1, .5, .235, .45, .29, .47, .42, .61, .54, .622, .565, .645, .65, .66, .73, .62, .87, .5], nose: [0, .42, .1, .5, .235, .3, .3, .2, .4, 0, .55, 0, .565, .03, .635, .62, .74, .5, .87, .42],
@@ -57,6 +60,7 @@ const orc: Keys<typeof BOW[number]> = {
   stance: -.5, turn: [0, -.4, .09, -.6, .235, -.4, .33, -.42, .43, -1.02, .55, -1.05, .57, -1.22, .66, -1.08, .84, -.5],
   look: [0, 0, .09, -.15, .2, -.15, .3, 0, .84, 0], nod: [0, .06, .09, .1, .2, .3, .3, .1, .43, .05, .55, .05, .57, .24, .62, .06, .85, .06],
   lean: [0, .3, .09, .16, .2, .36, .32, .4, .43, .25, .55, .24, .57, .36, .63, .28, .86, .32], side: [0, .05, .09, .14, .2, .06, .43, .1, .55, .1, .575, .06, .7, .05],
+  sway: [0, 0, .09, -.03, .235, .05, .32, .05, .43, -.09, .55, -.1, .6, .07, .7, .05, .88, 0],
   hipR: [0, .36, .33, .38, .43, .42, .55, .42, .58, .34, .7, .36], kneeR: [0, .42, .33, .46, .43, .34, .55, .34, .58, .52, .7, .42], hipL: [0, -.5, .43, -.56, .55, -.56, .58, -.62, .7, -.5], kneeL: [0, .6, .33, .66, .43, .72, .55, .72, .58, .84, .7, .6],
   x: [0, 0, .1, .06, .235, -.08, .33, -.1, .43, -.16, .55, -.16, .7, -.1, .86, -.02], y: [0, .88, .1, .84, .235, .95, .32, .96, .43, 1.16, .55, 1.16, .575, 1.1, .68, 1.04, .87, .88],
   z: [0, .51, .1, .51, .235, .47, .32, .5, .43, .61, .55, .615, .57, .66, .68, .61, .87, .51], nose: [0, .45, .1, .6, .235, .35, .32, .28, .42, .02, .55, .02, .6, .5, .74, .5, .87, .45],
@@ -84,7 +88,7 @@ export const ARCHER = track(BOW, archer), ORC = track(BOW, orc), SPAN = track(CR
 export const BOLT = [.862, .942];
 
 /** Of the way the string is pulled back, how much the ends of the bow give. The rest of it they come together, so the string keeps its length. */
-export const GIVE = .3;
+export const GIVE = .42;
 export const together = (half: number, pull: number) => Math.sqrt(half * half - ((1 - GIVE) * pull) ** 2);
 /** Told to the shader through bite: which bow it is and how far it is drawn. */
 export const bentBow = (pull: number) => -150 + pull, bentSteel = (pull: number) => -170 + pull;

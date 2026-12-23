@@ -118,6 +118,8 @@ export class Duels {
     if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
     const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, p = a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
+    // Whoever the club sent flying is out of it: it was swung at where they stood.
+    if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
     const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
     if (gap < .15 || gap > (giant ? 3 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
     const yaw = Math.atan2(dx, dz);
@@ -130,7 +132,7 @@ export class Duels {
       const attacker = this.member(e.from);
       attacker.swing = e; attacker.blow = kind;
       attacker.lands = ready ? this.next.get(e.from) : e;
-      const weight = ready ? .2 + smooth(p, 0, .3) * .8 : 1 - smooth(age, 8, 26);
+      const weight = ready ? .2 + smooth(p, 0, .3) * .8 : giant ? 1 - smooth(p, .85, 1) : 1 - smooth(age, 8, 26);
       look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);
       attacker.own = weight; attacker.foe = foeOf(dst);
       attacker.weight = Math.max(attacker.weight, giant ? 0 : ready ? smooth(age, 0, 7) : 1 - smooth(age, 12, 25));
