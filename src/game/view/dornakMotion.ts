@@ -80,14 +80,12 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     const wave = (late: number) => swell(t, late, late + .15, .7 + late, 1.15 + late) * Math.sin((t - late) * 21);
     p.headRoll += w * .3 * wave(.1); p.headYaw += w * .1 * wave(.1); p.twist += w * .07 * wave(.24); p.roll += w * .035 * wave(.28); p.tailYaw += w * .7 * wave(.42);
     add(p, rig, POSE.graze, w * .75 * swell(u, .52, .74, .84, 1)); p.jaw += w * .5 * swell(u, .5, .7, .8, 1) * (1 + .4 * Math.sin(t * 30)); p.breath -= w * .03 * swell(u, .5, .62, .7, .95);
-  } else if (k === 'rise') { // the head swings up, one foreleg after the other plants and heaves the shoulders, and the haunches follow with a lurch
-    const e = 1 - u * u * (3 - 2 * u), first = swell(u, .06, .4, .55, .92), dip = swell(u, 0, .1, .12, .26);
-    p.y -= w * KNEELS * e; p.pitch += w * (-.2 * first + .07 * swell(u, .74, .88, .9, 1)); p.neck += w * (.12 * e - .06 * dip - .22 * first); p.head += w * (.1 * e - .1 * first); p.jaw += w * 1.3 * e * e * e; p.z += w * (.06 * swell(u, .5, .75, .85, 1) - .1 * e); p.breath += w * .03 * first; p.tail -= w * .3 * first;
-    for (let i = 0; i < 2; i++) { const n = 1 - s(u, .06 + i * .16, .3 + i * .16); lift(p, rig, i, KNELT, w * n); p.paw[i][1] += w * .16 * Math.sin(Math.PI * n); }
-  } else { // kneel: one foreleg and then the other folds under it, the hind legs sink after them
-    const v = u, e = v * v * (3 - 2 * v);
-    p.y -= w * KNEELS * e; p.pitch += w * .17 * swell(v, .06, .42, .52, .97); p.neck += w * .12 * e; p.head += w * .1 * e; p.jaw += w * 1.3 * e * e * e; p.z -= w * .1 * e; // the snout is tucked in, clear of what stands before it
-    for (let i = 0; i < 2; i++) { const n = s(v, .12 + i * .22, .5 + i * .22); lift(p, rig, i, KNELT, w * n); p.paw[i][1] += w * .16 * Math.sin(Math.PI * n); }
+  } else {
+    // Down: one front knee, the other, and only then the haunches, with the platform tipping after them. Up is the same way back: the haunches heave first.
+    const v = k === 'rise' ? 1 - u : u, e = v * v * (3 - 2 * v), knee = [s(v, .04, .27), s(v, .2, .45)], front = (knee[0] + knee[1]) / 2, hind = s(v, .47, .93), ahead = front - hind, heave = k === 'rise' ? swell(u, 0, .12, .3, .5) + swell(u, .5, .68, .75, .97) : 0;
+    p.y -= w * KNEELS * (front + hind) / 2; p.pitch += w * .3 * ahead; p.roll += w * .11 * (knee[0] - knee[1]) * rig.limbs[0].side; p.z -= w * .1 * e;
+    p.neck += w * (.12 * e - .2 * ahead - .1 * heave); p.head += w * (.1 * e - .16 * ahead - .06 * heave); p.jaw += w * 1.3 * e * e * e; p.breath += w * .03 * heave; p.tail += w * (.25 * ahead - .1 * heave); // the snout is tucked in, clear of what stands before it
+    for (let i = 0; i < 2; i++) { lift(p, rig, i, KNELT, w * knee[i]); p.paw[i][1] += w * .16 * Math.sin(Math.PI * knee[i]); }
   }
 }
 /** Its death, `t` seconds in. Its legs give way one after another, fore before hind and the low side first, it goes over on its `side`, and head and tail come down last. */
@@ -328,12 +326,12 @@ export class Dornaks {
     for (let i = 0; i < this.n; i++) {
       const B = this.boards[i], dx = e[12] - B.x, dz = e[14] - B.z, sin = Math.sin(B.yaw), cos = Math.cos(B.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos; if (B.sunk < KNEELS * .9 || Math.abs(x) > 1.9 || Math.abs(z + .41) > 1.3) continue;
       // before he takes hold his hands are at his sides, and after he lets go they come down with him
-      const side = Math.sign(x) || 1, grip = s(u, .02, .13) * (1 - s(u, .78, .84)), late = s(u, .8, .9), round = climbing(u, 1)[2]; M2.copy(feet).invert();
-      // looking ahead he has the rail beside him, one hand before the other. Turned to the scales he has it before him
-      for (const left of [1, -1]) { const to = left > 0 ? c.left : c.right; to.set(side * RAIL[0], RAIL[1], Math.min(z + .3 * (1 - round) + side * left * (.12 + .09 * round), RAIL[3])).applyMatrix4(B.at).applyMatrix4(M2); O.set(left * (.3 + .1 * late), .92 + .4 * late, .12 + .2 * late); to.lerp(O, 1 - grip); }
+      const side = Math.sign(x) || 1, grip = s(u, .02, .13) * (1 - s(u, .83, .88)), late = s(u, .84, .91), round = climbing(u, 1)[2]; M2.copy(feet).invert();
+      // looking ahead he has the rail beside him, one hand before the other. Turned to the scales he has it before him, and when it is out of his reach one hand and then the other takes the harness on the flank
+      for (const left of [1, -1]) { const to = left > 0 ? c.left : c.right, low = s(u, left > 0 ? .59 : .64, left > 0 ? .64 : .7); to.set(side * (RAIL[0] + .08 * low + .12 * Math.sin(Math.PI * low)), RAIL[1] - .88 * low, Math.min(z + .3 * (1 - round) + side * left * (.12 + .09 * round), RAIL[3])).applyMatrix4(B.at).applyMatrix4(M2); O.set(left * (.3 + .1 * late), .92 + .4 * late, .12 + .2 * late); to.lerp(O, 1 - grip); }
       // bent low while the rail is at his knees, stretched out when it is over his head
       point.set(side * RAIL[0], RAIL[1], z).applyMatrix4(B.at).applyMatrix4(M2); const near = grip * (1 - s(point.y, .35, 1.35)), land = swell(u, .84, .89, .91, 1.005);
-      c.lean = .1 + 1 * near + .4 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .5 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
+      c.lean = .1 + 1.2 * near + .4 * land; c.look = -.25 * grip + .3 * near; c.twist = side * .3 * near * (1 - round); c.knee = .3 + .66 * near + 1.35 * land + .25 * swell(u, .5, .62, .74, .84);
       // the leg by the rail goes over first and then the other. Hanging, they feel for the ground in turn
       const one = swell(u, .12, .2, .26, .32), two = swell(u, .31, .38, .43, .5), feel = .16 * swell(u, .5, .58, .7, .78) * Math.sin(u * 45), l = side > 0 ? 1 : 0; c.step[l] = 1.15 * one + Math.max(0, feel); c.step[1 - l] = 1.15 * two + Math.max(0, -feel);
       return c;

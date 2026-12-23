@@ -64,7 +64,7 @@ const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * 
 /** The way down as it is drawn, beside the one in the rules: how much further out to his side, how much higher, and how far round he has turned.
  *  He stays inside until a leg is over the rail, sits astride it looking ahead, and turns to the scales only once the other leg has followed. He lets go a little sooner, to have the time to land in a crouch. */
 export function over(u: number, high: number): [out: number, up: number, round: number] {
-  const hang = Math.min(.4, high), rise = .15 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
+  const hang = Math.min(.4, high), rise = .07 * (s(u, .13, .2) - s(u, .27, .32) + s(u, .32, .38) - s(u, .45, .5));
   const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = ease((u - .49) / .29), fall = clamp((u - .77) / .11, 0, 1) ** 2;
   return [.38 * out, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
 }

@@ -78,11 +78,12 @@ test('a wound stains a patch of it, not the whole side, and dogs and bears are s
   assert.ok(!made('dornak', 'float fore=0.,head=0.,leg=0.;').includes('.32+.68')); assert.ok(made('dog').includes('area*max(dots,.32+.68*smoothstep(.14,.74,mask))'));
 });
 
-test('a rider climbing down holds the rail, and lets it go before he lands', async () => {
+test('a rider climbing down holds the rail and then the harness on the flank, one hand after the other, and lets go as he drops', async () => {
   const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), m = s.draw(119 + DEED.kneel), i = s.rig().id.spine2, rest = s.rig().rest[i], feet = new T.Matrix4();
-  for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .16; u <= .78; u += .02) {
+  for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .16; u <= .82; u += .02) {
     const [out, up, round] = descent(u, x, side, DECK - KNEELS); feet.makeRotationY(-side * Math.PI / 2 * round).setPosition(s.a[0] + out, up, s.a[2] + z); const c = s.view.cling(feet, u); assert.ok(c, `not holding at ${u.toFixed(2)}`);
-    for (const h of [c.left, c.right]) { v.copy(h).applyMatrix4(feet).applyMatrix4(m.matrix.clone().invert()).applyMatrix4(m.skeleton.bones[i].matrixWorld.clone().invert()).add(rest); assert.ok(Math.abs(Math.abs(v.x) - .75) < .02 && Math.abs(v.y - RAIL[1]) < .02, `hand at ${v.toArray().map(n => n.toFixed(2))}`); }
+    let rail = 0, flank = 0; for (const h of [c.left, c.right]) { v.copy(h).applyMatrix4(feet).applyMatrix4(m.matrix.clone().invert()).applyMatrix4(m.skeleton.bones[i].matrixWorld.clone().invert()).add(rest); if (Math.abs(Math.abs(v.x) - .75) < .02 && Math.abs(v.y - RAIL[1]) < .02) rail++; else if (Math.abs(Math.abs(v.x) - .83) < .02 && Math.abs(v.y - RAIL[1] + .88) < .02) flank++; }
+    assert.ok(rail + flank > 0, `neither hand holds at ${u.toFixed(2)}`); assert.ok(u > .58 || rail === 2); assert.ok(u < .71 || flank === 2, `${flank} hands on the harness at ${u.toFixed(2)}`);
   }
   const [out, up] = descent(.96, .3, 1, DECK - KNEELS); s.view.cling(feet.makeRotationY(-Math.PI / 2).setPosition(s.a[0] + out, up, s.a[2]), .96)!; assert.ok(up < .05);
 });
@@ -108,7 +109,7 @@ test('its legs give one after another, its head comes down after its shoulder, a
 test('it kneels in front first, sits back before the ram, shakes its head after it, and its tail swings as it walks', async () => {
   const y = (s: Awaited<ReturnType<typeof doing>>, n: string, t: number) => { s.draw(Math.round(t)); return s.joint(n).y; };
   const k = await doing('kneel'), drop = (n: string, u: number) => y(k, n, 118) - y(k, n, 120 + u * DEED.kneel); if (process.env.SHOW) console.log('kneel at .4: chest', drop('chest', .4).toFixed(2), 'pelvis', drop('pelvis', .4).toFixed(2));
-  assert.ok(drop('chest', .4) > drop('pelvis', .4) + .25, 'both ends sink together');
+  assert.ok(drop('chest', .4) > drop('pelvis', .4) + .48, 'both ends sink together');
   const r = await doing('ram'), sat = y(r, 'pelvis', 118) - y(r, 'pelvis', 120 + .34 * DEED.ram); if (process.env.SHOW) console.log('sits', sat.toFixed(2)); assert.ok(sat > .22, `its rump sinks ${sat.toFixed(2)} m`);
   let turns = 0, was = 0; for (let t = 120 + .74 * DEED.ram; t < 120 + DEED.ram; t++) { r.draw(Math.round(t)); const q = r.rig().turn[r.rig().id.head], roll = Math.sign(v.set(1, 0, 0).applyQuaternion(q).y); if (was && roll !== was) turns++; was = roll; } if (process.env.SHOW) console.log('turns', turns); assert.ok(turns >= 2, `its head goes over ${turns} times`);
   const w = await dornakStage(420, t => [0, t / 60, 0]); let left = -9, right = 9; for (let t = 200; t < 400; t += 2) { w.draw(t); const x = w.joint('tail4').x; left = Math.max(left, x); right = Math.min(right, x); } if (process.env.SHOW) console.log('tail', (left - right).toFixed(2)); assert.ok(left - right > .5, `tail swings ${(left - right).toFixed(2)} m`);
@@ -131,9 +132,9 @@ test('when it lies dead a foreleg and a hind leg stick out on the side it fell t
   for (const k of ['L', 'R']) { const by = s.joint('shin' + k).z - s.joint('thigh' + k).z; assert.ok(by > .05, `knee ${k} is ${by.toFixed(2)} m ahead of its hip`); }
 });
 
-test('it gets up shoulders first', async () => {
+test('it gets up haunches first, and one front knee after the other', async () => {
   const s = await doing('rise'), y = (n: string, u: number) => { s.draw(Math.round(120 + u * DEED.rise)); return s.joint(n).y; }, up = (n: string) => (y(n, .45) - y(n, .02)) / (y(n, .99) - y(n, .02));
-  assert.ok(up('chest') > up('pelvis') + .3, `chest ${up('chest').toFixed(2)} and hips ${up('pelvis').toFixed(2)} of the way up`);
+  assert.ok(up('pelvis') > up('chest') + .5, `chest ${up('chest').toFixed(2)} and hips ${up('pelvis').toFixed(2)} of the way up`);
 });
 
 test('a dying Dornak rolls over in one go, the platform tips before its riders are gone, and the head is on the ground right after', async () => {
