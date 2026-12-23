@@ -10,7 +10,7 @@ import type { Recording,Index } from '../recording.ts';
 
 // Sample the same masks and drying clocks as armour, in undeformed model
 // coordinates so stains stay on the muzzle, shoulder or paw throughout a swing.
-function coat(mat:T.MeshStandardMaterial,k:Animal,stamp:T.Vector4){
+export function coat(mat:T.MeshStandardMaterial,k:Animal|'dornak',stamp:T.Vector4,own?:string){
   mat.customProgramCacheKey=()=> 'wildlife-'+k;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.spots={value:stamp};
@@ -23,9 +23,9 @@ function coat(mat:T.MeshStandardMaterial,k:Animal,stamp:T.Vector4){
         float dirt=0.,wet=0.;
         vec2 uv=vec2(q.x*.81+q.z,q.y+.21*q.x);
         float leftSide=smoothstep(-.05,.05,q.x);
-        float fore=smoothstep(-.1,.2,q.z);
+        ${own??`float fore=smoothstep(-.1,.2,q.z);
         float head=smoothstep(${k==='dog'?'.42,.55':'.66,.94'},q.z)*smoothstep(${k==='dog'?'.42,.55':'.75,1.'},q.y);
-        float leg=1.-smoothstep(${k==='dog'?'.27,.44':'.52,.99'},q.y);
+        float leg=1.-smoothstep(${k==='dog'?'.27,.44':'.52,.99'},q.y);`}
         for(int i=0;i<6;i++){
           float packedSpot=mod(floor(spots[i/2]/(i%2==0?1.:4096.)),4096.);
           if(packedSpot<.5)break;

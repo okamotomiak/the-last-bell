@@ -1,6 +1,7 @@
 import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
+import { Dornaks } from './dornakMotion.ts';
 import { legless, limbOf, lying, type Loss } from './golemLimbs.ts';
 import { animal } from '../../sim/fittings.ts';
 import type { Bow } from '../../sim/timber.ts';
@@ -164,6 +165,7 @@ export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group);
   golems = new Golems(this.group);
+  dornaks = new Dornaks(this.group);
   /** cold light from a golem's runes, for the yard's lamps */ glows: Flame[] = []; nGlows = 0;
   private detailed = false;
   private crowns = new Set<string>();
@@ -246,7 +248,7 @@ export class Painter {
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   private crossing = new TowerCrossing();
-  constructor() { this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.people.noises; this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.dornaks.noises = this.people.noises; this.group.add(...Object.values(this.b).map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -256,7 +258,7 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
-    this.wildlife.redraw=this.golems.redraw=()=>{if(active()) redraw?.()};
+    this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=()=>{if(active()) redraw?.()};
     loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
@@ -293,8 +295,9 @@ export class Painter {
 
   paint(s: PaintState, column?: import('./column.ts').Column) {
     this.wildlife.begin(); this.people.dogJaws.clear();
-    this.golems.begin(); this.nGlows = 0;
+    this.golems.begin(); this.dornaks.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
+    if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
     this.timber.begin();
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
@@ -330,13 +333,16 @@ export class Painter {
         this.body(b,this.buf,this.speed(r,b.slot,fi),undefined,0);
       for (const b of r.bodies) if (b?.type === 'warg' && !b.animal && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf))
         this.body(b,this.buf,this.speed(r,b.slot,fi),undefined,0);
-      for (const b of r.bodies) if (b && !b.animal && b.type !== 'warg' && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
+      // Before the bowmen who stand on its back.
+      for (const b of r.bodies) if (b?.type === 'dornak' && alive(b,s.tick) && pose(r,b.slot,s.tick,fi,this.buf))
+        this.body(b,this.buf,0,undefined,0);
+      for (const b of r.bodies) if (b && !b.animal && b.type !== 'warg' && b.type !== 'dornak' && alive(b, s.tick) && pose(r, b.slot, s.tick, fi, this.buf)) {
         this.body(b, this.buf, this.speed(r, b.slot, fi), undefined, 0);
         if (b.parent && s.tick - b.born < 13 && b.id === b.parent + 'a' && (b.kind === 'log' || b.kind === 'board'))
           this.tornFibres(b, r, fi, s.tick);
       }
       // With blood on the dead are left lying a while after the battle is done with them, then go into the ground.
-      if (this.people.gore) for (const b of r.bodies) if (b && b.kind === 'unit' && b.type !== 'golem' && s.tick >= b.died && s.tick < b.died + LIE) {
+      if (this.people.gore) for (const b of r.bodies) if (b && b.kind === 'unit' && b.type !== 'golem' && b.type !== 'dornak' && s.tick >= b.died && s.tick < b.died + LIE) {
         const at = frameAt(r, b.died - 1); if (!pose(r, b.slot, r.frames[at].tick, at, this.buf) || Math.floor(this.buf[8] + 1e-3) !== ANIM.down) continue;
         this.people.sink = 0.5 * THREE.MathUtils.smoothstep(s.tick, b.died + LIE - 110, b.died + LIE); this.buf[1] -= this.people.sink; this.body(b, this.buf, 0, undefined, 0); this.people.sink = 0;
       }
@@ -821,13 +827,23 @@ export class Painter {
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;
   }
+  /** Until its model arrives, a plain back with a head and a platform. */
+  private dornak(b: BodyMeta, a: Float32Array, seed: number) {
+    const s = this.s, floor = sole(a, b.dims);
+    if (this.dornaks.draw(b, a, floor, s.tick, seed, pen.ghost, pen.heat, !!pen.sel, s.rec, this.idx, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : [], this.people.blood, this.people.gore)) return;
+    const part = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => this.b.lump.put(M.compose(V.set(x, y, z).applyQuaternion(Q).add(U.set(a[0], floor, a[2])), Q, S.set(sx, sy, sz)));
+    pen.tint(C.golem, .8); part(0, 1.55, -.8, 1.7, 1.5, 3.4); part(0, 1.45, 1.6, .9, .9, 1.3); part(0, 2.4, -.41, 1.5, .16, 1.9);
+    for (const x of [.7, -.7]) for (const z of [.7, -1.5]) part(x, .6, z, .45, 1.3, .45);
+  }
   private person(b: BodyMeta, a: Float32Array, speed: number, seed: number) {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     if (b.side === 'home' && !pen.heat && !pen.ghost) pen.heat = HOME;
+    if (b.type === 'dornak') return this.dornak(b, a, seed);
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
-    const dtick = s.tick-w.tick;
+    const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w) : 0;
+    if (riding > .5) speed = 0;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
-      if (this.people.recorded && this.idx && b.type !== 'golem' && (dtick < -30 || dtick > 120 || w.tick < 0)) {
+      if (this.people.recorded && this.idx && b.type !== 'golem' && !riding && (dtick < -30 || dtick > 120 || w.tick < 0)) {
         this.rehearse(b, w, seed, this.earlier);
         Q.set(a[3], a[4], a[5], a[6]);
         w.tick = s.tick - 1;
@@ -860,6 +876,7 @@ export class Painter {
       if (one && two && one.n > b.slot && one.tick >= onset) this.people.air = THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1);
     }
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
+    if (riding) V.add(this.dornaks.moved);
     if (b.type === 'warg') { // knocked over but alive, it goes down on its side and scrambles on
       // The collider tips along its vertical axis, a little on every slope and
       // bump and wholly in a fall. A four-legged animal's
@@ -1067,5 +1084,5 @@ export class Painter {
   /** Poses of the pieces in the blueprint being edited, by id. */
   at = new Map<string, Float32Array>();
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
-  dispose() { this.wildlife.dispose(); this.golems.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
+  dispose() { this.wildlife.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.timber.dispose(); for (const b of this.list) b.dispose(); }
 }

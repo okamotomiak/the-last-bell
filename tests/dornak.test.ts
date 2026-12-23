@@ -41,14 +41,14 @@ test('the bowmen stand still on the boards while it walks, turns and rams, and s
       for (const o of crew) if (o.mem.ride) { const [x, z] = POSTS[Number(o.mem.post)], p = on(s, u, x, DECK, z); const q = s.pos(o.b), w = s.pos(u.b); // where the world has carried both of them
         const at = [p[0] - u.x + w[0], p[2] - u.z + w[2]]; worst = Math.max(worst, Math.hypot(q[0] - at[0], q[2] - at[1])); high = Math.min(high, s.units.feet(o)); }
     }
-    assert.ok(yaw[1] - yaw[0] > .15, 'it turned on the way'); assert.ok(worst < .02, `slid ${worst.toFixed(3)}`); assert.ok(high > DECK - .1);
+    assert.ok(yaw[1] - yaw[0] > .15, 'it turned on the way'); assert.ok(worst < .008, `slid ${worst.toFixed(3)}`); assert.ok(high > DECK - .1);
     assert.ok(s.drain().events.some(e => e.type === 'hurt' && e.id.startsWith('guard')) || s.units.home[0].hp < s.units.home[0].maxHp, 'the guard was shot at from above');
   } finally { s.free(); }
 });
 
 test('with nothing in its way it breaks nothing, walks up and kneels short of the bell', () => {
   const { s, u } = stage(D('timber', []), 0, 8);
-  try { until(s, () => u.deed?.kind === 'kneel', 1500); assert.ok(!u.mem.rams); const d = Math.hypot(u.x - s.s.bell[0], u.z - s.s.bell[2]); assert.ok(d > 4 && d < 9, `kneels ${d.toFixed(1)} m from the bell`); } finally { s.free(); }
+  try { until(s, () => u.deed?.kind === 'kneel', 1500); assert.ok(!u.mem.rams); const d = Math.hypot(u.x - s.s.bell[0], u.z - s.s.bell[2]); assert.ok(d > 6.5 && d < 9, `kneels ${d.toFixed(1)} m from the bell`); } finally { s.free(); }
 });
 
 test('its crew killed on the way, it calms, holds nothing up, turns and walks out the way it came', () => {

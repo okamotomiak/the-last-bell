@@ -1,0 +1,63 @@
+// The Dornak for filming, one main action at a time: /?gallery&scene=dornak&only=approach|attack|unloading|leaving|death|toss|bellow|charge|graze.
+// Made up from the same numbers as the rules, without running them.
+import type { V3 } from '../../sim/model.ts';
+import { DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS, BUCKLES, LANDS, NEXT, POSTS, type Deed } from '../../sim/dornak.ts';
+import { ANIM, HZ } from '../../sim/tune.ts';
+import type { Show } from './gallery.tsx';
+
+const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
+type Step = [at: number, what: Deed | 'walk' | 'stroll' | 'charge' | 'stand' | 'down', turnTo?: number];
+export function dornakScene(g: Show, only: string) {
+  const T = (k: Deed) => DEED[k] / HZ, climb = DOWN / HZ, next = NEXT / HZ;
+  const plan: Step[] = ({
+    approach: [[-2, 'walk']],
+    attack: [[-2, 'walk'], [1.6, 'stand'], [2, 'ram'], [2 + T('ram') + .3, 'ram'], [2.3 + 2 * T('ram') + .3, 'walk']],
+    unloading: [[-2, 'walk'], [1, 'kneel'], [1 + T('kneel') + 3 * next + climb, 'rise'], [1 + T('kneel') + 3 * next + climb + T('rise'), 'settle']],
+    leaving: [[-2, 'stand'], [.2, 'settle'], [.2 + T('settle'), 'stroll', -90]],
+    death: [[-2, 'walk'], [1.5, 'down']],
+    toss: [[-2, 'stand'], [1, 'toss'], [4, 'toss']], bellow: [[-2, 'stand'], [1, 'bellow'], [4.5, 'bellow']], charge: [[-2, 'charge']], graze: [[-2, 'stand']],
+  } as Record<string, Step[]>)[only] ?? [[-2, 'stand']];
+  // one step at a time, the way the rules would leave it
+  const path: { x: number; z: number; yaw: number; code: number; sunk: number; what: Step[1] }[] = [], start = ({ approach: -7, attack: -1.2, unloading: -3, death: -2, charge: -14 } as Record<string, number>)[only] ?? 0;
+  let x = start, z = 2, yaw = Math.PI / 2, v = 0, goal = yaw;
+  for (let t = -1.6; t <= 13; t += 1 / HZ) {
+    const s = plan.findLast(p => t >= p[0])!, [at, what, to] = s, age = t - at; if (to !== undefined) goal = to * Math.PI / 180;
+    const want = what === 'walk' ? 1 : what === 'stroll' ? .95 : what === 'charge' ? 2.9 : 0; v += (want - v) * (1 - Math.exp(-6 / HZ)); if (what !== 'walk' && what !== 'stroll' && what !== 'charge') v *= .9;
+    yaw += Math.max(-.011, Math.min(.011, Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw)))); x += Math.sin(yaw) * v / HZ; z += Math.cos(yaw) * v / HZ;
+    let code = 0, sunk = 0; if (what in DEED && age < T(what as Deed) + (what === 'kneel' ? 99 : 0)) { const u = Math.min(.99, age / T(what as Deed)); code = DORNAK_POSE[what as Deed] + u; sunk = what === 'kneel' ? KNEELS * ease(u) : what === 'rise' ? KNEELS * (1 - ease(u)) : 0; }
+    else if (what === 'stroll' || what === 'charge') code = DORNAK_POSE[what]; else if (what === 'down') { code = ANIM.down + .75; sunk = .9 * ease(age * HZ / BUCKLES); }
+    path.push({ x, z, yaw, code, sunk, what });
+  }
+  const now = (t: number) => path[Math.max(0, Math.min(path.length - 1, Math.round((t + 1.6) * HZ)))], fell = plan.find(p => p[1] === 'down')?.[0] ?? Infinity;
+  const id = g.body('unit', 'dornak', 'raid', [.72, .33, .72], [0, 1.05, 0], 0, (t, a) => { const s = now(t); a[0] = s.x; a[2] = s.z; a[4] = Math.sin(s.yaw / 2); a[6] = Math.cos(s.yaw / 2); a[8] = s.code; if (t >= fell) a[9] = 0; });
+  if (fell < 99) { const s = now(fell); g.wound(fell, id, 'body', 'blow', { last: true }); g.at(fell, 'down', id, [s.x, 1, s.z]); g.at(fell + FALLS / HZ, 'slam', id, [s.x, 0, s.z - 1], .8); }
+  const kneels = plan.find(p => p[1] === 'kneel')?.[0] ?? Infinity;
+  if (only !== 'leaving' && only !== 'charge') POSTS.forEach(([px, pz], i) => {
+    const off = kneels + T('kneel') + i * next, side = px >= 0 ? 1 : -1, thrown = fell + (16 + i * 13) / HZ;
+    g.man('bowman', 'raid', 0, 0, 0, (t, a) => {
+      const s = now(Math.min(t, thrown)), sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), put = (q: V3, y: number) => { a[0] = s.x + q[0] * cos + q[2] * sin; a[1] = q[1] + .89; a[2] = s.z - q[0] * sin + q[2] * cos; a[4] = Math.sin(y / 2); a[6] = Math.cos(y / 2); };
+      const u = (t - off) / climb, k = u <= 0 ? 0 : ease(u * 3), d = ease((u - .3) / .7), late = Math.max(0, t - thrown), deed = s.code % 1, what = s.what;
+      put([px, DECK - s.sunk, pz], s.yaw + .5 * (i - 1) * (what === 'walk' || what === 'stand' ? 1 : .2));
+      a[8] = (what === 'ram' && deed > .3 && deed < .85) || (what === 'toss' && deed > .3 && deed < .8) || (what === 'bellow' && deed < .6 && deed > 0) || t >= fell ? ANIM.cower + .5 : what === 'walk' || what === 'stand' ? ANIM.shoot + ((t / 3.2 + i * .31) % 1 + 1) % 1 * .999 : 0;
+      if (u > 0) {
+        const far = Math.max(0, t - off - climb);
+        put([px + (side * 1.02 - px) * k + side * .5 * d + side * far * 1.1, (DECK - s.sunk) * (1 - d) + .42 * Math.sin(Math.PI * Math.min(1, u * 2.2)) * (1 - d), pz + far * .5], s.yaw + (u < 1 ? -side * Math.PI / 2 : side * 1.1)); a[8] = u < 1 ? ANIM.climb + u * 2 % 1 * .999 : 0;
+      } else if (late) { const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + h / 4.9), w = Math.min(late, T1); put([px + side * 2.6 * (w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1)))), Math.max(0, h + 1.6 * w - 4.9 * w * w), pz], s.yaw); if (late > T1 * .6 && late < T1 + 2) a[8] = ANIM.down; else a[8] = 0; }
+    });
+  });
+  if (only === 'attack') { // a wall three courses high. The first blow cracks it, the second goes through
+    const hits = [2, 2.3 + T('ram')].map(t => t + LANDS * T('ram')), face = now(hits[0]).x + 2.45 + .5;
+    for (let j = 0; j < 4; j++) for (let i = -4; i <= 4; i++) {
+      const near = Math.max(0, 1 - Math.hypot(i * .9, j * .5 - .9) / 2.2), w = (i * 7 + j * 13) % 5 / 5;
+      g.put('stone', face, 2 + i * .91, 90, { y: .25 + j * .502 }, (t, a) => {
+        a[0] += .05 * near * +(t > hits[0]); const s = t - hits[1] - .02; if (s <= 0 || near < .2) { if (t > hits[0]) a[9] = 1 - near * .5; return; }
+        const vy = 1.2 + w, y = a[1], fall = (vy + Math.sqrt(vy * vy + 19.6 * (y - .25))) / 9.8, u = Math.min(s, fall), on = u + .3 * (1 - Math.exp(-4 * Math.max(0, s - fall)));
+        a[0] += (1.4 + 3.4 * near) * on; a[1] = Math.max(.25, y + vy * u - 4.9 * u * u); a[2] += (w - .4) * 2 * on; const r = (1 + w) * Math.min(1, u / fall) * 1.57, h = Math.sin(r / 2); a[5] = h; a[6] = Math.cos(r / 2) * a[6]; a[9] = .5;
+      });
+    }
+    hits.forEach((t, i) => { g.at(t, 'slam', id, [face, 1.1, 2], .55); if (i) for (let k = 0; k < 4; k++) g.at(t + .02 * k, 'fracture', 'x', [face, .5 + k * .4, 1.4 + k * .4]); });
+  }
+  if (only === 'toss') { const f = g.man('footman', 'home', 2.6, 2, -90, (t, a) => { const s = t - 1 - LANDS * T('toss'); if (s > 0) { const w = Math.min(s, .8); a[0] += 3.5 * w; a[2] += 1.2 * w; a[1] = Math.max(.35, .87 + 3.6 * w - 4.9 * w * w); a[8] = ANIM.down; a[9] = .3; } }); g.at(1 + LANDS * T('toss'), 'slam', id, [2.5, 1, 2], .15); void f; }
+  if (only === 'bellow') for (const t of [1, 4.5]) g.at(t, 'bellow', id, [0, 1.5, 2]);
+  return g;
+}

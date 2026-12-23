@@ -3,7 +3,7 @@
 // from the paws up, so a planted paw stays put while the body moves over it.
 import * as T from 'three';
 
-export type Beast = 'dog' | 'bear';
+export type Beast = 'dog' | 'bear' | 'dornak';
 export const LEGS = ['armL', 'armR', 'legL', 'legR'] as const;
 /** Channels of a pose. Metres and radians, facing +z. A positive pitch turns the nose or the toes down. */
 export const CH = ['x', 'y', 'z', 'pitch', 'yaw', 'roll',
@@ -21,7 +21,7 @@ const V = () => new T.Vector3(), Q = () => new T.Quaternion();
 const euler = new T.Euler(0, 0, 0, 'YXZ'), a = V(), b = V(), n = V(), pole = V(), mid = V(), end = V(), m = new T.Matrix4();
 const e1 = V(), e2 = V(), e3 = V(), qa = Q(), X = new T.Vector3(1, 0, 0), UNIT = new T.Vector3(1, 1, 1), size = V();
 
-export type Body = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> & { userData: { joints: string[]; parents: number[]; rest: number[]; tips: number[]; support: number[]; muzzle: number } };
+export type Body = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> & { userData: { joints: string[]; parents: number[]; rest: number[]; tips: number[]; support: number[]; muzzle: number; /** floor of the platform on its back: middle x y z, half width, half length */ deck?: number[] } };
 export type AnimalModel = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>;
 
 /** A mesh of its own for one animal, sharing shape and picture with the others. */
@@ -39,7 +39,7 @@ export function animalModel(base: Body): AnimalModel {
   mesh.bind(new T.Skeleton(bones, bones.map(x => x.matrixWorld.clone().invert())), new T.Matrix4());
   mesh.userData = base.userData;
   // The loose bound covers every stretch, so no bones are needed to cull it.
-  mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .5, 0), 3);
+  mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .5, 0), base.userData.deck ? 6 : 3);
   return mesh;
 }
 
@@ -63,6 +63,8 @@ export class BeastRig {
   readonly dog: boolean;
   /** How far each paw was out of reach of its leg in the last pose, in metres. */
   readonly short = [0, 0, 0, 0];
+  /** How far its feet lie over on their side, in radians. They stand flat unless it is falling. */
+  tip = 0;
   private readonly muzzle: T.Vector3;
   constructor(body: { userData: Body['userData']; geometry: T.BufferGeometry }, kind: Beast) {
     const { joints, rest, muzzle } = body.userData;
@@ -87,6 +89,7 @@ export class BeastRig {
     const f = this.rest[this.id.upperL].z, h = this.rest[this.id.thighL].z;
     this.home = this.dog
       ? [V().set(.105, 0, f - .005), V().set(-.105, 0, f - .005), V().set(.105, 0, h - .035), V().set(-.105, 0, h - .035)]
+      : kind === 'dornak' ? [V().set(.82, 0, f + .22), V().set(-.82, 0, f + .22), V().set(.57, 0, h - .02), V().set(-.57, 0, h - .02)]
       : [V().set(.235, 0, f - .01), V().set(-.235, 0, f - .01), V().set(.25, 0, h + .05), V().set(-.25, 0, h + .05)];
   }
   /** Turns joint `i` to a heading given in the animal's own frame and hangs it from `from`. */
@@ -131,8 +134,8 @@ export class BeastRig {
   private leg(i: number, p: Pose, solve: boolean) {
     const L = this.limbs[i], { at, turn, rest } = this, w = p.paw[i], [r0, r1, r2, r3, r4] = L.ids;
     const heel = w[3], paw = L.front ? r3 : r2, ball = L.front ? r4 : r3;
-    turn[paw].setFromEuler(euler.set(heel, 0, 0));
-    turn[ball].setFromEuler(euler.set(w[4], 0, 0));
+    turn[paw].setFromEuler(euler.set(heel, 0, this.tip));
+    turn[ball].setFromEuler(euler.set(w[4], 0, this.tip));
     // A crouched animal has no room to lift a paw as high as a standing one.
     at[ball].set(w[0], w[1] * clamp(1 + p.y / (this.hip * .45), .4, 1) + rest[ball].y, w[2]);
     at[paw].subVectors(rest[paw], rest[ball]).applyQuaternion(turn[paw]).add(at[ball]);
