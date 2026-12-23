@@ -546,7 +546,8 @@ function stunned(e: ArrayLike<number>, by: number, seed: number) {
   const up = e[9] / Math.hypot(e[8], e[9], e[10]); by *= seg(Math.abs(up), .5, .9); if (!by) return;
   const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, s = seed < .5 ? 1 : -1, back = up > 0;
   k(TP, back ? -.05 : .15); k(TR, .14 * s); k(HP, back ? -.3 : .5); k(HW, (back ? .6 : 1.2) * s);
-  k(s > 0 ? RH : LH, -.6); k(s > 0 ? RK : LK, 1.1); k(s > 0 ? LH : RH, .06); k(s > 0 ? LK : RK, .14);
+  // face down there is grass under the knees: the legs trail flat, one a little drawn up
+  k(s > 0 ? RH : LH, back ? -.6 : -.8); k(s > 0 ? RK : LK, back ? 1.1 : .9); k(s > 0 ? LH : RH, back ? .06 : -.2); k(s > 0 ? LK : RK, back ? .14 : .1);
 }
 /** Thrown through the air alive nobody is a board: hips and knees fold, first one leg and then the other, the arms beat about and the back rounds. Each does it at his own pace. */
 function flail(t: number, by: number, seed: number) {

@@ -45,7 +45,7 @@ const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 const KNELT: [number, number, number, number, number] = [.03, .3, -.3, 2.3, .3];
 
 const still = [0, 1, 2, 3].map(() => new Float64Array(4)), shift = still.map(v => v.slice());
-const p = newPose(), up = new T.Vector3(0, 1, 0), point = new T.Vector3(), one = new T.Vector3(1, 1, 1), turnQ = new T.Quaternion(), tiltQ = new T.Quaternion(), ahead = new T.Vector3(0, 0, 1), right = new T.Vector3(1, 0, 0), dir = new T.Quaternion(), M = new T.Matrix4(), M2 = new T.Matrix4(), euler = new T.Euler();
+const p = newPose(), up = new T.Vector3(0, 1, 0), point = new T.Vector3(), one = new T.Vector3(1, 1, 1), turnQ = new T.Quaternion(), tiltQ = new T.Quaternion(), ahead = new T.Vector3(0, 0, 1), right = new T.Vector3(1, 0, 0), dir = new T.Quaternion(), M = new T.Matrix4(), M2 = new T.Matrix4(), M3 = new T.Matrix4(), euler = new T.Euler();
 const codeAt = (r: Recording, i: number, slot: number) => { const f = r.frames[i]; return f && slot < f.n ? f.xf[slot * STRIDE + 8] * 2 / QS : -1; };
 const deedOf = (aux: number): Deed | undefined => { const k = NAME.get(Math.floor(aux + 1e-3)); return k && k in DEED ? k as Deed : undefined; };
 /** How far it has knelt by its pose code, exactly as the rules have it. */
@@ -288,20 +288,23 @@ export class Dornaks {
   /** Where the feet of someone riding are drawn. The rules carry them on a level board. This one rocks, and takes along the spots their boots stand on.
    *  Returns how much they ride: 1 up there, less and less on the way down its side. `moved` is how far that takes them. */
   ride(id: string, fx: number, fy: number, fz: number, w?: Walk, u = -1): number {
-    this.turn = 0;
+    this.turn = this.tip = 0;
     for (let i = 0; i < this.n; i++) {
       const B = this.boards[i], dx = fx - B.x, dz = fz - B.z, sin = Math.sin(B.yaw), cos = Math.cos(B.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos, h = fy - B.floor;
       // Whoever it throws as it dies starts from the board as that hangs by then, not from a level one, and comes down from there.
       const thrown = u < 0 && B.dead > .2 && B.dead < 2.5, k = thrown ? (1 - s(Math.abs(x), 1.7, 2.7)) * (1 - s(Math.abs(z + .41), 1.6, 2.6)) * s(h, .1, 1.7) : (1 - s(Math.abs(x), .95, 1.5)) * (1 - s(Math.abs(z + .41), 1.05, 1.5)) * s(h, .15, 1.3); if (k <= 0 || h > DECK + 1) continue;
       const cx = thrown ? clamp(x, -.8, .8) : x, cz = thrown ? clamp(z, -1.3, .5) : z;
-      point.set(cx, DECK, cz).applyMatrix4(B.at); point.y += h - (DECK - B.sunk);
+      // Its boards go from under him as they tip: his boots slide down to the low rail and he goes over with the platform, until he is well clear of it.
+      const e = B.at.elements, tilt = B.dead >= 0 ? Math.acos(clamp(e[5], -1, 1)) : 0, low = e[1] > 0 ? -1 : 1, slip = s(tilt, .2, .75) * (1 - clamp((low * x - .1) / 2.4, 0, 1)), by = clamp(cx + low * .55 * slip, -.8, .8) - cx;
+      this.tip = -low * .85 * Math.min(tilt, 1) * slip; this.way.set(e[8], 0, e[10]).normalize(); M3.copy(B.at).multiply(M.makeTranslation(by, 0, 0));
+      point.set(cx, DECK, cz).applyMatrix4(M3); point.y += h - (DECK - B.sunk);
       const was = this.rides.get(id), yaw = Math.atan2(B.at.elements[8], B.at.elements[10]);
       if (was && w && k > .5) {
-        M2.multiplyMatrices(B.at, was.inv); const by = yaw - was.yaw;
+        M2.multiplyMatrices(M3, was.inv); const by = yaw - was.yaw;
         for (const f of w.feet) { O.set(f.x, point.y, f.z).applyMatrix4(M2); f.x = O.x; f.z = O.z; O.set(f.fx, point.y, f.fz).applyMatrix4(M2); f.fx = O.x; f.fz = O.z; f.yaw += by; f.fyaw += by; }
         O.set(w.px, point.y, w.pz).applyMatrix4(M2); w.px = O.x; w.pz = O.z;
       }
-      if (was) { was.inv.copy(B.at).invert(); was.yaw = yaw; } else this.rides.set(id, { inv: B.at.clone().invert(), yaw });
+      if (was) { was.inv.copy(M3).invert(); was.yaw = yaw; } else this.rides.set(id, { inv: M3.clone().invert(), yaw });
       this.under = B; this.sx = x; this.sz = z; this.off = s(u, 0, .12);
       this.moved.set(point.x - fx, point.y - fy, point.z - fz); if (thrown) { this.moved.x += (x - cx) * cos + (z - cz) * sin; this.moved.z += (z - cz) * cos - (x - cx) * sin; } this.moved.multiplyScalar(k);
       // the rules take whoever climbs down through the rail. He goes over it
@@ -321,6 +324,10 @@ export class Dornaks {
   }
   /** How far he is drawn turned from the way the recording has him, while he climbs down. */
   turn = 0;
+  /** How far he goes over sideways with the platform of a dying one, about the way that lies. */
+  private tip = 0; private way = new T.Vector3();
+  /** Turns him as he is drawn on it. What the recording has tipped him already is not added to. */
+  hang(q: T.Quaternion) { if (this.turn) q.premultiply(tiltQ.setFromAxisAngle(up, this.turn)); if (this.tip) q.premultiply(tiltQ.setFromAxisAngle(this.way, this.tip * s(1 - 2 * (q.x * q.x + q.z * q.z), 0, 1))); }
   /** The board and the place on it of whoever `ride` was last asked about. */
   private under?: Board; private sx = 0; private sz = 0; private off = 0;
   /** How he holds on up there with his feet here. */

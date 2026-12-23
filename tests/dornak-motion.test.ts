@@ -193,3 +193,8 @@ test('the ram goes through it from behind: the rump is up before the shoulders a
   const rump = part('pelvis', 'y', mid), chest = part('chest', 'z', mid), head = at('chest', mid).z - at('head', mid).z - at('chest', hit).z + at('head', hit).z;
   if (process.env.SHOW) console.log('rump', rump.toFixed(2), 'chest', chest.toFixed(2), 'head behind', head.toFixed(2)); assert.ok(rump > chest + .2, `rump ${rump.toFixed(2)}, chest ${chest.toFixed(2)}`); assert.ok(head > .05, `the head is ${head.toFixed(2)} m behind`);
 });
+test('as its platform tips a rider slides down the boards and goes over with it, he does not stand upright on a slope', async () => {
+  const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), at = (t: number) => { s.draw(t); s.view.ride('one', s.a[0], DECK - .9, s.a[2] - .92); const q = new T.Quaternion(); s.view.hang(q); return [s.view.moved.x, Math.acos(v.set(0, 1, 0).applyQuaternion(q).y) * 57.3, Math.acos(v.set(0, 1, 0).applyQuaternion(s.rig().turn[s.rig().id.spine2]).y) * 57.3]; };
+  const [x0, a0] = at(92), [x1, a1, board] = at(90 + 48); if (process.env.SHOW) console.log('slides', (x1 - x0).toFixed(2), 'leans', a1.toFixed(0), 'board', board.toFixed(0));
+  assert.ok(a0 < 2, 'he leans before it tips'); assert.ok(a1 > board * .45, `he leans ${a1.toFixed(0)} degrees on boards at ${board.toFixed(0)}`); assert.ok(x1 - x0 > .8, `he slides ${(x1 - x0).toFixed(2)} m`);
+});

@@ -951,7 +951,7 @@ export class Painter {
     }
     this.people.low = undefined; this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
-    if (riding) { V.add(this.dornaks.moved); if (this.dornaks.turn) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), this.dornaks.turn)); }
+    if (riding) { V.add(this.dornaks.moved); this.dornaks.hang(Q); }
     if (b.type === 'warg') { // knocked over but alive, it goes down on its side and scrambles on
       // The collider tips along its vertical axis, a little on every slope and
       // bump and wholly in a fall. A four-legged animal's
