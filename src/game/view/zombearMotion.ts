@@ -346,7 +346,7 @@ function cling(W: Way, rig: BeastRig, d: number, tick: number, seed: number, /**
   paws(W, d); reined = up > 0 ? 1 : 0;
   if (leap && W.up) { // the hind leg that still hangs below the edge comes over it before it gathers itself on the top
     const top = f.edge[0] + .13; reined = 1 - s(landed, -leap.air - .1, -leap.air + .05);
-    for (let i = 2; i < 4; i++) { const h = planted[i], from = W.up[1] + .1 + .12 * (i - 2), u = s(d, from, from + .5); if (u > 0 && h.v < top) { h.v = lerp(h.v, top, u); h.up = Math.max(h.up, .2 * Math.sin(Math.PI * u)); if (u < 1) h.held = false; } }
+    for (let i = 2; i < 4; i++) { const h = planted[i], from = W.up[1] + .1 + .12 * (i - 2), u = s(d, from, from + .5), gap = top - h.v; if (u > 0 && gap > 0) { h.v = lerp(h.v, top, u); h.up = Math.max(h.up, .2 * Math.sin(Math.PI * u) * Math.min(1, gap / .3)); if (u < 1 && gap > .03) h.held = false; } } // one that is all but there already stays down
   }
   for (let i = 0; i < 4; i++) {
     const h = planted[i]; on(W, h.v, spot, .1 + 1.2 * h.up); const b = tilt * Math.PI / 2, out = HOLD[i][1] + .05 * (h.held ? hash(h.stroke + 40, i + 3) - .5 : 0);

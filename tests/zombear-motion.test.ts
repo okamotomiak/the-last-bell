@@ -235,6 +235,12 @@ test('it pushes itself up the wall off its hind paws: one of them is always on t
   }
 });
 
+test('once both hind paws stand on the top of the wall neither of them hops for a single tick', async () => {
+  const r = battle(6), v = await drawn(r), e = r.events.find(q => q.claws)!, top = e.claws!.via[e.claws!.legs.indexOf('up') + 1][1], y = (t: number) => { v.draw(t); return ['padL', 'padR'].map(n => v.joint(n).y); };
+  let t = e.tick + 60; while (Math.min(...y(t)) < top + .04) t++; let was = y(t += 2), hop = 0, at = 0; for (const end = t + 25; t < end; t++) { const now = y(t); now.forEach((q, i) => { if (q - was[i] > hop) { hop = q - was[i]; at = t; } }); was = now; }
+  assert.ok(hop < .05, `a paw jumps ${hop.toFixed(2)} m up at tick ${at}`);
+});
+
 test('whichever of two it is, it comes down off the wall without a jump from one tick to the next', async () => {
   for (const n of [3, 6]) for (const id of ['zombear-1', 'zombear-2']) {
     const r = battle(n), b = r.bodies.find(q => q?.type === 'zombear')!, e = r.events.find(q => q.claws)!; for (const q of r.events) if (q.id === b.id) q.id = id; b.id = id;
