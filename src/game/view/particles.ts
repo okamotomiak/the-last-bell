@@ -262,6 +262,8 @@ export class Particles {
     if (t.water) return this.splash(t.p, s, k, 1.2);
     this.dust(t.p, s, k, 8, cDUST, 1.15, .62, .42, .35, 1.1); this.chips([t.p[0], t.p[1] + .05, t.p[2]], s, k, 7, cSTONE, 1.7, .045);
   }
+  /** Dust from under feet as wide as a shield. */
+  prints(all: readonly (readonly number[])[], n: number) { if (!this.reduced) for (let i = 0; i < n; i++) this.dust(all[i], all[i][3], all[i][4], 5, cDUST, .8, .4, .3, .2, .8); }
   /** Stone, not blood, comes off a golem. */
   private stonework(r: Recording, tick: number) {
     const ix = indexOf(r);

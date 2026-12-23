@@ -112,9 +112,11 @@ export class Dornaks {
   private props: number[] = [];
   readonly moved = new T.Vector3();
   noises: Noise[] = [];
+  /** Feet that came down a moment ago: where, on what height, how long since, and a number of their own. */
+  prints: [number, number, number, number, number][] = []; nPrints = 0;
   redraw?: () => void;
   constructor(group: T.Group) { this.group = group; }
-  begin() { for (let i = 0; i < this.used; i++) this.pool[i].mesh.visible = false; this.used = this.n = 0; }
+  begin() { for (let i = 0; i < this.used; i++) this.pool[i].mesh.visible = false; this.used = this.n = this.nPrints = 0; }
   request() {
     if (this.asked) return; this.asked = true;
     loader.loadAsync('/actors/dornak.glb').then(({ scene }) => { this.install(scene.children[0] as Body); this.redraw?.(); }).catch(e => console.warn('Drawing a plain Dornak', e));
@@ -181,7 +183,9 @@ export class Dornaks {
     // The snout also turns from side to side, which no jaw does.
     const feel = (1 - busy) * (.3 * Math.sin(time * .83 + seed * 31) + .2 * down * Math.sin(time * 5)); if (feel) rig.turn[rig.id.jaw].multiply(turnQ.setFromEuler(euler.set(0, feel, 0)));
     if (live && !dead) {
-      let bits = 0; steps.paw.forEach((q, i) => { if (q.air >= 0) return; bits |= 1 << i; if (!(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'dornak', x: q.x, y: floor, z: q.z, speed: pace }); }); track.stood = bits;
+      let bits = 0; steps.paw.forEach((q, i) => { if (q.air >= 0) return; bits |= 1 << i;
+        if (q.since < 1.2 && pace > .25) { const f = this.prints[this.nPrints++] ??= [0, 0, 0, 0, 0]; f[0] = q.x; f[1] = floor; f[2] = q.z; f[3] = q.since; f[4] = b.slot * 13 + i * 7 + Math.round(q.x * 40) + Math.round(q.z * 90); }
+        if (!(track.stood >> i & 1) && this.noises.length < 64) this.noises.push({ what: 'step', type: 'dornak', x: q.x, y: floor, z: q.z, speed: pace }); }); track.stood = bits;
     }
     return { rig, x, z, yaw, breath: p.breath, sunk: dead ? .9 * s(tick - onset, 0, BUCKLES) : KNEELS * bent(a[8]), dead: age, yaw0 };
   }
