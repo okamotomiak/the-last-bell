@@ -233,7 +233,7 @@ export class Particles {
         } else this.chips(p, s, k, 7, cWOOD, 2.1, 0.042, 0, 0.5, 1.1);
         break;
       case 'splash': this.splash(p, s, k, 1); break;
-      case 'slam': this.slam(p, s, k, e.power ?? 1); break;
+      case 'slam': this.slam(p, s, k, e.power ?? 1, e.id.startsWith('dornak')); break;
       case 'shatter': this.dust(p, s, k, 12, cSTONE, 1.3, 0.6, 0.45); this.chips(p, s, k, 28, cSTONE, 5, 0.08); break;
       case 'burnt': this.dust(p, s, k, 8, cSMOKE, 0.9, 0.7, 0.5, 1.6, 2.2); this.sparks(p, s, k, 22, cGLOW, 2.6, 1.3, 2); break;
       case 'doused': this.dust(p, s, k, 12, cSTEAM, 0.6, 0.6, 0.45, 2.2, 1.9); break;
@@ -248,13 +248,13 @@ export class Particles {
     }
   }
   /** A golem's fists, or the golem itself, coming down: dust along the ground, broken stone, and on a full slam a ring of cold light. */
-  private slam(p: readonly number[], s: number, k: number, power: number) {
-    const w = .5 + power * .7;
-    if (power < .5) { this.dust(p, s, k, 6, cSTONE, .9, .6, .42); this.chips(p, s, k, 10, cSTONE, 3.2, .06); this.sparks(p, s, k, 6, cRUNE, 2.4, .5, 4); return; }
+  private slam(p: readonly number[], s: number, k: number, power: number, beast = false) {
+    const w = .5 + power * .7, pale = beast ? cDUST : cPALE; // no cold light in a beast's blow
+    if (power < .5) { this.dust(p, s, k, 6, cSTONE, .9, .6, .42); this.chips(p, s, k, 10, cSTONE, 3.2, .06); if (!beast) this.sparks(p, s, k, 6, cRUNE, 2.4, .5, 4); return; }
     const low = [p[0], p[1] + .12, p[2]];
-    this.dust(low, s, k, 22, cDUST, 3.4 * w, 1.5 * w, .6, .7, 1.9); this.dust(low, s, k + 5, 14, cPALE, 4.2 * w, 1.1 * w, .42, .35, 1.5);
+    this.dust(low, s, k, 22, cDUST, 3.4 * w, 1.5 * w, .6, .7, 1.9); this.dust(low, s, k + 5, 14, pale, 4.2 * w, 1.1 * w, .42, .35, 1.5);
     this.chips(low, s, k, 40 * w, cSTONE, 6 * w, .1); this.chips(low, s, k + 9, 16, cLEAF, 3.4, .045, 0, 1.2);
-    if (power < 1) return;
+    if (power < 1 || beast) return;
     this.sparks(low, s, k + 3, this.reduced ? 5 : 26, cRUNE, 5.4, .8, 7);
     if (s < .85) { const u = s / .85; for (let i = 0; i < (this.reduced ? 1 : 2); i++) this.put(RING, p[0], p[1] + .05, p[2], .6 + 5.6 * u - i * .5, cRUNE[i], .8 * (1 - u) ** 1.5, .9, 0, .4 * i); if (!this.reduced) this.put(HALO, p[0], p[1] + 1.1, p[2], 1.9, cRUNE[0], .34 * Math.exp(-4.3 * s), .9); }
   }

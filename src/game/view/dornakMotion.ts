@@ -52,7 +52,7 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
       const ring = (late: number, fast: number, dies: number) => q < late ? 0 : Math.exp(-(q - late) * dies) * Math.sin((q - late) * fast);
       p.z -= w * .17 * ring(0, 13, 5); p.neck += w * .16 * ring(0, 17, 6); p.head -= w * .2 * ring(.02, 17, 6);
       p.flex += w * .15 * ring(.05, 16, 5); p.pitch -= w * .05 * ring(.07, 15, 4.5); p.y += w * .05 * ring(.05, 19, 5);
-      p.tail += w * .7 * ring(.16, 12, 3.5); p.curl -= w * .5 * ring(.24, 12, 3.5);
+      p.tail += w * .24 * ring(.16, 12, 3.5); p.curl -= w * .2 * ring(.24, 12, 3.5);
     }
   } else if (k === 'toss') {
     // Down to one side, up and across with the whole neck behind it.
@@ -70,7 +70,7 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
     add(p, rig, POSE.graze, w * .75 * swell(u, .52, .74, .84, 1)); p.jaw += w * .5 * swell(u, .5, .7, .8, 1) * (1 + .4 * Math.sin(t * 30)); p.breath -= w * .03 * swell(u, .5, .62, .7, .95);
   } else { // kneel and rise: one foreleg and then the other folds under it, the hind legs sink after them
     const v = k === 'kneel' ? u : 1 - u, e = v * v * (3 - 2 * v);
-    p.y -= w * KNEELS * e; p.pitch += w * .07 * swell(v, .1, .45, .55, .95); p.neck += w * .14 * e; p.head += w * .16 * e; p.jaw += w * .5 * e;
+    p.y -= w * KNEELS * e; p.pitch += w * .07 * swell(v, .1, .45, .55, .95); p.neck += w * .12 * e; p.head += w * .1 * e; p.jaw += w * .5 * e;
     for (let i = 0; i < 2; i++) { const n = s(v, .12 + i * .22, .5 + i * .22); lift(p, rig, i, KNELT, w * n); p.paw[i][1] += w * .16 * Math.sin(Math.PI * n); }
   }
 }
@@ -87,7 +87,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   // Over: the back goes out to the low side and down until the shoulder and the platform meet the ground.
   const bounce = t > f ? Math.exp(-(t - f) * 6) * Math.sin((t - f) * 17) : 0;
   p.roll -= side * (1.42 * over - .05 * bounce); p.x += side * 1.05 * over; p.y += .06 * over * (1 - flat) + .05 * bounce;
-  p.neckYaw += side * .1 * rest; p.headYaw += side * .16 * rest; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
+  p.neck += .13 * rest; p.head += .17 * rest; p.neckYaw += side * .1 * rest; p.headYaw += side * .16 * rest; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
   for (let i = 0; i < 4; i++) {
     const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .25 : .05, low ? .95 : .85), fore = i < 2;
     const kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
@@ -96,7 +96,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   }
   rig.tip = -side * 1.3 * s(over, .2, 1);
   // The tail stands off from the fall, then drops and slaps the ground.
-  p.tail -= .42 * hind * (1 - flat); p.tailYaw += side * (.55 * swell(t, f * .5, f, f + .1, f + .6) - .42 * s(t, f + .1, f + .62) + .06 * Math.exp(-Math.max(0, t - f - .62) * 7) * Math.sin(Math.max(0, t - f - .62) * 20));
+  p.tail += .19 * rest - .42 * hind * (1 - flat); p.tailYaw += side * (.55 * swell(t, f * .5, f, f + .1, f + .6) - .42 * s(t, f + .1, f + .62) + .06 * Math.exp(-Math.max(0, t - f - .62) * 7) * Math.sin(Math.max(0, t - f - .62) * 20));
   const breath = (at: number, deep: number) => deep * Math.exp(-(((t - at) / .42) ** 2));
   p.breath += breath(f + 1.5, .04) + breath(f + 3.6, .025) * (hash(seed * 97, 2) > .3 ? 1 : 0);
 }

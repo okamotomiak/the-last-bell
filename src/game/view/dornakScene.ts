@@ -18,7 +18,7 @@ export function dornakScene(g: Show, only: string) {
     toss: [[-2, 'stand'], [1, 'toss'], [4, 'toss']], bellow: [[-2, 'stand'], [1, 'bellow'], [4.5, 'bellow']], charge: [[-2, 'charge']], graze: [[-2, 'stand']],
   } as Record<string, Step[]>)[only] ?? [[-2, 'stand']];
   // one step at a time, the way the rules would leave it
-  const path: { x: number; z: number; yaw: number; code: number; sunk: number; what: Step[1] }[] = [], start = ({ approach: -7, attack: -1.2, unloading: -3, death: -2, charge: -14 } as Record<string, number>)[only] ?? 0;
+  const path: { x: number; z: number; yaw: number; code: number; sunk: number; what: Step[1] }[] = [], start = ({ approach: -7, attack: -1.2, unloading: -3, death: -2, charge: -9 } as Record<string, number>)[only] ?? 0;
   let x = start, z = 2, yaw = Math.PI / 2, v = 0, goal = yaw;
   for (let t = -1.6; t <= 13; t += 1 / HZ) {
     const s = plan.findLast(p => t >= p[0])!, [at, what, to] = s, age = t - at; if (to !== undefined) goal = to * Math.PI / 180;
@@ -42,12 +42,12 @@ export function dornakScene(g: Show, only: string) {
       if (u > 0) {
         const far = Math.max(0, t - off - climb);
         put([px + (side * 1.02 - px) * k + side * .5 * d + side * far * 1.1, (DECK - s.sunk) * (1 - d) + .42 * Math.sin(Math.PI * Math.min(1, u * 2.2)) * (1 - d), pz + far * .5], s.yaw + (u < 1 ? -side * Math.PI / 2 : side * 1.1)); a[8] = u < 1 ? ANIM.climb + u * 2 % 1 * .999 : 0;
-      } else if (late) { const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + h / 4.9), w = Math.min(late, T1); put([px + side * 2.6 * (w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1)))), Math.max(0, h + 1.6 * w - 4.9 * w * w), pz], s.yaw); if (late > T1 * .6 && late < T1 + 2) a[8] = ANIM.down; else a[8] = 0; }
+      } else if (late) { const h = DECK - s.sunk, T1 = .16 + Math.sqrt(.027 + h / 4.9), w = Math.min(late, T1); put([px + side * 2.6 * (w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1)))), Math.max(late < T1 + 2 ? -.54 : 0, h + 1.6 * w - 4.9 * w * w), pz], s.yaw); if (late > T1 * .6 && late < T1 + 2) a[8] = ANIM.down; else a[8] = 0; }
     });
   });
   if (only === 'attack') { // a wall three courses high. The first blow cracks it, the second goes through
     const hits = [2, 2.3 + T('ram')].map(t => t + LANDS * T('ram')), face = now(hits[0]).x + 2.45 + .5;
-    for (let j = 0; j < 4; j++) for (let i = -4; i <= 4; i++) {
+    for (let j = 0; j < 4; j++) for (let i = -4; i <= 1; i++) { // open towards the camera
       const near = Math.max(0, 1 - Math.hypot(i * .9, j * .5 - .9) / 2.2), w = (i * 7 + j * 13) % 5 / 5;
       g.put('stone', face, 2 + i * .91, 90, { y: .25 + j * .502 }, (t, a) => {
         a[0] += .05 * near * +(t > hits[0]); const s = t - hits[1] - .02; if (s <= 0 || near < .2) { if (t > hits[0]) a[9] = 1 - near * .5; return; }
