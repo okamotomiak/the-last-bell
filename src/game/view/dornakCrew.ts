@@ -74,3 +74,11 @@ export function over(u: number, high: number): [out: number, up: number, round: 
   const out = .5 * ease((u - .19) / .1) + .5 * ease((u - .35) / .12) - ease((u - .16) / .3), low = rungs(u) / RUNGS, fall = clamp((u - .77) / .11, 0, 1) ** 2;
   return [.38 * out, rise + high + (hang - high) * low - hang * fall, ease((u - .4) / .16)];
 }
+const FLAT = 1.62, axis = new T.Vector3(), over90 = new T.Quaternion();
+/** Someone shot on its back tips over as the recording has him, but only until he lies in the air. What the recording turns him further, on to his head, becomes a roll about his own length.
+ *  Returns how much less he stands on end for that, as a part of his height: so much lower he has to be to come as near to the ground. */
+export function offItsBack(q: T.Quaternion) {
+  axis.set(0, 1, 0).applyQuaternion(q); const up = axis.y, more = Math.acos(clamp(up, -1, 1)) - FLAT; if (more <= 0) return 0;
+  axis.set(-axis.z, 0, axis.x).normalize(); q.premultiply(over90.setFromAxisAngle(axis, more)).multiply(over90.setFromAxisAngle(axis.set(0, 1, 0), 1.6 * more));
+  return Math.max(0, Math.abs(up) - Math.abs(Math.cos(FLAT)));
+}

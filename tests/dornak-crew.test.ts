@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { dornakStage } from './dornakStage.ts';
-import { over, RAIL, sway } from '../src/game/view/dornakCrew.ts';
+import { offItsBack, over, RAIL, sway } from '../src/game/view/dornakCrew.ts';
 import { DECK, DEED, descent, DORNAK_POSE, KNEELS, LANDS, POSTS } from '../src/sim/dornak.ts';
 
 test('at the ram each rider holds on in his own way and his own time, with a hand on the rail', async () => {
@@ -63,4 +63,10 @@ test('he slings his bow before he climbs, and goes down the scales one boot afte
     const [x, y, round] = descent(u, .4, 1, DECK - KNEELS), c = s.view.cling(feet.makeRotationY(-Math.PI / 2 * round).setPosition(s.a[0] + x, y, s.a[2]), u)!; assert.ok(c.slung > .99, `the bow is in his hand at ${u.toFixed(2)}`);
     const up = Math.sign(c.step[0] - c.step[1]); if (u > .52 && u < .78 && up && was && up !== was) turns++; was = up; }
   assert.ok(turns >= 3, `his boots change ${turns} times on the way down`);
+});
+
+test('a rider shot off its back falls flat and rolls, he does not stand on his head', () => {
+  const q = new T.Quaternion(), was = new T.Quaternion(), way = new T.Vector3(.7, 0, .7).normalize(), up = new T.Vector3(); let last = 0, jump = 0;
+  for (let a = 0; a < 2.7; a += .05) { q.setFromAxisAngle(way, a); const low = offItsBack(q); up.set(0, 1, 0).applyQuaternion(q); assert.ok(up.y > -.06, `head down by ${up.y.toFixed(2)}`); jump = Math.max(jump, a ? q.angleTo(was) : 0, Math.abs(low - last)); if (a < 1.6) assert.equal(low, 0); was.copy(q); last = low; }
+  assert.ok(last > .8 && jump < .1, `${last.toFixed(2)} ${jump.toFixed(2)}`);
 });
