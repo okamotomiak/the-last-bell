@@ -235,3 +235,17 @@ test('knees give in the draw, the orc draws to the jaw, and a crossbow is hauled
   const click = Array.from({ length: 200 }, (_, i) => aim.heard(true, i / 200, (i + 1) / 200)).findIndex(x => x === 'latch');
   assert.ok(click > 0 && SPAN[(click + 1) * m + string] > .98, 'it clicks when the string is home');
 });
+
+test('while a crossbowman hauls the string up, his face and chest stay clear of the stock', () => {
+  const a = actors[actorName('crossbow', SEED)!], { position, _bones: b, _blend: w } = a.mesh.geometry.attributes, v = new Vector3(); let seen = 0;
+  shots('crossbow', 252, p => {
+    if (p === undefined || p < .665 || p > .78) return; seen++;
+    const from = item('crossbow')!.clone().invert(), near = [0, 1].map(i => from.clone().multiply(new Matrix4().fromArray(a['poses'].value.image.data as Float32Array, i * 16)));
+    for (let i = 0; i < position.count; i++) {
+      const part = b.getComponent(i, 0); if (part > 1 || w.getComponent(i, 0) < .9) continue;
+      v.fromBufferAttribute(position as never, i).applyMatrix4(near[part]);
+      assert.ok(Math.abs(v.x) > .024 || v.y > 0 || v.y < -.087 || v.z < -.253 || v.z > .3, `the stock is in his ${part ? 'face' : 'chest'} at ${p}`);
+    }
+  });
+  assert.ok(seen > 40);
+});
