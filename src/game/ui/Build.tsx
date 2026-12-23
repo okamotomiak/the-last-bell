@@ -16,6 +16,7 @@ import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
 import { lockOf, tieLock } from '../../sim/village.ts';
 import { duplicate, liftable, pickTool, raise, regroup, remove, tilt, turn } from '../actions.ts';
 import { chosen, grouped } from '../groups.ts';
+import { handles } from '../triggers.ts';
 import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, standing, type Tool } from '../editing.ts';
 import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
@@ -181,12 +182,12 @@ function hardwareHint(g: Gear) {
 }
 /** What moves together with the selected piece, and the way in and out of that. */
 function Together({ all }: { all: string[] }) {
-  const { bp, adding, set } = usePick('bp', 'adding', 'set'), one = grouped(all, bp), touch = coarse();
+  const { bp, adding, set } = usePick('bp', 'adding', 'set'), one = grouped(all, bp), touch = coarse(), s = useScenario();
   return <div className="together" role="group" aria-label="Group">
     {all.length > 1 && <p><b>{one ? 'Group' : 'Selected'} of {all.length}</b> <span className="dim">{one ? 'Moves and turns as one.' : 'Group them to keep them together.'}</span></p>}
     <div>{all.length > 1 && <B n={one ? 'ungroup' : 'group'} label={one ? 'Ungroup' : 'Group'} text={one ? 'Ungroup' : 'Group'} k="group" go={regroup} />}
     <B n="more" label="Select more pieces" text="Add" on={adding} go={() => set({ adding: !adding })} /></div>
-    {adding ? <small className="dim">{touch ? 'Tap' : 'Click'} pieces to add them, or to take them out again.</small> : !touch && all.length < 2 && <small className="dim">Or hold Shift and click, to group pieces.</small>}
+    {adding ? <small className="dim">{touch ? 'Tap' : 'Click'} pieces to add them, or to take them out again.</small> : handles(bp, s).some(h => all.includes(h.p)) ? <small className="dim">Drag a ringed tripwire, plate or lever to move only that.</small> : !touch && all.length < 2 && <small className="dim">Or hold Shift and click, to group pieces.</small>}
   </div>;
 }
 export function Inspector() {

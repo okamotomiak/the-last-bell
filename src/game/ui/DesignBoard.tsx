@@ -301,6 +301,13 @@ export function DesignBoard(props: DesignBoardProps) {
   const lineTool = tool === 'rope' || tool === 'chain';
   const fitting = tool === 'brace' && !brush.manual;
   const sockets = timber?.kind === 'brace' && tool === 'select' ? braceSockets(bp, timber) : [];
+  // With a rope in hand, a tap on a rope that is there already picks it. A knot nearer to the pointer comes first.
+  const tapped = (pt: XY) => {
+    const on = lineTool && !film && !pending.knot ? lineAt(pt) : undefined;
+    if (!on) return;
+    const k = near(pt);
+    return on.distance < (k ? Math.min(9, snap ? gap(screenKnot(k), pt) : 5) : 12) ? on.line : undefined;
+  };
   const editingSocket = drag?.socket !== undefined;
   const cableMode = fitting || editingSocket || lineTool || (tool === 'pulley' && focus) || drag?.grip;
   const from = pending.knot ?? drag?.knot;
@@ -747,6 +754,8 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (lineTool) {
+      const there = pulled ? undefined : tapped(pt);
+      if (there) return activate('select', there.id);
       const a = pending.knot ?? g.knot;
       if (!a) return warn('Start the rope on a part.');
       if (!pending.knot && !pulled) {
@@ -768,6 +777,7 @@ export function DesignBoard(props: DesignBoardProps) {
     }
   }
   const start = pending.stake ?? (wireMode && drag?.wasMoved ? stake(drag.start) : undefined);
+  const aimed = cursor && !drag ? tapped(cursor) : undefined;
   const target = cursor && knot ? screenKnot(knot) : cursor;
   const preview =
     focus && drag?.grip && cursor && moved
@@ -971,10 +981,16 @@ export function DesignBoard(props: DesignBoardProps) {
           })}
           {lines.map((l) => {
             const active = l === focus;
+            const lit = lineTool && !film;
+            const over = lit && l.f === aimed;
             const cord = l.ground?.[0];
             return (
               <g key={l.f.id} data-cable={l.f.id} data-linked={!!cord}>
-                {(active || limit === l.f.id || tool === 'wire' || tool === 'link' || tool === 'pulley' || props.cutting) &&
+                {lit &&
+                  l.segments.map(([a, b], i) => (
+                    <line key={i} {...line(screen(a), screen(b))} className={'rope-glow' + (over ? ' over' : '')} />
+                  ))}
+                {(active || lit || limit === l.f.id || tool === 'wire' || tool === 'link' || tool === 'pulley' || props.cutting) &&
                   l.segments.map(([a, b], i) => (
                     <line
                       key={i}
@@ -1031,7 +1047,7 @@ export function DesignBoard(props: DesignBoardProps) {
             frame.grips(allowed).map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={4} className="bench-eye" />)}
           {from && cursor && target && <line {...line(screenKnot(from), target)} className="tie-draft" />}
           {from && <circle {...{ cx: screenKnot(from).x, cy: screenKnot(from).y }} r={7} className="bench-eye active" />}
-          {knot && target && <circle cx={target.x} cy={target.y} className="bench-eye active" r={7} />}
+          {knot && target && !aimed && <circle cx={target.x} cy={target.y} className="bench-eye active" r={7} />}
           {preview && <polyline points={dots(preview)} className="tie-draft" />}
           {wirePreview && <polyline points={dots(wirePreview)} className="red-wire" />}
           {wireMode && cursor && <circle cx={screen(stake(cursor)).x} cy={screen(stake(cursor)).y} r={5} className="stake" />}

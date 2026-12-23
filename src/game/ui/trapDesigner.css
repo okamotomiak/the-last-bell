@@ -425,6 +425,18 @@
 .red-wire {
   stroke: #ff8054;
 }
+/* Ropes that are there already, while a rope or chain is in hand. */
+.rope-glow {
+  stroke: #ffc04a;
+  stroke-width: 12px;
+  stroke-linecap: round;
+  opacity: 0.65;
+}
+.rope-glow.over {
+  stroke: #fff0c2;
+  stroke-width: 15px;
+  opacity: 0.9;
+}
 .bench-eye,
 .stake {
   fill: #ffe6a1;

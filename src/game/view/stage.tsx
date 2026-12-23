@@ -19,6 +19,7 @@ import { hallOf, squadOf } from '../squad.ts';
 import { stalemate } from '../story.ts';
 import { calm, live, usePicked } from './live.ts';
 import { boundsOf } from '../groups.ts';
+import { handles } from '../triggers.ts';
 import {billText} from '../ui/TrapResets.tsx';
 import { Marks, TONE } from './marks.ts';
 import { loadKit } from './field-kit.ts';
@@ -182,7 +183,14 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   if (many) { const b = boundsOf(g.bp.pieces.filter(x => picked.has(x.id))); m.brackets(b, 0.08, 0.04, TONE.ochre); tag(b.c[0], b.c[1] + b.h[1] + 0.5, b.c[2], `${picked.size} pieces`); }
   if (p && !live.hide) { if (!many) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, pieceLabel(p.id,p)); } if (p.kind === 'ballista' || p.kind === 'mangonel') reach(m, tag, p.x, p.y, p.z, p.kind === 'ballista' ? 2 : 9, p.kind === 'ballista' ? 26 : 24, p.yaw, p.kind === 'ballista' ? 50 : 45); if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
   if (u && !live.hide) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); if (u.kind === 'archer') reach(m, tag, u.x, u.y, u.z, 0, (24 + Math.min(4, Math.max(0, u.y))) * (1 - 0.35 * (s.weather?.rain ?? 0)), 0, 180); }
+  if (g.tool === 'select' && !live.hide) triggerMarks(m, tag, g.bp, s, picked);
   handMarks(m, tag, s, q);
+}
+/** Where to take hold of a tripwire, plate or lever, and where it is going. */
+function triggerMarks(m: Marks, tag: Tag, bp: Blueprint, s: Scenario, picked: ReadonlySet<string>) {
+  const hot = live.trigger, to = live.slide, grip = (h: { at: V3 }, lift: number, r: number, c: typeof TONE.ochre) => m.ring(h.at[0], h.at[1] - lift + 0.05, h.at[2], r, 0.055, c, 0, 20);
+  if (hot && to) { const c = to.error ? TONE.ember : TONE.verd; if (to.line) m.dashes(to.line, 0.07, c, 0.3, 0.08); grip(to, hot.lift, 0.34, c); if (to.error) tag(to.at[0], to.at[1] + 0.9, to.at[2], to.error, 'danger', true); return; }
+  for (const h of handles(bp, s)) { const on = h.key === hot?.key; if (!on && !picked.has(h.p)) continue; grip(h, h.lift, on ? 0.36 : 0.26, on ? TONE.verd : TONE.ochre); if (on && h.line) m.dashes(h.line, 0.07, TONE.verd, 0.3, 0.08); if (on) tag(h.at[0], h.at[1] + 0.6, h.at[2], 'Drag to move', 'good', true); }
 }
 const RANGE: Record<string, [lo: number, hi: number, half: number]> = { ballista: [2, 26, 50], mangonel: [9, 24, 45] };
 /** What goes with the thing in hand: its price, how far it reaches, and the joints. */

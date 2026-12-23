@@ -1,6 +1,7 @@
 // Small shared scratch state between the pointer, the camera and the frame loop. Changed in place, never through React.
 import { useMemo } from 'react';
 import type { Ghost } from '../editing.ts';
+import type { Handle, Moved } from '../triggers.ts';
 import { chosen } from '../groups.ts';
 import { useGame } from '../store.ts';
 import type { V3 } from '../../sim/model.ts';
@@ -10,6 +11,9 @@ export const live = {
   replayMark: null as V3 | null,
   /** pieces or the defender being dragged, hidden while their ghosts move */
   hide: null as ReadonlySet<string> | null,
+  /** the trigger under the cursor, and where it is being dragged to */
+  trigger: null as Handle | null,
+  slide: null as Moved | null,
   /** joint under the cursor with the fastening tool, as a pair key */
   joint: null as string | null,
   /** a ghost left standing by a lifted finger, waiting for Place or Cancel */

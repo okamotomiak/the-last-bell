@@ -277,7 +277,7 @@ function follow(bp: Blueprint, map: Map<string, Piece>, ties: Fastening[], movin
     }
 }
 
-function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>, refit = false): Change {
+function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>, refit = false, swing = false): Change {
   const old = new Map(bp.pieces.map((p) => [p.id, p]));
   const map = new Map(pieces.map((p) => [p.id, p]));
   const fit = (id: string, k: V3) => rescale(old.get(id)!, map.get(id)!, k);
@@ -328,22 +328,21 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
     if (f.rig && !(moving.has(f.a) && moving.has(f.b) && !resize)) next.rig = wireShift(f.rig, p.x - q.x, p.z - q.z);
     return next;
   });
-  const lengths = new Map(bp.fastenings.filter((f) => f.cable).map((f) => [f.id, lengthOf(bp.pieces, f)]));
   if (resize) {
     const locked = new Set([...moving, ...ties.filter((f) => !f.cable).flatMap(fasteningMembers)]);
-    // Project only a freely hanging end. This is an editor solve, not a
+    // What hangs on a tight line goes along with it, so the line keeps its
+    // length. Project only a freely hanging end. This is an editor solve, not a
     // replacement for the physics solver. A pulley has one length budget.
     for (let pass = 0; pass < 12; pass++) {
       let changed = false;
       for (const f of fastenings) {
         const c = f.cable;
-        if (!c || !fasteningMembers(f).some((id) => moving.has(id))) continue;
+        if (!c || c.slack || !fasteningMembers(f).some((id) => moving.has(id))) continue;
         const path = knots(f);
         const id = [f.b, f.a, ...path.slice(1,-1).map(k=>k.id)].find(id=>!locked.has(id) && !map.get(id)?.tree);
         if (!id) continue;
-        const prior = lengths.get(f.id)!;
-        const delta = linePath(f, [...map.values()]) - prior;
-        if (Math.abs(delta) < 1e-6 || (c.slack && delta < 0)) continue;
+        const delta = linePath(f, [...map.values()]) - lengthOf(bp.pieces, bp.fastenings.find((q) => q.id === f.id)!);
+        if (Math.abs(delta) < 1e-6) continue;
         const tip = map.get(id)!;
         // Follow the length gradient of all spans on this part. A moving
         // block with two parallel legs travels half the paid-out distance.
@@ -366,11 +365,14 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
   pieces = [...map.values()];
   for (const f of fastenings) {
     if (!f.cable) continue;
-    // Refitting cuts a tight line to its new run. One with slack gives that up first.
-    const spare = refit ? (f.cable.slack ? Math.max(0, lengths.get(f.id)! - linePath(f, pieces)) : 0) : lengths.get(f.id)! - linePath(f, pieces);
-    if (spare < -0.00001) return problem(bp, 'Line taut. Lengthen it or disconnect it to move farther.', f.id);
-    f.cable.slack = round(Math.max(0, spare));
-    if (!f.cable.slack) delete f.cable.slack;
+    // A line is cut to its new run, and its slack stays as it was set. Only a deck
+    // swung on its hinge works its lines, so there the length stays instead.
+    if (swing) {
+      const spare = lengthOf(bp.pieces, bp.fastenings.find((q) => q.id === f.id)!) - linePath(f, pieces);
+      if (spare < -0.00001) return problem(bp, 'Line taut. Lengthen it or disconnect it to move farther.', f.id);
+      f.cable.slack = round(Math.max(0, spare));
+      if (!f.cable.slack) delete f.cable.slack;
+    }
     const issue = cableError(f, pieces) || (f.rig && wireError(map.get(f.a)!, bench, f.rig));
     if (issue) return problem(bp, issue, f.id);
   }
@@ -400,13 +402,17 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
   return { bp: { ...bp, pieces, fastenings } };
 }
 
-/** Try the plain edit first. If something holds it back, take the attached parts and ropes along. */
-function yielding(p: Piece, axis: Axis, run: (refit: boolean) => Change): Change {
+/** Try the plain edit first. If something holds it back or a rope has to grow, take the attached parts along. */
+function yielding(bp: Blueprint, p: Piece, axis: Axis, run: (refit: boolean) => Change): Change {
   const plain = run(false);
-  if (!plain.reason) return plain;
+  const longer = plain.bp.fastenings.some((f) => {
+    const was = f.cable && bp.fastenings.find((q) => q.id === f.id);
+    return was && linePath(f, plain.bp.pieces) > linePath(was, bp.pieces) + 0.00001;
+  });
+  if (!plain.reason && !longer) return plain;
   const far = (c: Change) => Math.abs(sizeOf(c.bp.pieces.find((q) => q.id === p.id)!)[axis] - sizeOf(p)[axis]);
   const fitted = run(true);
-  return !fitted.reason || far(fitted) > far(plain) + 0.001 ? fitted : plain;
+  return !fitted.reason || (plain.reason && far(fitted) > far(plain) + 0.001) ? fitted : plain;
 }
 function limited(bp: Blueprint, at: (t: number) => Change): Change {
   const full = at(1);
@@ -448,7 +454,7 @@ export function resizeParts(bp: Blueprint, ids: string[], axis: Axis, target: nu
   if (!primary || primary.tree || !Number.isFinite(target) || target < 0.05) return problem(bp, 'Choose a positive size.');
   const change = target - sizeOf(primary)[axis];
   if (Math.abs(change) < 0.000001) return { bp };
-  return yielding(primary, axis, (refit) => limited(bp, (t) => {
+  return yielding(bp, primary, axis, (refit) => limited(bp, (t) => {
     const moving = new Set<string>(),
       pieces: Piece[] = [];
     for (const p of bp.pieces) {
@@ -601,6 +607,8 @@ export function turnPart(bp: Blueprint, p: Piece) {
     bp.fastenings,
     false,
     new Set([p.id]),
+    false,
+    bp.fastenings.some((f) => f.hinge && (f.a === p.id || f.b === p.id)),
   );
 }
 export type Reflection = { copy: Piece[]; links: Fastening[]; outside: number; issue?: string };

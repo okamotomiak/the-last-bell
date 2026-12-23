@@ -67,15 +67,26 @@ test('Brace ends remain editable and both fastenings count', () => {
   assert.equal(refit.bp.pieces.length, 4);
   assert.equal(refit.bp.fastenings.length, bp.fastenings.length + 2);
 });
-test('Movement stops as soon as the first of two ropes reaches its limit, preserving the shorter length', () => {
+test('Moving or resizing a part changes the length of its ropes and never their slack', () => {
   const bp = lineFrame();
   bp.fastenings[2].cable!.slack = 0.3;
   bp.fastenings[3].cable!.slack = 0.5;
-  const { bp: limited, reason, limit } = shiftParts(bp, ['beam-1'], [0, -0.6, 0]);
-  assert.match(reason!, /taut/);
-  assert.equal(limit, bp.fastenings[2].id);
-  near(limited.pieces[2].y, 0.5);
-  near(limited.fastenings[3].cable!.slack!, 0.2);
+  const long = (b: typeof bp, i: number) => lengthOf(b.pieces, b.fastenings[i]);
+  for (const y of [-0.6, 0.4]) {
+    const moved = shiftParts(bp, ['beam-1'], [0, y, 0]);
+    assert.equal(moved.reason, undefined);
+    near(moved.bp.pieces[2].y, bp.pieces[2].y + y);
+    for (const [i, slack] of [[2, 0.3], [3, 0.5]]) {
+      near(moved.bp.fastenings[i].cable!.slack!, slack);
+      assert.ok(y < 0 ? long(moved.bp, i) > long(bp, i) : long(moved.bp, i) < long(bp, i));
+    }
+  }
+  for (const axis of [0, 1, 2] as const) {
+    const wide = resizeParts(bp, ['beam-1'], axis, sizeOf(bp.pieces[2])[axis] + (axis ? 0.3 : -0.3));
+    assert.equal(wide.reason, undefined);
+    near(wide.bp.fastenings[2].cable!.slack!, 0.3);
+    near(wide.bp.fastenings[3].cable!.slack!, 0.5);
+  }
   assert.match(shiftParts(bp, ['post-1', 'post-2'], [0, 1, 0]).reason!, /foot/i);
 });
 test('A near-vertical brace stays seated after repeatedly extending its post beyond 65 m', () => {

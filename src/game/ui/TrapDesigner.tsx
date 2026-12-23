@@ -569,7 +569,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     chain: pending.knot ? 'Choose a second attachment.' : 'Chain takes heavier loads. Pick a point on each part.',
     rope: pending.knot
       ? 'Finish on another part. Change view if a knot is hidden.'
-      : 'Drag between two parts, or tap one point on each.',
+      : 'Drag between two parts, or tap one point on each. Tap a glowing rope to change it.',
     wire: !rope
       ? 'Pick the rope that should go slack.'
       : pending.stake
