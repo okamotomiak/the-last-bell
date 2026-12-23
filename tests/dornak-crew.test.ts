@@ -41,3 +41,11 @@ test('its shoulders and its hips drop over each foot that comes down, and the th
   for (const n of ['chest', 'pelvis']) assert.ok(rolls(n) > .18, `its ${n} rolls ${rolls(n).toFixed(3)}`);
   const at = POSTS.map(([px, pz], i) => { s.view.ride('r' + i, s.a[0] + px, DECK, s.a[2] + pz); return s.view.tempo(.3); }); for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(at[a] - at[b]) > .1, `${a} and ${b} draw together`);
 });
+test('climbing off, no leg is folded through itself: the crouch he rides in is over by the time he lifts it', async () => {
+  const s = await dornakStage(120 + DEED.kneel + 60, t => [0, Math.min(t, 90) / 60, 0, t >= 120 ? DORNAK_POSE.kneel + Math.min(.99, (t - 120) / DEED.kneel) : 0]), feet = new T.Matrix4(), out = new Float32Array(3); s.draw(119 + DEED.kneel); let knee = 0, hip = 0, seen = 0;
+  for (const [x, z] of POSTS) for (const side of [1, -1]) for (let u = .13; u < .5; u += .01) {
+    const [ox, up, round] = descent(u, x, side, DECK - KNEELS); if (!s.view.ride('r', s.a[0] + ox, up, s.a[2] + z, undefined, u)) continue; feet.makeRotationY(-side * Math.PI / 2 * round).setPosition(s.a[0] + ox, up, s.a[2] + z);
+    const c = s.view.cling(feet, u); if (!c) continue; s.view.sway(out); seen++; for (const n of c.step) { knee = Math.max(knee, c.knee + 1.5 * n + 3 * out[2]); hip = Math.max(hip, .56 * c.knee + 1.35 * n + 1.35 * out[2]); }
+  }
+  if (process.env.SHOW) console.log('knee', knee.toFixed(2), 'hip', hip.toFixed(2), seen); assert.ok(seen > 60, `${seen} poses`); assert.ok(knee < 2.7, `a knee bends ${knee.toFixed(2)}`); assert.ok(hip < 2.15, `a thigh comes up ${hip.toFixed(2)}`);
+});

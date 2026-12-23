@@ -291,7 +291,7 @@ export class Dornaks {
         O.set(w.px, point.y, w.pz).applyMatrix4(M2); w.px = O.x; w.pz = O.z;
       }
       if (was) { was.inv.copy(B.at).invert(); was.yaw = yaw; } else this.rides.set(id, { inv: B.at.clone().invert(), yaw });
-      this.under = B; this.sx = x; this.sz = z;
+      this.under = B; this.sx = x; this.sz = z; this.off = s(u, 0, .12);
       this.moved.set(point.x - fx, point.y - fy, point.z - fz); if (thrown) { this.moved.x += (x - cx) * cos + (z - cz) * sin; this.moved.z += (z - cz) * cos - (x - cx) * sin; } this.moved.multiplyScalar(k);
       // the rules take whoever climbs down through the rail. He goes over it
       if (u >= 0) {
@@ -305,15 +305,15 @@ export class Dornaks {
   /** How far he is drawn turned from the way the recording has him, while he climbs down. */
   turn = 0;
   /** The board and the place on it of whoever `ride` was last asked about. */
-  private under?: Board; private sx = 0; private sz = 0;
+  private under?: Board; private sx = 0; private sz = 0; private off = 0;
   /** How he holds on up there with his feet here. */
   brace(feet: T.Matrix4) { return brace(this.hold, this.under!, this.under!.at, feet, this.sx, this.sz); }
   /** Whether he lowers his bow after this shot, since it kneels to let them off. One does so sooner than the next. */
   landing(shot: number) { return this.under!.deed === 'kneel' && shot > .56 + .05 * postAt(this.sx, this.sz); }
   /** When each of the three reaches for the string and draws it: they stand too close to one another to do it as one. The arrow leaves when it did. */
   tempo(p: number) { return p < LOOSE ? p + (postAt(this.sx, this.sz) - 1) * .15 * Math.sin(Math.PI * p / LOOSE) : p; }
-  /** How he gives with the walk: forward, sideways and down. */
-  sway(out: Float32Array) { return sway(this.under!, this.sx, this.sz, out); }
+  /** How he gives with the walk: forward, sideways and down. Climbing off he is done with that: his bent knees on top of the leg he lifts over the rail would fold it through itself. */
+  sway(out: Float32Array) { sway(this.under!, this.sx, this.sz, out); for (let i = 0; i < 3; i++) out[i] *= 1 - this.off; return out; }
   /** Someone climbing down from it with his feet here, `u` of the way: which hand holds the rail where, and what his legs do. */
   cling(feet: T.Matrix4, u: number): WorkPose | undefined {
     const e = feet.elements, c = this.hold;
