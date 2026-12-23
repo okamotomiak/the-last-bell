@@ -126,7 +126,9 @@ test('it rears well up before a blow and comes down on its forepaws, not on its 
 test('dying, its hind legs give first, then its trunk goes over, and its head strikes the ground after the body', async () => {
   const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), i = (n: string) => v.mesh.skeleton.bones.findIndex(b => b.name === n), y = (n: string, t: number) => { v.draw(t); return v.joint(i(n)).y; };
   const lands = (n: string) => { const end = y(n, at + 220); let t = at + 160; while (y(n, t) < end + .15) t--; return t - at; }; if (process.env.SHOW) console.log('chest', lands('chest'), 'pelvis', lands('pelvis'), 'head', lands('head'));
-  assert.ok(Math.abs(lands('chest') - BEAR_LANDS) < 6, 'its thud is not heard as it lands'); assert.ok(lands('head') > lands('chest') + 16, 'its head is down with its chest');
+  // its chest is low by then: the thud is its flank, as it lies over on it
+  let over = 0; do v.draw(at + ++over); while (Math.acos(v.mesh.matrix.elements[5]) < 1.2);
+  assert.ok(Math.abs(over - BEAR_LANDS) < 6, `its thud is not heard as it lands, ${over} ticks on`); assert.ok(lands('head') > over + 16, 'its head is down with its chest');
   const sunk = (n: string) => y(n, at - 1) - y(n, at + 22); assert.ok(sunk('pelvis') > sunk('chest') + .2, `22 ticks on its rump has sunk ${sunk('pelvis').toFixed(2)} m and its chest ${sunk('chest').toFixed(2)}`);
 });
 
@@ -319,8 +321,9 @@ test('it heaves and hangs: between two pulls its chest drops back to the length 
 test('dying it sinks onto its hind legs and goes over them: its rump is never levered up off the ground', async () => {
   const at = 200, v = await killed('zombear', path('zombear', 700, t => [0, t * .04, 0, ANIM.move]), at), p = new T.Vector3(), { position, skinIndex, skinWeight } = v.mesh.geometry.attributes, bones = v.mesh.skeleton.bones, of = (what: RegExp) => Array.from({ length: position.count }, (_, i) => i).filter(i => { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; return what.test(bones[skinIndex.getComponent(i, k)].name); }), rump = of(/^pelvis/), fore = of(/fore|upper|blade|paw|toes|chest|head|jaw|neck/);
   const low = (part: number[]) => part.reduce((y, i) => Math.min(y, v.mesh.getVertexPosition(i, p).applyMatrix4(v.mesh.matrix).y), 9);
-  let high = 0, front = 0; for (let t = at + 15; t < at + 44; t++) { v.draw(t); high = Math.max(high, low(rump)); front = Math.max(front, low(fore)); }
-  if (process.env.SHOW) console.log('off the ground', high.toFixed(2), 'forehand', front.toFixed(2)); assert.ok(high < .28, `its rump is ${high.toFixed(2)} m up`); assert.ok(front < .125, `its forehand hangs ${front.toFixed(2)} m up`);
+  let high = 0, front = 0, hop = 0, was = 9; for (let t = at + 15; t < at + 44; t++) { v.draw(t); high = Math.max(high, low(rump)); front = Math.max(front, low(fore)); const y = v.joint(bones.findIndex(q => q.name === 'chest')).y; hop = Math.max(hop, y - was); was = y; }
+  assert.ok(hop < .04, `its chest jumps up ${hop.toFixed(2)} m in one tick, off the hind leg it rolls over`);
+  if (process.env.SHOW) console.log('off the ground', high.toFixed(2), 'forehand', front.toFixed(2)); assert.ok(high < .28, `its rump is ${high.toFixed(2)} m up`); assert.ok(front < .05, `its forehand hangs ${front.toFixed(2)} m up`);
 });
 
 test('it cuts with one forepaw and then with the other, blow after blow, its shoulders swing right round, and its hind paws do not slide meanwhile', async () => {
@@ -334,4 +337,13 @@ test('it cuts with one forepaw and then with the other, blow after blow, its sho
   }
   if (process.env.SHOW) console.log('paws', paws.join(), 'round', least.toFixed(0), 'slid', slid.toFixed(2));
   paws.slice(1).forEach((q, i) => assert.equal(q, -paws[i], `its blows come from ${paws}`)); assert.ok(least > 60, `its shoulders turn ${least.toFixed(0)} degrees`); assert.ok(slid < .12, `a hind paw slides ${slid.toFixed(2)} m`);
+});
+
+test('struck dead in the middle of a blow it sits down with its knees up before it, none is thrown round behind the rump', async () => {
+  const r = battle(0, 'guard'), v = await drawn(r), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(1, 3), o = v.b.slot * STRIDE; assert.equal(hits.length, 2);
+  for (const by of [-6, 4, 14]) for (const h of hits) {
+    const at = h.tick + by, w = await drawn({ ...r, frames: r.frames.map((f, i, all) => { if (f.tick <= at) return f; const xf = f.xf.slice(); xf.set(all[frameAt(r, at)].xf.subarray(o, o + 8), o); xf[o + 8] = 0; return { ...f, xf }; }) }); w.idx.down.set(w.b.id, at);
+    let fast = 0, was: T.Vector3[] | undefined; for (let t = at + 12; t < at + 30; t++) { w.draw(t); const q = ['L', 'R'].map(s => w.joint('shin' + s).sub(w.joint('thigh' + s))); if (was) q.forEach((k, i) => { fast = Math.max(fast, k.distanceTo(was![i])); }); was = q; }
+    if (process.env.SHOW) console.log('knee', by, fast.toFixed(2)); assert.ok(fast < .25, `killed ${by} ticks after a blow its knee flies ${fast.toFixed(2)} m in a tick`);
+  }
 });
