@@ -279,6 +279,7 @@ function think(us: Units, W: War, u: Person) {
   if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;
+    if (us.horde?.batter(u)) return;
     if (open) return advance(us, W, u);
     W.muster(u, 'Pressing against the walls');
     return;
@@ -468,6 +469,24 @@ function act(us: Units, W: War, u: Person) {
       if (hit) us.hurt(f, 1, u.id, `Struck by ${label(u.id)}`, blunt ? 'blow' : 'cut');
       us.push(f, [f.x - u.x, 0, f.z - u.z], .7, u.id);
     }, f);
+  } else if (j === 'batter') {
+    const b = S.body(u.mem.piece as string);
+    if (!b || b.gone) return;
+    const here = us.at(u), q = nearest(S, b, here);
+    u.face = q;
+    if (Math.hypot(q[0] - u.x, q[1] - u.y, q[2] - u.z) > .95) return;
+    us.root(u); us.note(u, 'breach', `Battering ${label(b.id)}`);
+    us.swing(u, 60, ANIM.strike, () => {
+      if (!S.shots.sees(here, q, [b.id])) return;
+      if (u.mem.on !== b.id) {
+        u.mem.on = b.id;
+        S.emit('chop', u.id, `${label(u.id)} is battering ${label(b.id)}`, q, { other: b.id });
+      }
+      S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos: q });
+      const force = b.kind === 'stone' ? .12 : .5;
+      const at = b.kind === 'log' ? nearest(S, b, [u.x, us.feet(u) + .3, u.z]) : q;
+      if (S.damage(b, force * S.T.chopRate / chopTime(b, 0), u.id, 'Battered down', at)) topple(S, b, u);
+    });
   } else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > (u.type === 'troll' ? 2.38 : 1.2) || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
     us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is chopping ${label(b.id)}`, q, { other: b.id }); } us.note(u, 'breach', `Chopping ${label(b.id)}`);

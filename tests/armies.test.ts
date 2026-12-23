@@ -377,3 +377,65 @@ test('zombies can recover in the crowd and climb both walls in one wave', () => 
     assert.fail('no zombie completed both climbs');
   } finally { s.free(); }
 });
+
+/** The narrow Survival passages between the two cliffs, with posts at both ends. */
+function cliffPocket(x: number, spacing: number, outside = false) {
+  const sc = survivalScenario(newSurvival('normal', 17, 'zombies'));
+  sc.groups = outside ? [{ type: 'zombie', t: 0, from: 'left', count: 14 }] : [];
+  if (outside) sc.entry = { x0: x - 1.08, x1: x + 3.24, z0: 5, z1: 12 };
+  const bp = plan(sc, [
+    ...row('post', 3, x - .75, .75, .25),
+    ...row('post', 3, x - .75, .75, .25 + spacing),
+  ]);
+  const s = new Simulation(RAPIER, bp, sc);
+  for (let i = 0; i < 100; i++) s.step();
+  return s;
+}
+
+test('Survival zombies enter from outside and turn onto a compact pile to clear the second wall', () => {
+  const s = cliffPocket(-9.8, 2, true);
+  try {
+    const entered = new Set<string>(), turned = new Set<string>();
+    for (let i = 0; i < HZ * 24; i++) {
+      s.step();
+      for (const u of s.units.raiders) {
+        if (u.climb) {
+          const { a, b, via } = u.climb.link;
+          if (s.nav.z(a) > 2.25) entered.add(u.id);
+          if (!entered.has(u.id) || s.nav.z(b) >= .25) continue;
+          const [foot, low, high] = via;
+          const dot = (low[0] - foot[0]) * (high[0] - low[0]) + (low[2] - foot[2]) * (high[2] - low[2]);
+          assert.ok(Math.abs(dot) < .01, 'the queue should turn onto the lower step');
+          assert.ok(s.units.raiders.filter(o => o.state === 'climb' && !o.climb && o.hp > 0).length >= 3);
+          turned.add(u.id);
+        } else if (turned.has(u.id) && u.z < -.42) {
+          assert.equal(s.nav.links.length, 0);
+          assert.ok(s.bp.pieces.slice(0, 3).every(p => !s.body(p.id)?.gone));
+          return;
+        }
+      }
+    }
+    assert.fail('no one crossed both walls');
+  } finally { s.free(); }
+});
+
+for (const spacing of [1, 1.5]) test(`cornered survivors batter out of a ${spacing} m pocket before advancing`, () => {
+  const s = cliffPocket(9.8, spacing);
+  try {
+    for (let i = 0; i < 3; i++) s.units.recruit('zombie', 9.22 + .57 * i, .25 + spacing / 2);
+    const inner = s.bp.pieces.slice(0, 3).map(p => s.body(p.id)!);
+    const outer = s.bp.pieces.slice(3).map(p => s.body(p.id)!);
+    let worked = false;
+    for (let i = 0; i < HZ * 20; i++) {
+      s.step();
+      assert.ok(s.units.raiders.every(u => !u.climb));
+      if (inner.some(b => b.wear > 0 && !b.gone)) worked = true;
+      if (s.units.raiders.some(u => u.z < -.42)) {
+        assert.ok(worked && inner.some(b => b.gone), 'must wear down a real blocker before passing');
+        assert.ok(outer.every(b => !b.gone && !b.wear));
+        return;
+      }
+    }
+    assert.fail('the remaining zombies stayed wedged between the posts');
+  } finally { s.free(); }
+});
