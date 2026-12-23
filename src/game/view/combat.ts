@@ -373,7 +373,7 @@ function footwork(w: Arms, p: number, half: number, struck: number, tall: number
   // No further from the hips than a leg gets without being thrown out stiff, and low enough for the front knee to bend over its boot.
   // To strike he sets the back boot further back, pushes off from it, and brings it up after him.
   const set = .13 * seg(p, .02, .1) * (1 - seg(p, .66, .76)) * (1 - tall), follow = .19 * seg(p, .6, .66) * (1 - tall), out = PACE * calm;
-  const behind = follow + Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives - set - out * (1 - pace(t, 1))), ahead = Math.min(mix(.35, .28, tall) + .5 * catches, catches + wide + .02 - F[OZ] + step - out * (1 - pace(t, 0)) - .08 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
+  const behind = follow + Math.max(mix(-.37, -.34, tall), -wide - F[OZ] - .2 * struck + gives - set - out * (1 - pace(t, 1))), ahead = Math.min(mix(.35, .28, tall) + .5 * catches, catches + wide + .02 - F[OZ] + step - out * (1 - pace(t, 0)) - .14 * seg(p, .02, .1) * (1 - seg(p, .2, .3)));
   const low = Math.max(F[HY], ANKLE - Math.sqrt(mix(.715, .735, tall) ** 2 - ahead * ahead), ANKLE - Math.sqrt(.735 * .735 - behind * behind));
   leg(true, behind, low, .3 + .5 * push); leg(false, ahead, low, -.3 * seg(p, .16, .28) * (1 - seg(p, .42, .54)));
 }
