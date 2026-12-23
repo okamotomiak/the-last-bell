@@ -831,7 +831,7 @@ export class Painter {
   private dornak(b: BodyMeta, a: Float32Array, seed: number) {
     const s = this.s, floor = sole(a, b.dims);
     if (this.dornaks.draw(b, a, floor, s.tick, seed, pen.ghost, pen.heat, !!pen.sel, s.rec, this.idx, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : [], this.people.blood, this.people.gore)) return;
-    const part = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => this.b.lump.put(M.compose(V.set(x, y, z).applyQuaternion(Q).add(U.set(a[0], floor, a[2])), Q, S.set(sx, sy, sz)));
+    const part = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => this.b.lump.put(M.compose(V.set(x, y, z).applyQuaternion(Q).add(U.set(a[0], floor, a[2])), Q, S.set(sx / 2, sy / 2, sz / 2)));
     pen.tint(C.golem, .8); part(0, 1.55, -.8, 1.7, 1.5, 3.4); part(0, 1.45, 1.6, .9, .9, 1.3); part(0, 2.4, -.41, 1.5, .16, 1.9);
     for (const x of [.7, -.7]) for (const z of [.7, -1.5]) part(x, .6, z, .45, 1.3, .45);
   }
