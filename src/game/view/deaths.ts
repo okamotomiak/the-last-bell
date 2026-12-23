@@ -72,16 +72,21 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
 }
 
 /** The battle keeps some standing for a second after their death. Nobody waits for the fall crouched over his heels: the knees give, first the one and then the other, come down on the
-    ground with the shins behind them, and there he sinks together until he tips. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
+    ground with the shins behind them, and from there he goes over without a stop: the back bends and the head hangs, the shoulders go ahead of the slow capsule the way it is tipping, and
+    the knees stay where they are until he is nearly down. `first` is the thigh in ROW that goes first, `late` how long the legs still lock. */
 function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: boolean, late: number, first: number, upright: number) {
-  const up = e[5] / Math.hypot(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */, k = low * (1 - seg(Math.hypot(e[1], e[9]), .4, .95)), folded = low * seg(up, .05, .5); t -= late; if (folded <= 0 || t <= 0) return;
-  const down = seg(t, 0, .24) * k, sunk = seg(t, .3, 1.1) * (.35 + .4 * r(14)), way = first === 11 ? -1 : 1, slack = seg(t, .3, .7) * k, set = (i: number, v: number, by = down) => { ROW[i] = mix(ROW[i], v, by); };
-  set(0, -.36 - .16 * sunk); set(1, .16 + .5 * sunk + .12 * r(15)); set(2, way * .12 + .4 * ROW[2]); set(3, way * .14 + .5 * ROW[3]); set(4, limp ? .7 : .3 + .3 * sunk);
-  for (const thigh of [11, 13]) { const lead = thigh === first, by = lead ? seg(t, 0, .24) : seg(t, .06, .32); set(thigh, -.08 - .8 * sunk - (lead ? 0 : .1), by * k);
-    // the shins stay along the ground until he is nearly down, whichever way he goes
-    set(thigh + 1, clamp(1.57 - ROW[thigh], .1, 2.35), by * folded); J[thigh === 11 ? RA : LA] = 1.15 * seg(by, .6, 1) * folded * upright; }
-  // hands that were pressed to the wound slide off it
-  for (const s of [-1, 1]) { const o = s < 0 ? 5 : 8; set(o, -.1 - .5 * sunk - .15 * r(16 + s), slack); set(o + 1, s * (.14 + .12 * r(18 + s)), slack); set(o + 2, -.3 - .3 * r(20 + s), slack); }
+  const up = e[5] / Math.hypot(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */; t -= late; if (low <= 0 || t <= 0) return;
+  const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), tilt = Math.acos(clamp(up, -1, 1)), way = first === 11 ? -1 : 1, set = (i: number, v: number, by: number) => { ROW[i] = mix(ROW[i], v, by); };
+  const down = seg(t, 0, .24) * low, sunk = seg(t, .16, .62) * (.7 + .3 * r(14)), back = seg(-pitch, 0, .3);
+  // how far the shoulders are ahead of the capsule, and round which shoulder he goes over
+  const ahead = .95 * (1 - tilt / 1.57) * seg(t, .2, .5), turn = clamp(way + 8 * side, -1, 1) * Math.sin(Math.PI * clamp((tilt + .25 * seg(t, .22, .6)) / 1.5, 0, 1)) * (.2 + .5 * back) * (1 - seg(Math.abs(side), 0, .7)), bow = (.14 + (.42 + .2 * r(15)) * sunk) * (1 - seg(tilt, .25, 1));
+  set(0, -.36 - .16 * sunk, down); set(1, pitch + bow + ahead * pitch, down); set(2, way * .12 + turn + .4 * ROW[2], down); set(3, .7 * side + way * .1 + .5 * ROW[3] + 1.2 * turn + ahead * side, down); set(4, (limp ? .8 : .35 + .45 * sunk) * (1 - .6 * back * seg(tilt, .5, 1.1)), down);
+  for (const thigh of [11, 13]) { const lead = thigh === first, by = (lead ? seg(t, 0, .24) : seg(t, .06, .32)) * low; set(thigh, pitch * (1 + .3 * back) - .08 - .3 * sunk - (lead ? 0 : .12), by);
+    set(thigh + 1, clamp(1.57 - ROW[thigh], .1, 2.55), by); J[thigh === 11 ? RA : LA] = 1.15 * seg(by, .6, 1) * upright * (1 - seg(tilt, .5, 1)); }
+  // one hand stays on the wound a while longer, the other falls and feels for the ground on the side he goes to
+  const fore = pitch + bow + ahead * pitch;
+  for (const s of [-1, 1]) { const o = s < 0 ? 5 : 8, props = s === way || limp, slack = (props ? seg(t, .18, .42) : seg(t, .5, .85)) * low;
+    set(o, props && !limp ? -fore - .25 + .55 * back : clamp(-fore, -1.1, .35) - .1, slack); set(o + 1, s * (.12 + .1 * r(18 + s) + (props ? .3 : .12) * seg(tilt, .15, .7)), slack); set(o + 2, props ? -.2 : -.35 - .3 * r(20 + s), slack); }
 }
 /** In the jaws of a warg: down on one knee or dragged over by the arm, thrown about by every jerk, and let go of again when it tears. */
 export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) { clenched(e, f, tick, seed); ripped(f, tick); }
@@ -149,7 +154,8 @@ export function lastBreath(e: ArrayLike<number>, t: number, seed: number, w: Las
 }
 
 /** How far to raise the hips so that whichever comes first, a knee, a boot, the chest or the head, meets the floor and does not go through it. `root` carries the scale of the body, and is itself lifted while a warg has hold of it. */
-export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, weight: number, /** in the jaws of a warg */ held?: Fate, tick = 0) {
+export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, /** seconds since the blow */ t: number, /** where the battle has his soles */ soles: number, /** in the jaws of a warg */ held?: Fate, tick = 0) {
+  const begun = seg(t, 0, .15) * (1 - seg(soles - floor, .2, .6)), stands = Math.abs(root.elements[5]) / K, weight = begun * seg(stands, .03, .71);
   joint(HIPS, root, 0, pelvis, 0, P[TP], P[TY], P[TR]); let legs = 9, trunk = 9; const m = held?.maul, loose = m ? seg(tick, held!.off ? held!.tick : m.from + WRING, (held!.off ? held!.tick : m.from + WRING) + 18) : 1;
   const low = (m: THREE.Matrix4, x: number, y: number, z: number, thick: number) => { const e = m.elements; return e[1] * x + e[5] * y + e[9] * z + e[13] - thick * K; };
   for (const s of [-1, 1]) {
@@ -159,6 +165,8 @@ export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number
   }
   trunk = Math.min(trunk, low(HIPS, 0, .3, 0, .13), low(HIPS, 0, 0, 0, .12), low(HIPS, 0, .74, .02, .13));
   const up = Math.max(.35, root.elements[5] / K), by = (floor - legs) * weight, to = Math.max(by, floor - trunk > by ? Math.min(.25 * K, floor - trunk) : by);
+  // half over he would hang in the air by the capsule he tips with: he goes down with it
+  root.elements[13] -= Math.max(0, Math.min(legs, trunk) + to * Math.min(1, stands / up) - floor - .07 * K * (1 - seg(stands, 0, .4))) * begun * loose * (1 - seg(stands, .8, .97));
   // as long as it is dragged about it is only kept out of the ground, not set down on it, and straight up: along the spine it would slide away from the jaws
   if (loose < 1) root.elements[13] += Math.max(0, floor - legs, to) * seg(tick, m!.from, m!.from + 8) * (1 - loose);
   return to * loose / up / K;
