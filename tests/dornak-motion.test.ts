@@ -178,3 +178,10 @@ test('dead it lies on its cheek, and no board of the platform goes through its b
   }
   if (process.env.SHOW) console.log('up', up.toFixed(2), 'deep', deep.toFixed(2)); assert.ok(deep > .6, `a board comes within ${deep.toFixed(2)} m of its spine`);
 });
+
+test('the ram goes through it from behind: the rump is up before the shoulders are half way, and the head comes last', async () => {
+  const s = await doing('ram'), hit = Math.round(120 + LANDS * DEED.ram), at = (n: string, t: number) => { s.draw(t); return s.joint(n); }, mid = hit - 12;
+  const part = (n: string, k: 'y' | 'z', t: number) => (at(n, t)[k] - at(n, 120 + Math.round(.34 * DEED.ram))[k]) / (at(n, hit)[k] - at(n, 120 + Math.round(.34 * DEED.ram))[k]);
+  const rump = part('pelvis', 'y', mid), chest = part('chest', 'z', mid), head = at('chest', mid).z - at('head', mid).z - at('chest', hit).z + at('head', hit).z;
+  if (process.env.SHOW) console.log('rump', rump.toFixed(2), 'chest', chest.toFixed(2), 'head behind', head.toFixed(2)); assert.ok(rump > chest + .2, `rump ${rump.toFixed(2)}, chest ${chest.toFixed(2)}`); assert.ok(head > .05, `the head is ${head.toFixed(2)} m behind`);
+});
