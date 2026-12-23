@@ -226,6 +226,14 @@ export class AnimalMotion {
       const closing = grip || action.result !== 'windup' ? push : s(phase, 0, .21);
       ahead = active * fade * (closing * clamp(gap - 1.46, -.66, .08) + pin * clamp(gap - 1.23, -.34, .42));
       const t = grip ? grip.age : action.result === 'windup' ? -99 : elapsed;
+      // It pulls up short of its opponent. A paw comes down where the body is held back to, not where the run would have put it.
+      const back = this.held(r!, b.slot, action, tick);
+      for (let i = 0; i < 4; i++) {
+        const q = travel.paw[i], was = this.held(r!, b.slot, action, tick - q.since * HZ), by = q.air < 0 ? was : was + (back - was) * s(q.air, 0, 1);
+        const w = i < 2 ? s(t, 0, 18) : step(t, i * 9 - 8, i * 9 + 6);
+        air *= i < 2 ? 0 : 1;
+        move(i, by * (1 - w), .05);
+      }
       // The hind paws walk up behind the pinned body and back again on release.
       for (let i = 2; i < 4; i++) { const w = step(t, i * 9 - 8, i * 9 + 6) * (grip ? 1 : 0); move(i, clamp(gap0 - 1.32, -.3, .3) * w * fade, .07); }
     }
@@ -267,6 +275,18 @@ export class AnimalMotion {
     return stamp;
   }
 
+  /** How far the bear's body is held back from its own path as it closes in, at any tick up to the blow. */
+  private held(r: Recording, slot: number, e: Exchange, at: number) {
+    let t = e.result === 'windup' ? at : Math.min(at, e.tick);
+    // The recorded swing can end up to a frame before the blow.
+    for (let i = 0; i < 4 && t > 0; i++, t--) {
+      const fi = frameAt(r, t);
+      if (!pose(r, slot, t, fi, self) || !pose(r, e.to, t, fi, other)) return 0;
+      if (Math.floor(self[8] + .001) === ANIM.strike) return s(self[8] - ANIM.strike, 0, .21) * clamp(Math.hypot(other[0] - self[0], other[2] - self[2]) - 1.46, -.66, .08);
+      if (at < e.tick - 4 && e.result !== 'windup') return 0;
+    }
+    return 0;
+  }
   apply(mesh: AnimalModel, k: Animal, b: BodyMeta, a: Float32Array, floor: number,
     tick: number, seed: number, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], gore: boolean) {
     const dog = k === 'dog', live = !!b.animal && b.slot >= 0 && !!r?.frames.length && !!idx, rig = this.rig(k, mesh), side = seed < .5 ? 1 : -1;
@@ -376,7 +396,7 @@ export class AnimalMotion {
         hop[i * 2] += off[o] * sway; hop[i * 2 + 1] += off[o + 2] * sway;
       }
     }
-    for (let i = 0; i < 4; i++) { const o = TRUNK + i * PAW + 1; now[o] = Math.max(now[o], Math.min(rig.hip * .2, Math.hypot(hop[i * 2], hop[i * 2 + 1]) * .4)); }
+    for (let i = 0; i < 4; i++) { const o = TRUNK + i * PAW + 1; now[o] = Math.max(now[o], Math.min(rig.hip * .2, Math.hypot(hop[i * 2], hop[i * 2 + 1]) * (down === undefined ? .4 : .26))); }
   }
   private bite(rig: BeastRig, q: DogPose | undefined, phase: number, drive: number, active: number, pull: number, held: number, shake: number) {
     if (q) {

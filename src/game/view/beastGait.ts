@@ -30,13 +30,15 @@ const landAt = (kind: Beast, leg: number, g: number) => {
 };
 
 // State of one animal: x z yaw | velocity | turning | gait | phase of the stride | pull (speeding up) |
-// then for each paw: phase, in the air, phase at lift-off, x z of the last spot, x z of the next.
-const HEAD = 9, LEG = 7, SIZE = HEAD + 4 * LEG;
+// then for each paw: phase, in the air, phase at lift-off, x z of the last spot, x z of the next, seconds since it last came down.
+const HEAD = 9, LEG = 8, SIZE = HEAD + 4 * LEG;
 const PX = 0, PZ = 1, YAW = 2, VX = 3, VZ = 4, SPIN = 5, GAIT = 6, PHASE = 7, PULL = 8;
 const EVERY = 64;
 /** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
 const TURN = 7.3;
-export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number }[] }
+/** Share of what is left of a turn that is made from one recorded frame to the next. A heavy body comes round slowly and ignores a wobble. */
+const COME: Record<Beast, number> = { dog: .55, bear: .24 };
+export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** seconds since it last came down */ since: number }[] }
 
 export class PawTrack {
   private s = new Float64Array(SIZE);
@@ -46,7 +48,7 @@ export class PawTrack {
   /** Which paws stood in the last picture, one bit each. */
   stood = 15;
   private origin?: Frame;
-  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0 })) };
+  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, since: 0 })) };
   private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number;
   constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number) { this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; }
 
@@ -62,14 +64,14 @@ export class PawTrack {
     s[PX] = x; s[PZ] = z; s[YAW] = yaw; s[PHASE] = this.seed;
     for (let i = 0; i < 4; i++) {
       const o = HEAD + i * LEG;
-      this.spot(s, i, x, z, yaw, 0, o + 3);
+      this.spot(s, i, x, z, yaw, 0, o + 3); s[o + 7] = 9;
       s[o + 5] = s[o + 3]; s[o + 6] = s[o + 4];
       s[o] = Math.min(.6, frac(this.seed - landAt(this.kind, i, 0)));
     }
   }
   /** Moves the state on by `dt` seconds, the body going in a straight line to x, z. Rates are read once at the start, so part of a step lies exactly on the way to the whole. */
   private advance(s: Float64Array, x: number, z: number, yaw: number, dt: number) {
-    const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]), -TURN * dt, TURN * dt);
+    const x0 = s[PX], z0 = s[PZ], dx = x - x0, dz = z - z0, step = Math.hypot(dx, dz), turn = clamp(turnBy(yaw - s[YAW]) * COME[this.kind], -TURN * dt, TURN * dt);
     if (step > 1.2 || dt > .5) { this.settle(s, x, z, yaw); return; }
     const v = Math.hypot(s[VX], s[VZ]), g = s[GAIT], duty = dutyAt(this.kind, g), size = this.hip, slow = 1 - ss(v, .12, .4);
     const stride = strideAt(this.kind, v, g), rate = v > .06 ? v / stride : 0;
@@ -114,6 +116,7 @@ export class PawTrack {
         }
       }
       let left = dt, phase = s[o];
+      s[o + 7] += dt;
       // At most one lift and one landing fit in a step.
       for (let turnover = 0; turnover < 2 && left > 0; turnover++) {
         const goal = s[o + 1] ? 1 : Math.max(phase, lift), need = r > 0 ? (goal - phase) / r : goal > phase ? Infinity : 0;
@@ -123,7 +126,7 @@ export class PawTrack {
         if (s[o + 1]) {
           now(u * dt);
           this.spot(s, i, x0 + dx * u, z0 + dz * u, yaw0 + turn * u, half, o + 3);
-          s[o + 1] = 0; phase = 0;
+          s[o + 1] = 0; phase = 0; s[o + 7] = left;
         } else {
           s[o + 1] = 1; phase = Math.min(goal, .9); s[o + 2] = phase;
           r = Math.max(r, (1 - phase) * least);
@@ -183,6 +186,7 @@ export class PawTrack {
     out.side = s[VX] * cos - s[VZ] * sin;
     for (let i = 0; i < 4; i++) {
       const o = HEAD + i * LEG, w = out.paw[i];
+      w.since = s[o + 7];
       if (s[o + 1]) {
         const q = clamp((s[o] - s[o + 2]) / (1 - s[o + 2]), 0, 1), e = q * q * (3 - 2 * q);
         w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0;

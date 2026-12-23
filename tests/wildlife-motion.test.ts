@@ -272,3 +272,29 @@ test('the bear comes down gradually when its attack is cut short',async()=>{
     assert.ok(j<.15,'stopped at '+(stop-300)+': '+j);
   }
 });
+
+test('the bear keeps its hind legs under it as it pulls up to strike',async()=>{
+  for(const foe of ['scout','squad','zombies'] as const){
+    const s=await stage('bear',fight('bear',foe)),rig=s.motion.rig('bear',s.mesh),{id}=rig;
+    const hits=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='hit'&&e.tick<(s.idx.down.get(s.b.id)??Infinity)).slice(0,4);
+    assert.ok(hits.length);
+    for(const hit of hits)for(let t=hit.tick-14;t<=hit.tick+4;t++){
+      s.draw(t);
+      for(const side of ['L','R']){
+        const hip=rig.at[id['thigh'+side]],paw=rig.at[id['pad'+side]];
+        assert.ok(hip.y>rig.hip*.8 && Math.abs(paw.z-hip.z)<rig.hip*.78,`${foe}, ${t-hit.tick} ticks from the blow at ${hit.tick}: hip ${hip.y.toFixed(2)} up, paw ${(paw.z-hip.z).toFixed(2)} ahead`);
+      }
+    }
+  }
+});
+
+test('a bear comes round heavily and ignores a wobble in its heading',async()=>{
+  // Thirty degrees to one side and back within a fifth of a second, then right round to the other side at once.
+  const s=await stage('bear',path('bear',500,t=>[t*.02,0,t>=300&&t<312?.52:t>=400?-1.6:0]));
+  let wobble=0,last=0,fast=0;
+  for(let t=290;t<500;t++){const {yaw}=s.steps(t);if(t<400)wobble=Math.max(wobble,Math.abs(yaw));if(t>400)fast=Math.max(fast,Math.abs(yaw-last)*HZ);last=yaw}
+  assert.ok(fast<7.4 && Math.abs(last+1.6)<.05,'it gets there: '+last);
+  const quick=s.steps(406).yaw;
+  assert.ok(quick>-1.1,'not in a tenth of a second: '+quick);
+  assert.ok(wobble<.4,'wobble '+wobble);
+});
