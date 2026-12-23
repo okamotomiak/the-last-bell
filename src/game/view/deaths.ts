@@ -8,7 +8,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recording.ts';
 import { BACK, FACE } from './fall-data.ts';
-import { HURLED, WRING, fateAt, type Fate } from './gore.ts';
+import { BITE, HURLED, WRING, fateAt, type Fate } from './gore.ts';
 import { wring } from './bites.ts';
 import { kneels, SUNK, tornOff } from './creatureLimbs.ts';
 import { joint } from './engines.ts';
@@ -167,7 +167,7 @@ const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 
 /** With a broken neck they come to rest half turned. Whoever goes over on one side rolls on towards the back or the face, or an arm would be left up in the air with nothing under it. */
 export function halfTurned(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
-  if (f.neck === undefined) return; const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
+  if (f.neck === undefined || f.neck === f.landed /* he comes to lie as he fell, and an arrow in his back stays where it is */) return; const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
   J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + (f.flung ? 0 /* he turns over and over, and would flop from side to side */ : ROLL) * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
 }
 const ROLL = 1.1;
@@ -178,7 +178,7 @@ export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: numbe
   // the way round that lets it down to just above the ground, whichever side the body lies on
   const side = -way * e[1] / k, top = Math.atan2(up, side), over = Math.max(-.9, Math.min(.9, top - 1.25 * Math.sign(top))) * Math.min(1, Math.abs(up) * 1.8) * Math.min(1, Math.hypot(up, side) * 1.4);
   const low = Math.max(0, -side - .15) * (1 - Math.abs(over)), jerk = .42 * Math.sin(late * .45) * Math.exp(-late / 8); // on its side, the head can only sink to the ground
-  NECK.by = by; NECK.yaw = by * way * over; NECK.roll = by * way * (1.35 * (1 - .55 * low) - jerk); NECK.turn = by * way * (.75 - .55 * up + .8 * jerk); return NECK;
+  NECK.by = by; NECK.yaw = by * way * over; NECK.roll = by * way * ((1.35 + (twice ? .5 * seg(n, 25, 29) : 0) /* past square, so that it is seen at once */) * (1 - .55 * low) - jerk); NECK.turn = by * way * (.75 - .55 * up + .8 * jerk); return NECK;
 }
 
 interface Rest { down: number; read: number; at?: number }
@@ -235,7 +235,7 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
     if (!dies(e, who)) continue;
     const type = who!.type, rate = .9 + .2 * hash(e.tick, slot!), bear = type === 'zombear', big = type === 'troll' || bear, beast = type === 'dornak', part = ix.wounds.get(e.id)?.findLast(w => w.last)?.part;
     // nobody cries out who is hit on the head, or has none left. A club is seen to touch a little after its blow counts
-    const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : e.tick;
+    const f = gore ? fateAt(r, e.id, b) : undefined, cry = f?.flung ? f.tick : f?.maul && !f.maul.dog ? e.tick + BITE : e.tick;
     if (cry > a && cry <= b && part !== 'head' && !f?.burst && f?.off !== 'head') out.push(beast ? { e, name: 'roar', vol: 1, rate: .42 } : { e, name: bear ? 'gasp' : type === 'orc' || big ? 'grunt' : type === 'zombie' ? 'groan' : 'cry', vol: big ? 1 : .6, rate: bear ? .85 : big ? .55 : type === 'archer' ? rate * 1.3 : rate });
     if (beast) continue; // its fall is an event of its own
     const bare = bear && f?.off === 'head', at = f?.flat ? undefined : lands(r, e.id, gore); if (at === undefined) continue;
@@ -248,7 +248,9 @@ export function deathSounds(r: Recording, a: number, b: number, gore = false) {
 /** Someone with a voice, on dry land. */
 export const dies = (e: SimEvent, who?: { kind: string; type?: string; animal?: string }) => e.type === 'down' && who?.kind === 'unit' && !who.animal && who.type !== 'golem' && who.type !== 'warg' && !WET.test(e.inferred ?? '');
 /** A club is faster than what it hits: the body goes with it for a moment, instead of the club passing through. Metres along the blow. */
-export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * (f.hung ? seg(t, -1, 5) : seg(t, 1, 6) /* it shows him going down a tick or two late, and he must not start with a jump */) * (1 - seg(t, 8, 44)) : 0; }
+export function shoved(f: Fate, tick: number) { const t = tick - f.tick; return f.flung ? (f.hung ? .35 + .45 * hash(f.tick, 31) : .5) * (f.hung ? seg(t, -1, 5) : seg(t, 0, 4)) * (1 - seg(t, 8, 44)) : 0; }
+/** And sideways, the way the club goes round, for as long as it is at him. Metres. */
+export const swept = (f: Fate, tick: number) => f.flung && !f.hung ? .5 * seg(tick - f.tick, 0, 5) * (1 - seg(tick - f.tick, 8, 50)) : 0;
 /** What a hanging log hits goes over at once, chest first and the boots behind, until the battle has them that far over itself. Radians. */
 export const bowled = (f: Fate, tick: number) => f.hung ? .85 * seg(tick - f.tick, -1, 8) * (1 - seg(tick - f.tick, 12, 30)) : 0;
 /** A club takes him round with it the way it swings: once about his own length while he is in the air, so that he comes down just as the battle has him. Radians. */
@@ -268,6 +270,8 @@ const ROLLED = () => [
   [[LX, -2.4], [LZ, .5], [LE, -.5], [RZ, -.3], [RE, -.2], [RH, -.45], [RK, .8], [TY, -.35], [TR, -.12]],
 ] as const;
 export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
+  // an arm a rock has broken is folded in under it: one that lies clear of it has nothing to break on
+  if (f.slow === ROCK && f.pressed !== undefined) for (const right of [true, false]) if (f.broken[right ? 'armR' : 'armL'] === f.pressed) { const k = seg(tick, f.pressed - 1, f.pressed + 11), s = right ? -1 : 1; for (const [i, v] of [[right ? RX : LX, -.3], [right ? RZ : LZ, -s * .2], [right ? RE : LE, -1.5], [right ? RY : LY, -s]]) J[i] = mix(J[i], v, k); }
   if (f.slow === 6) { const k = seg(tick - f.tick, 6, 28); for (const [i, v] of ROLLED()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v, k); return; }
   if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
   for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);

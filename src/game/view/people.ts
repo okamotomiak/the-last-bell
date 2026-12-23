@@ -28,7 +28,7 @@ import { fxCloth } from './material.ts';
 import * as aim from './shooting.ts';
 import type { Hold } from './ladder-grips.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
-import { pushOut, stepOver, type Trunks } from './overlog.ts';
+import { pushOut, rideOver, stepOver, type Trunks } from './overlog.ts';
 import { KEEP, STUMPS, TUG, WRING, closed, fateAt, parted, partHeight, type Fate, tossed } from './gore.ts';
 import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
@@ -172,6 +172,8 @@ const shapes = {
     k.geo(lathe([[0.2, 0.52], [0.125, 0.57], [0.115, 0.66]], 10, 0.82), { c: COL.ironL, s: 'iron' }).geo(lathe([[0.122, 0.635], [0.126, 0.665], [0.11, 0.67]], 10, 0.82), { c: COL.bronze, s: 'bronze' }).geo(lathe([[0.228, 0.0], [0.232, 0.075]], 10, 0.79), { c: COL.dark, s: 'skin' }).box(0.09, 0.085, 0.03, { c: COL.bronze, s: 'bronze', at: [0, 0.038, 0.185] }, 0.01);
     k.geo(lathe([[0.112, 0], [0.105, 0.025], [0.07, 0.055], [0.056, 0.13], [0.028, 0.17], [0, 0.175]], 8, 0.22), { c: COL.verdD, at: [0, 0.22, 0.178] }).geo(new THREE.OctahedronGeometry(0.026).scale(1, 1, 0.5), { c: COL.verdD, at: [0, 0.205, 0.185] }); }),
   spaulder: () => kit(k => { for (const x of [-1, 1]) for (let i = 0; i < 3; i++) k.geo(new THREE.SphereGeometry(0.15 - i * 0.012, 8, 3, 0, PI * 2, 0, PI * 0.5), { c: i % 2 ? COL.iron : '#9aa8af', s: 'iron', at: [x * (0.245 + i * 0.035), 0.5 - i * 0.055, 0], r: [0, 0, x * (-0.75 - i * 0.32)] }).geo(new THREE.TorusGeometry(0.15 - i * 0.012, 0.009, 4, 12), { c: i ? COL.ironL : COL.bronze, s: i ? 'iron' : 'bronze', at: [x * (0.245 + i * 0.035), 0.5 - i * 0.055, 0], r: [PI / 2, x * (-0.75 - i * 0.32), 0] }); }),
+  /** The open cap the scanned footmen wear, for when it comes off. */
+  skullcap: () => kit(k => k.geo(lathe([[0.121, 0.15], [0.123, 0.2], [0.1, 0.27], [0.052, 0.312], [0.0, 0.325]], 10), { c: COL.ironL, s: 'iron' }).geo(lathe([[0.121, 0.15], [0.131, 0.152], [0.131, 0.178], [0.121, 0.182]], 10), { c: COL.iron, s: 'iron' }).box(0.022, 0.075, 0.014, { c: COL.iron, s: 'iron', at: [0, 0.135, 0.126] }, 0.004)),
   greatHelm: () => kit(k => { k.geo(lathe([[0.15, -0.05], [0.168, 0.02], [0.178, 0.12], [0.17, 0.215], [0.14, 0.29], [0.07, 0.335], [0, 0.345]], 10), { c: '#9fadb4', s: 'iron' }).box(0.25, 0.026, 0.03, { c: '#141110', at: [0, 0.158, 0.163] }, 0.004).box(0.036, 0.36, 0.026, { c: COL.bronze, s: 'bronze', at: [0, 0.12, 0.178], r: [-0.06, 0, 0] }, 0.006).box(0.28, 0.026, 0.02, { c: COL.bronze, s: 'bronze', at: [0, 0.187, 0.165] }, 0.005).geo(new THREE.TorusGeometry(0.166, 0.011, 4, 12), { c: COL.bronze, s: 'bronze', at: [0, -0.02, 0], r: [PI / 2, 0, 0] }); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.box(0.013, 0.013, 0.02, { c: '#141110', at: [s * (0.05 + (i % 3) * 0.028), 0.06 + Math.floor(i / 3) * 0.035, 0.169 - (i % 3) * 0.012] }, 0.002);
     k.pole(0.02, 0.028, 0.07, 6, { c: COL.bronze, s: 'bronze', at: [0, 0.37, -0.02] }); for (let i = 0; i < 6; i++) { const a = -0.35 + i * 0.42, r = 0.2; k.box(0.05, 0.17 - i * 0.008, 0.1, { c: i % 2 ? COL.chalk : COL.verd, at: [0, 0.3 + Math.cos(a) * r, -0.03 - Math.sin(a) * r], r: [-a, 0, 0] }, 0.02); } }),
   cuisse: () => kit(k => k.geo(lathe([[0.085, -0.42], [0.094, -0.3], [0.112, -0.1], [0.108, 0.03]], 8), { c: '#93a1a8', s: 'iron' }).geo(new THREE.SphereGeometry(0.092, 7, 5).scale(1, 1, 1.05), { c: '#a9b7be', s: 'iron', at: [0, -0.41, 0.018] }).geo(new THREE.TorusGeometry(0.09, 0.008, 4, 9), { c: COL.bronze, s: 'bronze', at: [0, -0.33, 0.005], r: [PI / 2, 0, 0] })),
@@ -1234,21 +1236,21 @@ export class PeopleArt {
     const all = this.killers.get(id); if (!all) return;
     // logs lie along any of their sides, and decks have one thin one
     const long = d.indexOf(Math.max(...d)), thin = d.indexOf(Math.min(...d)), s = (long + 1) % 3, u = (long + 2) % 3, flat = d[thin] * 2.5 < d[0] + d[1] + d[2] - d[long] - d[thin];
-    for (const w of all) { if (w.tick > tick) break; if (w.part === 'head' && rock && closed(fateAt(r, w.id, w.tick))) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = rock ? Math.atan2(hit.z, hit.x) : Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
+    for (const w of all) { if (w.tick > tick) break; const f = fateAt(r, w.id, tick), from = !f?.flat ? w.tick : rock ? f.pressed ?? Infinity : f.slow ? w.tick + 6 : w.tick; if (tick < from /* not before it is on them */ || w.part === 'head' && rock && closed(f)) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w, from), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
       for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 34); i++) {
         // one cluster of drops for each of them, thick in the middle
-        const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = (rock && i % 3 ? hash(c, 1) * 6.283 : turned) + (hash(k, 1) - .5) * (rock ? 1.5 * far : 6.28), y = rock ? clamp(hash(c, 2) - .5 + (hash(k, 2) - .5) * .9 * far, -.5, .5) : clamp(part + (hash(k, 2) - .5) * .8 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
-        if (rock) PW.copy(DV.set(Math.cos(a), y * 1.6, Math.sin(a)).normalize()).multiplyScalar(d[0] * .96);
+        const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = turned + (hash(k, 1) - .5) * 6.28, y = clamp(part + (hash(k, 2) - .5) * .8 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
+        if (rock) { const lump = i % 3; DV.copy(hit).normalize(); for (let n = 0; n < 3; n++) DV.setComponent(n, DV.getComponent(n) + (lump ? .8 * (hash(c, 1 + n) - .5) : 0) + (hash(k, 4 + n) - .5) * .9 * far); PW.copy(DV.normalize()).multiplyScalar(d[0] * .96); } // round where it touched
         else if (flat) { const face = i % 2 ? 1 : -1; for (let n = 0; n < 3; n++) PW.setComponent(n, n === thin ? d[n] * face * .51 : d[n] * clamp(hit.getComponent(n) / d[n] + (hash(k, 4 + n) - .5) * .4 * far, -.46, .46)); DV.set(0, 0, 0).setComponent(thin, face); }
         else { DV.set(0, 0, 0).setComponent(s, Math.cos(a)).setComponent(u, Math.sin(a)); PW.copy(DV).multiplyScalar(d[s] * .97).setComponent(long, y * d[long]); }
         QW.setFromUnitVectors(ZF, DV); this.b.stain.put(M3.compose(p, q, SV.setScalar(1)).multiply(PRESS.compose(PW, QW, SV.set(size, size * (rock ? 1 : 1.9), .012))));
       } }
   }
   /** Where whoever it was stood when it hit them, seen from the thing itself. Logs and decks are measured by their whole length. */
-  private touched(r: Recording, w: Wound) {
-    let at = this.spots.get(w); if (at) return at; const ix = indexOf(r), a = ix.slot.get(w.by), b = ix.slot.get(w.id), fi = frameAt(r, w.tick);
-    this.spots.set(w, at = new THREE.Vector3()); if (a === undefined || b === undefined || !pose(r, b, w.tick, fi, SPOT)) return at;
-    at.set(SPOT[0], SPOT[1], SPOT[2]); if (pose(r, a, w.tick, fi, SPOT)) at.sub(O.set(SPOT[0], SPOT[1], SPOT[2])).applyQuaternion(QW.set(SPOT[3], SPOT[4], SPOT[5], SPOT[6]).invert()); return at;
+  private touched(r: Recording, w: Wound, tick: number) {
+    let at = this.spots.get(w); if (at) return at; const ix = indexOf(r), a = ix.slot.get(w.by), b = ix.slot.get(w.id), fi = frameAt(r, tick);
+    this.spots.set(w, at = new THREE.Vector3()); if (a === undefined || b === undefined || !pose(r, b, tick, fi, SPOT)) return at;
+    at.set(SPOT[0], SPOT[1], SPOT[2]); if (pose(r, a, tick, fi, SPOT)) { at.sub(O.set(SPOT[0], SPOT[1], SPOT[2])); if (tick > w.tick) at.y = Math.min(at.y, -.15); /* it lies on them */ at.applyQuaternion(QW.set(SPOT[3], SPOT[4], SPOT[5], SPOT[6]).invert()); } return at;
   }
   private spots = new WeakMap<Wound, THREE.Vector3>();
   /** Arrows standing in a shield. */
@@ -1375,12 +1377,13 @@ export class PeopleArt {
     this.put('stump', joint(M3, LOOSE, 0, 0, 0, PI).scale(SV.setScalar(lost.startsWith('arm') ? 1.45 : 1.2)), null);
     pen.r = red; pen.g = green; pen.b = blue; pen.heat = heat; pen.ghost = ghost;
   }
-  /** A broken limb lies turned about the break, flat along the ground, with the bone through the skin. m is the lower part, upper the part it hangs from. */
-  private snapped(m: THREE.Matrix4, upper: THREE.Matrix4, y: number, since: number, key: number, /** which leg, of someone whose legs broke as they came down on them: one shin is folded right round and the other a third as far */ side = 0) {
+  /** A broken limb lies turned about the break, flat along the ground. m is the lower part, upper the part it hangs from. */
+  private snapped(m: THREE.Matrix4, upper: THREE.Matrix4, since: number, key: number, /** which leg, of someone whose legs broke as they came down on them: one shin is folded right round and the other a third as far */ side = 0) {
     const e = m.elements, x0 = e[12], y0 = e[13], z0 = e[14], worst = hash(key - side, 1) < .5 ? -1 : 1, u = upper.elements, turn = (side ? Math.sign(side * (e[4] * u[2] - e[6] * u[0])) : hash(key, 1) < 0.5 ? -1 : 1) * (side ? side === worst ? 2.15 : -.78 : 1.15 + hash(key, 2) * 1.1) * ease(since / 9);
     m.premultiply(M3.makeRotationY(turn)).setPosition(x0, y0, z0);
-    joint(M3, upper, 0, y, 0, 0.5 - hash(key, 3), 0, 0.7 - hash(key, 4) * 1.4); this.put('shard', M3, null);
   }
+  /** The bone that comes through where a limb is broken. */
+  private shard(upper: THREE.Matrix4, y: number, key: number) { joint(M3, upper, 0, y, 0, 0.5 - hash(key, 3), 0, 0.7 - hash(key, 4) * 1.4); this.put('shard', M3, null); }
   /** What the next person drawn has of a ladder that is carried. */
   grasp: Hold | undefined;
   // What follows is kept out of draw: past a certain size a browser no longer speeds a function up, and draw is close to it.
@@ -1656,6 +1659,7 @@ export class PeopleArt {
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
     if (m && !m.dog) haulIn(R0, PV, pelvis, fate!, this.jaws.get(m.by), w.stance.hauled, tick, K);
+    if (fate?.slow === 6 && this.logs?.n) rideOver(R0, PV, this.logs, K);
     let gait: Gait | undefined, solved = false; const hauling = !!bar && code === ANIM.carry && type === 'ladder', load = hauling ? (this.grasp?.shoulder ?? 0) > .5 ? LOADS.shoulder : LOADS.ladder : type !== 'villager' ? undefined : code === ANIM.carry ? LOADS.sack : code === ANIM.water ? LOADS.bucket : undefined;
     // A body in two halves has nothing left to stride with.
     // the last stride leaves a falling body soon, or it would push the boots into the ground
@@ -1793,7 +1797,7 @@ export class PeopleArt {
     gait?.hang(M1, 'head', PV, 'chest');
     if (lost === 'head') {
       joint(M2, PV, 0, 0.6, 0.01); if (actor) { actor.bone(1, SHUT.copy(M2).scale(SV.setScalar(1e-3))); M2.scale(SV.setScalar(1.25)); } this.raw(M2);
-      this.severed(M1, fate!, 1.5 * K, K); if (fate!.burst) { this.chunks(fate!, 9, 1.55 * K); if (actor && HATS.has(L.head)) this.put(L.head, M1, L.H, j); } // the scanned head has its helmet grown on: an empty one is a shape of its own
+      this.severed(M1, fate!, 1.5 * K, K); if (fate!.burst) { this.chunks(fate!, 9, 1.55 * K); if (actor && HATS.has(L.head)) this.put(L.head === 'helm' ? 'skullcap' : L.head, M1, L.H, j); } // the scanned head has its helmet grown on: an empty one is a shape of its own
     } else if (actor) actor.bone(1, M1);
     if (!actor) {
       if (lost === 'head' && fate?.burst) { if (HATS.has(L.head)) this.put(L.head, M1, L.H, j); }
@@ -1907,8 +1911,9 @@ export class PeopleArt {
       else if (actor) actor.bone(r ? 4 : 8, M1);
       else this.put(L.limbs?.[0] ?? 'thigh', M1, L.L, j);
       const leg = r ? 'legR' : 'legL', arm = r ? 'armR' : 'armL', shin = lost === leg || this.torn(leg), sleeve = lost === arm || this.torn(arm); if (solved && !grip) M2.copy(LEG[r ? 0 : 1].shin); else { joint(M2, M1, 0, -0.41, 0, knee); gait?.hang(M2, r ? 'shR' : 'shL', M1, r ? 'thR' : 'thL'); }
-      this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (shin) { this.sever(M2, !!actor, leg); if (!actor && fate) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, -0.39, tick - fate.broken[leg]!, fate.tick + s, fate.broken[leg] === fate.landed ? s : 0);
-      if ((down || flop > .01) && floor !== undefined && this.logs?.n && !halved && !shin) { pushOut(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, this.logs, w.clear, r ? 0 : 1, K, Math.min(ticks, dt * 60), jumped); if (actor) actor.bone(r ? 4 : 8, M1); }
+      this.marks(leg, 0, M1, -0.1, -0.34, 0.088); if (shin) { this.sever(M2, !!actor, leg); if (!actor && fate) this.severed(M2, fate!, 0.5 * K, K); } else if (fate && tick >= fate.broken[leg]!) this.snapped(M2, M1, tick - fate.broken[leg]!, fate.tick + s, fate.broken[leg] === fate.landed ? s : 0);
+      if ((down || flop > .01) && floor !== undefined && this.logs?.n && !halved && !shin) { pushOut(M1, M2, solved && !grip ? LEG[r ? 0 : 1] : undefined, this.logs, w.clear, r ? 0 : 1, K, Math.min(ticks, dt * 60), jumped, fate?.slow === 6 && fate.pressed !== undefined ? seg(tick, fate.pressed - 9, fate.pressed - 4) : 0); if (actor) actor.bone(r ? 4 : 8, M1); }
+      if (fate && !shin && tick >= fate.broken[leg]!) this.shard(M1, -.39, fate.tick + s); // where a log has pushed the leg to by now
       if (halved && actor) { HALF[r ? 1 : 3].copy(M2); actor.shin(r, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.setScalar(1e-3)), 0); }
       else if (actor) actor.shin(r, M2, r ? P[RA] : P[LA], solved && !grip && !shin ? LEG[r ? 0 : 1] : undefined);
       else this.put(L.limbs?.[1] ?? 'shin', M2, L.L, j);
@@ -1970,7 +1975,7 @@ export class PeopleArt {
       const bare = !!actor && sleeve; if (bare) { joint(M3, M1, 0, -0.02, 0).scale(SV.setScalar(1.5)); this.raw(M3, arm); M1.scale(SV.setScalar(1e-3)); }
       if (actor) actor.bone(r ? 2 : 6, M1);
       else this.put(L.limbs?.[2] ?? 'upper', M1, L.S, j);
-      this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (share && swing) { swing.hang(M2, r ? 'faR' : 'faL', M1, r ? 'uaR' : 'uaL', share); if (settling === 1) w.arms[r ? 4 : 9] = bendOf(M1, M2); /* the next thing the hands do sets out from the elbow as drawn */ } if (sleeve && !bare) { this.sever(M2, false, arm); if (fate) this.severed(M2, fate, 1.15 * K, K); } else if (!bare && fate && tick >= fate.broken[arm]!) this.snapped(M2, M1, -0.25, tick - fate.broken[arm]!, fate.tick + s + 7);
+      this.marks(arm, 0, M1, -0.06, -0.22, 0.075); joint(M2, M1, 0, -0.27, 0, bend); if (share && swing) { swing.hang(M2, r ? 'faR' : 'faL', M1, r ? 'uaR' : 'uaL', share); if (settling === 1) w.arms[r ? 4 : 9] = bendOf(M1, M2); /* the next thing the hands do sets out from the elbow as drawn */ } if (sleeve && !bare) { this.sever(M2, false, arm); if (fate) this.severed(M2, fate, 1.15 * K, K); } else if (!bare && fate && tick >= fate.broken[arm]!) this.snapped(M2, M1, tick - fate.broken[arm]!, fate.tick + s + 7), fate.slow === ROCK || this.shard(M1, -.25, fate.tick + s + 7);
       if (actor) actor.elbow(r, M2, bend, swing && M1);
       else this.put(L.limbs?.[3] ?? 'fore', M2, L.bare ? FLESH : L.S, L.bare ? 1 : j);
       if (!actor && L.bare && !sleeve) this.put('cuff', M2, L.S, j);
