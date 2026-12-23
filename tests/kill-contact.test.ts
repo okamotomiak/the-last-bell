@@ -104,6 +104,9 @@ test('nobody is pressed flatter than the rock over them has come down', () => {
   const full = thick.get(-10)!; for (let t = 0; t < 88; t++) assert.ok(thick.get(t)! > .95 * full, `pressed to ${thick.get(t)! / full} at ${t} with the rock still ${high(t) - .36} up`);
   assert.ok(thick.get(180)! < (1.1 - f.flat) * full, 'and flat once it lies on him');
   const bones = Object.values(f.broken); assert.ok(bones.length); for (const b of bones) assert.ok(high(b - T) - .36 < .7, `a bone comes through with the rock still ${high(b - T) - .36} up`);
+  // and what runs out along the ground does so then, not at his feet while he stands
+  let out = 0; for (let t = T; t < T + 200 && !out; t++) { s.at(t); const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(_p: number[], sec: number) { if (sec >= 0) out ||= t; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t); }
+  assert.ok(out && high(out - T) - .36 < .7, `blood runs out with the rock still ${high(out - T) - .36} up`);
 });
 test('what a club tears off goes on along its swing, and the blood comes from the shoulder that is seen', () => {
   // it sends the body itself off at 4 to 6 m/s along the blow: what comes loose must not be left behind beside the troll

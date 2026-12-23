@@ -14,8 +14,8 @@ import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
 import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
 
-/** Seconds from the blow of a deck until whoever is under it has folded up on the ground. */
-const SQUEEZED = .4;
+/** Seconds since a rock, a log or a deck came down on whoever is under it, less than none while they are still up: see press in gore.ts. */
+const squeezed = (f: Fate, tick: number) => f.pressed === undefined ? -1 : (tick - f.pressed) / HZ;
 const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
@@ -412,9 +412,9 @@ export class Particles {
           }
         }
       }
-      if (age >= 0 && age < 130 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
-        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat, s = age / HZ - (under && !fate!.slow ? SQUEEZED : 0), y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
-        this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
+      if (age >= 0 && age < 190 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
+        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat, s = under ? squeezed(fate!, tick) : age / HZ, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
+        if (s < 2.17) this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); if (s < 2.17) this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
       }
     }
   }
@@ -433,7 +433,7 @@ export class Particles {
       if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } const wash = (tick - f.tick) / HZ - end.T; if (end.wet && wash > 0) this.splash([end.x, 0, end.z], wash, k, 0.55); }
       if (m?.torn) { const b = ix.slot.get(m.by); if (b !== undefined) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { if (tick > t + 60 || !pose(r, b, t, frameAt(r, t), this.buf)) continue; const q = this.buf, h = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); this.chips([q[0] + Math.sin(h) * 0.95, q[1] + 0.12, q[2] + Math.cos(h) * 0.95], (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); } }
       // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
-      const under = f.flat ? s - (f.slow ? 0 : SQUEEZED) : -1;
+      const under = f.flat ? squeezed(f, tick) : -1;
       if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
       if (!(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { if (f.half) { p[0] += dx * .2; p[2] += dz * .2; } this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
       // the body is not drawn exactly where the battle has it, least of all while it flies: the blood comes from the end that is seen
