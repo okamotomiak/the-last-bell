@@ -2,7 +2,7 @@
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { BearCombat } from './bearCombat.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
-import { UNIT_SPEC, type Piece, isBlade, isBow, label, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, clamp, dist, hash, len, mul, qa, qo, sub, v, wrap, yawQ } from './math.ts';
 import { CELL, RADII, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -119,7 +119,7 @@ export class Units {
   /** Takes someone on while the siege runs. */
   enlist(d: Unit): Person { this.sim.bp.units.push(d); return this.join(d); }
   private join(d: Unit): Person { const S = UNIT_SPEC[d.kind], u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? S.hp, S.hp, isBlade(d.kind), (d.yaw * Math.PI) / 180, d.nameId); u.nerve = 9; u.mem.held = d.held; for (const w of d.wounds ?? []) { this.scar(u, w); this.sim.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); } defenderInit(this, u); return u; }
-  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how }); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); }
+  private scar(u: Person, w: Scar) { u.wounds.push({ part: w.part, how: w.how, ...(w.origin && { origin: w.origin }) }); u.limp = limpOf(u.wounds); u.grip = gripOf(u.wounds, isBow(u.type)); }
   /** Brings a raider in. Used by waves, siege engines and their crews. */
   recruit(type: RaiderType, x: number, z: number, nameId?: string): Person {
     const i = this.spawned++, F = FOLK[type], big = hash(this.sim.bp.seed + i * 17, 1) < F.big, u = this.person(`${type === 'ladder' ? 'ladderman' : type}-${(this.named[type] = (this.named[type] ?? 0) + 1)}`, 'raid', type, x, 0, z, F.hp, F.hp, big, Math.PI, nameId);
@@ -663,10 +663,12 @@ export class Units {
     const chip = u.type === 'golem' && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
     const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
     if (u.b.animal === 'bear') this.bears.interrupted(this, u, by);
-    const attacker = S.body(by)?.animal;
+    const source = S.body(by), attacker = source?.animal;
     const action = attacker ? fittings[attacker].label + (attacker === 'dog' ? ' bit ' : ' mauled ') + name : undefined;
     if (amount < 99) {
-      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind }, o = dir ? null : S.body(by), from = o ? S.pos(o) : null; this.scar(u, w); says = woundText(w, bodyKind(u.type)).toLowerCase();
+      const k = S.tick * 7 + u.i, n = u.wounds.length, w: Scar = { part: part ?? pickPart(kind, S.rand(k, 81 + n), S.rand(k, 91 + n)), how: kind };
+      const from = !dir && source ? S.pos(source) : null;
+      this.scar(u, { ...w, origin: woundOrigin(by, source, S.bp) }); says = woundText(w, bodyKind(u.type)).toLowerCase();
       S.wound({ tick: S.tick, id: u.id, ...w, by, ...this.way(u, dir ?? (from ? [p[0] - from[0], 0, p[2] - from[2]] : [0, 0, -1])), ...(u.hp > 0 ? null : { last: true as const }) });
     }
     this.fright(u, 0.5 * this.calm(u), 'hurt'); this.scare(p, 2.5, 0.15, 'others', u);

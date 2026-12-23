@@ -236,6 +236,19 @@ export function pieceLabel(id: string, piece?: Piece) {
     (piece.kind === 'beam' ? 'log' : SPEC[piece.kind].name.toLowerCase()) : '';
   return name ? name + ' ' + id.split('-')[1].padStart(2,'0') : label(id);
 }
+/** Snapshot a wound source before a wave clears its bodies. People keep their
+ * original identity, while workshop parts need their fitted name, not their stock ID. */
+export function woundOrigin(by: string, body: Pick<import('./tune.ts').BodyMeta, 'animal' | 'kind' | 'nameId' | 'fitting'> | undefined, bp: Blueprint) {
+  if (!by) return undefined;
+  if (by === 'water') return 'the moat';
+  if (by === 'ground') return 'the ground';
+  if (body?.animal) return fittings[body.animal].label + ' ' + by.split('-').at(-1)!.padStart(2, '0');
+  if (body?.kind === 'unit') return body.nameId ?? by;
+  const piece = body?.fitting ?? bp.pieces.find(p => p.id === by);
+  if (!body && !piece && !/^[a-z]+-\d+$/.test(by)) return undefined;
+  return pieceLabel(by, piece);
+}
+
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (/^slick-plank-\d+$/.test(id)) return 'Oil slick ' + id.slice(12).padStart(2,'0');

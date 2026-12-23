@@ -576,7 +576,7 @@ export const rootId = (id: string) => /^(frame-)?[a-z]+(-[a-z]+)?-\d+/.exec(id)?
 /** What one engine, trap or person did to others up to a tick. Stones and bolts count for whoever threw them. */
 export interface Deeds { shots: number; downed: string[]; hurt: string[]; wrecked: string[]; parts: { id: string; what: string }[]; damaged: string[]; broke: string[]; lit: string[]; own: string[] }
 export function deeds(r: Pick<Recording, 'events' | 'bodies' | 'shots' | 'before'>, id: string, tick: number): Deeds {
-  const by = new Map(r.bodies.filter((b) => b).map((b) => [b.id, b])), side = by.get(id)?.side ?? 'home';
+  const by = new Map(r.bodies.filter((b) => b).map((b) => [b.id, b])), actor = by.get(id), side = actor?.side ?? 'home';
   const mine = new Set([id, ...r.bodies.filter((b) => b && b.parent === id && (b.kind === 'boulder' || b.kind === 'bolt')).map((b) => b.id)]);
   const o = r.before?.[id], set = (k: 'downed' | 'hurt' | 'wrecked' | 'damaged' | 'broke' | 'lit' | 'own') => new Set(o?.[k]), downed = set('downed'), hurt = set('hurt'), wrecked = set('wrecked'), damaged = set('damaged'), broke = set('broke'), lit = set('lit'), own = set('own'), parts = [...(o?.parts ?? [])];
   let shots = (o?.shots ?? 0) + new Set(r.shots.filter((s) => s.by === id && s.born <= tick).map((s) => s.id)).size;
@@ -584,7 +584,7 @@ export function deeds(r: Pick<Recording, 'events' | 'bodies' | 'shots' | 'before
     if (e.tick > tick) break;
     if (e.id === id && (e.type === 'fired' || (e.type === 'impact' && e.other && mine.has(e.other)))) shots++;
     if (!e.other || !mine.has(e.other) || mine.has(e.id)) continue;
-    const b = by.get(e.id), person = b?.kind === 'unit', engine = b?.kind === 'engine', foe = (b?.side ?? 'home') !== side;
+    const b = by.get(e.id), person = b?.kind === 'unit', engine = b?.kind === 'engine', foe = !!actor?.animal || !!b?.animal || (b?.side ?? 'home') !== side;
     if (person && (e.type === 'down' || e.type === 'hurt' || e.type === 'fall')) (foe ? (e.type === 'down' ? downed : hurt) : own).add(e.id);
     else if (engine && !foe) own.add(e.id);
     else if (e.type === 'wrecked') wrecked.add(e.id);

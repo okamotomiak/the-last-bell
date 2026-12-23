@@ -1,4 +1,5 @@
-import { UNIT_SPEC, type UnitKind, type RaiderType, type EngineType } from '../sim/model.ts';
+import { humanName } from './names.ts';
+import { label, woundOrigin, UNIT_SPEC, type UnitKind, type RaiderType, type EngineType } from '../sim/model.ts';
 import { LOST, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { PARTS, effects, partName, wearsHelmet, type BodyKind, type Part, type Wound } from '../sim/wounds.ts';
 import { actorName, villagerSeed } from './view/cast.ts';
@@ -13,7 +14,25 @@ export function portraitFor(type: BodyMeta['type'], id: string) {
   return actorName(type, type === 'villager' ? villagerSeed(rootId(id)) : 0);
 }
 
-export type Injury = Pick<Wound, 'how' | 'part' | 'old'>;
+export type Injury = Pick<Wound, 'how' | 'part' | 'old' | 'origin'>;
+
+/** Find the actual shooter, animal or fitted part, even after it has been destroyed. */
+export function hitSource(r: Recording, by: string): string | undefined {
+  if (!by) return undefined;
+  const slots = indexOf(r).slot;
+  const body = r.bodies[slots.get(by) ?? -1];
+  const id = (body?.kind === 'boulder' || body?.kind === 'bolt') && body.parent ? body.parent : by;
+  return woundOrigin(id, r.bodies[slots.get(id) ?? -1], r.blueprint);
+}
+
+export function sourceName(origin: string) {
+  return humanName({ id: origin }) ?? label(origin);
+}
+
+/** Old wounds keep the original identity. Later waves can reuse the same unit numbers. */
+export function attributedInjuries(r: Recording, wounds: readonly Wound[]): Injury[] {
+  return wounds.map(w => w.old ? w : { ...w, origin: hitSource(r, w.by) });
+}
 export type Region = { slot: number; name: string; detail: string; state: 'hurt' | 'bound' | 'sound' };
 const harms = { arrow: 'Arrow wound', bolt: 'Bolt wound', cut: 'Deep cut', blow: 'Heavy blow', spike: 'Spike in foot', burn: 'Burn' };
 /** Stone chips, splits and cracks. It has no wounds. */
@@ -53,10 +72,11 @@ export function bodyChart(list: readonly Injury[], bow: boolean, kind: BodyKind 
         if (w.how === 'arrow') cause = 'Arrow in helmet';
         if (w.how === 'bolt') cause = 'Glancing bolt';
       }
-      const text = w.old ? cause + ' · bandaged' : cause;
+      const from = w.origin && sourceName(w.origin);
+      const text = cause + (from ? ' from ' + from : '') + (w.old ? ' · bandaged' : '');
       counts.set(text, (counts.get(text) ?? 0) + 1);
     }
-    const detail = [...counts].map(([text, n]) => n > 1 ? `${text} ×${n}` : text).join(', ');
+    const detail = [...counts].map(([text, n]) => n > 1 ? `${text} ×${n}` : text).join('\n');
     rows.push({ name: partName(part, kind), slot: i + 1, detail, state: wounds.every(w => w.old) ? 'bound' : 'hurt' });
   });
   return { rows, blocked: list.length - hurt.length, penalties: effects(hurt, bow, kind) };
