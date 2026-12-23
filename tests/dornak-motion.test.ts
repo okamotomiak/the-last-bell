@@ -132,6 +132,14 @@ test('dead it lies flat on its flank, with all four legs out on the side of its 
   for (const k of ['L', 'R']) { const by = s.joint('shin' + k).z - s.joint('thigh' + k).z; assert.ok(by > .05, `knee ${k} is ${by.toFixed(2)} m ahead of its hip`); }
 });
 
+test('dead its trunk lies on the ground, whichever side it fell to: its feet do not hold it up', async () => {
+  for (const code of [.75, .25]) {
+    const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + code : 0], 90), m = s.draw(400), { position, skinIndex, skinWeight } = m.geometry.attributes, trunk = ['spine1', 'spine2'].map(n => s.rig().id[n]); let low = 9;
+    for (let i = 0; i < position.count; i++) { let k = 0; for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, k)) k = j; if (trunk.includes(skinIndex.getComponent(i, k))) low = Math.min(low, m.getVertexPosition(i, v).applyMatrix4(m.matrix).y); }
+    if (process.env.SHOW) console.log('air under it', low.toFixed(2)); assert.ok(low < .08, `there are ${low.toFixed(2)} m of air under its trunk`);
+  }
+});
+
 test('the platform breaks up board after board, from the rail it falls on', async () => {
   const s = await dornakStage(420, t => [0, Math.min(t, 90) / 60, 0, t >= 90 ? ANIM.down + .75 : 0], 90), seat = PARTS.map(() => 0), of = (i: number) => s.joint(BOARD[i]).distanceTo(s.joint('spine2'));
   s.draw(90 + FALLS); const held = PARTS.map((_, i) => of(i)); for (let t = 90 + FALLS; t < 90 + FALLS + 40; t++) { s.draw(t); PARTS.forEach((_, i) => { if (!seat[i] && Math.abs(of(i) - held[i]) > .05) seat[i] = t - 90 - FALLS; }); }

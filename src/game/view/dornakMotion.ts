@@ -39,6 +39,8 @@ const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinc
 const LEANS = 1.52, NODS = .12, CLEAR = 1.35;
 /** How long the platform takes to break up, in seconds. */
 const BREAKS = 20 / HZ;
+/** How far its legs have stopped propping it up. They give way under it at the end of the fall, so that it is the trunk that strikes the ground. */
+const slack = (dead: number) => s(dead, FALLS / HZ - .4, FALLS / HZ);
 /** A foreleg folded under it, standing on the wrist, and a leg lying loose. Out, up, forward, heel, toes. */
 const KNELT: [number, number, number, number, number] = [.03, .3, -.3, 2.3, .3];
 
@@ -115,7 +117,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   // As it goes over, its feet are swept off the ground on the side of its belly. The two underneath lie along the grass, the two on top come down on them, slack, and kick a last time.
   for (let i = 0; i < 4; i++) {
     const paw = p.paw[i], low = rig.limbs[i].side === side, w = s(over, low ? .3 : .2, low ? .85 : .95), fore = i < 2, drop = clamp((t - f + .1) / .45, 0, 1) ** 2, kick = Math.exp(-(((t - f - .55 - i * .11) / .16) ** 2)) * .12;
-    const to = low ? [-1.5, .02, fore ? .3 : .12, .3, .3] : [-1.46, .85 - .55 * drop, (fore ? -.1 : .35) + kick, .6, .5];
+    const to = low ? [-1.5, .02 + (fore ? .32 : .24) * slack(t), fore ? .3 : .12, .3, .3] : [-1.46, .85 - .55 * drop, (fore ? -.1 : .35) + kick, .6, .5];
     paw[0] += (p.x + side * to[0] - paw[0]) * w; paw[1] += (to[1] - paw[1]) * w; paw[2] += (rig.home[i].z + to[2] - paw[2]) * w; paw[3] += (to[3] - paw[3]) * w; paw[4] += (to[4] - paw[4]) * w; paw[6] += -paw[6] * w;
   }
   rig.tip = -side * LEANS * s(over, .2, 1);
@@ -170,7 +172,7 @@ export class Dornaks {
   private rig?: BeastRig; private tracks = new Map<number, PawTrack>(); private told?: Recording;
   private boards: Board[] = []; private n = 0; private rides = new Map<string, { inv: T.Matrix4; yaw: number }>();
   /** Corners it can come to rest on. Head and tail give way instead. */
-  private props: number[] = [];
+  private props: number[] = []; private legs: number[] = [];
   readonly moved = new T.Vector3();
   noises: Noise[] = [];
   /** Feet that came down a moment ago: where, on what height, how long since, and a number of their own. */
@@ -184,7 +186,8 @@ export class Dornaks {
   }
   install(base: Body) {
     breakable(base); this.base = base; const { skinIndex, skinWeight } = base.geometry.attributes, { joints, support } = base.userData;
-    this.props = support.filter(i => { let most = 0; for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k; return !/tail|jaw|head|neck|board/.test(joints[skinIndex.getComponent(i, most)]); });
+    const on = (i: number) => { let most = 0; for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k; return joints[skinIndex.getComponent(i, most)]; }, foot = /hock|pad|paw|toes/;
+    this.legs = support.filter(i => foot.test(on(i))); this.props = support.filter(i => !/tail|jaw|head|neck|board/.test(on(i)) && !foot.test(on(i)));
   }
 
   /** Puts the skeleton where it is at this tick. Returns where the model stands and what way it looks. */
@@ -265,7 +268,8 @@ export class Dornaks {
     const { mesh, stamp } = item, o = this.pose(mesh as unknown as Body, b, a, floor, tick, seed, r, idx, ws), { rig } = o; mesh.visible = true;
     let burst = o.dead >= FALLS / HZ; rig.write(mesh, o.breath); planks(mesh, rig, burst); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
     if (o.dead > 0) { // it lies on whatever sticks out furthest
-      let low = Infinity; for (const i of this.props) { mesh.getVertexPosition(i, point); low = Math.min(low, point.y); }
+      const under = (all: number[]) => { let y = Infinity; for (const i of all) y = Math.min(y, mesh.getVertexPosition(i, point).y); return y; };
+      let low = under(this.props); low += Math.min(0, under(this.legs) - low) * (1 - slack(o.dead));
       mesh.position.y -= Math.min(low + .06, 0) + Math.max(0, low) * s(o.dead, FALLS / HZ * .8, FALLS / HZ);
       burst = wreck(rig, o.dead, a[8] % 1 > .5 ? 1 : -1, seed, floor - mesh.position.y); rig.write(mesh, o.breath); planks(mesh, rig, burst);
     }
