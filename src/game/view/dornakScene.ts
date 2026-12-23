@@ -46,7 +46,7 @@ export function dornakScene(g: Show, only: string) {
       } else if (late) { // each his own way, and none of them up into the air: one headlong over the low front corner, one forward over the front rail and round onto his back, one off his feet and out sideways into the gap the platform leaves
         const [out, along, up, turn, rest] = [[2.3, 2.7, .5, .4, 60], [1.7, 2.9, .6, 2.4, 60], [3.9, .3, .4, -1.5, 60]][i];
         const h = DECK - s.sunk, T1 = (up + Math.sqrt(up * up + 19.6 * (h + .63))) / 9.8, w = Math.min(late, T1), far = w + .25 * (1 - Math.exp(-3 * Math.max(0, late - T1))), y = s.yaw + turn * ease(w / T1);
-        put([px + side * out * far, Math.max(late < T1 + rest + .6 ? -.63 : 0, h + up * w - 4.9 * w * w), pz + along * far], y); a[8] = 0;
+        put([px + side * out * far, Math.max(late < T1 + rest + .6 ? -.63 : 0, h + up * w - 4.9 * w * w), pz + along * far], y); a[8] = late < .24 ? ANIM.cower + .5 : 0; // he still has hold of the rail as he goes over it
         // his feet stay behind at the rail, so he goes over it head first, toward where he flies. Then he lies stunned
         const lie = 1.5 * Math.min(1, w / T1) ** .8 * (1 - ease((late - T1 - rest) / .7)), L = Math.hypot(out, along), dx = (side * out * cos + along * sin) / L, dz = (along * cos - side * out * sin) / L, h2 = Math.sin(lie / 2), c2 = Math.cos(lie / 2), sy = a[4], cy = a[6];
         a[3] = h2 * (dz * cy + dx * sy); a[4] = c2 * sy; a[5] = h2 * (dz * sy - dx * cy); a[6] = c2 * cy; if (lie > .01) a[1] = Math.max(a[1], .26 + .63 * Math.cos(lie)); }

@@ -27,8 +27,8 @@ const NAME = new Map(Object.entries(DORNAK_POSE).map(([k, v]) => [v, k as keyof 
 type Shape = NonNullable<Parameters<typeof add>[2]>;
 /** Named poses. The snout is `jaw`: above 0 it curls in under the head, below 0 it is raised. */
 const POSE: Record<'back' | 'drive' | 'low' | 'high' | 'roar' | 'graze' | 'flinch', Shape> = {
-  back: { y: -.21, z: -.5, pitch: -.17, flex: .24, neck: .24, head: .34, jaw: 1.5, ears: .8, tail: -.25 },
-  drive: { y: -.1, z: .4, pitch: .055, flex: -.1, neck: .13, head: .2, jaw: 1.7, ears: 1, tail: .5 },
+  back: { y: -.25, z: -.6, pitch: -.2, flex: .26, neck: .22, head: .34, jaw: 1.5, ears: .8, tail: -.36 },
+  drive: { y: -.12, z: .46, pitch: .075, flex: -.16, neck: .13, head: .2, jaw: 1.7, ears: 1, tail: .5 },
   low: { y: -.08, pitch: .02, neck: .26, head: .3, jaw: 1.1, ears: .8 },
   high: { y: .03, z: .1, pitch: -.05, neck: -.2, head: -.36, jaw: .5, ears: .8 },
   roar: { y: .02, z: -.12, pitch: -.07, flex: -.08, neck: -.24, head: -.42, jaw: -2.1, ears: .6, tail: .3 },
@@ -105,8 +105,8 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
   // Over: the back goes out to the low side and down until the shoulder and the platform meet the ground.
   const q = t - f, bounce = q > 0 ? Math.exp(-q * 5) * Math.sin(q * 15) : 0;
   p.roll -= side * (LEANS * over - .07 * bounce); p.x += side * .8 * over; p.y += .14 * over + .11 * Math.max(0, bounce); p.breath -= .05 * Math.max(0, bounce);
-  // The neck hangs behind the falling body, then whips down after it and strikes the ground a moment later than the shoulder.
-  const drag = s(over, .05, .8) * (1 - s(q, -.04, NODS)), slap = q > NODS ? Math.exp(-(q - NODS) * 9) * Math.sin((q - NODS) * 22) : 0, down = clamp((q + .04) / (NODS + .04), 0, 1) ** 2;
+  // The neck trails the falling body a little, sinks with it faster and faster in one flow and strikes the ground a moment later than the shoulder.
+  const drag = .6 * s(over, .05, .5) * (1 - s(q, -.6, -.1)), slap = q > NODS ? Math.exp(-(q - NODS) * 9) * Math.sin((q - NODS) * 22) : 0, down = clamp((q + .5) / (NODS + .5), 0, 1) ** 5;
   p.neckYaw += side * (.3 * down - .2 * drag - .05 * slap); p.headYaw += side * (.3 * down - .24 * drag - .08 * slap); p.neck += .16 * down - .1 * drag - .04 * slap; p.head += .2 * down - .05 * slap; p.twist -= side * .08 * swell(over, .1, .6, .7, 1);
   // The legs under it come out from below its flank as it settles on them and lie there, the hind one folded forward along it: a hip does not open sideways past its own back. The other two hang down its belly, and kick a last time.
   for (let i = 0; i < 4; i++) {
@@ -125,7 +125,7 @@ function fall(rig: BeastRig, t: number, side: number, seed: number) {
  *  every board and post flies off on its own, turns over in the air and lies flat where it comes down. Returns whether it has burst. */
 function wreck(rig: BeastRig, t: number, side: number, seed: number, ground: number) {
   const back = rig.id.spine2, deck = rig.id.deck, q = t - FALLS / HZ + 1 / HZ; if (deck === undefined) return false;
-  const slip = s(t, FALLS / HZ * .35, FALLS / HZ), D = rig.at[deck], Dq = rig.turn[deck];
+  const slip = s(t, FALLS / HZ * .6, FALLS / HZ), D = rig.at[deck], Dq = rig.turn[deck];
   tiltQ.setFromAxisAngle(ahead, -side * .16 * slip); Dq.copy(rig.turn[back]).multiply(tiltQ); D.copy(rig.rest[deck]).sub(rig.rest[back]).applyQuaternion(rig.turn[back]).add(rig.at[back]);
   if (slip) { // down the flank, as far as there is room under it
     let low = Infinity; for (const x of [.8, -.8]) for (const y of [-.05, HIGH]) for (const z of [1, -1]) low = Math.min(low, O.set(x, y, z).applyQuaternion(Dq).y); O.set(side, 0, 0).applyQuaternion(Dq);
@@ -280,8 +280,10 @@ export class Dornaks {
     this.turn = 0;
     for (let i = 0; i < this.n; i++) {
       const B = this.boards[i], dx = fx - B.x, dz = fz - B.z, sin = Math.sin(B.yaw), cos = Math.cos(B.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos, h = fy - B.floor;
-      const k = (1 - s(Math.abs(x), .95, 1.5)) * (1 - s(Math.abs(z + .41), 1.05, 1.5)) * s(h, .15, 1.3); if (k <= 0 || h > DECK + 1) continue;
-      point.set(x, DECK, z).applyMatrix4(B.at); point.y += h - (DECK - B.sunk);
+      // Whoever it throws as it dies starts from the board as that hangs by then, not from a level one, and comes down from there.
+      const thrown = u < 0 && B.dead > .2 && B.dead < 2.5, k = thrown ? (1 - s(Math.abs(x), 1.7, 2.7)) * (1 - s(Math.abs(z + .41), 1.6, 2.6)) * s(h, .1, 1.7) : (1 - s(Math.abs(x), .95, 1.5)) * (1 - s(Math.abs(z + .41), 1.05, 1.5)) * s(h, .15, 1.3); if (k <= 0 || h > DECK + 1) continue;
+      const cx = thrown ? clamp(x, -.8, .8) : x, cz = thrown ? clamp(z, -1.3, .5) : z;
+      point.set(cx, DECK, cz).applyMatrix4(B.at); point.y += h - (DECK - B.sunk);
       const was = this.rides.get(id), yaw = Math.atan2(B.at.elements[8], B.at.elements[10]);
       if (was && w && k > .5) {
         M2.multiplyMatrices(B.at, was.inv); const by = yaw - was.yaw;
@@ -290,7 +292,7 @@ export class Dornaks {
       }
       if (was) { was.inv.copy(B.at).invert(); was.yaw = yaw; } else this.rides.set(id, { inv: B.at.clone().invert(), yaw });
       this.under = B; this.sx = x; this.sz = z;
-      this.moved.set(point.x - fx, point.y - fy, point.z - fz).multiplyScalar(k);
+      this.moved.set(point.x - fx, point.y - fy, point.z - fz); if (thrown) { this.moved.x += (x - cx) * cos + (z - cz) * sin; this.moved.z += (z - cz) * cos - (x - cx) * sin; } this.moved.multiplyScalar(k);
       // the rules take whoever climbs down through the rail. He goes over it
       if (u >= 0) {
         const side = Math.sign(x) || 1, high = DECK - B.sunk, was = descent(u, 0, side, high), now = climbing(u, high), out = side * now[0];
