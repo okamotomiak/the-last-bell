@@ -22,7 +22,7 @@ export const limpOf = (w: readonly Scar[]) => [1, 0.68, 0.5][+has(w, 'legL') + +
 /** Time one blow or one shot takes. A bow needs both arms, a sword mostly the right one. */
 export const gripOf = (w: readonly Scar[], bow: boolean) => { const l = has(w, 'armL'), r = has(w, 'armR'); return l && r ? 2 : bow ? (l || r ? 1.5 : 1) : r ? 1.7 : l ? 1.2 : 1; };
 
-export const BODY_KINDS = ['person', 'zombie', 'orc', 'troll', 'warg'] as const;
+export const BODY_KINDS = ['person', 'zombie', 'orc', 'troll', 'golem', 'warg'] as const;
 export type BodyKind = typeof BODY_KINDS[number];
 export const bodyKind = (type?: string): BodyKind => BODY_KINDS.find(k => k === (type === 'orcbow' ? 'orc' : type)) ?? 'person';
 export const wearsHelmet = (kind: BodyKind) => kind === 'person' || kind === 'orc';
@@ -33,10 +33,16 @@ const upright: Record<Part, string> = { head: 'Head', body: 'Chest', armL: 'Left
 const quadruped: Record<Part, string> = {
   head: 'Head', body: 'Torso', armL: 'Left foreleg', armR: 'Right foreleg', legL: 'Left hind leg', legR: 'Right hind leg',
 };
-export const partName = (part: Part, kind: BodyKind) => (kind === 'warg' ? quadruped : upright)[part];
+/** A golem has joints and a core where others have flesh. */
+const stonework: Record<Part, string> = {
+  head: 'Brow', body: 'Rune core', armL: 'Left shoulder joint', armR: 'Right shoulder joint', legL: 'Left knee joint', legR: 'Right knee joint',
+};
+export const partName = (part: Part, kind: BodyKind) => (kind === 'warg' ? quadruped : kind === 'golem' ? stonework : upright)[part];
 export function woundText(w: { part: Part | 'shield'; how: Harm; old?: boolean }, kind: BodyKind = 'person'): string {
   if (w.part === 'shield') return 'Arrow in the shield';
   const at = partName(w.part, kind).toLowerCase();
+  if (kind === 'golem') return w.how === 'blow' ? (w.part === 'body' ? 'Rune core cracked, its light is failing' : `Stone fractured at the ${at}`)
+    : `${{ arrow: 'Arrow chipped the', bolt: 'Bolt split the', cut: 'Blade notched the', burn: 'Moss scorched on the', spike: 'Iron wedged in the' }[w.how]} ${at}`;
   const foot = w.how === 'spike' ? at.replace('leg', kind === 'warg' ? 'paw' : 'foot') : at;
   if (wearsHelmet(kind) && w.part === 'head' && !w.old && (w.how === 'arrow' || w.how === 'bolt')) return w.how === 'arrow' ? 'Arrow stuck in the helmet' : 'Bolt glanced off the helmet';
   return w.old ? `${{ arrow: 'Arrow wound in the', bolt: 'Bolt wound in the', cut: 'Cut on the', blow: 'Bruised', burn: 'Burnt', spike: 'Spike wound in the' }[w.how]} ${foot}, bandaged` : w.how === 'blow' ? `Heavy blow to the ${at}` : w.how === 'burn' ? `Burnt ${at}` : `${{ arrow: 'Arrow in', bolt: 'Bolt through', cut: 'Deep cut on', spike: 'Iron spike in' }[w.how]} the ${foot}`;
@@ -44,6 +50,7 @@ export function woundText(w: { part: Part | 'shield'; how: Harm; old?: boolean }
 /** What the wounds do to someone, in words. */
 export function effects(w: readonly Scar[], bow: boolean, kind: BodyKind = 'person'): string[] {
   const pace = limpOf(w), grip = gripOf(w, bow);
+  if (kind === 'golem') return [pace < 1 ? pace < .6 ? 'both legs grinding' : 'dragging a leg' : '', grip > 1 ? 'slower to strike' : '', has(w, 'body') ? 'core light failing' : '', has(w, 'head') ? 'brow split' : ''].filter(Boolean);
   const movement = pace < .6 ? 'can barely walk' : pace < 1 ? 'limping' : '';
   const attack = kind === 'warg' ? 'slower to bite' : grip >= 1.5 ? (bow ? 'slow to draw the bow' : 'hardly able to swing') : 'a weak left arm';
   return [movement, grip > 1 ? attack : ''].filter(Boolean);

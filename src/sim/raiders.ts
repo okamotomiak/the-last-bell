@@ -9,6 +9,7 @@ import { isPiece, isRigid, type Body, type Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
+import { awaken, golemBrain } from './golem.ts';
 import { HOT } from './fire.ts';
 import { GOODS } from './village.ts';
 
@@ -36,7 +37,7 @@ export class War {
   private tile: Int32Array; private tw: number; private td: number; private cursor = 0; private lanes = new Map<string, Seen>(); private seenNav = -1; private seenLinks = ''; private planAt = -999; private places = new Map<number, { at: number; list: Place[] }>();
   home = 1; private said = -9999; private saidKind = ''; private probed = 0; private crowd = 0; private hot: Float32Array;
   constructor(sim: Simulation, us: Units) {
-    const n = sim.nav; this.sim = sim; this.us = us; this.open = [0, 1, 2].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
+    const n = sim.nav; this.sim = sim; this.us = us; this.open = [0, 1, 2, 3].map(() => new Uint8Array(n.n * 2)); this.comp = new Int32Array(n.n * 2); this.wall = new Float32Array(n.n); this.hot = new Float32Array(n.n);
     this.tw = Math.ceil((n.w * CELL) / TILE); this.td = Math.ceil((n.d * CELL) / TILE); this.sight = new Uint32Array(this.tw * this.td); this.tile = new Int32Array(n.n);
     for (let c = 0; c < n.n; c++) this.tile[c] = Math.floor((((c / n.w) | 0) * CELL) / TILE) * this.tw + Math.floor(((c % n.w) * CELL) / TILE);
   }
@@ -54,7 +55,7 @@ export class War {
   // ---- what they know ----
   /** After the world changed: who can reach what. */
   private survey() {
-    const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2].map(() => new Uint16Array(n.n * 2)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); n.wallDistance(this.wall);
+    const n = this.sim.nav, B = this.sim.s.bell; n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2, 3].map(() => new Uint16Array(n.n * 2)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); if (n.colossi) n.flood(this.open[3], B[0], B[2], 1.6, 3, false, n.steps?.[3]); n.wallDistance(this.wall);
     // connected ground for the larger body size
     n.regions(this.comp, 1);
     this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();
@@ -119,7 +120,7 @@ export class War {
     return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) || (u?.type === 'troll' && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
   }
   private replan() {
-    const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !this.reach(u)), was = this.plan;
+    const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && u.type !== 'golem' && !this.reach(u)), was = this.plan;
     if (!out.length) { this.plan = { kind: 'open', x: B[0], z: B[2], id: null, eta: 0, why: '' }; return; }
     // the captain decides. Without one it is whoever stands in the thick of the crowd.
     let who = this.captain(); if (!who || !out.includes(who)) { const mx = out.reduce((s, u) => s + u.x, 0) / out.length, mz = out.reduce((s, u) => s + u.z, 0) / out.length; who = out.reduce((a, b) => (Math.hypot(a.x - mx, a.z - mz) <= Math.hypot(b.x - mx, b.z - mz) ? a : b)); }
@@ -259,9 +260,10 @@ export function nearest(S: Simulation, b: Body, p: V3): V3 {
   const c = S.pos(b), q = S.rotation(b), log = b.kind === 'log', h = log ? [0, b.dims[1] / 2, 0] : b.dims.map(x => x / 2), out: V3 = [...c]; for (let k = 0; k < 3; k++) { const a = rot(q, k === 0 ? [1, 0, 0] : k === 1 ? [0, 1, 0] : [0, 0, 1]), t = Math.max(-h[k], Math.min(h[k], (p[0] - c[0]) * a[0] + (p[1] - c[1]) * a[1] + (p[2] - c[2]) * a[2])); out[0] += a[0] * t; out[1] += a[1] * t; out[2] += a[2] * t; } return out;
 }
 
-export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.ladders.issue(u); }
+export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.ladders.issue(u); else if (u.type === 'golem') awaken(us, u); }
 
 export function raiderBrain(us: Units, u: Person) {
+  if (u.type === 'golem') return golemBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
   if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
   if (u.sweep) return sweep(us, u);

@@ -6,8 +6,8 @@ export const CELL = 0.25,
   HEADROOM = 1.95;
 /** No second level here. */
 const NONE = -99;
-export const RADII = [0.25, 0.34, 0.34]; // two body sizes, and trolls
-const GIANT = 3.55; // what a troll needs overhead
+export const RADII = [0.25, 0.34, 0.34, 0.72]; // two body sizes, trolls, and golems
+const GIANT = 3.55, COLOSSUS = 4.8; // what a troll and a golem need overhead
 /** c centre, ax three unit axes, h half extents */
 export interface Solid {
   c: V3;
@@ -44,7 +44,7 @@ export class Nav {
   /** Walking height per cell, and the ground height under it (negative in a moat). */
   height: Float32Array; base: Float32Array;
   /** Set once there are stairs or somebody is sent somewhere. From then on every place has two levels: cell c, and c + n for a deck with room to walk under it. Until then the second one is left out. */ tall = false;
-  /** Set once a troll has come. Until then the third size is left out. */ giants = false; blocked: Uint8Array[]; owner: Int32Array; lastBlockTick: Int32Array; lastBlocker: Int32Array; names: string[] = [];
+  /** Set once a troll has come. Until then the third size is left out. */ giants = false; /** The same for the fourth size, a golem. */ colossi = false; /** What shuts a cell for a golem alone. Smaller people must not read it. */ wide: Int32Array; blocked: Uint8Array[]; owner: Int32Array; lastBlockTick: Int32Array; lastBlocker: Int32Array; names: string[] = [];
   crowd: Float32Array;
   /** Added walking cost per cell. Rebuilt by units.ts from fire lanes, archers, fire and known traps. */
   danger: Float32Array;
@@ -61,7 +61,7 @@ export class Nav {
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
     const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * 2).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * 2).fill(v);
     this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.queue = i2();
-    this.blocked = [0, 1, 2].map(() => new Uint8Array(n * 2).fill(1, n));
+    this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * 2).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []);
     for (let c = 0; c < n; c++) if (moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1)) this.base[c] = -depth;
@@ -154,8 +154,9 @@ export class Nav {
       this.height[c + this.n] = up; this.top[c + this.n] = on;
     }
     let changed = false;
-    for (let k = 0; k < (this.giants ? 3 : 2); k++) {
-      if (k < 2) fill(RADII[k]); const room = k === 2 ? GIANT : HEADROOM;
+    for (let k = 0; k < (this.colossi ? 4 : this.giants ? 3 : 2); k++) {
+      if (k === 2 && !this.giants) continue;
+      if (k !== 2) fill(RADII[k]); const room = k === 3 ? COLOSSUS : k === 2 ? GIANT : HEADROOM;
       const bl = this.blocked[k];
       for (let c = 0; c < this.n; c++) {
         const h = this.height[c];
@@ -175,14 +176,15 @@ export class Nav {
           changed = true;
           bl[c] = b;
         }
-        if (b && (k < 2 || !this.blocked[1][c])) {
+        if (k === 3) this.wide[c] = b ? who : -1;
+        else if (b && (k < 2 || !this.blocked[1][c])) {
           this.lastBlockTick[c] = tick;
           this.lastBlocker[c] = who;
         }
         if (k === 1) this.owner[c] = b ? who : -1;
         if (!this.tall) continue;
         const a = c + this.n, y = this.height[a]; let shut = y === NONE || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
-        if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k === 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + STEP || s.mv)) { shut = 1; this.lastBlocker[a] = s.id; break; }
+        if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + STEP || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
         if (shut !== bl[a]) { changed = true; bl[a] = shut; }
       }
     }
@@ -202,7 +204,8 @@ export class Nav {
     let s = y0 === undefined ? this.cell(sx, sz) : this.node(sx, sz, y0);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
-    const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || this.lastBlocker[c] < 0 ? Infinity : through(this.names[this.lastBlocker[c]])) : 0);
+    const blocker = size === 3 ? this.wide : this.lastBlocker;
+    const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || blocker[c] < 0 ? Infinity : through(this.names[blocker[c]])) : 0);
     // the top of a wall counts as the wall: going "through" it costs what its own piece costs
     const rise = (a: number, m: number) => (this.height[m] > this.height[a] + STEP && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
     const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;
@@ -298,7 +301,7 @@ export class Nav {
     const end = goal < 0 ? best : goal, cells: number[] = [], breach: string[] = [];
     for (let c = end; c >= 0; c = this.from[c]) cells.push(c);
     cells.reverse();
-    if (through) for (const c of cells) if (this.blocked[size][c] || (this.top[c] >= 0 && this.height[c] > this.base[c] + 1)) { const w = this.names[this.blocked[size][c] ? this.lastBlocker[c] : this.top[c]]; if (w && !breach.includes(w)) breach.push(w); }
+    if (through) for (const c of cells) if (this.blocked[size][c] || (this.top[c] >= 0 && this.height[c] > this.base[c] + 1)) { const w = this.names[this.blocked[size][c] ? blocker[c] : this.top[c]]; if (w && !breach.includes(w)) breach.push(w); }
     return { cells, ok: goal >= 0, cost: this.g[end], breach };
   }
   /** Connected walking ground, ignoring ladders. A narrow lane may fit only small bodies. */

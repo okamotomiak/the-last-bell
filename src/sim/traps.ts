@@ -251,12 +251,16 @@ export class Traps {
       t.until = S.tick + HZ / 2;
       if (t.seen) b.aux = 1;
       action = 'swallowed';
+      if (u.type === 'golem') { // the pit only takes a foot
+        S.units.hurt(u, 5, b.id, `Put a foot through ${label(b.id)}`, 'blow', 'legR'); b.aux = 1; S.emit('trap', b.id, `${label(b.id)} caught ${label(u.id)} by the foot`, b.home, { other: u.id });
+        return;
+      }
       S.units.hurt(u, 99, b.id, `Fell into ${label(b.id)}`);
       u.b.col.setCollisionGroups(0);
       rb.setLinvel({ x: 0, y: -0.5, z: 0 }, true);
       this.falling.set(u.b, rb.translation().y - 1.4);
     } else if (b.type === 'snare') {
-      u.hold = 8 * HZ; b.aux = 1;
+      u.hold = (u.type === 'golem' ? 1.5 : 8) * HZ; b.aux = 1;
       action = 'caught';
     } else {
       if (S.tick < (this.slip.get(u) ?? 0)) return;

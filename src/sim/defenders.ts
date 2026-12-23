@@ -118,7 +118,7 @@ function guard(us: Units, u: Person, due: boolean) {
   const j = u.mem.job;
   if (j === 'fight') {
     const f = us.find(u.mem.foe as string);
-    if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (f.type === 'troll' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
+    if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (f.type === 'golem' ? 1.95 : f.type === 'troll' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
       // Leave room for the giant's shoulders and club during the wind-up.
       if (f.type === 'troll' && gap(f, u) < 1.5) us.root(u);
       strike(us, u, f);
