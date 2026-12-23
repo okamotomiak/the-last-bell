@@ -1,5 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
-import { HOLD, STUMPS, fateAt, parted, partHeight, tossed } from './gore.ts';
+import { HOLD, STUMPS, fateAt, parted, partHeight, tossed, type Fate } from './gore.ts';
 import { bloodMaps, groundShader } from './blood.ts';
 import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
@@ -14,6 +14,8 @@ import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
 import { HZ, QP, STRIDE, type SimEvent } from './types.ts';
 
+/** Seconds from the blow of a deck until whoever is under it has folded up on the ground. */
+const SQUEEZED = .4;
 const BQ = new THREE.Quaternion(), BV = new THREE.Vector3();
 export const air = { uLight: { value: new THREE.Color('#fff') }, uPx: { value: 1 } };
 const VERT = /* glsl */ `
@@ -108,6 +110,8 @@ type Cols = THREE.Color[];
 /** Blood hanging in the air is darker than drops of it. */
 const cMIST = cBLOOD.map(c => c.clone().multiplyScalar(0.4));
 
+/** Which way the blood of a wound goes: on with the blade or the club, like what it took off. */
+export const splashed = (f: Fate | undefined, w: Wound, p: Float32Array) => (f?.swung && f.at ? f.at[3] + f.swung : Math.atan2(2 * (p[4] * p[6] + p[3] * p[5]), 1 - 2 * (p[3] * p[3] + p[4] * p[4]))) + w.yaw;
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
@@ -391,7 +395,7 @@ export class Particles {
           const base = sole(p, b.dims), u = Math.min(1, (age - 14) / 190), fate = fateAt(r, w.id, tick), flat = fate?.flat ? 1.7 : fate && parted(fate) ? 1.35 : 1;
           mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * (1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
-          const face = Math.atan2(2 * (p[4] * p[6] + p[3] * p[5]), 1 - 2 * (p[3] * p[3] + p[4] * p[4])) + w.yaw, far = w.how !== 'arrow';
+          const face = splashed(fate, w, p), far = w.how !== 'arrow';
           // whatever was opened empties itself where it lies: under the stump, under the other half, under the part
           if (fate && parted(fate)) { const grow = 1 - (1 - u) ** 3, off = fate.burst ? 'head' : fate.off;
             if (fate.half) { const way = (fate.at?.[3] ?? 0) + fate.yaw, d = fate.driven ? 2.1 : 1.15; mark((fate.at?.[0] ?? p[0]) + Math.sin(way) * d, base, (fate.at?.[2] ?? p[2]) + Math.cos(way) * d, (.5 + .25 * hash(k, 4)) * grow, .92 * fade, hash(k, 5), true); }
@@ -405,7 +409,7 @@ export class Particles {
         }
       }
       if (age >= 0 && age < 130 && pose(r, slot, opens, frameAt(r, opens), this.buf)) {
-        const q = this.buf, yaw = Math.atan2(2 * (q[4] * q[6] + q[3] * q[5]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])) + w.yaw, big = w.last && w.how !== 'arrow', s = age / HZ, under = big && w.how === 'blow' && fateAt(r, w.id, tick)?.flat, y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
+        const q = this.buf, fate = w.last ? fateAt(r, w.id, tick) : undefined, yaw = splashed(fate, w, q), big = w.last && w.how !== 'arrow', under = big && w.how === 'blow' && fate?.flat, s = age / HZ - (under && !fate!.slow ? SQUEEZED : 0), y = under ? sole(q, b.dims) + 0.12 : q[1] + (w.part === 'head' ? 0.65 : w.part === 'body' ? 0.25 : w.part[0] === 'a' ? 0.2 : -0.45), v = w.how === 'arrow' ? 1 : 1.7;
         this.chips([q[0], y, q[2]], s, k, big ? 44 : w.last ? 22 : 14, cBLOOD, big ? 2.5 : 1.8, big ? 0.03 : 0.024, Math.sin(yaw) * v, under ? -0.6 : 0.5, Math.cos(yaw) * v); this.dust([q[0], y - 0.1, q[2]], s, k + 1, big ? 5 : 2, cMIST, big ? 0.5 : 0.25, big ? 0.34 : 0.2, 0.4, 0, 0.5);
       }
     }
@@ -424,8 +428,10 @@ export class Particles {
       // what comes off leaves a trail, and so does what the beast runs off with
       if (f.off && !m) { const up = partHeight(f), end = tossed(f, tick, up); for (let j = 1; j < 9 && f.tick + j * 4 < f.tick + end.T * HZ; j++) { const t = f.tick + j * 4; if (tick < t || tick > t + 70) continue; const q = tossed(f, t, up); this.chips([q.x, q.y, q.z], (tick - t) / HZ, k + 200 + j, 3, cBLOOD, 0.5, 0.026); } const wash = (tick - f.tick) / HZ - end.T; if (end.wet && wash > 0) this.splash([end.x, 0, end.z], wash, k, 0.55); }
       if (m?.torn) { const b = ix.slot.get(m.by); if (b !== undefined) for (let t = f.tick + 4; t < Math.min(tick + 1, m.drop); t += 5) { if (tick > t + 60 || !pose(r, b, t, frameAt(r, t), this.buf)) continue; const q = this.buf, h = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); this.chips([q[0] + Math.sin(h) * 0.95, q[1] + 0.12, q[2] + Math.cos(h) * 0.95], (tick - t) / HZ, k + t, 2, cBLOOD, 0.3, 0.026); } }
-      if (f.flat && s >= 0 && s < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; this.chips(p, s, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, s, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, s, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
-      else if (open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
+      // a deck strikes the head first. What runs out along the ground comes once the body has folded up under it
+      const under = f.flat ? s - (f.slow ? 0 : SQUEEZED) : -1;
+      if (under >= 0 && under < 2) { const p = at(f.tick, 0, 0); if (p) { p[1] = (f.at?.[1] ?? p[1]) + 0.12; this.chips(p, under, k, 64, cBLOOD, 5.6, 0.038, 0, -1.3); this.dust(p, under, k + 3, 7, cMIST, 1.1, 0.34, 0.5, -0.1, 0.8); this.dust(p, under, k + 9, 5, cDUST, 1.5, 0.5, 0.5, 0.25, 1.1); } }
+      if (!(f.flat && f.slow) && open && s >= 0 && s < 2) { const p = at(f.tick, sx, sy); if (p) { this.chips(p, s, k, 40, cBLOOD, 1.7, 0.036, dx * 2.4, 0.7, dz * 2.4); this.dust([p[0] + dx * 0.3, p[1], p[2] + dz * 0.3], s, k + 3, 5, cMIST, 0.5, 0.34, 0.5, -0.35, 0.7); } }
       // the body is not drawn exactly where the battle has it, least of all while it flies: the blood comes from the end that is seen
       const raw = open && !f.half ? STUMPS.get(e.id) : undefined, from = raw && Math.abs(raw.tick - tick) < 2 ? at(tick, sx, sy) : null, ox = from ? raw!.x - from[0] : 0, oy = from ? raw!.y - from[1] : 0, oz = from ? raw!.z - from[2] : 0;
       if (open) for (let j = 1; j < 20; j++) { const t = f.tick + j * 14; if (tick < t || tick > t + 80) continue; const p = at(t, sx, sy, 0.05 + oy); if (!p) continue; p[0] += ox; p[2] += oz; const w = 1 - j / 21; BV.set(arm ? side : 0, arm ? 0 : side ? -1 : 1, 0).applyQuaternion(BQ).multiplyScalar(2.5 * w); for (let q = 0; q < 3; q++) this.chips(p, (tick - t) / HZ - q * 0.035, k + j * 11 + q, tick - t < q * 2.1 ? 0 : 4 + 5 * w, cBLOOD, 0.22 + 0.25 * hash(k, j), 0.03 + 0.014 * hash(k, j + 20), BV.x * (1 - q * 0.16), Math.max(0, BV.y) + (1.7 - q * 0.3) * w, BV.z * (1 - q * 0.16)); }
