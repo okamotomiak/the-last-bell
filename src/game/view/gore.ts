@@ -32,8 +32,8 @@ export interface Fate {
 }
 export interface Toss { x: number; y: number; z: number; /** heading */ a: number; /** 0 to 1 through the air */ u: number; /** seconds in the air */ T: number; wet: boolean; key: number }
 /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still, or gone under. `up` is the height it left from; `i` is 0 for a part of the body, 30 and up for what was in the hands: 33 leaves from the shield arm and the rest from the other, outwards and a little the way of the blow, clear of the body. */
-export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat' | 'swung'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
-  let [x, g, z, face] = w.at ?? [0, -9, 0, 0]; const key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29 && i !== 57, out = i === 33 ? Math.PI / 2 : -Math.PI / 2, a = face + (arms ? out + Math.sign(Math.sin(w.yaw - out) || 1) * (0.35 + 0.35 * hash(key, 6)) : w.yaw + (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, swung = !i && w.swung, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9) + (swung ? w.flung ? 2 : 1.2 : 0), vy = (swung && w.flung ? 1.2 : 0) + push * (swung && !w.flung ? .6 : 1) * (arms ? 0.6 + 0.9 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
+export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<Pick<Fate, 'burst' | 'flung' | 'flat' | 'swung' | 'off'>>, tick: number, up: number, K = 1, i = 0, push = 1): Toss {
+  let [x, g, z, face] = w.at ?? [0, -9, 0, 0]; const key = w.tick * 17 + Math.round(w.yaw * 50) + i * 101, arms = i > 29 && i !== 57, out = i === 33 ? Math.PI / 2 : -Math.PI / 2, a = face + (arms ? out + Math.sign(Math.sin(w.yaw - out) || 1) * (0.35 + 0.35 * hash(key, 6)) : w.yaw + (hash(key, 1) - 0.5) * (i ? (w.flat ? 6.2 : 1.7) : 0.7)), far = !i && (w.burst || w.flung) ? 1.45 : 1, swung = !i && w.swung, v = push * far * (i && !arms ? 0.5 + 3.4 * hash(key, 2) ** 1.6 : 1.5 + hash(key, 2) * 1.9) + (swung ? (w.flung ? 2 : 1.2) + (w.off === 'head' ? 1.8 : 0) : 0), vy = (swung && w.flung ? 1.2 : 0) + push * (swung && w.off === 'head' ? w.flung ? .4 : .25 : swung && !w.flung ? .6 : 1) * (arms ? 0.6 + 0.9 * hash(key, 3) : i ? 1.7 * hash(key, 3) ** 1.5 : far * (1 + hash(key, 3) * 1.5)), rest = (i ? 0.045 : 0.085) * K;
   if (arms) { x += Math.sin(face + out) * 0.42 * K; z += Math.cos(face + out) * 0.42 * K; }
   // the club carries the body along for a moment, and what it tears off it with it: see shoved in deaths.ts
   if (w.flung && swung) { const on = 0.5 * Math.min(1, Math.max(0, tick - w.tick) / 5), way = face + w.yaw - w.swung!; x += Math.sin(way) * on; z += Math.cos(way) * on; }
@@ -56,7 +56,7 @@ export const STUMPS = new Map<string, { x: number; y: number; z: number; tick: n
 export const parted = (f?: Fate) => !!f && !!(f.off || f.burst || f.half);
 
 /** How high the cut went that ended someone at this tick, if it took something off. */
-export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' ? 1.44 : f.off?.startsWith('arm') ? 1.28 : 0.62;
+export const cleft = (f: Fate | undefined, tick: number) => !f || f.maul || Math.abs(f.tick - tick) > 2 || !parted(f) ? undefined : f.half ? 1 : f.off === 'head' || f.burst ? 1.44 : f.off?.startsWith('arm') ? 1.28 : 0.62;
 
 // quieter than the tear they lead up to
 const shaken = (t: number): Cue[] => [[t + 6, 'thrash', 0.55], ...[0, 1, 2, 3].map((j): Cue => [t + HOLD + 3 + j * 16, 'maul', 0.3 + 0.05 * j, 1.02 + 0.05 * j])];
@@ -68,7 +68,7 @@ const SHIELDED = new Set(['footman', 'shield', 'guard']);
 const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
-const ROUNDHOUSE = .95, CLUBBED = .6;
+const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;
 /** Ticks from the count of a club's blow until it is seen to touch. */
 const CLUB = 2;
 const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain']);
@@ -125,7 +125,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if (by?.kind === 'trap' && why.startsWith('Fell into')) {
     f.broken.legL = f.broken.legR = t; if (r(1) < 0.5) f.neck = t;
   }
-  if (parted(f) && !f.maul && by?.kind === 'unit' && !by.animal && (club || w.how === 'cut' && CLEAVES.has(by.type ?? ''))) f.yaw += f.swung = club ? CLUBBED : ROUNDHOUSE;
+  if (parted(f) && !f.maul && by?.kind === 'unit' && !by.animal && (club || w.how === 'cut' && CLEAVES.has(by.type ?? ''))) f.yaw += f.swung = f.off === 'head' ? HEADLONG : club ? CLUBBED : ROUNDHOUSE;
   if (f.burst) f.cues.push([f.tick, 'burst', 0.9]);
   if ((f.off || f.half) && !f.maul) f.cues.push([f.tick, 'sever', 0.85, f.half ? 0.82 : 1]);
   // several under one trap are heard one after another, not as a single crack

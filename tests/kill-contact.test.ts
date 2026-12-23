@@ -157,6 +157,22 @@ test('the blood of a headless man follows the neck down, and never hangs where h
   }
   assert.ok(n > 30); assert.ok(high < .8, `a spurt is ${high} m over the neck`); assert.ok(wide < .1, `it slides ${wide} m in a tick`);
 });
+test('a club that takes a head off comes round at the height of the head, in one smooth sweep', () => {
+  for (const gap of [1.27, 1.75]) {
+    const { r, f } = when(T => scene([
+      { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, AX(1, 0, 0, -1.5 * Math.min(1, s)), t > T ? ANIM.down : 0]; } },
+      { meta: { type: 'troll', side: 'home', dims: [.34, 1.4, .34] }, at: t => { const p = .55 + (t - T) / 103; return [0, 1.74, gap, AX(0, 1, 0, Math.PI), p > 0 && p < 1 ? ANIM.sweep + p * .999 : 0]; } },
+    ], { tick: T, part: 'head', how: 'blow' }, 'Struck', [{ tick: T - 56, from: 1, to: 0, bash: false, result: 'windup', pos: [0, .9, .4] }, { tick: T, from: 1, to: 0, bash: true, result: 'hit', pos: [0, .9, .4] }]), f => f.off === 'head'), s = studio(r);
+    let old: Vector3 | undefined, apart = 9, over = 9, at = 0; const from = spot(s.at(f.tick).get('a head')!);
+    for (let t = f.tick - 60; t < f.tick + 4; t++) {
+      const seen = s.at(t), club = seen.get('b club')!, hand = spot(club), head = spot(seen.get('a head')!, 0, .13);
+      if (old && t > f.tick - 9) assert.ok(hand.distanceTo(old) < .22, `the fist jumps ${hand.distanceTo(old)} m at ${t - f.tick}`); old = hand;
+      if (t > f.tick - 8 && t <= f.tick + 1) for (let z = 0; z < .8; z += .03) { const p = spot(club, 0, 0, z), d = Math.hypot(p.x - head.x, p.z - head.z); if (d < apart) { apart = d; over = p.y - head.y; at = t - f.tick; } }
+    }
+    assert.ok(apart < .2 && Math.abs(over) < .25, `${gap}: the club passes ${over} m over the head, ${apart} beside it, at ${at}`);
+    const to = spot(s.at(f.tick + 12).get('a head')!); assert.ok(Math.abs(to.x - from.x) > .8, `the head went ${to.x - from.x} m along the swing`);
+  }
+});
 test('whoever is clubbed through the air curls up', () => {
   const upright = new Quaternion(), { r, t: T } = when(T => scene([
     { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, upright, t > T ? ANIM.down : 0]; } },
