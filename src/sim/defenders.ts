@@ -83,12 +83,14 @@ function strike(us: Units, u: Person, f: Person) {
   const S = us.sim, g = isBlade(u.type), big = u.type === 'knight'; u.face = [f.x, f.y, f.z];
   us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => { const n = (u.mem.blows = ((u.mem.blows as number) ?? 0) + 1), hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * us.combat(u).hit; if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut'); if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (n % 4 === 0 ? 3.4 : 1.5) : 0.6, u.id); }, f);
 }
+/** Within reach of a blow. A bear is longer than a man and has to be met a step sooner. */
+const facing = (us: Units, u: Person, r: number, pick?: (o: Person) => boolean) => us.foe(u, r, pick) ?? us.foe(u, 1.62, o => o.type === 'zombear');
 /** Raiders who could be walked up to: near their own level and not behind a wall. */
 const close = (us: Units, u: Person, r: number) => { const n = us.sim.nav, c = us.cell(u); return us.foe(u, r, o => o.state !== 'retreat' && (gap(o, u) < 1 || (c >= 0 && (n.clear(c, us.cell(o), u.size) || (o.mem.job === 'sack' && us.war.at(o) === us.war.at(u)))))); };
 
 // ---- archers ----
 function archer(us: Units, u: Person, due: boolean) {
-  const S = us.sim, t = S.tick, near = us.foe(u, 1.35); if (near) { u.mem.mark = null; job(us, u, 'fight', 'fight', `Fighting off ${us.name(near)}`); return strike(us, u, near); }
+  const S = us.sim, t = S.tick, near = facing(us, u, 1.35); if (near) { u.mem.mark = null; job(us, u, 'fight', 'fight', `Fighting off ${us.name(near)}`); return strike(us, u, near); }
   if (u.mem.march || (called(us, u) && !us.perched(u))) { if (due && post(us, u, 'On watch')) { u.mem.mark = null; return; } if (u.mem.job === 'post' && u.state === 'return') return; }
   if (due && (t + u.i * 7) % 30 < 6) mark(us, u);
   const m = u.mem.mark as string | null; if (!m) { if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
@@ -103,6 +105,7 @@ function mark(us: Units, u: Person) {
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue; const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
+    if (o.type === 'zombear') { s -= 9; why ||= 'a zombie bear'; }
     if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (S.orders.target === o.id || (o.engine && S.orders.target === o.engine)) { s -= 40; why = 'as ordered'; }
     list.push({ id: o.id, s, p: [o.x, heart(o) + 0.25, o.z], why });
   }
@@ -119,7 +122,7 @@ function guard(us: Units, u: Person, due: boolean) {
   const j = u.mem.job;
   if (j === 'fight') {
     const f = us.find(u.mem.foe as string);
-    if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (vast(f) ? 1.95 : f.type === 'troll' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
+    if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (vast(f) ? 1.95 : f.type === 'troll' || f.type === 'zombear' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
       // Leave room for the giant's shoulders and club during the wind-up.
       if (f.type === 'troll' && gap(f, u) < 1.5) us.root(u);
       strike(us, u, f);
@@ -134,7 +137,7 @@ function guard(us: Units, u: Person, due: boolean) {
     if (back) us.quit(u);
     const sally = S.orders.sally && !back && !perched, crew = !!u.engine && !sally; // a crew keeps to its engine and fights only who comes to it
     // somebody in arm's length comes first, climbers coming over the top included
-    let f = us.foe(u, 1.3, o => o.state !== 'retreat') ?? us.list.find(o => o.climb && o.side === 'raid' && gap(o, u) < 1.3 && Math.abs(o.y - u.y) < 1.6) ?? null;
+    let f = facing(us, u, 1.3, o => o.state !== 'retreat') ?? us.list.find(o => o.climb && o.side === 'raid' && gap(o, u) < 1.3 && Math.abs(o.y - u.y) < 1.6) ?? null;
     if (u.mem.march && !f) { u.face = null; if (post(us, u, 'Holding this spot')) return; }
     for (const l of us.ladders.list) { // a ladder within a few steps
       const h = us.ladders.head(l), up = h ?? (l.state === 'raising' && !l.spot!.flat ? l.spot!.via[1] : null); if (!up || (f && !reach(up))) continue; if (h && reach(h)) { job(us, u, 'shove', 'fight', `Pushing ${label(l.id)} off the wall`); u.mem.piece = l.id; return; }
@@ -173,10 +176,10 @@ function man(us: Units, u: Person): boolean {
 // ---- masons ----
 interface Work { id: string; b: Body; p: V3; kind: 'tie' | 'mend' | 'douse'; tie?: Tie; s: number; c: number }
 function mason(us: Units, u: Person, due: boolean) {
-  const S = us.sim, t = S.tick, foe = us.foe(u, 1.3, o => o.state !== 'retreat');
+  const S = us.sim, t = S.tick, foe = facing(us, u, 1.3, o => o.state !== 'retreat');
   if (foe) { job(us, u, 'fight', 'fight', `Fighting off ${us.name(foe)}`); u.mem.prog = 0; return strike(us, u, foe); }
   if (due) {
-    const scared = close(us, u, 3.5), B = S.s.bell;
+    const scared = close(us, u, 3.5) ?? us.foe(u, 6, o => o.type === 'zombear'), B = S.s.bell;
     if (scared && !us.perched(u)) { u.mem.work = null; us.quit(u); job(us, u, 'flee', 'return', `Keeping away from ${label(scared.id)}`); walk(us, u, B[0] + (u.x > B[0] ? 1.2 : -1.2), B[2] + 0.8, 0.4, 'Getting clear'); return; }
     if (called(us, u) || u.mem.march) { u.mem.work = null; us.quit(u); if (post(us, u, 'On watch') || !u.mem.sent) return; }
     if (u.mem.job !== 'mend' || (t + u.i) % 60 < 6) { const w = us.perched(u) ? null : pick(us, u); if (w) { us.quit(u); if (u.mem.work !== w.id) { u.mem.work = w.id; u.mem.prog = 0; } works.set(u, w); u.mem.job = 'mend'; walk(us, u, S.nav.x(w.c), S.nav.z(w.c), 0.15, 'Going to work', 2); us.note(u, 'repair', `${w.kind === 'douse' ? 'Going to put out' : 'Going to repair'} ${label(w.b.id)}`); } else { u.mem.work = null; u.mem.job = u.mem.job === 'mend' ? '' : u.mem.job; if (!man(us, u)) post(us, u, 'Nothing to mend, keeping watch'); } }

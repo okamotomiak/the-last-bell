@@ -207,7 +207,7 @@ const shapes = {
 };
 type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
-const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak'> | UnitKind, Look> = {
+const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear'> | UnitKind, Look> = {
   zombie: { torso: 'rags', tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
   orcbow: { tunic: '#5e3a24', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['quiver']], bow: true, limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },

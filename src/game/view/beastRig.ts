@@ -3,7 +3,7 @@
 // from the paws up, so a planted paw stays put while the body moves over it.
 import * as T from 'three';
 
-export type Beast = 'dog' | 'bear' | 'dornak';
+export type Beast = 'dog' | 'bear' | 'dornak' | 'zombear';
 export const LEGS = ['armL', 'armR', 'legL', 'legR'] as const;
 /** Channels of a pose. Metres and radians, facing +z. A positive pitch turns the nose or the toes down. */
 export const CH = ['x', 'y', 'z', 'pitch', 'yaw', 'roll',
@@ -61,6 +61,8 @@ export class BeastRig {
   /** Height of the hip over the ground. Everything about the stride scales with it. */
   readonly hip: number;
   readonly dog: boolean;
+  /** The zombie bear was modelled with its jaw hanging open. Everyone else's is shut. */
+  private readonly gape: number;
   /** How far each paw was out of reach of its leg in the last pose, in metres. */
   readonly short = [0, 0, 0, 0];
   /** How far its feet lie over on their side, in radians. They stand flat unless it is falling. */
@@ -68,7 +70,7 @@ export class BeastRig {
   private readonly muzzle: T.Vector3;
   constructor(body: { userData: Body['userData']; geometry: T.BufferGeometry }, kind: Beast) {
     const { joints, rest, muzzle } = body.userData;
-    this.dog = kind === 'dog';
+    this.dog = kind === 'dog'; this.gape = kind === 'zombear' ? 1 : 0;
     joints.forEach((name, i) => { this.id[name] = i; });
     this.rest = joints.map((_, i) => new T.Vector3().fromArray(rest, i * 3));
     this.at = this.rest.map(p => p.clone());
@@ -90,7 +92,8 @@ export class BeastRig {
     this.home = this.dog
       ? [V().set(.105, 0, f - .005), V().set(-.105, 0, f - .005), V().set(.105, 0, h - .035), V().set(-.105, 0, h - .035)]
       : kind === 'dornak' ? [V().set(.82, 0, f + .22), V().set(-.82, 0, f + .22), V().set(.57, 0, h - .02), V().set(-.57, 0, h - .02)]
-      : [V().set(.235, 0, f - .01), V().set(-.235, 0, f - .01), V().set(.25, 0, h + .05), V().set(-.25, 0, h + .05)];
+      : kind === 'bear' ? [V().set(.235, 0, f - .01), V().set(-.235, 0, f - .01), V().set(.25, 0, h + .05), V().set(-.25, 0, h + .05)]
+      : [V().set(.31, 0, f + .06), V().set(-.31, 0, f + .06), V().set(.35, 0, h + .06), V().set(-.35, 0, h + .06)];
   }
   /** Turns joint `i` to a heading given in the animal's own frame and hangs it from `from`. */
   private hang(i: number, from: number, pitch: number, yaw: number, roll: number) {
@@ -116,7 +119,7 @@ export class BeastRig {
     this.hang(neck1, chest, mix(.35, chestPitch, hp) + p.neck, mix(.35, chestYaw, hy) + p.neckYaw * .6, mix(.35, chestRoll, hr));
     this.hang(neck2, neck1, mix(.68, chestPitch, hp) + p.neck * .8, mix(.68, chestYaw, hy) + p.neckYaw, mix(.68, chestRoll, hr));
     this.hang(head, neck2, hp, hy, hr);
-    turn[jaw].copy(turn[head]).multiply(qa.setFromAxisAngle(X, this.dog ? (p.jaw - .62) * .62 : p.jaw * .5));
+    turn[jaw].copy(turn[head]).multiply(qa.setFromAxisAngle(X, this.dog ? (p.jaw - .62) * .62 : (p.jaw - this.gape) * .5));
     at[jaw].subVectors(rest[jaw], rest[head]).applyQuaternion(turn[head]).add(at[head]);
     for (const s of [1, -1]) {
       const i = id[s > 0 ? 'earL' : 'earR'];

@@ -19,7 +19,7 @@ export async function beast(k: Beast) {
 }
 /** A recording of one animal on a path: x, z, yaw and what it does, by tick. */
 export function path(k: Beast, ticks: number, f: (tick: number) => [number, number, number, number?]) {
-  const bp = openDesign(starterPlans().find(p => p.icon === `shop-${k}`)!.plan);
+  const bp = openDesign(starterPlans().find(p => p.icon === `shop-${k === 'zombear' ? 'bear' : k}`)!.plan);
   if (typeof bp === 'string') throw Error(bp);
   const r = newRecording(1, bp, bench), dims = k === 'dog' ? [.25, .25, .25] : [.34, .41, .34];
   r.bodies = [{ slot: 0, id: k, parent: null, kind: 'unit', type: 'warg', side: 'home', dims, born: 0, died: Infinity, frame: false, cut: [false, false], animal: k } as BodyMeta];
@@ -32,7 +32,7 @@ export function path(k: Beast, ticks: number, f: (tick: number) => [number, numb
   return r;
 }
 /** The same recording with the animal killed at a tick: its blows end there and its body slides to a stop. */
-export async function killed(k: 'dog' | 'bear', r: ReturnType<typeof path>, at: number) {
+export async function killed(k: Beast, r: ReturnType<typeof path>, at: number) {
   const slot = r.bodies.findIndex(v => v?.animal === k), o = slot * STRIDE, a = new Float32Array(POSE), was = new Float32Array(POSE);
   pose(r, slot, at, frameAt(r, at), a); pose(r, slot, at - SAMPLE, frameAt(r, at - SAMPLE), was);
   const copy = { ...r, frames: r.frames.map(f => {
@@ -48,7 +48,7 @@ export async function killed(k: 'dog' | 'bear', r: ReturnType<typeof path>, at: 
   s.idx.down.set(s.b.id, at);
   return s;
 }
-export async function stage(k: 'dog' | 'bear', r: ReturnType<typeof path>) {
+export async function stage(k: Beast, r: ReturnType<typeof path>) {
   const mesh = await beast(k), motion = new AnimalMotion(), idx = indexOf(r), b = r.bodies.find(v => v.animal === k)!, a = new Float32Array(POSE);
   const balls = LEGS.map(l => mesh.skeleton.bones.findIndex(v => v.name === (l[0] === 'a' ? 'toes' : 'pad') + l[3]));
   return {

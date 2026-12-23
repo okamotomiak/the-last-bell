@@ -105,7 +105,7 @@ const buttons: Record<string, string> = {
   Undo: 'Reverse your last edit to the draft.',
   Redo: 'Restore the edit you just undid.',
   Clear: 'Start again with an empty draft. Existing yard objects stay in place.',
-  'Test enemy': 'Choose a soldier, a group, zombies, a troll, a golem or a Dornak for the next test.',
+  'Test enemy': 'Choose a soldier, a group, zombies, a troll, a golem, a Dornak or a zombie bear for the next test.',
   'Raider start': toolHelp.entry,
   'Gravity only': 'Run the draft without raiders. Check for sagging, tipping and early releases.',
   'Test with raider': 'Send the selected enemy through the draft. With the yard shown, the test runs in it.',

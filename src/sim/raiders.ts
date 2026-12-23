@@ -9,6 +9,7 @@ import { isPiece, isRigid, type Body, type Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
+import { zombearBrain } from './zombear.ts';
 import { awaken, golemBrain } from './golem.ts';
 import { dornakBrain, ride } from './dornak.ts';
 import { HOT } from './fire.ts';
@@ -121,7 +122,7 @@ export class War {
     return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = /^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) || (u?.type === 'troll' && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
   }
   private replan() {
-    const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && u.type !== 'golem' && u.type !== 'dornak' && !u.mem.ride && !this.reach(u)), was = this.plan;
+    const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && u.type !== 'golem' && u.type !== 'dornak' && u.type !== 'zombear' && !u.mem.ride && !this.reach(u)), was = this.plan;
     if (!out.length) { this.plan = { kind: 'open', x: B[0], z: B[2], id: null, eta: 0, why: '' }; return; }
     // the captain decides. Without one it is whoever stands in the thick of the crowd.
     let who = this.captain(); if (!who || !out.includes(who)) { const mx = out.reduce((s, u) => s + u.x, 0) / out.length, mz = out.reduce((s, u) => s + u.z, 0) / out.length; who = out.reduce((a, b) => (Math.hypot(a.x - mx, a.z - mz) <= Math.hypot(b.x - mx, b.z - mz) ? a : b)); }
@@ -265,6 +266,7 @@ export function raiderInit(us: Units, u: Person) { if (u.type === 'ladder') us.l
 
 export function raiderBrain(us: Units, u: Person) {
   if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride) return ride(us, u);
+  if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
   if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
   if (u.sweep) return sweep(us, u);

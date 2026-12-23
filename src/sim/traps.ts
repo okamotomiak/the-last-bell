@@ -261,7 +261,7 @@ export class Traps {
       rb.setLinvel({ x: 0, y: -0.5, z: 0 }, true);
       this.falling.set(u.b, rb.translation().y - 1.4);
     } else if (b.type === 'snare') {
-      u.hold = 8 * HZ; if (vast(u)) u.hold = 1.5 * HZ; b.aux = 1;
+      u.hold = 8 * HZ; if (vast(u)) u.hold = 1.5 * HZ; else if (u.type === 'zombear') u.hold = 3 * HZ; b.aux = 1;
       action = 'caught';
     } else {
       if (S.tick < (this.slip.get(u) ?? 0)) return;

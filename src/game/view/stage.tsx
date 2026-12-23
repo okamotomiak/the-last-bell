@@ -163,6 +163,8 @@ function murmur(noises: readonly Noise[], cam: THREE.Camera) {
     else if (huge) { play('golem-step', .6 * hard, pan, 1.15); play('creak', .1 * near, pan, .8); live.shake = Math.max(live.shake, .1 * near * Math.min(2, speed)); }
     else if (type === 'troll') play('golem-step', .6 * hard, pan, 1.3);
     else if (type === 'bear') play('step', .95 * hard, pan, .62);
+    else if (type === 'claws') { play('stick', .5 * near, pan, .7); if (Math.random() < .3) play('crack', .1 * near, pan, 1.7); } // claws going into the wall
+    else if (type === 'zombear') { play('step', 1 * hard, pan, .56); if (Math.random() < .07) play('groan', .4 * near, pan, .62); }
     else if (type === 'dog') play('step', .34 * hard, pan, 1.7);
     else {
       play('step', (type === 'orc' ? .85 : .6) * hard, pan, type === 'orc' ? .76 : type === 'zombie' ? .84 : 1);
@@ -204,6 +206,9 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
     if (e.tick > a && e.result === 'windup' && r.bodies[e.from]?.type === 'dornak') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 40); V.project(cam); play('grunt', .8 * near, V.x * .7, .48); play('creak', .3 * near, V.x * .7, .8); }
     const type = r.bodies[e.from]?.animal ?? r.bodies[e.from]?.type;
     if (e.tick > a && e.result === 'windup' && (type === 'zombie' || type === 'bear')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play(type === 'bear' ? 'roar' : 'groan', (type === 'bear' ? .75 : .45) * near, V.x * .7, type === 'bear' ? 1 : 1.12); }
+    // its own dead voice: a bear's roar run slow, with a groan under it
+    if (e.tick > a && e.result === 'windup' && type === 'zombear') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('roar', .7 * near, V.x * .7, .74); play('groan', .5 * near, V.x * .7, .6); }
+    if (e.tick > a && e.result === 'hit' && type === 'zombear') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('gnash', .75 * near, V.x * .7, .72); play('thud', .5 * near, V.x * .7, .7); }
     if (e.tick > a && e.result === 'hit' && type === 'dog') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play('gnash', .7 * near, V.x * .7); play('cry', .45 * near, V.x * .7); }
     // breath goes out with the blow
     if (e.result === 'windup' && e.tick + 20 > a && e.tick + 20 <= b && (type === 'orc' || type === 'troll' || ARMOURED.has(type!) || type === 'axeman')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 26); V.project(cam); play(type === 'orc' || type === 'troll' ? 'grunt' : 'effort', (type === 'troll' ? .8 : .34) * near, V.x * .7, type === 'troll' ? .62 : 1); }

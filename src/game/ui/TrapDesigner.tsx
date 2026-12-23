@@ -946,6 +946,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 <option value="troll">Troll</option>
                 <option value="golem">Golem</option>
                 <option value="dornak">Dornak</option>
+                <option value="zombear">Zombie bear</option>
               </select>
               <button className="btn" aria-label="Raider start" aria-pressed={tool === 'entry'} onClick={() => activate('entry')}>
                 <Icon n="footman" size={20} />

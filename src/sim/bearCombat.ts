@@ -128,14 +128,14 @@ export class BearCombat {
     const S=us.sim,t=S.tick;
     if(b.mem.swung!==t-1 || (t-Number(b.mem.swing))%Number(b.mem.every)===0){
       b.mem.rush=b.mem.runAt && t-Number(b.mem.runAt)<20 && Math.hypot(b.vx,b.vz)>1.05 &&
-        p.size<2 && t>=Number(p.mem.safeFromPin??0) && standing(p) && !this.held(p)?1:0;
+        p.size<2 && p.type!=='zombear' && t>=Number(p.mem.safeFromPin??0) && standing(p) && !this.held(p)?1:0;
       b.mem.runAt=0;
     }
     const charge=!!b.mem.rush;
     us.note(b,'fight',(charge?'Charging ':'Swiping at ')+us.name(p));
     us.swing(b,charge?BEAR.rush:72,ANIM.strike,()=>{
       if(!valid()||this.held(p))return;
-      const heavy=p.type==='knight'||p.type==='shield'||p.type==='guard'||p.type==='troll';
+      const heavy=p.type==='knight'||p.type==='shield'||p.type==='guard'||p.type==='troll'||p.type==='zombear';
       const brace=heavy && p.limp>=.94 && p.hp>p.maxHp*.5;
       const d=gap(b,p)||1,x=(p.x-b.x)/d,z=(p.z-b.z)/d;
       if(charge && standing(p) && !brace && p.size<2){

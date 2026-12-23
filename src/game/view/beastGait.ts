@@ -17,6 +17,8 @@ const BEATS: Record<Beast, number[][]> = {
   bear: [[.24, .74, 0, .5], [.24, .74, 0, .5], [.62, .46, 0, .15]],
   // However fast it goes, it walks. It is far too heavy to leave the ground.
   dornak: [[.25, .75, 0, .5], [.25, .75, 0, .5], [.25, .75, 0, .5]],
+  // The same bounding gallop, broken: the bare foreleg comes down late and short.
+  zombear: [[.3, .74, 0, .47], [.3, .74, 0, .47], [.7, .47, 0, .11]],
 };
 /** 0 walk, 1 trot, 2 gallop, and anything between. A bear goes from the walk straight to a bounding gallop. */
 export const gaitAt = (kind: Beast, v: number) => kind === 'dornak' ? ss(v, 1.6, 2.6) : kind === 'dog' ? ss(v, 1.35, 1.95) + ss(v, 3.05, 3.9) : 2 * ss(v, 1.55, 2.25);
@@ -39,8 +41,8 @@ const EVERY = 64;
 /** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
 const TURN = 7.3;
 /** Share of what is left of a turn that is made from one recorded frame to the next. A heavy body comes round slowly and ignores a wobble. */
-const COME: Record<Beast, number> = { dog: .55, bear: .24, dornak: .5 };
-export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** seconds since it last came down */ since: number }[] }
+const COME: Record<Beast, number> = { dog: .55, bear: .24, dornak: .5, zombear: .3 };
+export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** the same as it was lifted */ left: number; /** seconds since it last came down */ since: number }[] }
 
 export class PawTrack {
   private s = new Float64Array(SIZE);
@@ -50,7 +52,7 @@ export class PawTrack {
   /** Which paws stood in the last picture, one bit each. */
   stood = 15;
   private origin?: Frame;
-  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, since: 0 })) };
+  readonly out: Steps = { yaw: 0, speed: 0, gait: 0, phase: 0, spin: 0, pull: 0, side: 0, paw: [0, 1, 2, 3].map(() => ({ x: 0, z: 0, air: -1, stand: 0, left: 0, since: 0 })) };
   private kind: Beast; private home: readonly { x: number; z: number }[]; private hip: number; private seed: number;
   constructor(kind: Beast, home: readonly { x: number; z: number }[], hip: number, seed: number) { this.kind = kind; this.home = home; this.hip = hip; this.seed = seed; }
 
@@ -191,7 +193,7 @@ export class PawTrack {
       w.since = s[o + 7];
       if (s[o + 1]) {
         const q = clamp((s[o] - s[o + 2]) / (1 - s[o + 2]), 0, 1), e = q * q * (3 - 2 * q);
-        w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0;
+        w.x = lerp(s[o + 3], s[o + 5], e); w.z = lerp(s[o + 4], s[o + 6], e); w.air = q; w.stand = 0; w.left = clamp(s[o + 2] / duty, 0, 1);
       } else { w.x = s[o + 3]; w.z = s[o + 4]; w.air = -1; w.stand = clamp(s[o] / duty, 0, 1); }
     }
     return out;

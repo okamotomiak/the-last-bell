@@ -86,7 +86,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     else if (limb && r(1) < 0.45) f.off = limb;
     if (w.part === 'body' || r(3) < 0.35) f.neck = t + CLUB + 1;
     snap(0.6);
-  } else if (by?.animal === 'bear' && w.how === 'cut') {
+  } else if ((by?.animal === 'bear' || by?.type === 'zombear') && w.how === 'cut') {
     // The paw follows through. It does not hold the victim like a warg.
     if (limb && !big && r(1) < .56) f.off = limb;
     else if (w.part === 'head') f.neck = t + 7;
@@ -143,7 +143,7 @@ interface Known { down: number; /** water breaks nothing */ wet: boolean; wound?
 const known = new WeakMap<Recording, Map<string, Known>>();
 /** How someone met their end, or nothing while they live and after an arrow or a burn. */
 export function fateAt(r: Recording, id: string, tick: number): Fate | undefined {
-  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick || r.bodies[slot].type === 'golem' || r.bodies[slot].type === 'dornak') return;
+  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined || down > tick || r.bodies[slot].type === 'golem' || r.bodies[slot].type === 'dornak' || r.bodies[slot].type === 'zombear') return;
   let all = known.get(r); if (!all) known.set(r, all = new Map());
   const wound = ix.wounds.get(id)?.findLast(w => w.last); let k = all.get(id);
   if (!k || k.down !== down || k.wound !== wound) {

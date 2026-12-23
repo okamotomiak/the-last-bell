@@ -430,6 +430,14 @@ raider('zombie', [['Army', 'Zombie horde'], ['Morale', 'Never retreats']], {
   bad: ['Bring down one of the supports to drop the climbers', 'Leave a guard inside to catch the ones that get over'], also: ['rocks', 'archer', 'guard'],
   know: { text: 'The zombie has roots in Haitian folklore. Here in the bell yard the dead share a curious talent for climbing.', source: 'University of Arizona, Haitian Origins', url: 'https://experts.arizona.edu/en/publications/haitian-origins/' },
 });
+raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Morale', 'Never retreats']], {
+  what: 'A dead bear, much faster than the dead who walk. It hunts people and forgets the bell.',
+  how: ['Zombie bears join the Zombie horde from wave four, a few at a time.', 'It runs at the nearest person it can get to, on the ground, on a wall or up a tower. People indoors are safe from it.', 'It only goes for the bell when there is nobody left to hunt.'],
+  steps: ['It sinks its claws into the wall and goes straight up.', 'If its prey is up there it runs along the top. If not, it climbs down inside, head first.', 'It bites and swipes, and knocks people off their feet.'],
+  good: ['A high wall with nobody behind it', 'Archers left alone on a tower'],
+  bad: ['Shoot it on the open ground, because it has little health for its size', 'Strike it on the wall. It can lose its grip, and the fall hurts it', 'Keep guards or a knight beside your archers', 'Build in a yard with a moat. It cannot swim, and with no way across it only paces the bank'], also: ['zombie', 'guard', 'snare'],
+  know: { text: 'Living bears climb too. American black bears go up trees to feed, to escape enemies and even to sleep through the winter.', source: 'Wikipedia, American black bear', url: 'https://en.wikipedia.org/wiki/American_black_bear' },
+});
 raider('orc', [['Army', 'Fantasy']], {
   what: 'A quick fighter with tusks and an axe. Human soldiers follow close behind.',
   how: ['Orcs fight alongside footmen from the first Fantasy wave. If they find a way in, they take it.', 'Close every path and they turn their axes on your timber.'],

@@ -99,7 +99,7 @@ function aches(wounds: Wound[], who: string, type: BodyMeta['type']) {
 
 const shaken: Record<Fear, string> = {
   hurt: 'getting hurt', fall: 'being knocked down', others: 'seeing others go down', captain: 'losing the captain',
-  arrows: 'arrows flying close by', stones: 'stones flying close by', fire: 'burning oil', breaking: 'things breaking apart nearby', engine: 'a siege engine being wrecked nearby',
+  arrows: 'arrows flying close by', stones: 'stones flying close by', fire: 'burning oil', breaking: 'things breaking apart nearby', engine: 'a siege engine being wrecked nearby', beast: 'a zombie bear close by',
 };
 
 /** Read the same morale thresholds as combat, using only the selected replay tick. */
@@ -108,6 +108,7 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   const note = noteAt(r, b.id, tick), state = note?.state;
   if (state === 'down') return [];
   if (b.type === 'zombie') return [thought('zombie', 'This zombie is only thinking about dinner.')];
+  if (b.type === 'zombear') return [thought('zombie', 'It smells somebody alive. Nothing else matters to it.')];
   if (b.type === 'golem') return [thought('zombie', 'Stone does not feel fear. It walks until its core goes dark.')];
   if (b.type === 'dornak') return [state === 'retreat'
     ? note!.reason.startsWith('Charging') ? thought('worried', 'That hurt. The Dornak turns on whoever did it.', 'Angry') : thought('fleeing', 'Nobody drives the Dornak any more. It wants grass and quiet.', 'Going home')

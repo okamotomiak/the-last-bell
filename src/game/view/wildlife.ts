@@ -1,9 +1,8 @@
 import * as T from 'three';
 import { loader } from './gltf.ts';
 import { AnimalMotion,mouth } from './animalMotion.ts';
-import { animalModel,type AnimalModel,type Body } from './beastRig.ts';
+import { animalModel,type AnimalModel,type Beast,type Body } from './beastRig.ts';
 import { bloodMaps,type BloodHistory } from './blood.ts';
-import type { Animal } from '../../sim/fittings.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import type { Recording,Index } from '../recording.ts';
@@ -11,7 +10,7 @@ import type { Recording,Index } from '../recording.ts';
 // Sample the same masks and drying clocks as armour, in undeformed model
 // coordinates so stains stay on the muzzle, shoulder or paw throughout a swing.
 // A beast with zones of its `own` is far bigger than a wound: it gets patches, not a soaked part.
-export function coat(mat:T.MeshStandardMaterial,k:Animal|'dornak',stamp:T.Vector4,own?:string){
+export function coat(mat:T.MeshStandardMaterial,k:Beast,stamp:T.Vector4,own?:string){
   mat.customProgramCacheKey=()=> 'wildlife-'+k;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.spots={value:stamp};
@@ -51,7 +50,7 @@ export function coat(mat:T.MeshStandardMaterial,k:Animal|'dornak',stamp:T.Vector
 type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4};
 type Pack={base?:Body; pool:Instance[];used:number};
 export class Wildlife {
-  private packs=new Map<Animal,Pack>();
+  private packs=new Map<Beast,Pack>();
   readonly motion=new AnimalMotion();
   redraw?:()=>void;
   private group:T.Group;
@@ -62,7 +61,9 @@ export class Wildlife {
       pack.used=0;
     }
   }
-  private request(k:Animal){
+  /** Fetches a model before the first one of its kind is in sight. */
+  preload(k:Beast){if(!this.packs.has(k))this.request(k)}
+  private request(k:Beast){
     const pack:Pack={pool:[],used:0};
     this.packs.set(k,pack);
     loader.loadAsync('/actors/'+k+'.glb').then(({scene})=>{
@@ -73,7 +74,7 @@ export class Wildlife {
     }).catch(e=>console.warn('Using fallback quadruped',e));
     return pack;
   }
-  draw(k:Animal,b:BodyMeta,a:Float32Array,floor:number,tick:number,seed:number,
+  draw(k:Beast,b:BodyMeta,a:Float32Array,floor:number,tick:number,seed:number,
        ghost:number,heat:number,selected:boolean,r:Recording|null|undefined,idx:Index|null,
        ws:readonly Wound[],blood:BloodHistory,gore:boolean,jaws:Map<string,T.Matrix4>){
     const pack=this.packs.get(k)??this.request(k);
@@ -90,7 +91,7 @@ export class Wildlife {
     const {mesh,stamp,jaw}=item;
     mesh.visible=true;
     const contact=this.motion.apply(mesh,k,b,a,floor,tick,seed,r,idx,ws,gore);
-    if(gore && b.animal && !ghost){
+    if(gore && (b.animal || k==='zombear') && !ghost){
       blood.select(b.id,seed);
       stamp.copy(blood.stamp);
       if(k==='dog' && Number.isFinite(contact))jaws.set(b.id,mouth(mesh,jaw,tick,contact));

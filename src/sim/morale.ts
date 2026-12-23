@@ -7,7 +7,7 @@ export function nerveLeft(stress: number, limit: number) {
 }
 
 /** What can shake a fighter. */
-export type Fear = 'hurt' | 'fall' | 'others' | 'captain' | 'arrows' | 'stones' | 'fire' | 'breaking' | 'engine';
+export type Fear = 'hurt' | 'fall' | 'others' | 'captain' | 'arrows' | 'stones' | 'fire' | 'breaking' | 'engine' | 'beast';
 
 export const CAPTAIN_RADIUS = 6;
 
