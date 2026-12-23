@@ -292,7 +292,7 @@ export class AnimalMotion {
     const busy = Math.min(1, attack + pull + held * .5), wet = undead && live ? this.wet(r!, b, a) * (1 - fold) : 0;
     const at = (mx: number, mz: number, thrash = 1) => {
       carry(p, rig, travel, mx, mz, face, tick, seed, busy, shift);
-      if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick) * (1 - wet)); paddle(p, rig, tick, seed, wet, wet && this.sinking(r!, b, a, tick)); }
+      if (undead) { rot(p, rig, travel, tick, seed, Math.max(busy, fold)); if (age < since1 && low === 1 && !this.climbs.hung(r!, b, down!)) linger(p, rig, since1); if (live && !rest) flail(p, rig, tick, this.falling(r!, b.slot, tick) * (1 - wet)); paddle(p, rig, tick, seed, wet, wet && this.sinking(r!, b, a, tick)); }
       if (last && active > .5) {
         // The hurt leg is held up at rest. On the move it is snatched off the ground and the head jerks as it lands.
         const i = LEGS.indexOf(last.part as typeof LEGS[number]), q = travel.paw[i], front = i < 2, on = s(travel.speed, .06, .5);
@@ -301,7 +301,7 @@ export class AnimalMotion {
         p.neck += (front ? -.2 : .16) * load * on; p.head += (front ? -.1 : .06) * load * on; p.y += (front ? .02 : .012) * load * on;
         p.x -= rig.limbs[i].side * (dog ? .02 : .05) * active; p.roll += rig.limbs[i].side * .05 * active;
       }
-      hobble(p, rig, travel, gone, tick, seed, (1 - attack * low) * active * (1 - wet), active);
+      hobble(p, rig, travel, gone, tick, seed, (1 - attack * low) * (low < 1 ? 1 - rest : active) * (1 - wet), active, undead); // what lies on its belly stays down as it dies
       add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .2 : .68) * attack), side);
       if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake, thrash);
       else if (action) this.maul(rig, action, grip, phase, tick, active, side);
@@ -310,7 +310,7 @@ export class AnimalMotion {
       else this.swipe(rig, phase, active, striker(gone, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side));
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
       if (loose && !dead) for (let i = 0; i < 4; i++) lift(p, rig, i, i < 2 ? [.02, .05, .02, .7, .6] : [.02, .05, -.04, .5, .5], loose);
-      if (fold) this.fall(rig, dog, fold, rest, dead, age, roll, side, bare);
+      if (fold) this.fall(rig, dog, fold, rest, dead, age, roll, side, bare, low);
     };
     if (dog && pounce) {
       // Bring the muzzle to the leg it bites, with the paws already where they are. The body is not moved to make up for the shaking of the head.
@@ -564,7 +564,7 @@ export class AnimalMotion {
     p.headYaw += .5 * kick * Math.sin(elapsed * .14) * active;
     p.jaw += active * Math.min(1, fade * (.75 * push + .65 * snap + .2 * pin) + .6 * kick) * (1 - p.jaw);
   }
-  private fall(rig: BeastRig, dog: boolean, fold: number, rest: number, dead: boolean, age: number, roll: number, side: number, bare: boolean) {
+  private fall(rig: BeastRig, dog: boolean, fold: number, rest: number, dead: boolean, age: number, roll: number, side: number, bare: boolean, /** less than 1 when it was down already */ low = 1) {
     const shape = dog ? DOG : BEAR, size = rig.hip;
     if (!dead) { add(p, rig, shape.fold, fold); return; }
     // A paw that stood far out slips in under the body instead of propping it up.
@@ -573,7 +573,7 @@ export class AnimalMotion {
     // The legs give way over paws that stay where they stand: elbows first, then the hips. Only a leg
     // that no longer carries weight comes off the ground, the far side before the near one.
     const sit = ease(dog ? .06 : .1, dog ? .52 : .78, age);
-    add(p, rig, shape.buckle, fold * (1 - rest)); p.y -= size * (dog ? .32 : .42) * sit * (1 - rest);
+    const sinks = low < 1 ? .2 : 1; add(p, rig, shape.buckle, fold * (1 - rest) * sinks); p.y -= size * (dog ? .32 : .42) * sit * (1 - rest) * sinks;
     for (const k of ['x', 'y', 'pitch', 'yaw', 'roll', 'flex', 'bend', 'twist', 'neck', 'head', 'headYaw', 'headRoll', 'neckYaw', 'breath', 'tail', 'tailYaw', 'curl', 'z', 'jaw'] as const) p[k] *= 1 - rest;
     add(p, rig, { ...shape.rest, arms: undefined, legs: undefined }, rest);
     for (let i = 0; i < 4; i++) {
@@ -583,7 +583,7 @@ export class AnimalMotion {
     p.y -= size * (dog ? .2 : .26) * rest * (1 - s(roll, .75, 1));
     if (bare) headless(p, rig, age, roll, side);
     else if (this.undead) { // the hind legs give first and it sits down on them; then the forehand goes over the shoulder, and the head swings down last of all
-      const sunk = ease(0, .2, age) * (1 - s(age, .24, .46)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
+      const sunk = (low < 1 ? 0 : 1) * ease(0, .2, age) * (1 - s(age, .24, .46)), drag = s(roll, .1, .7) * (1 - s(age, .76, .94)), slap = age > .94 ? Math.exp(-(age - .94) * 7) * Math.sin((age - .94) * 20) : 0;
       p.pitch -= .52 * sunk; p.y -= size * .12 * sunk; p.flex += .2 * sunk; p.neck -= .34 * drag + .1 * slap; p.head -= .3 * drag + .14 * slap; p.headYaw -= side * .3 * drag;
     }
     // Low side is `side`. The legs above sag towards the ground, the head goes down last.

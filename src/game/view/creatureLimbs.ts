@@ -58,6 +58,10 @@ export function tornOff(r: Recording, id: string, tick: number): readonly Loss[]
   if (ws) for (const w of ws) if (w.off && !w.last && w.tick <= tick && isLimb(w.part) && r.bodies[indexOf(r).slot.get(id)!].type !== 'golem') { let f = known.get(w); if (!f) known.set(w, f = read(r, w)); (out ??= []).push(f); }
   return out ?? WHOLE;
 }
+/** A troll that has lost a leg is down on its knees or its belly already when it dies. */
+export const kneels = (r: Recording, id: string, tick: number) => tornOff(r, id, tick).some(l => l.off[0] === 'l');
+/** Ticks until such a one lies flat. */
+export const SUNK = 28;
 /** One bit for each limb, and one for the head. */
 export const PARTS = ['armL', 'armR', 'legL', 'legR', 'head'] as const;
 export const bit = (p: string) => 1 << PARTS.indexOf(p as typeof PARTS[number]);

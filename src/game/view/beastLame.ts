@@ -16,7 +16,7 @@ export const pickable = (gone: number, pick: number) => { if (!(gone & 3) && !(g
 /** How much longer its blow takes: see gripOf in sim/wounds.ts. */
 export const slower = (gone: number) => (gone & 3) === 3 ? 2 : gone & 2 ? 1.7 : gone & 1 ? 1.2 : 1;
 /** `free` is 1 while it is up and does nothing else, and 0 in the middle of a blow or once it is dead. */
-export function hobble(p: Pose, rig: BeastRig, q: Steps, gone: number, tick: number, seed: number, free: number, live: number) {
+export function hobble(p: Pose, rig: BeastRig, q: Steps, gone: number, tick: number, seed: number, free: number, live: number, /** the dead one hangs lower in front, and its head lower still */ dead: boolean) {
   if (!gone) return; const H = rig.hip, on = s(q.speed, .04, .3), n = LEGS.filter((_, i) => gone >> i & 1).length;
   for (let i = 0; i < 4; i++) {
     if (!(gone >> i & 1)) continue; const L = rig.limbs[i], front = i < 2, mate = q.paw[i ^ 1], alone = !(gone >> (i ^ 1) & 1);
@@ -33,9 +33,9 @@ export function hobble(p: Pose, rig: BeastRig, q: Steps, gone: number, tick: num
   }
   if (n < 2) return;
   const heave = Math.sin(TAU * q.phase) * on, fore = (gone & 3) === 3, hind = (gone & 12) === 12, side = (gone & 5) === 5 ? 1 : (gone & 10) === 10 ? -1 : 0, w = free;
-  if (fore) { p.y -= H * .3 * w; p.pitch += (.42 + .03 * heave) * w; p.neck -= (.62 + .08 * heave) * w; p.head -= .22 * w; }
-  else if (hind) { p.y -= H * .24 * w; p.pitch -= (.4 + .04 * heave) * w; p.neck += .2 * w; p.head += (.18 + .1 * heave) * w; }
-  else { p.y -= H * .42 * w; p.roll += side * .16 * w; p.neck -= .22 * w; }
+  if (fore) { p.y -= H * (dead ? .28 : .4) * w; p.pitch += ((dead ? .31 : .6) + .03 * heave) * w; p.neck -= ((dead ? .95 : .85) + .08 * heave) * w; p.head -= (dead ? .5 : .22) * w; }
+  else if (hind) { p.y -= H * (dead ? .24 : .34) * w; p.pitch -= ((dead ? .4 : .53) + .04 * heave) * w; p.neck += .2 * w; p.head += (.18 + .1 * heave) * w; }
+  else { p.y -= H * (dead ? .37 : .42) * w; p.roll += side * .16 * w; p.neck -= (dead ? .6 : .22) * w; if (dead) p.head -= .3 * w; }
   // It drags itself on in jerks, and rolls from side to side with every haul.
   p.z += H * .035 * heave * w; p.roll += .07 * Math.cos(TAU * q.phase) * on * w; p.bend += .1 * Math.sin(TAU * q.phase + 1) * on * w; p.jaw += (.3 + .2 * heave - p.jaw) * .6 * w * on;
 }

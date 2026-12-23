@@ -4,8 +4,8 @@
 // knees. All of it follows from the recorded way, so any tick looks the same however it was reached.
 import * as T from 'three';
 import { ANIM, HZ, QP, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
-import type { Recording } from '../recording.ts';
-import type { Loss } from './creatureLimbs.ts';
+import { frameAt, type Recording } from '../recording.ts';
+import { SUNK, tornOff, type Loss } from './creatureLimbs.ts';
 import { OverPose } from './overWall.ts';
 import { GL, GR, HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, WL, WR } from './people.ts';
 
@@ -34,7 +34,7 @@ function spot(r: Recording, b: BodyMeta, w: Trail, d: number) {
   at[0] = mix(p[o], q[o], u) / QP + Math.sin(at[3]) * extra; at[1] = mix(p[o + 1], q[o + 1], u) / QP; at[2] = mix(p[o + 2], q[o + 2], u) / QP + Math.cos(at[3]) * extra; return at;
 }
 const gone = (r: Recording, w: Trail, tick: number) => { const T0 = (k: number) => r.frames[w.from + k].tick; let lo = 0, hi = w.d.length - 1; while (hi - lo > 1) { const i = lo + hi >> 1; if (T0(i) <= tick) lo = i; else hi = i; } return hi > lo ? mix(w.d[lo], w.d[hi], clamp((tick - T0(lo)) / (T0(hi) - T0(lo)), 0, 1)) : w.d[lo]; };
-const inv = new T.Matrix4(), one = new T.Vector3(1, 1, 1), hand = new T.Vector3(), next = new T.Vector3(), HAND = [0, 0];
+const over = new T.Quaternion(), side = new T.Vector3(1, 0, 0), inv = new T.Matrix4(), one = new T.Vector3(1, 1, 1), hand = new T.Vector3(), next = new T.Vector3(), HAND = [0, 0];
 /** Of the last twenty ticks, how many it was up to strike, or stood still. */
 function upright(r: Recording, b: BodyMeta, w: Trail, tick: number) {
   const o = b.slot * STRIDE, WINDOW = 20; let sum = 0, all = 0;
@@ -81,6 +81,13 @@ export class LamePose extends OverPose {
       out.z -= back / K;
     }
     this.sway = (HAND[0] - HAND[1]) * (1 - up); this.shift = back / K; return this;
+  }
+  /** It dies as low as it was: from its knees or its arms on to its face, over the hips, and they only go down. `place` is where it knelt and `turn` the way it faced. */
+  sinks(r: Recording, b: BodyMeta, down: number, place: T.Vector3, turn: T.Quaternion, floor: number, K: number, seed: number, since: number): this {
+    const i = b.slot * STRIDE + 8, last = r.frames[Math.max(0, frameAt(r, down) - 1)].xf[i] * 2 / QS, code = Math.floor(last + 1e-3); // in the middle of a blow, too
+    this.at(r, b, tornOff(r, b.id, down), down, place, turn, K, 0, code, last - code, seed); const by = seg(since, 0, SUNK), tip = by * PI / 2, was = mix(.215, .5, this.low), leg = (HIP + (was - HIP) * (1 - by)) * K, back = this.shift * (1 - by);
+    hand.set(0, 0, 1).applyQuaternion(turn); place.addScaledVector(hand, mix(this.shift, -.06 * K, by) - leg * Math.sin(tip) - back * Math.cos(tip));
+    place.y = floor + mix(was, .17, by) * K - leg * Math.cos(tip) + back * Math.sin(tip); turn.multiply(over.setFromAxisAngle(side, tip)); this.into = 1 - by; return this;
   }
   private shift = 0;
   apply(J: Float32Array) {
