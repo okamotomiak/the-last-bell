@@ -333,7 +333,7 @@ piece('traps', 'caltrops', [['Wound', '1 hit each'], ['Slows to', '40% speed'], 
   steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.'],
   good: ['Slowing a rush', 'The ground in front of a gate', 'Making archers count twice'],
   bad: ['Room to walk round, once they have seen it', 'Rams and towers roll straight over'],
-  uses: { label: 'Holds 10', note: 'The spikes are used up after ten raiders. In Survival they stay for the next wave if fewer than five have crossed.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
+  uses: { label: 'Holds 10', note: 'Ten raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 4 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
   know: { text: 'Archaeologists at Jamestown in Virginia have dug up seven iron caltrops from the early 1600s. Settlers had carried the old trap across the Atlantic.', source: 'Historic Jamestowne', url: 'https://historicjamestowne.org/collections/artifacts/caltrops/' },
 });
 piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
@@ -342,7 +342,7 @@ piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
   steps: [lay('Covered pit'), 'Use it where the way is narrow, between rocks or in front of a gap.', 'Set two in a row, one behind the other, to catch the ones who feel safe.'],
   good: ['The strongest raiders. Health does not matter', 'A narrow path', 'The first two through a broken gate'],
   bad: ['Open ground, where they walk round it', 'A crowd. Only two fit'],
-  uses: { label: 'Holds 2', note: 'It swallows two raiders, then it is full.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
+  uses: { label: 'Holds 2', note: 'It swallows two raiders. In Survival, pay 4 credits per occupied space to clear it.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
   know: { text: 'Beside the Roman fort at Rough Castle in Scotland you can still see rows of pits dug as traps. Each hid a sharpened stake under brushwood. Soldiers called them lilies, for their shape.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/antonine-wall-rough-castle/history-and-stories/' },
 });
 piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
@@ -351,7 +351,7 @@ piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
   steps: [lay('Snare'), 'It is small, so put it in a gap or right in front of something they want.', 'Make sure an archer or a guard can reach that spot.'],
   good: ['A single dangerous raider, such as a captain', 'The cheapest trap there is', 'Gaps one person wide'],
   bad: ['Nobody nearby to use the time', 'Groups. The rest keep walking'],
-  uses: { label: 'Used once', note: 'One raider, then the loop is spent.', own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
+  uses: { label: 'Used once', note: 'One raider, then the loop is spent. Rearming in Survival costs 3 credits.', own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
   know: { text: 'In the 1380s the French count Gaston Phébus wrote a famous hunting book with a section on snares and traps. He did not like them much, and thought them less noble than the chase.', source: 'The Morgan Library & Museum', url: 'https://www.themorgan.org/exhibitions/illuminating-the-medieval-hunt' },
 });
 piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
@@ -360,7 +360,7 @@ piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
   steps: [lay('Oil'), 'Keep it well away from your own posts. It sets wood alight too.', 'Place an archer who can see it.', 'In the siege, give the order Fire arrows [({order4})|] when they come close.'],
   good: ['A crowd in one place', 'Breaking their nerve', 'Slowing a rush even without fire'],
   bad: ['Rain, which puts the flames out early', 'Wood of your own beside it', 'No archer in sight'],
-  uses: { label: 'Works again and again, until lit', note: 'Slipping never uses it up. Once it burns out, it is gone.', own: 'Burning oil hurts anyone in it, your own people as well.', safe: false }, also: ['archer', 'morale', 'post'],
+  uses: { label: 'Works again and again, until lit', note: 'Slipping never uses it up. Replacing burned oil in Survival costs 7 credits.', own: 'Burning oil hurts anyone in it, your own people as well.', safe: false }, also: ['archer', 'morale', 'post'],
   know: { text: 'Hot sand was a weapon too. When Alexander the Great attacked Tyre in 332 BC, the defenders heated sand in bronze and iron shields until it glowed and tipped it on his men. It slid under their armour.', source: 'Diodorus Siculus, book 17, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/17C*.html' },
 });
 piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {

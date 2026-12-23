@@ -10,7 +10,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, cost, rimBoxes, inRect, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -1257,6 +1257,10 @@ export class Simulation {
           motion.barrel={pos:p,rotation:q,velocity:arr(b.rb.linvel()),spin:arr(b.rb.angvel())};
         }
         pieces.push({...o,motion,wear:b.wear||undefined});ok.add(b.id);
+      }
+      else if (o && this.s.id === 'survival' && trapCapacity(o.kind)) {
+        pieces.push({ ...o, wear: this.traps.repairWear(o.id) || undefined });
+        ok.add(o.id);
       }
       else if (o && held && !(salvage && spent.has(b.id)) && !(b.type === 'logroll' && b.aux) && (o.cargo || armed.has(b.id) || isRigid(b) || ((isPiece(b) || b.side === 'home') && dist(p, b.home) < (b.kind === 'engine' ? 1.5 : 0.12) && tilt > 0.9985))) { pieces.push({ ...o, ...(b.timber && {warp:retained(b)}), wear: this.realm?.s.repairs?.[b.id] ? b.wear : b.wear > 0.02 ? +b.wear.toFixed(2) : undefined }); ok.add(b.id); }
       else if (isPiece(b) && p[1] > -0.3) {

@@ -216,6 +216,13 @@ export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbo
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';
+// Survival ground traps use the ordinary repair ledger. Full depletion
+// reaches the half-price repair cap. Partial uses cost a share of that cap.
+export const trapCapacity = (kind: Kind) => kind === 'caltrops' ? 10 : kind === 'pit' ? 2 : kind === 'snare' || kind === 'oil' ? 1 : 0;
+export const trapDepletion = (p: Piece) => {
+  const capacity = trapCapacity(p.kind);
+  return capacity ? Math.round(Math.min(1, (p.wear ?? 0) * 2) * capacity) / capacity : 0;
+};
 /** People and whole arches are tools too, so these take any name. */
 export const isStone = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'stone';
 export const isWood = (k: string | undefined) => !!k && SPEC[k as Kind]?.mat === 'wood';

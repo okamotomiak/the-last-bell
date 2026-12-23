@@ -1,7 +1,7 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
 import { creatures, readArmy, type Army } from './armies.ts';
 import { hash } from './math.ts';
-import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
+import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
 import { readHeld } from './veterans.ts';
@@ -236,6 +236,11 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     const parts=resetPieces(plan.pieces,pending);
     const newer=new Map(parts.map(p=>[p.id,p]));
     const still=new Map(survey.pieces.map(p=>[p.id,p]));
+    // Returning a rig to its starting pose cannot refill a surviving ground trap.
+    for (const p of parts) {
+      const live = still.get(p.id);
+      if (live && trapCapacity(p.kind)) newer.set(p.id, { ...p, wear: live.wear });
+    }
     // Preserve drawing order, especially for a brace and its two hosts.
     const pieces=bp.pieces.flatMap(p=>newer.get(p.id)??still.get(p.id)??[]);
     const fastenings=[...survey.fastenings.filter(f=>!ties.has(f.id)),...plan.fastenings];
