@@ -6,7 +6,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
-import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, stand, thrown } from './zombearMotion.ts';
+import { Climbs, flail, LATE, linger, paddle, THUD, rot, savage, twin, stand, thrown } from './zombearMotion.ts';
 import { inRect } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { Ground } from './zombearGround.ts';
@@ -88,7 +88,7 @@ export class AnimalMotion {
   track(k: Beast, rig: BeastRig, slot: number, seed: number, r?: Recording | null) {
     if (r && this.current !== r) { this.current = r; this.tracks.clear(); this.breaks.clear(); this.hips.clear(); }
     let t = this.tracks.get(slot);
-    if (!t) this.tracks.set(slot, t = new PawTrack(k, rig.home, rig.hip, seed));
+    if (!t) { const odd = k === 'zombear' && r && slot >= 0 ? twin(r.bodies[slot].id) : 0; this.tracks.set(slot, t = odd ? new PawTrack(k, rig.home, rig.hip, (odd > 0 ? .1 : .6) + .2 * seed, odd > 0) : new PawTrack(k, rig.home, rig.hip, seed)); }
     return t;
   }
 
@@ -188,7 +188,7 @@ export class AnimalMotion {
       }
     }
     // Swings the body, or one paw, round the opponent, and a hop back from him.
-    let x = a[0], z = a[2];
+    let x = a[0] - Math.sin(travel.yaw) * travel.back, z = a[2] - Math.cos(travel.yaw) * travel.back;
     const free = leaving && result === 'hit' ? 11 : 4, fly = pounce?.t ?? -43;
     const swing = (c: number, v: Float64Array | null, px: number, pz: number) => {
       const wx = px - round[0], wz = pz - round[1], out = 1 + HOP * Math.abs(c) / CIRCLE / Math.max(.4, Math.hypot(wx, wz)), cs = Math.cos(c) * out, sn = Math.sin(c) * out, nx = wx * cs + wz * sn - wx, nz = wz * cs - wx * sn - wz;
@@ -283,7 +283,7 @@ export class AnimalMotion {
       add(p, rig, (dog ? DOG : BEAR).flinch, recoil * (1 - (dog ? .2 : .68) * attack), side);
       if (dog) this.bite(rig, pounce, phase, drive, active, pull, held, shake, thrash);
       else if (action) this.maul(rig, action, grip, phase, tick, active, side);
-      else if (undead) savage(p, rig, phase, active, pick);
+      else if (undead) { savage(p, rig, phase, active, pick); if (mauls) for (let i = 2; i < 4; i++) p.paw[i][1] *= 1 - s(phase, .4, .52) * (1 - s(phase, .58, .68)); } // both hind paws carry the blow
       else this.swipe(rig, phase, active, last?.part === 'armL' ? -1 : last?.part === 'armR' ? 1 : side);
       const loose = Math.max(flop, s(travel.speed, 5.5, 10));
       if (loose && !dead) for (let i = 0; i < 4; i++) lift(p, rig, i, i < 2 ? [.02, .05, .02, .7, .6] : [.02, .05, -.04, .5, .5], loose);

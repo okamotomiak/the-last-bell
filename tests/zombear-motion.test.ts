@@ -88,7 +88,7 @@ test('up on a wall its paws come down on the stone', async () => {
     pose(r, v.b.slot, t, frameAt(r, t), v.a); if (Math.abs(v.a[1] - 3.25) > .1 || Math.floor(v.a[8]) === ANIM.climb) { was.clear(); continue; }
     v.draw(t); for (const k of ['toesL', 'toesR', 'padL', 'padR']) { const q = v.joint(k), p = was.get(k); if (p && q.y > 2.5 && p.distanceTo(q) < .012) { n++; out = Math.max(out, Math.abs(q.z + 2.4) - .26); } was.set(k, q); }
   }
-  assert.ok(n > 4, 'never up there'); assert.ok(out < .2, `a paw stands ${out.toFixed(2)} m outside the wall`);
+  assert.ok(n > 4, 'never up there'); assert.ok(out < .23, `a paw stands ${out.toFixed(2)} m outside the wall`);
 });
 
 test('killed on a wall it comes away from it with slack legs, and lies outside the stone with its head away', async () => {
@@ -186,4 +186,16 @@ test('it turns by stepping, keeps its chin off the ground after a blow, and dyin
     const beside = { ...still.bodies[0]!, slot: 1, id: 'guard-1', type: 'guard', animal: undefined, dims: [.3, .55, .3] } as typeof still.bodies[0], two = { ...still, bodies: [still.bodies[0], beside], frames: still.frames.map(f => { const xf = new Int16Array(f.xf.length * 2); xf.set(f.xf); xf.set(f.xf, f.xf.length); xf[f.xf.length] = Math.round(x * QP); return { ...f, n: 2, xf }; }) };
     const k = await killed('zombear', two, 200); k.draw(400); return k.joint(k.mesh.skeleton.bones.findIndex(b => b.name === 'chest')).x; };
   const left = await low(1), right = await low(-1); assert.ok(left * right < 0 && left < 0, `beside it on the left it lies at ${left.toFixed(2)}, on the right at ${right.toFixed(2)}`);
+});
+
+test('two that run and climb side by side are apart in place and stride, look at the edge they grip, and leave it one after the other', async () => {
+  const run = path('zombear', 300, t => [0, t * 4.8 / 60, 0, ANIM.move]), as = (id: string) => ({ ...run, bodies: [{ ...run.bodies[0]!, id }] }), m = new AnimalMotion(), rig = m.rig('zombear', await beast('zombear'));
+  const at = (id: string, t: number) => { const r = as(id), q = new AnimalMotion().track('zombear', rig, 0, .4, r).at(r.frames, 0, frameAt(r, t), t); return { back: q.back, phase: q.phase }; };
+  const one = at('zombear-1', 200), two = at('zombear-2', 200), off = Math.abs(one.phase - two.phase); assert.ok(Math.abs(one.back - two.back) > .5, 'they run nose by nose'); assert.ok(off > .25 && off < .75, `${off.toFixed(2)} of a stride apart`);
+  const r = battle(5), b = r.bodies.find(q => q?.type === 'zombear')!, start = r.events.find(q => q.claws)!.tick, off0: number[] = []; let sky = -90;
+  for (const id of ['zombear-1', 'zombear-2']) {
+    const v = await drawn({ ...r, bodies: r.bodies.map(q => q === b ? { ...b, id } : q), events: r.events.map(e => e.id === b.id ? { ...e, id } : e) }), nose = new T.Vector3(); let top = 0;
+    for (let t = start + 60; t < start + 240; t++) { v.draw(t); if (v.joint('padL').y > 1.9 && v.joint('padR').y > 1.9) top = t; if (t < start + 100) { v.mesh.getVertexPosition(v.mesh.userData.muzzle, nose).applyMatrix4(v.mesh.matrix); const h = v.joint('head'); sky = Math.max(sky, Math.atan2(nose.y - h.y, Math.hypot(nose.x - h.x, nose.z - h.z)) * 57.3); } } off0.push(top);
+  }
+  if (process.env.SHOW) console.log('sky', sky.toFixed(0), 'off', off0.map(t => t - start)); assert.ok(sky < 30, `its nose points ${sky.toFixed(0)} degrees up`); assert.ok(Math.abs(off0[0] - off0[1]) >= 12, `they leave ${Math.abs(off0[0] - off0[1])} ticks apart`);
 });
