@@ -318,3 +318,29 @@ test('a warg that comes in from the front knocks the shield up and out of its wa
   const held = at(T - 1); let low = 9; for (let t = T; t < T + 24; t++) { const p = at(t); if (t > T + 3) low = Math.min(low, p.y); }
   assert.ok(f.off && low > held.y - .15, `the shield is down to ${low} m from ${held.y} while the head is under it`);
 });
+test('a rock on somebody never leaves every limb straight, and one that only breaks a neck stays clean', () => {
+  const rock = (part: Wound['part']) => (T: number) => scene([
+    { meta: { type: 'footman', side: 'home' }, at: t => { const u = Math.min(1, Math.max(0, t - T) / 40), a = -1.5 * u * u; return [0, .27 + .6 * Math.cos(a), 0, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+    { meta: { kind: 'boulder', type: undefined, side: 'raid', dims: [.36, .36, .36] }, at: t => [0, t < T ? 1.95 : Math.max(.42, 1.95 - (t - T) * .1), -.3, new Quaternion(), 0] },
+  ], { tick: T, part, how: 'blow' }, 'Struck by a rock');
+  for (let T = 120; T < 160; T++) { const f = fateAt(rock('body')(T), 'a', T + 200)!; assert.ok(!f.flat || f.burst || Object.values(f.broken).some(Number.isFinite), `nothing is broken at ${T}`); }
+  const marks = (want: (f: Fate) => unknown) => { const { r, t } = when(rock('head'), want), s = studio(r), stain = (s.p.people as never as { b: { stain: { put(m: Matrix4): void } } }).b.stain, put = stain.put; let n = 0; stain.put = function (m) { const e = m.elements; if (Math.hypot(e[12], e[13] - .42, e[14] + .3) < .37) n++; return put.call(this, m); }; s.at(t + 60); return n; };
+  // one spot is his own, on the neck beside it
+  assert.ok(marks(f => f.neck !== undefined && !f.burst && !f.flat) < 4); assert.ok(marks(f => f.burst) > 10);
+});
+test('the shield of whoever is shot off the wall comes to lie on the ground, clear of his legs', () => {
+  const { r, t: T } = when(T => scene([{ meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, [lean, y, z] = topple(s); return [0, y, z, AX(1, 0, 0, lean), s ? ANIM.down : 0]; } }], { tick: T, part: 'body', how: 'arrow', by: 'x' }, 'Shot'), f => f.landed), at = spot(studio(r).at(T + 200).get('a round')!);
+  assert.ok(at.y < .12 && at.y > 0, `it hangs ${at.y} m up`); assert.ok(Math.abs(at.x) > .8, `it is ${at.x} m to the side`);
+});
+test('a neck that lies on the ground still jumps, lower each time, and a limb a club tore off slides on where it lands', () => {
+  const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head'), s = studio(r), up: number[] = [];
+  for (const j of [6, 9, 12]) { const t = f.tick + j * 14 + 2; s.at(t); let vy = 0; const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), put() { }, dust() { }, chips(_p: number[], _s: number, k: number, _n: number, _c: unknown, _v: number, _z: number, _x: number, dy: number) { if (k === f.tick * 37 + j * 11) vy = dy; } }) as { spurts(r: Recording, t: number): void }; fx.spurts(r, t); up.push(vy); }
+  assert.ok(up[0] > .8 && up[0] > up[1] && up[1] > up[2] && up[2] > .3, `${up}`);
+  const o = { tick: 9, yaw: 0, at: [0, 0, 0, 0] as [number, number, number, number], flung: true as const, swung: .3, off: 'armR' as const }, w = gore.tossed(o, 9, 1.35), a = gore.tossed(o, 9 + w.T * 60, 1.35), b = gore.tossed(o, 9 + w.T * 60 + 30, 1.35);
+  assert.ok(Math.hypot(b.x - a.x, b.z - a.z) > .8, `it slides ${Math.hypot(b.x - a.x, b.z - a.z)} m`);
+});
+test('the pool under someone beside the moat stops at the edge and does not vanish as it grows', () => {
+  const { r, f } = when(cutDown('footman', 'head'), f => f.off === 'head'); (r.scenario as { moats: unknown }).moats = [{ x0: .3, x1: 5, z0: -9, z1: 9 }]; const wide: number[] = [];
+  const fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, buf: new Float32Array(16), trails: new Map(), tone: { copy() { return this; }, lerp() { return this; } }, spurts() { }, put(_k: number, x: number, _y: number, z: number, size: number) { if (Math.hypot(x, z) < .1) wide.push(size); } }) as { blood(r: Recording, t: number): void };
+  for (const t of [30, 60, 120, 200]) { const n = wide.length; fx.blood(r, f.tick + t); assert.ok(wide.length > n, `no pool ${t} ticks on`); } assert.ok(Math.max(...wide) * .85 <= .4, `${wide}`);
+});
