@@ -373,7 +373,7 @@ const grope = (t: number, own: number) => Math.max(0, Math.sin(t * (1.1 + .6 * o
 function claw(s: boolean, lead: boolean, grab: boolean, p: number, over: number, held: number, rest: number, gr: number) {
   const late = lead ? 0 : grab ? .04 : .1, up = p < 0 ? 0 : seg(p, .02 + late, .32 + late) * (1 - seg(p, .36 + late, .53 + late)), q = p < 0 ? 0 : clamp((p - .35 - late) / .2, 0, 1), out = q * q * (3 - 2 * q) * (1 - seg(p, .72, 1));
   // The claws come down on the shoulders and hook there.
-  J[s ? RX : LX] = mix(-rest - .8 * gr - (grab ? lead ? .95 : .55 : lead ? 1.55 : .25) * up, (lead ? -1.18 : grab ? -1.02 : -.72) + .25 * J[TP] + .9 * over, out);
+  J[s ? RX : LX] = mix(-rest - .8 * gr - (grab ? lead ? .95 : .55 : lead ? 1.55 : .25) * up, (grab ? lead ? -1.02 : -.86 : lead ? -1.18 : -.72) + .25 * J[TP] + .9 * over, out);
   J[s ? RE : LE] = mix(-.34 - .5 * rest - .25 * gr - (lead ? .85 : .5) * up, (lead || grab ? -.22 : -.7) - .55 * held, out);
   J[s ? RZ : LZ] = (s ? -1 : 1) * (.12 + .1 * rest + (grab ? .42 : .16) * up - .2 * out); J[s ? RY : LY] = 0; J[s ? WR : WL] = .45 - .35 * gr - .3 * out;
 }

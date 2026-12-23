@@ -66,14 +66,16 @@ for (const type of ['catapult', 'trebuchet', 'ballista'] as const) {
   });
 }
 
-test('walking ladder bearers hold the rails overhead and plant the ladder without a teleport', () => {
+test('walking ladder bearers have it on one shoulder and plant the ladder without a teleport', () => {
   const r = record(man(D('timber', stones(3), 'mortar'), 'guard', 0, -3.2),
     yard([{ t: 0, type: 'ladder', count: 2 }, { t: 0, count: 4 }]), 590);
   const p = new Painter();
   try {
     const rail = (t: number) => { draw(p, r, t); return matrix(p['b'].ladder); };
     const carry = rail(240);
-    assert.ok(carry.elements[13] > 1.75);
+    // On edge beside their heads, the upper rail on the shoulder.
+    const e = carry.elements, top = e[13] + .24 * Math.abs(e[1]);
+    assert.ok(Math.abs(e[1]) > .95 && top > 1.2 && top < 1.65, `on edge ${e[1].toFixed(2)}, upper rail at ${top.toFixed(2)}`);
     let prev = rail(410);
     for (let t = 411; t <= 578; t++) {
       const now = rail(t);
