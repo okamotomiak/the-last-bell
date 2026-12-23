@@ -205,7 +205,7 @@ test('the step it takes as an arm goes is heard once, on the side of the arm, as
 });
 test('it rears up to grab, hauls in what it holds, and never lies still before it crawls', () => {
   const at = (kind: 'grab' | 'crash', u: number) => show(500, 0, { off: off(['legL'], kind === 'crash' ? u * ACT.crash / 60 : 20), aux: GOLEM_POSE[kind] + u * .999 }), brow = (u: number) => { at('grab', u); return bone('Brow').y; };
-  const up = brow(CONTACT.grab) - brow(0), hands = (u: number) => { at('grab', u); return (bone('LFist').z + bone('RFist').z) / 2; }, pull = hands(CONTACT.grab + .02) - hands(.82); if (process.env.SHOW) console.log('up', up.toFixed(2), 'pull', pull.toFixed(2));
+  const up = brow(CONTACT.grab) - brow(0), hands = (u: number) => { at('grab', u); return (bone('LFist').z + bone('RFist').z) / 2; }, pull = hands(CONTACT.grab + .02) - hands(.76); if (process.env.SHOW) console.log('up', up.toFixed(2), 'pull', pull.toFixed(2));
   assert.ok(up > .5, `its face comes up ${up.toFixed(2)} m`); assert.ok(pull > .5, `it drags him ${pull.toFixed(2)} m`);
   let still = 0, run = 0; const was = new T.Vector3(); for (let u = .5; u < 1; u += 6 / ACT.crash) { at('crash', u); const b = bone('RFist').add(bone('Brow')); run = b.distanceTo(was) < .02 ? run + 6 : 0; still = Math.max(still, run); was.copy(b); } if (process.env.SHOW) console.log('still', still);
   assert.ok(still <= 30, `it lies frozen for ${still} ticks`);

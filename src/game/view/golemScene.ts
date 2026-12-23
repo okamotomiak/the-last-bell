@@ -9,7 +9,7 @@ import { LENGTH, cyc, tip, type Show } from './show.ts';
 export function golemScene(g: Show, only: string) {
   const r = .62, h = 1.73, feet = r + h;
   // what it does and when it starts. It walks or hauls itself on in between.
-  const plan: [number, Act | 'down'][] = ({ armshot: [[1, 'stagger'], [3, 'torn'], [6.4, 'strike'], [10, 'torn']], armless: [[1, 'stamp'], [5, 'barge']], mangonel: [[2, 'torn'], [6, 'strike'], [8.5, 'strike']], trap: [[2, 'crash'], [9, 'grab']], crawl: [[-1.4, 'crash'], [8, 'grab'], [11.2, 'stagger']], death: [[.5, 'torn'], [3.4, 'crash'], [9.5, 'down']] } as Record<string, [number, Act | 'down'][]>)[only] ?? [];
+  const plan: [number, Act | 'down'][] = ({ armshot: [[1, 'stagger'], [3, 'torn'], [6.4, 'strike'], [10, 'torn']], armless: [[1, 'stamp'], [5, 'barge']], mangonel: [[2, 'torn'], [6, 'strike'], [8.5, 'strike']], trap: [[2, 'crash'], [9, 'grab']], crawl: [[-1.4, 'crash'], [8, 'grab'], [10.6, 'stagger']], death: [[.5, 'torn'], [3.4, 'crash'], [9.5, 'down']] } as Record<string, [number, Act | 'down'][]>)[only] ?? [];
   const lose = ({ armshot: [[3, 'armL'], [10, 'armR']], armless: [[-9, 'armL'], [-9, 'armR']], mangonel: [[2, 'armR']], trap: [[2, 'legL']], crawl: [[-1.4, 'legR']], death: [[.5, 'armR'], [3.4, 'legL']] } as Record<string, [number, Limb][]>)[only] ?? [];
   const hop = (t: number, h: number, T: number) => t > 0 && t < T ? 4 * h * t / T * (1 - t / T) : 0;
   const legAt = lose.find(l => l[1].startsWith('leg'))?.[0] ?? Infinity, path = new Map<number, [number, number]>(); let z = 1, haul = 0, was = false;
@@ -53,15 +53,16 @@ export function golemScene(g: Show, only: string) {
       });
     }
   }
-  if (only === 'trap' || only === 'crawl') { // caught between both fists he is dragged in and shaken, then let go, and reels back
+  if (only === 'trap' || only === 'crawl') { // caught between both fists he is dragged in and lifted off his feet, and one heave of the arms throws him
     const t0 = plan.find(p => p[1] === 'grab')![0], hit = t0 + ACT.grab * CONTACT.grab / HZ, e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     const foe = g.man('guard', 'home', 0, at(t0)[0] + 2.5, 180, (t, a) => {
-      const s = t - hit, tug = .6 * e(s, .05, .34) + .4 * e(s, .47, .7), held = e(s, 0, .12) * (1 - e(s, .78, .86)), flung = Math.max(0, s - .8), air = Math.min(1, flung / .55); if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
+      const s = t - hit, tug = .6 * e(s, .05, .34) + .4 * e(s, .31, .49), held = e(s, 0, .12), heave = e(Math.min(s, .6), .44, .86), flung = Math.max(0, s - .6), fly = Math.min(flung, .65), air = fly / .65; // he leaves the fists as fast as they are going
+      if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung
       if (only === 'trap') { a[2] += .55 * e(t, 2.1, 2.5) * (1 - e(t, 3.8, 4.6)); if (t > 2.1 && t < 3.6) a[8] = ANIM.shield + .5; } // the crash makes him start back behind his shield
       if (s > -2.3 && s < .1) a[8] = ANIM.shield + .5; if (only === 'crawl') a[2] -= .55 * (1 - e(s, -2.25, -1.75)); // the fist comes down at his toes: he gives ground and gets his shield up
-      a[2] += .12 * e(s, -.5, -.05) - .5 * tug + 2.3 * (1 - (1 - air) ** 1.6); a[1] += (.45 * 4 * air * (1 - air)) - .55 * air;
-      tip(a, [1, 0, 0], .2 * e(s, -.5, -.1) * (1 - e(s, 0, .15)) - held * (.16 + .34 * tug) + 1.5 * air ** .8); if (held) tip(a, [0, 0, 1], .13 * held * Math.sin(s * 19)); // dragged in by the shoulders with his heels ploughing, then thrown on his back
-      if (flung > .15) { a[8] = ANIM.down; a[9] = .3; }
+      a[2] += .4 * e(s, -.7, -.3) - .28 * e(s, -.06, .1) - .5 * tug + .9 * heave + 3.2 * fly + .15 * e(s, 1.25, 1.6); a[1] += .32 * tug + .48 * heave + 1.7 * fly - 4.8 * fly * fly;
+      tip(a, [1, 0, 0], -.22 * e(s, -.6, -.2) * (1 - e(s, 0, .15)) - held * (.16 + .5 * tug) * (1 - heave) + 1.5 * air ** .8); if (held) tip(a, [0, 0, 1], .13 * held * (1 - air) * Math.sin(s * 19)); // he backs away behind his shield, is dragged in with his heels kicking, and comes down on his back
+      if (heave) a[8] = ANIM.cower + .5; if (flung) a[9] = .3; // nobody is on guard in the air: he curls up
     });
 
     const slot = (who: string) => g.make().bodies.findIndex(b => b.id === who); g.blows.push({ tick: tickOf(hit), from: slot(id), to: slot(foe), bash: true, result: 'hit', pos: [0, 1, at(t0)[0] + 2.4] });

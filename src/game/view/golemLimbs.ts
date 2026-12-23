@@ -148,7 +148,7 @@ export class Bent {
     const c = u * 2, n = Math.floor(c), p = c - n, lead = arms.length ? arms[one ? 0 : n % 2] : 'R', side = lead === 'R' ? -1 : 1;
     // it rears up on the planted fist to throw the other, then drops its chest and drags
     const up = hauling ? Math.sin(Math.min(1, p / PLANT) * Math.PI) ** 1.4 : 0, pull = hauling && p > PLANT ? Math.sin((p - PLANT) / (1 - PLANT) * Math.PI) : 0;
-    const at = CONTACT.grab, grab = kind === 'grab', wind = grab ? smooth(u, .02, at - .22) * (1 - smooth(u, at - .2, at)) : 0, hit = grab ? smooth(u, at - .2, at) * (1 - smooth(u, .84, 1)) : 0, rear = grab ? smooth(u, .02, .28) * (1 - smooth(u, .82, 1)) : 0, tug = grab ? (.6 * smooth(u, at + .02, at + .13) + .4 * smooth(u, at + .18, at + .27)) * (1 - smooth(u, .84, 1)) : 0,
+    const at = CONTACT.grab, grab = kind === 'grab', wind = grab ? smooth(u, .02, at - .22) * (1 - smooth(u, at - .2, at)) : 0, hit = grab ? smooth(u, at - .2, at) * (1 - smooth(u, .84, 1)) : 0, rear = grab ? smooth(u, .02, .28) * (1 - smooth(u, .82, 1)) : 0, cast = grab ? smooth(u, .75, .88) : 0, tug = grab ? (.6 * smooth(u, at + .02, at + .13) + .4 * smooth(u, at + .12, at + .19)) * (1 - cast) : 0, // it hauls him in, and then throws its arms and its weight forward and lets go
       groan = kind === 'crash' ? smooth(u, .48, .64) * (1 - smooth(u, .78, .94)) * (1 - dead) : 0, shake = kind === 'stagger' ? Math.sin(u * 26) * (1 - u) * .12 : 0;
     // propped on its fists, chest and face clear of the ground: it heaves itself up after the crash, and dying it sinks from wherever it had got to
     if (fell >= 0) then(o.fell! * HZ + 1, past); const last = fell >= 0 && act(past[4]) ? past[4] : aux, prop = .2 * (1 - dead) * (act(last) === 'crash' ? smooth(part(last), .5, .8) : 1);
@@ -167,7 +167,7 @@ export class Bent {
       }
       if (grab && one && k === arms[0]) { x = s * lerp(lerp(OUT, 1.42, wind), -.18, hit); y += .75 * wind; z = lerp(lerp(REST, .5, wind), 1.5, hit); }
       // both arms open wide and clap shut on whoever is there, one a little behind the other, and squeeze
-      else if (grab) { const lag = mine ? 0 : .03, open = smooth(u, .02 + lag, at - .3) * (1 - smooth(u, at - .22, at)), shut = smooth(u, at - .22 + lag * .5, at + lag) * (1 - smooth(u, .84, 1)); x = s * (lerp(lerp(OUT, 1.45, open), .42, shut) - .05 * shut * Math.sin(u * 60)); y += (mine ? .75 : .6) * open + .34 * shut; z = lerp(lerp(REST, 1.3, open), 1.52, shut) - .44 * tug * shut; } // and drag it in
+      else if (grab) { const lag = mine ? 0 : .03, open = smooth(u, .02 + lag, at - .3) * (1 - smooth(u, at - .22, at)), shut = smooth(u, at - .22 + lag * .5, at + lag) * (1 - smooth(u, mine ? .86 : .82, mine ? .98 : .94)); x = s * (lerp(lerp(OUT, 1.45, open), .42, shut) - .05 * shut * Math.sin(u * 60)); y += (mine ? .75 : .6) * open + (.34 + .2 * tug + (mine ? .5 : .3) * cast) * shut; z = lerp(lerp(REST, 1.3, open), 1.52, shut) + (.14 * cast - .44 * tug) * shut; } // and drag it in
       // down on its front it gropes for a hold before it hauls: one hand comes up and slaps back where it lay
       if (groan && (mine || one)) y += .4 * Math.sin(Math.PI * T.MathUtils.clamp((u - .6) / .2, 0, 1)) * (1 - dead);
       put(now, lerp(x, s * 1.78, dead), lerp(y, .2, dead), lerp(z, .95, dead));

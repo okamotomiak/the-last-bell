@@ -16,3 +16,10 @@ test('the swinging log drives on through the leg it breaks, its ropes hang in a 
   assert.ok(lengths.length > 3 && bend > .7, `a slack rope bends ${bend.toFixed(2)} rad`);
   const back = at(man.slot, hit + 30).p.z - at(man.slot, hit).p.z; assert.ok(back > .4, `he starts back ${back.toFixed(2)} m`);
 });
+
+test('the man it grabs gives ground, is lifted off his feet and leaves its hands as fast as they throw him', () => {
+  const { r, at } = staged('crawl'), hit = r.frames.flatMap(f => f.exchanges ?? [])[0].tick, man = r.bodies.find(b => b!.type === 'guard')!, z = (t: number) => at(man.slot, t).p.z, y = (t: number) => at(man.slot, t).p.y;
+  assert.ok(z(hit - 18) - z(hit - 45) > .3, `he gives ${(z(hit - 18) - z(hit - 45)).toFixed(2)} m`);
+  let lift = 0, jerk = 0; for (let t = hit; t < hit + 34; t++) lift = Math.max(lift, y(t) - y(hit)); for (let t = hit + 12; t < hit + 66; t += 3) jerk = Math.max(jerk, Math.abs(z(t + 3) - 2 * z(t) + z(t - 3)));
+  assert.ok(lift > .25, `his feet leave the ground by ${lift.toFixed(2)} m`); assert.ok(jerk < .1, `he is going ${jerk.toFixed(2)} m faster from one picture to the next`);
+});
