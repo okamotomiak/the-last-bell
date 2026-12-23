@@ -1214,9 +1214,9 @@ export class PeopleArt {
     // logs lie along any of their sides, and decks have one thin one
     const long = d.indexOf(Math.max(...d)), thin = d.indexOf(Math.min(...d)), s = (long + 1) % 3, u = (long + 2) % 3, flat = d[thin] * 2.5 < d[0] + d[1] + d[2] - d[long] - d[thin];
     for (const w of all) { if (w.tick > tick) break; if (w.part === 'head' && rock && closed(fateAt(r, w.id, w.tick))) continue; /* a neck broken without a wound leaves nothing on the stone */ const hit = this.touched(r, w), part = clamp(hit.getComponent(long) / d[long], -.42, .42), turned = rock ? Math.atan2(hit.z, hit.x) : Math.atan2(hit.getComponent(u), hit.getComponent(s)); pen.tint(tick - w.tick > 900 ? DRY : RED);
-      for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 24); i++) {
+      for (let i = 0; i < (this.reduced ? 6 : rock ? 30 : 34); i++) {
         // one cluster of drops for each of them, thick in the middle
-        const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = (rock && i % 3 ? hash(c, 1) * 6.283 : turned) + (hash(k, 1) - .5) * (rock ? 1.5 * far : 4.6), y = rock ? clamp(hash(c, 2) - .5 + (hash(k, 2) - .5) * .9 * far, -.5, .5) : clamp(part + (hash(k, 2) - .5) * .45 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
+        const c0 = w.tick * 13 + Math.round(w.yaw * 50) + w.id.length, c = rock ? c0 + (i % 3) * 61 : c0, k = c0 + i * 7 + 1, far = hash(k, 3), a = (rock && i % 3 ? hash(c, 1) * 6.283 : turned) + (hash(k, 1) - .5) * (rock ? 1.5 * far : 6.28), y = rock ? clamp(hash(c, 2) - .5 + (hash(k, 2) - .5) * .9 * far, -.5, .5) : clamp(part + (hash(k, 2) - .5) * .8 * far / d[long], -.46, .46), size = (.014 + .05 * (1 - far) * hash(k, 7)) * (rock ? 1.4 : 1.1);
         if (rock) PW.copy(DV.set(Math.cos(a), y * 1.6, Math.sin(a)).normalize()).multiplyScalar(d[0] * .96);
         else if (flat) { const face = i % 2 ? 1 : -1; for (let n = 0; n < 3; n++) PW.setComponent(n, n === thin ? d[n] * face * .51 : d[n] * clamp(hit.getComponent(n) / d[n] + (hash(k, 4 + n) - .5) * .4 * far, -.46, .46)); DV.set(0, 0, 0).setComponent(thin, face); }
         else { DV.set(0, 0, 0).setComponent(s, Math.cos(a)).setComponent(u, Math.sin(a)); PW.copy(DV).multiplyScalar(d[s] * .97).setComponent(long, y * d[long]); }
@@ -1246,7 +1246,7 @@ export class PeopleArt {
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
     const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push);
     // a shield a warg knocks up has turned over once by the middle of its way and comes down flat, or it would be seen to stand on its point
-    EW.set(spin ? (lay + PI * spin) * (i === 33 && w.maul ? Math.min(1, u * 1.7) : u) : lay + (lay ? .75 : -.5) * Math.sin(PI * Math.min(1, u * 1.25)), spin ? a : a + (lay ? 2.4 : 5) * u, (hash(k, 5) - 0.5) * 1.4 * Math.sin(PI * u) + roll * u, 'YXZ');
+    EW.set(spin ? (lay + PI * spin) * (i === 33 && (w.maul || w.flat) ? Math.min(1, u * 1.7) : u) : lay + (lay ? .75 : -.5) * Math.sin(PI * Math.min(1, u * 1.25)), spin ? a : a + (lay ? 2.4 : 5) * u, (hash(k, 5) - 0.5) * 1.4 * Math.sin(PI * u) + roll * u, 'YXZ');
     return out.makeRotationFromEuler(EW).scale(SV.setScalar(K)).setPosition(x, y - this.sink, z);
   }
   /** Where a severed part is: thrown, or in the jaws that tore it off until they let it fall. */
@@ -1304,8 +1304,9 @@ export class PeopleArt {
   }
   /** Laid down by this much, the head towards `a`. */
   private tipped(feet: THREE.Matrix4, floor: number, K: number, a: number, by: number, /** straight that way, whatever the battle does with them */ held = false) {
+    const e = feet.elements, tall = .9 * K, up = V1.set(e[4], e[5], e[6]).normalize(); by *= 1 - seg(-up.y, .15, .9); // whoever drops off an edge head first is left to it: laid down, they would turn end for end in one tick as they came past plumb
     if (by <= 0) return feet;
-    const e = feet.elements, tall = .9 * K, up = V1.set(e[4], e[5], e[6]).normalize(), x = e[12] + up.x * tall, z = e[14] + up.z * tall;
+    const x = e[12] + up.x * tall, z = e[14] + up.z * tall;
     const own = held ? .1 : 2, lead = held ? 1 : .3 * (1 - by);
     // the head falls towards the log that takes the feet, or away from a rock
     T.set(up.x * own + Math.sin(a) * lead, .001, up.z * own + Math.cos(a) * lead); if (T.x * T.x + T.z * T.z < 1e-4) T.set(Math.sin(a), 0, Math.cos(a)); T.setY(0).normalize();

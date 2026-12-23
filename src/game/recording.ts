@@ -472,6 +472,11 @@ export class Index {
           this.dirty(b.tick, p, 'rut');
         }
       }
+      // a log that comes rolling raises the dust along its whole length
+      if (m.kind === 'log' && m.dims[1] > 2 && sp > .9 && Math.abs(vy) < .7 && b.xf[o + 1] / QP < m.dims[0] / 2 + .3) {
+        const x = b.xf[o] / QP, z = b.xf[o + 2] / QP, old = this.rolled.get(s), [i, j, k, w] = [3, 4, 5, 6].map(n => b.xf[o + n] / QQ), ax = 2 * (i * j - w * k), az = 2 * (j * k + w * i);
+        if (ax * ax + az * az > .9 && (!old || Math.hypot(x - old[0], z - old[2]) > .5)) { this.rolled.set(s, [x, 0, z]); for (const n of [-.4, -.13, .13, .4]) this.rolls.push({ tick: b.tick, p: [x + ax * n * m.dims[1], .05, z + az * n * m.dims[1]], v: [vx, vy, vz], power: .08, slot: s, stone: false }); }
+      }
       if (sp < 2.2) continue;
       // First fast crossing of the surface, even when water slows the
       // stone gradually. A submerged impact must not kick up dry dust.

@@ -5,7 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Painter } from '../src/game/view/painter.ts';
 import * as gore from '../src/game/view/gore.ts';
 import { fateAt, goreCues, type Fate } from '../src/game/view/gore.ts';
-import { bitten as inJaws, deathSounds } from '../src/game/view/deaths.ts';
+import { bitten as inJaws, deathSounds, strewn } from '../src/game/view/deaths.ts';
 import { J, TP, TR, clearOf, reach } from '../src/game/view/people.ts';
 import { topple } from '../src/game/view/wallFall.ts';
 import { SHIN, WRIST, elbowRoom, hunting, teeth } from '../src/game/view/bites.ts';
@@ -152,6 +152,29 @@ test('whoever goes over on one side with a broken neck rolls on until both hands
   const side = AX(-.6, 0, .8, 0); const { r, t: T } = when(T => scene([{ meta: { type: 'axeman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, a = -1.5 * Math.min(1, s * s * 3.4 + s * .9); return [0, .87 - .6 * (1 - Math.cos(a)), 0, side.clone().setFromAxisAngle(new Vector3(-.6, 0, .8), a), t > T ? ANIM.down : 0]; } },
     { meta: { kind: 'boulder', type: undefined, side: 'home', dims: [.36, .36, .36] }, at: () => [3, .36, 0, new Quaternion(), 0] }], { tick: T, part: 'head', how: 'blow', yaw: Math.PI / 2 }, 'Struck by a rock'), f => f.neck !== undefined && !f.burst), s = studio(r);
   for (let t = T - 5; t <= T + 70; t++) { const seen = s.at(t); if (t === T + 70) for (const arm of ['a fore', 'a fore 2']) { const y = spot(seen.get(arm)!, 0, -.255).y; assert.ok(y < .13, `the hand of ${arm} is ${y} m up`); } }
+});
+test('a log that comes rolling raises dust along its whole length', () => {
+  const r = scene([
+    { meta: { type: 'bowman', side: 'raid' }, at: () => [9, .87, 9, new Quaternion(), 0] },
+    { meta: { kind: 'log', type: 'beam', side: 'home', dims: [.36, 5.1, .36] }, at: t => [0, .36, t / 60 * 3, AX(0, 0, 1, Math.PI / 2), 0] },
+  ], { tick: 60, part: 'body', how: 'blow' }, 'Crushed by a rolling log');
+  const xs = indexOf(r).rolls.filter(t => t.tick < 30).map(t => t.p[0]); assert.ok(xs.length && Math.max(...xs) > 1.8 && Math.min(...xs) < -1.8, `${xs}`);
+});
+test('those one log rolls over do not all lie the same way', () => {
+  const lies = [0, 1, 2].map(nth => { J.fill(0); strewn(new Matrix4().elements, { tick: 0, slow: 6, nth } as Fate, 60); return [...J]; });
+  for (const [i, k] of [[0, 1], [1, 2], [0, 2]]) assert.ok(Math.hypot(...lies[i].map((v, n) => v - lies[k][n])) > 1);
+});
+test('a helmet a deck squeezes off stays under the planks', () => {
+  for (let tick = 1; tick < 90; tick++) for (let t = tick; t < tick + 60; t++) { const y = gore.tossed({ tick, yaw: 1, at: [0, 0, 0, 0], moats: [], flat: .7, burst: true } as never, t, 1.6).y; assert.ok(y <= 1.61, `${y} m up`); }
+});
+test('someone a log rolled off an edge drops head first without turning end for end', () => {
+  const over = (T: number) => scene([
+    { meta: { type: 'bowman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, a = 1.5 * Math.min(1, s * s * 3 + s * .8) + Math.PI * .6 * Math.min(1, Math.max(0, t - T - 50) / 50); return [0, .27 + .6 * Math.abs(Math.cos(a)), -.95 * (1 - Math.exp(-2.6 * s)), AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+    { meta: { kind: 'log', type: 'post', side: 'home', dims: [.2, 1.1, .2] }, at: t => { const s = (t - T) / 60; return [0, .2, .42 - (s < 0 ? s * 5 : 2.3 * (1 - Math.exp(-2.5 * s))), AX(0, 0, 1, Math.PI / 2), 0]; } },
+  ], { tick: T, part: 'legR', how: 'blow' }, 'Crushed by a rolling log');
+  const { r, t: T } = when(over, f => f.flat && !f.off && !f.burst), s = studio(r); let was: Vector3 | undefined, most = 0;
+  for (let t = T - 5; t < T + 110; t++) { const up = new Vector3(0, 1, 0).transformDirection(s.at(t).get('a torso')!); if (was && t > T + 40) most = Math.max(most, up.angleTo(was)); was = up; }
+  assert.ok(most < .5, `the back turns ${most} rad in one tick`);
 });
 test('the shins of someone a log rolls over go before it or over it, not through it', () => {
   const { r, t: T } = when(rolled, f => f.flat && f.flat < .66 && !f.off && !f.burst && f.broken.legL && f.broken.legR), s = studio(r), at = new Float32Array(POSE); let deep = 0;

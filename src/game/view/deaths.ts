@@ -250,7 +250,14 @@ const STREWN = () => [
   [[TP, .75], [HP, .75], [RX, -.7], [LX, -.95], [RZ, .25], [LZ, -.15], [RE, -1.7], [LE, -1.4], [RH, -1.5], [LH, -1.05], [RK, 1.7], [LK, 1.35]],
   [[TP, -.3], [HP, .1], [RX, -.5], [LX, .7], [RZ, -1.5], [LZ, .9], [RE, -.5], [LE, -.15], [RH, -1.1], [LH, .1], [RK, .5], [LK, .6]],
 ] as const;
+/** And three ways to lie for those the same log has rolled over: an arm past the head and a knee drawn up, spread out, or turned the other way with the other arm up. */
+const ROLLED = () => [
+  [[RX, -2.6], [RZ, -.45], [RE, -.3], [LZ, .35], [LE, -.9], [LH, -.65], [LK, 1.1], [TY, .3]],
+  [[RZ, -1.4], [LZ, 1.1], [TR, .16]],
+  [[LX, -2.4], [LZ, .5], [LE, -.5], [RZ, -.3], [RE, -.2], [RH, -.45], [RK, .8], [TY, -.35], [TR, -.12]],
+] as const;
 export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
+  if (f.slow === 6) { const k = seg(tick - f.tick, 6, 28); for (const [i, v] of ROLLED()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v, k); return; }
   if (!f.hung) return; const land = f.landed ?? f.tick + HURLED, k = seg(tick - f.tick, 1, 11) * (1 - seg(tick, land, land + 26)), lies = seg(tick, land - 6, land + 6) * (1 - seg(tick, land + 50, land + 90)), prone = -.3 * clamp(-e[9], 0, 1);
   for (const [i, v] of STREWN()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v + .12 * Math.sin(tick * .3 + i), .85 * k);
   for (const [thigh, shin] of [[RH, RK], [LH, LK]]) { J[thigh] = mix(J[thigh], prone + clamp(J[thigh], -.1, 0), lies); J[shin] = mix(J[shin], Math.min(J[shin], .12), lies); }
