@@ -1,5 +1,6 @@
 // node scripts/pack-wildlife.mjs /path/to/PoliceDog.glb /path/to/Bear.glb
 // Bake the source rigs to absolute-time, seekable poses. No armature or raw textures ship.
+import { bake, anchors } from './animal-poses.mjs';
 import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -22,7 +23,7 @@ for(const [i,species] of ['dog','bear'].entries()){
   const uv=Float32Array.from(verts.flatMap(v=>[g.attributes.uv.getX(v),g.attributes.uv.getY(v)]));
   const map=await sharp(body.material.map.image.buf).resize(1024,1024).jpeg({quality:88}).toBuffer();
   const vec=new T.Vector3(),axis=new T.Vector3(0,1,0);
-  function pose(clip,t,step=0,attack=0){
+  function pose(clip,t){
     mixer.stopAllAction();
     const a=animations[clip];
     mixer.clipAction(a).play();
@@ -34,18 +35,6 @@ for(const [i,species] of ['dog','bear'].entries()){
       body.getVertexPosition(id,vec).applyMatrix4(body.matrixWorld);
       if(dog)vec.sub(new T.Vector3(-1.91,0,-5.66)).applyAxisAngle(axis,.979).multiplyScalar(.407);
       else vec.multiplyScalar(.0156);
-      const {x,y,z}=vec;
-      // Bear source has an idle take. Weight the four paws separately for a diagonal gait.
-      if(!dog && step){
-        const leg=T.MathUtils.smoothstep(Math.abs(z),.08,.38)*(1-T.MathUtils.smoothstep(y,.32,1.03));
-        const phase=step+(x*z>0?Math.PI:0);
-        vec.z+=leg*.31*Math.sin(phase);
-        vec.y+=leg*.2*Math.max(0,Math.cos(phase))+.045*Math.sin(2*step)*y;
-        vec.x+=.046*y*Math.cos(step);
-      }
-      const chest=T.MathUtils.smoothstep(z,-.6,.5);
-      vec.y+=attack*chest*(dog?.14:.26)*y;
-      vec.z+=attack*chest*(dog?.14:.2)*y;
       ground=Math.min(ground,vec.y);
       vec.toArray(coords,j*3);
     }
@@ -70,14 +59,14 @@ for(const [i,species] of ['dog','bear'].entries()){
     return accessors.push(v)-1;
   }
   const primitive={attributes:{POSITION:accessor(base,3,true),NORMAL:accessor(normals),TEXCOORD_0:accessor(uv,2)},indices:accessor(indices,1),material:0,targets:[]};
-  function target(p){
+  const targetNames=[],keys={};
+  function target(name,p){
+    targetNames.push(name);keys[name]=p;
     primitive.targets.push({POSITION:accessor(p.map((v,i)=>v-base[i]),3,true),NORMAL:accessor(normal(p).map((v,i)=>v-normals[i]))});
   }
-  target(pose(dog?3:0,.5));
-  for(let j=0;j<12;j++)target(dog?pose(7,j/12):pose(0,0,2*Math.PI*(j+1)/12));
-  target(pose(dog?4:0,.32,0,1));
+  bake(species,body,verts,base,pose,target);
   const image=view(map);
-  const doc={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[primitive]}],buffers:[{byteLength:size}],bufferViews,accessors,
+  const doc={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[primitive],extras:{targetNames,...anchors(base,keys)}}],buffers:[{byteLength:size}],bufferViews,accessors,
     images:[{bufferView:image,mimeType:'image/jpeg'}],textures:[{source:0}],materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0,roughnessFactor:.91}}]};
   const json=Buffer.from(JSON.stringify(doc)),header=Buffer.alloc(20),bin=Buffer.alloc(8),padding=Buffer.alloc((4-json.length%4)%4,32);
   header.write('glTF');header.writeUInt32LE(2,4);header.writeUInt32LE(28+json.length+padding.length+size,8);

@@ -1074,6 +1074,7 @@ export class PeopleArt {
   private caught(m: THREE.Matrix4, w0: number, h0: number) { pen.r = pen.g = pen.b = 1; for (const w of this.ws) { if (w.part !== 'shield' || w.tick > this.tick) continue; const k = w.tick * 13 + Math.round(w.yaw * 50), x = hash(k, 3) - 0.5, y = hash(k, 5) - 0.5; DV.set(-x * 0.5, Math.sin(w.pitch) + y * 0.3, -1).normalize(); QW.setFromUnitVectors(YUP, DV); PW.set(x * w0, y * h0, 0.02); this.b.arrow.put(M3.multiplyMatrices(m, M3.compose(PW, QW, SV.setScalar(0.85)))); } }
   /** How far a body that has lain long enough has gone into the ground, and all that came off it. */ sink = 0;
   /** By beast: whom it has hold of and where, and what it carries across its jaws. */
+  readonly dogJaws = new Map<string,THREE.Matrix4>();
   private prey = new Map<string, { fate: Fate; bite: Bite; maw: THREE.Matrix4 }>();
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
@@ -1084,9 +1085,10 @@ export class PeopleArt {
   /** Where a severed part is: thrown, or in the jaws that tore it off until they let it fall. */
   private severed(out: THREE.Matrix4, f: Fate, up: number, K: number) {
     const m = f.maul; if (!m) return this.thrown(out, f, up, K);
-    const held = this.prey.get(m.by); if (this.tick < m.drop && held) return joint(out, held.maw, 0, f.off?.startsWith('arm') ? 0.2 * K : f.off?.startsWith('leg') ? 0.16 * K : 0, 0, 0, f.off?.startsWith('leg') ? PI / 2 : 0).scale(SV.setScalar(K));
+    const socket = m.dog ? this.dogJaws.get(m.by) : this.prey.get(m.by)?.maw;
+    if (this.tick < m.drop && socket) return joint(out, socket, 0, f.off?.startsWith('arm') ? 0.2 * K : f.off?.startsWith('leg') ? 0.16 * K : 0, 0, 0, f.off?.startsWith('leg') ? PI / 2 : 0).scale(SV.setScalar(K));
     const [x, g, z] = f.at ?? [0, -9, 0], s = Math.max(0, this.tick - m.drop) / 60, at = m.spot ?? [x, z, 0];
-    return out.makeRotationFromEuler(EW.set(PI / 2, at[2] + PI / 2, 0, 'YXZ')).scale(SV.setScalar(K)).setPosition(at[0], g + Math.max(0.085, 0.85 - 4.9 * s * s) - this.sink, at[1]);
+    return out.makeRotationFromEuler(EW.set(PI / 2, at[2] + PI / 2, 0, 'YXZ')).scale(SV.setScalar(K)).setPosition(at[0], g + Math.max(0.085, (m.dog ? .64 : .85) - 4.9 * s * s) - this.sink, at[1]);
   }
   /** Nobody keeps hold of anything through this: it leaves from wherever the hand was and comes to lie flat. */
   private letGo(at: THREE.Matrix4, f: Fate, K: number, i: number, lay: number, roll: number, spin: number) {
@@ -1108,6 +1110,7 @@ export class PeopleArt {
   }
   /** Tells the beast where its teeth are. */
   private gripped(f: Fate, at: THREE.Matrix4) {
+    if (f.maul?.dog) return;
     let p = this.prey.get(f.maul!.by); if (!p) this.prey.set(f.maul!.by, (p = { fate: f, bite: { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0 }, maw: new THREE.Matrix4() }));
     p.fate = f; p.bite.hangs = f.maul!.part !== 'head'; if (this.tick < (f.off ? f.tick : f.maul!.from + TUG)) p.bite.at.setFromMatrixPosition(at);
   }

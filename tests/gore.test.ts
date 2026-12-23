@@ -26,11 +26,13 @@ test('each cause of death leaves its own kind of ruin', () => {
   for (const how of ['arrow', 'burn', 'spike'] as const) assert.equal(some(many({ kind: 'unit' }, 'legL', how), f => parted(f) || f.flat || f.cues.length), 0);
   assert.equal(some(many({ kind: 'boulder' }, 'body', 'blow', 'troll'), f => f.flat || f.half), 0);
 });
-test('pen animals never use the warg carry animation', () => {
-  for (const animal of ['dog', 'bear'] as const) {
-    const hits = many({ kind: 'unit', type: 'warg', animal }, 'legL', 'cut');
-    assert.ok(hits.every(f => !f.maul && !parted(f) && f.cues.some(c => c[1] === 'maul')));
-  }
+test('a dog can carry limbs but a bear strikes through its target', () => {
+  const dog = { kind:'unit', type:'warg', animal:'dog' } as const;
+  assert.ok(many(dog, 'armL','cut').some(f => f.maul?.dog && f.off === 'armL'));
+  assert.ok(many(dog, 'head','cut').every(f => !f.off && f.maul?.part === 'body'));
+  const bear = many({...dog,animal:'bear'},'legR','cut');
+  assert.ok(bear.every(f => !f.maul && f.cues.some(c => c[1] === 'slam')));
+  assert.ok(bear.some(f => f.off === 'legR'));
 });
 
 test('a limb that is gone is not also broken, and a burst head has no neck to snap', () => {
@@ -108,4 +110,20 @@ test('the blade crosses the neck on the tick the head comes off', () => {
     people['b'].longsword.mesh.getMatrixAt(0, m); return new Vector3(0, 0, 1).applyMatrix4(m); };
   const before = tip(0.5), at = tip(0.55), after = tip(0.6);
   assert.ok(before.x < -0.6 && Math.abs(at.x) < 0.15 && after.x > 0.6, `${before.x} ${at.x} ${after.x}`); assert.ok(Math.abs(at.y - 1.54) < 0.08 && Math.abs(before.y - 1.54) < 0.08, `at ${at.y}`);
+});
+
+test('a dog lets go before its next bite, including on a direct replay seek',()=>{
+  function replay(){
+    const r=bite();
+    r.bodies[1].animal='dog';
+    r.events[0].tick=r.wounds![0].tick=63;
+    r.frames.find(f=>f.tick===99)!.exchanges=[{from:1,to:0,result:'windup',tick:99,pos:[0,0,0],bash:false}];
+    return r;
+  }
+  const live=replay();
+  assert.equal(fateAt(live,'a',92)?.maul?.drop,63+TUG+KEEP);
+  const after=fateAt(live,'a',105)!;
+  assert.equal(after.maul?.drop,99);
+  assert.ok(after.maul.spot);
+  assert.deepEqual(after,fateAt(replay(),'a',105));
 });
