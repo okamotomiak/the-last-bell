@@ -1,4 +1,5 @@
 'use client';
+import { deathSounds, dies } from './deaths.ts';
 import { goreCues } from './gore.ts';
 import type { Noise } from './gait.ts';
 import { humanName } from '../names.ts';
@@ -173,12 +174,13 @@ function murmur(noises: readonly Noise[], cam: THREE.Camera) {
 function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
   strainSound(r,a,b);
   if (indexOf(r).falls.some(t => t - LEAD > a && t - LEAD <= b)) play('creak', .95);
-  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
-  if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); }
+  for (let i = since(r.events, a); i < r.events.length; i++) { const e = r.events[i]; if (e.tick <= a) continue; if (e.tick > b) break; V.set(...e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60), slot = indexOf(r).slot.get(e.id), body = slot === undefined ? undefined : r.bodies[slot], k = dies(e, body) ? undefined : soundOf(e, body?.type, joinKind(r, e)); V.project(cam); if (k) play(k[0], k[1] * near, V.x * 0.7, k[2]); if (e.type === 'part' && body?.type === 'golem') { play('golem-break', near, V.x * .7); play('crack', .7 * near, V.x * .7, .5); live.shake = Math.max(live.shake, .4 * near); } if (b - a < HZ) heard(e, body); if (e.type === 'split' || e.type === 'fracture') live.shake = Math.max(live.shake, 0.22); if (e.type === 'wrecked') live.shake = Math.max(live.shake, 0.35); if (e.type === 'slam') live.shake = Math.max(live.shake, 0.65 * (e.power ?? 0) * near); }
+  for (const c of deathSounds(r, a, b, useGame.getState().gore)) { V.set(...c.e.pos); const near = Math.max(0.15, 1 - cam.position.distanceTo(V) / 60); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.vol > 1) live.shake = Math.max(live.shake, 0.6 * near); }
+  if (useGame.getState().gore) for (const c of goreCues(r, a, b)) { V.set(...c.e.pos); const near = Math.max(0.12, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play(c.name, c.vol * near, V.x * 0.7, c.rate); if (c.name === 'slam') live.shake = Math.max(live.shake, 0.5 * c.vol * near); /* a blade that goes through is felt a little */ else if (c.name === 'sever' && c.vol > 0.8) live.shake = Math.max(live.shake, 0.32 * near); }
   const blows = indexOf(r).exchanges;
   for (let i = since(blows, a - 50); i < blows.length && blows[i].tick <= b; i++) {
     const e = blows[i];
-    if (e.tick > a && e.result === 'windup' && useGame.getState().gore && r.bodies[e.from]?.type === 'warg') { V.set(...e.pos); const near = 1 - cam.position.distanceTo(V) / 38; V.project(cam); play('snarl', 0.6 * near, V.x * 0.7); }
+    if (e.tick > a && e.result === 'windup' && useGame.getState().gore && r.bodies[e.from]?.type === 'warg' && !(indexOf(r).down.get(r.bodies[e.to]?.id)! <= e.tick)) { V.set(...e.pos); const near = 1 - cam.position.distanceTo(V) / 38; V.project(cam); play('snarl', 0.6 * near, V.x * 0.7); }
     if (e.tick > a && e.result === 'windup' && r.bodies[e.from]?.type === 'golem') { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 50); V.project(cam); play('golem-wind', 0.7 * near, V.x * 0.7); }
     const type = r.bodies[e.from]?.animal ?? r.bodies[e.from]?.type;
     if (e.tick > a && e.result === 'windup' && (type === 'zombie' || type === 'bear')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 34); V.project(cam); play(type === 'bear' ? 'roar' : 'groan', (type === 'bear' ? .75 : .45) * near, V.x * .7, type === 'bear' ? 1 : 1.12); }
