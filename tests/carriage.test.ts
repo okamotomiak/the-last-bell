@@ -4,7 +4,8 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
-import { PeopleArt, newWalk, SYY, SZ } from '../src/game/view/people.ts';
+import { PeopleArt, newWalk, GY, SYY, SZ } from '../src/game/view/people.ts';
+import { stepOf } from '../src/game/view/gait.ts';
 import { ANIM } from '../src/sim/tune.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
@@ -68,6 +69,22 @@ test('the shield of a running footman sinks and swings with every step', () => {
     }
     assert.ok(wide(high) > .04 && wide(out) > .07, `${seed}: ${wide(high)} up and down, ${wide(out)} to and fro`);
   }
+});
+
+test('runners stand tall over the pushing leg, the sword arm swings, and the axe rises and sinks with every step', () => {
+  const men = SEEDS.map(s => go('footman' as Kind, s, 200, () => 2.2).slice(90)), hips = mean(men.map(m => mean(m.map(x => x.hips)))), arms = mean(men.map(m => wide(m.map(x => x.arms[0]))));
+  const orcs = SEEDS.map(s => go('orc' as Kind, s, 200, () => 2.4).slice(90)), low = mean(orcs.map(m => mean(m.map(x => x.hips))));
+  const walk = newWalk(), high: number[] = [];
+  for (let t = 1; t < 160; t++) {
+    walk.d = t * 2.4 / 60; for (const x of art.all) x.begin(); pen.reset();
+    art.draw('orc' as Kind, new Matrix4().makeTranslation(0, 0, walk.d), ANIM.move, 0, 2.4, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t);
+    if (t > 90) high.push(walk.pose[GY]);
+  }
+  assert.ok(hips > .815 && low > .78, `hips of footmen at ${hips}, of orcs at ${low}`);
+  assert.ok(arms > 26, `the sword arm swings ${arms}`);
+  assert.ok(wide(high) > .06, `the axe goes up and down ${wide(high)}`);
+  // With a ladder on the shoulder they once took steps so short that their legs seemed to spin.
+  assert.ok(stepOf(.5, 'ladder') >= stepOf(.5));
 });
 
 test('an orc charges bent low on wide feet', () => {
@@ -149,4 +166,14 @@ test('an arm comes to rest with the legs when someone stops, without a snap', ()
     const jerk = Math.max(...arms.slice(2).map((a, i) => Math.abs(a - 2 * arms[i + 1] + arms[i])));
     assert.ok(jerk < 6, `the arm jerks by ${jerk} degrees`);
   }
+});
+
+test('one of the dead goes almost upright, another bent double, and they limp more than they bounce', () => {
+  const dead = [.05, .13, .29, .41, .57, .68, .83, .95].map(x => go('zombie' as Kind, x, 260, () => 2.04).slice(90)), leans = dead.map(m => mean(m.map(x => x.lean)));
+  // What both steps of a stride have in common is a bounce, where they differ is a limp.
+  const parts = dead.map(m => {
+    const h = m.map(x => x.hips), off = (T: number) => mean(h.slice(0, 80).map((x, i) => Math.abs(x - h[i + T]))); let T = 30; for (let n = 30; n < 88; n++) if (off(n) < off(T)) T = n;
+    const half = T >> 1, pair = h.slice(0, T).map((x, i) => [x + h[i + half], x - h[i + half]]); return [wide(pair.map(x => x[0])) / 2, wide(pair.map(x => x[1])) / 2];
+  }), bounce = mean(parts.map(x => x[0])), limp = mean(parts.map(x => x[1]));
+  assert.ok(wide(leans) > 15, `leans ${leans}`); assert.ok(limp > .12 && bounce < .04, `limps ${limp} and bounces ${bounce}`);
 });

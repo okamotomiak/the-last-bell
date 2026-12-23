@@ -184,3 +184,36 @@ test('stood up again in a moment, a man brings his spear up after him instead of
     s.p.dispose();
   }
 });
+
+test('a blow is stepped into: the back boot is set for it, follows it up and goes back', async () => {
+  let steps = 0, ticks = 0;
+  for (const [kind, foe] of [['guard', 'shield'], ['guard', 'footman'], ['knight', 'orc']] as const) {
+    const r = fight(kind, foe, .55, 700), s = await stage(r), was = new Map<number, number>();
+    for (let t = 100; t < 699; t++) {
+      s.draw(t);
+      for (const [slot, b] of r.bodies.entries()) {
+        const d = s.p['duels'].get(slot), w = s.p['walks'].get(slot); if (!b?.type || !w || !d || d.gap > 1.4 || d.ready < .95) continue;
+        if (w.feet[0].step && !was.get(slot)) steps++;
+        ticks++; was.set(slot, w.feet[0].step);
+      }
+    }
+    s.p.dispose();
+  }
+  assert.ok(steps / ticks * 60 > 1.5, `the back boot is lifted ${steps / ticks * 60} times a second`);
+});
+
+test('between thrusts the point of a spear is drawn back out of the other shield', async () => {
+  let seen = 0, through = 0;
+  for (const foe of ['footman', 'shield'] as const) {
+    const r = fight('guard', foe, .55, 700), s = await stage(r), slot = r.bodies.findIndex(b => b.id === 'guard-1'), b = s.p.people['b'], spear = new Matrix4(), board = new Matrix4(), tip = new Vector3(), hits = indexOf(r).exchanges.filter(e => e.from === slot && (e.result === 'hit' || e.result === 'evade'));
+    for (let t = 100; t < 699; t++) {
+      s.draw(t);
+      const d = s.p['duels'].get(slot); if (t < 150 || !d || d.gap > 1.4 || d.ready < .95 || hits.some(e => Math.abs(t - e.tick) < 20)) continue;
+      b.spear.mesh.getMatrixAt(0, spear); b[foe === 'shield' ? 'tower' : 'round'].mesh.getMatrixAt(0, board);
+      tip.set(0, 0, 1.44).applyMatrix4(spear).applyMatrix4(board.invert());
+      seen++; if (tip.z < -.03 && Math.hypot(tip.x, tip.y) < .5) through++;
+    }
+    s.p.dispose();
+  }
+  assert.ok(seen > 100 && through / seen < .01, `through it for ${through} of ${seen} ticks`);
+});

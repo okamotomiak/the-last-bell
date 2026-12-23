@@ -127,6 +127,14 @@ test('the order of the paws belongs to the speed',async()=>{
   assert.ok(run.flight>.15 && Math.abs(run.length-strideAt('dog',4.85,2))<.05);
 });
 
+test('a bear leaves its pen on four beats, never on both forepaws at once',async()=>{
+  const x=[0];
+  for(let t=1;t<=400;t++)x.push(x[t-1]+2.5*Math.min(1,Math.max(0,t-60)/50)/HZ);
+  const s=await stage('bear',path('bear',400,t=>[-10+x[t],0,Math.PI/2])),both=[0,0];
+  for(let t=60;t<400;t++){const {paw}=s.steps(t);for(const i of [0,1])if(paw[i*2].air>=0&&paw[i*2+1].air>=0)both[i]++}
+  assert.ok(both[0]+both[1]<20,'both paws of a pair off the ground for '+both+' ticks');
+});
+
 test('dog and bear pass through all their gaits without a jump',async()=>{
   for(const [k,top] of [['dog',4.85],['bear',2.7]] as const){
     const x=[0];
@@ -177,7 +185,7 @@ for(const k of ['dog','bear'] as const){
     }else{
       const paws=()=>[0,1].map(i=>s.joint(s.balls[i]));
       s.draw(hit.tick);
-      assert.ok(paws().every(q=>q.y>.6),'it rears on to its opponent with both paws');
+      {const [low,high]=paws().map(q=>q.y).sort((a,b)=>a-b);assert.ok(high>.8 && low<.25,'it strikes with one paw and leans on the other '+low+' '+high)}
       s.draw(hit.tick+50);
       assert.ok(muzzle().y<.6 && paws().every(q=>q.y<.5),'and holds it down');
     }
@@ -284,7 +292,7 @@ test('the bear keeps its hind legs under it as it pulls up to strike',async()=>{
       s.draw(t);
       for(const side of ['L','R']){
         const hip=rig.at[id['thigh'+side]],paw=rig.at[id['pad'+side]];
-        assert.ok(hip.y>rig.hip*.8 && Math.abs(paw.z-hip.z)<rig.hip*.78,`${foe}, ${t-hit.tick} ticks from the blow at ${hit.tick}: hip ${hip.y.toFixed(2)} up, paw ${(paw.z-hip.z).toFixed(2)} ahead`);
+        assert.ok(hip.y>rig.hip*.8 && Math.abs(paw.z-hip.z)<rig.hip*.82,`${foe}, ${t-hit.tick} ticks from the blow at ${hit.tick}: hip ${hip.y.toFixed(2)} up, paw ${(paw.z-hip.z).toFixed(2)} ahead`);
       }
     }
   }
@@ -349,7 +357,7 @@ test('a dog that bites shakes its head, not its whole body, and hops back as it 
     was=q;const w=side(h)-side(q);left=Math.min(left,w);right=Math.max(right,w);
   }
   assert.ok(slide<.06,'the body slides sideways '+slide.toFixed(3)+' m in a tick');
-  assert.ok(right-left>.1,'the head swings '+(right-left).toFixed(2)+' m');
+  assert.ok(right-left>.18,'the head swings '+(right-left).toFixed(2)+' m');
   const back=far(hit.tick+24)-far(hit.tick);
   assert.ok(back>.4,'it hops back '+back.toFixed(2)+' m');
 });
@@ -404,4 +412,14 @@ test('a dog that is cut throws its head aside, and a man under a bear starts as 
   assert.ok(cut>.08,'its head goes '+cut.toFixed(2)+' m aside');
   const jolt=(age:number)=>struggle({tick:800,from:0,to:1,start:100,result:'hit',bear:'maul'} as never,100+age)!.jolt;
   assert.ok(jolt(60)<.4 && jolt(BEAR.first+3)>.9 && jolt(90)<.2 && jolt(BEAR.last+3)>.9);
+});
+
+test('the back of a dog bends and stretches with every bound, on the way out of its pen too',async()=>{
+  const bend:number[]=[];
+  for(const v of [2.4,4.85]){
+    const s=await stage('dog',line('dog',v)),{at,id}=s.motion.rig('dog',s.mesh),a:number[]=[];
+    for(let t=200;t<280;t++){s.draw(t);a.push((at[id.chest].clone().sub(at[id.spine2])).angleTo(at[id.spine2].clone().sub(at[id.pelvis]))*57.3)}
+    bend.push(Math.max(...a)-Math.min(...a));
+  }
+  assert.ok(bend[0]>5&&bend[1]>30,'the back bends '+bend.map(x=>x.toFixed(1))+' degrees');
 });

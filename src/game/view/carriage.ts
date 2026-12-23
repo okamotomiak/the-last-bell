@@ -20,18 +20,18 @@ export function carriage(type: string, seed: number, pace: number, brake: number
   if (loaded && type !== 'zombie') return;
   if (type === 'orc' || type === 'orcbow') {
     // Low behind the axe, on wide feet, thrown from shoulder to shoulder.
-    own.pitch += (.36 + .12 * a) * go + .2 * run; own.nod = .62 * own.pitch; own.dip += (.035 + .025 * b) * go + .015 * run; own.wide = (.03 + .02 * c) * go + .02 * run;
+    own.pitch += (.3 + .12 * a) * go + .12 * run; own.nod = .62 * own.pitch; own.dip += (.02 + .025 * b) * go - .035 * run; own.wide = (.03 + .02 * c) * go + .02 * run;
     own.wind = (.3 + .12 * d) * go; own.rock = (.12 + .06 * b) * go;
   } else if (type === 'zombie') {
     own.bad = seed * 997 % 1 > .5 ? 1 : 0; // the same as in tread
     // One drags a leg, the next keeps it stiff and swings it round, and some do a little of both.
     own.drag = (.5 + .4 * b) * go; own.stiff = (.03 + (1 - b) * .07) * go; own.warp = (.24 + .16 * c) * go * (own.bad ? 1 : -1);
-    own.drop = (.03 + .04 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = .7 * go;
-    own.pitch += mix(.12, .36, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .1 * trait(seed, 7)) * go; own.rock = .1 * go;
+    own.drop = (.1 + .05 * d) * go; own.wind = (.05 + .2 * trait(seed, 5)) * go; own.wide = .02 * go; own.flat = 1 * go;
+    own.pitch += mix(.04, .52, trait(seed, 6)) * go; own.roll = (own.bad ? -1 : 1) * (.09 + .16 * trait(seed, 7)) * go; own.rock = .1 * go;
     own.loll = (trait(seed, 8) < .5 ? -1 : 1) * (.18 + .32 * trait(seed, 9)); own.nod = mix(-.3, .3, trait(seed, 10));
   } else if (TRAINED.has(type)) {
-    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
-    own.wind = (.07 + .13 * d) * go + .08 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go; own.loll = (trait(seed, 5) - .5) * .14 * go;
+    own.pitch += (.015 + .06 * a) * go + (.06 + .08 * b) * run; own.dip -= .025 * run; own.nod = .5 * own.pitch; own.roll = (c - .5) * .07 * go;
+    own.wind = (.07 + .13 * d) * go + .08 * run; own.rock = (.02 + .05 * b) * go; own.swing = 1 + (.25 + .9 * c) * go + 1.1 * run; own.loll = (trait(seed, 5) - .5) * .14 * go;
   }
 }
 
@@ -46,10 +46,10 @@ export function carry(type: string, code: number, seed: number, amp: number, gai
     // At a run the arm hangs longer and the blade points at the ground ahead.
     const low = seg(amp, .3, .9); J[RX] = mix(J[RX], .02, low); J[RE] = mix(J[RE], -.55, low); J[WR] = mix(J[WR] + (.1 + .6 * b) * go, .42 + .3 * b - J[TP] - J[RX] - J[RE], low);
   } else if (type === 'orc') {
-    // Both hands low in front, the head of the axe out ahead at the height of the knee, and every step drives it.
+    // Both hands low in front, the head of the axe out ahead at the height of the knee. Every step drives it, and it sinks and rises a little after the hips.
     const low = seg(amp, .25, .85);
-    J[GX] = mix(J[GX], -.06 + .06 * st, low); J[GY] = mix(J[GY], .94 + .05 * a - .02 * st, low); J[GZ] = mix(J[GZ], .3 + .05 * st, low);
-    J[GP] = mix(J[GP], -.24 + .2 * b + .1 * st, low); J[GW] = mix(J[GW], .72 + .3 * a + .16 * st, low);
+    J[GX] = mix(J[GX], -.06 + .06 * st, low); J[GY] = mix(J[GY], .95 + .05 * a - .02 * st + .09 * Math.cos(gait * 2), low); J[GZ] = mix(J[GZ], .3 + .05 * st, low);
+    J[GP] = mix(J[GP], -.24 + .2 * b + .1 * st + .16 * Math.cos(gait * 2 - .7), low); J[GW] = mix(J[GW], .72 + .3 * a + .16 * st, low);
   } else if (type === 'zombie') {
     const t = time * (1.1 + trait(seed, 13)) + seed * 60;
     for (let i = 0; i < 2; i++) {

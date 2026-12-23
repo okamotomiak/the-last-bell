@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
-import { behind } from '../src/game/view/combat.ts';
+import { behind, hunger } from '../src/game/view/combat.ts';
 import { Painter } from '../src/game/view/painter.ts';
-import { BO, BP, BW, BX, BY, BZ, newWalk } from '../src/game/view/people.ts';
+import { BO, BP, BW, BX, BY, BZ, J, LX, OZ, RX, TY, newWalk } from '../src/game/view/people.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { ANIM } from '../src/sim/tune.ts';
@@ -189,4 +189,32 @@ test('a knight on guard holds the sword low and forward, point at the enemy, and
 test('a shield knocked aside does not pull its hand into the chest', () => {
   const at = (yaw: number) => { const P = new Float32Array(newWalk().pose.length); P[BO] = 1; P[BZ] = .1; P[BW] = yaw; behind(P, 'guard', { walls: new Float32Array(18).fill(9) } as never, 1, 0, 0, 0); return P[BZ]; };
   assert.ok(Math.abs(at(0) - .21) < 1e-6 && at(1.06) > .35 && at(-1.06) > .35, `the board is ${at(1.06)} m ahead`);
+});
+
+test('one of the dead throws his shoulders into a blow, and the other hand comes down after the first', () => {
+  const swing = (seed: number, take: () => number) => Array.from({ length: 101 }, (_, i) => { hunger(i / 100, seed, 0, 0, 0); return take(); }), wide = (v: number[]) => Math.max(...v) - Math.min(...v);
+  const top = (v: number[]) => v.indexOf(Math.min(...v));
+  const chest = wide(swing(.41, () => J[TY])), right = top(swing(.13, () => J[RX])), left = top(swing(.13, () => J[LX])); // .13 comes with both hands
+  assert.ok(chest > .95, `the chest turns ${chest}`);
+  assert.ok(Math.abs(right - left) >= 8, `the hands are highest at ${right} and ${left} hundredths`);
+});
+
+test('a troll winds up far behind himself, and the club comes up slowly after the blow', () => {
+  const r = fight('knight', 'troll', 700), s = stage(r); let back = 9, rise = 0, last: number | undefined;
+  for (let t = 92; t < 700; t++) {
+    s.at(t); const troll = s.folk.get('troll'); if (troll?.code !== ANIM.sweep) { last = undefined; continue; }
+    const top = s.held('troll', 'club', new Vector3(0, 0, .75));
+    if (troll.t < .5) back = Math.min(back, top.z); else if (troll.t > .66 && last !== undefined) rise = Math.max(rise, top.y - last);
+    last = top.y;
+  }
+  assert.ok(back < -1.7, `the club went back to ${back}`);
+  assert.ok(rise < .045, `the club came up ${rise} m in a tick`);
+  s.p.dispose();
+});
+
+test('a guard sinks on to his back boot when something strikes his shield', () => {
+  const r = fight('guard', 'footman', 900), s = stage(r), stops = blows(r).filter(e => r.bodies[e.to].type === 'guard' && e.result === 'block'); assert.ok(stops.length);
+  const gives = stops.map(e => { const at = (t: number) => { s.at(t); const w = s.p['walks'].get(e.to)!.pose; return w[OZ]; }; const was = at(e.tick - 1); let far = 0; for (let t = e.tick; t < e.tick + 10; t++) far = Math.max(far, was - at(t)); return far; });
+  assert.ok(Math.min(...gives) > .125, `his hips give ${gives}`);
+  s.p.dispose();
 });
