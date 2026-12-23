@@ -93,3 +93,9 @@ test('the weapon of someone thrown down alive tips over with him, and does not s
   for (t = 270; t < 950; t++) w.see(t);
   assert.ok(seen > 60, `${seen}`); assert.ok(most < .48, `${at}: ${most.toFixed(2)}`);
 });
+test('whoever is on his feet turns the sword to guard the short way round, without a leap as he begins', async () => {
+  const w = await watch(yard(), 'none'), people = w.painter['people'], draw = people.draw, put = people['put'], seen: Vector3[] = []; let who: unknown = '';
+  people.draw = function (...x) { who = x[25]; return draw.apply(this, x); }; people['put'] = function (...x) { if (!this.rehearsing && who === 'captain-1' && x[0] === 'sword') seen.push(new Vector3().setFromMatrixColumn(x[1], 2).normalize()); return put.apply(this, x); };
+  for (let t = 590; t < 625; t++) w.see(t);
+  const most = Math.max(...seen.slice(1).map((v, i) => v.angleTo(seen[i]))); assert.ok(seen.length > 30 && most < .3, `turns ${most.toFixed(2)} in one tick`);
+});

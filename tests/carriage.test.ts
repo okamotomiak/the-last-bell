@@ -203,3 +203,13 @@ test('shields locked together stay edge to edge while the bearers walk: the boar
     assert.ok(Math.max(...yaws) - Math.min(...yaws) < .03 && Math.abs(yaws[0] - LOCKED[lock][3]) < .03, `${lock}: turned from ${Math.min(...yaws).toFixed(2)} to ${Math.max(...yaws).toFixed(2)}, its place is ${LOCKED[lock][3].toFixed(2)}`);
   }
 });
+test('after a jump in the film the board is where the new moment has it, and not still on its way out of the block', async () => {
+  const name = actorName('shield', .41)! as keyof typeof actors; await actors[name]['load'](name as string);
+  const put = art['put'], at = (jump: boolean) => {
+    const walk = newWalk(); let board = new Matrix4(); art['put'] = function (this: PeopleArt, ...x: Parameters<typeof put>) { if (x[0] === 'tower') board = x[1].clone(); put.apply(this, x); };
+    const draw = (t: number, code: number, prog: number) => { for (const x of art.all) x.begin(); art.draw('shield' as Kind, new Matrix4(), code, prog, 0, walk, t / 60, 1 / 60, .41, 1, 0, 0, 1, [], t); };
+    if (jump) { for (let t = 0; t < 60; t++) draw(t, ANIM.wall, LOCK.left); walk.fresh = true; art.rehearsing = true; for (let t = 880; t < 900; t++) draw(t, ANIM.move, 0); art.rehearsing = false; }
+    draw(900, ANIM.move, 0); art['put'] = put; return new Vector3().setFromMatrixPosition(board);
+  };
+  assert.ok(at(true).distanceTo(at(false)) < .02, `${at(true).distanceTo(at(false)).toFixed(2)} m off`);
+});
