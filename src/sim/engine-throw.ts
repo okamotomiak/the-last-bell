@@ -5,7 +5,7 @@ import { HZ, SETTLE, tickOf } from './tune.ts';
 import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Person } from './units.ts';
 import type { Part } from './wounds.ts';
-import { flank, heart, lies } from './golem.ts';
+import { flank, heart, lies, vast } from './golem.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
 
 /** A chosen shot. The crew can still change its aim until release. */
@@ -189,14 +189,14 @@ export class Throw {
     const put = (b: Body, s: number, low = false) => {
       // aim where it will be by the time the shot arrives
       let p = S.pos(b); const lv = b.rb.linvel(), T = K.speed ? dist(p, at) / K.speed : 1.9, lead = T + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0); const u = b.kind === 'unit' ? S.units.of(b) : undefined; p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
-      if (u?.type === 'golem') p = add(p, flank(u));
+      if (u && vast(u)) p = add(p, flank(u));
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.speed ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
     };
     const want = S.orders.target, W = { trebuchet: 50, catapult: 48, ballista: 46, tower: 31, ram: 30 } as Partial<Record<EngineType, number>>;
     for (const o of this.E.list) if (o.alive && o.side === 'raid') put(o.b, o.id === want ? 100 : (this.E.lame(o) ? -60 : 0) + W[o.type]! - (o.came && !o.crew.length ? 45 : 0) - dist(S.pos(o.b), at) * 0.05);
     // nothing but an engine can stop a golem, so the crews look for one first
-    for (const k of this.knots(this.people('raid'))) { const golem = U.of(k.b!)?.type === 'golem'; put(k.b!, k.b!.id === want ? 100 : 10 + k.n + (golem ? 12 : 0) - dist(k.p, at) * 0.05, !K.speed && !golem); }
+    for (const k of this.knots(this.people('raid'))) { const o = U.of(k.b!), golem = !!o && vast(o); put(k.b!, k.b!.id === want ? 100 : 10 + k.n + (golem ? 12 : 0) - dist(k.p, at) * 0.05, !K.speed && !golem); }
     return out.sort((a, b) => b.s - a.s);
   }
   private friends(p: V3, r: number) { return this.people('home').some(u => { const q = this.S.units.at(u); return Math.hypot(q[0] - p[0], q[2] - p[2]) < r && Math.abs(q[1] - p[1]) < 2.5; }); }
@@ -271,7 +271,7 @@ export class Throw {
   }
   /** A bolt kills whoever it goes through, loses a little speed, and flies on. */
   private pierce(f: Flying, u: Person, from: string, t?: { part: Part; at: V3 }) {
-    const S = this.S; (f.through ??= new Set()).add(u.id); f.people++; if (u.type === 'golem') S.units.batter(u, 5, f.by, `Hit by ${from}`, 'bolt', t?.at ?? f.b.fresh?.at ?? S.pos(f.b), f.vel, len(f.vel) * f.b.rb.mass() * BITE, f.b.id, t?.part);
+    const S = this.S; (f.through ??= new Set()).add(u.id); f.people++; if (vast(u)) S.units.batter(u, 5, f.by, `Hit by ${from}`, 'bolt', t?.at ?? f.b.fresh?.at ?? S.pos(f.b), f.vel, len(f.vel) * f.b.rb.mass() * BITE, f.b.id, t?.part);
     else S.units.hurt(u, Math.max(3, Math.min(u.hp, 5)), f.by, `Hit by ${from}`, 'bolt', undefined, f.vel); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by);
     f.vel = mul(f.vel, 0.85); f.b.rb.setLinvel(v(f.vel), true); if (len(f.vel) < 12) { f.hit = S.tick; f.b.rb.setLinearDamping(0.02); }
   }

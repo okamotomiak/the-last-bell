@@ -1,6 +1,6 @@
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
-import { horde, readArmy, type Army } from './armies.ts';
+import { horde, readArmy, withDornaks, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -126,6 +126,7 @@ const POOL: Pick[] = [
   { k: 'bowman', from: 5, pts: 3, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, pts: 3, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, pts: 6, w: 1, max: n => 1 + n / 14 },
 ];
 const ENGINES: Pick[] = [{ k: 'catapult', from: 7, pts: 14, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, pts: 14, w: 2, max: () => 1 }, { k: 'ballista', from: 11, pts: 10, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, pts: 22, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, pts: 20, w: 2, max: n => n / 12 }];
+const WORTH = Object.fromEntries([...POOL, ...ENGINES].map(p => [p.k, p.pts]));
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic'): Wave {
   let i = 0; const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0, k = { easy: 0.72, normal: 1, hard: 1.28 }[level];
@@ -138,7 +139,7 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
   const UP = POOL.filter(p => ['axeman', 'bowman', 'shield', 'captain'].includes(p.k)), most = (k: string) => (k === 'captain' ? 3 : 9);
   while (heads >= 30 && (people.footman ?? 0) > 3) { const can = UP.filter(p => (people[p.k as RaiderType] ?? 0) < most(p.k) && p.pts - 2 <= pts), sum = can.reduce((s, p) => s + p.w, 0); if (!can.length) break; let x = rand() * sum; const p = can.find(q => (x -= q.w) <= 0) ?? can.at(-1)!; people.footman!--; people[p.k as RaiderType] = (people[p.k as RaiderType] ?? 0) + 1; pts -= p.pts - 2; }
   if (n >= 20 && pts >= 14) { engines.push('catapult'); pts -= 14; }
-  return { n, people, engines, big, tough: Math.min(2, Math.max(0, pts - 60) / 300) }; // the first 60 points over are forgiven, so the better mix lands before anyone gets tougher
+  return { n, ...withDornaks(people, engines, n, WORTH), big, tough: Math.min(2, Math.max(0, pts - 60) / 300) }; // the first 60 points over are forgiven, so the better mix lands before anyone gets tougher
 }
 /** Seconds from one wave to the next. A large one is followed by a longer rest. */
 export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) * (n % 5 === 0 ? 1.45 : 1) * { easy: 1.15, normal: 1, hard: 0.92 }[level];
@@ -157,7 +158,7 @@ export function forecast(seed: number, seconds: number) {
   const gust = (hash(seed, cycle + 58) > 0.5 ? 1 : -1) * rain;
   return { rain, dusk, wind: [1.5 + gust * 6, -1 - rain * 2] as [number, number], until: start - at };
 }
-export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** seconds at the bell so far */ cap?: number }
+export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** a Dornak's riders still on its back */ crew?: number; /** seconds at the bell so far */ cap?: number }
 /** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
 export const HOLD = 8;
 export interface Village {
@@ -218,7 +219,7 @@ LONG.starter = newVillage('normal', 1).blueprint;
 export const longScenario = (v: Village): Scenario => ({ ...LONG, seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
-const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, orc: 1, orcbow: 1, troll: 1, golem: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1 };
+const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, orc: 1, orcbow: 1, troll: 1, golem: 1, dornak: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');

@@ -8,7 +8,10 @@ import { ANIM, HZ } from './tune.ts';
 import { add, along, arr, axisQ, clamp, dist, dot, len, mul, qmul, qo, rot, sub, v, yawQ } from './math.ts';
 import { isPiece, isRigid } from './sim.ts';
 import { chopTime, nearest } from './raiders.ts';
+import { flesh, sweep } from './dornak.ts';
 
+/** Too heavy for a shove or a fall, and met by the body that is drawn, not by the capsule it walks with. */
+export const vast = (u: { type?: string }) => u.type === 'golem' || u.type === 'dornak';
 export type Act = 'awaken' | 'strike' | 'quake' | 'stagger' | /** reeling as an arm comes off */ 'torn' | /** a leg goes and it falls */ 'crash' | /** a swipe along the ground from where it lies */ 'grab' | /** without arms */ 'stamp' | 'barge';
 /** Length of each act in ticks. The drawn clips stretch to fit. */
 export const ACT: Record<Act, number> = { awaken: 240, strike: 150, quake: 276, stagger: 90, torn: 132, crash: 168, grab: 156, stamp: 132, barge: 138 };
@@ -63,6 +66,7 @@ export const crawls = (u: Person) => u.type === 'golem' && legsLeft(u.wounds) < 
 export const lies = (u: Person) => crawls(u) && !(u.act?.kind === 'crash' && !u.act.hit);
 /** Every stretch of stone it still has. */
 function* stone(u: Person): Generator<[Part, V3, V3, number]> {
+  if (u.type === 'dornak') return yield* flesh();
   const k = u.act?.kind, p = u.poseT, F = lies(u) ? LOW : k === 'quake' && p > .1 && p < .75 ? p < .34 ? RAISED : BOWED : STAND, swings = k === 'strike' && p > .32 && p < .66 && (lost(u.wounds, 'armR') ? 'armL' : 'armR');
   for (const part of PARTS) {
     if (lost(u.wounds, part)) continue;
@@ -87,7 +91,7 @@ export function touch(us: Units, u: Person, b: Body, reach = 0) {
 }
 /** Everything heavy that flies, swings or falls into it this tick: engine shots, boulders, and whatever a trap is built from. Its weight and speed alone decide what that does. */
 export function pelted(us: Units, u: Person) {
-  const S = us.sim; if (u.state === 'down' || u.b.gone) return;
+  const S = us.sim; if (u.state === 'down' || u.b.gone) return; if (u.type === 'dornak') sweep(us, u);
   for (const b of S.bodies) {
     const bolt = b.kind === 'bolt', shot = bolt || b.kind === 'boulder'; if (b.gone || b.parent === u.id || !(shot || isPiece(b) || isRigid(b)) || !b.rb.isMoving()) continue;
     const kg = b.rb.mass(), lin = arr(b.rb.linvel()), spin = arr(b.rb.angvel()), long = Math.max(...b.dims), c = S.pos(b);
@@ -107,7 +111,7 @@ export function pelted(us: Units, u: Person) {
 export function wrench(us: Units, u: Person, part: Part, force: number, more: number, by: string): part is Limb {
   const o = us.sim.body(by), m = u.mem;
   // the wall it is tearing down only chips it, or it would lose its legs to every gate it walks through
-  if (!isLimb(part) || force < LEAST || lost(u.wounds, part) || o?.parent === u.id || (o && isPiece(o) && !us.sim.rigged(o))) return false;
+  if (u.type !== 'golem' || !isLimb(part) || force < LEAST || lost(u.wounds, part) || o?.parent === u.id || (o && isPiece(o) && !us.sim.rigged(o))) return false;
   m[part] = Number(m[part] ?? 0) + more; return Number(m[part]) >= STRENGTH[part.startsWith('arm') ? 'arm' : 'leg'];
 }
 /** The limb flies off as one heavy stone, and the golem finds out what it has left. */
@@ -137,12 +141,13 @@ function crash(us: Units, u: Person) {
 const LYING = 2.1;
 /** Home crews aim for a limb, and all for the same one: the most cracked, or to begin with one that differs from golem to golem. */
 export function flank(u: Person): V3 {
+  if (u.type === 'dornak') return [0, .6, 0];
   if (lies(u)) return [0, 0, 0];
   const worn = (l: Limb) => Number(u.mem[l] ?? 0), mine = ['armR', 'legL', 'armL', 'legR'] as Limb[], left = LIMBS.map((_, i) => mine[(u.seed + i) % 4]).filter(l => !lost(u.wounds, l)), l = left.reduce((a, b) => worn(b) > worn(a) ? b : a), [x, y, z] = STAND[l.startsWith('arm') ? 'arm' : 'leg'].at[1];
   return rot(yawQ(u.yaw), [l.endsWith('R') ? -x : x, y - u.hh - u.r, z]);
 }
 /** Where to aim at someone: the middle of what there is to hit. */
-export const heart = (u: Person) => lies(u) ? u.y - u.hh - u.r + LYING / 2 : u.y;
+export const heart = (u: Person) => u.type === 'dornak' ? u.y + .45 : lies(u) ? u.y - u.hh - u.r + LYING / 2 : u.y;
 
 function begin(us: Units, u: Person, kind: Act, yaw = u.yaw, to = u) {
   u.act = { kind, start: us.sim.tick, yaw, hit: false }; u.mem.job = kind; u.mem.jam = 0;
@@ -163,9 +168,9 @@ export function stagger(us: Units, u: Person, why: string) {
 }
 
 /** Everything standing that its fists could break. Never the bell or its frame. */
-const breakable = (b: Body) => !b.gone && !b.frame && b.side !== 'raid' && (isPiece(b) || isRigid(b) || b.kind === 'building' || b.kind === 'engine');
+export const breakable = (b: Body) => !b.gone && !b.frame && b.side !== 'raid' && (isPiece(b) || isRigid(b) || b.kind === 'building' || b.kind === 'engine');
 /** A blow of so many seconds of axe work, less for stone and for a part that others hold up. */
-function smash(us: Units, u: Person, b: Body, force: number, at: V3, push: V3) {
+export function smash(us: Units, u: Person, b: Body, force: number, at: V3, push: V3) {
   const S = us.sim, stone = b.kind === 'stone' || b.kind === 'wedge';
   if (b.kind === 'engine') { const e = S.engines.find(b.id); if (e?.alive) S.engines.damage(e, force / 3, u.id, 'Smashed'); return; }
   const held = S.links.reduce((n, l) => n + +(l.a === b || l.b === b), 0), T = S.T;
@@ -176,14 +181,14 @@ function smash(us: Units, u: Person, b: Body, force: number, at: V3, push: V3) {
     const m = Math.min(o.rb.mass(), 160); o.rb.applyImpulseAtPoint({ x: push[0] * m, y: push[1] * m, z: push[2] * m }, { x: at[0], y: at[1], z: at[2] }, true);
   }
 }
-function knock(us: Units, u: Person, o: Person, x: number, z: number, speed: number, lift: number, harm: number, how: string) {
+export function knock(us: Units, u: Person, o: Person, x: number, z: number, speed: number, lift: number, harm: number, how: string, thrown = 'Thrown by the golem') {
   const S = us.sim, heavy = o.type === 'knight' ? .65 : 1;
   o.b.rb.applyImpulse({ x: x * speed * heavy * o.mass, y: lift * heavy * o.mass, z: z * speed * heavy * o.mass }, true);
   if (harm > 0) us.hurt(o, Math.max(1, harm - +(o.type === 'knight')), u.id, how);
-  if (o.hp > 0) { us.topple(o, 'Thrown by the golem', u.id); o.mem.flung = 1; }
+  if (o.hp > 0) { us.topple(o, thrown, u.id); o.mem.flung = 1; }
   S.exchange({ tick: S.tick, from: u.b.slot, to: o.b.slot, bash: true, result: 'hit', pos: [o.x, o.y + .2, o.z] });
 }
-const standing = (o: Person) => !o.b.gone && !o.mem.hidden && o.hp > 0 && o.state !== 'down' && o.state !== 'fallen' && o.state !== 'recovering';
+export const standing = (o: Person) => !o.b.gone && !o.mem.ride && !o.mem.hidden && o.hp > 0 && o.state !== 'down' && o.state !== 'fallen' && o.state !== 'recovering';
 
 /** Reach, seconds of axe work, harm, how high it gets, and the height it comes in at. */
 interface Swing { reach: number; force: number; harm: number; high: number; at: number }
@@ -225,7 +230,7 @@ function quake(us: Units, u: Person) {
 }
 function shock(us: Units, u: Person, C: V3, radius: number, harm: number, how: string) {
   for (const o of [...us.list]) {
-    if (o === u || o.type === 'golem' || !standing(o) || Math.abs(us.feet(o) - C[1]) > .6) continue;
+    if (o === u || vast(o) || !standing(o) || Math.abs(us.feet(o) - C[1]) > .6) continue;
     const dx = o.x - C[0], dz = o.z - C[2], d = Math.hypot(dx, dz) || 1, near = 1 - d / radius; if (near <= 0) continue;
     const foe = o.side !== u.side; if (!foe && near < .4) continue; // its own side only suffers up close, and only a tumble
     knock(us, u, o, dx / d, dz / d, 2.2 + 5.5 * near, 2.4 + 2.6 * near, foe ? Math.ceil(harm * near) : 0, how);

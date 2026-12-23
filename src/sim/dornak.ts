@@ -1,0 +1,298 @@
+// The Dornak: a slow, scaled grazer that carries three bowmen on its back, breaks the way open with its brow and tusks, and lets them down inside.
+// It is no fighter by nature. With nobody left on its back it calms and walks home. What it is doing travels in the ordinary pose channel.
+import { label, type V3 } from './model.ts';
+import type { Harm, Part } from './wounds.ts';
+import type { Body } from './sim.ts';
+import type { Person, Units } from './units.ts';
+import { ANIM, HZ } from './tune.ts';
+import { add, arr, clamp, hash, len, mul, qo, rot, sub, v, wrap, yawQ } from './math.ts';
+import { breakable, knock, partAt, smash, standing } from './golem.ts';
+import { chopTime, nearest, sight } from './raiders.ts';
+
+export type Deed = 'ram' | /** a sweep of the tusks at whoever stands in its face */ 'toss' | /** hurt */ 'bellow' | /** its last rider is gone */ 'settle' | 'kneel' | 'rise';
+/** Length of each deed in ticks. The drawn movement stretches to fit. */
+export const DEED: Record<Deed, number> = { ram: 138, toss: 84, bellow: 96, settle: 108, kneel: 84, rise: 84 };
+/** The part of a ram or a toss at which it lands, the same as any other blow. */
+export const LANDS = .55;
+/** A Dornak never climbs, shoots or works, so those codes are free for what it does do. */
+export const DORNAK_POSE: Record<Deed, number> & { stroll: number; charge: number } = { ram: ANIM.sweep, toss: ANIM.pull, bellow: ANIM.work, settle: ANIM.cower, kneel: ANIM.carry, rise: ANIM.repair, stroll: ANIM.shield, charge: ANIM.leap };
+/** Ticks from its death to its forelegs giving way, to its side meeting the ground, and to the end of the carcass. */
+export const BUCKLES = 34, FALLS = 118, LIES = 40 * HZ;
+/** The drawn animal's own middle lies this far behind the body it walks with, which stands under its shoulders. */
+export const BEHIND = 1;
+/** Floor of the platform above the ground, how much of that it gives up kneeling, and where the three stand: left and forward of the body it walks with. */
+export const DECK = 2.478, KNEELS = .62, POSTS: readonly (readonly [number, number])[] = [[.4, .02], [-.4, .02], [0, -.92]];
+/** Ticks one of them takes over the rail and down its side, and from one to the next. */
+export const DOWN = 66, NEXT = 42;
+/** From its middle to its brow, and how near a thing must be to ram it. */
+export const BROW = 2.45, REACH = 2.75;
+/** Nothing small gets through the scales. Where they end, an arrow or a sword does about half its work. Weight and fire count in full. */
+const HIDE: Record<Harm, number> = { arrow: .5, bolt: .5, cut: .35, spike: .5, burn: 1, blow: 1 };
+export const hide = (amount: number, how: Harm) => amount > 2 ? amount : amount * HIDE[how];
+const CHARGE = 1.5;
+
+// ---- its body ----
+/** Lines so thick through points so far to its left, up, and forward of the middle of the body it walks with, read off the model. The right side mirrors the left. */
+const FLESH: { part: Part; r: number; at: [V3, V3] }[] = [
+  { part: 'body', r: .72, at: [[0, 1.6, -1.5], [0, 1.68, .45]] }, { part: 'head', r: .4, at: [[0, 1.66, 1.05], [0, 1.45, 1.95]] },
+  { part: 'armL', r: .28, at: [[.75, 1.5, .4], [.86, .35, .85]] }, { part: 'armR', r: .28, at: [[-.75, 1.5, .4], [-.86, .35, .85]] },
+  { part: 'legL', r: .27, at: [[.52, 1.4, -1.4], [.57, .35, -1.75]] }, { part: 'legR', r: .27, at: [[-.52, 1.4, -1.4], [-.57, .35, -1.75]] },
+];
+/** Half extents and middle of the platform's planked sides, from the frame under the floor to the rail. */
+const BOX: [V3, V3] = [[.8, .38, 1], [0, 2.56, -.41]];
+export function* flesh(): Generator<[Part, V3, V3, number]> { for (const f of FLESH) yield [f.part, f.at[0], f.at[1], f.r]; }
+/** Gives it the shape it is drawn with, for arrows alone. It walks with one narrow capsule like everyone else. */
+function shape(us: Units, u: Person) {
+  const S = us.sim, y0 = -u.hh - u.r, put = (d: ReturnType<typeof S.R.ColliderDesc.capsule>) => S['byCol'].set(S.w.createCollider(d.setMass(0).setCollisionGroups(0), u.b.rb).handle, u.b);
+  for (const { at: [a, b], r } of FLESH) { const m = mul(add(a, b), .5), d = sub(b, a), L = len(d), h = Math.hypot(d[0], d[2]); put(S.R.ColliderDesc.capsule(L / 2, r).setTranslation(m[0], m[1] + y0, m[2]).setRotation(qo(tilt(d, L, h)))); }
+  put(S.R.ColliderDesc.cuboid(...BOX[0]).setTranslation(BOX[1][0], BOX[1][1] + y0, BOX[1][2]));
+}
+/** The turn that lays an upright capsule along d. */
+const tilt = (d: V3, L: number, h: number): [number, number, number, number] => { const a = Math.acos(clamp(d[1] / L, -1, 1)) / 2, k = h ? Math.sin(a) / h : 0; return [d[2] * k, 0, -d[0] * k, Math.cos(a)]; };
+/** Scales cover its brow, its shoulders and its spine, and planks its platform. Throat, belly and legs are bare. */
+export function scaled(us: Units, u: Person, at: V3) {
+  const q = rot(yawQ(-u.yaw), [at[0] - u.x, at[1] - us.feet(u), at[2] - u.z]);
+  return q[2] > 1.1 ? q[1] > 1.62 : q[1] > 1.5;
+}
+/** An arrow or a crossbow bolt has met it at this place. */
+export function pricked(us: Units, u: Person, at: V3, amount: number, by: string, how: string, kind: Harm, dir: V3) {
+  if (scaled(us, u, at)) { u.mem.glanced = Number(u.mem.glanced ?? 0) + 1; return; }
+  us.hurt(u, amount, by, how, kind, partAt(us, u, at), dir);
+}
+
+// ---- those on its back ----
+export const aboard = (us: Units, u: Person) => us.list.filter(o => o.mem.ride === u.id);
+/** It comes with its crew, or with as many as a save says were left. */
+export function harness(us: Units, u: Person, crew = POSTS.length) {
+  u.nerve = Infinity; shape(us, u);
+  for (let i = 0; i < Math.min(crew, POSTS.length); i++) {
+    const o = us.recruit('bowman', u.x, u.z); o.mem.ride = u.id; o.mem.post = i; o.yaw = u.yaw;
+    o.b.col.setCollisionGroups(0); o.b.rb.setGravityScale(0, true);
+  }
+  carry(us, u); us.note(u, 'seek', 'Carrying bowmen to the wall');
+}
+const ease = (k: number) => { const c = clamp(k, 0, 1); return c * c * (3 - 2 * c); };
+/** How far down it has knelt, from 0 to 1. */
+const bent = (u: Person, t: number) => u.deed?.kind === 'kneel' ? ease((t - u.deed.start) / DEED.kneel) : u.deed?.kind === 'rise' ? 1 - ease((t - u.deed.start) / DEED.rise) : 0;
+/** Stands its riders where the platform now is. They have no weight of their own up there, so nothing can shake or slide them. */
+function carry(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, p = us.at(u), feet = us.feet(u), turn = yawQ(u.yaw), sunk = u.state === 'down' ? .9 * ease((t - u.since) / BUCKLES) : KNEELS * bent(u, t);
+  for (const o of aboard(us, u)) {
+    const [x, z] = POSTS[Number(o.mem.post)], off = o.mem.off ? (t - Number(o.mem.off)) / DOWN : 0; let q: V3 = [x, DECK - sunk, z];
+    if (off) { // over the rail in the first third, then hand under hand
+      const side = Number(o.mem.side), a = ease(off * 3), b = ease((off - .3) / .7), g = S.floor(p[0], p[2], feet) - feet;
+      q = [x + (side * 1.02 - x) * a + side * .5 * b, q[1] + .42 * Math.sin(Math.PI * Math.min(1, off * 2.2)) * (1 - b) + (g - q[1]) * b, z];
+      o.yaw = wrap(u.yaw - side * Math.PI / 2); // its face to the scales
+    }
+    const w = add([p[0], feet, p[2]], rot(turn, q)), y = w[1] + o.hh + o.r + .02;
+    o.b.rb.setTranslation({ x: w[0], y, z: w[2] }, true); o.b.rb.setLinvel(u.b.rb.linvel(), true); o.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); o.b.rb.setRotation(qo(yawQ(o.yaw)), true);
+    o.x = w[0]; o.y = y; o.z = w[2]; o.vx = u.vx; o.vz = u.vz; o.air = 0;
+    if (off >= 1) { alight(o); us.note(o, 'seek', 'Off its back, into the fight'); }
+  }
+}
+/** Back on their own feet, with weight again. */
+function alight(o: Person) {
+  o.mem.ride = o.mem.off = null; o.mem.job = undefined; o.pose = 0; o.b.rb.setGravityScale(1, true); o.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); o.b.col.setCollisionGroups(0x0001ffff); o.path = []; o.goal = null; o.plannedAt = -1; o.next = 0; o.mem.chose = undefined;
+}
+/** Something has knocked them off, dead or alive: out over the nearer rail, clear of its flank. */
+export function unseat(us: Units, o: Person) {
+  const u = us.find(o.mem.ride as string); alight(o); if (!u) return;
+  const side = Math.sign((o.x - u.x) * Math.cos(u.yaw) - (o.z - u.z) * Math.sin(u.yaw)) || (o.seed % 2 ? 1 : -1), k = 2.6;
+  o.b.rb.setAngularDamping(4); // or he rolls half across the yard
+  o.b.rb.setLinvel({ x: Math.cos(u.yaw) * side * k + u.vx, y: 1.6, z: -Math.sin(u.yaw) * side * k + u.vz }, true);
+}
+/** What a bowman does up there: picks his mark as he would on the ground, and crouches while the beast strikes. */
+export function ride(us: Units, o: Person) {
+  const S = us.sim, u = us.find(o.mem.ride as string), t = S.tick; o.pose = 0; o.poseT = 0;
+  if (!u || u.b.gone) { if (o.state === 'retreat') S.later(() => S.remove(o.b)); else alight(o); return; }
+  if (o.mem.off) { o.pose = ANIM.climb; o.poseT = (t - Number(o.mem.off)) / DOWN * 2 % 1; return; }
+  const a = u.deed, p = a ? (t - a.start) / DEED[a.kind] : 0;
+  if (u.state === 'down' || (a && (a.kind === 'ram' ? p > .3 && p < .85 : a.kind === 'toss' ? p > .3 && p < .8 : a.kind === 'bellow' && p < .6))) { o.pose = ANIM.cower; o.poseT = .5; return us.note(o, 'shoot', 'Holding on'); }
+  const f = o.state === 'retreat' ? undefined : sight(us, o), aim = f ? Math.atan2(f.x - o.x, f.z - o.z) : u.yaw;
+  o.yaw += wrap(aim - o.yaw) * .12;
+  if (!f) { if (o.state !== 'retreat') us.note(o, 'seek', 'Riding on the Dornak'); return; }
+  us.note(o, 'shoot', `Shooting at ${us.name(f)} from the Dornak`);
+  const d = Math.hypot(f.x - o.x, f.z - o.z);
+  us.swing(o, 190 / S.T.fireRate, ANIM.shoot, () => us.loose(o, [f.x, f.y + .15, f.z], [f.vx, 0, f.vz], .021 + d * .001));
+}
+/** Stones and engine bolts that pass where a rider stands. They weigh nothing up there, so nothing would run into them by itself. */
+export function sweep(us: Units, u: Person) {
+  const S = us.sim, crew = aboard(us, u); if (!crew.length) return;
+  for (const b of S.bodies) {
+    if (b.gone || (b.kind !== 'boulder' && b.kind !== 'bolt') || b.side === 'raid') continue;
+    const w = arr(b.rb.linvel()), pace = len(w); if (pace < 3) continue;
+    const p = S.pos(b), d = mul(w, 1 / HZ), q = sub(p, d), L2 = d[0] * d[0] + d[2] * d[2] || 1, r = b.kind === 'bolt' ? .08 : b.dims[0];
+    for (const o of crew) {
+      if (o.mem.struck === b.id || !o.mem.ride) continue;
+      const k = clamp(((o.x - q[0]) * d[0] + (o.z - q[2]) * d[2]) / L2, 0, 1), at: V3 = [q[0] + d[0] * k, q[1] + d[1] * k, q[2] + d[2] * k];
+      if (Math.hypot(at[0] - o.x, at[2] - o.z) > o.r + r || Math.abs(at[1] - o.y) > o.hh + o.r + r) continue;
+      o.mem.struck = b.id; if (b.kind === 'bolt') S.engines.throwing.meet(b, o, { part: 'body', at }); else us.struck(o.b, { J: b.rb.mass() * pace, perp: 0, at, by: b.id, incoming: w });
+    }
+  }
+}
+
+// ---- what it does ----
+function begin(us: Units, u: Person, kind: Deed, yaw = u.yaw) {
+  u.deed = { kind, start: us.sim.tick, yaw, hit: false }; u.pose = DORNAK_POSE[kind]; u.poseT = 0; u.face = null;
+  if (kind === 'ram' || kind === 'toss') us.sim.exchange({ tick: us.sim.tick, from: u.b.slot, to: u.b.slot, bash: false, result: 'windup', pos: us.at(u) });
+}
+/** Where a point lies from its middle: out to its left and forward. */
+const local = (u: Person, x: number, z: number): [number, number] => { const dx = x - u.x, dz = z - u.z, s = Math.sin(u.yaw), c = Math.cos(u.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
+/** Brow and tusks arrive. A ram breaks what it meets, either one throws whoever stands there. */
+function land(us: Units, u: Person, kind: 'ram' | 'toss') {
+  const S = us.sim, x = Math.sin(u.yaw), z = Math.cos(u.yaw), feet = us.feet(u), P: V3 = [u.x + x * (BROW + .25), feet + 1.1, u.z + z * (BROW + .25)], charge = !!u.mem.until;
+  for (const o of [...us.list]) {
+    if (o.side === u.side || !standing(o)) continue; const [a, f] = local(u, o.x, o.z), up = us.feet(o) - feet;
+    if (f < .6 || f > 3.3 || Math.abs(a) > 1.35 || up < -.9 || up > 1.4) continue;
+    const s = a / 2.4, L = Math.hypot(1, s); knock(us, u, o, (x + s * z) / L, (z - s * x) / L, charge ? 6.5 : 4.6, 3.6, charge ? 3 : 2, 'Tossed by the Dornak', 'Tossed aside by the Dornak');
+  }
+  if (kind === 'toss') return S.emit('slam', u.id, 'The Dornak swept its tusks', P, { power: .15 });
+  for (const b of S.bodies.filter(breakable)) {
+    // what it aimed at is always met, even rubble already between its feet
+    const at = nearest(S, b, P), d = b.id === u.mem.piece ? 0 : Math.hypot(at[0] - P[0], Math.max(0, Math.abs(at[1] - P[1]) - 1.1), at[2] - P[2]); if (d > 1.35) continue;
+    const near = 1 - d / 1.35 * .7; smash(us, u, b, 34 * near, at, [x * 4.5 * near, .8 * near, z * 4.5 * near]);
+  }
+  u.mem.rams = Number(u.mem.rams ?? 0) + 1; S.emit('slam', u.id, 'The Dornak rammed with its brow', P, { power: .55 });
+}
+/** A blow that got through. It bellows, and it remembers who did it. */
+export function sore(us: Units, u: Person, amount: number, by: string) {
+  const t = us.sim.tick, m = u.mem; m.by = by; m.soreAt = t; m.ache = Math.max(0, Number(m.ache ?? 0) - (t - Number(m.acheAt ?? t)) / HZ * .5) + amount; m.acheAt = t;
+  if (u.state === 'retreat' && u.deed?.kind !== 'settle' && !m.charged && Number(m.ache) >= 2.5) return provoked(us, u, by);
+  if (amount >= 2.5) flinch(us, u, 'Bellowing with pain');
+}
+export function flinch(us: Units, u: Person, why: string) {
+  const t = us.sim.tick; if (u.deed || t < Number(u.mem.steady ?? 0)) return; u.mem.steady = t + 8 * HZ;
+  begin(us, u, 'bellow'); if (u.state !== 'retreat') us.note(u, 'hesitate', why); us.sim.emit('bellow', u.id, `${label(u.id)} bellowed`, us.at(u));
+  // the sound of it goes through everyone who stands in front of it
+  for (const o of us.list) if (o.side === 'home' && standing(o) && Math.hypot(o.x - u.x, o.z - u.z) < 7) us.daunt(o, 1.4);
+}
+/** Nobody left on its back: no reason to be here. From now on it holds nothing up and wants nothing. */
+function calm(us: Units, u: Person, why: string) {
+  u.goal = null; u.path = []; u.plannedAt = -1; u.face = null; u.mem.job = ''; u.mem.ache = 0; us.note(u, 'retreat', why); begin(us, u, 'settle');
+  us.sim.emit('retreat', u.id, `${label(u.id)} calmed down and turned for home`, us.at(u), { inferred: why });
+}
+/** Hurt on its way out it goes for whoever did it, once. */
+function provoked(us: Units, u: Person, by: string) {
+  const S = us.sim, b = S.body(by), from = S.body(b?.parent ?? '') ?? b; if (!from || from.gone || from.side !== 'home') return;
+  u.mem.charged = 1; u.mem.prey = from.id; u.mem.until = S.tick + 7 * HZ; u.mem.job = 'charge'; u.deed = undefined; u.plannedAt = -1; u.pace *= CHARGE / .5;
+  us.note(u, 'retreat', `Charging ${label(from.id)}`); S.emit('bellow', u.id, `${label(u.id)} turned on ${label(from.id)}`, us.at(u), { other: from.id });
+}
+/** Whoever it walks into is shouldered aside, and a foe under its forefeet is trampled. */
+function trample(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, pace = Math.hypot(u.vx, u.vz), feet = us.feet(u), s = Math.sin(u.yaw), c = Math.cos(u.yaw);
+  for (const o of us.list) {
+    if (o === u || o.b.gone || o.mem.ride || o.mem.hidden || o.state === 'down' || o.climb || Math.abs(o.x - u.x) > 3.4 || Math.abs(o.z - u.z) > 3.4 || Math.abs(us.feet(o) - feet) > .8) continue;
+    const [a, f] = local(u, o.x, o.z), wide = f > 1.3 ? .55 : 1.05; if (f < -2.1 || f > 2.4 || Math.abs(a) > wide + o.r) continue;
+    const side = Math.sign(a) || o.lean, k = (wide + o.r - Math.abs(a)) * 5, foe = o.side !== u.side;
+    if (o.state !== 'fallen') { const out = o.vx * c * side - o.vz * s * side, j = Math.min(.5, Math.max(0, Math.min(2.4, 1 + k) - out)) * o.mass; o.b.rb.applyImpulse({ x: c * side * j, y: 0, z: -s * side * j }, true); }
+    if (!foe || pace < .35 || f < .2 || f > 2 || t < Number(o.mem.trod ?? 0) || !standing(o)) continue;
+    o.mem.trod = t + 2 * HZ; us.hurt(o, 1, u.id, 'Trampled by the Dornak', 'blow', undefined, [s, 0, c]); if (o.hp > 0) us.topple(o, 'Trampled by the Dornak', u.id);
+  }
+  // those who march with it are the braver for it, as they are near a captain
+  if (t % 30 === 0 && u.state !== 'retreat') for (const o of us.list) if (o !== u && o.side === u.side && !o.b.gone && Math.hypot(o.x - u.x, o.z - u.z) < 5) o.mem.led = t;
+}
+/** Goes for whatever keeps it from a place, along the way a wrecker would choose. False when there is nothing it could break. */
+function press(us: Units, u: Person, x: number, z: number, r: number): boolean {
+  const S = us.sim, t = S.tick, n = S.nav, m = u.mem, feet = us.feet(u), from: V3 = [u.x, feet + 1.1, u.z];
+  const reach = (b: Body) => { const q = nearest(S, b, from); return q[1] - feet < 2.6 && Math.hypot(q[0] - u.x, q[2] - u.z) < REACH ? q : null; };
+  const go = (b: Body, q: V3) => {
+    const yaw = Math.atan2(q[0] - u.x, q[2] - u.z); us.root(u, 7); u.face = q; m.job = 'breach'; m.piece = b.id;
+    if (Math.abs(wrap(yaw - u.yaw)) < .16) { begin(us, u, 'ram', yaw); us.note(u, 'breach', `Ramming ${label(b.id)}`); if (u.state === 'retreat') u.reason = ''; }
+  };
+  const was = m.job === 'breach' ? S.body(m.piece as string) : undefined, q = was && breakable(was) ? reach(was) : null;
+  if (was && q) { go(was, q); return true; }
+  if (was && breakable(was) && t < Number(m.look ?? 0)) return true; m.look = t + 90; u.face = null;
+  const memo = new Map<string, number>(), through = (id: string) => { let k = memo.get(id); if (k === undefined) { const b = S.body(id); memo.set(id, k = !b || !breakable(b) ? Infinity : b.kind === 'engine' ? 8 : 2 + chopTime(b) * (b.kind === 'stone' || b.kind === 'wedge' ? 2 : 1)); } return k; };
+  const w = n.path(u.x, u.z, x, z, r, u.size, u.seed, { through }), b = w.ok && w.breach.length ? S.body(w.breach[0]) : undefined; if (!b) return false;
+  const near = reach(b); if (near) { go(b, near); return true; }
+  // it needs its own length to strike, so it stops well short
+  let i = w.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > feet + .6) - 1; while (i > 0) { const c = nearest(S, b, [n.x(w.cells[i]), feet + 1.1, n.z(w.cells[i])]); if (Math.hypot(c[0] - n.x(w.cells[i]), c[2] - n.z(w.cells[i])) > REACH - .45) break; i--; }
+  const c = w.cells[Math.max(0, i)]; m.job = 'breach'; m.piece = b.id; us.go(u, { x: n.x(c), z: n.z(c), r: .2, why: `Going for ${label(b.id)}` }, { through }); us.note(u, 'breach', `Making for ${label(b.id)}`); return true;
+}
+/** Kneels where it stands and lets them down. */
+function unload(us: Units, u: Person, why: string) { us.go(u, null); u.path = []; begin(us, u, 'kneel'); u.mem.job = ''; us.note(u, 'wait', why); us.sim.emit('kneel', u.id, `${label(u.id)} knelt to let its riders down`, us.at(u)); }
+
+export function dornakBrain(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, m = u.mem, d = u.deed, out = u.state === 'retreat';
+  carry(us, u); trample(us, u);
+  if (d) {
+    const p = (t - d.start) / DEED[d.kind]; us.root(u); u.next = t + 12; u.pose = DORNAK_POSE[d.kind]; u.poseT = Math.min(.99, p);
+    if ((d.kind === 'ram' || d.kind === 'toss') && !d.hit && p >= LANDS) { d.hit = true; land(us, u, d.kind); }
+    if (p < 1) return;
+    if (d.kind === 'kneel') { // one after another, on whichever side has room
+      const crew = aboard(us, u), last = Math.max(0, ...crew.map(o => Number(o.mem.off ?? 0))), o = crew.find(o => !o.mem.off);
+      if (o && t - Math.max(last, Number(m.sent ?? 0)) >= NEXT) { o.mem.off = m.sent = t; o.mem.side = room(us, u, POSTS[Number(o.mem.post)][0] >= 0 ? 1 : -1, POSTS[Number(o.mem.post)][1]); us.note(o, 'seek', 'Climbing down'); }
+      if (crew.length) return; begin(us, u, 'rise'); return us.note(u, 'wait', 'Everyone is down, getting up');
+    }
+    u.deed = undefined; u.pose = 0; u.next = t; u.plannedAt = -1; u.path = []; m.quiet = t; if (out) u.goal = null;
+    if (d.kind === 'rise') return calm(us, u, 'Its riders are down, walking home');
+    if (d.kind === 'settle') return;
+    if (m.until) return cool(us, u); if (out) m.job = '';
+  }
+  if (out) return leave(us, u);
+  u.pose = 0; u.poseT = 0; if ((t + u.i) % 6) return;
+  if (!aboard(us, u).length) { if (S.realm) { S.realm.s.downed++; m.beaten = 1; } return calm(us, u, 'Nobody left on its back'); }
+  if (gore(us, u)) return;
+  const B = us.objective(u), far = Math.hypot(u.x - B[0], u.z - B[2]);
+  if (us.war.reach(u)) {
+    if (m.job !== 'go') { m.job = 'go'; u.face = null; us.go(u, null); u.state = 'wait'; u.reason = ''; m.ix = u.x; m.iz = u.z; m.inAt = t; }
+    // through the gap it needs its own length and a little more before it kneels. Where nothing barred the way it walks up to the bell
+    const inside = m.rams ? Math.hypot(u.x - Number(m.ix), u.z - Number(m.iz)) > 3.6 || t - Number(m.inAt) > 7 * HZ : far < 8;
+    if (inside || far < 5) return unload(us, u, 'Kneeling to let them down');
+    m.lost = null;
+  } else if (press(us, u, B[0], B[2], 1.6)) m.lost = null;
+  else { m.lost ??= t; us.war.muster(u, 'Looking for a way through'); }
+  // nothing it can break, or wedged fast: they get down where they are
+  if (Math.hypot(u.x - Number(m.sx ?? 99), u.z - Number(m.sz ?? 99)) > 1 || m.quiet === t) { m.sx = u.x; m.sz = u.z; m.sat = t; }
+  if ((m.lost && t - Number(m.lost) > 9 * HZ) || t - Number(m.sat) > 18 * HZ) unload(us, u, 'No way on, letting them down here');
+}
+/** Somebody at its face, or the one who just hurt it: a sweep of the tusks, and then no more of that for a while. */
+function gore(us: Units, u: Person): boolean {
+  const S = us.sim, t = S.tick, m = u.mem; if (t < Number(m.tossAt ?? 0)) return false;
+  const angry = t - Number(m.soreAt ?? -999) < 3 * HZ, feet = us.feet(u);
+  const f = us.list.find(o => { if (o.side === u.side || !standing(o) || Math.abs(us.feet(o) - feet) > 1.2) return false; const [a, f] = local(u, o.x, o.z); return f > .9 && f < 3 && Math.abs(a) < (angry ? 1.5 : .8); }); if (!f) return false;
+  m.tossAt = t + 5 * HZ; begin(us, u, 'toss', u.yaw + clamp(wrap(Math.atan2(f.x - u.x, f.z - u.z) - u.yaw), -.5, .5)); us.note(u, 'fight', `Sweeping ${us.name(f)} aside`); return true;
+}
+const cool = (us: Units, u: Person) => { if (u.mem.until) u.pace *= .5 / CHARGE; u.mem.until = null; u.mem.job = ''; u.goal = null; u.face = null; u.plannedAt = -1; us.note(u, 'retreat', 'Walking home'); };
+function leave(us: Units, u: Person) {
+  const S = us.sim, t = S.tick, m = u.mem;
+  if (m.until) {
+    const b = S.body(m.prey as string), o = b && us.of(b); u.pose = DORNAK_POSE.charge;
+    if (!b || b.gone || o?.state === 'down' || t > Number(m.until)) return cool(us, u);
+    const p = S.pos(b), q = nearest(S, b, [u.x, us.feet(u) + 1.1, u.z]), far = Math.hypot(q[0] - u.x, q[2] - u.z), yaw = Math.atan2(p[0] - u.x, p[2] - u.z);
+    if (far < REACH) { u.face = p; if (Math.abs(wrap(yaw - u.yaw)) < .3) return begin(us, u, 'ram', yaw); us.root(u, 4); return; }
+    if ((t + u.i) % 12 === 0) us.go(u, { x: p[0], z: p[2], r: 1.6, why: 'Charging' });
+    return;
+  }
+  u.pose = DORNAK_POSE.stroll; if ((t + u.i) % 30) return;
+  // shut in behind something: it goes out the way it goes in
+  if (u.plannedAt >= 0 && !u.ok) { const e = S.s.entry, was = u.state; if (press(us, u, (e.x0 + e.x1) / 2, e.z1 - .8, .8)) u.state = was; }
+  else if (m.job === 'breach') { m.job = ''; u.goal = null; u.plannedAt = -1; }
+  if (!u.reason) us.note(u, 'retreat', 'Walking home');
+}
+/** The side its rider can get down on: his own if the ground there is free, or else the other. */
+function room(us: Units, u: Person, side: number, z: number) {
+  const n = us.sim.nav, free = (s: number) => { const p = rot(yawQ(u.yaw), [s * 1.55, 0, z]), c = n.cell(u.x + p[0], u.z + p[2]); return c >= 0 && !n.blocked[0][c] && Math.abs(n.height[c] - us.feet(u)) < .5; };
+  return free(side) || !free(-side) ? side : -side;
+}
+
+/** Runs while it lies dying: the forelegs give way, the riders jump or are thrown, and then it goes over on its side. */
+export function perish(us: Units, u: Person) {
+  const S = us.sim, t = S.tick - u.since, side = u.poseT > .5 ? 1 : -1, c = Math.cos(u.yaw), s = Math.sin(u.yaw);
+  carry(us, u);
+  for (const o of aboard(us, u)) if (t >= 16 + Number(o.mem.post) * 13) us.topple(o, 'Thrown as the Dornak fell', u.id);
+  if (t === FALLS) {
+    for (const o of [...us.list]) {
+      if (o === u || !standing(o)) continue; const [a, f] = local(u, o.x, o.z); if (f < -2 || f > 2.2 || a * side < -.4 || a * side > 2.3) continue;
+      knock(us, u, o, c * side, -s * side, 3, 2, o.side === 'home' ? 2 : 0, 'Crushed under the falling Dornak', 'Knocked down by the falling Dornak');
+    }
+    S.emit('slam', u.id, 'The Dornak came down', [u.x + c * side, us.feet(u), u.z - s * side], { power: .8 });
+  }
+  if (t === LIES) S.later(() => S.remove(u.b));
+}
+/** The last of its strength goes. It falls to the side with more room. */
+export function expire(us: Units, u: Person) {
+  const n = us.sim.nav, clear = (s: number) => { let k = 0; for (const z of [-1.4, -.4, .6, 1.6]) for (const x of [1.2, 1.9]) { const p = rot(yawQ(u.yaw), [s * x, 0, z]), c = n.cell(u.x + p[0], u.z + p[2]); k += +(c < 0 || n.blocked[0][c] || n.height[c] > us.feet(u) + .4); } return k; };
+  const l = clear(1), r = clear(-1); u.deed = undefined; u.poseT = l === r ? hash(u.seed, 3) < .5 ? .75 : .25 : l < r ? .75 : .25; u.path = []; u.goal = u.face = null; u.b.rb.setLinearDamping(6);
+  for (let i = 1; i < u.b.rb.numColliders(); i++) u.b.rb.collider(i).setEnabled(false); // no arrow sticks in where it stood
+}
