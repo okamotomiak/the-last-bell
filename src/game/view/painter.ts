@@ -1,6 +1,7 @@
 import {pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { Golems, actAge, isAct } from './golem.ts';
+import { ACT } from '../../sim/golem.ts';
 import { Dornaks } from './dornakMotion.ts';
 import { offItsBack } from './dornakCrew.ts';
 import { legless, limbOf, lodged, lying, type Loss } from './golemLimbs.ts';
@@ -378,7 +379,7 @@ export class Painter {
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
         for(const o of stones(b)) if(o.role==='merlon') this.crowns.add('ashlar-'+b.index+'-'+o.key);
       }
-      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); }
+      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); this.preys.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (this.people.gore && r) void loadBlood();
     this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
@@ -890,6 +891,18 @@ export class Painter {
     const s = this.s, r = s.rec, b = this.whose, t = Math.max(b.born, s.tick - ago), q = this.prior; if (!r || b.slot < 0 || !pose(r, b.slot, t, frameAt(r, t), q)) return false;
     out[0] = q[0]; out[1] = q[1] - b.dims[0] - b.dims[1]; out[2] = q[2]; out[3] = 2 * Math.atan2(q[4], q[6]); out[4] = q[8]; return true;
   };
+  private preys = new Map<string, number>();
+  /** The middle of whoever the golem being drawn grabs at: the nearest one in front of it as its fist sets out. */
+  private prey = (ago: number, u: number, out: THREE.Vector3) => {
+    const r = this.s.rec!, b = this.whose, t = this.s.tick - ago, q = this.prior, from = Math.round(t + (.4 - u) * ACT.grab), key = `${b.id} ${Math.round(from / 8)}`; let slot = this.preys.get(key);
+    if (slot === undefined) {
+      slot = -1; const f = frameAt(r, from); if (pose(r, b.slot, from, f, q)) { const yaw = 2 * Math.atan2(q[4], q[6]), x = q[0] + Math.sin(yaw) * 2.2, z = q[2] + Math.cos(yaw) * 2.2; let near = 1.7;
+        for (const o of r.bodies) if (o?.kind === 'unit' && o.side !== b.side && !o.animal && from >= o.born && from < o.died && !((this.idx?.down.get(o.id) ?? Infinity) < from) && pose(r, o.slot, from, f, q)) { const d = Math.hypot(q[0] - x, q[2] - z); if (d < near) { near = d; slot = o.slot; } } }
+      this.preys.set(key, slot);
+    }
+    if (slot < 0 || !pose(r, slot, t, frameAt(r, t), q)) return false;
+    out.set(0, .28, 0).applyQuaternion(q2.set(q[3], q[4], q[5], q[6])); out.x += q[0]; out.y += q[1]; out.z += q[2]; return true;
+  };
   private inLimb(b: BodyMeta, r: Recording, tick: number) { return this.idx!.golemsAt(tick).some(g => { const w = this.idx!.wounds.get(g.id); return w?.some(x => x.off && x.how === 'bolt' && isLimb(x.part) && lodged(r, w, x.part, tick)?.bolt === b); }); }
   /** Its whole pose comes from the recorded act and the ground it has covered. */
   private golem(b: BodyMeta, a: Float32Array, speed: number, seed: number, walked: number) {
@@ -902,7 +915,7 @@ export class Painter {
     }
     this.whose = b;
     const yaw = 2 * Math.atan2(a[4], a[6]), floor = a[1] - b.dims[0] - b.dims[1], hp = fell === undefined ? a[9] : 0;
-    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, off, past: off.length ? this.past : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
+    const power = this.golems.draw(a[0], floor, a[2], yaw, { aux: a[8], speed, walked, seconds: (r ? s.tick / HZ : s.time) + seed * 9, fell, before, pace, off, past: off.length ? this.past : undefined, prey: r && off.length ? this.prey : undefined }, hp, pen.ghost, pen.heat, !!pen.sel, this.reduced, b.id, s.tick);
     if (power === undefined) return false;
     if (power > .02) this.spot(this.glows, this.nGlows++, a[0] + Math.sin(yaw) * 1.5, floor + 2.7 - 1.5 * lying(off, fell), a[2] + Math.cos(yaw) * 1.5, power, 0, seed);
     return true;

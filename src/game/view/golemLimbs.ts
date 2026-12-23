@@ -17,7 +17,9 @@ export const act = (aux: number) => ACTS.get(code(aux)), part = (aux: number) =>
 export const isHaul = (aux: number) => code(aux) === CRAWL;
 /** Writes how the golem was that many ticks ago: x, floor, z, yaw and pose. */
 export type Past = (ago: number, out: Float32Array) => boolean;
-export interface Broken { off: readonly Loss[]; aux: number; walked: number; seconds: number; fell?: number; past?: Past; tick: number }
+/** Writes the middle of the trunk of the one it grabs at, that many ticks ago and so far through the act. */
+export type Prey = (ago: number, u: number, out: T.Vector3) => boolean;
+export interface Broken { off: readonly Loss[]; aux: number; walked: number; seconds: number; fell?: number; past?: Past; prey?: Prey; tick: number }
 
 const smooth = T.MathUtils.smoothstep, lerp = T.MathUtils.lerp, S = 1.65;
 const ROOT: Record<Limb, Name> = { armL: 'LUpper', armR: 'RUpper', legL: 'LHip', legR: 'RHip' };
@@ -33,7 +35,7 @@ const OUT = 1.12, FIST = .3, REST = 1.08, AHEAD = 1.32;
 
 const V = new T.Vector3(), W = new T.Vector3(), U = new T.Vector3(), D = new T.Vector3(), P = new T.Vector3(), E = new T.Euler(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), past = new Float32Array(5), now = new Float32Array(5);
 /** One arm grabs and throws while the other stands planted. Where its fist is, in metres: how far along the act, how far out to its own side, how high, how far ahead. It is drawn back wide, comes round behind him, drags him in, sweeps him across the front and lets go, swings on, and comes down where it started. */
-const GRASP = [[0, 1.85, .5, 1.78], [.12, 2.1, 1.1, 1.7], [.34, 2.15, 2.6, 1.3], [.46, 1.75, 1.6, 2.15], [CONTACT.grab, .5, .95, 2.72], [.62, .4, 1, 2.45], [.68, .55, 1.05, 2.25], [.76, -.7, 1.4, 2.5], [.81, -1, 1.65, 2.2], [.88, .5, 1.95, 2.05], [.96, 1.85, .5, 1.78], [1, 1.85, .5, 1.78]] as const;
+const GRASP = [[0, 1.85, .5, 1.78], [.12, 2.1, 1.1, 1.7], [.34, 2.15, 2.6, 1.3], [.46, 1.75, 1.6, 2.15], [CONTACT.grab, .5, .95, 2.72], [.62, .4, 1.25, 2.45], [.68, .5, 1.55, 2.2], [.76, -.7, 1.75, 2.2], [.81, -1, 1.95, 2.1], [.88, .5, 2.1, 2.05], [.96, 1.85, .5, 1.78], [1, 1.85, .5, 1.78]] as const;
 /** The act has let go of him by here. */
 export const FLUNG = .76;
 /** Where that fist is at one moment of the act, in one curve through all of it. */
@@ -41,6 +43,14 @@ export function grasp(u: number, out: T.Vector3) {
   let i = 1; while (i < GRASP.length - 1 && u > GRASP[i][0]) i++; const a = GRASP[i - 1], b = GRASP[i], c = GRASP[Math.max(0, i - 2)], d = GRASP[Math.min(GRASP.length - 1, i + 1)], w = b[0] - a[0], s = T.MathUtils.clamp((u - a[0]) / w, 0, 1), s2 = s * s, s3 = s2 * s;
   const at = (k: 1 | 2 | 3) => { const m = b[0] === .96 ? k === 2 ? -30 : 0 : (d[k] - a[k]) / (d[0] - a[0]), n = a[0] === .96 || !a[0] ? 0 : (b[k] - c[k]) / (b[0] - c[0]); return (2 * s3 - 3 * s2 + 1) * a[k] + (s3 - 2 * s2 + s) * w * n + (3 * s2 - 2 * s3) * b[k] + (s3 - s2) * w * m; }; // it falls the last stretch and stops dead
   return out.set(at(1), at(2), at(3));
+}
+/** Half the width and half the depth of the fist, and how much of him lies inside that: together the stone just presses into his coat. */
+const PALM = [.34, .3, .13] as const;
+/** Lays the fist against whoever it has caught: it meets him from the side, closes round behind him, and has him before it again as it throws. `at` is where the act alone would take the fist, `was` and `to` are him at the touch and now, from between the golem's feet. He is let go as soon as he is not carried along. */
+function clasp(u: number, at: T.Vector3, was: T.Vector3, to: T.Vector3, first: T.Vector3) {
+  const behind = 1.15 * smooth(u, CONTACT.grab, CONTACT.grab + .07) * (1 - smooth(u, .66, FLUNG)), nx = Math.cos(behind), nz = Math.sin(behind) + .12, d = Math.hypot(PALM[0] * nx, PALM[1] * nz) + PALM[2] - .1 * smooth(u, .66, .7);
+  const lost = u < CONTACT.grab ? 0 : H0.copy(to).sub(at).sub(was).add(first).length(), w = smooth(u, .42, CONTACT.grab - .015) * (1 - smooth(lost, .6, 1.2)) * (1 - smooth(u, FLUNG, FLUNG + .06));
+  return at.lerp(H0.set(to.x + d * nx, to.y + .26, to.z + d * nz), w);
 }
 /** Ticks in which whatever a new act changes at once is eased in. */
 const EASE = 20;
@@ -181,11 +191,17 @@ export class Bent {
         else { const e = p / PLANT; plant(one ? 1 : 2); plant(0, smooth(e, .06, .96)); out[to + 1] += S * .5 * Math.sin(Math.PI * Math.min(1, e / .97) ** 1.25); }
         continue;
       }
-      if (grab && mine) { grasp(u, G0); x = s * G0.x / S; y = G0.y / S; z = G0.z / S; out[9 + i] = -.5 * busy; }
+      if (grab && mine) { grasp(u, G0); if (u > .42 && u < .84) this.hold(o, ago, u, s); x = s * G0.x / S; y = G0.y / S; z = G0.z / S; out[9 + i] = -.5 * busy; }
       // down on its front it gropes for a hold before it hauls: one hand comes up and slaps back where it lay
       if (groan && (mine || one)) y += .4 * Math.sin(Math.PI * T.MathUtils.clamp((u - .6) / .2, 0, 1)) * (1 - dead);
       put(now, lerp(x, s * 1.78, dead), lerp(y, .2, dead), lerp(z, .95, dead));
     }
+  }
+  /** Moves the fist in G0 to the one it has hold of, if there is one. */
+  private hold(o: Broken, ago: number, u: number, s: number) {
+    const near = (v: T.Vector3) => { const x = v.x - now[0], z = v.z - now[2], sn = Math.sin(now[3]), cs = Math.cos(now[3]); return v.set(s * (x * cs - z * sn), v.y - now[1], x * sn + z * cs); };
+    if (!o.prey?.(ago, u, H2)) return; near(H2); H1.copy(H2); if (u > CONTACT.grab && !(o.prey(ago + (u - CONTACT.grab) * ACT.grab, CONTACT.grab, H1) && near(H1))) return;
+    clasp(u, G0, H1, H2, grasp(CONTACT.grab, H3));
   }
   /** Flat out, hauled along by the fists. */
   private crawl(o: Broken, gone: (l: Limb) => boolean, w: number) {
@@ -213,7 +229,7 @@ export class Bent {
   }
   dispose() { this.glow?.dispose(); }
 }
-const G0 = new T.Vector3(), FL = new T.Vector3(), FR = new T.Vector3(), U0 = new T.Vector3(), W0 = new T.Vector3(), P2 = new T.Quaternion(), X = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0);
+const G0 = new T.Vector3(), H0 = new T.Vector3(), H1 = new T.Vector3(), H2 = new T.Vector3(), H3 = new T.Vector3(), FL = new T.Vector3(), FR = new T.Vector3(), U0 = new T.Vector3(), W0 = new T.Vector3(), P2 = new T.Quaternion(), X = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0);
 
 // ---- broken stone ----
 /** Dark split stone with light only along its cracks: `edge` is 0 where a crack runs. */

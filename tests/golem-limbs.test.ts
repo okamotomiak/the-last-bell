@@ -273,3 +273,20 @@ test('the arm it has left flies up against the fall and then drops of its own we
   let held = 0, most = -9; for (let t = 0; t < ACT.torn; t++) { const h = up(t / ACT.torn); most = Math.max(most, h); if (h > -.3) held++; }
   if (process.env.SHOW) console.log('held', held, 'ticks, highest', most.toFixed(2)); assert.ok(most > 0, 'it flies up to the shoulder'); assert.ok(held < 45, `it is held out for ${held} ticks`); assert.ok(up(.5) < -1.2, 'then it hangs');
 });
+/** Triangles of the stone that hangs from these bones, as it is drawn now. */
+const stones = (re: RegExp) => {
+  const m = stage.group.children[0].getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh, { position: p, skinIndex: ix, skinWeight: w } = m.geometry.attributes, out: T.Triangle[] = [], at = (i: number) => m.applyBoneTransform(i, new T.Vector3().fromBufferAttribute(p, i)).applyMatrix4(m.matrixWorld); m.skeleton.update();
+  const mine = (i: number) => [0, 1, 2, 3].reduce((n, k) => n + (re.test(m.skeleton.bones[ix.getComponent(i, k)].name) ? w.getComponent(i, k) : 0), 0);
+  for (let i = 0; i < m.geometry.groups[0].count; i += 3) if (mine(i) + mine(i + 1) + mine(i + 2) > 1.5) out.push(new T.Triangle(at(i), at(i + 1), at(i + 2))); return out;
+};
+test('from the touch to the throw its palm or forearm lies against the trunk of the man it has caught, and lifts him off the ground', () => {
+  const r = golemScene(new Show({ weather: { sky: 'day', rain: 0, wind: [3, 1] } }), 'crawl').make(), golem = r.bodies.find(b => b!.type === 'golem')!, man = r.bodies.find(b => b!.type === 'guard')!, a = new Float32Array(12), q = new T.Quaternion(), hit = r.frames.flatMap(f => f.exchanges ?? [])[0].tick;
+  const at = (slot: number, t: number) => { pose(r, slot, t, frameAt(r, t), a); return a; }, trunk = (t: number, up: number, out: T.Vector3) => { at(man.slot, t); return out.set(0, up, 0).applyQuaternion(q.set(a[3], a[4], a[5], a[6])).add(new T.Vector3(a[0], a[1], a[2])); };
+  let most = 0, when = 0, up = 0; const v = new T.Vector3(), w = new T.Vector3();
+  for (let t = hit; t < hit + ACT.grab * .2; t += 2) {
+    const { 2: z, 8: aux } = at(golem.slot, t); show(t, z, { off: off(['legR'], 9), aux, prey: (ago, _, out) => !!trunk(t - ago, .28, out) }); const arm = stones(/RElbow|RFist/); let near = 9;
+    for (const h of [.12, .22, .31, .4, .5]) { trunk(t, h, v); for (const s of arm) near = Math.min(near, s.closestPointToPoint(v, w).distanceTo(v)); }
+    if (near > most) { most = near; when = t - hit; } up = Math.max(up, at(man.slot, t)[1] - .87);
+  }
+  if (process.env.SHOW) console.log('trunk to stone', most.toFixed(3), 'at', when, 'lifted', up.toFixed(2)); assert.ok(most < .18 + .05, `${((most - .18) * 100).toFixed(0)} cm of air between the stone and his coat, ${when} ticks after the touch`); assert.ok(up > .5, `it lifts him ${up.toFixed(2)} m`);
+});

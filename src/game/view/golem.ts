@@ -8,7 +8,7 @@ import { uniforms } from './material.ts';
 import { ACT, CONTACT, CRUMBLES, FALLS, GOLEM_POSE, type Act } from '../../sim/golem.ts';
 import { HZ } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
-import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past } from './golemLimbs.ts';
+import { Bent, Severed, act, jointOf, legless, part, stump, type Loss, type Past, type Prey } from './golemLimbs.ts';
 
 /** The model is 2.85 m tall and the golem 4.7 m. */
 export const SCALE = 1.65;
@@ -22,7 +22,7 @@ const smooth = T.MathUtils.smoothstep;
 
 export interface Pose { clip: Clip; time: number; weight: number }
 /** What the recording says about one golem at one moment. `before` is the pose code and progress just ahead of the current act. */
-export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** how fast it walked just ahead of it */ pace?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past }
+export interface Told { aux: number; speed: number; walked: number; seconds: number; fell?: number; before?: number; /** how fast it walked just ahead of it */ pace?: number; /** limbs it has lost */ off?: readonly Loss[]; past?: Past; prey?: Prey }
 
 /** Which clips to show, where in them, and how much of each. Weights add up to one. */
 export function poses(o: Told): Pose[] {
@@ -205,7 +205,7 @@ export class Golems {
     const power = runes(o, hp), early = legless(o.off ?? [], o.fell) ? 0 : .3, sink = o.fell === undefined ? 0 : early * smooth(o.fell, 1.2, 2.3) + (1 - early) * smooth(o.fell, (CRUMBLES - 40) / HZ, CRUMBLES / HZ); // its weight presses it into the earth, and then it falls apart
     g.root.visible = true; g.root.position.set(x, floor - .02 - sink * 1.4, z); g.root.quaternion.setFromAxisAngle(UP, yaw); g.root.scale.setScalar(SCALE);
     g.show(poses(o), power, hp, reduced ? 0 : .004 + .009 * smooth(o.speed, .1, 1) + (act(o.aux) ? .01 : 0), reduced ? .5 : 1); g.tint(ghost, heat, sel); this.by.set(id, g);
-    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, tick }, stump, power);
+    g.bent.apply({ off: o.off ?? [], aux: o.aux, walked: o.walked, seconds: o.seconds, fell: o.fell, past: o.past, prey: o.prey, tick }, stump, power);
     return power;
   }
   /** A limb that came off. False while the model is on its way. */
