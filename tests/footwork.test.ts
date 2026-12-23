@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { Painter } from '../src/game/view/painter.ts';
+import { OZ } from '../src/game/view/people.ts';
+import { Simulation } from '../src/sim/sim.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { ANIM } from '../src/sim/tune.ts';
+import { D } from './designs.ts';
+import { RAPIER } from './lab.ts';
+
+// Load the shipped models the way the game does, with a blank picture for the texture.
+const web = globalThis.fetch;
+Object.assign(globalThis, {
+  self: globalThis, ProgressEvent: globalThis.ProgressEvent ?? class {}, createImageBitmap: async () => ({ width: 1, height: 1, close() {} }),
+  window: globalThis,
+  fetch: (r: Request | string, o?: RequestInit) => {
+    const url = typeof r === 'string' ? r : r.url, name = /actors\/(\w+)\.glb/.exec(url)?.[1];
+    return name ? Promise.resolve(new Response(readFileSync(new URL(`../public/actors/${name}.glb`, import.meta.url)))) : web(r, o);
+  },
+  Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
+});
+function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'shield' | 'orc', ticks = 420, z = .55) {
+  const bp = D('sandbox', []);
+  bp.seed = 2;
+  bp.units = [{ id: kind + '-1', kind, x: 0, y: 0, z: -.6, yaw: 0 }];
+  const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {});
+  try {
+    for (let i = 0; i < ticks; i++) { if (i === 92) sim.units.recruit(foe, 0, z); sim.step(); }
+    return Object.assign(newRecording(1, bp, sc), sim.drain()) as Recording;
+  } finally { sim.free(); }
+}
+
+/** Paints a recording with the real models, whose boots are held to the ground. */
+async function stage(r: Recording) {
+  const p = new Painter(), art = p.people, folk = new Map<string, { at: number[]; code: number; t: number }>(), draw = art.draw.bind(art);
+  for (const a of ['guard', 'knight', 'footman', 'shield', 'orc', 'zombie'] as const) await art['actors'][a]['load'](a);
+  art.draw = ((...a: Parameters<typeof draw>) => { draw(...a); if (!art.rehearsing) folk.set(a[0], { at: [...a[1].elements], code: a[2], t: a[3] }); }) as typeof draw;
+  const at = (tick: number) => { folk.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }); };
+  /** How far along the way they face the front boot, the back boot and the hips are. */
+  const along = (who: string) => { const w = p['walks'].get(r.bodies.findIndex(b => b.type === who))!, e = folk.get(who)!.at, on = (x: number, z: number) => x * e[8] + z * e[10]; return [on(w.feet[1].x, w.feet[1].z), on(w.feet[0].x, w.feet[0].z), on(e[12], e[14]) + w.pose[OZ]]; };
+  return { p, folk, at, along };
+}
+
+test('a blow is stepped into: the front boot goes ahead, the hips after it, and the back boot drives', async () => {
+  const all = [0, 0]; let sorts = 0;
+  for (const [kind, foe] of [['guard', 'footman'], ['knight', 'footman'], ['guard', 'orc'], ['guard', 'shield'], ['guard', 'zombie']] as const) for (const who of [kind, foe]) {
+    const r = fight(kind, foe, 900), s = await stage(r), went = [0, 0, 0]; let n = 0;
+    const blows = indexOf(r).exchanges.filter(e => e.result !== 'windup' && r.bodies[e.from].type === who).slice(0, 6);
+    for (let t = 60, i = 0, low = [9, 9, 9], on = false; i < blows.length && t < 900; t++) {
+      s.at(t); const g = s.folk.get(who); if (!g) continue;
+      // from the furthest back while the blow is drawn to where they are just after it lands
+      if (g.code === ANIM.strike && g.t > .1 && g.t < .5) { s.along(who).forEach((v, k) => { low[k] = on ? Math.min(low[k], v) : v; }); on = true; }
+      if (t === blows[i].tick + 3) { if (on && s.folk.get(who)) { s.along(who).forEach((v, k) => { went[k] += v - low[k]; }); n++; } on = false; i++; }
+    }
+    const said = `${who} on ${who === kind ? foe : kind}: front boot ${(went[0] / n).toFixed(3)}, back ${(went[1] / n).toFixed(3)}, hips ${(went[2] / n).toFixed(3)} m over ${n} blows`;
+    if (process.env.SHOW) console.log(said);
+    assert.ok(n, said); sorts++; all[0] += went[0] / n; all[1] += went[2] / n;
+    s.p.dispose();
+  }
+  const said = `front boot ${(all[0] / sorts).toFixed(3)}, hips ${(all[1] / sorts).toFixed(3)} m ahead on average`;
+  assert.ok(all[0] / sorts > .2 && all[1] / sorts > .12, said);
+});
