@@ -90,7 +90,7 @@ test('the dead draw a claw up before the chest and throw it at whoever they bite
     if (t >= bite.tick && out.z > far.z) far.copy(out);
   }
   if (process.env.SHOW) console.log('claw', top.toArray(), far.toArray());
-  assert.ok(top.y > .95 && top.y < 1.6 && far.z - top.z > .3, `the claw went from ${top.toArray().map(v => v.toFixed(2))} to ${far.toArray().map(v => v.toFixed(2))}`);
+  assert.ok(top.y > .95 && top.y < 1.45 && far.z - top.z > .3, `the claw went from ${top.toArray().map(v => v.toFixed(2))} to ${far.toArray().map(v => v.toFixed(2))}`);
   s.p.dispose();
 });
 
