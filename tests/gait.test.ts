@@ -285,13 +285,13 @@ test('setting off keeps a boot on the ground, and a replay runs back through a h
   }
 });
 
-test('hands are on the tool or the load from the first moment, and a leg wound makes the walk uneven', () => {
+test('hands are on the tool or the load a third of a second in, and a leg wound makes the walk uneven', () => {
   for (const [name, seed] of people) {
     for (const code of [ANIM.work, ANIM.carry, ANIM.water]) {
       const gap = (recorded: boolean) => {
         const walk = newWalk();
         for (let t = 0; t < 60; t++) { walk.d += 2.3 / 60; draw(seed, ANIM.move, 0, 2.3, walk, 1 / 60, !recorded); }
-        draw(seed, code, .1, 0, walk, 1 / 60, !recorded);
+        for (let t = 0; t < 20; t++) draw(seed, code, .1, 0, walk, 1 / 60, !recorded);
         // Palms relative to the chest they hang from: the trunk may still be easing out of the stride.
         const hand = V.setFromMatrixPosition(slot(name, 10).multiply(actors[name]['binds'][10].clone().invert())).clone();
         hand.z -= here;

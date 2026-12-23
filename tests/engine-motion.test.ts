@@ -101,7 +101,7 @@ test('unequal ladder bearers share both overhead rails and let go when the ladde
       const ladder = new Matrix4(), arm = new Matrix4();
       painter['b'].ladder.mesh.getMatrixAt(0, ladder);
       if (tick === 6) { assert.ok(ladder.elements[13] < .12); continue; }
-      assert.ok(ladder.elements[13] > 1.8);
+      assert.ok(ladder.elements[13] > 1.65); // just over a bowed head, so that the elbows stay bent
       ladder.invert();
       for (let i = 0; i < 4; i++) {
         painter.people['b'].fore.mesh.getMatrixAt(i, arm);

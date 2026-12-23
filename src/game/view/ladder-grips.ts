@@ -13,6 +13,8 @@ function ease(value: number) {
 }
 export interface Crossing { distance: number; length: number; }
 export interface Ascent { frame: Matrix4; length: number; distance: number; grip: number; }
+/** Just clear of a bowed head, so that the elbows stay bent under the weight. */
+const LIFT = .965;
 class Rails {
   loaded = false;
   bridge = false;
@@ -49,7 +51,7 @@ export class LadderGrips {
     const angle = Math.atan2(along.y, along.dot(facing));
     const u = tick < b.tick ? 0 : (1.75 - angle) / (1.75 - .02);
     pose(r, slot, a.tick, i - 1, sample);
-    center.fromArray(sample); center.y += .56;
+    center.fromArray(sample); center.y += .49;
     along.set(0, 1, 0).applyQuaternion(rotation.fromArray(sample, 3));
     const slide = ease(u / .54), drop = ease((u - .49) / .49);
     const heel = center.y + (bed - center.y) * drop;
@@ -88,7 +90,7 @@ export class LadderGrips {
       // bearer as the physics pivot switches ends.
       pose(r, slot, a.tick, i - 1, sample);
       center.fromArray(sample);
-      center.y += .56;
+      center.y += .49;
       along.set(0, 1, 0).applyQuaternion(rotation.fromArray(sample, 3));
       if (tick < b.tick) {
         pose(r, slot, b.tick, i, sample);
@@ -178,7 +180,7 @@ export class LadderGrips {
           .multiply(this.grip.makeTranslation(0, match.length / 2, 0));
       }
       if (!carry || match.raising) continue;
-      const height = sample[1] + (b.dims[0] + b.dims[1]) * 1.04;
+      const height = sample[1] + (b.dims[0] + b.dims[1]) * LIFT;
       if (!match.carried) {
         match.carried = true;
         match.first = station;

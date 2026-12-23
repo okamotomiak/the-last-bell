@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { Line3, Matrix4, Vector3 } from 'three';
+import { pen } from '../src/game/view/batch.ts';
+import { actorName } from '../src/game/view/cast.ts';
+import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { WorkPose } from '../src/game/view/work.ts';
+import { ANIM } from '../src/sim/tune.ts';
+
+// Load the shipped models the way the game does, with a blank picture for the texture.
+const web = globalThis.fetch;
+Object.assign(globalThis, {
+  self: globalThis, ProgressEvent: globalThis.ProgressEvent ?? class {}, createImageBitmap: async () => ({ width: 1, height: 1, close() {} }),
+  window: globalThis,
+  fetch: (r: Request | string, o?: RequestInit) => {
+    const url = typeof r === 'string' ? r : r.url, name = /actors\/(\w+)\.glb/.exec(url)?.[1];
+    return name ? Promise.resolve(new Response(readFileSync(new URL(`../public/actors/${name}.glb`, import.meta.url)))) : web(r, o);
+  },
+  Request: class extends Request { constructor(u: string | URL | Request, o?: RequestInit) { super(typeof u === 'string' && u[0] === '/' ? 'http://game' + u : u, o); } },
+});
+const art = new PeopleArt(), actors = art['actors'], SEED = .3;
+type Kind = Parameters<PeopleArt['draw']>[0];
+for (const kind of ['archer', 'bowman', 'orcbow', 'crossbow', 'villager', 'mason', 'ladder', 'crew'] as Kind[]) { const name = actorName(kind, SEED)!; await actors[name]['load'](name as string); }
+
+const bone = (kind: Kind, i: number) => { const a = actors[actorName(kind, SEED)!]; return new Matrix4().fromArray(a['poses'].value.image.data as Float32Array, i * 16).multiply(a['binds'][i].clone().invert()); };
+const palm = (kind: Kind, right: boolean) => new Vector3(0, -.255, 0).applyMatrix4(bone(kind, right ? 3 : 7));
+function item(name: string, i = 0) { const b = art['b'][name as 'bow'], m = new Matrix4(); if (b.n <= i) return; b.mesh.getMatrixAt(i, m); return m; }
+const on = (m: Matrix4, x: number, y: number, z: number) => new Vector3(x, y, z).applyMatrix4(m);
+/** The middle of the front of the left boot, as drawn. */
+function toe(kind: Kind) {
+  const a = actors[actorName(kind, SEED)!], { position, _bones: b, _blend: w } = a.mesh.geometry.attributes, sum = new Vector3(), v = new Vector3(); let n = 0;
+  const m = new Matrix4().fromArray(a['poses'].value.image.data as Float32Array, 27 * 16);
+  for (let i = 0; i < position.count; i++) for (let k = 0; k < 4; k++) if (b.getComponent(i, k) === 27 && w.getComponent(i, k) > .9) { sum.add(v.fromBufferAttribute(position as never, i).applyMatrix4(m)); n++; }
+  assert.ok(n > 5);
+  return sum.divideScalar(n);
+}
+/** Two shots on end, drawn every tick, from a second of standing to a second after. p is undefined while standing. */
+function shots(kind: Kind, every: number, see: (p: number | undefined, t: number) => void) {
+  const walk = newWalk();
+  for (let t = 0; t < 120 + every * 2; t++) {
+    const u = t - 60, p = u >= 0 && u < every * 2 ? u % every / every : undefined;
+    for (const b of art.all) b.begin(); pen.reset();
+    art.draw(kind, new Matrix4(), p === undefined ? ANIM.move : ANIM.shoot, p ?? 0, 0, walk, t / 60, 1 / 60, SEED, 1, 0, 0, 1, [], t + 1);
+    if (t > 3) see(p, t);
+  }
+}
+/** The furthest a point goes between two ticks. */
+function leaps() { const last: Record<string, Vector3> = {}, far: Record<string, number> = {}; return { far, see(n: string, p?: Vector3) { if (p && last[n]) far[n] = Math.max(far[n] ?? 0, p.distanceTo(last[n])); if (p) last[n] = p; else delete last[n]; } }; }
+
+test('a bow stays in the hand and turns without a snap, and its arrow comes out of the quiver in the fingers', () => {
+  for (const [kind, every] of [['archer', 173], ['bowman', 190], ['orcbow', 190]] as [Kind, number][]) {
+    const leap = leaps(); let first = 1, last = 0, bend = 0;
+    shots(kind, every, p => {
+      const bow = item('bow')!, arrow = item('arrow');
+      assert.ok(palm(kind, false).distanceTo(on(bow, 0, -.07, 0)) < .02, `${kind} lost the bow at ${p}`);
+      leap.see('bow tip', on(bow, 0, .13, .66)); leap.see('left hand', palm(kind, false)); leap.see('right hand', palm(kind, true)); leap.see('arrow', arrow && on(arrow, 0, -.8, 0));
+      if (p === undefined) return assert.ok(!arrow);
+      assert.equal(!!arrow, p >= .085 && p < .55, `${kind} arrow at ${p}`);
+      if (!arrow) return;
+      first = Math.min(first, p); last = Math.max(last, p);
+      assert.ok(on(arrow, 0, -.8, 0).distanceTo(palm(kind, true)) < .01, `${kind} arrow away from the fingers at ${p}`);
+    });
+    assert.ok(first < .1 && last > .54);
+    for (const [what, d] of Object.entries(leap.far)) assert.ok(d < .19, `${kind} ${what} jumps ${d}`);
+  }
+});
+
+test('a crossbow is spanned with a boot in the stirrup and both hands on the string, and the bolt comes from the hip', () => {
+  const leap = leaps(); let hauled = 0;
+  shots('crossbow', 252, p => {
+    const stock = item('crossbow')!, bolt = item('quarrel');
+    leap.see('stock', on(stock, 0, 0, 0)); leap.see('right hand', palm('crossbow', true)); leap.see('left hand', palm('crossbow', false));
+    leap.see('bolt', p !== undefined && p > .55 && bolt ? on(bolt, 0, 0, 0) : undefined);
+    if (p === undefined || p < .685 || p > .775) return;
+    hauled++;
+    const boot = toe('crossbow');
+    assert.ok(boot.distanceTo(on(stock, 0, 0, .545)) < .1, `boot is ${boot.distanceTo(on(stock, 0, 0, .545))} from the stirrup at ${p}`);
+    for (const right of [true, false]) {
+      const hand = palm('crossbow', right); let near = 1;
+      // The string is two straight pieces of cord, from either end of the steel to the nut.
+      for (let i = 0; i < art['cord'].n; i++) { const m = new Matrix4(); art['cord'].mesh.getMatrixAt(i, m); near = Math.min(near, new Line3(on(m, 0, -.5, 0), on(m, 0, .5, 0)).closestPointToPoint(hand, true, new Vector3()).distanceTo(hand)); }
+      assert.ok(near < .02, `${right ? 'right' : 'left'} hand is ${near} from the string at ${p}`);
+    }
+  });
+  assert.ok(hauled > 40);
+  for (const [what, d] of Object.entries(leap.far)) assert.ok(d < .15, `${what} jumps ${d}`);
+});
+
+test('hands travel to a tool, a load or a rail and away from it again instead of jumping there', () => {
+  const rail = new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0));
+  const jobs = [['villager', ANIM.work, 'lumber'], ['villager', ANIM.work, 'quarry'], ['villager', ANIM.work, 'farm'], ['villager', ANIM.work], ['villager', ANIM.carry], ['villager', ANIM.water], ['villager', ANIM.repair], ['mason', ANIM.repair],
+    ['ladder', ANIM.carry, 1.71], ['ladder', ANIM.climb, 1.32], ['crew', ANIM.push, 1.08], ['crew', ANIM.crank, 1]] as [Kind, number, (string | number)?][];
+  for (const [kind, code, what] of jobs) {
+    const walk = newWalk(), leap = leaps();
+    for (let t = 0; t < 160; t++) {
+      const busy = t >= 60 && t < 110;
+      for (const b of art.all) b.begin(); pen.reset();
+      art.draw(kind, new Matrix4(), busy ? code : ANIM.move, busy ? (t - 60) / 80 : 0, 0, walk, t / 60, 1 / 60, SEED, 1, 0, 0, 1, [], t + 1, undefined, undefined,
+        busy && typeof what === 'number' ? rail.clone().setPosition(0, what, code === ANIM.carry ? .1 : .32) : undefined, undefined, undefined, busy && typeof what === 'string' ? new WorkPose().sample(what as 'farm', (t - 60) / 80) : undefined);
+      if (t > 3) for (const right of [true, false]) leap.see(right ? 'right' : 'left', palm(kind, right));
+    }
+    for (const [hand, d] of Object.entries(leap.far)) assert.ok(d < .2, `${kind} ${code} ${what ?? ''} ${hand} hand jumps ${d}`);
+  }
+});
+
+test('after a jump in the recording a bearer has hold of the ladder in the first picture', () => {
+  const rail = new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0)).setPosition(0, 1.71, .1), walk = newWalk();
+  const draw = (t: number, bar?: Matrix4) => { for (const b of art.all) b.begin(); pen.reset(); art.draw('ladder', new Matrix4(), ANIM.carry, 0, 0, walk, t / 60, 1 / 60, SEED, 1, 0, 0, 1, [], t, undefined, undefined, bar); };
+  // The painter walks the last moments again without the ladder.
+  art.rehearsing = true; for (let t = 0; t < 60; t++) draw(t); art.rehearsing = false;
+  draw(60, rail);
+  for (const right of [true, false]) assert.ok(Math.abs(palm('ladder', right).y - 1.71) < .03, `hand at ${palm('ladder', right).y}`);
+});
+
+test('draw stays small enough to be sped up', () => {
+  // V8 never optimizes a function of more than 60 KB of bytecode, and then every person costs about two and a half times as much.
+  const url = (f: string) => JSON.stringify(new URL(f, import.meta.url).href);
+  const code = `const { PeopleArt, newWalk } = await import(${url('../src/game/view/people.ts')}); const { Matrix4 } = await import('three'); const a = new PeopleArt(); for (const b of a.all) b.begin(); a.draw('archer', new Matrix4(), 2, .4, 0, newWalk(), 0, 1 / 60, .3, 1, 0, 0, 1, [], 1);`;
+  const out = execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--print-bytecode', '--print-bytecode-filter=draw', '--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url), maxBuffer: 1 << 28 }).toString();
+  const sizes = [...out.matchAll(/^Bytecode length: (\d+)/gm)].map(m => +m[1]);
+  assert.ok(sizes.length && Math.max(...sizes) > 20000, 'draw was compiled');
+  assert.ok(Math.max(...sizes) < 60 * 1024, `draw is ${Math.max(...sizes)} bytes`);
+});
