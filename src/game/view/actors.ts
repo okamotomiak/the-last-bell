@@ -101,14 +101,17 @@ export class ActorBatch extends Batch {
   /** Lowest point under a boot that bends at the toes, along the upright of the ground it stands on. */
   lowest(right: boolean, heel: T.Matrix4, toe: T.Matrix4, ground: T.Matrix4) {
     let low = Infinity;
-    const g = scratch.copy(ground).invert().elements;
-    for (const p of this.soles[right ? 0 : 1] ?? []) {
-      const e = (p.z > TOE_Z ? toe : heel).elements;
-      let y = g[13];
-      for (let i = 0; i < 3; i++) y += g[1 + i * 4] * (e[i] * p.x + e[i + 4] * p.y + e[i + 8] * p.z + e[i + 12]);
-      low = Math.min(low, y);
+    // Only the upright matters, so lay it along the boot instead of moving every point to the ground and back.
+    const g = ground.elements, x = g[4], y = g[5], z = g[6], k = 1 / (x * x + y * y + z * z), under = x * g[12] + y * g[13] + z * g[14];
+    const h = heel.elements, t = toe.elements;
+    const hx = x * h[0] + y * h[1] + z * h[2], hy = x * h[4] + y * h[5] + z * h[6], hz = x * h[8] + y * h[9] + z * h[10], ho = x * h[12] + y * h[13] + z * h[14];
+    const tx = x * t[0] + y * t[1] + z * t[2], ty = x * t[4] + y * t[5] + z * t[6], tz = x * t[8] + y * t[9] + z * t[10], to = x * t[12] + y * t[13] + z * t[14];
+    const points = this.soles[right ? 0 : 1];
+    if (points) for (let i = 0; i < points.length; i++) {
+      const p = points[i], up = p.z > TOE_Z ? tx * p.x + ty * p.y + tz * p.z + to : hx * p.x + hy * p.y + hz * p.z + ho;
+      if (up < low) low = up;
     }
-    return low;
+    return (low - under) * k;
   }
 
   // The scanned upper arm and forearm can have very different lengths.

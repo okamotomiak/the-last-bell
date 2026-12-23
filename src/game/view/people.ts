@@ -4,7 +4,7 @@ import type { Ascent } from './ladder-grips.ts';
 import type { WorkPose } from './work.ts';
 import { clips } from './stride-data.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
-import { choose, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, strideOf, type Foot } from './gait.ts';
+import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, stepOf, tread, type Foot } from './gait.ts';
 import { fitKit } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
@@ -233,10 +233,10 @@ const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY = 8, LX
 const J = new Float32Array(N), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
 export interface Walk { d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
-      shows in the legs and how much above them. */ phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
-  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, and how far behind the body still is. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; yaw: number; behind: number }
+      shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
+  /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; yaw: number; behind: number; free: boolean }
 export const newWalk = (): Walk => ({ d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0],
-  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, yaw: 0, behind: 0 });
+  feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, yaw: 0, behind: 0, free: false });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [-.12, -.98, -.18], captain: [-.12, -.98, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
   mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
@@ -881,6 +881,8 @@ function ail(type: string, code: number, p: number, ws: readonly Wound[], tick: 
     }
   }
 }
+/** How tall this kind of person is beside the skeleton, on a body so many times the ordinary height. */
+export const buildOf = (type: string, seed: number, scale: number) => (((type === 'villager' ? look[`folk${villagerIndex(seed)}`] : look[type]) ?? look.footman).k ?? 1) * scale;
 /** Worn on the head, so it flies off whole when the head does not. */
 const HATS = new Set<Shape>(['helm', 'kettle', 'greatHelm', 'plume', 'cap', 'straw']);
 const RED = new THREE.Color('#6d0f0d'), DRY = new THREE.Color('#5a0f0d'), CHAR = new THREE.Color('#2b211c');
@@ -1051,6 +1053,8 @@ export class PeopleArt {
   /** People walk, jog and limp with recorded motion. ?gait=classic keeps the older steps, to compare. */
   recorded = typeof location === 'undefined' || new URLSearchParams(location.search).get('gait') !== 'classic';
   private gait = new Gait();
+  /** Only find out where the boots would be by now, and draw nothing. */
+  rehearsing = false;
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** blood and gore */ gore = false; /** fewer pieces */ reduced = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'shard', 'gob', 'chunk', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
     for (const b of Object.values(this.actors)) b.stain = new StainLayer('actor', this.blood.stamp);
@@ -1173,16 +1177,21 @@ export class PeopleArt {
   draw(type: RaiderType | UnitKind, feet: THREE.Matrix4, code: number, prog: number, speed: number, w: Walk, time: number, dt: number, seed: number, hp: number, flop: number, windYaw: number, scale: number, ws: readonly Wound[] = NONE, tick = 0, lean?: Float32Array, lift?: Lift, bar?: THREE.Matrix4, duel?: Duel, floor?: number, job?: WorkPose, crossing?: Crossing, fireArrow = false, ascent?: Ascent, bell?: THREE.Vector3, owner?: string, cutting = false, rail?: RailPose, fate?: Fate, grip?: ReturnType<typeof import('./bearPose.ts').struggle>) {
     this.tick = tick; const m = fate?.maul, apart = !!fate && tick >= fate.tick;
     if (m && fate) { const pull = 0.24 * ease((tick - m.from) / TUG), side = apart ? 0 : 0.11 * worry(fate, tick); feet = TUGGED.makeTranslation(Math.sin(m.toward) * pull + Math.cos(m.toward) * side, 0, Math.cos(m.toward) * pull - Math.sin(m.toward) * side).multiply(feet); }
-    if (this.recorded && !lift && !bar && !job && !fate) {
-      // Out of a fight they may be told to face another way from one moment to the next. Let the body come round.
-      const e = feet.elements, yaw = Math.atan2(e[8], e[10]), by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)), ticks = Math.abs(tick - w.seen);
-      if (w.fresh || ticks > 30) w.behind = 0;
+    // Seconds since the last picture of this person, by the clock of the battle where there is one, so that neither the
+    // speed of the replay nor a pause changes what is drawn.
+    const ticks = tick ? Math.abs(tick - w.seen) : dt * 60, secs = ticks / 60;
+    if (this.recorded) {
+      // They may be told to face another way from one moment to the next. Let the body come round, unless it holds on to
+      // something, or did so until now. A blow still lands exactly where it is aimed.
+      const e = feet.elements, yaw = Math.atan2(e[8], e[10]), by = Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)), free = !lift && !bar && !job && !fate;
+      if (w.fresh || ticks > 30 || !free || !w.free) w.behind = 0;
       else {
-        if ((code === ANIM.move || code === ANIM.work) && Math.abs(by) > .25 * Math.max(1, ticks)) w.behind -= by;
-        w.behind = Math.atan2(Math.sin(w.behind), Math.cos(w.behind)) * Math.exp(-ticks * .16);
+        if ((code === ANIM.move || code === ANIM.work || code === ANIM.strike || code === ANIM.shield || code === ANIM.shoot) && Math.abs(by) > .19 + .06 * Math.max(1, ticks)) w.behind -= by;
+        const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .6 ? PI * (1 - seg(prog, .3, .5)) : PI;
+        w.behind = clamp(Math.atan2(Math.sin(w.behind), Math.cos(w.behind)) * Math.exp(-ticks * .16), -most, most);
         if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind).premultiply(feet); else w.behind = 0;
       }
-      w.yaw = yaw;
+      w.yaw = yaw; w.free = free;
     }
     const root = feet; if (fate?.flat && floor !== undefined) feet = this.pressed(feet, floor, fate.flat * (ease((tick - fate.tick) / 9) + .16 * Math.sin(PI * clamp((tick - fate.tick - 4) / 16, 0, 1))));
     this.blood.select(this.gore && !pen.ghost ? owner ?? '' : '',seed);
@@ -1210,7 +1219,7 @@ export class PeopleArt {
     const down = code === ANIM.down;
     const landed = down ? collapse(type, prog, root, seed) : 0; if (down && fate) reel(fate, tick, prog, seed);
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : type === 'troll' ? 1.24 : type === 'knight' ? 1.46 : 1.37);
-    if (!down) setPose(type, job || code===ANIM.vault ? ANIM.move : code, prog, w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
+    if (!down) setPose(type, job || code===ANIM.vault ? ANIM.move : code, prog, w.told ? w.phase * 2 * PI : w.d * 2 * PI / (stride * K), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down && raise) { const big = type === 'shield', over = raise === ANIM.roof; J[SX] = over ? 0.05 : 0.02; J[SYY] = over ? 0.71 : big ? 0.29 : 0.34; J[SZ] = over ? 0.48 : big ? 0.57 : 0.48; J[SR] = 0; J[LX] = over ? -1.9 : -1.2; J[LE] = over ? -0.6 : -0.9; J[LZ] = -0.25; } // as shields.ts holds them
     if (crossing) balance(crossing, K, seed);
     if (ascent) plantBoots(ascent, feet, K);
@@ -1288,11 +1297,12 @@ export class PeopleArt {
       : down ? mix(follow, 1, seg(prog, .02, .18)) : follow;
     for (let i = 0; i < N; i++) P[i] += (J[i] - P[i]) * k;
     // A replay stepping backwards also arrives fresh, but the person has hardly moved: keep easing.
-    const jumped = w.fresh && !(Math.abs(w.d - w.from) < .6);
+    // Someone drawn without a clock has always been doing this.
+    const jumped = w.fresh && !(Math.abs(w.d - w.from) < .6) || !dt && !tick || w.from !== w.from; // no number: the model has only just arrived
     w.fresh = false;
     const name = actorName(type, seed);
     const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
-    const actor = this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
+    const actor = this.rehearsing ? this.actors[name] : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined);
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
     const loose = code === ANIM.vault || (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01;
@@ -1313,38 +1323,25 @@ export class PeopleArt {
       const show = able ? walks ? seg(speed, .12, .5) : seg(speed, .5, 1.1) : 0;
       // A blow, a braced shield and a shoulder to the ram keep the trunk and the arms. Only the legs walk.
       const above = !able || !walks || code === ANIM.push || (duel && (duel.swing || duel.incoming || duel.bite)) ? 0 : bar ? .6 : 1;
-      let sore = 0, leg = 0, sick = hurt ? .5 : 0;
-      for (const w of ws) if (w.tick <= tick) {
-        const since = w.old ? 1 : seg(tick - w.tick, 0, 14);
-        if (w.part === 'legR' || w.part === 'legL') { if (since * .95 > sore) { sore = since * .95; leg = w.part === 'legR' ? 0 : 1; } }
-        else if (w.part === 'body') sick = Math.max(sick, since * .85);
-      }
-      const pace = speed / K, loaded = code !== ANIM.move, step = .95 + .1 * (seed * 61 % 1), slow = 1 - Math.exp(-dt * 4.5);
-      choose(w.shares, jumped ? 1 : slow, type, jumped ? pace : w.pace, loaded, type === 'zombie' ? seed * 997 % 1 : 0, sore, leg, sick);
-      if (jumped) { w.pace = pace; w.gait = show; w.high = above; }
-      else {
-        w.pace += (pace - w.pace) * (1 - Math.exp(-dt * 9)); w.gait += clamp(show - w.gait, -dt / .4, dt / .4); w.high += clamp(above - w.high, -dt / .16, dt / .3);
-      }
-      // Until the recording shows, count the ordinary steps so it takes over on the same foot. From a standstill
-      // either foot will do, and neighbours who set off together should not march in step.
-      if (!w.striding) w.phase = w.d / (stride * K) + (w.pace > .4 && !jumped ? 0 : seed * 7);
-      else w.phase += (w.d - w.from) / (strideOf(w.shares, w.pace) * step * K);
+      if (jumped) { w.gait = show; w.high = above; }
+      else { w.gait += clamp(show - w.gait, -secs / .4, secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
+      if (!w.told) { ailing(ws, hurt, tick); tread(w, jumped ? w.d : w.d - w.from, speed, secs, type, walks && code !== ANIM.move, seed, K, jumped); }
       // Ease in and out: starting to let go at full rate would kick the legs.
       const weight = w.gait * w.gait * (3 - 2 * w.gait), high = weight * w.high * w.high * (3 - 2 * w.high);
       w.striding = weight > .004;
       w.from = w.d;
       // Which way they go, seen from where they face. The hips turn with it, but nobody can turn them right round: then they step back.
-      const e = feet.elements, ticks = tick ? Math.abs(tick - w.seen) : dt * 60;
+      const e = feet.elements, past = tick < w.seen ? -ticks : ticks;
       if (jumped) { w.vx = w.vz = 0; }
-      else if (ticks > 0) {
+      else if (past) {
         const q = 1 - Math.exp(-ticks * .2);
-        w.vx += ((e[12] - w.px) / ticks - w.vx) * q; w.vz += ((e[14] - w.pz) / ticks - w.vz) * q;
+        w.vx += ((e[12] - w.px) / past - w.vx) * q; w.vz += ((e[14] - w.pz) / past - w.vz) * q;
       }
       w.seen = tick; w.px = e[12]; w.pz = e[14];
       let way = 0;
       if (Math.hypot(w.vx, w.vz) > .003) { way = Math.atan2(w.vx, w.vz) - Math.atan2(e[8], e[10]); way = Math.atan2(Math.sin(way), Math.cos(way)); }
       const back = Math.abs(way) > (Math.abs(w.turned - way) > 1.7 ? 1.6 : 1.9);
-      const hips = clamp(back ? way - Math.sign(way) * PI : way, -1, 1), come = jumped ? 1 : 1 - Math.exp(-dt * 8);
+      const hips = clamp(back ? way - Math.sign(way) * PI : way, -1, 1), come = jumped ? 1 : 1 - Math.exp(-secs * 8);
       w.turned += (hips - w.turned) * come;
       // A sudden change of direction must not throw the swinging leg across.
       w.slip += Math.atan2(Math.sin(way - w.turned - w.slip), Math.cos(way - w.turned - w.slip)) * come;
@@ -1352,26 +1349,30 @@ export class PeopleArt {
       // every few ticks, so ease between them.
       for (let i = 0; i < 3; i++) {
         const goal = !lean ? 0 : i ? lean[i] : clamp(lean[0] - speed * .042, -.18, .2);
-        w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-dt * 13));
+        w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
       }
       if (w.striding) {
         gait = this.gait;
-        gait.pose(R0, w.phase, w.pace, w.shares, step, name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
+        gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed), name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
       }
       // Someone knocked over in mid step keeps the last of it, or the boots would jump to where the fall wants them.
       const R = w.feet[0], L = w.feet[1], spare = Math.abs(R.ox) + Math.abs(R.oz) + Math.abs(L.ox) + Math.abs(L.oz) > .001;
       if (!loose || spare && !jumped && code !== ANIM.climb && code !== ANIM.vault) {
         // Solve the legs here, while the body can still be set down on them. Half way between two strides both boots can be
         // under the ground or over it. Stand on whichever carries the weight, else on the lower one, except where a jog takes off.
-        for (const s of [-1, 1]) {
+        for (let s = -1; s < 2; s += 2) {
           const r = s < 0, leg = LEG[r ? 0 : 1];
-          joint(leg.thigh, R0, s * 0.105, pelvis + 0.01, 0, r ? P[RH] : P[LH], 0, s * 0.05); gait?.ease(leg.thigh, r ? 'thR' : 'thL');
-          joint(leg.shin, leg.thigh, 0, -0.41, 0, r ? P[RK] : P[LK]); gait?.hang(leg.shin, r ? 'shR' : 'shL', leg.thigh, r ? 'thR' : 'thL');
-          leg.heel.copy(actor.boot(leg.shin, r ? P[RA] : P[LA])); leg.toe.copy(leg.heel);
+          // A stride in full swing leaves nothing of the ordinary legs. Otherwise each part hangs from the one before as eased.
+          const plain = weight <= .999;
+          if (plain) joint(leg.thigh, R0, s * 0.105, pelvis + 0.01, 0, r ? P[RH] : P[LH], 0, s * 0.05);
+          gait?.ease(leg.thigh, r ? 'thR' : 'thL');
+          if (plain) joint(leg.shin, leg.thigh, 0, -0.41, 0, r ? P[RK] : P[LK]);
+          gait?.hang(leg.shin, r ? 'shR' : 'shL', leg.thigh, r ? 'thR' : 'thL');
+          if (plain) { leg.heel.copy(actor.boot(leg.shin, r ? P[RA] : P[LA])); leg.toe.copy(leg.heel); }
           if (gait) { gait.sole(r, leg.heel, leg.shin); leg.heel.copy(gait.heel); leg.toe.copy(gait.toe); }
           SOLE[r ? 0 : 1] = actor.lowest(r, leg.heel, leg.toe, R0) + .01 * (1 - weight); DOWN[r ? 0 : 1] = gait ? mix(1, gait.stand[r ? 0 : 1], weight) : 1;
         }
-        const planted = (able || code === ANIM.shoot || code === ANIM.repair || code === ANIM.sweep || code === ANIM.cower || code === ANIM.move)
+        const planted = (able || code === ANIM.shoot || code === ANIM.repair || code === ANIM.sweep || code === ANIM.cower || code === ANIM.capture || code === ANIM.move)
           && !loose && !job && !rail && !crossing && !ascent && !fate && !lift;
         const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
         if (low > 0) low *= 1 - jogShare(w.shares) * weight;
@@ -1379,15 +1380,19 @@ export class PeopleArt {
         pelvis -= low; joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
         const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
         solved = true;
+        // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.
+        const lower = SOLE[0] <= SOLE[1] ? 0 : 1;
+        if (planted && DOWN[0] <= .5 && DOWN[1] <= .5 && SOLE[lower] - low < .012) DOWN[lower] = .51;
         for (let i = 0; i < 2; i++) {
           const leg = LEG[i];
           nudge(leg.thigh, up); nudge(leg.shin, up); nudge(leg.heel, up); nudge(leg.toe, up);
-          if (planted) hold(leg, w.feet[i], w.feet[1 - i], K, (low - SOLE[i]) * K, DOWN[i], weight, ticks, w.vx, w.vz, jumped);
+          if (planted) hold(leg, w.feet[i], w.feet[1 - i], K, (low - SOLE[i]) * K, DOWN[i], DOWN[1 - i], weight, ticks, w.vx, w.vz, jumped);
           else if (ascent || crossing || rail || lift) w.feet[i].x = NaN;
-          else hold(leg, w.feet[i], w.feet[1 - i], K, 0, 0, 1, ticks, 0, 0, jumped);
+          else hold(leg, w.feet[i], w.feet[1 - i], K, 0, 0, 0, 1, ticks, 0, 0, jumped);
         }
       } else w.feet[0].x = w.feet[1].x = NaN;
     }
+    if (this.rehearsing) return;
     if (halved && fate) {
       // The legs hang from the feet and the chest from PV, so the cut is just PV leaving.
       const e = R0.elements, u = clamp((tick - fate.tick) / 34, 0, 1), a = Math.atan2(e[8], e[10]) + fate.yaw, far = (fate.driven ? 2.1 : 1.15) * K * (1 - (1 - u) ** 2);

@@ -8,7 +8,8 @@ import { trackFor, railPose, type Track } from '../../sim/railCrossing.ts';
 import {TimberArt} from './timberArt.ts';
 import {anchorShift,timberAt} from '../recording.ts';
 import { Stations } from './work.ts';
-import { Footfalls } from './footfalls.ts';
+import { Footfalls, Strides } from './footfalls.ts';
+import { ailing } from './gait.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { fitKit } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
@@ -33,7 +34,7 @@ import { Duels, faceOpponent } from './duels.ts';
 import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
 import { cleft, fateAt } from './gore.ts';
-import { PeopleArt, newWalk, type Walk } from './people.ts';
+import { PeopleArt, buildOf, newWalk, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import * as G from './shapes.ts';
@@ -154,6 +155,8 @@ function vibration(age: number, frequency = .31, decay = 14) {
 
 /** Ticks the dead are still drawn for once the battle has let go of them. */
 const LIE = 720;
+/** Ticks walked again after a seek. */
+const REHEARSAL = 240;
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group);
@@ -187,6 +190,42 @@ export class Painter {
   private readonly rails = new LadderGrips();
   private readonly grips = new CrewGrips();
   private readonly steps = new Map<number,Footfalls>();
+  private readonly strides = new Map<number,Strides>();
+  private walker = '';
+  private readonly past = new Float32Array(POSE);
+  private readonly ills = (tick: number, hp: number) => {
+    const ws = activeWounds(this.idx!, this.walker, tick, this.injuries);
+    ailing(ws, hp < .67 && !ws.length, tick);
+  };
+  private follow(b: BodyMeta, w: Walk, tick: number, fi: number, seed: number) {
+    const { rec } = this.s;
+    let feet = this.steps.get(b.slot), stride = this.strides.get(b.slot);
+    if (!feet) this.steps.set(b.slot, feet = new Footfalls());
+    w.d = feet.at(rec!.frames, b.slot, fi, tick);
+    if (b.type === 'golem' || !this.people.recorded || !this.idx) return;
+    if (!stride) this.strides.set(b.slot, stride = new Strides());
+    this.walker = b.id; w.told = true;
+    stride.at(rec!.frames, b.slot, fi, tick, b.type!, seed, buildOf(b.type!, seed, (b.dims[0] + b.dims[1]) * 2 / 1.74), this.ills, w);
+  }
+  /** After a jump in the recording nobody knows where the boots were put down. Walk the last moments again, unseen. */
+  private rehearse(b: BodyMeta, w: Walk, seed: number, at: Float32Array) {
+    const r = this.s.rec!, until = this.s.tick, tall = (b.dims[0] + b.dims[1]) * 2;
+    this.people.rehearsing = true;
+    w.fresh = true;
+    // Every third tick finds the right footing, and every single one in the last second finds just how they stand on it.
+    for (let t = Math.max(b.born, until - REHEARSAL), by = 1; t < until; t += by) {
+      by = until - t > 60 ? 3 : 1;
+      const fi = frameAt(r, t);
+      if (!pose(r, b.slot, t, fi, at)) continue;
+      const code = Math.floor(at[8] + 1e-3), upy = 1 - 2 * (at[3] * at[3] + at[5] * at[5]);
+      if (code === ANIM.down || code === ANIM.hide) { w.fresh = true; continue; }
+      this.follow(b, w, t, fi, seed);
+      Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
+      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code, at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
+        THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1), this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t);
+    }
+    this.people.rehearsing = false;
+  }
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
   private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
@@ -253,7 +292,7 @@ export class Painter {
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
         for(const o of stones(b)) if(o.role==='merlon') this.crowns.add('ashlar-'+b.index+'-'+o.key);
       }
-      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); }
+      this.recId = s.rec; this.walks.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
     if (this.people.gore && r) void loadBlood();
     this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
@@ -748,14 +787,17 @@ export class Painter {
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
-      let feet=this.steps.get(b.slot);
-      if(!feet)this.steps.set(b.slot,feet=new Footfalls());
-      w.d=feet.at(s.rec.frames,b.slot,frameAt(s.rec,s.tick),s.tick);
+      if (this.people.recorded && this.idx && b.type !== 'golem' && (dtick < -30 || dtick > 120 || w.tick < 0)) {
+        this.rehearse(b, w, seed, this.past);
+        Q.set(a[3], a[4], a[5], a[6]);
+        w.tick = s.tick - 1;
+      }
+      this.follow(b, w, s.tick, frameAt(s.rec, s.tick), seed);
     } else {
       const step=Math.hypot(a[0]-w.x,a[2]-w.z);
       if(w.tick>=0 && step<.6) w.d+=dtick<0?-step:step;
     }
-    if(dtick<0 || dtick>30)w.fresh=true;
+    if(s.tick<w.tick || s.tick>w.tick+30)w.fresh=true;
     w.x=a[0];w.z=a[2];w.tick=s.tick;
     if (b.type === 'golem' && this.golem(b, a, speed, seed, w.d)) return;
     const recorded = Math.floor(a[8] + 1e-3);

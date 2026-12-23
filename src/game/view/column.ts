@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Scenario } from '../../sim/model.ts';
-import { ANIM } from '../../sim/tune.ts';
+import { ANIM, HZ } from '../../sim/tune.ts';
 import { carts, chapter, gateX, roadZ } from '../../sim/campaign.ts';
 import { Batch, pen } from './batch.ts';
 import { newWalk, type PeopleArt } from './people.ts';
@@ -16,6 +16,7 @@ export class Column {
   private stair = new T.Group();
   private pose = new T.Matrix4();
   private seconds = 0;
+  private tick = -1;
   private readonly s: Scenario;
   constructor(s: Scenario) {
     this.s = s;
@@ -206,11 +207,14 @@ export class Column {
     });
   }
   draw(people: PeopleArt) {
+    // Any clock will do, as long as it says how long ago the last picture was and never stands at 0, which means no clock at all.
+    const tick = 1 + this.seconds * HZ, gone = tick - this.tick, dt = Math.min(Math.abs(gone), 30) / HZ;
+    this.tick = tick;
     this.carts.forEach(({ body, walk }, i) => {
       if (!body.visible) return;
       this.pose.makeRotationY(-Math.PI / 2).setPosition(body.position.x + 1.53, 0, roadZ);
       pen.reset();
-      walk.fresh = true;
+      if (gone < 0 || gone > 30) walk.fresh = true;
       people.draw(
         'villager',
         this.pose,
@@ -219,12 +223,14 @@ export class Column {
         this.seconds > 0 ? 1.1 : 0,
         walk,
         this.seconds,
-        0,
+        dt,
         (i + 1) * 0.133,
         1,
         0,
         0,
         0.96,
+        undefined,
+        tick,
       );
     });
   }
