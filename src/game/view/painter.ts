@@ -41,13 +41,13 @@ import { RockTransfers } from './rocks.ts';
 import { loadBlood } from './blood.ts';
 import { weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting } from './bites.ts';
-import { lifted, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
+import { flungLow, lifted, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
 import { missing } from './beastLame.ts';
 import { OverWall } from './overWall.ts';
-import { WRING, cleft, fateAt } from './gore.ts';
+import { slumps, WRING, cleft, fateAt } from './gore.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
 import { activeWounds } from '../condition.ts';
@@ -1042,7 +1042,7 @@ export class Painter {
     } else if (own?.maul && !own.maul.dog && s.rec) { const p = dragged(s.rec, own, b.slot, s.tick); V.x += p.x; V.z += p.z; }
     else if (own?.flung && own.at) { const by = shoved(own, s.tick), a = own.at[3] + own.yaw - (own.swung ?? 0); V.x += Math.sin(a) * by; V.y += lifted(own, s.tick); V.z += Math.cos(a) * by; const round = swept(own, s.tick); V.x += Math.cos(a) * round; V.z -= Math.sin(a) * round;
       const over = bowled(own, s.tick); if (over) { V.x -= Math.sin(a) * Math.sin(over) * .5; V.z -= Math.cos(a) * Math.sin(over) * .5; V.y += tall / 2 * (1 - Math.cos(over)); Q.premultiply(q2.setFromAxisAngle(U.set(Math.cos(a), 0, -Math.sin(a)), over)); }
-      const spin = spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
+      if (slumps(own)) { floor = Math.min(floor, own.at[1]); flungLow(own, s.tick, V, Q, tall / 2, a); } const spin = spun(own, s.tick); if (spin) Q.multiply(q2.setFromAxisAngle(U.set(0, 1, 0), spin)); }
     if (down && !low && b.type === 'troll' && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     if (b.type === 'knight') this.overBody(down, s.tick);

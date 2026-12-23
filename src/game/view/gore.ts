@@ -59,6 +59,8 @@ export function tossed(w: Pick<Fate, 'tick' | 'yaw' | 'at' | 'moats'> & Partial<
   const p = [x + Math.sin(a) * gone, z + Math.cos(a) * gone]; if (w.walls && w.at) stopped(w.walls, [w.at[0], w.at[2]], p, (i === 33 ? 0.68 + 0.4 * hash(key, 9) : 0.2) * K);
   return { x: p[0], y: s < T ? g + up + vy * s - 4.9 * s * s : wet ? MOAT.water - 0.9 * (s - T) : g + rest + 0.1 * Math.sin(Math.PI * hop), z: p[1], a, u: Math.min(1, s / T), T, wet, key };
 }
+/** A club that takes the head leaves nobody to fly: he goes down where he stood and is flung along the ground, however high the battle throws the body. Not where a wall or a deck is in the way of that. */
+export const slumps = (f: Fate) => !!f.flung && !f.hung && f.off === 'head' && !!f.at && !f.walls?.some(w => Math.abs(w.c[0] - f.at![0]) < w.h[0] + 3.5 && Math.abs(w.c[2] - f.at![2]) < w.h[2] + 3.5);
 /** How high on the body the part was that came off. */
 export const partHeight = (f: Fate) => f.up ?? (f.burst || f.off === 'head' ? 1.5 : f.off?.startsWith('leg') ? 0.5 : 1.35);
 /** How long a dog worries a limb before it comes away, and how long a beast keeps it. */
@@ -270,8 +272,8 @@ export function fateAt(r: Recording, id: string, tick: number): Fate | undefined
     if (!m.spot && b !== undefined && f.off) { const end = Math.min(m.drop, Math.max(f.tick, Math.min(ix.down.get(m.by) ?? Infinity, r.bodies[b].died))); if (tick >= end && pose(r, b, end, frameAt(r, end), P)) { const a = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])); m.drop = end; const reach = m.dog ? .68 : .95; m.spot = [P[0] + Math.sin(a) * reach, P[2] + Math.cos(a) * reach, a]; f.cues.push([end + 23, 'thud', .3, 1.25]); } }
   }
   if (!k.wet && !undead && f.landed === undefined && k.read !== r.frames.length && (k.read === 0 || r.frames[k.read - 1].tick < down + 5 * HZ)) {
-    k.read = r.frames.length; const t = landing(r, slot, down, f.flung ? -2.5 : -6) ?? (f.hung && r.frames.at(-1)!.tick >= down + HURLED ? down + HURLED : undefined);
-    if (t !== undefined) { f.landed = t; if (pose(r, slot, t, frameAt(r, t), P)) f.fell = [P[0], ground(r.bodies[slot].dims), P[2], f.at?.[3] ?? 0]; f.cues.push([t, 'slam', 1, 0.86]); for (const l of ['legL', 'legR'] as const) if (f.broken[l] === Infinity || !f.flung && l !== f.off) f.broken[l] = Math.min(t, f.broken[l] ?? t); if (!f.hung && !f.burst && f.off !== 'head' && hash(down, slot) < 0.55 && f.neck === undefined) { f.neck = t; f.cues.push([t, 'neck', 0.9]); } f.cues.push([t, 'crush', 0.6, 1.15], [t, 'bone', 0.9]); }
+    k.read = r.frames.length; const drops = slumps(f), t = (drops ? undefined : landing(r, slot, down, f.flung ? -2.5 : -6)) ?? ((f.hung || drops) && r.frames.at(-1)!.tick >= down + HURLED ? down + HURLED : undefined);
+    if (t !== undefined) { f.landed = t; if (pose(r, slot, t, frameAt(r, t), P)) f.fell = [P[0], drops ? f.at![1] : ground(r.bodies[slot].dims), P[2], f.at?.[3] ?? 0]; f.cues.push([t, 'slam', 1, 0.86]); for (const l of ['legL', 'legR'] as const) if (f.broken[l] === Infinity || !f.flung && l !== f.off) f.broken[l] = Math.min(t, f.broken[l] ?? t); if (!f.hung && !f.burst && f.off !== 'head' && hash(down, slot) < 0.55 && f.neck === undefined) { f.neck = t; f.cues.push([t, 'neck', 0.9]); } f.cues.push([t, 'crush', 0.6, 1.15], [t, 'bone', 0.9]); }
   }
   // he may come down on his head and be a hand above the ground still: the ground is where he has sunk to a moment later
   if (f.fell && k.sunk !== r.frames.length && !(k.sunk && r.frames[k.sunk - 1].tick >= f.landed! + 24)) { k.sunk = r.frames.length; for (let t = f.landed!, end = Math.min(t + 24, r.frames[k.sunk - 1].tick); t <= end; t += 3) if (pose(r, slot, t, frameAt(r, t), P)) f.fell[1] = Math.min(f.fell[1], ground(r.bodies[slot].dims)); }

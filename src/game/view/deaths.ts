@@ -1,7 +1,7 @@
 // How a body goes down before it lies there. The battle owns where it is and which way it tips; this is what it does on the way.
 // Everything comes from the recording and the tick, so a rewind shows the same death.
 import type * as THREE from 'three';
-import { Matrix4 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hash } from '../../sim/math.ts';
 import { ANIM, HZ, QP, QQ, QS, STRIDE, type SimEvent } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
@@ -279,3 +279,10 @@ export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
 }
 /** And whoever a hanging log sweeps off their feet leaves the ground, some higher than others. Metres. */
 export const lifted = (f: Fate, tick: number) => f.hung ? (.18 + .4 * hash(f.tick, 32)) * Math.sin(Math.PI * clamp((tick - f.tick) / HURLED, 0, 1)) : 0;
+const HEAD = new Vector3(), OVER = new Quaternion();
+/** Someone without a head who is struck away by a club: over he goes in the time it takes to fall, and slides on to where the battle has him. at is under his boots, half is half of him, way the direction he is sent. */
+export function flungLow(f: Fate, tick: number, at: THREE.Vector3, turned: THREE.Quaternion, half: number, way: number) {
+  if (tick < f.tick) return; const t = tick - f.tick, s = t / 60, up = HEAD.set(0, 1, 0).applyQuaternion(turned), flat = Math.hypot(up.x, up.z), own = seg(flat, .02, .15), by = Math.max(Math.acos(clamp(up.y, -1, 1)), 1.52 * seg(t, 0, HURLED));
+  const x = mix(Math.sin(way), up.x / (flat || 1), own), z = mix(Math.cos(way), up.z / (flat || 1), own); at.addScaledVector(up, half); const over = by - Math.acos(clamp(up.y, -1, 1));
+  turned.premultiply(OVER.setFromAxisAngle(HEAD.set(z, 0, -x).normalize(), over)); at.y = Math.min(at.y, f.at![1] + Math.max(.2 + (half - .2) * Math.max(0, Math.cos(by)), half + .3 * s - 4.9 * s * s)); at.addScaledVector(HEAD.set(0, 1, 0).applyQuaternion(turned), -half);
+}

@@ -232,6 +232,14 @@ test('a club that takes a head off comes round at the height of the head, in one
     const to = spot(s.at(f.tick + 12).get('a head')!); assert.ok(Math.abs(to.x - from.x) > .8, `the head went ${to.x - from.x} m along the swing`);
   }
 });
+test('whoever a club takes the head off drops where he stood and slides on, and does not hang in the air', () => {
+  const { r, t: T, f } = when(T => scene([
+    { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, 1.03), a = -1.57 * Math.min(1, s / 1.03) ** 1.5; return [0, Math.max(.3, .87 + 4.5 * u - 4.9 * u * u), -4.2 * u, AX(1, 0, 0, a), t > T ? ANIM.down : 0]; } },
+    { meta: { type: 'troll', side: 'home', dims: [.34, 1.4, .34] }, at: () => [0, 1.74, 1.5, AX(0, 1, 0, Math.PI), 0] },
+  ], { tick: T, part: 'head', how: 'blow' }, 'Struck'), f => f.off === 'head'), s = studio(r); let was: Vector3 | undefined, high = 0, leap = 0;
+  for (let t = T - 10; t < T + 90; t++) { const c = spot(s.at(t).get('a torso')!); if (was && t > T) leap = Math.max(leap, c.distanceTo(was)); was = c; high = Math.max(high, c.y); if (t >= T + 30) assert.ok(c.y < .5, `${t - T}: his seat is ${c.y} m up`); if (t === T + 85) assert.ok(c.z < -3, 'he ends where the battle has him'); }
+  assert.ok(high < 1.1, `he goes ${high} m up`); assert.ok(leap < .25, `he jumps ${leap} m in a tick`); assert.ok(f.cues.some(c => c[1] === 'slam' && c[0] === f.landed && c[0] < T + 32), 'he is heard as he comes down');
+});
 test('whoever is clubbed through the air curls up', () => {
   const upright = new Quaternion(), { r, t: T } = when(T => scene([
     { meta: { type: 'footman', side: 'raid' }, at: t => { const s = Math.max(0, t - T) / 60, u = Math.min(s, .97); return [0, .87 + 4.5 * u - 4.9 * u * u, -4.2 * u, upright, t > T ? ANIM.down : 0]; } },
