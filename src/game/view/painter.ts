@@ -257,7 +257,7 @@ export class Painter {
       const duel = this.onGuard(this.before, b.slot, code, flop, t);
       keepStance(w.stance, at, tall, V, Q);
       if (b.type === 'knight') this.overBody(false, t);
-      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
+      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, undefined, undefined, undefined, duel);
     }
     this.people.rehearsing = false;

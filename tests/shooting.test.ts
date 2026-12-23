@@ -5,8 +5,14 @@ import test from 'node:test';
 import { Line3, Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
 import { actorName } from '../src/game/view/cast.ts';
+import { newRecording, type Recording } from '../src/game/recording.ts';
+import { Painter } from '../src/game/view/painter.ts';
+import { Simulation } from '../src/sim/sim.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { D } from './designs.ts';
+import { RAPIER } from './lab.ts';
 import { Hold } from '../src/game/view/ladder-grips.ts';
-import { PeopleArt, newWalk } from '../src/game/view/people.ts';
+import { GX, GY, GZ, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { WorkPose } from '../src/game/view/work.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { LOOSE, tempo } from '../src/game/view/shooting.ts';
@@ -180,4 +186,25 @@ test('the arm under a ladder bends the same way as its hand passes in front of t
     if (t > 5) see('elbow', new Vector3().setFromMatrixPosition(bone('ladder', 7)));
   }
   assert.ok(far.elbow < .03, `the elbow goes ${far.elbow} m in one tick`);
+});
+
+test('after a jump in the replay an archer is as far with the shot as when it is played', () => {
+  const bp = D('sandbox', []); bp.units = [-2, 0, 2].map((x, i) => ({ id: 'archer-' + (i + 1), kind: 'archer', x, y: 0, z: -4, yaw: 0 }));
+  const sc = { ...SCENARIOS.sandbox, groups: [], engines: [], impacts: [], duration: 20 }, sim = new Simulation(RAPIER, bp, sc, {});
+  let r: Recording;
+  try { for (let i = 0; i < 700; i++) { if (i === 60) for (const x of [-2, 0, 2]) sim.units.recruit('orc', x, 9); sim.step(); } r = Object.assign(newRecording(1, bp, sc), sim.drain()) as Recording; } finally { sim.free(); }
+  const show = () => {
+    const p = new Painter(), draw = p.people.draw.bind(p.people), arms = new Map<string, number[]>();
+    p.people.draw = ((...a: Parameters<typeof draw>) => { draw(...a); if (p.people.rehearsing || a[0] !== 'archer' || a[2] !== ANIM.shoot) return; arms.set(String(a[8]), [...a[5].pose]); }) as typeof draw;
+    return { p, at: (tick: number) => { arms.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }); return new Map(arms); } };
+  };
+  const played = show(), jumped = show(); let n = 0, off = 0;
+  for (let t = 1; t < 700; t++) {
+    const a = played.at(t); if (t < 200 || t % 9) continue;
+    jumped.at(5); const b = jumped.at(t);
+    for (const [who, pose] of a) { n++; for (const i of [GX, GY, GZ]) off = Math.max(off, Math.abs(pose[i] - b.get(who)![i])); }
+  }
+  played.p.dispose(); jumped.p.dispose();
+  if (process.env.SHOW) console.log(n, off);
+  assert.ok(n > 20 && off < .03, `${off} m off in ${n} pictures`);
 });
