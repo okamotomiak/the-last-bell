@@ -749,6 +749,7 @@ function boardAt(P: Float32Array, slung: number, tower: boolean, walks: boolean,
 }
 /** A hand as an arm turned and bent like that has it, seen from the chest. */
 function handOf(upper: THREE.Matrix4, bend: number) { return V1.set(0, -FA, 0).applyMatrix4(joint(M2, upper, 0, -UA, 0, bend)).applyMatrix4(INV.copy(PV).invert()); }
+const OVERHEAD = new THREE.Quaternion(), CHEST = new THREE.Matrix4(), drawn = new THREE.Quaternion();
 /** What somebody has in hand, slung on the back out of the way. Coming off it, it goes with the hand that has hold of it and turns on the way. */
 function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: string; banner?: unknown }, slung: number, hand: THREE.Matrix4) {
   if (L.shield) joint(out, PV, -.29, .45, -.21, L.right === 'spear' ? -1.48 : 1.68);
@@ -756,7 +757,12 @@ function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: 
   else if (type === 'crossbow') joint(out, PV, -.12, .48, -.23, 1.05, PI / 2, PI / 2);
   else if (type === 'torch') joint(out, PV, -.22, .28, -.185, -1.24, -PI / 2);
   else joint(out, PV, -.12, .48, -.215, 1.05, PI / 2, .5);
-  if (slung < 1) { out.decompose(O, boardQ, SV); hand.decompose(T, boardTurn, V1); out.compose(O.lerp(T, seg(1 - slung, .3, .45)), boardQ.slerp(boardTurn, seg(1 - slung, .38, .95)), SV); }
+  if (slung < 1) { out.decompose(O, boardQ, SV); hand.decompose(T, boardTurn, V1);
+    // By way of straight up over the shoulder. The straight way round is now one way and now the other as the hand turns, and it would jump.
+    const u = seg(1 - slung, .38, .95); OVERHEAD.setFromRotationMatrix(CHEST.extractRotation(PV)).multiply(drawn.set(-.34, 0, 0, .94));
+    drawn.copy(OVERHEAD); boardQ.slerp(OVERHEAD, u).slerp(drawn.slerp(boardTurn, u), u);
+    out.compose(O.lerp(T, seg(1 - slung, .3, .45)), boardQ, SV);
+  }
   return out;
 }
 /** The right hand goes back over the shoulder to the hilt, and from there to where the arm has it. */
@@ -1977,7 +1983,6 @@ boardAt(P, w.slung, tower, code === ANIM.move, raise, swung);
         bend = reach(M1, PV, s, T, shoulder, landed, 0, duel?.ready);
       }
 
-      if (r && L.right && L.right !== 'hammer' && (!bar || !follows) && w.slung && w.slung < 1 && !fate) bend = toHilt(M1, bend, type, L, w.slung, shoulder);
       // A free arm swings as recorded. One with something in it keeps its own bend and swings less, and one on a grip or a load
       // goes where that goes. An arm that is caught or cut has nothing left to swing with.
       const kept = r ? L.right : L.bow || holding, swing = caught || gone === arm || (!r && holding) ? undefined : gait;
@@ -1991,6 +1996,7 @@ boardAt(P, w.slung, tower, code === ANIM.move, raise, swung);
         // The bow comes up on one path instead of only once the hand has all of it.
         if (taking) { const t = seg(held, 0, 1); turnArm(M1, t); bend = mix(bend, solvedBend, t); }
       }
+      if (r && L.right && L.right !== 'hammer' && (!bar || !follows) && w.slung && w.slung < 1 && !fate) bend = toHilt(M1, bend, type, L, w.slung, shoulder);
       if (share) swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest', share);
       if ((follows || L.bow) && !caught) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
       if (gone !== arm) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone, into ? 3 : 1);

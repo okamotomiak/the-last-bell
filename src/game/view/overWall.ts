@@ -58,7 +58,7 @@ const HOP: Key[] = [PRESS, FOURS,
 /** Knees up under him, a hand out, and up again: how far the arms hang from the hips. */
 const FALLING = [.3, .46, .36], CROUCHED = [.3, -.24, .46], KNEE = [.24, .02, .34], HANGING = [.3, -.05, .06], READY = [.29, .12, .33];
 /** Ticks from the edge to letting go, at least. How far he hurries ahead of the battle over the edge, how far he gets out of the way of the next one once he is down, and in how many ticks the battle catches up with that. */
-const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45;
+const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45, /** no fall from a ladder takes longer */ FALL = 90;
 
 const row = new Float32Array(COLS), CRAWL = new Float32Array(COLS), HANDS = [new THREE.Vector3(), new THREE.Vector3()];
 /** Between the keys without stopping at them and without shooting past. */
@@ -194,15 +194,18 @@ export class OverWall {
     if (w.kind === 'heap') return down ? undefined : this.tumble(w, r, b, tick, V, Q, seed, K, this.foot(b, a));
     if (climbing) return this.over(w, r, b, tick, V, Q, seed, K, true, this.foot(b, a));
     // Shot down, or the ladder went: from where he was drawn into the fall, not from where the battle had him.
-    let i = frameAt(r, tick); while (i > 0 && tick - r.frames[i].tick < CATCH && codeOf(r, i, b.slot) !== ANIM.climb) i--;
-    const f = r.frames[i], gone = tick - f.tick; if (gone >= CATCH || f.tick <= e.tick || f.n <= b.slot || !pose(r, b.slot, f.tick, i, this.rec)) return;
+    let i = frameAt(r, tick); while (i > 0 && tick - r.frames[i].tick < FALL && codeOf(r, i, b.slot) !== ANIM.climb) i--;
+    const f = r.frames[i], gone = tick - f.tick; if (gone >= FALL || f.tick <= e.tick || f.n <= b.slot || !pose(r, b.slot, f.tick, i, this.rec)) return;
     this.was.set(this.rec[0], this.foot(b, this.rec), this.rec[2]); this.from.copy(this.was); const ground = w.top - w.drop, inside = this.was.y < ground + .3;
     // Down inside he is a step ahead of the battle. He walks on from there, and it catches up.
-    if (gone >= 24 && !down && !inside) return;
+    if (gone >= CATCH && (down || inside)) return;
     const up = this.over(w, r, b, f.tick, this.was, this.wasTurned.set(this.rec[3], this.rec[4], this.rec[5], this.rec[6]), seed, K, false), k = 1 - ease(gone / 24); if (up) this.slack = k;
     if (inside && !down) { const by = (w.steps ?? 0) * (1 - ease(gone / CATCH)); V.x += Math.sin(w.yaw) * by; V.z += Math.cos(w.yaw) * by; }
     const drawn = Math.max(this.was.y, ground); this.was.sub(this.from);
-    // Already lower than the battle has him: he falls from there and is not lifted up again first.
+    // Already lower than the battle has him: he falls from there and is not lifted up again first. The living come down with the battle's fall, that much less high all the way.
+    if (this.was.y < -.05 && !down && !inside) {
+      V.y += (drawn - this.from.y) * clamp((this.foot(b, a) - ground) / (this.from.y - ground), 0, 1) * (1 - seg(gone, CATCH, FALL)); V.x += this.was.x * k; V.z += this.was.z * k; return;
+    }
     const y = V.y; V.y = this.was.y < -.05 && !inside ? Math.min(y, Math.max(ground, drawn - G / 2 * (gone / 60) ** 2)) : y + this.was.y * k; this.sunk = V.y - y; if (!down && !inside) { V.x += this.was.x * k; V.z += this.was.z * k; }
   }
   /** How far on he steps once he is down, out of the way of the next one: not into anything, and not into anybody. Worked out as he lands. */
@@ -297,7 +300,7 @@ export class OverWall {
       if (age >= long) {
         stage = 3; o.landed = true; const since = age - long, sunk = Math.min(1, sinks ? since / sinks : 1), deep = gives * (2 * sunk - sunk * sunk), stood = Math.min(LEG * K, y1 + w.drop);
         // Up into a half crouch and on out of the way, one step and another, not up and to attention. He stands up straight when the battle has him walk.
-        const by = this.steps(w, r, b, lands), go = hops ? clamp(since / 26, 0, 1) : clamp((since - sinks * .7) / 30, 0, 1), last = 1 - seg(y + w.drop, .02, .2), got = Math.max(ease(go) * (hops ? 1 : .8), last), tall = stood - deep + ((HIP - .05) * K - stood + deep) * got;
+        const by = this.steps(w, r, b, lands), go = hops ? clamp(since / 26, 0, 1) : clamp((since - sinks * .7) / 30, 0, 1), last = 1 - seg(y + w.drop, .02, .2 + .3 * Math.min(1, falls)), got = Math.max(ease(go) * (hops ? 1 : .8), last), tall = stood - deep + ((HIP - .05) * K - stood + deep) * got;
         hy = -w.drop + tall; const bent = clamp((HIP - tall / K) / .45, 0, 1), into = ease(since / 7), waits = seg(since, sinks + 22, sinks + 40) * (1 - last), look = Math.sin((tick - landing) * .06 + seed * 6);
         m[BEND] = mix(m[BEND], 1.2 * bent + .1 * waits, into); m[HEAD] = mix(m[HEAD], -.55 * bent * (1 - .3 * got), into);
         o.looks = .75 * look * seg(since, sinks + 4, sinks + 26) * (1 - last); o.armed = hops ? 0 : clamp((since - sinks - 4) / 36, 0, 1);

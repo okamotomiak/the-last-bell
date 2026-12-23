@@ -32,7 +32,7 @@ class Hand { rail = 0; near = false; idle = false; at = new Vector3(); from = ne
 export class Hold {
   /** How far the ladder is off their heads and on one shoulder. */ shoulder = 0;
   hands = [new Hand(), new Hand()]; slot = -1; busy = false; yaw = 0; foot = new Vector3();
-  /** How far he is turned from the way he was recorded, and by which end of it he goes first. */ turn = 0; way = 0;
+  /** How far he is turned from the way he was recorded, and by which end of it he goes first. */ turn = 0; way = 0; /** the same at every tick of the last few seconds */ readonly turns = new Float32Array(256);
   /** How firmly a hand has its rail by now, and where that is in the world. Right 0, left 1. */
   grasp(side: number, into: Vector3) {
     const h = this.hands[side];
@@ -293,6 +293,7 @@ export class LadderGrips {
       const turn = this.along(hold, rails, slot !== undefined && (code === ANIM.carry || code === ANIM.move)), step = COME * by;
       hold.yaw += tick < b.born + 3 ? turn : hold.turn + Math.max(-step, Math.min(step, turn - hold.turn));
       if (keep || tick < b.born + 3) hold.turn = hold.yaw - Math.atan2(facing.x, facing.z);
+      if (keep) hold.turns[tick & 255] = hold.turn;
       hold.foot.fromArray(sample).y -= b.dims[0] + b.dims[1];
       let busy = false;
       for (const s of [0, 1]) {
