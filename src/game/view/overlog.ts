@@ -1,0 +1,69 @@
+// Logs lie about and roll through people. Legs go over them or round them, and never through.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { POSE, pose, type Recording } from '../recording.ts';
+import { stepTo, type Leg } from './gait.ts';
+
+interface Trunk { x: number; y: number; z: number; /** along it */ ax: number; ay: number; az: number; /** level, and square to it */ nx: number; nz: number; half: number; r: number }
+export interface Trunks { n: number; list: Trunk[]; tick: number; slots: number[]; bodies: number }
+const known = new WeakMap<Recording, Trunks>(), P = new Float32Array(POSE);
+/** Every loose log that lies more or less level at this tick. */
+export function logsAt(r: Recording, tick: number, fi: number): Trunks {
+  let t = known.get(r); if (!t) known.set(r, t = { n: 0, list: [], tick: NaN, slots: [], bodies: 0 }); if (t.tick === tick && t.bodies === r.bodies.length) return t;
+  for (; t.bodies < r.bodies.length; t.bodies++) if (r.bodies[t.bodies]?.kind === 'log' && !r.bodies[t.bodies].frame) t.slots.push(t.bodies);
+  t.tick = tick; t.n = 0;
+  for (const slot of t.slots) {
+    const b = r.bodies[slot]; if (tick < b.born || tick >= b.died || !pose(r, slot, tick, fi, P)) continue;
+    const ax = 2 * (P[3] * P[4] - P[6] * P[5]), ay = 1 - 2 * (P[3] * P[3] + P[5] * P[5]), az = 2 * (P[4] * P[5] + P[6] * P[3]), l = Math.hypot(ax, az); if (l < .85) continue;
+    const o = t.list[t.n] ??= {} as Trunk; t.n++; o.x = P[0]; o.y = P[1]; o.z = P[2]; o.ax = ax; o.ay = ay; o.az = az; o.nx = az / l; o.nz = -ax / l; o.half = b.dims[1] / 2; o.r = b.dims[0];
+  }
+  return t;
+}
+const reach = (o: Trunk, m: Matrix4) => { const e = m.elements; return Math.abs(e[13] - o.y) < 1.6 && Math.hypot(e[12] - o.x, e[14] - o.z) < o.half + 1.3; };
+const A = new Vector3(), B = new Vector3(), G = new Vector3(), H = new Vector3();
+/** What touches a log first: heel, ball of the foot, toes and the middle of the shin, seen from the shin or the boot. The last number is how much further the ankle has to go for it. */
+const SPOTS: [boolean, number, number, number, number][] = [[true, 0, -.333, 0, 1], [true, 0, -.41, .02, 1], [true, 0, -.41, .14, 1], [false, 0, -.16, 0, 1.6]];
+/** Moves the way out on towards where it should be, never in one go. */
+function towards(s: Float32Array, o: number, goal: Vector3, most: number) {
+  const x = goal.x - s[o], y = goal.y - s[o + 1], z = goal.z - s[o + 2], l = Math.hypot(x, y, z), k = l > most ? most / l : 1;
+  s[o] += x * k; s[o + 1] += y * k; s[o + 2] += z * k; return Math.abs(s[o]) + Math.abs(s[o + 1]) + Math.abs(s[o + 2]) > 1e-4;
+}
+/** Someone on their feet: the boot in the air is lifted over whatever they walk up to, one that stands is set down beside it. s: how far out of the way each ankle is, eased. vx, vz: where they go, per tick. */
+export function stepOver(leg: Leg, logs: Trunks, s: Float32Array, i: number, K: number, ground: number, swings: boolean, vx: number, vz: number, ticks: number, anew: boolean) {
+  G.set(0, 0, 0);
+  for (let n = 0; n < logs.n; n++) {
+    const o = logs.list[n]; if (!reach(o, leg.thigh)) continue;
+    const h = leg.thigh.elements, hip = (h[12] - o.x) * o.nx + (h[14] - o.z) * o.nz, side = hip < 0 ? -1 : 1, v = -(vx * o.nx + vz * o.nz) * side, on = ground > o.y - o.r * .3, over = on || swings && v > .006 || s[i * 3 + 1] > .03; // a boot that came down on it stands on it
+    for (const [boot, x, y, z, far] of SPOTS) {
+      B.set(x, y, z).applyMatrix4(boot ? leg.heel : leg.shin).sub(A.set(o.x, o.y, o.z)); if (Math.abs(B.x * o.ax + B.y * o.ay + B.z * o.az) > o.half + .06) continue;
+      const R = o.r + (boot ? .05 : .08) * K, u = Math.max(0, side * (B.x * o.nx + B.z * o.nz)), ahead = over && !on ? Math.max(0, u - Math.max(0, v) * 9) : u;
+      if (over) { if (ahead < R) G.y = Math.max(G.y, (Math.sqrt(R * R - ahead * ahead) - B.y) * far); }
+      else if (Math.abs(B.y) < R) { const out = (Math.sqrt(R * R - B.y * B.y) - side * (B.x * o.nx + B.z * o.nz)) * far; if (out > 0 && out > (G.x * o.nx + G.z * o.nz) * side) { G.x = o.nx * side * out; G.z = o.nz * side * out; } }
+    }
+  }
+  const l = G.length(); if (l > .55 * K) G.multiplyScalar(.55 * K / l); // no hip goes higher
+  if (towards(s, i * 3, G, anew ? 9 : .045 * ticks)) stepTo(leg, A.set(s[i * 3], s[i * 3 + 1], s[i * 3 + 2]), K);
+}
+const Q = new Quaternion(), T1 = new Matrix4(), T2 = new Matrix4(), OLD = new Matrix4(), KNEE = new Vector3(), FOOT = new Vector3();
+/** Out of a log on the side the hip is on, so that both ends of a leg agree about it. */
+function away(logs: Trunks, p: Vector3, hip: Matrix4, thick: number) {
+  G.set(0, 0, 0);
+  for (let n = 0; n < logs.n; n++) {
+    const o = logs.list[n]; if (!reach(o, hip)) continue; A.set(o.ax, o.ay, o.az); B.set(p.x - o.x, p.y - o.y, p.z - o.z); const a = B.dot(A), R = o.r + thick; if (Math.abs(a) > o.half) continue;
+    B.addScaledVector(A, -a); const in2 = R * R - B.lengthSq(); if (in2 <= 0) continue;
+    H.setFromMatrixPosition(hip); H.x -= o.x; H.y -= o.y; H.z -= o.z; H.addScaledVector(A, -H.dot(A)); H.y = Math.max(0, H.y); if (H.lengthSq() < 1e-6) continue;
+    // with the hip right over it, it is about to roll over them and neither side is the way out
+    const aside = Math.min(1, Math.max(0, Math.hypot(H.x, H.z) / R - .4) * 2.5), u = B.dot(H.normalize()), out = (Math.sqrt(u * u + in2) - u) * aside; if (out * out > G.lengthSq()) G.copy(H).multiplyScalar(out);
+  }
+  return G;
+}
+/** Turns a bone about its upper end so that what was at `from` points to `to`. */
+function turn(m: Matrix4, from: Vector3, to: Vector3) { const e = m.elements, x = e[12], y = e[13], z = e[14]; Q.setFromUnitVectors(from.normalize(), to.normalize()); m.premultiply(T1.makeRotationFromQuaternion(Q)).setPosition(x, y, z); }
+/** Someone on the ground: knee and ankle are pushed out of the log that went over them. */
+export function pushOut(thigh: Matrix4, shin: Matrix4, leg: Leg | undefined, logs: Trunks, s: Float32Array, i: number, K: number, ticks: number, anew: boolean) {
+  const most = anew ? 9 : .1 * ticks; KNEE.set(0, -.41, 0).applyMatrix4(thigh); FOOT.set(0, -.36, 0).applyMatrix4(shin);
+  const a = towards(s, 6 + i * 3, away(logs, KNEE, thigh, .08 * K), most), b = towards(s, i * 3, away(logs, FOOT, thigh, .09 * K), most); if (!a && !b) return;
+  OLD.copy(shin); H.setFromMatrixPosition(thigh); const o = 6 + i * 3;
+  B.copy(KNEE).sub(H); A.set(KNEE.x + s[o], KNEE.y + s[o + 1], KNEE.z + s[o + 2]).sub(H); turn(thigh, B, A);
+  B.copy(FOOT).sub(KNEE); A.set(0, -.41, 0).applyMatrix4(thigh); shin.setPosition(A); H.set(FOOT.x + s[i * 3], FOOT.y + s[i * 3 + 1], FOOT.z + s[i * 3 + 2]).sub(A); turn(shin, B, H);
+  if (leg) { T2.copy(shin).multiply(OLD.invert()); leg.heel.premultiply(T2); leg.toe.premultiply(T2); }
+}

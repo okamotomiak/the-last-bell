@@ -1,4 +1,4 @@
-// A warg's killing bite in three beats: the jaws close and hold, two hard shakes from the neck, then it comes away.
+// A warg's killing bite in three beats: the jaws close and hold, a second of hard shakes from the neck, then it comes away.
 // The beast is drawn first and the victim is drawn into its jaws, so everything here comes from the recording alone.
 import * as THREE from 'three';
 import { clamp } from '../../sim/math.ts';
@@ -6,21 +6,25 @@ import { POSE, frameAt, indexOf, pose, since, type Recording } from '../recordin
 import { HOLD, KEEP, WRING, fateAt, type Fate } from './gore.ts';
 
 const smooth = THREE.MathUtils.smoothstep;
-/** Side to side, -1 to 1: nothing while the jaws only hold, two jerks before it tears, one more long after. */
+/** How far below the knee and the elbow the teeth close. */
+export const SHIN = .25, WRIST = .17;
+/** Side to side, -1 to 1: nothing while the jaws only hold, then to and fro, harder and harder until it tears, and once more long after. */
 export function wring(f: Fate, tick: number) {
-  const a = tick - f.maul!.from, end = f.tick - f.maul!.from, whole = f.off ? Math.min(end, WRING) : WRING;
-  if (a < HOLD) return 0;
-  if (a < whole) return Math.sin((a - HOLD) / (WRING - HOLD) * 4 * Math.PI) * smooth(a, HOLD, HOLD + 3);
-  return .55 * Math.sin((a - whole) * .5) * Math.exp((whole - a) / 7) + .6 * Math.sin((a - whole) * .55) * Math.exp(-(((a - whole - 36) / 9) ** 2));
+  const a = tick - f.maul!.from, whole = f.off ? Math.min(f.tick - f.maul!.from, WRING) : WRING; if (a < whole) return shaken(a);
+  // a bite that slips off early lets the head swing out
+  return shaken(whole) * Math.exp((whole - a) / 4) + .55 * Math.sin((a - whole) * .5) * Math.exp((whole - a) / 7) + .6 * Math.sin((a - whole) * .55) * Math.exp(-(((a - whole - 36) / 9) ** 2));
 }
+const shaken = (a: number) => a < HOLD ? 0 : Math.sin((a - HOLD) / (WRING - HOLD) * 8 * Math.PI) * smooth(a, HOLD, HOLD + 3) * (.72 + .28 * smooth(a, HOLD, HOLD + 30));
 /** How hard it pulls, 0 to 1. */
 export const haul = (f: Fate, tick: number) => smooth(tick - f.maul!.from, 1, HOLD);
 /** How high over the ground the jaws close, and where they drag it to. */
 export function gripHeight(f: Fate, tick: number) {
-  const a = tick - f.maul!.from, p = f.maul!.part, [from, to] = p === 'head' ? [1.4, 1.12] : p === 'body' ? [1.02, .74] : p[0] === 'a' ? [.98, .72] : [.4, .5];
-  return from + (to - from) * smooth(a, 4, WRING);
+  const a = tick - f.maul!.from, p = f.maul!.part, [from, to] = p === 'head' ? [1.4, 1] : p === 'body' ? [1.02, .7] : p[0] === 'a' ? [.94, .6] : [.36, .4];
+  return from + (to - from) * smooth(a, 4, 44);
 }
 export interface Hunt { fate: Fate; /** where the victim stands */ x: number; z: number; /** how far the beast is drawn from where the battle has it: it cannot spring away from what it holds */ dx: number; dy: number; dz: number; /** 1 while nobody may jostle it */ firm: number; /** still has hold of the whole body */ holding: boolean }
+/** Ticks it takes to be back where the battle has it. */
+const LET = 40;
 const P = new Float32Array(POSE), HUNT = {} as Hunt;
 /** Whom this warg has in its jaws at a tick, or what it tore off them. The same object every time. */
 export function hunting(r: Recording, id: string, slot: number, tick: number): Hunt | undefined {
@@ -29,9 +33,9 @@ export function hunting(r: Recording, id: string, slot: number, tick: number): H
     const w = wounds[i]; if (!w.last || w.by !== id || w.how !== 'cut') continue;
     const f = fateAt(r, w.id, tick), v = indexOf(r).slot.get(w.id), m = f?.maul; if (!m || v === undefined) continue;
     const end = f.off ? f.tick : m.from + WRING; if (tick >= Math.min(m.drop, end + KEEP)) return;
-    HUNT.fate = f; HUNT.holding = tick < end; HUNT.dx = HUNT.dy = HUNT.dz = 0; HUNT.firm = smooth(tick, m.from, m.from + 6) * (1 - smooth(tick, end, end + 22));
+    HUNT.fate = f; HUNT.holding = tick < end; HUNT.dx = HUNT.dy = HUNT.dz = 0; HUNT.firm = smooth(tick, m.from, m.from + 6) * (1 - smooth(tick, end, end + LET));
     if (!pose(r, slot, m.from, frameAt(r, m.from), P)) return; const x = P[0], y = P[1], z = P[2], t = Math.min(tick, end);
-    if (pose(r, slot, t, frameAt(r, t), P)) { const k = 1 - smooth(tick, end, end + 22); HUNT.dx = (x - P[0]) * k; HUNT.dy = (y - P[1]) * k; HUNT.dz = (z - P[2]) * k; }
+    if (pose(r, slot, t, frameAt(r, t), P)) { const k = 1 - smooth(tick, end, end + LET); HUNT.dx = (x - P[0]) * k; HUNT.dy = (y - P[1]) * k; HUNT.dz = (z - P[2]) * k; }
     if (!pose(r, v, tick, frameAt(r, tick), P)) return; HUNT.x = P[0]; HUNT.z = P[2]; return HUNT;
   }
 }
@@ -41,22 +45,31 @@ export const muzzle = (dist: number, f: Fate, tick: number) => clamp(dist - .14,
 export function dragged(r: Recording, f: Fate, slot: number, tick: number) {
   const m = f.maul!, end = f.off ? f.tick : m.from + WRING, b = indexOf(r).slot.get(m.by), t = Math.min(tick, end); push.x = push.z = 0;
   if (b === undefined || !pose(r, b, m.from, frameAt(r, m.from), P)) return push; const x = P[0], z = P[2]; if (!pose(r, slot, t, frameAt(r, t), P)) return push;
-  const dx = x - P[0], dz = z - P[2], d = Math.hypot(dx, dz) || 1, slack = m.part[0] === 'l' ? .33 : m.part[0] === 'a' ? .2 : .06, gap = d - muzzle(d, f, t), by = (gap - clamp(gap, .1, slack)) * smooth(tick, m.from, m.from + 7) * (1 - smooth(tick, end, end + 45)), side = tick < end ? .1 * wring(f, tick) : 0;
+  // as they tip over, the hips go the other way from the head
+  const h = m.part === 'body' || m.part === 'head' ? 0 : .6, dx = x - P[0] + h * (P[3] * P[4] - P[6] * P[5]), dz = z - P[2] + h * (P[4] * P[5] + P[6] * P[3]), d = Math.hypot(dx, dz) || 1, [least, most] = m.part[0] === 'l' ? [.46, .52] : m.part[0] === 'a' ? [.36, .42] : [.1, .1], gap = d - muzzle(d, f, t), by = (gap - clamp(gap, least, most)) * smooth(tick, m.from, m.from + 7) * (1 - smooth(tick, end, end + 45)), side = .12 * wring(f, tick) * (1 - smooth(tick, end, end + 12));
   push.x = dx / d * by + dz / d * side; push.z = dz / d * by - dx / d * side; return push;
 }
 const spot = new Float32Array(POSE), push = { x: 0, z: 0 };
-/** Wargs crowd round one victim closer than their long bodies allow. Each is drawn a little aside of the others: a fixed function of where they all stand. */
-export function elbowRoom(r: Recording, slot: number, tick: number, fi: number, x: number, z: number) {
-  push.x = push.z = 0; const ix = indexOf(r);
+/** Wargs crowd round one victim, and run through each other after it, closer than their long bodies allow. Each is drawn a little aside of the others: a fixed
+    function of where they all stand, chest and haunches apart. Whichever has hold of someone stays and the others make room. */
+export function elbowRoom(r: Recording, slot: number, tick: number, fi: number, x: number, z: number, yaw: number, gore: boolean) {
+  let px = 0, pz = 0; const ix = indexOf(r), s = Math.sin(yaw), c = Math.cos(yaw);
   for (const b of r.bodies) {
-    if (b?.type !== 'warg' || b.animal || b.slot === slot || tick < b.born || tick >= b.died || !pose(r, b.slot, tick, fi, spot)) continue;
-    const dx = x - spot[0], dz = z - spot[2], d = Math.hypot(dx, dz); if (d > 1.15) continue;
-    const by = .5 * (1.15 - d) * (ix.down.has(b.id) && ix.down.get(b.id)! <= tick ? 1 - smooth(tick, ix.down.get(b.id)!, ix.down.get(b.id)! + 30) : 1);
-    // two on one spot still part, always the same way
-    const a = d > .02 ? Math.atan2(dx, dz) : slot > b.slot ? 1.3 : 1.3 - Math.PI; push.x += Math.sin(a) * by; push.z += Math.cos(a) * by;
+    if (b?.type !== 'warg' || b.animal || b.slot === slot || tick < b.born || tick >= b.died || !pose(r, b.slot, tick, fi, spot) || Math.abs(x - spot[0]) + Math.abs(z - spot[2]) > 4) continue;
+    const down = ix.down.get(b.id) ?? Infinity, there = tick < down ? 1 : 1 - smooth(tick, down, down + 30); let S = 2 * (spot[3] * spot[5] + spot[6] * spot[4]), C = 1 - 2 * (spot[3] * spot[3] + spot[4] * spot[4]);
+    if (!there) continue; const h = gore && tick < down ? hunting(r, b.id, b.slot, tick) : undefined, share = .5 + .5 * (h?.firm ?? 0), bx = spot[0] + (h?.dx ?? 0), bz = spot[2] + (h?.dz ?? 0), way = slot > b.slot ? 1 : -1;
+    // whoever has hold of someone faces them, whatever the battle says
+    if (h) { const to = Math.atan2(h.x - bx, h.z - bz); S += (Math.sin(to) - S) * h.firm; C += (Math.cos(to) - C) * h.firm; }
+    for (const mine of ENDS) for (const theirs of ENDS) {
+      const dx = x + s * mine - bx - S * theirs, dz = z + c * mine - bz - C * theirs, d = Math.hypot(dx, dz); if (d > ROOM) continue;
+      // two on one spot still part, always the same way, and never swap sides in a moment
+      const ox = dx + .2 * way, oz = dz + .06 * way, by = share * there * (ROOM - d) / (Math.hypot(ox, oz) || 1); px += ox * by; pz += oz * by;
+    }
   }
-  const far = Math.hypot(push.x, push.z), k = far > .42 ? .42 / far : 1; push.x *= k; push.z *= k; return push;
+  const far = Math.hypot(px, pz), k = far > .7 ? .7 / far : 1; push.x = px * k; push.z = pz * k; return push;
 }
+/** Chest and haunches, from the middle of a warg, and how far apart those of two keep. */
+const ENDS = [.4, -.45], ROOM = .66;
 const R = new THREE.Vector3(), G = new THREE.Vector3(), Y = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3();
 /** Turns a limb about its root so that the point `b` along its lower part comes to the jaws, by the bend of the knee (1) or the elbow (-1). `fore` is the way the body faces. Returns the bend. */
 export function limbInto(upper: THREE.Matrix4, a: number, b: number, target: THREE.Vector3, fore: THREE.Vector3, bend: 1 | -1, weight: number, K: number) {
@@ -69,5 +82,27 @@ export function limbInto(upper: THREE.Matrix4, a: number, b: number, target: THR
   Y.copy(G).negate(); X.negate(); Z.crossVectors(X, Y);
   goal.setFromRotationMatrix(basis.makeBasis(X, Y, Z)); upper.decompose(at, was, size); upper.compose(at, was.slerp(goal, weight), size);
   return knee * bend;
+}
+/** The neck of a warg reaches only so far, and an arm or a leg too. The rest of the way the whole body is hauled to the teeth, and when they let go it sinks back.
+    `last` keeps how far, because the jaws run off with what they tore. ponytail: a jump into the half second after that shows the body without it. */
+export function haulIn(root: THREE.Matrix4, chest: THREE.Matrix4, pelvis: number, f: Fate, jaws: THREE.Matrix4 | undefined, last: { by: THREE.Vector3; tick: number }, tick: number, K: number) {
+  const m = f.maul!, end = f.off ? f.tick : m.from + WRING, limb = m.part !== 'body' && m.part !== 'head', side = m.part[3] === 'R' ? -1 : 1;
+  if (tick < end) {
+    if (!jaws) return; R.setFromMatrixPosition(jaws);
+    if (!limb) G.set(0, m.part === 'head' ? .62 : .42, 0).applyMatrix4(chest); else if (m.part[0] === 'l') G.set(side * .105, pelvis, 0).applyMatrix4(root); else G.set(side * .25, .48, 0).applyMatrix4(chest);
+    R.sub(G); const up = clamp(R.y, limb ? 0 : -.14 * K, .1 * K), free = (!limb ? .07 : m.part[0] === 'l' ? .41 + SHIN - .01 : .27 + WRIST) * K;
+    if (limb) { const far = Math.hypot(R.x, R.z), flat = Math.sqrt(Math.max(0, free * free - R.y * R.y)); R.y = Math.min(up, Math.max(0, R.y - free)); const by = Math.max(0, far - flat) / (far || 1); R.x *= by; R.z *= by; }
+    else { R.y = up; const far = R.length(); R.multiplyScalar(Math.max(0, far - free) / (far || 1)); }
+    R.multiplyScalar(smooth(tick, m.from, m.from + 6));
+    // the body is heavy: it comes after the head that shakes it
+    const since = Math.abs(tick - last.tick); last.by.lerp(R, limb && since < 9 ? 1 - .72 ** since : 1); R.copy(last.by); last.tick = tick;
+    if (m.part[0] === 'a') {
+      // and an arm keeps the teeth out of the ribs
+      X.setFromMatrixPosition(jaws).sub(R); G.setFromMatrixPosition(chest); Y.set(0, .45, 0).applyMatrix4(chest).sub(G); Z.subVectors(X, G);
+      Z.addScaledVector(Y, -clamp(Z.dot(Y) / Y.lengthSq(), 0, 1)); const near = Z.length(), off = .18 * K; if (near < off) R.addScaledVector(Z.setY(0).normalize(), near - off);
+      last.by.copy(R);
+    }
+  } else if (Math.abs(last.tick - end) < 2.5) R.copy(last.by).multiplyScalar(1 - smooth(tick, end, end + 30)); else return;
+  root.premultiply(basis.makeTranslation(R.x, R.y, R.z)); chest.premultiply(basis);
 }
 const goal = new THREE.Quaternion(), was = new THREE.Quaternion(), basis = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3();

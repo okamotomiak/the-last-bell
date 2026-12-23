@@ -236,3 +236,19 @@ test('each boot is heard once when it comes down, and only then', () => {
   }
   assert.ok(heard('footman', 0).n <= 2, 'standing, they settle on their feet once and are quiet');
 });
+
+test('whoever walks up to a log on the ground lifts hip and knee over it, without a jerk', () => {
+  const log = { x: 0, y: .15, z: 2, ax: 1, ay: 0, az: 0, nx: 0, nz: -1, half: 1.5, r: .15 }, walk = newWalk(); Object.assign(art, { logs: { n: 1, list: [log], tick: 0, slots: [], bodies: 0 } });
+  let deep = 0, high = 0, jerk = 0; const last: Vector3[] = [], before: Vector3[] = [];
+  try {
+    for (let t = 0; t < 220; t++) {
+      walk.d = t * 1.1 / 60; at.makeTranslation(0, 0, walk.d); for (const b of art.all) b.begin(); pen.reset(); art.draw('footman', at, ANIM.move, 0, 1.1, walk, t / 60, 1 / 60, SEED, 1, 0, 0, 1, [], t);
+      for (const [i, bone] of [14, 15].entries()) {
+        const boot = slot('footman', bone), sole = new Vector3(0, 0, 0).applyMatrix4(boot);
+        for (const p of soles('footman').slice(0, 400)) { deep = Math.max(deep, .15 - Math.hypot(p.y - .15, p.z - 2)); high = Math.max(high, p.y); }
+        const v = last[i]?.clone().sub(sole); if (v && before[i] && t > 40) jerk = Math.max(jerk, v.distanceTo(before[i])); if (v) before[i] = v; last[i] = sole;
+      }
+    }
+  } finally { Object.assign(art, { logs: undefined }); }
+  assert.ok(deep < .05, `a boot goes ${deep} m into the log`); assert.ok(high > .33, `the boots only rise ${high} m`); assert.ok(jerk < .09, `${jerk} m from one tick to the next`);
+});

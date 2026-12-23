@@ -9,9 +9,10 @@ export interface Duel {
   swing?: Exchange;
   incoming?: Exchange;
   bite?: DogPose;
-  /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number;
+  /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number; /** the same for the one it goes through */ cloven?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   /** the same for the blow that is coming at them */ comes?: Exchange;
+  /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number;
   guard: number;
   reaction: number;
   facing: number;
@@ -37,6 +38,8 @@ const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'ax
 const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24);
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
 interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number }
+/** A dog is told apart from the other animals: a man has to stoop to hit one. */
+const foeOf = (b: { type?: string; animal?: string }) => b.animal === 'dog' ? 'dog' : String(b.type);
 const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);
 function look(d: Duel, yaw: number, w: number, gap: number, height: number, focus: number) {
   w += 1e-6; d.sin += Math.sin(yaw) * w; d.cos += Math.cos(yaw) * w; d.gap += gap * w; d.height += height * w; d.sum += w;
@@ -47,6 +50,7 @@ export class Duels {
   private latest = new Map<number, Exchange>();
   private next = new Map<number, Exchange>();
   private began = new Map<number, Exchange>();
+  private home = new Map<number, number>();
   private active = new Map<number, Duel>();
   private people: Near[] = [];
   clear() { this.active.clear(); }
@@ -72,6 +76,7 @@ export class Duels {
     this.latest.clear();
     this.next.clear();
     this.began.clear();
+    this.home.clear();
     const events = ix.exchanges;
     // Only one weapon and one shield per person. In a crowd, give the
     // closest contact in time priority over the next attacker's wind-up.
@@ -82,6 +87,7 @@ export class Duels {
       if (e.tick > tick) { if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
       if (e.result !== 'chop') this.latest.set(e.from, e);
+      if (e.result === 'hit') this.home.set(e.from, tick - e.tick);
     }
     // A blow that was broken off lands on nobody.
     for (const e of this.next.values()) if (e.result === 'windup') this.next.delete(e.from);
@@ -92,7 +98,8 @@ export class Duels {
     }
     for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; }
     this.stand(r, ix, tick, fi, only);
-    for (const d of this.active.values()) {
+    for (const [slot, d] of this.active) {
+      d.since = this.home.get(slot);
       d.turn = Math.max(d.weight, d.turn);
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
       d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - d.gap) * .5)) * d.turn;
@@ -111,6 +118,8 @@ export class Duels {
     if (!pose(r, e.from, tick, fi, a) || !pose(r, to, tick, fi, b)) return;
     const giant = Math.floor(a[8] + 1e-3) === ANIM.sweep, p = a[8] - (giant ? ANIM.sweep : ANIM.strike);
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
+    // Whoever the club sent flying is out of it: it was swung at where they stood.
+    if (giant && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
     const dx = b[0] - a[0], dz = b[2] - a[2], gap = Math.hypot(dx, dz);
     if (gap < .15 || gap > (giant ? 3 : 1.85) || Math.abs(b[1] - a[1]) > 1.1) return;
     const yaw = Math.atan2(dx, dz);
@@ -123,9 +132,9 @@ export class Duels {
       const attacker = this.member(e.from);
       attacker.swing = e; attacker.blow = kind;
       attacker.lands = ready ? this.next.get(e.from) : e;
-      const weight = ready ? .2 + smooth(p, 0, .3) * .8 : 1 - smooth(age, 8, 26);
+      const weight = ready ? .2 + smooth(p, 0, .3) * .8 : giant ? 1 - smooth(p, .85, 1) : 1 - smooth(age, 8, 26);
       look(attacker, yaw, weight * weight, gap, (b[1] - a[1]) * .5, weight);
-      attacker.own = weight; attacker.foe = String(dst.type);
+      attacker.own = weight; attacker.foe = foeOf(dst);
       attacker.weight = Math.max(attacker.weight, giant ? 0 : ready ? smooth(age, 0, 7) : 1 - smooth(age, 12, 25));
       return;
     }
@@ -138,7 +147,7 @@ export class Duels {
       target.guard = strength;
       target.reaction = ready ? 0 : smooth(age, 0, 6) * strength;
     }
-    if (!target.swing && strength > target.focus) target.foe = String(src.type);
+    if (!target.swing && strength > target.focus) target.foe = foeOf(src);
     // In the middle of a blow nobody spins round to one behind them.
     const spin = target.own ? 1 - target.own * (1 - smooth(-(Math.sin(yaw) * target.sin + Math.cos(yaw) * target.cos), -.2, .6)) : 1;
     look(target, yaw + Math.PI, strength * strength * spin * (1 - target.own) ** 2, gap, (a[1] - b[1]) * .5, strength);
@@ -153,7 +162,7 @@ export class Duels {
       const code = Math.floor(a[8] + 1e-3);
       if (code === ANIM.hide || code === ANIM.climb) continue;
       const p = all[n] ??= { slot: 0, home: false, type: '', x: 0, y: 0, z: 0, code: 0, live: 0 }; n++;
-      p.slot = m.slot; p.home = m.side === 'home'; p.type = String(m.type); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code;
+      p.slot = m.slot; p.home = m.side === 'home'; p.type = foeOf(m); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code;
       // They do not turn their back the moment the other one falls.
       p.live = code === ANIM.down ? 1 - smooth(tick - (ix.down.get(m.id) ?? tick), 14, 50) : 1;
     }
@@ -165,6 +174,8 @@ export class Duels {
       // Hewing at a wall or a gate, they mind that.
       const mine = this.latest.get(p.slot);
       if (p.code === ANIM.strike && !had?.swing && !(mine && tick - mine.tick < 60)) continue;
+      // A wind-up counts for the one it will land on, not for the one it was meant for, or they would turn as it lands.
+      const aim = mine?.result === 'windup' ? this.next.get(p.slot)?.to ?? mine.to : mine?.to;
       let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0, foes = 0;
       for (let j = 0; j < n; j++) {
         const q = all[j]; if (q === p || !q.live) continue;
@@ -182,7 +193,7 @@ export class Duels {
         const theirs = this.latest.get(q.slot);
         // The one they are trading blows with counts for more than one who only stands closer.
         let w = Math.exp(-2.6 * gap) * near;
-        if (mine?.to === q.slot) w *= 1 + 14 * (mine.result === 'windup' ? smooth(tick - mine.tick, -1, 10) : 1 - smooth(tick - mine.tick, 25, 85));
+        if (mine && aim === q.slot) w *= 1 + 14 * (mine.result === 'windup' ? smooth(tick - mine.tick, -1, 10) : 1 - smooth(tick - mine.tick, 25, 85));
         if (theirs?.to === p.slot) w *= 1 + 6 * (theirs.result === 'windup' ? smooth(tick - theirs.tick, -1, 14) : 1 - smooth(tick - theirs.tick, 15, 70));
         ready = Math.max(ready, near);
         s += dx / gap * w; c += dz / gap * w; sum += w; far += gap * w; high += (q.y - p.y) * w;

@@ -5,7 +5,8 @@ const s = MathUtils.smoothstep;
 
 // Signed ticks about actual contact. Before impact the recorded strike
 // fraction follows changes in cadence. Never infer a hit from a wind-up.
-export function dogPose(e: Exchange, tick: number, phase: number, gap: number, down = Infinity) {
+// `leap` is 0 for a dog that already has its opponent in reach: it bites again from where it stands.
+export function dogPose(e: Exchange, tick: number, phase: number, gap: number, down = Infinity, leap = 1) {
   const winding = e.result === 'windup';
   const t = winding ? Math.min(0, (phase - .55) * 43) : tick - e.tick;
   if (tick < e.tick || (winding ? phase <= 0 || phase > .6 : t >= 19)) return;
@@ -14,7 +15,9 @@ export function dogPose(e: Exchange, tick: number, phase: number, gap: number, d
   const near = (1 - s(gap, 1.08, 1.39)) * (1 - s(tick-down, 0, 5));
   const pulse = (a:number,b:number,c:number) => s(t,a,b) - s(t,b,c);
   const load = pulse(-23,-13,-6);
-  const spring = pulse(-13,-6,2);
+  const spring = pulse(-13,-6,2) * (.35 + .65 * leap);
+  // Long and low: the forelegs reach, the hind legs are left behind and swing in to land.
+  const trail = leap * pulse(-11,-5,3);
   const reach = s(t,-11,0) * (1 - s(t,0,10) + (hit ? near * (s(t,0,10)-s(t,11,19)) : 0));
   const hold = hit ? near * (1 - s(t,11,15)) : 0;
   // Offset the second tug on successive bites without changing the hit.
@@ -27,8 +30,8 @@ export function dogPose(e: Exchange, tick: number, phase: number, gap: number, d
   const weight = s(t,-24,-12) * (1-s(t,hit ? 13 : 3,hit ? 19 : 14));
   const twist = side * (.24 * settle - .1 * pull - .13 * recoil);
   const air = MathUtils.clamp((t+11)/14,0,1);
-  const lift = 4 * air * (1-air) * .145;
-  return { t, side, near, load, spring, reach, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift };
+  const lift = 4 * air * (1-air) * (.012 + .083 * leap);
+  return { t, side, near, load, spring, trail, leap, reach, hold, pull, step, catchFeet, settle, recoil, jaw, weight, twist, lift };
 }
 
 export type DogPose = NonNullable<ReturnType<typeof dogPose>>;

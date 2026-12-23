@@ -74,22 +74,22 @@ function bite(leap = Infinity, died = Infinity): Recording {
   for (const f of r.frames) { const xf = new Int16Array(STRIDE * 2); xf[1] = xf[STRIDE + 1] = 0.87 * QP; xf[STRIDE + 2] = QP; if (f.tick >= leap) xf[STRIDE + 8] = Math.ceil(ANIM.leap * QS / 2); Object.assign(f, { n: 2, xf }); }
   return r;
 }
-test('a bitten limb is held, shaken twice and only then torn off, or sooner when the warg goes off with it, and is dropped later', () => {
+test('a bitten limb is held, shaken for a second and only then torn off, or sooner when the warg goes off with it, and is dropped later', () => {
   const at = (r: Recording) => { let f: Fate | undefined; for (let i = 61; i < 230; i += 7) f = fateAt(r, 'a', i); return f!; };
   // whether a limb comes off is drawn from the tick and the slot: this one does
   const slow = at(bite()); assert.equal(slow.off, 'legL'); assert.equal(slow.tick, 60 + WRING); assert.equal(slow.maul!.drop, slow.tick + KEEP); assert.ok(slow.maul!.spot);
-  const off = bite(); for (const f of off.frames) if (f.tick >= 78) f.xf[STRIDE + 2] = 2 * QP;
+  const off = bite(); for (const f of off.frames) if (f.tick >= 78) f.xf[STRIDE + 2] = 2.4 * QP;
   assert.equal(at(off).tick, 78); assert.deepEqual(at(off), fateAt(off, 'a', 229), 'live and rewound agree');
   assert.ok(at(bite(Infinity, 100)).maul!.spot, 'it lets go when it is killed');
   assert.equal(goreCues(off, 0, 230).filter(c => c.name === 'sever' && c.vol > 0.5).length, 1); // the quiet ones after it are the stump
 });
 
-test('jaws hold still, then jerk both ways twice, and the beast stays by what it holds', () => {
+test('jaws hold still, then jerk both ways for a second, and the beast stays by what it holds', () => {
   const r = bite(), f = fateAt(r, 'a', 230)!, swings: number[] = [];
   for (const x of r.frames) if (x.tick > 64) x.xf[STRIDE + 2] = 1.5 * QP; // the battle has it back off at once
   for (let t = 60; t < 60 + HOLD; t++) assert.equal(wring(f, t), 0);
   for (let t = 60 + HOLD + 1, was = 0; t < 60 + WRING; t++) { const now = Math.sign(Math.round(wring(f, t) * 9)); if (now && now !== was) swings.push(was = now); }
-  assert.deepEqual(swings, [1, -1, 1, -1]);
+  assert.deepEqual(swings, [1, -1, 1, -1, 1, -1, 1, -1]); assert.ok(WRING - HOLD >= 60 && WRING - HOLD <= 72);
   const h = hunting(r, 'w', 1, 90)!; assert.ok(h.holding && Math.abs(h.dz + 0.5) < 0.01, `drawn ${h.dz} from where the battle has it`);
   // the held limb reaches the teeth exactly
   const leg = new Matrix4().makeTranslation(0, 0.85, 0), at = new Vector3(0.1, 0.42, 0.3), knee = limbInto(leg, 0.41, 0.2, at, new Vector3(0, 0, 1), 1, 1, 1);

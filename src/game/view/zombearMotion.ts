@@ -286,7 +286,7 @@ export class Climbs {
       for (let i = 0; i < 4; i++) {
         const g = p.paw[i], o = rig.limbs[i].side, home = rig.home[i], sway = .05 * Math.sin(tick * .21 + i * 1.7) * slack; rel.subVectors(feet[i], place).applyQuaternion(inv);
         const x = lerp(rel.x, home.x + o * .12, slack), y = lerp(rel.y / k, i < 2 ? .34 : .3, slack), z = lerp(rel.z, home.z + side * (i < 2 ? .3 : .22) + sway, slack);
-        g[0] = lerp(x, g[0], lie); g[1] = lerp(y, g[1], lie); g[2] = lerp(z, g[2], lie); g[3] = lerp(lerp(pads[i][0], .8, slack), g[3], lie); g[4] = lerp(lerp(pads[i][1], .6, slack), g[4], lie); g[5] = lerp(.2, g[5], lie);
+        g[0] = lerp(x, g[0], lie); g[1] = lerp(y, g[1], lie); g[2] = lerp(z, g[2], lie); g[3] = lerp(lerp(pads[i][0], .8, slack), g[3], lie); g[4] = lerp(lerp(pads[i][1], .6, slack), g[4], lie); g[5] = lerp(.2, g[5], lie); g[6] *= lie;
       }
       for (const c of CH) wall[c] *= 1 - slack * .8; wall.neck += (side > 0 ? -.3 : .2) * slack; wall.head += (side > 0 ? -.3 : .1) * slack; wall.headYaw += .3 * Math.sin(age * 5) * slack; wall.flex -= .16 * slack; wall.bend += .16 * slack; wall.jaw += .5 * slack;
       for (const c of CH) p[c] = lerp(wall[c], p[c], lie);
@@ -322,7 +322,7 @@ export class Climbs {
       q.copy(turn); inv.copy(mesh.quaternion); turn.copy(inv).slerp(q, w);
       for (const c of CH) p[c] += (wall[c] - p[c]) * w;
       place.lerpVectors(mesh.position, place, w);
-      for (let i = 0; i < 4; i++) { const g = p.paw[i], far = foot[i].distanceTo(feet[i]), u = clamp((w * 1.3 - [0, .3, .15, .3][i]), 0, 1), v = s(u, 0, 1); feet[i].lerpVectors(foot[i], feet[i], v); g[3] += (pads[i][0] - g[3]) * v; g[4] += (pads[i][1] - g[4]) * v; g[5] = .5; g[1] = Math.min(.2, far * .35) * Math.sin(Math.PI * v); }
+      for (let i = 0; i < 4; i++) { const g = p.paw[i], far = foot[i].distanceTo(feet[i]), u = clamp((w * 1.3 - [0, .3, .15, .3][i]), 0, 1), v = s(u, 0, 1); feet[i].lerpVectors(foot[i], feet[i], v); g[3] += (pads[i][0] - g[3]) * v; g[4] += (pads[i][1] - g[4]) * v; g[5] = .5; g[6] *= 1 - v; g[1] = Math.min(.2, far * .35) * Math.sin(Math.PI * v); }
     } else for (const c of CH) p[c] = wall[c];
     // It is far longer than its body in the battle: nose and rump are kept out of the wall it comes to or leaves.
     const near = over && !W.fell ? 1 - s(tick, W.end + 10, W.end + OUT) : s(tick, W.tick - IN, W.tick - 4), aft = over || W.down && d > W.down[0]; let push = 0;
@@ -335,7 +335,7 @@ export class Climbs {
     const k = squat(rig, p.y); inv.copy(turn).invert();
     for (let i = 0; i < 4; i++) {
       const g = p.paw[i], hop = w < 1 ? g[1] : 0; rel.subVectors(feet[i], place).applyQuaternion(inv);
-      g[0] = rel.x; g[1] = (rel.y + hop) / k; g[2] = rel.z; if (w >= 1) { g[3] = pads[i][0]; g[4] = pads[i][1]; g[5] = planted[i].held ? .8 : .2; }
+      g[0] = rel.x; g[1] = (rel.y + hop) / k; g[2] = rel.z; if (w >= 1) { g[3] = pads[i][0]; g[4] = pads[i][1]; g[5] = planted[i].held ? .8 : .2; g[6] = 0; }
     }
     mesh.position.copy(place); mesh.quaternion.copy(turn);
     return d;

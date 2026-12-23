@@ -11,12 +11,13 @@ const { clamp } = MathUtils, ss = MathUtils.smoothstep, TAU = Math.PI * 2;
 /** x (outward), y, z from where the paw stands at rest, heel, toes */
 type Reach = [number, number, number, number, number];
 type Shape = Partial<Record<Channel, number>> & { arms?: Reach; legs?: Reach; near?: Reach; off?: Reach };
-type Names = 'buckle' | 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'gather' | 'drive' | 'pin' | 'tug' | 'withdraw' | 'wind' | 'reach' | 'strike' | 'follow';
+type Names = 'buckle' | 'crouch' | 'spring' | 'bite' | 'brace' | 'dip' | 'flinch' | 'fold' | 'rest' | 'gather' | 'drive' | 'pin' | 'tug' | 'withdraw' | 'shove' | 'wind' | 'reach' | 'strike' | 'follow';
 export const DOG: Partial<Record<Names, Shape>> = {
   crouch: { y: -.085, z: -.07, pitch: .12, flex: .2, neck: .16, head: -.06, tail: .1, ears: .8 },
   spring: { pitch: -.24, flex: -.34, neck: -.12, head: -.02, tail: .5, ears: 1, arms: [.0, .17, .2, .75, .5], legs: [.01, .11, -.1, .85, .9] },
   bite: { y: -.03, pitch: .03, flex: -.16, neck: .12, head: .1, ears: .9, tail: .25 },
   brace: { y: -.05, z: -.05, pitch: -.13, flex: .22, neck: .1, tail: .2 },
+  shove: { y: .02, z: -.1, pitch: -.2, flex: .16, neck: -.06, head: .06, ears: .9 },
   dip: { y: -.05, pitch: .09, neck: .34, head: .3, ears: .7 },
   flinch: { y: -.045, z: -.05, x: .03, pitch: .07, flex: .2, bend: -.22, neck: .12, headYaw: -.3, headRoll: .15, ears: 1, tail: -.5, jaw: .3 },
   buckle: { y: -.07, pitch: .22, flex: .2, neck: .2, head: .3, tail: -.3, ears: .4, jaw: -.1 },
@@ -56,7 +57,7 @@ export function add(p: Pose, rig: BeastRig, shape: Shape | undefined, w: number,
 export function lift(p: Pose, rig: BeastRig, i: number, to: Reach, w: number) {
   const paw = p.paw[i], h = rig.home[i], s = rig.limbs[i].side, k = Math.min(1, w);
   paw[0] += (h.x + s * to[0] - paw[0]) * k; paw[1] += (to[1] - paw[1]) * k; paw[2] += (h.z + to[2] - paw[2]) * k;
-  paw[3] += (to[3] - paw[3]) * k; paw[4] += (to[4] - paw[4]) * k; paw[5] *= 1 - k;
+  paw[3] += (to[3] - paw[3]) * k; paw[4] += (to[4] - paw[4]) * k; paw[5] *= 1 - k; paw[6] *= 1 - k;
 }
 
 /** Standing and moving, from the footfalls. x, z and yaw say where the model stands. `busy` is 1 in the middle of a blow.
@@ -80,10 +81,10 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   p.neck += on * trot * -.07; p.head += on * trot * .02 * wave(2, .3);
   // Gallop. The back closes while all four paws are gathered under it and opens as the hind legs drive.
   const tuck = wave(1, dog ? .93 : .95), nod = wave(1, dog ? .64 : .7), reach = on * run;
-  p.flex += reach * ((dog ? .44 : .3) * tuck + (dog ? .04 : .05)); p.pitch += reach * (dog ? .1 : .13) * nod;
+  p.flex += reach * ((dog ? .56 : .3) * tuck + (dog ? .04 : .05)); p.pitch += reach * (dog ? .1 : .13) * nod;
   p.y += reach * H * ((dog ? .055 : .07) * wave(1, dog ? .97 : .02) - .03);
   p.roll += reach * .04 * wave(1, .3); p.neck += reach * ((dog ? .2 : .16) - (dog ? .11 : .1) * nod); p.head += reach * (.06 + .05 * nod); p.ears += reach * .75;
-  p.tail += on * (.12 * trot + .42 * run + run * .16 * wave(1, .2)); p.curl += on * run * .12 * wave(1, .4);
+  p.tail += on * (.12 * trot + .42 * run + run * .26 * wave(1, .2)); p.curl += on * run * .2 * wave(1, .4);
   p.tailYaw += on * (.14 * walk * wave(1, .1) + .07 * trot * wave(1, .1));
   p.slide = H * (dog ? .05 : .085) * (1 - run * .4);
   // Lean into a bend, sit back to stop, drive forward to start.
@@ -108,7 +109,7 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   p.breath = (dog ? .022 : .02) * (calm * (calmBreath * (1 - pant * .7) + pant * .55 * beat) + run * on * tuck * .8);
   p.y += calm * H * .004 * calmBreath;
 
-  const sin = Math.sin(yaw), cos = Math.cos(yaw), high = dog ? walk * .16 + trot * .2 + run * .33 : walk * .16 + trot * .16 + run * .26;
+  const sin = Math.sin(yaw), cos = Math.cos(yaw), high = dog ? walk * .16 + trot * .2 + run * .33 : walk * .16 + trot * .16 + run * .21;
   for (let k = 0; k < 4; k++) {
     const paw = p.paw[k], q = s.paw[k], dx = q.x + shift[k][0] - x, dz = q.z + shift[k][2] - z, front = k < 2;
     paw[0] = dx * cos - dz * sin; paw[2] = dx * sin + dz * cos;
@@ -118,6 +119,8 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
     const trail = front ? ss(back, .1, .5) * .75 : dog ? clamp(back * 1.15, -.32, .75) : ss(back, .08, .5) * .8;
     paw[3] = trail + early * (front ? (dog ? .75 + .5 * Math.min(1, g) : .7 + .3 * run) : dog ? .3 + .35 * run : .4) + clamp(shift[k][1] * 3, 0, .5);
     paw[4] = q.air < 0 ? clamp(shift[k][1] * 4, 0, .6) : (1 - shift[k][3]) * paw[3] * ss(q.air, 0, .2) * (1 - ss(q.air, .6, .95)) * 1.15 - (front ? .12 : .1) * ss(q.air, .7, .9) * (1 - ss(q.air, .93, 1));
+    // A planted paw keeps its heading while the body turns over it.
+    paw[6] = clamp(Math.atan2(Math.sin(q.yaw - yaw), Math.cos(q.yaw - yaw)), -.9, .9);
     // Hanging toes and claws must clear the ground, and the ball gives a little as the heel comes up.
     paw[1] += dog ? Math.max(0, .075 * Math.sin(clamp(paw[4], 0, 1.5)) - .02) : Math.max(0, .2 * Math.sin(clamp(paw[4], 0, 1.5)) - .01) + .022 * ss(paw[3], .1, .8);
     paw[5] = q.air < 0 ? .5 + .5 * Math.sin(Math.PI * q.stand) * on : .5 - .5 * Math.sin(Math.PI * q.air);

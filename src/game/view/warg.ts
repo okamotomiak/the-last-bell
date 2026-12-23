@@ -58,7 +58,7 @@ export interface Bite { at: THREE.Vector3; /** how far its head has gone to it, 
 /** Between the teeth. x runs across the jaws, from one side of the muzzle to the other. */
 export const maw = new THREE.Matrix4();
 /** Where the teeth close, seen from the head. */
-const MOUTH = new THREE.Vector3(0, -.26, .34), tooth3 = new THREE.Vector3();
+const MOUTH = new THREE.Vector3(0, -.33, .36), tooth3 = new THREE.Vector3();
 const goal = new THREE.Vector3(), neck = new THREE.Vector3(), from = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(), up = new THREE.Vector3();
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), inverse = new THREE.Matrix4(), look = new THREE.Matrix4();
 const smooth = THREE.MathUtils.smoothstep;
@@ -116,7 +116,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   if (bite) k *= smooth(goal.z / (Math.hypot(goal.x, goal.z) || 1), .25, .7); // it cannot bite behind itself
   const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) : 0), clamp(goal.z - .98, -.75, .6), k), rear = k * clamp(goal.y - .92, 0, .55);
   const breath = fallen ? 0 : Math.sin(time * 3.6 + seed * 9);
-  const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .11 * crawl * (1 - roll) - sag + .4 * rear - .05 * k * (bite?.haul ?? 0);
+  const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .11 * crawl * (1 - roll) - sag + .4 * rear - .13 * k * (bite?.haul ?? 0);
   const pitch = fallen ? .22 * Math.sin(fold * Math.PI) : leap ? -.41 * Math.cos(p * Math.PI) : .05 * crawl * Math.sin(creep * tau) + .108 * run * Math.sin(beat) + .13 * wind - .07 * lunge + .3 * stoop - 1.15 * rear - .1 * k * (bite?.haul ?? 0);
   joint(body, feet, .07 * shake * k, h, ahead, pitch, .04 * run * Math.sin(beat) + .16 * shake * k, .13 * shake * k + .05 * crawl * Math.cos(creep * tau) + (injured < 0 ? 0 : injured % 2 ? .08 : -.08));
   if (actor) actor.bone(0, body); else parts.barrel.put(body);
@@ -133,7 +133,7 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   }
   joint(maw, head, MOUTH.x, MOUTH.y, MOUTH.z);
   if (actor) actor.bone(1, head); else parts.wolf.put(head);
-  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .5, .57)) : 0, .34 * Math.max(k, carry));
+  const gape = Math.max(strike ? smooth(p, .16, .42) * (1 - smooth(p, .5, .57)) : 0, .7 * Math.max(k, carry));
   if (actor) {
     // The imported muzzle is already open. Close the jaw at rest and
     // release it just before contact, then snap back on the bite.

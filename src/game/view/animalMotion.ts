@@ -155,7 +155,13 @@ export class AnimalMotion {
           if (dog && last !== e && pose(r, to, last.tick, frameAt(r, last.tick), other) && pose(r, b.slot, last.tick, frameAt(r, last.tick), self)) gapB = Math.hypot(other[0] - self[0], other[2] - self[2]);
           if (tracked) {
             result = e.result;
-            pounce = dogPose(to === e.to ? e : { ...e, to }, tick, phase, gap, idx.down.get(target.id));
+            let leap = 1;
+            for (let j = i; j >= 0 && exchanges[j].tick > e.tick - 90; j--) if (exchanges[j].from === b.slot && exchanges[j].result === 'windup') {
+              const at = exchanges[j].tick, far = aim(exchanges, j);
+              if (pose(r, far, at, frameAt(r, at), other) && pose(r, b.slot, at, frameAt(r, at), self)) leap = s(Math.hypot(other[0] - self[0], other[2] - self[2]), .75, 1);
+              break;
+            }
+            pounce = dogPose(to === e.to ? e : { ...e, to }, tick, phase, gap, idx.down.get(target.id), leap);
             // Keep room for the muzzle between successive bites, even when
             // the two physics capsules have stopped almost touching.
             spacing = (1 - s(gap, .98, 1.38)) * (last === e && e.result === 'windup' ? s(elapsed, 0, 11) : 1) * (e.result === 'windup' ? 1 : 1 - s(elapsed, 19, 29));
@@ -222,7 +228,7 @@ export class AnimalMotion {
         const home = free + near + (front ? 0 : 1.5);
         const out = step(t, from, to); air *= 1.12;
         const inn = step(t, home, home + 5), rest = result === 'windup' ? spacing : (1 - s(gapB, .98, 1.38)) * (1 - step(t, 19.5 + i * 1.1, 24.5 + i * 1.1)), land = out * (1 - inn);
-        move(i, reach * land + room * rest * (1 - land), (t < to + .01 ? .17 : .06) * drive, (front ? .19 : .02) * (pounce?.side ?? 0) * land);
+        move(i, reach * land + room * rest * (1 - land), (t < to + .01 ? .05 + .09 * (pounce?.leap ?? 1) : .06) * drive, (front ? .19 : .02) * (pounce?.side ?? 0) * land);
       }
     }
     // The dead one keeps its head out of whoever it mauls, from its first blow until it turns away.
@@ -445,7 +451,9 @@ export class AnimalMotion {
   }
   private bite(rig: BeastRig, q: DogPose | undefined, phase: number, drive: number, active: number, pull: number, held: number, shake: number) {
     if (q) {
-      add(p, rig, DOG.crouch, (q.load + .22 * q.recoil) * drive);
+      add(p, rig, DOG.crouch, q.load * drive);
+      // It shoves itself off the leg it lets go.
+      add(p, rig, DOG.shove, q.recoil * drive);
       add(p, rig, { ...DOG.spring, arms: undefined, legs: undefined }, q.spring * (1 - q.reach * .6) * drive);
       add(p, rig, DOG.bite, q.reach * drive);
       add(p, rig, DOG.brace, q.settle * drive);
@@ -458,6 +466,8 @@ export class AnimalMotion {
       for (let i = 0; i < 4; i++) {
         const h = Math.min(1, p.paw[i][1] / .15) * q.spring * drive;
         p.paw[i][3] += (i < 2 ? .5 : .55) * h; p.paw[i][4] += .5 * h; p.paw[i][2] += (i < 2 ? .09 : -.07) * h;
+        const far = q.trail * drive;
+        p.paw[i][2] += (i < 2 ? .1 : -.24) * far; if (i > 1) { p.paw[i][3] += .5 * far; p.paw[i][1] += .05 * far; }
       }
     } else add(p, rig, DOG.crouch, s(phase, 0, .29) * (1 - s(phase, .29, .51)) * active);
     const w = Math.max(pull, held * .4);
