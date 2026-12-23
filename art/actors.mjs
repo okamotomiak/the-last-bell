@@ -11,6 +11,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { MeshoptSimplifier as simplify } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { read } from './tripo-source.mjs';
+import { elf } from './elf.mjs';
 import fs from 'fs';
 import * as T from 'three';
 const folder = process.argv[2];
@@ -40,7 +41,11 @@ function raw(name) {
   }
   let [{ p, idx, uv, tex }] = read(path.join(folder, name === 'zombie' ? 'LastBell-Zombie.glb' : name + '.glb'));
   let points = [];
-  for (let i = 0; i < p.length; i += 3) points.push([-p[i + 2], p[i + 1] + 0.5, p[i]]);
+  // The reinforcements stand on their own ground plane. The first cast was centred on the hips.
+  const lift = Math.min(...p.filter((_, i) => i % 3 === 1)) > -0.1 ? 0 : 0.5;
+  for (let i = 0; i < p.length; i += 3) points.push([-p[i + 2], p[i + 1] + lift, p[i]]);
+  // This one faces +z already.
+  if (name === 'griffinKnight') points = points.map(([x, y, z]) => [z, y, -x]);
   return { points, idx, uv, tex };
 }
 
@@ -212,6 +217,7 @@ async function wolf() {
 // Fit the shoulders, elbows, knees and grips to each body's own arm span.
 // Inverse binds scale the chains to meet the existing weapon and foot sockets.
 function man(name) {
+  if (name === 'griffinKnight') return elf(raw(name), rest, simplify);
   let { points, idx, uv, tex } = raw(name);
   const troll = name === 'troll',
     dead = name === 'zombie',
@@ -450,6 +456,6 @@ async function save(name) {
 }
 
 for (let name of names) {
-  if (!/^[a-z]+$/.test(name)) throw Error('Unexpected unit name');
+  if (!/^[a-zA-Z]+$/.test(name)) throw Error('Unexpected unit name');
   await save(name);
 }
