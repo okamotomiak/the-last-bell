@@ -18,7 +18,7 @@ for (const yard of ['duel-yard', 'horde-yard'] as const) test(`${yard}: the dyin
     const w = await watch(r, who); w.painter.people.gore = true; let least = 9, upright = false;
     for (let t = down - 20; t < down + 75; t++) {
       const d = w.see(t); if (!d || t <= down) continue; const low = Math.min(...d.knees.map(k => k.y), ...d.boots.map(b => b.y)), up = d.chest.elements[5]; if (t === down + 1) upright = d.hips.y > .6;
-      assert.ok(low > -.075, `${who} is ${low.toFixed(2)} m in the ground at ${t}`); if (!upright) continue;
+      assert.ok(low > -.075, `${who} is ${low.toFixed(2)} m in the ground at ${t}`); for (const h of d.hands) assert.ok(h.y > -.05, `${who} has a hand ${h.y.toFixed(2)} m in the ground at ${t}`); if (!upright) continue;
       assert.ok(d.hips.y - least < .16, `${who} comes up ${(d.hips.y - least).toFixed(2)} m again at ${t}`); least = Math.min(least, d.hips.y);
       // half a second after the blow he no longer holds his back up
       if (t === down + 30) deaths++; if (t >= down + 30 && up / Math.hypot(d.chest.elements[4], up, d.chest.elements[6]) > .97) stiff++;
@@ -49,4 +49,18 @@ test('whoever is knocked over alive sits down on giving knees, he does not fall 
     }
   }
   assert.ok(falls > 0, 'nobody was knocked over');
+});
+test('whoever gets up again after a fall comes up bit by bit, not in the tick he is upright', async () => {
+  const { id, bp, scenario } = JSON.parse(readFileSync(new URL('./orc-yard.json', import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+  for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free(); const ix = indexOf(r), out = new Float32Array(POSE); let rises = 0;
+  for (const b of r.bodies) {
+    if (b?.kind !== 'unit') continue; const down = ix.down.get(b.id) ?? 960; let low = false;
+    for (let t = 1; t < Math.min(down, 960) - 1; t++) {
+      if (!pose(r, b.slot, t, frameAt(r, t), out)) continue; const up = 1 - 2 * (out[3] ** 2 + out[5] ** 2); if (up < .6) low = true; if (!low || up < .84) continue; low = false;
+      const w = await watch(r, b.id), y = [-2, -1, 0, 1].map(s => w.see(t + s)?.hips.y ?? NaN); w.painter.dispose(); if (y.some(isNaN)) continue; rises++;
+      // The body itself comes up fast, but it must not make a last leap as his boots take over.
+      const leap = Math.max(...[1, 2].map(i => Math.abs(y[i + 1] - 2 * y[i] + y[i - 1]))); if (process.env.SHOW) console.log(b.id, t, leap.toFixed(3)); assert.ok(leap < .1, `${b.id} leaps ${leap.toFixed(2)} m at ${t}`);
+    }
+  }
+  assert.ok(rises > 0, 'nobody got up');
 });
