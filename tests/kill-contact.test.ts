@@ -596,3 +596,9 @@ test('a drop of blood on the ground is part of the stain a quarter of a second a
   const sizes: number[] = [], fx = Object.assign(Object.create(Particles.prototype), { density: 1, gore: true, fragments: 0, put(_k: number, _x: number, y: number, _z: number, _s: number, _c: unknown, alpha: number) { if (y < .1) sizes.push(alpha); } });
   fx.chips([0, .3, 0], .4, 7, 40, cBLOOD, 1, .03); assert.ok(sizes.length > 5); sizes.length = 0; fx.fragments = 0; fx.chips([0, .3, 0], .8, 7, 40, cBLOOD, 1, .03); assert.equal(sizes.length, 0, `${sizes.length} still lie there`);
 });
+test('the jaws throw an arm a hand and a half to either side before it comes off, and the dust at the edge of a deck is a few small puffs', () => {
+  const { r, t: T, f } = when(bitten('armL'), f => f.off === 'armL'); let left = 0, right = 0; for (let t = T; t < f.tick; t++) { const x = teeth(r, f, t)![0]; left = Math.min(left, x); right = Math.max(right, x); }
+  assert.ok(right - left > .48, `it is thrown ${right - left} m from side to side`);
+  const deck = when(hung, f => f.flat).r, land = indexOf(deck).thumps.findLast(t => t.slot === 1)!; let big = 0; const fx = Object.assign(Object.create(Particles.prototype), { density: 1, buf: new Float32Array(16), chips() { }, dust(_p: number[], _s: number, _k: number, n: number, _c: unknown, _v: number, size: number, alpha: number) { big = Math.max(big, n * size * alpha); } }) as { rim(r: Recording, l: unknown, t: number): void };
+  fx.rim(deck, land, land.tick + 6); assert.ok(big > 0 && big < .5, `${big}`);
+});
