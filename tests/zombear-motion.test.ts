@@ -9,6 +9,7 @@ import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recordin
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
 import { BEAR_LANDS } from '../src/game/view/deaths.ts';
 import { sole } from '../src/game/view/contact.ts';
+import { Particles } from '../src/game/view/particles.ts';
 import { ANIM, QP } from '../src/sim/tune.ts';
 
 /** One bear after one person, with a wall of stones between them when there are courses, or with the person up on it. */
@@ -174,6 +175,8 @@ test('it swims with its head and back out and its paws under, without a jump, an
     if (t > into + 40 && t < out - 5) { assert.ok(now[4].y > -.35, `head at ${now[4].y.toFixed(2)}, tick ${t}`); for (const p of now.slice(0, 4)) assert.ok(p.y < -.35 && p.y > -1.75, `paw at ${p.y.toFixed(2)}, tick ${t}`); }
   }
   assert.ok(jump < .35, `${jump.toFixed(2)} m in one tick`);
+  const fx = Object.assign(Object.create(Particles.prototype), { reduced: false, ripples: new Float32Array(16), rippleCount: 0 }), ripples = (t: number): number[] => { fx.rippleCount = 0; fx.wakes(r, t); return [...fx.ripples.slice(0, 4 * fx.rippleCount)]; }, wake = ripples(into + 90); // no stroke has splashed for 1.3 s
+  assert.ok(wake.length >= 8, 'the water is smooth between its strokes'); ripples(into + 10); assert.deepEqual(ripples(into + 90), wake); assert.equal(ripples(out + 90).length, 0, 'none on land');
   for (const [t, want] of [...seen].reverse()) { v.draw(t, new AnimalMotion()); bones().flatMap(p => p.toArray()).forEach((q, i) => assert.ok(Math.abs(q - want[i]) < 1e-3, `tick ${t}`)); }
 });
 
