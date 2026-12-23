@@ -129,7 +129,7 @@ export class Bent {
   /** The leg has just gone: the hips drop to that side at once, over the knee that is left, and both hands go out to meet the ground. */
   private drop(o: Broken, gone: (l: Limb) => boolean) {
     const t = legless(o.off, o.fell) * HZ, k = smooth(t, 0, 24), hands = smooth(t, 12, 46), L = gone('legL'), R = gone('legR'), s = L === R ? 0 : L ? 1 : -1, feet = this.feet(), P0 = this.b.Pelvis;
-    P0.position.x += s * .2 * k; P0.position.y -= .5 * k * (1 - lying(o.off, o.fell)); this.add('Pelvis', .22 * k, 0, -s * .36 * k); this.add('Ribcage', .08 * k, -s * .25 * k, s * .12 * k);
+    P0.position.x += s * .3 * k; P0.position.y -= .5 * k * (1 - lying(o.off, o.fell)); this.add('Pelvis', .16 * k, 0, -s * .5 * k); this.add('Ribcage', .08 * k, -s * .3 * k, s * .04 * k);
     this.root.updateMatrixWorld(true); this.plant(feet, k, (['L', 'R'] as const).filter(k => !gone(`leg${k}`)));
     this.root.updateMatrixWorld(true); for (const [k, s] of [['L', 1], ['R', -1]] as const) if (!gone(`arm${k}`)) { // exactly where the crawl will want its fists
       this.reach(`${k}Upper`, `${k}Elbow`, `${k}Fist`, P.set(s * OUT, FIST, REST).multiplyScalar(S).applyQuaternion(this.root.quaternion).add(this.root.position), W0.set(s * .75, .8, -.6).applyQuaternion(this.root.quaternion), hands); this.level(`${k}Fist`, hands, .25);
@@ -159,7 +159,7 @@ export class Bent {
       }
       if (grab && one && k === arms[0]) { x = s * lerp(lerp(OUT, 1.42, wind), -.18, hit); y += .75 * wind; z = lerp(lerp(REST, .5, wind), 1.5, hit); }
       // both arms open wide and clap shut on whoever is there, one a little behind the other, and squeeze
-      else if (grab) { const lag = mine ? 0 : .03, open = smooth(u, .02 + lag, at - .27) * (1 - smooth(u, at - .26, at)), shut = smooth(u, at - .26 + lag * .5, at + lag) * (1 - smooth(u, .8, 1)); x = s * (lerp(lerp(OUT, 1.45, open), .42, shut) - .05 * shut * Math.sin(u * 60)); y += (mine ? .5 : .3) * open + .3 * shut; z = lerp(lerp(REST, .9, open), 1.46, shut); }
+      else if (grab) { const lag = mine ? 0 : .03, open = smooth(u, .02 + lag, at - .27) * (1 - smooth(u, at - .26, at)), shut = smooth(u, at - .26 + lag * .5, at + lag) * (1 - smooth(u, .8, 1)); x = s * (lerp(lerp(OUT, 1.45, open), .42, shut) - .05 * shut * Math.sin(u * 60)); y += (mine ? .5 : .3) * open + .3 * shut; z = lerp(lerp(REST, .9, open), 1.46, shut) - .24 * smooth(u, at, at + .13) * shut; } // and drag it in
       put(now, lerp(x, s * 1.78, dead), lerp(y, .2, dead), lerp(z, .95, dead));
     }
   }

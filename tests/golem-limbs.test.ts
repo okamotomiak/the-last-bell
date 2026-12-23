@@ -187,3 +187,8 @@ test('a leg missing in the picture before never moves the feet of a golem that h
   show(400, 0, {}); const cold = sole(); show(400, 0, { off: off(['legR'], 9), aux: CRAWL + .3 }); const after = sole();
   assert.ok(after.distanceTo(cold) < 1e-4, `the foot is ${after.distanceTo(cold).toFixed(2)} m off after a jump back`);
 });
+test('it goes down over the leg that is gone, and drags in what it has grabbed', () => {
+  for (const [limb, s] of [['legL', 1], ['legR', -1]] as const) { const x = (t: number) => { show(t, 0, { off: off([limb], t / 60), aux: GOLEM_POSE.crash + t / ACT.crash * .999 }); return bone('Brow').x * s; }; const from = x(1); assert.ok(x(26) - from > .95, `${limb}: its head goes ${(x(26) - from).toFixed(2)} m that way`); }
+  const fists = (u: number) => { show(0, 0, { off: off(['legL'], 20), aux: GOLEM_POSE.grab + u }); return (bone('LFist').z + bone('RFist').z) / 2; }, hit = fists(CONTACT.grab + .03);
+  assert.ok(hit - fists(.74) > .25, `pulled ${(hit - fists(.74)).toFixed(2)} m`);
+});
