@@ -436,7 +436,7 @@ raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Morale', 
   steps: ['It sinks its claws into the wall and goes straight up.', 'If its prey is up there it runs along the top. If not, it climbs down inside, head first.', 'It bites and swipes, and knocks people off their feet.'],
   good: ['A high wall with nobody behind it', 'Archers left alone on a tower'],
   bad: ['Shoot it on the open ground, because it has little health for its size', 'Strike it on the wall. It can lose its grip, and the fall hurts it', 'Keep guards or a knight beside your archers'], also: ['zombie', 'guard', 'snare'],
-  know: { text: 'Living bears climb too. American black bears have short curved claws that let them go up a tree trunk quickly.', source: 'Animal Diversity Web, Ursus americanus', url: 'https://animaldiversity.org/accounts/Ursus_americanus/' },
+  know: { text: 'Living bears climb too. American black bears go up trees to feed, to escape enemies and even to sleep through the winter.', source: 'Wikipedia, American black bear', url: 'https://en.wikipedia.org/wiki/American_black_bear' },
 });
 raider('orc', [['Army', 'Fantasy']], {
   what: 'A quick fighter with tusks and an axe. Human soldiers follow close behind.',

@@ -139,3 +139,49 @@ test('it joins the zombies from the fourth wave and the zombies pay for it', () 
     assert.equal(creatures('fantasy', n, level, village).zombear, undefined);
   }
 });
+
+test('it climbs a wall as high as the game lets anybody build', () => {
+  const bp = D('timber', stones(16), 'mortar'); man(bp, 'mason', 0, -6); const { s, u } = scene(bp, 0, 4, { terrain: [-1, 1].map(k => ({ c: [k * 7, 5, -2.4], h: [3.6, 5, 1] })) }); // cliffs on both sides, higher still
+  try {
+    let top = 0; run(s, 1500, () => { top = Math.max(top, s.units.feet(u)); return u.state === 'fight'; });
+    assert.ok(top > 7, `only got ${top.toFixed(1)} m up`); assert.equal(u.state, 'fight'); assert.ok(u.z < -3);
+  } finally { s.free(); }
+});
+
+test('nobody is out of its reach on a deck', () => {
+  const bp = D('timber', [['post', -1.05, -.3], ['post', 1.05, -.3], ['post', -1.05, .3], ['post', 1.05, .3], ['plank', 0, 0]]); man(bp, 'archer', 0, 0, 2.55); const { s, u } = scene(bp, 0, 6);
+  try {
+    const a = s.units.find('archer-1')!; assert.ok(s.units.feet(a) > 1.5);
+    run(s, 700, () => u.state === 'fight'); assert.equal(u.state, 'fight', String(s.units.feet(u))); assert.equal(u.mem.prey, a.id);
+  } finally { s.free(); }
+});
+
+test('it leaves the pile of the zombies alone, and they build the same one without it', () => {
+  const piles = (bear: boolean) => {
+    const bp = D('timber', posts()); man(bp, 'mason', 0, -6); const s = new Simulation(RAPIER, bp, yard([{ type: 'zombie', count: 14, t: 0 }, ...(bear ? [{ type: 'zombear' as const, count: 1, t: 3 }] : [])], { duration: 200 }));
+    let most = 0, mine = 0, over = 0;
+    run(s, 1500, () => {
+      const heap = (s.units as unknown as { horde?: { piles: { base: Person[] }[] } }).horde?.piles ?? []; most = Math.max(most, ...heap.map(p => p.base.length)); if (heap.some(p => p.base.some(u => u.type === 'zombear'))) mine++;
+      over = Math.max(over, s.units.raiders.filter(u => u.type === 'zombie' && u.climb).length); return false;
+    });
+    s.free(); return { most, mine, over };
+  };
+  const [with1, without] = [piles(true), piles(false)]; assert.equal(with1.mine, 0); assert.ok(without.most > 2 && without.over); assert.ok(with1.most >= without.most - 2 && with1.over, JSON.stringify([with1, without]));
+});
+
+test('defenders shoot the bear before the dead beside it', () => {
+  const bp = D('timber', []); man(bp, 'archer', 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 }));
+  try {
+    run(s, 95); s.units.recruit('zombie', -1.5, 5); const u = s.units.recruit('zombear', 1.5, 6.5); let shot = ''; const loose = s.shots.loose.bind(s.shots);
+    s.shots.loose = ((...k: Parameters<typeof loose>) => { shot ||= String(s.units.find('archer-1')!.mem.foe ?? 'fired'); return loose(...k); }) as typeof loose; run(s, 400, () => u.hp < u.maxHp); assert.ok(shot); assert.ok(u.hp < u.maxHp);
+  } finally { s.free(); }
+});
+
+test('it dies in a pit or in fire like anybody else', () => {
+  for (const how of ['burn', 'spike'] as const) { const { s, u } = scene(D('timber', []), 0, 4); try { for (let i = 0; i < 6; i++) s.units.hurt(u, 1, 'x', 'Test', how); assert.equal(u.state, 'down'); } finally { s.free(); } }
+});
+
+test('a recording that starts halfway up still knows the climb', () => {
+  const { s, u } = hanging();
+  try { s.restart(); const d = s.drain(), e = d.events.find(e => e.id === u.id && e.claws); assert.ok(e, 'the new recording does not say where its claws are'); assert.deepEqual(e.claws!.legs, link(u)!.legs); } finally { s.free(); }
+});
