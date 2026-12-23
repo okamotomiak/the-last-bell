@@ -198,3 +198,9 @@ test('as its platform tips a rider slides down the boards and goes over with it,
   const [x0, a0] = at(92), [x1, a1, board] = at(90 + 48); if (process.env.SHOW) console.log('slides', (x1 - x0).toFixed(2), 'leans', a1.toFixed(0), 'board', board.toFixed(0));
   assert.ok(a0 < 2, 'he leans before it tips'); assert.ok(a1 > board * .45, `he leans ${a1.toFixed(0)} degrees on boards at ${board.toFixed(0)}`); assert.ok(x1 - x0 > .8, `he slides ${(x1 - x0).toFixed(2)} m`);
 });
+
+test('when the wall stops it its tail comes on after it, and whips up and round', async () => {
+  const s = await doing('ram'), lands = 120 + LANDS * DEED.ram, x: number[] = [], y: number[] = []; for (let t = lands + 2; t < lands + 40; t++) { s.draw(Math.round(t)); const p = s.joint('tail4').sub(s.joint('pelvis')); x.push(p.x); y.push(p.y); }
+  const wide = Math.max(...x) - Math.min(...x), high = Math.max(...y) - y[0]; if (process.env.SHOW) console.log('whips', wide.toFixed(2), 'round', high.toFixed(2), 'up');
+  assert.ok(wide > .55, `it whips ${wide.toFixed(2)} m round`); assert.ok(high > .45, `and ${high.toFixed(2)} m up`);
+});

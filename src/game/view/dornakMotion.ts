@@ -70,7 +70,8 @@ function act(rig: BeastRig, k: Deed, u: number, w: number, side: number) {
       p.flex += w * .15 * ring(.05, 16, 5); p.pitch -= w * .05 * ring(.07, 15, 4.5); p.y += w * .05 * ring(.05, 19, 5);
       // then it shakes the blow out of its skull, slower and slower
       const shake = w * swell(q, .38, .55, .62, 1.02) * Math.sin((q - .38) * 19); p.headRoll += .3 * shake; p.headYaw += .16 * shake; p.neckYaw += .09 * shake; p.jaw += .3 * shake;
-      p.tail += w * .24 * ring(.16, 12, 3.5); p.curl -= w * .2 * ring(.24, 12, 3.5);
+      // The tail comes on after everything else and whips, up and round, the tip last.
+      p.tail -= w * .7 * ring(.05, 11, 4); p.curl -= w * .4 * ring(.13, 11, 4); p.tailYaw += w * side * .7 * ring(.08, 9, 2.8);
     }
   } else if (k === 'toss') {
     // Down to one side, up and across with the whole neck behind it.
