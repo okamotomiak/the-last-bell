@@ -121,9 +121,10 @@ W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
 ears = np.minimum(1, W[:, col('earL')]+W[:, col('earR')])
 if dornak:
     # Skull, tusks and brow plate are one hard piece. The snout bends off the end of it.
-    skull = ss(z, .335, .375)
+    # The forefoot it had put forward stands right below, and is no part of either.
+    skull = ss(z, .335, .375)*ss(h, .07, .1)
     give('head', skull*(1-ears*.8))
-    give('jaw', ss(z+(.2-h)*.25, .43, .478))
+    give('jaw', ss(z+(.2-h)*.25, .43, .478)*ss(h, .07, .1))
     # The saddle keeps its shape across the back.
     saddle = ss(z, -.03, .0)*(1-ss(z, .14, .18))*ss(h, .24, .3)
     give('spine2', saddle*.85)

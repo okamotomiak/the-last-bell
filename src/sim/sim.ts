@@ -18,7 +18,7 @@ import { trackFor, type Track } from './railCrossing.ts';
 import { Nav, type Solid } from './nav.ts';
 import { lineRating, lineStress } from './cablePhysics.ts';
 import { AFTERMATH, ENGINE, HZ, LOST, QP, QQ, QS, SAMPLE, SETTLE, STRIDE, TUNE, tickOf, timeOf, type AimNote, type AgentNote, type BodyKind, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent, type SimOptions, type Tune } from './tune.ts';
-import { LEAST } from './golem.ts';
+import { LEAST, vast as colossal } from './golem.ts';
 import { Units } from './units.ts';
 import { Engines } from './engines.ts';
 import {Mechanisms} from './mechanisms.ts';
@@ -884,7 +884,7 @@ export class Simulation {
         const axis = rot(this.rotation(x), x.kind === 'stone' ? [1, 0, 0] : [0, 1, 0]), along = Math.abs(dir[0] * axis[0] + dir[1] * axis[1] + dir[2] * axis[2]), perp = x.kind === 'log' ? Math.sqrt(Math.max(0, 1 - along * along)) * 0.95 + 0.05 : 1;
         if (y) x.press[from] += was * perp;
         const motion = x.kind === 'unit' && y && this.loads.get(y);
-        if (y && motion && J >= (x.type === 'golem' ? LEAST : (x.mass ?? 0) * this.T.balance) && J > (this.pieceHits.get(x)?.J ?? 0)) {
+        if (y && motion && J >= (colossal(x) ? LEAST : (x.mass ?? 0) * this.T.balance) && J > (this.pieceHits.get(x)?.J ?? 0)) {
           const at = this.contactAt(x, y), [rx, ry, rz] = sub(at, this.pos(y)), [wx, wy, wz] = motion.spin;
           // A swinging beam's end moves faster than its centre. A brush along
           // the surface or a person walking into a still prop isn't a strike.
@@ -1196,7 +1196,7 @@ export class Simulation {
     n.crowd.fill(0);
     for (const r of this.units.list) { if (r.b.gone || r.state === 'down') continue; const p = r.b.rb.translation(), c = n.cell(p.x, p.z); if (c < 0) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = c + dj * n.w + di; if (m >= 0 && m < n.n) n.crowd[m] += 0.35; } }
     const first = !n.giants && this.units.list.some(u => u.type === 'troll'); if (first) n.giants = true;
-    const vast = !n.colossi && this.units.list.some(u => u.type === 'golem'); if (vast) n.colossi = true;
+    const vast = !n.colossi && this.units.list.some(colossal); if (vast) n.colossi = true;
     if (n.rebuild(solids, this.tick) || first || vast) this.navChangedAt = this.tick;
   }
 

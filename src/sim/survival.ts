@@ -1,6 +1,7 @@
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
-import { creatures, readArmy, type Army } from './armies.ts';
+import { creatures, readArmy, withDornaks, type Army } from './armies.ts';
 import { hash } from './math.ts';
+import { ALONE } from './dornak.ts';
 import { cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   type Blueprint, type Box, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { readScars } from './wounds.ts';
@@ -45,7 +46,7 @@ function answered(people: Wave['people'], r: Rival, wave: number): Wave['people'
   if (!out.captain) swap('captain'); for (let i = 0; i < 2 + Math.ceil(wave / 4); i++) swap(want);
   return out;
 }
-const RAIDER = /^(footman|axeman|shield|ladder|ladderman|bowman|captain|crew)-/;
+const RAIDER = /^(dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|crew)-/;
 
 /** Pay for holding a wave. Parsing a save checks against the same sum. */
 /** Sieges begun before prices rose were paid at rate 1, and still open. */
@@ -58,7 +59,7 @@ export function newSurvival(difficulty: Difficulty, seed: number, army: Army = '
 }
 
 type Engine = EngineSpec['type'];
-type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'warg'>;
+type Troop = Exclude<RaiderType, 'crew' | 'torch' | 'zombie' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'warg'>;
 interface Wave { people: Partial<Record<Troop, number>>; engines: Engine[]; warning: string; weather?: Weather }
 const waves: Wave[] = [
   { people: { footman: 8 }, engines: [], warning: 'Footmen can slip through either side passage.' },
@@ -120,6 +121,11 @@ function deployment(types: Engine[], s: SurvivalState): EngineSpec[] {
   });
 }
 
+/** The same wave with a Dornak in it, which the wave pays for. */
+function carried(w: Wave, n: number): { dornaks: number; w: Wave } {
+  const { people: { dornak: dornaks = 0, ...people }, engines } = withDornaks(w.people, w.engines, n, { ...troopPoints, ...Object.fromEntries(Object.entries(equipment).map(([k, e]) => [k, e.points])) });
+  return !dornaks ? { dornaks, w } : { dornaks, w: { ...w, people, engines, warning: 'A Dornak is carrying three bowmen to your wall. Its scales turn arrows. Aim the siege engines at it, or bring down its riders and it walks home.' } };
+}
 function groupsFor(people: Wave['people'], difficulty: Difficulty, crew: number): Group[] {
   const entries = (Object.entries(people) as [Troop, number][]).sort(([a], [b]) => Number(b === 'shield') - Number(a === 'shield')), total = entries.reduce((sum, [, n]) => sum + n, 0);
   const target = Math.min(45 - crew, Math.round(total * { easy: 0.7, normal: 1, hard: 1.3 }[difficulty]));
@@ -152,7 +158,7 @@ export function lodging(s: SurvivalState): { room: number; more: number | null }
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
 export function survivalScenario(s: SurvivalState): Scenario {
-  const w = waves[s.wave - 1] ?? endless(s.seed, s.wave), last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
+  const plain = waves[s.wave - 1] ?? endless(s.seed, s.wave), { dornaks, w } = (s.army ?? 'classic') === 'classic' ? carried(plain, s.wave) : { dornaks: 0, w: plain }, last = w.engines.findLastIndex(k => k === 'trebuchet' || k === 'catapult' || k === 'ballista');
   // easy: the big waves come with one thrower fewer, since stray stones at the bell are the hardest thing to answer
   const army = s.army ?? 'classic';
   const horde = army === 'classic' ? null : creatures(army, s.wave, s.difficulty, false);
@@ -168,6 +174,7 @@ export function survivalScenario(s: SurvivalState): Scenario {
     if (s.rival.by === 'traps' && g.type !== 'footman') g.t += 5;
     if (s.rival.by && s.rival.side && g.type === ANSWER[s.rival.by]) g.from = s.rival.side === 'left' ? 'right' : 'left';
   }
+  if (dornaks) groups.unshift({ type: 'dornak', count: dornaks, t: 0 });
   return { id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'zombies' ? 'The dead climb over each other. Break the crowd at the foot of your wall.' :
       army === 'fantasy' ? horde?.golem ? 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : w.warning, seed: s.seed,
     crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: [...KINDS], units: [...UNIT_KINDS],
@@ -184,7 +191,8 @@ export function preview(s: SurvivalState) {
     counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
     counts.set('crew member', (counts.get('crew member') ?? 0) + e.crew!);
   }
-  const names: Record<string, string> = { ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer' };
+  if (counts.has('dornak')) counts.set('rider', 3 * counts.get('dornak')!);
+  const names: Record<string, string> = { dornak: 'Dornak', ladder: 'ladder carrier', tower: 'siege tower', shield: 'shield bearer' };
   const list = Array.from(counts, ([type, n]) => {
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');
@@ -213,7 +221,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   let intact = result.frameIntact ?? true;
   for (const e of events) {
     if (e.tick > tick) continue;
-    if (e.type === 'down' && RAIDER.test(e.id)) down.add(e.id);
+    if ((e.type === 'down' && RAIDER.test(e.id)) || (e.type === 'retreat' && e.id.startsWith('dornak-') && e.inferred === ALONE)) down.add(e.id); // a Dornak that lost its riders is beaten, one that let them down is not
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }

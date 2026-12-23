@@ -43,3 +43,20 @@ export function horde(army: Exclude<Army, 'classic'>, n: number, level: 'easy' |
   }
   return { people, left };
 }
+
+/** What a Dornak costs a classic wave, its three bowmen included. */
+export const DORNAK_PRICE = 50;
+/** One comes with every third classic wave from the ninth, and two together only from the twenty-fourth. */
+export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
+/** Makes room for them in a wave that is already made up: the engine nearest in price stays at home, then troops, the commonest first. */
+export function withDornaks<E extends string>(people: Partial<Record<RaiderType, number>>, engines: E[], n: number, worth: Partial<Record<string, number>>) {
+  // a wave too small to pay for one and still be a wave comes without
+  const purse = Object.entries(people).reduce((s, [k, c]) => s + worth[k]! * c!, 0) + engines.reduce((s, e) => s + worth[e]!, 0), count = Math.min(dornaksIn(n), Math.floor(purse / DORNAK_PRICE / 1.4)); if (!count) return { people, engines };
+  const folk = { ...people }, left = [...engines];
+  for (let i = 0; i < count; i++) {
+    let owed = DORNAK_PRICE; const best = left.reduce((a, e, j) => a < 0 || Math.abs(worth[e]! - 22) < Math.abs(worth[left[a]]! - 22) ? j : a, -1);
+    if (best >= 0) owed -= worth[left.splice(best, 1)[0]]!;
+    while (owed > 0) { const k = (Object.keys(folk) as RaiderType[]).filter(k => k !== 'captain' && folk[k]! > 1).sort((a, b) => folk[b]! - folk[a]!)[0]; if (!k) break; folk[k]!--; owed -= worth[k]!; }
+  }
+  return { people: { dornak: count, ...folk }, engines: left };
+}

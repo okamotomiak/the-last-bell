@@ -149,7 +149,7 @@ export class BearCombat {
         us.note(b,'fight','Holding down '+us.name(p));
       }else{
         const force=brace?1.5:heavy?2.45:3.45;
-        if(p.type!=='golem')impulse(p,x*force,z*force);
+        if(p.type!=='golem'&&p.type!=='dornak')impulse(p,x*force,z*force);
         us.hurt(p,brace?2:3,b.id,(charge?'Charged by ':'Struck by ')+us.name(b),'cut');
         if(p.hp>0 && !brace && p.size<2)us.topple(p,'Knocked over by '+us.name(b),b.id);
       }

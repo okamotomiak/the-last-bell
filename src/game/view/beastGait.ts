@@ -15,15 +15,17 @@ const BEATS: Record<Beast, number[][]> = {
   // Gallop: round the body, hind, hind, fore, fore, then all four in the air.
   dog: [[.23, .73, 0, .5], [.5, .985, 0, .5], [.56, .43, 0, .12]],
   bear: [[.24, .74, 0, .5], [.24, .74, 0, .5], [.62, .46, 0, .15]],
+  // However fast it goes, it walks. It is far too heavy to leave the ground.
+  dornak: [[.25, .75, 0, .5], [.25, .75, 0, .5], [.25, .75, 0, .5]],
 };
 /** 0 walk, 1 trot, 2 gallop, and anything between. A bear goes from the walk straight to a bounding gallop. */
-export const gaitAt = (kind: Beast, v: number) => kind === 'dog' ? ss(v, 1.35, 1.95) + ss(v, 3.05, 3.9) : 2 * ss(v, 1.55, 2.25);
+export const gaitAt = (kind: Beast, v: number) => kind === 'dornak' ? ss(v, 1.6, 2.6) : kind === 'dog' ? ss(v, 1.35, 1.95) + ss(v, 3.05, 3.9) : 2 * ss(v, 1.55, 2.25);
 const three = (g: number, w: number, t: number, l: number) => g < 1 ? lerp(w, t, g) : lerp(t, l, g - 1);
 /** Metres covered by one full stride. Both the stride and its pace grow with speed. */
-export const strideAt = (kind: Beast, v: number, g: number) => kind === 'dog'
+export const strideAt = (kind: Beast, v: number, g: number) => kind === 'dornak' ? 1.2 + .5 * v : kind === 'dog'
   ? three(g, .5 + .4 * v, .66 + .23 * v, .78 + .215 * v) : three(g, .78 + .46 * v, .8 + .46 * v, 1.05 + .33 * v);
 /** Share of the stride a paw spends on the ground. */
-export const dutyAt = (kind: Beast, g: number) => kind === 'dog' ? three(g, .62, .43, .27) : three(g, .64, .6, .37);
+export const dutyAt = (kind: Beast, g: number) => kind === 'dornak' ? lerp(.72, .56, g) : kind === 'dog' ? three(g, .62, .43, .27) : three(g, .64, .6, .37);
 const landAt = (kind: Beast, leg: number, g: number) => {
   const [w, t, l] = BEATS[kind], k = Math.min(1, Math.floor(g)), from = [w, t, l][k][leg];
   return from + near([w, t, l][k + 1][leg] - from) * (g - k);
@@ -37,7 +39,7 @@ const EVERY = 64;
 /** The fastest an animal turns, in radians a second. A body knocked about in the recording can spin faster. */
 const TURN = 7.3;
 /** Share of what is left of a turn that is made from one recorded frame to the next. A heavy body comes round slowly and ignores a wobble. */
-const COME: Record<Beast, number> = { dog: .55, bear: .24 };
+const COME: Record<Beast, number> = { dog: .55, bear: .24, dornak: .5 };
 export interface Steps { yaw: number; speed: number; gait: number; phase: number; spin: number; pull: number; /** speed across the body, to its left */ side: number; paw: { x: number; z: number; /** 0 to 1 through the swing, or -1 on the ground */ air: number; /** 0 to 1 through the stance */ stand: number; /** seconds since it last came down */ since: number }[] }
 
 export class PawTrack {
@@ -55,7 +57,7 @@ export class PawTrack {
   private spot(s: Float64Array, leg: number, x: number, z: number, yaw: number, ahead: number, to: number) {
     const h = this.home[leg], sin = Math.sin(yaw), cos = Math.cos(yaw), v = Math.hypot(s[VX], s[VZ]), g = s[GAIT];
     // At speed the paws land closer to the middle line.
-    const narrow = 1 - ss(v, .3, 2.2) * (this.kind === 'dog' ? .34 : .22) - .1 * Math.max(0, g - 1), k = v > .01 ? ahead / v : 0;
+    const narrow = 1 - ss(v, .3, 2.2) * (this.kind === 'dornak' ? .1 : this.kind === 'dog' ? .34 : .22) - .1 * Math.max(0, g - 1), k = v > .01 ? ahead / v : 0;
     s[to] = x + h.x * narrow * cos + h.z * sin + s[VX] * k;
     s[to + 1] = z - h.x * narrow * sin + h.z * cos + s[VZ] * k;
   }
@@ -87,7 +89,7 @@ export class PawTrack {
       half = dutyAt(this.kind, s[GAIT]) * length * .5 * ss(w, .1, .78);
     };
     // No swing lasts longer than this, however slow the body goes.
-    const least = 1 / (this.kind === 'dog' ? three(g, .46, .32, .3) : three(g, .64, .55, .48));
+    const least = 1 / (this.kind === 'dornak' ? .72 : this.kind === 'dog' ? three(g, .46, .32, .3) : three(g, .64, .55, .48));
     let flying = 0, worst = -1, far = this.hip * .085;
     for (let i = 0; i < 4; i++) {
       const o = HEAD + i * LEG;

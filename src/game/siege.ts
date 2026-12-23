@@ -7,11 +7,12 @@ import {
 } from '../sim/model.ts';
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
+import { POSTS } from '../sim/dornak.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
 
-export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem'] as const;
+export const TROOPS = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem', 'dornak'] as const;
 export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
 export const SHAPES = ['open', 'mouth', 'stair', 'custom'] as const;
 export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
@@ -31,11 +32,13 @@ export interface Siege {
 export const LIMIT = { people: 45, engines: 5, pieces: 400 };
 export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
 export const SIEGE0: Siege = {
-  people: { footman: 8, axeman: 0, shield: 0, ladder: 0, bowman: 0, captain: 0, golem: 0 }, waves: 1, gap: 12,
+  people: { footman: 8, axeman: 0, shield: 0, ladder: 0, bowman: 0, captain: 0, golem: 0, dornak: 0 }, waves: 1, gap: 12,
   engines: [{ type: 'catapult', at: 0 }], shape: 'open', rocks: [], moat: false, large: false, bell: false, duration: 60,
   weather: { rain: 0, wind: [0, 0], sky: 'day' }, stones: null,
 };
-export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + x.people[t], 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
+/** A Dornak brings its three riders. */
+export const heads = (t: Troop) => t === 'dornak' ? 1 + POSTS.length : 1;
+export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + x.people[t] * heads(t), 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
 
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
@@ -86,7 +89,7 @@ export function readSiege(raw: unknown): Siege {
   }
   let room = LIMIT.people; const people = { ...SIEGE0.people }, w = x.weather;
   const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
-  for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, room, x.people ? 0 : SIEGE0.people[t])); room -= people[t]; }
+  for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
   return {
     people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, 120, 60),
     weather: { rain: num(w?.rain, 0, 1, 0), wind: [num(w?.wind?.[0], -15, 15, 0), num(w?.wind?.[1], -15, 15, 0)], sky: one(w?.sky, SKIES, 'day') }, stones: readStones(x.stones),

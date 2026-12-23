@@ -4,7 +4,7 @@ import { ZUP, add, arr, clamp, dot, len, qmul, rot, v } from './math.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
 import { able, crushing, type Person } from './units.ts';
-import { LEAST, touch } from './golem.ts';
+import { LEAST, touch, vast } from './golem.ts';
 
 export interface OilSpill {
   cask: string;
@@ -252,7 +252,7 @@ export class Traps {
       t.until = S.tick + HZ / 2;
       if (t.seen) b.aux = 1;
       action = 'swallowed';
-      if (u.type === 'golem') { // the pit only takes a foot
+      if (vast(u)) { // the pit only takes a foot
         S.units.hurt(u, 5, b.id, `Put a foot through ${label(b.id)}`, 'blow', 'legR'); b.aux = 1; S.emit('trap', b.id, `${label(b.id)} caught ${label(u.id)} by the foot`, b.home, { other: u.id });
         return;
       }
@@ -261,7 +261,7 @@ export class Traps {
       rb.setLinvel({ x: 0, y: -0.5, z: 0 }, true);
       this.falling.set(u.b, rb.translation().y - 1.4);
     } else if (b.type === 'snare') {
-      u.hold = 8 * HZ; if (u.type === 'golem') u.hold = 1.5 * HZ; b.aux = 1;
+      u.hold = 8 * HZ; if (vast(u)) u.hold = 1.5 * HZ; b.aux = 1;
       action = 'caught';
     } else {
       if (S.tick < (this.slip.get(u) ?? 0)) return;
@@ -312,7 +312,7 @@ export class Traps {
     const c = S.pos(b), a = rot(S.rotation(b), [0, b.dims[1] / 2, 0]), A = a[0] * a[0] + a[2] * a[2] || 1, by = b.parent!;
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down' || hit.has(u) || u === operator) continue;
-      if (u.type === 'golem') { // it is met by the feet that are drawn, and by force alone
+      if (vast(u)) { // it is met by the feet that are drawn, and by force alone
         const t = touch(S.units, u, b), force = t ? dot(velocity, t.into) * b.rb.mass() : 0; if (!t || force < LEAST) continue;
         hit.add(u); S.units.batter(u, force / 900, by, 'Crushed by a rolling log', 'blow', t.at, velocity, force, b.id, t.part); if (u.hp > 0) S.units.topple(u, 'Bowled over by a rolling log', by); continue;
       }

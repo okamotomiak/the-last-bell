@@ -470,6 +470,14 @@ raider('golem', [['Army', 'Fantasy'], ['Height', 'Three times a footman']], {
   bad: ['Several mangonels and ballistas firing at it together', 'A heavy trap, such as a swinging log or a falling load, that catches an arm or a leg', 'Slowing it with two or three walls while the engines reload', 'Stone tied with mortar, which lasts longer than timber'], also: ['troll', 'mangonel', 'ballista', 'mortar'],
   know: { text: 'In Jewish folklore a golem is a figure of clay brought to life with sacred words. The word appears once in the Hebrew Bible, for something still unfinished.', source: 'Encyclopaedia Britannica, Golem', url: 'https://www.britannica.com/topic/golem-Jewish-folklore' },
 });
+raider('dornak', [['Army', 'Classic'], ['Height', 'The platform rail is twice a footman'], ['Carries', '3 bowmen']], {
+  what: 'A huge, gentle plant eater, driven to war with a platform of bowmen on its back.',
+  how: ['A Dornak joins Classic in wave nine of Survival and around wave twelve of The Long Siege, in place of other raiders. Later two may come together.', 'It walks to the wall or gate the raiders want open and breaks it with head and tusks. Its riders shoot all the way.', 'Once it is through, it kneels and the riders climb down to fight on foot.', 'Arrows and bolts bounce off its brow, its shoulders, its spine and the platform. Its throat, belly and legs are softer.'],
+  steps: ['It shifts its weight back and drops its head. The ram lands a moment later.', 'Shoot the riders before it can let them down. When the last one falls the Dornak calms down and walks home, and counts as beaten.', 'Leave it alone then. If you hurt it badly on its way out, it charges whoever did it, once.', 'If it dies with riders aboard they jump clear. Keep your people away from the side it falls to.'],
+  good: ['Timber walls with nothing behind them', 'Defenders standing right behind the gate', 'Archers who aim at its scales instead of its riders'],
+  bad: ['Archers on high decks who can see its riders', 'Stones, ballista bolts and heavy traps', 'Fire', 'A second wall, which costs it time'], also: ['bowman', 'archer', 'ballista', 'gate'],
+  know: { text: 'Real armies feared being rammed by elephants. Some old Indian forts still have gates set with iron spikes to keep war elephants from pushing them in.', source: 'Wikipedia, War elephant', url: 'https://en.wikipedia.org/wiki/War_elephant' },
+});
 raider('footman', [], {
   what: 'The ordinary raider. He is quick, he has no special tool, and he wants the bell.',
   how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege. In the Long Siege it takes ${HOLD}.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
