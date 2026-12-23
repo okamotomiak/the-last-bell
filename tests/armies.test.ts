@@ -37,7 +37,7 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
         assert.ok(Object.values(people).every(v => v > 0 && Number.isInteger(v)));
         assert.ok(Object.values(people).reduce((a, b) => a + b, 0) <= cap);
         if (army === 'zombies') {
-          assert.deepEqual(Object.keys(people), ['zombie']);
+          assert.deepEqual(Object.keys(people), wave < 4 ? ['zombie'] : ['zombie', 'zombear']);
           assert.equal(sc.engines!.length + village.engines.length, 0);
         } else {
           assert.ok(people.warg && people.orc && people.footman && !people.zombie);
@@ -140,7 +140,7 @@ for (const army of ['zombies', 'fantasy'] as const) test('Long Siege spawns and 
   try {
     for (let i = 0; i < 205; i++) s.step();
     const types = s.units.raiders.map(u => u.type);
-    if (army === 'zombies') assert.ok(types.length > 4 && types.every(t => t === 'zombie'));
+    if (army === 'zombies') assert.ok(types.length > 4 && types.every(t => t === 'zombie' || t === 'zombear') && types.includes('zombear'));
     else {
       assert.ok(types.includes('warg') && types.includes('orc') && types.includes('troll') && types.includes('footman'));
       const troll = s.units.raiders.find(u => u.type === 'troll')!;
@@ -294,6 +294,7 @@ test('Long Siege keeps a small wave together and spreads a large one along the p
         s.step();
         const active = new Set<number>();
         for (const u of s.units.raiders) {
+          if (u.type === 'zombear') continue; // it climbs on its own
           if (u.climb) {
             const x = u.climb.link.via[0][0];
             climbed.set(u.id, x);
@@ -302,7 +303,7 @@ test('Long Siege keeps a small wave together and spreads a large one along the p
         }
         simultaneous = Math.max(simultaneous, active.size);
       }
-      assert.equal(simultaneous, wave === 1 ? 1 : 4);
+      assert.equal(simultaneous, wave === 1 ? 1 : 3); // five of the large wave stay away for its zombie bear
       assert.equal(crossed.size, simultaneous);
       assert.equal(s.nav.links.length, 0);
     } finally { s.free(); }
