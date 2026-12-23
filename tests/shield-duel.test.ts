@@ -65,3 +65,17 @@ test('a killing swing keeps its speed as it lands: the blade does not stand stil
     for (let i = 1; i < by.length; i++) assert.ok(by[i] < .2 || by[i] < 3.5 * by[i - 1], `${id} at ${e.tick}: ${by.map(v => v.toFixed(2))}`);
   }
 });
+test('a spear that gets home goes past the rim of the shield, which is knocked aside, and not through the middle of the board', async () => {
+  const r = yard(), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && !e.bash && r.bodies[e.from]?.type === 'guard' && r.bodies[e.to]?.type === 'footman').slice(0, 2);
+  assert.equal(hits.length, 2);
+  for (const e of hits) {
+    const w = await watch(r, 'none'), people = w.painter['people'], draw = people.draw, put = people['put'], got = new Map<string, Matrix4>(); let who: unknown = '';
+    people.draw = function (...x) { who = x[25]; return draw.apply(this, x); }; people['put'] = function (...x) { if (!this.rehearsing) got.set(`${who} ${x[0]}`, x[1].clone()); return put.apply(this, x); };
+    for (let t = e.tick - 60; t < e.tick + 4; t++) {
+      w.see(t); if (t < e.tick - 2) continue;
+      const back = got.get(`${r.bodies[e.to]!.id} round`)!.clone().invert(), spear = got.get(`${r.bodies[e.from]!.id} spear`)!, a = new Vector3(0, 0, 1.44).applyMatrix4(spear).applyMatrix4(back), b = new Vector3(0, 0, 0).applyMatrix4(spear).applyMatrix4(back);
+      if (a.z > 0 === b.z > 0) continue;
+      const at = b.clone().lerp(a, b.z / (b.z - a.z)); assert.ok(Math.hypot(at.x, at.y) > .3, `at ${t} the spear of ${r.bodies[e.from]!.id} is through the board ${Math.hypot(at.x, at.y).toFixed(2)} m from its middle`);
+    }
+  }
+});
