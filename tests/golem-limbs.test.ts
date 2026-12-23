@@ -171,7 +171,8 @@ test('fists are heard and leave marks, and a recording from before limbs draws a
 });
 test('when a leg goes the hips drop to that side at once, and the hands are down before the chest', () => {
   const crash = (t: number) => show(t, 0, { off: off(['legL'], t / 60), aux: GOLEM_POSE.crash + t / ACT.crash * .999 }); show(0, 0, {}); const hip = bone('Pelvis').y, chest = bone('Ribcage').y;
-  crash(24); const sunk = hip - bone('Pelvis').y, lean = bone('RHip').y - bone('LHip').y; let hands = 0; while (hands < 160 && (crash(hands), Math.max(bone('LFist').y, bone('RFist').y) > .8)) hands++; crash(160); const flat = bone('Ribcage').y; let down = 0; while (crash(down), bone('Ribcage').y > flat + .2) down++;
+  crash(24); const sunk = hip - bone('Pelvis').y, lean = bone('RHip').y - bone('LHip').y; let hands = 0; while (hands < 160 && (crash(hands), Math.max(bone('LFist').y, bone('RFist').y) > .8)) hands++; crash(160); let flat = 9; for (let t = 60; t < 110; t++) { crash(t); flat = Math.min(flat, bone('Ribcage').y); } let down = 0; // where it lies before it props itself up again
+  while (crash(down), bone('Ribcage').y > flat + .2) down++;
   if (process.env.SHOW) console.log('sunk', sunk.toFixed(2), 'lean', lean.toFixed(2), 'hands', hands, 'chest', down, chest.toFixed(1), flat.toFixed(1));
   assert.ok(sunk > .5, `after .4 s its hips are ${sunk.toFixed(2)} m lower`); assert.ok(lean > .2, `they lean ${lean.toFixed(2)} m`); assert.ok(hands < down, `hands at ${hands}, chest at ${down}`);
 });
